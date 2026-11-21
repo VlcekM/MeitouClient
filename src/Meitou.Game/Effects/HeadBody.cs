@@ -34,6 +34,17 @@ sealed class HeadBody
     /// <see cref="Probe"/> finds that way with: it then falls over by its own weight instead of standing.
     /// </summary>
     const float Tip = 25, Probe = 0.06f;
+    /// <summary>
+    /// A head lies when its weight is within this share of as near the surface as it can be (on a slope a lying head is a little off its
+    /// lowest: asked to lie lower still, it never rested and crept downhill), and one that has been slow this long without lying rests as it
+    /// is (wedged).
+    /// </summary>
+    const float Lying = 1.1f, StallSeconds = 1;
+    /// <summary>
+    /// What holds a lying head, as a share of gravity taken off its speed and its spin (per unit of size) each second: it stays put on a
+    /// slope up to about 15 degrees and rolls down a steeper one. Drag alone, which fades with the speed, never stops a head on a slope.
+    /// </summary>
+    const float Hold = 0.3f;
 
     /// <summary>
     /// Where its weight is, and its speed (units/s).
@@ -62,9 +73,13 @@ sealed class HeadBody
     /// </summary>
     readonly Vector3 _half, _middle, _turning;
     /// <summary>
-    /// The seconds it has been slow and lying as low as it can.
+    /// How near the surface its weight can be: the least over every way it can lie.
     /// </summary>
-    float _still;
+    readonly float _lowest;
+    /// <summary>
+    /// The seconds it has been slow and lying, and the seconds it has been slow.
+    /// </summary>
+    float _still, _slow;
 
     /// <summary>
     /// A head whose ellipsoid has its middle at <paramref name="middle"/>, the axes <paramref name="frame"/> and the half sizes
@@ -76,6 +91,23 @@ sealed class HeadBody
         _turning = new Vector3(5 / (half.Y * half.Y + half.Z * half.Z), 5 / (half.X * half.X + half.Z * half.Z),
             5 / (half.X * half.X + half.Y * half.Y));
         (Centre, Velocity, Spin) = (middle + Vector3.Transform(weight, frame), velocity, spin);
+        _lowest = Lowest();
+    }
+
+    /// <summary>
+    /// The least height of the weight over a surface the head touches, over 256 ways it can be turned to it (a spiral over the sphere).
+    /// </summary>
+    float Lowest()
+    {
+        float least = float.MaxValue, golden = MathF.PI * (1 + MathF.Sqrt(5));
+        for (int i = 0; i < 256; i++)
+        {
+            float polar = MathF.Acos(1 - 2 * (i + 0.5f) / 256), around = golden * i;
+            var facing = new Vector3(MathF.Cos(around) * MathF.Sin(polar), MathF.Sin(around) * MathF.Sin(polar), MathF.Cos(polar));
+            least = MathF.Min(least, MathF.Sqrt(Vector3.Dot(facing, _half * _half * facing)) - Vector3.Dot(_middle, facing));
+        }
+
+        return least;
     }
 
     /// <summary>
@@ -135,20 +167,25 @@ sealed class HeadBody
     }
 
     /// <summary>
-    /// Slows a head that touches, and rests it once it is slow and lies as low as it can; one that is slow but balanced is tipped the way its
-    /// weight goes down (<see cref="Tip"/>).
+    /// Slows a head that touches (a lying one is held besides, <see cref="Hold"/>), and rests it once it is slow and lies
+    /// (<see cref="Lying"/>); one that is slow but perched on an end or on its face is tipped the way its weight goes down
+    /// (<see cref="Tip"/>), for <see cref="StallSeconds"/> at most.
     /// </summary>
     void Settle(float dt, Vector3 normal)
     {
         Spin *= MathF.Exp(-SpinDrag * dt);
         Velocity *= MathF.Exp(-SlideDrag * dt);
+        bool lying = -Vector3.Dot(Reach(normal, Turn), normal) <= _lowest * Lying;
+        if (lying) (Velocity, Spin) = (Slowed(Velocity, Hold * Debris.FallGravity * dt), Slowed(Spin, Hold * Debris.FallGravity * dt));
+
         if (Velocity.Length() > RestSpeed || Spin.Length() > RestSpin)
         {
-            _still = 0;
+            (_still, _slow) = (0, 0);
             return;
         }
 
-        if (Lower(normal) is { } over)
+        _slow += dt;
+        if (!lying && _slow < StallSeconds && Lower(normal) is { } over)
         {
             Spin += over * (Tip * dt);
             _still = 0;
@@ -157,6 +194,16 @@ sealed class HeadBody
 
         _still += dt;
         if (_still >= RestSeconds) (Velocity, Spin, Resting) = (Vector3.Zero, Vector3.Zero, true);
+    }
+
+    /// <summary>
+    /// A speed or spin with <paramref name="by"/> taken off its size, to nothing at the least.
+    /// </summary>
+    static Vector3 Slowed(Vector3 motion, float by)
+    {
+        float size = motion.Length();
+
+        return size > by ? motion * ((size - by) / size) : Vector3.Zero;
     }
 
     /// <summary>
