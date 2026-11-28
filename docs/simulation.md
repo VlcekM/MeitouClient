@@ -2816,8 +2816,9 @@ the camp's debris round it go too, the camp's pieces beside it when the town unl
 housed them) moves to a random other house of its town that is for sale (by the original's finder), else has none; its members plan
 again. Their town never houses residents in a building the player owns (`ResidentHomes.Assign`, `AiSystem.AssignHome`), so nobody
 lives there to call the buyer a trespasser. Saved as `owner faction ID` with
-`sell home` false; a loaded player owner that is not the level's counts as bought (saved again), is applied before the fixtures are
-made and empties the house again (a container's contents from an older save are dropped at its place); a squad of an older save living
+`sell home` false; a loaded player owner that is not the level's counts as bought (saved again; not with `meitou taken over`, a code mod's
+furnished takeover, [modding](modding.md) "Taking over buildings"), is applied before the fixtures are made and empties the house again
+(a container's contents from an older save are dropped at its place); a squad of an older save living
 in it moves out when its AI attaches. Not built: the sound emitters of interior furniture (ovens; `WorldObjects.Emitters`, made once from
 the level data) stay.
 

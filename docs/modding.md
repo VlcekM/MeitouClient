@@ -1832,6 +1832,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   absolute positions the mod chooses inside it. It returns the sites in plan order, null for a refused plan (not a BUILDING, a position that is
   not finite, blocked by a town), so a mod has the id for `SetSquadHome` and the outpost through `world.Buildings.FindTown(site.Town)` (tag it
   with `PlayerTown.ModTags`).
+- **Taking over buildings** (engine API, not in the original; serial phases and `IWorldReady`): `world.Fixtures.TakeOverBuilding(world,
+  building)` gives a town building (its key) to the player without emptying it, at no cost: the purchase's ownership change ([simulation](simulation.md)
+  "Town house purchases": owner, doors and fixtures the player's, doors opened, private), the loose items inside pass to the player (picking them up
+  is no theft), the residents' camp on it goes, the squads living in it move out as from a bought house, and a shop squad trading from its
+  containers moves its shop to its new home's containers, else to a squad stock (the old containers keep the goods; fill count and restock time
+  carry over). A ruined house has nothing to keep and is taken as a purchase is (emptied, a construction site). It returns false, changing
+  nothing, in a parallel phase, for a building of no town in the world, one the player owns, a wall or gate, and a ruin that is no house. Saved
+  as player-owned with `meitou taken over` ([save](formats/save.md) "Taken over"), so a load keeps the owner and the contents. **Verified** by
+  `BuildingTakeOverTests` (synthetic town, a house and a shop): the chest's contents and fixture owners kept, doors opened, the squad moved out
+  with its shop off the building, and a save/read round trip of owner and contents.
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both

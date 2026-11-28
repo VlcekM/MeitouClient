@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
@@ -21,7 +22,8 @@ public sealed record BuyBuilding(string Building, long Price) : SimCommand;
 public sealed partial class FixtureRegistry
 {
     /// <summary>
-    /// A town house a faction can own: its data, site, building, owner, whether the player bought it and its rebuild site.
+    /// A town house a faction can own (or a building a code mod gave the player, <see cref="TakeOverBuilding"/>): its data, site, building, owner,
+    /// whether the player bought it or took it over and its rebuild site.
     /// </summary>
     sealed class Property(PopulationData data, int site, TownBuilding building, int owner)
     {
@@ -46,6 +48,14 @@ public sealed partial class FixtureRegistry
         /// </summary>
         public bool Purchased { get; set; }
         /// <summary>
+        /// Whether a code mod gave it to the player with its contents (<see cref="TakeOverBuilding"/>).
+        /// </summary>
+        public bool TakenOver { get; set; }
+        /// <summary>
+        /// Whether the player bought it or took it over: its residents moved out and its owner is saved.
+        /// </summary>
+        public bool Taken => Purchased || TakenOver;
+        /// <summary>
         /// The construction site the player rebuilds it through (null: none).
         /// </summary>
         public BuildSite? Construction { get; set; }
@@ -55,6 +65,11 @@ public sealed partial class FixtureRegistry
     /// The save's key of a building state's owner faction (a FACTION string id).
     /// </summary>
     const string OwnerKey = "owner faction ID";
+    /// <summary>
+    /// The Meitou key of a building state a code mod gave the player with its contents (<see cref="TakeOverBuilding"/>): the loader registers it as
+    /// the player's property and keeps its interior, where a player owner alone would count as a bought, emptied house.
+    /// </summary>
+    const string TakenOverKey = "meitou taken over";
 
     /// <summary>
     /// The town properties by building key.
@@ -70,18 +85,38 @@ public sealed partial class FixtureRegistry
     int _ownedFaction = -1;
 
     /// <summary>
-    /// Registers a town building as a property when it is a house (function 19, or no function and an interior) that is not a gate or linked wall.
+    /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
+    /// (<paramref name="takenOver"/>), that is not a gate or linked wall.
     /// </summary>
-    void RegisterProperty(World world, PopulationData data, int site, TownBuilding building, int owner, bool purchased)
+    void RegisterProperty(World world, PopulationData data, int site, TownBuilding building, int owner, bool purchased, bool takenOver)
     {
         var record = data.Db.Find(building.BuildingId);
         if (record is null || record.GetBool("is wall gate") || record.GetBool("links together")) return;
-        int? function = TownBuildings.FunctionOf(data.Db, record, _functions)?.GetInt("function");
-        if (function != 19 && !(function is null && record.GetReferences("interior").Count > 0)) return;
-        _properties[building.Key] = new(data, site, building, owner) { Purchased = purchased };
+        if (!takenOver && !IsHouse(data, record)) return;
+
+        _properties[building.Key] = new(data, site, building, owner) { Purchased = purchased, TakenOver = takenOver };
         _ownedProperties = null;
         RegisterTownConstruction(world, _properties[building.Key]);
     }
+
+    /// <summary>
+    /// Whether a building record is a house: function 19, or no function and an interior.
+    /// </summary>
+    bool IsHouse(PopulationData data, GameRecord record)
+    {
+        int? function = TownBuildings.FunctionOf(data.Db, record, _functions)?.GetInt("function");
+        return function == 19 || function is null && record.GetReferences("interior").Count > 0;
+    }
+
+    /// <summary>
+    /// Whether a code mod gave the building to the player with its contents (<see cref="TakeOverBuilding"/>).
+    /// </summary>
+    public bool IsTakenOver(string building) => _properties.TryGetValue(building, out var p) && p.TakenOver;
+
+    /// <summary>
+    /// Whether a loaded save names the building as taken over (<see cref="TakenOverKey"/>).
+    /// </summary>
+    bool SavedTakenOver(string building) => Saved?.GetValueOrDefault(building)?.Bools.GetValueOrDefault(TakenOverKey) == true;
 
     /// <summary>
     /// The owner faction of property <paramref name="building"/>; null when it is no property.
@@ -283,14 +318,86 @@ public sealed partial class FixtureRegistry
             return;
         }
 
-        var p = _properties[order.Building];
-        bool ruin = IsDestroyed(p.Building);
         world.Player.Money -= price;
+        Purchase(world, _properties[order.Building]);
+    }
+
+    /// <summary>
+    /// The purchase's change, paid or not: the house becomes the player's (<see cref="TakeOver"/>), is emptied, loses its residents' camp, and the
+    /// squads living in it move out.
+    /// </summary>
+    void Purchase(World world, Property p)
+    {
+        string key = p.Building.Key;
+        bool ruin = IsDestroyed(p.Building);
+        p.Purchased = true;
+        _resetBuildings.Remove(key);
+        _rebuilt.Remove(key);
         TakeOver(world, p);
+
         world.ItemSlots.EmptyBuilding(world, p.Building);
-        EmptyInterior(world, order.Building, spill: false);
+        EmptyInterior(world, key, spill: false);
         ClearCamp(world, p, ruin);
-        world.SystemOf<Ai.AiSystem>()?.Evict(world, order.Building);
+        world.SystemOf<Ai.AiSystem>()?.Evict(world, key);
+    }
+
+    /// <summary>
+    /// Gives a town building to the player without emptying it (docs/modding.md "Taking over buildings"; engine API, not in the original): the
+    /// purchase's ownership change at no cost (<see cref="TakeOver"/>), the loose items inside pass to the player, its residents' camp goes, the
+    /// squads living in it move out and a shop squad of it loses its containers. A ruined house has nothing to keep and is taken as bought. False,
+    /// changing nothing, in the parallel phase, for a building of no town in the world, the player's, a wall or gate, and a ruin that is no house.
+    /// </summary>
+    public bool TakeOverBuilding(World world, string building)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || TakeableProperty(world, building) is not { } p) return false;
+        if (IsDestroyed(p.Building))
+        {
+            Purchase(world, p);
+            return true;
+        }
+
+        p.TakenOver = true;
+        TakeOver(world, p);
+
+        world.ItemSlots.TransferBuilding(world, p.Building, p.Owner);
+        ClearCamp(world, p, ruin: false);
+        world.SystemOf<Ai.AiSystem>()?.Evict(world, building);
+        Trading.TradeSystem.LoseBuilding(world, building);
+        return true;
+    }
+
+    /// <summary>
+    /// The property <see cref="TakeOverBuilding"/> takes: the building's, else one made now for a standing building of a registered town that is no
+    /// gate or wall; null when there is none or the player has it already.
+    /// </summary>
+    Property? TakeableProperty(World world, string building)
+    {
+        int player = world.Player.Faction;
+        if (player < 0) return null;
+        if (_properties.TryGetValue(building, out var known)) return known.Taken || known.Owner == player ? null : known;
+        if (RegisteredBuilding(world, building) is not var (data, site, b) || IsDestroyed(b) || OwnsBuilding(building, player)) return null;
+        if (data.Db.Find(b.BuildingId) is not { } record || record.GetBool("is wall gate") || record.GetBool("links together")) return null;
+
+        var p = new Property(data, site, b, OwnerOf(building));
+        _properties[building] = p;
+        if (!_byBuilding.ContainsKey(building)) IndexBuilding(building, []);   // so a save writes it (WriteBuilding)
+        return p;
+    }
+
+    /// <summary>
+    /// The population data, town site and building of <paramref name="building"/> in a registered town; null when no registered town has it.
+    /// </summary>
+    (PopulationData Data, int Site, TownBuilding Building)? RegisteredBuilding(World world, string building)
+    {
+        if ((_usableData ?? world.SystemOf<PopulationSystem>()?.Data) is not { } data) return null;
+
+        foreach (int site in _sites)
+        {
+            if (site >= data.Sites.Count) continue;
+            if (data.Sites[site].Buildings.FirstOrDefault(b => b.Key == building) is { } found) return (data, site, found);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -308,15 +415,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The bought house's owner, fixtures and public flag become the player's; a ruin becomes the player's construction site.
+    /// The bought or taken-over building's owner, fixtures and public flag become the player's; a ruin becomes the player's construction site.
     /// </summary>
     void TakeOver(World world, Property p)
     {
         string key = p.Building.Key;
         p.Owner = world.Player.Faction;
-        p.Purchased = true;
-        _resetBuildings.Remove(key);
-        _rebuilt.Remove(key);
         bool ruin = IsDestroyed(p.Building);
         _ownedProperties = null;
         foreach (var f in OfBuilding(key)) f.Owner = p.Owner;
@@ -572,12 +676,18 @@ public sealed partial class FixtureRegistry
         && saved.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) == b.ResidentsTemplate;
 
     /// <summary>
-    /// Writes a property's Meitou keys into its building state: its rebuild site's state when it has one; a bought house's owner, its doors'
-    /// owners (<c>owner faction ID&lt;i&gt;</c>) and its empty <c>residents</c> link (docs/formats/save.md "Zone files").
+    /// Writes a property's Meitou keys into its building state: its rebuild site's state when it has one; a bought or taken-over building's owner,
+    /// its doors' owners (<c>owner faction ID&lt;i&gt;</c>) and its empty <c>residents</c> link, and whether it was taken over (docs/formats/save.md
+    /// "Zone files").
     /// </summary>
     void WriteProperty(string building, FcsRecord state)
     {
         if (!_properties.TryGetValue(building, out var p)) return;
+
+        // The record is patched, not rewritten: a key a loaded save had goes when it no longer applies.
+        if (p.TakenOver) state.Bools[TakenOverKey] = true;
+        else state.Bools.Remove(TakenOverKey);
+
         if (p.Construction is { } site)
         {
             state.Bools["meitou town construction"] = true;
@@ -588,17 +698,17 @@ public sealed partial class FixtureRegistry
             for (int i = 0; i < site.Materials.Length; i++) state.Floats[$"{i}construction mats"] = site.Materials[i].Delivered;
         }
 
-        if (!p.Purchased && p.Construction is null) return;
+        if (!p.Taken && p.Construction is null) return;
         state.Strings["owner faction ID"] = p.Data.Factions[p.Owner].Id;
         state.Bools["sell home"] = false;
         state.Bools["is public night"] = false;
 
         // Nobody lives in a bought house: the original's save of one has no residents link (Observed, ShopCounterSold; no player-owned building
-        // of three original saves has one), where the record kept the evicted squad's.
-        if (p.Purchased) Hand.Null.Write(state, "residents");
+        // of three original saves has one), where the record kept the evicted squad's. A taken-over building's moved out too.
+        if (p.Taken) Hand.Null.Write(state, "residents");
 
         // Each door's owner is the house's (Observed: all 466 doors of five original saves, ShopCounterSold's bought Longhouse among them).
-        foreach (var door in OfBuilding(building).Where(f => p.Purchased && f.Kind == FixtureKind.Door))
+        foreach (var door in OfBuilding(building).Where(f => p.Taken && f.Kind == FixtureKind.Door))
             state.Strings["owner faction ID" + door.DoorIndex.ToString(CultureInfo.InvariantCulture)] = p.Data.Factions[p.Owner].Id;
     }
 

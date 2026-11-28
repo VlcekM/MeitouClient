@@ -168,6 +168,10 @@ town's state, absent: none): the town changed version but its new residents are 
 from a new player-built instance, including after completion; the loader registers its construction state when the town activates.
 No extra instance or outpost is created. **Verified** by `HouseRepairTests` against The Hub's original ruined Storm House
 and a save/read round trip. Persistent job targets use its zone-qualified identity; queued work orders are saved as the [order queue](#order-queue).
+**Taken over** (Meitou bool `meitou taken over` on a GAMESTATE_BUILDING, absent: none): a code mod gave the player the building with its contents
+(`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null
+`residents` link as for a bought house; the loader registers it as the player's property (any building, not only a house) and keeps its interior, where a
+player owner alone counts as a bought, emptied house. **Verified** by `BuildingTakeOverTests` (save/read round trip). The original ignores the key.
 
 Save runtime state, derive definitions/race/gear/material/terrain from merged base/mod data,
 regenerate unsaved foliage/weather particles. Reused declared type IDs do not imply declared

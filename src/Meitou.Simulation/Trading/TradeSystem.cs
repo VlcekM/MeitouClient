@@ -718,6 +718,33 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
+    /// The shops over <paramref name="building"/>'s stock containers move off it, a stored squad's too: the building is no longer their squad's
+    /// (<see cref="Locks.FixtureRegistry.TakeOverBuilding"/>, after its squads moved out) and its containers keep the goods (<see cref="MovedShop"/>).
+    /// </summary>
+    internal static void LoseBuilding(World world, string building)
+    {
+        foreach (var squad in world.Squads.All)
+            if (squad.Shop is { } shop && shop.Building == building) squad.Shop = MovedShop(shop, squad.HomeBuilding);
+
+        foreach (var platoon in world.Platoons.All)
+            if (platoon.Stored is { Shop: { } shop } stored && shop.Building == building) stored.Shop = MovedShop(shop, stored.HomeBuilding);
+    }
+
+    /// <summary>
+    /// A shop moved to its squad's new home: over the home's stock containers (null without), else an empty squad stock, as
+    /// <see cref="MakeShop"/> makes one. Its fill count and restock time carry over, so the next fill is a restock and rolls no special items again.
+    /// </summary>
+    static Shop? MovedShop(Shop old, Meitou.Data.World.TownBuilding? home)
+    {
+        var shop = home is not null ? Shop.ForBuilding(home, old.Terms) : new Shop { Terms = old.Terms };
+        if (shop is null) return null;
+
+        shop.Fills = old.Fills;
+        shop.NextRestockTick = old.NextRestockTick;
+        return shop;
+    }
+
+    /// <summary>
     /// The trade terms of <paramref name="squad"/>: its town and faction, and the template's buy mult and stolen and illegal goods flags.
     /// </summary>
     internal static Trader TermsOf(Squad squad, SquadTemplate? template) =>

@@ -583,8 +583,10 @@ public sealed partial class FixtureRegistry
         int levelOwner = data.LevelOwnerOf(b, townFaction);
         int owner = SavedOwner(data, b) ?? levelOwner;
 
-        // saved as the player's: bought, and saved again as such
-        RegisterProperty(world, data, site, b, owner, purchased: owner != levelOwner && owner == data.PlayerFaction);
+        // Saved as the player's: bought, and saved again as such; unless a code mod took it over with its contents (TakeOverBuilding).
+        bool players = owner != levelOwner && owner == data.PlayerFaction;
+        bool takenOver = owner == data.PlayerFaction && SavedTakenOver(b.Key);
+        RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
         if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatSpots.Values.Any(s => s.Building == b.Key))
             return;

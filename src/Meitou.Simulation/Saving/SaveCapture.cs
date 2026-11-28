@@ -1363,7 +1363,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// A save's platoon whose saved home is a house the player has bought since: the purchase moved it out (<see cref="Ai.AiSystem.Evict"/>, again at
+    /// A save's platoon whose saved home is a house the player has bought or taken over since: the purchase moved it out (<see cref="Ai.AiSystem.Evict"/>, again at
     /// each load), so it is written as the original's purchase leaves it (<b>Observed</b>, ShopCounterSold, docs/formats/save.md "NPC platoons"):
     /// <c>homebuilding</c> its new home, else the null handle; that entry of its owned list (<c>owned stuff count</c>, <c>owned&lt;k&gt;</c>) replaced
     /// by the new home, else dropped; <c>persistent</c> false when it has no home. <c>is resident</c>, <c>sqt</c> and <c>hometown</c> stay.
@@ -1371,7 +1371,7 @@ public static partial class SaveCapture
     static void WriteMovedOut(SaveGame game, World world, PopulationData data, FcsRecord record, SavedPlatoon sp, Platoon p, Squad? squad)
     {
         if ((uint)p.Origin >= (uint)data.Sites.Count || SavedCharacters.SavedHome(world, sp, data.Sites[p.Origin]) is not { } old) return;
-        if (!world.Fixtures.IsEmptied(old.Key)) return;
+        if (!world.Fixtures.IsEmptied(old.Key) && !world.Fixtures.IsTakenOver(old.Key)) return;
 
         var oldHand = Hand.Read(record, "homebuilding");
         var home = squad is not null ? squad.HomeBuilding : p.Stored?.HomeBuilding;
