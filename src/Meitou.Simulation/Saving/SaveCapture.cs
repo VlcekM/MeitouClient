@@ -204,6 +204,7 @@ public static partial class SaveCapture
     static void WriteFactionsAndTowns(SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, PopulationSystem? population)
     {
         var game = builder.Game;
+        if (loaded is not null) AddMissingFactions(builder, data, world, population);
         UpdateFactions(game, data, loaded, world, population);
         WriteKnownFactions(game, data, world.Player);
         WriteTownKnowledge(builder, data, world.Player);
@@ -533,19 +534,44 @@ public static partial class SaveCapture
     /// </summary>
     static void AddFreshFactions(SaveBuilder builder, PopulationData data)
     {
+        for (int a = 0; a < data.Factions.Count; a++) AddFaction(builder, data, a, 1000);
+    }
+
+    /// <summary>
+    /// Adds to a loaded save each faction of the data it lacks, as a new save has it (<see cref="AddFaction"/>): one a mod enabled since the save
+    /// was made adds. Without its GAMESTATE_FACTION the faction's own relations were never written and went back to its FACTION values at every
+    /// load, while the other factions' tables kept their side (docs/formats/save.md "Faction trust, war flags, bed rent and turrets").
+    /// </summary>
+    static void AddMissingFactions(SaveBuilder builder, PopulationData data, World world, PopulationSystem? population)
+    {
+        var saved = builder.Game.Factions.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         for (int a = 0; a < data.Factions.Count; a++)
         {
-            var f = data.Factions[a];
-            bool player = a == data.PlayerFaction;
-            var table = new List<SaveRelation>();
-            if (!player)
-            {
-                for (int b = 0; b < data.Factions.Count; b++)
-                    table.Add(new SaveRelation(data.Factions[b].Id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
-            }
+            if (saved.Contains(data.Factions[a].Id)) continue;
 
-            builder.AddFaction(f.Id, f.Name, player, 1000, table, rank: data.Relations.Rank(a)).GlobalTrust = data.Relations.GlobalTrust(a);
+            float prosperity = population is null ? 1000 : (float)population.ProsperityOf(world, a);
+            AddFaction(builder, data, a, prosperity);
         }
+    }
+
+    /// <summary>
+    /// Adds faction <paramref name="a"/> with its live relation table and war flags (none for the player's), rank and global trust.
+    /// </summary>
+    static void AddFaction(SaveBuilder builder, PopulationData data, int a, float prosperity)
+    {
+        var f = data.Factions[a];
+        bool player = a == data.PlayerFaction;
+        var table = new List<SaveRelation>();
+        if (!player)
+        {
+            for (int b = 0; b < data.Factions.Count; b++)
+            {
+                table.Add(new SaveRelation(data.Factions[b].Id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
+            }
+        }
+
+        var added = builder.AddFaction(f.Id, f.Name, player, prosperity, table, rank: data.Relations.Rank(a));
+        added.GlobalTrust = data.Relations.GlobalTrust(a);
     }
 
     /// <summary>
@@ -1278,6 +1304,7 @@ public static partial class SaveCapture
             // left (FUN_140372ef0 writes the unloaded platoon's mover place, FUN_14036bad0 its records as they are).
             if (p is { State: PlatoonState.Unloaded } && Vector2.DistanceSquared(p.Position, sp.Anchor) > 1) platoon.Position = Ground(world, p.Position);
             if (p is not null) platoon.Money = (int)Math.Clamp(squad?.Money ?? p.Money, int.MinValue, int.MaxValue);
+            if (p is not null) WritePlatoonFaction(platoon, data, p.Faction);
 
             // `imprisoned` as it was at the platoon's last unload, else the save's value (FUN_1407ef4b0).
             if (p is not null && (p.Imprisoned || platoon.Record.Bools.ContainsKey("imprisoned"))) platoon.Record.Bools["imprisoned"] = p.Imprisoned;
@@ -1304,6 +1331,35 @@ public static partial class SaveCapture
             WriteSavedMembers(builder, world, data, options, clock, buildings, races, platoon, sp, squad);
             SetCharCount(platoon);
         }
+    }
+
+    /// <summary>
+    /// A save's platoon whose faction changed since the load (a code mod's defection, <see cref="Factions.Defection.DefectSquad"/>): its
+    /// <c>faction stringID</c> and <c>faction name</c> the live faction's, so the next load reads it back. A record naming a faction the data does
+    /// not have, or the same one, is left as it was.
+    /// </summary>
+    static void WritePlatoonFaction(SavePlatoon platoon, PopulationData data, int faction)
+    {
+        if (faction < 0 || faction >= data.Factions.Count) return;
+        int saved = data.FactionIndex(platoon.FactionId);
+        if (saved < 0 || saved == faction) return;
+
+        platoon.FactionId = data.Factions[faction].Id;
+        platoon.Record.Strings["faction name"] = data.Factions[faction].Name;
+    }
+
+    /// <summary>
+    /// A save's character whose faction changed since the load (a code mod's defection, <see cref="Factions.Defection"/>): its
+    /// <c>owner faction ID</c> the live faction's, which the loader reads back. One naming a faction the data does not have, or the same one, is
+    /// left as it was.
+    /// </summary>
+    static void WriteOwnerFaction(SaveCharacter sc, PopulationData data, int faction)
+    {
+        if (faction < 0 || faction >= data.Factions.Count || sc.GameState is not { } state) return;
+        int saved = data.FactionIndex(sc.OwnerFactionId);
+        if (saved < 0 || saved == faction) return;
+
+        state.Strings["owner faction ID"] = data.Factions[faction].Id;
     }
 
     /// <summary>
@@ -1470,11 +1526,13 @@ public static partial class SaveCapture
             {
                 WriteCharacter(builder, world, data, options, clock, buildings, races, platoon, sc, m.Live, sc.OwnerFactionId,
                     squad?.Leader == m.Live, orders: false);
+                if (table.TryResolveNext(m.Live, out int liveSlot)) WriteOwnerFaction(sc, data, table.Cold(liveSlot)?.Faction ?? -1);
             }
             else if (m.Cold is { } left && m.Position is { } leftAt)
             {
                 WriteCharacter(builder, world, data, options, clock, buildings, races, platoon, sc, left, leftAt, m.Yaw, CharacterId.None,
                     sc.OwnerFactionId, m.Leader, orders: false);
+                WriteOwnerFaction(sc, data, left.Faction);
             }
             else if (m.Position is { } at)
             {

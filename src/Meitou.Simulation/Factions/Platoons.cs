@@ -44,9 +44,19 @@ public sealed class Platoon
     /// </summary>
     public required string TemplateId { get; init; }
     /// <summary>
-    /// The faction, a position in the data's factions (-1: none).
+    /// The faction, a position in the data's factions (-1: none). Changed only by a code mod's defection (<see cref="Defection.DefectSquad"/>).
     /// </summary>
-    public int Faction { get; init; } = -1;
+    public int Faction { get => _faction; init => _faction = value; }
+
+    /// <summary>
+    /// <see cref="Faction"/>'s value.
+    /// </summary>
+    int _faction = -1;
+
+    /// <summary>
+    /// Moves the platoon to another faction with its loaded squad (<see cref="Defection.DefectSquad"/>).
+    /// </summary>
+    internal void SetFaction(int faction) => _faction = faction;
     /// <summary>
     /// The key the members are rolled from (see the class remarks).
     /// </summary>

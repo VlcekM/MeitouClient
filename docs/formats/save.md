@@ -1114,9 +1114,13 @@ yet, is left out. Round trip checked with a throwaway probe (write, read, clear)
 
 - **Global trust**: the original writes no `+0x18` (the float DC_REPUTATION reads and DA_AFFECT_REPUTATION raises). the relation table writes `relation`, `trust`, `trustNeg` and `relationSID` per entry and
   `rank` (`FUN_1406b37b0`, `FUN_1406b3300`, **Observed**). Meitou saves `+0x18` of every faction as `meitou global trust` (float on the GAMESTATE_FACTION, only while not 0).
-- **Player faction**: the GAMESTATE_FACTION with a `known` list, else `204-gamedata.base` (`SaveGame.PlayerFaction`, `SaveFaction.IsPlayer`); a missing
-  relation table does not mark it, since a Meitou import without relations writes every faction without one. Meitou writes `rank` and the relations
-  the world changed for every other faction, adding an entry the saved table lacks (`SaveCapture.UpdateRelations`).
+- **Player faction**: the GAMESTATE_FACTION with a `known` list, else `204-gamedata.base` (`SaveGame.PlayerFaction`, `SaveFaction.IsPlayer`); a
+  missing relation table does not mark it, since a Meitou import without relations writes every faction without one. Meitou writes `rank` and the
+  relations the world changed for every other faction, adding an entry the saved table lacks (`SaveCapture.UpdateRelations`). A FACTION of the data
+  that the loaded save has no GAMESTATE_FACTION for (one a mod enabled since added) gets one, with its full live table, rank and global trust, as a
+  new save writes each faction (`SaveCapture.AddMissingFactions`); without one its own row reads its FACTION values at every load while the
+  other factions' tables keep their side (**Verified**, harness: a code mod's faction's relation to the Drifters set to -60, saved, reloaded: 0
+  before, -60 with it). A saved faction the data lacks is kept in the save only.
 - **War flag**: the entry's byte `+2` has no key in the original (**Observed**: the relation writer reads none), so a war declared by a dialogue is forgotten on load. Meitou
   writes bool `meitou war<k>` beside `relation<k>` of the faction's table, only while set.
 - **Bed rent**: the global map of last payments (`FUN_1403576c0`, [locks](../game/locks.md#beds)) is referenced by no other function (**Verified**: references to its
