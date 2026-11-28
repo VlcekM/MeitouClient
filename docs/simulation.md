@@ -469,9 +469,9 @@ phases, no source ever called from the think:
   5. Jobs: the job list in order (`IJobSource` contributors by type, `DecisionSystem.RegisterJob`, a mod's through `ChooserRegistry.Jobs`; the original's keys N+8, N+7, ...): the jobs switch gates every type but 16, 31,
      45, 57, 58, 250 (`FUN_14050c1c0`, both passes; 289 is gated), a row the repertoire does not register is skipped, the first that can run starts and one that runs the task ends the
      step. So a higher job takes over a lower running one at the next decision; the running job keeps no priority beyond its place. With nothing found, a list job the task still runs
-     ends when its contributor says so (`IJobSource.Stop`: production's operators, haulers and follow jobs; the other act-outs end by themselves). Contributors: production (87, 152,
+     ends when its contributor says so (`IJobSource.Stop`: production's operators, haulers and follow jobs, first aid's treatments; the other act-outs end by themselves). Contributors: production (87, 152,
      124, 97, 234 while not urgent, 125 through construction, 31 / 45 / 289 follows; `Runnable`), the carrying errands (138, 223, 273; while their lift or carry runs), first aid (58, 57,
-     250; the finders, a treatment runs until it ends), carry (148, 238), beds (106), aggro (16; the enemy the look offered this tick, the row's desire). Finders are asked only up to the
+     250; the finders, a running one's too: one that finds no one ends it, [medic jobs](game/ai-tasks.md#medic-jobs)), carry (148, 238), beds (106), aggro (16; the enemy the look offered this tick, the row's desire). Finders are asked only up to the
      first job that runs. Then the implicit jobs (`ProductionSystem.ImplicitJobs`, the squad AI options' lowest keys): over idling, a standing task or a job's task, the pick of
      `ImplicitPick` starts and runs while it is the one the character is on; one that no longer holds ends.
   6. The priority-2 goals (a player animal's race goals 233, eating a downed body, and 232, on the AI's rung), then the priority-1 goals (keys 2000 + type), then the default task

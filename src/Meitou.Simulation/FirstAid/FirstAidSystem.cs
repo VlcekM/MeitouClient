@@ -1209,9 +1209,36 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
+    /// The patient a medic job's finder picks now (<see cref="FindSplint"/> for Splint Rigging, else <see cref="FindPatient"/>); -1 for none.
+    /// </summary>
+    int JobPick(World world, int slot, TaskType type)
+    {
+        var taken = SquadGoals.Of(world);
+        if (type == TaskType.SplintJob) return FindSplint(world, slot, taken);
+
+        return FindPatient(world, slot, taken, robotics: type == TaskType.JobRepairRobot).Slot;
+    }
+
+    /// <summary>
+    /// Whether a running job's treatment goes on with the finder's <paramref name="pick"/>: it is the patient treated, or the patient treated
+    /// still needs this medic (its splint, or its need for the medic's kits, <see cref="Need"/>).
+    /// </summary>
+    bool StillTreats(World world, int slot, CharacterCold cold, int pick)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(cold.TreatTarget, out int t)) return false;
+        if (t == pick) return true;
+        if (cold.TreatSplint) return SplintOrderDesire(world, slot, cold.TreatTarget) > 0;
+
+        bool organic = HoldsKit(cold, ItemInfo.FirstAidKitFunction);
+        bool robot = HoldsKit(cold, ItemInfo.RobotKitFunction);
+        return Need(world, slot, t, organic, robot) > 0;
+    }
+
+    /// <summary>
     /// The first aid jobs as the decision step's contributor (step 5; docs/game/ai-tasks.md "Medic jobs"): Medic 58 and Robotics 57 run while the
     /// finder (<see cref="FindPatient"/>) finds a patient, Splint Rigging 250 while its finder does (<see cref="FindSplint"/>); all three run with
-    /// the jobs switch off. A job's treatment runs until it ends by itself.
+    /// the jobs switch off. A job's treatment runs until it ends by itself or its finder finds no one (<see cref="MedicJobs.CanRun"/>).
     /// </summary>
     void IDecisionOwner.RegisterSources(DecisionSystem decisions)
     {
@@ -1231,24 +1258,29 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         (long Tick, int Slot, int K, int Patient) _found = (-1, -1, -1, -1);
 
         /// <summary>
-        /// Whether medic job <paramref name="k"/> can run (or runs already): its finder must find a patient.
+        /// Whether medic job <paramref name="k"/> can run (or runs already): its finder must find a patient. The original's job pass scores every
+        /// job on every AI update, a running one too (desire x finder, <c>FUN_14050e5b0</c>), so a running job whose finder finds no one any more
+        /// (its patient treated meanwhile, by another medic too) no longer runs, even halfway there. One whose finder finds another patient goes on
+        /// while its own still needs it (engine: the finder's sticky pair keeps it in passes 1 and 2 only), else takes the other.
         /// </summary>
         public DecisionCheck CanRun(World world, int slot, int k)
         {
             var table = world.Characters;
             var cold = table.Cold(slot)!;
-            var type = cold.Jobs[k].Type;
-            if (cold.Running is { Source: TaskSource.Job } run && run.Job == k && run.Runs((CharacterTask)table.Next[slot].Task)
-                    && run.Task == CharacterTask.Treat)
-                return DecisionCheck.Runs;
+            int patient = owner.JobPick(world, slot, cold.Jobs[k].Type);
+            bool runs = cold.Running is { Source: TaskSource.Job, Task: CharacterTask.Treat } run && run.Job == k
+                    && run.Runs((CharacterTask)table.Next[slot].Task);
+            if (runs && patient >= 0 && owner.StillTreats(world, slot, cold, patient)) return DecisionCheck.Runs;
+            if (patient < 0) return DecisionCheck.No(runs ? "its patient needs no more" : "no patient");
 
-            var taken = SquadGoals.Of(world);
-            int patient = type == TaskType.SplintJob ? owner.FindSplint(world, slot, taken)
-                    : owner.FindPatient(world, slot, taken, robotics: type == TaskType.JobRepairRobot).Slot;
-            if (patient < 0) return DecisionCheck.No("no patient");
             _found = (world.Tick, slot, k, patient);
             return DecisionCheck.Run;
         }
+
+        /// <summary>
+        /// The running medic job's treatment ends: its finder found no one (<see cref="CanRun"/>) and no other job can run.
+        /// </summary>
+        public void Stop(World world, int slot, int k) => End(world, slot);
 
         /// <summary>
         /// Starts the treatment of the patient <see cref="CanRun"/> found this tick.
