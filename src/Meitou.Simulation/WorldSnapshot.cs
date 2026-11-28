@@ -1120,6 +1120,10 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public IReadOnlyList<Production.OutpostSnapshot> Outposts { get; init; } = [];
     /// <summary>
+    /// The level-data towns where the player owns a building, with their power totals (the town panel, negative <see cref="Production.OutpostSnapshot.Number"/>).
+    /// </summary>
+    public IReadOnlyList<Production.OutpostSnapshot> OwnedTowns { get; init; } = [];
+    /// <summary>
     /// The sites the player's characters' jobs name (player buildings, resource nodes, town machines, dummies, seats), once each; the same list
     /// while unchanged (docs/modding.md "Work sites").
     /// </summary>

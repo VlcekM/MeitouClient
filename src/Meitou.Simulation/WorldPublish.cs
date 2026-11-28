@@ -348,6 +348,7 @@ public sealed partial class World
             MachinesVersion = Machines.Version,
             Research = _production?.ResearchView(this) ?? Production.ResearchSnapshot.Empty,
             Outposts = _production?.OutpostView(this) ?? [],
+            OwnedTowns = _production?.OwnedTownsView(this) ?? [],
             WorkSites = _production?.WorkSitesView(this) ?? [],
             MapSquads = _mapSquads.Published(this),
             CraftStations = _production?.CraftStationsView(this) ?? [],
@@ -709,7 +710,9 @@ public sealed partial class World
         s.Stealth = sneaking ? watchers.Length == 0 ? StealthExposure.Unobserved : watchers.Max(w => w.Level) : null;
         s.Light = sneaking ? Sight.PeekLight(i) : 1;
         s.Watchers = watchers;
-        var gameBar = cold is { IsPlayer: true } ? PickBar(cold, state[i].Task) ?? CutBar(cold, state[i].Task) ?? LockBar(cold) ?? TrainBar(cold)
+        var gameBar = cold is { IsPlayer: true }
+            ? PickBar(cold, state[i].Task) ?? CutBar(cold, state[i].Task) ?? LockBar(cold) ?? DeliverBar(cold, state[i].Task)
+                ?? ProspectBar(cold, state[i].Task) ?? TrainBar(cold)
             : null;
         s.Bar = ModBar(cold) ?? gameBar;
         s.Prison = cold is { IsImprisoned: true }
@@ -1023,6 +1026,22 @@ public sealed partial class World
         : null;
 
     /// <summary>
+    /// The bar of Task_AddMaterialsToBuilding (docs/game/buildings-production.md "Material delivery"): "Adding materials", filled from 0 to 1 over
+    /// 5 seconds (<see cref="CharacterCold.BuildBar"/>) once delivery starts at the site (not while walking to it).
+    /// </summary>
+    static TaskBar? DeliverBar(CharacterCold c, byte task) => (CharacterTask)task == CharacterTask.DeliverMaterials && c.BuildBar > 0
+        ? new TaskBar(Loc.Tr("Adding materials"), Math.Clamp(c.BuildBar, 0, 1))
+        : null;
+
+    /// <summary>
+    /// The bar of Task_Prospecting (docs/game/ai-tasks.md "Prospecting"): "Prospecting", filled from 0 to 1 over one game second
+    /// (<see cref="CharacterCold.Prospecting"/>).
+    /// </summary>
+    static TaskBar? ProspectBar(CharacterCold c, byte task) => (CharacterTask)task == CharacterTask.Prospect && c.Prospecting is { } p
+        ? new TaskBar(Loc.Tr("Prospecting"), Math.Clamp(p, 0, 1))
+        : null;
+
+    /// <summary>
     /// The bar of Task_UseTrainingDummy (docs/game/ai-tasks.md "Finders of the jobs"): "Training", filled with the trained stat's fraction, while the
     /// user works the dummy.
     /// </summary>
@@ -1032,7 +1051,7 @@ public sealed partial class World
             return null;
 
         float stat = stats[(StatsEnumerated)m.Data.Stat];
-        return new TaskBar("Training", stat - MathF.Floor(stat));
+        return new TaskBar(Loc.Tr("Training"), stat - MathF.Floor(stat));
     }
 
     /// <summary>

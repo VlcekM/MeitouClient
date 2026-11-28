@@ -1454,9 +1454,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   control characters become spaces), a tooltip is cut to 1,000; the panel shortens what does not fit its column, and colour tags work as in the
   game's texts. Labels, values and tooltips go through the translation catalog, as the game's own. The source runs on the host thread whenever the
   panel is arranged (each tick, each mouse move, at least 20 times a second while it shows), so it must be cheap and read only its context; a
-  tick may be in flight, so it must not touch the world. It gets `UiTownContext`: `Town` (the `OutpostSnapshot`: `Number`, the
-  `PlayerTown.Number` commands name it by, numbered again in load order when a save loads; `Name`, `Owner`, `Public`, `Power`), `Owned` (whether
-  the player's faction owns it; the panel shows only the player's outposts today), the `Snapshot` on screen, `Tick` read when asked, and
+  tick may be in flight, so it must not touch the world. It gets `UiTownContext`: `Town` (the `OutpostSnapshot`: `Number`, positive
+  `PlayerTown.Number` for player outposts numbered in load order when a save loads, or negative `-(site.Index + 1)` for a level-data town where the
+  player owns a house; `Name`, `Owner`, `Public`, `Power`), `Owned` (whether the player's faction owns it - true for player outposts, false for
+  level-data towns where `RenameTown` and `SetTownPublic` do not apply), the `Snapshot` on screen, `Tick` read when asked, and
   `Enqueue`, to be called only from a press. A press plays the panel's click and runs only while the panel still shows the outpost it was shown
   for; it changes the world only by queueing commands, which the mod's system applies in its serial `Inputs` step, checking that the outpost still
   exists (`world.Buildings.FindTown`) and, for a change only its owner may make, that its `Owner` is still the player's faction. A source that

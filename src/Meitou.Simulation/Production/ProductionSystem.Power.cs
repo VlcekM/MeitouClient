@@ -137,6 +137,65 @@ public sealed partial class ProductionSystem
     public IReadOnlyList<OutpostSnapshot> OutpostView(World world) => _outposts.Of(world.Buildings.Towns, _townPower);
 
     /// <summary>
+    /// Cached level-data towns where the player owns a house (<see cref="OwnedTownsView"/>), invalidated when <see cref="Locks.FixtureRegistry.OwnedProperties"/>
+    /// or <see cref="PopulationData"/> changes, plus per-tick unframed power cache so paused publishes do not re-scan town buildings.
+    /// </summary>
+    (PopulationData Data, IReadOnlySet<string> Owned, List<TownSite> Sites)? _ownedSites;
+    readonly Dictionary<int, (long Tick, TownPower Power)> _ownedUnframedPower = [];
+
+    /// <summary>
+    /// The level-data (NPC) towns where the player owns at least one house (<see cref="Locks.FixtureRegistry.OwnedProperties"/>,
+    /// docs/game/ui-screens.md "Town panel"), with their power totals; negative <see cref="OutpostSnapshot.Number"/> (<c>-(site.Index + 1)</c>,
+    /// the grid key). Empty when the player owns no town houses; the same list reference while unchanged.
+    /// </summary>
+    public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world)
+    {
+        var owned = world.Fixtures.OwnedProperties(world.Player.Faction);
+        if (owned.Count == 0 || world.SystemOf<PopulationSystem>()?.Data is not { } data) return [];
+
+        if (_ownedSites is not { } cached || !ReferenceEquals(cached.Data, data) || !ReferenceEquals(cached.Owned, owned))
+        {
+            var matched = new List<TownSite>();
+            foreach (var site in data.Sites)
+                if (site.Town.Radius > 0 && HasOwnedBuilding(site, owned)) matched.Add(site);
+            _ownedSites = cached = (data, owned, matched);
+            _ownedUnframedPower.Clear();
+        }
+        if (cached.Sites.Count == 0) return [];
+
+        var fresh = new List<OutpostSnapshot>(cached.Sites.Count);
+        foreach (var site in cached.Sites)
+        {
+            int grid = -(site.Index + 1);
+            TownPower power;
+            if (_townPower.TryGetValue(grid, out var framed))
+            {
+                power = framed;
+            }
+            else if (_ownedUnframedPower.TryGetValue(site.Index, out var unframed) && unframed.Tick == world.Tick)
+            {
+                power = unframed.Power;
+            }
+            else
+            {
+                power = new TownPower(NpcOutput(world, site.Index), NpcDraws(world, site.Index).Sum(d => d.Demand), 0, 0, 0, 0);
+                _ownedUnframedPower[site.Index] = (world.Tick, power);
+            }
+            int owner = data.FactionIndex(site.Town.Faction ?? "");
+            fresh.Add(new OutpostSnapshot(grid, site.Town.ShownName(), site.Position, site.Town.Radius, owner, site.Town.IsPublic, power));
+        }
+
+        return _outposts.OfOwned(fresh);
+
+        static bool HasOwnedBuilding(TownSite site, IReadOnlySet<string> owned)
+        {
+            foreach (var b in site.Buildings)
+                if (owned.Contains(b.Key)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The towns' round-robin cursor of the power frame (the static <c>DAT_14213543c</c>, advanced before each use); not saved.
     /// </summary>
     int _powerCursor;

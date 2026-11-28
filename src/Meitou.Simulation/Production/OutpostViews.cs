@@ -57,4 +57,33 @@ sealed class OutpostViews
     static bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
         && o.Power == power.GetValueOrDefault(t.Number);
+
+    /// <summary>
+    /// The last published list of NPC towns where the player owns a building (<see cref="ProductionSystem.OwnedTownsView"/>); handed out again
+    /// while every entry is unchanged.
+    /// </summary>
+    OutpostSnapshot[] _ownedPublished = [];
+
+    /// <summary>
+    /// The cached snapshot list for <paramref name="fresh"/>: returns the previous reference while every entry matches.
+    /// </summary>
+    public IReadOnlyList<OutpostSnapshot> OfOwned(List<OutpostSnapshot> fresh)
+    {
+        if (fresh.Count == 0) return [];
+
+        var published = _ownedPublished;
+        if (published.Length == fresh.Count)
+        {
+            bool same = true;
+            for (int k = 0; k < published.Length; k++)
+            {
+                if (published[k] != fresh[k]) { same = false; break; }
+            }
+
+            if (same) return published;
+        }
+
+        _ownedPublished = [.. fresh];
+        return _ownedPublished;
+    }
 }

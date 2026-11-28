@@ -476,7 +476,7 @@ floor the original keeps whole (Hub L-House `4645-`: the seed's region covers 20
 walls' collision, is not laid out; its `destroyed boundary` is a ring of vertical faces (L-House `Storm_House_04_interior_destroyed_COL`: 40 faces,
 local Y −47..86) round the floor, the doorway and the steps outside it; the original adds it as cutting triangles (Generator, interiors). Rasterised as
 faces it only drew thin cuts, so the floor under the walls stayed meshed and walkers crossed the walls. Engine choice: the ring cut halfway up outlines
-the floor; polygons whose centre is outside it are dropped from the interior (so neither the border closure nor a join keeps them).
+the floor; polygons whose centre is outside it are dropped from the interior (so neither the border closure nor a join keeps them). An open boundary ring (left open across a doorway or collapsed wall, as on `Outpost s-I`..`s-V` and `Broken Watchtower`) extends its open ends outward past the interior hull so the doorway and sill stay inside the outline.
 **Ruin joins** (engine choice after the original's stitch, which joins open edges within 2 apart and 10 in height, Generator): every ruin's open edges
 link to the exterior's along its hull within `NavInteriors.RuinHullJoinDistance` (5; both are cut on the hull, ours each up to a cell and the 1.3-cell
 contour error off it). A doorless interior's hull join also links exterior ground the zone's own seeds did not keep (not another building's

@@ -203,7 +203,7 @@ internal sealed partial class ZoneGeometryGatherer
         var boundary = site.Destroyed && site.Record.GetPath("destroyed boundary") is { Length: > 0 } boundaryPath
             ? _collision.Get(boundaryPath)
             : null;
-        var outline = boundary is null ? null : Outline(boundary, node);
+        var outline = boundary is null ? null : Outline(boundary, node, hull.Polygon);
         var g = new ZoneGeometry
         {
             Zone = site.Zone,
@@ -283,9 +283,11 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The floor outline a ruin's boundary walls give, cut halfway up each shape; null with fewer than 3 segments.
+    /// The floor outline a ruin's boundary walls give, cut halfway up each shape; null with fewer than 3 segments. Any open chain (a boundary left
+    /// open at a doorway or collapsed wall, e.g. Outpost s-I..s-V and Broken Watchtower) is closed outside <paramref name="hull"/> along its open
+    /// ends so <see cref="NavGeometry.InsideOutline"/> keeps the doorway and sill.
     /// </summary>
-    static List<(Vector2 A, Vector2 B)>? Outline(PreparedCollision boundary, Matrix4x4 node)
+    static List<(Vector2 A, Vector2 B)>? Outline(PreparedCollision boundary, Matrix4x4 node, Vector2[] hull)
     {
         List<(Vector2 A, Vector2 B)>? outline = [];
         foreach (var shape in boundary.Shapes)
@@ -293,8 +295,129 @@ internal sealed partial class ZoneGeometryGatherer
             var pts = shape.Vertices.Select(v => Vector3.Transform(v, node)).ToArray();
             outline.AddRange(NavGeometry.Slice(pts, shape.Indices, (pts.Min(p => p.Y) + pts.Max(p => p.Y)) / 2));
         }
-        if (outline.Count < 3) outline = null;
+        if (outline.Count < 3) return null;
+        CloseOpenChains(outline, hull);
         return outline;
+    }
+
+    /// <summary>
+    /// Closes any open chains in <paramref name="segments"/> (degree-1 endpoints where a destroyed boundary stops at a doorway or collapsed wall)
+    /// by extending each open end radially outward from <paramref name="hull"/>'s centre past the hull and bridging each gap along an outer circle
+    /// arc so all open chains join into one closed outer outline. Closed rings have no degree-1 endpoints and are untouched.
+    /// </summary>
+    static void CloseOpenChains(List<(Vector2 A, Vector2 B)> segments, Vector2[] hull)
+    {
+        // Match shared slice vertices by distance (not rounded grid keys, which can split a shared cut point across a rounding boundary).
+        const float snapSq = 1e-4f;
+        var verts = new List<Vector2>(segments.Count);
+        var adj = new List<List<int>>(segments.Count);
+        int VertexOf(Vector2 p)
+        {
+            for (int i = 0; i < verts.Count; i++)
+                if (Vector2.DistanceSquared(verts[i], p) <= snapSq) return i;
+            verts.Add(p);
+            adj.Add([]);
+            return verts.Count - 1;
+        }
+
+        foreach (var (a, b) in segments)
+        {
+            int ia = VertexOf(a);
+            int ib = VertexOf(b);
+            if (ia == ib) continue;
+            adj[ia].Add(ib);
+            adj[ib].Add(ia);
+        }
+
+        List<int>? ends = null;
+        for (int i = 0; i < adj.Count; i++)
+            if (adj[i].Count == 1) (ends ??= []).Add(i);
+        if (ends is null || ends.Count < 2) return;
+
+        var center = hull.Aggregate(Vector2.Zero, (acc, p) => acc + p) / hull.Length;
+        float maxRadius = 100f;
+        foreach (var p in hull) maxRadius = MathF.Max(maxRadius, Vector2.Distance(p, center));
+        float reach = maxRadius * 4f;
+
+        // Trace each open chain to find its two ends and its interior sample angle, then bridge gaps around the outer circle in angular order.
+        var visited = new HashSet<int>();
+        var chains = new List<(int A, int B, float AngleA, float AngleB, float MidAngle)>();
+        foreach (int start in ends)
+        {
+            if (!visited.Add(start)) continue;
+            int prev = start, cur = adj[start][0];
+            var path = new List<int> { start, cur };
+            while (adj[cur].Count == 2)
+            {
+                int next = adj[cur][0] == prev ? adj[cur][1] : adj[cur][0];
+                prev = cur;
+                cur = next;
+                path.Add(cur);
+                if (cur == start) break;
+            }
+            if (cur == start || adj[cur].Count != 1 || !visited.Add(cur)) continue;
+
+            float Angle(Vector2 p) => MathF.Atan2(p.Y - center.Y, p.X - center.X);
+            chains.Add((start, cur, Angle(verts[start]), Angle(verts[cur]), Angle(verts[path[path.Count / 2]])));
+        }
+        if (chains.Count == 0) return;
+
+        if (chains.Count == 1)
+        {
+            var c = chains[0];
+            float ccw = PositiveDelta(c.AngleA, c.AngleB);
+            bool midOnCcw = PositiveDelta(c.AngleA, c.MidAngle) < ccw;
+            if (midOnCcw) Bridge(c.B, c.AngleB, c.A, c.AngleA);
+            else Bridge(c.A, c.AngleA, c.B, c.AngleB);
+            return;
+        }
+
+        // Multiple open chains: orient each chain CCW by its own midpoint so consecutive gaps run from chain[i].End to chain[i+1].Start.
+        var oriented = new List<(int Start, float StartAngle, int End, float EndAngle)>(chains.Count);
+        foreach (var c in chains)
+        {
+            float ccw = PositiveDelta(c.AngleA, c.AngleB);
+            bool midOnCcw = PositiveDelta(c.AngleA, c.MidAngle) < ccw;
+            oriented.Add(midOnCcw ? (c.A, c.AngleA, c.B, c.AngleB) : (c.B, c.AngleB, c.A, c.AngleA));
+        }
+        oriented.Sort((x, y) => x.StartAngle.CompareTo(y.StartAngle));
+        for (int i = 0; i < oriented.Count; i++)
+        {
+            var curChain = oriented[i];
+            var nextChain = oriented[(i + 1) % oriented.Count];
+            Bridge(curChain.End, curChain.EndAngle, nextChain.Start, nextChain.StartAngle);
+        }
+
+        static float PositiveDelta(float from, float to)
+        {
+            float d = to - from;
+            while (d < 0) d += MathF.Tau;
+            while (d >= MathF.Tau) d -= MathF.Tau;
+            return d;
+        }
+
+        void Bridge(int fromIdx, float fromAngle, int toIdx, float toAngle)
+        {
+            var e0 = verts[fromIdx];
+            var e1 = verts[toIdx];
+            var p0 = Outer(fromAngle);
+            var p1 = Outer(toAngle);
+            segments.Add((e0, p0));
+
+            float sweep = PositiveDelta(fromAngle, toAngle);
+            int steps = Math.Max(1, (int)MathF.Ceiling(sweep / (MathF.PI / 4f)));
+            var prevPt = p0;
+            for (int s = 1; s < steps; s++)
+            {
+                var pt = Outer(fromAngle + sweep * s / steps);
+                segments.Add((prevPt, pt));
+                prevPt = pt;
+            }
+            segments.Add((prevPt, p1));
+            segments.Add((p1, e1));
+        }
+
+        Vector2 Outer(float angle) => center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * reach;
     }
 
     /// <summary>
