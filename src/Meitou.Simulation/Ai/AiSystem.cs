@@ -1906,11 +1906,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (world.JobScoreFilters.Active) return ScoredWork.Pick(this, world, self, list, epoch, type, held);
 
         int free = 0;
-        foreach (var b in list) if (HasFreeSlot(b, held)) free++;
+        foreach (var b in list) if (HasFreeSlot(b, held) && FarmNeedsWork(world, b)) free++;
         if (free == 0) return null;
         int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, SeedSalts.AiTarget ^ (ulong)epoch << 20 ^ 0x57), free);
         foreach (var b in list)
-            if (HasFreeSlot(b, held) && pick-- == 0) return b;
+            if (HasFreeSlot(b, held) && FarmNeedsWork(world, b) && pick-- == 0) return b;
         return null;
     }
 
@@ -1927,16 +1927,24 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     TownBuilding? AssignedWorkOf(Squad? squad) => squad?.AssignedWork is { } key ? _townPlaces.FindWorkplace(key) : null;
 
     /// <summary>
-    /// Whether a worker on <paramref name="type"/> may work at <paramref name="building"/>: 189 only where it can really work
-    /// (<see cref="RealWork"/>), 190 anywhere.
+    /// Whether <paramref name="building"/> is not a growing watered farm (<c>FarmBuilding::dontNeedWorkRightNow</c>, <c>FUN_1400f6e00</c>).
+    /// Checked at pick time so <see cref="TownPlaceIndex.FindWorkplace"/> and mod work-slot lookups still see every workplace.
+    /// </summary>
+    internal static bool FarmNeedsWork(World world, TownBuilding building) =>
+        Production.ProductionSystem.TownWorkOf(world, building) is not { } m || !Production.ProductionSystem.FarmNeedsNoWork(m);
+
+    /// <summary>
+    /// Whether a worker on <paramref name="type"/> may work at <paramref name="building"/>: not a growing watered farm, and 189 only where it can
+    /// really work (<see cref="RealWork"/>).
     /// </summary>
     static bool WorksAt(World world, TownBuilding building, TaskType type) =>
-        type != TaskType.AutoLabouringMines || RealWork(world, building);
+        FarmNeedsWork(world, building) && (type != TaskType.AutoLabouringMines || RealWork(world, building));
 
     /// <summary>
     /// Whether a mind holds a workplace that is still one its goal <paramref name="type"/> may work at.
     /// </summary>
-    bool HoldsWork(AiMind mind, CampaignTown town, TaskType type) => mind.WorkPost is { } post
+    bool HoldsWork(World world, AiMind mind, CampaignTown town, TaskType type) => mind.WorkPost is { } post
+        && FarmNeedsWork(world, post)
         && (AssignedWorkOf(mind.Squad) is { } assigned ? ReferenceEquals(post, assigned) : WorkplacesFor(town, type).Contains(post));
 
     /// <summary>
@@ -1965,7 +1973,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             bool onJob = mind.Player && OnJobTask(world.Characters.Next[s], cold);
             bool works = type is TaskType.AutoLabouringMines or TaskType.AutoLabouringMinesPretend && !onJob;
             var town = WorkTownOf(mind);
-            if (works && HoldsWork(mind, town, type!.Value)) continue;
+            if (works && HoldsWork(world, mind, town, type!.Value)) continue;
             if (mind.WorkPost is { } left) _workTaken[left] = _workTaken.GetValueOrDefault(left) - 1;
             mind.WorkPost = works ? PickWork(world, id, town, mind.WorkEpoch, type!.Value) : null;
             if (mind.WorkPost is { } got) _workTaken[got] = _workTaken.GetValueOrDefault(got) + 1;
@@ -3025,10 +3033,23 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var face = workAt - n.Position;
         if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Z);
 
+        bool farmIdle = stepAt is not null && mind.Step is TaskType.OperateMachinery or TaskType.PretendToOperateMachinery
+            && !FarmNeedsWork(world, stepAt);
         if (table.Cold(slot) is { } workerCold)
         {
-            workerCold.ActionClip = mind.WorkClip;
-            workerCold.ActionWork = StandingWork(mind.WorkFunctionality, mind.WorkClip, _work.ToolOf(mind.WorkFunctionality));
+            if (farmIdle)
+            {
+                if (workerCold.ActionClip == mind.WorkClip)
+                {
+                    workerCold.ActionClip = null;
+                    workerCold.ActionWork = default;
+                }
+            }
+            else
+            {
+                workerCold.ActionClip = mind.WorkClip;
+                workerCold.ActionWork = StandingWork(mind.WorkFunctionality, mind.WorkClip, _work.ToolOf(mind.WorkFunctionality));
+            }
         }
 
         WorkAtMachine(mind, type, stepAt);

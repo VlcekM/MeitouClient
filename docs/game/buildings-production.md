@@ -957,7 +957,7 @@ the [layout's plant count](#farm-plants), not `amount`.
 - **Setup**: water rate w = `consumption rate`/G x the biome group's `farm water usage` (Desert 8, most 1, Floodlands 0.1);
   harvest and clear rates / G; harvest time at least 1e-6; indoor = `fertility effect` 0; every input's rate is 1.
   Fertility factor F = `1 - (1 - f) x fertility effect`, 0 when f <= `minimum fertility`, f the GROUND resource
-  (`FUN_1400e4320`, `vfunc_91`); F is also the yield. Both the water usage and F apply to indoor farms too, with no indoor branch
+  (`FUN_1400e4320`, `vfunc_91`; **Verified** by decompile of `FarmBuilding::setupResources` `FUN_1400e82a0`, which calls `ProductionBuilding::setupResources` `FUN_14029c670` first and passes `getMiningResourceLevel` (`+0x46c`) to `FUN_1400e4320`, so a non-player farm whose ground resource is 0 gets `f = 0.5` before `FertilityFactor`); F is also the yield. Both the water usage and F apply to indoor farms too, with no indoor branch
   (**Verified**, `FUN_1400e8420`): their effect 0 gives F = 1 unless the ground is at or below the minimum (the shipped indoor
   FARM_DATA have `minimum fertility` -1, so never). The biome crop terms of the crop match C (`FUN_1400dfe10`) and the rain top-up read where the farm stands instead (slot 59 `isIndoors`: interior furniture inside a building, **Verified**), not `fertility effect` 0, which is a separate byte: a hydroponic farm standing outdoors takes the biome match and rain; Meitou `Machine.Indoors`, set at creation and by the power tick. The ghost's popup keeps the flag (the ghost's parent is not read there).
 - **Plants**: each has a growth g. Replant (`FUN_1400e48e0`): every g = -0.2 x U[0,1), `plant start` = their minimum,

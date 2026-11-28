@@ -37,7 +37,7 @@ internal static class ScoredWork
         for (int k = 0; k < list.Count; k++)
         {
             var b = list[k];
-            bool free = ai.HasFreeSlot(b, held);
+            bool free = ai.HasFreeSlot(b, held) && AiSystem.FarmNeedsWork(world, b);
             scores[k] = free ? world.JobScoreFilters.Pass(world, self, type, JobCandidateKind.Workplace, b.Key, b.BuildingId, 1) : 0;
             if (scores[k] > best) (best, ties) = (scores[k], 1);
             else if (scores[k] == best && best > 0) ties++;

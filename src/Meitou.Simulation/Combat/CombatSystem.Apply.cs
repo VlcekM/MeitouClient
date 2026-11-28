@@ -44,13 +44,12 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Applies one combat effect: a shot, a finished reload, the buildings a zone reached, mass-combat XP, or a blow (<see cref="ApplyBlow"/>).
+    /// Applies one combat effect: a shot, a finished reload, mass-combat XP, or a blow (<see cref="ApplyBlow"/>).
     /// </summary>
     public void Apply(World world, in Effect e)
     {
         if (e.Kind == FireEffect) ApplyFire(world, e);
         else if (e.Kind == ReloadEffect) ApplyReload(world, e);
-        else if (e.Kind == ZoneBuildingsEffect) ApplyZoneBuildings(world, e);
         else if (e.Kind == MassCombatEffect) ApplyMassCombat(world, e);
         else if (e.Kind == DodgeXpEffect) ApplyDodgeXp(world, e);
         else if (e.Kind == BlowEffect) ApplyBlow(world, e);

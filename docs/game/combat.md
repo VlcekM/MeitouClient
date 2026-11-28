@@ -254,11 +254,12 @@ HitMaterialType: `HIT_MISSED` dodged 0.2 s, `HIT_SWORD` blocked 0.3 s, flesh or 
   follows the ground (a down ray, clamped to ±15 of the feet, +9). Physics overlap query, at most 20 bodies.
 - **In it**: a character that is not an ally (`isAlly`), not unconscious (`isLiterallyUnconciousNotPretending`), and an enemy (`isEnemy`)
   or the current target; also a slave (slave state 1) that is not the attacker's ally, when the attacker's faction is not the player's (+0x250
-  `isPlayer` null) and not anti-slavery (faction +8). Of the buildings in the box only walls (`WallBuilding`) and doors (`DoorStuff`) take the
-  blow, f = 2 × blunt + 0.5 × cut of the powered packet: a door loses clamp(f, 20, 60) × 0.015 of its construction progress (Building +0x164,
-  via `getBuildState`; a broken door nothing), a wall clamp(f / 2, 10, 60) × 0.003, destroyed at 0 (**Observed**). A gate building is no wall
-  (slot 62 a no-op, [damage](buildings-production.md)); the door's hit tests only its broken flag, not whether it is open, but the query finds its
-  leaf where it slid to, so a lifted gate is out of reach (Meitou: `ZoneBuildings`, the closed centre plus the full slide times the open amount).
+  `isPlayer` null) and not anti-slavery (faction +8). Although `calculateTargetsInAttackZone` contains a type-0 building branch, it calls
+  `FUN_1407862e0` with `type = 1` (characters only, dynamic shapes, mask 3), which rejects every object whose `vfunc_0x20` is not 1 (**Verified**,
+  decompile of `FUN_1406087a0` and `FUN_1407862e0`);
+  stray melee blows therefore never hit doors or walls in the original game. Only `Task_BashDoor` invokes `hitByMeleeAttack` on `DoorStuff` (losing
+  clamp(f, 20, 60) × 0.015 of its construction progress, a broken door nothing) and `WallBuilding` (clamp(f / 2, 10, 60) × 0.003, destroyed at 0;
+  a gate building's slot 62 is a no-op, [damage](buildings-production.md)).
 - Per target the attacker frees that one's attack slot (`AttackSlotManager::freeSlotH`), and after a hit or block takes it off its own engaged
   list (`removeAttackerH`, [attack slots](#attack-slots-and-circling)).
 
@@ -282,9 +283,8 @@ the start allows gap ≤ attack distance + L/2, i.e. a centre distance of attack
 distance loses the term and reaches (0.75 L + r) s only. See [Facing and movement in a swing](#facing-and-movement-in-a-swing).
 
 Meitou (`CombatSystem.Strike`): the box above in 2D, a body counting when its size-scaled footprint circle meets it and its feet are within the
-half-height + 9 of the attacker's; the order is the target first, then by distance (the physics order is arbitrary). Hits left over go to walls
-(the nearest edge of the wall line within the half-width) and doors (the leaf widened by its half-width), nearest first (`ApplyZoneBuildings`);
-a door takes it off its own progress as a bash does ([locks](locks.md#cutting-and-breaking-285--185-cut-286--186-break)). A defender that is not the attacker's target defends only with a block or dodge it is already playing.
+half-height + 9 of the attacker's; the order is the target first, then by distance (the physics order is arbitrary). Stray blows do not hit doors
+or walls (only `LockSystem` door bashing and wall smashing do, [locks](locks.md#cutting-and-breaking-285--185-cut-286--186-break)). A defender that is not the attacker's target defends only with a block or dodge it is already playing.
 
 **Verified** (`FUN_14060a590`, `FUN_14060a2f0`): the zone and the impact check run inside the swing update itself, on the tick the blow index (+0x268) passes the previous tick's (+0x26c), and the hits apply at once. A blow therefore lands even when that same tick also ends the swing (a stop frame, a blocked frame at or past the end) or starts the next one. Meitou (`CombatSystem.Apply`): the blow effect carries its technique; only a hit, knock-out or kill applied earlier on that tick (`CombatSlot.CancelTick`) takes the swing from its attacker, and the attacker's swing state (stop, last outcome) is touched only while the effect's swing is still current; one that ended on that tick gets its pause from this outcome. Before, such blows were dropped (about 1 to 4 per cent of blows in battles of Shek vs bandits, more in the duel scenarios); measured in `--battle` runs.
 

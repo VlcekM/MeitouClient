@@ -220,9 +220,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var p = site.Position;
         if (data.Farm is { } farm)
         {
-            // Every farm alike (FUN_1400e8420): the fertility effect 0 of a hydroponic one makes the ground matter only at or below the minimum, the
-            // biome's water usage applies, and the crop match is the biome's unless the farm stands inside a building.
+            // Every farm alike (FUN_1400e8420 -> FUN_1400e82a0 -> ProductionBuilding::setupResources FUN_14029c670): a non-player farm gets
+            // ProductionBuilding's 0 -> 0.5 fallback before FertilityFactor (FUN_1400e4320), the fertility effect 0 of a hydroponic one makes the
+            // ground matter only at or below the minimum, the biome's water usage applies, and the crop match is the biome's unless the farm stands
+            // inside a building.
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
+            if (fertility == 0 && site.Owner != world.Player.Faction) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
             m.Indoors = IsIndoors(data, site);   // the power tick keeps it
             m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, m.Indoors);
@@ -1892,7 +1895,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <c>FarmBuilding::dontNeedWorkRightNow</c> (vfunc <c>0x4e8</c>, <c>FUN_1400f6e00</c>, <b>Verified</b>): a farm with no plants left to harvest
     /// or clear and no empty water input (a growing watered crop, or one whose last plant was just finished before the next tick replants it).
     /// </summary>
-    static bool FarmNeedsNoWork(Machine m)
+    internal static bool FarmNeedsNoWork(Machine m)
     {
         if (m.Farm is not { } f) return false;
         if (f.Harvested < f.Plants.Length && (f.Death >= m.Data.Farm!.DeathThreshold || f.Growth >= 1)) return false;
