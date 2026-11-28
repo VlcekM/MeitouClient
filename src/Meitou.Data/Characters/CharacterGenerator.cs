@@ -48,7 +48,13 @@ public static class CharacterGenerator
 
         AppearanceFile appearance;
         int morph = -1;
-        if (bodyFile is not null) appearance = bodyFile;
+        if (bodyFile is not null)
+        {
+            // Keep the chosen race and gender on the body's record so later look rebuilds (equipping, saving, editor) do not revert to the .bod2's.
+            bodyFile.Record.References["race"] = [new FcsReference(race.StringId, 0, 0, 0)];
+            bodyFile.Record.Bools["sex female"] = isFemale;
+            appearance = bodyFile;
+        }
         else (appearance, morph) = RollAppearance(db, installRoot, character, faction, race, isFemale, rng, notes);
 
         faction ??= character?.GetReferences("faction").Select(r => db.Find(r.TargetStringId))
