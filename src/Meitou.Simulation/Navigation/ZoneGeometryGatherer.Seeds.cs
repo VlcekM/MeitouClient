@@ -63,6 +63,7 @@ internal sealed partial class ZoneGeometryGatherer
             if (!TerrainOrFloor0Below(g, at, out float y) || y < WorldWater.Height) continue;
 
             g.Seeds.Add(at with { Y = y });
+            g.SurfaceSeeds++;
         }
     }
 

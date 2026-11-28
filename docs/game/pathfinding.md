@@ -491,7 +491,13 @@ sits on a floor-0 walkway at 119..121 over water, its door box spanning 102..156
 to the water (100), the walkway was pruned, the door joined nothing and no path led in. Dropped from the centre, the seed lands on the walkway (120,
 as the outer marker the building codes use), the door joins and a path from the walkway reaches the shop's floor (doors closed, none). `--compare-interiors`
 over 24.18 and the 17 zones this section names: only 24.18 changes, `15-` no longer sealed and `19-` (its marker under water) no longer reached, as in
-the original, which connects the one and not the other. An earlier
+the original, which connects the one and not the other. Seeds claim polygons within 18 of their height (`SeedHeightSlack`, engine choice for authored heights); these
+seeds, which stand on a surface (`ZoneGeometry.SurfaceSeeds`), only within the original's seed distance (4) below them (engine choice: what lies
+further under the surface the seed was dropped onto is another layer, while our top surfaces can read higher than the floor). **Observed** (#1582,
+`--probe` -35539,-63588): with 18 below, the walkway's seed (120) also kept the water layer under its door end (its lowest deck surface 119.8 leaves 19.8
+headroom over 100), a pocket enclosed by the walkway's base and joined to nothing that `tile24.18.hkt` has not; with 4 above as well, the Old Storm
+House `45.33:606-rebirth-INGAME` was sealed: its seed on the stair foot (907) keeps the stair's top beside the door, 6 higher there and behind an
+8.9 portal, only by claiming it (`--compare-interiors towns`). An earlier
 fallback to the terrain under a door seeded the ground inside a walkable foundation (Defensive Gate IV `2934-Walls2.mod`, zone 24.27: foundation
 Y 65..157 over ground at 138); that ground is now removed as inside a solid (below).
 **Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every convex shape (box, capsule, hull), walkable
@@ -629,7 +635,7 @@ built with one of them. The survey therefore builds each interior with the layou
 interior group whether the original connects it (mesh connections in its streaming set) and whether ours, the interior whose hull holds most of its
 faces, is reached from the street (over kept polygons, joins and links from the exterior's kept polygons once the zone's kept set is resolved alone or,
 with `--around n`, with its neighbours; a polygon its own pruning kept must be reached; in its zone or a neighbour's); SEALED marks connected
-in the original but not reached in ours. **Observed** (225 zones, 1090 groups, 1066 connected): 25 sealed (18 ruins, 7 intact), 6 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
+in the original but not reached in ours. **Observed** (`towns`, 282 zones, 1073 groups, 1049 connected): 32 sealed (28 ruins; intact `24.18:8-` below, `14.56:12-`, `35.2:2-`, `47.32:2-`), 3 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
 `--compare` 20.32, 18.35, 21.42 unchanged by the rules below. The ruins' original groups mostly hold the intact interior (14.5 Outposts: our ruins covered
 13 % of their faces), so those tiles were built with the building standing; the original rebuilds them as ruins at load ("Ruin joins" above; coverage
 rises in 14.5 13→40 %, 16.3 8→23 %, 18.45 0→89 %, 19.41 74→78 %, 53.26 62→74 %). The intact ones, by cause (**Observed**, `--interior`, `--probe`, the original's connection edges): unseeded doorless
@@ -638,16 +644,16 @@ polygons) are joined by the rule below (coverage 54.59 51→98 %, 28.43 0→48 %
 points were dropped by the seed ray rule, which tested every building triangle, though their hits were roofs and domes 17..68 above them (the slope
 outside the huts is 22..40° in the original's polygons and ours, not too steep); the rule now tests floor-0/1 parts (groups 9 and 10) only, as the
 original (Generator, seeds), 4 are dropped, the zone keeps 6609 of 8122 polygons (778 before) and all six huts are reached; Storm House `27.22:1821-`'s steps (a 43.7° ramp to 524, continuous as in the original's faces 511..525) met its door landing on an edge
-whose west end took the height of the raised cheek block beside the steps (525 against the ramp's 519), so the seam was not joined (rule below). Not fixed: seven whose tile interior differs from our build. **Verified** (interior hash, Generator; ours computed from our
+whose west end took the height of the raised cheek block beside the steps (525 against the ramp's 519), so the seam was not joined (rule below); Outpost s-II `24.18:15-`, whose door seed fell to the water under its walkway ("Entrance seeds"). Tile interiors that differ from our build: **Verified** (interior hash, Generator; ours computed from our
 placement equals the tile group's `Hash`): Old Storm House `18.9:13-`, Small Shack `27-`, Stephouse `29-`, Outpost s-I `24.18:8-`, Outpost s-II
 `43.49:2-` match, so the original uses the shipped interior and its connections unchanged at run time (no rebuild, the stitch does not apply).
 `24.18:8-` is placed rotated ~174° about a near-horizontal axis, origin y −56 under the water at 100, its door painting at −84..−62 inside the hull,
-while the original's groups lie at 90..140 like our pruned floors and connect along the hull at 100; `43.49:2-`'s exterior polygon at 52305,82100
+while the original's group (`50499`) lies at 100..153 like our pruned floors and holds 14 water faces (face data 3) flat at 100 whose 6
+connections meet the sea along the hull (z −62335 and −62162), so walkers swim in. **Verified** (`FUN_1403cbfa0`): an interior job adds the water quad
+(`FUN_1403c0250`) over the building's box when the box reaches below the water level; Meitou's interiors gather no water. That alone does not seed
+`8-`'s floors: its door's inner marker drops to its lowest floor (−118..−115), 200 under them; `43.49:2-`'s exterior polygon at 52305,82100
 lies ~23 inside our hull. **Observed**: `22.11:2-`'s group lies ~65 higher against our hull than the other houses' (Info − hull minimum y +22, others −24..−67; x/z as theirs),
-i.e. its connected edge at 783 above our hull's top 773, our door at 696: a different height, which the hash would not notice; `24.18:15-`: the
-original's exterior has the door landing at ~121 outside the hull, ours only a pruned sliver at 121..123 beside deep water. Were either rebuilt, the
-original's stitch (10 in height, 2 apart, Generator) could not join our geometry either: their door steps are 12..17, as in `48.13:12-` (step 12..15),
-which the original leaves unconnected.
+i.e. its connected edge at 783 above our hull's top 773, our door at 696: a different height, which the hash would not notice.
 **Observed** (tile 50.24, Lost Town; hashes computed from the level placements): of its 19 buildings the tile has `29-`, `33-` and `47-` standing and
 `17-` ruined, the reverse of their level states; Y-House `17-Newwworld-INGAME`, the town's only intact building (level `destroyed` false, residents
 `_totally empty`, not `building ruined`), has only a ruin's ground-floor group (`180633`, 41 faces), so the original rebuilds its interior intact at

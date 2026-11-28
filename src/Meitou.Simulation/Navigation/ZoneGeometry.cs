@@ -264,6 +264,12 @@ internal sealed class ZoneGeometry
     public List<Vector3> Seeds { get; } = [];
 
     /// <summary>
+    /// How many of the first <see cref="Seeds"/> stand on a gathered surface (the exterior door markers, dropped as the original drops them): the
+    /// pruner matches them within the original's seed distance in height too, not the slack an authored height needs.
+    /// </summary>
+    public int SurfaceSeeds { get; set; }
+
+    /// <summary>
     /// For an interior mesh: its building's first shopkeeper or general node, else (no door either) the original's ray seed on its floor, the seed
     /// when <see cref="Seeds"/> (the inner door markers) find nothing (docs/game/pathfinding.md, "Interior seeds").
     /// </summary>
