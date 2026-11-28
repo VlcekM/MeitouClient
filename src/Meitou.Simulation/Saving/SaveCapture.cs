@@ -204,6 +204,7 @@ public static partial class SaveCapture
     static void WriteFactionsAndTowns(SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, PopulationSystem? population)
     {
         var game = builder.Game;
+        if (loaded is not null) AddMissingFactions(builder, data, world, population);
         UpdateFactions(game, data, loaded, world, population);
         WriteKnownFactions(game, data, world.Player);
         WriteTownKnowledge(builder, data, world.Player);
@@ -509,19 +510,41 @@ public static partial class SaveCapture
     /// </summary>
     static void AddFreshFactions(SaveBuilder builder, PopulationData data)
     {
+        for (int a = 0; a < data.Factions.Count; a++) AddFaction(builder, data, a, 1000);
+    }
+
+    /// <summary>
+    /// Adds to a loaded save each faction of the data it lacks, as a new save has it (<see cref="AddFaction"/>): one a mod enabled since the save
+    /// was made adds. Without its GAMESTATE_FACTION the faction's own relations were never written and went back to its FACTION values at every
+    /// load, while the other factions' tables kept their side (docs/formats/save.md "Faction trust, war flags, bed rent and turrets").
+    /// </summary>
+    static void AddMissingFactions(SaveBuilder builder, PopulationData data, World world, PopulationSystem? population)
+    {
+        var saved = builder.Game.Factions.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         for (int a = 0; a < data.Factions.Count; a++)
         {
-            var f = data.Factions[a];
-            bool player = a == data.PlayerFaction;
-            var table = new List<SaveRelation>();
-            if (!player)
-            {
-                for (int b = 0; b < data.Factions.Count; b++)
-                    table.Add(new SaveRelation(data.Factions[b].Id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
-            }
+            if (saved.Contains(data.Factions[a].Id)) continue;
 
-            builder.AddFaction(f.Id, f.Name, player, 1000, table, rank: data.Relations.Rank(a)).GlobalTrust = data.Relations.GlobalTrust(a);
+            float prosperity = population is null ? 1000 : (float)population.ProsperityOf(world, a);
+            AddFaction(builder, data, a, prosperity);
         }
+    }
+
+    /// <summary>
+    /// Adds faction <paramref name="a"/> with its live relation table and war flags (none for the player's), rank and global trust.
+    /// </summary>
+    static void AddFaction(SaveBuilder builder, PopulationData data, int a, float prosperity)
+    {
+        var f = data.Factions[a];
+        bool player = a == data.PlayerFaction;
+        var table = new List<SaveRelation>();
+        if (!player)
+        {
+            for (int b = 0; b < data.Factions.Count; b++)
+                table.Add(new SaveRelation(data.Factions[b].Id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
+        }
+
+        builder.AddFaction(f.Id, f.Name, player, prosperity, table, rank: data.Relations.Rank(a)).GlobalTrust = data.Relations.GlobalTrust(a);
     }
 
     /// <summary>
