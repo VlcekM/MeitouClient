@@ -297,6 +297,21 @@ public sealed partial class ProductionSystem
         }
 
         /// <summary>
+        /// A corpse lift still walking to its body whose job can no longer run, and no other job can (a gate shut its way, <see cref="CorpseUnderWay"/>),
+        /// ends: the walk stops and the errand is over. Other errands end by their own rules.
+        /// </summary>
+        public void Stop(World world, int slot, int k)
+        {
+            var table = world.Characters;
+            var cold = table.Cold(slot)!;
+            var id = table.IdOf(slot);
+            if (!owner._errands.TryGetValue(id, out var e) || e.Kind != ErrandKind.Corpse || !Lifting(table, slot, cold, e) || cold.LiftTime >= 0) return;
+
+            owner._errands.Remove(id);
+            TaskStart.End(world, slot, TaskEnd.Done);
+        }
+
+        /// <summary>
         /// The finder's pick, kept for <see cref="Start"/>: the job can run when it found a body.
         /// </summary>
         DecisionCheck Found(World world, int slot, int k, (CharacterId Id, Vector2 Goal)? body)
