@@ -397,15 +397,18 @@ within 300 units of the camera (330 once dangling); farther it follows the anima
 ## Getting up
 
 `Task_GetUp` (`FUN_14033ca10` start, `FUN_140334a20` update):
-- Clip: humans `standing up 3`; `crawl idle down` with leg state 1–2; `swim idle` in deep water
-  (`FUN_1405c7fd0` level 3); animals their state-matching idle (`AnimationClass::vfunc_25`). No
-  face-up/face-down variant.
+- Clip: the animation class's slot `+0xd8` (`+0xd0` in deep water, `FUN_1405c7fd0` level 3). Humans (`FUN_14051e3d0`): `standing up 3`;
+  `crawl idle down` with leg state 1–2; `swim idle` in deep water. Animals (`AnimationClassAnimal`, vtable `0x1416f4588`): both slots
+  (`FUN_1405c5630`, `FUN_1405c5620`) return `getIdleAnimation` (slot `+0xc8`, `FUN_14051f320`), one idle of the animal's list drawn at random.
+  No face-up/face-down variant. With no clip the start ends the task at once, before `+0x278` (getting up) is set (**Verified**, decompile and
+  vtables of the 1.0.68 exe).
 - `FUN_1407d36e0` → `FUN_1407d3130`: heading = root→`Bip01 Head` direction flattened to the ground
   (rotation from +Z); each bone blends from its ragdoll pose to the clip's first key over 0.75 s
   (`FUN_1407d28e0`: nlerp rotation, lerp translation), then the bones return to animation.
 - The task ends (**Verified** decompile of `FUN_140334a20`) once the ragdoll blend object (AnimationClass `+0x2f0`) is absent or its blending
   flag (`+0x61`, `FUN_1407d1400`) is clear, and either the task's posture flag (`+0x78`, set at the start from posture > 0) is set or the clip
-  passed 0.86. So a waker staying low or crawling (tasks 52) is let go when the 0.75 s blend ends, at once without one; posture 0 (65) stands
+  passed 0.86. The blend's end plays the clip as the action (`FUN_1407d28e0` → `playAction` `FUN_1405203b0`, rate 1 x the record's
+  `play speed`); a clip not playing reads as 1.01 (`FUN_1405b39f0`), so past 0.86. So a waker staying low or crawling (tasks 52) is let go when the 0.75 s blend ends, at once without one; posture 0 (65) stands
   through the clip. Its end clears `+0x278` (getting up) and sets the posture (vfunc 0x370).
 - Also run when a crawler's leg comes back up (posture 2 to 0, `FUN_1405c7e20`; **Observed**): no ragdoll, so no blend, and the character stands through `standing up 3` (clip past 0.86). Meitou: `CombatSystem.Act` holds it
   (`GetUpClipSeconds`) and `AnimationSystem` plays the clip (`CharacterAnimation.WasCrawling`); one kneeling at a treatment (`FirstAidSystem.AtTreatment`) is neither held nor shown standing and stays at its treatment, as a crippled character treating its own leg did in the original ([Fixing Legs](ai-tasks.md#medic-jobs), **Observed**; the 7.45 s hold stopped the treatment while the untreated damage pulled the leg back down, so it fell and was knocked out again and again); posture 1 to 0 (Stand Up) does the same since the setter queues 65 for every return to posture 0 (**Verified**, `FUN_1405c7e20`, `FUN_14033ca10` plays the clip whatever the posture) Checked offscreen in `--sandbox`: leg 80 below the KO point crawls the next tick, a heal 2 s later plays `standing up 3`.
@@ -413,6 +416,10 @@ within 300 units of the camera (330 once dangling); farther it follows the anima
 - The start (when it found a clip) copies the character's position into the Hold point (CharStats `+0x130`, **Verified** `FUN_14033ca10`).
 - Meitou (`CombatSystem.Act`; the hold is what the get-up order 65 / 52 acts out, `BodyOrders`, which ends with it): a waker staying low or crawling is held `RagdollSystem.GetUpBlend` after a whole-body ragdoll, else not at all,
   and plays no standing-up clip (`AnimationSystem`); the Hold point is moved where it wakes while Hold is on.
+- Meitou animals (`CombatSystem.AnimalGetUpSeconds`, set by `AnimationSystem`): the hold is one of the animal's idles, drawn by `idle chance`,
+  to 0.86 at its play speed; none with no idle. Its animation fades back into its standing idles, drawn on their own (engine choice). **Observed**
+  (headless, issue #1601's save, a 3 s debug knock-out): the Bonedog took orders again 180 ticks after waking (its `idle2` / `idle3`),
+  a human 252; with `standing up 3` the dog had been held 248, dropping the player's orders while it already stood.
 - Meitou hold (`CombatSystem.Act`, measured headless): a posture-0 waker is held `GetUpClipSeconds` (clip length x 0.86 / play speed; `standing up 3` is 8.67 s at speed 1, so 7.45 s)
   plus `GetUpBlend` only when it wakes out of a whole-body ragdoll (the same test that starts the clip at -0.75 s in `AnimationSystem`), so the hold ends on the tick the played clip passes 0.86.
   The earlier constant added the blend with no ragdoll, 23 ticks past the clip. The posture flag `+0x78` is no animation event: `FUN_14033ca10` sets it from the posture (> 0) at the start, so a posture-0 waker is released only by the clip. **Observed** in `--sandbox` (a real ragdoll KO of the hero, the full load order, whose `standing up 3` plays at about 4x): the earlier constant held 246 ticks while the clip ended at 65, a 181-tick gap; now the hold is 78 ticks and a move order at wake+150 takes effect within 5 ticks. One carried or waking in a bed plays no clip (engine choice) and is not held.

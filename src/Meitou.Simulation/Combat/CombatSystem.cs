@@ -262,6 +262,13 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     public float GetUpClipSeconds { get; set; }
 
     /// <summary>
+    /// How long an animal's get-up clip plays (set by the animation system, which owns the clips): an animal's <c>Task_GetUp</c> plays one of its
+    /// idles (<c>AnimationClassAnimal</c> slot <c>+0xd8</c> returns <c>getIdleAnimation</c>), the one the roll in [0, 1) draws, to <c>GetUpEnd</c>
+    /// over its play speed; 0 when it has no idle. Null for a character that is no animal, which takes <see cref="GetUpClipSeconds"/>.
+    /// </summary>
+    public Func<CharacterCold, float, float?>? AnimalGetUpSeconds { get; set; }
+
+    /// <summary>
     /// The outdoor sight a fighter senses a current target within (before the race's multiplier; <see cref="AggroSettings.SightRange"/>'s default).
     /// </summary>
     public float SenseRange { get; set; } = AggroSystem.OutdoorSight;

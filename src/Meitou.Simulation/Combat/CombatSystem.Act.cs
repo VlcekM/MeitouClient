@@ -306,7 +306,7 @@ public sealed partial class CombatSystem
         WakeUp(world, i, cold, ref s, now, dt);
 
         // The leg back up (posture 2 to 0, not a waking): the posture setter queues the get-up task 65 (FUN_1405c7e20), which stands the character
-        // through the `standing up 3` clip with no bone blend (no ragdoll to leave: FUN_140334a20), holding it like a waker.
+        // through its get-up clip (a person's `standing up 3`) with no bone blend (no ragdoll to leave: FUN_140334a20), holding it like a waker.
         // One kneeling at a treatment stays at it instead (AtTreatment): in the original a crippled character treating itself went on kneeling until
         // the leg was fully bandaged and stood only then (Observed, original 1.0.68, docs/game/ai-tasks.md "Medic jobs", Fixing Legs). The get-up's
         // hold would stop the treatment (FirstAidSystem.Act) while the untreated damage pulls the leg back under the knock-out point, which knocks
@@ -315,9 +315,10 @@ public sealed partial class CombatSystem
         bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, (CharacterTask)next[i].Task);
         bool stood = s.Crawl && !crawling && !atTreatment && !s.Down && !cold.Medical.Incapacitated && !cold.Medical.Prone && cold.CarriedBy.IsNone;
         if (stood) cold.BodyEvents |= BodyEvents.StoodUp;
-        if (stood && GetUpClipSeconds > 0)
+        float standClip = stood ? GetUpSeconds(world, i, cold, now) : 0;
+        if (standClip > 0)
         {
-            cold.GettingUpUntil = now + (int)MathF.Ceiling(GetUpClipSeconds / dt);
+            cold.GettingUpUntil = now + (int)MathF.Ceiling(standClip / dt);
             cold.StaggeredUntil = Math.Max(cold.StaggeredUntil, cold.GettingUpUntil);
             if (Orders.Has(cold, CharacterOrders.Hold)) cold.HoldPoint = prev[i].Position;
         }
@@ -397,13 +398,14 @@ public sealed partial class CombatSystem
         // Waking: it gets up (Task_GetUp, docs/game/ragdolls.md "Getting up"), less wanted as a target and left alone by a hit while its fight is
         // off. Standing up takes the clip's played length, after the bone blend when it wakes out of a whole-body ragdoll; one staying low or
         // crawling (posture above 0) is held only for that blend, else not at all (FUN_140334a20). One carried or in a bed plays no get-up clip
-        // (AnimationSystem), so it is held for none either.
-        if (s.Down && !cold.Medical.Incapacitated && GetUpClipSeconds > 0)
+        // (AnimationSystem), so it is held for none either. Without a clip (an animal with no idle) the task ends at its start and holds nothing.
+        float clip = s.Down && !cold.Medical.Incapacitated ? GetUpSeconds(world, i, cold, now) : 0;
+        if (clip > 0)
         {
             bool whole = world.SystemOf<Ragdolls.RagdollSystem>()?.WasWhole(table.IdOf(i)) == true;
             float hold = cold.Medical.StayingLow || cold.Medical.Crawling
                 ? whole ? Ragdolls.RagdollSystem.GetUpBlend : 0
-                : CharacterFacts.PlaysGetUp(cold) ? GetUpClipSeconds + (whole ? Ragdolls.RagdollSystem.GetUpBlend : 0) : 0;
+                : CharacterFacts.PlaysGetUp(cold) ? clip + (whole ? Ragdolls.RagdollSystem.GetUpBlend : 0) : 0;
 
             // It neither walks, works nor fights until then (Task_GetUp holds the character).
             if (hold > 0)
@@ -415,6 +417,19 @@ public sealed partial class CombatSystem
             // The get-up's start puts the Hold point where it wakes (FUN_14033ca10).
             if (Orders.Has(cold, CharacterOrders.Hold)) cold.HoldPoint = prev[i].Position;
         }
+    }
+
+    /// <summary>
+    /// The played seconds of the character's get-up clip, which <c>Task_GetUp</c>'s start takes from the animation class (<c>FUN_14033ca10</c>, its
+    /// slot <c>+0xd8</c>): a person's <see cref="GetUpClipSeconds"/>, an animal's from one of its own idles (<see cref="AnimalGetUpSeconds"/>), drawn
+    /// with a roll keyed by the character and the tick.
+    /// </summary>
+    float GetUpSeconds(World world, int i, CharacterCold cold, int now)
+    {
+        if (AnimalGetUpSeconds is not { } animal) return GetUpClipSeconds;
+
+        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(i)), RngPurpose.Animation, (ulong)now);
+        return animal(cold, Rng.Float(roll)) ?? GetUpClipSeconds;
     }
 
     /// <summary>

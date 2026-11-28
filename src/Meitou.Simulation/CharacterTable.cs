@@ -1037,8 +1037,8 @@ public sealed class CharacterCold
     internal Combat.BodyEvents BodyEvents { get; set; }
 
     /// <summary>
-    /// The tick its get-up after a knockout ends (<see cref="Combat.CombatSystem.GetUpClipSeconds"/> from waking, after the clip; Character +0x278
-    /// isCurrentlyGettingUp).
+    /// The tick its get-up after a knockout ends (its get-up clip's time from waking, <see cref="Combat.CombatSystem.GetUpClipSeconds"/> or an
+    /// animal's <see cref="Combat.CombatSystem.AnimalGetUpSeconds"/>, after the clip; Character +0x278 isCurrentlyGettingUp).
     /// </summary>
     public long GettingUpUntil { get; set; }
 
