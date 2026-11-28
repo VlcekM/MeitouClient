@@ -53,7 +53,7 @@ rows above its tabs:
   button goes to plain Faithful (a saved Meitou preset is kept for the Meitou button), Meitou to the saved Meitou preset. Files
   `presets/<name>.json` beside `meitou.user.json` (`format`, `name`, `meitou` = the build's tag, `look`: `faithful` for a Faithful
   preset, `values`): a preset holds what differs from Meitou's and, a Faithful one, from the game's, so an older game reads it as the
-  nearest Meitou preset; a Faithful one also holds the technique choices, which the launcher writes. Share copies the look as it is now
+  nearest Meitou preset; a Faithful one also holds the technique choices above Faithful's caps, set with it (the others capped). Share copies the look as it is now
   (`MT1:` + base64 of the deflated JSON), Paste adds one with its side (at most 64 KiB inflated; names at most 40 characters,
   `LookPresetFile`, shared with the launcher). A preset whose file fails to write is not added. Unsaved `faithfulLook` is guessed from
   the effect switches (tier switches and bloom ignored) and not saved; `--faithful all` / `--meitou all` set it, a partial list leaves it

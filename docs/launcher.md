@@ -220,7 +220,7 @@ setting reaches the launcher with its release; the launcher knows none of them. 
   Faithful on), the changes from it
   (`looks.keys`, the look tabs' settings: Revert; Save for the player's own), Save as (a name), Share (an `MT1:` code on the clipboard),
   Paste, Delete (two clicks). Files and codes are the game's (`LookPresetFile`, Meitou.Core); a saved preset holds what differs from
-  `looks.meitou` and, on Faithful (`look`: `faithful`), from `looks.faithful` with the technique choices, marked `looks.made`; Share
+  `looks.meitou` and, on Faithful (`look`: `faithful`), from `looks.faithful` with the technique choices above `looks.faithfulCaps`, marked `looks.made`; Share
   copies the look as it is now. A preset's `mods` values ([modding](modding.md), "Look presets") are written to `modSettings` when
   it is chosen, those the look before held and it does not removed (the mod's default); they go with the preset when it is saved or
   shared. The launcher shows no mod setting and knows none but those a preset holds: one changed in the game stays as it is, and the game

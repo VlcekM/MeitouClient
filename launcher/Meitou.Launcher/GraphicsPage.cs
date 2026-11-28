@@ -773,8 +773,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The look values a preset saved now holds: those that differ from Meitou's and, on Faithful, from the game's, with the technique choices
-    /// (which the launcher writes over the switches they stand for), as the game saves them.
+    /// The look values a preset saved now holds: those that differ from Meitou's and, on Faithful, from the game's with the technique choices
+    /// above Faithful's caps (which the launcher writes over the switches they stand for), as the game saves them.
     /// </summary>
     Dictionary<string, float> CurrentValues(SettingsLooks l, bool faithful)
     {
@@ -791,7 +791,8 @@ public sealed partial class MainWindow
         }
         if (!faithful) return values;
 
-        foreach (var key in l.FaithfulCaps.Keys) values[key] = MathF.Round(Current(key));
+        var raised = l.FaithfulCaps.Where(c => MathF.Round(Current(c.Key)) > c.Value).Select(c => c.Key);
+        foreach (var key in raised) values[key] = MathF.Round(Current(key));
         return values;
     }
 

@@ -429,6 +429,11 @@ sealed class LookPresets(SettingsMenu menu)
     #region Look toggles and sliders
 
     /// <summary>
+    /// The technique choices in the order they are set: the indirect light before the traced sun that needs it.
+    /// </summary>
+    static readonly string[] ChoiceOrder = [WorldFrame.GiChoice, WorldFrame.OcclusionChoice, WorldFrame.SunShadowsChoice];
+
+    /// <summary>
     /// The look switches (Meitou features with a look key) with their keys and Meitou defaults.
     /// </summary>
     IEnumerable<(string Key, Toggle Toggle, bool Default)> LookToggles() =>
@@ -585,7 +590,24 @@ sealed class LookPresets(SettingsMenu menu)
         {
             slider.Set(LookValue(look, key, slider, meitou));
         }
+        if (look.Faithful) SetFaithfulChoices(look);
         if (!ReferenceEquals(look, FaithfulOwn)) menu.LookMods.Apply(look.Mods);
+    }
+
+    /// <summary>
+    /// A Faithful look's technique choices, as the launcher writes them: the preset's, else each at most Faithful's cap
+    /// (<see cref="WorldFrame.FaithfulChoices"/>; one below kept, the sun's shadows off stay off).
+    /// </summary>
+    void SetFaithfulChoices(LookPreset look)
+    {
+        foreach (string label in ChoiceOrder)
+        {
+            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == label) is not { } choice) continue;
+
+            float cap = WorldFrame.FaithfulChoices[label];
+            float target = look.Values.TryGetValue(label, out float own) ? own : MathF.Min(MathF.Round(choice.Get()), cap);
+            if (MathF.Round(choice.Get()) != MathF.Round(target)) choice.Set(target);
+        }
     }
 
     /// <summary>
@@ -640,7 +662,7 @@ sealed class LookPresets(SettingsMenu menu)
         }
 
         menu.Tiers.LastTier = tier;
-        menu.Notice = !look.Faithful ? Loc.Tr("Meitou look: {1}.", Loc.Tr(look.Name))
+        menu.Notice = !look.Faithful ? Loc.Tr("Meitou look: {1}.", look.Name)
             : ReferenceEquals(look, FaithfulOwn) ? "Faithful: every graphics feature as the game ships it."
             : Loc.Tr("Faithful look: {1}.", look.Name);
     }
@@ -737,8 +759,8 @@ sealed class LookPresets(SettingsMenu menu)
 
     /// <summary>
     /// The look values a preset saved now holds: those that differ from Meitou's and, on Faithful, from the game's (so a game older than the
-    /// preset's look reads it as close as a Meitou preset can be). A Faithful preset holds the technique choices too: the launcher writes a choice
-    /// over the switches it stands for, and caps Faithful's (<see cref="WorldFrame.FaithfulChoices"/>) where the preset does not set them.
+    /// preset's look reads it as close as a Meitou preset can be). A Faithful preset holds the technique choices above Faithful's caps
+    /// (<see cref="WorldFrame.FaithfulChoices"/>) too: the game and the launcher set them, and cap the others (<see cref="SetFaithfulChoices"/>).
     /// </summary>
     Dictionary<string, float> SavedValues()
     {
@@ -759,9 +781,9 @@ sealed class LookPresets(SettingsMenu menu)
 
         if (!faithful) return set;
 
-        foreach (var choice in menu.Values.Sliders.Where(c => WorldFrame.ChoiceSliders.Contains(c.Label)))
+        foreach (var choice in menu.Values.Sliders.Where(c => WorldFrame.FaithfulChoices.ContainsKey(c.Label)))
         {
-            set[choice.Label] = MathF.Round(choice.Get());
+            if (MathF.Round(choice.Get()) > WorldFrame.FaithfulChoices[choice.Label]) set[choice.Label] = MathF.Round(choice.Get());
         }
 
         return set;
