@@ -142,7 +142,11 @@ Action properties seen: `0x0F` (int ms, 1000 to 10000 on stops and plays: the fa
    paths around the listener). With bit 0 clear a node takes its parent's positioning.
 7. Aux sends: u8 bits; bit 2 = overrides the parent's sends, bit 3 = four user-defined aux bus ids follow (u32 each, 0 = none). Seen: `00`, `04`, `08`, `0C`. Only 6 nodes of `SFX_General_Bank` and one of `VO_Bank`
    send, all to `[23F4785D, 5E1D37D4]`; there is no send level property (**Observed**: the send is the voice level times the attenuation's aux curve).
-8. Advanced settings: u8 bits, u8 virtual voice behaviour (1), u16 max instances, u8 below-threshold behaviour, u8 bits.
+8. Advanced settings: u8 bits, u8 virtual voice behaviour (1), u16 max instances, u8 below-threshold behaviour, u8 bits (HDR and loudness). The
+   first bits, as the wwiser parser names them for this version: 0 = at the limit the newest play is turned away (else the oldest is stopped), 1 = over
+   the limit a voice goes virtual, 3 = the node's own limit replaces its parent's, 4 = the node's virtual-voice options replace its parent's; bit 2 is
+   unnamed there. Seen (only in `SFX_General_Bank`): `08` and `0C` with max instances 1 to 4, `00` with 3 (two sounds that keep their parent's).
+   Meitou's use: [playback limits](../audio.md#playback-limits).
 9. States: u32 group count; per group u32 group id, u8 sync type, u16 count, (u32 state id, u32 state object id) pairs.
 10. RTPC list.
 

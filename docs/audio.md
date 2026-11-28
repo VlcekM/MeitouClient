@@ -498,7 +498,8 @@ host running without sound.
   - **Timing.** A start is placed at the output frame at or after the exact time inside the block being mixed, with the fractional part as
     the clip's starting phase, and a clip fades into silence over its last frame, so a segment that follows another at its cue leaves no
     gap and no overlap: the main theme's 281.7 s loop, 12,423,326.475 output frames long, repeats without a missing or doubled frame.
-  - Plays are not exclusive: a `_Play` posted while the last still sounds (a short `Music frequency`) starts a second instance. Not done, since no Kenshi bank needs it: stingers, transition segments, special track types, clip
+  - Plays are not exclusive: a `_Play` posted while the last still sounds (a short `Music frequency`) starts a second instance unless a
+    [playback limit](#playback-limits) turns it away. Not done, since no Kenshi bank needs it: stingers, transition segments, special track types, clip
     automation, the transition rules' fades, `continue playback`, the radio's 3D attenuation. `UnloadBank` cuts what plays from the bank,
     drops its recordings and objects (those of the same id in another loaded bank stay).
 - `MusicDirector` is the game's music rules above. `Update(music)` each frame takes the `music` of the region under the pivot (null when
@@ -583,7 +584,7 @@ stream) from where it stopped; a one-shot that ran out meanwhile ends. Trimmed m
 capped. A stream is never sought: NVorbis 0.10.5's `SeekTo` does not work on the converted WEMs (**Verified** on the install's banks: a fresh reader, one
 seek, one read of 4096 frames against the straight decode, 12 places in each clip of 15 s or more; of the first 1601 seeks 60 never returned from the read,
 131 threw `GranulePos mismatch` and 138 gave other samples). A read that never returns stops the mixer: every sound gone until restart, nothing in the log
-(issues #538, #542; the quiet ambience beds are the first voices capped in a crowd, and sought when they came back). The game's own Wwise limits (`STMG` max voices and volume threshold, each node's max instances, read but not modelled) are not this rule. The `--quit-after` log
+(issues #538, #542; the quiet ambience beds are the first voices capped in a crowd, and sought when they came back). The game's own Wwise limits (`STMG` max voices and volume threshold, read but not modelled; each node's max instances, [below](#playback-limits)) are not this rule. The `--quit-after` log
 shows how many sounds were capped. After the mix a peak limiter (both modes, `AudioOutput.Limit`: ceiling 0.89, instant attack, 0.15 s release) turns a
 loud sum down instead of hard-clipping it at the 16-bit conversion.
 
@@ -591,6 +592,21 @@ Starting a sound is the real cost of a big fight: opening a Vorbis stream (its c
 hundreds of footsteps, swings and hits a second overran the audio thread (**Observed** with `meitou-tools audio render`: 700 hits and grunts in 8 s cost 1.7 s
 of mixing). Clips up to 20 s are decoded once and shared by their voices (`PcmCache`, up to 256 MB; longer clips, the music and anything past the budget
 stream as before): the same render takes 0.57 s, about 0.3 ms a sound once its clip is decoded. A capped voice on shared samples catches up by moving its place.
+
+### Playback limits
+
+A node's advanced settings ([node base](formats/wwise-bnk.md#node-base) item 8) may limit how many of its plays sound at once on one game object.
+`WwisePlayer.AdmitPlay` applies a limit when every reading of the format agrees: the node sets max instances, overrides its parent's limit (bit 3)
+or has no parent, sets neither bit 1 nor bit 2, and each play sounds one voice at a time (a sound; a step or uncrossfaded continuous random or sequence
+container; a step switch container with at most one child per value), so counting plays and counting voices are the same. A new play of the node or of
+anything under it (not a child of a play already inside it) on a full object is turned away when bit 0 is set, else the oldest plays are stopped at once.
+Plays that are fading out do not count. Not applied (left unlimited): bit 2 (15 containers of `SFX_General_Bank`; it is set only together with bit 3),
+layer containers and other nodes that sound several voices at once.
+
+**Observed** (`meitou-tools audio` on the install's banks): of the 24 banks only `SFX_General_Bank` limits, 47 nodes (the footsteps switch
+`16468A94` at 1 per object, about 40 containers under the actor-mixer `3808BFD8` at 1 to 4). The Vanilla Style Music Expanded mod (Workshop
+3436247219) relies on it: its four endless music containers (limit 1, bit 0) are played by every biome's `Enter_` event, which stops the other three
+but not its own, so without the limit each day/night or biome change stacked another song (issue #1586; reproduced with `audio render`).
 
 ### Hearing range
 
@@ -628,9 +644,14 @@ its 9 PCM recordings decode, and the 9 events it adds are the names its ANIMATIO
 `MusketDouble`, `MusketFinish1` to `3`), which [animation events](#characters-footsteps-combat-voices) play. A code mod plays any loaded
 event by name with `PostSound` ([modding](modding.md), "Sounds").
 
+**Observed** with Vanilla Style Music Expanded (Workshop 3436247219, banks dumped with `meitou-tools audio`): it lists a 1.36 GB bank named
+`Dunes_Music_Bank` and 13 empty 32-byte banks named after the other music and `SFX_Amb_*` banks. The big bank holds the 20 biome `Enter_` events (the
+ids of the game's), so it replaces the ambience beds with four looping music containers on the master bus `E2B7BC37`, which has no RTPC: the
+`Music volume` slider (`User_Volume_Music`, on the music bus `BA70EAC8`) cannot turn that music down, in the original as in Meitou.
+
 ### Not done
 
-The callers that post effects, the game's Wwise voice limits (Meitou has its own [cap](#voice-cap)), obstruction and occlusion (the game uses none), serial effect slots and the cone as Wwise draws it.
+The callers that post effects, the game's `STMG` voice limits (Meitou has its own [cap](#voice-cap)), the playback limits not applied ([above](#playback-limits)), obstruction and occlusion (the game uses none), serial effect slots and the cone as Wwise draws it.
 
 ## In the viewer and the game
 

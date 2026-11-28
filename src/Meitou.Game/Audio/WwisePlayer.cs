@@ -584,9 +584,14 @@ public sealed partial class WwisePlayer : IDisposable
     }
 
     /// <summary>
-    /// The instance for a played node; null for a node that cannot play.
+    /// The instance for a played node; null for a node that cannot play or that a playback limit turns away.
     /// </summary>
-    Instance? Create(WwiseObject node, Instance? parent) => node switch
+    Instance? Create(WwiseObject node, Instance? parent) => AdmitPlay(node, parent) ? NewInstance(node, parent) : null;
+
+    /// <summary>
+    /// The instance of a node's kind; null for a node that cannot play.
+    /// </summary>
+    Instance? NewInstance(WwiseObject node, Instance? parent) => node switch
     {
         WwiseSound s => new SoundInstance(this, s, parent),
         WwiseRandomSequence r => new RandomSequenceInstance(this, r, parent),
@@ -633,6 +638,87 @@ public sealed partial class WwisePlayer : IDisposable
     /// A global game parameter's value; 0 when never set.
     /// </summary>
     float Parameter(uint id) => _parameters.TryGetValue(id, out var v) ? v : 0;
+
+    #endregion
+
+    #region Playback limits
+
+    /// <summary>
+    /// Advanced settings bit 0: at the limit the new play is turned away (else the oldest is stopped).
+    /// </summary>
+    const byte KillNewest = 0x01;
+    /// <summary>
+    /// Advanced settings bit 1: over the limit, a voice goes virtual instead of being stopped.
+    /// </summary>
+    const byte UseVirtualBehaviour = 0x02;
+    /// <summary>
+    /// Advanced settings bit 2, set only together with bit 3 (docs/formats/wwise-bnk.md#node-base).
+    /// </summary>
+    const byte AdvancedBit2 = 0x04;
+    /// <summary>
+    /// Advanced settings bit 3: the node's own limit replaces its parent's.
+    /// </summary>
+    const byte OverridesParentLimit = 0x08;
+
+    /// <summary>
+    /// Applies the playback limits of <paramref name="node"/> and its parents to a new play of it under <paramref name="parent"/> (docs/audio.md
+    /// "Playback limits"). A limit the parent already plays inside is not a new play there. False when a full limit turns the play away; a full
+    /// limit that stops the oldest stops as many as make room.
+    /// </summary>
+    bool AdmitPlay(WwiseObject node, Instance? parent)
+    {
+        ulong gameObject = parent?.GameObject ?? _postingObject;
+        foreach (var limited in Chain(node))
+        {
+            if (LimitOf(limited) is not { } max) continue;
+            if (parent is not null && IsUnder(parent.Node, limited.Id)) continue;
+
+            var playing = new List<Instance>();
+            foreach (var r in _roots) r.CollectPlays(limited.Id, gameObject, playing);
+            if (playing.Count < max) continue;
+            if ((NodeOf(limited)!.AdvancedBits & KillNewest) != 0) return false;
+
+            foreach (var oldest in playing.OrderBy(i => i.StartTime).Take(playing.Count - max + 1)) oldest.End();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is the bank object <paramref name="id"/> or under it.
+    /// </summary>
+    bool IsUnder(WwiseObject node, uint id) => Chain(node).Any(n => n.Id == id);
+
+    /// <summary>
+    /// The playback limit a node applies per game object; null when it has none Meitou applies: no limit, one inherited from its parent (bit 3 clear
+    /// on a node that has one), the virtual-voice behaviour, bit 2, or a node whose play may sound more than one voice at a time.
+    /// </summary>
+    int? LimitOf(WwiseObject o)
+    {
+        if (NodeOf(o) is not { MaxInstances: > 0 } node) return null;
+        if ((node.AdvancedBits & OverridesParentLimit) == 0 && node.ParentId != 0) return null;
+        if ((node.AdvancedBits & (UseVirtualBehaviour | AdvancedBit2)) != 0) return null;
+
+        return OneVoicePerPlay(o) ? node.MaxInstances : null;
+    }
+
+    /// <summary>
+    /// Whether a play of <paramref name="o"/> sounds at most one voice at any time, so a limit counts the same whether it counts plays or voices: a
+    /// sound; a random or sequence container that plays one child at a time (step, or continuous without a crossfade); a step switch container with
+    /// at most one child per value; each with children alike (one not loaded cannot play).
+    /// </summary>
+    bool OneVoicePerPlay(WwiseObject o) => o switch
+    {
+        WwiseSound => true,
+        WwiseRandomSequence r => ((r.Flags & 0x08) == 0 || r.TransitionMode is 0 or 3) && r.Children.All(OneVoicePerPlay),
+        WwiseSwitchContainer w => !w.ContinuousValidation && w.Switches.All(s => s.Nodes.Length <= 1) && w.Children.All(OneVoicePerPlay),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Whether the bank object <paramref name="id"/> sounds at most one voice per play; true when it is not loaded.
+    /// </summary>
+    bool OneVoicePerPlay(uint id) => !_objects.TryGetValue(id, out var o) || OneVoicePerPlay(o);
 
     #endregion
 
@@ -772,6 +858,24 @@ public sealed partial class WwisePlayer : IDisposable
             _stopping = true;
             _fadeTarget = 0;
             _fadeRate = Math.Max(_fadeRate, _fade / seconds);
+        }
+
+        /// <summary>
+        /// Adds to <paramref name="into"/> the plays of the bank object <paramref name="limited"/> on <paramref name="gameObject"/> in this tree
+        /// that are not stopping: each topmost instance whose node is it or under it.
+        /// </summary>
+        public void CollectPlays(uint limited, ulong gameObject, List<Instance> into, bool stopping = false)
+        {
+            if (Done || GameObject != gameObject) return;
+
+            stopping |= _stopping;
+            if (_player.IsUnder(Node, limited))
+            {
+                if (!stopping) into.Add(this);
+                return;
+            }
+
+            foreach (var c in _children) c.CollectPlays(limited, gameObject, into, stopping);
         }
 
         /// <summary>
