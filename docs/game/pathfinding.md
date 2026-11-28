@@ -481,11 +481,19 @@ the original's inputs; its run-time mesh is not in the tiles). Hub: all 19 ruins
 street (L-House `4645-Newwworld-INGAME` 39/39), as walkers enter it in the original (user report).
 **Doors**: every part of a `doors`-list building is group 5. **Observed** (35 door records): only
 `Defensive Gate level 4/5 Door` lack `is door`, yet open in game; without the rule Squin was sealed. **Verified** (decompile, s17-f13): the original reads no `is door` string anywhere; a building is a door by being made from a `doors` list (`FUN_140557280` factory `FUN_14057cc70`; DoorStuff constructor `FUN_14029fb40` sets the byte +0x1a0). Probe over the merged base and mod data: no BUILDING record has `is door`; 36 BUILDING_PART records have it, and two of them (`moor27-door2` of `Shop Door B`, `Storm_House_03_Door02` of `Storm House Door C II`) belong to buildings in no `doors` list, so Meitou keeps the flag test as well (the part flag, kept on purpose; no change).
-**Entrance seeds** (engine choice): cross the door's width axis. An exterior seed stands on the highest walkable surface at its marker at most
-`DoorSeedRise` (5) above the door box's base (the original drops the marker with a ray), else on the terrain or water; an interior seed on the lowest
-collision floor with agent-height headroom. **Observed** (Defensive Gate IV `2934-Walls2.mod`, zone 24.27): its walkable
-convex foundation spans Y 65..157 over ground at 138; seeds at the terrain height matched the ground inside the foundation (19 headroom) and kept it,
-and walkers stepped down onto it at the slab's edge. `tile24.27.hkt` has only the slab and its ramps there.
+**Entrance seeds**: the markers sit across the door's width axis (engine choice: `DoorSeedOffset` past its faces). **Verified** (`FUN_14029cc90`):
+the original drops each marker from the door shape's centre height with a ray straight down, the outer one against the terrain and floor-0 building
+parts (mask 0x204), the inner one against floor-0 parts only (0x200), and seeds no door whose outer marker lies below the water level (generator,
+below). Meitou drops its exterior markers the same way, the nearest such surface at or below the centre (`TerrainOrFloor0Below`, shared with the
+gate sides), and adds no seed below the water level; an interior seed stands on the lowest collision floor with agent-height headroom (engine choice).
+**Observed** (#1582, `meitou-tools navmesh --zone 24,18 --verbose --probe`): the Armour King's Outpost s-II `24.18:15-rebirth-INGAME` at Drowned Ruins
+sits on a floor-0 walkway at 119..121 over water, its door box spanning 102..156; seeded only from surfaces within 5 of the box's base, the seed fell
+to the water (100), the walkway was pruned, the door joined nothing and no path led in. Dropped from the centre, the seed lands on the walkway (120,
+as the outer marker the building codes use), the door joins and a path from the walkway reaches the shop's floor (doors closed, none). `--compare-interiors`
+over 24.18 and the 17 zones this section names: only 24.18 changes, `15-` no longer sealed and `19-` (its marker under water) no longer reached, as in
+the original, which connects the one and not the other. An earlier
+fallback to the terrain under a door seeded the ground inside a walkable foundation (Defensive Gate IV `2934-Walls2.mod`, zone 24.27: foundation
+Y 65..157 over ground at 138); that ground is now removed as inside a solid (below).
 **Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every convex shape (box, capsule, hull), walkable
 or obstacle, becomes a `NavSolid`; a walkable span whose floor, at its cell's middle, is inside every face plane (1 below the upward ones) is removed.
 A prism over an obstacle's footprint would cut the ground under a leaning shape whose volume is in the air: **Observed** Shark's `Giant_BigWood`, one

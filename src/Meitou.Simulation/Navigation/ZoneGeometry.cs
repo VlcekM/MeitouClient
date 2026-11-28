@@ -230,9 +230,10 @@ internal sealed class ZoneGeometry
     public List<NavVolume> Painters { get; } = [];
 
     /// <summary>
-    /// Exterior doors' outer markers with the height of the door's base, until every surface is gathered (then they become <see cref="Seeds"/>).
+    /// Exterior doors' markers at the height of the door shape's centre, until every surface is gathered (then, dropped, they become
+    /// <see cref="Seeds"/>).
     /// </summary>
-    public List<(Vector2 At, float Base)> DoorMarkers { get; } = [];
+    public List<Vector3> DoorMarkers { get; } = [];
 
     /// <summary>
     /// The first doors of the gates placed in the zone (placement key, door record, door frame, node), until every surface is gathered (then they

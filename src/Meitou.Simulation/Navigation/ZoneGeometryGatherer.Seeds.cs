@@ -14,11 +14,6 @@ internal sealed partial class ZoneGeometryGatherer
     #region Seeds
 
     /// <summary>
-    /// How far above a door's base the surface its seed stands on may be (engine choice: the agent's climb).
-    /// </summary>
-    public const float DoorSeedRise = 5;
-
-    /// <summary>
     /// How far past a door's face its seed markers sit (engine choice).
     /// </summary>
     public const float DoorSeedOffset = 10;
@@ -47,29 +42,42 @@ internal sealed partial class ZoneGeometryGatherer
     {
         if (!DoorMarkers(door, shape, node, out var behind, out var ahead)) return;
 
-        float bottom = shape.Vertices.Min(v => Vector3.Transform(v, node).Y);
         foreach (var at in new[] { behind, ahead })
         {
             if (at.X < g.ZoneMin.X || at.X > g.ZoneMax.X || at.Z < g.ZoneMin.Y || at.Z > g.ZoneMax.Y) continue;
 
-            g.DoorMarkers.Add((new Vector2(at.X, at.Z), bottom));
+            g.DoorMarkers.Add(at);
             g.Stats.DoorSeeds++;
         }
     }
 
     /// <summary>
-    /// A door marker's seed stands on the highest walkable surface under it at most <see cref="DoorSeedRise"/> above the door's base, as the original
-    /// drops the marker with a ray; the terrain (or the water) where there is none. The terrain under a raised doorstep would seed the ground inside
-    /// the building's foundation (docs/game/pathfinding.md, "Entrance seeds").
+    /// A door marker's seed: the marker dropped from the door shape's centre height onto the terrain or a floor-0 building part, the nearest at or
+    /// below it, as the original drops its outer marker (FUN_14029cc90, mask 0x204); none where that lands below the water level, as the original
+    /// seeds no such door (docs/game/pathfinding.md, "Entrance seeds").
     /// </summary>
     void AddDoorMarkerSeeds(ZoneGeometry g)
     {
-        foreach (var (at, bottom) in g.DoorMarkers)
+        foreach (var at in g.DoorMarkers)
         {
-            bool hit = RayDown(g, at.X, at.Y, highest: true, float.MinValue, 0, g.TriangleCount, out float height, maxY: bottom + DoorSeedRise);
-            float y = hit ? height : Math.Max(_map.HeightAt(at.X, at.Y), WorldWater.Height);
-            g.Seeds.Add(new Vector3(at.X, y, at.Y));
+            if (!TerrainOrFloor0Below(g, at, out float y) || y < WorldWater.Height) continue;
+
+            g.Seeds.Add(at with { Y = y });
         }
+    }
+
+    /// <summary>
+    /// A downward ray from <paramref name="from"/> against the terrain and the floor-0 building parts (the original's mask 0x204): the height of the
+    /// nearest of them at or below it.
+    /// </summary>
+    bool TerrainOrFloor0Below(ZoneGeometry g, Vector3 from, out float y)
+    {
+        bool floor = HighestBelow(g, g.Floor0Ranges, from, out y);
+        float terrain = _map.HeightAt(from.X, from.Z);
+        if (terrain > from.Y || floor && y >= terrain) return floor;
+
+        y = terrain;
+        return true;
     }
 
     /// <summary>
@@ -79,15 +87,7 @@ internal sealed partial class ZoneGeometryGatherer
     void AddGateSides(ZoneGeometry g)
     {
         bool Floor0(Vector3 from, out float y) => HighestBelow(g, g.Floor0Ranges, from, out y);
-        bool Ground(Vector3 from, out float y)
-        {
-            bool floor = HighestBelow(g, g.Floor0Ranges, from, out y);
-            float terrain = _map.HeightAt(from.X, from.Z);
-            if (terrain > from.Y || floor && y >= terrain) return floor;
-
-            y = terrain;
-            return true;
-        }
+        bool Ground(Vector3 from, out float y) => TerrainOrFloor0Below(g, from, out y);
 
         foreach (var (building, door, frame, node) in g.GateDoors)
         {
