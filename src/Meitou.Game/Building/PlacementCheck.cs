@@ -614,13 +614,23 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// The slope test: a wall piece's own pitch, the floor's normal indoors, else the vertical margins and the ground's slope under the ghost.
+    /// Whether <paramref name="b"/> gets the snapping ghost (<c>PreviewBuilding_Snapping</c>, <b>Verified</b>, factory <c>0x1404e1a97</c>): a
+    /// building with a <c>gun turret</c> or a <c>snaps to</c> list. Its slot 3 (<c>FUN_1404fe140</c>) returns 1, which skips the whole slope
+    /// block of <c>FUN_1404daa20</c>: the ghost never tilts to the ground, and no slope fails it.
+    /// </summary>
+    internal static bool SnappingGhost(BuildingBuildData b) => b.HasGunTurret || b.SnapsTo.Count > 0;
+
+    /// <summary>
+    /// The slope test: a wall piece's own pitch, the floor's normal indoors, else the vertical margins and the ground's slope under the ghost; a
+    /// snapping ghost only the margins and the steepness test outdoors.
     /// </summary>
     static PlacementFailure SlopeBlock(PlacementQuery q, BuildingBuildData b, Vector2 at, string? parent)
     {
-        // A wall piece pitches with the ground: its own up axis must be within `max slope` of the vertical (Verified, FUN_140429510). A snapped ghost
-        // takes its target's pitch and is judged the same way (engine choice).
-        if (q.WallPiece || q.Snapped)
+        bool snapping = SnappingGhost(b);
+        if (snapping && (q.Snapped || parent is not null)) return PlacementFailure.None;
+
+        // A wall piece pitches with the ground: its own up axis must be within `max slope` of the vertical (Verified, FUN_140429510).
+        if (q.WallPiece)
         {
             float cosLimit = MathF.Cos(b.MaxSlope * MathF.PI / 180);
             bool tilted = b.MaxSlope > 0 && Vector3.Transform(Vector3.UnitY, Normalised(q.Rotation)).Y < cosLimit;
@@ -638,8 +648,9 @@ public static class PlacementCheck
         if (Settle(q) is { After: { Down: < -MarginEpsilon } or { Up: < -MarginEpsilon } }) return PlacementFailure.NotLevel;
         var bounds = q.Services.Footprint(b.Id)?.Bounds ?? (new Vector2(-4), new Vector2(4));
         float slope = SlopeDegrees(q.GroundAt, at, q.Yaw, bounds, out float normalY);
-        // max slope fails a ghost only when it matches the slope (FUN_1404daa20, Verified); any other is only refused by the steepness test.
-        if (normalY < SteepestNormalY || b.MatchSlope && b.MaxSlope > 0 && slope > b.MaxSlope) return PlacementFailure.NotLevel;
+        // max slope fails a ghost only when it matches the slope (FUN_1404daa20, Verified); any other, and a snapping ghost, is only refused by
+        // the steepness test.
+        if (normalY < SteepestNormalY || !snapping && b.MatchSlope && b.MaxSlope > 0 && slope > b.MaxSlope) return PlacementFailure.NotLevel;
         return PlacementFailure.None;
     }
 

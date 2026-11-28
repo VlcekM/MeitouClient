@@ -1129,8 +1129,8 @@ sealed class AgentOrders(PlayerInterface player)
     }
 
     /// <summary>
-    /// The site's pose at x z as build mode places it (tilted to the ground as far as the building allows, settled onto a step) and the
-    /// placement query that judges it.
+    /// The site's pose at x z as build mode places it (tilted to the ground as far as the building allows, a snapping ghost upright, settled onto
+    /// a step) and the placement query that judges it.
     /// </summary>
     PlacementQuery ControlBuildQuery(BuildServices host, BuildingBuildData data, float x, float z, float yawDegrees, out Vector3 position,
         out Quaternion rotation)
@@ -1139,7 +1139,7 @@ sealed class AgentOrders(PlayerInterface player)
         var footprint = host.Placement.Footprint(data.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
         var at = new Vector2(x, z);
-        var normal = PlacementCheck.GroundNormal(host.Placement.Ground, at, yaw, box);
+        var normal = PlacementCheck.SnappingGhost(data) ? Vector3.UnitY : PlacementCheck.GroundNormal(host.Placement.Ground, at, yaw, box);
         float angle = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (data.MatchSlope ? 1 : BuildMode.DefaultTilt);
         if (data.MaxSlope > 0) angle = MathF.Min(angle, data.MaxSlope * MathF.PI / 180);
         var axis = Vector3.Cross(Vector3.UnitY, normal);

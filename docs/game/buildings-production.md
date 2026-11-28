@@ -387,7 +387,7 @@ shows the first failing message in this order (**Verified** unless marked):
   interior furniture and nodes) the ghost tilts to the ground and a slope over the limit fails; without it the tilt is
   blended by the player tilt factor and clamped, never failing. Also fails on an object surface more than 5 deg off
   the hit normal, or on ground with normal.y < 0.2 (`FUN_1404d5420`).
-  The slope block is wrapped in a call to vtable slot 3, which returns false for `PreviewBuilding`, `_Wall`, `_Resource` and `_Ceiling` (`FUN_14042de80`; only `_Snapping` overrides it with `FUN_1404fe140`), so it runs for an indoor ghost too (**Verified**, `vtables.txt`): one ray from 10 above the origin straight down against the viewed floors' collision, its hit normal (up if none) against `max slope`; the indoor ghost's forced `match slope` makes an over-steep floor (a stair) fail it (NotLevel). Meitou: `FloorSurfaces.NormalBelow` (a ray 10 above the origin straight down on the floors up to the viewed one, the nearest triangle's upward normal) in `GhostFloor.Normal`, and `PlacementCheck` fails NotLevel when its angle from vertical exceeds `max slope` (> 0); the 5 degree surface test stays untraced.
+  The slope block is wrapped in a call to vtable slot 3, which returns false for `PreviewBuilding`, `_Wall`, `_Resource` and `_Ceiling` (`FUN_14042de80`; only `_Snapping` overrides it with `FUN_1404fe140`, which returns 1, so a snapping ghost, every turret included, is never tilted to the ground nor failed by a slope: **Verified**, decompile), so it runs for an indoor ghost too (**Verified**, `vtables.txt`): one ray from 10 above the origin straight down against the viewed floors' collision, its hit normal (up if none) against `max slope`; the indoor ghost's forced `match slope` makes an over-steep floor (a stair) fail it (NotLevel). Meitou: `FloorSurfaces.NormalBelow` (a ray 10 above the origin straight down on the floors up to the viewed one, the nearest triangle's upward normal) in `GhostFloor.Normal`, and `PlacementCheck` fails NotLevel when its angle from vertical exceeds `max slope` (> 0); the 5 degree surface test stays untraced.
 - **Vertical margins** (**Verified**, `FUN_1404d9c00`, `FUN_1404d21e0`, `FUN_1404d23c0`, `FUN_1404d9530`, `FUN_1404d2080`, `FUN_1404d1680`
   and the frame update `FUN_1404dba40`; Meitou: `PlacementCheck.Margins`, `Settle`):
   - **Groups and nodes.** One group per BUILDING_PART with `affects footprint` (`FUN_1407e5f80`); its `above ground` bool picks
@@ -469,14 +469,16 @@ shows the first failing message in this order (**Verified** unless marked):
   `gun turret` gets the `_Snapping` ghost (factory `0x1404e1a97`-`0x1404e1e48`), so turrets have one although none lists `snaps to`. Its snap
   node type (`0x1404dd250`) is 3 for a `gun turret`, else the `node type` of the first `snaps to` record when that is an `is node` record, else
   none (it snaps to `snaps to` buildings). With a node type the update (`0x1404dd7a0`) takes the nearest node of that **node type** (any record,
-  `0x14038aca0`) within 300 units 3D, 60 for a `gun turret`, and its position and turn; a turret then turns 180 degrees about its own up
+  `0x14038aca0`) within 300 units 3D, 60 for a `gun turret`, and its position and full orientation (`FUN_1404d50e0` with the node's, so a
+  turret on a wall pitched with the ground pitches with it); a turret then turns 180 degrees about its own up
   (`0x1404dda21` -> `0x1404d4f80`, `SceneNode::yaw` local) and its caller, the ghost's position update (`0x1404ddd50`), turns it a further
   90 (`0x1404dde0b`, constant `90.0` at `0x141689850`): 270 in all, so a turret on a wall faces off the wall's outer side. Each position update
   takes the node's turn again, so the rotate keys do nothing on a node. **Verified** too by the base game's level data: 621 of the 623 turrets
   standing on a `Node Turret` (walls, towers, houses) are at the node's turn - 90 about Y (within 5; two at its turn), and all 264 lights on a
   `Node Light Mount` at its turn (a scratch probe of the merged base data and the level placements). The `Node Turret` instances sit on wall
-  parts' walkways (`Wall Level 02`: three at x -1.2, y 43.4 before scale, turned 180 degrees about Y; data). The placed building is then mounted
-  on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
+  parts' walkways (`Wall Level 02`: three at x -1.2, y 43.4 before scale, turned 180 degrees about Y; data) and on the Watchtower's roof
+  (`Storm_House_09_Exterior03`, added by `Newwworld.mod`: ten at y 292 to 295, each rolled 40 to 45 degrees about its forward axis; data). The
+  placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
   `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
   parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,
@@ -498,7 +500,8 @@ shows the first failing message in this order (**Verified** unless marked):
   turn of the nearest node of that type on an owned building or player site (direct pointer ray hover preferred, else nearest within 300 3D, 60
   for a turret, which turns 270 degrees, ignores the rotate keys and is not blocked by walls), one without takes the building of a `snaps to`
   record whose bounding box (its parts' mesh bounds times `scale`, turned, axis aligned) is nearest the cursor within 180 (Meitou does not prefer the
-  one under the pointer ray); it is judged by its own pitch like a wall piece, its host building does not block it, and an
+  one under the pointer ray); no slope fails it (`PlacementCheck.SnappingGhost`, which also keeps an unsnapped snapping ghost upright, failed
+  only by the margins and the steepness test outdoors), its host building does not block it, and an
   exterior snap attachment records its parent while staying outside (`Outside` / `flags` bit 0) so it remains visible and lit outdoors when the
   house's interior is closed. While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
   non-destroyed buildings in the level editor) show blue node spheres (`unit_sphere.mesh` scaled 5), and unsnapped placement fails with
