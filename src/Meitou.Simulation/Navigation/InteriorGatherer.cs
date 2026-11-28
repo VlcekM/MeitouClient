@@ -203,7 +203,7 @@ internal sealed partial class ZoneGeometryGatherer
         var boundary = site.Destroyed && site.Record.GetPath("destroyed boundary") is { Length: > 0 } boundaryPath
             ? _collision.Get(boundaryPath)
             : null;
-        var outline = boundary is null ? null : Outline(boundary, node);
+        var outline = boundary is null ? null : Outline(boundary, node, hull.Polygon);
         var g = new ZoneGeometry
         {
             Zone = site.Zone,
@@ -283,17 +283,21 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The floor outline a ruin's boundary walls give, cut halfway up each shape; null with fewer than 3 segments.
+    /// The floor outline a ruin's boundary walls give, cut halfway up each shape; null with fewer than 3 segments. An outline left open at a
+    /// doorway or collapsed wall is closed outside <paramref name="hull"/> (<see cref="OpenOutlineCloser"/>).
     /// </summary>
-    static List<(Vector2 A, Vector2 B)>? Outline(PreparedCollision boundary, Matrix4x4 node)
+    static List<(Vector2 A, Vector2 B)>? Outline(PreparedCollision boundary, Matrix4x4 node, Vector2[] hull)
     {
-        List<(Vector2 A, Vector2 B)>? outline = [];
+        List<(Vector2 A, Vector2 B)> outline = [];
         foreach (var shape in boundary.Shapes)
         {
             var pts = shape.Vertices.Select(v => Vector3.Transform(v, node)).ToArray();
             outline.AddRange(NavGeometry.Slice(pts, shape.Indices, (pts.Min(p => p.Y) + pts.Max(p => p.Y)) / 2));
         }
-        if (outline.Count < 3) outline = null;
+
+        if (outline.Count < 3) return null;
+
+        OpenOutlineCloser.Close(outline, hull);
         return outline;
     }
 

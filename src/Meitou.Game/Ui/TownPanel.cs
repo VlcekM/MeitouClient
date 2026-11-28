@@ -44,15 +44,17 @@ sealed class TownPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame (<c>MainBarGUI</c>'s update, <c>FUN_140728d50</c>): the outpost still shown while the camera pivot is within its radius, else the
-    /// nearest outpost of the player's faction if the pivot is within its radius (<c>FUN_140927e40</c>), else none; the panel shows while there is
-    /// one and the HUD does.
+    /// Once a frame (<c>MainBarGUI</c>'s update, <c>FUN_140728d50</c>): the town still shown while the camera pivot is within its radius, else the
+    /// nearest town of the player's faction or holding a player-owned building if the pivot is within its radius (<c>FUN_140927e40</c>), else none;
+    /// the panel shows while there is one and the HUD does.
     /// </summary>
     internal void SyncTownPanel(bool hud)
     {
-        var outposts = player.Session.CurrentSnapshot.Outposts;
+        var snapshot = player.Session.CurrentSnapshot;
         var pivot = player.Session.Camera.Current.Target;
-        var town = outposts.FirstOrDefault(t => t.Number == ShownTown) is { } kept && Within(kept, pivot) ? kept : NearestOwnOutpost(outposts, pivot);
+        var town = FindPanelTown(snapshot, ShownTown) is { } kept && Within(kept, pivot)
+            ? kept
+            : NearestPanelTown(snapshot, pivot);
         if (!hud) town = null;
 
         ShownTown = town?.Number ?? 0;
@@ -74,19 +76,23 @@ sealed class TownPanel(PlayerInterface player)
     /// </summary>
     internal void BindTownScreen(UiBindings b)
     {
-        if (player.Session.CurrentSnapshot.Outposts.FirstOrDefault(t => t.Number == ShownTown) is not { } town)
+        if (FindPanelTown(player.Session.CurrentSnapshot, ShownTown) is not { } town)
         {
             _modLines.Clear();
             return;
         }
 
-        bool own = town.Owner == player.Session.World.Player.Faction;
+        bool own = town.Number > 0 && town.Owner == player.Session.World.Player.Faction;
         if (own)
         {
             b.Disabled.Remove(TownPublicTick);
             b.Actions[TownPublicTick] = TownPublicTick;
         }
-        else b.Disabled.Add(TownNameBox);
+        else
+        {
+            b.Disabled.Add(TownNameBox);
+            b.Disabled.Add(TownPublicTick);
+        }
 
         string publicFlag = town.Public ? "true" : "false";
         b.Properties[TownPublicTick] = new Dictionary<string, string> { ["StateSelected"] = publicFlag, ["Checked"] = publicFlag };
@@ -108,11 +114,24 @@ sealed class TownPanel(PlayerInterface player)
     internal void AddModLines(List<UiControl> controls) => _modLines.AddContent(controls);
 
     /// <summary>
-    /// The player's faction's outpost nearest <paramref name="pivot"/> (X/Z) when the pivot is within its radius, else null.
+    /// The town with <paramref name="number"/> among the player's outposts (positive) or owned-property level towns (negative); null for 0 or gone.
     /// </summary>
-    OutpostSnapshot? NearestOwnOutpost(IReadOnlyList<OutpostSnapshot> outposts, Vector3 pivot)
+    static OutpostSnapshot? FindPanelTown(Simulation.WorldSnapshot snapshot, int number)
     {
-        var nearest = outposts.Where(t => t.Owner == player.Session.World.Player.Faction)
+        if (number > 0) return snapshot.Outposts.FirstOrDefault(t => t.Number == number);
+        if (number < 0) return snapshot.OwnedTowns.FirstOrDefault(t => t.Number == number);
+        return null;
+    }
+
+    /// <summary>
+    /// The player's faction's outpost or owned-property level town nearest <paramref name="pivot"/> (X/Z) when the pivot is within its radius, else
+    /// null.
+    /// </summary>
+    OutpostSnapshot? NearestPanelTown(Simulation.WorldSnapshot snapshot, Vector3 pivot)
+    {
+        int faction = player.Session.World.Player.Faction;
+        var nearest = snapshot.Outposts.Where(t => t.Owner == faction)
+            .Concat(snapshot.OwnedTowns)
             .MinBy(t => (t.Position.X - pivot.X) * (t.Position.X - pivot.X) + (t.Position.Z - pivot.Z) * (t.Position.Z - pivot.Z));
         return nearest is not null && Within(nearest, pivot) ? nearest : null;
     }
@@ -142,7 +161,9 @@ sealed class TownPanel(PlayerInterface player)
         {
             _townDraft = (ShownTown, e.Text);
         }
-        else if (e.Widget == TownPublicTick && player.Session.CurrentSnapshot.Outposts.FirstOrDefault(t => t.Number == ShownTown) is { } town)
+        else if (e.Widget == TownPublicTick && ShownTown > 0
+            && player.Session.CurrentSnapshot.Outposts.FirstOrDefault(t => t.Number == ShownTown) is { } town
+            && town.Owner == player.Session.World.Player.Faction)
         {
             player.InterfaceSounds.Sound("General_Click");
             player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.World.Tick });

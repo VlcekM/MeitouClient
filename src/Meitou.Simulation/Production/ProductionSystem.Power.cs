@@ -52,6 +52,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly OutpostViews _outposts = new();
     /// <summary>
+    /// The level towns with a player-owned building the town panel was last given (<see cref="OwnedTownsView"/>).
+    /// </summary>
+    readonly OwnedTownViews _ownedTowns = new();
+    /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
     /// </summary>
@@ -135,6 +139,24 @@ public sealed partial class ProductionSystem
     /// The player outposts with their grids' totals, for the town panel (docs/game/ui-screens.md "Town panel"); the same list while unchanged.
     /// </summary>
     public IReadOnlyList<OutpostSnapshot> OutpostView(World world) => _outposts.Of(world.Buildings.Towns, _townPower);
+
+    /// <summary>
+    /// The level-data (NPC) towns where the player owns at least one house (<see cref="Locks.FixtureRegistry.OwnedProperties"/>), with their power
+    /// totals, for the town panel (docs/game/ui-screens.md "Town panel"); negative <see cref="OutpostSnapshot.Number"/> (<c>-(site.Index + 1)</c>,
+    /// the grid key). Empty when the player owns no town houses; the same list while unchanged.
+    /// </summary>
+    public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world)
+    {
+        var owned = world.Fixtures.OwnedProperties(world.Player.Faction);
+        if (owned.Count == 0 || world.SystemOf<PopulationSystem>()?.Data is not { } data) return [];
+
+        return _ownedTowns.Of(world, data, owned, _townPower, site => UnframedPower(world, site));
+    }
+
+    /// <summary>
+    /// The totals of level town <paramref name="site"/> with no frame of its own: its generators' output and its draws' demand.
+    /// </summary>
+    TownPower UnframedPower(World world, int site) => new(NpcOutput(world, site), NpcDraws(world, site).Sum(d => d.Demand), 0, 0, 0, 0);
 
     /// <summary>
     /// The towns' round-robin cursor of the power frame (the static <c>DAT_14213543c</c>, advanced before each use); not saved.

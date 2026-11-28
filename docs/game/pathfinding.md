@@ -477,6 +477,13 @@ walls' collision, is not laid out; its `destroyed boundary` is a ring of vertica
 local Y −47..86) round the floor, the doorway and the steps outside it; the original adds it as cutting triangles (Generator, interiors). Rasterised as
 faces it only drew thin cuts, so the floor under the walls stayed meshed and walkers crossed the walls. Engine choice: the ring cut halfway up outlines
 the floor; polygons whose centre is outside it are dropped from the interior (so neither the border closure nor a join keeps them).
+**Open boundaries** (**Verified**, slice of the base game's 13 `destroyed boundary` meshes): three are open, each a chain with two ends 2..26 from any other
+cut, at the doorway or a fallen wall: `bravo-base_Damaged_COOKIECUTTER` (Outposts s-II, s-IV), `hpg-CookieCutter` (s-I, s-III, s-V),
+`OneStory_Watchtower_interior_destroyed_COL` (Broken Watchtower); the Storm House and Shack ones are closed rings. The even-odd outline test then dropped the
+doorway and sill. Engine choice (`OpenOutlineCloser`): each open end is carried radially out from the hull's centre to a circle 4 hull radii out
+(at least 400) and the gaps are bridged along it, so the open chains make one closed outline; closed rings are unchanged. **Observed**
+(`--compare-interiors`, #1633): Outpost s-IV `35.30:2-rebirth-INGAME`, s-II in 14.5 and s-IV in 50.24 went from sealed to reached (35.30's
+interior faces of the original's tiles 47/55 to 55/55).
 **Ruin joins** (engine choice after the original's stitch, which joins open edges within 2 apart and 10 in height, Generator): every ruin's open edges
 link to the exterior's along its hull within `NavInteriors.RuinHullJoinDistance` (5; both are cut on the hull, ours each up to a cell and the 1.3-cell
 contour error off it). A doorless interior's hull join also links exterior ground the zone's own seeds did not keep (not another building's
@@ -487,8 +494,8 @@ join to kept polygons alone found none and the ruin stayed sealed. **Observed** 
 intact, before: none reached): reached now 6 (Old Storm
 House `9.56:12-`, Outpost s-I `14.5:6-`, Ancient Lab `18.15:130-`, Longhouse `18.35:23-`, Old Storm House `29.28:52-`, Outpost s-III `50.24:66-`:
 their floor meets the exterior on the hull, our edges 2.6..4.3 apart, height 0.1..1); the other 18 stay unjoined: within 10 in height their nearest
-exterior edge is 9.0..135 away or none (Outposts s-II/s-IV and Watchtowers: the boundary ring stands 9..11 inside the hull and the exterior ends ~4
-outside it, `14.5:2-` probe: neither mesh at 2 outside the hull, both at 4), so the original's stitch cannot join them either (**Observed**: our build of
+exterior edge is 9.0..135 away or none (Outposts s-II/s-IV and Watchtowers, before their open outlines were closed, above: the boundary ring stood 9..11
+inside the hull and the exterior ends ~4 outside it, `14.5:2-` probe: neither mesh at 2 outside the hull, both at 4), so the original's stitch cannot join them either (**Observed**: our build of
 the original's inputs; its run-time mesh is not in the tiles). Hub: all 19 ruins have a boundary; floor points inside each outline are reached from the
 street (L-House `4645-Newwworld-INGAME` 39/39), as walkers enter it in the original (user report).
 **Doors**: every part of a `doors`-list building is group 5. **Observed** (35 door records): only

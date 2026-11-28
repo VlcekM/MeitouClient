@@ -83,7 +83,7 @@ grid overlay fades out above `1 - 5 (f - 0.8)`. The shadow caster clips the same
 ### Material delivery
 
 **Verified** (`Task_AddMaterialsToBuilding` `FUN_140348870` / `FUN_140351e20` / `FUN_140336e60`): animation `medic`,
-sound `Character_Building_Materials`; a bar fills at `dt x 0.2` (5 s). When full, for every entry with
+sound `Character_Building_Materials`; a `ProgressBarTask` whose floating bar is captioned "Adding materials" (`FUN_140351e20`); the bar fills at `dt x 0.2` (5 s). When full, for every entry with
 required > delivered it looks for one item of that record in the character's inventory, then its backpack; if found
 the item is removed and delivered += 1 (`FUN_14054a3a0`). Materials are therefore consumed on delivery, one unit per
 missing material type per action; progress later spends delivered units (stall rule above). The task is done when

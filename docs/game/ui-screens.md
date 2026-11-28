@@ -561,8 +561,10 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
 - **Actions**: the tick flips Town +0x380 and plays `General_Click` (`FUN_140721e50`); the name box's accept sets the town's name (`FUN_140722d60`), no other check. +0x380 is
   the town state's saved `public` ([outposts](../formats/save.md#player-outposts)) and makes the town a trader destination and stay ([ai](ai.md#package-classes)).
 - Meitou (`TownPanel`): the subtree is registered as a screen panel (drawn under the windows, not raised, skipped by Esc and Tab) so the box takes typing; the
-  position is the camera pivot; Enter or losing the focus renames (`RenameTown`; an empty name is ignored, engine choice); the tick sends `SetTownPublic`; both only for
-  the player's own outposts (`PlayerTown.Public`, saved as `public`). A public outpost is a wandering trader's destination as a public placed town is, and keeps it for its stay.
+  position is the camera pivot; the towns are the player's outposts (`WorldSnapshot.Outposts`) and, for the +0x3d0 flag a purchase sets, the level towns
+  holding a building the player owns (`WorldSnapshot.OwnedTowns`, negative `Number`, name box and tick disabled); Enter or losing the focus renames
+  (`RenameTown`; an empty name is ignored, engine choice); the tick sends `SetTownPublic`; both only for the player's own outposts
+  (`PlayerTown.Public`, saved as `public`). A public outpost is a wandering trader's destination as a public placed town is, and keeps it for its stay.
   Code mods' lines (engine extension, [modding](../modding.md#registration-surface)) go below Battery charge, the panel growing upward by a row each (its lower edge stays; its own rows move up with its top).
 
 ### Biome banner
@@ -571,7 +573,7 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
 holds `BiomeTextBox` (`Kenshi_BannerTextFont`, centred, shadowed) between `BiomeNameTopLine` and `BiomeNameBottomLine`.
 - **Region.** The BIOME_GROUP of the area sector (64 x 64, `(c + 147465) / 4608` per axis, `FUN_1408f56b0`) under the camera pivot (`DAT_142133310 + 0x58`, `CameraClass::center`, KenshiLib 1ce4a16, **Observed**). A group named `NONE` (bytes at `1416c4bf4`) or with id `18003-gamedata.base` never shows.
 - **Track.** While the LoadingWindow is up (`FUN_1406e2100`) the stored group is only set to the one under the pivot (a load announces nothing). Else, each frame with dt the real frame time (`DAT_142133790`, [game-loop](game-loop.md#frame-clocks)): `hold -= dt`, `cooldown -= dt`.
-- **Show.** The group differs from the stored one, `cooldown <= 0` and `*(DAT_1421337c0 + 0x128)` is null: that is the MainBarGUI's TownPanel, whose first qword is the town it currently shows (`FUN_140722de0`:21-22), evaluated after the panel update in the same frame (`FUN_140728d50`:284-321) (**Verified**; the panel also accepts towns with byte +0x3d0 set, which Meitou's `SyncTownPanel` does not): the text is the group's record name, `hold = 5`, `cooldown = 30`, the panel appears at alpha 0 and `New_Biome` is posted
+- **Show.** The group differs from the stored one, `cooldown <= 0` and `*(DAT_1421337c0 + 0x128)` is null: that is the MainBarGUI's TownPanel, whose first qword is the town it currently shows (`FUN_140722de0`:21-22), evaluated after the panel update in the same frame (`FUN_140728d50`:284-321) (**Verified**): the text is the group's record name, `hold = 5`, `cooldown = 30`, the panel appears at alpha 0 and `New_Biome` is posted
   ([audio](../audio.md#interface)). The code also stores 480 when the group is the one shown before, then overwrites it (**Observed** dead store). Lines: the panel grows to the text height `ceil(0.65 h)` + 4 line heights; the top line
   starts at the text's left, the bottom one ends at its right (both centred when the text is narrower than the lines).
 - **Fade.** Visible: alpha + 2 dt up to 1 while `hold > 0`; once `hold <= 0` alpha - dt, hidden below 0. On hiding the game stores the group and the time and tests its `arrival dialog` (`FUN_1408015d0` -> `triggerAreaArrivalDialogue`: squad banter, [dialogue](dialogue.md#arrival-banter)).
