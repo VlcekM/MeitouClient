@@ -91,8 +91,14 @@ characters round its owner and tests each as a circle (its footprint radius plus
   list is filled by `FUN_14085a070` ([combat](combat.md), "Deciding"): every other character except one for which `FUN_1407d1440` holds (**ragdolled** by a WHOLE/CARRY_MODE request, or
   **carried** `+0x3d4`, [ragdolls](ragdolls.md#ragdollpart-and-requests)), in a **bed or cage** (`+0x2f8` != 0), or **sitting** (status `+0xb8`, `isSitting`), within the two radii + 40 horizontally and 20 up.
   Each entry is then re-tested by `FUN_1401476f0`: status `+0xb8` clear again, Character `+0x1a9` set (the character is near the camera or an active zone: a level-of-detail flag from `FUN_1405c9f60`) and not carried. Its circle is the
-  other's `getRadius` (`FUN_1405c83b0`: footprint × size) plus the agent's own radius (`+0x70`); of the bodies overlapping it, it keeps the deepest overlap and the
-  way out of it, which is added to the agent's own position: in mode 3 by `FUN_140147fd0` itself, else by the velocity setter `FUN_140147ca0` it calls. The
+  other's `getRadius` (`FUN_1405c83b0`: footprint × size) plus the agent's own radius (`+0x70`); the agent works in a tenth of world units (positions and the
+  other's radius × 0.1). Each overlapping body's push-out is the overlap × (0.5 + (other's radius − own) / the two radii), at most 1 agent unit (10 world
+  units, a startup constant read from the exe), so two humans each take half and a smaller body takes most of it; exactly on top of each other (within
+  0.001 per axis) it is the other's radius, in a random direction. It keeps the deepest push-out and the way out of it; under 0.001 nothing is pushed,
+  and a prone agent (`getProneState`, vfunc `0x368`, not 0) takes × 0.02 of it. The push-out is added to the agent's own position: in mode 3 by
+  `FUN_140147fd0` itself, else by the velocity setter `FUN_140147ca0` it calls. The velocity setter also turns the wanted velocity: one heading into the
+  body with a cosine to the way out under −0.8 gains ±0.5 of its own perpendicular, on the side away from the body, and every pushed one gains
+  max(push-out, 0.01 agent units) along the way out. In the same loop, while the agent's `+0x88` is 2, a goal (`+0x40`) within another's radius sets it to 1: the walk ends short. The
   movement update `FUN_14065ffa0` calls `FUN_140147fd0` in each of its movement branches (the path one only for a character near the camera, `+0x1a9`, else
   `FUN_140148ac0`, not read), so each agent puts itself out of the bodies it overlaps by the overlap, and one walking into another puts itself back out.
   **Observed** (#1585, the original): a Bonedog run to one spot with its owner stops behind or beside her and neither drifts.

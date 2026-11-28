@@ -841,25 +841,22 @@ turned onto `FollowHeading`, one second of the leader's travel ahead; anyone els
 a squad's slaves go with the head (Meitou's slave owner is a faction); CARAVAN side members are placed even without a SQUAD_2 member; the building-door
 aim (`ShutOutAim`) counts a building as shut when all its doors are locked and whole, and takes the outer of the door's points (15 either side of the leaf) as the side away from the leader; within `DirectDistance` 50 it steers straight, farther, or for `FollowPathSeconds` 3 after a blocked step, it takes paths.
 A `FollowOrder` (the context menu's Follow, order 31) makes a character follow another the same way (`CharacterCold.FollowOrder` replaces the leader; a leader following a squad mate makes that mate the formation's head) until a move order replaces it or the target is gone (then Idle); not saved.
-Separation (`MovementSystem.AddSeparation`): a neighbour pushes within the two radii, footprint × size (8 for two humans; the original's agent tests each body as a
-circle of its radius plus its own, [bodies in the way](game/pathfinding.md#bodies-in-the-way)); each character looks within twice its own radius, at
-least 8, so a larger body finds the smaller ones round it and gives way itself (engine choice). One standing still out of a fight (no speed, no
-footwork) is not pushed (engine choice): the original's push-out is positional and one walking into another puts itself back out, while Meitou's is a
-soft push both take, which shoved a stander aside. **Observed** (#1585; headless scratch run on open ground, a human and a footprint-10 body ordered
-together to a point 300 away, so the second point is 5 from the first, `Formation.Scatter`): before, the body shoved her 5.3 off her goal and out to 14;
-now she ends within 0.5 of it, the body 8 to 12 from her, and she drifts at most 0.1 off her line on the way. The #1419 figures below were measured with
-the raw footprint. With a fixed 8, Beak Things (footprint 16) leading a runner came
-as close as 2.5 to 6 and five of them failed the [body room](game/combat.md#attack-slots-and-circling) on every ask (4251 refusals in 30 s, no bite); now the
+Separation and push-out (`MovementSystem.AddSeparation`, `NotePushOut`): each character looks within its radius + 40, as the original's avoidance list.
+Out of a fight it puts itself out of the deepest body it overlaps, standing, walking or closing on its spot, by the original's positional push-out and
+velocity turn ([bodies in the way](game/pathfinding.md#bodies-in-the-way): circles of the two radii, footprint × size, 8 for two humans; two humans each
+take half, the smaller body most of it); one in a bed or cage or sitting is not in the list, and a sitter is not moved. Overlapping standers part at once
+and then stay, so a crowd round one node does not pack and a walker in it gets out (`AiTests.Squads_get_homes_keep_shop_at_its_node_and_sleep_in_their_beds`). A fighter (in combat or in its footwork) keeps the soft separation
+instead: a neighbour within the two radii pushes it, and the steering needs that. Any walk ends when another body covers its last point, a walk onto a
+spot too, as in the original's mode 2. **Observed** (#1585; headless scratch run, the soft push on standers): a human and a footprint-10 body ordered
+together to one point, the body shoved her 5.3 off her goal and out to 14. Of the soft separation (fighters), with a fixed 8 Beak Things (footprint 16) leading a runner came
+as close as 2.5 to 6 and five of them failed the [body room](game/combat.md#attack-slots-and-circling) on every ask (4251 refusals in 30 s, no bite); with the two radii the
 closest pair stays 16 to 19 apart and the pack takes its bites in turn (**Observed**, headless probe, #1419).
 Body contact (engine choice): standing bodies are solid over `BodyShare` 0.6 of the radius (2.4 for a human). After its step, each
 character takes half the overlap with each separation neighbour's last position (not one predicted from its velocity, which in a jam is wanted, not achieved), averaged over those it overlaps (a sum shakes a packed crowd); its own velocity into a body it already touches is dropped (pressing ranks would squash the front), but a walker
-blocked head-on by one body keeps a tenth of it along that body's edge (`MovementSystem.HeadOnSlide`, engine choice). **Observed** (`DecisionTests.An_implicit_job_beats_idleness`'s rig:
-a hauler walking to the store with an idle squadmate 40 ahead on its line): without it the hauler stood behind the squadmate for good, which is not
-pushed; with it, its haul ends 60 ticks after it starts (45 with the squadmate 1 off the line), the squadmate where it stood. A walker puts itself
-out of one standing idle out of a fight, which does not give (a path walker is not in its way, `InTheWay`; a follower waiting for its leader, with no
-path, takes half the overlap); one in a bed or cage does not give either; a sitter (resting or on a used seat, no path) is
-never moved, by contact or separation (**Observed**: the original pushes no sitter), and is not solid (walkers steer past), lying and carried bodies are not in the way, a character closing on its spot
-is not stopped, and an unwalkable result falls back to its own step.
+blocked head-on by one body keeps a tenth of it along that body's edge (`MovementSystem.HeadOnSlide`, engine choice). A path walker is not in another
+walker's way (`InTheWay`); one in a bed or cage does not give; a sitter (resting or on a used seat, no path) is
+never moved, by contact, separation or push-out (**Observed**: the original pushes no sitter), and is not solid (walkers steer past), lying and carried bodies are not in the way, a character closing on its spot
+is not stopped by contact, and an unwalkable result falls back to its own step.
 
 ## Navmesh
 
