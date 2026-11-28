@@ -1499,15 +1499,16 @@ sealed partial class GameHost(
     }
 
     /// <summary>
-    /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest past <see cref="NavCacheZones"/>, once no other batch is
-    /// being dropped.
+    /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest left ones past <see cref="NavCacheZones"/>, once no other batch
+    /// is being dropped. A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
+    /// asks for more than the cache holds, and dropping wanted zones left them unloaded, their characters dormant).
     /// </summary>
     void DropStaleZones(Simulation.Navigation.NavSystem nav, long now)
     {
         var stale = NavZones.Where(e => Stopwatch.GetElapsedTime(e.Value, now).TotalSeconds > NavCacheSeconds).Select(e => e.Key).ToList();
-        int overCache = NavZones.Count - stale.Count - NavCacheZones;
-        if (overCache > 0)
-            stale.AddRange(NavZones.Where(e => !stale.Contains(e.Key)).OrderBy(e => e.Value).Take(overCache).Select(e => e.Key));
+        var cached = NavZones.Where(e => e.Value != now && !stale.Contains(e.Key)).OrderBy(e => e.Value).ToList();
+        int overCache = cached.Count - NavCacheZones;
+        if (overCache > 0) stale.AddRange(cached.Take(overCache).Select(e => e.Key));
 
         if (stale.Count == 0 || _navUnloading.Count > 0) return;
 
