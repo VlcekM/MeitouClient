@@ -40,10 +40,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly Dictionary<string, BuildSite?> _naturalSites = new(StringComparer.Ordinal);
     /// <summary>
-    /// A rock site's centre and bounds radius from the host's rock source, with its mesh's shape (footprint and bounds box) and the instance's
-    /// transform when the source has the mesh: an operator at the footprint has reached the rock (<see cref="RockReach"/>).
+    /// A rock site's centre and bounds radius from the host's rock source, with its mesh's footprint as the instance places it
+    /// (<see cref="RockShape.Footprint"/>) when the source has the mesh: an operator at the footprint has reached the rock (<see cref="RockReach"/>).
     /// </summary>
-    readonly record struct RockBounds(Vector3 Centre, float Radius, RockShape? Shape, Matrix4x4 Transform)
+    readonly record struct RockBounds(Vector3 Centre, float Radius, Vector2[]? Footprint)
     {
         /// <summary>
         /// The rock's centre on the ground plane (X, Z).
@@ -51,18 +51,14 @@ public sealed partial class ProductionSystem
         public Vector2 Flat => new(Centre.X, Centre.Z);
 
         /// <summary>
-        /// The X/Z gap from <paramref name="from"/> to the rock: to its mesh's footprint (<see cref="RockShape.Outline"/>) where the instance places
-        /// it (taken at the box's height), else to its bounds circle. The footprint, not the bounds box: a long or scattered rock's box reached far
-        /// past the stone, and miners mined from 20 m off (#332).
+        /// The X/Z gap from <paramref name="from"/> to the rock: to its footprint, else to its bounds circle. The footprint, not the bounds box: a
+        /// long or scattered rock's box reached far past the stone, and miners mined from 20 m off (#332).
         /// </summary>
         public float Gap(Vector3 from)
         {
             var at = new Vector2(from.X, from.Z);
-            if (Shape is not { } shape || !Matrix4x4.Invert(Transform, out var inverse)) return MathF.Max(0, Vector2.Distance(at, Flat) - Radius);
-            var local = Vector3.Transform(new Vector3(from.X, Centre.Y, from.Z), inverse);
-            var edge = shape.NearestXz(new Vector2(local.X, local.Z));
-            var nearest = Vector3.Transform(new Vector3(edge.X, local.Y, edge.Y), Transform);
-            return Vector2.Distance(at, new Vector2(nearest.X, nearest.Z));
+            if (Footprint is not { Length: > 0 } hull) return MathF.Max(0, Vector2.Distance(at, Flat) - Radius);
+            return Vector2.Distance(at, RockShape.Nearest(hull, at));
         }
     }
 
@@ -141,7 +137,7 @@ public sealed partial class ProductionSystem
         {
             var at = site.Position;
             if (_nodes.Near(0, at.X, at.Z, 1).FirstOrDefault(n => n.Record == site.Record) is not { Record.Length: > 0 } rock) return null;
-            _naturalBounds[id] = new RockBounds(rock.Centre ?? rock.Position, rock.Radius, rock.Shape, rock.Transform);
+            _naturalBounds[id] = new RockBounds(rock.Centre ?? rock.Position, rock.Radius, rock.Shape?.Footprint(rock.Transform));
         }
 
         if (_restoredRocks.Remove(id, out var restored)) site = restored;

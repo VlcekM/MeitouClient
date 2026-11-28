@@ -205,8 +205,9 @@ Storm House's inner wall, a worker on its operate job standing against the wall 
 rule above once stopped): the worker walked round through the door and worked the bench from inside.
 A rock's operator walks to the original's point above (`ProductionSystem.RockGoal`: `RefitSnap` with cube 150 and extent 10 where the
 walkability knows its faces, else the closest walkable point in X/Z) and faces the rock's bounds centre (a rock's origin can lie off its pile).
-It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices seen from above) as the instance places
-it (its bounds circle without the mesh), or stopped within 75 of the rock's position in X/Z (the walk point's 65 plus 10 for the clearance
+It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices as the instance places them, seen from
+above: rocks lie tilted, even on their side, **Observed** #1643's Iron Resource at -29395,1904,7076 with its mesh's up axis 95° off the
+vertical, whose hull in mesh space let a miner work it from 916 off) (its bounds circle without the mesh), or stopped within 75 of the rock's position in X/Z (the walk point's 65 plus 10 for the clearance
 step: a small rock's walk point stands off its footprint, where the original's iron miner arrives by its `use range` 50, doubled once
 stopped). Engine choice, nearer than the original: its rule above has a copper rock (`use range` 100) mined from 100 to 200 off its
 position marker (#587), and the bounds box let miners work a scattered or long rock from 20 m off (#332). **Observed** (navmesh walks at

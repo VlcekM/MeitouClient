@@ -85,9 +85,25 @@ public sealed class RockShape(Vector3[] corners, Vector3 min, Vector3 max)
     /// <summary>
     /// Whether the mesh-space point lies inside the footprint.
     /// </summary>
-    public bool InsideXz(Vector2 p)
+    public bool InsideXz(Vector2 p) => Inside(Outline, p);
+
+    /// <summary>
+    /// The footprint's point nearest the mesh-space point: itself when inside.
+    /// </summary>
+    public Vector2 NearestXz(Vector2 p) => Nearest(Outline, p);
+
+    /// <summary>
+    /// The footprint of the mesh as <paramref name="transform"/> places it: the convex hull of its placed corners' world X/Z, counter-clockwise. Not
+    /// <see cref="Outline"/> moved: a rock may be placed tilted, even on its side (#1643), and then the mesh-space footprint is no shadow of it.
+    /// </summary>
+    public Vector2[] Footprint(Matrix4x4 transform) =>
+        Hull([.. corners.Select(c => Vector3.Transform(c, transform)).Select(c => new Vector2(c.X, c.Z))]);
+
+    /// <summary>
+    /// Whether <paramref name="p"/> lies inside the counter-clockwise <paramref name="hull"/> (never with fewer than three points).
+    /// </summary>
+    public static bool Inside(Vector2[] hull, Vector2 p)
     {
-        var hull = Outline;
         if (hull.Length < 3) return false;
         for (int i = 0; i < hull.Length; i++)
             if (Cross(hull[i], hull[(i + 1) % hull.Length], p) < 0) return false;
@@ -95,12 +111,11 @@ public sealed class RockShape(Vector3[] corners, Vector3 min, Vector3 max)
     }
 
     /// <summary>
-    /// The footprint's point nearest the mesh-space point: itself when inside.
+    /// The point of the counter-clockwise <paramref name="hull"/> nearest <paramref name="p"/>: itself when inside or the hull is empty.
     /// </summary>
-    public Vector2 NearestXz(Vector2 p)
+    public static Vector2 Nearest(Vector2[] hull, Vector2 p)
     {
-        var hull = Outline;
-        if (hull.Length == 0 || InsideXz(p)) return p;
+        if (hull.Length == 0 || Inside(hull, p)) return p;
         Vector2 best = hull[0];
         float bestDistance = float.MaxValue;
         for (int i = 0; i < hull.Length; i++)
