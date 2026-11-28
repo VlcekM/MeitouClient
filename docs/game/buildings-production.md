@@ -908,12 +908,19 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   items trade sections if either is the other's new ingredient, or if section 2 gets none, is empty and section 1 holds something; an item its new section
   cannot take drops on the ground at the building (`FUN_14054e630`). A drawn section whose first item is not its ingredient
   (`isAnyInputsInvalidType` `FUN_1402b5560`) turns status 2 into 0 (`update` `FUN_1402b5680`), the window shows "Invalid item!", and state 169
-  `isMachineInputInvalid` (`FUN_1405975d0`, bench class 6) holds, which row 87 needs false. Row 92 (`Task_EmptyMachine`) gives it: of the output's item
-  and each section's foreign first item (`getItemsWeWantRidOf` `FUN_1402b5450`) it takes the first record the town wants, up to that count, else 1 of
-  the last the character has room for, a unit at a time into its inventory. `isProductionFull` (`FUN_1402b5320`, state 63) is that list non-empty,
-  unless the output is empty and every listed item lies in a section with no ingredient. Meitou: `InputSlot.Strays` (saved in their `in<k>`
-  section), `ProductionSystem.Bind` / `SwapCrossed`, `TakeStrays` (with AutoHaul; an unused section's along with the finished items), and the player
-  can take them from the section. A section's same-record items count as one stack.
+  `isMachineInputInvalid` (`FUN_1405975d0`, bench class 6) holds, which row 87 needs false; row 92 (`Task_EmptyMachine`) gives it.
+  - **List** (`getItemsWeWantRidOf` `FUN_1402b5450`): the `out` section's first item, then each section's first item of another record than its
+    ingredient (any item of a section with none). `isProductionFull` (`FUN_1402b5320`, state 63) is the list non-empty, unless `out` is empty and every
+    listed item lies in a section with no ingredient.
+  - **Take** (row 92 at the bench, `FUN_14033cd10`): the first listed record the town wants (slot 5, [NPC town machines](#npc-town-machines)) up to that count, else 1 of
+    the last the character has room for, a unit at a time into its inventory. Row 92's desire (`FUN_1405a6860`) needs room for the first listed record.
+  - **Source** (`FUN_14059d000`): a bench is a fill source of a listed record only while `out` holds an item (slot `0x558` `FUN_1402b5140`, the
+    `out` section's units), so leftovers alone are no source; storage haulers (124) and machine fills then take them there.
+  - **Carried leftovers** are no output of the bench (state 89 asks for the craft's item, slot `0x550` `FUN_1402b5610`), so the operator keeps them
+    until the Ditch option or a full inventory (row 114) puts them away.
+  Meitou: `InputSlot.Strays` (saved in their `in<k>` section), `ProductionSystem.Bind` / `SwapCrossed`, `RidOf`, `TakeRidOf` / `TakeWanted` (with
+  AutoHaul; while a drawn section has leftovers, or with the finished items), `BenchOffers` (`NearestSource`, `Offers`, the hauler's take), and the
+  player can take them from the section. A section's same-record items count as one stack.
 - **Partial levels** (**Verified**, `FUN_1402bb470`, `FUN_1402b8440`): the bench keeps a map item -> level (+0x520). A recipe switch first stores every
   section's level under its item, then each section taking an ingredient gets `map[item]` (0 when absent), so a half-used ingredient comes back when
   the recipe does. A save stores the sections' levels in the map, then writes each entry above 0 (k counts written entries only); a load fills the map

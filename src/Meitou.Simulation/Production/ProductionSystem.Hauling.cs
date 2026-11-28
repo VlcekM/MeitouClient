@@ -14,14 +14,14 @@ namespace Meitou.Simulation.Production;
 public sealed partial class ProductionSystem
 {
     /// <summary>
-    /// The storage or machine with inputs a hauling operator takes its output to (or, fetching, the storage or producer); one that is gone ends the
-    /// trip.
+    /// The storage or machine with inputs a hauling operator takes its output to (or, fetching, the storage, producer or bench); one that is gone
+    /// ends the trip.
     /// </summary>
     (BuildSite Site, Machine Machine)? Hauling(World world, CharacterCold cold)
     {
         if (cold.HaulSite is not { } id) return null;
         if (Site(world, id) is { Complete: true } site && world.Machines.Find(id) is { } m
-            && (m.Storage is not null || (cold.HaulFetch is not null ? m.Output is not null : m.Inputs.Length > 0)))
+            && (m.Storage is not null || (cold.HaulFetch is not null ? m.Output is not null || m.Craft is not null : m.Inputs.Length > 0)))
             return (site, m);
 
         cold.HaulSite = null;
@@ -39,7 +39,7 @@ public sealed partial class ProductionSystem
         if (cold.Inventory is not { } inv) return false;
 
         // A bench's leftover ingredients in a drawn section are taken before it is filled (row 87 needs !169, which row 92 gives).
-        bool changed = TakeStrays(world, cold, inv, at, m, spare: false);
+        bool changed = Array.Exists(m.Inputs, i => i.Invalid) && TakeRidOf(world, cold, inv, at, m);
         changed |= PutCarried(inv, m);
 
         // A full output is taken only when some storage takes it; without one the machine stays full.
@@ -54,7 +54,7 @@ public sealed partial class ProductionSystem
         // A bench full on its first craft: its finished items a storage takes (#762), and the leftovers of its unused sections with them.
         if (m.Craft is { } craft && CraftFull(craft) && TakeDone(craft, inv, i => StorageFor(world, site, i, cold, at) is not null))
         {
-            TakeStrays(world, cold, inv, at, m, spare: true);
+            TakeRidOf(world, cold, inv, at, m);
             changed = took = true;
         }
 
@@ -180,7 +180,7 @@ public sealed partial class ProductionSystem
         if (inv is not null && cold.HaulFetch is { } want)
         {
             if (machine.Data.IsAutomatic) FetchTownWants(world, cold, at, store, want, inv);
-            else FetchAt(machine, store, want, inv);
+            else FetchAt(world, machine, store, want, inv);
         }
         else if (inv is not null && store.Storage is null) PutCarried(inv, store, machine);
         else if (inv is not null && store.Storage is { } into)
@@ -203,12 +203,12 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An operator's Auto haul fetch: the record it went for (<paramref name="want"/>), out of a storage's main grid or a producer's output (a
-    /// well), up to the room the machine's inputs of it have. Engine choice: the original's operate job fetches no inputs at all (docs/game/
+    /// An operator's Auto haul fetch: the record it went for (<paramref name="want"/>), out of a storage's main grid, a producer's output (a
+    /// well) or a bench's listed items (<see cref="RidOf"/>), up to the room the machine's inputs of it have. Engine choice: the original's operate job fetches no inputs at all (docs/game/
     /// buildings-production.md "Hauling"), so Auto haul has no original take to follow, and the original's take (<see cref="FetchTownWants"/>)
     /// hands over another record than the one looked for whenever the storage lists one the town wants first (#1230).
     /// </summary>
-    void FetchAt(Machine machine, Machine store, string want, Inventory inv)
+    void FetchAt(World world, Machine machine, Machine store, string want, Inventory inv)
     {
         int room = InputRoom(machine, want);
         if (room <= 0) return;
@@ -219,19 +219,32 @@ public sealed partial class ProductionSystem
             return;
         }
 
+        if (store.Craft is not null && RidOf(store).Find(e => e.Item == want) is { Item: not null } entry)
+        {
+            TakeListed(world, inv, store, entry.Slot, want, room);
+            return;
+        }
+
         TakeOutput(store, want, room, inv);
     }
 
     /// <summary>
     /// An automatic machine's hauler's fetch (the 152 job, which the original plans through <c>Task_EmptyMachine</c> with flag 0,
-    /// <see cref="FillDemand"/>): out of a producer's output (a well) what the town wants of it (<see cref="FillDemand.Count"/>), else the
-    /// storage's first record the town wants, up to that count; not bounded by the machine's room.
+    /// <see cref="FillDemand"/>): out of a producer's output (a well) what the town wants of it (<see cref="FillDemand.Count"/>), out of a bench
+    /// its list's take (<see cref="TakeWanted"/>), else the storage's first record the town wants, up to that count; not bounded by the machine's
+    /// room.
     /// </summary>
     void FetchTownWants(World world, CharacterCold cold, Vector3 at, Machine store, string want, Inventory inv)
     {
         if (store.Data.IsStorage)
         {
             if (store.Storage is { } storage) FillDemand.TakeStored(world, _towns, cold, at, storage, store.Site, store.Data.Id, inv);
+            return;
+        }
+
+        if (store.Craft is not null)
+        {
+            TakeWanted(world, cold, inv, at, store, RidOf(store));
             return;
         }
 
@@ -369,54 +382,122 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <c>Task_EmptyMachine</c> with flag 0 (row 92, <c>FUN_14033cd10</c>, <b>Verified</b>) at a bench with leftovers: of the leftover records
-    /// <c>CraftingBuilding::getItemsWeWantRidOf</c> (<c>FUN_1402b5450</c>) lists, in section order, the first the town wants (<see cref="FillDemand.Count"/>)
-    /// is taken up to that count, else, as at any bench, 1 of the last the character has room for; a unit at a time while there is room. The
-    /// drawn sections' leftovers are listed always, an unused section's (<paramref name="spare"/>) only while the output is emptied
-    /// (<c>isProductionFull</c> <c>FUN_1402b5320</c> ignores them on their own). True when any moved.
+    /// A bench's <c>CraftingBuilding::getItemsWeWantRidOf</c> (<c>FUN_1402b5450</c>, <b>Verified</b>): its output's first finished item, then each
+    /// section's first item of another record than its ingredient (a leftover, <see cref="InputSlot.Strays"/>; any item of an unused section),
+    /// each with the section it lies in (null: the output).
     /// </summary>
-    bool TakeStrays(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, bool spare)
+    static List<(InputSlot? Slot, string Item)> RidOf(Machine m)
     {
-        var listed = m.Inputs
-            .Where(i => i.Invalid || spare && i.Idle)
-            .SelectMany(i => i.Strays.Select(s => (Slot: i, s.Item)))
-            .ToList();
-        if (listed.Count == 0) return false;
+        var listed = new List<(InputSlot? Slot, string Item)>();
+        if (m.Craft is { Done: [var first, ..] }) listed.Add((null, first.Record));
+        foreach (var input in m.Inputs)
+        {
+            if (input.Strays is [var stray, ..]) listed.Add((input, stray.Item));
+        }
 
+        return listed;
+    }
+
+    /// <summary>
+    /// Whether a bench is a source of <paramref name="record"/> for the fill finder (<c>FUN_14059d000</c>, <b>Verified</b>): its list
+    /// (<see cref="RidOf"/>) names it while its output holds an item (<c>CraftingBuilding</c> slot <c>0x558</c> <c>FUN_1402b5140</c>, the
+    /// <c>out</c> section's units), so leftovers alone make no source.
+    /// </summary>
+    static bool BenchOffers(Machine m, string record) => m.Craft is { Done.Count: > 0 } && RidOf(m).Exists(e => e.Item == record);
+
+    /// <summary>
+    /// An operator's row 92 at its bench while the bench lists a leftover: <see cref="TakeWanted"/> over its whole list. True when any moved.
+    /// </summary>
+    bool TakeRidOf(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m)
+    {
+        var listed = RidOf(m);
+        if (!listed.Exists(e => e.Slot is not null)) return false;
+
+        return TakeWanted(world, cold, inv, at, m, listed) > 0;
+    }
+
+    /// <summary>
+    /// <c>Task_EmptyMachine</c> with flag 0 (row 92, <c>FUN_14033cd10</c>, <b>Verified</b>) at a bench: of its listed records (<see cref="RidOf"/>) the
+    /// first the town wants (<see cref="FillDemand.Count"/>) is taken up to that count, else, as at any bench (class 6), 1 of the last the character
+    /// has room for; a unit at a time while there is room. Returns the units moved.
+    /// </summary>
+    int TakeWanted(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, List<(InputSlot? Slot, string Item)> listed)
+    {
         foreach (var (slot, item) in listed)
         {
             if (_items.Create(item, 1) is not { } one) continue;
 
             int wanted = FillDemand.Count(world, _towns, cold, at, one, m.Site, m.Data.Id);
-            if (wanted > 0) return TakeStray(world, inv, slot, item, wanted);
+            if (wanted > 0) return TakeListed(world, inv, m, slot, item, wanted);
         }
 
-        var last = listed.LastOrDefault(s => CanFit(inv, s.Item));
-        return last.Slot is not null && TakeStray(world, inv, last.Slot, last.Item, 1);
+        var last = listed.LastOrDefault(e => CanFit(inv, e.Item));
+        return last.Item is null ? 0 : TakeListed(world, inv, m, last.Slot, last.Item, 1);
     }
 
     /// <summary>
-    /// Moves up to <paramref name="count"/> leftover units of <paramref name="item"/> from <paramref name="slot"/> into the inventory, a unit at a
-    /// time while there is room; true when any moved.
+    /// Moves up to <paramref name="count"/> units of <paramref name="item"/> out of a bench a unit at a time while the inventory has room: from
+    /// <paramref name="slot"/>'s leftovers, or with none from its finished items (each unit keeps its quality and model). Returns the units moved.
     /// </summary>
-    bool TakeStray(World world, Inventory inv, InputSlot slot, string item, int count)
+    int TakeListed(World world, Inventory inv, Machine m, InputSlot? slot, string item, int count)
     {
         int moved = 0;
-        while (moved < count && slot.Strays.Exists(s => s.Item == item) && _items.Create(item, 1) is { } unit && inv.HasRoomFor(unit)
-            && inv.Add(unit))
+        while (moved < count && NextUnit(m, slot, item) is { } unit && inv.HasRoomFor(unit) && inv.Add(unit))
         {
-            slot.TakeStray(item, 1);
+            if (slot is not null) slot.TakeStray(item, 1);
+            else TakeDoneUnit(m.Craft!, item);
             moved++;
         }
 
         if (moved > 0) world.Machines.Touch();
 
-        return moved > 0;
+        return moved;
+    }
+
+    /// <summary>
+    /// One unit of <paramref name="item"/> as the bench would hand it out from <paramref name="slot"/> (null: its finished items); null with none.
+    /// </summary>
+    ItemInstance? NextUnit(Machine m, InputSlot? slot, string item)
+    {
+        if (slot is not null) return slot.Strays.Exists(s => s.Item == item) ? _items.Create(item, 1) : null;
+
+        return m.Craft?.Done.Find(d => d.Record == item) is { } done ? done.WithQuantity(1) : null;
+    }
+
+    /// <summary>
+    /// Takes one unit off the first finished stack of <paramref name="item"/>, dropping the stack once empty.
+    /// </summary>
+    static void TakeDoneUnit(CraftState craft, string item)
+    {
+        if (craft.Done.Find(d => d.Record == item) is not { } done) return;
+
+        done.Quantity--;
+        if (done.Quantity <= 0) craft.Done.Remove(done);
+    }
+
+    /// <summary>
+    /// A storage hauler's take of a bench's leftovers at the bench (row 92 at a source the fill finder gave, <see cref="BenchOffers"/>): every
+    /// leftover unit <paramref name="takes"/> accepts that the inventory has room for. True when any moved.
+    /// </summary>
+    bool TakeLeftovers(World world, Machine m, Inventory inv, Func<ItemInstance, bool> takes)
+    {
+        bool moved = false;
+        foreach (var input in m.Inputs)
+        {
+            foreach (var stray in input.Strays.ToList())
+            {
+                if (_items.Create(stray.Item, 1) is not { } one || !takes(one)) continue;
+
+                moved |= TakeListed(world, inv, m, input, stray.Item, stray.Count) > 0;
+            }
+        }
+
+        return moved;
     }
 
     /// <summary>
     /// Whether <paramref name="from"/>'s output holds something <paramref name="store"/> takes and has room for and <paramref name="inv"/> has room
-    /// to carry: its output slot's item, or a bench's finished item.
+    /// to carry: its output slot's item, or a bench's finished item or, while it holds one, a listed leftover (<see cref="BenchOffers"/>).
     /// </summary>
     bool Offers(Machine from, Machine store, Inventory inv)
     {
@@ -424,7 +505,12 @@ public sealed partial class ProductionSystem
             && Fits(store.Storage!, one) && inv.HasRoomFor(one))
             return true;
 
-        return from.Craft is { } craft && craft.Done.Any(i => store.Data.Accepts(i.Record, i.Type) && Fits(store.Storage!, i) && inv.HasRoomFor(i));
+        if (from.Craft is not { Done.Count: > 0 } craft) return false;
+        if (craft.Done.Any(i => store.Data.Accepts(i.Record, i.Type) && Fits(store.Storage!, i) && inv.HasRoomFor(i))) return true;
+
+        // A bench whose output holds an item also offers its listed leftovers (BenchOffers).
+        return RidOf(from).Exists(e => e.Slot is not null && _items.Create(e.Item, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type)
+            && Fits(store.Storage!, unit) && inv.HasRoomFor(unit));
     }
 
     /// <summary>
@@ -473,7 +559,8 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Where an input's item is fetched from (the fill finder <c>FUN_14059d9b0</c> -> <c>FUN_14059d000</c>, <b>Verified</b>): the player's nearest
-    /// complete storage holding it in its main grid, else its nearest machine whose output holds it (a well's water; the split is the building's
+    /// complete storage holding it in its main grid, else its nearest machine whose output holds it (a well's water; a bench whose list names it,
+    /// <see cref="BenchOffers"/>; the split is the building's
     /// vfunc <c>0x3b0</c>, null for a <c>StorageBuilding</c>), each within <see cref="ConstructionSystem.SourceRangeSquared"/> (3D, inclusive) of
     /// the machine (ties: the lower site id); no building of the machine's own record (vfunc <c>0x18</c>, the record, against the excluded target's).
     /// The finder measures from the character, who stands at the machine when it fetches (#963: a well 3000 or more away was missed). A producer
@@ -488,7 +575,7 @@ public sealed partial class ProductionSystem
         StoragePriority Stored(BuildSite s, Machine m) => m.Data.IsStorage && Fetchable(s, m) && m.Storage is { } st && StorageHolds(st, record)
             ? world.StorageRank(fetcher, s.Id, StorageUse.Take, record)
             : StoragePriority.Forbidden;
-        bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && OutputHolds(m, s, record, operating);
+        bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, s, record, operating) || BenchOffers(m, record));
 
         return BestStore(world, from.Position, IsStore, Stored) ?? NearestSite(world, from.Position, float.MaxValue, IsMaker, Made);
     }
