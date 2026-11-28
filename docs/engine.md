@@ -187,7 +187,7 @@ while the title draws or shows and cleared when it closes; simulation and saves 
   grounded on the road; combat keeps its normal dimensions. Their poses update every frame, exempt from distance throttling.
   They start three seconds into combat. The world has no fight footwork (pursuit/movement), so `TitleSpacing` holds each pair
   at least both radii + 1 apart at the end of every tick; without it they overlapped and face-the-target turned them round each
-  tick. Easter egg (`TitleTornado`, display only, off for `--screenshot`): one landed melee blow in 500, every blow on 1 April and
+  tick. Easter egg (`TitleTornado`, display only, off for `--screenshot`): one landed melee blow in 10,000, every blow on 1 April and
   25 October, throws its victim (one fighter at a time) 210 up (fast rise, bobbing hover, falling back), spinning six turns over 4.5 s, inside a funnel of
   16 `kenshi_twister_dust2` bursts (the narrow dust devil) stacked to 330, each scaled 1 at the foot to 6 at the top (growing with the
   square of the height) and living 0.35 / scale of its particles' life, so every ring climbs about as far. Its light is faked: not lit

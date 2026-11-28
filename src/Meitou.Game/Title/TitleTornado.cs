@@ -59,7 +59,7 @@ sealed class TitleTornado
     /// <summary>
     /// One landed blow in this many throws its victim.
     /// </summary>
-    const int Odds = 500;
+    const int Odds = 10000;
 
     /// <summary>
     /// The top of the flight above the ground, in world units (the fighters are drawn about 45 tall).
