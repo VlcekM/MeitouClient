@@ -29,6 +29,26 @@ internal sealed partial class ZoneGeometryGatherer
     const float WallReach = 400;
 
     /// <summary>
+    /// How far over a linked wall's origin, along its own up axis, its top seeds' rays start (the original's <c>FUN_1403cbfa0</c>: 200).
+    /// </summary>
+    const float WallRayHeight = 200;
+
+    /// <summary>
+    /// How far to a linked wall's own -X side its top seeds lie, the side its walkway and ramps are on (the original: 30).
+    /// </summary>
+    const float WallTopSide = 30;
+
+    /// <summary>
+    /// How far in from each end of a linked wall its end top seeds lie (the original: 4).
+    /// </summary>
+    const float WallTopInset = 4;
+
+    /// <summary>
+    /// The offsets along a linked wall's own X axis from its middle of the ground seeds of a wall that leaves the zone (the original: 10, -30, -90).
+    /// </summary>
+    static readonly float[] WallGroundOffsets = [10, -30, -90];
+
+    /// <summary>
     /// A ray down from above at (<paramref name="x"/>, <paramref name="z"/>): whether it hits a floor-0/1 building part, and in <paramref name="y"/>
     /// the highest hit.
     /// </summary>
@@ -213,26 +233,6 @@ internal sealed partial class ZoneGeometryGatherer
             }
         }
     }
-
-    /// <summary>
-    /// How far over a linked wall's origin, along its own up axis, its top seeds' rays start (the original's <c>FUN_1403cbfa0</c>: 200).
-    /// </summary>
-    const float WallRayHeight = 200;
-
-    /// <summary>
-    /// How far to a linked wall's own -X side its top seeds lie, the side its walkway and ramps are on (the original: 30).
-    /// </summary>
-    const float WallTopSide = 30;
-
-    /// <summary>
-    /// How far in from each end of a linked wall its end top seeds lie (the original: 4).
-    /// </summary>
-    const float WallTopInset = 4;
-
-    /// <summary>
-    /// The offsets along a linked wall's own X axis from its middle of the ground seeds of a wall that leaves the zone (the original: 10, -30, -90).
-    /// </summary>
-    static readonly float[] WallGroundOffsets = [10, -30, -90];
 
     /// <summary>
     /// Linked wall sections (BUILDING with <c>link length</c> above 0), as the original's <c>FUN_1403cbfa0</c> seeds them (docs/game/pathfinding.md,
