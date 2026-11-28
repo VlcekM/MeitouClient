@@ -123,6 +123,7 @@ are 3682, 3705, 3765 and 3851, a saved 3720 loaded on 3705 and 3750 and 3762 on 
 Meitou (`SavedCharacters.Make`, `IWalkability.SeatHeight`): a character made from a save that stands on no surface (`StandRise` / `StandDrop`; a polygon within `EdgeTolerance` counts, engine choice: Meitou's walkers stand that far off an edge and would change floors at a load)
 is put on the column's surface nearest in height and its saved ragdoll is dropped; a column with no face keeps the saved position (no 30-unit snap), and so does a character over every face of its column
 (engine choice: the floors of a building the save or the world's state adds enter the mesh after its characters are made, and the ground under them would take it).
+An interior polygon's overhang past its floor ([over air](#over-air)) is no face: the character goes to the nearest other face, also when it is over every one.
 A load waits for the mesh round the save's first player character before it makes the world (`GameSaves.NavmeshOfPlayer`), so the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
 
 ### Walls
@@ -410,6 +411,19 @@ path doubled back to its feet and it circled that point for good. Now its path g
 **Cell height 0.5** (engine choice): a span's top is its surface rounded up to a cell, so at height 1 a 5.9 step could come out as the 5-cell climb.
 **Observed** (zone 23.22, Y-House `554-Newwworld-INGAME`): its walkable wall top, 5.9 above the upper floor, joined it; ours-only area 22840 → 1540. A
 climb of 4 cells instead cut Squin's rock top (18.35, RockOut_Rock at 1709) from the hillside it meets (orig-only 1115 → 7369); build time unchanged (zones 18.35, 42.22).
+<a id="over-air"></a>**Over air** (`NavmeshWalkability.OverAir`): **Observed** (scratch comparison of the base game's Storm Houses against the original's interior
+tiles, sampled along a line through the roof terrace's edge in building space): the original's terrace faces end on the `Exterior_ROOF` collision's
+edge (to the 0.25 step) in every intact one with a tile. Ours reach past it: a triangle marks every [interior cell](#interior-cells) it touches and the
+contour strays up to 1.3 more, so in the #1595 save (the player's Storm House `2-zone39.28-INGAME`, terrace at 839) the polygon ran 0.73..0.90 past the
+edge, perpendicular to it, and the 2-unit `EdgeTolerance` stand 2.0 further: 2.9 of air walkers stood on, and a character saved there stayed up, where
+the original drops it to the ground. Meitou (engine choice): a stand height over air does not count, as a layer or by the edge tolerance: an interior's
+polygon (`InteriorStart`) within `EdgeTolerance`, no walkable collision (`NavSurfaces.Covers`) under the point within `SnapRange` but an edge of it beside
+(within `NavSurfaces.EdgeReach`), the terrain not within `StandDrop`, not the water's surface, and the layer's mesh ending within `OverhangReach` (2.5,
+one of eight points round it with no polygon within `StandRise`). Interiors only: an exterior polygon also stands on solids' tops and rock faces that
+`NavSurfaces` lacks (Observed, zone 14.23: a `Wall B` crest at 1469 and `Mafic_HugeRockSlabs`). The mesh's end test keeps a stair polygon that lies
+over no tread of the collision far inside the mesh (L-House `26.13:748-`, 15 from the end). **Observed** (zones 14.23, 18.35, 19.29, 20.32, 23.22, 26.13,
+27.22, 30.49, 43.11, 46.16, 47.16, 48.45, 50.33: three points on every inner edge of the kept mesh): 1 to 51 points a zone are over air, all in interiors'
+strips along a mesh end; the #1595 terrace's stand edge lies on the collision's (0.00 off); a character saved 0.6 past it loads on the ground at 772.9.
 **Interiors are one tile** (engine choice): in the zone's 48-cell tiles a stair across a tile line inside a building comes out cut (Stack's Longhouse
 `19.29:6-`; the two tiles' contours put their vertices at different heights along the ramp). <a id="interior-cells"></a>**Interior cells** (engine
 choice, `NavMeshPipeline.InteriorSettings`): interiors are built at half the zone's cell size (1 unit), the settings counted in cells scaled to keep their size
@@ -796,7 +810,7 @@ scratch probe): a polygon over a hollow north of the Hub, corners on the ground,
 plane in a region none of its corners touched; its plane was read there (1284 at -50695,807, original 1246), and a walker at -50695,805 was blocked
 on every step north and dropped each order. With the fill it reads 1248 and the walker goes.
 **Heights**: **Observed** polygons are up to ~15 off over stairs/ramps (Hub gate), so standing
-heights snap to walkable collision (`NavSurfaces`, also its edge within `EdgeReach`: the mesh overhangs raised floors, e.g. the Hub bar landing) or zone terrain (water-surface polygons keep their height); the layer is picked by mesh or real height within
+heights snap to walkable collision (`NavSurfaces`, also its edge within `EdgeReach`: the mesh overhangs raised floors, e.g. the Hub bar landing; an interior's overhang over air is no stand, [over air](#over-air)) or zone terrain (water-surface polygons keep their height); the layer is picked by mesh or real height within
 `StandRise` of the character wins. A layer more than `StandDrop` (12) below the character is not stepped onto (engine choice: the
 ground 22..28 under the Storm House floor, Observed, showed through furniture holes and walkers fell to it). A snap more than `StandRise` off the
 character takes the collision surface at the character's own height instead when that is within `TerrainSnapRange` (30) of the mesh (engine choice;
