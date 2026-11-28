@@ -268,25 +268,6 @@ public sealed class NavWorld
     }
 
     /// <summary>
-    /// Whether a walkable collision surface of the zone lies under (x, z) itself within <paramref name="range"/> of <paramref name="y"/>
-    /// (<see cref="NavSurfaces.Covers"/>).
-    /// </summary>
-    public bool HasSurfaceUnder(float x, float z, float y, float range) =>
-        _slots.TryGetValue(WorldLayout.ZoneOf(x, z), out int slot) && _meshes[slot].Surfaces is { } s && s.Covers(x, z, y, range);
-
-    /// <summary>
-    /// Whether the polygon nearest (x, z) within <paramref name="reach"/>, at most <paramref name="heightSlack"/> from <paramref name="y"/>, is an
-    /// interior's (<see cref="ZoneNavMesh.InteriorStart"/>).
-    /// </summary>
-    public bool IsInteriorNear(float x, float z, float y, float reach, float heightSlack)
-    {
-        if (!_slots.TryGetValue(WorldLayout.ZoneOf(x, z), out int slot)) return false;
-
-        var m = _meshes[slot];
-        return m.Nearest(x, y, z, reach, out _, null, heightSlack) is var p and >= 0 && p >= m.InteriorStart;
-    }
-
-    /// <summary>
     /// The terrain height at (x, z) from the zone's own heightmap samples (<see cref="ZoneNavMesh.Terrain"/>); false where the zone has none.
     /// </summary>
     public bool TryTerrain(float x, float z, out float height)
