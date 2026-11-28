@@ -967,6 +967,17 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
       **Observed** (`meitou-tools navmesh --town Admag --probe`, #798): the original's 12.35 tile has no polygon on Admag's WALKABLE
       `Defensive Wall IV` tops, where seeding them kept a 200-polygon island with no way down that patrols walked onto and stood on. Meitou:
       `BuildingPlacement.PlayerOwned` (the host's sites whose owner is the player's faction).
+      **Verified** (disassembly of the same loop, 0x1403cd7d9..0x1403cde86; constants read from the exe): with L = `link length` x `scale`
+      (vslot 0x440, `FUN_1400f8270`) and the wall's turn q, the top seeds' rays start at position + q(-30, 200, 0) + q(0, 0, t) for t = 4,
+      L - 4 and L / 2 and run along q(0, -1, 0) without limit against groups 9, 10, 15, 16 (mask 0x18600); a hit inside the zone box is the seed.
+      So they land 30 to the wall's -X side (its walkway; ramps stand there too), not on its centre line. A wall is taken as leaving the zone when
+      its position or position + q(0, 0, L) lies outside the box; its ground seeds are position + q(0, 0, L / 2) + q(x, 0, 0) for x = 10, -30, -90,
+      clamped into the box, through the ground seed rule below. Meitou: `ZoneGeometryGatherer.AddLinkedWallSeeds`, a vertical ray standing in
+      for the turned one. **Observed** (#1570's save with the reporter's mods, Caer Herwell, `probe path --nav` and a scratch probe of its
+      collision): Defensive Wall II Short's collision has a 5-wide crest along its centre line 9 over its walkway (x -27116..-27111 at 1867
+      beside the walkway at 1858);
+      Meitou's own seed points (along the footprint's longest diagonal) hit the crest and kept it as a 3-polygon island, a walker rounding the
+      wall's corner stepped up onto it (within `StandRise`) and one that asked for a path there got none; with these points it is pruned.
     - job type 1: two ground seeds on each edge of the job's box (corner table DAT_1416ccd30).
     - ground seeds (FUN_1403d8ac0): terrain height at (x, z), raised to the water level, then a ray down against
       groups 2, 6, 9, 14, 19 (mask 0x84244); the seed is added only when the ray finds nothing (or a hit of one

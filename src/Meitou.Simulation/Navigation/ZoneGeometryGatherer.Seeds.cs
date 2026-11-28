@@ -215,98 +215,84 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Linked wall sections (BUILDING with <c>link length</c> above 0): three seeds on top of a WALKABLE wall the player owns where the ray down hits
-    /// it (a town's walls get none, so their tops are no island of their own), and for walls that leave the zone three ground seeds clamped into the
-    /// zone box. The three positions along the wall are our choice (0.15, 0.5 and 0.85 of its length, the length taken from the collision footprint).
+    /// How far over a linked wall's origin, along its own up axis, its top seeds' rays start (the original's <c>FUN_1403cbfa0</c>: 200).
+    /// </summary>
+    const float WallRayHeight = 200;
+
+    /// <summary>
+    /// How far to a linked wall's own -X side its top seeds lie, the side its walkway and ramps are on (the original: 30).
+    /// </summary>
+    const float WallTopSide = 30;
+
+    /// <summary>
+    /// How far in from each end of a linked wall its end top seeds lie (the original: 4).
+    /// </summary>
+    const float WallTopInset = 4;
+
+    /// <summary>
+    /// The offsets along a linked wall's own X axis from its middle of the ground seeds of a wall that leaves the zone (the original: 10, -30, -90).
+    /// </summary>
+    static readonly float[] WallGroundOffsets = [10, -30, -90];
+
+    /// <summary>
+    /// Linked wall sections (BUILDING with <c>link length</c> above 0), as the original's <c>FUN_1403cbfa0</c> seeds them (docs/game/pathfinding.md,
+    /// "Generator"): three seeds on top of a WALKABLE wall the player owns where the ray down hits it (a town's walls get none, so their tops are no
+    /// island of their own), and for a wall whose start or end lies outside the zone box three ground seeds clamped into it.
     /// </summary>
     void AddLinkedWallSeeds(ZoneGeometry g, BuildingRay hits)
     {
-        float water = WorldWater.Height;
-        foreach (var (b, record, position, destroyed) in NearBuildings(g.Zone, g.ZoneMin, g.ZoneMax, 0))
+        foreach (var (b, record, position, _) in NearBuildings(g.Zone, g.ZoneMin, g.ZoneMax, 0))
         {
-            if (record.GetFloat("link length") <= 0) continue;
+            float length = record.GetFloat("link length") * record.GetFloat("scale", 1);
+            if (length <= 0) continue;
 
             if (position.X < g.ZoneMin.X - WallReach || position.X > g.ZoneMax.X + WallReach
                 || position.Z < g.ZoneMin.Y - WallReach || position.Z > g.ZoneMax.Y + WallReach)
                 continue;
 
-            var points = WallPoints(record, b, position, destroyed);
-            if (points.Count < 2) continue;
-
-            // The two farthest footprint points are the wall's ends.
-            var hull = NavGeometry.Footprint(points, 0, 0, 0).Polygon;
-            var (a, c) = FarthestPair(hull);
+            var turn = Quaternion.Normalize(b.Rotation);
+            var along = Vector3.Transform(Vector3.UnitZ, turn);
             bool walkable = b.PlayerOwned && (PathMode)record.GetInt("path mode", (int)PathMode.Obstacle) == PathMode.Walkable;
-            bool leaves = !(InsideBox(g, a) && InsideBox(g, c));
-            foreach (float t in new[] { 0.15f, 0.5f, 0.85f })
-                AddWallSeedsAt(g, Vector2.Lerp(a, c, t), walkable, leaves, hits, water);
+            if (walkable) AddWallTopSeeds(g, position, turn, along, length, hits);
+
+            var end = position + along * length;
+            bool leaves = !InsideBox(g, new Vector2(position.X, position.Z)) || !InsideBox(g, new Vector2(end.X, end.Z));
+            if (leaves) AddWallGroundSeeds(g, position + along * (length / 2), turn, hits);
         }
     }
 
     /// <summary>
-    /// The points of a linked wall's collision shapes, placed in the world.
+    /// A walkable wall's top seeds: from <see cref="WallRayHeight"/> over the point <see cref="WallTopSide"/> to the wall's -X side of its origin,
+    /// <see cref="WallTopInset"/> along it, as far short of its end and halfway, each where the ray down hits a building inside the zone box. The
+    /// original casts along the wall's own down axis; a vertical ray stands in for it (engine choice: walls lean a few degrees at most).
     /// </summary>
-    List<Vector3> WallPoints(GameRecord record, BuildingPlacement b, Vector3 position, bool destroyed)
+    void AddWallTopSeeds(ZoneGeometry g, Vector3 position, Quaternion turn, Vector3 along, float length, BuildingRay hits)
     {
-        var node = NodeMatrix(record, position, b.Rotation);
-        var points = new List<Vector3>();
-        foreach (var mesh in WorldObjectLayout.Building(_db, record, b.InstanceId, position, b.Rotation, new BuildingState(destroyed)))
+        var start = position + Vector3.Transform(new Vector3(-WallTopSide, WallRayHeight, 0), turn);
+        foreach (float t in new[] { WallTopInset, length - WallTopInset, length / 2 })
         {
-            string path = mesh.CollisionPath(destroyed);
-            if (path.Length == 0 || _collision.Get(path) is not { } prepared) continue;
+            var at = start + along * t;
+            if (!InsideBox(g, new Vector2(at.X, at.Z)) || !hits(at.X, at.Z, out float top)) continue;
 
-            foreach (var shape in prepared.Shapes)
-            {
-                foreach (var v in shape.Vertices)
-                    points.Add(Vector3.Transform(v, node));
-            }
-        }
-
-        return points;
-    }
-
-    /// <summary>
-    /// The two points of a footprint outline that are farthest apart.
-    /// </summary>
-    static (Vector2 A, Vector2 C) FarthestPair(IReadOnlyList<Vector2> hull)
-    {
-        Vector2 a = hull[0];
-        Vector2 c = hull[0];
-        float best = -1;
-        foreach (var p in hull)
-        {
-            foreach (var q in hull)
-            {
-                float d = Vector2.DistanceSquared(p, q);
-                if (d > best)
-                {
-                    best = d;
-                    a = p;
-                    c = q;
-                }
-            }
-        }
-
-        return (a, c);
-    }
-
-    /// <summary>
-    /// The seeds of one point along a linked wall: on the wall top when it is walkable and the ray hits it, and a ground seed at its clamped point
-    /// when the wall leaves the zone.
-    /// </summary>
-    void AddWallSeedsAt(ZoneGeometry g, Vector2 at, bool walkable, bool leaves, BuildingRay hits, float water)
-    {
-        if (walkable && InsideBox(g, at) && hits(at.X, at.Y, out float top))
-        {
-            g.Seeds.Add(new Vector3(at.X, top, at.Y));
+            g.Seeds.Add(new Vector3(at.X, top, at.Z));
             g.Stats.WallSeeds++;
         }
+    }
 
-        if (!leaves) return;
-
-        var clamped = Vector2.Clamp(at, g.ZoneMin, g.ZoneMax);
-        if (!hits(clamped.X, clamped.Y, out _))
+    /// <summary>
+    /// The ground seeds of a wall that leaves the zone: the points <see cref="WallGroundOffsets"/> along its own X axis from its
+    /// <paramref name="middle"/>, clamped into the zone box, each on the terrain where no building is hit.
+    /// </summary>
+    void AddWallGroundSeeds(ZoneGeometry g, Vector3 middle, Quaternion turn, BuildingRay hits)
+    {
+        float water = WorldWater.Height;
+        var side = Vector3.Transform(Vector3.UnitX, turn);
+        foreach (float offset in WallGroundOffsets)
         {
+            var at = middle + side * offset;
+            var clamped = Vector2.Clamp(new Vector2(at.X, at.Z), g.ZoneMin, g.ZoneMax);
+            if (hits(clamped.X, clamped.Y, out _)) continue;
+
             g.Seeds.Add(new Vector3(clamped.X, Math.Max(_map.HeightAt(clamped.X, clamped.Y), water), clamped.Y));
             g.Stats.WallSeeds++;
         }
