@@ -7,6 +7,7 @@ using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Rendering.Particles;
 using Meitou.Game.Rendering.Profiling;
 using Meitou.Game.Rendering.Sky;
+using Meitou.Modding;
 using InternalFormat = Meitou.Game.Rendering.Gpu.InternalFormat;
 using Vk = Silk.NET.Vulkan;
 
@@ -89,6 +90,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _occlusion = new AmbientOcclusion(this, ssao, blur, new AmbientOcclusion.SsaoMaskPass(gpu));
         (_compositePass, _fxaaPass, _hazePass) = (new CompositePass(gpu), new FxaaPass(gpu), new HeatHazePass(gpu));
         _smaaPasses = new SmaaPasses(gpu);
+        _smaaLookup = new SmaaLookup(gpu);
         (_velocityPass, _taaPass, _fogPass) = (new VelocityPass(gpu), new TaaPass(gpu), new FogPass(gpu));
         _cloudMotionPass = new CloudMotionPass(gpu);
         (_particleDepthPass, _particleCompositePass, _particleCoveragePass) = (new ParticleDepthPass(gpu), new ParticleCompositePass(gpu),
@@ -125,6 +127,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _upscaleExposure.Dispose();
         _bloom.Dispose();
         _depthOfField?.Dispose();
+        _modPasses?.Dispose();
+        _modNormalsProgram?.Dispose();
+        _letterboxProgram?.Dispose();
         DisposeGtao();
         DisposeLampShadows();
         Hiz?.Dispose();
@@ -133,6 +138,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 _velocityPass, _cloudMotionPass, _taaPass, _fogPass, _particleDepthPass, _particleSoftDepthPass, _particleCompositePass,
                 _particleCoveragePass }) p.P.Dispose();
         _smaaPasses.Dispose();
+        _smaaLookup.Dispose();
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
         _giApplyPass?.P.Dispose();
         _aoApplyPass?.P.Dispose();
@@ -166,6 +172,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// SMAA's three passes.
     /// </summary>
     readonly SmaaPasses _smaaPasses;
+    /// <summary>
+    /// SMAA's area and search textures.
+    /// </summary>
+    readonly SmaaLookup _smaaLookup;
     /// <summary>
     /// The heat haze pass.
     /// </summary>
@@ -361,9 +371,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// </summary>
         public readonly LegacyProgram Edges, Weights, Blend;
         /// <summary>
-        /// The samplers: the edges pass's <c>uImage</c>, the weights pass's <c>uEdges</c>, the blend pass's <c>uImage</c> and <c>uWeights</c>.
+        /// The samplers: the edges pass's <c>uImage</c>, the weights pass's <c>uEdges</c>, <c>uArea</c> and <c>uSearch</c>, the blend pass's
+        /// <c>uImage</c> and <c>uWeights</c>.
         /// </summary>
-        public readonly SamplerSlot EdgesImage, WeightsEdges, BlendImage, BlendWeights;
+        public readonly SamplerSlot EdgesImage, WeightsEdges, WeightsArea, WeightsSearch, BlendImage, BlendWeights;
+        /// <summary>
+        /// The edges pass's <c>uThreshold</c> and the weights pass's <c>uMaxSteps</c>.
+        /// </summary>
+        public readonly UniformHandle Threshold, MaxSteps;
         /// <summary>
         /// Compiles the three programs and resolves their samplers.
         /// </summary>
@@ -373,6 +388,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             Weights = LegacyProgram.Create(gpu, PostProcessShaders.Vertex, PostProcessShaders.SmaaWeights, "post smaa weights");
             Blend = LegacyProgram.Create(gpu, PostProcessShaders.Vertex, PostProcessShaders.SmaaBlend, "post smaa blend");
             (EdgesImage, WeightsEdges) = (Edges.Sampler("uImage"), Weights.Sampler("uEdges"));
+            (WeightsArea, WeightsSearch) = (Weights.Sampler("uArea"), Weights.Sampler("uSearch"));
+            (Threshold, MaxSteps) = (Edges.Uniform("uThreshold"), Weights.Uniform("uMaxSteps"));
             (BlendImage, BlendWeights) = (Blend.Sampler("uImage"), Blend.Sampler("uWeights"));
         }
 
@@ -595,16 +612,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         public readonly SamplerSlot Cache;
 
         /// <summary>
-        /// Which part is drawn (<c>uPart</c>): 0 the probes' light, 1 the share of the sky's ambient taken back.
-        /// </summary>
-        public readonly UniformHandle Part;
-
-        /// <summary>
         /// Compiles the variant and resolves its handles.
         /// </summary>
         public GiResolvePass(GpuContext gpu, bool relocate, bool cache)
             : base(gpu, Gi.GiResolveShaders.ResolveFor(relocate, cache), "post gi resolve") =>
-            (Cache, Part) = (cache ? P.Sampler("uGiCache") : default, P.Uniform("uPart"));
+            Cache = cache ? P.Sampler("uGiCache") : default;
     }
 
     /// <summary>
@@ -719,6 +731,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     #region Targets
 
     /// <summary>
+    /// Milliseconds an optional pass's targets may sit unused before being released.
+    /// </summary>
+    const long IdleReleaseMs = 60_000;
+
+    /// <summary>
     /// Width × height is the render size (the scene, SSAO); displayWidth × displayHeight the chain after the upscaler (exposure, composite).
     /// </summary>
     int _width, _height, _displayWidth, _displayHeight;
@@ -758,10 +775,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     IEnumerable<Target2D> Targets() =>
         new[] { _sceneColour, _sceneDepth, _motion, _upscaleDepth, _reactive, _historyA, _historyB, _occlusion.A, _occlusion.B, _occlusion.Mask,
                 _ldr, _ldrFxaa, _smaaEdges, _smaaWeights, _luminance, _adaptA, _adaptB, _lowTargets[0].Accum, _lowTargets[0].Depth,
-                _lowTargets[0].Soft, _lowTargets[1].Accum, _lowTargets[1].Depth, _lowTargets[1].Soft, _softDepth, _fogRate.Distance, _fogRate.Image,
-                _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light, _shafts.Scatter, _shafts.Raw, _shafts.History,
-                _gtaoPacked, _terrainResolve, _lampLost, _ssrHit, _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _tracedFiltered, _lampScratch,
-                _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility, _characterGatherLast, _characterGatherPooled, _roomMask }
+                _lowTargets[0].Soft, _lowTargets[0].AccumFar, _lowTargets[0].DepthFar, _lowTargets[0].SoftFar, _lowTargets[1].Accum,
+                _lowTargets[1].Depth, _lowTargets[1].Soft, _lowTargets[1].AccumFar, _lowTargets[1].DepthFar, _lowTargets[1].SoftFar, _softDepth,
+                _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light,
+                _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
+                _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _lampScratch, _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility,
+                _characterGatherLast, _characterGatherPooled, _roomMask, _modNormals }
             .OfType<Target2D>();
 
     /// <summary>
@@ -774,19 +793,45 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _sceneColour = _sceneDepth = _motion = _upscaleDepth = _reactive = _historyA = _historyB = null;
         _fogRate.Free();
         _occlusion.Free();
-        _gtaoPacked = _terrainResolve = null;
+        _gtaoPacked = _terrainResolve = _terrainReliefA = _terrainReliefB = null;
         _ldr = _ldrFxaa = _smaaEdges = _smaaWeights = _luminance = _adaptA = _adaptB = null;
-        foreach (var l in _lowTargets) l.Accum = l.Depth = l.Soft = null;
-        _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = null;
-        _tracedTerm = _tracedMask = _tracedScratch = _tracedFiltered = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
+        foreach (var l in _lowTargets) l.Accum = l.Depth = l.Soft = l.AccumFar = l.DepthFar = l.SoftFar = null;
+        _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = _modNormals = null;
+        _tracedTerm = _tracedMask = _tracedScratch = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
         _lampLost = _ssrHit = _ssrLow = null;
         _characterVisibility = _characterGatherLast = _characterGatherPooled = _roomMask = null;
+        _characterVisibilityFrame = _roomMaskFrame = -1;
+        FreeLateFogShadow();
+        _lateParticles.Free();
+        FreeSceneLayers();
+        _lampShadowTrace?.ReleaseTargets();
+        _penumbra?.ReleaseTargets();
         _shafts.Free();
         _bloom.Free();
         _depthOfField?.Free();
         _dofPicture = null;
         _adaptedValid = _historyValid = _softDepthReady = false;
         _adaptedFrames = 0;
+    }
+
+    /// <summary>
+    /// Releases targets of optional features that are disabled or have been idle for more than <see cref="IdleReleaseMs"/> milliseconds.
+    /// </summary>
+    void ReleaseUnusedTargets()
+    {
+        ReleaseDisabledTracedSun();
+        ReleaseDisabledLampShadows();
+        if (!Options.DepthOfFieldOn)
+        {
+            _depthOfField?.Free();
+            _dofPicture = null;
+        }
+        ReleaseDisabledCharacterOcclusion();
+
+        long now = Environment.TickCount64;
+        ReleaseIdleLateFogShadow(now);
+        _lateParticles.ReleaseIfIdle(now, IdleReleaseMs);
+        ReleaseIdleRoomMask(now);
     }
 
     /// <summary>
@@ -813,15 +858,18 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             TextureWrapMode.ClampToEdge, TextureWrapMode.Repeat, false, DepthFunction.Lequal, false, 1, false, 0));
 
     /// <summary>
-    /// A target of a GL internal format (the format VkGl made of it), with the uses VkGl's image had, one level unless asked.
+    /// A target of a GL internal format (the format VkGl made of it), with the uses VkGl's image had, one level unless asked. Pass
+    /// <paramref name="storage"/> only for targets written as storage images or by a vendor upscaler, so pure render targets keep framebuffer
+    /// compression.
     /// </summary>
-    internal Target2D Make(IGpuUploadBatch batch, int w, int h, InternalFormat glFormat, TextureMinFilter min, string name, int levels = 1)
+    internal Target2D Make(IGpuUploadBatch batch, int w, int h, InternalFormat glFormat, TextureMinFilter min, string name, int levels = 1,
+        bool storage = false, TransientLifetime? transient = null)
     {
         var use = TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst
             | (GlConventions.IsDepthFormat(glFormat) ? TextureUse.DepthTarget : TextureUse.ColourTarget);
-        if (glFormat is InternalFormat.Rgba16F or InternalFormat.R32F or InternalFormat.Rg16F or InternalFormat.Rg32F && SupportsStorage(glFormat))
+        if (storage && SupportsStorage(glFormat))
             use |= TextureUse.Storage;
-        var texture = batch.Create(new TextureDesc(glFormat, w, h, levels, Use: use, Name: name));
+        var texture = batch.Create(new TextureDesc(glFormat, w, h, levels, Use: use, Name: name) { Transient = transient });
         return new Target2D(texture, min, min == TextureMinFilter.Nearest ? TextureMagFilter.Nearest : TextureMagFilter.Linear);
     }
 
@@ -860,19 +908,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
 
         using (var batch = Gpu.Uploads.Begin())
         {
-            // Colour (RGBA16F) and depth (GL's 24 bit, a 32-bit float buffer, reversed-Z: DepthConvention) the scene is drawn into.
-            _sceneColour = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Linear, "post scene colour");
+            // Colour (RGBA16F) and depth (GL's 24 bit, a 32-bit float buffer, reversed-Z: DepthConvention) the scene is drawn into. Colour needs
+            // storage for MergedKernels.Velocity (cleanColour) and MergedKernels.InteriorGain.
+            _sceneColour = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Linear, "post scene colour", storage: true);
             _sceneDepth = Make(batch, w, h, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, "post scene depth");
             if (up.Temporal)
             {
-                _motion = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post motion");
-                _upscaleDepth = Make(batch, w, h, InternalFormat.R32F, TextureMinFilter.Nearest, "post upscale depth");
+                _motion = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post motion", storage: true);
+                _upscaleDepth = Make(batch, w, h, InternalFormat.R32F, TextureMinFilter.Nearest, "post upscale depth", storage: true);
 
-                // R32F, not R8: Streamline cannot size an R8_UNORM resource and drops it (DLSS's hint), FSR takes either.
-                _reactive = Make(batch, w, h, InternalFormat.R32F, TextureMinFilter.Nearest, "post reactive");
+                // R32F, not R8: Streamline cannot size an R8_UNORM resource and drops it (DLSS's hint), FSR takes either. TAA reads motion.a instead.
+                if (up.Kind != UpscalerKind.Taa)
+                    _reactive = Make(batch, w, h, InternalFormat.R32F, TextureMinFilter.Nearest, "post reactive", storage: true);
 
                 // The output; the TAA's second history is made when it first runs (a vendor upscaler keeps its own history: one image does).
-                _historyB = Make(batch, displayW, displayH, InternalFormat.Rgba16F, TextureMinFilter.Linear, "post taa history");
+                _historyB = Make(batch, displayW, displayH, InternalFormat.Rgba16F, TextureMinFilter.Linear, "post taa history",
+                    storage: up.Kind != UpscalerKind.Taa);
             }
 
             // The LDR, FXAA and SMAA targets are made when a frame first needs them (MakeLdrTargets).
@@ -880,11 +931,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             _occlusion.Allocate(batch, hw, hh);
 
             // Exposure runs after the upscaler, at the display size: the luminance's whole mip chain (GL's, defined by GenerateMipmap), read
-            // mipmapped.
+            // mipmapped. The adaptation targets need storage for MergedKernels.Exposure.
             _luminance = Make(batch, LuminanceSize, LuminanceSize, InternalFormat.R32F, TextureMinFilter.LinearMipmapNearest, "post luminance",
                 LuminanceLevels);
-            _adaptA = Make(batch, 1, 1, InternalFormat.Rg32F, TextureMinFilter.Linear, "post exposure adapted");
-            _adaptB = Make(batch, 1, 1, InternalFormat.Rg32F, TextureMinFilter.Linear, "post exposure adapted");
+            _adaptA = Make(batch, 1, 1, InternalFormat.Rg32F, TextureMinFilter.Linear, "post exposure adapted", storage: true);
+            _adaptB = Make(batch, 1, 1, InternalFormat.Rg32F, TextureMinFilter.Linear, "post exposure adapted", storage: true);
         }
     }
 
@@ -1165,6 +1216,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     Target2D _postColour = null!;
 
     /// <summary>
+    /// The letterbox's program (<see cref="PostProcessShaders.Letterbox"/>), made the first frame it draws.
+    /// </summary>
+    LegacyProgram? _letterboxProgram;
+
+    /// <summary>
     /// The depth of field, made the first time it runs (<see cref="DepthOfField"/>).
     /// </summary>
     DepthOfField? _depthOfField;
@@ -1203,6 +1259,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         if (Unallocated) return;
         EnsureGi();
         EnsureAoSize();
+        ReleaseDisabledTracedSun();
         EnsureTracedSun();
         Collect();
         _stamps = _freeStamps.Count > 0 ? _freeStamps.Pop() : new StampSet();
@@ -1212,7 +1269,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         foreach (var l in _lowTargets) l.Drawn = l.Late = false;
         _softDepthReady = false;
         CloudMotion = null;   // WorldFrame.Draw sets this frame's; a sky-only frame has none
-        _sceneMarked = _aoApplied = _contactSunRan = _giResolved = false;
+        _sceneMarked = _aoApplied = _contactSunRan = _giResolved = _modNormalsCopied = false;
         Stamp("start");
         _frameIndex++;
         JitterPixels = Temporal ? Jitter.Offset(_frameIndex, JitterPhases) : Vector2.Zero;
@@ -1263,15 +1320,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         }
         if (ao && !_aoApplied) Stamp("ssao");
 
+        // The rooms in view at their own exposure (MergedKernels.Exposure's gain, from last frame's picture), before anything reads the colour:
+        // with or without an upscaler (the rooms are measured as drawn with the gain).
+        if (RoomMaskNow is { } roomPixels && _sceneColour is not null) _merged.InteriorGain(roomPixels, _sceneColour);
+
         // The upscaler: the scene at the render size becomes the display-size picture the rest of the chain reads.
+        CopySurfaceNormals();
+        Gpu.BeginTransientPhase(TransientPhase.PostUpscale);
         _postColour = _sceneColour!;
         if (Temporal)
         {
             _postColour = RunUpscale();
             Stamp("upscale");
         }
-        else ActiveUpscaler = "off";
+        else ActiveUpscaler = Options.Smaa ? "SMAA" : Options.Fxaa ? "FXAA" : "off";
         _postColour = RunDepthOfField(_postColour);
+        _postColour = RunScenePasses(_postColour);
         bool auto = AutoExposure is not null && _luminance is not null;
         if (auto) RunExposure();
         if (auto) Stamp("exposure");
@@ -1281,14 +1345,34 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         CloseSegment();
         if (!BuildHiz()) Hiz?.Invalidate();
         QueueStamps();
+        ReleaseUnusedTargets();
         (_previousRotation, _previousEye, _previousRest, _previousFov, _previousAspect, _previousValid) =
             (_viewRotation, _eyeNow, _eyeRestNow, _fovNow, _aspectNow, Temporal);
     }
 
     /// <summary>
-    /// The composite to the target, or to the LDR picture that FXAA (or SMAA) and / or the heat haze then read on their way to it.
+    /// The composite and the passes after it into <paramref name="final"/>, then the mods' picture passes when any is on: the game's passes
+    /// then end in a picture of the display's size that the mods' read, and the last of theirs draws into <paramref name="final"/>.
     /// </summary>
     void RunCompositeChain(PostOptions o, PassTargets final, bool ao, bool auto, Target2D? bloom)
+    {
+        var format = o.HdrPeak > 1 ? InternalFormat.Rgba16F : InternalFormat.Rgba8;
+        if (BeginModPasses(PostStage.Picture, _displayWidth, _displayHeight, format) == 0)
+        {
+            RunPictureChain(o, final, ao, auto, bloom);
+            return;
+        }
+
+        var input = _modPasses!.PictureInput;
+        RunPictureChain(o, PassTargets.Of(input, null), ao, auto, bloom);
+        _modFinal = final;
+        _modPasses.Run(PostStage.Picture, input, ModView, toTarget: true, _modDraw ??= DrawModPass);
+    }
+
+    /// <summary>
+    /// The composite to the target, or to the LDR picture that FXAA (or SMAA) and / or the heat haze then read on their way to it.
+    /// </summary>
+    void RunPictureChain(PostOptions o, PassTargets final, bool ao, bool auto, Target2D? bloom)
     {
         // Composite: to the target, or to the LDR picture FXAA (or SMAA) and / or the heat haze then read (the game's order: FXAA, HeatHaze).
         MakeLdrTargets(o.Smaa && !Temporal, o.Fxaa && !Temporal, HeatHazeWanted);
@@ -1317,6 +1401,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             picture = _ldrFxaa;
         }
         if (haze) RunHeatHaze(picture!, final);
+        DrawLetterbox(o, final);
+    }
+
+    /// <summary>
+    /// The letterbox's bars over the finished picture in <paramref name="final"/> (<see cref="Letterbox"/>); nothing while it has none.
+    /// </summary>
+    void DrawLetterbox(PostOptions o, PassTargets final)
+    {
+        bool whole = _haveScene && ViewWindow.Current.IsWhole && !o.CameraEffectsHeld;
+        var bars = Letterbox.Bars(o, whole, _displayWidth, _displayHeight);
+        if (bars == Vector2.Zero) return;
+
+        _letterboxProgram ??= LegacyProgram.Create(Gpu, PostProcessShaders.Vertex, PostProcessShaders.Letterbox, "post letterbox");
+        _letterboxProgram.Set(_letterboxProgram.Uniform("uBars"), bars);
+        DrawFinal(_letterboxProgram, final);
+        Stamp("letterbox");
     }
 
     /// <summary>
@@ -1386,6 +1486,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     void MakeLdrTargets(bool smaa, bool fxaa, bool haze)
     {
         bool wantLdr = smaa || fxaa || haze, wantSecond = haze && (smaa || fxaa);
+        if (smaa) _smaaLookup.Ensure();
 
         // The pictures between the composite and the target carry the highlights in HDR output.
         var format = Options.HdrPeak > 1 ? InternalFormat.Rgba16F : InternalFormat.Rgba8;
@@ -1403,12 +1504,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         try
         {
             using var batch = Gpu.Uploads.Begin();
-            if (wantLdr) _ldr ??= Make(batch, _displayWidth, _displayHeight, format, TextureMinFilter.Linear, "post ldr");
-            if (wantSecond) _ldrFxaa ??= Make(batch, _displayWidth, _displayHeight, format, TextureMinFilter.Linear, "post ldr fxaa");
+            var postPhase = TransientLifetime.Single(TransientPhase.PostUpscale);
+            if (wantLdr) _ldr ??= Make(batch, _displayWidth, _displayHeight, format, TextureMinFilter.Linear, "post ldr", transient: postPhase);
+            if (wantSecond)
+                _ldrFxaa ??= Make(batch, _displayWidth, _displayHeight, format, TextureMinFilter.Linear, "post ldr fxaa", transient: postPhase);
             if (smaa && _smaaWeights is null)
             {
-                _smaaEdges ??= Make(batch, _displayWidth, _displayHeight, InternalFormat.Rgba8, TextureMinFilter.Nearest, "post smaa edges");
-                _smaaWeights = Make(batch, _displayWidth, _displayHeight, InternalFormat.Rgba8, TextureMinFilter.Nearest, "post smaa weights");
+                _smaaEdges ??= Make(batch, _displayWidth, _displayHeight, InternalFormat.Rgba8, TextureMinFilter.Linear, "post smaa edges",
+                    transient: postPhase);
+                _smaaWeights = Make(batch, _displayWidth, _displayHeight, InternalFormat.Rgba8, TextureMinFilter.Nearest, "post smaa weights",
+                    transient: postPhase);
             }
         }
         catch (VulkanException e) when (e.Result is Vk.Result.ErrorOutOfDeviceMemory or Vk.Result.ErrorOutOfHostMemory) { }
@@ -1421,15 +1526,136 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     void RunSmaa(bool haze, PassTargets final)
     {
         var s = _smaaPasses;
+        s.Edges.Set(s.Threshold, Options.SmaaThreshold);
+        s.Weights.Set(s.MaxSteps, Options.SmaaSearchSteps);
         Bind(s.Edges, s.EdgesImage, _ldr);
         Draw(s.Edges, _smaaEdges!);
         Bind(s.Weights, s.WeightsEdges, _smaaEdges);
+        s.Weights.Bind(s.WeightsArea, _smaaLookup.Area);
+        s.Weights.Bind(s.WeightsSearch, _smaaLookup.Search);
         Draw(s.Weights, _smaaWeights!);
         Bind(s.Blend, s.BlendImage, _ldr);
         Bind(s.Blend, s.BlendWeights, _smaaWeights);
         if (haze) Draw(s.Blend, _ldrFxaa!);
         else DrawFinal(s.Blend, final);
         Stamp("smaa");
+    }
+
+    #endregion
+
+    #region Mod passes (PostPassRunner)
+
+    /// <summary>
+    /// The code mods' post passes (docs/modding.md "Post passes"), made the first frame a mod has any.
+    /// </summary>
+    PostPassRunner? _modPasses;
+
+    /// <summary>
+    /// The scene after the mods' scene passes, as a target the rest of the chain reads (made again only when the picture last written changes).
+    /// </summary>
+    Target2D? _modScene;
+
+    /// <summary>
+    /// The frame's target the last picture pass draws into (<see cref="DrawModPass"/>).
+    /// </summary>
+    PassTargets? _modFinal;
+
+    /// <summary>
+    /// <see cref="DrawModPass"/> as the runner calls it, made once.
+    /// </summary>
+    PostPassDraw? _modDraw;
+
+    /// <summary>
+    /// The lit surfaces' normals copied out for the mods' passes (<see cref="CopySurfaceNormals"/>), made when a pass first reads them; null
+    /// until then.
+    /// </summary>
+    Target2D? _modNormals;
+
+    /// <summary>
+    /// Whether <see cref="_modNormals"/> holds this frame's normals.
+    /// </summary>
+    bool _modNormalsCopied;
+
+    /// <summary>
+    /// The copy's program (<see cref="PostProcessShaders.SurfaceNormalCopy"/>) and its sampler, made with the target.
+    /// </summary>
+    LegacyProgram? _modNormalsProgram;
+
+    /// <summary>
+    /// The scene and the camera the mods' passes get this frame; no depth or normals in a frame without a scene, and the normals only when
+    /// they were copied this frame.
+    /// </summary>
+    PostPassView ModView => new(_haveScene ? _sceneDepth?.Texture : null, _modNormalsCopied ? _modNormals?.Texture : null, _eyeNow,
+        _viewRotation, _fovNow, _aspectNow, _planes.X, _planes.Y, _haveScene, Options.HdrPeak > 1);
+
+    /// <summary>
+    /// Whether a mod's pass that is on reads the surfaces' normals: the scene then keeps its surface target and every lit fragment stores its
+    /// normal there (<c>uGiParams.z</c> bit 32), with or without the indirect light's resolve and the reflections.
+    /// </summary>
+    public bool SurfaceNormalsWanted => _modPasses?.WantsNormals == true;
+
+    /// <summary>
+    /// Copies the lit surfaces' normals into a target of their own (two 16-bit channels at the render size) while a mod's pass that is on reads
+    /// them: once a frame, after the scene's last reader of the surface target and before the particles' and the post chain's targets take its
+    /// memory (<see cref="TransientLifetime"/>). Nothing without such a pass or a scene.
+    /// </summary>
+    void CopySurfaceNormals()
+    {
+        if (_modNormalsCopied || !SurfaceNormalsWanted || !_haveScene || GiAlbedoTarget is null || _giAlbedo is null) return;
+
+        _modNormalsProgram ??= LegacyProgram.Create(Gpu, PostProcessShaders.Vertex, PostProcessShaders.SurfaceNormalCopy, "post mod normals");
+        if (_modNormals is null || _modNormals.Width != _width || _modNormals.Height != _height)
+        {
+            _modNormals?.Texture.Dispose();
+            using var batch = Gpu.Uploads.Begin();
+            _modNormals = Make(batch, _width, _height, InternalFormat.Rg16, TextureMinFilter.Nearest, "post mod normals");
+        }
+        Bind(_modNormalsProgram, _modNormalsProgram.Sampler("uSurface"), _giAlbedo);
+        Draw(_modNormalsProgram, _modNormals);
+        Stamp("mod normals");
+        _modNormalsCopied = true;
+    }
+
+    /// <summary>
+    /// Readies the mods' passes of a stage for a picture of the size and format; how many draw this frame. None in a tile of a larger picture
+    /// (a pass works on the whole view, as the vignette does).
+    /// </summary>
+    int BeginModPasses(PostStage stage, int width, int height, InternalFormat format)
+    {
+        if (Options.ModPasses is not { } passes || !ViewWindow.Current.IsWhole) return 0;
+
+        _modPasses ??= new PostPassRunner(Gpu, PostProcessShaders.Vertex, topDown: false);
+        return _modPasses.Begin(stage, passes, ModView, width, height, format);
+    }
+
+    /// <summary>
+    /// The scene after the mods' scene passes, or <paramref name="scene"/> when none is on.
+    /// </summary>
+    Target2D RunScenePasses(Target2D scene)
+    {
+        if (BeginModPasses(PostStage.Scene, scene.Width, scene.Height, scene.Format) == 0) return scene;
+
+        var picture = _modPasses!.Run(PostStage.Scene, scene.Texture, ModView, toTarget: false, _modDraw ??= DrawModPass)!;
+        if (_modScene?.Texture != picture) _modScene = new Target2D(picture, TextureMinFilter.Linear, TextureMagFilter.Linear);
+
+        return _modScene;
+    }
+
+    /// <summary>
+    /// One mod pass drawn into its picture, or into the frame's target (<paramref name="target"/> null), and timed.
+    /// </summary>
+    void DrawModPass(LegacyProgram p, GpuTexture? target, string stamp)
+    {
+        if (target is null)
+        {
+            DrawFinal(p, _modFinal!);
+            Stamp(stamp);
+            return;
+        }
+
+        var desc = target.Desc;
+        Draw(p, new RenderTarget(target.Attachment()), desc.Format, desc.Width, desc.Height, desc.Width, desc.Height);
+        Stamp(stamp);
     }
 
     #endregion
@@ -1777,8 +2003,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var external = ExternalFor(Options.Upscale.Kind);
         bool merged = MergeVelocity && MergeSupported;
         PrepareSunMotion();
-        // The rooms in view at their own exposure (MergedKernels.Exposure's gain, from last frame's picture), before anything reads the colour.
-        if (RoomMaskNow is { } roomPixels && _sceneColour is not null) _merged.InteriorGain(roomPixels, _sceneColour);
         RunVelocity(external, merged);
         if (ObjectMotion is { } objectMotion) RunObjectMotion(objectMotion);
         if (CloudMotion is { } clouds && !reset) RunCloudMotion(clouds);
@@ -1790,8 +2014,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         if (!done) reset = RunTaa(output, reset);
 
         // The vendor upscaler's output (not a history Meitou keeps): the fog volumes' shadow kept out of what was upscaled
-        // (FogShadowAfterUpscale), then the low-resolution particles over it, through their own temporal filter.
-        output = CompositeLateFogShadow(output, _displayWidth, _displayHeight, reset);
+        // (FogShadowAfterUpscale), then the low-resolution particles over it, through their own temporal filter. Under TAA, output is _historyB
+        // (read as history next frame), so late fog shadow writes to its own target instead of blending in-place.
+        output = CompositeLateFogShadow(output, _displayWidth, _displayHeight, reset, inPlace: done);
         _lateParticles.CompositeFiltered(_lowTargets[0], _lowTargets[1], output, _displayWidth, _displayHeight, reset);
         _historyValid = true;
 
@@ -1808,7 +2033,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     {
         if (merged)
         {
-            _merged.Velocity(_motion!, _upscaleDepth!, external is null || WaterHeight is null ? null : _reactive!,
+            _merged.Velocity(_motion!, _upscaleDepth!, external is null || WaterHeight is null || _reactive is null ? null : _reactive,
                     cleanColour: external is not null);
         }
         else
@@ -1842,8 +2067,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     bool RunExternalUpscaler(IUpscaler external, bool merged, Target2D output, bool reset, float dt)
     {
         if (!merged) Velocity(_upscaleDepth!, 1);
-        if (!merged && WaterHeight is not null) Velocity(_reactive!, 2);
-        bool covered = Particles is { HasCoverage: true };
+        if (!merged && WaterHeight is not null && _reactive is not null) Velocity(_reactive, 2);
+        bool covered = Particles is { HasCoverage: true } && _reactive is not null;
         if (covered) Stamp("velocity");
         if (covered) RunCoverage(_reactive!, ColorMask.R, clear: WaterHeight is null);
         bool adaptedOn = AutoExposure is not null && _adaptedValid;
@@ -1873,7 +2098,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         Depth = _upscaleDepth!.Texture,
         Motion = _motion!.Texture,
         Output = output.Texture,
-        Reactive = WaterHeight is null && !covered ? null : _reactive!.Texture,
+        Reactive = (WaterHeight is null && !covered) || _reactive is null ? null : _reactive.Texture,
         Exposure = exposure?.Texture,
         Preset = Options.Upscale.DlssPreset,
         RenderWidth = _width,
@@ -2051,7 +2276,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// The pass pipelines made so far, by program, colour and depth format and state.
     /// </summary>
-    readonly Dictionary<(LegacyProgram, InternalFormat, InternalFormat, DrawState), GpuPipeline> _pipelines = [];
+    readonly Dictionary<(LegacyProgram, InternalFormat, InternalFormat, InternalFormat, DrawState), GpuPipeline> _pipelines = [];
 
     /// <summary>
     /// The open native segment of the chain (one is begun when none is open: VkGl's pass ends, a full barrier is placed).
@@ -2074,6 +2299,13 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     internal void Draw(LegacyProgram p, Target2D target) => Draw(p, target.Attachment, target.Format, target.Width, target.Height, target.Width,
         target.Height);
+
+    /// <summary>
+    /// As <see cref="Draw(LegacyProgram, Target2D)"/> into <paramref name="first"/> (location 0) and <paramref name="second"/> (location 1, of the
+    /// same size) at once: a shader with two outputs.
+    /// </summary>
+    internal void DrawBoth(LegacyProgram p, Target2D first, Target2D second) => DrawPass(p, first.Attachment, first.Format, default,
+        InternalFormat.None, first.Width, first.Height, first.Width, first.Height, null, second.Attachment, second.Format);
 
     /// <summary>
     /// As <see cref="Draw(LegacyProgram, Target2D)"/> into <paramref name="colour"/>, with a viewport and an optional state.
@@ -2109,21 +2341,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// pipeline is cached per program and attachment formats: one state each).
     /// </summary>
     void DrawPass(LegacyProgram p, RenderTarget colour, InternalFormat format, RenderTarget depth, InternalFormat depthFormat, int targetWidth,
-        int targetHeight, int viewportWidth, int viewportHeight, DrawState? state)
+        int targetHeight, int viewportWidth, int viewportHeight, DrawState? state, RenderTarget extra = default,
+        InternalFormat extraFormat = InternalFormat.None)
     {
         var cmd = Segment();
         cmd.BeginLabel(p.Name);   // each pass its own range in a GPU trace (the segment is "post")
-        cmd.BeginRendering(new RenderingDesc(colour, depth, targetWidth, targetHeight));
+        cmd.BeginRendering(new RenderingDesc(colour, depth, targetWidth, targetHeight, Extra: extra));
         var s = state ?? PassState;
         cmd.SetViewport(new PixelViewport(0, 0, viewportWidth, viewportHeight, 0, 1));
         cmd.SetScissor(new PixelRect(0, 0, (uint)targetWidth, (uint)targetHeight));
         cmd.SetRaster(s.Cull, s.Front);
         cmd.SetDepth(s.DepthTest, s.DepthWrite, s.Compare);
         cmd.SetDepthBias(s.BiasEnable, s.BiasConstant, s.BiasSlope);
-        if (!_pipelines.TryGetValue((p, format, depthFormat, s), out var pipeline))
+        if (!_pipelines.TryGetValue((p, format, depthFormat, extraFormat, s), out var pipeline))
         {
-            _pipelines[(p, format, depthFormat, s)] = pipeline = Gpu.Pipelines.Get(s.Pipeline(p.Program, p.VertexLayout([]), PrimitiveType.Triangles,
-                new AttachmentFormats(format, depthFormat), p.Name));
+            _pipelines[(p, format, depthFormat, extraFormat, s)] = pipeline = Gpu.Pipelines.Get(s.Pipeline(p.Program, p.VertexLayout([]),
+                PrimitiveType.Triangles, new AttachmentFormats(format, depthFormat, Extra: extraFormat), p.Name));
         }
         cmd.BindPipeline(pipeline);
         p.Flush(cmd);
@@ -2465,7 +2698,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// The albedo target the scene writes while the GI resolve is on, else null.
     /// </summary>
-    GpuTexture? GiAlbedoTarget => GiResolve > 0 || SsrSurfaces ? _giAlbedo?.Texture : null;
+    GpuTexture? GiAlbedoTarget => GiResolve > 0 || SsrSurfaces || SurfaceNormalsWanted ? _giAlbedo?.Texture : null;
 
     /// <summary>
     /// The radiance cache to run before the resolve, set before <see cref="RunGiResolve"/>'s frame by the frame (null: none; the <c>gihybrid</c>
@@ -2536,10 +2769,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         foreach (var g in (ReadOnlySpan<GiPass>)[r, a]) SetGiView(g);
         r.P.ApplyGlobals();   // the atmosphere's and the probes' uniforms, through the frame globals
         if (cache is not null) r.P.Bind(r.Cache, new SampledTexture(Point(), cache.View()));
-        r.P.Set(r.Part, 0f);
-        Draw(r.P, _giLow);
-        r.P.Set(r.Part, 1f);
-        Draw(r.P, _giLowSky);
+        DrawBoth(r.P, _giLow, _giLowSky);
         Bind(a.P, a.Low, _giLow);
         Bind(a.P, a.LowSky, _giLowSky);
         a.P.Set(a.LowSize, (float)_giLow.Width, (float)_giLow.Height);
@@ -2554,7 +2784,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     void EnsureGi()
     {
-        int divisor = GiResolve > 0 ? GiResolve : SsrSurfaces ? 2 : 0;
+        int divisor = GiResolve > 0 ? GiResolve : SsrSurfaces || SurfaceNormalsWanted ? 2 : 0;
         if (divisor <= 0 || (_giAlbedo is not null && _giDivisor == divisor)) return;
 
         _giAlbedo?.Texture.Dispose();
@@ -2566,7 +2796,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         // The lit surfaces' normal, sqrt(albedo) and take-the-probes flag, packed (AtmosphereShaders' giAlbedoOut); the low target signed (the
         // probes' light can be below the sky's) with the view depth in alpha.
         _giAlbedo = new Target2D(batch.Create(new TextureDesc(InternalFormat.Rgba32Ui, _width, _height,
-            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "post gi surface")),
+            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "post gi surface")
+        {
+            Transient = new TransientLifetime(TransientPhase.OpaqueScene, TransientPhase.FogAndAo),
+        }),
             TextureMinFilter.Nearest, TextureMagFilter.Nearest);
         _giLow = Make(batch, (_width + _giDivisor - 1) / _giDivisor, (_height + _giDivisor - 1) / _giDivisor, InternalFormat.Rgba16F,
             TextureMinFilter.Nearest, "post gi resolve");
@@ -2641,14 +2874,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             foreach (var t in (ReadOnlySpan<Target2D?>)[low.Accum, low.Depth, low.Soft, low.AccumFar, low.DepthFar,
                     low.SoftFar]) t?.Texture.Dispose();
             using var batch = Gpu.Uploads.Begin();
-            low.Accum = Make(batch, lw, lh, InternalFormat.Rgba16F, TextureMinFilter.Linear, $"post particle accumulation 1/{div}");
-            low.Depth = Make(batch, lw, lh, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, $"post particle depth 1/{div}");
-            low.Soft = Make(batch, lw, lh, InternalFormat.R32F, TextureMinFilter.Nearest, $"post particle soft depth 1/{div}");
-            low.AccumFar = Make(batch, lw, lh, InternalFormat.Rgba16F, TextureMinFilter.Linear, $"post particle accumulation far 1/{div}");
-            low.DepthFar = Make(batch, lw, lh, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, $"post particle depth far 1/{div}");
-            low.SoftFar = Make(batch, lw, lh, InternalFormat.R32F, TextureMinFilter.Nearest, $"post particle soft depth far 1/{div}");
+            var lowLife = new TransientLifetime(TransientPhase.Particles, TransientPhase.PostUpscale);
+            low.Accum = Make(batch, lw, lh, InternalFormat.Rgba16F, TextureMinFilter.Linear, $"post particle accumulation 1/{div}",
+                transient: lowLife);
+            low.Depth = Make(batch, lw, lh, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, $"post particle depth 1/{div}",
+                transient: lowLife);
+            low.Soft = Make(batch, lw, lh, InternalFormat.R32F, TextureMinFilter.Nearest, $"post particle soft depth 1/{div}", transient: lowLife);
+            low.AccumFar = Make(batch, lw, lh, InternalFormat.Rgba16F, TextureMinFilter.Linear, $"post particle accumulation far 1/{div}",
+                transient: lowLife);
+            low.DepthFar = Make(batch, lw, lh, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, $"post particle depth far 1/{div}",
+                transient: lowLife);
+            low.SoftFar = Make(batch, lw, lh, InternalFormat.R32F, TextureMinFilter.Nearest, $"post particle soft depth far 1/{div}",
+                transient: lowLife);
         }
+        CopySurfaceNormals();
         CloseSegment();
+        Gpu.BeginTransientPhase(TransientPhase.Particles);
         var d = _particleDepthPass;
         Bind(d.P, d.Depth, _sceneDepth);
         d.P.Set(d.FullSize, (float)_width, (float)_height);
@@ -2680,9 +2921,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         {
             _softDepth?.Texture.Dispose();
             using var batch = Gpu.Uploads.Begin();
-            _softDepth = Make(batch, _width, _height, InternalFormat.R32F, TextureMinFilter.Nearest, "post particle soft depth");
+            _softDepth = Make(batch, _width, _height, InternalFormat.R32F, TextureMinFilter.Nearest, "post particle soft depth",
+                transient: TransientLifetime.Single(TransientPhase.Particles));
         }
+        CopySurfaceNormals();
         CloseSegment();
+        Gpu.BeginTransientPhase(TransientPhase.Particles);
         Bind(_particleSoftDepthPass.P, _particleSoftDepthPass.Depth, _sceneDepth);
         Draw(_particleSoftDepthPass.P, _softDepth.Attachment with { Load = LoadOp.DontCare }, _softDepth.Format, _width, _height, _width, _height);
         CloseSegment();

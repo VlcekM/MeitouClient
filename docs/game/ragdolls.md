@@ -53,7 +53,7 @@ foliage group 6 or passable parts. A living character's only PhysX shape is its 
 body is left out of the movement avoidance list, so it blocks no walker
 ([pathfinding](pathfinding.md#bodies-in-the-way)).
 
-Meitou's building floors: **Observed** (`--load` mec-tou-nu2, a knocked-out character on The Hub's gate walkway, root 1636 over terrain 1511, per-part heights against the collision triangles at freeze):
+Meitou's building floors: **Observed** (a knocked-out character on The Hub's gate walkway, root 1636 over terrain 1511, per-part heights against the collision triangles at freeze):
 with the zone's building collision gathered the 13 parts end 0 below the floor (none by more than 0.3), so the group set, the shapes and the transforms are fine. When the body started while its tile
 still had ground only (the zone is gathered on a worker the first time a ragdoll moves near it, 10 ticks here), 2 parts ended up to 3.7 units under the floor. A whole body now starts only
 when every tile near it has its buildings (`RagdollPhysics.Covered`); the character animates until then.
@@ -80,7 +80,7 @@ also uses 0x8000 internally as "release all".
   opposite request for the same parts cancels both, a duplicate is dropped. Only when the character
   has a visual or is dead (slot 31) and, for "on", is not in furniture (Character `+0x2f8`, the
   bed/cage state of [carry-loot](carry-loot.md)).
-  Meitou (`RagdollSystem.Wanted`): a bed or cage occupant never ragdolls, and the animation poses it by the fixture's clip, not the layers it went down with (`AnimationSystem.Update`; #733: a body laid in a bed kept its lying clip on the floor by the bed). **Observed** (harness `cage-in --record` in a real world, a placed Prisoner Cage and Prisoner Pole; debug `ko` and `stealth-ko`): the KO'd occupant keeps its fixture position (cage: the `foetal` clip; pole: standing bound), no ragdoll, no slide. A report of a KO'd caged character ragdolling out of the cage was not reproduced.
+  Meitou (`RagdollSystem.Wanted`): a bed or cage occupant never ragdolls, and the animation poses it by the fixture's clip, not the layers it went down with (`AnimationSystem.Update`; #733: a body laid in a bed kept its lying clip on the floor by the bed). **Observed** (harness, a local recorded caging run in a real world, a placed Prisoner Cage and Prisoner Pole; debug `ko` and a stealth knock-out): the KO'd occupant keeps its fixture position (cage: the `foetal` clip; pole: standing bound), no ragdoll, no slide. A report of a KO'd caged character ragdolling out of the cage was not reproduced.
 
 - The queue is drained at the sync point `FUN_1407d2380` → `FUN_1405d2c30` → setter `FUN_1405d0db0`,
   which keeps a request queued while the skeleton is not ready or a get-up blend runs.
@@ -315,10 +315,14 @@ Engine feature behind the same switch (`BodyOptions.AdvancedRagdolls`; Faithful:
 - **Focused push**: the struck part's LOCATIONAL_DAMAGE `bone name` (else `bone name 2`; its nearest ancestor with a body when the bone has none) names the struck body
   (`RagdollBlow.Bone`, `RagdollSystem.Struck`). The struck body takes the whole push times the ragdoll's mass over its own (at most 4x: an impulse on it
   alone), every other body 0.4 of it, so the body is thrown from the hit part and the joints drag the rest; no start cap (the physics holds each body to `RagdollPhysics.MaxSpeed`, 200). No bone: the whole push on every body.
+- **No freezing in the air**: until age 30 a whole body resting on nothing (`RagdollSystem.Rests`: no body centre within its shape's reach + 3 above the terrain or a
+  building's collision under it) does not freeze, and its freeze window starts again each tick ([Sleep and limits](#sleep-and-limits)). The timers run on game time and the physics
+  on real time, so at 5x the window ends 1.4 real seconds after the fall: a body thrown off a wall was frozen 55 over the ground by the ray (upstream #1574, the report's save:
+  age 7.033, ray start 1072, terrain 995), and a body thrown up froze at the top of its arc by the still share (Meitou's share reads the bodies' speed, not a sleep flag).
 
 ### Rest poses of the spine
 
-Reported: knocked-out and dead bodies often end with a rounded ("arched") back. **Observed** in the hidden game (`ragdoll-dump`; Siwa plus 12 spawned Dust Bandits of `t_flats_shore`, standing still ("stand") or
+Reported: knocked-out and dead bodies often end with a rounded ("arched") back. **Observed** in the hidden game (`ragdoll-dump`; Siwa plus 12 spawned Dust Bandits on a test save on a shore, standing still ("stand") or
 ordered to run for 40 ticks ("run"), then `ko`, dumped 300 ticks later). "Rounded" = lumbar twist minus thoracic twist above 40 degrees (forward flexion is positive for `Spine1 -> Bip01` and negative for
 `Spine1 -> Spine2` and `Spine2 -> Neck`; limits +-37 and +-30). One run of 13 bodies per cell: the rest pose depends strongly on small differences, so read the counts as indications.
 
@@ -393,15 +397,18 @@ within 300 units of the camera (330 once dangling); farther it follows the anima
 ## Getting up
 
 `Task_GetUp` (`FUN_14033ca10` start, `FUN_140334a20` update):
-- Clip: humans `standing up 3`; `crawl idle down` with leg state 1–2; `swim idle` in deep water
-  (`FUN_1405c7fd0` level 3); animals their state-matching idle (`AnimationClass::vfunc_25`). No
-  face-up/face-down variant.
+- Clip: the animation class's slot `+0xd8` (`+0xd0` in deep water, `FUN_1405c7fd0` level 3). Humans (`FUN_14051e3d0`): `standing up 3`;
+  `crawl idle down` with leg state 1–2; `swim idle` in deep water. Animals (`AnimationClassAnimal`, vtable `0x1416f4588`): both slots
+  (`FUN_1405c5630`, `FUN_1405c5620`) return `getIdleAnimation` (slot `+0xc8`, `FUN_14051f320`), one idle of the animal's list drawn at random.
+  No face-up/face-down variant. With no clip the start ends the task at once, before `+0x278` (getting up) is set (**Verified**, decompile and
+  vtables of the 1.0.68 exe).
 - `FUN_1407d36e0` → `FUN_1407d3130`: heading = root→`Bip01 Head` direction flattened to the ground
   (rotation from +Z); each bone blends from its ragdoll pose to the clip's first key over 0.75 s
   (`FUN_1407d28e0`: nlerp rotation, lerp translation), then the bones return to animation.
 - The task ends (**Verified** decompile of `FUN_140334a20`) once the ragdoll blend object (AnimationClass `+0x2f0`) is absent or its blending
   flag (`+0x61`, `FUN_1407d1400`) is clear, and either the task's posture flag (`+0x78`, set at the start from posture > 0) is set or the clip
-  passed 0.86. So a waker staying low or crawling (tasks 52) is let go when the 0.75 s blend ends, at once without one; posture 0 (65) stands
+  passed 0.86. The blend's end plays the clip as the action (`FUN_1407d28e0` → `playAction` `FUN_1405203b0`, rate 1 x the record's
+  `play speed`); a clip not playing reads as 1.01 (`FUN_1405b39f0`), so past 0.86. So a waker staying low or crawling (tasks 52) is let go when the 0.75 s blend ends, at once without one; posture 0 (65) stands
   through the clip. Its end clears `+0x278` (getting up) and sets the posture (vfunc 0x370).
 - Also run when a crawler's leg comes back up (posture 2 to 0, `FUN_1405c7e20`; **Observed**): no ragdoll, so no blend, and the character stands through `standing up 3` (clip past 0.86). Meitou: `CombatSystem.Act` holds it
   (`GetUpClipSeconds`) and `AnimationSystem` plays the clip (`CharacterAnimation.WasCrawling`); one kneeling at a treatment (`FirstAidSystem.AtTreatment`) is neither held nor shown standing and stays at its treatment, as a crippled character treating its own leg did in the original ([Fixing Legs](ai-tasks.md#medic-jobs), **Observed**; the 7.45 s hold stopped the treatment while the untreated damage pulled the leg back down, so it fell and was knocked out again and again); posture 1 to 0 (Stand Up) does the same since the setter queues 65 for every return to posture 0 (**Verified**, `FUN_1405c7e20`, `FUN_14033ca10` plays the clip whatever the posture) Checked offscreen in `--sandbox`: leg 80 below the KO point crawls the next tick, a heal 2 s later plays `standing up 3`.
@@ -409,6 +416,10 @@ within 300 units of the camera (330 once dangling); farther it follows the anima
 - The start (when it found a clip) copies the character's position into the Hold point (CharStats `+0x130`, **Verified** `FUN_14033ca10`).
 - Meitou (`CombatSystem.Act`; the hold is what the get-up order 65 / 52 acts out, `BodyOrders`, which ends with it): a waker staying low or crawling is held `RagdollSystem.GetUpBlend` after a whole-body ragdoll, else not at all,
   and plays no standing-up clip (`AnimationSystem`); the Hold point is moved where it wakes while Hold is on.
+- Meitou animals (`CombatSystem.AnimalGetUpSeconds`, set by `AnimationSystem`): the hold is one of the animal's idles, drawn by `idle chance`,
+  to 0.86 at its play speed; none with no idle. Its animation fades back into its standing idles, drawn on their own (engine choice). **Observed**
+  (headless, issue #1601's save, a 3 s debug knock-out): the Bonedog took orders again 180 ticks after waking (its `idle2` / `idle3`),
+  a human 252; with `standing up 3` the dog had been held 248, dropping the player's orders while it already stood.
 - Meitou hold (`CombatSystem.Act`, measured headless): a posture-0 waker is held `GetUpClipSeconds` (clip length x 0.86 / play speed; `standing up 3` is 8.67 s at speed 1, so 7.45 s)
   plus `GetUpBlend` only when it wakes out of a whole-body ragdoll (the same test that starts the clip at -0.75 s in `AnimationSystem`), so the hold ends on the tick the played clip passes 0.86.
   The earlier constant added the blend with no ragdoll, 23 ticks past the clip. The posture flag `+0x78` is no animation event: `FUN_14033ca10` sets it from the posture (> 0) at the start, so a posture-0 waker is released only by the clip. **Observed** in `--sandbox` (a real ragdoll KO of the hero, the full load order, whose `standing up 3` plays at about 4x): the earlier constant held 246 ticks while the clip ended at 65, a 181-tick gap; now the hold is 78 ticks and a move order at wake+150 takes effect within 5 ticks. One carried or waking in a bed plays no clip (engine choice) and is not held.
@@ -421,7 +432,7 @@ WHOLE from the loaded animated pose.
 Meitou adds GAMESTATE_CHARACTER string `meitou ragdoll` for a whole-body (not carried) ragdoll: `frozen age n`, then per body (definition order)
 position x y z and rotation x y z w, invariant floats; absent otherwise (a world without ragdolls keeps the loaded key); the original ignores it. **Observed** (headless, real data, a knocked-out
 human frozen after 61 ticks): save → load gives the same 13 body poses (offset 0), frozen flag and age; without the key it falls again from the clip.
-An unsettled pose (flag 0, or frozen under `FreezeEarliest`) settles again from where it was with a new ragdoll's timers (age 0), as the original's ragdoll made on load:
+An unsettled pose (flag 0, frozen under `FreezeEarliest`, or frozen resting on nothing, `RagdollSystem.Rests`, as saves made before the falling test hold, #1574) settles again from where it was with a new ragdoll's timers (age 0), as the original's ragdoll made on load:
 its bodies start still, and with the saved age the freeze test passed on the first tick that had no physics step. **Observed** (headless, #1388: a goat dropped from a
 carrier knocked out at 5x, saved in the air with flag 0 at age 2.17, loaded at 5x): with the saved age it froze at once with its root 9 above the floor and was saved
 again with flag 1, then restored frozen in the air on every load; with age 0 it lands and freezes at 7.03 s, its lowest body 0.9 above the floor.

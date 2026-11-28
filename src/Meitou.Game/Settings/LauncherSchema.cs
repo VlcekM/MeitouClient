@@ -4,6 +4,7 @@ using Meitou.Game.Host;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Post;
 using Meitou.Game.Rendering.Shadows;
+using Meitou.Game.Rendering.Sky;
 using Meitou.Game.Rendering.Water;
 using Meitou.Settings;
 
@@ -27,6 +28,12 @@ static class LauncherSchema
     /// The names a setting's <see cref="SettingDescription.Renderer"/> takes.
     /// </summary>
     const string VulkanRenderer = "vulkan", MetalRenderer = "metal";
+
+    /// <summary>
+    /// The switches that need tessellation shaders: Vulkan only (the Metal renderer has none, docs/metal-backend.md "Tessellation").
+    /// </summary>
+    static readonly string[] TessellationSwitches =
+        [WorldFrame.GroundDisplaceSwitch, WorldFrame.RockSmoothingSwitch, WorldFrame.OutlineRefineSwitch];
 
     /// <summary>
     /// The schema key of a <see cref="UserConfig"/> property: its name in camel case.
@@ -55,8 +62,12 @@ static class LauncherSchema
     /// </summary>
     static IEnumerable<SettingDescription> GraphicsSliders() =>
     [
-        Graphics(WorldFrame.TextureQualitySlider, 0, Data.Textures.TextureQuality.Maximum, 1, 0) with
-            { Name = "Texture quality", Labels = [.. Data.Textures.TextureQuality.Labels], Reversed = true },
+        Graphics(WorldFrame.CharacterTextureQualitySlider, 0, Data.Textures.TextureQuality.Maximum, 1, 0) with
+            { Labels = [.. Data.Textures.TextureQuality.Labels], Reversed = true },
+        Graphics(WorldFrame.TerrainTextureQualitySlider, 0, Data.Textures.TextureQuality.Maximum, 1, 0) with
+            { Labels = [.. Data.Textures.TextureQuality.Labels], Reversed = true },
+        Graphics(WorldFrame.ObjectTextureQualitySlider, 0, Data.Textures.TextureQuality.Maximum, 1, 0) with
+            { Labels = [.. Data.Textures.TextureQuality.Labels], Reversed = true },
         Graphics(WorldFrame.FilteringSlider, 0, 4, 1, 4) with { Name = "Texture filtering", Labels = ["1x", "2x", "4x", "8x", "16x"] },
         // The Vulkan renderer's anti-aliasing and upscaling; Metal has its own rows (MetalUpscalingSettings).
         Graphics(WorldFrame.UpscalerSliders[0], 0, 5, 1, 3) with
@@ -67,9 +78,17 @@ static class LauncherSchema
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 5 },   // anti-aliasing at DLSS
             Renderer = VulkanRenderer,
         },
+        Graphics(WorldFrame.SmaaQualitySlider, 0, PostOptions.MaxSmaaQuality, 1, 2) with
+        {
+            Labels = [.. LowMediumHigh, "Ultra"],
+            ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 2 },   // anti-aliasing at SMAA
+            Renderer = VulkanRenderer,
+        },
+        // The render scale with an upscaler or none (plain scaling); FXAA and SMAA render at native size.
         Graphics(WorldFrame.UpscalerSliders[1], 0.33f, 1, 0.01f, Percent(UpscaleOptions.DefaultScale)) with
-            { Scale = 100, Suffix = " %", Modes = RenderScaleModes(), Renderer = VulkanRenderer },
-        Graphics(WorldFrame.UpscalerSliders[2], 0, 1, 0.01f, 0.5f) with { Format = "0.00", Renderer = VulkanRenderer },
+            { Scale = 100, Suffix = " %", Modes = RenderScaleModes(), ShownWhen = AntiAliasingNot(1, 2), Renderer = VulkanRenderer },
+        Graphics(WorldFrame.UpscalerSliders[2], 0, 1, 0.01f, 0.5f) with
+            { Format = "0.00", ShownWhen = AntiAliasingNot(0, 1, 2), Renderer = VulkanRenderer },   // the upscalers' sharpening
         // World
         Graphics(WorldFrame.ObjectDistanceSlider, 1000, 400000, 100, Enhancements.MeitouObjectDistance) with { Logarithmic = true },
         Graphics(WorldFrame.LandmarkDistanceSlider, 1000, 400000, 100, Enhancements.MeitouLandmarkDistance) with { Logarithmic = true },
@@ -127,6 +146,10 @@ static class LauncherSchema
         Graphics(WorldFrame.PlanetshineStrengthSlider, 0, 200, 1, Enhancements.MeitouPlanetshineStrength),
         Graphics(WorldFrame.CloudHeightSlider, VolumetricClouds.MinBottom, VolumetricClouds.MaxBottom, 100, VolumetricClouds.Bottom) with
             { Logarithmic = true },
+        Graphics(WorldFrame.HighCloudAmountSlider, 0, 100, 5, HighClouds.DefaultAmount),
+        Graphics(WorldFrame.HighCloudDensitySlider, 0, 100, 5, HighClouds.DefaultDensity),
+        Graphics(WorldFrame.HighCirrusAmountSlider, 0, 100, 5, HighClouds.DefaultCirrusAmount),
+        Graphics(WorldFrame.HighCirrusDensitySlider, 0, 100, 5, HighClouds.DefaultCirrusDensity),
         Graphics(WorldFrame.AmbientStrengthSlider, 0, 3, 0.05f, 1) with { Format = "0.00" },
         Graphics(WorldFrame.NightAmbientStrengthSlider, 0, 5, 0.05f, 1) with { Format = "0.00" },
         Graphics(WorldFrame.ShaftStrengthSlider, 0, 1, 0.05f, new PostOptions().ShaftStrength) with { Format = "0.00" },
@@ -151,6 +174,7 @@ static class LauncherSchema
         Graphics(WorldFrame.DofApertureSlider, 0.25f, 22, 0.05f, new PostOptions().DofAperture) with { Logarithmic = true, Format = "0.00" },
         Graphics(WorldFrame.VignetteStrengthSlider, 0, 1, 0.05f, new PostOptions().VignetteStrength) with { Format = "0.00" },
         Graphics(WorldFrame.GrainStrengthSlider, 0, 1, 0.05f, new PostOptions().GrainStrength) with { Format = "0.00" },
+        Graphics(WorldFrame.LetterboxAspectSlider, Letterbox.MinAspect, Letterbox.MaxAspect, 0.01f, Letterbox.DefaultAspect) with { Format = "0.00" },
     ];
 
     /// <summary>
@@ -160,10 +184,19 @@ static class LauncherSchema
     [
         new() { Name = "Ultra performance", Value = Percent(1 / 3f) },
         new() { Name = "Performance", Value = Percent(0.5f) },
-        new() { Name = "Normal", Value = Percent(1 / 1.7f) },
+        new() { Name = "Balanced", Value = Percent(1 / 1.7f) },
         new() { Name = "Quality", Value = Percent(1 / 1.5f) },
         new() { Name = "Ultra quality", Value = Percent(UpscaleOptions.UltraQualityScale) },
-        new() { Name = "DLAA", Value = 1 },
+        new()
+        {
+            Name = "Native",
+            Value = 1,
+            NamesWhen =
+            [
+                new() { When = new() { Key = WorldFrame.UpscalerSliders[0], Value = 5 }, Name = "DLAA" },
+                new() { When = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4 }, Name = "Native AA" },
+            ],
+        },
     ];
 
     /// <summary>
@@ -195,20 +228,20 @@ static class LauncherSchema
     static float ChoiceDefault(string choice)
     {
         var on = WorldFrame.LiveSwitches(new WorldOptions(), () => null, () => null, () => null).ToDictionary(e => e.Name, e => e.IsMeitou);
-        bool On(string name) => on.TryGetValue(name, out bool v) && v;
 
-        return choice switch
-        {
-            WorldFrame.SunShadowsChoice => On("Traced sun shadows") ? 3
-                : On("Shadows") ? 2
-                : 1,
-            WorldFrame.OcclusionChoice => !On("Ambient occlusion") ? 0
-                : On("Ground-truth occlusion") ? 2
-                : 1,
-            _ => !On("Indirect light") ? 0
-                : On("Hybrid GI") ? 2
-                : 1,
-        };
+        return WorldFrame.ChoiceFromSwitches(choice, name => on.TryGetValue(name, out bool v) && v, shadows: true);
+    }
+
+    /// <summary>
+    /// The anti-aliasing choice at none of <paramref name="values"/> (an older launcher, which knows no Not, shows the row).
+    /// </summary>
+    static SettingCondition AntiAliasingNot(params int[] values)
+    {
+        SettingCondition? condition = null;
+        foreach (int v in values.Reverse())
+            condition = new SettingCondition { Key = WorldFrame.UpscalerSliders[0], Value = v, Not = true, And = condition };
+
+        return condition!;
     }
 
     /// <summary>
@@ -239,6 +272,7 @@ static class LauncherSchema
             On = on,
             Shown = shown ? 1 : 0,
             Impact = LookPresets.ImpactOf(label),
+            Renderer = TessellationSwitches.Contains(label) ? VulkanRenderer : null,
         };
         // The switches a technique choice stands for are saved but not shown: the choice is their row (the launcher writes it, the game applies it
         // last).
@@ -327,9 +361,13 @@ static class LauncherSchema
     /// The Metal renderer's upscaling (docs/metal-backend.md "Upscaling"): the Use Metal upscaling switch, and two trees under it. On: the upscaler
     /// (MetalFX, TAA) and the render scale. Off: in a window whether to render in its real or virtual Retina pixels, in full screen the render
     /// resolution (the screen's pixels divided by 1 to 4), and whether the interface is drawn at the screen's size over the stretched picture.
+    /// The switch and the division show a Retina screen's defaults (every Apple-silicon Mac's own screen): until they are saved the game takes
+    /// its screen's (<see cref="UserConfig.DefaultMetalUpscaling"/>).
     /// </summary>
     static SettingDescription[] MetalUpscalingSettings(UserConfig defaults)
     {
+        int upscalingDefault = UserConfig.DefaultMetalUpscaling(retina: true, screenHeight: null) ? 1 : 0;
+        int divisorDefault = UserConfig.DefaultMetalRenderDivisor(retina: true);
         var useUpscaling = Key(nameof(UserConfig.MetalUseUpscaling));
         var upscalingOn = new SettingCondition { Key = useUpscaling, Value = 1 };
         var upscalingOff = new SettingCondition { Key = useUpscaling, Value = 0 };
@@ -341,7 +379,7 @@ static class LauncherSchema
             new()
             {
                 Key = useUpscaling, Kind = SettingKind.Toggle, Name = SettingsMenu.MetalUseUpscalingSlider,
-                Description = SettingHints.SliderHint(SettingsMenu.MetalUseUpscalingSlider), Default = defaults.MetalUseUpscaling ? 1 : 0,
+                Description = SettingHints.SliderHint(SettingsMenu.MetalUseUpscalingSlider), Default = upscalingDefault,
                 On = "On", Off = "Off", Renderer = MetalRenderer,
             },
             new()
@@ -367,8 +405,8 @@ static class LauncherSchema
             new()
             {
                 Key = Key(nameof(UserConfig.MetalRenderDivisor)), Kind = SettingKind.Slider, Name = SettingsMenu.MetalRenderResolutionSlider,
-                Description = SettingHints.SliderHint(SettingsMenu.MetalRenderResolutionSlider), Default = defaults.MetalRenderDivisor,
-                Shown = defaults.MetalRenderDivisor, Min = 1, Max = UserConfig.MetalRenderDivisorMax, Step = 1,
+                Description = SettingHints.SliderHint(SettingsMenu.MetalRenderResolutionSlider), Default = divisorDefault,
+                Shown = divisorDefault, Min = 1, Max = UserConfig.MetalRenderDivisorMax, Step = 1,
                 Labels = ["Screen resolution", .. Enumerable.Range(2, UserConfig.MetalRenderDivisorMax - 1).Select(d => $"Screen / {d}")],
                 ShownWhen = upscalingOffInFullScreen, Renderer = MetalRenderer,
             },
@@ -500,6 +538,7 @@ static class LauncherSchema
             PresetKey = Key(nameof(UserConfig.LookPreset)),
             Faithful = keys.ToDictionary(k => k,
                 k => IsSwitch(k) ? 0 : LookPresets.UnderSwitch(k) ? shown[k] : LookPresets.LabelGameValue(k) ?? shown[k]),
+            FaithfulCaps = WorldFrame.FaithfulChoices.Where(c => shown.ContainsKey(c.Key)).ToDictionary(c => c.Key, c => c.Value),
             Meitou = keys.Where(k => !tier.Contains(k)).ToDictionary(k => k, k => shown[k]),
             Presets = [.. LookPresets.BuiltInLooks.Select(l => new SettingsLook { Name = l.Name, Values = new(l.Values) })],
             Folder = LookPresets.LookFolder,

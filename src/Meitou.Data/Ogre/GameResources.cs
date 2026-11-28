@@ -16,10 +16,26 @@ public static class GameResources
     static readonly ConcurrentDictionary<(string Root, DateTime ModList), Lazy<OgreScriptResources>> Cache = new();
 
     /// <summary>
-    /// The resource index of <paramref name="install"/> with its current <c>mods.cfg</c>, shared by every caller.
+    /// Indexes that replace an install's <c>mods.cfg</c> one, per install root (<see cref="UseLoadOrder"/>).
+    /// </summary>
+    static readonly ConcurrentDictionary<string, OgreScriptResources> Overrides = new();
+
+    /// <summary>
+    /// Makes <see cref="For"/> return the index of <paramref name="loadOrder"/> for <paramref name="install"/> from now on, in place of the one of its
+    /// <c>mods.cfg</c>: for a tool that runs a load order other than the install's (<c>meitou-tools probe --load-order</c>), so the files the game opens
+    /// through Ogre (collision, meshes) come from that load order's mods.
+    /// </summary>
+    public static void UseLoadOrder(GameInstall install, LoadOrder loadOrder) =>
+        Overrides[install.Root] = OgreScriptResources.ForInstall(install, loadOrder);
+
+    /// <summary>
+    /// The resource index of <paramref name="install"/> with its current <c>mods.cfg</c> (or the load order given to <see cref="UseLoadOrder"/>),
+    /// shared by every caller.
     /// </summary>
     public static OgreScriptResources For(GameInstall install)
     {
+        if (Overrides.TryGetValue(install.Root, out var given)) return given;
+
         string modList = ModList.ModsCfgPath(install);
         var key = (install.Root, File.Exists(modList) ? File.GetLastWriteTimeUtc(modList) : default);
         return Cache.GetOrAdd(key, _ => new(() => OgreScriptResources.ForInstall(install, LoadOrder.FromInstall(install)))).Value;

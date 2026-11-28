@@ -46,7 +46,7 @@ but light and dust. Meitou: `MedicalState.Light` from `SightMap.Light` each tick
 **Verified** (decompile; in game "no hunger or arm term", #46): the getter sends stat 16 not to the table but
 to `FUN_140884850`: s = clamp(stored x 0.75 if carrying (Character +0x348) x 2 while the posture is not 0
 (vfunc 0x368 = `FUN_1405c7e10`, Character +0xe0: crawling or ragdolled, [ragdolls](ragdolls.md#forced-crawl)) x encumbrance (CharStats +0x190) x the body term (medical +0xb4) x the gear's stealth
-(CharStats +0x3c) x the fitted limbs' factor `FUN_140644b90(16)` x 0.01, 0, 1); the getter returns s x 100 and
+(CharStats +0x3c) x the fitted limbs' factor `FUN_140644b90(16)` x 0.01, 0, 1), the stored stat without the scale (no `+0x34` read); the getter returns s x 100 and
 the sneak speed `FUN_140884920` reads s. Body term (`FUN_140644da0`): clamp(lowest health fraction over TORSO and
 LEG parts, 1 with none, + toughness x scale x 0.01, 0, 1). Its only caller is the sense update `FUN_1408586d0`,
 past an early return on a Character +0xd4 byte (stealth on), so otherwise it keeps its last value (1 at start; **Observed**,
@@ -56,6 +56,27 @@ term follows its downed leg: crawling does not cancel the injury (**Verified**, 
 ends its rows at "Crawling: +100%" and skips the Encumbrance, Injuries, gear and Robotics rows, but its Total is the full getter.
 The table's stealth case (A; 0.9, 0.9, 0.8) exists, but no caller found reaches it. Meitou: `Orders.Stealth` (its x2 reads
 `MedicalState.Prone`, both crawls).
+
+### The stat getter
+
+`CharStats::getStat(stat, unmodified)` (`FUN_140884ac0`, **Verified** disassembly of its jump table at `0x140884d5c`): stats 0, 20, 33 and above
+38 give 0; 14 and 15 read the medic value ([stat list](#the-stat-list)). Raw (`unmodified` true): the stored value; strength (`FUN_140641480`)
+and dexterity times the stats' scale (CharStats `+0x34`: 1 for people, the age for animals). Modified: stealth the [effective
+stealth](#effective-stealth) x 100; strength and dexterity (`FUN_140338090`) the scaled value x `FUN_1406457e0` with the hunger, limb,
+fitted-limb and gear terms (no light, no dust); perception (the worn gear's `perception bonus`, CharStats `+0x30`, + stored) x the multiplier
+with every term; every other stat stored x the multiplier with every term (no scale). The multiplier's six flags, in argument order: hunger,
+limbs, light, fitted limbs, dust, gear factor. Meitou: `StatGetter.Get` (stealth through `Orders.Stealth`).
+
+Combat's readers (**Verified**, disassembly and decompile, 1.0.68). The modified getter (third argument 0) serves the ranged and turret code: the deviation
+`FUN_140435160` (skill and perception), the gunner's skill `FUN_140437ce0`, the shot `FUN_14043a730` (skill, perception, friendly fire, which so
+takes the gear's `ranged skill mult`), the friendly-fire avoidance `FUN_140440300` and the skill blend `FUN_140885ce0`. The damage packet and the
+play rates inline the strength and dexterity branches (`FUN_140338090`, `FUN_140883a80`, `FUN_140883ba0`, `FUN_140883c60`, `FUN_140883d10`).
+Their weapon skill is vslot 0x18: `CharStats` (vtable `0x141724288`, `FUN_1408a8bb0`) the float at `+0x1f8`, the bound weapon's skill, raw;
+`CharStatsAnimal` (vtable `0x1416f9e68`, `FUN_1406414a0`) martial arts x scale; both share slot 0x10 = strength x scale (`FUN_140641480`). The
+ratings take no multiplier: attack (`FUN_140884ee0`) (`+0x120` + its int bonus) x the owner's slot 0x398 (1 for a person, an animal's age); fists
+(`FUN_140884e00`) the same with martial arts; defence (`FUN_140884f50`, the block contest `FUN_1408862d0`) the stored `+0x124`, no scale; dodge
+(`FUN_140885190`) the stored `+0xf0` and the gear's `+0x38`, no scale; toughness `+0x90` x `+0x34`. Meitou: `CombatSystem.Eff` is `StatGetter.Get`,
+`CombatSystem.WeaponSkillLevel` vslot 0x18, `AttackRating`, `DefenceRating`, `UnarmedRating`, `DodgeRating`, `CharacterStats.ScaledToughness`.
 
 ### Gear factors
 
@@ -82,7 +103,7 @@ gear totals (`FUN_140887030`, **Verified**): its `combat skill bonus` starts bot
 class column +0x10) x `athletics mult`, 1 for `slot` 3, 5 and 8; column +0x10 is GEAR_CLOTH and LIGHT 1..1,
 MEDIUM 0.85..1, HEAVY 0.8..0.95. `perception bonus` is an int (ARMOUR +0x254); the effective perception
 `FUN_140884ac0(0x18, 0)` is (trained + CharStats +0x30) x the stat multiplier. Meitou: `Fighter.AthleticsFactor`,
-`Fighter.PerceptionBonus` (added in `CombatSystem.Eff`), `ArmourPiece.AthleticsOf`. A piece's combat speed factor (ARMOUR +0x258,
+`Fighter.PerceptionBonus` (added in `StatGetter.Get`), `ArmourPiece.AthleticsOf`. A piece's combat speed factor (ARMOUR +0x258,
 **Verified**: `FUN_140898e90` stores it next to +0x248 and `FUN_140887030` multiplies it into the product above) is lerp(t, class column) x
 `combat speed mult`, forced to 1 for a hat (`slot` 3, whatever its mult); the class column is **Observed** by elimination (the one column the
 athletics and stealth blocks leave unused): heavy 0.9..1, else 1 (the tooltip's "Combat speed effect"). Meitou: `ArmourPiece.CombatSpeed`,
@@ -90,9 +111,9 @@ the `Fighter` product. The stun row factor `FUN_1406439f0`
 is the dust storm: lerp(1, 0.5, v) while medical +0x148 = 1, v = medical +0x14c = the storm strength x (1 -
 the gear's protection), clamped 0..1 (`FUN_140648ef0`, which also posts "You are in a dust storm, it affects
 your accuracy in combat."). Meitou: `Fighter.Factors` / `Naked` / `StealthMult`, `ArmourPiece.Stealth` (the dust value is `MedicalState.DustStatFactor`,
-[weather](../formats/weather.md#effects-on-characters)); crossbow and assassination skills take their factor in `CombatSystem.Eff`,
-dexterity and damage output stay applied by the combat formulas (`DexterityMult`, `DamageOutput`; **Verified** `FUN_1408868b0`: the latter scales the whole packet
-once, only when above 0 and not 1, and the weapon skill is read raw).
+[weather](../formats/weather.md#effects-on-characters)); combat reads the assassination, dexterity and ranged factors through the getter
+(`CombatSystem.Eff`, [the stat getter](#the-stat-getter)); the damage output scales the packet (`DamageOutput`; **Verified** `FUN_1408868b0`: the whole
+packet once, only when above 0 and not 1, and the weapon skill is read raw).
 
 ## Hunger, blood and parts
 
@@ -216,7 +237,10 @@ Death: vital h-s<-M, blood<=-capacity or hunger<=0. Preserve KO/coma/death disti
 **Verified** (decompile: `FUN_14064f300` blow, `FUN_14064f5c0` tick, `FUN_14064edc0` sever, `FUN_140644980` leg KO, `FUN_1409b1c10` roll):
 - A destroyed part that is not vital is cut off: a blow needs h-s+rig < -M, a tick h-s < -M (a worsening wound). A vital part kills instead.
 - Blow: Dismemberment >= Rare, a stats object, limb original or crushed. Tick: Frequent only, limb original only. A prosthetic is never cut off.
-- Sever: the part becomes a stump; blood -= (5 + 25 x U) after the KO below (the roll `FUN_1409b1c80(5, 30)`); toughness XP 300; LOST_LEG / LOST_ARM dialogue.
+- Sever: the part becomes a stump; blood -= (5 + 25 x U) after the KO below (the roll `FUN_1409b1c80(5, 30)`); toughness XP 300; LOST_LEG / LOST_ARM dialogue
+  (0x46 / 0x47 through the cut-in `FUN_140685730`, before the KO below: [dialogue](dialogue.md)). All of it is the sever's own, so every way a limb comes off
+  gets it: the blow `FUN_14064f300`, the wound tick `FUN_14064f5c0` and the rack `FUN_14029af90` (the limb item drops), the bite `FUN_140650370` (it does not).
+  Meitou: `LimbCut`, called on each path's `PartSevered` event.
 - **A leg going down in posture 0** (`PS_NORMAL`: conscious, not staying low, not crawling) knocks the character out for **3 s** of medical time,
   whether it is cut off, crushed, worn through or under the KO point. The collapse check `FUN_140649320` sets the crippled flag for a part at stage > 0 whose
   `collapse part` has a leg bit (stage of a leg, `FUN_140644450`: a stump 1, crushed or h - s under -M 2, h - s + b under the KO point 2), and when
@@ -234,7 +258,7 @@ Death: vital h-s<-M, blood<=-capacity or hunger<=0. Preserve KO/coma/death disti
   Meitou: `MedicalState.KoBlood`, used by `PutDownKoSeconds` ([carry-loot](carry-loot.md)).
 - The KO toughness XP (`FUN_1408c6720`) is paid only on the vital-part branch of `FUN_14064f300`, not for a leg or blood KO (**Verified**).
   Meitou pays it for every KO event: a gap.
-- **Unknown**: the notify codes 0x46 (leg) and 0x47 (arm) and vtable slot 0x410 that `FUN_14064edc0` calls; the fifth argument of
+- **Unknown**: vtable slot 0x410 that `FUN_14064edc0` calls after a leg's line; the fifth argument of
   `FUN_14064f300` (a blow is taken to sever under the setting rule).
 - Meitou: `MedicalState.ApplyHit`, `CheckPart`, `Sever`, `LegCollapse` (after a blow, the tick's part loop and a bite; `LegLossKoSeconds`), the posture of the last
   tick's end (`Standing` then; not saved, the live `Standing` before the first tick).
@@ -322,7 +346,7 @@ skill x 0.8 when treating oneself and q = min(skill, kit quality):
   by q x 0.01 x dt; it is recomputed every medical tick, so Meitou leaves it out.
 - **dt** (**Verified**, `FUN_1405cf130`): the task update gets the character's update time `+0xc4` = the scaled frame time `DAT_142133794` (0.01 when not positive) plus the time summed while the character was not visited (`+0xc0`, cleared), passed on by `FUN_1403563a0`; so its long run is the scaled frame time once, without the medical clock's extra visits ([Time](#time)). Meitou: `FirstAidSystem.Apply`, `MedicalState.CloseWound` / `Treat`, `dt = TickSeconds`.
 
-**Observed** (`wade`, player Metaru's MEDICAL_STATE): injured parts have flesh + bandage ≈100,
+**Observed** (a save's player character, its MEDICAL_STATE): injured parts have flesh + bandage ≈100,
 stun0 and bleeding0; the wounds are already treated. First Aid has nothing left to bandage;
 the HUD's yellow layer shows the treated damage awaiting passive recovery.
 
@@ -423,8 +447,8 @@ Stats are `float`s inside `CharStats`. The number is what RACE `heal stat`, `sta
 
 | Activity | Function | Effect (**Observed**) |
 | --- | --- | --- |
-| Hit landed (events 0 and 1) | `FUN_1408c6980` | **Verified** (decompile): `attack` (or `unarmed` when the stat-set kind at +0x1f0 is 5, still with the race's `map[2]`) gets 0.075 x skill-diff(own attack vs opponent defence) x `map[2]`; the current weapon skill (not for unarmed) gets 0.075 x skill-diff(skill x `map[20]` vs opponent defence), with no race factor in the gain; `dexterity` gets 0.075 x the attack's skill-diff x `map[18]` (unarmed too). Event 1 uses 0.5 (attack, dexterity) and 0.4 (weapon skill). Dexterity is also scaled by a CharStats factor from +0x19c/+0x1a0/+0x1a8 (`(+0x1a8 + +0x19c) / sum` when the sum is above 0, else 1; Meitou uses 1) |
-| Attack defended (event 2) | same | **Verified**: `defence` at 0.25 of base with skill-diff(own defence x `map[19]` vs opponent attack) and no race factor in the gain; weapon skill at 0.1 (diff against the opponent's defence, Meitou uses the attack). No attack or dexterity gain |
+| Hit landed (events 0 and 1) | `FUN_1408c6980` | **Verified** (decompile): `attack` (or `unarmed` when the stat-set kind at +0x1f0 is 5, still with the race's `map[2]`) gets 0.075 x skill-diff(own attack vs the opponent's defence rating `FUN_140886290(x, 0)`) x `map[2]`; the current weapon skill (not for unarmed) gets 0.075 x skill-diff(skill x `map[20]` vs opponent defence), with no race factor in the gain; `dexterity` gets 0.075 x the attack's skill-diff x `map[18]` (unarmed too). Event 1 uses 0.5 (attack, dexterity) and 0.4 (weapon skill). Dexterity is also scaled by a CharStats factor from +0x19c/+0x1a0/+0x1a8 (`(+0x1a8 + +0x19c) / sum` when the sum is above 0, else 1; Meitou uses 1) |
+| Attack defended (event 2) | same | **Verified**: `defence` at 0.25 of base with skill-diff(own defence x `map[19]` vs the opponent's attack rating `FUN_140884ee0`) and no race factor in the gain; weapon skill at 0.1 (diff against the opponent's defence, Meitou uses the attack). No attack or dexterity gain |
 | Being hit (event 4) | same | `defence` 2.0 of base (**Verified**: the stat written is the CharStats slot +0x124, the same slot event 2 uses for `defence`, and [combat.md](character-stats.md#stats-and-xp) lists the same); for stat-set kind 5 (fists: unarmed, or the right arm out) `dodge` instead, through `FUN_1408c6360` with k 0.8 (row below), and `toughness` = 0.075 x `xp rate toughness` (1.33) x skill-diff(own, other) x `map[21]`, own = toughness x CharStats `+0x34` (the stat scale), other = cut + blunt + pierce + stun of the packet the hit carries (**Verified** `FUN_1408c6980`; callers the melee hit `FUN_1404394f0`, its copy of the blow's packet, and the bolt hit `FUN_140439c90`, pierce only; that the melee packet is the powered one is **Observed**). Meitou: `XpService.Combat` `damageTaken`; the hit also pays the per-damage gain below |
 | Dodge | `FUN_1408c6360` | **Verified** (decompile; its only callers): `dodge` (CharStats +0xf0) rises by 0.075 x k x the encumbrance factor (+0x190) x `map[32]` x skill-diff(effective dodge `FUN_140885190` with its guard flag, the attacker's rating `FUN_140884ee0`); k 0.4 when the defence start (`FUN_140609290`) picks a dodge technique, 0.8 when it picks none (a failed roll), when a stumble break-out roll fails (`FUN_1406085e0`) and when a kind-5 fighter is hit (event 4). A dodged blow itself gives the defender nothing. Meitou: `XpService.Dodge`, `CombatSystem.DodgeXp` (`DodgeXpEffect` from the defence start and the break-out) |
 | Event 6 | same | **Verified**: `attack`/`unarmed` 0.25 (`map[2]`) and weapon skill 0.1 against the opponent defence; no defence or dexterity gain (meaning of event 6 not decoded) |
@@ -737,7 +761,7 @@ constant bytes):
   lerp(level x 0.01, X, X 1).
 - `overall mult` is looked up and discarded.
 
-**Observed**: METARU's Scout Legs (`level` 0, `quality` 95) give legs of 50 HP, the low end of 50/150. Crafted limbs
+**Observed**: a save's Scout Legs (`level` 0, `quality` 95) give legs of 50 HP, the low end of 50/150. Crafted limbs
 take the bench's grade roll ([buildings-production](buildings-production.md)), shop limbs the template's `robotics levels`
 spread ([economy](economy.md) 9.1).
 
@@ -777,7 +801,9 @@ replaced, 3 crushed) and the fitted item (holder `FUN_1400cd3f0`; **Verified** b
 | legs | `athletics mult`, `stealth mult` | 17, 16 |
 
 Part HP is `HP` to `HP 1` by quality (level x 0.01), rounded to the nearest 5, half up (**Verified**, `FUN_1400ce2d0` -> `FUN_1409b2310` with 5; 70..200 at level 95 gives 195).
-A race switched in the character creator keeps the prosthetics fitted at the start (Meitou, #360).
+A race switched in the character creator (`setRace` -> `FUN_14064dd10`, **Verified** by decompile) rebuilds the parts fresh from the new race's
+`combat anatomy` and keeps the 4-slot limb table: a stump or crushed limb stays so, a fitted prosthetic is fitted again; `starting health` is not
+applied again. Meitou: `CharacterEditing.CarryLimbs` (#360, #1491: Rock Bottom's left-arm stump had come back as a healing arm on a skeleton).
 
 ### Races
 

@@ -169,8 +169,8 @@ public sealed partial class CombatSystem
     /// <summary>
     /// One tick of a manned turret (the controller <c>FUN_140438c70</c> with a turret, its fire gate <c>FUN_14043aee0</c>, which the controller
     /// triggers every tick): choose the target, reload when empty (no ammunition: GUN_DATA has none), set the aim point while loaded, turn the parts,
-    /// and with a target in range, the parts within 1 degree, the steady time held and the line along the barrel clear, fire. A turret never walks
-    /// its gunner closer: out of range or blocked it only waits.
+    /// and with a target in range and not hidden in another building (<see cref="IndoorTargetsNeedSight"/>), the parts within 1 degree, the steady
+    /// time held and the line along the barrel clear, fire. A turret never walks its gunner closer: out of range or blocked it only waits.
     /// </summary>
     void TickTurret(World world, TurretState t)
     {
@@ -204,7 +204,7 @@ public sealed partial class CombatSystem
             if (heading.X * heading.X + heading.Z * heading.Z > 1e-6f) table.Next[g].Yaw = MathF.Atan2(heading.X, heading.Z);
         }
 
-        if (target < 0 || !loaded) return;
+        if (target < 0 || !loaded || HidesIndoorTarget(world, g, target)) return;
 
         var at = prev[g].Position;
         float h = RangedFormulas.HeightFactor(at.Y, prev[target].Position.Y);
@@ -221,9 +221,9 @@ public sealed partial class CombatSystem
 
         var (from, forward) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
         float reach = Vector3.Distance(from, t.Aim ?? prev[target].Position);
-        if (TurretLineOfFire(world, t, g, target, from, forward * reach, cold.Faction) != 1) return;
+        if (TurretLineOfFire(world, t, g, target, from, forward * reach, cold.Faction, out var start) != 1) return;
 
-        FireTurret(world, t, g, cold, target, from, forward);
+        FireTurret(world, t, g, cold, target, start, forward);
         t.Loaded--;
         t.Shots++;
         t.Steady = RangedFormulas.SteadyAim;
@@ -233,16 +233,18 @@ public sealed partial class CombatSystem
     /// A turret's line of fire (<see cref="LineOfFire"/>) from <paramref name="from"/> along <paramref name="seg"/>: when the first thing it meets is
     /// the building the turret is mounted on (gun slot 11 <c>GunClassTurret::didThisTraceHitOurMountedBuilding</c>, <c>FUN_140438050</c>, in the
     /// ray request <c>FUN_140435b40</c>), the ray starts again from <see cref="TurretRig.RecastFrom"/> along the same direction
-    /// (<c>FUN_140434750</c>) and what that one meets decides.
+    /// (<c>FUN_140434750</c>) and what that one meets decides. <paramref name="start"/> is where a shot then leaves: the shot (<c>FUN_14043a730</c>)
+    /// asks slot 11 of the same first ray and starts the harpoon at the recast point when it met the mount, else at <paramref name="from"/>.
     /// </summary>
-    int TurretLineOfFire(World world, TurretState t, int g, int target, Vector3 from, Vector3 seg, int faction)
+    int TurretLineOfFire(World world, TurretState t, int g, int target, Vector3 from, Vector3 seg, int faction, out Vector3 start)
     {
         float range = t.Gun.Gun.Range;
+        start = from;
         var met = FirstMet(world, g, from, from + seg, range);
         if (met.Ready && met.Building && OnMount(t, met))
         {
-            var again = TurretRig.RecastFrom(t.Gun, t.Angles, t.Position, t.Yaw);
-            met = FirstMet(world, g, again, again + seg, range);
+            start = TurretRig.RecastFrom(t.Gun, t.Angles, t.Position, t.Yaw);
+            met = FirstMet(world, g, start, start + seg, range);
         }
 
         return FireDecision(world, g, target, faction, met);
@@ -278,8 +280,7 @@ public sealed partial class CombatSystem
         {
             if (t.Loaded > 0) return true;
 
-            float s = RangedFormulas.SkillBlend(Eff(cold, StatsEnumerated.Turrets), Eff(cold, StatsEnumerated.Dexterity),
-                cold.Fighter?.DexterityMult ?? 1);
+            float s = RangedFormulas.SkillBlend(Eff(cold, StatsEnumerated.Turrets), Eff(cold, StatsEnumerated.Dexterity));
             t.ReloadTime = RangedFormulas.ReloadTime(s, gun.ReloadTimeMin, gun.ReloadTimeMax);
             t.ReloadLeft = t.ReloadTime;
             t.Reloading = true;
@@ -327,6 +328,29 @@ public sealed partial class CombatSystem
         var prev = world.Characters.Previous;
         return world.Sight.BuildingOf(g) != building || MathF.Abs(prev[g].Position.Y - prev[o].Position.Y) > SameFloorHeight;
     }
+
+    /// <summary>
+    /// Whether shooter <paramref name="s"/> leaves target <paramref name="o"/> alone under <see cref="IndoorTargetsNeedSight"/>: the setting is on,
+    /// the world has senses and <see cref="HiddenIndoors"/> holds for the shooter's.
+    /// </summary>
+    bool HidesIndoorTarget(World world, int s, int o)
+    {
+        if (!IndoorTargetsNeedSight || world.SystemOf<AggroSystem>() is not { } look) return false;
+
+        return HiddenIndoors(world, s, o, look.SensesOf(s));
+    }
+
+    /// <summary>
+    /// Target <paramref name="o"/> is inside a building other than shooter <paramref name="s"/>'s or on another floor of it (<see cref="Indoors"/>;
+    /// not on top of one, <see cref="SightMap.BuildingOf"/>) and the shooter's <paramref name="senses"/> did not see it (<see cref="Unseen"/>).
+    /// </summary>
+    internal static bool HiddenIndoors(World world, int s, int o, SenseBlock? senses) =>
+        Indoors(world, s, o) && Unseen(senses, new CharacterId(o, world.Characters.Previous[o].Generation));
+
+    /// <summary>
+    /// Whether <paramref name="senses"/> (null: no look yet) did not see <paramref name="who"/> at the last look.
+    /// </summary>
+    internal static bool Unseen(SenseBlock? senses, CharacterId who) => senses is null || !senses.TryGet(who, out var e) || !e.Seen;
 
     /// <summary>
     /// The target choice (<c>FUN_140437f40</c>, <c>FUN_1404374d0</c>, the score <c>FUN_140435d70</c>): the characters within 1.5 x range of the
@@ -434,7 +458,7 @@ public sealed partial class CombatSystem
         {
             var table = world.Characters;
             var oc = table.Cold(o);
-            if (ScoresZero(world, towns, gc, o)) return 0;
+            if (ScoresZero(world, towns, gc, o) || senses.HidesIndoors(world, g, o)) return 0;
 
             var med = oc!.Medical!;
             var there = table.Previous[o].Position;
@@ -577,6 +601,11 @@ public sealed partial class CombatSystem
         }
 
         /// <summary>
+        /// Whether the gunner <paramref name="g"/> leaves <paramref name="o"/> alone (<see cref="IndoorTargetsNeedSight"/>, <see cref="HiddenIndoors"/>).
+        /// </summary>
+        public bool HidesIndoors(World world, int g, int o) => fights.IndoorTargetsNeedSight && look is not null && HiddenIndoors(world, g, o, block);
+
+        /// <summary>
         /// <see cref="AggroSystem.Threatens"/> of the gunner <paramref name="gc"/> on <paramref name="oc"/> in <paramref name="o"/>; without senses,
         /// true.
         /// </summary>
@@ -589,12 +618,13 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// A turret's shot (<c>FUN_14043a730</c> with a <c>GunClassTurret</c>): from the muzzle along the barrel tilted by u x D degrees (D =
-    /// <see cref="RangedFormulas.Deviation"/> of the gun's <c>accuracy deviation at 0 skill</c> with Turrets and perception), a harpoon of
-    /// <see cref="TurretFormulas.Harpoon"/> with the height factor from the muzzle, the gunner's friendly-fire avoidance. The harpoon is the gunner's
-    /// bolt: its hits, XP and crimes are the gunner's (a player gunner's Assault: <see cref="TurretAssault"/>).
+    /// A turret's shot (<c>FUN_14043a730</c> with a <c>GunClassTurret</c>): from <paramref name="start"/> (the muzzle, or past the mount:
+    /// <see cref="TurretLineOfFire"/>) along the barrel tilted by u x D degrees (D = <see cref="RangedFormulas.Deviation"/> of the gun's
+    /// <c>accuracy deviation at 0 skill</c> with Turrets and perception), a harpoon of <see cref="TurretFormulas.Harpoon"/> with the height factor
+    /// from the start, the gunner's friendly-fire avoidance; the shot's sound at the muzzle. The harpoon is the gunner's bolt: its hits, XP and
+    /// crimes are the gunner's (a player gunner's Assault: <see cref="TurretAssault"/>).
     /// </summary>
-    void FireTurret(World world, TurretState t, int g, CharacterCold cold, int target, Vector3 muzzle, Vector3 forward)
+    void FireTurret(World world, TurretState t, int g, CharacterCold cold, int target, Vector3 start, Vector3 forward)
     {
         var table = world.Characters;
         var prev = table.Previous;
@@ -606,7 +636,7 @@ public sealed partial class CombatSystem
         float deviation = RangedFormulas.Deviation(gun.AccuracyDeviationAtZeroSkill, Eff(cold, StatsEnumerated.Turrets),
             Eff(cold, StatsEnumerated.Perception));
         var dir = RangedFormulas.Deviate(forward, u * deviation, spin);
-        float hm = RangedFormulas.HeightFactor(muzzle.Y, prev[target].Position.Y) * t.Mount;
+        float hm = RangedFormulas.HeightFactor(start.Y, prev[target].Position.Y) * t.Mount;
         var (lo, hi) = TurretFormulas.PierceEnds(t.Gun.Damage * t.DamageMult);
         var (damage, range, speed) = TurretFormulas.Harpoon(lo, hi, gun.Range, gun.ShotSpeed, TurretFormulas.PowerFactor(t.Efficiency), hm, w);
         _projectiles.Add(new Projectile
@@ -620,7 +650,7 @@ public sealed partial class CombatSystem
             ShooterIsPlayer = cold.IsPlayer,
             Turret = true,
             ShooterSkill = Eff(cold, StatsEnumerated.Turrets),
-            Position = muzzle,
+            Position = start,
             Direction = dir,
             Speed = speed,
             RangeLeft = range,
@@ -630,6 +660,7 @@ public sealed partial class CombatSystem
             Mesh = gun.LiveAmmoMesh,
         });
         ShotAt(world, target, cold.Faction);
+        var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
         Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound);
     }
 

@@ -18,10 +18,10 @@ sealed class FoliageGrassStore
     #region Store
 
     /// <summary>
-    /// Bytes of the blade arena (160 MB) and slots of the cull table at the default grass distance; <see cref="StoreScale"/> times them for a
-    /// longer one.
+    /// Bytes of the packed blade arena (64 MB at 8 bytes per blade, holding 8M blades) and slots of the cull table at the default grass distance;
+    /// <see cref="StoreScale"/> times them for a longer one.
     /// </summary>
-    const ulong GrassArenaBytes = 160ul << 20;
+    const ulong GrassArenaBytes = 64ul << 20;
 
     /// <summary>
     /// Slots of the cull table at the default grass distance.
@@ -29,14 +29,24 @@ sealed class FoliageGrassStore
     const int GrassSlotCapacity = 32768;
 
     /// <summary>
-    /// The largest <see cref="StoreScale"/>: 1.28 GB of blades, a grass distance of about 2.8 times the default.
+    /// The largest <see cref="StoreScale"/>: 512 MB of packed blades, a grass distance of about 2.8 times the default.
     /// </summary>
     const int MaxGrassStoreScale = 8;
 
     /// <summary>
     /// The share of the device's memory budget a larger store may take (an 11 GB card fits the largest, an 8 GB one 6 times the default).
     /// </summary>
-    const ulong GrassStoreBudgetShare = 8;
+    const ulong GrassStoreBudgetPercent = 8;
+
+    /// <summary>
+    /// Minimum milliseconds between memory-pressure shrinks of the grass store.
+    /// </summary>
+    const long PressureShrinkCooldownMs = 10_000;
+
+    /// <summary>
+    /// Milliseconds a smaller unguarded target scale must hold before shrinking the grass store.
+    /// </summary>
+    const long IdleShrinkHoldMs = 30_000;
 
     /// <summary>
     /// The context the store and the programs are made on.
@@ -52,6 +62,11 @@ sealed class FoliageGrassStore
     /// The scale the store has, and the last one <see cref="VramGuard.Allows"/> refused (not asked again until the setting wants more).
     /// </summary>
     int _grassStoreScale, _grassStoreRefused;
+
+    /// <summary>
+    /// Timestamp (<see cref="Environment.TickCount64"/>) of the last shrink, and when a smaller unguarded scale first held (0 when not pending).
+    /// </summary>
+    long _lastShrinkAt, _shrinkSince;
 
     /// <summary>
     /// The store (replaced by a larger one when the grass distance grows, <see cref="Grow"/>).
@@ -74,8 +89,8 @@ sealed class FoliageGrassStore
     public NativeProg? MotionGpuProgram { get; }
 
     /// <summary>
-    /// The blade programs' vertex layout over the arena (instance rate: vec4 at 0, float at 16, stride 20), and their pipelines per segment: the
-    /// CPU path's colour program.
+    /// The blade programs' vertex layout over the arena (instance rate: Rgba16 at 0, stride 8), and their pipelines per segment: the CPU path's
+    /// colour program.
     /// </summary>
     public FoliageNativeMesh MeshCpu;
 
@@ -113,7 +128,7 @@ sealed class FoliageGrassStore
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (!Store.Kernels) return;
-        Frame = new NativeFrame(gpu, extraStorage: 1);
+        Frame = new NativeFrame(gpu, extraStorage: 2);
         GpuProgram = new NativeProg(gpu, Frame, FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(),
             "foliage grass gpu");
         MotionGpuProgram = new NativeProg(gpu, Frame, FoliageGrassShaders.GrassMotionVertexGpu(),
@@ -124,25 +139,53 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
-    /// A grass distance raised past what the store holds (<see cref="StoreScale"/>) replaces it with a larger one: every page of
-    /// <paramref name="zones"/> is dropped and made again, nearest first. The store never shrinks while running (a lowered setting keeps it), so a
-    /// slider drag rebuilds it at most a few times. The old store is disposed once the frames in flight are done with it; its pages' ranges are not
-    /// given back to it (<see cref="FoliageGrassBuffer.Store"/>). The guard (<see cref="VramGuard.Allows"/>) is asked for the new store while the old
-    /// one is still held; refused, the store stays as it is. While the guard clamps the ranges (<see cref="VramGuard.Active"/>) it waits: a larger
-    /// store then takes the room the clamp freed and keeps the ranges from coming back (#1390: 320 to 480 MB at x0.53).
+    /// Resizes the grass store when the configured range or kept places change. Under pressure it sizes for the eye's effective range.
+    /// A resize invalidates the old pages, which are made again nearest first.
     /// </summary>
     public void Grow(float grassRange, int areas, VramGuard? guard, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
     {
-        if (GpuContext.DiagNoGrow || guard is { Active: true }) return;
-        if (StoreScale(grassRange, areas, 0) is var wanted && (wanted <= _grassStoreScale || wanted <= _grassStoreRefused))
-            return;
-        int scale = StoreScale(grassRange, areas, guard is { BudgetBytes: > 0 } g ? (ulong)g.BudgetBytes : _gpu.VideoMemoryBudget);
-        // the budget caps it where it is
-        if (scale <= _grassStoreScale)
+        ulong budget = guard is { BudgetBytes: > 0 } g ? (ulong)g.BudgetBytes : _gpu.VideoMemoryBudget;
+        bool guarded = guard?.Active == true;
+        float range = guard is { Active: true } active ? grassRange * active.RangeScale : grassRange;
+        int scale = StoreScale(range, guarded ? 1 : areas, budget);
+        if (scale == _grassStoreScale)
         {
-            _grassStoreRefused = wanted;
+            _shrinkSince = 0;
             return;
         }
+
+        if (scale < _grassStoreScale)
+        {
+            long now = Environment.TickCount64;
+            if (guard?.Pressure == true)
+            {
+                _shrinkSince = 0;
+                if (_lastShrinkAt != 0 && now - _lastShrinkAt < PressureShrinkCooldownMs) return;
+            }
+            else if (!guarded)
+            {
+                if (_shrinkSince == 0) _shrinkSince = now;
+                if (now - _shrinkSince < IdleShrinkHoldMs) return;
+            }
+            else
+            {
+                _shrinkSince = 0;
+                return;
+            }
+
+            DropAllPages(zones);
+            Replace(scale);
+            _grassStoreRefused = 0;
+            _lastShrinkAt = now;
+            _shrinkSince = 0;
+            return;
+        }
+
+        _shrinkSince = 0;
+
+        int wanted = scale;
+        if (GpuContext.DiagNoGrow || guard?.Active == true || wanted <= _grassStoreRefused) return;
+
         if (guard is { } vram && !vram.AllowsGrowth(GrassArenaBytes * (ulong)scale))
         {
             _grassStoreRefused = wanted;
@@ -156,13 +199,13 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
-    /// How many times the default store a grass distance needs: the pages in reach grow with the square of the distance, so x 2 needs 4 (640 MB);
-    /// at most <see cref="MaxGrassStoreScale"/> and 1 / <see cref="GrassStoreBudgetShare"/> of the memory budget, at least 1 (a shorter distance
+    /// How many times the default store a grass distance needs: the pages in reach grow with the square of the distance, so x 2 needs 4 (256 MB);
+    /// at most <see cref="MaxGrassStoreScale"/> and <see cref="GrassStoreBudgetPercent"/> percent of the memory budget, at least 1 (a shorter distance
     /// keeps the default store). Pages past a smaller store wait for room (<see cref="TryQueuePage"/>).
     /// </summary>
     static int StoreScale(float grassRange, int areas, ulong budget)
     {
-        int fits = budget > 0 ? (int)Math.Clamp(budget / GrassStoreBudgetShare / GrassArenaBytes, 1, MaxGrassStoreScale) : MaxGrassStoreScale;
+        int fits = budget > 0 ? (int)Math.Clamp(budget * GrassStoreBudgetPercent / 100 / GrassArenaBytes, 1, MaxGrassStoreScale) : MaxGrassStoreScale;
 
         // Each place kept loaded besides the eye's (Areas) holds its own pages: the store is that many times larger, within the same caps.
         const float defaultRange = FoliageRenderer.DefaultGrassRange;
@@ -209,14 +252,14 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
-    /// A blade program's inputs over the arena: location 0 the position and scale (a vec4), location 1 the yaw, both per instance.
+    /// A blade program's inputs over the arena: location 0 holds page-local UNORM16 (x, y, z) and packed UNORM8 (scale, yaw) in 4 ushorts, per
+    /// instance.
     /// </summary>
     FoliageNativeMesh ArenaMesh(NativeProg p)
     {
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         var arena = Store.BladeBuffer;
-        attributes[0] = new LegacyProgram.Attribute(new GpuBufferBinding(arena, 0), InternalFormat.Rgba32F, FoliageGrassGpu.BladeBytes, true);
-        attributes[1] = new LegacyProgram.Attribute(new GpuBufferBinding(arena, 16), InternalFormat.R32F, FoliageGrassGpu.BladeBytes, true);
+        attributes[0] = new LegacyProgram.Attribute(new GpuBufferBinding(arena, 0), InternalFormat.Rgba16, FoliageGrassGpu.BladeBytes, true);
         return new FoliageNativeMesh { Layout = p.Layout(attributes), Vertices = p.Buffers(attributes, p.Own) };
     }
 
@@ -361,19 +404,32 @@ sealed class FoliageGrassStore
         float z0 = state.Z0 + key / FoliageRenderer.PagesPerZone * FoliageRenderer.PageSize;
         SpanHeights(state, page, blades, floats);
         float pageMinY = page.MinY, pageMaxY = page.MaxY;
+        int slabBlades = FoliageRenderer.SlabBytes / FoliageGrassGpu.BladeBytes;
         for (int i = 0; i < buffers.Length; i++)
         {
             var b = buffers[i];
             if (b.Count == 0) continue;
             var data = blades[i];
-            int bytes = floats[i] * sizeof(float);
-            for (int at = 0; at < bytes; at += FoliageRenderer.SlabBytes)
+            int totalBlades = b.Count;
+            for (int bladeStart = 0; bladeStart < totalBlades; bladeStart += slabBlades)
             {
-                int start = at, length = Math.Min(FoliageRenderer.SlabBytes, bytes - at);
+                int start = bladeStart, count = Math.Min(slabBlades, totalBlades - bladeStart);
                 _uploads.Enqueue(() =>
                 {
-                    if (!page.Dropped)
-                        store.WriteBlades(b.Range, start, MemoryMarshal.AsBytes(data.AsSpan()).Slice(start, length));
+                    if (page.Dropped) return;
+
+                    ushort[] packed = ArrayPool<ushort>.Shared.Rent(count * 4);
+                    try
+                    {
+                        PackBlades(data.AsSpan(start * FoliageGrassField.Stride, count * FoliageGrassField.Stride),
+                            packed.AsSpan(0, count * 4), x0, z0, FoliageRenderer.PageSize, pageMinY, pageMaxY);
+                        store.WriteBlades(b.Range, start * FoliageGrassGpu.BladeBytes,
+                            MemoryMarshal.AsBytes(packed.AsSpan(0, count * 4)));
+                    }
+                    finally
+                    {
+                        ArrayPool<ushort>.Shared.Return(packed);
+                    }
                 });
             }
         }
@@ -397,6 +453,29 @@ sealed class FoliageGrassStore
             Version++;
         });
         return true;
+    }
+
+    /// <summary>
+    /// Packs <see cref="FoliageGrassField.Stride"/>-float blades (<c>x, y, z, scale, yaw</c>) into 4 ushorts each: page-local UNORM16
+    /// <c>(x, y, z)</c> and UNORM8 <c>(scale | yaw &lt;&lt; 8)</c>.
+    /// </summary>
+    static void PackBlades(ReadOnlySpan<float> src, Span<ushort> dst, float x0, float z0, float pageSize, float minY, float maxY)
+    {
+        float invSize = 65535f / pageSize;
+        float ySpan = maxY - minY;
+        float invY = ySpan > 0f ? 65535f / ySpan : 0f;
+        const float invTau = 255f / MathF.Tau;
+        int blades = src.Length / FoliageGrassField.Stride;
+        for (int i = 0; i < blades; i++)
+        {
+            int s = i * FoliageGrassField.Stride, d = i * 4;
+            dst[d] = (ushort)Math.Clamp((int)((src[s] - x0) * invSize + 0.5f), 0, 65535);
+            dst[d + 1] = (ushort)Math.Clamp((int)((src[s + 1] - minY) * invY + 0.5f), 0, 65535);
+            dst[d + 2] = (ushort)Math.Clamp((int)((src[s + 2] - z0) * invSize + 0.5f), 0, 65535);
+            int qScale = Math.Clamp((int)(src[s + 3] * 255f + 0.5f), 0, 255);
+            int qYaw = Math.Clamp((int)(src[s + 4] * invTau + 0.5f), 0, 255);
+            dst[d + 3] = (ushort)(qScale | (qYaw << 8));
+        }
     }
 
     /// <summary>

@@ -292,6 +292,47 @@ public class ConstructionTests
 
     // ------------------------------------------------------------------ a site built, a building taken apart
 
+    /// <summary>
+    /// A build order the builder can't supply names what the site still owes, once per order: a builder with only Building Materials for the hut
+    /// (planks and iron) names both, and once its planks are in, only the iron.
+    /// </summary>
+    [Fact]
+    public void A_build_order_without_materials_names_the_missing_ones_once_per_order()
+    {
+        using var rig = new Rig(snapshots: true);
+        var builder = rig.Add(1000, 2000, Unit, (BuildingBuildData.BuildingMaterialsItem, 4));
+        rig.Say(new PlaceBuildings([new PlannedBuilding(Hut, HutAt, Quaternion.Identity)]) { Tick = 0 });
+        rig.World.RunTick();
+        var site = Assert.Single(rig.World.Buildings.All);
+
+        rig.Say(new BuildOrder([builder], site.Id) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+
+        var bubble = Assert.Single(rig.World.Snapshot.Speech);
+
+        Assert.Equal(builder, bubble.Speaker);
+        Assert.Equal("I don't have any Plank, Iron.", bubble.Text);
+
+        // The bubble's 5.5 s pass and the order says nothing again.
+        rig.World.RunTicks(300);
+
+        Assert.Empty(rig.World.Snapshot.Speech);
+
+        // Given planks, the builder delivers and builds them; then the site owes only iron.
+        rig.Cold(builder).Inventory!.Add(rig.Items.Create(Plank, 3)!);
+        rig.Say(new BuildOrder([builder], site.Id) { Tick = rig.World.Tick });
+        for (int t = 0; t < 1000 && site.Materials[0].Delivered < 3; t++) rig.World.RunTick();
+        for (int t = 0; t < 4000 && !site.Stalled; t++) rig.World.RunTick();
+        rig.World.RunTicks(300);
+
+        Assert.True(site.Stalled);
+
+        rig.Say(new BuildOrder([builder], site.Id) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+
+        Assert.Equal("I don't have any Iron.", Assert.Single(rig.World.Snapshot.Speech).Text);
+    }
+
     [Fact]
     public void A_builder_completes_a_site_with_the_documented_rates_and_dismantling_refunds_60_to_100_percent()
     {
@@ -444,18 +485,19 @@ public class ConstructionTests
     }
 
     /// <summary>
-    /// A regular placement joins a town of any owner whose actual radius contains it; the 5000-unit candidate search does not extend town ownership.
+    /// A placement within <see cref="ConstructionSystem.JoinTownRange"/> of a player outpost joins that outpost even past its current radius (so
+    /// reassessment can extend the base); outside that range, a non-town-creating placement joins only a town whose radius contains it, else NO_TOWN.
     /// </summary>
     [Theory]
     [InlineData(1249, true, false)]
     [InlineData(1249, true, true)]
     [InlineData(1250, true, false)]
     [InlineData(1250, true, true)]
-    [InlineData(1251, false, false)]
+    [InlineData(1251, true, false)]
     [InlineData(1251, false, true)]
     [InlineData(5001, false, false)]
     [InlineData(5001, false, true)]
-    public void A_placed_building_joins_only_a_town_that_contains_it(float distance, bool contained, bool levelTown)
+    public void A_placed_building_joins_only_a_town_that_contains_it(float distance, bool joined, bool levelTown)
     {
         var population = levelTown ? new PopulationData
         {
@@ -466,10 +508,10 @@ public class ConstructionTests
         using var rig = new Rig(population: population);
         var town = rig.World.Buildings.AddTown(new Vector3(0, 300, 0), Rig.PlayerFaction);
         town.Override = levelTown ? 1 : 1250;
-        if (levelTown) town.Position = new Vector3(-3000, 300, 0);
+        if (levelTown) town.Position = new Vector3(-10000, 300, 0);
         rig.World.Buildings.Add(new BuildSite
         {
-            Id = rig.World.Buildings.NewId(new ZoneCoordinate(32, 32)), Record = Hut, Position = new Vector3(0, 300, 0), Town = town.Number,
+            Id = rig.World.Buildings.NewId(new ZoneCoordinate(32, 32)), Record = Hut, Position = town.Position, Town = town.Number,
             Owner = Rig.PlayerFaction, Materials = [], Complete = true, Target = 1, Progress = 1,
         });
 
@@ -477,10 +519,10 @@ public class ConstructionTests
         rig.World.RunTicks(2);
 
         var placed = rig.World.Buildings.All.Single(site => site.Record == Shed);
-        Assert.Equal(contained && !levelTown ? town.Number : 0, placed.Town);
-        if (contained && levelTown) Assert.Equal(-1, TownLookup.KeyOf(rig.World, placed));
-        Assert.Equal(!contained, placed.InNoTown);
-        Assert.Equal(!contained, placed.ForeignTown is not null);
+        Assert.Equal(joined && !levelTown ? town.Number : 0, placed.Town);
+        if (joined && levelTown) Assert.Equal(-1, TownLookup.KeyOf(rig.World, placed));
+        Assert.Equal(!joined, placed.InNoTown);
+        Assert.Equal(!joined, placed.ForeignTown is not null);
     }
 
     /// <summary>

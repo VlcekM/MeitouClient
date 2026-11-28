@@ -149,6 +149,10 @@ sealed class ModRegistrations
     /// The per-frame callbacks.
     /// </summary>
     public List<ModFrameView> Frames { get; } = [];
+    /// <summary>
+    /// The post passes, in registration order.
+    /// </summary>
+    public List<PostPass> PostPasses { get; } = [];
     /// The placement rules.
     /// </summary>
     public List<ModPlacementRule> PlacementRules { get; } = [];
@@ -245,9 +249,15 @@ sealed record ModSystemTag(string ModId, string Name);
 sealed class ModRegistry
 {
     /// <summary>
-    /// The owner of each claimed code, by kind and code.
+    /// The owner of the codes the game builds in above <see cref="SimulationExtensions.FirstModCode"/>: BFrizz's Extra Extensions' dialogue
+    /// conditions and its VARIABLE record type (docs/modding.md "Registration surface").
     /// </summary>
-    readonly Dictionary<(ModCodeKind Kind, int Code), string> _owners = [];
+    const string BuiltInPlugin = "BFrizz_Extra_Extensions";
+
+    /// <summary>
+    /// The owner of each claimed code, by kind and code; the built-in plugin's codes are held from the start.
+    /// </summary>
+    readonly Dictionary<(ModCodeKind Kind, int Code), string> _owners = BuiltInCodes();
     /// <summary>
     /// The owner of each item record's use, by record string id.
     /// </summary>
@@ -338,6 +348,14 @@ sealed class ModRegistry
     /// </summary>
     public ModGlows Glows { get; } = new();
     /// <summary>
+    /// Every mod's post passes (<see cref="ModContext.AddPostPass"/>), in running order.
+    /// </summary>
+    public ModPostPasses PostPasses { get; } = new();
+    /// <summary>
+    /// The mods' overrides of the look settings (<see cref="ModContext.Graphics"/>).
+    /// </summary>
+    public Game.Rendering.Post.GraphicsOverrides Graphics { get; } = new();
+    /// <summary>
     /// The mods' display-only ribbon trails (<see cref="ModContext.KeepTrail"/>).
     /// </summary>
     public ModTrails Trails { get; } = new();
@@ -349,6 +367,20 @@ sealed class ModRegistry
     /// Every mod's settings group, in load order.
     /// </summary>
     public List<ModSettingsGroup> Settings { get; } = [];
+
+    /// <summary>
+    /// The codes a mod may not claim because the game handles them: Extra Extensions' conditions 1000-1006 and record type 1000.
+    /// </summary>
+    static Dictionary<(ModCodeKind Kind, int Code), string> BuiltInCodes()
+    {
+        var owners = new Dictionary<(ModCodeKind Kind, int Code), string>
+        {
+            [(ModCodeKind.RecordType, Data.Gameplay.VariableData.RecordType)] = BuiltInPlugin,
+        };
+        for (int code = Data.Gameplay.Dialogue.ExtraConditions.IsSleeping; code <= Data.Gameplay.Dialogue.ExtraConditions.ArmourLevel; code++)
+            owners[(ModCodeKind.DialogueCondition, code)] = BuiltInPlugin;
+        return owners;
+    }
 
     /// <summary>
     /// Throws when a code is below the mods' range or another mod (or this one) has it already.
@@ -433,6 +465,7 @@ sealed class ModRegistry
         FactionLists.AddRange(r.FactionLists);
         SavesWritten.AddRange(r.SavesWritten);
         Frames.AddRange(r.Frames);
+        PostPasses.Add(r.PostPasses);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);
     }

@@ -100,7 +100,14 @@ public readonly record struct CageClips(string? Idle, string? Ko, string? Dazed,
 /// (the functionality's <c>animation</c>: <c>sleepinbed</c>, <c>sleeponfloor</c>), the sum of its construction materials (the bed search weighs a bed
 /// that needs more than 1 three times) and its use nodes (null with none: it is then lain in at its position marker, facing its own way).
 /// </summary>
-public readonly record struct BedData(int Function, string? Clip, float Materials, UseNode[]? Nodes = null);
+public readonly record struct BedData(int Function, string? Clip, float Materials, UseNode[]? Nodes = null)
+{
+    /// <summary>
+    /// How many may lie in it at once: the raw <c>max operators</c> (the BUILDING's unless below 0, then the functionality's; 1 in every base bed).
+    /// Below 1 counts as 1 (<see cref="Fixture.Capacity"/>).
+    /// </summary>
+    public int Operators { get; init; } = 1;
+}
 
 /// <summary>
 /// A <c>node type</c> 4 (NODE_USE) instance of a BUILDING, in the building's own space, and the way it faces (the node's yaw - 90°; a node looks
@@ -263,6 +270,15 @@ public sealed class Fixture
     /// </summary>
     internal List<(int Node, double Stamp)>? BadNodes;
     /// <summary>
+    /// The backing set of <see cref="Occupants"/>, in entry order. Copy-on-write: parallel thinks read a bed's occupants while another partition's
+    /// think gets a sleeper out of it (#1568), so a change publishes a new array and a reader keeps the one it took.
+    /// </summary>
+    CharacterId[] _occupants = [];
+    /// <summary>
+    /// Serialises the changes to <see cref="_occupants"/> (two sleepers of one shared bed may leave it from different partitions).
+    /// </summary>
+    readonly Lock _occupantsGate = new();
+    /// <summary>
     /// The fixture's id (see the class remarks).
     /// </summary>
     public required string Id { get; init; }
@@ -391,7 +407,7 @@ public sealed class Fixture
     /// </summary>
     public bool Cavernous { get; init; }
     /// <summary>
-    /// Doors and beds standing on their own: the building's whole placement turn, tilt included, where it is known (null: a turn of
+    /// Doors and beds: the building's (an interior bed: its own placed) whole placement turn, tilt included, where it is known (null: a turn of
     /// <see cref="Yaw"/> about +Y); it places the leaf (<see cref="FixtureRegistry.DoorSpotOf"/>) and leans the sleeper
     /// (<see cref="FixtureRegistry.LeanOf"/>). Derived from the data, not hashed or saved.
     /// </summary>
@@ -434,10 +450,69 @@ public sealed class Fixture
     /// from (<see cref="Items.ContainerAccess"/>). Derived from the data, not hashed or saved.
     /// </summary>
     public int Function { get; init; } = -1;
+
     /// <summary>
-    /// Cages and beds: who is in it (none: free).
+    /// Cages and beds: who is in it, the first of <see cref="Occupants"/> (none: free). Setting it replaces the whole set.
     /// </summary>
-    public CharacterId Occupant { get; set; } = CharacterId.None;
+    public CharacterId Occupant
+    {
+        get
+        {
+            var occupants = Volatile.Read(ref _occupants);
+            return occupants.Length > 0 ? occupants[0] : CharacterId.None;
+        }
+        set
+        {
+            lock (_occupantsGate) Volatile.Write(ref _occupants, value.IsNone ? [] : [value]);
+        }
+    }
+
+    /// <summary>
+    /// Cages and beds: everyone in it, in the order they entered (the original's occupant set, UseableStuff slot 159 <c>FUN_1400f8030</c>); a bed
+    /// holds up to <see cref="Capacity"/>. An entry may be stale (gone, or no longer held here): <see cref="FixtureRegistry.Holds"/> tells.
+    /// </summary>
+    public IReadOnlyList<CharacterId> Occupants => Volatile.Read(ref _occupants);
+
+    /// <summary>
+    /// How many it holds at once: a bed's <c>max operators</c> (<see cref="BedData.Operators"/>, at least 1), 1 for anything else.
+    /// </summary>
+    public int Capacity => Kind == FixtureKind.Bed ? Math.Max(1, Bed.Operators) : 1;
+
+    /// <summary>
+    /// Adds <paramref name="id"/> after the others (none, or one in already: nothing).
+    /// </summary>
+    internal void AddOccupant(CharacterId id)
+    {
+        if (id.IsNone) return;
+
+        lock (_occupantsGate)
+        {
+            if (Array.IndexOf(_occupants, id) >= 0) return;
+
+            Volatile.Write(ref _occupants, [.. _occupants, id]);
+        }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="id"/> out; the others keep their order.
+    /// </summary>
+    internal void RemoveOccupant(CharacterId id)
+    {
+        lock (_occupantsGate)
+        {
+            if (Array.IndexOf(_occupants, id) < 0) return;
+
+            Volatile.Write(ref _occupants, Array.FindAll(_occupants, o => o != id));
+        }
+    }
+
+    /// <summary>
+    /// Drops the entries <paramref name="stale"/> names (gone, or no longer held here).
+    /// </summary>
+    internal void PruneOccupants(Predicate<CharacterId> stale)
+    {
+        lock (_occupantsGate) Volatile.Write(ref _occupants, Array.FindAll(_occupants, o => !stale(o)));
+    }
     /// <summary>
     /// Cages: a torture rack (<see cref="Meitou.Data.World.TownBuildings.IsRack"/>); derived from the data.
     /// </summary>
@@ -485,6 +560,9 @@ public sealed class Fixture
         }
 
         h.Add(Occupant);
+        var occupants = Volatile.Read(ref _occupants);
+        for (int i = 1; i < occupants.Length; i++) h.Add(occupants[i]);
+
         if (Rack)
         {
             h.Add(RackTimer);
@@ -498,10 +576,36 @@ public sealed class Fixture
 /// <summary>
 /// A door as the snapshot shows it (<see cref="WorldSnapshot.Doors"/>): its open amount 0..1, motion, whether it is effectively locked and whether it
 /// wants to lock; for the sounds, whether it is broken, where it is (the leaf's centre once known, else its building's origin), its own BUILDING
-/// record (<c>door type</c>) and its lock's level (the Pick Lock chance).
+/// record (<c>door type</c>), its lock's level (the Pick Lock chance) and whether it is damaged (below its whole progress and not broken: the
+/// owner's menu offers Repair, <see cref="Fixture.DoorProgress"/>).
 /// </summary>
 public readonly record struct DoorView(float Open, DoorMotion Motion, bool Locked, bool WantsLock, bool Broken = false, Vector3 Position = default,
-        string Record = "", int Level = 0);
+        string Record = "", int Level = 0, bool Damaged = false)
+{
+    /// <summary>
+    /// The signature before <c>Damaged</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public DoorView(float open, DoorMotion motion, bool locked, bool wantsLock, bool broken, Vector3 position, string record, int level)
+        : this(open, motion, locked, wantsLock, broken, position, record, level, false)
+    {
+    }
+
+    /// <summary>
+    /// The signature before <c>Damaged</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public void Deconstruct(out float open, out DoorMotion motion, out bool locked, out bool wantsLock, out bool broken, out Vector3 position,
+        out string record, out int level)
+    {
+        open = Open;
+        motion = Motion;
+        locked = Locked;
+        wantsLock = WantsLock;
+        broken = Broken;
+        position = Position;
+        record = Record;
+        level = Level;
+    }
+}
 
 /// <summary>
 /// The doors of the building the HUD shows (<see cref="InspectBuildingCommand"/>), in the building's door order: what the panel's door lines say;
@@ -528,7 +632,17 @@ public sealed record BuildingDetail(string Instance, IReadOnlyList<DoorDetail> D
     /// Whether the selected container's inventory holds no items (the panel's <c>[EMPTY]</c>).
     /// </summary>
     public bool Empty { get; init; }
+
+    /// <summary>
+    /// The selected container's or cage's own lock (the panel's <c>Lock state:</c> and <c>Lock complexity:</c>); null for one without a lock.
+    /// </summary>
+    public LockDetail? Lock { get; init; }
 }
+
+/// <summary>
+/// A selected fixture's lock for the panel: whether it is effectively locked and its level (0..100).
+/// </summary>
+public readonly record struct LockDetail(bool Locked, int Level);
 
 /// <summary>
 /// The selected bed's own panel data; cost uses the same faction rules as sleeping (-1 private, 0 free).
@@ -541,7 +655,29 @@ public sealed record BedDetail(string Name, string? Town, int Cost, float Healin
 /// blow (its Door Condition row).
 /// </summary>
 public readonly record struct DoorDetail(bool Open, bool Locked, int Level, bool Broken, string Record = "", bool WantsLock = false,
-    float Progress = 1);
+    float Progress = 1)
+{
+    /// <summary>
+    /// The signature before <c>Progress</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public DoorDetail(bool open, bool locked, int level, bool broken, string record, bool wantsLock)
+        : this(open, locked, level, broken, record, wantsLock, 1)
+    {
+    }
+
+    /// <summary>
+    /// The signature before <c>Progress</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public void Deconstruct(out bool open, out bool locked, out int level, out bool broken, out string record, out bool wantsLock)
+    {
+        open = Open;
+        locked = Locked;
+        level = Level;
+        broken = Broken;
+        record = Record;
+        wantsLock = WantsLock;
+    }
+}
 
 /// <summary>
 /// Where the simulation tells navigation that a building's doors are shut for paths (the game host forwards it to the navmesh's door table). Serial

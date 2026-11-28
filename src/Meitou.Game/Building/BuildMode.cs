@@ -57,6 +57,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     string? _buildCategory;
     /// <summary>
+    /// The search row over the window, which filters the lists.
+    /// </summary>
+    internal readonly BuildSearchBar Search = new(player);
+    /// <summary>
     /// The index of the chosen group in its category's list.
     /// </summary>
     int _buildGroup;
@@ -120,6 +124,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     WallSnap? _wallEndSnap, _ghostSnap;
     /// <summary>
+    /// The wall line's end this frame: the snapped point, else the cursor's.
+    /// </summary>
+    Vector3 _wallEnd;
+    /// <summary>
     /// The host building of the <c>is node</c> snap point the current ghost snapped onto; null when not snapped to a building's node.
     /// </summary>
     SnapHost? _ghostSnappedOn;
@@ -170,6 +178,12 @@ sealed class BuildMode(PlayerInterface player)
     /// The <c>node type</c> of <c>Node Turret</c>, the snap node a building with a <c>gun turret</c> snaps to (<b>Verified</b>, <c>0x1404dd250</c>).
     /// </summary>
     const int TurretNodeType = 3;
+    /// <summary>
+    /// The turn a turret takes on a snap node about its own up, after the node's: 270 degrees, which faces it off the wall (<b>Verified</b>:
+    /// the node search <c>0x1404dda21</c> yaws a <c>gun turret</c> ghost 180 through <c>0x1404d4f80</c>, then the snapping ghost's position
+    /// update <c>0x1404dde0b</c> yaws it a further 90; every base-game level turret on a <c>Node Turret</c> stands at its node's turn - 90).
+    /// </summary>
+    const float TurretNodeTurn = 1.5f * MathF.PI;
 
     #endregion
 
@@ -263,14 +277,26 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// The menu's categories with something unlocked (sorted by name while the level editor builds).
+    /// The menu's categories with something unlocked (sorted by name while the level editor builds) that the search keeps.
     /// </summary>
     IReadOnlyList<string> BuildCategories()
     {
         if (Services?.Menu.Categories(Unlocked()) is not { } categories) return [];
 
-        return player.LevelEditorPanel.LevelBuild ? [.. categories.Order(StringComparer.Ordinal)] : categories;
+        if (player.LevelEditorPanel.LevelBuild) categories = [.. categories.Order(StringComparer.Ordinal)];
+        return Search.Filter.Categories(categories, ShownCategory, AllGroups, ShownGroup, ShownMember);
     }
+
+    /// <summary>
+    /// Category <paramref name="category"/>'s groups with something unlocked, before the search.
+    /// </summary>
+    IReadOnlyList<BuildGroup> AllGroups(string category) => Services is { } host ? host.Menu.Groups(category, Unlocked()) : [];
+
+    /// <summary>
+    /// Category <paramref name="category"/>'s groups that the search keeps, matching members first (<see cref="BuildMenuSearch.Groups"/>).
+    /// </summary>
+    IReadOnlyList<BuildGroup> ShownGroups(string category) =>
+        Search.Filter.Groups(AllGroups(category), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup, ShownMember);
 
     /// <summary>
     /// The chosen category, or none until one is chosen or when it is no longer unlocked.
@@ -282,10 +308,9 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// The chosen category's groups with something unlocked.
+    /// The chosen category's groups with something unlocked that the search keeps.
     /// </summary>
-    IReadOnlyList<BuildGroup> BuildGroups() =>
-        CurrentCategory() is { } category && Services is { } host ? host.Menu.Groups(category, Unlocked()) : [];
+    IReadOnlyList<BuildGroup> BuildGroups() => CurrentCategory() is { } category ? ShownGroups(category) : [];
 
     /// <summary>
     /// The chosen group; null without groups or after a right click dropped the held building.
@@ -308,13 +333,12 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal IReadOnlyList<Modding.UiBuildEntry> ModEntries()
     {
-        if (!Active || Services is not { } services) return [];
+        if (!Active || Services is null) return [];
 
-        var unlocked = Unlocked();
         var list = new List<Modding.UiBuildEntry>();
         foreach (var category in BuildCategories())
         {
-            var groups = services.Menu.Groups(category, unlocked);
+            var groups = ShownGroups(category);
             for (int g = 0; g < groups.Count; g++)
             {
                 foreach (var member in groups[g].Members) list.Add(new(member.Id, member.Name, category, groups[g].Name, g));
@@ -335,9 +359,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal bool ModChoose(string building)
     {
+        // A building the search hides is shown again by emptying the query.
+        if (Active && Search.Filter.Active && ModEntries().All(e => e.Building != building)) Search.Clear();
         if (ModEntries().FirstOrDefault(e => e.Building == building) is not { } entry) return false;
-        if (Services!.Menu.Groups(entry.Category, Unlocked())[entry.GroupIndex].Members.FirstOrDefault(m => m.Id == building) is not { } member)
-            return false;
+        if (ShownGroups(entry.Category)[entry.GroupIndex].Members.FirstOrDefault(m => m.Id == building) is not { } member) return false;
 
         _buildCategory = entry.Category;
         BuildDiscarded = false;
@@ -483,7 +508,8 @@ sealed class BuildMode(PlayerInterface player)
         var origin = hit - Vector3.Transform(GhostCentre(host, building), Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw));
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
-        var rotation = GhostTilt(host, building, on is not null || surface is not null, new Vector2(origin.X, origin.Z), box);
+        bool level = on is not null || surface is not null || PlacementCheck.SnappingGhost(building);
+        var rotation = GhostTilt(host, building, level, new Vector2(origin.X, origin.Z), box);
 
         // A ceiling light hangs CeilingHang below the ceiling over the floor point (its mesh hangs below its origin, so on the floor it was buried
         // under it).
@@ -494,7 +520,15 @@ sealed class BuildMode(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         var query = new PlacementQuery(building, position, rotation, _ghostYaw, on?.Floor ?? 0, host.Parts(building.Id),
             BuildQueue, snapshot.Characters, snapshot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement)
-        { On = on, Surface = surface, Lift = _ghostLift, PassThrough = surface is null ? null : IsWall };
+        {
+            On = on,
+            Surface = surface,
+            Lift = _ghostLift,
+            PassThrough = surface is null ? null : IsWall,
+            // An unsnapped wall ghost outside a line passes queued connectors and wedges, not placed ones (Verified, FUN_1404283e0,
+            // FUN_140428290); a snapped one passes every wall (SnapToWall).
+            QueuedPassThrough = building.LinksTogether ? IsConnectorOrWedge : null,
+        };
         query = SnapToWall(query) ?? SnapToTarget(host, query, hit, ray) ?? Settled(query);
         _ghostSnappedOn = query.SnappedOn;
 
@@ -527,8 +561,8 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost's turn: <see cref="_ghostYaw"/>, tilted to the ground under its footprint box at <paramref name="at"/> (none when it stands
-    /// <paramref name="level"/>, on a floor or walkway), all the way for a building that matches the slope, else by the player's tilt factor, never
-    /// more than its slope limit.
+    /// <paramref name="level"/>: on a floor or walkway, or a snapping ghost, <see cref="PlacementCheck.SnappingGhost"/>), all the way for a building
+    /// that matches the slope, else by the player's tilt factor, never more than its slope limit.
     /// </summary>
     Quaternion GhostTilt(BuildServices host, BuildingBuildData building, bool level, Vector2 at, (Vector2 Min, Vector2 Max) box)
     {
@@ -554,8 +588,8 @@ sealed class BuildMode(PlayerInterface player)
         _ghostSnap = snap;
         var rotation = Building.WallLine.LookRotation(snap.Direction);
         var position = snap.Code == 2 ? snap.Point - Vector3.Transform(new Vector3(0, 0, building.LinkLength), rotation) : snap.Point;
-        var ignore = WallIgnore(new WallPiece(building, position, rotation), [snap.Point]);
-        return q with { Position = position, Rotation = rotation, Yaw = PlacementCheck.YawOf(rotation), Ignore = ignore };
+        // A snapped wall ghost outside a line passes every wall (Verified, FUN_140428290, FUN_1404283e0).
+        return q with { Position = position, Rotation = rotation, Yaw = PlacementCheck.YawOf(rotation), Ignore = (record, _, _) => IsWall(record) };
     }
 
     /// <summary>
@@ -594,14 +628,13 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// 180 degrees about its own up (<b>Verified</b>, <c>0x1404dda21</c>: a <c>gun turret</c> ghost's yaw gains 180 through <c>0x1404d4f80</c>
-    /// after it takes the node's). Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall
-    /// piece's footprint reaches it).
+    /// <see cref="TurretNodeTurn"/> about its own up. Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway,
+    /// so the next wall piece's footprint reaches it).
     /// </summary>
     PlacementQuery SnapToNode(PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
     {
         bool turret = q.Building.HasGunTurret;
-        var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) : target.Rotation;
+        var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, TurretNodeTurn) : target.Rotation;
         return q with
         {
             Position = target.Position,
@@ -765,6 +798,11 @@ sealed class BuildMode(PlayerInterface player)
     bool IsWall(string record) => BuildData(record) is { LinksTogether: true };
 
     /// <summary>
+    /// Whether a BUILDING record is a wall connector or lower wedge (<c>link type</c> 1 or 2).
+    /// </summary>
+    bool IsConnectorOrWedge(string record) => BuildData(record) is { LinksTogether: true, LinkType: 1 or 2 };
+
+    /// <summary>
     /// The ghost settled on the ground by itself (the original nudges it every frame, FUN_1404d1680): the height it keeps is what the placement is
     /// judged at and what a click queues.
     /// </summary>
@@ -813,24 +851,16 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// What never blocks a wall piece (<b>Observed</b>, <c>FUN_140427b00</c>): connectors and wedges, and near a snapped joint the walls with a link
-    /// point at that joint.
+    /// What a line's piece <paramref name="piece"/> passes (<b>Verified</b>, <c>FUN_140428290</c>, <c>FUN_1404283e0</c>): connectors and wedges, and
+    /// the walls <paramref name="pass"/> lets through at the line's snapped joints.
     /// </summary>
-    Func<string, Vector3, Quaternion, bool> WallIgnore(WallPiece piece, IReadOnlyList<Vector3> joints) => (record, position, rotation) =>
+    Func<string, Vector3, Quaternion, bool> WallIgnore(int piece, WallJointPass pass) => (record, position, rotation) =>
     {
         if (BuildData(record) is not { LinksTogether: true } other) return false;
         if (other.LinkType is 1 or 2) return true;
 
         var (start, end) = Building.WallLine.Ends(other, position, rotation);
-        foreach (var joint in joints)
-        {
-            if (!Building.WallLine.NearJoint(piece, joint)) continue;
-
-            bool reached = FlatDistance(start, joint) <= Building.WallLine.JointReach || FlatDistance(end, joint) <= Building.WallLine.JointReach;
-            if (reached) return true;
-        }
-
-        return false;
+        return pass.Passes(piece, start, end);
     };
 
     /// <summary>
@@ -848,27 +878,33 @@ sealed class BuildMode(PlayerInterface player)
         var endSnap = Building.WallLine.Find(WallLinks(end), end, line.Reversed ? 1 : 2);
         if (endSnap is { } es && FlatDistance(es.Point, line.Start) < 1) endSnap = null;
         _wallEndSnap = endSnap;
-        var pieces = Building.WallLine.Layout(line.Master, BuildData, host.Placement.Ground, line.Start, line.StartSnap, endSnap?.Point ?? end,
-            endSnap, line.Reversed);
-        var joints = new List<Vector3>();
-        if (line.StartSnap is { } s) joints.Add(s.Point);
-        if (endSnap is { } e) joints.Add(e.Point);
-        var snapshot = player.Session.CurrentSnapshot;
-        var towns = host.Towns();
-        string faction = host.PlayerFactionId();
+        _wallEnd = endSnap?.Point ?? end;
+        var pieces = Building.WallLine.Layout(line.Master, BuildData, host.Placement.Ground, line.Start, line.StartSnap, _wallEnd, endSnap,
+            line.Reversed);
+
+        var shortest = Building.WallLine.Shortest(line.Master, BuildData);
+        var pass = new WallJointPass(pieces, shortest, line.StartSnap is null ? null : line.Start, endSnap?.Point);
         bool available = Unlocked().Contains(line.Master.Id);
-        foreach (var piece in pieces)
-        {
-            float yaw = PlacementCheck.YawOf(piece.Rotation);
-            string? refusal = null;
-            var failure = player.LevelEditorPanel.LevelBuild ? PlacementFailure.None
-                : !available ? PlacementFailure.NotAvailable
-                : PlacementCheck.Evaluate(new PlacementQuery(piece.Data, piece.Position, piece.Rotation, yaw, 0, host.Parts(piece.Data.Id),
-                    BuildQueue, snapshot.Characters, snapshot.Buildings, towns, faction, host.Placement)
-                { WallPiece = true, Ignore = WallIgnore(piece, joints) }, out refusal);
-            var hull = host.Placement.Footprint(piece.Data.Id)?.Place(piece.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-            WallPieces.Add((piece, failure, hull, refusal));
-        }
+        for (int i = 0; i < pieces.Count; i++)
+            WallPieces.Add(CheckWallPiece(host, pieces[i], available, WallIgnore(i, pass)));
+    }
+
+    /// <summary>
+    /// One piece of the line run through the ordinary checks (none in the level editor), with its footprint.
+    /// </summary>
+    (WallPiece Piece, PlacementFailure Failure, Vector2[]? Hull, string? Refusal) CheckWallPiece(BuildServices host, WallPiece piece, bool available,
+        Func<string, Vector3, Quaternion, bool> ignore)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        float yaw = PlacementCheck.YawOf(piece.Rotation);
+        string? refusal = null;
+        var failure = player.LevelEditorPanel.LevelBuild ? PlacementFailure.None
+            : !available ? PlacementFailure.NotAvailable
+            : PlacementCheck.Evaluate(new PlacementQuery(piece.Data, piece.Position, piece.Rotation, yaw, 0, host.Parts(piece.Data.Id),
+                BuildQueue, snapshot.Characters, snapshot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement)
+            { WallPiece = true, Ignore = ignore }, out refusal);
+        var hull = host.Placement.Footprint(piece.Data.Id)?.Place(piece.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+        return (piece, failure, hull, refusal);
     }
 
     /// <summary>
@@ -890,13 +926,12 @@ sealed class BuildMode(PlayerInterface player)
             WallLine = null;
             if (_wallEndSnap is null && line.Master.LinkType != 3)
             {
-                // The chain goes on from the far end of the last piece, snapped to it.
+                // The chain goes on from the far end of the last piece, snapped there along the old line's start to end (Verified, FUN_140428fe0).
                 var last = WallPieces[^1].Piece;
                 var (start, end) = Building.WallLine.Ends(last.Data, last.Position, last.Rotation);
-                var forward = Vector3.Transform(Vector3.UnitZ, last.Rotation);
-                var dir = Vector3.Normalize(new Vector3(forward.X, 0, forward.Z));
+                var dir = ChainDirection(line.Start, _wallEnd);
                 WallLine = line.Reversed
-                    ? (line.Master, start, new WallSnap(start, dir, 2), true)
+                    ? (line.Master, start, new WallSnap(start, -dir, 2), true)
                     : (line.Master, end, new WallSnap(end, dir, 1), false);
             }
             WallPieces.Clear();
@@ -910,6 +945,15 @@ sealed class BuildMode(PlayerInterface player)
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The horizontal direction from a line's start to its end; zero when they stand on one spot.
+    /// </summary>
+    static Vector3 ChainDirection(Vector3 start, Vector3 end)
+    {
+        var flat = new Vector3(end.X - start.X, 0, end.Z - start.Z);
+        return flat.LengthSquared() < 1e-9f ? Vector3.Zero : Vector3.Normalize(flat);
     }
 
     /// <summary>
@@ -957,6 +1001,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     void Hold(QueuedGhost ghost)
     {
+        if (!ShownGroups(ghost.Building.Category).Any(g => g.Members.Contains(ghost.Building))) Search.Clear();
         _buildCategory = ghost.Building.Category;
         BuildDiscarded = false;
         _buildGroup = Math.Max(0, BuildGroups().ToList().FindIndex(g => g.Members.Contains(ghost.Building)));
@@ -1246,6 +1291,8 @@ sealed class BuildMode(PlayerInterface player)
     internal void AddBuildContent(List<UiControl> controls)
     {
         if (Services is not { } host) return;
+
+        AddSearchRow(controls);
         if (CurrentBuilding() is { } building)
         {
             var lines = BuildMenu.Stats(building, host.ShownName).Select(l => new PlayerInterface.HudLine(l.Label, l.Value)).ToList();
@@ -1280,6 +1327,12 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void BuildAction(MyGuiEvent e)
     {
+        if (BuildSearchBar.Owns(e))
+        {
+            SearchAction(e);
+            return;
+        }
+
         switch (e.Widget, e.Action)
         {
             case ("CategoriesList", "select"):
@@ -1324,6 +1377,29 @@ sealed class BuildMode(PlayerInterface player)
                 player.Floor?.Step(-1);
                 break;
         }
+    }
+
+    /// <summary>
+    /// An event of the search row; when it changed the filter, the chosen group stays chosen while the lists still show it (else the first group),
+    /// and its member goes back to the default pick, the first that matches.
+    /// </summary>
+    void SearchAction(MyGuiEvent e)
+    {
+        string? kept = CurrentGroup()?.Name;
+        if (!Search.Action(e)) return;
+
+        _buildGroup = Math.Max(0, BuildGroups().ToList().FindIndex(g => g.Name == kept));
+        BuildMember = null;
+        _ghostLift = 0;
+        FollowChoiceInLists(category: true);
+    }
+
+    /// <summary>
+    /// The search row over the window's main panel (the layout's <c>MainPanel</c>, the lists and the building's details).
+    /// </summary>
+    void AddSearchRow(List<UiControl> controls)
+    {
+        if (controls.FirstOrDefault(c => c.Name == "MainPanel") is { } panel) Search.AddRow(controls, panel.Bounds);
     }
 
     #endregion
@@ -1572,9 +1648,14 @@ sealed class BuildMode(PlayerInterface player)
             : ShownText.Record(group.Default.Id, group.Name, BuildingBuildData.GroupField);
 
     /// <summary>
+    /// A group member's name as the window shows it when the arrows reach it.
+    /// </summary>
+    static string ShownMember(BuildingBuildData member) => ShownText.Record(member.Id, member.Name);
+
+    /// <summary>
     /// The verbs the selection has for a site (the original's building branch, docs/game/ui-input.md "Context menu verbs"): Build (2) for an
     /// unfinished one (the quick order); finished, a machine's Use (87) or an automatic machine's Auto-Haul (152), a storage's Auto-Haul (124, the
-    /// "Hauling to" job) and Inventory (26), a furnace's Inventory, a turret's Man Turret (146); Dismantle (96); Meitou's Cancel for a site nothing
+    /// "Hauling to" job) and Inventory (26), any other machine's Inventory when it has one, a turret's Man Turret (146); Dismantle (96); Meitou's Cancel for a site nothing
     /// has been delivered to and the building panel's door buttons. Repair (95) shares construction work; town ruins start rebuilding only on an
     /// explicit order.
     /// </summary>
@@ -1602,8 +1683,8 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// A finished machine's verbs: a storage's Auto-Haul and Inventory, a furnace's and a research bench's Inventory, a corpse machine's Corpse
-    /// Disposal, a turret's Man Turret.
+    /// A finished machine's verbs: a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an inventory, a corpse machine's
+    /// Corpse Disposal, a turret's Man Turret.
     /// </summary>
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
@@ -1628,10 +1709,10 @@ sealed class BuildMode(PlayerInterface player)
                     OpenStorage(site);
             }));
         }
-        else if (machine.Function == MachineData.ItemFurnaceFunction) verbs.Add(("Inventory", () => OpenStorage(site)));
-        // A research bench's Use (87) is followed by Inventory (26), as for every building with an inventory (FUN_1407a6bc0, Verified): the
-        // research cost is paid from the benches' inventories only (#1342).
-        else if (ProductionWindows.MachineScreen(machine) == "bench") verbs.Add(("Inventory", () => OpenStorage(site)));
+        // Any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery, crafting or research bench,
+        // furnace, fuel generator or rain collector) has Inventory (26) after its Use, as FUN_1407a6bc0 adds 26 to every building with an
+        // inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
+        else if (HasInventory(machine)) verbs.Add(("Inventory", () => OpenStorage(site)));
 
         // A corpse machine (function 11) offers Corpse Disposal (136): with Shift the Corpse disposal job (137 and its finder 138), else order 136
         // for every selected character, its queue cleared (FUN_1407fa650 → FUN_1407f9e20).
@@ -1646,6 +1727,14 @@ sealed class BuildMode(PlayerInterface player)
                     { Tick = player.Session.World.Tick }
                 : new Simulation.Production.UseTurretOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
     }
+
+    /// <summary>
+    /// Whether a machine has an inventory the Inventory (26) row opens: input sections, an output section, a storage grid or a crafting bench's
+    /// output (a cooking stove has no inputs; a wind generator, battery, light, turret or training dummy has none).
+    /// </summary>
+    internal static bool HasInventory(Simulation.Production.MachineSnapshot machine) =>
+        machine.Inputs.Count > 0 || machine.Output is not null || machine.HasStorage
+        || machine.Function == CraftBench.CraftingFunction;
 
     /// <summary>
     /// The rows of the code mods' job offers for a site (docs/modding.md "Mod jobs"), shown after its verbs (<see cref="ContextMenuWindow.Menu"/>):

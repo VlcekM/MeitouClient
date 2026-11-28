@@ -148,7 +148,7 @@ static class BuildingLodShaders
         vec3 glassReflection(vec3 n, vec3 v)
         {
             vec3 r = kenshiLight(vec3(0.0), n, v, 0.96, vWorld);
-            if (uFogDistance > 0.0) r = atmoApply(r, uEye, vWorld) - atmoApply(vec3(0.0), uEye, vWorld);
+            if (uFogDistance > 0.0) r *= atmoTransmittance(uEye, vWorld);
             return min(r, vec3(16.0));
         }
         vec4 glassColour(vec3 lit, vec3 n, vec3 v, vec3 albedo, vec2 uv)
@@ -209,6 +209,10 @@ static class BuildingLodShaders
             }
             """);
         f = Replace(f, @"void\s+main\s*\(\s*\)\s*\{", ScaffoldFunctions + "\nvoid main()\n{");
+
+        // A site takes no dust: the game builds its parts' material without DUST (docs/formats/runtime-materials.md, buildings under construction).
+        f = Literal(f, "if (((uSurface & 1u) != 0u || ((uSurface & 16u) != 0u && uWeatherDust.w > 0.5)) && dustAmount > 0.0)",
+            "if ((((uSurface & 1u) != 0u && vScaffold < 2.0) || ((uSurface & 16u) != 0u && uWeatherDust.w > 0.5)) && dustAmount > 0.0)");
 
         return f;
     }

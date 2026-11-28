@@ -27,6 +27,27 @@ public sealed class PostOptions
     public bool Smaa;
 
     /// <summary>
+    /// SMAA's quality: 0 low, 1 medium, 2 high (the default), 3 ultra, SMAA's presets' edge threshold and search length without their diagonal and
+    /// corner patterns (docs/render-post.md "SMAA").
+    /// </summary>
+    public int SmaaQuality = 2;
+
+    /// <summary>
+    /// The highest <see cref="SmaaQuality"/>.
+    /// </summary>
+    public const int MaxSmaaQuality = 3;
+
+    /// <summary>
+    /// The luma step that makes an edge at <see cref="SmaaQuality"/>.
+    /// </summary>
+    public float SmaaThreshold => SmaaQuality switch { 0 => 0.15f, 3 => 0.05f, _ => 0.1f };
+
+    /// <summary>
+    /// The edge searches' bilinear fetches each way (2 pixels each) at <see cref="SmaaQuality"/>.
+    /// </summary>
+    public float SmaaSearchSteps => SmaaQuality switch { 0 => 4, 1 => 8, 3 => 32, _ => 16 };
+
+    /// <summary>
     /// Kenshi's heat haze after FXAA (its <c>HeatHaze=1</c> setting, on when the key is absent; docs/formats/post-processing.md).
     /// </summary>
     public bool HeatHaze = true;
@@ -386,6 +407,17 @@ public sealed class PostOptions
     public float GrainStrength = 0.3f;
 
     /// <summary>
+    /// The Meitou <c>letterbox</c> switch (docs/render-post.md "Letterbox"), off by default even in the Meitou look: black bars leave the
+    /// world's picture the shape of <see cref="LetterboxAspect"/>.
+    /// </summary>
+    public bool Letterbox;
+
+    /// <summary>
+    /// The picture's shape under the letterbox, width over height (kept while the switch is off).
+    /// </summary>
+    public float LetterboxAspect = Post.Letterbox.DefaultAspect;
+
+    /// <summary>
     /// Photo mode's colour filter, after the grade (docs/viewer.md "Photo mode"); null outside the mode or with no filter.
     /// </summary>
     public ColourFilter? PhotoFilter;
@@ -462,6 +494,11 @@ public sealed class PostOptions
     /// camera by the player's choice. The caller adds that the view is a whole view of a scene.
     /// </summary>
     public bool CameraEffectsAllowed => !CameraEffectsHeld && (CinematicView || CameraEffectsEverywhere);
+
+    /// <summary>
+    /// The code mods' post passes the chain runs (docs/modding.md "Post passes"), set once the mods are started; null without any.
+    /// </summary>
+    internal Meitou.Modding.ModPostPasses? ModPasses;
 
     /// <summary>
     /// Meitou switch (<c>lampshadows</c>; docs/render-lights.md "Traced lamp shadows"), off by default even in the Meitou look; Faithful is the
@@ -734,6 +771,7 @@ public sealed class PostOptions
         Preset = other.Preset;
         Fxaa = other.Fxaa;
         Smaa = other.Smaa;
+        SmaaQuality = other.SmaaQuality;
         HeatHaze = other.HeatHaze;
         Ssao = other.Ssao;
         ContactShadows = other.ContactShadows;

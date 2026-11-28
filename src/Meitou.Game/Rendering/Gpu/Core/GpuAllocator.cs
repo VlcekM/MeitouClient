@@ -28,9 +28,17 @@ public enum MemoryKind
 public sealed class Allocation
 {
     /// <summary>
-    /// The block the range is carved from.
+    /// The block the range is carved from (null for transient aliased allocations).
     /// </summary>
-    internal MemoryBlock Block = null!;
+    internal MemoryBlock? Block;
+    /// <summary>
+    /// Backing memory for transient aliased allocations when <see cref="Block"/> is null.
+    /// </summary>
+    internal DeviceMemory TransientMemory;
+    /// <summary>
+    /// Memory type index for transient aliased allocations when <see cref="Block"/> is null.
+    /// </summary>
+    internal uint TransientMemoryTypeIndex;
     /// <summary>
     /// Set by the first free; a second free does nothing.
     /// </summary>
@@ -39,7 +47,7 @@ public sealed class Allocation
     /// <summary>
     /// The block's device memory.
     /// </summary>
-    public DeviceMemory Memory => Block.Memory;
+    public DeviceMemory Memory => Block is not null ? Block.Memory : TransientMemory;
     /// <summary>
     /// The range's offset in the block's memory, in bytes.
     /// </summary>
@@ -55,11 +63,11 @@ public sealed class Allocation
     /// <summary>
     /// The Vulkan memory type of the block.
     /// </summary>
-    public uint MemoryTypeIndex => Block.MemoryTypeIndex;
+    public uint MemoryTypeIndex => Block is not null ? Block.MemoryTypeIndex : TransientMemoryTypeIndex;
     /// <summary>
     /// Whether the block's memory is host coherent (no flush or invalidate needed).
     /// </summary>
-    public bool IsHostCoherent => Block.Coherent;
+    public bool IsHostCoherent => Block is not null && Block.Coherent;
 }
 
 /// <summary>
@@ -217,6 +225,14 @@ public sealed class ImageAllocation
     /// The kind of memory the image was asked with.
     /// </summary>
     public MemoryKind Kind { get; internal set; }
+    /// <summary>
+    /// Whether the image is bound inside <see cref="TransientImagePool"/>.
+    /// </summary>
+    internal bool Aliased;
+    /// <summary>
+    /// The transient slot owning this image when <see cref="Aliased"/> is set.
+    /// </summary>
+    internal TransientSlot? TransientSlot;
 }
 
 /// <summary>
@@ -320,6 +336,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     const int SpareAfterMisses = 2;
 
     /// <summary>
+    /// Transient render target aliasing pool (shared device-local optimal-image blocks for disjoint intra-frame phases).
+    /// </summary>
+    internal TransientImagePool Transient { get; }
+
+    /// <summary>
     /// An allocator on the device's physical memory properties, with blocks of <paramref name="blockSize"/> bytes.
     /// </summary>
     internal GpuAllocator(VulkanDevice dev, ulong blockSize = DefaultBlockSize)
@@ -328,6 +349,7 @@ public sealed unsafe class GpuAllocator : IDisposable
         _vk = dev.Vk;
         this._blockSize = blockSize;
         _vk.GetPhysicalDeviceMemoryProperties(dev.PhysicalDevice, out _memProps);
+        Transient = new TransientImagePool(dev, this);
     }
 
     /// <summary>
@@ -337,15 +359,15 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// <summary>
     /// Bytes of device memory held in blocks.
     /// </summary>
-    public ulong TotalAllocatedBytes { get { lock (_gate) return _totalAllocated; } }
+    public ulong TotalAllocatedBytes { get { lock (_gate) return _totalAllocated + Transient.AllocatedBytes; } }
     /// <summary>
     /// Bytes handed out to allocations.
     /// </summary>
-    public ulong TotalUsedBytes { get { lock (_gate) return _totalUsed; } }
+    public ulong TotalUsedBytes { get { lock (_gate) return _totalUsed + Transient.UsedBytes; } }
     /// <summary>
     /// Blocks held.
     /// </summary>
-    public int BlockCount { get { lock (_gate) return _blockCount; } }
+    public int BlockCount { get { lock (_gate) return _blockCount + Transient.BlockCount; } }
     /// <summary>
     /// Allocations not yet freed.
     /// </summary>
@@ -358,7 +380,28 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// <summary>
     /// Buffers and images still alive (destroyed on dispose).
     /// </summary>
-    public int LiveResourceCount { get { lock (_gate) return _liveBuffers.Count + _liveImages.Count; } }
+    public int LiveResourceCount { get { lock (_gate) return _liveBuffers.Count + _liveImages.Count + Transient.ImageCount; } }
+    /// <summary>
+    /// Bytes of live upload buffers and images placed in device-local (resizable-BAR) memory.
+    /// </summary>
+    public ulong RebarUploadBytes
+    {
+        get
+        {
+            ulong total = 0;
+
+            lock (_gate)
+            {
+                foreach (var b in _liveBuffers)
+                    if (b.Kind == MemoryKind.Upload && IsDeviceLocal(b.Allocation.MemoryTypeIndex)) total += b.Allocation.Size;
+
+                foreach (var i in _liveImages)
+                    if (i.Kind == MemoryKind.Upload && IsDeviceLocal(i.Allocation.MemoryTypeIndex)) total += i.Allocation.Size;
+            }
+
+            return total;
+        }
+    }
 
     /// <summary>
     /// The live resources by owner, largest first: buffers and images grouped by <see cref="Owner"/>, with the count, the bytes of their
@@ -368,17 +411,26 @@ public sealed unsafe class GpuAllocator : IDisposable
     {
         var groups = new Dictionary<string, (int Count, ulong Bytes, ulong DeviceLocal)>();
 
-        void Add(string name, ulong bytes, MemoryKind kind)
+        void Add(string name, Allocation alloc)
         {
             string key = Owner(name);
             var g = groups.GetValueOrDefault(key);
-            groups[key] = (g.Count + 1, g.Bytes + bytes, g.DeviceLocal + (kind == MemoryKind.DeviceLocal ? bytes : 0));
+            ulong bytes = alloc.Size;
+            ulong local = IsDeviceLocal(alloc.MemoryTypeIndex) ? bytes : 0;
+            groups[key] = (g.Count + 1, g.Bytes + bytes, g.DeviceLocal + local);
         }
 
         lock (_gate)
         {
-            foreach (var b in _liveBuffers) Add(b.Name, b.Allocation.Size, b.Kind);
-            foreach (var i in _liveImages) Add(i.Name, i.Allocation.Size, i.Kind);
+            foreach (var b in _liveBuffers) Add(b.Name, b.Allocation);
+            foreach (var i in _liveImages) Add(i.Name, i.Allocation);
+        }
+
+        int transientCount = Transient.ImageCount;
+        if (transientCount > 0)
+        {
+            ulong bytes = Transient.UsedBytes;
+            groups["transient render targets"] = (transientCount, bytes, bytes);
         }
 
         return groups.Select(g => (g.Key, g.Value.Count, g.Value.Bytes, g.Value.DeviceLocal)).OrderByDescending(g => g.Bytes).ToList();
@@ -426,6 +478,8 @@ public sealed unsafe class GpuAllocator : IDisposable
             foreach (var (key, list) in _pools) foreach (var b in list) Block(key.Type, b, false);
             foreach (var (key, b) in _spares) Block(key.Type, b, true);
         }
+
+        Transient.AppendReport(rows, blocks, Mb, t => _memProps.MemoryTypes[(int)t].PropertyFlags);
 
         w.WriteLine($"resources ({rows.Count}, MB  memory  what  name  [details]):");
         foreach (var (_, line) in rows.OrderByDescending(r => r.Bytes)) w.WriteLine(line);
@@ -521,6 +575,7 @@ public sealed unsafe class GpuAllocator : IDisposable
             GiveBack(b);
         }
 
+        bytes += Transient.Trim();
         return bytes;
     }
 
@@ -564,6 +619,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     #region Memory type choice
 
     /// <summary>
+    /// Whether memory type <paramref name="i"/> has <see cref="MemoryPropertyFlags.DeviceLocalBit"/>.
+    /// </summary>
+    bool IsDeviceLocal(uint i) => (_memProps.MemoryTypes[(int)i].PropertyFlags & MemoryPropertyFlags.DeviceLocalBit) != 0;
+
+    /// <summary>
     /// A memory type counts as resizable BAR: device-local, host visible and coherent, on a heap of at least <see cref="RebarMinHeap"/>.
     /// </summary>
     bool IsRebarType(uint i)
@@ -574,10 +634,15 @@ public sealed unsafe class GpuAllocator : IDisposable
     }
 
     /// <summary>
+    /// Exposes <see cref="Candidates"/> for <see cref="TransientImagePool"/>.
+    /// </summary>
+    internal List<uint> SelectMemoryTypes(uint typeBits, MemoryKind kind, ulong size) => Candidates(typeBits, kind, size);
+
+    /// <summary>
     /// The memory types of <paramref name="typeBits"/> that suit the kind, best first: device-local prefers types not host visible; uploads prefer
     /// device-local coherent memory (resizable BAR for small requests); readbacks prefer cached, then coherent, then system memory.
     /// </summary>
-    List<uint> Candidates(uint typeBits, MemoryKind kind, ulong size)
+    List<uint> Candidates(uint typeBits, MemoryKind kind, ulong size, bool systemUpload = false)
     {
         var scored = new List<(int Score, uint Index)>();
 
@@ -612,7 +677,7 @@ public sealed unsafe class GpuAllocator : IDisposable
                     if (!visible || !coherent) continue;
 
                     score = local ? 1 : 10;
-                    if (local && size <= RebarMaxRequest && IsRebarType(i)) score = 20;
+                    if (!systemUpload && local && size <= RebarMaxRequest && IsRebarType(i)) score = 20;
                     break;
                 default:
                     if (!visible) continue;
@@ -653,7 +718,15 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// </summary>
     public Allocation Allocate(in MemoryRequirements req, MemoryKind kind, bool optimal, bool streamed = false, bool ownMemory = false)
     {
-        var candidates = Candidates(req.MemoryTypeBits, kind, req.Size);
+        return Allocate(in req, kind, optimal, streamed, ownMemory, false);
+    }
+
+    /// <summary>
+    /// Prefers coherent system memory for staging uploads when requested.
+    /// </summary>
+    Allocation Allocate(in MemoryRequirements req, MemoryKind kind, bool optimal, bool streamed, bool ownMemory, bool systemUpload)
+    {
+        var candidates = Candidates(req.MemoryTypeBits, kind, req.Size, systemUpload);
 
         if (candidates.Count == 0)
         {
@@ -670,7 +743,7 @@ public sealed unsafe class GpuAllocator : IDisposable
                 {
                     return AllocateFrom(type, req.Size, Math.Max(req.Alignment, 1), optimal, streamed, ownMemory);
                 }
-                catch (VulkanException e) when (e.Result is Result.ErrorOutOfDeviceMemory or Result.ErrorOutOfHostMemory)
+                catch (VulkanException e) when (e.OutOfMemory)
                 {
                     last = e;
                 }
@@ -781,7 +854,36 @@ public sealed unsafe class GpuAllocator : IDisposable
 
             // No room: a new block, made outside the lock so a slow vkAllocateMemory does not hold up the other threads' allocations.
             ulong blockSize = dedicated ? size : slot > 0 ? slot * Math.Max(SlotBlockBytes / slot, 1) : _blockSize;
-            fresh = CreateBlock(type, optimal, blockSize, dedicated, slot, streamed);
+            fresh = dedicated
+                ? CreateBlock(type, optimal, blockSize, true, slot, streamed)
+                : CreateBlockOrSmaller(type, optimal, blockSize, size, slot, streamed);
+        }
+    }
+
+    /// <summary>
+    /// The smallest block <see cref="CreateBlockOrSmaller"/> halves a regular one down to (a request larger than this gets a block of its own size).
+    /// </summary>
+    const ulong MinBlockBytes = 1UL << 20;
+
+    /// <summary>
+    /// A new shared block of <paramref name="blockSize"/> bytes; when the driver is out of memory, of half that, and so on down to the smallest that
+    /// holds <paramref name="need"/> bytes (a slot pool's: one slot). Observed on a 2 GB GTX 965M (#1477): at 99% of the budget a 64 MB block
+    /// was refused for a 19 MB image, and the game stopped.
+    /// </summary>
+    MemoryBlock CreateBlockOrSmaller(uint type, bool optimal, ulong blockSize, ulong need, ulong slot, bool streamed)
+    {
+        ulong floor = slot > 0 ? slot : Math.Max(AlignUp(need, MinBlockBytes), MinBlockBytes);
+
+        while (true)
+        {
+            try
+            {
+                return CreateBlock(type, optimal, blockSize, false, slot, streamed);
+            }
+            catch (VulkanException e) when (e.OutOfMemory && blockSize > floor)
+            {
+                blockSize = slot > 0 ? slot * Math.Max(blockSize / 2 / slot, 1) : Math.Max(blockSize / 2, floor);
+            }
         }
     }
 
@@ -1050,7 +1152,8 @@ public sealed unsafe class GpuAllocator : IDisposable
             }
 
             a.Freed = true;
-            var b = a.Block;
+            if (a.Block is not { } b) return;
+
             b.Used -= a.Size;
             _totalUsed -= a.Size;
             _allocationCount--;
@@ -1096,11 +1199,17 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// A block that left its pool goes back to the driver on a worker (vkFreeMemory takes 0.5 to 5 ms and sometimes 30; the render thread
     /// frees most blocks, when a frame's deletions run). Inline once the allocator is being disposed.
     /// </summary>
-    void GiveBack(MemoryBlock b)
+    void GiveBack(MemoryBlock b) => GiveBackMemory(b.Memory, b.Size, b.MemoryTypeIndex, b.Optimal, b.Dedicated);
+
+    /// <summary>
+    /// Releases a device memory block on a worker thread (or inline once disposed), tracked by <see cref="_workersBusy"/>
+    /// and <see cref="UploadProfile"/>. Used by <see cref="GpuAllocator"/> and <see cref="TransientImagePool"/>.
+    /// </summary>
+    internal void GiveBackMemory(DeviceMemory memory, ulong size, uint memoryTypeIndex, bool optimal, bool dedicated)
     {
         if (_disposed)
         {
-            _vk.FreeMemory(_dev.Device, b.Memory, null);
+            _vk.FreeMemory(_dev.Device, memory, null);
             return;
         }
 
@@ -1108,8 +1217,8 @@ public sealed unsafe class GpuAllocator : IDisposable
         ThreadPool.UnsafeQueueUserWorkItem(_ =>
         {
             long start = UploadProfile.Begin();
-            _vk.FreeMemory(_dev.Device, b.Memory, null);   // unmapping is implicit
-            UploadProfile.EndBlock(false, start, b.Size, b.MemoryTypeIndex, b.Optimal, b.Dedicated);
+            _vk.FreeMemory(_dev.Device, memory, null);   // unmapping is implicit
+            UploadProfile.EndBlock(false, start, size, memoryTypeIndex, optimal, dedicated);
             Interlocked.Decrement(ref _workersBusy);
         }, null);
     }
@@ -1178,7 +1287,7 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// </summary>
     void Range(Allocation a, ulong offset, ulong size, bool invalidate)
     {
-        if (a.Block.Coherent || a.Block.Mapped == 0)
+        if (a.Block is not { } block || block.Coherent || block.Mapped == 0)
         {
             return;
         }
@@ -1187,7 +1296,7 @@ public sealed unsafe class GpuAllocator : IDisposable
         ulong start = a.Offset + offset;
         ulong len = size == Vk.WholeSize ? a.Size - offset : size;
         ulong alignedStart = start / atom * atom;
-        ulong end = Math.Min(AlignUp(start + len, atom), a.Block.Size);
+        ulong end = Math.Min(AlignUp(start + len, atom), block.Size);
         var range = new MappedMemoryRange
         {
             SType = StructureType.MappedMemoryRange,
@@ -1253,7 +1362,10 @@ public sealed unsafe class GpuAllocator : IDisposable
 
         try
         {
-            alloc = Allocate(in req, kind, false);
+            bool staging = kind == MemoryKind.Upload && usage == BufferUsageFlags.TransferSrcBit;
+            ulong budget = staging && !Lean ? _dev.VideoMemory().Budget : 0;
+            bool systemUpload = staging && (Lean || budget is > 0 and <= (8ul << 30));
+            alloc = Allocate(in req, kind, false, false, false, systemUpload);
         }
         catch
         {
@@ -1391,12 +1503,25 @@ public sealed unsafe class GpuAllocator : IDisposable
     }
 
     /// <summary>
+    /// A new transient aliased image bound inside <see cref="Transient"/> when aliasing is enabled, or a normal
+    /// device-local image when <c>MEITOU_NO_ALIAS=1</c>.
+    /// </summary>
+    public ImageAllocation CreateAliasedImage(in ImageCreateInfo info, TransientLifetime lifetime, ImageAspectFlags aspect, string? name = null) =>
+        Transient.Enabled ? Transient.CreateImage(in info, lifetime, aspect, name) : CreateImage(in info, MemoryKind.DeviceLocal, name);
+
+    /// <summary>
     /// Destroys an image and frees its memory; null or a second free does nothing.
     /// </summary>
     public void Free(ImageAllocation? i)
     {
         if (i == null)
         {
+            return;
+        }
+
+        if (i.Aliased)
+        {
+            Transient.Free(i);
             return;
         }
 
@@ -1440,6 +1565,7 @@ public sealed unsafe class GpuAllocator : IDisposable
 
         foreach (var b in bs) Free(b);
         foreach (var i in ims) Free(i);
+        Transient.Dispose();
 
         // Workers making spares or giving blocks back finish before the rest goes (a spare made after disposed was set frees itself).
         var wait = new SpinWait();

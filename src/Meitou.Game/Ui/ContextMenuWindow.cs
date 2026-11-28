@@ -161,6 +161,13 @@ sealed class ContextMenuWindow(PlayerInterface player)
         ShownLockChance(at, level, building) is { } chance ? WithChance("Pick Lock", chance * 100) : "Pick Lock";
 
     /// <summary>
+    /// The Unlock Shackles row with its chance column (verb 201, <c>FUN_1407f65e0</c>, docs/game/ui-input.md "Context menu verbs"): the pick chance
+    /// of the worn shackles' lock for the selected character nearest the wearer, in per cent, as Pick Lock's without the building minimum.
+    /// </summary>
+    internal string UnlockShacklesCaption(CharacterSnapshot wearer) =>
+        LockChance(wearer.Position, wearer.ShackleLevel) is { } chance ? WithChance("Unlock Shackles", chance * 100) : "Unlock Shackles";
+
+    /// <summary>
     /// The pick chance (0..1) the Pick Lock row shows: <see cref="LockChance"/>, 0 for a <paramref name="building"/>'s lock below the minimum pick
     /// chance; null with nobody selected.
     /// </summary>
@@ -283,7 +290,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// </summary>
     internal ContextMenu? CharacterMenu(CharacterSnapshot target, Vector2 at)
     {
-        string name = player.ShownName(target);
+        string name = player.ShownName(target, ShownPlace.Menu);
         if (CageOf(target) is not { } cage) return Menu(name, at, Verbs(target));
 
         // The cage's menu is built first: each Menu takes the code mods' rows target its own verbs set.
@@ -363,7 +370,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
         // or a mate's (another faction's: a crime).
         if (target.ShacklesLocked && target.Body is not { Dead: true })
         {
-            verbs.Add(("Unlock Shackles", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Pick) { Tick = player.Session.World.Tick })));
+            verbs.Add((UnlockShacklesCaption(target), () =>
+            {
+                player.Say(new ShackleOrder(Workers(), id, ShackleWork.Pick) { Tick = player.Session.World.Tick });
+            }));
             verbs.Add(("Use Tools", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Cut) { Tick = player.Session.World.Tick })));
             verbs.Add(("Use Strength", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Break) { Tick = player.Session.World.Tick })));
 
@@ -381,6 +391,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
                 player.Say(new PutShacklesOrder(carriers, id) { Tick = player.Session.World.Tick });
             }));
         }
+
+        // Meitou stand-in for dragging open shackles out of the player's own character's boots or armour slot: they go into its inventory, else onto
+        // the ground, and the Slave overlay goes with them.
+        if (target.ShacklesOpen && target.Body is not { Dead: true })
+            verbs.Add(("Take off Shackles", () => player.Say(new TakeOffShacklesOrder(id) { Tick = player.Session.World.Tick })));
 
         // Shift turns an order into a job (SquadPanel); a medic verb no selected character has the kit for is unavailable.
         List<(string, Action)> rows = [.. verbs.Select(v => KitVerb(v.Item1, player.SquadWindows.JobOrOrder(v.Item1, id, v.Item2)))];
@@ -831,6 +846,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// (140), another faction's Pick Lock (76). Lock and Unlock are task orders on this one door
     /// (<see cref="Meitou.Simulation.Locks.DoorLockOrder"/>: the nearest selected character walks there and works 3.3 s); the panel's buttons toggle
     /// the building. A locked one also has Use Tools, Use Strength and Smash (285, 286, 226: <see cref="Meitou.Simulation.Locks.ForceLockOrder"/>).
+    /// The player's broken door has Repair (95) alone; a damaged one Repair first, then the rest.
     /// </summary>
     internal List<(string Caption, Action Give)> DoorVerbs((DoorPick Door, bool Locked) pick)
     {
@@ -859,6 +875,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
             return verbs;
         }
+
+        // A damaged one (below its whole progress) is repaired too, before the door's own verbs, locked or not (FUN_1407a6bc0: 95 when damaged,
+        // then the door's rows; #1571).
+        if (own && player.Furniture.DoorDamaged(door))
+            verbs.Add(("Repair", () => player.Furniture.RepairDoor(door)));
 
         if (pick.Locked)
         {

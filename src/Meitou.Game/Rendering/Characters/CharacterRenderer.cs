@@ -56,6 +56,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The colour program lit without the sun shadows and probe GI (<see cref="LeanLighting"/>), made the first world frame that has neither.
     /// </summary>
     ReflectedProgram? _colourLean;
+
+    /// <summary>
+    /// The colour programs without the late depth, drawn after the depth prepass, in full and lean; the prepass's own (made when first used).
+    /// </summary>
+    ReflectedProgram? _colourEarly, _colourEarlyLean, _prepassProg;
     /// <summary>
     /// The meshes, textures, rigs, morphs and material table the assets are built from.
     /// </summary>
@@ -1008,6 +1013,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         string fragment = Gi.GiResolveShaders.WithAlbedo(CharacterShaders.Fragment(Gpu.Shaders.DiscardNeedsLateDepth), inShader: true);
         _colourProg = new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, "characters", CharacterShaders.InstanceLocation);
         _colourLean = null;   // made again from the new text when next used, as the visibility below
+        (_colourEarly, _colourEarlyLean) = (null, null);
         _visibility = null;   // made again from the new text when next used; the old one stays alive as the old colour program does
     }
 
@@ -1119,7 +1125,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             state.BoneMeshIds = null;
             return;
         }
-        if (l.PortraitOnly || l.Asset.IsIcon || state.Posed < 0 || state.Bones.Length != l.Asset.Rig.BoneCount) return;
+        if (l.PortraitOnly || l.Asset.IsIcon || state.Posed < 0 || state.Bones.Length != l.Asset.PaletteCount) return;
 
         float scale = l.World.ScaleLength();
         var ids = state.BoneMeshIds ??= [];
@@ -1179,6 +1185,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         StageClock.Part(StageClock.PartFill);
 
         GatherPortraitKeys();
+        _content.TrimMeshes();
         _content.Textures.Pump(wait: LoadBudget == 0, max: Covered ? 64 : 8, budgetMs: Covered ? CoveredBudgetMs : 1.0);
         StageClock.Part(StageClock.PartTextures);
 
@@ -1610,7 +1617,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     (Vector3 Position, Quaternion Rotation)? NodeOn(CharState carrier, in CharacterAnchor anchor)
     {
         if (carrier.Seen != _updateStamp || !carrier.InWorld || carrier.Posed < 0 || carrier.Asset is not { IsIcon: false } asset) return null;
-        if (carrier.Bones.Length != asset.Rig.BoneCount) return null;
+
+        // The palette holds the rig's bones first (then their swung copies for a carrier with swaying gear, CharacterAsset.SwayPalette).
+        if (carrier.Bones.Length != asset.PaletteCount) return null;
 
         return BoneAnchor.Node(asset.Rig, carrier.Bones, in carrier.World, in anchor);
     }
@@ -1768,8 +1777,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void WriteMaterials(Vector3 eye)
     {
         CollectSlotParts(eye);
-        if (_budget.Due) OfferTextureNeeds();
-        _budget.Update(_content.Textures);
+        if (_budget.Due)
+        {
+            OfferTextureNeeds();
+            _budget.Commit(_content.Textures);
+        }
 
         var inputs = (_content.Textures.Version, textureBias: _textureBias, textureStandIn: _textureStandIn, Gpu.Samplers.Generation,
             VisibilityBuffer);
@@ -2148,6 +2160,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _visibility?.Dispose();
         _colourProg.Dispose();
         _colourLean?.Dispose();
+        _colourEarly?.Dispose();
+        _colourEarlyLean?.Dispose();
+        _prepassProg?.Dispose();
         _depthProg.Dispose();
         _motionProg.Dispose();
         _nativeFrame.Dispose();

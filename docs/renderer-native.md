@@ -16,7 +16,8 @@ recording affects the whole submitted frame; never overwrite a used DeviceBuffer
 Buffers/Textures/Samplers define owned/borrowed resource bindings. FrameScratch per-slot bump
 allocation tracks120-frame maximum+25%headroom, shrinks at>2x need; Cap overflow fails and caller
 handles it. Staging can shed unused chunks; descriptor-referenced constants retain storage.
-GpuAllocator carves 64 MB blocks; a block goes back to the driver only when empty. Streamed textures (`TextureDesc.Streamed`: world
+GpuAllocator carves 64 MB blocks; a block goes back to the driver only when empty. A refused shared block is asked for again at half the size,
+down to the smallest that holds the request (`CreateBlockOrSmaller`; #1477: at 99% of a 2 GB card's budget a 64 MB block was refused for a 19 MB image). Streamed textures (`TextureDesc.Streamed`: world
 textures, impostor atlases) never share blocks with long-lived images: each is made on a worker (`CreateTextureOffThread`: the world texture
 caches' decode, `ImpostorTextures.MakeOffThread`), so new memory costs no frame; one of 4 MB or more gets memory of its own, freed the moment it is unloaded; the rest take slots in pools of one size each
 (rounded to 64 KB, blocks of about 16 MB, filled fullest first, given back once empty), so a freed slot fits the next texture of its size.
@@ -29,8 +30,12 @@ Lost device: submissions, fence waits, acquire and present go through `VulkanDev
 before the call throws (`vulkan    device lost at ...`: frames, video memory, then VK_EXT_device_fault's description, fault addresses and vendor
 codes where the device has the extension). `MEITOU_DIAG_FAULT=1` adds what the addresses need to be read: `GpuAddressLog` (the ranges the driver
 reports bound and unbound, VK_EXT_device_address_binding_report, plus the allocator's placement of each image and buffer in its block; the last
-16384 unbound of each are kept) and `PassMarkers` (a host-visible word filled when the pre-frame buffer and each native segment begins, another
-when it ends: per frame slot, the pass the GPU began and finished last).
+16384 unbound of each are kept; a freed image's line says when and on which thread its release was asked for and which frame's end was to run
+it) and `PassMarkers` (a host-visible word filled when the pre-frame buffer and each native segment begins, another when it ends: per frame
+slot, the pass the GPU began and finished last). A segment's parts can be told apart with `IGpuContext.MarkStep` (the terrain resolve marks its
+relief pass and its shading). For the pass the GPU is inside, the report lists the passes up to it and the images its renderings write, with
+their addresses. A segment begins after a full barrier, so a segment begun and not finished holds the fault; the steps within one have no
+barrier between them, so the step named is where the GPU had got to, not proof that the fault is in it.
 
 ## Which GPU
 

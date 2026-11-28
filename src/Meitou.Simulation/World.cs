@@ -229,6 +229,7 @@ public sealed partial class World : IDisposable
         GameHours = settings.StartHours;
         Walkability = walkability;
         LastingIds = new LastingIds(this);
+        CharacterTags = new CharacterTags(this);
         SaveFields = new Saving.CharacterSaveFields(this);
         this._systems = [.. systems ?? []];
         foreach (var system in this._systems) ModFaults.Add(system);
@@ -520,6 +521,22 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool PickUpTheftFix { get; set; } = true;
     /// <summary>
+    /// A builder told to build a stalled site it has no material for names the materials the site still owes (Fixes settings, Meitou); off, it says
+    /// "I don't have any building materials." whatever the site lacks, as the game does (docs/game/buildings-production.md "Missing-material speech").
+    /// </summary>
+    public bool MissingMaterialsFix { get; set; } = true;
+    /// <summary>
+    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits (Fixes settings, Meitou); off, it
+    /// takes 2 units a trip, as the game does (docs/game/buildings-production.md "Material delivery").
+    /// </summary>
+    public bool FetchAllFix { get; set; } = true;
+    /// <summary>
+    /// A slave a player-faction character sets free stops obeying its owner (job 187 ended, as DA 28's split does), so it stays out of its cage
+    /// until its thanks line runs (Fixes settings, Meitou); off, it stays obedient and its master's 172 walks it back in, as the game does
+    /// (docs/optional-fixes.md "Freed slaves walk back into a cage").
+    /// </summary>
+    public bool FreedSlaveFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").
@@ -530,6 +547,11 @@ public sealed partial class World : IDisposable
     /// grid (Controls settings, off by default as in the game, where only an open bag window does that).
     /// </summary>
     public bool TakeIntoBackpack { get; set; }
+    /// <summary>
+    /// An item dragged out of a non-player character's open loot window onto the ground drops there, as a take from that character (Advanced
+    /// settings, Meitou, on by default); off, it goes back, as in the game (docs/game/ui-screens.md "Over no window").
+    /// </summary>
+    public bool DropFromLoot { get; set; } = true;
     /// <summary>
     /// The player: faction, money, selection.
     /// </summary>
@@ -690,9 +712,17 @@ public sealed partial class World : IDisposable
     /// </summary>
     public UniqueCharacters Uniques { get; } = new();
     /// <summary>
+    /// BFrizz's Extra Extensions variables, as lines and the save set them (docs/game/dialogue.md "Variables").
+    /// </summary>
+    public WorldVariables Variables { get; } = new();
+    /// <summary>
     /// The characters' lasting ids, which code mods key their data per character by (docs/modding.md "Character ids").
     /// </summary>
     public LastingIds LastingIds { get; }
+    /// <summary>
+    /// The code mods' tags on characters, one per mod, kept by lasting id (docs/modding.md "Character tags").
+    /// </summary>
+    public CharacterTags CharacterTags { get; }
     /// <summary>
     /// The code mods' per-character fields in the vanilla save (docs/modding.md "Character save fields").
     /// </summary>
@@ -1144,6 +1174,11 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// The signature before <c>views</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public void RunTick(bool publish) => RunTick(publish, true);
+
+    /// <summary>
     /// Phase 1: the due commands, then each system's inputs.
     /// </summary>
     void RunInputs(CharacterTable table, TickProfile? prof)
@@ -1585,8 +1620,14 @@ public sealed partial class World : IDisposable
         // only once a mod asked for a character id or a save held some
         ("lasting ids", static (World w, ref StateHasher h) => { if (w.LastingIds.Any) w.LastingIds.Hash(ref h); }),
 
+        // only once a mod set a character tag or a save held some
+        ("character tags", static (World w, ref StateHasher h) => { if (w.CharacterTags.Any) w.CharacterTags.Hash(ref h); }),
+
         // only once a code mod set a character save field
         ("save fields", static (World w, ref StateHasher h) => { if (w.SaveFields.Any) w.SaveFields.Hash(ref h); }),
+
+        // only once a variable was set
+        ("variables", static (World w, ref StateHasher h) => { if (w.Variables.Count > 0) w.Variables.Hash(ref h); }),
 
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),

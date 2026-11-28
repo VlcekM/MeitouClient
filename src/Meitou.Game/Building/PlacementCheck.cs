@@ -11,7 +11,30 @@ namespace Meitou.Game.Building;
 /// A ghost waiting for Confirm: what it is and where it stands, with its footprint in the world.
 /// </summary>
 public sealed record QueuedGhost(
-    BuildingBuildData Building, Vector3 Position, Quaternion Rotation, int Floor, Vector2[]? Hull, string? Parent = null, bool Outside = false);
+    BuildingBuildData Building, Vector3 Position, Quaternion Rotation, int Floor, Vector2[]? Hull, string? Parent = null, bool Outside = false)
+{
+    /// <summary>
+    /// The signature before <c>Outside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public QueuedGhost(BuildingBuildData building, Vector3 position, Quaternion rotation, int floor, Vector2[]? hull, string? parent)
+        : this(building, position, rotation, floor, hull, parent, false)
+    {
+    }
+
+    /// <summary>
+    /// The signature before <c>Outside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public void Deconstruct(
+        out BuildingBuildData building, out Vector3 position, out Quaternion rotation, out int floor, out Vector2[]? hull, out string? parent)
+    {
+        building = Building;
+        position = Position;
+        rotation = Rotation;
+        floor = Floor;
+        hull = Hull;
+        parent = Parent;
+    }
+}
 
 /// <summary>
 /// A ghost standing on a building's floor: the building (its placement id, a player site's own id), its indoor hull in the world, and the floor
@@ -53,6 +76,11 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     public Func<FootprintPrism, float, bool>? Roof { get; init; }
 
     /// <summary>
+    /// The height of this floor of the building at a world X/Z, null where it has none or when it is not known.
+    /// </summary>
+    public Func<float, float, float?>? FloorY { get; init; }
+
+    /// <summary>
     /// The parent the placed building records: the site's id, or the level building's instance id.
     /// </summary>
     public string Parent => Level ?? Building;
@@ -84,6 +112,10 @@ public sealed class PlacementServices
     /// The level data's building placements within a radius of a point (X, Z), no footprint needed (the agent control channel's building list).
     /// </summary>
     public Func<Vector2, float, IEnumerable<BuildingPlacement>> StaticPlacementsAround { get; init; } = (_, _) => [];
+    /// <summary>
+    /// The level data's building placements of a zone's file, no footprint needed (the agent control channel finds a building by its key).
+    /// </summary>
+    public Func<ZoneCoordinate, IEnumerable<BuildingPlacement>> StaticPlacementsIn { get; init; } = _ => [];
     /// <summary>
     /// The level data's pickable buildings along a ray (origin, direction, length) with their record footprints; empty without level data.
     /// </summary>
@@ -198,6 +230,11 @@ public sealed record PlacementQuery(
     /// </summary>
     public Func<string, bool>? PassThrough { get; init; }
     /// <summary>
+    /// The BUILDING records whose queued ghosts (not their sites) never block this ghost, on top of <see cref="Passes"/>: an unsnapped wall ghost's
+    /// connectors and wedges (docs/game/buildings-production.md "Walls").
+    /// </summary>
+    public Func<string, bool>? QueuedPassThrough { get; init; }
+    /// <summary>
     /// The building floor the ghost stands on; null on the terrain.
     /// </summary>
     public GhostFloor? On { get; init; }
@@ -236,6 +273,12 @@ public sealed record PlacementQuery(
     /// </summary>
     public bool Passes(string record, Vector3 position, Quaternion rotation) =>
         PassThrough?.Invoke(record) == true || Ignore?.Invoke(record, position, rotation) == true;
+
+    /// <summary>
+    /// Whether a queued ghost never blocks this ghost: it <see cref="Passes"/>, or its record is a <see cref="QueuedPassThrough"/>.
+    /// </summary>
+    public bool PassesQueued(QueuedGhost queued) =>
+        QueuedPassThrough?.Invoke(queued.Building.Id) == true || Passes(queued.Building.Id, queued.Position, queued.Rotation);
 }
 
 /// <summary>
@@ -274,6 +317,10 @@ public static class PlacementCheck
     /// </summary>
     const float RoofClearance = 12;
     /// <summary>
+    /// The most a sloping floor may rise under a ghost's footprint before the rise counts as a step it cannot stand over (engine choice).
+    /// </summary>
+    const float MaxFloorRise = 5;
+    /// <summary>
     /// The slope the original refuses outright (the ground's normal Y below 0.2).
     /// </summary>
     const float SteepestNormalY = 0.2f;
@@ -307,7 +354,7 @@ public static class PlacementCheck
 
     /// <summary>
     /// The game's own first reason the ghost cannot stand, in the original's order (town, ownership, resources, incomplete site, the centre, inside
-    /// only, overlap, ground, slope), each passed over when a mod's rule lifts it; None when it can.
+    /// or outside only, overlap, ground, slope), each passed over when a mod's rule lifts it; None when it can.
     /// </summary>
     static PlacementFailure GameVerdict(PlacementQuery q)
     {
@@ -344,6 +391,10 @@ public static class PlacementCheck
         // Interior-only furniture must stand on a building's floor; what may also stand outside (exterior furniture or a node) goes either way.
         if (parent is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
             return PlacementFailure.MustBeInside;
+
+        // A rain collector may not stand on a building's floor; a roof or wall top (a raised surface outside the rooms) is outside.
+        if (q.On is not null && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
+            return PlacementFailure.MustBeOutside;
 
         var overlap = hull is null ? PlacementFailure.None : HullBlock(q, hull, at, parent);
         if (Refused(q, overlap)) return overlap;
@@ -427,7 +478,7 @@ public static class PlacementCheck
         {
             if (queued.Hull is not null
                 && !OtherFloor(q, parent, queued.Parent, queued.Floor)
-                && !q.Passes(queued.Building.Id, queued.Position, queued.Rotation)
+                && !q.PassesQueued(queued)
                 && (q.SnappedOn is null && !queued.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, queued.Position.Y,
                     q.Services.Footprint(queued.Building.Id), queued.Building.BuildingHeight))
                 && Overlap(hull, queued.Hull))
@@ -479,7 +530,7 @@ public static class PlacementCheck
     {
         if (q.On is not { } on || q.Services.Footprint(q.Building.Id) is not { } footprint) return false;
 
-        float floor = q.Position.Y + MathF.Max(footprint.YMin, 0);
+        float floor = q.Position.Y + MathF.Max(footprint.YMin, 0) + FloorRise(on, q.Position.Y, hull);
         float top = q.Position.Y + footprint.YMax - StructureClearance;
         return Cuts(on.Structure, hull, floor + StructureClearance, top) || Cuts(on.Roof, hull, floor + RoofClearance, top);
     }
@@ -512,6 +563,21 @@ public static class PlacementCheck
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// How far the floor rises over <paramref name="originY"/> under the footprint <paramref name="hull"/> (at most <see cref="MaxFloorRise"/>): a ghost
+    /// on a sloping floor stands on its highest point, so a large one is not cut by the floor itself (#1523: a Longhouse floor rising 4 over a workbench).
+    /// </summary>
+    static float FloorRise(GhostFloor on, float originY, Vector2[] hull)
+    {
+        if (on.FloorY is not { } floorY) return 0;
+
+        float rise = 0;
+        foreach (var p in hull)
+            if (floorY(p.X, p.Y) is { } y) rise = MathF.Max(rise, y - originY);
+
+        return MathF.Min(rise, MaxFloorRise);
     }
 
     /// <summary>
@@ -548,13 +614,23 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// The slope test: a wall piece's own pitch, the floor's normal indoors, else the vertical margins and the ground's slope under the ghost.
+    /// Whether <paramref name="b"/> gets the snapping ghost (<c>PreviewBuilding_Snapping</c>, <b>Verified</b>, factory <c>0x1404e1a97</c>): a
+    /// building with a <c>gun turret</c> or a <c>snaps to</c> list. Its slot 3 (<c>FUN_1404fe140</c>) returns 1, which skips the whole slope
+    /// block of <c>FUN_1404daa20</c>: the ghost never tilts to the ground, and no slope fails it.
+    /// </summary>
+    internal static bool SnappingGhost(BuildingBuildData b) => b.HasGunTurret || b.SnapsTo.Count > 0;
+
+    /// <summary>
+    /// The slope test: a wall piece's own pitch, the floor's normal indoors, else the vertical margins and the ground's slope under the ghost; a
+    /// snapping ghost only the margins and the steepness test outdoors.
     /// </summary>
     static PlacementFailure SlopeBlock(PlacementQuery q, BuildingBuildData b, Vector2 at, string? parent)
     {
-        // A wall piece pitches with the ground: its own up axis must be within `max slope` of the vertical (Verified, FUN_140429510). A snapped ghost
-        // takes its target's pitch and is judged the same way (engine choice).
-        if (q.WallPiece || q.Snapped)
+        bool snapping = SnappingGhost(b);
+        if (snapping && (q.Snapped || parent is not null)) return PlacementFailure.None;
+
+        // A wall piece pitches with the ground: its own up axis must be within `max slope` of the vertical (Verified, FUN_140429510).
+        if (q.WallPiece)
         {
             float cosLimit = MathF.Cos(b.MaxSlope * MathF.PI / 180);
             bool tilted = b.MaxSlope > 0 && Vector3.Transform(Vector3.UnitY, Normalised(q.Rotation)).Y < cosLimit;
@@ -572,8 +648,9 @@ public static class PlacementCheck
         if (Settle(q) is { After: { Down: < -MarginEpsilon } or { Up: < -MarginEpsilon } }) return PlacementFailure.NotLevel;
         var bounds = q.Services.Footprint(b.Id)?.Bounds ?? (new Vector2(-4), new Vector2(4));
         float slope = SlopeDegrees(q.GroundAt, at, q.Yaw, bounds, out float normalY);
-        // max slope fails a ghost only when it matches the slope (FUN_1404daa20, Verified); any other is only refused by the steepness test.
-        if (normalY < SteepestNormalY || b.MatchSlope && b.MaxSlope > 0 && slope > b.MaxSlope) return PlacementFailure.NotLevel;
+        // max slope fails a ghost only when it matches the slope (FUN_1404daa20, Verified); any other, and a snapping ghost, is only refused by
+        // the steepness test.
+        if (normalY < SteepestNormalY || !snapping && b.MatchSlope && b.MaxSlope > 0 && slope > b.MaxSlope) return PlacementFailure.NotLevel;
         return PlacementFailure.None;
     }
 
@@ -645,6 +722,11 @@ public static class PlacementCheck
     /// </summary>
     public static string Message(PlacementFailure failure, string? refusal = null) =>
         failure == PlacementFailure.RefusedByMod ? refusal ?? "" : PlacementRules.Message(failure);
+
+    /// <summary>
+    /// The signature before <c>refusal</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public static string Message(PlacementFailure failure) => Message(failure, null);
 
     #endregion
 

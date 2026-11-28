@@ -608,6 +608,9 @@ msgstr "{2}명 중 {1}번째 캐릭터가 벽 안에 생성되려 했습니다!"
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "의무병 작업을 가진 캐릭터는 적대적이지 않은 세력의 쓰러진 캐릭터도 치료합니다"
 
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
+msgstr "의무병 작업을 가진 캐릭터가 당신의 캐릭터가 운반 중인 비동맹 캐릭터도 치료합니다"
+
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "의무병 작업을 가진 캐릭터는 적을 포함한 모든 쓰러진 캐릭터를 치료합니다"
 
@@ -1387,6 +1390,9 @@ msgstr "고개 되돌리기"
 
 msgid "Heal All"
 msgstr "모두 치료"
+
+msgid "Heal Carried"
+msgstr "운반 중인 자 치료"
 
 msgid "Heal Neutrals"
 msgstr "중립 치료"
@@ -5811,6 +5817,212 @@ msgstr "건물에 직접 이름을 붙입니다. 패널, 인벤토리, 그 건�
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "비워 두면 건물의 원래 이름을 씁니다."
+
+msgid "Take off Shackles"
+msgstr "족쇄 벗기기"
+
+#. machine-translated
+msgid "High Altitude Clouds"
+msgstr "높은 구름"
+
+#. machine-translated
+msgid "altocumulus and cirrus"
+msgstr "고적운과 권운"
+
+#. machine-translated
+msgid "the game's sky has only its one low cloud layer; Meitou can add altocumulus 10 km up and faint cirrus 26 km up that drift and change shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")"
+msgstr "게임의 하늘에는 낮은 구름층 하나만 있습니다. Meitou는 고도 10km의 고적운과 고도 26km의 옅은 권운을 더할 수 있으며, 구름은 흘러가며 시간이 지남에 따라 모양이 바뀌고, 실제 지평선으로 휘어 내려가며, 땅이 어두워진 뒤에도 해질녘에 빛나고, 밤에는 별을 가리며; 낮은 구름은 그 앞을 지나갑니다(Vulkan; docs/render-clouds.md \"High clouds\")"
+
+#. machine-translated
+msgid "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
+msgstr "스카이박스에 높은 고도의 구름을 추가합니다. ImpulseSpecifix의 Dynamic Skies에서 가져왔습니다."
+
+#. machine-translated
+msgid "Altocumulus amount"
+msgstr "고적운 양"
+
+#. machine-translated
+msgid "Controls the coverage of the thicker Altocumulus clouds."
+msgstr "더 두꺼운 고적운이 하늘을 덮는 정도를 조절합니다."
+
+#. machine-translated
+msgid "Altocumulus density"
+msgstr "고적운 밀도"
+
+#. machine-translated
+msgid "Controls the density (thickness/visibility) of the Altocumulus clouds."
+msgstr "고적운의 밀도(두께/가시성)를 조절합니다."
+
+#. machine-translated
+msgid "Cirrus amount"
+msgstr "권운 양"
+
+#. machine-translated
+msgid "Controls the coverage of the thinner Cirrus clouds."
+msgstr "더 얇은 권운이 하늘을 덮는 정도를 조절합니다."
+
+#. machine-translated
+msgid "Cirrus density"
+msgstr "권운 밀도"
+
+#. machine-translated
+msgid "Controls the density (thickness/visibility) of the Cirrus clouds."
+msgstr "권운의 밀도(두께/가시성)를 조절합니다."
+
+#. machine-translated
+msgid "Drop from loot"
+msgstr "전리품에서 떨어뜨리기"
+
+#. machine-translated
+msgid "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body."
+msgstr "기절했거나 죽은 캐릭터의 인벤토리에서 땅으로 끌어 놓은 아이템은 그 자리에 떨어지며, 그 캐릭터에게서 가져간 것으로 취급됩니다: 절도로 보일 수 있고, 고기나 부품을 떨어뜨린 몸은 도축됩니다. 게임에서는 몸으로 돌아갑니다."
+
+#. machine-translated
+msgid "Mod: {1}"
+msgstr "모드: {1}"
+
+#. machine-translated
+msgid "Mods: {1}"
+msgstr "모드: {1}"
+
+msgid "SMAA quality"
+msgstr "SMAA 품질"
+
+#. machine-translated
+msgid "Higher finds fainter and longer edges and costs more; Ultra also softens texture detail."
+msgstr "높을수록 더 약하고 긴 가장자리를 찾지만 비용이 늘어납니다. Ultra는 텍스처 디테일도 부드럽게 만듭니다."
+
+#. machine-translated
+msgid "Native"
+msgstr "네이티브"
+
+#. machine-translated
+msgid "Native AA"
+msgstr "네이티브 AA"
+
+#. machine-translated
+msgid "• Full screen at 1920×1080 render resolution, Metal, VSync & frame limit off, HDR off"
+msgstr "• 전체 화면, 렌더 해상도 1920×1080, Metal, VSync 및 프레임 제한 끕, HDR 끕"
+
+#. machine-translated
+msgid "• Chosen quality tier (Meitou look), no upscaler or anti-aliasing"
+msgstr "• 선택한 품질 등급(Meitou 스타일), 업스케일러 및 안티에일리어싱 없음"
+
+#. machine-translated
+msgid "• No ray tracing: Low, Medium and High only"
+msgstr "• 레이 트레이싱 없음: 낮음, 중간, 높음만 가능"
+
+#. machine-translated
+msgid "Character texture quality"
+msgstr "캐릭터 텍스처 품질"
+
+#. machine-translated
+msgid "Terrain texture quality"
+msgstr "지형 텍스처 품질"
+
+#. machine-translated
+msgid "Object & foliage texture quality"
+msgstr "오브젝트 및 식생 텍스처 품질"
+
+#. machine-translated
+msgid "Armour clipping"
+msgstr "방어구 겹침 수정"
+
+#. machine-translated
+msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
+msgstr "여성 캐릭터가 착용한 남성 전용 방어구 메시가 몸을 뚫지 않도록 맞추고, 겹침 메시가 없을 때 긴 코트 아래의 두꺼운 다리 방어구를 안쪽으로 정리합니다. 새로 불러오거나 다시 장착한 캐릭터에 적용됩니다."
+
+#. machine-translated
+msgid "Letterbox"
+msgstr "레터박스"
+
+#. machine-translated
+msgid "Letterbox aspect"
+msgstr "레터박스 화면비"
+
+#. machine-translated
+msgid "black bars"
+msgstr "검은 띠"
+
+#. machine-translated
+msgid "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera."
+msgstr "모든 카메라에서 선택한 화면비에 맞춰 영화 스크린처럼 월드를 검은 띠로 감쌉니다."
+
+#. machine-translated
+msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
+msgstr "게임의 화면은 화면 전체를 채웁니다. Meitou는 레터박스 화면비(바꾸지 않으면 2.39:1, 영화의 와이드스크린)에 맞춰 월드를 검은 띠로 감쌀 수 있으며, 인터페이스 아래에 그려지고 모든 카메라에 적용됩니다(docs/render-post.md \"Letterbox\")"
+
+#. machine-translated
+msgid "Search buildings"
+msgstr "건물 검색"
+
+#. machine-translated
+msgid "Categories"
+msgstr "카테고리"
+
+#. machine-translated
+msgid "Subtypes"
+msgstr "하위 유형"
+
+#. machine-translated
+msgid "I don't have any {1}."
+msgstr "{1}이(가) 없어."
+
+#. machine-translated
+msgid "Builders name missing materials"
+msgstr "건설자가 부족한 자재를 말함"
+
+#. machine-translated
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr "자재 없이 건설을 지시받은 건설자가 철판 등 어떤 자재가 부족한지 말합니다. 게임에서는 건설 자재를 들고 있고 현장에 다른 것이 필요할 때도 항상 건설 자재가 없다고 말합니다."
+
+#. machine-translated
+msgid "Shots into buildings"
+msgstr "건물 안으로 사격"
+
+#. machine-translated
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgstr "포탑과 석궁병은 보이지 않는 다른 건물 안의 대상을 쏘지 않으며, 석궁병은 대신 더 가까이 다가갑니다. 원래 게임에서는 많은 건물의 벽이 바닥 근처의 사격만 막기 때문에 바깥의 포탑이 벽 너머로 실내의 사람을 계속 맞힙니다."
+
+#. machine-translated
+msgid "Freed slaves stay free"
+msgstr "풀어준 노예는 자유로 남음"
+
+#. machine-translated
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "우리에서 풀어준 노예는 더 이상 주인에게 복종하지 않아 달아날 수 있습니다. 게임에서는 계속 복종하며, 농장 노예는 곧장 자기 우리로 돌아가고 우리는 뒤에서 잠깁니다."
+
+#. machine-translated
+msgid "Base game, changed by: {1}"
+msgstr "기본 게임, 변경한 모드: {1}"
+
+#. machine-translated
+msgid "Mod: {1}, changed by: {2}"
+msgstr "모드: {1}, 변경한 모드: {2}"
+
+#. machine-translated
+msgid "Builders fetch all they need"
+msgstr "건설자가 필요한 만큼 모두 가져옴"
+
+#. machine-translated
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "창고에서 자재를 가져오는 건설자는 건물에 아직 필요한 양 중 들 수 있는 만큼 모두 가져갑니다. 게임에서는 한 번에 두 개씩만 가져가므로 철판이나 작물 두 개마다 창고를 오갑니다."
+
+#. machine-translated
+msgid "Building window above the information panel"
+msgstr "건물 창을 정보 패널 위에 표시"
+
+#. machine-translated
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr "정보 패널이 펼쳐져 있으면 건물 창이 그 위에 열리고 패널을 따라 움직여 업그레이드 같은 건물 버튼을 가리지 않습니다. 게임에서는 항상 접힌 패널 위에 놓입니다."
+
+#. machine-translated
+msgid "One storage window at a time"
+msgstr "저장고 창은 한 번에 하나"
+
+#. machine-translated
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgstr "캐릭터의 인벤토리 옆에 저장고나 컨테이너가 열려 있을 때 건물을 선택하면 그것들을 닫고 선택한 건물의 창만 표시합니다. 게임에서는 선택한 건물의 창도 함께 열려 저장고 창 두 개가 동시에 표시됩니다."
 
 #. machine-translated
 msgid "Graphics card"

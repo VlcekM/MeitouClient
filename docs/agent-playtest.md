@@ -53,6 +53,7 @@ c help                                # one usage line per command; `c help <nam
 - A "script" is just a list of commands you send one after the other, stopping at the first error reply; `hold <s>` between lines is pacing only. Do not use `sleep` for waiting on game state: use `wait-for`.
 - `wait-for <key>=<value> [timeout=<s>]`: keys `screen`, `settings-page`, `loaded`, `widget`, `no-widget`, `mode`; replies at once if true, else after the timeout with an error. `step <n>` (paused game only) runs n ticks (30 per game second) synchronously.
 - `screenshot <png path>` saves a frame; use a **absolute** path, shrink it (`magick x.png -resize '1280x1280>' -quality 85 x.jpg`) and look only when the picture is the question.
+- Entity ids: `c:<slot>.<generation>` for a character, `b:<key>` for a building. A level building's key is `<zone x>.<zone y>:<instance id>` as `world` and `town` print it; every command takes it without a `world` listing round the building first.
 - UI clicks go by name: `ui-tree` (list of `{i,label,rect,id,screen}`), then `ui-click --id <id>` / `--label <text>`; indices change per page, run a fresh `ui-tree` first.
 
 ### Player towns
@@ -79,14 +80,16 @@ c help                                # one usage line per command; `c help <nam
 | `navnear` | `navnear <x> <z> [radius]` |
 | `door` | `door <fixture id> \| door nearest <x> <z> [--lock] [--unlock] [--close] [--open] [--break] [--repair] [--all]` |
 | `doors` | `doors [building key]` |
-| `entity-screen` | `entity-screen <id>` |
+| `entity-screen` | `entity-screen <id>` (`rect` is the part on screen; `center` is where a click on it goes: a building's is a point where a pick takes that building when it has one) |
 | `equip` | `equip <item name or record>` |
 | `events` | `events on\|off` |
 | `find-item` | `find-item <text> [--type armour\|weapon\|item\|crossbow\|container] [--limit n] [--stats]` |
 | `firstaid` | `firstaid <id>` |
 | `follow` | `follow <id> [--guard]` |
 | `debug-menu` | `debug-menu open\|close\|key <Up\|Down\|Left\|Right\|Enter\|Space\|Escape\|Backspace> [count]` (drives the F10 menu as its keys do; replies with the category, the highlighted row and its value) |
-| `gfx` | `gfx [label [value]]` (the settings window's graphics switches and sliders: list, or set one as a click would; `gfx "Time of day" 14`) |
+| `gfx` | `gfx [label [value]]` (the settings window's graphics switches and sliders, Vulkan and Metal: list, or set one as a click would; `gfx "Time of day" 14`) |
+| `profiler` | `profiler <off\|gpu\|cpu>` (what F12's chart shows; Metal times the GPU stages only while it shows gpu) |
+| `gpu-times`, `cpu-times` | `gpu-times [frames]` (the GPU's mean ms per frame stage over the newest frames, default 60, largest first); `cpu-times` the render thread's |
 | `give` | `give "<item record>" [qty] [quality] [--equip] [--maker <id or name>] [--model <id or name>] [--level <n>]` (a weapon of an exact manufacturer, MATERIAL_SPECS_WEAPON model and level: its look and stats) |
 | `ground-items` | `ground-items <x> <z> <radius>` |
 | `editor` | `editor [yawDegrees]` opens the character editor (the recruit form, appearance only) on the player squad's leader, or with it open turns its camera (0 in front, 180 behind): pictures of the editor's stage |
@@ -97,7 +100,7 @@ c help                                # one usage line per command; `c help <nam
 | `hurt` | `hurt <damage> [part id] [--id <c:slot.gen>]` |
 | `interior-hide` | `interior-hide <mesh text | off>` (debug: building parts whose mesh path contains the text count as hidden by the floor view) |
 | `interior-debug` | `interior-debug <cover|shadow> <on|off>` (interior lighting debug switches; cover: the room-grid focus ignores surfaces above the viewed floor; shadow: shadow passes leave out what the view hides) |
-| `interior-view` | `interior-view <floor 0..3 | off>` (holds the interior view of the building over the camera target at a floor with no character inside; `state` lists it under `interior`) |
+| `interior-view` | `interior-view <floor | off>` (holds the interior view of the building over or under the camera target at a floor with no character inside; `state` lists it under `interior`) |
 | `object-sort` | `object-sort <on|off>` (debug: colour batches of objects drawn nearest first, the default, or in the order met) |
 | `kill` | `kill [--id <c:slot.gen>] \| kill --radius <m> [<x> <z>] [--animals]` |
 | `spawn-trace` | `spawn-trace on\|off\|clear\|summary\|dump <tsv path>` (every squad the population makes: source, template, leader record, position, terrain height, water depth, walkability, distance to the nearest player character) |
@@ -126,10 +129,11 @@ c help                                # one usage line per command; `c help <nam
 | `root-scan` | `root-scan <x> <z> <radius> [spacing] [length]` (counts free/slid/cut/refused root steps over a grid) |
 | `prospect` | `prospect` |
 | `putdown` | `putdown` |
-| `quickload` | `quickload [name]` |
+| `quickload` | `quickload [name [reset]]` |
 | `quicksave` | `quicksave [name]` |
 | `quit` | `quit` |
 | `ragdoll-dump` | `ragdoll-dump [--id <c:slot.gen>]` (the first selected character's ragdoll: each body's world place and each joint's twist and swing against its limits, degrees) |
+| `relation` | `relation <faction> <other\|all> [value]` (print two factions' relation both ways, or set it both ways, -100 to 100; `player` for the player's faction) |
 | `research` | `research [list \| queue <tech>]` |
 | `resume` | `resume` |
 | `say` | `say <text> [--id <c:slot.gen>]` |

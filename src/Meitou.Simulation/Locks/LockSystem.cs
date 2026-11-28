@@ -9,7 +9,7 @@ namespace Meitou.Simulation.Locks;
 
 /// <summary>
 /// Pick the lock of <see cref="Prisoner"/>'s cage (the original's Task_PickLock with a character target): the characters (the selection when empty)
-/// walk to it, or a caged one picks its own.
+/// walk to it, or a caged one picks it where it stands: its own, or another in its reach (<see cref="LockSystem"/>'s <c>PrisonerReaches</c>).
 /// </summary>
 public sealed record PickLockOrder(IReadOnlyList<CharacterId> Characters, CharacterId Prisoner) : OrderCommand
 {
@@ -86,6 +86,9 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 case PutShacklesOrder putOn:
                     PutShacklesInput(world, putOn);
                     break;
+                case TakeOffShacklesOrder takeOff:
+                    TakeOffShacklesInput(world, takeOff);
+                    break;
                 case ToggleDoorsOrder or ToggleDoorLocksOrder or Construction.SetBuildingPublic:
                     DoorInputs(world, command);
                     break;
@@ -112,7 +115,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     }
 
     /// <summary>
-    /// A pick-lock order: the first character listed that can reach the cage (its own, for a prisoner) picks its lock.
+    /// A pick-lock order: the first character listed that can reach the cage (for a prisoner, its own or one in its reach) picks its lock.
     /// </summary>
     void PickLockInput(World world, PickLockOrder pick)
     {
@@ -136,7 +139,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                     || !c.CarriedBy.IsNone)
                 continue;
 
-            if (c.IsImprisoned && c.InWhat != cage.Id) continue;   // a prisoner reaches only its own cage
+            if (c.IsImprisoned && !PrisonerReaches(world, c, cage, table.Next[s].Position)) continue;
 
             // One picker per order (the nearest is not looked for: the first listed whose repertoire has row 76); a prisoner picks
             // where it stands.
@@ -145,6 +148,33 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether a prisoner held at <paramref name="at"/> reaches <paramref name="cage"/> to work its lock (pick, cut or break): its own always,
+    /// another while it is <c>isAtLocation</c> for a character that is not moving (<c>AI::isWithinChoppingRange</c>, <c>FUN_14059c6d0</c>,
+    /// <b>Verified</b>): the flat distance to the cage's position marker nearest it below twice the cage's <c>use range</c>, on the cage's floor.
+    /// No walk can bring it there: the walks that give <c>isAtLocation</c> (1, 29, 67) are not in the imprisoned or chained repertoire (#1594).
+    /// Task_CutLock and Task_BruteForceLock resolve a character target to the cage it is held in (<c>FUN_140352af0</c>, <c>FUN_140353350</c>,
+    /// <b>Observed</b>) and rows 285 / 286 have no imprisoned test, as the pick, so the same reach holds for them (#1618); for a pole's prisoner
+    /// too (the rows are registered for the chained repertoire).
+    /// </summary>
+    static bool PrisonerReaches(World world, CharacterCold prisoner, Fixture cage, Vector3 at)
+    {
+        if (prisoner.InWhat == cage.Id) return true;
+        if (cage.Kind != FixtureKind.Cage) return false;
+
+        var stand = HeldFloor(world, prisoner, at);
+        var marker = world.Fixtures.PositionMarker(cage.Id, stand) ?? cage.Position;
+        float reach = cage.UseRange * FixtureRegistry.StillReachFactor;
+        return Vector2.Distance(Flat(stand), Flat(marker)) < reach && world.Fixtures.OnCageFloor(cage, stand, world.Walkability);
+    }
+
+    /// <summary>
+    /// Where a prisoner held at <paramref name="at"/> stands: on the floor under its own cage's use node nearest it
+    /// (<see cref="FixtureRegistry.FloorMarker"/>), as it is held at the cage's origin, which can stand 17 to 19 over that floor (#1383).
+    /// </summary>
+    static Vector3 HeldFloor(World world, CharacterCold prisoner, Vector3 at) =>
+        prisoner.InWhat is { } own && world.Fixtures.FloorMarker(own, at, world.Walkability) is { } floor ? at with { Y = floor.Y } : at;
 
     /// <summary>
     /// A get-out order: each character listed gets order 207 Escape cage through its queue (<see cref="CageEscape"/>), the queue cleared unless
@@ -207,8 +237,8 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     }
 
     /// <summary>
-    /// Each tick: a character in reach of the lock it picks (a prisoner at its own cage where it stands) works it; one downed or carried, or whose
-    /// lock is gone, gives up, and one sent elsewhere on its walk there drops it.
+    /// Each tick: a character in reach of the lock it picks (a prisoner where it stands) works it; one downed or carried, or whose lock is gone or
+    /// out of a prisoner's reach, gives up, and one sent elsewhere on its walk there drops it.
     /// </summary>
     void LockPickers(World world)
     {
@@ -233,6 +263,11 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 }
 
                 if (next[s].Task == (byte)CharacterTask.GoTo) AtWork(world, s);
+            }
+            else if (!PrisonerReaches(world, c, f, next[s].Position))
+            {
+                c.PickingLock = null;
+                continue;
             }
 
             if (c.StaggeredUntil > world.Tick) continue;   // a stagger interrupts the picking
@@ -300,5 +335,5 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     /// Posts a character's own line as "name: line" (a lock worker's "It's locked."). The line is a game msgid looked up on its own, so every
     /// language with a game catalogue shows it translated; the "{1}: {2}" frame is Meitou's.
     /// </summary>
-    static void Say(World world, CharacterCold c, string line) => world.Post(Loc.Tr("{1}: {2}", world.ShownName(c), Loc.Tr(line)));
+    static void Say(World world, CharacterCold c, string line) => world.Post(Loc.Tr("{1}: {2}", world.ShownName(c, ShownPlace.Notice), Loc.Tr(line)));
 }

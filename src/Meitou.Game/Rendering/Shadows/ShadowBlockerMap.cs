@@ -82,7 +82,7 @@ sealed class ShadowBlockerMap : IDisposable
         if (_blocker is null || _blocker.Desc.Width != size || _blocker.Desc.Layers != count)
         {
             _blocker?.Dispose();
-            _blocker = _gpu.CreateTexture(new TextureDesc(InternalFormat.R32F, size, size, Layers: count, Kind: TextureKind.Texture2DArray,
+            _blocker = _gpu.CreateTexture(new TextureDesc(InternalFormat.R16F, size, size, Layers: count, Kind: TextureKind.Texture2DArray,
                 Use: TextureUse.Sampled | TextureUse.ColourTarget | TextureUse.TransferSrc, Name: "shadow blocker map"));
             _blockerSampled = ShadowPass.Sampled(_gpu, _blocker, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge);
             _blockerPublished = false;
@@ -134,11 +134,24 @@ sealed class ShadowBlockerMap : IDisposable
     }
 
     /// <summary>
+    /// Frees the blocker map without touching its program; the receivers get the stand-in until it is made and published again.
+    /// </summary>
+    public void Release()
+    {
+        if (_blocker is null) return;
+
+        _blocker.Dispose();
+        _blocker = null;
+        _blockerSampled = default;
+        _blockerPublished = false;
+    }
+
+    /// <summary>
     /// Frees the map and its program.
     /// </summary>
     public void Dispose()
     {
-        _blocker?.Dispose();
+        Release();
         _blockerNative?.Dispose();
     }
 }

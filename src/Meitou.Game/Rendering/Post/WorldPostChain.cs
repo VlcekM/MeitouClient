@@ -56,6 +56,14 @@ interface IWorldPostChain
     GpuTexture SceneDepth { get; }
 
     /// <summary>
+    /// This frame's targets for the terrain's resolved colour (docs/render-terrain.md "Resolved colour", "Relief pass"): the prepass's, the colour
+    /// pass's, the relief pass's when <paramref name="relief"/> (else null) and the bindless indices the colour pass reads. False: the terrain draws its
+    /// colour over its patches.
+    /// </summary>
+    bool TerrainResolveTargets(bool relief, out PassTargets prepass, out PassTargets colour, out PassTargets? reliefTargets,
+        out TerrainResolveIndices inputs);
+
+    /// <summary>
     /// The scene render size after the upscaler's render scale, and the jitter the scene projection uses this frame.
     /// </summary>
     int RenderWidth { get; }
@@ -82,6 +90,34 @@ interface IWorldPostChain
     /// The GI resolve divisor (0: off); a backend without GI ignores it.
     /// </summary>
     int GiResolve { get; set; }
+
+    /// <summary>
+    /// This frame's sun is traced (set before <see cref="Begin"/>; needs <see cref="GiResolve"/>): the scene targets carry the sun term's target.
+    /// </summary>
+    bool TracedSun { get; set; }
+
+    /// <summary>
+    /// <c>--debug-shadows 4</c>: the traced share and the rays' mask drawn over the scene.
+    /// </summary>
+    bool TracedDebug { get; set; }
+
+    /// <summary>
+    /// Whether the characters' gathered light runs this frame (docs/render-gi.md "Characters"): the characters mark themselves as its receivers and
+    /// the traced scene holds them.
+    /// </summary>
+    bool CharacterOcclusionWanted { get; }
+
+    /// <summary>
+    /// The lit surfaces store their gloss for the reflections (docs/render-gi.md "Reflections"): the scene keeps the surface target even without
+    /// <see cref="GiResolve"/>. Set before <see cref="Begin"/>.
+    /// </summary>
+    bool SsrSurfaces { get; set; }
+
+    /// <summary>
+    /// Whether a code mod's post pass reads the surfaces' normals this frame (docs/modding.md "Post passes"): the lit fragments then store
+    /// theirs whatever else is on. A chain without the passes' normals never asks.
+    /// </summary>
+    bool SurfaceNormalsWanted => false;
 
     /// <summary>
     /// The sky's exposure band, read by the composite's exposure adaptation.

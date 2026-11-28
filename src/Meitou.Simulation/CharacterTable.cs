@@ -227,6 +227,11 @@ public sealed class CharacterCold
     public Vector3[] Path { get; set; } = [];
 
     /// <summary>
+    /// Where <see cref="Path"/> starts (the walker's spot when it asked): the leg to its first point begins there. Set with the path, not hashed.
+    /// </summary>
+    public Vector3 PathStart { get; set; }
+
+    /// <summary>
     /// The index into <see cref="Path"/> where its provisional long-range part begins (<see cref="PathResult.Exact"/>; int.MaxValue: none). Reaching
     /// it asks for the path again, at most every <see cref="MovementSystem.ProvisionalRepathSeconds"/> (<see cref="ProvisionalRepathTick"/>). Set
     /// with the path, not hashed.
@@ -856,8 +861,7 @@ public sealed class CharacterCold
     public bool CarryRelinkIsCarrier { get; set; }
 
     /// <summary>
-    /// While carried: lifted awake by a friendly carrier (the player's Pick Up on a standing squad mate), so it stays on the shoulder until put down
-    /// rather than being set down as one that came round.
+    /// While carried: awake on the shoulder (lifted awake by a friendly carrier, or come round there); it rides until put down.
     /// </summary>
     public bool CarriedAwake { get; set; }
 
@@ -961,6 +965,18 @@ public sealed class CharacterCold
     public Carrying.LootStart LootFlags { get; set; }
 
     /// <summary>
+    /// The character, told to open an inventory window (loot or container), was in combat or had an ally near it in combat when told
+    /// (<see cref="Player.InventoryPause"/>): its pause while the window is open ignores combat. Serial phases; not saved; hashed while set.
+    /// </summary>
+    public bool PauseIgnoresCombat { get; set; }
+
+    /// <summary>
+    /// The tick until which the character's jobs wait after the inventory window it held closed (<see cref="Player.InventoryPause"/>); 0: none.
+    /// Serial phases; not saved; hashed while set.
+    /// </summary>
+    public long JobsWaitUntil { get; set; }
+
+    /// <summary>
     /// The rescue job (148 <c>FIND_AND_RESCUE_IF_THERES_BEDS</c>, NUM8) is in <see cref="Jobs"/>: an idle character picks up a downed member of its
     /// faction by itself.
     /// </summary>
@@ -1026,8 +1042,8 @@ public sealed class CharacterCold
     internal Combat.BodyEvents BodyEvents { get; set; }
 
     /// <summary>
-    /// The tick its get-up after a knockout ends (<see cref="Combat.CombatSystem.GetUpClipSeconds"/> from waking, after the clip; Character +0x278
-    /// isCurrentlyGettingUp).
+    /// The tick its get-up after a knockout ends (its get-up clip's time from waking, <see cref="Combat.CombatSystem.GetUpClipSeconds"/> or an
+    /// animal's <see cref="Combat.CombatSystem.AnimalGetUpSeconds"/>, after the clip; Character +0x278 isCurrentlyGettingUp).
     /// </summary>
     public long GettingUpUntil { get; set; }
 
@@ -2164,6 +2180,8 @@ public sealed class CharacterTable
         if (k.FollowResume) hasher.Add(0x46526573);
         if (k.Replan) hasher.Add(0x52706C6E);
         if (k.OrderWins) hasher.Add(0x4F57696E);
+        if (k.PauseIgnoresCombat) hasher.Add(0x50496743);
+        if (k.JobsWaitUntil != 0) hasher.Add(k.JobsWaitUntil);
         if (k.OrderRoutine != CharacterTask.Idle) hasher.Add(0x4F527400 | (int)k.OrderRoutine);
         if (k.SecondList.Count > 0) HashSecondList(ref hasher, k.SecondList);
         if (k.SavedOrders is { } waiting) hasher.Add(0x53764F72 + waiting.Count);   // "SvOr": only while a load's orders wait

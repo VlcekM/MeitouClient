@@ -75,14 +75,15 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
 
     /// <summary>
     /// The act-out a pick-up or a container's opening works in where the character stands (<see cref="CharacterTask.Idle"/>) is done once the
-    /// item is taken or the container opened.
+    /// item is taken, or the container opened and its window closed again (the pause, <see cref="InventoryPause"/>).
     /// </summary>
     bool ITaskHandler.Done(World world, int slot, CharacterTask task)
     {
         var table = world.Characters;
         if (table.Next[slot].Task != (byte)task) return true;
         return task == CharacterTask.Idle && table.Cold(slot)!.PickingUpItem is null
-                && !(world.Player.OpeningContainer is not null && world.Player.ContainerWalker == table.IdOf(slot));
+                && !(world.Player.OpeningContainer is not null && world.Player.ContainerWalker == table.IdOf(slot))
+                && !(world.Player.OpenContainer is { } open && ContainerAccess.Holds(world, slot, open));
     }
 
     /// <summary>
@@ -167,7 +168,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     {
         var c = world.Characters.Cold(slot)!;
         if (order.Detail is GroundPick pick ? world.GroundItems.Find(pick.Id) is null
-                : world.Fixtures.Find(order.Site!) is not { Contents: not null })
+                : GroundBags.Find(world, order.Site) is null)
             return OrderCheck.Gone;
         return c is { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } && c.CarriedBy.IsNone ? OrderCheck.Run
                 : OrderCheck.Blocked();
@@ -193,7 +194,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     /// <summary>
     /// Saved: a container order (kind 0); a pick-up of a ground item names a runtime id and is not saved.
     /// </summary>
-    int IOrderOwner.SaveKind(OrderEntry order) => order.Detail is null ? 0 : -1;
+    int IOrderOwner.SaveKind(OrderEntry order) => order.Detail is null && !GroundBags.IsKey(order.Site) ? 0 : -1;
     /// <inheritdoc/>
     object? IOrderOwner.LoadDetail(World world, CharacterId self, Meitou.Data.Gameplay.Ai.TaskType row, int kind, CharacterId target) => null;
 
@@ -266,7 +267,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
 
                 // The notice is for the player's own characters (engine choice): an NPC or animal whose goal keeps trying an item it has no
                 // room for (ground food, a weapon while unarmed) would post it at every try (#683).
-                if (c.IsPlayer) world.Post($"{world.ShownName(c)}: Not enough room in my inventory");
+                if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)}: Not enough room in my inventory");
             }
         }
     }

@@ -184,6 +184,18 @@ msgid "A blow that destroys a character's head cuts it off, by the same rule the
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
 msgid "A character knocked down or killed by a blow falls with its own momentum and is pushed away from the hit, harder the heavier the blow and most at the part that was struck, its arms and legs flung by it, and a cut-off head flies the same way. Limp bodies have joints that ease to a stop and a slight muscle tone, so they settle into natural poses. In the game a body drops where it stood, its joints stopping hard."
 msgstr ""
 
@@ -277,6 +289,10 @@ msgstr ""
 
 #: src/Meitou.Game/Building/BuildingDescriptions.cs
 msgid "A simple stool to sit on."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -418,6 +434,10 @@ msgid "Adds a generated frame between rendered ones: nearly twice the frame rate
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Adjust the blue shift of colours in low light."
 msgstr ""
 
@@ -477,6 +497,14 @@ msgstr ""
 msgid "Also keeps the surroundings of your other squads' members loaded, not only the squad on the squad bar. Costs more video memory."
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/SettingHints.cs
+msgid "Altocumulus amount"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/SettingHints.cs
+msgid "Altocumulus density"
+msgstr ""
+
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "Always on"
 msgstr ""
@@ -530,6 +558,10 @@ msgid "An animal in a cage or on a pole breathes, looks around and lies down whe
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
+msgid "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
 msgid "Animals pick up items"
 msgstr ""
 
@@ -571,6 +603,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Apply the scene's colour and contrast adjustments."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Armour clipping"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -705,6 +741,10 @@ msgstr ""
 msgid "BUILDING"
 msgstr ""
 
+#: src/Meitou.Game/Mods/LuaHudOverlay.cs
+msgid "Back"
+msgstr ""
+
 #: src/Meitou.Game/Settings/LookPresets.cs
 msgid "Back to the game's value."
 msgstr ""
@@ -731,6 +771,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Balanced: more resident detail than Safe, with some headroom for macOS and other apps."
+msgstr ""
+
+#: src/Meitou.Game/Ui/RecordModsText.cs
+msgid "Base game, changed by: {1}"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkScenario.cs
@@ -805,7 +849,7 @@ msgstr ""
 msgid "Blood --"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Blood cells"
 msgstr ""
 
@@ -813,15 +857,15 @@ msgstr ""
 msgid "Blood decals drawn"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Blood on surfaces"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Blood on weapons and gear"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs
 msgid "Bloody footprints"
 msgstr ""
 
@@ -845,7 +889,7 @@ msgstr ""
 msgid "Body --"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Bolt tracers"
 msgstr ""
 
@@ -890,7 +934,19 @@ msgid "Build keys take a key, not a mouse button. Choose a key, or Esc to cancel
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
+msgid "Builders fetch all they need"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Builders name missing materials"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
 msgid "Building outline"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Building window above the information panel"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -1001,6 +1057,10 @@ msgstr ""
 msgid "Cascades past traced shadows"
 msgstr ""
 
+#: src/Meitou.Game/Building/BuildSearchBar.cs
+msgid "Categories"
+msgstr ""
+
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Censorship"
 msgstr ""
@@ -1021,7 +1081,7 @@ msgstr ""
 msgid "Character draw distance"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Character editor bar"
 msgstr ""
 
@@ -1033,8 +1093,12 @@ msgstr ""
 msgid "Character flights"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Character levels"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
+msgid "Character texture quality"
 msgstr ""
 
 #: src/Meitou.Simulation/Population/PopulationRoaming.cs
@@ -1043,6 +1107,10 @@ msgstr ""
 
 #: src/Meitou.Game/Ui/SquadAiTab.cs
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
+msgstr ""
+
+#: src/Meitou.Game/Ui/SquadAiTab.cs
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr ""
 
 #: src/Meitou.Game/Ui/SquadAiTab.cs
@@ -1121,6 +1189,14 @@ msgstr ""
 msgid "Choose which parts of the scene appear in reflections."
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/SettingHints.cs
+msgid "Cirrus amount"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/SettingHints.cs
+msgid "Cirrus density"
+msgstr ""
+
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Clear cache"
 msgstr ""
@@ -1161,7 +1237,7 @@ msgstr ""
 msgid "Close Doors"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Cloth sheen"
 msgstr ""
 
@@ -1221,7 +1297,7 @@ msgstr ""
 msgid "Conscious"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Contact shadows"
 msgstr ""
 
@@ -1231,6 +1307,22 @@ msgstr ""
 
 #: src/Meitou.Game/Host/Photo/PhotoMode.cs
 msgid "Contrast"
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Controls the coverage of the thicker Altocumulus clouds."
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Controls the coverage of the thinner Cirrus clouds."
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Controls the density (thickness/visibility) of the Altocumulus clouds."
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Controls the density (thickness/visibility) of the Cirrus clouds."
 msgstr ""
 
 #: src/Meitou.Game/Ui/HudPanels.cs
@@ -1586,6 +1678,10 @@ msgid "Draw the interface at the screen's size over a stretched picture (virtual
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
+msgid "Drop from loot"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
 msgid "Dropped items kept"
 msgstr ""
 
@@ -1657,7 +1753,7 @@ msgstr ""
 msgid "Every tutorial can show again, the ones already seen included."
 msgstr ""
 
-#: launcher/Meitou.Launcher/GraphicsPage.cs src/Meitou.Game/Settings/LookBar.cs
+#: launcher/Meitou.Launcher/GraphicsPage.cs
 msgid "Example"
 msgstr ""
 
@@ -1677,7 +1773,7 @@ msgstr ""
 msgid "Extreme"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Eye catchlights"
 msgstr ""
 
@@ -1757,7 +1853,7 @@ msgstr ""
 msgid "Far grass cover"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Far impostors"
 msgstr ""
 
@@ -1841,6 +1937,10 @@ msgstr ""
 msgid "Finer shading of hair, cloth, skin, eyes and metal on characters. Each part has its own switch."
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
+msgstr ""
+
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "Fixes"
 msgstr ""
@@ -1893,11 +1993,11 @@ msgstr ""
 msgid "Foliage draw distance x"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Foliage levels"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Foliage ranges"
 msgstr ""
 
@@ -1946,7 +2046,15 @@ msgid "Frame limit"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera."
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Frames per second while vertical sync is off."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Freed slaves stay free"
 msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
@@ -2017,7 +2125,7 @@ msgstr ""
 msgid "Game time"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Gear sway"
 msgstr ""
 
@@ -2065,7 +2173,7 @@ msgstr ""
 msgid "Giving first aid"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs
 msgid "Glass bottles"
 msgstr ""
 
@@ -2181,7 +2289,7 @@ msgstr ""
 msgid "Ground trails"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Ground-truth occlusion"
 msgstr ""
 
@@ -2229,7 +2337,7 @@ msgstr ""
 msgid "HOME"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Hair highlights"
 msgstr ""
 
@@ -2271,6 +2379,10 @@ msgstr ""
 
 #: src/Meitou.Game/Ui/SquadAiTab.cs
 msgid "Heal All"
+msgstr ""
+
+#: src/Meitou.Game/Ui/SquadAiTab.cs
+msgid "Heal Carried"
 msgstr ""
 
 #: src/Meitou.Game/Ui/SquadAiTab.cs
@@ -2325,6 +2437,10 @@ msgstr ""
 msgid "High"
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+msgid "High Altitude Clouds"
+msgstr ""
+
 #: src/Meitou.Game/Settings/LookPresets.cs
 msgid "High impact"
 msgstr ""
@@ -2335,6 +2451,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "High: keeps the most textures, terrain and objects resident. Best on a 16 GB-or-larger Mac with other memory-heavy apps closed."
+msgstr ""
+
+#: src/Meitou.Game/Settings/SettingHints.cs
+msgid "Higher finds fainter and longer edges and costs more; Ultra also softens texture detail."
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -2375,10 +2495,6 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Hostile squads that meet far from your squads fight it out by strength; the loser is wiped out. In the game nothing happens far away."
-msgstr ""
-
-#: src/Meitou.Game/Settings/LookPresets.cs
-msgid "Hot and dry"
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
@@ -2517,12 +2633,16 @@ msgstr ""
 msgid "Hybrid"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Hybrid GI"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/SettingHints.cs
 msgid "Hybrid tone map: ACES share"
+msgstr ""
+
+#: src/Meitou.Simulation/Construction/ConstructionSystem.cs
+msgid "I don't have any {1}."
 msgstr ""
 
 #: src/Meitou.Game/Title/FrontendScreens.cs src/Meitou.Game/Title/TitleMenu.cs
@@ -2593,7 +2713,7 @@ msgstr ""
 msgid "Incomplete: both runs are needed to submit."
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Indirect light"
 msgstr ""
 
@@ -2685,7 +2805,7 @@ msgstr ""
 msgid "Italian"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Item icons"
 msgstr ""
 
@@ -2903,6 +3023,14 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Let sunlight soften and warm under bare skin instead of ending at a hard edge."
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/SettingsMenu.cs
+msgid "Letterbox"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
+msgid "Letterbox aspect"
 msgstr ""
 
 #: src/Meitou.Game/Ui/ProductionWindows.cs
@@ -3258,7 +3386,7 @@ msgstr ""
 msgid "Meitou ports of your mods"
 msgstr ""
 
-#: launcher/Meitou.Launcher/MainWindow.axaml.cs
+#: launcher/Meitou.Launcher/Benchmarks/BenchmarkRunner.cs launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Meitou {1} is not installed any more."
 msgstr ""
 
@@ -3286,7 +3414,7 @@ msgstr ""
 msgid "Meitou: on"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs
 msgid "Mesh welding"
 msgstr ""
 
@@ -3318,11 +3446,11 @@ msgstr ""
 msgid "Metal needs an Apple-silicon Mac; choose Auto or Vulkan."
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs
 msgid "Metal on buildings"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Metal on characters"
 msgstr ""
 
@@ -3398,6 +3526,14 @@ msgstr ""
 msgid "Mod list saved: {1} enabled."
 msgstr ""
 
+#: src/Meitou.Game/Ui/RecordModsText.cs
+msgid "Mod: {1}"
+msgstr ""
+
+#: src/Meitou.Game/Ui/RecordModsText.cs
+msgid "Mod: {1}, changed by: {2}"
+msgstr ""
+
 #: src/Meitou.Game/Title/DataLoadErrors.cs
 msgid "Modifications to the GLOBAL_CONSTANTS will be lost, you'll have to set them again, sorry!"
 msgstr ""
@@ -3420,6 +3556,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/ModsFromSave.cs
 msgid "Mods of the save '{1}' applied."
+msgstr ""
+
+#: src/Meitou.Game/Ui/RecordModsText.cs
+msgid "Mods: {1}"
 msgstr ""
 
 #: src/Meitou.Game/Mods/ModReport.cs
@@ -3516,6 +3656,14 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/ModsPage.cs
 msgid "Name A-Z"
+msgstr ""
+
+#: src/Meitou.Game/Settings/LauncherSchema.cs
+msgid "Native"
+msgstr ""
+
+#: src/Meitou.Game/Settings/LauncherSchema.cs
+msgid "Native AA"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPlatform.cs
@@ -3749,6 +3897,10 @@ msgstr ""
 msgid "OVERWRITE SAVE"
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
+msgid "Object & foliage texture quality"
+msgstr ""
+
 #: src/Meitou.Game/Settings/LookPresets.cs
 msgid "Object LOD"
 msgstr ""
@@ -3791,6 +3943,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "On: render below the screen's size and upscale (MetalFX or TAA), with a render scale to choose. Off: render at the screen's size, or in full screen at a fraction of it with a resolution to choose."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "One storage window at a time"
 msgstr ""
 
 #: src/Meitou.Game/Ui/TooltipRuntime.cs
@@ -4073,11 +4229,11 @@ msgstr ""
 msgid "Polearms"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Polished armour"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Portrait and editor sun"
 msgstr ""
 
@@ -4253,7 +4409,7 @@ msgstr ""
 msgid "Raids keep their progress"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Rain drops and puddles"
 msgstr ""
 
@@ -4517,6 +4673,10 @@ msgstr ""
 msgid "SETTINGS"
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/SettingHints.cs
+msgid "SMAA quality"
+msgstr ""
+
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "SSAO is a cheap estimate; GTAO measures how much sky each pixel sees and keeps the colour of the light bounced in corners. Costs more."
 msgstr ""
@@ -4661,6 +4821,10 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
+#: src/Meitou.Game/Building/BuildSearchBar.cs
+msgid "Search buildings"
+msgstr ""
+
 #: launcher/Meitou.Launcher/MainWindow.axaml
 msgid "Search mods"
 msgstr ""
@@ -4731,6 +4895,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Selected"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
 msgstr ""
 
 #: src/Meitou.Game/Ui/FeedbackPanel.cs
@@ -4873,6 +5041,10 @@ msgstr ""
 msgid "Short sharp sun shadows where small things touch a surface."
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Shots into buildings"
+msgstr ""
+
 #: src/Meitou.Game/Settings/LauncherSchema.cs
 msgid "Shoulder"
 msgstr ""
@@ -4949,7 +5121,7 @@ msgstr ""
 msgid "Skin scatters light on this race (the default)."
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Skin sheen and glow"
 msgstr ""
 
@@ -5017,7 +5189,7 @@ msgstr ""
 msgid "Soft cascades"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Soft grazing sun"
 msgstr ""
 
@@ -5249,6 +5421,10 @@ msgstr ""
 msgid "Subscribing could not be started."
 msgstr ""
 
+#: src/Meitou.Game/Building/BuildSearchBar.cs
+msgid "Subtypes"
+msgstr ""
+
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "Sun shadow technique"
 msgstr ""
@@ -5329,6 +5505,10 @@ msgstr ""
 msgid "Take"
 msgstr ""
 
+#: src/Meitou.Game/Ui/ContextMenuWindow.cs
+msgid "Take off Shackles"
+msgstr ""
+
 #: src/Meitou.Game/Host/Photo/PhotoPanel.cs
 msgid "Take picture"
 msgstr ""
@@ -5405,11 +5585,15 @@ msgstr ""
 msgid "Terrain relief"
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
+msgid "Terrain texture quality"
+msgstr ""
+
 #: src/Meitou.Game/Settings/LauncherSchema.cs
 msgid "Texture filtering"
 msgstr ""
 
-#: src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/Settings/SettingHints.cs
+#: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Texture quality"
 msgstr ""
 
@@ -5869,7 +6053,7 @@ msgstr ""
 msgid "Traced near, cascades far"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/QualityTiers.cs src/Meitou.Game/Settings/SettingHints.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Traced sun shadows"
 msgstr ""
 
@@ -5923,6 +6107,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Turret gunners turn"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -6081,10 +6269,6 @@ msgstr ""
 msgid "VERSIONS"
 msgstr ""
 
-#: src/Meitou.Game/Settings/LookPresets.cs
-msgid "Vanilla colours"
-msgstr ""
-
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "Vegetation"
 msgstr ""
@@ -6205,7 +6389,7 @@ msgstr ""
 msgid "Water & reflections"
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/QualityTiers.cs
 msgid "Water beads"
 msgstr ""
 
@@ -6419,6 +6603,10 @@ msgstr ""
 msgid "against banding in smooth gradients; the game has none"
 msgstr ""
 
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs
+msgid "altocumulus and cirrus"
+msgstr ""
+
 #: src/Meitou.Game/Ui/MarkerImagePaths.cs
 msgid "an image is named by a path relative to the mod's folder"
 msgstr ""
@@ -6444,6 +6632,10 @@ msgid "black & white"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
+msgid "black bars"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "black haze"
 msgstr ""
 
@@ -6459,7 +6651,7 @@ msgstr ""
 msgid "built for another version of the game"
 msgstr ""
 
-#: launcher/Meitou.Launcher/GraphicsPage.cs src/Meitou.Game/Settings/LookBar.cs src/Meitou.Game/Settings/LookPresets.cs
+#: launcher/Meitou.Launcher/GraphicsPage.cs launcher/Meitou.Launcher/LookChoices.cs src/Meitou.Game/Settings/LookBar.cs src/Meitou.Game/Settings/LookPresets.cs
 msgid "built in"
 msgstr ""
 
@@ -6932,6 +7124,10 @@ msgid "the game's lamps shine through walls and everything else that stands in t
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
+msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "the game's picture is as bright at its corners as at its centre; Meitou can darken it towards the corners as a camera lens does, by the Vignette strength, in every camera (photo mode's Look tab is this same switch; docs/render-post.md \"Vignette and film grain\")"
 msgstr ""
 
@@ -6941,6 +7137,10 @@ msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Frame/Enhancements.cs
+msgid "the game's sky has only its one low cloud layer; Meitou can add altocumulus 10 km up and faint cirrus 26 km up that drift and change shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -7049,10 +7249,6 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
 msgid "{1} at {2}: run {3} of {4}, launch {5} of {6}"
-msgstr ""
-
-#: src/Meitou.Simulation/Trading/TradeSystem.cs
-msgid "{1} bought {2} for c.{3}"
 msgstr ""
 
 #: launcher/Meitou.Launcher/GraphicsPage.cs
@@ -7221,10 +7417,6 @@ msgstr ""
 msgid "{1} skipped: this build has no such benchmark."
 msgstr ""
 
-#: src/Meitou.Simulation/Trading/TradeSystem.cs
-msgid "{1} sold {2} for c.{3}"
-msgstr ""
-
 #: src/Meitou.Game/Mods/GameMods.cs
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr ""
@@ -7267,6 +7459,14 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
 msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
+msgstr ""
+
+#: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
+msgid "• Chosen quality tier (Meitou look), no upscaler or anti-aliasing"
+msgstr ""
+
+#: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
+msgid "• Full screen at 1920×1080 render resolution, Metal, VSync & frame limit off, HDR off"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs

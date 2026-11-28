@@ -282,8 +282,8 @@ public sealed partial class PopulationSystem
         if (p.Job == PlatoonJob.GoHome) return;
 
         // It stands still (FUN_1407ee790, Verified): a platoon of the player's faction, one off the zone grid, one inside the trimmed box of a loaded
-        // zone (it waits to be made), and a platoon left with a member caged.
-        if (p.Faction >= 0 && p.Faction == PlayerFactionOf(world) || p.Imprisoned) return;
+        // zone (it waits to be made), and a platoon left with a member caged (or, Meitou, loaded with them all caged: Platoon.CagedAtLoad).
+        if (p.Faction >= 0 && p.Faction == PlayerFactionOf(world) || p.Captive) return;
 
         // Job 0 of a persistent platoon becomes GOHOME (FUN_1407ee790, Verified): it stands still too, whatever its distance from home (9216 only
         // picks GOHOME over the idle hook); only a non-persistent one takes the engine's travel.
@@ -337,7 +337,7 @@ public sealed partial class PopulationSystem
         if (PlatoonContracts.EmployerGoal(world, p, _data, _settings.RoamArrivalRadius) is not { } contract) return false;
 
         p.Job = contract.Job;
-        if (contract.At is not { } target || p.Faction >= 0 && p.Faction == PlayerFactionOf(world) || p.Imprisoned || WaitsToLoad(p.Position))
+        if (contract.At is not { } target || p.Faction >= 0 && p.Faction == PlayerFactionOf(world) || p.Captive || WaitsToLoad(p.Position))
             return true;
 
         var goal = p.RouteGoal is { } last && Vector2.Distance(last, target) < ModFollowSlack ? last : target;
@@ -721,6 +721,7 @@ public sealed partial class PopulationSystem
         }
 
         p.Imprisoned = squad.Members.Any(m => table.TryResolveNext(m, out int ms) && table.Cold(ms)!.IsImprisoned);
+        p.CagedAtLoad = false;
         if (squad.Ai is { } flagged) p.IntactFlag = flagged.Intact;   // kept as it was at unload (+0x100)
         if (squad.Ai?.Current is { } running) FollowPackage(world, p, running);
 
@@ -784,7 +785,7 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        if (p.Pinned || p.Wild || p.Dead || p.Held) return;
+        if (p.Pinned || p.Wild || p.Dead || p.Captive) return;
         (p.Target, p.WaitLeft, p.Point) = (-1, 0, null);
     }
 
@@ -831,22 +832,48 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The squad's effective leader (<c>FUN_140792b90</c>, <b>Verified</b>): its leader while standing, else the cached <see cref="Squad.Backup"/>
-    /// while standing, else the first member (in list order) that is not down and stands in an active zone, which is cached as the backup; else the
-    /// leader itself, down or not. The member scan is skipped while the leader is in a bed or cage: the original tests the <i>leader's</i> bed or
-    /// cage state there, not the member's (<b>Verified</b> by the decompile; possibly a slip of the original).
+    /// while standing (and, an engine guard, still in the squad), else the first member (in list order) that is not down and stands in an active
+    /// zone, which is cached as the backup; else the leader itself, down or not. The member scan is skipped while the leader is in a bed or cage: the
+    /// original tests the <i>leader's</i> bed or cage state there, not the member's (<b>Verified</b> by the decompile; possibly a slip of the original).
     /// </summary>
     internal CharacterId EffectiveLeader(World world, Squad squad)
     {
+        var lead = FindEffectiveLeader(world, squad, out bool scanned);
+        if (scanned) squad.Backup = lead;
+
+        return lead;
+    }
+
+    /// <summary>
+    /// <see cref="EffectiveLeader"/> without caching a backup: a pure read, safe in any phase (the AI's think reads it from its partitions).
+    /// </summary>
+    internal CharacterId ActingLeader(World world, Squad squad) => FindEffectiveLeader(world, squad, out _);
+
+    /// <summary>
+    /// The squad's effective leader (<see cref="ActingLeader"/>) from any phase: its leader while standing (checked first, without looking up this
+    /// system), else as <see cref="ActingLeader"/> finds it; the stored leader without a population system.
+    /// </summary>
+    internal static CharacterId ActingLeaderOf(World world, Squad squad) =>
+        Standing(world.Characters, squad.Leader) ? squad.Leader : world.SystemOf<PopulationSystem>()?.ActingLeader(world, squad) ?? squad.Leader;
+
+    /// <summary>
+    /// <see cref="EffectiveLeader"/>'s search; <paramref name="scanned"/> when the answer came from the member scan, the one the original caches.
+    /// </summary>
+    CharacterId FindEffectiveLeader(World world, Squad squad, out bool scanned)
+    {
+        scanned = false;
         var table = world.Characters;
         if (Standing(table, squad.Leader)) return squad.Leader;
-        if (Standing(table, squad.Backup)) return squad.Backup;
+
+        // A backup that has left the squad since it was cached (split off, recruited, moved) is passed over (engine guard).
+        if (Standing(table, squad.Backup) && squad.Members.Contains(squad.Backup)) return squad.Backup;
         if (table.TryResolveNext(squad.Leader, out int ls) && table.Cold(ls) is { InSomething: not Locks.HeldState.None }) return squad.Leader;
         foreach (var m in squad.Members)
         {
             if (Ai.SquadIntact.Down(table, m) || !table.TryResolveNext(m, out int s)) continue;
             var at = table.Previous[s].Position;
             if (!_active.Contains(WorldLayout.ZoneOf(at.X, at.Z))) continue;
-            squad.Backup = m;
+            scanned = true;
             return m;
         }
 
@@ -1233,7 +1260,7 @@ public sealed partial class PopulationSystem
                 continue;
 
             table.Next[slot].Position = place;
-            world.Post(Loc.Tr("Character {1} of {2} tried to spawn inside walls!", world.ShownName(c), world.ShownName(squad)));
+            world.Post(Loc.Tr("Character {1} of {2} tried to spawn inside walls!", world.ShownName(c, ShownPlace.Notice), world.ShownName(squad)));
         }
     }
 
@@ -1450,6 +1477,13 @@ public sealed partial class PopulationSystem
         });
         return id;
     }
+
+    /// <summary>
+    /// The signature before <c>maxMembers</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public int SpawnPlatoon(
+        World world, int faction, string templateId, int homeSite, Vector2 around, float minRadius, float maxRadius, long money) =>
+        SpawnPlatoon(world, faction, templateId, homeSite, around, minRadius, maxRadius, money, 0);
 
     /// <summary>
     /// A code mod's player character (engine API, not in the original): one fresh character of the CHARACTER or ANIMAL_CHARACTER record

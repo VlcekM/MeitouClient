@@ -169,7 +169,8 @@ public sealed partial class ProductionSystem
 
         /// <summary>
         /// Whether carrying job <paramref name="k"/> can run: a corpse job as <see cref="CorpseCanRun"/>; an intruder job under way runs on while its
-        /// carrying out can (<see cref="DeliveryReady"/>), else its finder must find a body to lift.
+        /// carrying out can (<see cref="DeliveryReady"/>); with a body carried and none under way it starts one again (<see cref="CarriedOut"/>), else
+        /// its finder must find a body to lift.
         /// </summary>
         public DecisionCheck CanRun(World world, int slot, int k)
         {
@@ -185,6 +186,7 @@ public sealed partial class ProductionSystem
                 return cold.Carrying.IsNone || DeliveryReady(cold, kind) ? DecisionCheck.Runs : DecisionCheck.No("nothing to deliver to");
             }
 
+            if (!cold.Carrying.IsNone) return CarriedOut(world, slot, k, cold, kind);
             if (!Free(world, cold)) return DecisionCheck.No("cannot carry");
             return Found(world, slot, k, owner.FindIntruder(world, slot, cold, Lifted(world, cold.SquadId, table.IdOf(slot)), kind));
         }
@@ -225,7 +227,24 @@ public sealed partial class ProductionSystem
         }
 
         /// <summary>
-        /// Lifts the body <see cref="CanRun"/> found this tick and starts the errand, or, for 137 with a corpse carried, starts its delivery.
+        /// An intruder job of a character that carries a body with no carrying out under way (it was broken off, or the body was lifted otherwise):
+        /// the desire of 224 / 274 is 2.0 for any carried character the carrier does not regard as friendly (<c>FUN_1405a13a0</c>, <b>Verified</b>),
+        /// so the carrying out starts again from where the carrier stands (<see cref="CarryOutGoal"/>).
+        /// </summary>
+        DecisionCheck CarriedOut(World world, int slot, int k, CharacterCold cold, ErrandKind kind)
+        {
+            var table = world.Characters;
+            if (!DeliveryReady(cold, kind)) return DecisionCheck.No("nothing to deliver to");
+            if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { } body) return DecisionCheck.No("carrying");
+            if (owner.Carry!.Friendly(cold, body)) return DecisionCheck.No("carrying a friend");
+
+            _found = (world.Tick, slot, k, cold.Carrying, owner.CarryOutGoal(world, slot, kind));
+            return DecisionCheck.Run;
+        }
+
+        /// <summary>
+        /// Lifts the body <see cref="CanRun"/> found this tick and starts the errand, or, with a body carried (137's corpse, an intruder's carrying
+        /// out started again), starts its delivery.
         /// </summary>
         public void Start(World world, int slot, int k)
         {
@@ -237,7 +256,7 @@ public sealed partial class ProductionSystem
             var id = table.IdOf(slot);
             if (!cold.Carrying.IsNone)
             {
-                var delivery = new Errand { Kind = kind, Body = cold.Carrying, Delivering = true, Job = type };
+                var delivery = new Errand { Kind = kind, Goal = _found.Goal, Body = cold.Carrying, Delivering = true, Job = type };
                 owner._errands[id] = delivery;
                 owner.StepErrand(world, slot, cold, delivery);
                 return;
@@ -690,15 +709,15 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The finder of job 273 (<c>FUN_14099c250</c>, <b>Observed</b>): the carrier stands in a town of the player's and a downed character, not
-    /// carried or caged, stands in that same town inside its walls (<c>amInsideTownWalls</c>, <see cref="Kidnap.TownDutySystem.AmInsideTownWalls"/>;
-    /// true without that system); no building is needed, so a body in a courtyard counts.
+    /// The finder of job 273 (<c>FUN_14099c250</c>, <b>Observed</b>): the carrier's current town is a town of the player's and a downed character,
+    /// not carried or caged, has that same current town and stands inside its walls (<c>amInsideTownWalls</c>,
+    /// <see cref="Kidnap.TownDutySystem.AmInsideTownWalls"/>; true without that system); no building is needed, so a body in a courtyard counts.
     /// </summary>
     (CharacterId Id, Vector2 Goal)? FindTownIntruder(World world, int slot, CharacterCold cold, LiftedBodies lifted)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
-        if (PlayerTownAt(world, at) is not { } town) return null;
+        if (CurrentPlayerTown(world, at, cold) is not { } town) return null;
         var walls = world.SystemOf<Kidnap.TownDutySystem>();
         CharacterId? best = null;
         float bestD = float.MaxValue;
@@ -707,13 +726,42 @@ public sealed partial class ProductionSystem
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical: { Unconscious: true, Dead: false } } body) continue;
             var id = table.IdOf(s);
             if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone || !CarrySystem.CanBeLifted(body)) continue;
-            if (Carry!.Friendly(cold, body) || PlayerTownAt(world, table.Next[s].Position) != town) continue;
+            if (Carry!.Friendly(cold, body) || CurrentPlayerTown(world, table.Next[s].Position, body) != town) continue;
             if (walls is not null && !walls.AmInsideTownWalls(world, table.Next[s].Position)) continue;
             float d = Gap(at, table.Next[s].Position);
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
         }
 
         return best is { } found ? (found, OutsideTownGoal(world, town, at)) : null;
+    }
+
+    /// <summary>
+    /// The goal of a carrying out started again by a carrier already holding the body: outside the player's building or town it stands in, as the
+    /// finders' goals; where it stands when it is in none, so the body is let go at once (engine choice: Meitou's home building is the one the
+    /// carrier stands in).
+    /// </summary>
+    Vector2 CarryOutGoal(World world, int slot, ErrandKind kind)
+    {
+        var at = world.Characters.Next[slot].Position;
+        var here = new Vector2(at.X, at.Z);
+        var cold = world.Characters.Cold(slot)!;
+        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold) is { } town ? OutsideTownGoal(world, town, at) : here;
+        return EnclosedAt(world, at) is { } site ? OutsideGoal(world, site, at, kind) : here;
+    }
+
+    /// <summary>
+    /// The player's town a character at <paramref name="at"/> is in for 273 (the original's current town, <c>getCurrentTownLocation</c>: the status
+    /// town, <see cref="Ai.AiSystem.StatusTownAt"/> from the one it holds, so a carrier that dropped an intruder past the edge, within 1.5 x the
+    /// radius, is still in it): an outpost of the player's faction, or null. Without population data the town whose radius holds the point.
+    /// </summary>
+    PlayerTown? CurrentPlayerTown(World world, Vector3 at, CharacterCold cold)
+    {
+        if (_towns is not { } data) return PlayerTownAt(world, at);
+
+        var current = AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
+        if (current.PlayerTown <= 0 || world.Buildings.FindTown(current.PlayerTown) is not { } town) return null;
+
+        return town.Owner == world.Player.Faction ? town : null;
     }
 
     /// <summary>

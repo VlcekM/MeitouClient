@@ -157,8 +157,12 @@ public sealed class WorldSession : IDisposable
         next.CagedAnimalFix = World.CagedAnimalFix;
         next.BagSearchFix = World.BagSearchFix;
         next.PickUpTheftFix = World.PickUpTheftFix;
+        next.MissingMaterialsFix = World.MissingMaterialsFix;
+        next.FetchAllFix = World.FetchAllFix;
+        next.FreedSlaveFix = World.FreedSlaveFix;
         next.CounterTalk = World.CounterTalk;
         next.TakeIntoBackpack = World.TakeIntoBackpack;
+        next.DropFromLoot = World.DropFromLoot;
         next.ActionLog = World.ActionLog;
         try
         {

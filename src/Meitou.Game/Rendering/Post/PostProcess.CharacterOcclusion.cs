@@ -72,7 +72,21 @@ public sealed unsafe partial class PostProcess
     /// <summary>
     /// Whether this frame's characters should mark themselves as receivers for <see cref="RunCharacterOcclusion"/> (the surface target's bit 19).
     /// </summary>
-    internal bool CharacterOcclusionWanted => Options.CharacterOcclusion && GtaoOn && GiResolve > 0 && SupportsStorage(InternalFormat.Rgba16F);
+    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GtaoOn && GiResolve > 0 && SupportsStorage(InternalFormat.Rgba16F);
+
+    /// <summary>
+    /// Releases the character occlusion gather targets when <see cref="PostOptions.CharacterOcclusion"/> (or its prerequisites) is off.
+    /// </summary>
+    void ReleaseDisabledCharacterOcclusion()
+    {
+        if (CharacterOcclusionWanted) return;
+
+        _characterVisibility?.Texture.Dispose();
+        _characterGatherLast?.Texture.Dispose();
+        _characterGatherPooled?.Texture.Dispose();
+        _characterVisibility = _characterGatherLast = _characterGatherPooled = null;
+        _characterVisibilityFrame = -1;
+    }
 
     /// <summary>
     /// Traces the characters' occlusion. <paramref name="scene"/> must hold this frame's traced scene with its characters.
@@ -89,14 +103,17 @@ public sealed unsafe partial class PostProcess
         if (_characterVisibility is null)
         {
             using var batch = Gpu.Uploads.Begin();
-            _characterVisibility = Make(batch, _width, _height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post character gather");
+            _characterVisibility = Make(batch, _width, _height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post character gather",
+                storage: true);
         }
         if (_characterGatherPooled is null)
         {
             using var batch = Gpu.Uploads.Begin();
-            _characterGatherPooled = Make(batch, _width, _height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post character gather pooled");
+            _characterGatherPooled = Make(batch, _width, _height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post character gather pooled",
+                storage: true, transient: TransientLifetime.Single(TransientPhase.CharacterOcclusion));
         }
         CloseSegment();
+        Gpu.BeginTransientPhase(TransientPhase.CharacterOcclusion);
 
         // The characters' indirect light, gathered by rays (GiShaders.CharacterGather), a texel a pixel.
         float tanY = MathF.Tan(_fovNow * 0.5f);

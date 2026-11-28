@@ -104,7 +104,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 7;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -230,11 +230,13 @@ sealed class UserConfig
         }
     }
     /// <summary>
-    /// Whether the Metal path uses an upscaler (the default) or none: with it off the scene renders at the window's size, or in full screen at
-    /// <see cref="MetalRenderDivisor"/> of the screen's. Switched off by itself when MetalFX is unavailable.
+    /// Whether the Metal path uses an upscaler or none: with it off the scene renders at the window's size, or in full screen at
+    /// <see cref="MetalRenderDivisor"/> of the screen's. Null until the player chooses: the screen decides at each start
+    /// (<see cref="DefaultMetalUpscaling"/>). Off by itself when MetalFX is unavailable.
     /// </summary>
     [BenchmarkNeutral]
-    public bool MetalUseUpscaling { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? MetalUseUpscaling { get; set; }
     /// <summary>
     /// The Metal upscaler used while <see cref="MetalUseUpscaling"/> is on, kept while it is off: MetalFX balanced (temporal at 0.50) by default.
     /// Never <see cref="MetalUpscalerMode.Disabled"/>.
@@ -248,10 +250,34 @@ sealed class UserConfig
     public float MetalRenderScale { get; set; } = 0.5f;
     /// <summary>
     /// Without the Metal upscaler, in full screen: the screen's size divided by this (1 to <see cref="MetalRenderDivisorMax"/>, whole
-    /// numbers) is the size the scene renders at. In a window the scene is as large as the window.
+    /// numbers) is the size the scene renders at. In a window the scene is as large as the window. Null until the player chooses: the screen
+    /// decides at each start (<see cref="DefaultMetalRenderDivisor"/>).
     /// </summary>
     [BenchmarkNeutral]
-    public int MetalRenderDivisor { get; set; } = 1;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MetalRenderDivisor { get; set; }
+
+    /// <summary>
+    /// The tallest screen (pixels) that renders at its own size without MetalFX until the player chooses: the 1080p class (1920x1200, a 2560x1080
+    /// ultrawide).
+    /// </summary>
+    public const int MetalUpscalingNativeHeight = 1200;
+
+    /// <summary>
+    /// <see cref="MetalUseUpscaling"/> before the player chooses, for a screen <paramref name="screenHeight"/> pixels tall (null: unknown): off on a
+    /// Retina screen (two pixels per point), whose half resolution renders faster without MetalFX, which took 30-40% of the GPU time from 1080p
+    /// to 4K (Observed, M6); off on a screen up to <see cref="MetalUpscalingNativeHeight"/> pixels, where every Apple-silicon GPU renders the
+    /// screen's own size and MetalFX at 0.50 would make a quarter of the pixels; on elsewhere.
+    /// </summary>
+    public static bool DefaultMetalUpscaling(bool retina, int? screenHeight) =>
+        !retina && !(screenHeight <= MetalUpscalingNativeHeight);
+
+    /// <summary>
+    /// <see cref="MetalRenderDivisor"/> before the player chooses: half the screen's size on a Retina screen (one pixel per point), else the
+    /// screen's.
+    /// </summary>
+    public static int DefaultMetalRenderDivisor(bool retina) => retina ? 2 : 1;
+
     /// <summary>
     /// Without the Metal upscaler, in a window (full screen has <see cref="MetalRenderDivisor"/>): whether the scene renders at the window's real
     /// pixels (the default) or at its virtual Retina pixels, one per point, stretched to the window. It changes nothing where the window has one
@@ -575,6 +601,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixPunchReach { get; set; } = true;
     /// <summary>
+    /// Turrets and crossbowmen do not shoot a target inside another building they cannot see (Fixes settings; off: the line of fire alone decides,
+    /// as the game does, and walls without collision above the knee let shots through).
+    /// </summary>
+    public bool FixIndoorShots { get; set; } = true;
+    /// <summary>
     /// An animal fighting with a weapon drawn from its manufacturer (the Swamp Turtle) attacks with the elephant creature moves (Fixes settings;
     /// off: its weapon's moves, which its body cannot play, as the game does).
     /// </summary>
@@ -614,6 +645,21 @@ sealed class UserConfig
     /// </summary>
     public bool FixPickUpTheft { get; set; } = true;
     /// <summary>
+    /// A builder told to build a site it has no material for names the materials the site still owes (Fixes settings; off: "I don't have any
+    /// building materials." whatever the site lacks, as the game says; docs/game/buildings-production.md "Missing-material speech").
+    /// </summary>
+    public bool FixMissingMaterials { get; set; } = true;
+    /// <summary>
+    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits (Fixes settings; off: 2 units a
+    /// trip, as the game does; docs/game/buildings-production.md "Material delivery").
+    /// </summary>
+    public bool FixFetchAll { get; set; } = true;
+    /// <summary>
+    /// A slave the player sets free stops obeying its owner, so it stays out of its cage (Fixes settings; off: it walks back in, as the game does;
+    /// docs/optional-fixes.md "Freed slaves walk back into a cage").
+    /// </summary>
+    public bool FixFreedSlaves { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
@@ -639,6 +685,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixHeadTurnBack { get; set; }
     /// <summary>
+    /// Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is
+    /// supplied (Fixes settings; off by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
+    /// </summary>
+    public bool FixArmourClipping { get; set; }
+    /// <summary>
     /// The game's own heightmap has its holes filled and its needles lowered (Fixes settings; off: read as the file holds it, as the game does;
     /// read at start; <c>HeightmapRepair</c>, docs/formats/terrain.md "Holes and needles").
     /// </summary>
@@ -653,6 +704,16 @@ sealed class UserConfig
     /// off: the bare chance, as the game does; docs/game/ui-input.md "Pointer chance label").
     /// </summary>
     public bool FixLockpickLabel { get; set; } = true;
+    /// <summary>
+    /// A selected building's own window sits above the information panel while it is extended and follows its ^ button (Fixes settings; off: above
+    /// the collapsed panel, over the extended panel's state lines, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool FixBuildingWindowClear { get; set; } = true;
+    /// <summary>
+    /// Selecting another building while an order's storage or container is open beside the inventory closes them and shows the selected building's
+    /// window alone (Fixes settings; off: its window opens beside them, two storage windows at once, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool FixReplaceTargetWindow { get; set; } = true;
     /// <summary>
     /// The information panel was last left extended (its ^ button), written at every press; read at start while <see cref="KeepInfoPanel"/> is on.
     /// </summary>
@@ -681,6 +742,11 @@ sealed class UserConfig
     /// <c>World.TakeIntoBackpack</c>).
     /// </summary>
     public bool TakeIntoBackpack { get; set; }
+    /// <summary>
+    /// Items dragged out of a non-player character's loot window onto the ground drop there (Advanced settings, Meitou, on by default; off: they go
+    /// back, as in the game; <c>World.DropFromLoot</c>).
+    /// </summary>
+    public bool DropFromLoot { get; set; } = true;
     /// <summary>
     /// The pan speed factor while Shift is held (Controls settings, <see cref="MinShiftPanMultiplier"/> … <see cref="MaxShiftPanMultiplier"/>,
     /// default 2).
@@ -1122,6 +1188,41 @@ sealed class UserConfig
         if (from < 3) MigrateMetalUpscaling(json);
         if (from < 4) MigrateShadowCascades(json);
         if (from < 5) MigrateTickAhead(json);
+        if (from < 6) MigrateMetalDisplayDefaults(json);
+        if (from < 7) MigrateMetalSwitchNames(json);
+    }
+
+    /// <summary>
+    /// Layout 7 saves Metal's skin and icon switches under the shared catalogue's names, as Vulkan and the launcher do: <c>Meitou: Skin
+    /// scattering</c> becomes <c>Meitou: Skin</c> and <c>Meitou: Enhanced item icons</c> <c>Meitou: Item icons</c>.
+    /// </summary>
+    static void MigrateMetalSwitchNames(JsonObject json)
+    {
+        if (json["graphics"] is not JsonObject graphics) return;
+
+        foreach (var (old, now) in new[] { ("Meitou: Skin scattering", "Meitou: Skin"), ("Meitou: Enhanced item icons", "Meitou: Item icons") })
+        {
+            if (graphics[old] is not { } value) continue;
+
+            graphics.Remove(old);
+            graphics[now] ??= value;
+        }
+    }
+
+    /// <summary>
+    /// Layout 6 leaves <c>metalUseUpscaling</c> and <c>metalRenderDivisor</c> unsaved until the player chooses them (the screen decides). The game
+    /// wrote all four Metal display keys into every file, so one with all four at the earlier defaults (the switch on with MetalFX temporal at
+    /// 0.50, the division 1) loses those two; a file the launcher alone wrote has only the keys chosen there, and keeps them.
+    /// </summary>
+    static void MigrateMetalDisplayDefaults(JsonObject json)
+    {
+        bool Is(string key, double value) => json[key] is JsonValue v && v.TryGetValue(out double d) && Math.Abs(d - value) < 1e-3;
+        bool untouched = json["metalUseUpscaling"] is JsonValue on && on.TryGetValue(out bool upscaling) && upscaling
+            && Is("metalUpscaler", (int)MetalUpscalerMode.Temporal) && Is("metalRenderScale", 0.5) && Is("metalRenderDivisor", 1);
+        if (!untouched) return;
+
+        json.Remove("metalUseUpscaling");
+        json.Remove("metalRenderDivisor");
     }
 
     /// <summary>
@@ -1262,7 +1363,7 @@ sealed class UserConfig
         MetalRenderScale = Math.Clamp(MetalRenderScale, 0.33f, 1f);
         if (!Enum.IsDefined(MetalUpscaler) || MetalUpscaler == MetalUpscalerMode.Disabled) MetalUpscaler = MetalUpscalerMode.Temporal;
         if (MetalUpscaler is MetalUpscalerMode.Temporal or MetalUpscalerMode.Spatial) MetalRenderScale = Math.Clamp(MetalRenderScale, 0.4f, 1f);
-        MetalRenderDivisor = Math.Clamp(MetalRenderDivisor, 1, MetalRenderDivisorMax);
+        MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];

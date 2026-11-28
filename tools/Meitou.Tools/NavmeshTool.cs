@@ -612,8 +612,9 @@ static class NavmeshTool
             var c = V(2);
             if (!InTriangle(x, z, a, b, c, out float y)) continue;
             var n = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            string floor0 = g.Floor0Ranges.Any(r => t >= r.First && t < r.Last) ? " floor-0" : "";
             yield return $"triangle {t} y {y:0.0} area {g.Areas[t]} normal.y "
-                + $"{n.Y:0.00}{(t < g.BuildingLastTriangle ? " building" : " feature or foliage")}";
+                + $"{n.Y:0.00}{(t < g.BuildingLastTriangle ? " building" : " feature or foliage")}{floor0}";
         }
     }
 
@@ -651,6 +652,12 @@ static class NavmeshTool
         }
         foreach (var s in g.MeshSolids)
             if (x >= s.Min.X && x <= s.Max.X && z >= s.Min.Y && z <= s.Max.Y) yield return $"mesh solid (box) {s.Owner}";
+
+        foreach (var c in g.CodePoints)
+        {
+            if (Vector2.Distance(new(c.At.X, c.At.Z), new(x, z)) <= 30)
+                yield return $"outer door marker {c.Building} at {c.At.X:0.0},{c.At.Y:0.0},{c.At.Z:0.0}";
+        }
     }
 
     /// <summary>

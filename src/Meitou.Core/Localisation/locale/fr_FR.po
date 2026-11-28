@@ -608,6 +608,9 @@ msgstr "Le personnage {1} sur {2} a tenté d'apparaître dans un mur !"
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Les personnages ayant la tâche de médecin soignent aussi les personnages à terre des factions non hostiles"
 
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
+msgstr "Les personnages ayant le travail de médecin soigneront aussi les personnages non alliés que vos personnages portent"
+
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "Les personnages ayant la tâche de médecin soignent tout personnage à terre, ennemis compris"
 
@@ -1387,6 +1390,9 @@ msgstr "La tête se retourne"
 
 msgid "Heal All"
 msgstr "Soigner tout le monde"
+
+msgid "Heal Carried"
+msgstr "Soigner les personnes portées"
 
 msgid "Heal Neutrals"
 msgstr "Soigner les neutres"
@@ -5814,6 +5820,212 @@ msgstr "Donnez au bâtiment un nom à vous, affiché sur son panneau, son invent
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "Laissez vide pour le nom d'origine du bâtiment."
+
+msgid "Take off Shackles"
+msgstr "Retirer les fers"
+
+#. machine-translated
+msgid "High Altitude Clouds"
+msgstr "Nuages d'altitude"
+
+#. machine-translated
+msgid "altocumulus and cirrus"
+msgstr "altocumulus et cirrus"
+
+#. machine-translated
+msgid "the game's sky has only its one low cloud layer; Meitou can add altocumulus 10 km up and faint cirrus 26 km up that drift and change shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")"
+msgstr "le ciel du jeu n'a que sa seule couche de nuages bas ; Meitou peut ajouter des altocumulus à 10 km et de fins cirrus à 26 km d'altitude qui dérivent et changent de forme au fil du temps, s'incurvent vers un véritable horizon, rougeoient au coucher du soleil quand le sol est déjà sombre et cachent les étoiles la nuit ; les nuages plus bas passent devant (Vulkan ; docs/render-clouds.md \"High clouds\")"
+
+#. machine-translated
+msgid "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
+msgstr "Ajoute des nuages d'altitude à la skybox. Issu de Dynamic Skies d'ImpulseSpecifix."
+
+#. machine-translated
+msgid "Altocumulus amount"
+msgstr "Quantité d'altocumulus"
+
+#. machine-translated
+msgid "Controls the coverage of the thicker Altocumulus clouds."
+msgstr "Règle la couverture des altocumulus, plus épais."
+
+#. machine-translated
+msgid "Altocumulus density"
+msgstr "Densité des altocumulus"
+
+#. machine-translated
+msgid "Controls the density (thickness/visibility) of the Altocumulus clouds."
+msgstr "Règle la densité (épaisseur/visibilité) des altocumulus."
+
+#. machine-translated
+msgid "Cirrus amount"
+msgstr "Quantité de cirrus"
+
+#. machine-translated
+msgid "Controls the coverage of the thinner Cirrus clouds."
+msgstr "Règle la couverture des cirrus, plus fins."
+
+#. machine-translated
+msgid "Cirrus density"
+msgstr "Densité des cirrus"
+
+#. machine-translated
+msgid "Controls the density (thickness/visibility) of the Cirrus clouds."
+msgstr "Règle la densité (épaisseur/visibilité) des cirrus."
+
+#. machine-translated
+msgid "Drop from loot"
+msgstr "Lâcher depuis le butin"
+
+#. machine-translated
+msgid "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body."
+msgstr "Un objet glissé de l'inventaire d'un personnage inconscient ou mort vers le sol y tombe, comme pris à ce personnage : cela peut être vu comme un vol, et un corps dont la viande ou les pièces sont lâchées est dépecé. Dans le jeu, il retourne au corps."
+
+#. machine-translated
+msgid "Mod: {1}"
+msgstr "Mod : {1}"
+
+#. machine-translated
+msgid "Mods: {1}"
+msgstr "Mods : {1}"
+
+msgid "SMAA quality"
+msgstr "Qualité du SMAA"
+
+#. machine-translated
+msgid "Higher finds fainter and longer edges and costs more; Ultra also softens texture detail."
+msgstr "Plus haut trouve des bords plus faibles et plus longs et coûte plus ; Ultra adoucit aussi le détail des textures."
+
+#. machine-translated
+msgid "Native"
+msgstr "Native"
+
+#. machine-translated
+msgid "Native AA"
+msgstr "AA natif"
+
+#. machine-translated
+msgid "• Full screen at 1920×1080 render resolution, Metal, VSync & frame limit off, HDR off"
+msgstr "• Plein écran avec un rendu en 1920×1080, Metal, VSync et limite de FPS désactivés, HDR désactivé"
+
+#. machine-translated
+msgid "• Chosen quality tier (Meitou look), no upscaler or anti-aliasing"
+msgstr "• Niveau de qualité choisi (style Meitou), sans upscaler ni anticrénelage"
+
+#. machine-translated
+msgid "• No ray tracing: Low, Medium and High only"
+msgstr "• Pas de ray tracing : uniquement Bas, Moyen et Élevé"
+
+#. machine-translated
+msgid "Character texture quality"
+msgstr "Qualité des textures des personnages"
+
+#. machine-translated
+msgid "Terrain texture quality"
+msgstr "Qualité des textures du terrain"
+
+#. machine-translated
+msgid "Object & foliage texture quality"
+msgstr "Qualité des textures des objets et du feuillage"
+
+#. machine-translated
+msgid "Armour clipping"
+msgstr "Chevauchement d'armure"
+
+#. machine-translated
+msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
+msgstr "Adapte les maillages d'armure uniquement masculins portés par des personnages féminins pour qu'ils ne traversent pas le corps et rentre les armures de jambes volumineuses sous les longs manteaux lorsqu'aucun maillage de chevauchement n'est fourni. S'applique aux personnages nouvellement chargés ou rééquipés."
+
+#. machine-translated
+msgid "Letterbox"
+msgstr "Bandes noires"
+
+#. machine-translated
+msgid "Letterbox aspect"
+msgstr "Format des bandes noires"
+
+#. machine-translated
+msgid "black bars"
+msgstr "bandes noires"
+
+#. machine-translated
+msgid "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera."
+msgstr "Encadre le monde entre des bandes noires au format d'image choisi, comme un écran de cinéma, dans toutes les caméras."
+
+#. machine-translated
+msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
+msgstr "l'image du jeu remplit l'écran ; Meitou peut encadrer le monde entre des bandes noires au Format des bandes noires (2,39:1, le format large du cinéma, sauf changement), sous l'interface, dans toutes les caméras (docs/render-post.md \"Letterbox\")"
+
+#. machine-translated
+msgid "Search buildings"
+msgstr "Rechercher des bâtiments"
+
+#. machine-translated
+msgid "Categories"
+msgstr "Catégories"
+
+#. machine-translated
+msgid "Subtypes"
+msgstr "Sous-types"
+
+#. machine-translated
+msgid "I don't have any {1}."
+msgstr "Je n'ai pas de {1}."
+
+#. machine-translated
+msgid "Builders name missing materials"
+msgstr "Les bâtisseurs nomment les matériaux manquants"
+
+#. machine-translated
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr "Un bâtisseur à qui l'on ordonne de construire quelque chose sans en avoir les matériaux dit lesquels manquent, comme des plaques de fer. Le jeu dit toujours qu'il n'a pas de matériaux de construction, même quand il porte des matériaux de construction et que le chantier demande autre chose."
+
+#. machine-translated
+msgid "Shots into buildings"
+msgstr "Tirs dans les bâtiments"
+
+#. machine-translated
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgstr "Les tourelles et les arbalétriers ne tirent pas sur quelqu'un qui se trouve dans un autre bâtiment et qu'ils ne voient pas ; un arbalétrier s'approche plutôt. Dans le jeu, les murs de nombreux bâtiments n'arrêtent les tirs qu'au ras du sol, si bien que les tourelles extérieures continuent de toucher les gens à l'intérieur à travers les murs."
+
+#. machine-translated
+msgid "Freed slaves stay free"
+msgstr "Les esclaves libérés restent libres"
+
+#. machine-translated
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Un esclave que vous libérez d'une cage cesse d'obéir à son propriétaire et peut s'enfuir. Dans le jeu, il obéit toujours, et un esclave de ferme retourne aussitôt dans sa cage, qui se verrouille derrière lui."
+
+#. machine-translated
+msgid "Base game, changed by: {1}"
+msgstr "Jeu de base, modifié par : {1}"
+
+#. machine-translated
+msgid "Mod: {1}, changed by: {2}"
+msgstr "Mod : {1}, modifié par : {2}"
+
+#. machine-translated
+msgid "Builders fetch all they need"
+msgstr "Les bâtisseurs prennent tout le nécessaire"
+
+#. machine-translated
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "Un bâtisseur qui va chercher des matériaux dans un stockage prend tout ce dont le bâtiment a encore besoin et qu'il a la place de porter. Dans le jeu, il en prend deux à la fois et fait l'aller-retour au stockage pour chaque paire de plaques de fer ou de récoltes."
+
+#. machine-translated
+msgid "Building window above the information panel"
+msgstr "Fenêtre du bâtiment au-dessus du panneau d'informations"
+
+#. machine-translated
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr "La fenêtre d'un bâtiment s'ouvre au-dessus du panneau d'informations quand il est déplié, et se déplace avec lui, pour ne pas masquer les boutons du bâtiment comme Améliorer. Le jeu la place toujours au-dessus du panneau replié."
+
+#. machine-translated
+msgid "One storage window at a time"
+msgstr "Une seule fenêtre de stockage à la fois"
+
+#. machine-translated
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgstr "Sélectionner un bâtiment pendant qu'un stockage ou un conteneur est ouvert à côté de l'inventaire d'un personnage les ferme et affiche seule la fenêtre du bâtiment sélectionné. Le jeu ouvre aussi la fenêtre du bâtiment sélectionné, si bien que deux fenêtres de stockage s'affichent en même temps."
 
 #. machine-translated
 msgid "Graphics card"

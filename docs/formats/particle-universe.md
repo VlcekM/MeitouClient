@@ -33,6 +33,10 @@ kenshi_sparks and the lightning beams; `ParticleSimulation.Requested` does this.
 wrapping differ from opaque world shading. Original particles are not fogged like opaque meshes.
 A material whose fragment program defines `CLIP_INTERIOR` is cut inside open buildings (**Verified**, installed `basic.hlsl`;
 [interior cut](../render-interior-cut.md)).
+A material whose vertex program defines `AMBIENT` (`Basic_Coloured_Ambient_VP`: the rain, `Kenshi_rain_basic`) scales its colour by
+`clamp(5 sunDirection.y + 0.2, 0.1, 1)`, `sunDirection` being SharedSkyParams' light direction, whose height the game sets to 0 (then
+normalises) while the sun is below the horizon (**Verified**, installed `basic.hlsl`; `FUN_14066f190` sets `sunDirectionReal` first, then
+the clamped `sunDirection`): at night the factor is 0.2, not the 0.1 the real sun would give (#1591).
 CAMERA effects use one unit, camera-ahead cube and respawn/wrap geometry; GLOBAL sphere and
 GLOBAL_POINT rings are different. Coordinate basis and previous camera movement must match wraps.
 

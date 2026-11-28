@@ -392,8 +392,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The role list a player-faction mind's tiers score: its autonomous squad's package list for its role (<see cref="PlayerSideBoard"/>; none for
     /// any other player squad). An obeying slave's master's Slave list is the job passes' (<see cref="ObeyedRoles"/>).
     /// </summary>
-    internal static IReadOnlyList<AiGoal> PlayerSideRoles(Squad squad, CharacterId id, CharacterCold cold) =>
-        PlayerSideBoard(squad).Roles[(int)RoleOf(squad, id, cold)];
+    internal static IReadOnlyList<AiGoal> PlayerSideRoles(World world, Squad squad, CharacterId id, CharacterCold cold) =>
+        PlayerSideBoard(squad).Roles[(int)RoleOf(world, squad, id, cold)];
 
     /// <summary>
     /// One character's chooser (<see cref="Ladder"/>), one ladder per think: first the order step for everyone, whose pick (an order that runs or can
@@ -418,7 +418,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return;
         }
 
-        var roles = board.Roles[(int)RoleOf(squad, id, cold)];
+        var roles = board.Roles[(int)RoleOf(world, squad, id, cold)];
         ThinkNpc(world, i, id, cold, mind, squad, board, roles, hour, row, replan);
     }
 
@@ -435,7 +435,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         if (DecisionSystem.Down(cold) || row is null) return;
 
-        var roles = PlayerSideRoles(squad, id, cold);
+        var roles = PlayerSideRoles(world, squad, id, cold);
         var tiers = TierRungs.Local.Bind(this, world, i, id, mind, squad, board, roles, hour, replan);
         var pick = Ladder.Run(world.Decisions.Steps, row, tiers, cold.Jobs.Count > 0);
         row.Pick = pick;
@@ -838,8 +838,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static bool HoldsObedience(CharacterCold cold) => cold.IsPlayer ? Kidnap.ObedientSlave.HasJob(cold) : !cold.ObedienceLost;
 
     /// <summary>
-    /// The role list a member takes (docs/game/ai.md "Goal loading"): the squad leader the leader's, else by its squad role. Public for code mods; a
-    /// pure read of the squad's leader and the character's role, safe in any phase.
+    /// The role list a member takes (docs/game/ai.md "Goal loading", docs/game/ai-tasks.md "Precedence" step 4): the squad's effective leader
+    /// (<see cref="PopulationSystem.ActingLeaderOf"/>, <c>FUN_140792b90</c>: a member standing in for a leader who is down) and the leader take the
+    /// leader's, the others theirs by squad role. Public for code mods; a pure read, safe in any phase.
+    /// </summary>
+    public static AiRole RoleOf(World world, Squad squad, CharacterId id, CharacterCold cold) =>
+        PopulationSystem.ActingLeaderOf(world, squad) == id ? AiRole.Leader : RoleOf(squad, id, cold);
+
+    /// <summary>
+    /// The role list a member takes by its place in the squad alone: the stored leader the leader's, else by its squad role, whoever stands in for a
+    /// leader who is down (<see cref="RoleOf(World, Squad, CharacterId, CharacterCold)"/>, which the chooser uses). Kept for code mods.
     /// </summary>
     public static AiRole RoleOf(Squad squad, CharacterId id, CharacterCold cold) =>
         squad.Leader == id || cold.Role == (int)SquadRole.Leader ? AiRole.Leader
@@ -865,7 +873,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         int hour = world.Hour;
 
-        var roles = ObeyedRoles(world, squad, cold) ?? board.Roles[(int)RoleOf(squad, world.Characters.IdOf(slot), cold)];
+        var roles = ObeyedRoles(world, squad, cold) ?? board.Roles[(int)RoleOf(world, squad, world.Characters.IdOf(slot), cold)];
         return Lists(roles, type, hour) || Lists(mind.RaceGoals, type, hour);
     }
 
@@ -877,7 +885,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         int hour = world.Hour;
         if (Lists(ObeyedRoles(world, mind.Squad, cold), type, hour)) return true;
-        if (Lists(PlayerSideRoles(mind.Squad, world.Characters.IdOf(slot), cold), type, hour)) return true;
+        if (Lists(PlayerSideRoles(world, mind.Squad, world.Characters.IdOf(slot), cold), type, hour)) return true;
 
         return world.SystemOf<AiSystem>()?.OnRungs(type) == true && Lists(mind.RaceGoals, type, hour);
     }
@@ -1248,7 +1256,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var cold = world.Characters.Cold(self.Slot)!;
         var target = targeting == TaskTargetType.SquadMission
             ? board.MissionTarget
-            : Kidnap.ObedientSlave.OwnerOf(world, cold) ?? squad.Leader;
+            : Kidnap.ObedientSlave.OwnerOf(world, cold) ?? PopulationSystem.ActingLeaderOf(world, squad);
         if (target.IsNone || target == self || !world.Characters.IsAlive(target)) return 0;
 
         return type == TaskType.FollowUrgentEscape ? EscapeDesire(world, self.Slot, target.Slot) : FollowDesire(type, target);
@@ -2824,7 +2832,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static void ActPatrol(World world, int slot, AiMind mind, Blackboard board)
     {
         var table = world.Characters;
-        bool leader = mind.Squad.Leader == table.IdOf(slot);
+        bool leader = PopulationSystem.ActingLeaderOf(world, mind.Squad) == table.IdOf(slot);
         if (!leader)
         {
             Become(world, slot, CharacterTask.Follow);
@@ -3541,7 +3549,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             // The walk is over: arrived, or it ended elsewhere (no way there, or a fight took it).
             mind.Walking = false;
-            WalkOver(table, slot, mind, target, here, away);
+            WalkOver(table, slot, mind, target, away);
             if (mind.FailedWalks >= MaxFailedWalks)
             {
                 mind.FailedWalks = 0;
@@ -3565,7 +3573,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             }
         }
 
-        if (away && mind.ArrivedThere(target, here)) return true;   // its path ended there and it has not been moved off since: arrived
+        if (away && mind.ArrivedThere(target, n.Position)) return true;   // its path ended there and it has not been moved off since: arrived
         if (away)
         {
             WalkTo(world, slot, target, mode);
@@ -3592,7 +3600,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// and one it gave up ends the goal's commitment; one another system stopped (a captive job's or lock round's stand) is neither, so the next
     /// act-out walks again.
     /// </summary>
-    static void WalkOver(CharacterTable table, int slot, AiMind mind, Vector2 target, Vector2 here, bool away)
+    static void WalkOver(CharacterTable table, int slot, AiMind mind, Vector2 target, bool away)
     {
         if (!away)
         {
@@ -3606,7 +3614,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (!fought && cold.WalkEnd == WalkEnd.Finished && table.Next[slot].Task == (byte)CharacterTask.Idle)
         {
             mind.ArrivedAt = target;
-            mind.ArrivedFrom = here;
+            mind.ArrivedFrom = table.Next[slot].Position;
             mind.FailedWalks = 0;
             return;
         }
@@ -4544,6 +4552,21 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         CurrentTown(world, at) is { IsNone: false } town ? town : StatusTownAt(data, world, at, CampaignTown.None);
 
     /// <summary>
+    /// Whether a squad given <paramref name="building"/> as its home notes its template there on attaching: when the building has no record (a
+    /// save from before records), or when the record's template is no other squad's that has the building as its given home: a homeless squad's
+    /// stamp, which saves from before #1567 hold (engine choice: such a record is repaired by the residents).
+    /// </summary>
+    static bool NeedsNote(World world, string building, SquadTemplate template)
+    {
+        if (world.Fixtures.RecordOf(building) is not { } record) return true;
+        if (record.Template is not { } stamped || stamped == template.Id) return false;
+
+        foreach (var other in world.Squads.All)
+            if (other.TemplateId == stamped && other.HomeBuilding?.Key == building) return false;
+        return true;
+    }
+
+    /// <summary>
     /// Gives a squad its AI: its home (assigned, or the one its town gave it), whose template and initial door state apply, and a new blackboard of
     /// its template's packages and its faction's <c>AI fallback</c> (<see cref="AiDatabase.Packages(SquadTemplate, string, bool)"/>), taken as
     /// already in the town it starts in; a saved squad's AI state is applied to it.
@@ -4557,9 +4580,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool given = squad.HomeBuilding is not null;
         var home = PlatoonOf(world, squad) is null && packages.Count > 0 ? AssignHome(world, squad, template) : squad.HomeBuilding;
 
-        // A building the squad claims itself takes its template (FUN_140553210); one its town gave it was noted when it was made, a saved squad's
-        // (from a save with no building record) now.
-        if (home is not null && template is not null && (!given || world.Fixtures.RecordOf(home.Key) is null))
+        // Only a home the squad was given is an assignment (FUN_140553210): one its town gave it was noted when it was made, a saved squad's now
+        // when its record needs it. A bar squad or roamer has no home in the original, so the building AssignHome picks for it (engine choice)
+        // keeps its residents' record (#1567: a Mercenary guild squad's template on Blister Hill's bar refused its beds).
+        if (given && home is not null && template is not null && NeedsNote(world, home.Key, template))
             world.Fixtures.NoteAssigned(home.Key, template);
 
         // The template's initial door state applies to the home it is given (docs/game/locks.md "Doors"); the first squad's wins, a saved building

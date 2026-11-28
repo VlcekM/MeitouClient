@@ -315,7 +315,7 @@ through one helper (`FUN_1405c9a70(char, event, maxSqDist)`): **dropped when the
   `Impact` on a pooled object at the spot, `Impacts` = the ground's name (Stone for anything unnamed). `Attack` on a shooter.
 - **Voices** (`VO_Bank`, loaded explicitly). A person's `VO_Races` = RACE `sounds` (0..3: Human, Shek, Hive, Robot; other: Human) plus `_Male` / `_Female` unless single-gender; an animal's `Creature_VO` = RACE
   `sounds` less 4 indexing Beak, Bull, Cage, Dog, Duck, Gar, Goat, Gorillo, IronSpider, Leviathan, Pack, Spider, Turtle (below 4: Dog). A landed hit: **50 %** (`random & 8`) `VO_Get_Hit` (animals `VO_Creature_Take_Damage`).
-  Animals only: `VO_Creature_Die` when they go down, `VO_Creature_Victory` for the attacker, `VO_Creature_Alert` when threat goes from none to some, `VO_Creature_Passive` on a 20 to 60 s timer (the first up to 100 s; **Verified** `FUN_1405cdf00`: nothing while the animal is down and the timer stays due; in combat mode the call is skipped but the timer still reschedules). People have no
+  Animals only: `VO_Creature_Die` when they go down, `VO_Creature_Victory` for a melee striker whose blow beat the victim's whole squad (`FUN_1404394f0`, [squad defeat](game/factions-squads-towns.md), **Verified**), `VO_Creature_Alert` when threat goes from none to some, `VO_Creature_Passive` on a 20 to 60 s timer (the first up to 100 s; **Verified** `FUN_1405cdf00`: nothing while the animal is down and the timer stays due; in combat mode the call is skipped but the timer still reschedules). People have no
   other voice events in the exe's character code (grunts on swings are inside the attack events' containers).
 - **Character tasks** (all through the same helper unless noted; slots 1 / 2 / 3 of a task are start / update / end): `Character_Build_Loop_Start` and `_Stop` (Build 2, Repair 95), `Character_Medic_Start` / `_Stop` (First aid),
   `Character_Unlock` (loop, 1000 units; started by Task_UnlockDoor, Task_PickLock (also for shackles) and Task_CutShackles (also locks) at their start; Task_BruteForceShackles starts none) stopped by `Character_Unlock_Success` (slot 2 when a roll, cut or
@@ -360,7 +360,7 @@ through one helper (`FUN_1405c9a70(char, event, maxSqDist)`): **dropped when the
   biome's slots, a character on a building floor refused (`CharacterAudio.FloorSurface`, the null-handle test), the 100-instance pool kept by counting kicks for 10 s of the frame
   clock, `Dustkick01` fired with `Burst` for 0.25 s (its emitters are forced). With `contactfoam` a foot over wet ground takes the shallow splash instead of dust. A machine's ground
   events (the farms' `Impact Farm`, no bone, speed 0) ride on the operator's clip as its sounds do; only a biome slot with min speed 0 kicks dust for a farmer (**Verified**:
-  `FUN_140065330` reads the biome only). Debug: `ground-at`, `dust-stats` ([agent-playtest](agent-playtest.md)). **Observed** (`t_desert_gold`, a runner on sand): a faint cloud
+  `FUN_140065330` reads the biome only). Debug: `ground-at`, `dust-stats` ([agent-playtest](agent-playtest.md)). **Observed** (a runner on sand): a faint cloud
   behind each step, 9 kicks in about a second of running.
 
 Meitou (`CharacterSounds`, `AnimationSoundEvents`, `GroundSurfaces` in `Meitou.Game.Audio`; `CharacterAudio`): characters within 1100 units of the eye get an object (dropped past 1400, or when they leave the snapshot);
@@ -382,7 +382,7 @@ Task sounds in Meitou (`CharacterLoop`, `CharacterSounds.Job` / `.Carried`; `Cha
 then; **engine choice**: an interrupted cut is stopped too). Breaking shackles has no loop, as in the exe. One-shots: `Character_Loot` when `Task.Loot` starts; `Character_Bed` (`Bed` = `Get_In` / `Get_Out`) when the bed state changes; `Character_Pick_Up_Person` when a body is lifted and `Character_Drop_Person` when a put-down order sets it down (both on the carried person, with
 its `Armor_Worn`; a drop by knock-out or ragdoll is silent, as in the exe); from `World.Sounds`: `Character_Consume` (`Consume` = `Eat`, 200 units) when `FeedSystem` feeds, `Character_Unlock_Success` when a pick works, a character is freed from shackles (picked, cut or broken) or a warden unlocks a door or cage, `Character_Lock` when a
 warden locks one, `Character_Pick_Up_Ground` on a character that takes a ground item (all or part of the stack), and, as the sound of `PutShacklesOrder` (the player's stand-in for the exe's drag of shackles onto the target's armour slot, which posts `Item_Drop`
-on the GUI object with `Inventory_Items` of the item, `FUN_140715560`), that `Item_Drop` through `UiSounds` when the shackles are on. The exe's AI cuffing (`Task_CuffTarget`: "Restraining" bar, `medic` animation) posts no event (**Verified**: no `PostEvent` caller in it), so a put-on by anyone but the player is silent. The RE found no task sound for dismantling (order 96; only `Task_Build`, orders 2 and 95, loops: **Observed**), so it is silent but for `Thing_Complete` when done.
+on the GUI object with `Inventory_Items` of the item, `FUN_140715560`), that `Item_Drop` through `UiSounds` when the shackles are on; `TakeOffShacklesOrder` (the stand-in for dragging open shackles out of the slot into the grid) posts the same when they come off (`SoundKind.ShacklesOff`). The exe's AI cuffing (`Task_CuffTarget`: "Restraining" bar, `medic` animation) posts no event (**Verified**: no `PostEvent` caller in it), so a put-on by anyone but the player is silent. The RE found no task sound for dismantling (order 96; only `Task_Build`, orders 2 and 95, loops: **Observed**), so it is silent but for `Thing_Complete` when done.
 `Character_Inspect` (**Verified**, `Task_Loot_Order` start `FUN_140354dc0`: `Character_Loot` for a character target, else `Character_Inspect`, 1000 units; containers, storage, furnaces and the
 other loot targets of [ui-input](game/ui-input.md) are order 26): on the opener when a container's window opens (`ContainerAccess.ContainerWorkers`, `SoundKind.Inspected`) and when a player storage the
 building menu walked the selection to opens (`BuildMode.UpdateStorageOpening`). `Sell_Item` from shoppers (**Verified**, `FUN_1409a14b0`: after a unit is bought, whether or not the buyer keeps it, when the
@@ -479,8 +479,8 @@ host running without sound.
     pans them left/right by direction (equal power). The ambience has no attenuation and no sends, so these get neither distance gain nor reverb.
   - **Positions, attenuation, reverb**: [below](#game-objects-3d-and-attenuation).
 - `AudioOutput` keeps four blocks of 1024 frames (23 ms each at 44100 Hz) queued on one OpenAL Soft streaming source, refilled by a thread. Every 0.5 s it checks
-  `ALC_CONNECTED`; a lost device (unplugged, switched or disabled output) is reopened on the current default with `alcReopenDeviceSOFT`,
-  since OpenAL otherwise stays silent until restart (issue #309).
+  `ALC_CONNECTED`; a lost device, or a changed system default output, is reopened on the current default with `alcReopenDeviceSOFT`,
+  since OpenAL otherwise stays silent until restart (issues #309, #1525).
 - `AmbienceDirector` is the game's rules above: biome under the pivot, day/night, `Camera_Zoom`, `Time_in_Game`, rain and wind. Two
   fixes of the game's bugs, each a switch on the Fixes settings page (off plays as the game): the delayed-load suffix bug is not copied (the right event always plays; `Ambience after loading`), and the wind is stopped with
   `Weather_Wind_End` (`Wind stops`; off posts the game's `Weather_Wind_Stop`).
@@ -498,7 +498,8 @@ host running without sound.
   - **Timing.** A start is placed at the output frame at or after the exact time inside the block being mixed, with the fractional part as
     the clip's starting phase, and a clip fades into silence over its last frame, so a segment that follows another at its cue leaves no
     gap and no overlap: the main theme's 281.7 s loop, 12,423,326.475 output frames long, repeats without a missing or doubled frame.
-  - Plays are not exclusive: a `_Play` posted while the last still sounds (a short `Music frequency`) starts a second instance. Not done, since no Kenshi bank needs it: stingers, transition segments, special track types, clip
+  - Plays are not exclusive: a `_Play` posted while the last still sounds (a short `Music frequency`) starts a second instance unless a
+    [playback limit](#playback-limits) turns it away. Not done, since no Kenshi bank needs it: stingers, transition segments, special track types, clip
     automation, the transition rules' fades, `continue playback`, the radio's 3D attenuation. `UnloadBank` cuts what plays from the bank,
     drops its recordings and objects (those of the same id in another loaded bank stay).
 - `MusicDirector` is the game's music rules above. `Update(music)` each frame takes the `music` of the region under the pivot (null when
@@ -583,7 +584,7 @@ stream) from where it stopped; a one-shot that ran out meanwhile ends. Trimmed m
 capped. A stream is never sought: NVorbis 0.10.5's `SeekTo` does not work on the converted WEMs (**Verified** on the install's banks: a fresh reader, one
 seek, one read of 4096 frames against the straight decode, 12 places in each clip of 15 s or more; of the first 1601 seeks 60 never returned from the read,
 131 threw `GranulePos mismatch` and 138 gave other samples). A read that never returns stops the mixer: every sound gone until restart, nothing in the log
-(issues #538, #542; the quiet ambience beds are the first voices capped in a crowd, and sought when they came back). The game's own Wwise limits (`STMG` max voices and volume threshold, each node's max instances, read but not modelled) are not this rule. The `--quit-after` log
+(issues #538, #542; the quiet ambience beds are the first voices capped in a crowd, and sought when they came back). The game's own Wwise limits (`STMG` max voices and volume threshold, read but not modelled; each node's max instances, [below](#playback-limits)) are not this rule. The `--quit-after` log
 shows how many sounds were capped. After the mix a peak limiter (both modes, `AudioOutput.Limit`: ceiling 0.89, instant attack, 0.15 s release) turns a
 loud sum down instead of hard-clipping it at the 16-bit conversion.
 
@@ -591,6 +592,21 @@ Starting a sound is the real cost of a big fight: opening a Vorbis stream (its c
 hundreds of footsteps, swings and hits a second overran the audio thread (**Observed** with `meitou-tools audio render`: 700 hits and grunts in 8 s cost 1.7 s
 of mixing). Clips up to 20 s are decoded once and shared by their voices (`PcmCache`, up to 256 MB; longer clips, the music and anything past the budget
 stream as before): the same render takes 0.57 s, about 0.3 ms a sound once its clip is decoded. A capped voice on shared samples catches up by moving its place.
+
+### Playback limits
+
+A node's advanced settings ([node base](formats/wwise-bnk.md#node-base) item 8) may limit how many of its plays sound at once on one game object.
+`WwisePlayer.AdmitPlay` applies a limit when every reading of the format agrees: the node sets max instances, overrides its parent's limit (bit 3)
+or has no parent, sets neither bit 1 nor bit 2, and each play sounds one voice at a time (a sound; a step or uncrossfaded continuous random or sequence
+container; a step switch container with at most one child per value), so counting plays and counting voices are the same. A new play of the node or of
+anything under it (not a child of a play already inside it) on a full object is turned away when bit 0 is set, else the oldest plays are stopped at once.
+Plays that are fading out do not count. Not applied (left unlimited): bit 2 (15 containers of `SFX_General_Bank`; it is set only together with bit 3),
+layer containers and other nodes that sound several voices at once.
+
+**Observed** (`meitou-tools audio` on the install's banks): of the 24 banks only `SFX_General_Bank` limits, 47 nodes (the footsteps switch
+`16468A94` at 1 per object, about 40 containers under the actor-mixer `3808BFD8` at 1 to 4). The Vanilla Style Music Expanded mod (Workshop
+3436247219) relies on it: its four endless music containers (limit 1, bit 0) are played by every biome's `Enter_` event, which stops the other three
+but not its own, so without the limit each day/night or biome change stacked another song (issue #1586; reproduced with `audio render`).
 
 ### Hearing range
 
@@ -614,7 +630,7 @@ Open for the next wave: which event each game action posts and on which object, 
 ### Mod sound banks
 
 **Observed** in RE_Kenshi's source (`Sound.cpp` `LoadQueuedBanks`, `Settings.cpp`): the banks the enabled mods' `RE_Kenshi.json` list
-under `SoundBanks` ([data entries](formats/rekenshi.md#data-entries)) load after `Init.bnk` and before every game bank, mod by mod in load
+under `SoundBanks` ([data entries](formats/rekenshi-data.md)) load after `Init.bnk` and before every game bank, mod by mod in load
 order; each is looked for under `data/audio/` and, when not there, at the path as written (`$(modroot "Name")` expanded). Its source
 says the order is so that mods' sounds override the game's. Mod banks are never unloaded.
 
@@ -628,9 +644,14 @@ its 9 PCM recordings decode, and the 9 events it adds are the names its ANIMATIO
 `MusketDouble`, `MusketFinish1` to `3`), which [animation events](#characters-footsteps-combat-voices) play. A code mod plays any loaded
 event by name with `PostSound` ([modding](modding.md), "Sounds").
 
+**Observed** with Vanilla Style Music Expanded (Workshop 3436247219, banks dumped with `meitou-tools audio`): it lists a 1.36 GB bank named
+`Dunes_Music_Bank` and 13 empty 32-byte banks named after the other music and `SFX_Amb_*` banks. The big bank holds the 20 biome `Enter_` events (the
+ids of the game's), so it replaces the ambience beds with four looping music containers on the master bus `E2B7BC37`, which has no RTPC: the
+`Music volume` slider (`User_Volume_Music`, on the music bus `BA70EAC8`) cannot turn that music down, in the original as in Meitou.
+
 ### Not done
 
-The callers that post effects, the game's Wwise voice limits (Meitou has its own [cap](#voice-cap)), obstruction and occlusion (the game uses none), serial effect slots and the cone as Wwise draws it.
+The callers that post effects, the game's `STMG` voice limits (Meitou has its own [cap](#voice-cap)), the playback limits not applied ([above](#playback-limits)), obstruction and occlusion (the game uses none), serial effect slots and the cone as Wwise draws it.
 
 ## In the viewer and the game
 

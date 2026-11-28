@@ -722,6 +722,11 @@ sealed class GamePages(SettingsMenu menu)
             + "The game's data gives it a negative reach, so they throw it only when nearly touching their target.",
             Toggle: new("Weak punch reach", () => menu.Config.FixPunchReach,
                 v => { menu.Config.FixPunchReach = v; menu.PunchReachChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Shots into buildings",
+            "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. "
+            + "In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls.",
+            Toggle: new("Shots into buildings", () => menu.Config.FixIndoorShots,
+                v => { menu.Config.FixIndoorShots = v; menu.IndoorShotsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Swamp turtle attacks",
             "A swamp turtle butts and bites when it fights. "
             + "In the game it fights with a sword or club drawn for it, whose moves its body cannot play, so its blows land without any motion.",
@@ -777,6 +782,21 @@ sealed class GamePages(SettingsMenu menu)
             + "The game counts it as stolen from whoever owns the building you stand in, even when the item belongs to someone else.",
             Toggle: new("Pick-up thefts from the owner", () => menu.Config.FixPickUpTheft,
                 v => { menu.Config.FixPickUpTheft = v; menu.PickUpTheftChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Builders name missing materials",
+            "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. "
+            + "The game always says it has no building materials, even when it carries Building Materials and the site wants something else.",
+            Toggle: new("Builders name missing materials", () => menu.Config.FixMissingMaterials,
+                v => { menu.Config.FixMissingMaterials = v; menu.MissingMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Builders fetch all they need",
+            "A builder fetching materials from a storage takes all the building still needs of them that it has room for. "
+            + "The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops.",
+            Toggle: new("Builders fetch all they need", () => menu.Config.FixFetchAll,
+                v => { menu.Config.FixFetchAll = v; menu.FetchAllChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Freed slaves stay free",
+            "A slave you set free from a cage stops obeying its owner, so it can run off. "
+            + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
+            Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
+                v => { menu.Config.FixFreedSlaves = v; menu.FreedSlavesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -786,11 +806,26 @@ sealed class GamePages(SettingsMenu menu)
             "A character that turned its head toward what it was talking to or watching looks ahead again once it stops looking. "
             + "In the game the head stays turned until the next thing it looks at.",
             Toggle: new("Head turns back", () => menu.Config.FixHeadTurnBack, v => menu.Config.FixHeadTurnBack = v, Remaster: true, OnOff: true)));
+        result.Add(new("Armour clipping",
+            "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap "
+            + "mesh is supplied. Applies to newly loaded or re-equipped characters.",
+            Toggle: new("Armour clipping", () => menu.Config.FixArmourClipping,
+                v => menu.Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = v, Remaster: true, OnOff: true)));
         result.Add(new("Information panel stays open",
             "The character information panel at the bottom left stays extended or collapsed as you last left it, also after restarting the game. "
             + "The game starts it collapsed every time.",
             Toggle: new("Information panel stays open", () => menu.Config.KeepInfoPanel, v => menu.Config.KeepInfoPanel = v, Remaster: true,
                 OnOff: true)));
+        result.Add(new("Building window above the information panel",
+            "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the "
+            + "building's buttons such as Upgrade. The game always places it above the collapsed panel.",
+            Toggle: new("Building window above the information panel", () => menu.Config.FixBuildingWindowClear,
+                v => menu.Player.FixBuildingWindowClear = menu.Config.FixBuildingWindowClear = v, Remaster: true, OnOff: true)));
+        result.Add(new("One storage window at a time",
+            "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected "
+            + "building's window alone. The game opens the selected building's window as well, so two storage windows show at once.",
+            Toggle: new("One storage window at a time", () => menu.Config.FixReplaceTargetWindow,
+                v => menu.Player.FixReplaceTargetWindow = menu.Config.FixReplaceTargetWindow = v, Remaster: true, OnOff: true)));
         result.Add(new("Lockpick chance on the pointer",
             "Pointing at a lock too hard to pick shows 0%, as its Pick Lock menu entry does, since the character cannot pick it. "
             + "The game shows the chance before that limit there, such as 3% for a lock the menu gives 0%.",
@@ -993,6 +1028,11 @@ sealed class GamePages(SettingsMenu menu)
             + "behind them. Meitou: shopkeepers can be reached from the customer's side of the counter.",
             Toggle: new("Talk across shop counters", () => menu.Config.CounterTalk,
                 v => { menu.Config.CounterTalk = v; menu.CounterTalkChanged?.Invoke(v); }, Remaster: true)));
+        result.Add(new("Drop from loot",
+            "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: "
+            + "it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body.",
+            Toggle: new("Drop from loot", () => menu.Config.DropFromLoot,
+                v => { menu.Config.DropFromLoot = v; menu.DropFromLootChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Hover outline", "Outline and tint the character under the cursor, in the colour of what a right click would do.",
             Toggle: new("Hover outline", () => menu.Config.HoverOutline, v => menu.Config.HoverOutline = v, Remaster: true, OnOff: true)));
         result.Add(new("Building outline",

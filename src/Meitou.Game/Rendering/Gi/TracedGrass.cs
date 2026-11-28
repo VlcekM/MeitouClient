@@ -31,22 +31,22 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The budget: structures built a frame.
     /// </summary>
-    const int MaxBuilds = 4;
+    internal const int MaxBuilds = 4;
 
     /// <summary>
     /// The budget: triangles built a frame.
     /// </summary>
-    const int MaxBuildTriangles = 600_000;
+    internal const int MaxBuildTriangles = 600_000;
 
     /// <summary>
     /// The budget: the frames an unused structure is kept.
     /// </summary>
-    const int KeepFrames = 600;
+    internal const int KeepFrames = 600;
 
     /// <summary>
     /// The budget: the bytes held.
     /// </summary>
-    const long MaxBytes = 512L << 20;
+    internal const long MaxBytes = 512L << 20;
 
     /// <summary>
     /// Most patches traced.
@@ -56,27 +56,27 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// Most blades of one patch (the first ones: the density's order keeps a prefix even).
     /// </summary>
-    const int MaxBlades = 1 << 16;
+    internal const int MaxBlades = 1 << 16;
 
     /// <summary>
     /// Most cards of one patch: the shared index buffer's size.
     /// </summary>
-    const int MaxQuads = MaxBlades * 2;
+    internal const int MaxQuads = MaxBlades * 2;
 
     /// <summary>
     /// A card's corners.
     /// </summary>
-    const int VerticesPerQuad = 4;
+    internal const int VerticesPerQuad = 4;
 
     /// <summary>
     /// A card's indices: two triangles.
     /// </summary>
-    const int IndicesPerQuad = 6;
+    internal const int IndicesPerQuad = 6;
 
     /// <summary>
     /// Most masks a page's kernel takes.
     /// </summary>
-    const int MaxCuts = 32;
+    internal const int MaxCuts = 32;
 
     /// <summary>
     /// How far from the eye, across the ground, a patch's cards sway with the drawn blades. Past it the cards hold still: a few units of sway are not
@@ -87,22 +87,22 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The triangles refitted a frame at most (nearest first); past them the cards hold still.
     /// </summary>
-    const int MaxSwayTriangles = 1_000_000;
+    internal const int MaxSwayTriangles = 1_000_000;
 
     /// <summary>
     /// World units: what a blade's own ray does not see of other cards (a card's sway from its traced copy, a twin on top of it).
     /// </summary>
-    const float BlindRange = 4;
+    internal const float BlindRange = 4;
 
     /// <summary>
     /// World units: the fade to all other cards past <see cref="BlindRange"/>.
     /// </summary>
-    const float BlindFade = 8;
+    internal const float BlindFade = 8;
 
     /// <summary>
     /// The sprite's alpha a hit keeps from.
     /// </summary>
-    const float SpriteThreshold = 0.6f;
+    internal const float SpriteThreshold = 0.6f;
 
     /// <summary>
     /// How far from the eye, across the ground, pages are traced this frame.
@@ -113,6 +113,11 @@ sealed unsafe class TracedGrass : IDisposable
     /// The device the structures and buffers live on.
     /// </summary>
     readonly GpuContext _ctx;
+
+    /// <summary>
+    /// Shared scratch for this scene's builds.
+    /// </summary>
+    readonly AccelerationStructureScratch? _scratch;
 
     /// <summary>
     /// The expansion kernel's program.
@@ -165,6 +170,11 @@ sealed unsafe class TracedGrass : IDisposable
     long _bytes;
 
     /// <summary>
+    /// The memory this scene can spend on grass structures this frame.
+    /// </summary>
+    long _budget = MaxBytes;
+
+    /// <summary>
     /// The tallest blade of this frame's patches.
     /// </summary>
     float _tallest;
@@ -175,20 +185,21 @@ sealed unsafe class TracedGrass : IDisposable
     Vector3 _eye;
 
     /// <summary>
-    /// A patch's blades into its vertices, one group per 64: <c>blades[(first + b) * 5..]</c> is x, y, z, scale 0..1, yaw (<c>FoliageGrassField</c>,
-    /// as the blade program reads them), the card as that program places it with no sinking and with the sway of <c>sway</c> (length, phase,
-    /// frequency; a length of 0: at rest), relative to the corner. A blade whose foot or top is in a mask's box leaves no area.
+    /// A patch's blades into its vertices, one group per 64: <c>blades[(first + b) * 2..]</c> is 2 uints (4 ushorts: page-local UNORM16 x, y, z and
+    /// packed UNORM8 scale | yaw &lt;&lt; 8, as the blade program reads them), the card as that program places it with no sinking and with the sway of
+    /// <c>sway</c> (length, phase, frequency, pageSize; a length of 0: at rest), relative to the corner (<c>x0, yMin, z0, ySpan</c>). A blade whose
+    /// foot or top is in a mask's box leaves no area.
     /// </summary>
     public const string Expand = """
         #version 460
         layout(local_size_x = 64) in;
-        layout(set = 0, binding = 0, std430) readonly buffer Blades { float blades[]; };
+        layout(set = 0, binding = 0, std430) readonly buffer Blades { uint blades[]; };
         layout(set = 0, binding = 1, std430) writeonly buffer Vertices { float vertices[]; };
         layout(set = 0, binding = 2, std140) uniform Params
         {
             vec4 size;       // min width, max width, min height, max height
-            vec4 corner;     // what the vertices are relative to
-            vec4 sway;       // the top edge's sway: length, phase, frequency (the blade program's)
+            vec4 corner;     // page origin (x0, yMin, z0) the vertices are relative to, and height span (yMax - yMin) in w
+            vec4 sway;       // the top edge's sway: length, phase, frequency, and page size in w
             uvec4 counts;    // blades, cards a blade, mask boxes, the first blade
             mat4 toBox[32];
             vec4 boxMin[32];
@@ -209,14 +220,18 @@ sealed unsafe class TracedGrass : IDisposable
         {
             uint b = gl_GlobalInvocationID.x;
             if (b >= p.counts.x) return;
-            uint at = (p.counts.w + b) * 5u;
-            vec3 root = vec3(blades[at], blades[at + 1u], blades[at + 2u]);
-            float scale = blades[at + 3u];
+            uint at = (p.counts.w + b) * 2u;
+            uint w0 = blades[at], w1 = blades[at + 1u];
+            vec3 norm = vec3(float(w0 & 0xFFFFu), float(w0 >> 16u), float(w1 & 0xFFFFu)) * (1.0 / 65535.0);
+            vec3 root = p.corner.xyz + norm * vec3(p.sway.w, p.corner.w, p.sway.w);
+            uint sy = w1 >> 16u;
+            float scale = float(sy & 255u) * (1.0 / 255.0);
+            float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
             float width = mix(p.size.x, p.size.y, scale), height = mix(p.size.z, p.size.w, scale);
             bool cut = inMask(root) || inMask(root + vec3(0.0, height, 0.0));
             for (uint q = 0u; q < p.counts.y; q++)
             {
-                float yaw = blades[at + 4u] + (q == 1u ? 1.5707963 : 0.0);
+                float yaw = baseYaw + (q == 1u ? 1.5707963 : 0.0);
                 vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
                 for (uint c = 0u; c < 4u; c++)
                 {
@@ -564,7 +579,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// The kernel's constants, as <see cref="Expand"/>'s <c>Params</c> reads them.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct Params
+    internal struct Params
     {
         /// <summary>
         /// Min width, max width, min height, max height.
@@ -646,9 +661,17 @@ sealed unsafe class TracedGrass : IDisposable
         return false;
     }
 
-    public TracedGrass(GpuContext ctx)
+    public TracedGrass(GpuContext ctx) : this(ctx, null)
+    {
+    }
+
+    /// <summary>
+    /// Creates the renderer with the scene's shared build scratch.
+    /// </summary>
+    internal TracedGrass(GpuContext ctx, AccelerationStructureScratch? scratch)
     {
         this._ctx = ctx;
+        _scratch = scratch;
         _program = ctx.Shaders.Compute(Expand, "traced grass",
             [(0, DescriptorType.StorageBuffer), (1, DescriptorType.StorageBuffer), (2, DescriptorType.UniformBuffer)]);
         _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "traced grass"));
@@ -664,9 +687,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The mask pass's constants (<see cref="GiScene.GrassRayParams"/>).
     /// </summary>
-    public Vector4 RayParams => _shown.Count == 0
-        ? default
-        : new Vector4(_range, _tallest, BlindRange, BlindFade);
+    public Vector4 RayParams => _shown.Count == 0 ? default : RayParamsFor(_range, _tallest);
+
+    /// <summary>
+    /// The mask pass's grass constants for a reach and the tallest blade traced.
+    /// </summary>
+    internal static Vector4 RayParamsFor(float range, float tallest) => new(range, tallest, BlindRange, BlindFade);
 
     /// <summary>
     /// The triangles refitted this frame (0: every structure is as it was, the scene's top level need not follow).
@@ -681,6 +707,8 @@ sealed unsafe class TracedGrass : IDisposable
     {
         _range = Math.Clamp(reach, MinRange, MaxRange);
         _eye = eye;
+        _budget = BudgetFor(_ctx.VideoMemoryBudget, _ctx.Device.Allocator.Lean);
+        MakeRoom(frame, -1);
         foliage.RayGrass(eye, _range, _patches);
         _shown.Clear();
         _swayed.Clear();
@@ -700,6 +728,15 @@ sealed unsafe class TracedGrass : IDisposable
         UpdateMap(open);
         SwayedTriangles = swayTriangles;
         Evict(frame);
+    }
+
+    /// <summary>
+    /// The per-scene allowance for traced grass structures and vertices.
+    /// </summary>
+    internal static long BudgetFor(ulong budget, bool pressure)
+    {
+        long cap = budget == 0 ? MaxBytes : Math.Min(MaxBytes, (long)(budget * 8 / 100));
+        return pressure ? cap / 2 : cap;
     }
 
     /// <summary>
@@ -764,7 +801,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// Two triangles a card, over its corners in order (u the first bit, v the second).
     /// </summary>
-    static ReadOnlySpan<uint> CardIndices()
+    internal static uint[] CardIndices()
     {
         var list = new uint[MaxQuads * IndicesPerQuad];
         for (int q = 0; q < MaxQuads; q++)
@@ -824,7 +861,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// Whether the patch's cards follow the drawn blades' sway.
     /// </summary>
-    static bool Sways(in FoliageRenderer.RayGrassPatch patch) => patch.Sway != 0 && patch.Distance < SwayReach;
+    internal static bool Sways(in FoliageRenderer.RayGrassPatch patch) => patch.Sway != 0 && patch.Distance < SwayReach;
 
     /// <summary>
     /// The patch's entry: its own when its blades and masks are those it was built over, else built again when the frame's budget allows (the old
@@ -846,7 +883,7 @@ sealed unsafe class TracedGrass : IDisposable
         // At the memory's limit the nearest patches keep theirs: the patches come nearest first, so the farthest structure not yet asked for this
         // frame goes for this one. Refused instead, a field of dense grass filled the memory and a patch walked up to stayed without shadows, flat,
         // until the ones left behind aged out.
-        if (_bytes >= MaxBytes && !MakeRoom(frame, patch.Distance)) return entry;
+        if (_bytes >= _budget && !MakeRoom(frame, patch.Distance)) return entry;
 
         builds++;
         triangles += newTriangles;
@@ -861,7 +898,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     bool MakeRoom(long frame, float distance)
     {
-        while (_bytes >= MaxBytes)
+        while (_bytes >= _budget)
         {
             object? farthestKey = null;
             Entry? farthest = null;
@@ -885,15 +922,20 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The masks that may hold a card of this page, into <see cref="_pageCuts"/>, and their hash.
     /// </summary>
-    int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts)
+    int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts) => CollectCuts(patch, cuts, _pageCuts);
+
+    /// <summary>
+    /// The masks that may hold a card of this page, into <paramref name="into"/> (at most <see cref="MaxCuts"/>), and their hash.
+    /// </summary>
+    internal static int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, List<InteriorMaskCut> into)
     {
-        _pageCuts.Clear();
+        into.Clear();
         var hash = new HashCode();
         foreach (var cut in cuts)
         {
-            if (_pageCuts.Count >= MaxCuts || !Reaches(cut, patch.Corner, FoliageRenderer.RayGrassPageSize)) continue;
+            if (into.Count >= MaxCuts || !Reaches(cut, patch.Corner, FoliageRenderer.RayGrassPageSize)) continue;
 
-            _pageCuts.Add(cut);
+            into.Add(cut);
             hash.Add(cut);
         }
 
@@ -925,7 +967,7 @@ sealed unsafe class TracedGrass : IDisposable
         ulong vertexAddress = _ctx.Device.Address(vertices.Handle), indexAddress = _ctx.Device.Address(_indices.Handle);
         var geometry = new TriangleGeometry(vertexAddress, 12, (uint)(quads * VerticesPerQuad), indexAddress, (uint)(quads * 2), false);
         bool updatable = Sways(patch);
-        var blas = AccelerationStructure.BuildBottom(_ctx.Device, cmd, [geometry], "traced grass", updatable);
+        var blas = AccelerationStructure.BuildBottom(_ctx.Device, cmd, [geometry], "traced grass", _scratch, updatable);
         if (!updatable) blas.ReleaseScratch();
 
         _bytes += (long)(blas.Bytes + vertices.Size);
@@ -960,24 +1002,7 @@ sealed unsafe class TracedGrass : IDisposable
     void RecordExpand(CommandList cmd, (GpuBuffer Buffer, ulong Bytes) blades, DeviceBuffer vertices, in FoliageRenderer.RayGrassPatch patch,
         int count, int cards, Vector4 sway)
     {
-        var parameters = new Params
-        {
-            Size = patch.Size,
-            Corner = new Vector4(patch.Corner, 0),
-            Sway = sway,
-            Blades = (uint)count,
-            Cards = (uint)cards,
-            Cuts = (uint)_pageCuts.Count,
-            First = patch.FirstBlade,
-        };
-        for (int i = 0; i < _pageCuts.Count; i++)
-        {
-            var cut = _pageCuts[i];
-            new Span<Matrix4x4>(parameters.ToBox, MaxCuts)[i] = cut.ToBox;
-            new Span<Vector4>(parameters.BoxMin, MaxCuts)[i] = new Vector4(cut.Min, 0);
-            new Span<Vector4>(parameters.BoxMax, MaxCuts)[i] = new Vector4(cut.Max, 0);
-        }
-
+        var parameters = ExpandParams(patch, count, cards, sway, _pageCuts);
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
         var arena = new DescriptorBufferInfo(_ctx.Device.BufferAt(blades.Buffer.Index), 0, blades.Bytes);
         var target = new DescriptorBufferInfo(_ctx.Device.BufferAt(vertices.Handle.Index), 0, vertices.Size);
@@ -990,6 +1015,33 @@ sealed unsafe class TracedGrass : IDisposable
         cmd.BindPipeline(_pipeline);
         cmd.PushDescriptors(_program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 3), GpuBindPoint.Compute);
         cmd.Dispatch((uint)((count + 63) / 64));
+    }
+
+    /// <summary>
+    /// <see cref="Expand"/>'s constants for <paramref name="count"/> of the patch's blades, <paramref name="cards"/> a blade, the page's masks
+    /// <paramref name="cuts"/> and <paramref name="sway"/>.
+    /// </summary>
+    internal static Params ExpandParams(in FoliageRenderer.RayGrassPatch patch, int count, int cards, Vector4 sway, List<InteriorMaskCut> cuts)
+    {
+        var parameters = new Params
+        {
+            Size = patch.Size,
+            Corner = new Vector4(patch.Corner, patch.YSpan),
+            Sway = new Vector4(sway.X, sway.Y, sway.Z, FoliageRenderer.RayGrassPageSize),
+            Blades = (uint)count,
+            Cards = (uint)cards,
+            Cuts = (uint)cuts.Count,
+            First = patch.FirstBlade,
+        };
+        for (int i = 0; i < cuts.Count; i++)
+        {
+            var cut = cuts[i];
+            new Span<Matrix4x4>(parameters.ToBox, MaxCuts)[i] = cut.ToBox;
+            new Span<Vector4>(parameters.BoxMin, MaxCuts)[i] = new Vector4(cut.Min, 0);
+            new Span<Vector4>(parameters.BoxMax, MaxCuts)[i] = new Vector4(cut.Max, 0);
+        }
+
+        return parameters;
     }
 
     /// <summary>

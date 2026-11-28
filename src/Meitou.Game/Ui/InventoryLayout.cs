@@ -35,17 +35,31 @@ sealed class InventoryLayout(PlayerInterface player)
         }
 
         if (InventoryWindows.ScreenKind(id) is "inventory" or "loot"
-            && player.InventoryWindows.WindowCharacter(id)?.ItemGrid is { } grid)
+            && player.InventoryWindows.WindowCharacter(id) is { ItemGrid: { } grid } character)
         {
-            var geometry = new InventoryGeometry(player.FaithfulScreens.Layout(id), player.Width, player.Height,
-                player.InterfaceScale, player.UiScale);
-            if (!TradeWindows.IsAnimal(player.InventoryWindows.WindowCharacter(id)!))
-                geometry.FitCharacter(new(grid.Width * player.InventoryCell, grid.Height * player.InventoryCellHeight));
-            geometry.Bind(b);
+            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character));
         }
 
         if (id == "trader") player.TradeWindows.BindTraderGeometry(b);
     }
+
+    /// <summary>
+    /// Keeps room for the height-scaled equipment cells when a narrow viewport compresses the layout's horizontal fractions.
+    /// </summary>
+    void BindCharacterGeometry(string id, UiBindings bindings, InventoryView grid, bool animal)
+    {
+        // The stock human and animal layouts expect different widths for their equipment columns at the same cell size.
+        int layoutWidth = WidthAtReferenceAspect(animal ? 1920 : 2048);
+        var geometry = new InventoryGeometry(player.FaithfulScreens.Layout(id), layoutWidth, player.Height, player.InterfaceScale, player.UiScale);
+        if (!animal) geometry.FitCharacter(new(grid.Width * player.InventoryCell, grid.Height * player.InventoryCellHeight));
+
+        geometry.Bind(bindings);
+    }
+
+    /// <summary>
+    /// Keeps real-position widgets at least as wide relative to the viewport height as the stock layout expects.
+    /// </summary>
+    int WidthAtReferenceAspect(int referenceWidth) => Math.Max(player.Width, (int)MathF.Ceiling(referenceWidth * player.Height / 1080f));
 
     /// <summary>
     /// Places the bag window: in the window row while a loot or linked container window is open (<see cref="InWindowRow"/>), else beside the
@@ -166,15 +180,47 @@ sealed class InventoryLayout(PlayerInterface player)
 
     /// <summary>
     /// A selected building's own window's place (<c>FUN_1406e6640</c>, <b>Verified</b>): its bottom-left corner on the HUD's anchor above the
-    /// information panel (<see cref="PlayerInterface.OwnWindowAnchor"/>); nothing else moves. Linked beside the looter's inventory, a window is
-    /// placed in the window row instead (<see cref="PlaceWindowRow"/>).
+    /// information panel (<see cref="PlayerInterface.OwnWindowAnchor"/>, above it extended with the Meitou fix); nothing else moves. Linked beside
+    /// the looter's inventory, a window is placed in the window row instead (<see cref="PlaceWindowRow"/>).
     /// </summary>
     internal void PlaceMachineWindow(string id)
     {
         var roots = WindowRoots();
         if (!roots.TryGetValue(id, out var window) || player.OwnWindowAnchor() is not { } anchor) return;
 
-        var move = new Vector2(anchor.X - window.X, anchor.Y - window.Height - window.Y);
+        MoveToAnchor(id, window, anchor);
+    }
+
+    /// <summary>
+    /// Meitou fix (<see cref="PlayerInterface.FixBuildingWindowClear"/>): after the information panel's ^ button, moves each open building window
+    /// whose bottom-left corner is still on the anchor it had before (<paramref name="from"/>) onto the new one; a window the player dragged away
+    /// or one linked beside the looter's inventory stays.
+    /// </summary>
+    internal void FollowOwnWindowAnchor(Vector2 from)
+    {
+        if (player.OwnWindowAnchor() is not { } anchor || anchor == from) return;
+
+        var roots = WindowRoots();
+        string? linked = player.Production.LinkedScreen();
+        foreach (string id in ProductionWindows.MachineScreens)
+        {
+            if (id == linked || !roots.TryGetValue(id, out var window)) continue;
+
+            var corner = new Vector2(window.X, window.Y + window.Height);
+            if (Vector2.Distance(corner, from) < 1) MoveToAnchor(id, window, anchor);
+        }
+    }
+
+    /// <summary>
+    /// Puts window <paramref name="id"/>'s bottom-left corner on <paramref name="anchor"/>; with the fix, a window taller than the room above the
+    /// anchor keeps its top on the screen.
+    /// </summary>
+    void MoveToAnchor(string id, UiRect window, Vector2 anchor)
+    {
+        float top = anchor.Y - window.Height;
+        if (player.FixBuildingWindowClear) top = Math.Max(0, top);
+
+        var move = new Vector2(anchor.X - window.X, top - window.Y);
         player.FaithfulScreens.SetOffset(id, player.FaithfulScreens.GetOffset(id) + move);
     }
 
@@ -363,7 +409,9 @@ sealed class InventoryLayout(PlayerInterface player)
     /// </summary>
     internal void BindContainerGeometry(string id, UiBindings bindings, int columns, int rows, bool fixedTop = false)
     {
-        var geometry = new InventoryGeometry(player.FaithfulScreens.Layout(id), player.Width, player.Height,
+        // The fixed backpack's centred ARRANGE button keeps its layout width when the frame grows to fit the grid.
+        int layoutWidth = fixedTop ? WidthAtReferenceAspect(1920) : player.Width;
+        var geometry = new InventoryGeometry(player.FaithfulScreens.Layout(id), layoutWidth, player.Height,
             player.InterfaceScale, player.UiScale);
         geometry.FitContainer(new(columns * player.InventoryCell, rows * player.InventoryCellHeight), fixedTop);
         geometry.Bind(bindings);

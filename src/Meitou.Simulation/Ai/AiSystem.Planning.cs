@@ -320,19 +320,44 @@ public sealed partial class AiSystem
             var target = GoalTarget(row);
             if (row.Is(TaskDataFlags.NeedsTarget) && !row.Is(TaskDataFlags.Finder) && target.IsNone) return false;
 
-            // A goal whose list A holds is done (FUN_14060f570) when a fresh task of its class says it is finished (slot 4, FUN_14050df10). The scorer
-            // asks it of a goal that is not the current one only.
-            if (!current && row.Done.Length > 0 && TaskFinished.Fresh(_world, _slot, type, CharacterId.None)
-                && Array.TrueForAll(row.Done, c => Holds(c, target)))
-            {
-                return false;
-            }
+            // A goal whose results hold is done when a fresh task of its class says it is finished (slot 4, FUN_14050df10). The scorer asks it of
+            // a goal that is not the current one only.
+            if (!current && TaskFinished.Fresh(_world, _slot, type, CharacterId.None) && ResultsHold(row, target)) return false;
             if (TaskPlanner.Local.Plan(row, desire, target, this, _mind.Plan, _scratch) <= 0) return false;
             if (_scratch[0].Type != type && !Carried(_scratch[0].Type) && _duty?.Acts(_scratch[0].Type) != true) return false;
             if (_duty is not null && GivesNothing(row)) return false;
             _mind.Plan.Clear();
             _mind.Plan.AddRange(_scratch);
             return true;
+        }
+
+        /// <summary>
+        /// <c>TaskData::isResultsComplete</c> (<c>FUN_14060f570</c>, docs/game/ai-tasks.md "Desire and commitment") of a fresh candidate: every entry
+        /// of list A holds; with an empty list A and an effect, its finder finds nothing, or (TaskData +0x120) its effect holds; with neither, false.
+        /// </summary>
+        bool ResultsHold(TaskDataRow row, in PlanTarget target)
+        {
+            if (row.Done.Length == 0) return row.Effect is { } effect && EffectResultsHold(row, effect, target);
+
+            foreach (var c in row.Done)
+            {
+                if (!Holds(c, target)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The results of a row with an empty list A and an effect (<c>FUN_14060f570</c>): they hold when its finder finds nothing, else only with
+        /// TaskData +0x120 set and its effect holding (<b>Verified</b> in the original 1.0.65 through the Kenshi harness on 137 Corpse disposal, +0x120
+        /// set: they hold for a guard carrying nothing and not for one carrying a body, its finder having found the disposal both times).
+        /// </summary>
+        bool EffectResultsHold(TaskDataRow row, TaskCondition effect, in PlanTarget target)
+        {
+            bool found = row.Is(TaskDataFlags.Finder) && !Find(row, target).IsNone;
+            if (!found) return true;
+
+            return row.Is(TaskDataFlags.EffectFinderUnasked) && Holds(effect, target);
         }
 
         /// <summary>
@@ -467,7 +492,7 @@ public sealed partial class AiSystem
         public int Followed()
         {
             var cold = _world.Characters.Cold(_slot)!;
-            var target = Kidnap.ObedientSlave.OwnerOf(_world, cold) ?? _mind.Squad.Leader;
+            var target = Kidnap.ObedientSlave.OwnerOf(_world, cold) ?? Population.PopulationSystem.ActingLeaderOf(_world, _mind.Squad);
             return _world.Characters.TryResolveNext(target, out int at) && at != _slot ? at : -1;
         }
 
@@ -571,7 +596,7 @@ public sealed partial class AiSystem
             if (t.IsNone) return true;
             var p = Me.Position;
             var mind = _world.Characters.Cold(_slot)?.Ai;
-            if (mind is not null && mind.ArrivedThere(Flat(t.Position), Flat(p))) return true;   // its walk there ended on its own (isAtLocation)
+            if (mind is not null && mind.ArrivedThere(Flat(t.Position), p)) return true;   // its walk there ended on its own (isAtLocation)
             if (t.Kind == Targets.Work) return AtWorkTarget(t.Position, mind?.WorkRange ?? WorkReach);
             float slack = t.Kind switch
             {
@@ -809,6 +834,7 @@ public sealed partial class AiSystem
             // without the public test.
             StateType.StrangersInHouseP => _system.StrangersInHouseP(_world, _board, _slot),
             StateType.StrangersInHouse => _system.StrangersInHouse(_world, _board, _slot),
+            StateType.AllDoorsLocked => Locks.WardenGoals.AllDoorsLocked(_world, _slot, cold, _board),
             StateType.AtPackageTarget => AtPackageTarget(),
             // 76 (FUN_140792190): its announcement was delivered in the town it stands in and it says nothing now (129's list A).
             StateType.IsMessageDelivered => _system.MessageDelivered(_world, _slot),
@@ -833,7 +859,7 @@ public sealed partial class AiSystem
                 or StateType.MachineHasFreeOperatorSlot or StateType.IsReadyForAction
                 or StateType.DoorIsOpen or StateType.DoorIsOpenHere or StateType.AtLocationBuildingDoor or StateType.AtCurrentLocationBuildingDoor
                 or StateType.AtLocationBuildingDoorInside or StateType.AtLocationBuildingDoorOutside or StateType.LocationIsAccessible or StateType.DestinationNotBlockedByFortifications or StateType.AtLocationFortificationGate
-                or StateType.DoorIsLockedAndImInside or StateType.DoorIsLockedAndImOutside or StateType.AllDoorsLocked or StateType.IsObjectMine
+                or StateType.DoorIsLockedAndImInside or StateType.DoorIsLockedAndImOutside or StateType.IsObjectMine
                 or StateType.IsAlly or StateType.CrowdLimit8 or StateType.TargetStandingStill
                 or StateType.IsMachineOutputEmpty or StateType.HasBuildingMaterials or StateType.BuildingHasBuildingMaterials => true,
             _ => false,

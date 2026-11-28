@@ -608,6 +608,9 @@ msgstr "{2} 人中 {1} 人目のキャラクターが壁の中に出現しよう
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "医療の仕事を持つキャラクターは、敵対していない勢力の倒れたキャラクターも治療します"
 
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
+msgstr "医療の仕事を持つキャラクターは、あなたのキャラクターが運んでいる同盟以外のキャラクターも治療します"
+
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "医療の仕事を持つキャラクターは、敵を含むあらゆる倒れたキャラクターを治療します"
 
@@ -1387,6 +1390,9 @@ msgstr "頭を戻す"
 
 msgid "Heal All"
 msgstr "全員を治療"
+
+msgid "Heal Carried"
+msgstr "運ばれている者を治療"
 
 msgid "Heal Neutrals"
 msgstr "中立を治療"
@@ -5811,6 +5817,212 @@ msgstr "建物に独自の名前を付けます。パネル、インベントリ
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "空にすると建物本来の名前に戻ります。"
+
+msgid "Take off Shackles"
+msgstr "枷を外す"
+
+#. machine-translated
+msgid "High Altitude Clouds"
+msgstr "高い雲"
+
+#. machine-translated
+msgid "altocumulus and cirrus"
+msgstr "高積雲と巻雲"
+
+#. machine-translated
+msgid "the game's sky has only its one low cloud layer; Meitou can add altocumulus 10 km up and faint cirrus 26 km up that drift and change shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")"
+msgstr "ゲームの空には低い雲の層が一つあるだけです。Meitou は高度 10 km の高積雲と高度 26 km の淡い巻雲を加えられます。雲は流れながら時間とともに形を変え、本物の地平線へと下に曲がり、地上が暗くなった後も夕焼けに輝き、夜には星を隠します。低い雲はその手前を通ります(Vulkan、docs/render-clouds.md \"High clouds\")"
+
+#. machine-translated
+msgid "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
+msgstr "スカイボックスに高層の雲を加えます。ImpulseSpecifix の Dynamic Skies より。"
+
+#. machine-translated
+msgid "Altocumulus amount"
+msgstr "高積雲の量"
+
+#. machine-translated
+msgid "Controls the coverage of the thicker Altocumulus clouds."
+msgstr "厚めの高積雲が空を覆う量を調整します。"
+
+#. machine-translated
+msgid "Altocumulus density"
+msgstr "高積雲の密度"
+
+#. machine-translated
+msgid "Controls the density (thickness/visibility) of the Altocumulus clouds."
+msgstr "高積雲の密度（厚さ／見え方）を調整します。"
+
+#. machine-translated
+msgid "Cirrus amount"
+msgstr "巻雲の量"
+
+#. machine-translated
+msgid "Controls the coverage of the thinner Cirrus clouds."
+msgstr "薄い巻雲が空を覆う量を調整します。"
+
+#. machine-translated
+msgid "Cirrus density"
+msgstr "巻雲の密度"
+
+#. machine-translated
+msgid "Controls the density (thickness/visibility) of the Cirrus clouds."
+msgstr "巻雲の密度（厚さ／見え方）を調整します。"
+
+#. machine-translated
+msgid "Drop from loot"
+msgstr "戦利品から落とす"
+
+#. machine-translated
+msgid "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body."
+msgstr "気絶または死亡したキャラクターのインベントリから地面へドラッグしたアイテムはそこに落ち、そのキャラクターから取ったものとして扱われる。窃盗と見なされることがあり、肉やパーツを落とされた体は解体される。ゲームでは体に戻る。"
+
+#. machine-translated
+msgid "Mod: {1}"
+msgstr "MOD：{1}"
+
+#. machine-translated
+msgid "Mods: {1}"
+msgstr "MOD：{1}"
+
+msgid "SMAA quality"
+msgstr "SMAAの品質"
+
+#. machine-translated
+msgid "Higher finds fainter and longer edges and costs more; Ultra also softens texture detail."
+msgstr "高いほど弱く長いエッジまで検出しますが負荷が増えます。Ultraではテクスチャの細部も少し柔らかくなります。"
+
+#. machine-translated
+msgid "Native"
+msgstr "ネイティブ"
+
+#. machine-translated
+msgid "Native AA"
+msgstr "ネイティブAA"
+
+#. machine-translated
+msgid "• Full screen at 1920×1080 render resolution, Metal, VSync & frame limit off, HDR off"
+msgstr "• フルスクリーン、レンダリング解像度 1920×1080、Metal、垂直同期・FPS上限オフ、HDRオフ"
+
+#. machine-translated
+msgid "• Chosen quality tier (Meitou look), no upscaler or anti-aliasing"
+msgstr "• 選択した品質ティア（Meitou ルック）、アップスケーラーとアンチエイリアスなし"
+
+#. machine-translated
+msgid "• No ray tracing: Low, Medium and High only"
+msgstr "• レイトレーシングなし：低・中・高のみ"
+
+#. machine-translated
+msgid "Character texture quality"
+msgstr "キャラクターのテクスチャ品質"
+
+#. machine-translated
+msgid "Terrain texture quality"
+msgstr "地形のテクスチャ品質"
+
+#. machine-translated
+msgid "Object & foliage texture quality"
+msgstr "オブジェクトと植生のテクスチャ品質"
+
+#. machine-translated
+msgid "Armour clipping"
+msgstr "防具の貫通修正"
+
+#. machine-translated
+msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
+msgstr "女性キャラクターが装備した男性専用防具メッシュを体に干渉しないよう調整し、重複メッシュがない場合は長いコートの下でかさばる脚防具を内側に収めます。新しく読み込まれたキャラクターや装備し直したキャラクターに適用されます。"
+
+#. machine-translated
+msgid "Letterbox"
+msgstr "レターボックス"
+
+#. machine-translated
+msgid "Letterbox aspect"
+msgstr "レターボックスのアスペクト比"
+
+#. machine-translated
+msgid "black bars"
+msgstr "黒帯"
+
+#. machine-translated
+msgid "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera."
+msgstr "すべてのカメラで、選んだ画面比率になるようワールドを映画のスクリーンのように黒帯で囲みます。"
+
+#. machine-translated
+msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
+msgstr "ゲームの画面は画面全体に表示されます。Meitou はレターボックスのアスペクト比（変更しない限り 2.39:1、映画のワイドスクリーン）でワールドを黒帯で囲めます。インターフェースの下に描かれ、すべてのカメラで有効です（docs/render-post.md \"Letterbox\"）"
+
+#. machine-translated
+msgid "Search buildings"
+msgstr "建物を検索"
+
+#. machine-translated
+msgid "Categories"
+msgstr "カテゴリー"
+
+#. machine-translated
+msgid "Subtypes"
+msgstr "サブタイプ"
+
+#. machine-translated
+msgid "I don't have any {1}."
+msgstr "{1}を持っていない。"
+
+#. machine-translated
+msgid "Builders name missing materials"
+msgstr "建築者が不足資材を名指しする"
+
+#. machine-translated
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr "資材を持たずに建設を命じられた建築者は、鉄板など、どの資材が足りないかを言います。ゲームでは、建築資材を持っていて現場が別の物を必要としている場合でも、常に建築資材がないと言います。"
+
+#. machine-translated
+msgid "Shots into buildings"
+msgstr "建物内への射撃"
+
+#. machine-translated
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgstr "タレットとクロスボウ兵は、見えていない別の建物内の相手を撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは多くの建物の壁が床付近の射撃しか防がないため、外のタレットが壁越しに屋内の人に当て続けます。"
+
+#. machine-translated
+msgid "Freed slaves stay free"
+msgstr "解放した奴隷は自由のまま"
+
+#. machine-translated
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "檻から解放した奴隷は持ち主に従わなくなり、逃げ出せるようになります。ゲームでは従い続け、農場の奴隷はすぐに自分の檻へ戻り、背後で檻が施錠されます。"
+
+#. machine-translated
+msgid "Base game, changed by: {1}"
+msgstr "ベースゲーム、変更元：{1}"
+
+#. machine-translated
+msgid "Mod: {1}, changed by: {2}"
+msgstr "MOD：{1}、変更元：{2}"
+
+#. machine-translated
+msgid "Builders fetch all they need"
+msgstr "建築者が必要な分をすべて運ぶ"
+
+#. machine-translated
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "倉庫から資材を取りに行く建築者は、建物にまだ必要な分のうち持てるだけすべてを取ります。ゲームでは一度に2個しか取らないため、鉄板や作物2個ごとに倉庫との間を往復します。"
+
+#. machine-translated
+msgid "Building window above the information panel"
+msgstr "建物ウィンドウを情報パネルの上に表示"
+
+#. machine-translated
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr "情報パネルを広げている間、建物のウィンドウはその上に開き、パネルと一緒に動くので、アップグレードなどの建物のボタンを隠しません。ゲームでは常に畳んだパネルの上に置かれます。"
+
+#. machine-translated
+msgid "One storage window at a time"
+msgstr "保管庫ウィンドウは一度に一つ"
+
+#. machine-translated
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgstr "キャラクターのインベントリの横に保管庫やコンテナが開いているときに建物を選択すると、それらを閉じて選択した建物のウィンドウだけを表示します。ゲームでは選択した建物のウィンドウも開くため、保管庫のウィンドウが二つ同時に表示されます。"
 
 #. machine-translated
 msgid "Graphics card"

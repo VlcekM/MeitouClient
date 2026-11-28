@@ -6,6 +6,7 @@ using Meitou.Data.Textures;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Sky;
+using Meitou.Modding;
 
 namespace Meitou.Game.Rendering.Post;
 
@@ -33,6 +34,16 @@ sealed class PostComposite : IDisposable
     /// row has the clip y negated: <see cref="UpAxis"/> turns the camera's up axis to match.
     /// </summary>
     readonly bool _flipY;
+
+    /// <summary>
+    /// The full-screen vertex every pass of the chain is compiled against (<see cref="_flipY"/>'s variant).
+    /// </summary>
+    readonly string _vertex;
+
+    /// <summary>
+    /// The letterbox's program (<see cref="PostProcessShaders.Letterbox"/>), made the first frame it draws.
+    /// </summary>
+    LegacyProgram? _letterboxProgram;
 
     /// <summary>
     /// The composite, luminance and adaptation programs.
@@ -68,6 +79,12 @@ sealed class PostComposite : IDisposable
     /// The occlusion's multiply pass.
     /// </summary>
     readonly ApplyPass _apply;
+
+    /// <summary>
+    /// GTAO, in place of the SSAO's gather while it is asked for (<see cref="ApplyScene"/>'s <c>gtao</c>).
+    /// </summary>
+    readonly CompositeGtao _gtao;
+
     /// <summary>
     /// The light shafts' inject pass.
     /// </summary>
@@ -122,6 +139,10 @@ sealed class PostComposite : IDisposable
     /// SMAA's three passes.
     /// </summary>
     readonly SmaaPasses _smaa;
+    /// <summary>
+    /// SMAA's area and search textures.
+    /// </summary>
+    readonly SmaaLookup _smaaLookup;
     /// <summary>
     /// The heat haze pass.
     /// </summary>
@@ -222,12 +243,14 @@ sealed class PostComposite : IDisposable
         var vertex = flipY
             ? PostProcessShaders.Vertex.Replace("vUv = p * 0.5 + 0.5;", "vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);")
             : PostProcessShaders.Vertex;
+        _vertex = vertex;
         _composite = LegacyProgram.Create(ctx, vertex, PostProcessShaders.Composite, "post composite");
         _luminance = LegacyProgram.Create(ctx, vertex, PostProcessShaders.Luminance, "post luminance");
         _adapt = LegacyProgram.Create(ctx, vertex, PostProcessShaders.Adapt, "post exposure adapted");
         _ssao = new SsaoPass(ctx, vertex);
         _blur = new BlurPass(ctx, vertex);
         _apply = new ApplyPass(ctx, vertex);
+        _gtao = new CompositeGtao(ctx, vertex);
         _shaftInjectP = new ShaftInjectPass(ctx, vertex);
         _shaftIntegrateP = new ShaftIntegratePass(ctx, vertex);
         _shaftScatterP = new ShaftScatterPass(ctx, vertex);
@@ -238,6 +261,7 @@ sealed class PostComposite : IDisposable
         _fxaa = new FxaaPass(ctx, vertex);
         _stretch = new StretchPass(ctx, vertex);
         _smaa = new SmaaPasses(ctx, vertex);
+        _smaaLookup = new SmaaLookup(ctx);
         _haze = new HeatHazePass(ctx, vertex);
         _particleDepthP = new ParticleDepthPass(ctx, vertex);
         _particleCompositeP = new ParticleCompositePass(ctx, vertex);
@@ -324,12 +348,21 @@ sealed class PostComposite : IDisposable
 
     /// <summary>
     /// The light shafts' apply, the placed fog volumes and the SSAO over the finished scene, before the temporal resolve (<see cref="ApplyLayers"/>). A
-    /// separate native segment or the caller's command list may record it; the passes load the scene colour instead of clearing it.
+    /// separate native segment or the caller's command list may record it; the passes load the scene colour instead of clearing it. With
+    /// <paramref name="gtao"/> GTAO stands in for the SSAO: the layers run without the occlusion and it is multiplied over them (the order shafts,
+    /// fog, occlusion is kept; the merged pass's grey factor cannot carry its colour).
     /// </summary>
     public void ApplyScene(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs inputs, bool volumes, bool ssaoOn,
-        Vector4 contact = default)
+        Vector4 contact = default, CompositeGtao.Frame? gtao = null)
     {
         EnsureScene(scene.Desc.Width, scene.Desc.Height);
+        if (ssaoOn && gtao is { } g)
+        {
+            ApplyLayers(cmd, scene, depth, inputs, volumes, false, contact);
+            RunGtao(cmd, scene, depth, inputs, g);
+            return;
+        }
+
         ApplyLayers(cmd, scene, depth, inputs, volumes, ssaoOn, contact);
     }
 
@@ -347,9 +380,31 @@ sealed class PostComposite : IDisposable
     {
         EnsureDisplay(target.Desc.Width, target.Desc.Height);
         MakeTargets(o, temporal);
+        var view = new PostPassView(inputs.HaveScene ? depth : null, null, inputs.Eye, inputs.View, inputs.FieldOfView, inputs.Aspect,
+            inputs.Near, inputs.Far, inputs.HaveScene, Hdr: false);
+        scene = RunScenePasses(cmd, scene, o, view);
         RunLuminance(cmd, scene);
         RunAdaptation(cmd, band, shade, PostProcess.Rate(o));
+        if (BeginModPasses(PostStage.Picture, o, view, target.Desc.Width, target.Desc.Height, InternalFormat.Rgba8) == 0)
+        {
+            DrawPicture(cmd, scene, depth, target, o, inputs, temporal);
+            return;
+        }
 
+        // The mods' picture passes: the game's passes end in a picture theirs read, and the last of theirs draws into the target.
+        var input = _modPasses!.PictureInput;
+        DrawPicture(cmd, scene, depth, input, o, inputs, temporal);
+        (_modCmd, _modFinal) = (cmd, target);
+        _modPasses.Run(PostStage.Picture, input, view, toTarget: true, _modDraw ??= DrawModPass);
+        (_modCmd, _modFinal) = (null, null);
+    }
+
+    /// <summary>
+    /// The exposed scene through the composite, then FXAA or SMAA and the heat haze, into <paramref name="target"/>.
+    /// </summary>
+    void DrawPicture(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, GpuTexture target, PostOptions o, in SceneInputs inputs,
+        bool temporal)
+    {
         // The composite: auto exposure (0.55 / adapted), the game's tone map, grade and dither.
         bool smaaOn = o.Smaa && !temporal && _ldr is not null;
         bool fxaaOn = o.Fxaa && !smaaOn && !temporal && _ldr is not null;
@@ -361,10 +416,25 @@ sealed class PostComposite : IDisposable
         if (fxaaOn) picture = RunFxaa(cmd, picture, target, hazeOn);
         if (smaaOn)
         {
-            RunSmaa(cmd, target, hazeOn);
+            RunSmaa(cmd, target, hazeOn, o);
             picture = hazeOn ? _ldrFxaa! : target;
         }
         if (hazeOn) RunHeatHaze(cmd, depth, target, picture, o, inputs);
+        DrawLetterbox(cmd, target, o, inputs.HaveScene);
+    }
+
+    /// <summary>
+    /// The letterbox's bars over the finished picture in <paramref name="target"/> (<see cref="Letterbox"/>); nothing while it has none.
+    /// </summary>
+    void DrawLetterbox(IGpuCommandList cmd, GpuTexture target, PostOptions o, bool haveScene)
+    {
+        bool whole = haveScene && ViewWindow.Current.IsWhole && !o.CameraEffectsHeld;
+        var bars = Letterbox.Bars(o, whole, target.Desc.Width, target.Desc.Height);
+        if (bars == Vector2.Zero) return;
+
+        _letterboxProgram ??= LegacyProgram.Create(_ctx, _vertex, PostProcessShaders.Letterbox, "post letterbox");
+        _letterboxProgram.Set(_letterboxProgram.Uniform("uBars"), bars);
+        Fullscreen(cmd, _letterboxProgram, target, target.Desc.Width, target.Desc.Height, load: LoadOp.Load);
     }
 
     /// <summary>
@@ -495,12 +565,16 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// SMAA on the composite's LDR picture: edges, blending weights, then the blend into the heat haze's input or the target.
     /// </summary>
-    void RunSmaa(IGpuCommandList cmd, GpuTexture target, bool haze)
+    void RunSmaa(IGpuCommandList cmd, GpuTexture target, bool haze, PostOptions o)
     {
         var s = _smaa;
+        s.Edges.Set(s.Threshold, o.SmaaThreshold);
+        s.Weights.Set(s.MaxSteps, o.SmaaSearchSteps);
         s.Edges.Bind(s.EdgesImage, _plainSampler with { View = _ldr!.View() });
         Fullscreen(cmd, s.Edges, _smaaEdges!, _displayWidth, _displayHeight);
-        s.Weights.Bind(s.WeightsEdges, _pointSampler with { View = _smaaEdges!.View() });
+        s.Weights.Bind(s.WeightsEdges, _plainSampler with { View = _smaaEdges!.View() });
+        s.Weights.Bind(s.WeightsArea, _smaaLookup.Area);
+        s.Weights.Bind(s.WeightsSearch, _smaaLookup.Search);
         Fullscreen(cmd, s.Weights, _smaaWeights!, _displayWidth, _displayHeight);
         s.Blend.Bind(s.BlendImage, _plainSampler with { View = _ldr!.View() });
         s.Blend.Bind(s.BlendWeights, _pointSampler with { View = _smaaWeights!.View() });
@@ -701,7 +775,28 @@ sealed class PostComposite : IDisposable
         s.P.Set(s.Contact, contact);
         s.P.ApplyGlobals();
         Fullscreen(cmd, s.P, _aoA!, w, h);
+        BlurOcclusion(cmd, scene, i, w, h);
+    }
 
+    /// <summary>
+    /// GTAO's gather at half or full size, the SSAO's blur, and its apply over <paramref name="scene"/>.
+    /// </summary>
+    void RunGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, in CompositeGtao.Frame f)
+    {
+        int w = f.FullSize ? scene.Desc.Width : Math.Max((scene.Desc.Width + 1) / 2, 1);
+        int h = f.FullSize ? scene.Desc.Height : Math.Max((scene.Desc.Height + 1) / 2, 1);
+        EnsureOcclusionTargets(w, h);
+
+        _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
+        BlurOcclusion(cmd, scene, i, w, h);
+        _gtao.Apply(this, cmd, scene, depth, _aoA!, i, f.Surface);
+    }
+
+    /// <summary>
+    /// The occlusion's two blur passes, from <see cref="_aoA"/> back into it; the second takes the occlusion off the characters' pixels.
+    /// </summary>
+    void BlurOcclusion(IGpuCommandList cmd, GpuTexture scene, in SceneInputs i, int w, int h)
+    {
         var b = _blur;
         b.P.Bind(b.Ao, _plainSampler with { View = _aoA!.View() });
         b.P.Bind(b.Mask, _ctx.Dummy(b.P.SamplerInfo(b.Mask)));
@@ -950,6 +1045,7 @@ sealed class PostComposite : IDisposable
             _ldrFxaa = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, _displayWidth, _displayHeight,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ldr fxaa"));
         }
+        if (!temporal && o.Smaa) _smaaLookup.Ensure();
         if (!temporal && o.Smaa && _smaaEdges is null)
         {
             _smaaEdges = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, _displayWidth, _displayHeight,
@@ -993,16 +1089,23 @@ sealed class PostComposite : IDisposable
     /// One fullscreen triangle of <paramref name="program"/> into <paramref name="target"/> (its uniforms and samplers set before).
     /// </summary>
     void Fullscreen(IGpuCommandList cmd, LegacyProgram program, GpuTexture target, int w, int h, DrawState? state = null,
-        LoadOp load = LoadOp.DontCare)
+        LoadOp load = LoadOp.DontCare) =>
+        Fullscreen(cmd, program, target.Attachment(), target.Desc.Format, w, h, state, load);
+
+    /// <summary>
+    /// One fullscreen triangle of <paramref name="program"/> into <paramref name="attachment"/> (a texture's level) of <paramref name="format"/>.
+    /// </summary>
+    internal void Fullscreen(IGpuCommandList cmd, LegacyProgram program, GpuView attachment, InternalFormat format, int w, int h,
+        DrawState? state = null, LoadOp load = LoadOp.DontCare)
     {
-        var formats = new AttachmentFormats(target.Desc.Format, InternalFormat.None);
+        var formats = new AttachmentFormats(format, InternalFormat.None);
         var s = state ?? DrawState.For(formats, false);
         if (!_pipelines.TryGetValue((program.Program, formats.Colour, s), out var desc))
         {
             _pipelines[(program.Program, formats.Colour, s)] = desc = s.Pipeline(program.Program, program.VertexLayout([]), PrimitiveType.Triangles,
                     formats, program.Name);
         }
-        cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), load, default), default, w, h));
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(attachment, load, default), default, w, h));
         cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
         cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
         cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);
@@ -1089,11 +1192,71 @@ sealed class PostComposite : IDisposable
 
     #endregion
 
+    #region Mod passes (PostPassRunner)
+
+    /// <summary>
+    /// The code mods' post passes (docs/modding.md "Post passes"), made the first frame a mod has any.
+    /// </summary>
+    PostPassRunner? _modPasses;
+
+    /// <summary>
+    /// The segment and the frame's target <see cref="DrawModPass"/> draws with, set while the passes run.
+    /// </summary>
+    IGpuCommandList? _modCmd;
+
+    /// <summary>
+    /// See <see cref="_modCmd"/>.
+    /// </summary>
+    GpuTexture? _modFinal;
+
+    /// <summary>
+    /// <see cref="DrawModPass"/> as the runner calls it, made once.
+    /// </summary>
+    PostPassDraw? _modDraw;
+
+    /// <summary>
+    /// Readies the mods' passes of a stage for a picture of the size and format; how many draw this frame. None in a tile of a larger picture.
+    /// </summary>
+    int BeginModPasses(PostStage stage, PostOptions o, in PostPassView view, int width, int height, InternalFormat format)
+    {
+        if (o.ModPasses is not { } passes || !ViewWindow.Current.IsWhole) return 0;
+
+        _modPasses ??= new PostPassRunner(_ctx, _vertex, topDown: _flipY);
+        return _modPasses.Begin(stage, passes, view, width, height, format);
+    }
+
+    /// <summary>
+    /// The scene after the mods' scene passes, or <paramref name="scene"/> when none is on.
+    /// </summary>
+    GpuTexture RunScenePasses(IGpuCommandList cmd, GpuTexture scene, PostOptions o, in PostPassView view)
+    {
+        if (BeginModPasses(PostStage.Scene, o, view, scene.Desc.Width, scene.Desc.Height, scene.Desc.Format) == 0) return scene;
+
+        _modCmd = cmd;
+        var picture = _modPasses!.Run(PostStage.Scene, scene, view, toTarget: false, _modDraw ??= DrawModPass)!;
+        _modCmd = null;
+
+        return picture;
+    }
+
+    /// <summary>
+    /// One mod pass drawn into its picture, or into the frame's target (<paramref name="target"/> null). Metal's chain takes no GPU times.
+    /// </summary>
+    void DrawModPass(LegacyProgram p, GpuTexture? target, string stamp)
+    {
+        var into = target ?? _modFinal!;
+        Fullscreen(_modCmd!, p, into, into.Desc.Width, into.Desc.Height);
+    }
+
+    #endregion
+
     /// <summary>
     /// Frees the targets, the textures, the programs and the passes.
     /// </summary>
     public void Dispose()
     {
+        _modPasses?.Dispose();
+        _letterboxProgram?.Dispose();
         _luminanceTarget?.Dispose();
         _adaptA?.Dispose();
         _adaptB?.Dispose();
@@ -1119,6 +1282,7 @@ sealed class PostComposite : IDisposable
         _ssao.P.Dispose();
         _blur.P.Dispose();
         _apply.P.Dispose();
+        _gtao.Dispose();
         _shaftInjectP.P.Dispose();
         _shaftIntegrateP.P.Dispose();
         _shaftScatterP.P.Dispose();
@@ -1128,6 +1292,7 @@ sealed class PostComposite : IDisposable
         _fxaa.P.Dispose();
         _stretch.P.Dispose();
         _smaa.Dispose();
+        _smaaLookup.Dispose();
         _haze.P.Dispose();
         _particleDepthP.P.Dispose();
         _particleCompositeP.P.Dispose();
@@ -1404,9 +1569,14 @@ sealed class PostComposite : IDisposable
         /// </summary>
         public readonly LegacyProgram Edges, Weights, Blend;
         /// <summary>
-        /// The samplers: the edges pass's <c>uImage</c>, the weights pass's <c>uEdges</c>, the blend pass's <c>uImage</c> and <c>uWeights</c>.
+        /// The samplers: the edges pass's <c>uImage</c>, the weights pass's <c>uEdges</c>, <c>uArea</c> and <c>uSearch</c>, the blend pass's
+        /// <c>uImage</c> and <c>uWeights</c>.
         /// </summary>
-        public readonly SamplerSlot EdgesImage, WeightsEdges, BlendImage, BlendWeights;
+        public readonly SamplerSlot EdgesImage, WeightsEdges, WeightsArea, WeightsSearch, BlendImage, BlendWeights;
+        /// <summary>
+        /// The edges pass's <c>uThreshold</c> and the weights pass's <c>uMaxSteps</c>.
+        /// </summary>
+        public readonly UniformHandle Threshold, MaxSteps;
         /// <summary>
         /// Compiles the three programs and resolves their samplers.
         /// </summary>
@@ -1416,8 +1586,11 @@ sealed class PostComposite : IDisposable
             Weights = LegacyProgram.Create(ctx, vertex, PostProcessShaders.SmaaWeights, "post smaa weights");
             Blend = LegacyProgram.Create(ctx, vertex, PostProcessShaders.SmaaBlend, "post smaa blend");
             (EdgesImage, WeightsEdges) = (Edges.Sampler("uImage"), Weights.Sampler("uEdges"));
+            (WeightsArea, WeightsSearch) = (Weights.Sampler("uArea"), Weights.Sampler("uSearch"));
+            (Threshold, MaxSteps) = (Edges.Uniform("uThreshold"), Weights.Uniform("uMaxSteps"));
             (BlendImage, BlendWeights) = (Blend.Sampler("uImage"), Blend.Sampler("uWeights"));
         }
+
         /// <summary>
         /// Frees the three programs.
         /// </summary>

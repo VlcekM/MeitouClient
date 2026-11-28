@@ -179,6 +179,18 @@ public sealed class SettingsLooks
     /// </summary>
     public Dictionary<string, float> Faithful { get; set; } = [];
     /// <summary>
+    /// The technique choices' highest value under the Faithful look, by key (none in older schemas): the choices are ordered from off to the most
+    /// Meitou, so Faithful lowers one above it to it and keeps one below (the sun's shadows off stay off), as the game's Faithful does through the
+    /// switches the choice stands for.
+    /// </summary>
+    public Dictionary<string, float> FaithfulCaps { get; set; } = [];
+
+    /// <summary>
+    /// The choices the Faithful look writes, each at its cap (<see cref="FaithfulCaps"/>): those whose value now (<paramref name="current"/>, by key)
+    /// is above it; one at or below is left as it is.
+    /// </summary>
+    public IEnumerable<KeyValuePair<string, float>> CappedChoices(Func<string, float> current) => FaithfulCaps.Where(c => current(c.Key) > c.Value);
+    /// <summary>
     /// The <c>graphics</c> values of the Meitou look, which every preset starts from, by key.
     /// </summary>
     public Dictionary<string, float> Meitou { get; set; } = [];
@@ -366,11 +378,37 @@ public sealed record SettingMode
     /// The slider value the mode writes.
     /// </summary>
     public float Value { get; set; }
+    /// <summary>
+    /// Other names the mode takes while a condition holds (render scale's 100 % is DLAA under DLSS, Native AA under FSR), the first that holds;
+    /// null: always <see cref="Name"/> (an older launcher shows that either way).
+    /// </summary>
+    public List<SettingModeName>? NamesWhen { get; set; }
 
     /// <summary>
     /// Whether <paramref name="value"/> is this mode's, within half a slider <paramref name="step"/>.
     /// </summary>
     public bool Matches(float value, float step) => MathF.Abs(value - Value) <= step / 2;
+
+    /// <summary>
+    /// The mode's name now: the first of <see cref="NamesWhen"/> whose condition holds, else <see cref="Name"/>; <paramref name="valueOf"/> gives a
+    /// setting's value by key.
+    /// </summary>
+    public string NameFor(Func<string, float?> valueOf) => NamesWhen?.FirstOrDefault(n => n.When.Holds(valueOf))?.Name ?? Name;
+}
+
+/// <summary>
+/// A <see cref="SettingMode"/>'s name while <see cref="When"/> holds.
+/// </summary>
+public sealed record SettingModeName
+{
+    /// <summary>
+    /// The condition.
+    /// </summary>
+    public SettingCondition When { get; set; } = new();
+    /// <summary>
+    /// The name while it holds.
+    /// </summary>
+    public string Name { get; set; } = "";
 }
 
 /// <summary>

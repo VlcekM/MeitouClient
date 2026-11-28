@@ -383,8 +383,8 @@ public sealed partial class FixtureRegistry
             ??= _all.Where(f => f.Kind == FixtureKind.Door).ToLookup(f => f.Building, StringComparer.Ordinal);
 
     /// <summary>
-    /// The doors of the player's buildings and every other door that is not plainly closed and unlocked (open, moving, locked, set to lock or
-    /// broken), for the snapshot; a new dictionary only when one of them changed.
+    /// The doors of the player's buildings and every other door that is not plainly closed, unlocked and whole (open, moving, locked, set to lock,
+    /// broken or damaged), for the snapshot; a new dictionary only when one of them changed.
     /// </summary>
     internal IReadOnlyDictionary<(string Building, int Door), DoorView> PublishedDoors()
     {
@@ -395,7 +395,8 @@ public sealed partial class FixtureRegistry
             var f = _doorList[i];
             if (f.Kind != FixtureKind.Door || !Shown(f)) continue;
             key = Rng.Mix(key ^ (ulong)i) ^ BitConverter.SingleToUInt32Bits(f.OpenAmount) ^ ((ulong)f.Motion << 32)
-                    ^ (f.Lock is { EffectivelyLocked: true } ? 1UL << 40 : 0) ^ (f.WantsLock ? 1UL << 41 : 0) ^ (f.DoorBroken ? 1UL << 42 : 0);
+                    ^ (f.Lock is { EffectivelyLocked: true } ? 1UL << 40 : 0) ^ (f.WantsLock ? 1UL << 41 : 0) ^ (f.DoorBroken ? 1UL << 42 : 0)
+                    ^ (Damaged(f) ? 1UL << 43 : 0);
         }
 
         if (key == _publishedDoorsKey) return _publishedDoors;
@@ -405,7 +406,7 @@ public sealed partial class FixtureRegistry
             if (Shown(f))
             {
                 doorViews[(f.Building, f.DoorIndex)] = new DoorView(f.OpenAmount, f.Motion, f.Lock is { EffectivelyLocked: true }, f.WantsLock,
-                        f.DoorBroken, DoorSpotOf(f)?.Centre ?? f.Position, f.RecordId, f.Lock?.Level ?? 0);
+                        f.DoorBroken, DoorSpotOf(f)?.Centre ?? f.Position, f.RecordId, f.Lock?.Level ?? 0, Damaged(f));
             }
         }
 
@@ -413,7 +414,10 @@ public sealed partial class FixtureRegistry
         return _publishedDoors = doorViews;
 
         static bool Shown(Fixture f) => f.Site < 0 || f.OpenAmount > 0 || f.Motion != DoorMotion.Closed || f.WantsLock || f.DoorBroken
-                || f.Lock is { EffectivelyLocked: true };
+                || f.Lock is { EffectivelyLocked: true } || Damaged(f);
+
+        // Below its whole progress and not broken: a bash blow, or a repair not yet finished (#1571).
+        static bool Damaged(Fixture f) => !f.DoorBroken && f.DoorProgress < 1;
     }
 
     /// <summary>
@@ -423,9 +427,15 @@ public sealed partial class FixtureRegistry
     {
         if (instance is null) return null;
 
-        // A container is selected by its fixture id, which is no building's key unless the container is a level building of its own.
-        bool empty = Find(instance) is { Contents.Items.Count: 0 };
-        if (!_byBuilding.TryGetValue(instance, out var list)) return empty ? new BuildingDetail(instance, []) { Empty = true } : null;
+        // A container or cage is selected by its fixture id, which is no building's key unless it is a level building of its own.
+        var own = Find(instance);
+        bool empty = own is { Contents.Items.Count: 0 };
+        LockDetail? lockDetail = own is { Kind: not FixtureKind.Door, Lock: { } fixtureLock }
+            ? new LockDetail(fixtureLock.EffectivelyLocked, fixtureLock.Level)
+            : null;
+
+        if (!_byBuilding.TryGetValue(instance, out var list))
+            return empty || lockDetail is not null ? new BuildingDetail(instance, []) { Empty = empty, Lock = lockDetail } : null;
 
         var doorList = list.Where(f => f.Kind == FixtureKind.Door).OrderBy(f => f.DoorIndex)
             .Select(f
@@ -436,6 +446,7 @@ public sealed partial class FixtureRegistry
             SalePrice = SalePrice(instance, faction),
             ResidentsPublic = PublicDayOf(instance),
             Empty = empty,
+            Lock = lockDetail,
         };
     }
 
@@ -542,7 +553,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in OfBuilding(building).ToArray())
         {
             if (f.Occupant.IsNone) continue;
-            if (f.Kind == FixtureKind.Bed) LeaveBed(world, f.Occupant);
+            if (f.Kind == FixtureKind.Bed) LeaveAll(world, f);
             else if (f.Kind == FixtureKind.Cage)
             {
                 if (f.Lock is { } cageLock) cageLock.Locked = false;
@@ -643,6 +654,7 @@ public sealed partial class FixtureRegistry
                 Position = spot.Position,
                 Yaw = spot.Yaw,
                 Marker = spot.Marker,
+                Rotation = Whole(spot.Rotation),
                 UseRange = 15,
                 RecordId = spot.Record ?? "",
                 Indoors = true,
@@ -768,7 +780,7 @@ public sealed partial class FixtureRegistry
                 Owner = owner,
                 Position = at,
                 Yaw = yaw,
-                Rotation = rotation is { } turn && turn.LengthSquared() > 1e-12f ? Quaternion.Normalize(turn) : null,
+                Rotation = Whole(rotation),
                 DoorIndex = i,
                 WantsLock = door?.GetBool("always locks") ?? false,
                 HostRecordId = record.StringId,
@@ -884,13 +896,19 @@ public sealed partial class FixtureRegistry
         Owner = owner,
         Position = at,
         Yaw = TownBuildings.YawOf(rotation),
-        Rotation = rotation.LengthSquared() > 1e-12f ? Quaternion.Normalize(rotation) : null,
+        Rotation = Whole(rotation),
         Marker = WorldObjectLayout.PositionMarker(db, record, at, rotation),
         UseRange = 15,
         RecordId = record.StringId,
         HostRecordId = record.StringId,
         Bed = bed,
     };
+
+    /// <summary>
+    /// A placement turn as a fixture keeps it (<see cref="Fixture.Rotation"/>): normalised, null when there is none or it is degenerate.
+    /// </summary>
+    static Quaternion? Whole(Quaternion? rotation) =>
+        rotation is { } turn && turn.LengthSquared() > 1e-12f ? Quaternion.Normalize(turn) : null;
 
     /// <summary>
     /// How a bed standing on a slope leans its sleeper: the turn that, applied after the sleeper's own yaw about +Y, gives the bed's whole
@@ -933,12 +951,26 @@ public sealed partial class FixtureRegistry
                 {
                     return new BedData(f.GetInt("function"),
                             f.GetReferences("animation").Select(a => db.Find(a.TargetStringId)?.Name).FirstOrDefault(n => n is not null),
-                        Data.Gameplay.Construction.BuildingBuildData.From(building).Target, UseNodes(db, building));
+                        Data.Gameplay.Construction.BuildingBuildData.From(building).Target, UseNodes(db, building))
+                    {
+                        Operators = BedOperators(building, f),
+                    };
                 }
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A bed's raw <c>max operators</c> (the exe's <c>+0x3ac</c>, as for machines, <c>FUN_1402a3750</c>): the BUILDING's unless below 0, then its bed
+    /// functionality's (1 when neither says).
+    /// </summary>
+    static int BedOperators(GameRecord building, GameRecord function)
+    {
+        int own = building.GetInt("max operators", -1);
+
+        return own >= 0 ? own : function.GetInt("max operators", 1);
     }
 
     /// <summary>
@@ -986,7 +1018,7 @@ public sealed partial class FixtureRegistry
     public static void MarkBadNode(World world, Fixture bed, Vector3 at)
     {
         if (bed.Bed.Nodes is not { Length: >= 2 } nodes) return;
-        var turn = Matrix4x4.CreateRotationY(bed.Yaw);
+        var turn = NodeTurn(bed);
         int best = -1;
         float bestD = BadNodeReach * BadNodeReach;
         for (int i = 0; i < nodes.Length; i++)
@@ -1031,7 +1063,7 @@ public sealed partial class FixtureRegistry
         if (Find(fixtureId) is not { } f) return null;
         if (f.Kind == FixtureKind.Bed || f.UseNodes is not { Length: > 0 } nodes) return PositionMarker(fixtureId, from, now);
 
-        var turn = Matrix4x4.CreateRotationY(f.Yaw);
+        var turn = NodeTurn(f);
         Vector3? best = null;
         float bestD = float.MaxValue;
         foreach (var node in nodes)
@@ -1046,13 +1078,19 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// How the fixture's use nodes are turned into the world: by its whole rotation where it is known (a bed in a tilted building has its nodes
+    /// tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
+    /// </summary>
+    static Matrix4x4 NodeTurn(Fixture f) => f.Rotation is { } whole ? Matrix4x4.CreateFromQuaternion(whole) : Matrix4x4.CreateRotationY(f.Yaw);
+
+    /// <summary>
     /// The use node of <paramref name="f"/> nearest <paramref name="from"/> in the world (squared 3D distance), with its facing; null with no nodes.
     /// </summary>
     static (Vector3 At, float Yaw)? Nearest(Fixture f, UseNode[]? nodes, Vector3 from, Func<int, bool>? skip = null)
     {
         if (nodes is null) return null;
 
-        var turn = Matrix4x4.CreateRotationY(f.Yaw);
+        var turn = NodeTurn(f);
         (Vector3 At, float Yaw)? best = null;
         float bestD = float.MaxValue;
         for (int i = 0; i < nodes.Length; i++)
@@ -1197,8 +1235,9 @@ public sealed partial class FixtureRegistry
             if (!next[s].Alive || table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c)
                 continue;
 
-            if (HeldFixture(c, what) is not { } f || !Claims(world, f, new CharacterId(s, next[s].Generation), c)) continue;
-            f.Occupant = new CharacterId(s, next[s].Generation);
+            var id = new CharacterId(s, next[s].Generation);
+            if (HeldFixture(c, what) is not { } f || Holds(table, f, id) || !Claims(world, f, id, c)) continue;
+            Admit(table, f, id);
             c.InWhat = f.Id;
 
             // A loaded prisoner plays its cage's poses as one put in does (Imprison): stand, out-cold foetal, a pole's own clip.
@@ -1495,15 +1534,14 @@ public sealed partial class FixtureRegistry
         {
             if (d.Kind != FixtureKind.Door) continue;
             any = true;
-            if (d.DoorBroken || d.OpenAmount >= DoorLeaf.NavOpen || d.Lock is not { EffectivelyLocked: true })
-                blocked = false;
+            if (!BlocksPaths(d)) blocked = false;
         }
 
         if (any) _doors.SetDoorsBlocked(building, blocked);
     }
 
     /// <summary>
-    /// The building is shut for paths: it has doors, every one effectively locked and none broken (the test <see cref="Doors"/> is told).
+    /// The building has at least one door and every door blocks paths (the same test <see cref="Doors"/> is told).
     /// </summary>
     public bool IsShut(string building)
     {
@@ -1513,11 +1551,17 @@ public sealed partial class FixtureRegistry
         {
             if (d.Kind != FixtureKind.Door) continue;
             any = true;
-            if (d.DoorBroken || d.Lock is not { EffectivelyLocked: true }) return false;
+            if (!BlocksPaths(d)) return false;
         }
 
         return any;
     }
+
+    /// <summary>
+    /// A door blocks paths while it is whole, effectively locked and below the navigation opening threshold.
+    /// </summary>
+    static bool BlocksPaths(Fixture door) =>
+        !door.DoorBroken && door.OpenAmount < DoorLeaf.NavOpen && door.Lock is { EffectivelyLocked: true };
 
     /// <summary>
     /// The building has doors and all of them are locked (effectively or not; a broken one counts as open). Night rounds test this, not
@@ -1685,11 +1729,35 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Whether nobody is in it: no occupant, or one that is gone or no longer held there.
+    /// Whether it has room for one more (the original's "free" for a newcomer, UseableStuff slot 158 <c>FUN_1400f7bf0</c>): fewer than its
+    /// <see cref="Fixture.Capacity"/> are held there (<see cref="Holds"/>). A cage, or a bed of <c>max operators</c> 1: nobody is in it.
     /// </summary>
-    public static bool IsFree(CharacterTable table, Fixture f) =>
-        f.Occupant.IsNone || !table.TryResolveNext(f.Occupant, out int s) || table.Cold(s) is not { } held || held.InWhat != f.Id
-                || held.InSomething == HeldState.None;
+    public static bool IsFree(CharacterTable table, Fixture f) => HeldCount(table, f) < f.Capacity;
+
+    /// <summary>
+    /// Whether <paramref name="id"/> may be in it (slot 158 <c>FUN_1400f7bf0</c>): it is held there already, or there is room
+    /// (<see cref="IsFree"/>).
+    /// </summary>
+    public static bool IsFreeFor(CharacterTable table, Fixture f, CharacterId id) => Holds(table, f, id) || IsFree(table, f);
+
+    /// <summary>
+    /// How many of <see cref="Fixture.Occupants"/> are held there still (<see cref="Holds"/>).
+    /// </summary>
+    public static int HeldCount(CharacterTable table, Fixture f)
+    {
+        int n = 0;
+        foreach (var id in f.Occupants)
+            if (Holds(table, f, id)) n++;
+
+        return n;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is one of the fixture's occupants and still held there (alive in the table, its held state set and naming it).
+    /// </summary>
+    public static bool Holds(CharacterTable table, Fixture f, CharacterId id) =>
+        !id.IsNone && f.Occupants.Contains(id) && table.TryResolveNext(id, out int s) && table.Cold(s) is { } held && held.InWhat == f.Id
+                && held.InSomething != HeldState.None;
 
     /// <summary>
     /// The cage <paramref name="carrier"/> at <paramref name="at"/> puts a captive in (the original's finder <c>FUN_1408d0770</c>, economy.md 11.7,
@@ -1915,7 +1983,19 @@ public sealed partial class FixtureRegistry
     /// carried or carrying. Every caging is kept for its tick (<see cref="CagingsOf"/>) and raised as <see cref="Caged"/>: the hook of the bounty
     /// claim.
     /// </summary>
-    public bool Imprison(World world, CharacterId prisoner, Fixture cage, float prisonTime = 1, CharacterId? carrier = null)
+    public bool Imprison(World world, CharacterId prisoner, Fixture cage, float prisonTime = 1, CharacterId? carrier = null) =>
+        Imprison(world, prisoner, cage, prisonTime, carrier, splitSquad: true);
+
+    /// <summary>
+    /// Sets the initial fixture of a town template's pre-existing prisoners and slaves, who spawn as a captive squad.
+    /// </summary>
+    internal bool ImprisonAtSpawn(World world, CharacterId prisoner, Fixture cage) =>
+        Imprison(world, prisoner, cage, prisonTime: 1, carrier: null, splitSquad: false);
+
+    /// <summary>
+    /// Claims the cage and applies the prisoner's held state, then separates a newly captured squad member when requested.
+    /// </summary>
+    bool Imprison(World world, CharacterId prisoner, Fixture cage, float prisonTime, CharacterId? carrier, bool splitSquad)
     {
         var table = world.Characters;
         if (cage.Kind != FixtureKind.Cage || !IsFree(table, cage) || !table.TryResolveNext(prisoner, out int s))
@@ -1939,6 +2019,7 @@ public sealed partial class FixtureRegistry
         }
 
         Hold(table, s, c, cage.Position, cage.Yaw);
+        if (splitSquad) world.SystemOf<PopulationSystem>()?.SplitOnImprisonment(world, c);
         SetSentence(world, c, cage, prisonTime);
 
         // FUN_140330600 assigns the cage's owner handle as well as slave state 1. The resident squad stands in for that handle here.
@@ -2074,18 +2155,27 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])
         {
-            if (f.Occupant.IsNone || !table.TryResolveNext(f.Occupant, out int s) || table.Cold(s) is not { InSomething: HeldState.Bed } c
-                    || c.InWhat != f.Id)
-                continue;
-
-            c.BedUsedHours = world.GameHours;   // Task_UseBed's update stamps the status clock (+0xc0)
-            ref var n = ref table.Next[s];
-            var (at, yaw) = LieSpot(f, n.Position, world.GameHours);
-            if (n.Position == at && n.Yaw == yaw) continue;
-            (byte task, var time) = (n.Task, n.TaskTime);
-            table.Place(s, at, yaw);
-            (n.Task, n.TaskTime) = (task, time);   // Place stands it; a sleeper stays asleep
+            foreach (var sleeper in f.Occupants)
+                HoldSleeper(world, f, sleeper);
         }
+    }
+
+    /// <summary>
+    /// Re-places one sleeper of <paramref name="f"/> (see <see cref="HoldSleepers"/>); a stale entry is passed over.
+    /// </summary>
+    static void HoldSleeper(World world, Fixture f, CharacterId sleeper)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(sleeper, out int s) || table.Cold(s) is not { InSomething: HeldState.Bed } c || c.InWhat != f.Id)
+            return;
+
+        c.BedUsedHours = world.GameHours;   // Task_UseBed's update stamps the status clock (+0xc0)
+        ref var n = ref table.Next[s];
+        var (at, yaw) = LieSpot(f, n.Position, world.GameHours);
+        if (n.Position == at && n.Yaw == yaw) return;
+        (byte task, var time) = (n.Task, n.TaskTime);
+        table.Place(s, at, yaw);
+        (n.Task, n.TaskTime) = (task, time);   // Place stands it; a sleeper stays asleep
     }
 
     /// <summary>
@@ -2153,7 +2243,7 @@ public sealed partial class FixtureRegistry
             c.SlaveOwner = releaserFaction;
 
         if (jailer && c.IsPlayer && c.SlaveState == 0)
-            world.Post(Loc.Tr("{1} has been released from prison.", world.ShownName(c)));
+            world.Post(Loc.Tr("{1} has been released from prison.", world.ShownName(c, ShownPlace.Notice)));
         return true;
     }
 
@@ -2257,9 +2347,9 @@ public sealed partial class FixtureRegistry
         if (!IsFree(table, bed) || c.InSomething != HeldState.None || !c.CarriedBy.IsNone || !c.Carrying.IsNone)
             return false;
 
+        Admit(table, bed, sleeper);
         c.InSomething = HeldState.Bed;
         c.InWhat = bed.Id;
-        bed.Occupant = sleeper;
         TaskStart.Stand(table, s);
         var (at, yaw) = LieSpot(bed, table.Next[s].Position, world.GameHours);
         Hold(table, s, c, at, yaw);
@@ -2267,6 +2357,16 @@ public sealed partial class FixtureRegistry
         table.Next[s].Velocity = Vector3.Zero;
         c.OperateClip = bed.Bed.Clip;
         return true;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="id"/> to the fixture's occupants after dropping the stale ones (<see cref="Holds"/>), so a bed of
+    /// <c>max operators</c> 1 holds only the newcomer, as the one-occupant fixture it replaces did.
+    /// </summary>
+    static void Admit(CharacterTable table, Fixture f, CharacterId id)
+    {
+        f.PruneOccupants(o => !Holds(table, f, o));
+        f.AddOccupant(id);
     }
 
     /// <summary>
@@ -2278,8 +2378,7 @@ public sealed partial class FixtureRegistry
         if (!world.Characters.TryResolveNext(held, out int s) || world.Characters.Cold(s) is not { InSomething: not HeldState.None } c)
             return;
 
-        if (c.InWhat is { } id && Find(id) is { } fixture && fixture.Occupant == held)
-            fixture.Occupant = CharacterId.None;
+        if (c.InWhat is { } id && Find(id) is { } fixture) fixture.RemoveOccupant(held);
 
         Clear(c);
     }
@@ -2313,11 +2412,19 @@ public sealed partial class FixtureRegistry
         if (!table.TryResolveNext(sleeper, out int s) || table.Cold(s) is not { InSomething: HeldState.Bed } c)
             return false;
 
-        if (c.InWhat is { } id && Find(id) is { } bed && bed.Occupant == sleeper) bed.Occupant = CharacterId.None;
+        if (c.InWhat is { } id && Find(id) is { } bed) bed.RemoveOccupant(sleeper);
         Clear(c);
         StandBeside(world, s);
         DropBedPose(c);
         return true;
+    }
+
+    /// <summary>
+    /// Gets everyone out of <paramref name="bed"/> (<see cref="LeaveBed"/>), in the order they entered.
+    /// </summary>
+    void LeaveAll(World world, Fixture bed)
+    {
+        foreach (var sleeper in bed.Occupants.ToArray()) LeaveBed(world, sleeper);
     }
 
     /// <summary>
@@ -2417,7 +2524,7 @@ public sealed partial class FixtureRegistry
     {
         byte before = c.SlaveState;
         if (c.SlaveState == 0 && state == 1 && (c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction))
-            world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c)));
+            world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
 
         if (state == 2) c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;
         if (state > 1 && before != state) c.SlaveSince = world.GameHours;

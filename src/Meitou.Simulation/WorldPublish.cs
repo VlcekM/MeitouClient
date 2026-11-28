@@ -350,6 +350,7 @@ public sealed partial class World
             Outposts = _production?.OutpostView(this) ?? [],
             WorkSites = _production?.WorkSitesView(this) ?? [],
             MapSquads = _mapSquads.Published(this),
+            CraftStations = _production?.CraftStationsView(this) ?? [],
             Crafts = _production?.CraftsView(this) ?? Snapshot.Crafts,
             Smiths = _production?.SmithsView(this) ?? Snapshot.Smiths
         };
@@ -381,7 +382,7 @@ public sealed partial class World
     /// </summary>
     Production.MachineSnapshot? OpenContainerView()
     {
-        if (Player.OpenContainer is not { } id || Fixtures.Find(id) is not { Contents: not null } f) return null;
+        if (Player.OpenContainer is not { } id || Items.GroundBags.Find(this, id) is not { Contents: not null } f) return null;
 
         var grid = f.Contents;
         float? steal = Characters.TryResolveNext(Player.ContainerOpener, out int thief)
@@ -644,7 +645,10 @@ public sealed partial class World
         s.Shackled = cold?.Inventory is { } worn && WearsLocked(worn);
         s.PortraitSerial = cold?.PortraitSerial ?? 0;
         s.LastingId = cold?.LastingId ?? LastingId.None;
-        s.ShacklesLocked = shown && Locks.LockSystem.WornShackles(cold) is not null;
+        var shackles = shown ? Locks.LockSystem.WornShackles(cold) : null;
+        s.ShacklesLocked = shackles is not null;
+        s.ShackleLevel = shackles?.Lock?.Level ?? 0;
+        s.ShacklesOpen = shown && cold is { IsPlayer: true } && Locks.LockSystem.OpenShackles(cold) is not null;
         s.CanBeShackled = shown && cold is { IsPlayer: false } && Locks.LockSystem.CanBeShackled(cold, true);
         s.CarriesShackles = selected && Locks.LockSystem.CarriedShackles(cold) is not null;
         s.HasMedkit = selected && cold is not null && FirstAid.FirstAidSystem.MedkitAtHand(cold);
@@ -751,13 +755,35 @@ public sealed partial class World
     /// <summary>
     /// Where a character is drawn: a character on the water, which the simulation keeps on the navmesh's flat surface, is lowered to what it stands
     /// on (<see cref="IWalkability.WaterBed"/>: a sunken floor, else the seabed) or, swimming, to <see cref="Bodies.Speed.WadingHeight"/> (the same
-    /// surface test as <see cref="MovementSystem"/>'s water state: within <see cref="Bodies.Speed.WaterSlack"/> of the water level). Not a carried or
-    /// a downed body, nor one lying in a bed: it lies at its lie spot as the original draws it (docs/game/locks.md "Lie spot").
+    /// surface test as <see cref="MovementSystem"/>'s water state: within <see cref="Bodies.Speed.WaterSlack"/> of the water level). Not a downed
+    /// body, nor one lying in a bed: it lies at its lie spot as the original draws it (docs/game/locks.md "Lie spot"). A carried body is lowered as
+    /// its carrier is, so it hangs on the shoulder of a carrier drawn swimming (#1617).
     /// </summary>
     Vector3 DrawnPosition(CharacterCold? cold, Vector3 at)
     {
         if (cold?.InSomething == Locks.HeldState.Bed) return at;
+        if (cold is { CarriedBy.IsNone: false }) return at with { Y = at.Y + CarrierDrop(cold.CarriedBy) };
 
+        return Lowered(cold, at);
+    }
+
+    /// <summary>
+    /// How far <paramref name="carrier"/> is drawn under its simulated height (<see cref="Lowered"/>); 0 when it is gone.
+    /// </summary>
+    float CarrierDrop(CharacterId carrier)
+    {
+        var state = Characters.Previous;
+        if (!Characters.TryResolveNext(carrier, out int slot) || slot >= state.Length) return 0;
+
+        var at = state[slot].Position;
+        return Lowered(Characters.Cold(slot), at).Y - at.Y;
+    }
+
+    /// <summary>
+    /// <see cref="DrawnPosition"/>'s water rule for a character that is neither carried nor in a bed.
+    /// </summary>
+    Vector3 Lowered(CharacterCold? cold, Vector3 at)
+    {
         if (cold is not { Race: { } race, Medical: not { Incapacitated: true } } || !cold.CarriedBy.IsNone
             || at.Y > Data.World.WorldWater.Height + Speed.WaterSlack)
         {
@@ -938,7 +964,7 @@ public sealed partial class World
         return InventoryItemView.Of(index, item) with
         {
             StolenFrom = stolen ? item.StolenFrom : -1,
-            StolenOwner = stolen ? ShownOwnerNameOf(item.Owner) : null,
+            StolenOwner = stolen ? ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
             StealChance = steal?.Invoke(item)
         };
     }
@@ -992,7 +1018,7 @@ public sealed partial class World
     /// The bar of Task_LockDoor and Task_UnlockDoor (<c>ProgressBarTask</c>, captions "Locking" and "Unlocking", <b>Verified</b>
     /// <c>FUN_140351fd0</c>, <c>FUN_140352140</c>), while the character works the lock (<see cref="CharacterCold.LockWork"/>).
     /// </summary>
-    TaskBar? LockBar(CharacterCold c) => c.LockWork.Tick >= Tick - 1
+    TaskBar? LockBar(CharacterCold c) => c.LockWork.Tick >= 0 && c.LockWork.Tick >= Tick - 1   // -1 is never (also tick - 1 at tick 0)
         ? new TaskBar(c.LockWork.Locking ? Loc.Tr("Locking") : Loc.Tr("Unlocking"), c.LockWork.Fill)
         : null;
 
@@ -1029,12 +1055,13 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// A locked item worn (not in the main grid): shackles. A loop, not Any with a lambda: it runs for every character on every publish.
+    /// Shackles worn in the boots or armour section, locked or not (<see cref="Locks.LockSystem.CuffSection"/>; the original's flag 0x10,
+    /// <c>FUN_1405c8a10</c>). A loop, not Any with a lambda: it runs for every character on every publish.
     /// </summary>
     static bool WearsLocked(Items.Inventory worn)
     {
         foreach (var item in worn.Items)
-            if (item.IsLocked && item.Section != "main") return true;
+            if (item.IsLocked && Locks.LockSystem.CuffSection(item.Section)) return true;
 
         return false;
     }

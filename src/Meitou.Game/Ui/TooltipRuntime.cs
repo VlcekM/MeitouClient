@@ -27,6 +27,12 @@ sealed class TooltipRuntime(PlayerInterface player)
     public Func<string, GameRecord?>? ItemRecordOf { get; set; }
 
     /// <summary>
+    /// The line naming the mods a record comes from (<see cref="RecordModsText.Of(GameDatabase, GameRecord)"/>; "" none), for the item tooltip's
+    /// last line; the host sets it.
+    /// </summary>
+    public Func<GameRecord, string>? RecordModsLine { get; set; }
+
+    /// <summary>
     /// The "-Only for:" text of a special food record (<see cref="Meitou.Data.Gameplay.Bodies.SpecialFood.EatenBy"/>); the host sets it.
     /// </summary>
     public Func<string, string>? SpecialFoodRaces { get; set; }
@@ -1134,8 +1140,21 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (armour is null && record?.GetShownString("description") is { Length: > 0 } text)
             lines.Add(new(text, "", TooltipTone.Ink, Paragraph: true));
         if (type == Data.Fcs.FcsRecordType.Weapon) lines.AddRange(WeaponTail(t, model));
+        AddRecordModsRow(lines, record);
 
         return lines;
+    }
+
+    /// <summary>
+    /// Meitou's last row: a blank row, then the mods the item's record comes from (<see cref="RecordModsText"/>); none for a base-game record no
+    /// mod changed.
+    /// </summary>
+    void AddRecordModsRow(List<TooltipLine> lines, GameRecord? record)
+    {
+        if (record is null || RecordModsLine?.Invoke(record) is not { Length: > 0 } mods) return;
+
+        lines.Add(new(" "));
+        lines.Add(new(mods, "", TooltipTone.GreyBright, Paragraph: true));
     }
 
     /// <summary>
@@ -1338,7 +1357,7 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         if (t.Crafter.Length > 0)
         {
-            string faction = player.PlayerFactionName?.Invoke() ?? "", crafter = player.ShownName("character", "", t.Crafter);
+            string faction = player.PlayerFactionName?.Invoke() ?? "", crafter = player.ShownName("character", "", t.Crafter, 0, ShownPlace.Tooltip);
             lines.Add(new(" "));
             lines.Add(new(Loc.Tr("[Crafted by {1}]", crafter), "", TooltipTone.Title));
             lines.Add(new(t.Level >= 70 ? Loc.Tr("High quality armour crafted by the renowned smith {1} of {2}.", crafter, faction)
@@ -1549,7 +1568,7 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         if (t.Crafter.Length > 0)
         {
-            string faction = player.PlayerFactionName?.Invoke() ?? "", crafter = player.ShownName("character", "", t.Crafter);
+            string faction = player.PlayerFactionName?.Invoke() ?? "", crafter = player.ShownName("character", "", t.Crafter, 0, ShownPlace.Tooltip);
             yield return new("[" + Loc.Tr("Crafted by {1}", crafter) + "]", "", TooltipTone.Main);
             yield return new(t.Level >= 45 ? Loc.Tr("A masterful weapon crafted by the renowned smith {1} of {2}.", crafter, faction)
                 : Loc.Tr("Crafted by the smith {1} of {2}.", crafter, faction), "", TooltipTone.Ink, Paragraph: true);

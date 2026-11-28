@@ -32,7 +32,7 @@ navigation geometry from render meshes alone. Source collision decoding: [collis
 Runtime face/edge filters include doors/base walls, water-avoidance and interior restrictions.
 Havok paths, local steering and unloaded-platoon movement are distinct code paths.
 
-**The goal face** (**Verified**, decompile): a walk's goal goes to the path thread unchanged in height (the set-destination step `FUN_140661270` passes the goal point to the agent's request `FUN_140145cf0`, which scales it by 0.1 into Havok units). The thread (`FUN_1403ae490`) finds the goal face with `FUN_1403a46b0`: the navmesh query mediator's closest point (`FUN_1403b5010`, mediator slot `0x20`) in a box of half size 30 Havok units (300 world units) round the goal, else a vertical search over 500 Havok units (`FUN_1403a1df0`). The closest point is the Havok query's, by distance in 3D (inferred from Havok's API, not decoded). So where a goal's own floor is cut away under it (a row of prisoner cages cuts the ground floor's mesh) and an upper floor lies straight over it, the ground beside it, nearer in 3D, is taken. Meitou: `NavWorld.TryFindGoalPolygon` keeps its XZ-first snap within `NavQuery.GoalSnap` and, when that lands more than `NavQuery.GoalFloorSlack` (40, engine choice) off the goal's height, takes a polygon on the goal's floor that is nearer the goal in 3D, within `NavQuery.GoalFloorReach` (300). A goal given with its floor (an order's height, a building site's; `MovementSystem.GoalHeight`) keeps that floor's height when no surface there is within reach of it, where it took the floor above. A walk to a character (a talk, an approach, a stalker's follow, a shackle job) and each queued move order after the first carry the target's height (`MovementSystem.AimAt` / `GoToAt`), as the original passes its goal; a walk given only X/Z takes the walker's own height, so one to a character upstairs, or in a cage that cuts its floor's mesh, ended on the walker's storey under it.
+**The goal face** (**Verified**, decompile): a walk's goal goes to the path thread unchanged in height (the set-destination step `FUN_140661270` passes the goal point to the agent's request `FUN_140145cf0`, which scales it by 0.1 into Havok units). The thread (`FUN_1403ae490`) finds the goal face with `FUN_1403a46b0`: the navmesh query mediator's closest point (`FUN_1403b5010`, mediator slot `0x20`) in a box of half size 30 Havok units (300 world units) round the goal, else a vertical search over 500 Havok units (`FUN_1403a1df0`). The closest point is the Havok query's, by distance in 3D (inferred from Havok's API, not decoded). So where a goal's own floor is cut away under it (a row of prisoner cages cuts the ground floor's mesh) and an upper floor lies straight over it, the ground beside it, nearer in 3D, is taken. Meitou: `NavWorld.TryFindGoalPolygon` keeps its XZ-first snap within `NavQuery.GoalSnap` (30), else the nearest polygon within `NavQuery.GoalFloorReach` (300 each way, the original's box), so a goal on ground the mesh leaves out (a steep slope, a rock) ends at its edge (#1421: a map move to such a hilltop was dropped; `NavmeshWalkability.Arrives` takes the snapped point as the goal for it), and, when that lands more than `NavQuery.GoalFloorSlack` (40, engine choice) off the goal's height, takes a polygon on the goal's floor that is nearer the goal in 3D, within `NavQuery.GoalFloorReach` (300). A goal given with its floor (an order's height, a building site's; `MovementSystem.GoalHeight`) keeps that floor's height when no surface there is within reach of it, where it took the floor above. A walk to a character (a talk, an approach, a stalker's follow, a shackle job) and each queued move order after the first carry the target's height (`MovementSystem.AimAt` / `GoToAt`), as the original passes its goal; a walk given only X/Z takes the walker's own height, so one to a character upstairs, or in a cage that cuts its floor's mesh, ended on the walker's storey under it.
 
 ### Refit snap
 
@@ -90,7 +90,12 @@ characters round its owner and tests each as a circle (its footprint radius plus
   `FUN_1401468a0` stores that owner object from `FUN_140661f90`, which takes it from Character vfunc `0x68` (`FUN_1405c8700`, the object `FUN_1402e9740` reads as the fight's flocking list). The
   list is filled by `FUN_14085a070` ([combat](combat.md), "Deciding"): every other character except one for which `FUN_1407d1440` holds (**ragdolled** by a WHOLE/CARRY_MODE request, or
   **carried** `+0x3d4`, [ragdolls](ragdolls.md#ragdollpart-and-requests)), in a **bed or cage** (`+0x2f8` != 0), or **sitting** (status `+0xb8`, `isSitting`), within the two radii + 40 horizontally and 20 up.
-  Each entry is then re-tested by `FUN_1401476f0`: status `+0xb8` clear again, Character `+0x1a9` set (the character is near the camera or an active zone: a level-of-detail flag from `FUN_1405c9f60`) and not carried.
+  Each entry is then re-tested by `FUN_1401476f0`: status `+0xb8` clear again, Character `+0x1a9` set (the character is near the camera or an active zone: a level-of-detail flag from `FUN_1405c9f60`) and not carried. Its circle is the
+  other's `getRadius` (`FUN_1405c83b0`: footprint × size) plus the agent's own radius (`+0x70`); of the bodies overlapping it, it keeps the deepest overlap and the
+  way out of it, which is added to the agent's own position: in mode 3 by `FUN_140147fd0` itself, else by the velocity setter `FUN_140147ca0` it calls. The
+  movement update `FUN_14065ffa0` calls `FUN_140147fd0` in each of its movement branches (the path one only for a character near the camera, `+0x1a9`, else
+  `FUN_140148ac0`, not read), so each agent puts itself out of the bodies it overlaps by the overlap, and one walking into another puts itself back out.
+  **Observed** (#1585, the original): a Bonedog run to one spot with its owner stops behind or beside her and neither drifts.
 - **Observed**: a living character is a `PhysicsHullT` box ("hull size X/Y/Z" of the race, `FUN_140661a70` -> `FUN_1404ccb50`), a kinematic PhysX actor in group 0 that rays hit
   ([combat](combat.md#line-of-fire-and-the-hit-shape)); a ragdoll's
   shapes are group 3/4, which skip groups 0 and 1 ([ragdolls](ragdolls.md#collision-groups)). Nothing found makes a body physically stop a walker, and the root-motion step goes through the same agent.
@@ -159,7 +164,7 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   any goal on the hill above the ramp while radius 4 did.
 - Meitou root motion (`AnimationSystem.Relocate`): after the slide, an end point with no stand-on surface (`IsWalkable(x, z, y)`: off the mesh, a drop or step beyond `StandRise`/`StandDrop`) keeps the
   farthest walkable part of the step (bisection) instead of dropping all of it; when no part has one but the ground is within `StandRise`, the step is made (the sweep saw no wall, and the original has no such test), and a body already standing where no surface is (pushed onto a mesh edge or into a hole) is not refused at all
-  (**Observed**, siwa-test6: characters stood for 10+ ticks with every root step refused; `root-log`: 21 refusals over three fights fell to 1). Standing bodies no longer cut a root step short: the original only pushes
+  (**Observed**, a save: characters stood for 10+ ticks with every root step refused; `root-log`: 21 refusals over three fights fell to 1). Standing bodies no longer cut a root step short: the original only pushes
   overlapping characters apart, which `MovementSystem` separation does.
 - Meitou fight footwork (`MovementSystem.SlideStep`): a steering fighter's step (with the separation push, else alone) whose end cannot be stood on is
   turned 30° and then 60° either way, shortened by the turn's cosine, and the first that can be stood on is made; on the mesh and in its
@@ -172,6 +177,18 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   nowhere (no neighbour or tile link, not a zone-border edge the next zone links or that borders an unloaded zone, not into a closed door), within `SnapRange` (16) of the walker's height (engine choice: the mesh's own error on stairs);
   the radius is the agent's (footprint x size, above). Before, only the end point was tested, and with the 2-unit edge tolerance a step could cross a thin wall (Observed: on the Hub's
   navmesh about 3% of 1-unit random moves crossed a wall edge, none with the sweep).
+- <a id="walking-through-walls"></a>Meitou path walking (`MovementSystem.CrossesWall`, `OffTheWall`): a walker's step that crosses one of those walls (swept with a circle of
+  `CutClearance` 0.05, engine choice: at the agent's radius Meitou's paths, which run nearer the walls than that, left 21 of 58 squad orders short) keeps to its side as the
+  original's agent does: a step pushed through it is the walker's own step alone, and a walker whose own step crosses a wall that its path's current leg (from
+  `CharacterCold.PathStart` or the point before, the `LegReach` 4 beside the walker) does not slides along it, or stands and asks for its path again where the slide gains
+  nothing toward the point. A leg that crosses the wall too (the walls within `SnapRange` take in the ground beside a stair) keeps the step as before, and so does a
+  fighter's footwork (the edge band below, engine choices). **Observed** (#1602; zone 33.29, the Metal
+  Wallhouses west of Black Desert City, whose thin walls have the floor inside and the ground outside 1 to 2 apart in both meshes, e.g. 581.5 outside and 583.7 inside at
+  7935,-13389 by Wallhouse `1395-Newwworld-INGAME`; headless, a new game's save there): in eight fights of 8 Dust Bandits a side against the walls and stairs (four spots, two seeds,
+  3,000 ticks each), characters knocked or pushed off their path's leg, onto a floor beside it, walked straight at the next point through the wall onto ground 117 to 267
+  round or with no way round: 16 times, once with the rule (a fighter's footwork); the ticks characters stood on a path rose from 89 to 185 in all. Over 251 orders to a squad
+  of 10 between random points there, at Stoat, the neck up to Squin (#1367), the #1554 slope and The Hub, moves crossing a wall onto ground over 15 round fell from 140 to 1,
+  every order reached before and after.
 
 ### Water states
 
@@ -187,7 +204,7 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
 
 **Observed/engine choice:** the original's Y is the height it stands at, in water the seabed; Meitou keeps a character on the navmesh's flat water surface (Y about 100), so the depth is read from
 what it stands on while Y is within 2 of the water level (a deck above that is dry): a walkable collision surface within 5 under it (`WaterBed`; a building floor under the water level, Observed 97.7 at the Lost Armory, #345, wades in state 1 as the original's stand height gives), else the terrain, and size is taken as 1. Only the drawn height follows the original's idea (`World.DrawnPosition`,
-`Speed.WadingHeight`): the seabed, and for a swimmer never below 100 - 15g = 85, exactly where the deep state begins, so wading and swimming join without a jump. **Observed** (`male_skeleton`): the swim clips' `Bip01` sits
+`Speed.WadingHeight`): the seabed, and for a swimmer never below 100 - 15g = 85, exactly where the deep state begins, so wading and swimming join without a jump. A carried body is lowered by its carrier's drop. **Observed** (`male_skeleton`): the swim clips' `Bip01` sits
 about 12 above the origin (`swim2` +2 over the 9.99 binding height), so a swimmer whose origin is on the surface floats; at 85 its pelvis is about 3 under the surface. A deck within 2 of the water level counts as shallow water, as the original's stand height would.
 **Unknown:** what `+0x2f8` (nonzero returns 0) and `+0x3d4` (carried) of the character are exactly; swim offset (`+0x68`) use; the HUD/AI `me swim` gating
 ([ai-tasks.md](ai-tasks.md)) and animals' swimming.
@@ -245,7 +262,7 @@ formation holds its members' slaves whatever their platoon (Meitou: `MovementSys
 moves, H += (dir − H) × 0.5 × dt (`GameLoop_DtScaled`), aim = leader position + H × leader speed + slot rotated from −X onto H, so
 followers aim one second ahead of the leader. When the leader is inside a building the follower cannot enter, aim = A + (A − B) × 1.1 +
 rotated slot × 0.2 (A, B: the door's two points, its leaf centre ± 15, [ai-tasks](ai-tasks.md) gate guards; 200 LEAVE_BUILDING walks to the same A + (A − B) × 1.1, so A is
-the outer one, **Observed**: the aim is 33 past the doorway outside). The door is the building's first (`Building::getDoor`, vfunc 0x3e0 `FUN_1400f7080`; A from its `doorClosedPositionOut` +0x3bc), and the branch runs only while `FUN_140547500` is false: byte `+0xe0` of the building's `BuildingInterior` (`+0x1f0`), which the interior's setup `FUN_140551660` copies from the BUILDING's `allow animals` (**Verified**, decompile; a building without `interior` references gets no interior, `FUN_140551b20`, and reads false). "Cannot enter" is the follower's Character slot 101 (`0x328`): 1 for every person (`FUN_1405e5960`, Character and CharacterHuman), so the branch is an animal's; `CharacterAnimal`'s `FUN_1405c81d0` allows a building when its race lacks `cant enter buildings` (RACE `+0x9c`) and its radius (footprint `+0x364` × scale) is under 4.5 or the BUILDING is `cavernous` (`+0xc2`) (**Verified**, decompile; names KenshiLib 1ce4a16). The other readers of `FUN_140547500` (**Verified**, decompile): `FUN_140597030` keeps an animal out the same way (slot 101 and the byte both false) and then answers its default instead of `hasAnOpenDoor`: false for state 59 DESTINATION_IS_ACCESSIBLE (`FUN_1405a2820`), true for 168 DESTINATION_IS_ACCESSIBLE_ANIMAL (`FUN_1405a2860`, row 289's); the patrol draw (`FUN_14065eaa0`, [off-screen world](factions-squads-towns.md#off-screen-world)) lets an animal in only when both hold; the player's Move order (type `0x1d` in `FUN_1407f9e20`) on a building keeping a selected animal out, while the animal is not inside it (`isIndoors`, vfunc `0x1d8`, not equal), sends it to the point past the first door (its factor hidden in the decompile, read as the formation's 1.1: **Observed**; none: the navmesh point nearest the click, `FUN_1403a2300`, box 100), skipping the scatter, which draws no rand for it and gives the exact point only to the selection's first. Meitou (`Locks.AnimalEntry`, shared by all of them): the formation branch as above (`MovementSystem.AnimalDoorAim`), the first door the gates' (`LockSystem.FirstDoor`, door index 0), A by `DoorPoints.Outer` (`DoorPoints.PastFirstDoor`), the hold point taking the aim at the door's height; 59 and 168 in the door planner (`DoorPlan`; the main planner holds door states true, the doors being the movement's, [simulation](../simulation.md#planner)); the Move order in `MovementSystem.MovePoints` (`Formation.Scatter` skips the animal), its building the one whose navmesh lies nearest the order's point within 10 (the order carries the point, not the clicked object), a doorless one keeping the point itself (**Observed**, headless, METARU: a Bull ordered with two people onto a Stack house goes 48 past its door's leaf, the second person takes the first scatter draw); **Observed** (headless, the base data's Stack houses): Garru and Bulls (`cant enter buildings`) and Bonedogs of radius 4.5 or more aim 48 past the door's leaf, smaller Bonedogs, Goats and Small Spiders get no door aim. Meitou's `ShutOutAim` (people too, nearest door, every door locked and whole) is an engine choice.
+the outer one, **Observed**: the aim is 33 past the doorway outside). The door is the building's first (`Building::getDoor`, vfunc 0x3e0 `FUN_1400f7080`; A from its `doorClosedPositionOut` +0x3bc), and the branch runs only while `FUN_140547500` is false: byte `+0xe0` of the building's `BuildingInterior` (`+0x1f0`), which the interior's setup `FUN_140551660` copies from the BUILDING's `allow animals` (**Verified**, decompile; a building without `interior` references gets no interior, `FUN_140551b20`, and reads false). "Cannot enter" is the follower's Character slot 101 (`0x328`): 1 for every person (`FUN_1405e5960`, Character and CharacterHuman), so the branch is an animal's; `CharacterAnimal`'s `FUN_1405c81d0` allows a building when its race lacks `cant enter buildings` (RACE `+0x9c`) and its radius (footprint `+0x364` × scale) is under 4.5 or the BUILDING is `cavernous` (`+0xc2`) (**Verified**, decompile; names KenshiLib 1ce4a16). The other readers of `FUN_140547500` (**Verified**, decompile): `FUN_140597030` keeps an animal out the same way (slot 101 and the byte both false) and then answers its default instead of `hasAnOpenDoor`: false for state 59 DESTINATION_IS_ACCESSIBLE (`FUN_1405a2820`), true for 168 DESTINATION_IS_ACCESSIBLE_ANIMAL (`FUN_1405a2860`, row 289's); the patrol draw (`FUN_14065eaa0`, [off-screen world](factions-squads-towns.md#off-screen-world)) lets an animal in only when both hold; the player's Move order (type `0x1d` in `FUN_1407f9e20`) on a building keeping a selected animal out, while the animal is not inside it (`isIndoors`, vfunc `0x1d8`, not equal), sends it to the point past the first door (its factor hidden in the decompile, read as the formation's 1.1: **Observed**; none: the navmesh point nearest the click, `FUN_1403a2300`, box 100), skipping the scatter, which draws no rand for it and gives the exact point only to the selection's first. Meitou (`Locks.AnimalEntry`, shared by all of them): the formation branch as above (`MovementSystem.AnimalDoorAim`), the first door the gates' (`LockSystem.FirstDoor`, door index 0), A by `DoorPoints.Outer` (`DoorPoints.PastFirstDoor`), the hold point taking the aim at the door's height; 59 and 168 in the door planner (`DoorPlan`; the main planner holds door states true, the doors being the movement's, [simulation](../simulation.md#planner)); the Move order in `MovementSystem.MovePoints` (`Formation.Scatter` skips the animal), its building the one whose navmesh lies nearest the order's point within 10 (the order carries the point, not the clicked object), a doorless one keeping the point itself (**Observed**, headless: a Bull ordered with two people onto a Stack house goes 48 past its door's leaf, the second person takes the first scatter draw); **Observed** (headless, the base data's Stack houses): Garru and Bulls (`cant enter buildings`) and Bonedogs of radius 4.5 or more aim 48 past the door's leaf, smaller Bonedogs, Goats and Small Spiders get no door aim. Meitou's `ShutOutAim` (people too, nearest door, every door locked and whole) is an engine choice.
 
 Each update, with d the XZ distance to the aim: under 1 the desired speed (movement +0xbc) is 0. While the leader moves it is
 d × max(0.1, 0.5 + 0.5 × dot(leader direction, own direction)): a follower that lags runs to catch up, one facing away slows. With the
@@ -253,7 +270,7 @@ leader standing: under 20 → 0, 20-50 → 10-20, 50-200 → 20-30, 200-500 → 
 it steers straight (**Observed**, 1.0.68 `FUN_14065ffa0` mode 2: the nav agent accelerates toward the aim direction via `FUN_140147ca0`, then shortens its integration time if the step would exceed √d); from 50 to 100 it keeps that only
 while it moved more than its speed² since the last update; otherwise it paths to the aim. Followers copy an allied leader's sneaking. (**Verified**: the two directions are the movement vectors +0xd0/+0xd8 normalised, not the facings; the 100 limit is the squared constant 10000 read as such, **Observed**.) Meitou: `MovementSystem.FollowDirect` (`CharacterCold.FollowDirect` / `FollowLast`) and `Direction(velocity)`.
 Engine choice: a follower whose own floor under the leader is over 20 off the leader's height paths to
-the leader on its floor, d plus the height gap (**Observed**: "guys b stuck" save, Dust Bandits squad under its boss on the Hub Storm
+the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad under its boss on the Hub Storm
 House roof storey, stood "Following leader" on the floors below).
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
@@ -285,7 +302,7 @@ A start polygon with no exit that clears the radius is left through its narrow e
 in it). **Observed** (zone 39.16, Stoat, scratch probe from ground-level points round its 25 doors): slivers beside door steps
 (Y-House `16-` 35046..35064,−71590..−71582, 4..6 wide, one 6-unit wall-ended exit; Y-House `18-`; Old Storm House `20-`) held
 8 of 1999 starts with no path at all, so a walker stopped or pushed there stayed stuck at the door; with the rule all 1999 path.
-The same holds for a dead end of up to 8 polygons round the start (`NavQuery.SqueezeCluster`, `SqueezeOut`), opened again for each dead end the
+The same holds for a dead end of up to 32 polygons round the start (`NavQuery.SqueezeCluster`, `SqueezeOut`), opened again for each dead end the
 way out leads into while the count holds. A polygon opened again is not entered from one reached through it (`NavQuery.Descends`): the two would be
 each other's parent and the corridor's walk back to the start would not end (**Observed**, #1065 save, `probe walk --stream`: in one run of four a
 path search grew its corridor list until memory ran out; the rule comes from the code, the run was not repeated with it). **Observed** (#1025 save, Cat-Lon's Exile `54.59:4-`, `probe path --nav`): a ledge of the interior mesh
@@ -295,6 +312,10 @@ fight; a walker really shut out closed 143 and 2012), now every start on its thr
 **Observed** (#1032 save, Outpost s-V `49.49:3-` with the interior Skinhouse HQ, `probe path --nav` and `crowd`): the 4 polygons between its two Generator II leave by a
 7.2-wide wall-ended edge into one polygon and from that by a 6-wide one, so a search from there runs dry at 4 and at 5 polygons; with the limit at 4
 four residents saved there (80917..80927, 82690..82699) stood for 28,000 ticks, at 8 they are out by tick 300 and up at their node by tick 800.
+**Observed** (#1554 save, zone 21.31, `probe path --nav` and `squads`): a Black Dragon raid's leader stood at -46288,1491,-784 on a slope band of 19 polygons
+left only through 4..5.5-wide wall-ended edges at x -46080 (-46067..-46091, -644..-650), each leading into one more dead end (searches ran dry at 19, 20, 22);
+with the limit at 8 he and the squad following him stood for good, at 32 he is through by tick 300 and the squad travels on. The original's tile has
+no ground polygon within 130 of the pinch (`navmesh --zone 21,31 --probe`): there the slope is off the mesh.
 A walker off the mesh (engine choices): its path starts at its own position, then the nearest mesh point, which it walks to; if the nearest start polygon gives no path, or
 one whose first 10 units it cannot stand along, up to 4 next-nearest starts are tried, then the nearest start within `StandRise`/`StandDrop` of its height,
 which it walks out of the hole to (start polygons score 4 × plan distance + height gap). **Observed** (#780, the issue's save, a Scrawny Cannibal at
@@ -304,16 +325,16 @@ over it never reached it. Now it walks out to the ground and the fight goes on. 
 2026-11-15): loaded, the cannibal already stood at -96838,138,-52567, on the ground at its own height 21 from its saved spot (not on the ramp), fought and was
 knocked out within 30 game seconds; the spot is inside the hut's rock (the camera's centre snaps to its top at 193), so a live teleport there could not be tried.
 Off the mesh means no layer over the spot within `StandRise`/`StandDrop` of the walker's height (`NavmeshWalkability.IsOnMesh`); a layer only beyond them does
-not count. **Observed** (save "butt", Holy Nation patrol followers on the ground at -56098,1079,-12942 under a ramp whose slope polygon lies 12.4 above,
+not count. **Observed** (Holy Nation patrol followers on the ground at -56098,1079,-12942 under a ramp whose slope polygon lies 12.4 above,
 `meitou-tools probe watch --nav`): counted on the mesh, every path started on the slope and ran into the ramp, so they stood for good while their squad left;
 now the next start, the ground 5 east, takes them round the ramp's foot. Movement turns early for the next waypoint (within 5) only where it can stand along
-the first 10 units of the straight line to it, else it walks to within 2 of the corner. A step blocked on the navmesh part asks for the path again from where the walker
+the first 10 units of the straight line to it and that line crosses no wall ([walls](#walking-through-walls)), else it walks to within 2 of the corner. A step blocked on the navmesh part asks for the path again from where the walker
 stands, up to 3 times since its last waypoint more than a stride (`ArriveRadius` 10) from where the count began (`CharacterCold.BlockedAt`) or order (`BlockedRepathLimit`), before the path and an engine GoTo are dropped (a player's move order is kept and
 asks again every 5 s, [walls](#blocked-walkers)); a GoTo sent again to the goal of a walk given up (blocked past the limits, or no path) asks for its path only 5 s after
 (`BlockedRetrySeconds`, `MovementSystem.WaitsAfterGivingUp`; a player's move order at once). **Observed** (#1054, a pack beast herd blocked on a slope at -91300, -118900, `probe cost`): the waypoint a new path starts
 with is passed without a step, which began the count again, so a blocked follower asked for a path every tick; its leader's patrol walk, given up and sent again by the next
-think, asked for its 4,800-unit path every other tick; a block while a request is in flight is not counted (the walker stands until the answer comes; counted per tick, 4 blocks took 0.3 s and dropped orders, **Observed** zone 21.29, save
-"Gigachad", scratch sim). **Observed** (zone 22.10, save "stuck", scratch sim): a walker on the terrain at
+think, asked for its 4,800-unit path every other tick; a block while a request is in flight is not counted (the walker stands until the answer comes; counted per tick, 4 blocks took 0.3 s and dropped orders, **Observed** zone 21.29,
+scratch sim). **Observed** (zone 22.10, scratch sim): a walker on the terrain at
 Y392 beside the Old Storm House's (`6-rebirth-INGAME`) door stair snapped to the stair's corner (Recast corner vertices take the highest neighbouring cell, 408 over
 ground at 395); that polygon's only exits were narrower than the radius, the next start's path was cut up the stair's side, and the walker stood still. With the three rules it enters in 3 s.
 <a id="shoved-into-furniture"></a>A walker whose next step finds no surface at its height, itself on none (shoved into something that cuts a hole in the mesh; a floor below the
@@ -324,7 +345,7 @@ chest on the upper floor of a Storm House at Stack, -55386,1220,-12848, scratch 
 crossed the chest's hole (the ground floor 66 below), every step was refused and it stood for good; with the rule it walks out and arrives. **Observed** (Hub market stall
 -51119,2797, scratch sim, PR #230): its path was found, every step was refused, the GoTo dropped after 3 asks and it stood for good; with the rule it walks out and arrives.
 Inside the Storm House's shop counter and tables the mesh is not cut, so a walker there just walks out. The original lets such a walker out (**Observed**, Kenshi 1.0.68, #460's save: the walker inside the chest walked out to its saved goal, -55397,-12831,
-read from a quicksave about ten game minutes after the load).
+read from a save made about ten game minutes after the load).
 A walker standing on the bare terrain where it is steeper than the mesh's 40° terrain limit follows the terrain toward its path's current point, when that point is
 a surface at the point's own height, however far below or above the walker it lies (engine choice, `MovementSystem.DescendsToward`). **Observed** (Kenshi 1.0.68, #894's
 save, a cliff face at -69242,1074.6,-41946 where the pointer shows no walkable ground nearby, the path's next point 31 below): ordered to the cliff's foot, the walker
@@ -458,7 +479,12 @@ faces it only drew thin cuts, so the floor under the walls stayed meshed and wal
 the floor; polygons whose centre is outside it are dropped from the interior (so neither the border closure nor a join keeps them).
 **Ruin joins** (engine choice after the original's stitch, which joins open edges within 2 apart and 10 in height, Generator): every ruin's open edges
 link to the exterior's along its hull within `NavInteriors.RuinHullJoinDistance` (5; both are cut on the hull, ours each up to a cell and the 1.3-cell
-contour error off it). **Observed** (`--compare-interiors`, 24 ruins whose tiles were built intact, before: none reached): reached now 6 (Old Storm
+contour error off it). A doorless interior's hull join also links exterior ground the zone's own seeds did not keep (not another building's
+door polygons), and that link does not keep it (`NavInteriors.CarryKeep`): the street's seeds or the closure from the next zone decide, so ground
+only the interior touches stays pruned. A ruin has no door seed, and where the street round it is kept only by the closure (Venge, zone 37.34) a
+join to kept polygons alone found none and the ruin stayed sealed. **Observed** (#1474's save, `probe path`): from the street the Waystation ruin
+`37.34:3-rebirth-INGAME`'s floor is reached up its steps; before, no path. **Observed** (`--compare-interiors`, 24 ruins whose tiles were built
+intact, before: none reached): reached now 6 (Old Storm
 House `9.56:12-`, Outpost s-I `14.5:6-`, Ancient Lab `18.15:130-`, Longhouse `18.35:23-`, Old Storm House `29.28:52-`, Outpost s-III `50.24:66-`:
 their floor meets the exterior on the hull, our edges 2.6..4.3 apart, height 0.1..1); the other 18 stay unjoined: within 10 in height their nearest
 exterior edge is 9.0..135 away or none (Outposts s-II/s-IV and Watchtowers: the boundary ring stands 9..11 inside the hull and the exterior ends ~4
@@ -467,11 +493,25 @@ the original's inputs; its run-time mesh is not in the tiles). Hub: all 19 ruins
 street (L-House `4645-Newwworld-INGAME` 39/39), as walkers enter it in the original (user report).
 **Doors**: every part of a `doors`-list building is group 5. **Observed** (35 door records): only
 `Defensive Gate level 4/5 Door` lack `is door`, yet open in game; without the rule Squin was sealed. **Verified** (decompile, s17-f13): the original reads no `is door` string anywhere; a building is a door by being made from a `doors` list (`FUN_140557280` factory `FUN_14057cc70`; DoorStuff constructor `FUN_14029fb40` sets the byte +0x1a0). Probe over the merged base and mod data: no BUILDING record has `is door`; 36 BUILDING_PART records have it, and two of them (`moor27-door2` of `Shop Door B`, `Storm_House_03_Door02` of `Storm House Door C II`) belong to buildings in no `doors` list, so Meitou keeps the flag test as well (the part flag, kept on purpose; no change).
-**Entrance seeds** (engine choice): cross the door's width axis. An exterior seed stands on the highest walkable surface at its marker at most
-`DoorSeedRise` (5) above the door box's base (the original drops the marker with a ray), else on the terrain or water; an interior seed on the lowest
-collision floor with agent-height headroom. **Observed** (Defensive Gate IV `2934-Walls2.mod`, zone 24.27, "this gate is fucked" save): its walkable
-convex foundation spans Y 65..157 over ground at 138; seeds at the terrain height matched the ground inside the foundation (19 headroom) and kept it,
-and walkers stepped down onto it at the slab's edge. `tile24.27.hkt` has only the slab and its ramps there.
+**Entrance seeds**: the markers sit across the door's width axis (engine choice: `DoorSeedOffset` past its faces). **Verified** (`FUN_14029cc90`):
+the original drops each marker from the door shape's centre height with a ray straight down, the outer one against the terrain and floor-0 building
+parts (mask 0x204), the inner one against floor-0 parts only (0x200), and seeds no door whose outer marker lies below the water level (generator,
+below). Meitou drops its exterior markers the same way, the nearest such surface at or below the centre (`TerrainOrFloor0Below`, shared with the
+gate sides), and adds no seed below the water level; an interior seed stands on the lowest collision floor with agent-height headroom (engine choice).
+**Observed** (#1582, `meitou-tools navmesh --zone 24,18 --verbose --probe`): the Armour King's Outpost s-II `24.18:15-rebirth-INGAME` at Drowned Ruins
+sits on a floor-0 walkway at 119..121 over water, its door box spanning 102..156; seeded only from surfaces within 5 of the box's base, the seed fell
+to the water (100), the walkway was pruned, the door joined nothing and no path led in. Dropped from the centre, the seed lands on the walkway (120,
+as the outer marker the building codes use), the door joins and a path from the walkway reaches the shop's floor (doors closed, none). `--compare-interiors`
+over 24.18 and the 17 zones this section names: only 24.18 changes, `15-` no longer sealed and `19-` (its marker under water) no longer reached, as in
+the original, which connects the one and not the other. Seeds claim polygons within 18 of their height (`SeedHeightSlack`, engine choice for authored heights); these
+seeds, which stand on a surface (`ZoneGeometry.SurfaceSeeds`), only within the original's seed distance (4) below them (engine choice: what lies
+further under the surface the seed was dropped onto is another layer, while our top surfaces can read higher than the floor). **Observed** (#1582,
+`--probe` -35539,-63588): with 18 below, the walkway's seed (120) also kept the water layer under its door end (its lowest deck surface 119.8 leaves 19.8
+headroom over 100), a pocket enclosed by the walkway's base and joined to nothing that `tile24.18.hkt` has not; with 4 above as well, the Old Storm
+House `45.33:606-rebirth-INGAME` was sealed: its seed on the stair foot (907) keeps the stair's top beside the door, 6 higher there and behind an
+8.9 portal, only by claiming it (`--compare-interiors towns`). An earlier
+fallback to the terrain under a door seeded the ground inside a walkable foundation (Defensive Gate IV `2934-Walls2.mod`, zone 24.27: foundation
+Y 65..157 over ground at 138); that ground is now removed as inside a solid (below).
 **Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every convex shape (box, capsule, hull), walkable
 or obstacle, becomes a `NavSolid`; a walkable span whose floor, at its cell's middle, is inside every face plane (1 below the upward ones) is removed.
 A prism over an obstacle's footprint would cut the ground under a leaning shape whose volume is in the air: **Observed** Shark's `Giant_BigWood`, one
@@ -607,7 +647,7 @@ built with one of them. The survey therefore builds each interior with the layou
 interior group whether the original connects it (mesh connections in its streaming set) and whether ours, the interior whose hull holds most of its
 faces, is reached from the street (over kept polygons, joins and links from the exterior's kept polygons once the zone's kept set is resolved alone or,
 with `--around n`, with its neighbours; a polygon its own pruning kept must be reached; in its zone or a neighbour's); SEALED marks connected
-in the original but not reached in ours. **Observed** (225 zones, 1090 groups, 1066 connected): 25 sealed (18 ruins, 7 intact), 6 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
+in the original but not reached in ours. **Observed** (`towns`, 282 zones, 1073 groups, 1049 connected): 32 sealed (28 ruins; intact `24.18:8-` below, `14.56:12-`, `35.2:2-`, `47.32:2-`), 3 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
 `--compare` 20.32, 18.35, 21.42 unchanged by the rules below. The ruins' original groups mostly hold the intact interior (14.5 Outposts: our ruins covered
 13 % of their faces), so those tiles were built with the building standing; the original rebuilds them as ruins at load ("Ruin joins" above; coverage
 rises in 14.5 13→40 %, 16.3 8→23 %, 18.45 0→89 %, 19.41 74→78 %, 53.26 62→74 %). The intact ones, by cause (**Observed**, `--interior`, `--probe`, the original's connection edges): unseeded doorless
@@ -616,16 +656,16 @@ polygons) are joined by the rule below (coverage 54.59 51→98 %, 28.43 0→48 %
 points were dropped by the seed ray rule, which tested every building triangle, though their hits were roofs and domes 17..68 above them (the slope
 outside the huts is 22..40° in the original's polygons and ours, not too steep); the rule now tests floor-0/1 parts (groups 9 and 10) only, as the
 original (Generator, seeds), 4 are dropped, the zone keeps 6609 of 8122 polygons (778 before) and all six huts are reached; Storm House `27.22:1821-`'s steps (a 43.7° ramp to 524, continuous as in the original's faces 511..525) met its door landing on an edge
-whose west end took the height of the raised cheek block beside the steps (525 against the ramp's 519), so the seam was not joined (rule below). Not fixed: seven whose tile interior differs from our build. **Verified** (interior hash, Generator; ours computed from our
+whose west end took the height of the raised cheek block beside the steps (525 against the ramp's 519), so the seam was not joined (rule below); Outpost s-II `24.18:15-`, whose door seed fell to the water under its walkway ("Entrance seeds"). Tile interiors that differ from our build: **Verified** (interior hash, Generator; ours computed from our
 placement equals the tile group's `Hash`): Old Storm House `18.9:13-`, Small Shack `27-`, Stephouse `29-`, Outpost s-I `24.18:8-`, Outpost s-II
 `43.49:2-` match, so the original uses the shipped interior and its connections unchanged at run time (no rebuild, the stitch does not apply).
 `24.18:8-` is placed rotated ~174° about a near-horizontal axis, origin y −56 under the water at 100, its door painting at −84..−62 inside the hull,
-while the original's groups lie at 90..140 like our pruned floors and connect along the hull at 100; `43.49:2-`'s exterior polygon at 52305,82100
+while the original's group (`50499`) lies at 100..153 like our pruned floors and holds 14 water faces (face data 3) flat at 100 whose 6
+connections meet the sea along the hull (z −62335 and −62162), so walkers swim in. **Verified** (`FUN_1403cbfa0`): an interior job adds the water quad
+(`FUN_1403c0250`) over the building's box when the box reaches below the water level; Meitou's interiors gather no water. That alone does not seed
+`8-`'s floors: its door's inner marker drops to its lowest floor (−118..−115), 200 under them; `43.49:2-`'s exterior polygon at 52305,82100
 lies ~23 inside our hull. **Observed**: `22.11:2-`'s group lies ~65 higher against our hull than the other houses' (Info − hull minimum y +22, others −24..−67; x/z as theirs),
-i.e. its connected edge at 783 above our hull's top 773, our door at 696: a different height, which the hash would not notice; `24.18:15-`: the
-original's exterior has the door landing at ~121 outside the hull, ours only a pruned sliver at 121..123 beside deep water. Were either rebuilt, the
-original's stitch (10 in height, 2 apart, Generator) could not join our geometry either: their door steps are 12..17, as in `48.13:12-` (step 12..15),
-which the original leaves unconnected.
+i.e. its connected edge at 783 above our hull's top 773, our door at 696: a different height, which the hash would not notice.
 **Observed** (tile 50.24, Lost Town; hashes computed from the level placements): of its 19 buildings the tile has `29-`, `33-` and `47-` standing and
 `17-` ruined, the reverse of their level states; Y-House `17-Newwworld-INGAME`, the town's only intact building (level `destroyed` false, residents
 `_totally empty`, not `building ruined`), has only a ruin's ground-floor group (`180633`, 41 faces), so the original rebuilds its interior intact at
@@ -640,7 +680,8 @@ at 1166.4; the original has no faces on the riser and a hole over the cap, the g
 `FilterLowHangingWalkableObstacles`): a cutting top is walked only under the climb (9 cells, 4.5), not at it: 45.9's ours only 8,068 → 1,860;
 over 15 zones (`--compare`) ours only −371, original only +139 (0.5 %); towns' interiors ours only −19.3k, original only +1.75k. Without the
 filter the towns' ours only falls 70.6k but original only rises 9.1k, so some low obstacle the original walks over (which) needs it.
-**Unseeded interiors** (engine choice): an interior is joined whatever its own pruning kept, to exterior polygons the exterior's pruning kept, and
+**Unseeded interiors** (engine choice): an interior is joined whatever its own pruning kept, to exterior polygons the exterior's pruning kept
+(a doorless interior's hull join also to ground it did not keep, "Ruin joins"), and
 every region joined to a kept polygon is kept (`NavInteriors.CarryKeep`, not over narrow exterior edges: "Narrow portals"); exterior polygons stay
 limited to kept ones, else a door joined to a pruned landing satisfied the door and skipped the doorway's kept ground (Storm House Lagoon `40.41:10-`,
 Metal Wallhouse `51.43:1281-Dialogue-INGAME`).
@@ -694,7 +735,7 @@ applies on that side, so ground enclosed by a building straddling the line is ke
 #144) the terrain inside the Ancient Citadel's hollow concrete base (zones 26.13/26.12, 124 polygons, nothing in the original's tile) was such an island
 and NPCs spawned there could not leave. A path that fails from a pruned polygon keeps the region the walker stands on (`NavMeshService.KeepAt`, kept while
 the zone is loaded, not cached) and asks again.
-**Observed** ("6 dudes" save): a character in 14.26, 2,300 from its borders, stood on a pruned polygon and could not path; the original
+**Observed** (a player save): a character in 14.26, 2,300 from its borders, stood on a pruned polygon and could not path; the original
 `tile14.26.hkt` has a polygon under it (y 702). **Observed** (World's End, zones 25..27 × 12..14, `meitou-tools navmesh --around 1`): with neighbour seeds
 zone 26.14 kept 7,943 polygons in raster order and 3,790 in reverse; with the closure every order gives the same kept sets and paths.
 An interior whose mask crosses a zone border is built in each zone it reaches, its box ending on the border line; a part without a
@@ -743,8 +784,8 @@ points against the nearest walkable collision or terrain): mesh heights more tha
 watershed ones); their regions are taken from the spans at their corners, and each sample takes the span of those nearest the plane, however far.
 **Observed** (`HubNavigationTests`, Hub to Squin): sampled only within 25 of the plane, a large slope polygon west of the Hub had no heights and the
 walker gave its order up at (-52057,1399,3131). Other spans are taken within 25 of the plane; a sample left without one takes the walkable span
-within a climb a cell (10) of a sampled neighbour's height, spreading until none is added (`FillFromNeighbours`). **Observed** (zone 20.32, save
-"Gigachad", scratch probe): a polygon over a hollow north of the Hub, corners on the ground, had no samples where the ground lay ~40 under its
+within a climb a cell (10) of a sampled neighbour's height, spreading until none is added (`FillFromNeighbours`). **Observed** (zone 20.32,
+scratch probe): a polygon over a hollow north of the Hub, corners on the ground, had no samples where the ground lay ~40 under its
 plane in a region none of its corners touched; its plane was read there (1284 at -50695,807, original 1246), and a walker at -50695,805 was blocked
 on every step north and dropped each order. With the fill it reads 1248 and the walker goes.
 **Heights**: **Observed** polygons are up to ~15 off over stairs/ramps (Hub gate), so standing
@@ -759,7 +800,10 @@ of it (engine choice; **Observed**, zone 33.28, scratch probe: by the foot of a 
 at ~550, walkers at 7245, -13968 stopped and dropped their order). A polygon under the terrain, more than `StandRise` off a character standing on the terrain with no
 collision surface near it, takes the terrain however far it sags (engine choice; **Observed**, zone 19.34, `--probe -56752,9502`: a planar polygon spanning a
 hillside lies 31 under the ground, its height samples empty there, and the original's polygon 28 under it; the Hub-to-Squin walker stalled); with no layer in range, a
-polygon within `EdgeTolerance` counts. A character already off every layer near its height still steps down, unless it walks out of a hole along its
+polygon within `EdgeTolerance` counts, its height put on the real surface as a layer's is (`SurfaceNear`), so a top beside the walker's floor more than `StandRise` over it
+is not taken (engine choice; **Observed**, #1587's save, `meitou-tools probe --nav`: over the sand along the outer side of a stair down a United Cities town wall, a walker
+at 1185 found only the stair polygon's edge, at 1195.7, and its plain snap took the parapet top at 1203.3; a patrolling policeman was lifted onto it and stood there for
+good, 18 over the steps; now that spot gives the steps, 1183). A character already off every layer near its height still steps down, unless it walks out of a hole along its
 path ([shoved into furniture](#shoved-into-furniture)).
 A path walker whose step finds no layer in reach of its height, more than 4 off its path's height there (the leg to its next point), looks for one at the path's height (engine choice, `MovementSystem.CorridorHeight`; **Observed** before the seam check below, Ancient Lab `28.60:2-`: walkers stood at the edge of its stairwell both ways).
 A path point takes the height of the corridor polygon under it; of stacked ones the corridor crosses, the one nearest the point's own height (`NavQuery.OnSurface`;
@@ -775,17 +819,22 @@ than the agent height over it; each row's run of samples is one rectangle. **Obs
 building footprints, 17,085 feature rectangles, sampled in 1.2 s): across Rebirth west to east (-49500,-56080 → -45500,-56080) the samples of the route
 inside a feature fell 25 → 3 of ~360 (length 5,817 → 5,594), north to south past the statue (-47500,-58500 → -47500,-53500) 89 → 0 (5,318 → 6,054); at the
 Hub, past its cliff blocks (-52800,3000 → -51700,4800) 18 → 0 (3,764 → 3,775), (-53200,4500 → -51200,3400) 3 → 0. The navmesh part ends inside loaded zones, the rest is provisional and
-re-asked; its zones within `Lookahead` (4000) times the game speed (`GameSpeed`, the same real time of walking at 1x, 2x and 5x) load early. The builder (one thread, `NavBuildQueue`) serves the zones asked for in the order the player's characters reach them (engine choice): first those their paths enter within 20,000 units, nearest along the path first, then the others by distance from those characters, the oldest of equal ones first; a character in a zone whose mesh is not live is frozen ([inactive characters](game-loop.md#inactive-characters)), which the original's loading hold hides and Meitou leaves out. **Observed** (#824 save, `probe --stream --speed 5`, the streamed zones uncached, builds on the play share of the cores): its saved order (two borders) stood 8.1 s at 49.8 in request order, which waited behind 48.9, 48.10 and 43.11, where the dog Bonedoga stands, and not at all in reach order; a move to (110000, -104000), eight zones east, stood 2.0 s at 48.9 and 6.0 s at 49.9 in request order and not at all in reach order on 12 cores. On 8 (`DOTNET_PROCESSOR_COUNT`) reach order with the 1x lookahead stood 1.1 s and 3.9 s, each route zone asked for only as the one before went live (that run's request order, on another walk, did not stand); with the lookahead times the speed four zones were asked for ahead and it did not stand. Uncached zones took 3-13 s and a cached one goes live in milliseconds; the probe ran about 80 ticks a second (5x is 150), so in the game a walker reaches each border sooner. When meshes go live the host sends one `RepathCommand` with those zones at most every second (`RepathCoalesceSeconds`), and only GoTo walkers whose path still to walk crosses one of them (or whose answer is pending) ask again: re-asking every walker at each zone turned long walks about again and again (issue #50). A walker following a path does not ask for the whole way: it splices (engine choice, `MovementSystem.Splice.cs`), asking only for a path to its own path's point `SpliceReach` (4000) ahead, or past the last changed zone it crosses, and replacing its path up to that point while it walks on along the old one; reaching the provisional part splices the same way. A splice that finds nothing asks for the whole way; a blocked walker asks for the whole way from where it stands. **Observed** (save "Gigachad", scratch sim, Hub west to the plateau at -28667,6399): with whole-way repaths the path was asked for again at every zone batch, about every second; with splices one path lasted from 10 s to 95 s (~10,000 units) and the walk took 248 s (247 before). A path asked for on the move starts where the walker stood then; it is entered at the end of the leg nearest the walker (within `JoinSlack` 10 of it, among the legs as long as the way the walker came, and steppable toward), not at its first point, which would turn the walker back in a loop (engine choice, `MovementSystem.Join`). A goal in a loaded zone with no navmesh path is a long route too when its zone is
+re-asked; its zones within `Lookahead` (4000) times the game speed (`GameSpeed`, the same real time of walking at 1x, 2x and 5x) load early. The builder (one thread, `NavBuildQueue`) serves the zones asked for in the order the player's characters reach them (engine choice): first those their paths enter within 20,000 units, nearest along the path first, then the others by distance from those characters, the oldest of equal ones first; a character in a zone whose mesh is not live is frozen ([inactive characters](game-loop.md#inactive-characters)), which the original's loading hold hides and Meitou leaves out. A zone whose build throws stays without a mesh and is not asked for again while wanted, so its characters stay frozen; the log gets `nav       zone X.Z failed to build:` with the exception (**Observed**, #1493: 0.23.2's failing 14.35 froze a squad mid-stride at Admag's border, nothing logged). **Observed** (#824 save, `probe --stream --speed 5`, the streamed zones uncached, builds on the play share of the cores): its saved order (two borders) stood 8.1 s at 49.8 in request order, which waited behind 48.9, 48.10 and 43.11, where the dog Bonedoga stands, and not at all in reach order; a move to (110000, -104000), eight zones east, stood 2.0 s at 48.9 and 6.0 s at 49.9 in request order and not at all in reach order on 12 cores. On 8 (`DOTNET_PROCESSOR_COUNT`) reach order with the 1x lookahead stood 1.1 s and 3.9 s, each route zone asked for only as the one before went live (that run's request order, on another walk, did not stand); with the lookahead times the speed four zones were asked for ahead and it did not stand. Uncached zones took 3-13 s and a cached one goes live in milliseconds; the probe ran about 80 ticks a second (5x is 150), so in the game a walker reaches each border sooner. When meshes go live the host sends one `RepathCommand` with those zones at most every second (`RepathCoalesceSeconds`), and only GoTo walkers whose path still to walk crosses one of them (or whose answer is pending) ask again: re-asking every walker at each zone turned long walks about again and again (issue #50). A walker following a path does not ask for the whole way: it splices (engine choice, `MovementSystem.Splice.cs`), asking only for a path to its own path's point `SpliceReach` (4000) ahead, or past the last changed zone it crosses, and replacing its path up to that point while it walks on along the old one; reaching the provisional part splices the same way. A splice that finds nothing asks for the whole way; a blocked walker asks for the whole way from where it stands. **Observed** (scratch sim, Hub west to the plateau at -28667,6399): with whole-way repaths the path was asked for again at every zone batch, about every second; with splices one path lasted from 10 s to 95 s (~10,000 units) and the walk took 248 s (247 before). A path asked for on the move starts where the walker stood then; it is entered at the end of the leg nearest the walker (within `JoinSlack` 10 of it, among the legs as long as the way the walker came, and steppable toward), not at its first point, which would turn the walker back in a loop (engine choice, `MovementSystem.Join`). A goal in a loaded zone with no navmesh path is a long route too when its zone is
 in another block of side-by-side loaded zones than the walker's (two groups of walkers far apart); within one block, no path (below; the
-terrain search, under one lock for every path thread, is not run there; a way round through an unloaded zone within one block is not found). **Observed**: Hub→(-36000,-6000) and Hub→Squin arrive; "6 dudes"
-save, scratch harness with the host's zone loading: Fog Islands (-80620,-24171) → the squad at (-31620,11420), 60.5k units, arrives
+terrain search, under one lock for every path thread, is not run there; a way round through an unloaded zone within one block is not found). **Observed**: Hub→(-36000,-6000) and Hub→Squin arrive; a player save,
+scratch harness with the host's zone loading: Fog Islands (-80620,-24171) → the squad at (-31620,11420), 60.5k units, arrives
 (17,506 ticks); before, it walked to the nearest reachable point and stopped on a cliff 10.6k short.
 **Observed** (#755 save, `probe move --stream`, zone 20.32's cache removed): a walker reaching the Hub's ruined `Defensive Gate IV` (`4617-Newwworld-INGAME`), which straddles the 21.32/20.32
 border with its floor 42 above the terrain, before 20.32 was built stood 1 unit past the border at the terrain height (under the gate floor) for the
 11.6 s the build took, then went on at the floor height. With 20.32 cached it went live 1.6 to 6.5 s after it was asked for.
 <a id="unreachable-goals"></a>**Unreachable goals.** A goal on the loaded ground of the walker's block that its ground cannot reach (shut in or out,
 a door shut for paths at run time, `NavDoors`, on the only way) gets no path (`PathResult.ShutOff`), unless the nearest point reached is within the
-goal's snap: nothing walks at it. **Observed** (original 1.0.68, issue #560's save with Universal Wasteland Expansion, a move order to the ramp
+goal's snap: nothing walks at it. Only proven unreachable ground counts: where both the walker's ground and the goal polygon's (within its zone) have
+an unlinked edge on a border to a zone not loaded, the walker gets the path to the nearest point and the goal after it provisionally, those zones are
+asked for and the walker asks again once they are live (`NavFrontier`, `NavmeshWalkability.StreamsZones`; engine choice: the original has every tile).
+**Observed** (#1421 save, Meitou's mesh): a hilltop at (-15074, 69100) in 28.46 joins the ground below only through 28.47; with 28.47 not loaded a move
+order to it was dropped at once, or on asking again when 28.46 went live mid-walk. The original's tiles join it to the ground round it in one
+component (scratch probe over `tile26..30.43..48.hkt`, faces joined by shared edges). **Observed** (original 1.0.68, issue #560's save with Universal Wasteland Expansion, a move order to the ramp
 past the Tower of Mist's locked Ancient Lab Ramp Gate): the original does not move the walker at all. A task's walk that ends so is "Task
 impossible: X can't get to Y" (**Verified**, `FUN_14059c6d0`, [arrival](buildings-production.md)): the target is ignored for 20 s and the task
 ends (Meitou: `ProductionSystem.Impossible` for the operators' and haulers' walks; a player's move order is dropped and its straight hop out of a
@@ -918,6 +967,17 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
       **Observed** (`meitou-tools navmesh --town Admag --probe`, #798): the original's 12.35 tile has no polygon on Admag's WALKABLE
       `Defensive Wall IV` tops, where seeding them kept a 200-polygon island with no way down that patrols walked onto and stood on. Meitou:
       `BuildingPlacement.PlayerOwned` (the host's sites whose owner is the player's faction).
+      **Verified** (disassembly of the same loop, 0x1403cd7d9..0x1403cde86; constants read from the exe): with L = `link length` x `scale`
+      (vslot 0x440, `FUN_1400f8270`) and the wall's turn q, the top seeds' rays start at position + q(-30, 200, 0) + q(0, 0, t) for t = 4,
+      L - 4 and L / 2 and run along q(0, -1, 0) without limit against groups 9, 10, 15, 16 (mask 0x18600); a hit inside the zone box is the seed.
+      So they land 30 to the wall's -X side (its walkway; ramps stand there too), not on its centre line. A wall is taken as leaving the zone when
+      its position or position + q(0, 0, L) lies outside the box; its ground seeds are position + q(0, 0, L / 2) + q(x, 0, 0) for x = 10, -30, -90,
+      clamped into the box, through the ground seed rule below. Meitou: `ZoneGeometryGatherer.AddLinkedWallSeeds`, a vertical ray standing in
+      for the turned one. **Observed** (#1570's save with the reporter's mods, Caer Herwell, `probe path --nav` and a scratch probe of its
+      collision): Defensive Wall II Short's collision has a 5-wide crest along its centre line 9 over its walkway (x -27116..-27111 at 1867
+      beside the walkway at 1858);
+      Meitou's own seed points (along the footprint's longest diagonal) hit the crest and kept it as a 3-polygon island, a walker rounding the
+      wall's corner stepped up onto it (within `StandRise`) and one that asked for a path there got none; with these points it is pruned.
     - job type 1: two ground seeds on each edge of the job's box (corner table DAT_1416ccd30).
     - ground seeds (FUN_1403d8ac0): terrain height at (x, z), raised to the water level, then a ray down against
       groups 2, 6, 9, 14, 19 (mask 0x84244); the seed is added only when the ray finds nothing (or a hit of one
@@ -930,7 +990,8 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     27) or 0x82600 (groups 9, 10, 13, 19) when the building is destroyed. The building's own shapes: the points of
     its group-13 shapes (the `interior mask` hull) become one convex volume with `isInverted` set (hkaiConvexVolume
     +0x50, **Verified** against the reflection table), added as a carver, so everything **outside** the hull is
-    removed; its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it (furniture: its children or buildings inside it) give material
+    removed (Meitou clips a multi-shape mask to the union of its shapes' plan polygons instead, matching the per-shape
+    exterior carvers so non-convex buildings' interiors and exteriors meet at doorways); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it (furniture: its children or buildings inside it) give material
     1 for WALKABLE and 0 otherwise; IGNORE ones are skipped. Vertices closer than 0.05 (squared, Havok) are merged. A
     destroyed building (virtual slot 0x330, below) adds the triangle meshes of its `destroyed boundary` XML to the geometry (fcs.def calls it the
     "Navmesh cutter for destroyed interior") with material 0, cutting (**Verified**: the triangle adder FUN_1403c0e80 writes its fifth argument
@@ -1056,18 +1117,21 @@ target; by the start polygon all 50 stand within 100. A goal whose nearest reach
 path ends there) is remembered too, and that end reused only for a goal within the snap of it: **Observed** (same save, walkway to a goal on that
 ledge 4 off the mesh's reach, `NavQuery.Stats`): each ask ran the exact and the nearest-point search over the whole ground, 21,206 polygons; the
 asks after the first now run one search of 8 to 16. The memory holds while no door was locked or unlocked since (`NavDoors.Version`: through a door unlocked since,
-walkers outside reached the corner of a locked L-House that one shut in it had found, and stood there; **Observed**, Gigachad save, 39.16); retries skip start
+walkers outside reached the corner of a locked L-House that one shut in it had found, and stood there; **Observed**, 39.16); retries skip start
 polygons a failed search reached (same region, same failure). GoTo answers went from ~95 to ~17 ms on average, polygons per search ~11,000 to ~5,800.
 
 Polygon count (engine choice): 96-unit tiles with 48-unit edges cut open ground into a grid, and monotone regions into strips; 576-unit tiles and
 watershed regions keep it in few polygons. Edges stay capped at 24 cells: unlimited, polygons merged across a canyon floor and its slopes took heights 30..43
-above the terrain, and walkers stood on them in the air and were blocked where the step up exceeded `StandRise` (**Observed**, zone 22.31 at -42171,-4335,
-save "Gigachad"; a cap of 48 cells left -42187,-4379 31 above). With the cap 22.31 has 6,930 polygons, without 5,665, before the change 9,865.
+above the terrain, and walkers stood on them in the air and were blocked where the step up exceeded `StandRise` (**Observed**, zone 22.31 at -42171,-4335;
+a cap of 48 cells left -42187,-4379 31 above). With the cap 22.31 has 6,930 polygons, without 5,665, before the change 9,865.
 The figures below were measured without the cap. **Observed** (`meitou-tools navmesh --compare`, 13 town zones): kept polygons fell 39..56 %
 (Hub 20.32 10,183 to about 6,200; the original's tile has 5,857 faces); a zone builds in about twice the time. Over 2,352 random pairs in 20.32
 (radius 4) polygons expanded per search fell 965 to 560 and search time 20..30 %, paths 1 % longer. The original's ground ours lacks stayed within 0.1
 point of its area (`orig%`) but in 18.39, 1.4 to 1.7 %: a walkable AshlandsRibs top (y ~293, -61200,35000) has no link to the ground and is pruned. Interiors cover the original's interior faces as before. DotRecast refuses some watershed contours Recast
-only warns about (two outlines round a hole; "Bad outline", in a town zone of `--survey-interiors towns`): such a tile is built monotone.
+only warns about (two outlines round a hole; "Bad outline", in a town zone of `--survey-interiors towns`), and some polygon steps it throws on
+(a vertex removal whose hole has fewer than three corners: `RcMeshs.Triangulate` indexes a third one, **Verified** against DotRecast 2026.3.1's
+source): such a tile is built monotone, and one refused monotone too is left without polygons rather than failing the zone. **Observed**
+(`navmesh --zone 14,35 --base`): one watershed tile there (from -82944, 14400) threw so and failed the whole zone; built monotone, the zone builds.
 <a id="uncovered-contours"></a>**Uncovered contours** (engine choice, `NavUncoveredArea`): Recast's polygon step ear-clips each contour in plan and, finding no ear left,
 keeps the triangles made so far and only warns ("Bad triangulation"), so the rest of the region gets no polygon. A watershed tile whose polygons
 cover less area in plan than its contours is built monotone too, and the monotone mesh kept when it leaves less uncovered. **Observed** (#1393, zone
@@ -1076,7 +1140,24 @@ cover less area in plan than its contours is built monotone too, and the monoton
 crossed itself and the upper stair (x -37170..-37157, original face 2694 at 699..708) had no polygon, so no path led in or out. Over 10 zones
 (23.22, 20.32, 14.23, 18.35, 19.29, 27.22, 42.22, 21.42, 18.39, 28.60) three tiles change (23.22 two, 21.42 one), each then covered whole; three
 others leave the same area uncovered either way (4.5..296 square cells) and stay watershed. `--compare`: 23.22's
-original-only area 985 → 718, ours-only unchanged; 21.42 within 7; the Hub pins unchanged. A walker shut out of its goal whose own polygon is the reachable one
+original-only area 985 → 718, ours-only unchanged; 21.42 within 7; the Hub pins unchanged. A polygon that is not convex (a corner turning against
+the winding) counts as uncovered whole, since the mesh's point test (`ZoneNavMesh.Contains`) takes every polygon as convex. **Observed** (#1430, zone
+19.33, `navmesh --base --probe -57694,8085,60,6`, the reporter's save in `probe --nav walk`): a watershed region's outline touched itself at
+two points on the tile line x -57600; the triangle across the pinch came out inverted and merged into a 6-corner polygon with one reflex corner,
+whose signed area summed whole. Its half-plane test left a band of ground (z 8062..8108, 143 samples the original's tile has) off the mesh. The
+path search still crossed it and every step into it was refused, so the player's squad walked back and forth below the band. Built monotone, the tile
+covers the band (417 samples both) and the walk goes on up the slope. Over the 10 zones above and 19.33 (base data), 4 watershed tiles held a non-convex
+polygon (19.33 one, 27.22 one, 18.39 two) and their monotone builds none, so each is built monotone. A tile still left with area uncovered
+has its regions outlined again with the simplification error at 0.9, 0.8 … 0.4 of 1.3 cells, keeping the first mesh that covers its contours whole
+(else the one leaving least), while it has at most twice the tile's polygons; the polygons grow fast as the error falls (a tile of 172 had 1,282 at
+0.5 to cover 1.5 square cells). **Observed** (#1495, zone 12.35 with UWE's Longhouse `104116-Universal Wasteland Expansion-INGAME`, `navmesh --probe`):
+the ground region rising up its steps' 44° ramp wraps round the ramp's side, and the 1.3-cell outline of that slit crossed itself; both partitionings
+left 56 square cells uncovered, a strip of ground and ramp beside the tile line x -88704 (z 14290..14350) that showed as a wedge of no mesh from the
+stair foot. At 0.9 the tile is covered whole (337 → 353 polygons). Over the 10 zones above, 19.33 and base 12.35, five watershed tiles are left
+uncovered: 18.35 (296 square cells, 216 → 345 polygons at 0.7) and 19.33 (74, 78 → 135 at 0.6) are covered whole; 23.22 (16), 18.39 (1.5) and
+19.33 (26.5) need more than twice their polygons and stay. `--compare`: 18.35 ours-only 8,977 → 9,027, original-only 1,022 → 1,021; 19.33
+original-only 1,557 → 1,555; 18.35's new ground (x -64440..-64360, z 14348..14392, terrain on a ~29° slope) adjoins ground already ours
+only, the original's tile having none within 48 of it. Building interiors too, no interior polygon changed in the 12 zones. A walker shut out of its goal whose own polygon is the reachable one
 nearest the goal walks across it to the point nearest the goal; before, it got no path (`NavigationTests`: a gate's closed door, the polygon up to the wall).
 
 ## Gate codes

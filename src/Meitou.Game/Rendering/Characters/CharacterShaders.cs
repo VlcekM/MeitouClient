@@ -187,9 +187,12 @@ static class CharacterShaders
     /// <summary>
     /// The vertex program: morph, skin and place the vertex relative to the eye, hide limbs, parts and the head by the instance flags;
     /// <paramref name="motion"/>: also last frame's position for the motion vectors; <paramref name="row"/>: also the instance row (flat
-    /// <c>vRow</c>).
+    /// <c>vRow</c>). Its position is invariant: the main view's depth prepass and colour pass, two pipelines of this text with other fragment programs,
+    /// compare their depths, and Metal's pipeline build re-optimised the stage by the outputs its fragment reads (a position a rounding step apart: a
+    /// near-clipped plate's pixels dithered away, **Observed**, docs/character-renderer.md "Depth prepass").
     /// </summary>
-    static string VertexSource(bool motion, bool row = false) => "#version 450\n" + NativeShaders.Prelude(PushMembers) + VertexBody(motion, row);
+    static string VertexSource(bool motion, bool row = false) =>
+        "#version 450\n" + NativeShaders.Prelude(PushMembers) + "invariant gl_Position;\n" + VertexBody(motion, row);
 
     /// <summary>
     /// <see cref="VertexSource"/> after its prelude: the inputs, the storage buffers, the outputs and <c>main</c>. The visibility buffer's resolve
@@ -270,6 +273,9 @@ static class CharacterShaders
             // bit 18 + p it carries (the vertex's limb bits 0-3, part bits from 4: CharacterContent.MarkBody); the fragments discard where it is above 0.
             uint marks = uint(aColour.y + 0.5);
             vHidden = ((marks & (aInstanceData.z >> 12) & 15u) | ((marks >> 4) & (aInstanceData.z >> 18) & 1023u) | ((marks >> 14) & (aInstanceData.z >> 28) & 1u)) != 0u ? 1.0 : 0.0;
+            // A body vertex (bit 22) of a hand (bits 20-21) the instance hides (bits 16-17, the body's hidden hands; Meitou's: CharacterContent.HandShift).
+            bool bodyVertex = (marks & {{CharacterContent.BodyMark}}u) != 0u;
+            if (bodyVertex && ((marks >> {{CharacterContent.HandShift}}) & (aInstanceData.z >> 16) & 3u) != 0u) vHidden = 1.0;
             if ((aInstanceData.z & {{HeadOnly}}u) != 0u) vHidden = (marks & {{CharacterContent.HeadBit}}u) == 0u ? 1.0 : 0.0;   // a cut-off head: its vertices only
             // The part of the vertex (bits 16-19: its index + 1, CharacterContent.MarkBody) and its blood amount (the instance: part k in byte k & 1 of the w of row k / 2).
             uint bloodPart = (marks >> 16) & 15u;
@@ -308,7 +314,7 @@ static class CharacterShaders
             gl_Position = view.viewProjection * p;
             // Boots over one prosthetic leg (COLLAPSE_SIDE): flags bits 16-17, 1 collapses the x >= 0 half, 2 the x < 0 half.
             uint hideSide = (aInstanceData.z >> 16) & 3u;
-            if ((hideSide == 1u && aPosition.x >= 0.0) || (hideSide == 2u && aPosition.x < 0.0)) gl_Position *= 0.0;
+            if (!bodyVertex && ((hideSide == 1u && aPosition.x >= 0.0) || (hideSide == 2u && aPosition.x < 0.0))) gl_Position *= 0.0;
             //MOTION_BODY
             //ROW_BODY
         }
@@ -394,6 +400,36 @@ static class CharacterShaders
     /// </summary>
     public static string Fragment(bool lateDepth = false) => "#version 450\n" + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
         + CharacterSurface.Prototypes + CharacterSurface.Lighting() + Structs + Lookup + ForwardMacros + FragmentBody(lateDepth);
+
+    /// <summary>
+    /// The main view's depth prepass (docs/character-renderer.md "Depth prepass"; <see cref="Vertex"/>'s outputs): the depth of what <see cref="Fragment"/>
+    /// keeps, its discards mirrored (hidden parts, a cut-out still streaming in, the hair's alpha, a worn item's clip, glass by the see-through mode),
+    /// nothing shaded. The rasterizer's depth, not one written here: the colour pass after it tests the rasterizer's, and a written
+    /// <c>gl_FragCoord.z</c> differed from it by a rounding step on a near-clipped triangle (**Observed**, Metal).
+    /// </summary>
+    public static string PrepassFragment() => "#version 450\n" + NativeShaders.Prelude(PushMembers) + Structs + Lookup + $$"""
+        in vec2 vUv;
+        flat in uint vMaterial;
+        in float vHidden;
+        layout(location = 0) out vec4 fragColour;
+        void main()
+        {
+            if (vHidden > 0.0) discard;
+            CharMaterial m = materials.items[vMaterial];
+            uint f = m.flags;
+            if ((f & 32768u) != 0u) discard;
+            bool cut = false;
+            if (m.shading == 2u) cut = (f & 1u) != 0u && dot(hairTex(m, vUv), m.alphaChannel) < m.alphaThreshold;
+            else if (m.shading != 1u)
+            {
+                cut = (f & 512u) != 0u && tex(m.tex[1], vUv).a < 0.6;
+                bool glass = m.shading == 0u && (f & {{SeeThrough}}u) != 0u;
+                if (glass && (pc.seeThrough == 1u || (pc.seeThrough == 0u && opacityDither() >= tex(m.tex[{{SlotOpacity}}], vUv).r))) cut = true;
+            }
+            if (cut) discard;
+            fragColour = vec4(0.0);
+        }
+        """;
 
     /// <summary>
     /// What <see cref="FragmentBody"/>'s macros are in the colour pass: the lookups and derivatives the rasteriser's quads give, the cut-outs'

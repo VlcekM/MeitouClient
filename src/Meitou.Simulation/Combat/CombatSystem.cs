@@ -127,6 +127,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         PunchReachFix = Settings.PunchReachFix;
         AnimalMovesFix = Settings.AnimalMovesFix;
         TurretAssault = Settings.TurretAssault;
+        IndoorTargetsNeedSight = Settings.IndoorTargetsNeedSight;
         StuckLimit = Math.Clamp(Settings.StuckLimit, RangedTuning.MinStuckLimit, RangedTuning.MaxStuckLimit);
         _xp = new XpService(constants, options);
     }
@@ -181,6 +182,12 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// cref="CombatOptions.TurretAssault"/>, Meitou fix; docs/game/economy.md "Turret fire"); off: no crime, as the game does.
     /// </summary>
     public bool TurretAssault { get; set; }
+
+    /// <summary>
+    /// A turret or crossbowman leaves alone a target inside another building that it does not see now (<see cref="CombatOptions.IndoorTargetsNeedSight"/>,
+    /// Meitou fix; docs/game/combat.md "Line of fire and the hit shape"); off: the line of fire alone decides, as the game does.
+    /// </summary>
+    public bool IndoorTargetsNeedSight { get; set; }
 
     /// <summary>
     /// A fist attack whose <c>attack distance</c> is negative but above -100 (base data: "ma badpunch", -4, the only punch up to martial arts 20)
@@ -253,6 +260,13 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// speed); 0: no get-up. A ragdoll's bone blend comes before it.
     /// </summary>
     public float GetUpClipSeconds { get; set; }
+
+    /// <summary>
+    /// How long an animal's get-up clip plays (set by the animation system, which owns the clips): an animal's <c>Task_GetUp</c> plays one of its
+    /// idles (<c>AnimationClassAnimal</c> slot <c>+0xd8</c> returns <c>getIdleAnimation</c>), the one the roll in [0, 1) draws, to <c>GetUpEnd</c>
+    /// over its play speed; 0 when it has no idle. Null for a character that is no animal, which takes <see cref="GetUpClipSeconds"/>.
+    /// </summary>
+    public Func<CharacterCold, float, float?>? AnimalGetUpSeconds { get; set; }
 
     /// <summary>
     /// The outdoor sight a fighter senses a current target within (before the race's multiplier; <see cref="AggroSettings.SightRange"/>'s default).
@@ -925,9 +939,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             var dir = delta / distance;
             ref var n = ref next[i];
 
-            // On a path to the target (the pursuit's) the movement system steers it: facing the target here would undo each tick's turn towards a
-            // waypoint that lies well off the straight line, and a walker more than 90 degrees off its waypoint does not step (MovementSystem.Turn).
-            if (!Settings.SelfApproach && (n.Flags & (ushort)MoveFlags.HasPath) != 0) continue;
+            // Facing the target would undo a turn toward a waypoint. A walker more than 90 degrees off the waypoint cannot step
+            // (MovementSystem.Turn). Leading a runner also leaves the heading to movement, which faces the resolved step.
+            if (!Settings.SelfApproach && ((n.Flags & (ushort)MoveFlags.HasPath) != 0 || cold.Steer is { Active: true, LeadSeconds: > 0 }))
+                continue;
 
             n.Yaw = MathF.Atan2(dir.X, dir.Y);
             if (!Settings.SelfApproach) continue;

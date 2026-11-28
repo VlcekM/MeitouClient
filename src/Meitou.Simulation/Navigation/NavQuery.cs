@@ -58,10 +58,10 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     public const int MaxIterations = 100000;
     /// <summary>
     /// The most polygons a dead end round the start may hold to be left through exits too narrow for the radius (<see cref="SqueezeOut"/>; engine
-    /// choice: the failed searches from #1025's ledge closed 2, #1032's pocket between two generators 4 and 5, those of walkers really shut out
-    /// 143 and 2012).
+    /// choice: the failed searches from #1025's ledge closed 2, #1032's pocket between two generators 4 and 5, #1554's slope band 19, 20 and 22, those of
+    /// walkers really shut out 143 and 2012).
     /// </summary>
-    public const int SqueezeCluster = 8;
+    public const int SqueezeCluster = 32;
 
     /// <summary>
     /// The counters behind <see cref="Stats"/>, updated with <see cref="Interlocked"/>.
@@ -74,8 +74,10 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     public static (long Searches, long Expanded, long Exhausted) Stats => (Interlocked.Read(ref s_searches), Interlocked.Read(ref s_expanded),
             Interlocked.Read(ref s_exhausted));
     /// <summary>
-    /// How far (units) from the start / the goal a polygon may be and still count. Engine choice: the original looks for the start face within 500
-    /// Havok units (5000 Kenshi units) and the goal face within about 30 (Observed, docs/game/pathfinding.md, "Path queries").
+    /// How far (units) from the start / the goal a polygon may be and still count, and the goal's arrival tolerance. Engine choice: the original
+    /// looks for the start face within 500 Havok units (5000 Kenshi units) and the goal face in a box of half size 300 (docs/game/pathfinding.md,
+    /// "Geometry and queries"); a goal with no polygon within 30 takes the nearest within <see cref="GoalFloorReach"/>
+    /// (<see cref="NavWorld.TryFindGoalPolygon"/>).
     /// </summary>
     public const float StartSnap = 60, GoalSnap = 30;
     /// <summary>

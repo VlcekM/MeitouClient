@@ -179,9 +179,20 @@ sealed class WorldOptions
     public int TextureQuality = 0, WaterReflection = 4;
 
     /// <summary>
+    /// Optional per-category texture quality overrides (0..4; null: follow <see cref="TextureQuality"/>):
+    /// <c>--character-texture-quality</c>, <c>--terrain-texture-quality</c>, <c>--object-texture-quality</c>.
+    /// </summary>
+    public int? CharacterTextureQuality, TerrainTextureQuality, ObjectTextureQuality;
+
+    /// <summary>
     /// Samples per texel of the reflection target (<c>--reflection-samples</c>; 1 disables the MSAA/resolve path).
     /// </summary>
     public int ReflectionSamples = ReflectionPass.DefaultSamples;
+
+    /// <summary>
+    /// The reflection render scale applied by the quality preset.
+    /// </summary>
+    internal float ReflectionScale = ReflectionPass.Scale;
 
     /// <summary>
     /// Sun shadows (docs/formats/shadows.md): the game's <c>shadow quality</c> index, <c>Shadow Range</c>, the debug view.
@@ -639,6 +650,7 @@ sealed class WorldOptions
         Post.ParticleDivisor = 4;
         ParticleDensity = LowEndParticleDensity;
         (Anisotropy, TextureQuality, MaterialDistance) = (1, LowEndTextureQuality, LowEndMaterialDistance);
+        CharacterTextureQuality = TerrainTextureQuality = ObjectTextureQuality = null;
     }
 
     /// <summary>
@@ -658,20 +670,23 @@ sealed class WorldOptions
         (Post.Upscale.Kind, Post.Upscale.Scale, Post.Upscale.Explicit) = (UpscalerKind.Off, 1, true);
         Post.Smaa = true;
         TextureQuality = 1;
+        CharacterTextureQuality = TerrainTextureQuality = ObjectTextureQuality = null;
     }
 
     /// <summary>
     /// <c>--benchmark &lt;tier&gt;</c>: the parts of the launcher benchmark's tier that must be set before the device and the post chain exist, after
     /// the whole command line (docs/bench.md "Launcher benchmark"): a 1920x1080 window, the tier's <paramref name="textureQuality"/>, no GI (the
-    /// device is made without ray queries) unless the tier traces (<paramref name="rays"/>), and the anti-aliasing: Low's none at its render scale,
-    /// else TAA at scale 1. The game sets the rest of the tier through the settings (QualityTiers.ApplyBenchmarkTier).
+    /// device is made without ray queries) unless the tier's table turns it or a traced switch on (<paramref name="rays"/>), and the anti-aliasing: Low's none at its render scale,
+    /// else TAA at scale 1. The game sets the rest of the tier through the settings (QualityTiers.ApplyBenchmarkTier). <paramref name="windowed"/>:
+    /// the Vulkan runs' window; the Metal run is not (it runs in a full-screen Space and draws at that size itself, MetalBenchmark).
     /// </summary>
-    internal void ApplyBenchmarkTier(bool low, bool rays, int textureQuality)
+    internal void ApplyBenchmarkTier(bool low, bool rays, int textureQuality, bool windowed)
     {
         (Width, Height) = BenchmarkBaselineSize;
-        SizeGiven = Windowed = true;
+        (SizeGiven, Windowed) = (true, windowed);
         VSync = false;
         TextureQuality = textureQuality;
+        CharacterTextureQuality = TerrainTextureQuality = ObjectTextureQuality = null;
         if (!rays)
         {
             Gi = false;

@@ -20,7 +20,44 @@ public readonly record struct FallSource(CharacterId Character, string Bone, lon
 /// </summary>
 public readonly record struct GroundItemSnapshot(int Id, string Record, string Name, Vector3 Position, Quaternion Rotation, bool Dropped,
     Data.Fcs.FcsRecordType Type = default, int Level = 0, float Quality = 0, int OwnedBy = -1, FallSource? Fall = null, string Material = "",
-    string ModTag = "");
+    string ModTag = "")
+{
+    /// <summary>
+    /// The item has an inventory (a bag), so a held press shows its menu with Loot (<see cref="GroundBags"/>).
+    /// </summary>
+    public bool HasInventory { get; init; }
+
+    /// <summary>
+    /// The signature before <c>ModTag</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public GroundItemSnapshot(
+        int id, string record, string name, Vector3 position, Quaternion rotation, bool dropped, Data.Fcs.FcsRecordType type, int level,
+        float quality, int ownedBy, FallSource? fall, string material)
+        : this(id, record, name, position, rotation, dropped, type, level, quality, ownedBy, fall, material, "")
+    {
+    }
+
+    /// <summary>
+    /// The signature before <c>ModTag</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public void Deconstruct(
+        out int id, out string record, out string name, out Vector3 position, out Quaternion rotation, out bool dropped,
+        out Data.Fcs.FcsRecordType type, out int level, out float quality, out int ownedBy, out FallSource? fall, out string material)
+    {
+        id = Id;
+        record = Record;
+        name = Name;
+        position = Position;
+        rotation = Rotation;
+        dropped = Dropped;
+        type = Type;
+        level = Level;
+        quality = Quality;
+        ownedBy = OwnedBy;
+        fall = Fall;
+        material = Material;
+    }
+}
 
 /// <summary>
 /// One loose item: where it lies and how it is turned (a saved item's whole rotation, written back as read; a dropped one turned about Y, saved
@@ -192,13 +229,20 @@ public sealed class GroundItems
     /// </summary>
     internal IReadOnlyList<GroundItemSnapshot> Published()
     {
-        if (_publishedAt != Revision)
-            (_published,
-                    _publishedAt) = ([.. _items.Select(i
-                            => new GroundItemSnapshot(i.Id, i.Item.Record, i.Item.Name, i.Position, i.Rotation, i.Dropped, i.Item.Type, i.Item.Level,
-                                    i.Item.Quality, i.OwnedBy, i.Fall, i.Item.MaterialId, i.Item.ModTag))], Revision);
+        if (_publishedAt != Revision) (_published, _publishedAt) = ([.. _items.Select(Publish)], Revision);
         return _published;
     }
+
+    /// <summary>
+    /// One item as published.
+    /// </summary>
+    static GroundItemSnapshot Publish(GroundItem i) =>
+        new(i.Id, i.Item.Record, i.Item.Name, i.Position, i.Rotation, i.Dropped, i.Item.Type, i.Item.Level, i.Item.Quality, i.OwnedBy, i.Fall,
+            i.Item.MaterialId, i.Item.ModTag)
+        {
+            HasInventory = i.Item.Contents is not null,
+        };
+
     /// <summary>
     /// Whether an item of <paramref name="record"/> lies on the ground: a quick test before a finder's scan. The record set is made again only when
     /// <see cref="Revision"/> changed (an item's record never changes); a set once made is only read, so the parallel think may ask too.

@@ -2786,11 +2786,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// Whether the character in <paramref name="slot"/> would attack <paramref name="target"/> had it sensed it itself: its own look's gates (a slave
     /// and a faction without relations pick no fight) and its attack-on-sight finder (<see cref="Candidate"/>: the relations, a holder's post test).
-    /// Serial phases only. Also the probe's (<c>crime</c>: the squad mates that would attack a character).
+    /// Serial phases only. Also the probe's (<c>crime</c>: the squad mates that would attack a character), which may ask before the first tick.
     /// </summary>
     internal bool Takes(World world, int slot, CharacterCold cold, int target, CharacterCold targetCold)
     {
         if (cold.SlaveState == 1 || !Relations.Contains(cold.Faction)) return false;
+
+        // Asked before the slots hold the character (no tick's Schedule yet): take the table as the next Schedule will.
+        if ((uint)slot >= (uint)_slots.Length) Sync(world.Characters);
 
         var war = cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { War.IsSet: true } assaulting ? assaulting.War : WarTargets.None;
         var scan = NewScan(world, slot, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null, keepSenses: false);

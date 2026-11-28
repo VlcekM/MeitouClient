@@ -38,9 +38,8 @@ sealed partial class GameHost
     /// </summary>
     internal void ApplyForcedInteriorView(Meitou.Game.Rendering.Objects.WorldObjectRenderer objects)
     {
-        if (_forcedViewFloor is not { } floor) return;
+        if (_forcedViewFloor is null) return;
 
-        Interiors.ViewedFloor = floor;
         for (float dy = 0; dy < 600; dy += 20)
         {
             if (objects.InteriorAt(Camera.Target + new Vector3(0, dy, 0), InteriorView.InsideMargin) is { } room)
@@ -48,7 +47,20 @@ sealed partial class GameHost
                 Interiors.AddViewed(room);
                 return;
             }
+            if (dy > 0 && objects.InteriorAt(Camera.Target - new Vector3(0, dy, 0), InteriorView.InsideMargin) is { } below)
+            {
+                Interiors.AddViewed(below);
+                return;
+            }
         }
+    }
+
+    /// <summary>
+    /// Applies <see cref="_forcedViewFloor"/> after floor bounds have been computed from all viewed and held-open buildings.
+    /// </summary>
+    internal void ApplyForcedFloor()
+    {
+        if (_forcedViewFloor is { } floor) Interiors.SetForcedFloor(floor);
     }
 
     /// <summary>
@@ -77,7 +89,7 @@ sealed partial class GameHost
     /// </summary>
     internal void RegisterControlInteriorCommands(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
-        add("interior-view", "interior-view <floor 0..3 | off>", "hold the interior view of the building over the camera target at a floor, with no "
+        add("interior-view", "interior-view <floor | off>", "hold the interior view of the building at the camera target at a floor, with no "
             + "character inside (off: back to the characters' own view); state lists the view", ControlInteriorView);
         add("interior-hide", "interior-hide <mesh text | off>", "debug: building parts whose mesh path contains the text count as hidden by the floor "
             + "view (colour and shadow passes), to find which part draws a surface", ControlInteriorHide);
@@ -86,6 +98,10 @@ sealed partial class GameHost
             + "switch) or in the order met (off)", ControlObjectSort);
         add("gpu-times", "gpu-times [frames]", "debug: the GPU's mean ms per frame stage over the newest frames (default 60, at most 300), largest "
             + "first", ControlGpuTimes);
+        add("cpu-times", "cpu-times [frames]", "debug: the render thread's mean ms per frame stage over the newest frames (default 60, at most 300), "
+            + "largest first", ControlCpuTimes);
+        add("profiler", "profiler <off|gpu|cpu>", "debug: what F12's chart shows (on Metal the GPU stages are timed only while it shows gpu)",
+            ControlProfiler);
         add("lamps", "lamps list [radius] | lamps off <index...> | lamps on", "debug: the lamps reaching the camera's target (index, position "
             + "relative to it, colour, power, radius, type, cone, falloff, rule, owner); off leaves those indices out, on brings them all back",
             ControlLamps);
@@ -100,7 +116,7 @@ sealed partial class GameHost
     {
         if (args.Count != 1)
         {
-            con.Error("usage: interior-view <floor 0..3 | off>");
+            con.Error("usage: interior-view <floor | off>");
             return;
         }
 
@@ -111,9 +127,9 @@ sealed partial class GameHost
             return;
         }
 
-        if (!int.TryParse(args[0], out int f) || f < 0 || f > 3)
+        if (!int.TryParse(args[0], out int f))
         {
-            con.Error("usage: interior-view <floor 0..3 | off>");
+            con.Error("usage: interior-view <floor | off>");
             return;
         }
 
@@ -162,7 +178,17 @@ sealed partial class GameHost
     /// <summary>
     /// The <c>gpu-times</c> command (usage and help at its registration in <see cref="RegisterControlInteriorCommands"/>).
     /// </summary>
-    void ControlGpuTimes(IReadOnlyList<string> args, DevConsole con)
+    void ControlGpuTimes(IReadOnlyList<string> args, DevConsole con) => ControlStageTimes(args, con, gpu: true);
+
+    /// <summary>
+    /// The <c>cpu-times</c> command (usage and help at its registration in <see cref="RegisterControlInteriorCommands"/>).
+    /// </summary>
+    void ControlCpuTimes(IReadOnlyList<string> args, DevConsole con) => ControlStageTimes(args, con, gpu: false);
+
+    /// <summary>
+    /// The profiler's mean ms per stage on the GPU or the render thread, over the frames <paramref name="args"/> names (default 60).
+    /// </summary>
+    void ControlStageTimes(IReadOnlyList<string> args, DevConsole con, bool gpu)
     {
         if (DebugMenu.Profiler is null)
         {
@@ -170,7 +196,29 @@ sealed partial class GameHost
             return;
         }
 
-        con.Print(DebugMenu.Profiler.GpuMeans(args.Count > 0 ? int.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture) : 60));
+        int frames = args.Count > 0 ? int.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture) : 60;
+        con.Print(gpu ? DebugMenu.Profiler.GpuMeans(frames) : DebugMenu.Profiler.CpuMeans(frames));
+    }
+
+    /// <summary>
+    /// The <c>profiler</c> command (usage and help at its registration in <see cref="RegisterControlInteriorCommands"/>).
+    /// </summary>
+    void ControlProfiler(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (DebugMenu.Profiler is null)
+        {
+            con.Error("no DebugMenu.Profiler in this run");
+            return;
+        }
+
+        if (args.Count == 0 || !Enum.TryParse<Rendering.Profiling.FrameProfiler.Mode>(args[0], true, out var mode))
+        {
+            con.Error("profiler <off|gpu|cpu>");
+            return;
+        }
+
+        DebugMenu.Profiler.Showing = mode;
+        con.Print($"profiler {mode.ToString().ToLowerInvariant()}");
     }
 
     /// <summary>

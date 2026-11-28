@@ -163,6 +163,9 @@ public static class BuildingSave
 
         AttachWalls(world, db);
 
+        // Meitou's own saves from before the #1522 fix left buildings beyond an outpost's radius in NO_TOWN (#1589).
+        if (save.Camera.Record.Strings.ContainsKey(SaveLoader.SeedKey)) world.SystemOf<ConstructionSystem>()?.RejoinNoTown(world, playerIndex);
+
         // The saved centre and radius stay as saved: the original refits a town only on a placement or dismantle (loadGame has no reassessment).
         return made;
     }

@@ -44,8 +44,8 @@ internal static class SeedPruner
         // An interior's own pruning does not test portal widths: its doorways and stairs are joined whole (CarryKeep; docs/game/pathfinding.md
         // "Narrow portals").
         int portalsBelow = g.InteriorOf is null ? int.MaxValue : 0;
-        int matched = Match(mesh, g.Seeds, s, keep, queue);
-        if (matched == 0 && g.NodeSeeds.Count > 0) matched = Match(mesh, g.NodeSeeds, s, keep, queue);
+        int matched = MatchSeeds(mesh, g, s, keep, queue);
+        if (matched == 0 && g.NodeSeeds.Count > 0) matched = Match(mesh, g.NodeSeeds, s, s.SeedHeightSlack, s.SeedHeightSlack, keep, queue);
 
         // Regions reaching the zone's border at ground level are kept when the zone is published, toward the sides whose neighbour is not loaded
         // (ExtendBorder), and from the neighbours' kept polygons when it is (ZoneKeptClosure): the cached pruning is the zone's own.
@@ -125,7 +125,7 @@ internal static class SeedPruner
         if (mesh.PolygonCount == 0 || seeds.Count == 0) return false;
 
         var queue = new Queue<int>();
-        Match(mesh, seeds, s, keep, queue);
+        Match(mesh, seeds, s, s.SeedHeightSlack, s.SeedHeightSlack, keep, queue);
         if (queue.Count == 0) return false;
 
         Spread(mesh, keep, queue, mesh.InteriorStart);
@@ -167,9 +167,26 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Marks the polygons each seed claims (queued when newly kept). Returns how many seeds found a polygon, kept already or not.
+    /// Marks the polygons the gather's seeds claim, within <see cref="NavBuildSettings.SeedHeightSlack"/> of their height; one standing on a surface
+    /// (<see cref="ZoneGeometry.SurfaceSeeds"/>) only within the seed distance below it, as the original's 3D test (minDistanceToSeedPoints 0.4
+    /// Havok), since what lies further under the surface it was dropped onto is another layer, while our mesh's top surfaces can sit above the floor.
+    /// Observed (#1582, zone 24.18): a door seed on a walkway at 120 claimed the water layer 15..20 under it, enclosed by the walkway's base and
+    /// joined to nothing, which the original's tile has not; at 45.33 Old Storm House 606-rebirth-INGAME the seed on its stair foot (907) keeps the
+    /// stair's top beside the door only by claiming it (6 above at the seed, behind an 8.9 portal).
     /// </summary>
-    static int Match(ZoneNavMesh mesh, IReadOnlyList<Vector3> seeds, NavBuildSettings s, bool[] keep, Queue<int> queue)
+    static int MatchSeeds(ZoneNavMesh mesh, ZoneGeometry g, NavBuildSettings s, bool[] keep, Queue<int> queue)
+    {
+        var surface = g.Seeds.Take(g.SurfaceSeeds).ToList();
+        var authored = g.Seeds.Skip(g.SurfaceSeeds).ToList();
+        int onSurface = Match(mesh, surface, s, s.SeedDistance, s.SeedHeightSlack, keep, queue);
+        return onSurface + Match(mesh, authored, s, s.SeedHeightSlack, s.SeedHeightSlack, keep, queue);
+    }
+
+    /// <summary>
+    /// Marks the polygons each seed claims from <paramref name="below"/> under its height to <paramref name="above"/> over it (queued when newly
+    /// kept). Returns how many seeds found a polygon, kept already or not.
+    /// </summary>
+    static int Match(ZoneNavMesh mesh, IReadOnlyList<Vector3> seeds, NavBuildSettings s, float below, float above, bool[] keep, Queue<int> queue)
     {
         // The mesh's own point index (independent of which polygons are kept).
         var ix = mesh.Index;
@@ -179,9 +196,9 @@ internal static class SeedPruner
             bool found = false;
 
             // Engine choice: a seed that finds nothing within the slack is retried with three times the slack (a seed's Y is where it was authored).
-            foreach (float slack in new[] { s.SeedHeightSlack, 3 * s.SeedHeightSlack })
+            foreach (float k in new[] { 1f, 3f })
             {
-                found = MatchWithin(mesh, ix, seed, s.SeedDistance, slack, keep, queue) || found;
+                found = MatchWithin(mesh, ix, seed, s.SeedDistance, k * below, k * above, keep, queue) || found;
                 if (found) break;
             }
 
@@ -192,9 +209,11 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Marks the polygons that a seed claims within <paramref name="slack"/> of its height; true when it finds one (kept already or not).
+    /// Marks the polygons that a seed claims from <paramref name="below"/> under its height to <paramref name="above"/> over it; true when it finds
+    /// one (kept already or not).
     /// </summary>
-    static bool MatchWithin(ZoneNavMesh mesh, ZoneNavMesh.PointIndex ix, Vector3 seed, float reach, float slack, bool[] keep, Queue<int> queue)
+    static bool MatchWithin(ZoneNavMesh mesh, ZoneNavMesh.PointIndex ix, Vector3 seed, float reach, float below, float above, bool[] keep,
+        Queue<int> queue)
     {
         bool found = false;
         int cx0 = ix.Col(seed.X - reach - mesh.BoundsMin.X);
@@ -219,7 +238,7 @@ internal static class SeedPruner
                     if (mesh.DistanceXz(p, seed.X, seed.Z) > reach) continue;
 
                     float y = mesh.HeightAt(p, Math.Clamp(seed.X, ix.Min[p].X, ix.Max[p].X), Math.Clamp(seed.Z, ix.Min[p].Y, ix.Max[p].Y));
-                    if (Math.Abs(y - seed.Y) > slack) continue;
+                    if (y - seed.Y > above || seed.Y - y > below) continue;
 
                     keep[p] = true;
                     queue.Enqueue(p);

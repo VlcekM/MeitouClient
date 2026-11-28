@@ -202,7 +202,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// </summary>
     Fixture? BedFor(World world, int slot, OrderEntry order) =>
         order.Site is { } given ? world.Fixtures.Find(given)
-                : world.Fixtures.FindBed(world, slot, data.Relations, f => Reserved(f, world.Characters.IdOf(slot)));
+                : world.Fixtures.FindBed(world, slot, data.Relations, f => Reserved(world.Characters, f, world.Characters.IdOf(slot)));
 
     /// <summary>
     /// Sleeping 98 needs the bed and a character that can walk and carries no one (one lying in it already needs nothing more); putting someone in
@@ -222,7 +222,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!CanWalk(c)) return OrderCheck.Blocked();
         return BedFor(world, slot, order) is { Kind: FixtureKind.Bed }
             ? OrderCheck.Run
-            : OrderCheck.Blocked(c.IsPlayer ? $"{world.ShownName(c)}: no free bed nearby" : null, posted: true);
+            : OrderCheck.Blocked(c.IsPlayer ? $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby" : null, posted: true);
     }
 
     /// <inheritdoc/>
@@ -306,17 +306,31 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     public Fixture? FindFor(World world, int slot)
     {
         var id = world.Characters.IdOf(slot);
-        return world.Fixtures.FindBed(world, slot, data.Relations, f => Reserved(f, id));
+        return world.Fixtures.FindBed(world, slot, data.Relations, f => Reserved(world.Characters, f, id));
     }
 
     /// <summary>
     /// Whether another character than <paramref name="except"/> is on its way to <paramref name="bed"/>.
     /// </summary>
-    public bool Reserved(Fixture bed, CharacterId except)
+    public bool Reserved(Fixture bed, CharacterId except) => Heading(bed, except) > 0;
+
+    /// <summary>
+    /// Whether the places of <paramref name="bed"/> (<see cref="Fixture.Capacity"/>) are all taken by those lying in it and the others than
+    /// <paramref name="except"/> on their way to it. For a free bed of <c>max operators</c> 1: another is on its way.
+    /// </summary>
+    public bool Reserved(CharacterTable table, Fixture bed, CharacterId except) =>
+        FixtureRegistry.HeldCount(table, bed) + Heading(bed, except) >= bed.Capacity;
+
+    /// <summary>
+    /// How many others than <paramref name="except"/> are on their way to <paramref name="bed"/>.
+    /// </summary>
+    int Heading(Fixture bed, CharacterId except)
     {
+        int n = 0;
         foreach (var t in _trips)
-            if (t.Bed == bed.Id && t.Character != except) return true;
-        return false;
+            if (t.Bed == bed.Id && t.Character != except) n++;
+
+        return n;
     }
 
     /// <summary>
@@ -422,10 +436,14 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var bed = world.Fixtures.Find(t.Bed);
         if (bed is null || !carrying && !FixtureRegistry.IsFree(table, bed))
         {
-            if (t.Fixed || carrying || world.Fixtures.FindBed(world, s, data.Relations, f => Reserved(f, t.Character)) is not { } other)
+            if (t.Fixed || carrying
+                    || world.Fixtures.FindBed(world, s, data.Relations, f => Reserved(world.Characters, f, t.Character)) is not { } other)
             {
                 if (c.IsPlayer)
-                    world.Post(carrying ? $"{world.ShownName(c)}: no free bed nearby" : $"{world.ShownName(c)}: the bed is taken");
+                {
+                    string sleeperName = world.ShownName(c, ShownPlace.Notice);
+                    world.Post(carrying ? $"{sleeperName}: no free bed nearby" : $"{sleeperName}: the bed is taken");
+                }
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
             }
@@ -455,7 +473,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             {
                 world.Fixtures.MarkUnreachable(world, bed, c.Faction);
                 FixtureRegistry.MarkBadNode(world, bed, n.Position);
-                if (c.IsPlayer) world.Post($"{world.ShownName(c)} cannot get to the bed");
+                if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} cannot get to the bed");
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
             }
@@ -527,7 +545,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } bc) return false;
         if (!FixtureRegistry.IsFree(table, bed))
         {
-            if (c.IsPlayer) world.Post($"{world.ShownName(c)}: no free bed nearby");
+            if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
             return false;
         }
 
@@ -538,7 +556,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!Pay(world, s, bed, cost)) return Refused(world, c, bed);
         Carry!.LetGo(world, s);
         if (world.Fixtures.EnterBed(world, body, bed)) SettleNpcRent(world, s, bed, cost);
-        else if (c.IsPlayer) world.Post($"{world.ShownName(c)} could not put {world.ShownName(bc)} in the bed");
+        else if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
 
         return false;
     }
@@ -586,14 +604,15 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!MayUse(world, bed, faction)) return -1;
 
         // The building's record: the template of the last squad assigned to it and the designation it was given first (FUN_140330ab0 reads the house,
-        // not its residents); a building with no record falls back to its residents (docs/game/locks.md).
+        // not its residents); a building with no record falls back to its residents, the squads given it as home (a bar squad's home is Meitou's
+        // engine choice, docs/game/locks.md).
         var record = world.Fixtures.RecordOf(bed.Building);
         string? templateId = record?.Template;
         if (templateId is null)
         {
             foreach (var squad in world.Squads.All)
             {
-                if ((squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key == bed.Building)
+                if (squad.HomeBuilding?.Key == bed.Building)
                 {
                     templateId = squad.TemplateId;
                     break;
@@ -815,7 +834,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     public Fixture? FindForCarrier(World world, int slot)
     {
         var id = world.Characters.IdOf(slot);
-        return world.Fixtures.FindBedInReach(world, slot, data.Relations, f => Reserved(f, id));
+        return world.Fixtures.FindBedInReach(world, slot, data.Relations, f => Reserved(world.Characters, f, id));
     }
 
     /// <summary>

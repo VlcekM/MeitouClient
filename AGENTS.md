@@ -14,6 +14,8 @@ drop-in replacement that runs original content and mods unchanged.
 - Whenever you learn something about the original game's files or behaviour (a field's meaning, a
   layout, a merge rule, a disproved guess), write it into the matching doc in the same change.
   Create a new doc in `docs/formats/` for a new format and link it from `docs/README.md`.
+- Evidence names only what a reader can get: the game's files, the repo, the bench's published save. A local save, file or uncommitted script is
+  described instead, never named: where and when the scene is, what is in it, the camera.
 - Mark each claim **Verified** (say against which files and how) or **Observed**. Don't promote a guess to Verified
   without a test that checks it.
 - Don't write unknowns, open questions or guesses into the docs. When the original's behaviour is unknown, work it out
@@ -26,8 +28,9 @@ drop-in replacement that runs original content and mods unchanged.
 
 ## Layout
 
-- `src`: Core (shared with the launcher), Data (formats and pure rules), Simulation (the headless world: never references Game), Game
-  (the executable `MeitouClient`). Tests, tools and the viewer reference Game. Metal code compiles where `MeitouMetal` is set (macOS).
+- `src`: Core (shared with the launcher), Data (formats and pure rules), Simulation (the headless world: never references Game), Lua (the
+  sandboxed KenshiLua runtime on MoonSharp), Game (the executable `MeitouClient`). Tests, tools and the viewer reference Game.
+  Metal code compiles where `MeitouMetal` is set (macOS).
 - `analyzers`: Roslyn analyzers the build runs on src and the launcher (wired in `Directory.Build.targets`); MEI0001 (`$"..."` text) and
   MEI0002 (missing translation) port `.github/scripts/loc-strings.mjs`'s check, so change both together.
 - Folders are feature slices and the namespace follows the folder (`Simulation/Population` is `Meitou.Simulation.Population`); a
@@ -81,6 +84,21 @@ drop-in replacement that runs original content and mods unchanged.
 - After merging a branch into master, remove its worktree (`git worktree remove`) and delete the branch
   (`git branch -d`) without asking, once the worktree has no uncommitted work.
 
+## Rendering on both backends
+
+- A change to what is drawn (a new effect, pass, shader, particle use, setting or preset entry) is implemented for Metal too, where
+  Metal can do it, even when nobody can test on a Mac: then something that misbehaves on Metal gets noticed, where something missing
+  does not. At least check that the `-p:MeitouMetal=true` build passes, and say in the change that the Metal side is untested.
+- Where Metal can't do it, say so: a Metal note in the feature's doc and, for a setting, `LauncherSchema`'s Vulkan-only mark.
+
+## Graphics presets
+
+- The quality tiers (`QualityTiers`) are the one source of what a preset sets: the in-game menu, the launcher's preset row and the
+  launcher benchmark apply the same tables. A new graphics setting that changes quality or cost is a tier row (each tier's value from a
+  measurement, not a guess); one that does not is the look's or listed in `QualityTiers.OutsideTiers` with why. A Faithful / Meitou
+  switch is in the shared catalogue (`Enhancements`), so the Faithful look turns it off on both backends, unless it only saves work
+  (`LookPresets.PerformanceSwitches`). `LauncherSchemaTests` fails on a setting placed on neither axis ([native-ui](docs/native-ui.md), "Quality").
+
 ## Player-facing text
 
 - Meitou's own texts go through `Loc.Tr` (placeholders `{1}`, never concatenation or `$"..."`) and need a translation in every built-in
@@ -91,6 +109,8 @@ drop-in replacement that runs original content and mods unchanged.
 
 - Contract: [docs/modding.md](docs/modding.md) and [docs/modding-dependencies.md](docs/modding-dependencies.md). A change to
   `CodeModManifest`, `ModHost` or `ModContext` updates them; bump `ModApi.Version` when an older game would misread the manifest.
+- A public method or constructor that gains a parameter keeps its old signature as a forwarding overload; the build fails on any public
+  member gone since the last release unless `CompatibilitySuppressions.xml` lists it ([API compatibility](docs/modding.md#api-compatibility)).
 
 ## Build
 

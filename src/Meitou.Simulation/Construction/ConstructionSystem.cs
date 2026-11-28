@@ -351,7 +351,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = world.Characters.Cold(slot)!;
         if (site.LevelPlacement is not null) Touch(world, site);
         if (site.Stalled && !Carries(cold, site) && Source(world, slot, cold, site) is null)
-            world.Bark(world.Characters.IdOf(slot), Loc.Tr("I don't have any building materials."));
+            world.Bark(world.Characters.IdOf(slot), MissingLine(world, site));
 
         Start(world, slot, new TaskRequest(CharacterTask.Build, TaskType.Build, TaskSource.Order) { Site = site.Id });
     }
@@ -451,7 +451,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             var plan = plans[i];
             if (!float.IsFinite(plan.Position.X) || !float.IsFinite(plan.Position.Y) || !float.IsFinite(plan.Position.Z)) continue;
-            if (Data(plan.Record) is not { } data || Blocked(data, plan) != PlacementFailure.None) continue;
+            if (Data(plan.Record) is not { } data || Blocked(world, data, plan) != PlacementFailure.None) continue;
 
             sites[i] = NewSite(world, plan, data, complete);
             placed.Add(sites[i]!);
@@ -715,7 +715,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return null;
         }
 
-        var fail = Blocked(data, plan);
+        var fail = Blocked(world, data, plan);
         if (fail != PlacementFailure.None)
         {
             world.Post(PlacementRules.Message(fail));
@@ -726,11 +726,30 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Whether a town keeps the plan off its ground (<see cref="PlacementRules.TownBlock"/>); a plan with a parent stands in a building the host
-    /// found ours.
+    /// Whether a town keeps the plan off its ground (<see cref="PlacementRules.TownBlock"/>, the level's towns and the outposts made in play); a plan
+    /// with a parent stands in a building the host found ours.
     /// </summary>
-    PlacementFailure Blocked(BuildingBuildData data, PlannedBuilding plan) =>
-        PlacementRules.TownBlock(data, new Vector2(plan.Position.X, plan.Position.Z), _towns, _playerFactionId, plan.Parent is not null);
+    PlacementFailure Blocked(World world, BuildingBuildData data, PlannedBuilding plan)
+    {
+        var at = new Vector2(plan.Position.X, plan.Position.Z);
+        return PlacementRules.TownBlock(data, at, TownsWithOutposts(world), _playerFactionId, plan.Parent is not null);
+    }
+
+    /// <summary>
+    /// The level's towns and the world's outposts, an outpost of the player's faction counting as the player's.
+    /// </summary>
+    List<PlacementTown> TownsWithOutposts(World world)
+    {
+        var towns = new List<PlacementTown>(_towns.Count + world.Buildings.Towns.Count);
+        foreach (var town in world.Buildings.Towns)
+        {
+            var at = new Vector2(town.Position.X, town.Position.Z);
+            towns.Add(PlacementTown.Outpost(at, town.Radius, town.Owner == world.Player.Faction));
+        }
+
+        towns.AddRange(_towns);
+        return towns;
+    }
 
     /// <summary>
     /// Adds the plan's site for the player's faction, in its town (<see cref="TownFor"/>): a ghost, or <paramref name="complete"/> built to its
@@ -800,6 +819,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     public const float TownRadiusMargin = 200, TownRadiusStart = 1250, TownRadiusMin = 1000, TownRadiusMax = 20000;
 
     /// <summary>
+    /// The repair of the NO_TOWN buildings older Meitou saves carry (#1589).
+    /// </summary>
+    readonly NoTownRepair _noTown = new();
+
+    /// <summary>
+    /// After a Meitou save's buildings are read: the player buildings it left in NO_TOWN join the outposts their placement proposes, which are
+    /// refitted once their navmesh is live (<see cref="NoTownRepair"/>).
+    /// </summary>
+    internal void RejoinNoTown(World world, int faction) => _noTown.Rejoin(world, this, faction);
+
+    /// <summary>
     /// The player town a new site belongs to (docs/game/buildings-production.md "Placement", Outposts): its parent building's (a level building's
     /// town within <see cref="JoinTownRange"/> is not a player town: none); else the nearest player town within <see cref="JoinTownRange"/>; else the
     /// town of the nearest player building within <see cref="JoinBuildingRange"/>; else, for a <c>creates player town</c> building that is not a
@@ -813,6 +843,27 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (site.Parent is { } level && LevelTownOf(world, level, site.Position) is { } centre && DistanceXz(centre, site.Position) <= JoinTownRange)
             return 0;
         int faction = world.Player.Faction;
+        int existing = ExistingTown(reg, site, faction);
+        if (existing > 0) return existing;
+
+        if (data.LinksTogether || !data.CreatesPlayerTown) return 0;
+        var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
+        foreach (var s in reg.All)
+        {
+            if (s.Owner == faction && (s.ForeignTown is null || s.InNoTown) && NearestTown(reg, s.Position, AdoptRange) == town.Number)
+                JoinTown(s, town.Number);
+        }
+
+        return town.Number;
+    }
+
+    /// <summary>
+    /// The town an existing outpost gives a site of <paramref name="faction"/> (<b>Verified</b>, <c>FUN_1404d6d90</c>): the nearest of the faction's
+    /// towns within <see cref="JoinTownRange"/> (X/Z), else the town of the faction's nearest other building within <see cref="JoinBuildingRange"/>;
+    /// 0 when neither gives one.
+    /// </summary>
+    internal static int ExistingTown(BuildingRegistry reg, BuildSite site, int faction)
+    {
         PlayerTown? nearest = null;
         float best = float.MaxValue;
         foreach (var t in reg.Towns)
@@ -828,27 +879,18 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         best = float.MaxValue;
         foreach (var s in reg.All)
         {
-            if (s.Owner != faction) continue;
+            if (s.Owner != faction || s == site) continue;
             float d = Vector3.Distance(s.Position, site.Position);
             if (d < best) { best = d; near = s; }
         }
 
-        if (near is { Town: > 0 } && best < JoinBuildingRange) return near.Town;
-
-        if (data.LinksTogether || !data.CreatesPlayerTown) return 0;
-        var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
-        foreach (var s in reg.All)
-        {
-            if (s.Owner == faction && (s.ForeignTown is null || s.InNoTown) && NearestTown(reg, s.Position, AdoptRange) == town.Number)
-                JoinTown(s, town.Number);
-        }
-
-        return town.Number;
+        return near is { Town: > 0 } && best < JoinBuildingRange ? near.Town : 0;
     }
 
     /// <summary>
-    /// Resolves each placed site against actual town radii after the ghost's candidate-town search; a site outside every town gets
-    /// the canonical NO_TOWN handle. A parent in a level building keeps its existing NPC-town association.
+    /// Finalises each placed site's town after the ghost and wall town passes (<c>FUN_14057cc70</c>): a proposed player town is kept regardless of its
+    /// current radius so reassessment can extend the outpost; a site with no proposed town takes the closest containing non-nest town or the canonical
+    /// NO_TOWN handle. A parent in a level building keeps its existing NPC-town association.
     /// </summary>
     void AssignFinalTowns(World world, List<BuildSite> placed)
     {
@@ -880,12 +922,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Whether the town the ghost proposed is a player-faction town whose actual radius contains the site.
+    /// Whether the town the ghost or wall pass proposed is a live player-faction outpost.
     /// </summary>
     static bool ProposedTownHolds(World world, BuildSite site) =>
         world.Buildings.FindTown(site.Town) is { } candidate
-        && candidate.Owner == world.Player.Faction
-        && DistanceXz(candidate.Position, site.Position) <= candidate.Radius;
+        && candidate.Owner == world.Player.Faction;
 
     /// <summary>
     /// Puts the site in player town <paramref name="town"/> (0: a level town, kept as the unresolved handle), clearing any foreign handle.
@@ -1000,7 +1041,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// The nearest town (X/Z) within <paramref name="radius"/> of any faction: a player town's number, -1 for a placed town of the level data, 0 for
     /// none.
     /// </summary>
-    int NearestTown(BuildingRegistry reg, Vector3 at, float radius)
+    internal int NearestTown(BuildingRegistry reg, Vector3 at, float radius)
     {
         int found = 0;
         float best = radius * radius;
@@ -1273,7 +1314,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         var at = site.Position;
         if (Data(site.Record) is not { CeilingPlacement: true }) return at.Y;
-        return world.Walkability.GroundHeight(at.X, at.Z, at.Y);
+        return world.Sight.FloorHeightOf(site) ?? world.Walkability.GroundHeight(at.X, at.Z, at.Y);
     }
 
     /// <summary>
@@ -1299,7 +1340,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         n.Task = (byte)task;
-        n.Mode = SpeedMode.Free;
+        n.Mode = cold.RunSpeed;
         n.TaskTime = 0;
         cold.BuildSite = site.Id;
         cold.BuildBar = 0;
@@ -1403,10 +1444,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The per-tick walk of the workers: one whose task another order replaced lets go of the work; a door's worker and a site's are scheduled
-    /// (<see cref="ScheduleDoor"/>, <see cref="ScheduleSite"/>).
+    /// (<see cref="ScheduleDoor"/>, <see cref="ScheduleSite"/>). First, a repaired outpost whose navmesh is live is refitted
+    /// (<see cref="NoTownRepair"/>).
     /// </summary>
     public void Schedule(World world)
     {
+        _noTown.RefitWhenMeshed(world, this);
+
         var reg = world.Buildings;
         if (reg.Count == 0 && !_sweep) return;
 
@@ -1457,7 +1501,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         if (Goal(world, cold, n.Task, site) is not { } goal)
         {
-            BackToSite(world.Characters, i, cold);
+            FetchFailed(world, i, cold, site);
             return;
         }
 
@@ -1483,7 +1527,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         n.TaskTime -= dt;
         if (n.TaskTime > 0) return;
 
-        n.Mode = SpeedMode.Free;
+        n.Mode = cold.RunSpeed;
         WalkTo(world, ref n, cold, goal);
         n.TaskTime = PursuitSystem.RepathSeconds;
     }
@@ -1501,7 +1545,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The path of a worker ended short of its target (<c>FUN_14059c6d0</c>, "Task impossible: X can't get to Y"): the site, or the loose item it
     /// fetches, is ignored for <see cref="UnreachableSeconds"/> (readers: <see cref="EngineerWork"/>, <see cref="Source"/>). A fetcher of a loose
-    /// item goes back to its site, which picks another source; a worker of the site itself ends the work, as the plan step ends a task whose target
+    /// item picks another source (<see cref="FetchFailed"/>); a worker of the site itself ends the work, as the plan step ends a task whose target
     /// the movement cannot reach (<c>FUN_14050d970</c>, <b>Verified</b>, docs/game/combat.md), so the engineer job picks another site. True when the
     /// worker left its goal.
     /// </summary>
@@ -1512,7 +1556,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (key is null) return false;
         cold.NoteUnreachable(key, world.Tick + (long)MathF.Ceiling(UnreachableSeconds / world.TickSeconds));
 
-        if (fetch) BackToSite(world.Characters, slot, cold);
+        if (fetch) FetchFailed(world, slot, cold, site);
         else End(world, slot);
         return true;
     }
@@ -1599,7 +1643,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         if (Goal(world, cold, n.Task, site) is not { } goal)
         {
-            BackToSite(world.Characters, i, cold);
+            FetchFailed(world, i, cold, site);
             return;
         }
 
@@ -1612,7 +1656,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             case CharacterTask.Build: BuildStep(world, i, cold, site, dt); break;
             case CharacterTask.DeliverMaterials: DeliverStep(world, i, cold, site, dt); break;
             case CharacterTask.Dismantle: DismantleStep(world, i, cold, site, dt); break;
-            case CharacterTask.FetchMaterials: FetchStep(world, i, cold); break;
+            case CharacterTask.FetchMaterials: FetchStep(world, i, cold, site); break;
         }
     }
 
@@ -1765,7 +1809,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         n.Task = (byte)CharacterTask.Build;
-        n.Mode = SpeedMode.Free;
+        n.Mode = cold.RunSpeed;
         n.TaskTime = 0;
         cold.BuildSite = door.Id;
         cold.BuildBar = 0;
@@ -1813,7 +1857,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         n.TaskTime -= dt;
         if (n.TaskTime > 0) return true;
         n.Goal = at;
-        n.Mode = SpeedMode.Free;
+        n.Mode = cold.RunSpeed;
         n.Flags |= (ushort)MoveFlags.NeedPath;
         n.TaskTime = PursuitSystem.RepathSeconds;
         return true;
@@ -1880,6 +1924,27 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The builder's line for a stalled site it has no material for: the game's "I don't have any building materials.", or with
+    /// <see cref="World.MissingMaterialsFix"/> (Meitou fix) the materials the site still owes, by their shown names in the site's order ("I don't have
+    /// any Iron Plates."), since the game's line reads as a lie from a builder carrying Building Materials for a site that wants Iron Plates.
+    /// </summary>
+    string MissingLine(World world, BuildSite site)
+    {
+        if (!world.MissingMaterialsFix) return Loc.Tr("I don't have any building materials.");
+
+        var names = new List<string>();
+        foreach (var m in site.Materials)
+        {
+            if (m.Required <= m.Delivered) continue;
+
+            string name = ShownText.Record(m.Item, _db.Find(m.Item)?.Name ?? m.Item);
+            if (!names.Contains(name)) names.Add(name);
+        }
+
+        return Loc.Tr("I don't have any {1}.", string.Join(", ", names));
     }
 
     /// <summary>
@@ -2000,7 +2065,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         TaskStart.Stand(table, slot);
         ref var n = ref table.Next[slot];
         TaskStart.Step(table, slot, CharacterTask.FetchMaterials);
-        n.Mode = SpeedMode.Free;
+        n.Mode = cold.RunSpeed;
         n.TaskTime = 0;
         cold.BuildBar = 0;
         cold.FetchSite = source.Site;
@@ -2021,52 +2086,113 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// A fetcher at its source: a loose item goes into the inventory whole (what does not fit stays on the ground, <c>Task_Pickup</c>); a building
-    /// gives up to <see cref="PickupUnits"/> units while the character has room (<b>Verified</b>, <c>Task_EmptyMachine</c> update
-    /// <c>FUN_14033cd10</c>; the original takes the first record the building lists, Meitou the material). With something taken it goes back to the
-    /// site, else the work ends.
+    /// A fetcher whose source failed (its walk ended short, or the source is gone) decides again where it stands, as the planner replans the
+    /// building row from the failed 247 (docs/game/buildings-production.md "Material delivery"): back to the site when the site is not stalled any
+    /// more or it carries a material for it, else to another source (the failed loose item is ignored now), else the work ends. Walking back to
+    /// the site empty-handed only sent it for the same material again (#1487).
     /// </summary>
-    void FetchStep(World world, int slot, CharacterCold cold)
+    void FetchFailed(World world, int slot, CharacterCold cold, BuildSite site)
+    {
+        ClearFetch(cold);
+        if (!site.Stalled || Carries(cold, site)) BackToSite(world.Characters, slot, cold);
+        else if (Source(world, slot, cold, site) is { } source) Fetch(world, slot, cold, source);
+        else End(world, slot);
+    }
+
+    /// <summary>
+    /// A fetcher at its source: a loose item goes into the inventory whole (what does not fit stays on the ground, <c>Task_Pickup</c>); a building
+    /// gives up to <see cref="PickupUnits"/> units, or with <see cref="World.FetchAllFix"/> the units the site still owes, while the character has
+    /// room (<b>Verified</b>, <c>Task_EmptyMachine</c> update <c>FUN_14033cd10</c>; the original takes the first record the building lists, Meitou the
+    /// material). With something taken it goes back to the site, else the work ends.
+    /// </summary>
+    void FetchStep(World world, int slot, CharacterCold cold, BuildSite site)
     {
         var table = world.Characters;
-        ref var n = ref table.Next[slot];
         int taken = 0;
         if (cold.Inventory is { } inv && cold.FetchRecord is { } record)
         {
-            if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose)
-            {
-                int before = loose.Item.Quantity;
-                if (inv.Add(loose.Item))
-                {
-                    world.GroundItems.Take(id);
-                    taken = before;
-                }
-                else taken = before - loose.Item.Quantity;
-                if (taken > 0) world.EmitSound(SoundKind.PickedUp, slot, n.Position);
-            }
+            if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose) taken = PickUpLoose(world, slot, inv, id, loose);
             else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } m)
             {
-                for (; taken < PickupUnits; taken++)
-                {
-                    if (m.Storage is { } storage && m.Data.IsStorage)
-                    {
-                        if (Stack(storage, record) is not { } stack || !inv.Add(stack.WithQuantity(1))) break;
-                        storage.RemoveOne(stack);
-                    }
-                    else if (m.Output is { Count: > 0 } output && output.Recipe.Item == record && _items.Create(record, 1) is { } unit)
-                    {
-                        if (!inv.Add(unit)) break;
-                        output.Count--;
-                    }
-                    else break;
-                }
-
-                if (taken > 0) world.Machines.Touch();
+                int limit = world.FetchAllFix ? Owed(site, record) - Count(inv, record) : PickupUnits;
+                taken = TakeFrom(world, m, inv, record, limit);
             }
         }
 
         if (taken > 0) BackToSite(table, slot, cold);
         else End(world, slot);
+    }
+
+    /// <summary>
+    /// Picks up a loose material item whole, or what of it fits (<c>Task_Pickup</c>); the units taken.
+    /// </summary>
+    static int PickUpLoose(World world, int slot, Inventory inv, int id, GroundItem loose)
+    {
+        int before = loose.Item.Quantity;
+        int taken;
+        if (inv.Add(loose.Item))
+        {
+            world.GroundItems.Take(id);
+            taken = before;
+        }
+        else taken = before - loose.Item.Quantity;
+
+        if (taken > 0) world.EmitSound(SoundKind.PickedUp, slot, world.Characters.Next[slot].Position);
+        return taken;
+    }
+
+    /// <summary>
+    /// Moves up to <paramref name="limit"/> units of <paramref name="record"/> from a storage's grid or a machine's output into the inventory, one
+    /// at a time while it has room; the units taken.
+    /// </summary>
+    int TakeFrom(World world, Production.Machine m, Inventory inv, string record, int limit)
+    {
+        int taken = 0;
+        for (; taken < limit; taken++)
+        {
+            if (m.Storage is { } storage && m.Data.IsStorage)
+            {
+                if (Stack(storage, record) is not { } stack || !inv.Add(stack.WithQuantity(1))) break;
+                storage.RemoveOne(stack);
+            }
+            else if (m.Output is { Count: > 0 } output && output.Recipe.Item == record && _items.Create(record, 1) is { } unit)
+            {
+                if (!inv.Add(unit)) break;
+                output.Count--;
+            }
+            else break;
+        }
+
+        if (taken > 0) world.Machines.Touch();
+        return taken;
+    }
+
+    /// <summary>
+    /// The whole units of <paramref name="record"/> the site still owes (required less delivered, over all its entries of that record).
+    /// </summary>
+    static int Owed(BuildSite site, string record)
+    {
+        float owed = 0;
+        foreach (var m in site.Materials)
+            if (m.Item == record && m.Required > m.Delivered) owed += m.Required - m.Delivered;
+        return (int)MathF.Ceiling(owed);
+    }
+
+    /// <summary>
+    /// The units of <paramref name="record"/> in the inventory and its backpack, as delivery finds them (<see cref="Find"/>).
+    /// </summary>
+    static int Count(Inventory inv, string record)
+    {
+        int count = 0;
+        foreach (var item in inv.Items)
+            if (item.Record == record && item.Contents is null) count += item.Quantity;
+        if (inv.Backpack?.Contents is { } bag)
+        {
+            foreach (var item in bag.Items)
+                if (item.Record == record) count += item.Quantity;
+        }
+
+        return count;
     }
 
     /// <summary>

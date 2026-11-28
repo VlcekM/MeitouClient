@@ -76,6 +76,18 @@ sealed partial class PlayerInterface
     /// An action of the screens for the host (save, load, new game, the options and exit buttons).
     /// </summary>
     public event Action<MyGuiEvent>? ScreenAction;
+    /// <summary>
+    /// Built-in Lua HUD overlay binder, attached when KenshiLua mods are active.
+    /// </summary>
+    internal Action<UiBindings>? LuaHudBind;
+    /// <summary>
+    /// Built-in Lua HUD overlay event handler, attached when KenshiLua mods are active.
+    /// </summary>
+    internal Action<MyGuiEvent>? LuaHudEvent;
+    /// <summary>
+    /// Built-in Lua key-down listener, attached when KenshiLua mods are active.
+    /// </summary>
+    internal Action<Key>? LuaKeyDown;
 
     /// <summary>
     /// The interface style, Faithful (the original's layouts) or Meitou.
@@ -308,14 +320,23 @@ sealed partial class PlayerInterface
         ShownText.Any && PopulationOf?.Invoke() is { } d ? d.Db.ShownName(what, record, name) : name;
 
     /// <summary>
-    /// Character <paramref name="c"/>'s name as shown (<see cref="ShownName(string, string, string)"/>, with the record it was made from).
+    /// As <see cref="ShownName(string, string, string)"/>, for one character's name: <paramref name="character"/> its lasting id (0: none known),
+    /// <paramref name="place"/> where it is shown.
     /// </summary>
-    internal string ShownName(CharacterSnapshot c) => ShownName("character", c.RecordId, c.Name);
+    internal string ShownName(string what, string record, string name, ulong character, ShownPlace place) =>
+        ShownText.Any && PopulationOf?.Invoke() is { } d ? d.Db.ShownName(what, record, name, character, place) : name;
 
     /// <summary>
-    /// <paramref name="lead"/>'s name as shown (<see cref="ShownName(CharacterSnapshot)"/>); null when there is no character.
+    /// Character <paramref name="c"/>'s name as shown at <paramref name="place"/> (<see cref="ShownName(string, string, string)"/>, with the record
+    /// it was made from and its lasting id).
     /// </summary>
-    internal string? ShownLeadName(CharacterSnapshot? lead) => lead is null ? null : ShownName(lead);
+    internal string ShownName(CharacterSnapshot c, ShownPlace place) => ShownName("character", c.RecordId, c.Name, c.LastingId.Value, place);
+
+    /// <summary>
+    /// <paramref name="lead"/>'s name as shown at <paramref name="place"/> (<see cref="ShownName(CharacterSnapshot, ShownPlace)"/>); null when
+    /// there is no character.
+    /// </summary>
+    internal string? ShownLeadName(CharacterSnapshot? lead, ShownPlace place) => lead is null ? null : ShownName(lead, place);
 
     /// <summary>
     /// The name of the backpack <paramref name="lead"/> wears (the item in its <c>backpack_attach</c> section) as shown
@@ -444,9 +465,10 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// A press on an extension's control in a faithful screen (<see cref="UiHost.DispatchScreen"/>); false for the screen's own controls.
+    /// A press on an extension's control in a faithful screen (<see cref="UiHost.DispatchScreen(string, string, Vector2)"/>, with the pointer);
+    /// false for the screen's own controls.
     /// </summary>
-    internal bool ModScreenAction(MyGuiEvent e) => _uiHost.HasScreenControls && _uiHost.DispatchScreen(e.Screen, e.Widget);
+    internal bool ModScreenAction(MyGuiEvent e) => _uiHost.HasScreenControls && _uiHost.DispatchScreen(e.Screen, e.Widget, Mouse);
 
     /// <summary>
     /// What <paramref name="screen"/> shows, for the extensions' controls: its kind, character, machine and item cells.
@@ -663,7 +685,7 @@ sealed partial class PlayerInterface
         b.Text["MoneyAmountText"] = "c." + Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture);
 
         // The name bar draws its own lines over the widget (HudPanels).
-        b.Text["NameText"] = lead is null ? "No character selected" : ShownName(lead);
+        b.Text["NameText"] = lead is null ? "No character selected" : ShownName(lead, ShownPlace.Panel);
         b.Properties["NameText"] = new Dictionary<string, string> { ["SkipCaption"] = "true" };
         b.Text["hunger"] = lead?.Body is { } hungry ? $"Hunger {hungry.Hunger:0.00} / 3" : "";
         b.Text["condition"] = lead?.Body is { } status
@@ -705,7 +727,7 @@ sealed partial class PlayerInterface
         {
             if (!c.IsPlayer) continue;
 
-            if (count < 8) b.Text[RosterNameKeys[count]] = ShownName(c);
+            if (count < 8) b.Text[RosterNameKeys[count]] = ShownName(c, ShownPlace.Squad);
             count++;
         }
 
@@ -775,28 +797,43 @@ sealed partial class PlayerInterface
     /// </summary>
     void ToggleInfoPanel()
     {
+        var anchor = OwnWindowAnchor();
         InfoExpanded = !InfoExpanded;
         InfoExpandedChanged?.Invoke(InfoExpanded);
+
+        // Meitou fix: a building's window still on the anchor follows the panel's top (FixBuildingWindowClear).
+        if (FixBuildingWindowClear && anchor is { } from) InventoryLayout.FollowOwnWindowAnchor(from);
     }
 
     /// <summary>
     /// The information panel's <c>ExtendingPanel</c> collapsed: its bottom on the panel's bottom; null before the HUD is read.
     /// </summary>
-    UiRect? CollapsedExtendingPanel()
+    UiRect? CollapsedExtendingPanel() => ExtendingPanel(collapsed: true);
+
+    /// <summary>
+    /// The information panel's <c>ExtendingPanel</c>: at its layout place, or <paramref name="collapsed"/> with its bottom on the panel's bottom;
+    /// null before the HUD is read.
+    /// </summary>
+    UiRect? ExtendingPanel(bool collapsed)
     {
         if (FaithfulHud?.Find("InformationPanel") is not { } info || FaithfulHud.Find("ExtendingPanel") is not { } extending) return null;
 
         var infoRect = info.Position.RelativeTo(new(0, 0, Width, Height), true);
         var rect = extending.Position.RelativeTo(infoRect, true);
-        return rect with { Y = infoRect.Y + infoRect.Height - rect.Height };
+        return collapsed ? rect with { Y = infoRect.Y + infoRect.Height - rect.Height } : rect;
     }
 
     /// <summary>
     /// Where a selected building's own window puts its bottom-left corner (<c>FUN_1406e6640</c>, <b>Verified</b>): the point the HUD keeps from
     /// its build (<c>FUN_14072d3b0</c>, <b>Verified</b>): the collapsed <c>ExtendingPanel</c>'s left edge, and its top less 1 % of the screen
-    /// height (<c>DAT_141682ad8</c> = 0.01); null before the HUD is read.
+    /// height (<c>DAT_141682ad8</c> = 0.01); null before the HUD is read. With <see cref="FixBuildingWindowClear"/>, the extended panel's top
+    /// while it is extended.
     /// </summary>
-    internal Vector2? OwnWindowAnchor() => CollapsedExtendingPanel() is { } panel ? new(panel.X, panel.Y - 0.01f * Height) : null;
+    internal Vector2? OwnWindowAnchor()
+    {
+        bool collapsed = !(FixBuildingWindowClear && InfoExpanded);
+        return ExtendingPanel(collapsed) is { } panel ? new(panel.X, panel.Y - 0.01f * Height) : null;
+    }
 
     /// <summary>
     /// The medical bars of the lead or the selected building, with the building's status word in the medical header; whether a building is
@@ -961,7 +998,7 @@ sealed partial class PlayerInterface
             [UiSlots.Squad] = FaithfulSlot("SquadPanel"),
         };
         var overlay = hud ? _uiHost.Arrange(UiMode, Width, Height, b, slots).ToList() : [];
-        var layers = RecordPortraits.Resolve(overlay).ToLookup(UiHost.LayerOf);
+        var layers = overlay.ToLookup(UiHost.LayerOf);
         controls.InsertRange(0, layers[UiOverlayLayer.Back]);
         controls.AddRange(layers[UiOverlayLayer.Hud]);
         PortraitBar.SquadBarRow = 0;
@@ -978,7 +1015,9 @@ sealed partial class PlayerInterface
 
         // After the screens: a mod's text box may lie in one (screen controls) as well as on the overlay.
         FaithfulScreens.ArrangeOverlayEdits(controls);
-        return controls;
+
+        // Last: the portraits the overlay, the screens' extension controls and the screen overrides ask for share the atlas cells.
+        return [.. RecordPortraits.Resolve(controls)];
     }
 
     /// <summary>
@@ -1025,6 +1064,7 @@ sealed partial class PlayerInterface
         MessageRoller.AddNotice(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
+        OrdersPanel.AddJobDrag(controls);
 
         AddUnderLayers(controls);
 
@@ -1530,9 +1570,11 @@ sealed partial class PlayerInterface
             _cameraGrid = !_cameraGrid;
             return true;
         }
+        if (key == Key.Escape && Build.Search.Escape()) return true;
         if (key == Key.Escape && LevelEditorPanel.LevelEscape()) return true;
         if (key == Key.Escape) return EscapeKey();
         if (FaithfulScreens.HasKeyboardFocus && EditFocusKey(key, ctrl, shift)) return true;
+        if (!FaithfulScreens.HasKeyboardFocus) LuaKeyDown?.Invoke(key);
         if (WorldMap.ModMapKey(key, ctrl, shift)) return true;
         if (GameHotkeys.Bound(InputAction.RotateItem, key) && InventoryWindows.RotateAt(Mouse)) return true;
         if (ScreenKey(key, shift) is { } screenTook) return screenTook;

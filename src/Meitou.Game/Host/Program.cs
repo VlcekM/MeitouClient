@@ -46,6 +46,8 @@ static class Program
         if (args is ["--settings-schema", var schema]) return LauncherSchema.Write(schema);
         if (args is [HardwareProbeFlag, var report]) return HardwareProbe.Write(report);
         if (args is [HardwareRecord.ProbeFlag, var record]) return HardwareRecord.WriteProbe(record);
+        if (args is [HardwareRecord.ProbeFlag, var probeFile, "--renderer", var probeRenderer])
+            return HardwareRecord.WriteProbe(probeFile, probeRenderer.ToLowerInvariant());
         if (args is [BenchmarkSpec.ListFlag, var list]) return BenchmarkSpec.WriteList(list);
         GameConsole.StartLog();
         RenderJobs.RaiseRenderThread();
@@ -85,7 +87,9 @@ static class Program
         using var splash = showSplash ? SplashWindow.Show(install.DataDirectory) : null;
         var config = game.Benchmark is null ? UserConfig.Load() : UserConfig.ForBenchmark();
         Data.World.HeightmapRepair.Configure(install, config.FixGround);
+        Rendering.Characters.ArmourClipFix.Enabled = config.FixArmourClipping;
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
+        Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
         return RunGame(install, game, rest, world, config, splash);
     }
@@ -106,7 +110,8 @@ static class Program
         }
 
         bool low = tier == QualityTiers.LowPreset;
-        world.ApplyBenchmarkTier(low, QualityTiers.NeedsRayQueries(tier), BenchmarkSpec.TextureQuality(tier));
+        bool windowed = game.Renderer != BenchmarkSpec.Metal;
+        world.ApplyBenchmarkTier(low, QualityTiers.NeedsRayQueries(tier), BenchmarkSpec.TextureQuality(tier), windowed);
         return scenario.Save is null ? null : SaveDigest.Check(game.Load!, scenario);
     }
 
@@ -204,11 +209,28 @@ static class Program
     /// </summary>
     static void RestoreTextureQuality(string[] args, GameOptions game, WorldOptions world, UserConfig config)
     {
-        // The saved texture quality before the world loads: the terrain's layer arrays are sized from it once (the Tab panel's restore after
-        // the boot reaches only the other textures). --texture-quality, --low-end and --benchmark-baseline choose it for this run instead.
-        if (!args.Contains("--texture-quality") && !args.Contains("--low-end") && !game.BenchmarkBaseline && game.Benchmark is null
-            && config.Graphics.TryGetValue(WorldFrame.TextureQualitySlider, out float savedQuality))
-            world.TextureQuality = Math.Clamp((int)MathF.Round(savedQuality), 0, Data.Textures.TextureQuality.Maximum);
+        // The saved texture quality before the world loads: the terrain's layer arrays are sized from it once.
+        // --texture-quality, --low-end and --benchmark-baseline choose it for this run instead.
+        if (!args.Contains("--low-end") && !game.BenchmarkBaseline && game.Benchmark is null)
+        {
+            static int Clamp(float v) => Math.Clamp((int)MathF.Round(v), 0, Data.Textures.TextureQuality.Maximum);
+            bool globalFlag = args.Contains("--texture-quality");
+
+            if (!globalFlag && config.Graphics.TryGetValue(WorldFrame.TextureQualitySlider, out float legacyQuality))
+                world.TextureQuality = Clamp(legacyQuality);
+
+            if (!globalFlag && !args.Contains("--character-texture-quality")
+                && config.Graphics.TryGetValue(WorldFrame.CharacterTextureQualitySlider, out float savedChar))
+                world.CharacterTextureQuality = Clamp(savedChar);
+
+            if (!globalFlag && !args.Contains("--terrain-texture-quality")
+                && config.Graphics.TryGetValue(WorldFrame.TerrainTextureQualitySlider, out float savedTerrain))
+                world.TerrainTextureQuality = Clamp(savedTerrain);
+
+            if (!globalFlag && !args.Contains("--object-texture-quality")
+                && config.Graphics.TryGetValue(WorldFrame.ObjectTextureQualitySlider, out float savedObject))
+                world.ObjectTextureQuality = Clamp(savedObject);
+        }
 
         ReadSavedWaterSizes(world, config, args);
     }

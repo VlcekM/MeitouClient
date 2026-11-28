@@ -249,8 +249,13 @@ sealed class SquadPanel(PlayerInterface player)
             var bounds = c.Bounds with { X = c.Bounds.X + box.X, Y = c.Bounds.Y + box.Y };
             var own = c.Clip is { } inner ? (inner with { X = inner.X + box.X, Y = inner.Y + box.Y }).Intersect(clip) : clip;
             var properties = new Dictionary<string, string>(c.Properties, StringComparer.Ordinal) { ["SquadOf"] = squadId };
-            if (root) properties[SquadCellProperty] = squadId;
-            root = false;
+            if (root)
+            {
+                properties[SquadCellProperty] = squadId;
+
+                // MyGUI's list supplies the hit area around the mouse-disabled cell root.
+                properties["NeedMouse"] = "true";
+            }
 
             // The box is dragged by its frame and panels: anything but the name box, DELETE and their skins' parts.
             if (c.Type is not ("EditBox" or "Button") && c.Action.Length == 0
@@ -260,7 +265,8 @@ sealed class SquadPanel(PlayerInterface player)
             }
 
             string name = c.Name == "SquadNameText" ? nameBox : c.Name.Length > 0 ? $"squad-{squadId}-{c.Name}" : c.Name;
-            controls.Add(c with { Name = name, Bounds = bounds, Clip = own, Properties = properties });
+            controls.Add(c with { Name = name, Bounds = bounds, Clip = own, Properties = properties, Pickable = root ? true : c.Pickable });
+            root = false;
             if (c.Name == "PortraitsPanel") portraitsArea = bounds;
         }
 
@@ -369,7 +375,8 @@ sealed class SquadPanel(PlayerInterface player)
                 Vector4.Zero, Pickable: false, Clip: clip));
         }
 
-        controls.Add(new($"{name}-name", "TextBox", At(0.05f, 0.05f, 0.9f, 0.8875f), member.Name, "", "Kenshi_TextboxStandardText", true,
+        string shown = player.ShownName(member, ShownPlace.Squad);
+        controls.Add(new($"{name}-name", "TextBox", At(0.05f, 0.05f, 0.9f, 0.8875f), shown, "", "Kenshi_TextboxStandardText", true,
             new Dictionary<string, string>
             {
                 ["TextAlign"] = "HCenter Bottom",
@@ -526,7 +533,8 @@ sealed class SquadPanel(PlayerInterface player)
             return;
         }
 
-        string name = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { } who ? player.ShownName(who) : "";
+        var who = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id);
+        string name = who is null ? "" : player.ShownName(who, ShownPlace.Window);
         player.Confirm("Dismiss character", Loc.Tr("Dismiss character '{1}'?", name),
             () => player.Say(new DismissCommand(id) { Tick = player.Session.World.Tick }));
     }

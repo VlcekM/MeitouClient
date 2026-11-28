@@ -396,9 +396,10 @@ public sealed class AnimationSystem(
 
     /// <summary>
     /// Whether the character swings at a door or wall this tick (<see cref="CharacterCold.BashSwing"/>, stamped by the lock system each update in
-    /// reach).
+    /// reach). -1 is never: at tick 0, the first after a load, -1 is also tick - 1, and every character took the swing's stonemine pose (held while
+    /// its zone loaded and it lay dormant: a squad loaded paused stood in it, Observed, save big_squad).
     /// </summary>
-    static bool Swinging(CharacterCold cold, long tick) => cold.BashSwing >= tick - 1;
+    static bool Swinging(CharacterCold cold, long tick) => cold.BashSwing >= 0 && cold.BashSwing >= tick - 1;
 
     /// <summary>
     /// Whether the character picked a lock this update or the last: a cage's or a container's, a door's on the way, or shackles (its own or
@@ -536,7 +537,8 @@ public sealed class AnimationSystem(
     readonly bool _stumbleHook = Hook(combat, library, lengths);
 
     /// <summary>
-    /// Gives <paramref name="combat"/> the hit reaction chooser and the get-up time of <c>standing up 3</c>; false without a combat system.
+    /// Gives <paramref name="combat"/> the hit reaction chooser, the get-up time of <c>standing up 3</c> and an animal's get-up time; false without a
+    /// combat system.
     /// </summary>
     static bool Hook(CombatSystem? combat, AnimationLibrary library, AnimationLengths lengths)
     {
@@ -545,6 +547,8 @@ public sealed class AnimationSystem(
         combat.StumbleChooser = (cold, part, big, side, roll) => ChooseStumble(library, lengths, cold, part, big, side, roll);
         int getUp = library.IndexOf("standing up 3");
         combat.GetUpClipSeconds = getUp >= 0 ? GetUpSeconds(library, lengths, getUp) : 0;
+        var plans = new AnimalPlans(library, lengths);
+        combat.AnimalGetUpSeconds = (cold, roll) => AnimalGetUpSeconds(library, plans, cold, roll);
         return true;
     }
 
@@ -556,6 +560,22 @@ public sealed class AnimationSystem(
         var definition = library.Definitions[index];
         float speed = definition.PlaySpeed > 0 ? definition.PlaySpeed : 1;
         return lengths.Of(definition.Clip) * GetUpEnd / speed;
+    }
+
+    /// <summary>
+    /// An animal's get-up time (docs/game/ragdolls.md "Getting up"): one of its idles drawn by <c>idle chance</c> with <paramref name="roll"/>, played
+    /// to <see cref="GetUpEnd"/> at its play speed; 0 with no idle; null for a character that is no animal.
+    /// </summary>
+    static float? AnimalGetUpSeconds(AnimationLibrary library, AnimalPlans plans, CharacterCold cold, float roll)
+    {
+        if (library.Animal(cold.RecordId) is not { } animal) return null;
+        var plan = plans.Of(animal);
+        int idle = Drawn(plan.Idles, roll);
+        if (idle < 0) return 0;
+
+        var definition = library.Definitions[idle];
+        float speed = definition.PlaySpeed > 0 ? definition.PlaySpeed : 1;
+        return plan.Lengths.Of(definition.Clip) * GetUpEnd / speed;
     }
 
     #endregion
@@ -619,7 +639,8 @@ public sealed class AnimationSystem(
         {
             if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
 
-            float dt = world.StepSeconds(i);   // a far character's step covers the ticks since its last (the far cadence, World.StepTicks)
+            // a far character's step covers the ticks since its last (the far cadence, World.StepTicks); one off screen runs on twice the time, as its movement does
+            float dt = world.StepSeconds(i) * MovementSystem.OffViewTimeFactor(world, prev[i].Position);
             var cold = table.Cold(i)!;
             var a = cold.Animation ??= new CharacterAnimation();
             var v = CappedToMoved(next[i].Velocity, prev[i].Position, next[i].Position, dt);
@@ -1830,12 +1851,13 @@ public sealed class AnimationSystem(
 
     /// <summary>
     /// One tick of an animal's animation (docs/simulation.md "Animation", animals): its own clips only. Moving, the movement clips of its list by
-    /// speed (unsynched: F x <c>play speed</c> x v clip seconds per second, F = 1 / its size: the humanoid F = (2 - H) / g with H = 1 and g the size,
-    /// an <b>engine reading</b>); standing (in a fight too), one of its idles; a creature technique the combat system plays, over everything; down,
-    /// its <c>gotosleep</c> once, then <c>sleep</c> (or the fall's last frame held); no hit reactions (no animal record has <c>stumbles</c>) and no
-    /// getting up (none exists: it fades back to standing). Standing in a job's clip (a spider eating a body), its own clip of that name.
-    /// Root motion of an attack is scaled by the size. F and the movement clips' speeds follow the live size, so an animal that ages (or is set
-    /// by <c>animalage</c>) plays slower and takes its run at a higher speed as it grows.
+    /// speed (unsynched: F x <c>play speed</c> x v clip seconds per second, F = 1 / its size: the humanoid F = (2 - H) / g with H = 1 and g the
+    /// size, an <b>engine reading</b>); standing (in a fight too), one of its idles; a creature technique the combat system plays, over everything;
+    /// down or asleep on the ground, its <c>gotosleep</c> once, then <c>sleep</c> (or the fall's last frame held); no hit reactions (no animal
+    /// record has <c>stumbles</c>); getting up it fades back to standing in its idles (its get-up clip is one of its idles, whose time the combat
+    /// system holds it for, <see cref="AnimalGetUpSeconds"/>; the idle shown is drawn on its own, an engine choice). Standing in a job's clip (a
+    /// spider eating a body), its own clip of that name. Root motion of an attack is scaled by the size. F and the movement clips' speeds follow the live size, so an
+    /// animal that ages (or is set by <c>animalage</c>) plays slower and takes its run at a higher speed as it grows.
     /// </summary>
     Vector2 UpdateAnimal(CharacterAnimation a, CharacterCold cold, AnimalPlan plan, float speed, float dt, ulong seed, ulong key, long tick,
         List<(int Index, float Weight)> wanted, in CombatView fight, RagdollView ragdoll, CharacterTask task)
@@ -1847,14 +1869,18 @@ public sealed class AnimationSystem(
         bool down = cold.Medical?.Incapacitated ?? false;
         bool caged = cold.InSomething == Locks.HeldState.Imprisoned;
 
+        // Asleep on the ground it lies as a downed one does, its fall once and then its lying clip: Task_SleepOnFloor names the sleeponfloor
+        // records (FUN_140348170, Verified), a Skimmer's its burrowed sleep.
+        bool lies = down || !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+
         // Held in a cage or on a pole, an animal is left as it is: the original shows a still frame there, no idle and no fall
         // (docs/game/locks.md "Cages and beds"). With the fix it stands in its idles, or lies down at once while down (the fixture refuses the
         // ragdoll).
         if (caged && !_cagedAnimalFix) return Vector2.Zero;
         if (!caged && HoldsForRagdoll(a, down, carried, ragdoll)) return Vector2.Zero;
-        if (down && !a.WasDown && !carried && !ragdoll.Has && !caged) StartAction(a, plan.Fall, false);
-        if (carried || !down || caged) a.Action = -1;   // the fall is an animal's only one-shot clip
-        a.WasDown = down;
+        if (lies && !a.WasDown && !carried && !ragdoll.Has && !caged) StartAction(a, plan.Fall, false);
+        if (carried || !lies || caged) a.Action = -1;   // the fall is an animal's only one-shot clip
+        a.WasDown = lies;
         if (caged) speed = 0;
         int technique = down || caged ? -1 : fight.Technique;
         if (a.Action >= 0)
@@ -1866,7 +1892,7 @@ public sealed class AnimationSystem(
         wanted.Clear();
         float v = MathF.Abs(speed);
         if (a.Action >= 0) wanted.Add((a.Action, 1));
-        else if (down && plan.Lying >= 0)
+        else if (lies && plan.Lying >= 0 && (down || technique < 0))
         {
             wanted.Add((plan.Lying, 1));
             a.Idle = -1;
@@ -2023,21 +2049,10 @@ public sealed class AnimationSystem(
     {
         if (a.Idle < 0 || a.IdleLeft <= 0 || !idles.Any(x => x.Index == a.Idle))
         {
-            float total = 0;
-            foreach (var (_, w) in idles) total += w;
             if (idles.Count > 0)
             {
                 ulong roll = Rng.Hash(seed, key, RngPurpose.Animation, (ulong)tick);
-                float pick = Rng.Float(roll) * total;
-                int chosen = idles[^1].Index;
-                foreach (var (index, w) in idles)
-                {
-                    if ((pick -= w) < 0)
-                    {
-                        chosen = index;
-                        break;
-                    }
-                }
+                int chosen = Drawn(idles, Rng.Float(roll));
                 var d = Library.Definitions[chosen];
                 a.Idle = chosen;
                 a.IdleLeft = d.IdleTimeMin + Rng.Float(Rng.Mix(roll)) * Math.Max(d.IdleTimeMax - d.IdleTimeMin, 0);
@@ -2051,6 +2066,24 @@ public sealed class AnimationSystem(
             wanted.Add((a.Idle, 1));
             a.IdleLeft -= dt;
         }
+    }
+
+    /// <summary>
+    /// The idle of <paramref name="idles"/> (index, <c>idle chance</c>) that <paramref name="roll"/> in [0, 1) draws by weight; -1 when there is none.
+    /// </summary>
+    static int Drawn(IReadOnlyList<(int Index, float Weight)> idles, float roll)
+    {
+        if (idles.Count == 0) return -1;
+
+        float total = 0;
+        foreach (var (_, w) in idles) total += w;
+        float pick = roll * total;
+        foreach (var (index, w) in idles)
+        {
+            if ((pick -= w) < 0) return index;
+        }
+
+        return idles[^1].Index;
     }
 
     /// <summary>

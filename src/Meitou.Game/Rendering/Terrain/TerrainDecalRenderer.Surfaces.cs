@@ -546,7 +546,12 @@ public sealed unsafe partial class TerrainDecalRenderer
         {
             if (value == _surfacesOn) return;
             _surfacesOn = value;
-            if (!value) ClearSurfaces();
+            if (!value)
+            {
+                ClearSurfaces();
+                FreeStaticDepth();
+                if (_footprints.Count == 0) FreeTerrainDepth();
+            }
         }
     }
 
@@ -999,9 +1004,13 @@ public sealed unsafe partial class TerrainDecalRenderer
             if (index != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2D, index);
             target?.Dispose();
             target = _gpu.CreateTexture(new TextureDesc(sceneDepth.Desc.Format, sceneDepth.Desc.Width, sceneDepth.Desc.Height,
-                Use: TextureUse.Sampled | TextureUse.TransferDst | TextureUse.DepthTarget, Name: name));
+                Use: TextureUse.Sampled | TextureUse.TransferDst | TextureUse.DepthTarget, Name: name)
+            {
+                Transient = TransientLifetime.Single(TransientPhase.OpaqueScene),
+            });
             index = _gpu.Bindless.Register(BindlessKind.Texture2D, new SampledTexture(NearestSampler(), target.View()));
         }
+        _gpu.BeginTransientPhase(TransientPhase.OpaqueScene);
         var cmd = _gpu.BeginNative(name);
         cmd.Order();
         cmd.Blit(sceneDepth, target, TextureMinFilter.Nearest);
@@ -1188,16 +1197,34 @@ public sealed unsafe partial class TerrainDecalRenderer
     }
 
     /// <summary>
+    /// Releases the terrain depth copy and its bindless entry.
+    /// </summary>
+    void FreeTerrainDepth()
+    {
+        if (_terrainDepthIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2D, _terrainDepthIndex);
+        _terrainDepth?.Dispose();
+        (_terrainDepth, _terrainDepthIndex, _terrainDepthFrame) = (null, uint.MaxValue, -1);
+    }
+
+    /// <summary>
+    /// Releases the static depth copy and its bindless entry.
+    /// </summary>
+    void FreeStaticDepth()
+    {
+        if (_staticDepthIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2D, _staticDepthIndex);
+        _staticDepth?.Dispose();
+        (_staticDepth, _staticDepthIndex, _staticDepthFrame) = (null, uint.MaxValue, -1);
+    }
+
+    /// <summary>
     /// Frees the depth copies, their bindless entries and the surface program.
     /// </summary>
     void DisposeSurfaces()
     {
         _soles.Dispose();
         if (_surfaceDepthIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2D, _surfaceDepthIndex);
-        if (_terrainDepthIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2D, _terrainDepthIndex);
-        _terrainDepth?.Dispose();
-        _staticDepth?.Dispose();
-        if (_staticDepthIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2D, _staticDepthIndex);
+        FreeTerrainDepth();
+        FreeStaticDepth();
         if (_surfaceProgram is { } program)
         {
             _gpu.Pipelines.Forget(program);

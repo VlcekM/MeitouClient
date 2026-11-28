@@ -138,12 +138,18 @@ static class WorldGpuBuilder
     /// </summary>
     static int TerrainLayerSize(WorldOptions o)
     {
-        Data.Textures.TextureQuality.Level = o.TextureQuality;
-        int layerSize = Math.Max(2048 >> Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape"), 16);
+        int characterLevel = o.CharacterTextureQuality ?? o.TextureQuality;
+        int terrainLevel = o.TerrainTextureQuality ?? o.TextureQuality;
+        int objectLevel = o.ObjectTextureQuality ?? o.TextureQuality;
+        Data.Textures.TextureQuality.CharacterLevel = characterLevel;
+        Data.Textures.TextureQuality.TerrainLevel = terrainLevel;
+        Data.Textures.TextureQuality.ObjectLevel = objectLevel;
+
+        int layerSize = Math.Max(2048 >> Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape", terrainLevel), 16);
         if (layerSize != 2048)
         {
-            string label = Data.Textures.TextureQuality.Labels[o.TextureQuality];
-            Console.WriteLine($"textures  quality {o.TextureQuality} ({label}): terrain layers {layerSize}² instead of 2048²");
+            string label = Data.Textures.TextureQuality.Labels[terrainLevel];
+            Console.WriteLine($"textures  terrain quality {terrainLevel} ({label}): terrain layers {layerSize}² instead of 2048²");
         }
         return layerSize;
     }
@@ -325,7 +331,10 @@ static class WorldGpuBuilder
         gpu.Water.Meitou = meitouWater;
 
         b.Step("reflections");
-        gpu.Reflection = new ReflectionPass(b.Context) { Level = o.WaterReflection, Range = ReflectionRange, Samples = o.ReflectionSamples };
+        gpu.Reflection = new ReflectionPass(b.Context)
+        {
+            Level = o.WaterReflection, Range = ReflectionRange, Samples = o.ReflectionSamples, RenderScale = o.ReflectionScale,
+        };
         foreach (var m in messages) Console.WriteLine($"warning   {m}");
         Console.WriteLine($"water     at height {WorldWater.Height} ({b.Watch.ElapsedMilliseconds} ms)");
     }
@@ -426,7 +435,6 @@ static class WorldGpuBuilder
         if (o.Gi)
         {
             gpu.Probes = new Gi.GiProbes(context) { Enabled = o.GiProbes, InteriorEnabled = o.InteriorGi };
-            gpu.GiCache = new Gi.GiCache(context, gpu.Gi, gpu.Probes);
             Console.WriteLine($"gi        {gpu.Probes.Describe()}");
         }
         else PublishReflectionSurfaces(gpu, context);
@@ -437,7 +445,8 @@ static class WorldGpuBuilder
     /// (<see cref="Gi.GiProbes"/>' <c>Params</c>).
     /// </summary>
     static void PublishReflectionSurfaces(WorldGpu gpu, GpuContext context) =>
-        context.Globals.PublishUniform("uGiParams", () => new System.Numerics.Vector4(0, 0, gpu.Post is { SsrSurfaces: true } ? 2 : 0, 0));
+        context.Globals.PublishUniform("uGiParams", () => new System.Numerics.Vector4(0, 0, (gpu.PostChain is { SsrSurfaces: true } ? 2 : 0)
+            + (gpu.PostChain is { SurfaceNormalsWanted: true } ? Gi.GiProbes.SurfaceNormalsBit : 0), 0));
 
     /// <summary>
     /// The memory-pressure guard (VramGuard), shared by the renderers that stream: MEITOU_VRAM_GUARD=0 leaves it off. Vulkan samples its allocator;
