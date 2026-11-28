@@ -582,6 +582,11 @@ sealed class WorldOptions
     public int? Monitor;
 
     /// <summary>
+    /// The GPU to draw on for this run, by number or (a part of) its name (<c>--gpu</c>; <see cref="Rendering.Gpu.Core.GpuChoice.Matches"/>).
+    /// </summary>
+    public string? Gpu;
+
+    /// <summary>
     /// Interactive window: a bordered, maximized window instead of borderless full screen (<c>--windowed</c>).
     /// </summary>
     public bool Windowed;

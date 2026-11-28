@@ -6453,3 +6453,15 @@ msgstr "Uma janela de depósito por vez"
 #. machine-translated
 msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
 msgstr "Selecionar uma construção enquanto um depósito ou contêiner está aberto ao lado do inventário de um personagem fecha ambos e mostra sozinha a janela da construção selecionada. O jogo também abre a janela da construção selecionada, então duas janelas de depósito aparecem ao mesmo tempo."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "Placa de vídeo"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "A placa de vídeo em que o jogo desenha. Automático: o tipo mais rápido disponível, uma placa dedicada antes de uma integrada ao processador, nunca a CPU."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "O Meitou está desenhando na sua CPU ({1}), não na placa de vídeo, por isso está muito lento. Instale ou atualize o driver da placa de vídeo, ou escolha a placa em Configurações, Exibição, Placa de vídeo."

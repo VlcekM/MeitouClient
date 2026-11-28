@@ -6029,3 +6029,15 @@ msgstr "Одно окно хранилища за раз"
 #. machine-translated
 msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
 msgstr "Если выбрать здание, пока рядом с инвентарём персонажа открыто хранилище или контейнер, они закрываются и окно выбранного здания показывается одно. В игре окно выбранного здания открывается вдобавок, и на экране сразу два окна хранилищ."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "Видеокарта"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "Видеокарта, на которой рисует игра. Автоматически: самый быстрый доступный вид, отдельная видеокарта раньше встроенной в процессор, никогда не процессор."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou рисует на процессоре ({1}), а не на видеокарте, поэтому работает очень медленно. Установите или обновите драйвер видеокарты или выберите её в разделе Настройки, Экран, Видеокарта."

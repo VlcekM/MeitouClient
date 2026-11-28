@@ -6026,3 +6026,15 @@ msgstr "Ein Lagerfenster zur Zeit"
 #. machine-translated
 msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
 msgstr "Wird ein Gebäude ausgewählt, während ein Lager oder Behälter neben dem Inventar einer Figur offen ist, schließen sich beide und das Fenster des ausgewählten Gebäudes erscheint allein. Im Spiel öffnet sich das Fenster des ausgewählten Gebäudes zusätzlich, sodass zwei Lagerfenster gleichzeitig offen sind."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "Grafikkarte"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "Die Grafikkarte, auf der das Spiel zeichnet. Automatisch: die schnellste vorhandene Art, eine eigene Grafikkarte vor einer im Prozessor eingebauten, nie die CPU."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou zeichnet auf deiner CPU ({1}), nicht auf deiner Grafikkarte, und läuft deshalb sehr langsam. Installiere oder aktualisiere den Treiber der Grafikkarte oder wähle die Karte unter Einstellungen, Anzeige, Grafikkarte."

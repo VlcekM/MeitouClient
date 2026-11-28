@@ -341,6 +341,7 @@ static class WorldCommandLine
             case "--play-shots": o.PlayShots = true; break;
             case "--no-vsync": o.VSync = false; break;
             case "--monitor": o.Monitor = r.Int(); break;
+            case "--gpu": o.Gpu = r.Next(); break;
             case "--windowed": o.Windowed = true; break;
             case "--headless": o.Headless = true; break;
             case "--hidden-window": o.HiddenWindow = o.Windowed = true; break;

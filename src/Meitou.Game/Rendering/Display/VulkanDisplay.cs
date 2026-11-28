@@ -68,6 +68,11 @@ public sealed unsafe class VulkanDisplay : IDisposable
     public static bool RayTracing { get; set; }
 
     /// <summary>
+    /// Set before creating the display: the GPU asked for (<see cref="VulkanDeviceOptions.Gpu"/>; <see cref="GpuChoice.Asked"/>).
+    /// </summary>
+    public static string? Gpu { get; set; }
+
+    /// <summary>
     /// A window created from <paramref name="options"/> (its Vulkan surface; shown), or headless when <paramref name="options"/> is null;
     /// <paramref name="hdr"/>: asks for an HDR10 swapchain (<see cref="HdrActive"/>).
     /// </summary>
@@ -85,6 +90,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
             PipelineCachePath = PipelineCacheFile(),
             TriangleMeasurements = TriangleMeasurements,
             RayTracing = RayTracing,
+            Gpu = Gpu,
         };
 
         // Both vendors' frame generation are made ready where they can be, whatever the setting says now, so that it is followed without a
@@ -235,6 +241,28 @@ public sealed unsafe class VulkanDisplay : IDisposable
     }
 
     /// <summary>
+    /// Every Vulkan device with its kind and why one was skipped, why the GPU asked for is not in use, and a warning when the device in use is a
+    /// software renderer (docs/renderer-native.md "Which GPU"), in log.txt.
+    /// </summary>
+    void ReportGpus()
+    {
+        foreach (var c in Device.Candidates)
+        {
+            Console.WriteLine($"gpu       {GpuChoice.Describe(c, c.Index == Device.CandidateIndex)}");
+        }
+
+        if (Device.GpuProblem is { } problem) Console.WriteLine($"gpu       the GPU asked for is not in use: {problem}");
+        if (Device.IsSoftware) Console.WriteLine($"warning   {SoftwareRendererLog}");
+        SoftwareRendererNotice.Report(Device);
+    }
+
+    /// <summary>
+    /// log.txt's warning when the game draws on a software renderer.
+    /// </summary>
+    const string SoftwareRendererLog = "drawing on a software renderer: the CPU draws every frame, so the game runs very slowly. Install or update the "
+        + "graphics card's driver (it needs Vulkan 1.3); the gpu lines above say why each device was skipped. --gpu or MEITOU_GPU picks one.";
+
+    /// <summary>
     /// The device and the diagnostics in effect, in log.txt.
     /// </summary>
     void ReportDevice()
@@ -245,6 +273,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
         // The driver in log.txt: a report of a driver-specific fault then shows which driver it was.
         string driver = Device.DriverName.Length > 0 ? $", driver {Device.DriverName}" : "";
         Console.WriteLine($"vulkan    {Device.DeviceName}{driver}{validationMode}");
+        ReportGpus();
         if (GpuContext.DiagSubmit || GpuContext.DiagIdle)
         {
             string submit = GpuContext.DiagSubmit ? " MEITOU_DIAG_SUBMIT" : "";

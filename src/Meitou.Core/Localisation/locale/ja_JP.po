@@ -6023,3 +6023,15 @@ msgstr "保管庫ウィンドウは一度に一つ"
 #. machine-translated
 msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
 msgstr "キャラクターのインベントリの横に保管庫やコンテナが開いているときに建物を選択すると、それらを閉じて選択した建物のウィンドウだけを表示します。ゲームでは選択した建物のウィンドウも開くため、保管庫のウィンドウが二つ同時に表示されます。"
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "グラフィックカード"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "ゲームが描画に使うグラフィックカード。自動：利用できる最も速い種類を選び、プロセッサー内蔵のものより専用カードを優先し、CPUは使いません。"
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitouはグラフィックカードではなく CPU（{1}）で描画しているため、非常に遅くなっています。グラフィックカードのドライバーをインストールまたは更新するか、設定 > ディスプレイ > グラフィックカードでカードを選んでください。"

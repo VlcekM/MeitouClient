@@ -403,6 +403,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public int Monitor { get; set; }
     /// <summary>
+    /// The graphics card the game draws on, by its name (Display settings, read at start-up; <c>--gpu</c> and <c>MEITOU_GPU</c> win); null or one no
+    /// longer there is automatic: the best hardware GPU (<see cref="Rendering.Gpu.Core.GpuChoice"/>, docs/renderer-native.md "Which GPU").
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? Gpu { get; set; }
+    /// <summary>
     /// World ticks per second, 30 by default (the session's fixed-step clock).
     /// </summary>
     public int TickRate { get; set; } = 30;

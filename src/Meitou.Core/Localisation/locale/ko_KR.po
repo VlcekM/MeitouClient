@@ -6023,3 +6023,15 @@ msgstr "저장고 창은 한 번에 하나"
 #. machine-translated
 msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
 msgstr "캐릭터의 인벤토리 옆에 저장고나 컨테이너가 열려 있을 때 건물을 선택하면 그것들을 닫고 선택한 건물의 창만 표시합니다. 게임에서는 선택한 건물의 창도 함께 열려 저장고 창 두 개가 동시에 표시됩니다."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "그래픽 카드"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "게임이 그리는 데 쓰는 그래픽 카드입니다. 자동: 가장 빠른 종류를 고르며, 프로세서에 내장된 것보다 전용 카드를 먼저 쓰고, CPU는 쓰지 않습니다."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou가 그래픽 카드가 아닌 CPU({1})로 그리고 있어 매우 느립니다. 그래픽 카드 드라이버를 설치하거나 업데이트하거나, 설정 > 디스플레이 > 그래픽 카드에서 카드를 고르세요."

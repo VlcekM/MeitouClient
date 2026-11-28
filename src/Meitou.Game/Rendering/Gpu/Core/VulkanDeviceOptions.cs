@@ -57,6 +57,12 @@ public sealed class VulkanDeviceOptions
     public bool PreferDiscrete { get; set; } = true;
 
     /// <summary>
+    /// The GPU asked for, by its number in log.txt's list or (a part of) its name (<see cref="GpuChoice.Matches"/>); null: the best
+    /// (<see cref="GpuChoice.Best"/>). One that is missing or unusable falls back to the best (<see cref="VulkanDevice.GpuProblem"/>).
+    /// </summary>
+    public string? Gpu { get; set; }
+
+    /// <summary>
     /// Frames the CPU may run ahead of the GPU (2..3).
     /// </summary>
     public int FramesInFlight { get; set; } = 2;

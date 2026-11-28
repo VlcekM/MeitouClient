@@ -16,10 +16,11 @@ namespace Meitou.Game.Host;
 static class HardwareProbe
 {
     /// <summary>
-    /// What was found and the preset for it; <see cref="Summary"/> is the line the launcher shows.
+    /// What was found and the preset for it; <see cref="Summary"/> is the line the launcher shows. <see cref="Software"/>: the device is a software
+    /// renderer (the CPU draws, docs/renderer-native.md "Which GPU").
     /// </summary>
     public sealed record Report(string Preset, string Summary, string Gpu, bool Integrated, long VideoMemoryMb,
-        long MemoryMb, int Cores, string? Problem);
+        long MemoryMb, int Cores, string? Problem, bool Software = false);
 
     /// <summary>
     /// The preset for the hardware. A judgement, not measured, but for the classes the tiers are meant for (<see cref="QualityTiers.LowPreset"/>):
@@ -112,10 +113,13 @@ static class HardwareProbe
         bool integrated = appleSilicon;
         long videoMemoryMb = appleSilicon ? memoryMb : 0;
         string? problem = null;
+        bool software = false;
         try
         {
-            using var device = VulkanDevice.Create(new VulkanDeviceOptions { Validation = false });
+            var options = new VulkanDeviceOptions { Validation = false, Gpu = GpuChoice.Asked(null, UserConfig.Load().Gpu) };
+            using var device = VulkanDevice.Create(options);
             gpu = device.DeviceName;
+            software = device.IsSoftware;
             integrated = device.IsIntegrated;
             videoMemoryMb = (long)(device.DeviceLocalBytes() >> 20);
         }
@@ -127,13 +131,15 @@ static class HardwareProbe
 
         if (gpu.Length == 0 && appleSilicon) gpu = MetalGpuName();
         bool apple = appleSilicon || gpu.StartsWith("Apple", StringComparison.Ordinal);
-        string preset = Recommend(integrated, apple, videoMemoryMb, memoryMb, cores, gpu);
+        // A software renderer's "video memory" is the system's: Low, whatever it reports.
+        string preset = software ? QualityTiers.PresetChoices[QualityTiers.LowPreset] : Recommend(integrated, apple, videoMemoryMb, memoryMb, cores, gpu);
         // An integrated GPU's device-local heap is a share of the system's memory, not memory of its own.
         string what = gpu.Length == 0 ? NoDevice(problem)
+            : software ? $"{gpu} (software renderer: the CPU draws, not the graphics card; install or update its driver)"
             : integrated ? $"{gpu} (integrated)"
             : $"{gpu} ({videoMemoryMb / 1024.0:0.#} GB video memory)";
         string summary = $"{what}, {memoryMb / 1024.0:0.#} GB memory, {cores} threads: {preset}";
-        return new(preset, summary, gpu, integrated, videoMemoryMb, memoryMb, cores, problem);
+        return new(preset, summary, gpu, integrated, videoMemoryMb, memoryMb, cores, problem, software);
     }
 
     /// <summary>
