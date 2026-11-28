@@ -127,6 +127,22 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public string DeviceName { get; private set; } = "";
     /// <summary>
+    /// Every Vulkan device the instance offers, in the driver's order, as the pick saw them (<see cref="GpuChoice"/>; log.txt lists them).
+    /// </summary>
+    public IReadOnlyList<GpuCandidate> Candidates { get; private set; } = [];
+    /// <summary>
+    /// The device in use's place in <see cref="Candidates"/>.
+    /// </summary>
+    public int CandidateIndex { get; private set; } = -1;
+    /// <summary>
+    /// Why the GPU asked for (<see cref="VulkanDeviceOptions.Gpu"/>) is not the one in use; null when it is, or none was asked for.
+    /// </summary>
+    public string? GpuProblem { get; private set; }
+    /// <summary>
+    /// The device in use is a software renderer: the CPU draws (<see cref="GpuChoice.IsSoftware"/>).
+    /// </summary>
+    public bool IsSoftware => GpuChoice.IsSoftware(Properties.DeviceType, DeviceName);
+    /// <summary>
     /// The driver's name and version as the driver reports them ("NVIDIA 581.80"); empty when it reports neither.
     /// </summary>
     public string DriverName { get; private set; } = "";
@@ -1248,9 +1264,35 @@ public sealed unsafe class VulkanDevice : IDisposable
     static string Name(byte* p) => Marshal.PtrToStringAnsi((nint)p) ?? "";
 
     /// <summary>
-    /// Picks the best-scoring physical device (<see cref="ScoreDevice"/>; throws when none is usable) and creates the logical device on it.
+    /// Picks the physical device (<see cref="GpuChoice.Pick"/>: the one asked for, else the best; throws when none is usable) and creates the logical
+    /// device on it.
     /// </summary>
     void PickAndCreateDevice()
+    {
+        var devices = PhysicalDevices();
+        Candidates = [.. devices.Select(Candidate)];
+        int picked = GpuChoice.Pick(Candidates, _options.Gpu, _options.PreferDiscrete, out var problem);
+        GpuProblem = problem;
+
+        if (picked < 0)
+        {
+            throw new VulkanException("No Vulkan 1.3 device with dynamic rendering, synchronization2 and timeline semaphores");
+        }
+
+        CandidateIndex = picked;
+        var best = devices[picked];
+        PhysicalDevice = best;
+        Vk.GetPhysicalDeviceProperties(best, out var props);
+        Properties = props;
+        DeviceName = Name(props.DeviceName);
+        DriverName = ReadDriverName(best);
+        CreateLogicalDevice();
+    }
+
+    /// <summary>
+    /// The instance's physical devices in the driver's order; throws when there are none.
+    /// </summary>
+    PhysicalDevice[] PhysicalDevices()
     {
         uint n = 0;
         Vk.EnumeratePhysicalDevices(Instance, &n, null);
@@ -1267,31 +1309,36 @@ public sealed unsafe class VulkanDevice : IDisposable
             Vk.EnumeratePhysicalDevices(Instance, &n, pd);
         }
 
-        PhysicalDevice best = default;
-        long bestScore = -1;
+        return devices;
+    }
 
-        foreach (var d in devices)
+    /// <summary>
+    /// A physical device as the pick sees it: name, type, device-local memory and why it cannot be used.
+    /// </summary>
+    GpuCandidate Candidate(PhysicalDevice d, int index)
+    {
+        Vk.GetPhysicalDeviceProperties(d, out var props);
+
+        return new(index, Name(props.DeviceName), props.DeviceType, DeviceLocalMb(d), Unusable(d, props));
+    }
+
+    /// <summary>
+    /// The size of a physical device's device-local heaps in MB.
+    /// </summary>
+    long DeviceLocalMb(PhysicalDevice d)
+    {
+        Vk.GetPhysicalDeviceMemoryProperties(d, out var mp);
+        long mb = 0;
+
+        for (int i = 0; i < mp.MemoryHeapCount; i++)
         {
-            long score = ScoreDevice(d);
-
-            if (score > bestScore)
+            if ((mp.MemoryHeaps[i].Flags & MemoryHeapFlags.DeviceLocalBit) != 0)
             {
-                bestScore = score;
-                best = d;
+                mb += (long)(mp.MemoryHeaps[i].Size >> 20);
             }
         }
 
-        if (bestScore < 0)
-        {
-            throw new VulkanException("No Vulkan 1.3 device with dynamic rendering, synchronization2 and timeline semaphores");
-        }
-
-        PhysicalDevice = best;
-        Vk.GetPhysicalDeviceProperties(best, out var props);
-        Properties = props;
-        DeviceName = Name(props.DeviceName);
-        DriverName = ReadDriverName(best);
-        CreateLogicalDevice();
+        return mb;
     }
 
     /// <summary>
@@ -1330,16 +1377,11 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// Negative = unusable.
+    /// Why the game cannot draw on a physical device (shown in log.txt); null when it can.
     /// </summary>
-    long ScoreDevice(PhysicalDevice d)
+    string? Unusable(PhysicalDevice d, PhysicalDeviceProperties props)
     {
-        Vk.GetPhysicalDeviceProperties(d, out var props);
-
-        if (props.ApiVersion < Vk.Version13)
-        {
-            return -1;
-        }
+        if (props.ApiVersion < Vk.Version13) return "its driver offers Vulkan " + VersionText(props.ApiVersion) + ", the game needs 1.3";
 
         var v13 = new PhysicalDeviceVulkan13Features { SType = StructureType.PhysicalDeviceVulkan13Features };
         var v12 = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features, PNext = &v13 };
@@ -1348,42 +1390,19 @@ public sealed unsafe class VulkanDevice : IDisposable
 
         if (!v13.DynamicRendering || !v13.Synchronization2 || !v12.TimelineSemaphore)
         {
-            return -1;
+            return "no dynamic rendering, synchronization2 or timeline semaphores";
         }
 
-        if (FindGraphicsFamily(d) < 0)
-        {
-            return -1;
-        }
+        if (FindGraphicsFamily(d) < 0) return "no graphics queue";
+        if (Surface.Handle != 0 && !DeviceExtensions(d).Contains("VK_KHR_swapchain")) return "cannot present to the window";
 
-        if (Surface.Handle != 0 && !DeviceExtensions(d).Contains("VK_KHR_swapchain"))
-        {
-            return -1;
-        }
-
-        long score = 1;
-
-        if (props.DeviceType == PhysicalDeviceType.DiscreteGpu)
-        {
-            score += _options.PreferDiscrete ? 1_000_000 : 1_000;
-        }
-        else if (props.DeviceType == PhysicalDeviceType.IntegratedGpu)
-        {
-            score += _options.PreferDiscrete ? 1_000 : 1_000_000;
-        }
-
-        Vk.GetPhysicalDeviceMemoryProperties(d, out var mp);
-
-        for (int i = 0; i < mp.MemoryHeapCount; i++)
-        {
-            if ((mp.MemoryHeaps[i].Flags & MemoryHeapFlags.DeviceLocalBit) != 0)
-            {
-                score += (long)(mp.MemoryHeaps[i].Size >> 20);
-            }
-        }
-
-        return score;
+        return null;
     }
+
+    /// <summary>
+    /// A Vulkan version as major.minor.patch.
+    /// </summary>
+    static string VersionText(uint v) => $"{v >> 22}.{(v >> 12) & 0x3FF}.{v & 0xFFF}";
 
     /// <summary>
     /// The queue families of a physical device.

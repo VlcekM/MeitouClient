@@ -2097,6 +2097,10 @@ msgstr ""
 msgid "Graphics"
 msgstr ""
 
+#: src/Meitou.Game/SettingsMenu.cs
+msgid "Graphics card"
+msgstr ""
+
 #: launcher/Meitou.Launcher/GraphicsPage.cs
 msgid "Graphics settings saved; the game reads them when it starts."
 msgstr ""
@@ -3224,6 +3228,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Meitou is already running: close it before starting it again."
+msgstr ""
+
+#: src/Meitou.Game/Rendering/Display/SoftwareRendererNotice.cs
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
@@ -5587,6 +5595,10 @@ msgstr ""
 
 #: src/Meitou.Game/Building/BuildingDescriptions.cs
 msgid "The gate for Defensive Wall IV."
+msgstr ""
+
+#: src/Meitou.Game/SettingsMenu.cs
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs

@@ -5814,3 +5814,15 @@ msgstr "Dai all'edificio un nome tuo, mostrato nel suo pannello, nel suo inventa
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "Lascia vuoto per il nome originale dell'edificio."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "Scheda grafica"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "La scheda grafica con cui il gioco disegna. Automatico: il tipo più veloce disponibile, una scheda dedicata prima di una integrata nel processore, mai la CPU."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou sta disegnando con la CPU ({1}), non con la scheda grafica, quindi è molto lento. Installa o aggiorna il driver della scheda grafica, oppure scegli la scheda in Impostazioni, Schermo, Scheda grafica."

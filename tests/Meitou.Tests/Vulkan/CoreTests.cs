@@ -19,6 +19,41 @@ public unsafe class CoreTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    [Slow]
+    public void Device_lists_every_candidate_and_the_one_in_use()
+    {
+        using var d = TryCreate(validation: false);
+        Assert.SkipWhen(d is null, "No Vulkan 1.3 device");
+
+        foreach (var c in d!.Candidates) output.WriteLine(GpuChoice.Describe(c, c.Index == d.CandidateIndex));
+        var used = d.Candidates[d.CandidateIndex];
+        Assert.Null(used.Unusable);
+        Assert.Equal(d.DeviceName, used.Name);
+        Assert.Equal(used.Software, d.IsSoftware);
+        Assert.Null(d.GpuProblem);
+    }
+
+    [Fact]
+    [Slow]
+    public void Device_asked_for_by_a_missing_name_falls_back_with_a_reason()
+    {
+        VulkanDevice? d;
+        try
+        {
+            d = VulkanDevice.Create(new VulkanDeviceOptions { Validation = false, Gpu = "no such graphics card" });
+        }
+        catch (Exception e) when (e is VulkanException or DllNotFoundException or EntryPointNotFoundException
+            or Silk.NET.Core.Loader.SymbolLoadingException)
+        {
+            d = null;
+        }
+
+        using var device = d;
+        Assert.SkipWhen(device is null, "No Vulkan 1.3 device");
+        Assert.Contains("no such graphics card", device!.GpuProblem);
+    }
+
     static void ExpectClean(VulkanDevice d)
     {
         Assert.True(d.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", d.ValidationLog));

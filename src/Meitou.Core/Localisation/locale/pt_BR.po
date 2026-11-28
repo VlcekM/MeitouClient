@@ -6241,3 +6241,15 @@ msgstr "Dê ao edifício um nome seu, mostrado no painel, no inventário e nas t
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "Deixe vazio para o nome original do edifício."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "Placa de vídeo"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "A placa de vídeo em que o jogo desenha. Automático: o tipo mais rápido disponível, uma placa dedicada antes de uma integrada ao processador, nunca a CPU."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "O Meitou está desenhando na sua CPU ({1}), não na placa de vídeo, por isso está muito lento. Instale ou atualize o driver da placa de vídeo, ou escolha a placa em Configurações, Exibição, Placa de vídeo."

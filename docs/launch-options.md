@@ -143,6 +143,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--windowed` | | off (fullscreen) | Opens a bordered window (maximized unless `--size` is given). |
 | `--hidden-window` | | off | Creates an invisible window (implies `--windowed`) for unattended runs like `--play-bench`. Renders and presents normally. |
 | `--headless` | | off | Runs without a window, swapchain, or audio, rendering offscreen at `--size` (default `1920x1080`, 30 FPS unless `--fps-limit` is set). Designed for the agent channel. Also enabled by `MEITOU_HEADLESS=1`. |
+| `--gpu <n or name>` | number in log.txt's `gpu` list, or a part of the name | the Graphics card setting | Draws on that Vulkan device for this run; a missing or unusable one falls back to the best ([native renderer](renderer-native.md#which-gpu)). |
 | `--monitor <n>` | 1-based index | the Monitor setting | Starts the window and its full screen on monitor `n` (GLFW's order) for this run; a missing one is automatic ([viewer](viewer.md), Alt+Enter). |
 | `--show-keys` | | off | Opens the F10 key list on startup. |
 | `--play-shots` | | off | Continuously flies through saved camera bookmarks in a loop. |
@@ -333,6 +334,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_LOD_DEBUG` | `src/Meitou.Game/Rendering/Objects/WorldObjectRenderer.cs` | `1`: tints objects by LOD level; `2`: wireframe tinted by LOD level. |
 | `MEITOU_FOLIAGE_RANGE` | `src/Meitou.Game/Rendering/Foliage/FoliageRenderer.cs` | Initial foliage range for offscreen tests. |
 | `MEITOU_GRASS_RANGE` | `src/Meitou.Game/Rendering/Foliage/FoliageRenderer.cs` | Initial grass range for offscreen tests. |
+| `MEITOU_GPU` | `src/Meitou.Game/Rendering/Gpu/Core/GpuChoice.cs` | As `--gpu` (which wins); wins over the Graphics card setting. |
 | `MEITOU_FORCE_INTEGRATED` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs` | `1`: forces integrated-GPU budgets on any graphics card. |
 | `MEITOU_VRAM_BUDGET_MB` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs` | Caps reported VRAM (for testing the memory guard). |
 | `MEITOU_VK_VALIDATION` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDeviceOptions.cs` | Vulkan validation layers: `1` = standard, `sync` = +synchronization, `gpu` = +GPU-assisted, `0` = off. |

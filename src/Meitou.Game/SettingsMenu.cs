@@ -454,6 +454,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action? MonitorChanged { get; init; }
 
     /// <summary>
+    /// The Graphics card row's choices: the names of the Vulkan devices the game can draw on (<see cref="Rendering.Gpu.Core.VulkanDevice.Candidates"/>);
+    /// null on a host without that setting.
+    /// </summary>
+    public Func<IReadOnlyList<string>>? GpuNames { get; init; }
+
+    /// <summary>
     /// Applies a new attackers-per-target setting to the running combat system.
     /// </summary>
     public Action<int?>? AttackSlotsChanged { get; init; }
@@ -619,6 +625,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal const string MonitorHint =
         "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor).";
     /// <summary>
+    /// The Graphics card row's name.
+    /// </summary>
+    internal const string GpuName = "Graphics card";
+    /// <summary>
+    /// The Graphics card row's hint (<see cref="UserConfig.Gpu"/>).
+    /// </summary>
+    internal const string GpuHint =
+        "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU.";
+    /// <summary>
     /// The highest monitor number the launcher offers: it cannot list the computer's monitors, the game's own row does.
     /// </summary>
     internal const int LauncherMonitors = 4;
@@ -643,7 +658,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// the game started with.
     /// </summary>
     static readonly HashSet<string> RestartKeys =
-        ["hdr", WorldFrame.TextureQualitySlider, WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider];
+        ["hdr", "gpu", WorldFrame.TextureQualitySlider, WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider];
     /// <summary>
     /// The value each restart setting had when its row was first built (the menu is made with the game).
     /// </summary>
@@ -1137,6 +1152,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         result.Add(new(fps?.Name ?? "Frame limit", fps?.Description ?? "", Slider: fps is null ? frameLimit
             : frameLimit with { Min = fps.Min, Max = fps.Max, Text = fps.Text }, Raw: "fpsLimit"));
         if (MonitorNames is not null) result.Add(MonitorRow());
+        if (GpuNames is not null) result.Add(GpuRow(GpuNames()));
         result.Add(new("World tick alongside drawing", TickAheadHint, Choice: new(() => TickAheadChoices, () => (int)Config.TickAhead,
             i => Config.TickAhead = (TickAheadMode)i),
             Raw: "tickAhead"));
@@ -1165,6 +1181,34 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         var choice = new Choice(() => options, () => Config.Monitor < options.Count ? Math.Max(Config.Monitor, 0) : 0, ChooseMonitor);
         return new(MonitorName, MonitorHint, Choice: choice, Raw: "monitor");
+    }
+
+    /// <summary>
+    /// The Graphics card row: Automatic, then the cards the game can draw on, by name; read at start-up.
+    /// </summary>
+    Entry GpuRow(IReadOnlyList<string> names)
+    {
+        var options = new List<string> { "Automatic" };
+        options.AddRange(names);
+
+        var choice = new Choice(() => options, () => GpuChoiceIndex(names, Config.Gpu), i => Config.Gpu = i <= 0 ? null : names[i - 1]);
+        return new(GpuName, GpuHint, Choice: choice, Raw: "gpu");
+    }
+
+    /// <summary>
+    /// The Graphics card row's position for the saved card: its place among <paramref name="names"/> after Automatic; 0 (Automatic) when none is saved
+    /// or it is no longer there.
+    /// </summary>
+    internal static int GpuChoiceIndex(IReadOnlyList<string> names, string? saved)
+    {
+        if (string.IsNullOrEmpty(saved)) return 0;
+
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (names[i] == saved) return i + 1;
+        }
+
+        return 0;
     }
 
     /// <summary>

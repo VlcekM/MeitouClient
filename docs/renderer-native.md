@@ -32,6 +32,19 @@ reports bound and unbound, VK_EXT_device_address_binding_report, plus the alloca
 16384 unbound of each are kept) and `PassMarkers` (a host-visible word filled when the pre-frame buffer and each native segment begins, another
 when it ends: per frame slot, the pass the GPU began and finished last).
 
+## Which GPU
+
+`GpuChoice` picks the Vulkan device: the one asked for (`--gpu`, else `MEITOU_GPU`, else the Display page's Graphics card, `UserConfig.Gpu`; by
+its number in log.txt's list or a part of its name, an exact name first) when it is usable, else the best. Best: every hardware GPU before any
+software renderer, then the preferred kind (discrete; `VulkanDeviceOptions.PreferDiscrete`), integrated, virtual/other, then the most
+device-local memory. A software renderer is a CPU device or one named llvmpipe, lavapipe, softpipe, SwiftShader or Microsoft Basic Render
+Driver. Ranking by kind first matters: llvmpipe reports one device-local heap the size of system memory (**Verified** Mesa 25 llvmpipe in a
+16 GB container: CPU type, one 15.7 GB device-local heap), so memory alone would put it above an integrated GPU's shared heap. A device that
+fails a requirement (above) is skipped with its reason. A software renderer is still used when nothing else is (CI and cloud runs on llvmpipe).
+log.txt lists every device (`gpu       1: <name>, <kind>, <GB> (in use | skipped: <why>)`), why an asked-for card is not in use, and a
+`warning` line on a software renderer; the game then shows the player a notice after every load and new game (`SoftwareRendererNotice`), and the
+launcher's preset detection names it and recommends Low. Metal (macOS) has one GPU and no such choice.
+
 ## Synchronization and shaders
 
 The engine's words for the synchronization: `Access` says how a pass uses a resource, `PassUse` says

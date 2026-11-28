@@ -360,6 +360,7 @@ sealed class GameLoop(GameHost host)
         _fpsLimit = host.GameOptions.FpsLimit ?? (_headless ? 30 : host.Config.FpsLimit);
         _initialFpsLimit = _fpsLimit;
         VulkanDisplay.RayTracing = host.WorldOptions.WantsRayTracing;
+        VulkanDisplay.Gpu = Rendering.Gpu.Core.GpuChoice.Asked(host.WorldOptions.Gpu, host.Config.Gpu);
         // The game's methods compiled ahead, from now on (with code mods: once they are initialized), behind the loading.
         if (!host.GameOptions.NoPrecompile) host.Modding.StartWarmup();
         // The world's files are read on a worker from here on: while the window and the device are made, then behind the loading screen.
@@ -519,6 +520,7 @@ sealed class GameLoop(GameHost host)
             UpscalerStatus = () => host.Gpu.Post?.ActiveUpscaler ?? "Off",
             MonitorNames = _window is null ? null : GlfwMonitors.Names,
             MonitorChanged = MonitorChanged,
+            GpuNames = _headless ? null : UsableGpuNames,
             // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
             FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGenerationLoaded,
                 host.Config.FrameGenerationMethod, _hdrAtStart),
@@ -868,6 +870,11 @@ sealed class GameLoop(GameHost host)
     {
         if (_window is not null) BorderlessFullScreen.MoveTo(_window, ChosenMonitor());
     }
+
+    /// <summary>
+    /// The Graphics card setting's choices: the names of the Vulkan devices the game can draw on, in the driver's order.
+    /// </summary>
+    IReadOnlyList<string> UsableGpuNames() => [.. _display.Device.Candidates.Where(c => c.Unusable is null).Select(c => c.Name).Distinct()];
 
     /// <summary>
     /// A position in window units as framebuffer pixels.

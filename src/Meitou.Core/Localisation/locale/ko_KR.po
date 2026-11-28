@@ -5811,3 +5811,15 @@ msgstr "건물에 직접 이름을 붙입니다. 패널, 인벤토리, 그 건�
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "비워 두면 건물의 원래 이름을 씁니다."
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "그래픽 카드"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "게임이 그리는 데 쓰는 그래픽 카드입니다. 자동: 가장 빠른 종류를 고르며, 프로세서에 내장된 것보다 전용 카드를 먼저 쓰고, CPU는 쓰지 않습니다."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou가 그래픽 카드가 아닌 CPU({1})로 그리고 있어 매우 느립니다. 그래픽 카드 드라이버를 설치하거나 업데이트하거나, 설정 > 디스플레이 > 그래픽 카드에서 카드를 고르세요."
