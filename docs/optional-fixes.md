@@ -46,3 +46,11 @@ original's behaviour), or is to get one.
   ([timing](game/dialogue.md)), when the slave is already locked in.
 - **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends the
   slave's obedience (job 187, as DA 28's split does), so it stays out until its line runs.
+
+## Wall tops joined across a parapet (#1566)
+
+- **Original** (**Verified**, harness on #1566's save, [pathfinding](game/pathfinding.md#generator-runtime-and-tool-time-navmesh-building)): where
+  an outer wall line meets an inner ring's wall on a slope, the two walkways join over the inner ring's parapet, so raiders who climb the outer wall
+  walk along it onto the inner ring's wall top and down the ring's own ramp, past its locked gate.
+- **Fix** (to get one): keep a wall's walkway from joining another wall line's walkway across a parapet, so only a ramp or a gate leads from one
+  ring into the other.

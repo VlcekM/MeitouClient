@@ -992,6 +992,12 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
       beside the walkway at 1858);
       Meitou's own seed points (along the footprint's longest diagonal) hit the crest and kept it as a 3-polygon island, a walker rounding the
       wall's corner stepped up onto it (within `StandRise`) and one that asked for a path there got none; with these points it is pruned.
+      Two wall lines that meet share one walkway surface: **Verified** (harness, Kenshi 1.0.65, #1566's save, Caer Herwell's Y junction at
+      -28888,6743): a character sent from outside the inner ring onto the outer ring's east walkway went in through both gates, up the inner ring's
+      ramp, along its wall top and over the junction onto the east walkway, as Meitou's path does. **Observed** (the walls' collision placed as saved):
+      the walls stand on a slope, so the inner ring's parapet (`Wall Level 02`, 9.1 over its own walkway) is only ~2.5 over the east walkway's end and
+      ~4.5 over the inner walkway beside it, both within the 5-unit step. Raiders on an outer wall top so reach an inner ring's ramp
+      ([optional fixes](../optional-fixes.md#wall-tops-joined-across-a-parapet-1566)).
     - job type 1: two ground seeds on each edge of the job's box (corner table DAT_1416ccd30).
     - ground seeds (FUN_1403d8ac0): terrain height at (x, z), raised to the water level, then a ray down against
       groups 2, 6, 9, 14, 19 (mask 0x84244); the seed is added only when the ray finds nothing (or a hit of one
