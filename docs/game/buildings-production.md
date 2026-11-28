@@ -482,8 +482,9 @@ shows the first failing message in this order (**Verified** unless marked):
   standing on a `Node Turret` (walls, towers, houses) are at the node's turn - 90 about Y (within 5; two at its turn), and all 264 lights on a
   `Node Light Mount` at its turn (a scratch probe of the merged base data and the level placements). The `Node Turret` instances sit on wall
   parts' walkways (`Wall Level 02`: three at x -1.2, y 43.4 before scale, turned 180 degrees about Y; data) and on the Watchtower's roof
-  (`Storm_House_09_Exterior03`, added by `Newwworld.mod`: ten at y 292 to 295, each rolled 40 to 45 degrees about its forward axis; data). The
-  placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
+  (`Storm_House_09_Exterior03`, added by `Newwworld.mod`: ten at y 292 to 295, each rolled 40 to 45 degrees about its forward axis; data).
+  **Observed** (original 1.0.65 through KenshiHarness, a Meitou-made save with a player Watchtower, viewed floor 2): a Mounted Crossbow snaps
+  green to such a node, and the original saves it leaning 45 degrees. The placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
   `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
   parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,
