@@ -24,10 +24,11 @@ namespace Meitou.Simulation.Movement;
 /// walking into another puts itself back out; this soft push both take shoved a stander aside, #1585).</item>
 /// <item>Body contact (engine choice; the original only avoids the standing bodies round a character, no physical collision was found:
 /// docs/game/pathfinding.md "Bodies in the way"): two standing bodies (<see cref="BodyShare"/> of their footprints) do not stay overlapped. Each
-/// takes half of the overlap between its stepped position and the other's last position, averaged over the bodies it overlaps, so a walker shoves a
-/// stander aside; an imprisoned or bedded one does not give. Two walkers on their paths, out of a fight, are not solid to each other. Its own
-/// velocity into a body it already touches is dropped, so a crowd pressing on does not squash its front. A sitter is never moved, by contact or
-/// separation (the original pushes no sitter, Observed), and is not solid to others.
+/// takes half of the overlap between its stepped position and the other's last position, averaged over the bodies it overlaps; a walker puts
+/// itself out of a stander, which does not give, nor does an imprisoned or bedded one. Two walkers on their paths, out of a fight, are not solid
+/// to each other. Its own velocity into a body it already touches is dropped, so a crowd pressing on does not squash its front; blocked head-on
+/// by one body it keeps <see cref="HeadOnSlide"/> of it along that body's edge, so it does not stand behind a stander on its line for good. A
+/// sitter is never moved, by contact or separation (the original pushes no sitter, Observed), and is not solid to others.
 /// Downed, dead and carried bodies neither push (separation) nor block (contact, the walk's covered goal, root motion): the original's avoidance list
 /// leaves them out (docs/game/pathfinding.md "Bodies in the way").</item>
 /// <item>Paths: a character that wants one is flagged in Think; the Schedule step of the next tick asks the <see cref="PathService"/>;
@@ -1588,6 +1589,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static readonly float[] SlideTurns = [30, 60];
 
     /// <summary>
+    /// The least share of its drive a walker blocked by one body head-on keeps along that body's edge (<see cref="Blocked"/>; engine choice).
+    /// </summary>
+    const float HeadOnSlide = 0.1f;
+
+    /// <summary>
     /// The share of the footprint radius a body is solid over (engine choice: 2.4 units for a human, about half the shoulders' width).
     /// </summary>
     public const float BodyShare = 0.6f;
@@ -2659,7 +2665,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// The velocity a character steps by without the part of it into a standing body it already touches (engine choice), so the ranks behind a
     /// blocked one do not press it into those in front and a crowd does not squash; what is left slides it round them. The bodies counted are
-    /// <see cref="Contact"/>'s.
+    /// <see cref="Contact"/>'s. Blocked by one body head-on, it keeps at least <see cref="HeadOnSlide"/> of its drive along that body's edge.
     /// </summary>
     static Vector2 Blocked(World world, CharacterCold cold, ref SeparationState near, Vector2 at, Vector2 drive, bool walker)
     {
@@ -2668,6 +2674,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         var all = table.Previous;
         float mine = BodyRadius(cold);
+        var wanted = drive;
+        int blocking = 0;
 
         for (int k = 0; k < near.Count; k++)
         {
@@ -2683,10 +2691,27 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             var normal = d / len;
             float into = -Vector2.Dot(drive, normal);
-            if (into > 0) drive += normal * into;
+            if (into <= 0) continue;
+
+            drive += normal * into;
+            blocking++;
         }
 
-        return drive;
+        return blocking == 1 ? HeadOn(wanted, drive) : drive;
+    }
+
+    /// <summary>
+    /// The drive left to a walker blocked by one body (<see cref="Blocked"/>), kept at <see cref="HeadOnSlide"/> of the <paramref name="wanted"/>
+    /// one at least, on the side it has (a quarter turn when it has none). Head-on nothing is left along the body's edge to slide it round, and a
+    /// stander is not pushed out of its way (<see cref="StandsStill"/>), so without this it stood behind one standing on its line for good.
+    /// </summary>
+    static Vector2 HeadOn(Vector2 wanted, Vector2 rest)
+    {
+        float least = HeadOnSlide * wanted.Length();
+        if (rest.LengthSquared() >= least * least) return rest;
+
+        var side = rest.LengthSquared() > 1e-8f ? Vector2.Normalize(rest) : Vector2.Normalize(new Vector2(-wanted.Y, wanted.X));
+        return side * least;
     }
 
     /// <summary>
