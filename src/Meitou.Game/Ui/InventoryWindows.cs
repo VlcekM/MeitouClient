@@ -598,6 +598,13 @@ sealed class InventoryWindows(PlayerInterface player)
                 window));
         }
 
+        // A bench section's leftover is its first item (Production.InputSlot.Strays).
+        if (code != 8 && k >= 0 && k < m.Inputs.Count && m.Inputs[k].Stray is { } stray)
+        {
+            var token = new InventoryItemToken(0, stray.Item, $"in{k + 1}", 0, 0, stray.Count, 0);
+            return new(code, window, actor, token, View(stray.Item, stray.Name, "", stray.Count, stray.ItemWidth, stray.ItemHeight, null, window));
+        }
+
         if ((code == 8 ? m.Output : k >= 0 && k < m.Inputs.Count ? m.Inputs[k] : null) is { Count: > 0 } slot)
         {
             var token = new InventoryItemToken(0, slot.Item, code == 8 ? "out" : $"in{k + 1}", 0, 0, slot.Count, 0);

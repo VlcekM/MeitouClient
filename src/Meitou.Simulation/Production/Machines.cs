@@ -558,7 +558,19 @@ public sealed class Machine : IPowerDraw
         }
 
         if (Data.IsFurnace) { h.Add(Burning ? 1 : 0); h.Add(BurnLevel); }
-        foreach (var i in Inputs) { h.Add(i.Count); h.Add(i.Level); }
+        foreach (var i in Inputs)
+        {
+            h.Add(i.Count);
+            h.Add(i.Level);
+
+            // Leftovers join only when present, so hashes without them stay as they were.
+            if (i.Strays.Count > 0) h.Add(0x53747279);
+            foreach (var stray in i.Strays)
+            {
+                h.Add(Rng.StableHash(stray.Item));
+                h.Add(stray.Count);
+            }
+        }
         if (Output is { } o) { h.Add(o.Count); h.Add(o.Progress); }
         if (Storage is { } s)
         {

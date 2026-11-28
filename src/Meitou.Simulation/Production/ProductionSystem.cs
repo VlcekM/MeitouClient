@@ -2639,8 +2639,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         if (take.Slot == -2) return m.Output is { } output ? (output.Recipe.Item, Clamp(output.Count)) : ("", 0);
 
-        return take.Slot >= 0 && take.Slot < m.Inputs.Length ? (m.Inputs[take.Slot].Item, Clamp(m.Inputs[take.Slot].Count)) : ("", 0);
+        if (take.Slot < 0 || take.Slot >= m.Inputs.Length) return ("", 0);
+
+        var (record, units) = InputHeld(m.Inputs[take.Slot]);
+        return (record, Clamp(units));
     }
+
+    /// <summary>
+    /// What a take out of an input section gets: its first leftover stack (<see cref="InputSlot.Strays"/>), else its own items.
+    /// </summary>
+    static (string Item, int Count) InputHeld(InputSlot input) =>
+        input.Strays is [var first, ..] ? (first.Item, first.Count) : (input.Item, input.Count);
 
     /// <summary>
     /// The units of <paramref name="record"/> an inventory holds, bags included.
@@ -2667,13 +2676,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         (string Item, int Count) held = take.Slot == -2
             ? (m.Output?.Recipe.Item ?? "", m.Output?.Count ?? 0)
-            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? (m.Inputs[take.Slot].Item, m.Inputs[take.Slot].Count) : ("", 0);
+            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? InputHeld(m.Inputs[take.Slot]) : ("", 0);
         if (take.Count > 0) held.Count = Math.Min(held.Count, take.Count);
         if (held.Count <= 0 || _items.Create(held.Item, held.Count) is not { } made) return;
         made.Mark = mark;
         int moved = Placed(root, made, BagFirst(world, cold, take));
         if (moved <= 0) return;
         if (take.Slot == -2) m.Output!.Count -= moved;
+        else if (m.Inputs[take.Slot].Strays.Count > 0) m.Inputs[take.Slot].TakeStray(held.Item, moved);
         else m.Inputs[take.Slot].Count -= moved;
         world.Machines.Touch();
     }
@@ -2704,7 +2714,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (take.Slot == -2 && m.Craft is not null) return true;
 
         string record = take.Slot == -2 ? m.Output?.Recipe.Item ?? ""
-            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? m.Inputs[take.Slot].Item
+            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? InputHeld(m.Inputs[take.Slot]).Item
             : "";
         if (_items.Create(record, 1) is not { } unit) return true;
 

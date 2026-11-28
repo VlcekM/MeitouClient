@@ -154,6 +154,12 @@ sealed class MachineViewCache
             Real(input.Level);
             Real(input.Rate);
             Flag(input.Idle);
+            Number(input.Strays.Count);
+            foreach (var stray in input.Strays)
+            {
+                Ref(stray.Item);
+                Number(stray.Count);
+            }
         }
 
         if (m.Output is not { } output) return;
