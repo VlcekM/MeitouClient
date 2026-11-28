@@ -116,7 +116,35 @@ public readonly record struct HomeSpot(HomeSpotKind Kind, Vector3 Position, floa
 /// its gunner must be, the GUN_DATA it fires, and the <see cref="BuildingKey"/> of the building it is mounted on (<c>mounted</c> handle; null when it
 /// names none known).
 /// </summary>
-public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseRange, string GunId, string? MountedOn);
+public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseRange, string GunId, string? MountedOn)
+{
+    /// <summary>
+    /// Where its usage node stands (<see cref="UseNodeMarkerLayout.FirstUseNode"/>); null for a turret without one.
+    /// </summary>
+    public Vector3? UseNode { get; init; }
+
+    /// <summary>
+    /// The yaw of its usage node's back (its -Z), the side of the node the original's gunners stand on (docs/game/combat.md "Manning").
+    /// </summary>
+    public float NodeBackYaw { get; init; }
+
+    /// <summary>
+    /// The point its gunner's walk heads for and its reach is measured from (<c>Building::getPositionMarker</c>, docs/game/combat.md "Manning"):
+    /// its usage node, else its position.
+    /// </summary>
+    public Vector3 Marker => UseNode ?? Position;
+
+    /// <summary>
+    /// This post with the usage node of <paramref name="building"/> placed at <paramref name="position"/> turned by <paramref name="rotation"/>.
+    /// </summary>
+    public TurretPost WithUseNode(GameDatabase db, GameRecord building, Vector3 position, Quaternion rotation)
+    {
+        if (UseNodeMarkerLayout.FirstUseNode(db, building, position, rotation) is not { } node) return this;
+
+        var back = Vector3.Transform(-Vector3.UnitZ, node.Rotation);
+        return this with { UseNode = node.Position, NodeBackYaw = MathF.Atan2(back.X, back.Z) };
+    }
+}
 
 /// <summary>
 /// A placed building of a town that squads can live in, with the beds and nodes of its interior layout (docs/formats/zones.md "Building layouts") and

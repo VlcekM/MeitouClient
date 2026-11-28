@@ -4356,6 +4356,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     #region Turrets
 
     /// <summary>
+    /// How many directions round a turret's usage node <see cref="NodeStand"/> tries at each distance.
+    /// </summary>
+    const int NodeStandDirections = 16;
+
+    /// <summary>
     /// Within this (squared 2.25e6) of the character the turret finder's pick has factor 1; within 600 in melee mode it has 0.8.
     /// </summary>
     const float TurretNear = 1500, TurretNearMelee = 600;
@@ -4453,13 +4458,56 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Where a turret is manned: behind its gun (the gunner stands between the gun and the walkway behind it), inside the turret's <c>use range</c>:
-    /// the first of a few distances behind it whose ground is walkable at the turret's height, else beside or before it, else the nearest roof or
-    /// walkway floor within reach, else the turret's own position (keeping its height so a roof turret never falls back to the ground below it).
-    /// Engine choice: the game's gunner spot is not in the data.
+    /// Where a turret is manned: within its <c>use range</c> of its usage node, where the original's gunner stops on the way to that node
+    /// (<see cref="NodeStand"/>; docs/game/combat.md "Manning"). A turret without a node, or with no walkable ground round it, keeps the search
+    /// round its gun: the first of a few distances behind it whose ground is walkable at the turret's height, else beside or before it, else the
+    /// nearest roof or walkway floor within reach, else the turret's own position (keeping its height so a roof turret never falls back to the
+    /// ground below it).
     /// </summary>
-    internal static Vector3 TurretSpot(World world, in TurretPost turret) =>
-        TurretStand(world.Walkability, turret) ?? TurretFloor(world.Walkability, turret) ?? turret.Position;
+    internal static Vector3 TurretSpot(World world, in TurretPost turret)
+    {
+        var walk = world.Walkability;
+        var atNode = turret.UseNode is { } node ? NodeStand(walk, turret, node) : null;
+
+        return atNode ?? TurretStand(walk, turret) ?? TurretFloor(walk, turret) ?? turret.Position;
+    }
+
+    /// <summary>
+    /// The walkable spot at the node's height farthest inside the turret's <c>use range</c> of its usage node: rings from 0.9 of that range in to
+    /// the node, each tried from the node's back (<see cref="TurretPost.NodeBackYaw"/>) round to its front; null when none is walkable. The
+    /// original's gunner stops as soon as it is within <c>use range</c> of the node, behind it (<b>Observed</b>, docs/game/combat.md "Manning");
+    /// the node itself may hang over a drop (a terrace turret's does).
+    /// </summary>
+    static Vector3? NodeStand(IWalkability walk, in TurretPost turret, Vector3 node)
+    {
+        var at = Flat(node);
+        float heading = turret.NodeBackYaw;
+
+        for (float d = turret.UseRange * 0.9f; d > 0; d -= 1)
+        {
+            if (NodeRingStand(walk, at, node.Y, d, heading) is { } spot) return spot;
+        }
+
+        return Stand(walk, at, node.Y) is { } on && MathF.Abs(on.Y - node.Y) <= MovementSystem.FloorSlack ? on : null;
+    }
+
+    /// <summary>
+    /// The first walkable spot <paramref name="d"/> off <paramref name="at"/> at the height <paramref name="nearY"/>, trying the directions from
+    /// <paramref name="heading"/> alternately to either side; null when none is.
+    /// </summary>
+    static Vector3? NodeRingStand(IWalkability walk, Vector2 at, float nearY, float d, float heading)
+    {
+        for (int i = 0; i < NodeStandDirections; i++)
+        {
+            // 0, +1, -1, +2, -2 ... steps from the heading
+            int step = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
+            float angle = heading + step * MathF.Tau / NodeStandDirections;
+            var p = at + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * d;
+            if (Stand(walk, p, nearY) is { } spot && MathF.Abs(spot.Y - nearY) <= MovementSystem.FloorSlack) return spot;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The first walkable spot at the turret's height: a few distances behind it within reach, then farther behind within its <c>use range</c> (up to

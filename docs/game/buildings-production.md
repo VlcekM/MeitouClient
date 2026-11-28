@@ -153,7 +153,8 @@ location (**Verified**). At an object it is
 - the building `is foliage` (+0xc0, a rock) and the character is inside its bounds box scaled 1.2 (`getAABB`, slot 0x420), under a
   movement flag (+0x640 +8); or the character's movement reports touching the building's handle (+0x300 slot 1); or
 - the X/Z distance to `getPositionMarker(charPos)` (slot 0x470: the nearest valid usage node, else the construction position
-  +0x26c when fewer than 2) is below `getReachRange()` (slot 0x350), **doubled when not moving**, and the character is on the
+  +0x26c when fewer than 2; for a turret, which has one node, that position is the node's: its gunners stop within `use range` of the node, not
+  of the gun, **Observed**, [Manning](combat.md#turrets)) is below `getReachRange()` (slot 0x350), **doubled when not moving**, and the character is on the
   same floor (slot 0x60) or |dy| below a limit: 130 when the door byte (+0x1a0) is set or the building has a door child (slot 0x3e0), else 45 when its containing-building handle (slot 0x1d8) is null (outside any building) or slot 0x428 is true, else 15 (**Verified**, `AI::isWithinChoppingRange` `FUN_14059c6d0`, constants 130 / 45 / 15 in `data_values.txt`; what slot 0x428 is stays **Observed**: ceiling-mounted class).
 - Meitou: every cage test takes the level against the floor under the cage's use node nearest the character, not its origin (`FixtureRegistry.OnCageFloor`, [captives](../simulation.md#captives)): the player's cage orders and lock work (`LockSystem.AtWorkSpot`; doors and containers keep the flat reach), the captive jobs (`CaptiveSystem.Walk`) and the cage goals (arrest, kidnap, town duty: `FixtureRegistry.AtCage`). The town errands' containers and beds use `FixtureRegistry.AtFixture`: |dy| below 15 from the origin. Both: flat distance to the fixture's position below its `use range` (doubled when not moving); no slack (a fixture's position marker, the floor number and the outdoor 45 are not modelled). The town errands' player machines use the operators' test (`ProductionSystem.AtMachine`), their disposals the corpse job's (`ProductionSystem.AtDisposal`).
 - For a character (type 1): X/Z distance below 7 x 2 (x 3 when `FUN_1407d1440` is false), doubled when not moving, plus a value of the
@@ -167,7 +168,7 @@ location (**Verified**). At an object it is
 `maxUseRange` +0x420, read from the functionality's `use range` (`FUN_1402a0900`), `DoorStuff` 45 (kind 7) or 25. Vanilla `use range`
 (**Verified** by a probe of the install): 10 to 25 for benches and storage, 50 ore mines and iron rocks, 80 wind generators,
 100 copper rocks, 140 hybrid stone mines. Which tasks reach their building through `isAtLocation` is **Observed** only through
-the goal conditions (the call is virtual). Meitou applies the height limit above wherever it applies the reach range of the same function: builders, fetchers, machine operators, haulers and corpse carriers (`SiteReach.AtHeight`; rocks and turret posts keep their own arrival test).
+the goal conditions (the call is virtual). Meitou applies the height limit above wherever it applies the reach range of the same function: builders, fetchers, machine operators, haulers and corpse carriers (`SiteReach.AtHeight`; rocks and turret posts keep their own arrival test, a turret's measured from its usage node, [Manning](combat.md#turrets)).
 
 **Where the walk to a building goes** (**Verified**, `getPosWithinChoppingRange` `FUN_14059bf30`, called by the move helper `FUN_1405c68a0`
 every update, and `FUN_140596800`, which gives the arrival test above its point): for a building that is not foliage and has no object at

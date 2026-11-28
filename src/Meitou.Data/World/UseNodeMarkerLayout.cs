@@ -36,6 +36,30 @@ public static class UseNodeMarkerLayout
     }
 
     /// <summary>
+    /// Where the first of <paramref name="building"/>'s own usage nodes (instance id order) stands, and how it is turned, when the building is
+    /// placed at <paramref name="position"/> turned by <paramref name="rotation"/>, its offset scaled by the record's <c>scale</c>; null with none.
+    /// A turret's position marker (docs/game/combat.md "Manning"): every vanilla turret holds exactly one.
+    /// </summary>
+    public static (Vector3 Position, Quaternion Rotation)? FirstUseNode(GameDatabase db, GameRecord building, Vector3 position, Quaternion rotation)
+    {
+        var node = building.Instances.Values
+            .Where(i => !i.IsCleared && IsUseNode(db, i.Target))
+            .OrderBy(i => i.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (node is null) return null;
+
+        float scale = building.GetFloat("scale", 1) is > 0 and var s ? s : 1;
+        var turned = Normalized(rotation);
+
+        return (position + Vector3.Transform(node.Position * scale, turned), Quaternion.Concatenate(Normalized(node.Rotation), turned));
+    }
+
+    /// <summary>
+    /// Whether the record named <paramref name="id"/> is a usage node (<c>is node</c>, <c>node type</c> 4).
+    /// </summary>
+    static bool IsUseNode(GameDatabase db, string id) => db.Find(id) is { } node && node.GetBool("is node") && node.GetInt("node type") == UseNodeType;
+
+    /// <summary>
     /// The building and every BUILDING_PART its <c>parts</c> lists name, breadth first, each once.
     /// </summary>
     static List<GameRecord> Holders(GameDatabase db, GameRecord building)

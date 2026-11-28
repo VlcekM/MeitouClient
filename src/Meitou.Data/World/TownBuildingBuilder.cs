@@ -122,10 +122,11 @@ public sealed class TownBuildingBuilder
     TurretPost? TurretOf(BuildingPlacement b, ResolvedBuilding resolved, GameRecord? functionality, GameRecord? state)
     {
         var record = resolved.Record;
-        return functionality is { } fn && fn.GetInt("function") == ObjectRanges.TurretFunction
-            ? new TurretPost(resolved.Position, YawOf(b.Rotation), fn.GetFloat("use range", 10),
-                record.GetReferences("gun turret").Select(r => r.TargetStringId).FirstOrDefault() ?? "", MountedOn(_instances, state))
-            : null;
+        if (functionality is not { } fn || fn.GetInt("function") != ObjectRanges.TurretFunction) return null;
+
+        string gun = record.GetReferences("gun turret").Select(r => r.TargetStringId).FirstOrDefault() ?? "";
+        var post = new TurretPost(resolved.Position, YawOf(b.Rotation), fn.GetFloat("use range", 10), gun, MountedOn(_instances, state));
+        return post.WithUseNode(_db, record, resolved.Position, b.Rotation);
     }
 
     /// <summary>
