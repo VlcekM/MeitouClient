@@ -978,7 +978,7 @@ entry (building +0x448: progress, record) whose progress is below 1, the `out` g
 ready-made Item it will produce; shown while `out` is empty), `OutputText` that Item's name, `OutputProgressBar` progress x 100 and `CraftingName` `#afa68b` + the entry record's
 name; otherwise ghost none, `OutputText` `-`, bar 0 and `CraftingName` `#afa68b` + an empty string. The layout's setup (`FUN_1401524f0`) writes "Nothing Queued" into
 `CraftingName` (so it shows only until the first update) and `OutputTitleText` the translated "Output" upper-cased.
-Meitou (`ProductionWindows`): these texts and ghosts for crafting benches; a section holds only its ingredient, so "Invalid item!" never shows; the output ghost is the queue front's item (its record and model); a section the bound craft takes nothing from (`InputSlot.Idle`) shows `-`, no status, bar 0 and no ghost, drawn disabled while empty, and takes no item (#951).
+Meitou (`ProductionWindows`): these texts and ghosts for crafting benches; a section with [leftovers](buildings-production.md#crafting) shows the first leftover stack and "Invalid item!"; the output ghost is the queue front's item (its record and model); a section the bound craft takes nothing from (`InputSlot.Idle`) shows `-`, no status, bar 0 and no ghost, drawn disabled while empty, and takes no item (#951).
 
 Production window bars (**Verified**, ProductionBuilding slot 179 `FUN_140298810`, also FarmBuilding's slot 179; setter `FUN_14014dd60`, x 100 (`DAT_141683250`) rounded):
 each `InputNProgressBar` is input N's level, `OutputProgressBar` the current output entry's progress (+0x448), 0 without one. On a farm that entry is

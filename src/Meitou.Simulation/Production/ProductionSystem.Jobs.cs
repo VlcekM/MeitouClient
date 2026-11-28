@@ -808,7 +808,8 @@ public sealed partial class ProductionSystem
     /// A machine an operator can work (the original's start conditions of task 87: output not full, inputs not empty, power; docs/game/ai-tasks.md):
     /// it has power, and a bench a queued research or craft; a farm a dead crop to clear, a ripe one to harvest or a growing one with an empty input
     /// to fill; inputs that hold something or that the operator can fill (it carries the item or, with <see cref="ProductionSettings.AutoHaul"/>,
-    /// <see cref="NearestSource"/> finds it); and room in the output or, with AutoHaul, a storage that takes it.
+    /// <see cref="NearestSource"/> finds it); a bench with leftovers in a drawn section, with AutoHaul, room to carry one; and room in the output or,
+    /// with AutoHaul, a storage that takes it.
     /// </summary>
     bool HasWork(World world, BuildSite site, Machine m, CharacterCold cold)
     {
@@ -829,6 +830,11 @@ public sealed partial class ProductionSystem
 
         if (m.Craft is not { } craft) return Supplied(world, site, m, cold) && Room(world, site, m, cold);
         if (craft.Queue.Count == 0 || !Supplied(world, site, m, cold)) return false;
+
+        // Leftovers in a drawn section (state 169) are work only for an operator who can carry one away (row 92 needs 82).
+        var invalid = Array.FindAll(m.Inputs, i => i.Invalid);
+        if (invalid.Length > 0)
+            return Settings.AutoHaul && cold.Inventory is { } inv && invalid.Any(i => i.Strays.Exists(s => CanFit(inv, s.Item)));
 
         // A bench held by its first craft's store works again once its finished items can go to a storage (#762).
         return !CraftFull(craft) || Settings.AutoHaul && craft.Done.Any(i => CanTake(cold, i) && StorageFor(world, site, i, cold) is not null);

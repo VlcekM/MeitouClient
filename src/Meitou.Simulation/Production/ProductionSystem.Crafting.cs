@@ -122,32 +122,105 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Sets the input sections for the first craft (<b>Observed</b>, <c>CraftingBuilding::vfunc_182</c> "setProductionItem"): section k takes
-    /// ingredient k at its per-item amount; sections it does not use draw nothing. Done when the first craft changes (queued, cancelled, finished).
-    /// Items of another kind in a section fall on the ground (engine choice; the original hands them back to the bench). Each section's level moves
-    /// with its item (<b>Verified</b>, <c>FUN_1402bb470</c>): all sections store their level under their old item first, then a section taking an
-    /// item gets the level stored for it (0 when none), so switching to another recipe and back returns the partly drawn ingredient.
+    /// Sets the input sections for the first craft (<b>Verified</b>, <c>CraftingBuilding::setProductionItem</c> <c>FUN_1402bb470</c>): section k
+    /// takes ingredient k at its per-item amount; sections it does not use draw nothing. Done when the first craft changes (queued, cancelled,
+    /// finished). The sections keep their items: only the two-section swap (<see cref="SwapCrossed"/>) moves any, and items of another record than
+    /// the new ingredient stay as leftovers (<see cref="InputSlot.Strays"/>). Each section's level moves with its item: all sections store their
+    /// level under their old item first, then a section taking an item gets the level stored for it (0 when none), so switching to another recipe
+    /// and back returns the partly drawn ingredient.
     /// </summary>
     void Bind(World world, Machine m, CraftState state, CraftJob job)
     {
         if (state.Bound == job.Option.Key) return;
-        foreach (var held in m.Inputs) Remember(state, held.Item, held.Level);
-        for (int k = 0; k < m.Inputs.Length; k++)
-        {
-            var slot = m.Inputs[k];
-            if (slot.Item != ItemOf(m, job, k) && slot.Count > 0 && _items.Create(slot.Item, slot.Count) is { } back)
-            {
-                world.GroundItems.Drop(back, m.Position, 0);
-                slot.Count = 0;
-                slot.Level = 0;
-            }
-        }
 
+        foreach (var held in m.Inputs) Remember(state, held.Item, held.Level);
+        var contents = TakeContents(m);
+        SwapCrossed(world, m, job, contents);
         Apply(m, state, job);
+        PutContents(m, contents);
         for (int k = 0; k < job.Recipe.Inputs.Count && k < m.Inputs.Length; k++)
         {
             if (state.Partial.Remove(m.Inputs[k].Item, out float level)) m.Inputs[k].Level = level;
             else m.Inputs[k].Level = 0;
+        }
+    }
+
+    /// <summary>
+    /// Empties each section into a list of its stacks, oldest first: its leftovers, then its own item.
+    /// </summary>
+    static List<(string Item, int Count)>[] TakeContents(Machine m)
+    {
+        var contents = new List<(string Item, int Count)>[m.Inputs.Length];
+        for (int k = 0; k < m.Inputs.Length; k++)
+        {
+            var slot = m.Inputs[k];
+            contents[k] = [.. slot.Strays.Select(s => (s.Item, s.Count))];
+            if (slot.Count > 0) contents[k].Add((slot.Item, slot.Count));
+
+            slot.Strays.Clear();
+            slot.Count = 0;
+            slot.Level = 0;
+        }
+
+        return contents;
+    }
+
+    /// <summary>
+    /// The two-section swap of <c>FUN_1402bb470</c> (<b>Verified</b>, decompile): when neither of the first two sections' first stack is its new
+    /// ingredient, the first stacks trade sections if one is the other section's new ingredient, or if section 2 gets no ingredient, holds nothing
+    /// and section 1 holds something. A stack its new section has no room for falls on the ground at the bench (the building's drop,
+    /// <c>FUN_14054e630</c>).
+    /// </summary>
+    void SwapCrossed(World world, Machine m, CraftJob job, List<(string Item, int Count)>[] contents)
+    {
+        if (m.Inputs.Length < 2) return;
+
+        string? new0 = job.Recipe.Inputs.Count > 0 ? job.Recipe.Inputs[0].Item : null;
+        string? new1 = job.Recipe.Inputs.Count > 1 ? job.Recipe.Inputs[1].Item : null;
+        var first0 = contents[0].Count > 0 ? contents[0][0] : ((string Item, int Count)?)null;
+        var first1 = contents[1].Count > 0 ? contents[1][0] : ((string Item, int Count)?)null;
+        if (first0?.Item == new0 && new0 is not null || first1?.Item == new1 && new1 is not null) return;
+
+        bool crossed = first0 is { } a && a.Item == new1 || first1 is { } b && b.Item == new0;
+        bool intoSpare = new1 is null && first0 is not null && first1 is null;
+        if (!crossed && !intoSpare) return;
+
+        if (first0 is not null) contents[0].RemoveAt(0);
+        if (first1 is not null) contents[1].RemoveAt(0);
+        if (first1 is { } to0) MoveInto(world, m, contents, 0, to0);
+        if (first0 is { } to1) MoveInto(world, m, contents, 1, to1);
+    }
+
+    /// <summary>
+    /// Puts a swapped stack after section <paramref name="k"/>'s stacks, or on the ground at the bench when the section has no room for it.
+    /// </summary>
+    void MoveInto(World world, Machine m, List<(string Item, int Count)>[] contents, int k, (string Item, int Count) stack)
+    {
+        int capacity = m.Inputs[k].Recipe.Capacity;
+        int held = contents[k].Sum(s => s.Count);
+        if (capacity <= 0 || held + stack.Count <= capacity)
+        {
+            contents[k].Add(stack);
+            return;
+        }
+
+        if (_items.Create(stack.Item, stack.Count) is { } dropped) world.GroundItems.Drop(dropped, m.Position, 0);
+    }
+
+    /// <summary>
+    /// Puts the sections' stacks back after the craft's items are set: a section's own ingredient as its items, anything else (and all an unused
+    /// section holds) as leftovers.
+    /// </summary>
+    static void PutContents(Machine m, List<(string Item, int Count)>[] contents)
+    {
+        for (int k = 0; k < m.Inputs.Length; k++)
+        {
+            var slot = m.Inputs[k];
+            foreach (var (item, count) in contents[k])
+            {
+                if (!slot.Idle && item == slot.Item) slot.Count += count;
+                else slot.AddStray(item, count);
+            }
         }
     }
 
@@ -208,6 +281,14 @@ public sealed partial class ProductionSystem
         }
 
         Bind(world, m, state, job);
+
+        // Leftovers in a drawn section stop the bench (CraftingBuilding::update FUN_1402b5680, Verified: status 2 becomes 0) until taken.
+        if (Array.Exists(m.Inputs, i => i.Invalid))
+        {
+            m.Status = 0;
+            return false;
+        }
+
         if (job.Critical == 2)
         {
             float chance = CraftBench.CriticalChance(Math.Max(0, skill), m.Data.Stat, job.Option.Level);

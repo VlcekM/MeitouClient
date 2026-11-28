@@ -555,10 +555,12 @@ sealed class ProductionWindows(PlayerInterface player)
 
             if (m.Craft is not null)
             {
-                // A crafting bench's input: "Empty!" for an empty section with nothing taken in, else "OK" (a section holds only its ingredient here,
-                // so never "Invalid item!").
+                // A crafting bench's input: "Invalid item!" while a leftover of another record is its first item, "Empty!" for an empty section
+                // with nothing taken in, else "OK".
                 bool empty = input.Count <= 0 && input.Fill <= 0;
-                b.Text[$"Input{n}StatusText"] = empty ? "#afa68b" + Loc.Tr("Empty!") : HudPanels.TipGood + Loc.Tr("OK");
+                b.Text[$"Input{n}StatusText"] = input.Stray is not null ? HudPanels.TipBad + Loc.Tr("Invalid item!")
+                    : empty ? "#afa68b" + Loc.Tr("Empty!")
+                    : HudPanels.TipGood + Loc.Tr("OK");
             }
             else
             {
@@ -739,6 +741,20 @@ sealed class ProductionWindows(PlayerInterface player)
     void AddSlot(List<UiControl> controls, MachineSnapshot m, string name, MachineSlotView view, int code)
     {
         if (SizeSection(controls, name) is not var (section, clip)) return;
+
+        // A bench section's leftover is its first item: it is drawn (and taken) in place of the ingredient.
+        if (view.Stray is { } stray)
+        {
+            view = view with
+            {
+                Item = stray.Item,
+                Name = stray.Name,
+                Count = stray.Count,
+                ItemWidth = stray.ItemWidth,
+                ItemHeight = stray.ItemHeight,
+                Held = stray.Held,
+            };
+        }
 
         // The item sits at the section's top left at its own footprint (a bench's sections can be larger).
         var b = view.ItemWidth > 0

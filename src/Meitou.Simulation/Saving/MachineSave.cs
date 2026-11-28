@@ -285,11 +285,11 @@ public static class MachineSave
         var list = new List<SaveItem>();
         for (int k = 0; k < m.Inputs.Length; k++)
         {
-            if (m.Inputs[k].Count > 0)
-            {
-                string section = "in" + (k + 1).ToString(CultureInfo.InvariantCulture);
-                list.Add(new SaveItem { BaseId = m.Inputs[k].Item, Section = section, Quantity = m.Inputs[k].Count });
-            }
+            string section = "in" + (k + 1).ToString(CultureInfo.InvariantCulture);
+            foreach (var stray in m.Inputs[k].Strays)
+                list.Add(new SaveItem { BaseId = stray.Item, Section = section, Quantity = stray.Count });
+
+            if (m.Inputs[k].Count > 0) list.Add(new SaveItem { BaseId = m.Inputs[k].Item, Section = section, Quantity = m.Inputs[k].Count });
         }
 
         if (m.Output is { Count: > 0 } o) list.Add(new SaveItem { BaseId = o.Recipe.Item, Section = "out", Quantity = o.Count });
@@ -373,7 +373,11 @@ public static class MachineSave
             {
                 o.Count = Math.Min(o.Recipe.Capacity, o.Count + item.Quantity);
             }
-            else if (k >= 0 && k < m.Inputs.Length && (m.Inputs[k].Item == item.BaseId || m.Craft is not null && m.Inputs[k].Count == 0))
+            else if (k >= 0 && k < m.Inputs.Length && m.Craft is { } bench && m.Inputs[k] is var slot && !TakesSaved(bench, slot, item.BaseId))
+            {
+                slot.AddStray(item.BaseId, item.Quantity);
+            }
+            else if (k >= 0 && k < m.Inputs.Length && (m.Inputs[k].Item == item.BaseId || m.Craft is not null))
             {
                 // A crafting bench's sections hold its last craft's ingredients, also with nothing queued.
                 m.Inputs[k].Item = item.BaseId;
@@ -386,6 +390,17 @@ public static class MachineSave
         }
 
         if (m.Storage is { } grid) PutInGrid(grid, storage, factory, m.Data.IsFurnace);
+    }
+
+    /// <summary>
+    /// Whether a bench's section reads a saved item of <paramref name="record"/> as its own: its bound craft's ingredient, or with no craft bound
+    /// the first item of an empty section (its last craft's); any other is a leftover (<see cref="InputSlot.Strays"/>).
+    /// </summary>
+    static bool TakesSaved(CraftState bench, InputSlot slot, string record)
+    {
+        if (bench.Bound is not null) return !slot.Idle && slot.Item == record;
+
+        return slot.Item == record || slot.Count == 0 && slot.Strays.Count == 0;
     }
 
     /// <summary>

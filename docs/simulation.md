@@ -2116,7 +2116,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   RNG: `RngPurpose.Farm` (replanting, harvest rolls), `RngPurpose.Craft` (critical rolls).
 - **Crafting** (`ProductionSystem.Crafting.cs`, data `Construction/CraftingData.cs`). `QueueCraft` (at most 20),
   `CancelCraft`, `RepeatCrafts`. The first craft binds the input sections to its ingredients (other items in a section
-  fall on the ground); finished items wait in the output (section `out`) up to the option's store, then the bench reports
+  stay as leftovers that stop the bench until an operator takes them, [leftover ingredients](game/buildings-production.md#crafting)); finished items wait in the output (section `out`) up to the option's store, then the bench reports
   output full. Benches listing fewer `consumes` than a recipe's ingredients get extra sections. A repeating queue puts
   each finished craft back at its end. Crafts no research lists are always available.
 - **Research repeats.** A `repeats` research can be done repeats+1 times, each paid at `cost x repeat mult^n`.

@@ -639,8 +639,8 @@ public class ProductionTests
     // ------------------------------------------------------------------ crafting
 
     /// <summary>
-    /// Queueing a gadget rebinds the workshop's water section to crops (the water falls out); two gadgets draw 2 crops and wait in the output until
-    /// taken; a half-made third and the rebound section survive a save round-trip (docs/game/buildings-production.md "Crafting").
+    /// Queueing a gadget rebinds the workshop's water section to crops (the water stays as a leftover the operator takes); two gadgets draw 2 crops
+    /// and wait in the output until taken; a half-made third and the rebound section survive a save round-trip (docs/game/buildings-production.md "Crafting").
     /// </summary>
     [Fact]
     public void A_craft_rebinds_its_section_draws_ingredients_waits_to_be_taken_and_saves()
@@ -660,7 +660,8 @@ public class ProductionTests
         var section = rig.Machine(0).Inputs[0];
 
         Assert.Equal((Crop, 0, 1f), (section.Item, section.Count, section.Rate));
-        Assert.Equal(2, rig.World.GroundItems.All.Where(g => g.Item.Record == Water).Sum(g => g.Item.Quantity));
+        Assert.Equal([(Water, 2)], section.Strays.Select(s => (s.Item, s.Count)));
+        Assert.DoesNotContain(rig.World.GroundItems.All, g => g.Item.Record == Water);
 
         rig.Put(worker, Crop, 0, 0);
         rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
@@ -670,6 +671,8 @@ public class ProductionTests
         Assert.Empty(craft.Queue);
         Assert.Equal(2, craft.Done.Sum(i => i.Quantity));
         Assert.Equal(3, section.Count + section.Level, 0.01f);
+        Assert.Empty(section.Strays);
+        Assert.Equal(2, rig.Count(worker, Water));
 
         rig.World.Commands.Enqueue(new TakeFromMachine(worker, rig.Sites[0], -2) { Tick = rig.World.Tick });
         rig.World.RunTick();

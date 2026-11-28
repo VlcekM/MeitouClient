@@ -37,7 +37,10 @@ public sealed partial class ProductionSystem
     bool StartHaul(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul = false)
     {
         if (cold.Inventory is not { } inv) return false;
-        bool changed = PutCarried(inv, m);
+
+        // A bench's leftover ingredients in a drawn section are taken before it is filled (row 87 needs !169, which row 92 gives).
+        bool changed = TakeStrays(world, cold, inv, at, m, spare: false);
+        changed |= PutCarried(inv, m);
 
         // A full output is taken only when some storage takes it; without one the machine stays full.
         bool took = false;
@@ -48,9 +51,12 @@ public sealed partial class ProductionSystem
             if (moved > 0) { output.Count -= moved; changed = took = true; }
         }
 
-        // A bench full on its first craft: its finished items a storage takes (#762).
+        // A bench full on its first craft: its finished items a storage takes (#762), and the leftovers of its unused sections with them.
         if (m.Craft is { } craft && CraftFull(craft) && TakeDone(craft, inv, i => StorageFor(world, site, i, cold, at) is not null))
+        {
+            TakeStrays(world, cold, inv, at, m, spare: true);
             changed = took = true;
+        }
 
         if (changed) world.Machines.Touch();
 
@@ -360,6 +366,52 @@ public sealed partial class ProductionSystem
         }
 
         return moved;
+    }
+
+    /// <summary>
+    /// <c>Task_EmptyMachine</c> with flag 0 (row 92, <c>FUN_14033cd10</c>, <b>Verified</b>) at a bench with leftovers: of the leftover records
+    /// <c>CraftingBuilding::getItemsWeWantRidOf</c> (<c>FUN_1402b5450</c>) lists, in section order, the first the town wants (<see cref="FillDemand.Count"/>)
+    /// is taken up to that count, else, as at any bench, 1 of the last the character has room for; a unit at a time while there is room. The
+    /// drawn sections' leftovers are listed always, an unused section's (<paramref name="spare"/>) only while the output is emptied
+    /// (<c>isProductionFull</c> <c>FUN_1402b5320</c> ignores them on their own). True when any moved.
+    /// </summary>
+    bool TakeStrays(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, bool spare)
+    {
+        var listed = m.Inputs
+            .Where(i => i.Invalid || spare && i.Idle)
+            .SelectMany(i => i.Strays.Select(s => (Slot: i, s.Item)))
+            .ToList();
+        if (listed.Count == 0) return false;
+
+        foreach (var (slot, item) in listed)
+        {
+            if (_items.Create(item, 1) is not { } one) continue;
+
+            int wanted = FillDemand.Count(world, _towns, cold, at, one, m.Site, m.Data.Id);
+            if (wanted > 0) return TakeStray(world, inv, slot, item, wanted);
+        }
+
+        var last = listed.LastOrDefault(s => CanFit(inv, s.Item));
+        return last.Slot is not null && TakeStray(world, inv, last.Slot, last.Item, 1);
+    }
+
+    /// <summary>
+    /// Moves up to <paramref name="count"/> leftover units of <paramref name="item"/> from <paramref name="slot"/> into the inventory, a unit at a
+    /// time while there is room; true when any moved.
+    /// </summary>
+    bool TakeStray(World world, Inventory inv, InputSlot slot, string item, int count)
+    {
+        int moved = 0;
+        while (moved < count && slot.Strays.Exists(s => s.Item == item) && _items.Create(item, 1) is { } unit && inv.HasRoomFor(unit)
+            && inv.Add(unit))
+        {
+            slot.TakeStray(item, 1);
+            moved++;
+        }
+
+        if (moved > 0) world.Machines.Touch();
+
+        return moved > 0;
     }
 
     /// <summary>

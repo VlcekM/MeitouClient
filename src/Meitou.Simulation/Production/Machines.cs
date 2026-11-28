@@ -38,15 +38,73 @@ public sealed class InputSlot(RecipeInput recipe)
     public bool Idle { get; set; }
 
     /// <summary>
+    /// A crafting bench section's items of other records than <see cref="Item"/>, oldest first: a recipe switch leaves them in the section
+    /// (<b>Verified</b>, <c>FUN_1402bb470</c> only changes the section's filter), where they block the bench until an operator takes them
+    /// (docs/game/buildings-production.md "Crafting", Leftover ingredients).
+    /// </summary>
+    public List<StrayStack> Strays { get; } = [];
+
+    /// <summary>
     /// Whether the section takes units of <paramref name="record"/>: its item, unless it is <see cref="Idle"/>.
     /// </summary>
     public bool Takes(string record) => !Idle && Item == record;
 
     /// <summary>
-    /// The units an operator puts into the section (the Auto haul fill): its capacity less what it holds, 0 when it draws nothing (rate 0) or its
-    /// capacity is not positive.
+    /// The units an operator puts into the section (the Auto haul fill): its capacity less what it holds, leftovers included, 0 when it draws
+    /// nothing (rate 0) or its capacity is not positive.
     /// </summary>
-    public int FillRoom => Rate > 0 ? Math.Max(0, Recipe.Capacity - Count) : 0;
+    public int FillRoom => Rate > 0 ? Math.Max(0, Recipe.Capacity - Count - StrayCount) : 0;
+
+    /// <summary>
+    /// The units of <see cref="Strays"/>.
+    /// </summary>
+    public int StrayCount => Strays.Sum(s => s.Count);
+
+    /// <summary>
+    /// Whether the section's leftovers stop its bench: it draws its item (<c>CraftingBuilding::isAnyInputsInvalidType</c> <c>FUN_1402b5560</c>,
+    /// <b>Verified</b>: a section with a rate and an item whose first item is of another record).
+    /// </summary>
+    public bool Invalid => Rate > 0 && !Idle && Strays.Count > 0;
+
+    /// <summary>
+    /// Adds <paramref name="count"/> leftover units of <paramref name="item"/> to the section, joining a leftover stack of that record.
+    /// </summary>
+    public void AddStray(string item, int count)
+    {
+        if (count <= 0) return;
+
+        if (Strays.Find(s => s.Item == item) is { } stack) stack.Count += count;
+        else Strays.Add(new StrayStack(item) { Count = count });
+    }
+
+    /// <summary>
+    /// Takes up to <paramref name="count"/> leftover units of <paramref name="item"/> out of the section; returns how many it took.
+    /// </summary>
+    public int TakeStray(string item, int count)
+    {
+        if (Strays.Find(s => s.Item == item) is not { } stack) return 0;
+
+        int n = Math.Min(count, stack.Count);
+        stack.Count -= n;
+        if (stack.Count <= 0) Strays.Remove(stack);
+
+        return n;
+    }
+}
+
+/// <summary>
+/// Leftover units of one record in a crafting bench's section (<see cref="InputSlot.Strays"/>).
+/// </summary>
+public sealed class StrayStack(string item)
+{
+    /// <summary>
+    /// The record of the units.
+    /// </summary>
+    public string Item { get; } = item;
+    /// <summary>
+    /// How many units the section holds.
+    /// </summary>
+    public int Count { get; set; }
 }
 
 /// <summary>

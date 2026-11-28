@@ -903,6 +903,17 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   Meitou (`ProductionSystem.OutputFull`): full once the output holds an item and no stack of the craft's item with room, or the craft's store.
 - **Unused sections** (**Verified**, `FUN_1402bb470`): a section past the bound craft's inputs gets no item and is disabled (`InventorySection::setEnabled`,
   which refuses items) while it is empty; the window shows it as `-` ([Selected building](ui-screens.md#selected-building)). Meitou: `InputSlot.Idle`.
+- **Leftover ingredients** (**Verified**, decompile; #1631). A recipe switch (`setProductionItem` `FUN_1402bb470`) only changes each section's filter: items
+  of another record stay in the section. With two or more sections, when neither of the first two holds its new ingredient as its first item, their first
+  items trade sections if either is the other's new ingredient, or if section 2 gets none, is empty and section 1 holds something; an item its new section
+  cannot take drops on the ground at the building (`FUN_14054e630`). A drawn section whose first item is not its ingredient
+  (`isAnyInputsInvalidType` `FUN_1402b5560`) turns status 2 into 0 (`update` `FUN_1402b5680`), the window shows "Invalid item!", and state 169
+  `isMachineInputInvalid` (`FUN_1405975d0`, bench class 6) holds, which row 87 needs false. Row 92 (`Task_EmptyMachine`) gives it: of the output's item
+  and each section's foreign first item (`getItemsWeWantRidOf` `FUN_1402b5450`) it takes the first record the town wants, up to that count, else 1 of
+  the last the character has room for, a unit at a time into its inventory. `isProductionFull` (`FUN_1402b5320`, state 63) is that list non-empty,
+  unless the output is empty and every listed item lies in a section with no ingredient. Meitou: `InputSlot.Strays` (saved in their `in<k>`
+  section), `ProductionSystem.Bind` / `SwapCrossed`, `TakeStrays` (with AutoHaul; an unused section's along with the finished items), and the player
+  can take them from the section. A section's same-record items count as one stack.
 - **Partial levels** (**Verified**, `FUN_1402bb470`, `FUN_1402b8440`): the bench keeps a map item -> level (+0x520). A recipe switch first stores every
   section's level under its item, then each section taking an ingredient gets `map[item]` (0 when absent), so a half-used ingredient comes back when
   the recipe does. A save stores the sections' levels in the map, then writes each entry above 0 (k counts written entries only); a load fills the map

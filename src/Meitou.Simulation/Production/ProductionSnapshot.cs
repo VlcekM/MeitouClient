@@ -15,7 +15,16 @@ public readonly record struct MachineSlotView(string Item, string Name, int Coun
     /// The held stack as the item it comes out as (null while empty): what its cell's item tooltip lists, as an inventory item's.
     /// </summary>
     public InventoryItemView? Held { get; init; }
+    /// <summary>
+    /// A bench section's first leftover stack (<see cref="InputSlot.Strays"/>), shown in the section in place of its ingredient; null with none.
+    /// </summary>
+    public MachineStrayView? Stray { get; init; }
 }
+
+/// <summary>
+/// A leftover stack in a bench section as the host shows it: its item, name, count and footprint, and the item a take hands out.
+/// </summary>
+public readonly record struct MachineStrayView(string Item, string Name, int Count, int ItemWidth, int ItemHeight, InventoryItemView? Held);
 
 /// <summary>
 /// A farm as the host shows it (docs/simulation.md "Production"); <c>HarvestProgress</c> is the plant being harvested, 0..1 (the building window's
@@ -406,7 +415,21 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
         var (width, height) = m.Data.Craft is { PresetInputs: false } bench ? (bench.InputWidth, bench.InputHeight) : (itemWidth, itemHeight);
 
         return new MachineSlotView(i.Item, info?.Name ?? i.Item, i.Count, i.Recipe.Capacity, Math.Clamp(i.Level, 0, 1), width, height, i.Idle,
-            itemWidth, itemHeight) { Held = HeldView(i.Item, i.Count, items) };
+            itemWidth, itemHeight) { Held = HeldView(i.Item, i.Count, items), Stray = StrayView(i, items) };
+    }
+
+    /// <summary>
+    /// A section's first leftover stack; null with none.
+    /// </summary>
+    static MachineStrayView? StrayView(InputSlot i, ItemFactory items)
+    {
+        if (i.Strays.Count == 0) return null;
+
+        var stray = i.Strays[0];
+        var info = items.Info(stray.Item);
+
+        return new MachineStrayView(stray.Item, info?.Name ?? stray.Item, stray.Count, info?.Width ?? 1, info?.Height ?? 1,
+            HeldView(stray.Item, stray.Count, items));
     }
 
     /// <summary>

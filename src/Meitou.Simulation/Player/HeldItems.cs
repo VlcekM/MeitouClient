@@ -236,6 +236,17 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
+    /// The machine section a lift names that holds leftovers of the lifted record; null for any other.
+    /// </summary>
+    static Production.InputSlot? StrayInput(Production.Machine m, InventoryItemToken t)
+    {
+        int k = InputIndex(t.Section);
+        if (k < 0 || k >= m.Inputs.Length) return null;
+
+        return m.Inputs[k].Strays.Exists(s => s.Item == t.Record) ? m.Inputs[k] : null;
+    }
+
+    /// <summary>
     /// A lift out of a machine in reach: its storage grid, its crafted items or its input or output counts (a new item of the slot's record); its
     /// window is redrawn after a lift.
     /// </summary>
@@ -256,6 +267,15 @@ sealed class HeldItems(PopulationData? data)
             bool whole = count >= item.Quantity;
             if (whole) craft.Done.Remove(item);
             Hold(world, lift, whole ? item : Part(item, count), null, "out", t.Index, 0);
+        }
+        else if (StrayInput(m, t) is { } input)
+        {
+            // A bench section's leftover (Production.InputSlot.Strays), shown as its first item.
+            int n = Math.Min(Math.Max(1, lift.Count), input.Strays.Find(s => s.Item == t.Record)!.Count);
+            if (data?.Items.Create(t.Record, n) is not { } made) return;
+
+            input.TakeStray(t.Record, n);
+            Hold(world, lift, made, null, t.Section, 0, 0);
         }
         else
         {
@@ -980,8 +1000,10 @@ sealed class HeldItems(PopulationData? data)
                 craft.Done.Insert(Math.Clamp(held.X, 0, craft.Done.Count), item);
             else if (held.Section == "out" && m.Output is { } output && output.Recipe.Item == item.Record)
                 output.Count += item.Quantity;
-            else if (k >= 0 && k < m.Inputs.Length && m.Inputs[k].Item == item.Record)
+            else if (k >= 0 && k < m.Inputs.Length && m.Inputs[k].Item == item.Record && !m.Inputs[k].Idle)
                 m.Inputs[k].Count += item.Quantity;
+            else if (k >= 0 && k < m.Inputs.Length && m.Craft is not null)
+                m.Inputs[k].AddStray(item.Record, item.Quantity);
             else
                 back = false;
             world.Machines.Touch();

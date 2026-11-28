@@ -292,6 +292,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         void Drop(ItemInstance? item) { if (item is not null) world.GroundItems.Drop(item, at, 0); }
         foreach (var i in old.Inputs)
         {
+            foreach (var stray in i.Strays) Drop(_items.Create(stray.Item, stray.Count));
             if (i.Count <= 0) continue;
             if (Array.Find(m.Inputs, n => n.Item == i.Item) is { } into) { into.Count += i.Count; into.Level = Math.Max(into.Level, i.Level); }
             else Drop(_items.Create(i.Item, i.Count));
@@ -342,7 +343,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var at = m.Position;
         void Drop(ItemInstance? item) { if (item is not null) world.GroundItems.Drop(item, at, 0); }
-        foreach (var i in m.Inputs) if (i.Count > 0) Drop(_items.Create(i.Item, i.Count));
+        foreach (var i in m.Inputs)
+        {
+            foreach (var stray in i.Strays) Drop(_items.Create(stray.Item, stray.Count));
+            if (i.Count > 0) Drop(_items.Create(i.Item, i.Count));
+        }
+
         if (m.Output is { Count: > 0 } o) Drop(_items.Create(o.Recipe.Item, o.Count));
         if (m.Storage is { } s) foreach (var item in s.Items.ToList()) Drop(item);
         if (m.Craft is { } c) foreach (var item in c.Done) Drop(item);
