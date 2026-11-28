@@ -483,7 +483,9 @@ public static class MachineSave
     /// </summary>
     internal static void ReadProduction(FcsRecord state, Machine m)
     {
-        if (state.Floats.TryGetValue("resource mult", out float y)) m.Yield = y;
+        // FarmBuilding::setupResources (FUN_1400e82a0) computes a farm's fertility factor from the ground resource after load, so saved
+        // resource mult must not overwrite m.Yield for a farm.
+        if (m.Farm is null && state.Floats.TryGetValue("resource mult", out float y)) m.Yield = y;
         if (m.Output is { } o) o.Progress = state.Floats.GetValueOrDefault("production amount");
         for (int k = 0; k < m.Inputs.Length; k++)
             m.Inputs[k].Level = state.Floats.GetValueOrDefault("consumption amount-" + k.ToString(CultureInfo.InvariantCulture));

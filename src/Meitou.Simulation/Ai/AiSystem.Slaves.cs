@@ -31,7 +31,7 @@ public sealed partial class AiSystem
     /// the one whose slot it holds or a pick with a free slot.
     /// </summary>
     bool WorkWanted(World world, CharacterId self, AiMind mind, CampaignTown town, TaskType type) =>
-        WorkAllowed(world, self.Slot, town) && (HoldsWork(mind, town, type) || PickWork(world, self, town, mind.WorkEpoch, type) is not null);
+        WorkAllowed(world, self.Slot, town) && (HoldsWork(world, mind, town, type) || PickWork(world, self, town, mind.WorkEpoch, type) is not null);
 
     /// <summary>
     /// Stamps member <paramref name="k"/>'s work town (<see cref="WorkTownAt"/>) when it has a player-faction mind. Serial.

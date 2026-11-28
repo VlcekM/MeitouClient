@@ -9,7 +9,7 @@ using Meitou.Simulation.Factions;
 namespace Meitou.Simulation.Combat;
 
 /// <summary>
-/// A blow's attack zone (<c>attackImpactCheck</c>): the characters and the walls and doors a swing hits besides its target.
+/// A blow's attack zone (<c>attackImpactCheck</c>): the characters a swing hits besides its target.
 /// </summary>
 public sealed partial class CombatSystem
 {
@@ -19,8 +19,7 @@ public sealed partial class CombatSystem
     internal const int ZoneCapacity = 20;
 
     /// <summary>
-    /// The <see cref="Effect.Kind"/> of the walls and doors a blow's zone may still hit: the target is the attacker, <c>Arg</c> the blow (+0x100 when
-    /// it hit a character), <c>Amount</c> the attack number, <c>Position.X</c> the hits left, <c>Position.Y</c> the technique.
+    /// Kept for binary compatibility; melee attack zones query characters only and no longer emit this effect (<see cref="Strike"/>).
     /// </summary>
     public const int ZoneBuildingsEffect = 4;
 
@@ -143,12 +142,8 @@ public sealed partial class CombatSystem
         for (int n = 0; n < hits; n++)
             effects.Emit(i, scan.Slots[n], BlowEffect, s.AttackSeq, new Vector3(s.AttackTech, 0, 0), blow);
 
-        // The walls and doors in it take the hits left (looked up in the serial apply: the building lookups are not thread-safe).
-        int left = Math.Max(1, tech.MaxSimultaneousHits) - hits;
-        if (left <= 0 || (Construction is null && Locks is null)) return;
-
-        int flags = blow | (hits > 0 ? 0x100 : 0);
-        effects.Emit(i, i, ZoneBuildingsEffect, s.AttackSeq, new Vector3(left, s.AttackTech, 0), flags);
+        // calculateTargetsInAttackZone (FUN_1406087a0) calls the overlap query FUN_1407862e0 with type 1 (characters only, dynamic shapes), so its
+        // type 0 (building) branch is never reached and stray melee blows never damage doors or walls; only Task_BashDoor (LockSystem) does.
     }
 
     /// <summary>
@@ -258,70 +253,22 @@ public sealed partial class CombatSystem
 
     #endregion
 
-    #region Buildings in the zone
+    #region Buildings
 
     /// <summary>
-    /// The doors and walls a blow's zone reaches (<see cref="ZoneBuildings.Collect"/>).
-    /// </summary>
-    readonly ZoneBuildings _zoneBuildings = new();
-
-    /// <summary>
-    /// The construction system, for which sites are walls (<see cref="Construction.ConstructionSystem.Data"/>) and their footprints; null: blows hit
-    /// no wall.
+    /// Kept for binary compatibility; melee attack zones query characters only (<see cref="Strike"/>).
     /// </summary>
     public Construction.ConstructionSystem? Construction { get; set; }
 
     /// <summary>
-    /// The lock system, whose door damage a blow on a door takes (<see cref="Locks.LockSystem.Strike"/>); null: blows hit no door.
+    /// The lock system, used to check whether a closed door blocks melee threats and ranged fire.
     /// </summary>
     public Locks.LockSystem? Locks { get; set; }
 
     /// <summary>
-    /// The walls and doors in a blow's zone (<c>attackImpactCheck</c>: <c>WallBuilding</c> and <c>DoorStuff</c> are the buildings whose
-    /// <c>hitByMeleeAttack</c> does anything, docs/game/combat.md "Attack zone"), up to the hits the characters left, nearest first: the attacker's
-    /// damage packet (times the blow's power) gives f = 2 blunt + 0.5 cut; a door takes clamp(f, 20, 60) (<see cref="Locks.LockSystem.Strike"/>), a
-    /// wall clamp(f / 2, 10, 60) x 0.003 off its progress (its wall line's for an attached piece), destroyed at 0. A broken door takes nothing.
-    /// Engine readings: a wall counts when its footprint hull is within the box's half width of its axis's three points (near end, centre, far end),
-    /// a door when its leaf's centre is in the box widened by the leaf's half width; the walls and doors come after the characters.
-    /// </summary>
-    void ApplyZoneBuildings(World world, in Effect e)
-    {
-        int a = e.Target, blow = e.Arg & 0xff, left = (int)e.Position.X;
-        ref var aSlot = ref _write[a];
-        if (aSlot.CancelTick == (int)world.Tick) return;
-        if (world.Characters.Cold(a) is not { Fighter: { } fighter, Stats: { } stats, Medical: not null } cold) return;
-
-        var tech = _techniques[(int)e.Position.Y];
-        var zone = ZoneOf(world, a, aSlot, cold, tech, blow);
-        float str = Eff(cold, StatsEnumerated.Strength);
-        var raw = fighter.Unarmed
-            ? DamageFormulas.UnarmedPacket(UnarmedRating(world, a, cold, fighter), stats.ScaledToughness, str,
-                fighter.FistsItem, TargetKind.None,
-                null, fighter.DamageOutput, _combat)
-            : DamageFormulas.Packet(WeaponSkillLevel(cold, fighter), Eff(cold, StatsEnumerated.Dexterity), str,
-                fighter.Weapon!, TargetKind.None,
-                null, fighter.DamageOutput, _combat);
-        var packet = Powered(raw, tech, blow);
-        float f = 2 * packet.Blunt + 0.5f * packet.Cut;
-
-        var found = _zoneBuildings.Collect(world, zone, Locks, Construction);
-        if (found.Count == 0) return;
-
-        for (int n = 0; n < found.Count && n < left; n++)
-        {
-            var (_, doorId, wall) = found[n];
-            if (doorId is not null && world.Fixtures.Find(doorId) is { } door)
-                global::Meitou.Simulation.Locks.LockSystem.Strike(world, door, Math.Clamp(f, 20, 60));
-            else if (wall is not null) StrikeWall(world, wall, f, a);
-        }
-
-        if ((e.Arg & 0x100) == 0 && aSlot.AttackSeq == (int)e.Amount && aSlot.AttackTech >= 0) aSlot.LastOutcome = BlowOutcome.Hit;
-    }
-
-    /// <summary>
     /// A blow on a wall building (<c>WallBuilding</c> damage, docs/game/buildings-production.md): <paramref name="f"/> = 2 blunt + 0.5 cut of the
     /// attacker's packet; clamp(f / 2, 10, 60) x 0.003 off the progress of the wall line (an attached piece's parent), destroyed at 0 with the
-    /// wall-broken sound at <paramref name="attacker"/>. Shared by the fight's blows and the bashers' swings (Smashing, 272).
+    /// wall-broken sound at <paramref name="attacker"/>. Called by the bashers' swings (Smashing, 272).
     /// </summary>
     internal static bool StrikeWall(World world, Construction.BuildSite wall, float f, int attacker)
     {
