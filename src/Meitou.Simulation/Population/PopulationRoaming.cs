@@ -68,12 +68,12 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Whether a wanted platoon may be made now: the host's <see cref="ZoneGate"/> holds it back until the navmesh is ready, in its town's zones for
-    /// a town's own (<see cref="TownBound"/>: as the town's load is gated, <see cref="TownZonesReady"/>; its members may stand in a neighbouring
-    /// zone), else in its own zone.
+    /// a town's own (<see cref="TownBound"/>) when its town is active (<see cref="TownZonesReady"/>; its members may stand in a neighbouring
+    /// zone), else in its own zone (so a resident carried away from its town still loads where it was saved).
     /// </summary>
     bool Ready(World world, Platoon p)
     {
-        if (TownBound(world, p)) return TownZonesReady(_data.Sites[p.Origin]);
+        if (TownBound(world, p) && _active.Contains(_data.Sites[p.Origin].Zone)) return TownZonesReady(_data.Sites[p.Origin]);
 
         return ZoneGate is not { } gate || gate(WorldLayout.ZoneOf(p.Position.X, p.Position.Y));
     }

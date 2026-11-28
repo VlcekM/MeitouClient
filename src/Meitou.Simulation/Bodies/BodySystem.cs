@@ -415,9 +415,15 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// The medical context of one character's step.
     /// </summary>
     MedicalContext ContextOf(
-        World world, int i, CharacterCold cold, MedicalState medical, RaceData race, CharacterStats stats, in CharacterHot n, float encumbrance)
+        World world, int i, CharacterCold cold, MedicalState medical, RaceData race, CharacterStats stats, in CharacterHot n, float encumbrance,
+        bool readOnly = false)
     {
         var (bed, bedFactor) = BedOf(world, cold, in n);
+        bool idle = !readOnly
+            ? AmIdle(world, cold, medical, in n)
+            : medical.Incapacitated
+                ? cold.AmIdle
+                : Still(cold, in n) && n.Task == (byte)CharacterTask.Idle && !CharacterFacts.GettingUp(cold, world.Tick);
         return new MedicalContext(Constants, Options, race)
         {
             EncumbranceFactor = encumbrance,
@@ -438,9 +444,9 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             GetUpUnasked = i < _unasked.Length && _unasked[i],
             Still = Still(cold, in n),
             UseHungerRate = UseHungerRate(cold, in n),
-            Idle = AmIdle(world, cold, medical, in n),
+            Idle = idle,
             BudgetSeconds = cold.MedicalBudgetSeconds,
-            Needs = world.NeedRateFilters.Active ? world : null,
+            Needs = !readOnly && world.NeedRateFilters.Active ? world : null,
             NeedsOf = world.Characters.IdOf(i),
         };
     }
@@ -596,6 +602,24 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         float rate = fists ? 1 - (cold.Fighter?.EncumbranceFactor ?? 1)
             : _xp.WeaponWeightStrengthFactor(Combat.CombatSystem.HandWeight(cold), stats.Strength, medical.StatMultiplier(StatsEnumerated.Strength));
         return x with { StrengthXp = rate, Fighting = true, Fists = fists };
+    }
+
+    /// <summary>
+    /// Read-only raw extended HUD numbers (before <see cref="WithCombatMode"/>) for a published character, so an inspected NPC or a freshly loaded
+    /// save still shows live values while paused without mutating simulation state or firing code-mod need-rate filters outside the body step.
+    /// </summary>
+    internal ExtendedStats ExtendedFor(World world, int i, CharacterCold cold, MedicalState medical, RaceData race, CharacterStats stats,
+        in CharacterHot hot)
+    {
+        float load = cold.Inventory?.ContentWeight(world.Player.Held, skipDeath: !medical.Dead) ?? 0;
+        bool carrying = !cold.Carrying.IsNone;
+        float encumbrance = load <= 0 && !carrying
+            ? 1
+            : Encumbrance.Factor(Constants, load, carrying, stats.Strength, medical.StatMultiplier(StatsEnumerated.Strength),
+                stats.CarryModifiersOrNull);
+        float speed = cold.StatsTopSpeed ?? cold.TopSpeedNow ?? TopSpeedNow(world, i, cold, race, stats, medical, encumbrance);
+        var ctx = ContextOf(world, i, cold, medical, race, stats, in hot, encumbrance, readOnly: true);
+        return ExtendedOf(cold, stats, race, medical, speed, encumbrance, in ctx, carrying);
     }
 
     /// <summary>

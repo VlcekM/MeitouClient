@@ -1103,11 +1103,13 @@ public sealed partial class World
         bool moving = hot.Velocity.X * hot.Velocity.X + hot.Velocity.Z * hot.Velocity.Z > 0.1f * 0.1f;
         int mode = combat?.StatsDisplayMode(id, cold, moving) ?? (cold.Fighter is { Unarmed: false } ? 0 : 1);
         var hc = combat?.HudNumbers(this, id.Slot, cold);
-        var lines = HudTips.Lines(cold, med, stats, hc, constants, inBuilding, inside, mode);
-        bool combatMode = combat is not null && CharacterFacts.InCombatMode(combat, Characters, id, cold, true, true);
-        var extended = cold.Extended is { } x0 && SystemOf<BodySystem>() is { } bodies
-            ? bodies.WithCombatMode(x0, cold, combatMode)
+        var bodies = SystemOf<BodySystem>();
+        var rawExtended = (!cold.IsPlayer || cold.Extended.RunValue <= 0) && bodies is not null
+            ? bodies.ExtendedFor(this, id.Slot, cold, med, race, stats, in hot)
             : cold.Extended;
+        var lines = HudTips.Lines(cold, med, stats, hc, constants, inBuilding, inside, mode, rawExtended);
+        bool combatMode = combat is not null && CharacterFacts.InCombatMode(combat, Characters, id, cold, true, true);
+        var extended = bodies is not null ? bodies.WithCombatMode(rawExtended, cold, combatMode) : rawExtended;
         bool stealthMode = (cold.Orders & CharacterOrders.Sneak) != 0 && !combatMode;
         return new HudView(med.Blood, MedicalState.BloodCapacity(race, stats.Strength, med.HasStatsObject, med.ScaleK, med.ScaleZ), med.Bleeding,
             cold.Fighter?.EncumbranceFactor ?? 1, lines.AsReadOnly(), extended)
@@ -1118,7 +1120,7 @@ public sealed partial class World
             ExtendedTips = extended is { } x ? HudTips.Extended(cold, med, race, stats, x, constants, stealthMode) : null,
             Skill = SkillLine(id, cold, med, race, stats, hot, combat, mode),
             KoPoint = constants is null ? null : MedicalState.KoPoint(constants, stats.ScaledToughness),
-            StatReadouts = HudTips.StatsWindow(cold, med, race, stats, hc, constants, db)
+            StatReadouts = HudTips.StatsWindow(cold, med, race, stats, hc, constants, db, rawExtended)
         };
     }
 
