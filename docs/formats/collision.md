@@ -37,7 +37,11 @@ except where a cooked file of the name exists: the base game ships cooked files 
 mod ships its own cooked file. Meitou (`CollisionPaths.ResolveCollision`, for every file the collision cache reads and for door frames) reads
 the XML beside the unscaled cooked file of the name, else the XML found by bare name (General first, then the other groups; an enabled mod's
 `RE_Kenshi.json` rebind of that file applies, [rekenshi](rekenshi-data.md)), else the path as written. It checks the unscaled cooked name for every part: a scaled part whose own cooked file is missing, where the base game has the
-unscaled one and a mod replaces the XML, keeps the base XML in Meitou but uses the mod's in the original.
+unscaled one and a mod replaces the XML, keeps the base XML in Meitou but uses the mod's in the original. A mod may ship only scaled cooked files:
+sideways wall ramp (Workshop 2861093986) has `Wall2 Side Staircase L_col_0.6.bin` / `_1.1` / `_1.7` / `_2.2` and no `_col.bin` beside its XML, so its
+scale-1.1 ramps use `_1.1.bin` in the original and the XML in Meitou; that file's convex hull is the XML's cooked hull times 1.1 (**Verified**,
+bytes compared: its first vertex -53.24, -107.64, 48.07 is the XML's -48.4, -97.85, 43.70 × 1.1), so both give the same shape. Its XML's
+`cookedData` runs over several lines and its convex `points` are empty; the reader joins the lines and decodes the CVXM hull (8 vertices).
 
 ## Placement and groups
 

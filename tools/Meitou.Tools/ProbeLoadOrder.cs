@@ -17,7 +17,8 @@ static class ProbeLoadOrder
 
     /// <summary>
     /// Takes <c>--load-order</c> and every <c>--mod-dir</c> out of <paramref name="args"/> and returns the load order they name, or the install's
-    /// without <c>--load-order</c>. A mod found nowhere is left out and said on standard error.
+    /// without <c>--load-order</c>. A mod found nowhere is left out and said on standard error. A given load order also becomes the install's resource
+    /// index (<see cref="Meitou.Data.Ogre.GameResources.UseLoadOrder"/>).
     /// </summary>
     public static LoadOrder Take(GameInstall install, List<string> args)
     {
@@ -35,6 +36,8 @@ static class ProbeLoadOrder
                 Console.Error.WriteLine($"load order: {name} not found");
         }
 
+        // The game opens the mods' files (collision, meshes) through the resource folders of the mods it runs, not of mods.cfg.
+        Meitou.Data.Ogre.GameResources.UseLoadOrder(install, order);
         return order;
     }
 
