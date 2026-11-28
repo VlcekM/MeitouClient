@@ -1194,7 +1194,9 @@ public sealed unsafe class ParticleRenderer : IDisposable
         var (vp, closeVp) = (viewProjectionMatrix, closeViewProjection);
         var right = new Vector3(view.M11, view.M21, view.M31);
         var up = new Vector3(view.M12, view.M22, view.M32);
-        float ambient = Math.Clamp(sunDirection.Y * 5 + 0.2f, 0.1f, 1f);
+        // basic.hlsl's AMBIENT reads SharedSkyParams' sunDirection, whose height the game clamps to 0 below the horizon (FUN_14066f190):
+        // at night the factor is 0.2, not the 0.1 the real sun gives.
+        float ambient = Math.Clamp(MathF.Max(sunDirection.Y, 0) * 5 + 0.2f, 0.1f, 1f);
         (_frameVp, _frameCloseVp, _frameRight, _frameUp, _frameAmbient, _frameEye) = (vp, closeVp, right, up, ambient, eye);
         _coveragePending = true;
     }
