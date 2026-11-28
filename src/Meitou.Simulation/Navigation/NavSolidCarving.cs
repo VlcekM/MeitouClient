@@ -99,6 +99,7 @@ internal static class NavSolidCarving
         {
             Vector3 a = t[i], b = t[i + 1], c = t[i + 2];
             float area = (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
+            if (MathF.Abs(area) < 1e-6f) continue;
 
             // Counter-clockwise seen from above (+Y) is a face whose normal points up.
             bool up = area < 0;

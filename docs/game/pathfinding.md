@@ -533,6 +533,13 @@ fallback to the terrain under a door seeded the ground inside a walkable foundat
 Y 65..157 over ground at 138); that ground is now removed as inside a solid (below).
 **Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every convex shape (box, capsule, hull), walkable
 or obstacle, becomes a `NavSolid`; a walkable span whose floor, at its cell's middle, is inside every face plane (1 below the upward ones) is removed.
+Non-convex triangle meshes of open walkable buildings and their layout objects (buildings without a real interior, such as `Ancient Lab Ramp`,
+`Ancient Lab Ramp Gate` and `Outpost Prison Ramp`, whose `Outpost01_Concrete_Base_B_RAMP_COL.xml` is **Observed** to be a bottom-open hollow
+triangle mesh with 41 upward, 0 downward and 61 side triangles) become `NavMeshSolid`s under the same enclosure test used for map features and
+walkable foliage below (with vertical wall triangles retained for the horizontal enclosure rays while `Crossings` skips them). **Observed**
+(`meitou-tools navmesh --compare`, before → after): `29.23` (`Ancient Lab Ramp Gate`) ours-only `3,164 → 3,119`, floors under floors `2,214 → 2,128`,
+`42.22` (`Ancient Lab Ramp`) original-only `604 → 603`, floors under floors `237 → 235`, and `22.19` (Rebirth's trestle bridge) unchanged at `457`
+original-only (#1651).
 A prism over an obstacle's footprint would cut the ground under a leaning shape whose volume is in the air: **Observed** Shark's `Giant_BigWood`, one
 tilted box 2,000 units tall, as a prism cuts a 1,500-unit hexagon over a hemp farm that `tile21.42.hkt` covers (issue #155), as a solid leaves it; 21.42's
 points the original covers and we do not fall 6.9 → 1.8 %, ours-only 3.0 → 3.6 % (18.35: 5.1 → 6.1 %, a hillside by its Wind Generator II that joins the

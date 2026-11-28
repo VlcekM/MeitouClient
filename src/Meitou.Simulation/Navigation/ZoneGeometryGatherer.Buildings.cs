@@ -294,7 +294,7 @@ internal sealed partial class ZoneGeometryGatherer
         var mode = (PathMode)owner.GetInt("path mode", (int)PathMode.Obstacle);
         int group = isDoor ? 5 : interiorMask ? 13 : CollisionGroup(owner, part, mode, floorOverride ?? 0);
 
-        int firstTriangle = g.TriangleCount, firstSolid = g.Solids.Count;
+        int firstTriangle = g.TriangleCount, firstSolid = g.Solids.Count, firstMeshSolid = g.MeshSolids.Count;
         foreach (var shape in prepared.Shapes)
         {
             if (interior is not null)
@@ -320,7 +320,7 @@ internal sealed partial class ZoneGeometryGatherer
             g.Stats.Shapes++;
             bool walkable = mode == PathMode.Walkable && group != 27 && (open || group == 9 || group == 19);
             int shapeFirst = g.TriangleCount;
-            AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: CarveConvexObstacles && !walkable);
+            AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: CarveConvexObstacles && !walkable, meshSolid: open && walkable);
             if (group is 9 or 10 && g.TriangleCount > shapeFirst) g.FloorRanges.Add((shapeFirst, g.TriangleCount));
             if (group == 9 && interior is null && g.TriangleCount > shapeFirst) g.Floor0Ranges.Add((shapeFirst, g.TriangleCount));
         }
@@ -328,6 +328,8 @@ internal sealed partial class ZoneGeometryGatherer
             g.PartRanges.Add((owner.Name, part.Name, path, firstTriangle, g.TriangleCount));
         for (int i = firstSolid; i < g.Solids.Count; i++)
             g.Solids[i].Owner = $"{instanceId} {owner.Name} / {part.Name} (group {group}, mode {(int)mode})";
+        for (int i = firstMeshSolid; i < g.MeshSolids.Count; i++)
+            g.MeshSolids[i].Owner = $"{instanceId} {owner.Name} / {part.Name} (group {group}, mode {(int)mode})";
     }
     // ---- shape placement ----
 
@@ -348,8 +350,8 @@ internal sealed partial class ZoneGeometryGatherer
     /// a triangle is walkable up to that slope. <paramref name="carve"/>: a convex obstacle also removes the floor inside its volume
     /// (<see cref="NavSolid"/>).
     /// </summary>
-    /// <param name="meshSolid">A triangle mesh that encloses a volume (a map feature's rock, walkable foliage) also removes the floor inside it
-    /// (<see cref="NavMeshSolid"/>).</param>
+    /// <param name="meshSolid">A triangle mesh that encloses a volume (a map feature's rock, walkable foliage, an open walkable building such as a
+    /// raised ramp or gate) also removes the floor inside it (<see cref="NavMeshSolid"/>).</param>
     void AddShape(ZoneGeometry g, PreparedShape shape, Matrix4x4 node, float walkableSlope, bool carve, bool meshSolid = false)
     {
         var pts = new Vector3[shape.Vertices.Length];
