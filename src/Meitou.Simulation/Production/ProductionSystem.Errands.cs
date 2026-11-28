@@ -194,7 +194,8 @@ public sealed partial class ProductionSystem
         /// <summary>
         /// The corpse jobs (<b>Verified</b>, docs/game/ai-tasks.md "Finders of the jobs"): 138 Find corpses lifts (desire <c>FUN_140599480</c>: 0 on
         /// Hold or while carrying; its finder a corpse); 137 Corpse disposal (finder <c>FUN_1408d1090</c>: a disposal) delivers a carried dead body
-        /// (its list B 99), and plans 138's lift when nothing is carried. A lift or a delivery under way runs on for the job that started it.
+        /// (its list B 99), and plans 138's lift when nothing is carried. A lift or a delivery under way runs on for the job that started it. A lift
+        /// whose walk a gate shuts (<see cref="GateShut"/>) does not run.
         /// </summary>
         DecisionCheck CorpseCanRun(World world, int slot, int k, bool delivery)
         {
@@ -202,7 +203,7 @@ public sealed partial class ProductionSystem
             var cold = table.Cold(slot)!;
             var id = table.IdOf(slot);
             if (owner._errands.TryGetValue(id, out var e) && (Lifting(table, slot, cold, e) || e.Delivering && cold.Carrying == e.Body))
-                return e.Kind == ErrandKind.Corpse && e.Job == cold.Jobs[k].Type ? DecisionCheck.Runs : DecisionCheck.No("another errand");
+                return CorpseUnderWay(world, slot, k, cold, e);
 
             if (delivery && owner.NearestIncinerator(world, table.Next[slot].Position, id, cold.SquadId) is null)
                 return DecisionCheck.No("no disposal");
@@ -210,7 +211,36 @@ public sealed partial class ProductionSystem
 
             if ((cold.Orders & Player.CharacterOrders.Hold) != 0) return DecisionCheck.No("holding");
             if (!Free(world, cold)) return DecisionCheck.No("cannot carry");
-            return Found(world, slot, k, owner.FindCorpse(world, slot, cold, Lifted(world, cold.SquadId, id)));
+
+            var corpse = owner.FindCorpse(world, slot, cold, Lifted(world, cold.SquadId, id));
+            if (corpse is { } c && GateShut(world, slot, cold, c.Id)) return DecisionCheck.No("shut out by a gate");
+            return Found(world, slot, k, corpse);
+        }
+
+        /// <summary>
+        /// A corpse errand under way runs on for the job that started it, but a lift whose walk a gate has shut since (<see cref="GateShut"/>): the
+        /// plan step tests the running walk's list B again (<c>FUN_14050d970</c>, <b>Verified</b>), and the plan made anew fails the same way.
+        /// </summary>
+        DecisionCheck CorpseUnderWay(World world, int slot, int k, CharacterCold cold, Errand e)
+        {
+            if (e.Kind != ErrandKind.Corpse || e.Job != cold.Jobs[k].Type) return DecisionCheck.No("another errand");
+            if (Lifting(world.Characters, slot, cold, e) && GateShut(world, slot, cold, e.Body)) return DecisionCheck.No("shut out by a gate");
+
+            return DecisionCheck.Runs;
+        }
+
+        /// <summary>
+        /// Whether a gate shuts the way to <paramref name="body"/> for a character of the player's side: the lift's plan <c>[67, 68, 138]</c> walks
+        /// through 67 Running, whose list B needs 90 DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS (<see cref="LockSystem.NotBlocked"/>), and its providers
+        /// 122 Open gate and 270 Assaulting town are restricted rows, which the job pass of such a character does not plan with (<c>FUN_14051bae0</c>,
+        /// <b>Verified</b>); so its plan fails and the next job is tried. The finder itself does not test the way (<c>FUN_1408ce170</c>).
+        /// </summary>
+        static bool GateShut(World world, int slot, CharacterCold cold, CharacterId body)
+        {
+            if (!DestinationAccess.PlayerSide(world, cold) || world.SystemOf<LockSystem>() is not { } locks) return false;
+            if (!world.Characters.TryResolveNext(body, out int b)) return false;
+
+            return !locks.NotBlocked(world, world.Characters.Next[slot].Position, world.Characters.Next[b].Position);
         }
 
         /// <summary>

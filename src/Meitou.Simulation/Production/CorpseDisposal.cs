@@ -173,20 +173,25 @@ public static class CorpseDisposal
     }
 
     /// <summary>
-    /// The nearest dead body within <paramref name="sight"/> that is not carried, caged or taken (<see cref="FindCorpse"/>'s second stage).
+    /// The nearest dead body within <paramref name="sight"/> on the ground plane (the sensed list's gather) that is not carried, caged or taken
+    /// (<see cref="FindCorpse"/>'s second stage); nearest by 3D distance (<c>FUN_1408ce170</c>, <b>Verified</b>), so a body on a terrace above
+    /// is farther than one at the carrier's feet.
     /// </summary>
     static CharacterId NearestCorpse(World world, int slot, float sight, Func<CharacterId, bool> taken)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
         var best = CharacterId.None;
-        float bestD = sight * sight;
+        float bestD = float.MaxValue;
         for (int s = 0; s < table.HighWater; s++)
         {
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical.Dead: true } body || !CarrySystem.CanBeLifted(body)) continue;
 
+            var there = table.Next[s].Position;
+            if (Vector2.DistanceSquared(new(at.X, at.Z), new(there.X, there.Z)) > sight * sight) continue;
+
             var id = table.IdOf(s);
-            float d = Vector2.DistanceSquared(new(at.X, at.Z), new(table.Next[s].Position.X, table.Next[s].Position.Z));
+            float d = Vector3.DistanceSquared(at, there);
             if (d <= bestD && !taken(id)) (best, bestD) = (id, d);
         }
 
