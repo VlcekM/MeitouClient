@@ -227,6 +227,11 @@ public sealed class CharacterCold
     public Vector3[] Path { get; set; } = [];
 
     /// <summary>
+    /// Where <see cref="Path"/> starts (the walker's spot when it asked): the leg to its first point begins there. Set with the path, not hashed.
+    /// </summary>
+    public Vector3 PathStart { get; set; }
+
+    /// <summary>
     /// The index into <see cref="Path"/> where its provisional long-range part begins (<see cref="PathResult.Exact"/>; int.MaxValue: none). Reaching
     /// it asks for the path again, at most every <see cref="MovementSystem.ProvisionalRepathSeconds"/> (<see cref="ProvisionalRepathTick"/>). Set
     /// with the path, not hashed.

@@ -115,6 +115,7 @@ public sealed partial class MovementSystem
         int added = head.Points.Count - 1;
 
         cold.Path = [.. head.Points.Skip(1), .. old.AsSpan(end + 1)];
+        cold.PathStart = head.Points[0];
         cold.PathExact = head.IsProvisional ? head.Exact - 1
             : cold.PathExact == int.MaxValue ? int.MaxValue
             : added + Math.Max(cold.PathExact - (end + 1), 0);

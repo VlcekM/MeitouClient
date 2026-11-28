@@ -177,6 +177,18 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   nowhere (no neighbour or tile link, not a zone-border edge the next zone links or that borders an unloaded zone, not into a closed door), within `SnapRange` (16) of the walker's height (engine choice: the mesh's own error on stairs);
   the radius is the agent's (footprint x size, above). Before, only the end point was tested, and with the 2-unit edge tolerance a step could cross a thin wall (Observed: on the Hub's
   navmesh about 3% of 1-unit random moves crossed a wall edge, none with the sweep).
+- <a id="walking-through-walls"></a>Meitou path walking (`MovementSystem.CrossesWall`, `OffTheWall`): a walker's step that crosses one of those walls (swept with a circle of
+  `CutClearance` 0.05, engine choice: at the agent's radius Meitou's paths, which run nearer the walls than that, left 21 of 58 squad orders short) keeps to its side as the
+  original's agent does: a step pushed through it is the walker's own step alone, and a walker whose own step crosses a wall that its path's current leg (from
+  `CharacterCold.PathStart` or the point before, the `LegReach` 4 beside the walker) does not slides along it, or stands and asks for its path again where the slide gains
+  nothing toward the point. A leg that crosses the wall too (the walls within `SnapRange` take in the ground beside a stair) keeps the step as before, and so does a
+  fighter's footwork (the edge band below, engine choices). **Observed** (#1602; zone 33.29, the Metal
+  Wallhouses west of Black Desert City, whose thin walls have the floor inside and the ground outside 1 to 2 apart in both meshes, e.g. 581.5 outside and 583.7 inside at
+  7935,-13389 by Wallhouse `1395-Newwworld-INGAME`; headless, a new game's save there): in eight fights of 8 Dust Bandits a side against the walls and stairs (four spots, two seeds,
+  3,000 ticks each), characters knocked or pushed off their path's leg, onto a floor beside it, walked straight at the next point through the wall onto ground 117 to 267
+  round or with no way round: 16 times, once with the rule (a fighter's footwork); the ticks characters stood on a path rose from 89 to 185 in all. Over 251 orders to a squad
+  of 10 between random points there, at Stoat, the neck up to Squin (#1367), the #1554 slope and The Hub, moves crossing a wall onto ground over 15 round fell from 140 to 1,
+  every order reached before and after.
 
 ### Water states
 
@@ -316,7 +328,7 @@ Off the mesh means no layer over the spot within `StandRise`/`StandDrop` of the 
 not count. **Observed** (Holy Nation patrol followers on the ground at -56098,1079,-12942 under a ramp whose slope polygon lies 12.4 above,
 `meitou-tools probe watch --nav`): counted on the mesh, every path started on the slope and ran into the ramp, so they stood for good while their squad left;
 now the next start, the ground 5 east, takes them round the ramp's foot. Movement turns early for the next waypoint (within 5) only where it can stand along
-the first 10 units of the straight line to it, else it walks to within 2 of the corner. A step blocked on the navmesh part asks for the path again from where the walker
+the first 10 units of the straight line to it and that line crosses no wall ([walls](#walking-through-walls)), else it walks to within 2 of the corner. A step blocked on the navmesh part asks for the path again from where the walker
 stands, up to 3 times since its last waypoint more than a stride (`ArriveRadius` 10) from where the count began (`CharacterCold.BlockedAt`) or order (`BlockedRepathLimit`), before the path and an engine GoTo are dropped (a player's move order is kept and
 asks again every 5 s, [walls](#blocked-walkers)); a GoTo sent again to the goal of a walk given up (blocked past the limits, or no path) asks for its path only 5 s after
 (`BlockedRetrySeconds`, `MovementSystem.WaitsAfterGivingUp`; a player's move order at once). **Observed** (#1054, a pack beast herd blocked on a slope at -91300, -118900, `probe cost`): the waypoint a new path starts

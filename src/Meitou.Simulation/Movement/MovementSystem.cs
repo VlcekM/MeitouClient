@@ -929,6 +929,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         {
             cold.PathFailed = false;
             cold.Path = [new Vector3(n.Goal.X, n.Position.Y, n.Goal.Y)];
+            cold.PathStart = n.Position;
             cold.PathExact = int.MaxValue;
             n.PathCursor = 0;
             n.Flags |= (ushort)MoveFlags.HasPath;
@@ -958,6 +959,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static void TakePath(IWalkability walk, ref CharacterHot n, CharacterCold cold, PathResult path)
     {
         cold.Path = [.. path.Points.Skip(1)];
+        cold.PathStart = path.Points[0];
         cold.PathExact = path.IsProvisional ? path.Exact - 1 : int.MaxValue;
         if (path.Exact > 1) cold.ProvisionalBlocked = 0;
 
@@ -1621,6 +1623,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// How far a walker's height may be from its path's before the step looks for a layer at the path's height (<see cref="CorridorHeight"/>).
     /// </summary>
     const float CorridorSlack = 4;
+
+    /// <summary>
+    /// The radius (units) of the circle a step is swept with against the mesh's walls (<see cref="CrossesWall"/>): next to none, so only a step that
+    /// crosses a wall's edge counts, not one that passes near it (engine choice: Meitou's paths run nearer the walls than a walker's radius, and
+    /// sweeping that circle stopped a third of the walks it was tried on).
+    /// </summary>
+    const float CutClearance = 0.05f;
+
+    /// <summary>
+    /// How far (units) along its path's leg each way from beside the walker the leg is tested for the wall its step crosses (<see cref="NextPoint"/>).
+    /// </summary>
+    const float LegReach = 4;
 
     /// <summary>
     /// How near the terrain a walker off the mesh must stand to count as on the bare ground, and how far to each side its slope is measured
@@ -2338,7 +2352,75 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             stands = walk.TryStand(x, z, p.Position.Y, out y);
         }
 
-        if (step != Vector2.Zero) Place(world, i, p, ref n, cold, ref s, x, y, z, stands);
+        if (step == Vector2.Zero) return;
+
+        if (CrossesWall(walk, p.Position, step))
+        {
+            if (!OffTheWall(walk, p.Position, n, cold, ref s, ref step, dt))
+            {
+                Hold(world, i, ref n, cold, ref s, x, z);
+                return;
+            }
+
+            (x, z, stands) = (p.Position.X + step.X, p.Position.Z + step.Y, false);
+        }
+
+        Place(world, i, p, ref n, cold, ref s, x, y, z, stands);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="step"/> from <paramref name="from"/> crosses a wall of the mesh: an edge that leads nowhere, which the original's agent
+    /// never crosses, every move of it being swept against them (<see cref="IWalkability.Slide"/>, docs/game/pathfinding.md "Walls"). The stand
+    /// test alone lets a step through a thin wall, which has floors within <c>EdgeTolerance</c> of it on both sides, or off a ledge (#1602).
+    /// </summary>
+    static bool CrossesWall(IWalkability walk, Vector3 from, Vector2 step) => walk.Slide(from, step, CutClearance) != step;
+
+    /// <summary>
+    /// A walker's step that would cross a wall (<see cref="CrossesWall"/>), made to keep to its side as the original's agent, which slides along the
+    /// wall it meets (docs/game/pathfinding.md "Walls"): pushed through it, the walker takes its own step alone; its own step crossing a wall that its
+    /// path's leg beside it does not (shoved off its path onto a floor beside it), it slides along the wall. False when that slide gains nothing
+    /// toward its next point: it stands and asks for the path again from where it is, as the original's agent off its path's faces does. A step
+    /// whose leg crosses the wall too is made as before, and so is a fighter's footwork (engine choices: the walls within <c>SnapRange</c> of the
+    /// walker's height take in the ground beside a stair, which the path walks over; footwork keeps #923's edge band).
+    /// </summary>
+    static bool OffTheWall(IWalkability walk, Vector3 from, in CharacterHot n, CharacterCold cold, ref StepState s, ref Vector2 step, float dt)
+    {
+        if (s.Steering) return true;
+
+        var own = s.Dir * s.Speed * dt;
+        if (step != own && !CrossesWall(walk, from, own))
+        {
+            step = own;
+            return true;
+        }
+
+        if (NextPoint(walk, n, cold, from) is not { } next) return true;
+
+        var slid = walk.Slide(from, own, CutClearance);
+        if (Vector2.Dot(slid, new Vector2(next.X - from.X, next.Z - from.Z)) <= 0) return false;
+
+        step = slid;
+        return true;
+    }
+
+    /// <summary>
+    /// The point at the cursor of the navmesh part of the walker's path when the stretch of the leg to it (from <see cref="CharacterCold.PathStart"/>
+    /// or the point before) beside the walker at <paramref name="at"/>, <see cref="LegReach"/> each way, crosses no wall; null otherwise.
+    /// </summary>
+    static Vector3? NextPoint(IWalkability walk, in CharacterHot n, CharacterCold cold, Vector3 at)
+    {
+        if ((n.Flags & (ushort)MoveFlags.HasPath) == 0 || n.PathCursor >= cold.Path.Length || n.PathCursor >= cold.PathExact) return null;
+
+        var to = cold.Path[n.PathCursor];
+        var start = n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+        var leg = new Vector2(to.X - start.X, to.Z - start.Z);
+        float length = leg.Length();
+        if (length < 1e-3f) return to;
+
+        float t = Math.Clamp(Vector2.Dot(new Vector2(at.X - start.X, at.Z - start.Z), leg) / (length * length), 0, 1);
+        float t0 = MathF.Max(0, t - LegReach / length), t1 = MathF.Min(1, t + LegReach / length);
+        var near = Vector3.Lerp(start, to, t0);
+        return CrossesWall(walk, near, leg * (t1 - t0)) ? null : to;
     }
 
     /// <summary>
@@ -2436,24 +2518,27 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             n.Position = new Vector3(x, y, z);
             if (s.Speed > 0.1f && !s.Facing) n.Yaw = MathF.Atan2(s.Dir.X, s.Dir.Y);
         }
-        else if (s.Steering)
-        {
-            s.Speed = 0;   // into a wall or off the ground: it stands this tick
-        }
-        else if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0)
-        {
-            // Blocked with a path already asked for: it stands until the answer comes, so each answer counts as one try below, not each tick
-            // waited.
-            s.Speed = 0;
-            s.Dir = Vector2.Zero;
-        }
         else
         {
-            // Blocked (no surface to walk on there): it stands and asks for the path again, or gives the walk up.
-            s.Speed = 0;
-            s.Dir = Vector2.Zero;
-            if (!AsksAgainBlocked(world, ref n, cold)) DropBlocked(world, i, ref n, cold, x, z);
+            Hold(world, i, ref n, cold, ref s, x, z);
         }
+    }
+
+    /// <summary>
+    /// A walker whose step is refused (no surface to stand on at (<paramref name="x"/>, <paramref name="z"/>), or a wall in the way): it stands this
+    /// tick, and one blocked on its path asks for the path again or gives the walk up (<see cref="AsksAgainBlocked"/>).
+    /// </summary>
+    static void Hold(World world, int i, ref CharacterHot n, CharacterCold cold, ref StepState s, float x, float z)
+    {
+        s.Speed = 0;   // into a wall or off the ground: it stands this tick
+        if (s.Steering) return;
+
+        // Blocked with a path already asked for: it stands until the answer comes, so each answer counts as one try below, not each tick waited.
+        s.Dir = Vector2.Zero;
+        if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0) return;
+
+        // Blocked: it asks for the path again, or gives the walk up.
+        if (!AsksAgainBlocked(world, ref n, cold)) DropBlocked(world, i, ref n, cold, x, z);
     }
 
     /// <summary>
@@ -2503,8 +2588,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// Whether a walker at <paramref name="from"/> can step straight toward <paramref name="to"/> for <paramref name="probe"/> units (at least
     /// <see cref="ArriveRadius"/>), its height carried on as each step's is: a corner is cut early only then (engine choice; Observed: zone 22.10, a
-    /// walker beside a door stair's foot cut its corner up the stair's side and stood there), and never onto another layer than the leg's own
-    /// (<see cref="LeavesLeg"/>).
+    /// walker beside a door stair's foot cut its corner up the stair's side and stood there), never onto another layer than the leg's own
+    /// (<see cref="LeavesLeg"/>), and never across a wall (<see cref="CrossesWall"/>: off a ramp's side or through a thin wall's end, #1602).
     /// </summary>
     static bool CanCut(IWalkability walk, Vector3 from, Vector3 to, float probe = ArriveRadius)
     {
@@ -2514,6 +2599,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         float y = from.Y;
         float most = MathF.Min(length, MathF.Max(probe, ArriveRadius));
+        if (CrossesWall(walk, from, leg * (most / length))) return false;
+
         for (float d = 1; d <= most; d += 1)
         {
             float t = d / length;
