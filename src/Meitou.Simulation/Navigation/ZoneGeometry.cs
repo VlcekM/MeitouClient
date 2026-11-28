@@ -220,7 +220,8 @@ internal sealed class ZoneGeometry
     public List<NavSolid> Solids { get; } = [];
 
     /// <summary>
-    /// Placed triangle meshes of map features: the walkable spans inside them are removed (<see cref="NavMeshSolid"/>).
+    /// Placed triangle meshes of map features, walkable foliage and open walkable buildings: the walkable spans inside them are removed
+    /// (<see cref="NavMeshSolid"/>).
     /// </summary>
     public List<NavMeshSolid> MeshSolids { get; } = [];
 

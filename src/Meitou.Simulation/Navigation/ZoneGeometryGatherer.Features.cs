@@ -119,26 +119,30 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The triangles of a placed triangle mesh as a <see cref="NavMeshSolid"/> (null when none faces up or down).
+    /// The triangles of a placed triangle mesh as a <see cref="NavMeshSolid"/> (null when none faces up or down). Vertical wall triangles are kept
+    /// so <see cref="NavSolidCarving"/>'s horizontal enclosure rays hit them at every rotation, while <c>Crossings</c> skips them.
     /// </summary>
     static NavMeshSolid? MeshSolid(Vector3[] pts, int[] idx, Vector3 lo, Vector3 hi)
     {
         var tris = new List<Vector3>(idx.Length);
+        bool hasHorizontal = false;
         for (int t = 0; t < idx.Length; t += 3)
         {
             Vector3 a = pts[idx[t]];
             Vector3 b = pts[idx[t + 1]];
             Vector3 c = pts[idx[t + 2]];
 
-            // Vertical: no height over a cell.
-            if (MathF.Abs((b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X)) < 1e-6f) continue;
+            // Degenerate triangle.
+            if (Vector3.Cross(b - a, c - a).LengthSquared() < 1e-12f) continue;
+
+            if (MathF.Abs((b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X)) >= 1e-6f) hasHorizontal = true;
 
             tris.Add(a);
             tris.Add(b);
             tris.Add(c);
         }
 
-        return tris.Count == 0 ? null : new NavMeshSolid([.. tris], new Vector2(lo.X, lo.Z), new Vector2(hi.X, hi.Z));
+        return !hasHorizontal ? null : new NavMeshSolid([.. tris], new Vector2(lo.X, lo.Z), new Vector2(hi.X, hi.Z));
     }
 
     #endregion
