@@ -782,7 +782,10 @@ of it (engine choice; **Observed**, zone 33.28, scratch probe: by the foot of a 
 at ~550, walkers at 7245, -13968 stopped and dropped their order). A polygon under the terrain, more than `StandRise` off a character standing on the terrain with no
 collision surface near it, takes the terrain however far it sags (engine choice; **Observed**, zone 19.34, `--probe -56752,9502`: a planar polygon spanning a
 hillside lies 31 under the ground, its height samples empty there, and the original's polygon 28 under it; the Hub-to-Squin walker stalled); with no layer in range, a
-polygon within `EdgeTolerance` counts. A character already off every layer near its height still steps down, unless it walks out of a hole along its
+polygon within `EdgeTolerance` counts, its height put on the real surface as a layer's is (`SurfaceNear`), so a top beside the walker's floor more than `StandRise` over it
+is not taken (engine choice; **Observed**, #1587's save, `meitou-tools probe --nav`: over the sand along the outer side of a stair down a United Cities town wall, a walker
+at 1185 found only the stair polygon's edge, at 1195.7, and its plain snap took the parapet top at 1203.3; a patrolling policeman was lifted onto it and stood there for
+good, 18 over the steps; now that spot gives the steps, 1183). A character already off every layer near its height still steps down, unless it walks out of a hole along its
 path ([shoved into furniture](#shoved-into-furniture)).
 A path walker whose step finds no layer in reach of its height, more than 4 off its path's height there (the leg to its next point), looks for one at the path's height (engine choice, `MovementSystem.CorridorHeight`; **Observed** before the seam check below, Ancient Lab `28.60:2-`: walkers stood at the edge of its stairwell both ways).
 A path point takes the height of the corridor polygon under it; of stacked ones the corridor crosses, the one nearest the point's own height (`NavQuery.OnSurface`;
