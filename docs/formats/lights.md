@@ -132,9 +132,13 @@ on while the daylight factor is 0 (the switch follows slot 164's "not daytime").
 - **When on** (**Observed**, KenshiLib `Building::effects` 0x250, `effectsVisible` 0x268, `effectsActive` 0x269; update
   `1405626a0`): effects run while the building is visible, `effectsVisible` and complete. After the walk the exe calls
   `switchEffects(isComplete)` and `switchLights(isComplete)`; `switchPowerOn` switches lights and effects together. No night rule.
-- **Meitou**: world buildings (not destroyed, state `power on` not false) and their exterior layout objects get their effects, run
-  always on; interior layouts are left out. Player buildings get them once complete. The effects' sounds are not played: the
-  buildings' own emitters play the fire.
+- **Interior layouts** (**Verified**, merged base game and load-order mods, a scan of every placed building's interior layout): 209
+  buildings' furniture carries effects, about 1,000 instances (Torch Post 877, Campfire 74, Large Torch Post 16, Generator II 36, Cooking
+  Pit 6, Peeler Machine 10), on floors 0 to 2; the Hive Commune Hut's (Newwworld.mod) campfire is one (#1639).
+- **Meitou**: world buildings (not destroyed, state `power on` not false), their exterior layout objects and, unless bought (furniture
+  gone), their interior layout objects get their effects. A layout object's effects show, simulated and drawn, while the floor view
+  shows its meshes (`WorldObjectRenderer.FloorViewHides`): an interior one only in the interior view, none above the viewed floor.
+  Player buildings get them once complete. The effects' sounds are not played: the buildings' own emitters play the fire.
 
 ## Expression reference
 

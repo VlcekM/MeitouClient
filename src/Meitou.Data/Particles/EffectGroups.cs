@@ -77,6 +77,10 @@ public abstract class EffectGroup
     /// </summary>
     public bool Retiring { get; set; }
     /// <summary>
+    /// Whether the group is out of sight with what holds it (a layout object the floor view hides): its units are neither simulated nor drawn.
+    /// </summary>
+    public bool Hidden { get; set; }
+    /// <summary>
     /// The EFFECT's <c>colour multiplier</c> applied to the particles' rgb (Observed: "for weather effects only"; a black multiplier, which would
     /// blank the particles, is ignored: <c>Sand-Stream any altitude</c> has one next to <c>ground colour</c>).
     /// </summary>

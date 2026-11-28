@@ -174,7 +174,23 @@ public sealed record PlacedEffect(
     GameRecord Owner,
     string PlacementId,
     Vector3 Position,
-    Quaternion Orientation);
+    Quaternion Orientation)
+{
+    /// <summary>
+    /// The floor view's hold on the effect of a layout object (a sign, a piece of furniture): the same as on the object's meshes, so the effect shows
+    /// while they do (the game runs a building's effects while it is visible). Null for a building's own effects.
+    /// </summary>
+    public LayoutObjectView? Layout { get; init; }
+}
+
+/// <summary>
+/// Where the floor view places a building's layout object (<c>WorldObjects.LayLayouts</c>), for what follows its meshes' visibility.
+/// </summary>
+/// <param name="Building">The placement key of the building it belongs to (its meshes' <see cref="PlacedMesh.ParentPlacementId"/>).</param>
+/// <param name="Floor">Its layout floor, clamped to the building's floor range.</param>
+/// <param name="IsBottomFloor">The floor is the building's bottom one.</param>
+/// <param name="InsideOnly">It is an interior layout's object not flagged outside: shown only in the interior view.</param>
+public sealed record LayoutObjectView(string Building, int Floor, bool IsBottomFloor, bool InsideOnly);
 
 /// <summary>
 /// An <c>is node</c> BUILDING instance of a placed building (such as <c>Node Light Mount</c> or <c>Node Turret</c>), in world or building-local

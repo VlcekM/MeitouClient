@@ -720,6 +720,16 @@ public sealed unsafe class ParticleRenderer : IDisposable
     }
 
     /// <summary>
+    /// Hides the building effects of each layout object while <paramref name="hides"/> says the floor view hides the object (docs/formats/lights.md,
+    /// "Effects on buildings"): neither simulated nor drawn.
+    /// </summary>
+    public void HideLayoutEffects(Func<Data.World.LayoutObjectView, bool> hides)
+    {
+        Sync();
+        _groups.HideLayoutEffects(hides);
+    }
+
+    /// <summary>
     /// Fires the particle system <paramref name="system"/> once at <paramref name="position"/>, its emitters turned by
     /// <paramref name="orientation"/>, emitting for
     /// <paramref name="seconds"/> of the frame clock, the particles <paramref name="size"/> times as big and <paramref name="lifeScale"/> times as
@@ -785,6 +795,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         for (int gi = 0; gi < _groups.Count; gi++)
         {
             var g = _groups.At(gi);
+            if (g.Hidden) continue;
             for (int ui = 0; ui < g.Units.Count; ui++)
             {
                 var u = g.Units[ui];
@@ -877,8 +888,8 @@ public sealed unsafe class ParticleRenderer : IDisposable
             {
                 var u = g.Units[ui];
                 if (!u.Active) continue;
-                // weather off: nothing queues up for when it comes back
-                if (!WeatherParticles && g.Entry is not null)
+                // weather off or hidden with its layout object: nothing queues up for when it comes back
+                if (!WeatherParticles && g.Entry is not null || g.Hidden)
                 {
                     u.Pending = 0;
                     continue;
@@ -1140,6 +1151,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         for (int gi = 0; gi < _groups.Count; gi++)
         {
             var g = _groups.At(gi);
+            if (g.Hidden) continue;
             for (int ui = 0; ui < g.Units.Count; ui++)
             {
                 var u = g.Units[ui];
