@@ -163,7 +163,7 @@ public static partial class SaveCapture
 
         options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
         game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
-        WriteMemories();
+        WriteMemories(game);
 
         // Last, as the variables keep their data string ids, whose numbers no later record may count from.
         VariableSave.Write(game, world, data.Db);
@@ -354,6 +354,11 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(FcsRecord State, CharacterCold Partner)> KeptCarries = [];
         /// <summary>
+        /// The saved carry links not yet relinked (<see cref="SavedCharacterLink.CarryPartner"/>): written back only while the partner still exists
+        /// in the save.
+        /// </summary>
+        public readonly List<(FcsRecord State, Hand Partner)> PendingCarries = [];
+        /// <summary>
         /// The orders whose target character's handle is written once every character has one: the AI record, the key prefix and the target.
         /// </summary>
         public readonly List<(FcsRecord Record, string Prefix, CharacterId Target)> OrderTargets = [];
@@ -447,7 +452,7 @@ public static partial class SaveCapture
     /// Writes what the capture held back once every character has a handle: the squads' memories, the carry links, the slaves' owners, the orders'
     /// targets and the items' owners.
     /// </summary>
-    static void WriteMemories()
+    static void WriteMemories(SaveGame game)
     {
         if (s_memoryPass is not { } pass) return;
 
@@ -460,6 +465,7 @@ public static partial class SaveCapture
             WriteCarryPartner(state, pass.Handles.TryGetValue(partner, out var hand) ? hand : Hand.Null);
         foreach (var (state, partner) in pass.KeptCarries)
             WriteCarryPartner(state, pass.ColdHandles.TryGetValue(partner, out var kept) ? kept : Hand.Null);
+        WritePendingCarries(game, pass);
 
         // The slaves' owners (FUN_1406280a0 writes the owner handle, character +0x328, under `slaver`); one not saved leaves the keys as written.
         foreach (var (state, owner) in pass.Slavers)
@@ -482,6 +488,24 @@ public static partial class SaveCapture
         {
             if (item.Written is { } record && pass.Handles.TryGetValue(owner, out var hand)) hand.Write(record, "ownedby");
         }
+    }
+
+    /// <summary>
+    /// The saved carry links not yet relinked: each keeps its partner's handle while that character is in the save, else is cleared.
+    /// </summary>
+    static void WritePendingCarries(SaveGame game, MemoryPass pass)
+    {
+        if (pass.PendingCarries.Count == 0) return;
+
+        var present = new HashSet<(int C, int Cs, int I, int S)>();
+        foreach (var platoon in game.Platoons)
+        {
+            foreach (var character in platoon.Characters)
+                present.Add((character.Handle.C, character.Handle.Cs, character.Handle.I, character.Handle.S));
+        }
+
+        foreach (var (state, partner) in pass.PendingCarries)
+            WriteCarryPartner(state, present.Contains((partner.C, partner.Cs, partner.I, partner.S)) ? partner : Hand.Null);
     }
 
     /// <summary>
@@ -1027,12 +1051,14 @@ public static partial class SaveCapture
         HeldSave.Write(g, cold, isNew ? null : link, world.Fixtures, buildings);
 
         // Carrying or carried: the bool says which, the partner's handle is written once every character has one. A squad that left the world in a
-        // carry keeps its link (FUN_1404ff410 wrote the record before the destroy unlinked it).
+        // carry keeps its link (FUN_1404ff410 wrote the record before the destroy unlinked it); a saved carry not yet relinked keeps its handle too.
         var partner = cold.Carrying.IsNone ? cold.CarriedBy : cold.Carrying;
         bool keptCarrier = partner.IsNone && cold.CarryRelink is not null && cold.CarryRelinkIsCarrier;
-        g.Bools["carrying"] = !cold.Carrying.IsNone || keptCarrier;
+        var pending = partner.IsNone && cold.CarryRelink is null && !isNew && link is { CarryPartner.IsNull: false } ? link : null;
+        g.Bools["carrying"] = !cold.Carrying.IsNone || keptCarrier || pending is { CarryIsCarrier: true };
         if (!partner.IsNone) s_memoryPass?.Carries.Add((g, partner));
         else if (cold.CarryRelink is { } kept && s_memoryPass is { } keptPass) keptPass.KeptCarries.Add((g, kept));
+        else if (pending is not null && s_memoryPass is { } pendingPass) pendingPass.PendingCarries.Add((g, pending.CarryPartner));
         else Hand.Null.Write(g, "carrying");
 
         // A world without ragdolls (headless) keeps what was read; a stale pose is not used where the character no longer lies.

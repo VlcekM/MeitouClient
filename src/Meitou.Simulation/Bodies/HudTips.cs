@@ -110,10 +110,16 @@ static class HudTips
         public readonly int IndoorsMod;
 
         /// <summary>
+        /// The character's extended HUD stats.
+        /// </summary>
+        public readonly ExtendedStats Extended;
+
+        /// <summary>
         /// Reads the character's inputs.
         /// </summary>
         public StatPanel(
-            CharacterCold cold, MedicalState med, CharacterStats stats, HudCombat? hc, GameConstants? constants, bool inBuilding, bool inside)
+            CharacterCold cold, MedicalState med, CharacterStats stats, HudCombat? hc, GameConstants? constants, bool inBuilding, bool inside,
+            ExtendedStats extended)
         {
             Cold = cold;
             Med = med;
@@ -122,6 +128,7 @@ static class HudTips
             Constants = constants;
             InBuilding = inBuilding;
             Inside = inside;
+            Extended = extended;
             Fighter = cold.Fighter;
             Factors = (Fighter?.Factors ?? StatFactors.None) with { Stun = med.DustStatFactor };
             E = Fighter?.EncumbranceFactor ?? 1;
@@ -191,9 +198,9 @@ static class HudTips
     /// </summary>
     public static List<HudStatLine> Lines(
         CharacterCold cold, MedicalState med, CharacterStats stats, HudCombat? hc, GameConstants? constants, bool inBuilding, bool inside,
-        int displayMode)
+        int displayMode, ExtendedStats? extended = null)
     {
-        var p = new StatPanel(cold, med, stats, hc, constants, inBuilding, inside);
+        var p = new StatPanel(cold, med, stats, hc, constants, inBuilding, inside, extended ?? cold.Extended);
 
         var lines = new List<HudStatLine>(7);
         if (p.Animal is not null) AddAge(p, lines);
@@ -315,7 +322,7 @@ static class HudTips
     static void AddStrength(in StatPanel p, List<HudStatLine> lines)
     {
         var strengthTip = new List<(string, string)>();
-        if (p.Cold.Extended is { } x) strengthTip.Add((Loc.Tr("Strength XP rate:"), Loc.Tr("{1,num}%", (int)(x.StrengthXp * 100))));
+        strengthTip.Add((Loc.Tr("Strength XP rate:"), Loc.Tr("{1,num}%", (int)(p.Extended.StrengthXp * 100))));
 
         // FUN_140892120 writes the carry weight with a '%' (the inventory's own line says kg).
         if (p.Constants is { } constants)
@@ -401,12 +408,13 @@ static class HudTips
     /// </summary>
     public static Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>> StatsWindow(
         CharacterCold cold, MedicalState med, RaceData race, CharacterStats stats, HudCombat? hc, GameConstants? constants,
-        Data.GameDatabase? db = null)
+        Data.GameDatabase? db = null, ExtendedStats? extended = null)
     {
+        var ext = extended ?? cold.Extended;
         float e = cold.Fighter?.EncumbranceFactor ?? 1;
         var factors = (cold.Fighter?.Factors ?? StatFactors.None) with { Stun = med.DustStatFactor };
-        var result = AttributeReadouts(cold, med, stats, hc, constants, e, factors);
-        AddMovementReadouts(result, cold, med, race, stats, hc, e);
+        var result = AttributeReadouts(cold, med, stats, hc, constants, e, factors, ext);
+        AddMovementReadouts(result, cold, med, race, stats, hc, e, ext);
         AddSkillReadouts(result, med, stats, hc, constants, factors, db);
         return result;
     }
@@ -427,7 +435,8 @@ static class HudTips
     /// The Strength and Toughness readouts of <see cref="StatsWindow"/>.
     /// </summary>
     static Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>> AttributeReadouts(
-        CharacterCold cold, MedicalState med, CharacterStats stats, HudCombat? hc, GameConstants? constants, float e, StatFactors factors)
+        CharacterCold cold, MedicalState med, CharacterStats stats, HudCombat? hc, GameConstants? constants, float e, StatFactors factors,
+        ExtendedStats ext)
     {
         float t = stats.ScaledToughness * 0.01f;
         var strength = new List<StatReadout>();
@@ -438,7 +447,7 @@ static class HudTips
             int carryKg = (int)CarryModified(strengthTotal + constants.EncumbranceBase, stats);
             strength.Add(new("Max carry weight:", Loc.Tr("{1,num} kg", carryKg)));
         }
-        if (cold.Extended is { } x) strength.Add(new("Strength XP rate (walking):", Loc.Tr("{1,num}%", (int)(x.StrengthXp * 100))));
+        strength.Add(new("Strength XP rate (walking):", Loc.Tr("{1,num}%", (int)(ext.StrengthXp * 100))));
         var toughness = new List<StatReadout>();
         if (hc is { } c)
         {
@@ -455,14 +464,12 @@ static class HudTips
                 "Wound deterioration speed:",
                 Loc.Tr("{1,num=fix,p=2}", Lerp(t, constants.DegenerationMult1, constants.DegenerationMult99)) + "x"));
         }
-        if (cold.Extended is { } r)
-        {
-            // FUN_1408c5ec0 with the weapon's unit weight (item slot 0x248): the encumbrance factor, x1.5 when that weight is above 0.8 x the run
-            // value.
-            float weight = CombatWeapon(cold)?.UnitWeight ?? 0;
-            int combatRate = (int)(Math.Max(e, 0) * (weight > 0.8f * r.RunValue ? 1.5f : 1) * 100);
-            strength.Add(new("Strength XP rate (combat):", Loc.Tr("{1,num}%", combatRate)));
-        }
+
+        // FUN_1408c5ec0 with the weapon's unit weight (item slot 0x248): the encumbrance factor, x1.5 when that weight is above 0.8 x the run value.
+        float weight = CombatWeapon(cold)?.UnitWeight ?? 0;
+        int combatRate = (int)(Math.Max(e, 0) * (weight > 0.8f * ext.RunValue ? 1.5f : 1) * 100);
+        strength.Add(new("Strength XP rate (combat):", Loc.Tr("{1,num}%", combatRate)));
+
         if (hc is { } s) toughness.Add(new("Amount of damage it takes to stagger you:", Int(s.Stagger)));
         return new Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>>
         {
@@ -476,7 +483,7 @@ static class HudTips
     /// </summary>
     static void AddMovementReadouts(
         Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>> result, CharacterCold cold, MedicalState med, RaceData race, CharacterStats stats,
-        HudCombat? hc, float e)
+        HudCombat? hc, float e, ExtendedStats ext)
     {
         if (hc is { } d)
         {
@@ -486,15 +493,12 @@ static class HudTips
 
         // CharStats +0x190 (the encumbrance factor) x 100 as a float number.
         result[StatsEnumerated.Dodge] = [new("Dodge XP rate:", Loc.Tr("{1,num}%", e * 100))];
-        if (cold.Extended is { } run)
-        {
-            result[StatsEnumerated.Athletics] =
-            [
-                new("Max run speed:", Int(run.RunValue)),
-                new("Current run speed:", Int(run.RunSpeed)),
-                new("Athletics XP bonus:", Loc.Tr("{1,num}%", (int)(run.AthleticsXp * 100))),
-            ];
-        }
+        result[StatsEnumerated.Athletics] =
+        [
+            new("Max run speed:", Int(ext.RunValue)),
+            new("Current run speed:", Int(ext.RunSpeed)),
+            new("Athletics XP bonus:", Loc.Tr("{1,num}%", (int)(ext.AthleticsXp * 100))),
+        ];
         result[StatsEnumerated.Swimming] =
         [new("Max swim speed:", Int(Speed.SwimBase(race, stats))), new("Current swim speed:", Int(Speed.Swim(race, stats, med, e))),];
     }
