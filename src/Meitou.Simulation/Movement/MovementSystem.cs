@@ -25,9 +25,10 @@ namespace Meitou.Simulation.Movement;
 /// <item>Body contact (engine choice; the original only avoids the standing bodies round a character, no physical collision was found:
 /// docs/game/pathfinding.md "Bodies in the way"): two standing bodies (<see cref="BodyShare"/> of their footprints) do not stay overlapped. Each
 /// takes half of the overlap between its stepped position and the other's last position, averaged over the bodies it overlaps; a walker puts
-/// itself out of a stander, which does not give, nor does an imprisoned or bedded one. Two walkers on their paths, out of a fight, are not solid
-/// to each other. Its own velocity into a body it already touches is dropped, so a crowd pressing on does not squash its front; blocked head-on
-/// by one body it keeps <see cref="HeadOnSlide"/> of it along that body's edge, so it does not stand behind a stander on its line for good. A
+/// itself out of one standing idle out of a fight, which does not give (a waiting follower does), nor does an imprisoned or bedded one. Two
+/// walkers on their paths, out of a fight, are not solid to each other. Its own velocity into a body it already touches is dropped, so a crowd
+/// pressing on does not squash its front; a walker blocked head-on by one body keeps <see cref="HeadOnSlide"/> of it along that body's edge, so it
+/// does not stand behind a stander on its line for good. A
 /// sitter is never moved, by contact or separation (the original pushes no sitter, Observed), and is not solid to others.
 /// Downed, dead and carried bodies neither push (separation) nor block (contact, the walk's covered goal, root motion): the original's avoidance list
 /// leaves them out (docs/game/pathfinding.md "Bodies in the way").</item>
@@ -2665,7 +2666,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// The velocity a character steps by without the part of it into a standing body it already touches (engine choice), so the ranks behind a
     /// blocked one do not press it into those in front and a crowd does not squash; what is left slides it round them. The bodies counted are
-    /// <see cref="Contact"/>'s. Blocked by one body head-on, it keeps at least <see cref="HeadOnSlide"/> of its drive along that body's edge.
+    /// <see cref="Contact"/>'s. A <paramref name="walker"/> blocked by one body head-on keeps at least <see cref="HeadOnSlide"/> of its drive along
+    /// that body's edge.
     /// </summary>
     static Vector2 Blocked(World world, CharacterCold cold, ref SeparationState near, Vector2 at, Vector2 drive, bool walker)
     {
@@ -2697,7 +2699,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             blocking++;
         }
 
-        return blocking == 1 ? HeadOn(wanted, drive) : drive;
+        return blocking == 1 && walker ? HeadOn(wanted, drive) : drive;
     }
 
     /// <summary>

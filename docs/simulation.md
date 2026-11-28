@@ -846,11 +846,12 @@ the raw footprint. With a fixed 8, Beak Things (footprint 16) leading a runner c
 as close as 2.5 to 6 and five of them failed the [body room](game/combat.md#attack-slots-and-circling) on every ask (4251 refusals in 30 s, no bite); now the
 closest pair stays 16 to 19 apart and the pack takes its bites in turn (**Observed**, headless probe, #1419).
 Body contact (engine choice): standing bodies are solid over `BodyShare` 0.6 of the radius (2.4 for a human). After its step, each
-character takes half the overlap with each separation neighbour's last position (not one predicted from its velocity, which in a jam is wanted, not achieved), averaged over those it overlaps (a sum shakes a packed crowd); its own velocity into a body it already touches is dropped (pressing ranks would squash the front), but blocked
-head-on by one body it keeps a tenth of it along that body's edge (`MovementSystem.HeadOnSlide`, engine choice). **Observed** (`DecisionTests.An_implicit_job_beats_idleness`'s rig:
-a hauler walking to the store with a standing squadmate 40 ahead on its line): without it the hauler stood behind the squadmate for good, which is not
-pushed; with it, it passes in 60 ticks, 45 with the squadmate 1 off the line, which stays where it stood. A walker puts itself out of a stander, which
-does not give (a path walker is not in the way of one standing out of a fight, `InTheWay`); one in a bed or cage does not give either; a sitter (resting or on a used seat, no path) is
+character takes half the overlap with each separation neighbour's last position (not one predicted from its velocity, which in a jam is wanted, not achieved), averaged over those it overlaps (a sum shakes a packed crowd); its own velocity into a body it already touches is dropped (pressing ranks would squash the front), but a walker
+blocked head-on by one body keeps a tenth of it along that body's edge (`MovementSystem.HeadOnSlide`, engine choice). **Observed** (`DecisionTests.An_implicit_job_beats_idleness`'s rig:
+a hauler walking to the store with an idle squadmate 40 ahead on its line): without it the hauler stood behind the squadmate for good, which is not
+pushed; with it, its haul ends 60 ticks after it starts (45 with the squadmate 1 off the line), the squadmate where it stood. A walker puts itself
+out of one standing idle out of a fight, which does not give (a path walker is not in its way, `InTheWay`; a follower waiting for its leader, with no
+path, takes half the overlap); one in a bed or cage does not give either; a sitter (resting or on a used seat, no path) is
 never moved, by contact or separation (**Observed**: the original pushes no sitter), and is not solid (walkers steer past), lying and carried bodies are not in the way, a character closing on its spot
 is not stopped, and an unwalkable result falls back to its own step.
 
