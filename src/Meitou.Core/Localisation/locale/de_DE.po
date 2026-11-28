@@ -6038,3 +6038,31 @@ msgstr "Die Grafikkarte, auf der das Spiel zeichnet. Automatisch: die schnellste
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou zeichnet auf deiner CPU ({1}), nicht auf deiner Grafikkarte, und läuft deshalb sehr langsam. Installiere oder aktualisiere den Treiber der Grafikkarte oder wähle die Karte unter Einstellungen, Anzeige, Grafikkarte."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} gelöscht; der Look ist Original."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "{1} löschen? Die Datei wird entfernt; der Look kehrt zu {2} zurück."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "Das Spiel wie ausgeliefert oder Meitou, beides auch mit einer Look-Voreinstellung."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Meitou-Look: {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Original-Look: {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Dein Look, wie er jetzt ist: {1}{2}. Was er nicht festlegt, bleibt so, wie das Spiel ausgeliefert wird."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Dein Look, wie er jetzt ist: {1}{2}. Was er nicht festlegt, folgt weiter Meitou."

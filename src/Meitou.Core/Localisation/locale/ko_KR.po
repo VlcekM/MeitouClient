@@ -6035,3 +6035,31 @@ msgstr "게임이 그리는 데 쓰는 그래픽 카드입니다. 자동: 가장
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou가 그래픽 카드가 아닌 CPU({1})로 그리고 있어 매우 느립니다. 그래픽 카드 드라이버를 설치하거나 업데이트하거나, 설정 > 디스플레이 > 그래픽 카드에서 카드를 고르세요."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} 삭제됨. 룩은 원작입니다."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "{1}을(를) 삭제할까요? 파일이 지워지고 룩은 {2}(으)로 돌아갑니다."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "출시된 그대로의 게임, 또는 Meitou. 어느 쪽이든 룩 프리셋을 적용할 수 있습니다."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Meitou 룩: {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "원작 룩: {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "현재 룩: {1}{2}. 설정하지 않은 항목은 출시된 게임 그대로 유지됩니다."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "현재 룩: {1}{2}. 설정하지 않은 항목은 계속 Meitou를 따릅니다."

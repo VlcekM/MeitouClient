@@ -6038,3 +6038,31 @@ msgstr "La tarjeta gráfica con la que dibuja el juego. Automático: el tipo má
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou está dibujando con tu CPU ({1}), no con tu tarjeta gráfica, así que va muy lento. Instala o actualiza el controlador de la tarjeta gráfica, o elige la tarjeta en Ajustes, Pantalla, Tarjeta gráfica."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} eliminado; el estilo es Original."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "¿Borrar {1}? Se elimina su archivo; el estilo vuelve a {2}."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "El juego tal como viene, o Meitou; cualquiera de los dos con un preajuste de estilo."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Estilo Meitou: {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Estilo Original: {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Tu estilo tal como está ahora: {1}{2}. Lo que no fija queda tal como viene el juego."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Tu estilo tal como está ahora: {1}{2}. Lo que no fija sigue a Meitou."

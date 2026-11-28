@@ -6038,3 +6038,31 @@ msgstr "La carte graphique sur laquelle le jeu dessine. Automatique : le type le
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou dessine avec votre CPU ({1}) et non votre carte graphique, il est donc très lent. Installez ou mettez à jour le pilote de la carte graphique, ou choisissez la carte dans Paramètres, Affichage, Carte graphique."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} supprimé ; le style est Original."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "Supprimer {1} ? Son fichier est effacé ; le style revient à {2}."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "Le jeu tel qu'il est livré, ou Meitou ; l'un comme l'autre avec un préréglage de style."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Style Meitou : {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Style Original : {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Ton style tel qu'il est maintenant : {1}{2}. Ce qu'il ne règle pas reste tel que le jeu le livre."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Ton style tel qu'il est maintenant : {1}{2}. Ce qu'il ne règle pas continue de suivre Meitou."

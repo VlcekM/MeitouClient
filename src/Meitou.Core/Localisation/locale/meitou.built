@@ -28,7 +28,6 @@ Could not read {FileName}: {e.Message}
 Day {i.Day}
 Debug: local news/, {posts.Count} posts
 Delete {files} billboard atlases ({bytes / 1048576.0:0} MB) in {cache.Root}?
-Delete {look.Name}? Its file goes; the look goes back to Meitou.
 Deleted {files} atlases ({bytes / 1048576.0:0} MB); they are baked again when next needed.
 Deleted {name}
 Enable {SettingsMenu.Label(label).ToLowerInvariant()}.
@@ -46,7 +45,6 @@ Max Capacity: {capacity}
 Meitou ({Meitou})
 Meitou draws every cell within Decal Range, up to {TerrainDecalRenderer.MaxSlots} (docs/game/blood-decals.md)
 Meitou draws objects to {MeitouObjectDistance:0}, 
-Meitou look: {ActiveLook.Name}.
 Meitou {DateTime.Now:yyyy-MM-dd HH-mm-ss}
 Meitou {version} describes its settings in a newer way than this launcher reads: update the launcher (Settings).
 Meitou {version} is not installed any more.
@@ -81,7 +79,6 @@ Worst body part   {worst.WorstPart * 100:0}%
 X {x0:0}..{x1:0}, Z {z0:0}..{z1:0} (zones {WorldLayout.ZoneOf(x0, z0)} .. {WorldLayout.ZoneOf(x1 - 1, z1 - 1)}) 
 You are on {BuildVersion.Tag}; {FeedbackNewer} is out. Please check whether this still happens there first.
 You are playing {BuildVersion.Tag}, and {newer} is out. It may already be fixed there: please update and check 
-Your look as it is now: {menu.LookPresets.ActiveLook.Name}{suffix}. What it does not set keeps following Meitou.
 [Meitou] {line}
 [Mods] Failed to load core mod: {ModName(entry)}
 [Mods] Failed to load mod: {ModName(entry)}{(IsWorkshop(entry, install) ? " (*)" : "")}
@@ -156,7 +153,6 @@ world grid {coarseSize}² every {CoarseStep * WorldLayout.SampleSpacing} units;
 {counted} squad(s) a mod that is not loaded kept out of your faction size count are counted again.
 {dropped} squad(s) run by a mod that is not loaded are yours again.
 {gpu.Terrain.DepthTriangles:N0} terrain triangles, {_objects} objects, {_foliage} foliage meshes (over the cascades); 
-{look.Name} deleted; the look is Meitou.
 {look.Name} loaded.
 {look.Name} pasted and loaded (made on Meitou {look.Made}).
 {look.Name} saved.

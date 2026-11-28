@@ -215,26 +215,31 @@ setting reaches the launcher with its release; the launcher knows none of them. 
 - A section's `groups` (null in older schemas: flat rows) are the menu's features (`FeatureGrouping.FeatureGroups`): one row headed by
   a setting (`header`) or a `title` and `description`, with an arrow folding its `members` under it (closed until opened; open ones stay
   open while the launcher runs), named without the feature's name they repeat, as in the game. The Display section has two: the upscaler (render scale and its custom value, sharpness, DLSS preset) and HDR output (white and peak brightness).
-- The Look row is the game's look bar: Faithful | Meitou, the preset (`looks.presets`, then the player's files, then the enabled mods'
-  `presets/*.json`, marked with the mod's name and not saved over or deleted), the changes from it
+- The Look row is the game's look bar: Faithful | Meitou, the look (Faithful, `looks.presets`, then the player's files, then the enabled
+  mods' `presets/*.json`, marked with the mod's name and not saved over or deleted; a Faithful preset marked so, choosing it turns
+  Faithful on), the changes from it
   (`looks.keys`, the look tabs' settings: Revert; Save for the player's own), Save as (a name), Share (an `MT1:` code on the clipboard),
   Paste, Delete (two clicks). Files and codes are the game's (`LookPresetFile`, Meitou.Core); a saved preset holds what differs from
-  `looks.meitou`, marked `looks.made`. A preset's `mods` values ([modding](modding.md), "Look presets") are written to `modSettings` when
+  `looks.meitou` and, on Faithful (`look`: `faithful`), from `looks.faithful` with the technique choices, marked `looks.made`; Share
+  copies the look as it is now. A preset's `mods` values ([modding](modding.md), "Look presets") are written to `modSettings` when
   it is chosen, those the look before held and it does not removed (the mod's default); they go with the preset when it is saved or
   shared. The launcher shows no mod setting and knows none but those a preset holds: one changed in the game stays as it is, and the game
   counts it as a change from the preset (`LookChoices`). **Observed** (2026-11-27, Windows, the Debug launcher on a 0.22.2 nightly's
   schema, a preset file put in an enabled mod's folder): the picker listed Meitou, the schema's two examples, the player's preset and the
   mod's; choosing the mod's showed the mod's name beside it with no Save or Delete, and wrote `lookPreset`, its `values` and its `mods`
   values under `modSettings`; choosing Meitou took `lookPreset` and those mod values out again.
-- `looks` (null in older schemas: no row) is the Look row: Faithful (`faithfulLook` true) or a Meitou look preset (`lookPreset`: one of
-  `looks.presets`, the first saved as no key, or a player's JSON file in `looks.folder` beside `meitou.user.json`, its `name` and
-  `values`). A look is a set of `graphics` values, as the game's menu applies it: `looks.faithful` (every Faithful / Meitou effect
-  switch off but the performance ones, the look sliders at the game's value) or `looks.meitou` with the preset's own values over them (the quality tier's
-  switches are left to the tier). Faithful also caps the technique choices at `looks.faithfulCaps` (`WorldFrame.FaithfulChoices`: sun shadows 1, the
-  game's cascades; ambient occlusion type 0; global illumination 0), keeping one already below (shadows off stay off): the game reads a saved choice
-  over the switches it stands for, so without the cap a saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from it; at Low
-  the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
-  reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look slider's Default writes the look's value.
+- `looks` (null in older schemas: no row) is the Look row: Faithful (`faithfulLook` true) or Meitou, either with a look preset
+  (`lookPreset`: one of `looks.presets`, the first saved as no key, or a player's JSON file in `looks.folder` beside `meitou.user.json`, its
+  `name`, `look` and `values`; under plain Faithful it keeps a Meitou preset's name for the Meitou button). A look is a set of `graphics`
+  values, as the game's menu applies it: `looks.faithful` (every Faithful / Meitou effect switch off but the performance ones, the look
+  sliders at the game's value) or `looks.meitou` with the preset's own values over them (the quality tier's switches are left to the tier);
+  a Faithful preset's own values go over `looks.faithful`. Faithful also caps the technique choices at `looks.faithfulCaps`
+  (`WorldFrame.FaithfulChoices`: sun shadows 1, the game's cascades; ambient occlusion type 0; global illumination 0; not those a Faithful
+  preset sets), keeping one already below (shadows off stay off): the game reads a saved choice over the switches it stands for, so without the cap a
+  saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from
+  it; at Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
+  reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look
+  slider's Default writes the look's value.
 - `presets` (null in older schemas: no row) is the Quality preset row over the top-level `graphicsPreset`. The game saves the preset its
   settings sit at (Custom when none) and at start applies a saved one they do not sit at (not under `--low-end`, `--benchmark-baseline`, `--meitou` or `--faithful`), so a preset chosen in
   the launcher takes effect on the next start; the rows show the old values until then. Changing a row the preset sets (`presets.keys`,

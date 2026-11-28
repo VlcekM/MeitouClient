@@ -1505,6 +1505,10 @@ msgstr ""
 msgid "Delete the chosen preset"
 msgstr ""
 
+#: src/Meitou.Game/Settings/LookBar.cs
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr ""
+
 #: src/Meitou.Game/Ui/HudPanels.cs
 msgid "Delivering materials"
 msgstr ""
@@ -1813,7 +1817,7 @@ msgstr ""
 msgid "Fade surface bumps where the sun only grazes, so the ground does not break into bright and black patches."
 msgstr ""
 
-#: launcher/Meitou.Launcher/GraphicsPage.cs src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/GamePages.cs src/Meitou.Game/Settings/SettingsCanvas.cs src/Meitou.Game/SettingsMenu.cs
+#: launcher/Meitou.Launcher/GraphicsPage.cs launcher/Meitou.Launcher/LookChoices.cs src/Meitou.Game/Rendering/Frame/Enhancements.cs src/Meitou.Game/Settings/GamePages.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingsCanvas.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Faithful"
 msgstr ""
 
@@ -1827,6 +1831,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/LauncherSchema.cs
 msgid "Faithful cascades"
+msgstr ""
+
+#: src/Meitou.Game/Settings/LookPresets.cs
+msgid "Faithful look: {1}."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
@@ -3364,6 +3372,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
 msgid "Meitou is running: close it before benchmarking."
+msgstr ""
+
+#: src/Meitou.Game/Settings/LookPresets.cs
+msgid "Meitou look: {1}."
 msgstr ""
 
 #: launcher/Meitou.Launcher/SetupOverlay.axaml
@@ -5722,7 +5734,7 @@ msgid "The folder with data/gamedata.base; Steam workshop mods found."
 msgstr ""
 
 #: src/Meitou.Game/Settings/LookPresets.cs
-msgid "The game as it ships, or Meitou with a look preset."
+msgid "The game as it ships, or Meitou; either with a look preset."
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkRunner.cs
@@ -6573,6 +6585,14 @@ msgstr ""
 msgid "Your display's brightest level, in nits."
 msgstr ""
 
+#: src/Meitou.Game/Settings/PresetNamingDialog.cs
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr ""
+
+#: src/Meitou.Game/Settings/PresetNamingDialog.cs
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr ""
+
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs launcher/Meitou.Launcher/Benchmarks/BenchmarkResultsPanel.cs
 msgid "Your name on the benchmarks site (optional)"
 msgstr ""
@@ -7259,7 +7279,11 @@ msgstr ""
 msgid "{1} could not put the captive in the cage"
 msgstr ""
 
-#: launcher/Meitou.Launcher/GraphicsPage.cs
+#: launcher/Meitou.Launcher/GraphicsPage.cs src/Meitou.Game/Settings/LookBar.cs
+msgid "{1} deleted; the look is Faithful."
+msgstr ""
+
+#: launcher/Meitou.Launcher/GraphicsPage.cs src/Meitou.Game/Settings/LookBar.cs
 msgid "{1} deleted; the look is Meitou."
 msgstr ""
 

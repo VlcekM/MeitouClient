@@ -6,10 +6,16 @@ using Meitou.Content;
 namespace Meitou.Settings;
 
 /// <summary>
-/// A look preset as a file holds it: its name, the Meitou version that made it, and the <c>graphics</c> values it sets over Meitou's.
+/// A look preset as a file holds it: its name, the Meitou version that made it, and the <c>graphics</c> values it sets over its look's.
 /// </summary>
 public sealed record LookPresetData(string Name, string Made, Dictionary<string, float> Values)
 {
+    /// <summary>
+    /// Whether the preset is made on the Faithful look (<c>"look": "faithful"</c>): its values are set over the game's, and choosing it turns the
+    /// Faithful look on. Otherwise it is a Meitou preset, its values over Meitou's (a game or launcher older than the key reads every preset so).
+    /// </summary>
+    public bool Faithful { get; init; }
+
     /// <summary>
     /// The code mods' look settings the preset sets over their defaults (<c>mods</c>: mod id, setting key, the value as the settings are saved,
     /// invariant text); empty when it sets none. A game or launcher older than the key ignores it.
@@ -18,9 +24,9 @@ public sealed record LookPresetData(string Name, string Made, Dictionary<string,
 }
 
 /// <summary>
-/// The look preset files (<c>presets/&lt;name&gt;.json</c> beside <c>meitou.user.json</c>: <c>format</c>, <c>name</c>, <c>meitou</c>, <c>values</c>,
-/// optional <c>mods</c>) and their share code (<c>MT1:</c> and the deflated JSON in base64), shared by the game's settings menu and the launcher so both read and write the
-/// same presets (docs/native-ui.md "Settings").
+/// The look preset files (<c>presets/&lt;name&gt;.json</c> beside <c>meitou.user.json</c>: <c>format</c>, <c>name</c>, <c>meitou</c>, optional
+/// <c>look</c>, <c>values</c>, optional <c>mods</c>) and their share code (<c>MT1:</c> and the deflated JSON in base64), shared by the game's
+/// settings menu and the launcher so both read and write the same presets (docs/native-ui.md "Settings").
 /// </summary>
 public static class LookPresetFile
 {
@@ -40,6 +46,11 @@ public static class LookPresetFile
     public const int MaxShareJson = 64 * 1024;
 
     /// <summary>
+    /// The <c>look</c> value of a preset made on the Faithful look.
+    /// </summary>
+    const string FaithfulLook = "faithful";
+
+    /// <summary>
     /// The preset in a preset file's <paramref name="json"/>, its name cleaned; null when it is not one. A missing <c>meitou</c> reads as <c>?</c>.
     /// </summary>
     public static LookPresetData? Read(string json)
@@ -54,6 +65,7 @@ public static class LookPresetFile
                     values)
             {
                 Mods = ReadMods(root),
+                Faithful = root.TryGetProperty("look", out var look) && look.ValueKind == JsonValueKind.String && look.GetString() == FaithfulLook,
             };
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
@@ -95,8 +107,8 @@ public static class LookPresetFile
     }
 
     /// <summary>
-    /// The preset file's indented JSON: <c>format</c> 1, <c>name</c>, <c>meitou</c> (the version that made it), <c>values</c> and, when the
-    /// preset sets any, <c>mods</c>.
+    /// The preset file's indented JSON: <c>format</c> 1, <c>name</c>, <c>meitou</c> (the version that made it), <c>look</c> for a Faithful one,
+    /// <c>values</c> and, when the preset sets any, <c>mods</c>.
     /// </summary>
     public static string Write(LookPresetData look)
     {
@@ -107,6 +119,7 @@ public static class LookPresetFile
             json.WriteNumber("format", 1);
             json.WriteString("name", look.Name);
             json.WriteString("meitou", look.Made);
+            if (look.Faithful) json.WriteString("look", FaithfulLook);
             json.WriteStartObject("values");
             foreach (var (key, value) in look.Values) json.WriteNumber(key, value);
             json.WriteEndObject();

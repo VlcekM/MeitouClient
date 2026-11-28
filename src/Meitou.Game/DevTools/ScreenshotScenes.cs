@@ -659,6 +659,8 @@ sealed class ScreenshotScenes(GameHost host)
         Shot("faithful", Tab("Lighting"), () => { menu.Tiers.ShowcaseTier(2); menu.LookPresets.ShowcaseFaithful(true); });
         Shot("faithful-objects", Tab("Objects"));
         Shot("faithful-changed", Tab("Lighting"), () => menu.ShowcaseSwitch("Ambient occlusion", true));
+        Shot("faithful-preset", Tab("Lighting"), () => menu.LookPresets.SaveLook("Bare bones"));
+        Shot("faithful-list", Tab("Lighting"), menu.LookBar.ShowcaseOpenLooks);
         menu.LookPresets.ShowcaseFaithful(false);
         // The world in every look, without the menu (the temporal upscaler's history settles first).
         for (int i = 0; i < menu.LookPresets.ShowcaseLookCount; i++)

@@ -5,7 +5,7 @@ namespace Meitou.Game.Settings;
 
 /// <summary>
 /// The look and its presets on the Graphics page (docs/native-ui.md "Settings"). The look tabs (Light, Sky, Colour, Water, Skin) belong to the look:
-/// Faithful (the game exactly as it ships, nothing to set) or a Meitou preset (Meitou plus the settings the preset changes). The quality tabs
+/// Faithful (the game exactly as it ships) or Meitou, each plain or with a preset (the look plus the settings the preset changes). The quality tabs
 /// (Distances, Detail) belong to the quality tier. Presets are JSON files in a <c>presets</c> folder beside <c>meitou.user.json</c>; a share code is
 /// <c>MT1:</c> and the deflated JSON in base64.
 /// </summary>
@@ -26,10 +26,16 @@ sealed class LookPresets(SettingsMenu menu)
 
     /// <summary>
     /// A look preset: what it sets, by the keys the settings are saved under (a slider's label, "Meitou: " and a switch's label); everything else is
-    /// Meitou's. Its source is "built in", "mine" (the player's file) or the name of the mod that ships it.
+    /// its look's (<see cref="Faithful"/>: the game's, else Meitou's). Its source is "built in", "mine" (the player's file) or the name of the mod
+    /// that ships it.
     /// </summary>
     internal sealed record LookPreset(string Name, string Source, string Made, Dictionary<string, float> Values, string? File = null)
     {
+        /// <summary>
+        /// Whether the preset is made on the Faithful look: choosing it turns Faithful on, and what it does not set is the game's.
+        /// </summary>
+        public bool Faithful { get; init; }
+
         /// <summary>
         /// The code mods' look settings it sets over their defaults, by mod id then setting key (<see cref="LookModSettings"/>).
         /// </summary>
@@ -42,6 +48,11 @@ sealed class LookPresets(SettingsMenu menu)
     internal static readonly LookPreset MeitouLook = new("Meitou", "built in", MeitouVersion, []);
 
     /// <summary>
+    /// The built-in Faithful look: the game as it ships. Unlike a preset it leaves the mods' look settings alone.
+    /// </summary>
+    internal static readonly LookPreset FaithfulOwn = new("Faithful", "built in", MeitouVersion, []) { Faithful = true };
+
+    /// <summary>
     /// The folder of the player's look presets, beside <c>meitou.user.json</c>.
     /// </summary>
     internal const string LookFolder = "presets";
@@ -49,7 +60,7 @@ sealed class LookPresets(SettingsMenu menu)
     /// <summary>
     /// The look choice's hint.
     /// </summary>
-    internal const string LookHint = "The game as it ships, or Meitou with a look preset.";
+    internal const string LookHint = "The game as it ships, or Meitou; either with a look preset.";
 
     /// <summary>
     /// The Faithful / Meitou switches whose reading stays put when set (Indirect light without ray queries); the all switch ignores them.
@@ -57,12 +68,12 @@ sealed class LookPresets(SettingsMenu menu)
     internal readonly HashSet<string> StuckSwitches = [];
 
     /// <summary>
-    /// The looks: Meitou, the player's presets and the enabled mods'; null until listed.
+    /// The looks: Faithful, Meitou, the player's presets and the enabled mods'; null until listed.
     /// </summary>
     List<LookPreset>? _looks;
 
     /// <summary>
-    /// The look chosen this session; null for the saved one.
+    /// The look chosen this session; null (or one of the other look) for the saved one.
     /// </summary>
     internal LookPreset? ChosenLook;
 
@@ -81,10 +92,11 @@ sealed class LookPresets(SettingsMenu menu)
     internal static string MeitouVersion => BuildVersion.Tag.TrimStart('v');
 
     /// <summary>
-    /// The look choice: the looks by name (with their source but the built-in ones); choosing one applies it.
+    /// The look choice: the looks by name (with their source but the built-in ones, a Faithful preset marked so); choosing one applies it, with
+    /// its look.
     /// </summary>
     internal SettingsMenu.Choice LookChoice => _lookChoice ??= new(
-        () => Looks().Select(l => l.Source == "built in" ? l.Name : $"{l.Name}  ·  {l.Source}").ToList(),
+        () => Looks().Select(ChoiceName).ToList(),
         () => Looks().IndexOf(ActiveLook),
         i =>
         {
@@ -92,6 +104,20 @@ sealed class LookPresets(SettingsMenu menu)
             ApplyLook(look);
             menu.Notice = $"{look.Name} loaded.";
         });
+
+    /// <summary>
+    /// A look as the look choice lists it.
+    /// </summary>
+    static string ChoiceName(LookPreset look)
+    {
+        if (look.Source == "built in") return look.Name;
+
+        // A Faithful preset says so in place of "mine", which leaves the name room in the list.
+        string[] parts = !look.Faithful ? [look.Name, look.Source]
+            : look.Source == "mine" ? [look.Name, Loc.Tr("Faithful")]
+            : [look.Name, look.Source, Loc.Tr("Faithful")];
+        return string.Join("  ·  ", parts);
+    }
 
     /// <summary>
     /// The quality choice (<see cref="QualityTiers.PresetEntry"/>'s).
@@ -104,8 +130,8 @@ sealed class LookPresets(SettingsMenu menu)
     string PresetFolder => Path.Combine(Path.GetDirectoryName(menu.Config.Path) is { Length: > 0 } dir ? dir : ".", LookFolder);
 
     /// <summary>
-    /// The built-in looks with what each sets: Meitou alone (saved as no <see cref="UserConfig.LookPreset"/>); the player's are in <see
-    /// cref="LookFolder"/>.
+    /// The built-in Meitou looks with what each sets: Meitou alone (saved as no <see cref="UserConfig.LookPreset"/>); the player's are in <see
+    /// cref="LookFolder"/>. Faithful (<see cref="FaithfulOwn"/>) is the launcher's own.
     /// </summary>
     internal static IReadOnlyList<(string Name, IReadOnlyDictionary<string, float> Values)> BuiltInLooks =>
         [(MeitouLook.Name, MeitouLook.Values)];
@@ -157,13 +183,13 @@ sealed class LookPresets(SettingsMenu menu)
     #region Preset files
 
     /// <summary>
-    /// The looks, listed once: Meitou, the player's presets (an unreadable folder adds none) and those the enabled mods ship.
+    /// The looks, listed once: Faithful, Meitou, the player's presets (an unreadable folder adds none) and those the enabled mods ship.
     /// </summary>
     List<LookPreset> Looks()
     {
         if (_looks is not null) return _looks;
 
-        _looks = [MeitouLook];
+        _looks = [FaithfulOwn, MeitouLook];
         try
         {
             AddDiskLooks();
@@ -188,13 +214,13 @@ sealed class LookPresets(SettingsMenu menu)
             {
                 if (_looks!.Any(l => l.Name.Equals(read.Name, StringComparison.OrdinalIgnoreCase))) continue;
 
-                _looks!.Add(new LookPreset(read.Name, mod, read.Made, read.Values) { Mods = read.Mods });
+                _looks!.Add(new LookPreset(read.Name, mod, read.Made, read.Values) { Mods = read.Mods, Faithful = read.Faithful });
             }
         }
     }
 
     /// <summary>
-    /// Whether a name is a look the player cannot save over: Meitou's or a mod's (case ignored).
+    /// Whether a name is a look the player cannot save over: a built-in one or a mod's (case ignored).
     /// </summary>
     internal bool IsFixedName(string name) =>
         Looks().Any(l => l.Source != "mine" && l.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -213,21 +239,53 @@ sealed class LookPresets(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The active look: the chosen one, else the saved one by name, else Meitou.
+    /// The active look, of the look on (<see cref="FaithfulLook"/>): the chosen one, else the saved one by name, else the look's built-in one.
     /// </summary>
-    internal LookPreset ActiveLook => ChosenLook ??= Looks().FirstOrDefault(l => l.Name == menu.Config.LookPreset) ?? MeitouLook;
+    internal LookPreset ActiveLook
+    {
+        get
+        {
+            bool faithful = FaithfulLook;
+            if (ChosenLook is { } chosen && chosen.Faithful == faithful) return chosen;
+
+            return ChosenLook = SavedLook(faithful);
+        }
+    }
+
+    /// <summary>
+    /// Whether the look is the plain Faithful one, which leaves the mods' look settings alone.
+    /// </summary>
+    internal bool PlainFaithful => ReferenceEquals(ActiveLook, FaithfulOwn);
+
+    /// <summary>
+    /// The saved preset (<see cref="UserConfig.LookPreset"/>) when it is one of <paramref name="faithful"/>'s look, else that look's built-in one.
+    /// </summary>
+    LookPreset SavedLook(bool faithful) =>
+        Looks().FirstOrDefault(l => l.Faithful == faithful && l.Name == menu.Config.LookPreset) ?? BuiltIn(faithful);
+
+    /// <summary>
+    /// The built-in look of the Faithful or the Meitou side.
+    /// </summary>
+    internal static LookPreset BuiltIn(bool faithful) => faithful ? FaithfulOwn : MeitouLook;
 
     /// <summary>
     /// The preset files and share codes are LookPresetFile's (Meitou.Core), the launcher's too. A look read from preset JSON, marked as from
     /// <paramref name="source"/>; null when it is not one.
     /// </summary>
     static LookPreset? ReadLook(string json, string source) =>
-        global::Meitou.Settings.LookPresetFile.Read(json) is { } read ? new(read.Name, source, read.Made, read.Values) { Mods = read.Mods } : null;
+        global::Meitou.Settings.LookPresetFile.Read(json) is { } read ? FromData(read, source) : null;
+
+    /// <summary>
+    /// A preset read from a file or a share code, marked as from <paramref name="source"/>.
+    /// </summary>
+    static LookPreset FromData(global::Meitou.Settings.LookPresetData read, string source) =>
+        new(read.Name, source, read.Made, read.Values) { Mods = read.Mods, Faithful = read.Faithful };
 
     /// <summary>
     /// The preset file data of <paramref name="look"/>.
     /// </summary>
-    static global::Meitou.Settings.LookPresetData Data(LookPreset look) => new(look.Name, look.Made, look.Values) { Mods = look.Mods };
+    static global::Meitou.Settings.LookPresetData Data(LookPreset look) =>
+        new(look.Name, look.Made, look.Values) { Mods = look.Mods, Faithful = look.Faithful };
 
     /// <summary>
     /// <paramref name="look"/> as preset file JSON.
@@ -235,9 +293,22 @@ sealed class LookPresets(SettingsMenu menu)
     static string WriteLook(LookPreset look) => global::Meitou.Settings.LookPresetFile.Write(Data(look));
 
     /// <summary>
-    /// <paramref name="look"/>'s share code.
+    /// The share code of the look as it is now: the active look's name, what a preset saved now would hold, and the version (this one's when the
+    /// look has changes).
     /// </summary>
-    internal static string ShareCode(LookPreset look) => global::Meitou.Settings.LookPresetFile.ShareCode(Data(look));
+    internal string ShareCode()
+    {
+        var look = ActiveLook;
+        var now = look with
+        {
+            Made = LookChanges().Count > 0 ? MeitouVersion : look.Made,
+            Values = SavedValues(),
+            Mods = PlainFaithful ? [] : menu.LookMods.Capture(look.Mods),
+            Faithful = FaithfulLook,
+        };
+
+        return global::Meitou.Settings.LookPresetFile.ShareCode(Data(now));
+    }
 
     #endregion
 
@@ -373,9 +444,20 @@ sealed class LookPresets(SettingsMenu menu)
             .Where(x => SettingsMenu.Section(x.s.Label) is not ("Display" or "Advanced") && IsLook(x.s.Label, false));
 
     /// <summary>
-    /// <paramref name="key"/>'s value in <paramref name="look"/>, else <paramref name="meitou"/>.
+    /// Whether <paramref name="look"/> has switch <paramref name="key"/> on: its value, else its look's (off in Faithful, else
+    /// <paramref name="meitou"/>).
     /// </summary>
-    static float LookValue(LookPreset look, string key, float meitou) => look.Values.TryGetValue(key, out float v) ? v : meitou;
+    static bool LookOn(LookPreset look, string key, bool meitou) => look.Values.TryGetValue(key, out float v) ? v >= 0.5f : !look.Faithful && meitou;
+
+    /// <summary>
+    /// Slider <paramref name="key"/>'s value in <paramref name="look"/>, else its look's (the game's in Faithful, else <paramref name="meitou"/>).
+    /// </summary>
+    static float LookValue(LookPreset look, string key, Slider slider, float meitou) =>
+        look.Values.TryGetValue(key, out float v)
+            ? v
+            : look.Faithful
+                ? GameValue(slider, meitou)
+                : meitou;
 
     /// <summary>
     /// Whether the active look has switch <paramref name="label"/> on.
@@ -383,7 +465,7 @@ sealed class LookPresets(SettingsMenu menu)
     bool PresetHas(string label)
     {
         var found = LookToggles().FirstOrDefault(x => x.Toggle.Label == label);
-        return found.Toggle is not null && LookValue(ActiveLook, found.Key, found.Default ? 1 : 0) >= 0.5f;
+        return found.Toggle is not null && LookOn(ActiveLook, found.Key, found.Default);
     }
 
     /// <summary>
@@ -410,21 +492,21 @@ sealed class LookPresets(SettingsMenu menu)
     {
         foreach (var (key, toggle, meitou) in LookToggles().Where(x => QualityTiers.LowOffSwitches.Contains(x.Toggle.Label)))
         {
-            bool on = LookValue(ActiveLook, key, meitou ? 1 : 0) >= 0.5f && !CutAtLow(toggle.Label);
+            bool on = LookOn(ActiveLook, key, meitou) && !CutAtLow(toggle.Label);
             if (toggle.Get() != on) toggle.Set(on);
         }
     }
 
     /// <summary>
-    /// What a look switch is measured against: off (the game's) in Faithful, else the active preset's side.
+    /// What a look switch is measured against: the active look's side (off, the game's, in plain Faithful).
     /// </summary>
-    bool BaseToggle(string key, bool meitou) => !FaithfulLook && LookValue(ActiveLook, key, meitou ? 1 : 0) >= 0.5f;
+    bool BaseToggle(string key, bool meitou) => LookOn(ActiveLook, key, meitou);
 
     /// <summary>
-    /// What a look slider is measured against: the game's value in Faithful (its Faithful mark, or its default where it has none), else the active
-    /// preset's.
+    /// What a look slider is measured against: the active look's value (the game's in plain Faithful: its Faithful mark, or its default where it
+    /// has none).
     /// </summary>
-    float BaseSlider(string key, Slider slider, float meitou) => FaithfulLook ? GameValue(slider, meitou) : LookValue(ActiveLook, key, meitou);
+    float BaseSlider(string key, Slider slider, float meitou) => LookValue(ActiveLook, key, slider, meitou);
 
     /// <summary>
     /// A slider's game value: its Faithful mark, else the one its label names ("Tone map (0 = game)"), else its default (a Meitou-only setting).
@@ -433,8 +515,8 @@ sealed class LookPresets(SettingsMenu menu)
         UnderSwitch(slider.Label) ? meitou : slider.Faithful ?? LabelGameValue(slider.Label) ?? meitou;
 
     /// <summary>
-    /// The look settings that differ from the game's (Faithful) or the active preset's (by key); a switch Low holds off is not a change. Under a
-    /// preset the mods' look settings count too (<see cref="LookModSettings"/>); Faithful leaves them alone.
+    /// The look settings that differ from the game's (plain Faithful) or the active preset's (by key); a switch Low holds off is not a change.
+    /// Under a preset the mods' look settings count too (<see cref="LookModSettings"/>); plain Faithful leaves them alone.
     /// </summary>
     internal HashSet<string> LookChanges()
     {
@@ -449,7 +531,7 @@ sealed class LookPresets(SettingsMenu menu)
             if (MathF.Abs(slider.Get() - BaseSlider(key, slider, meitou)) > 0.002f * (slider.Max - slider.Min))
                 changed.Add(key);
         }
-        if (!FaithfulLook) changed.UnionWith(menu.LookMods.Changes(ActiveLook.Mods));
+        if (!PlainFaithful) changed.UnionWith(menu.LookMods.Changes(ActiveLook.Mods));
 
         return changed;
     }
@@ -466,29 +548,48 @@ sealed class LookPresets(SettingsMenu menu)
         .All(t => !t.Get());
 
     /// <summary>
-    /// Applies <paramref name="look"/> with the Meitou look on and saves it as the choice (none for Meitou): its switches (one Low holds off stays
-    /// off) and sliders, and the mods' look settings.
+    /// Applies <paramref name="look"/> and saves it as the choice: its look first when that is not the one on (<see cref="SwitchLook"/>), then its
+    /// switches (one Low holds off stays off), sliders and the mods' look settings.
     /// </summary>
     internal void ApplyLook(LookPreset look)
     {
-        menu.Config.FaithfulLook = false;
+        if (look.Faithful != FaithfulLook)
+        {
+            SwitchLook(look);
+            return;
+        }
+
+        SetLookValues(look);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="look"/> the chosen one (its look saved) and sets what it sets. Plain Faithful keeps a saved Meitou preset to go back
+    /// to (a Faithful one is dropped) and leaves the mods' look settings alone; Meitou is saved as no preset.
+    /// </summary>
+    void SetLookValues(LookPreset look)
+    {
+        menu.Config.FaithfulLook = look.Faithful;
         ChosenLook = look;
-        menu.Config.LookPreset = ReferenceEquals(look, MeitouLook) ? null : look.Name;
+        if (!ReferenceEquals(look, FaithfulOwn))
+            menu.Config.LookPreset = ReferenceEquals(look, MeitouLook) ? null : look.Name;
+        else if (Looks().Any(l => l.Faithful && l.Name == menu.Config.LookPreset))
+            menu.Config.LookPreset = null;
+
         foreach (var (key, toggle, meitou) in LookToggles())
         {
-            bool on = LookValue(look, key, meitou ? 1 : 0) >= 0.5f && !CutAtLow(toggle.Label);
+            bool on = LookOn(look, key, meitou) && !CutAtLow(toggle.Label);
             if (toggle.Get() != on) toggle.Set(on);
         }
 
         foreach (var (key, slider, meitou) in LookSliders())
         {
-            slider.Set(LookValue(look, key, meitou));
+            slider.Set(LookValue(look, key, slider, meitou));
         }
-        menu.LookMods.Apply(look.Mods);
+        if (!ReferenceEquals(look, FaithfulOwn)) menu.LookMods.Apply(look.Mods);
     }
 
     /// <summary>
-    /// One look setting back to the game's value (Faithful) or the active preset's (a switch Low holds off stays off).
+    /// One look setting back to the game's value (plain Faithful) or the active preset's (a switch Low holds off stays off).
     /// </summary>
     void ResetLook(string key)
     {
@@ -506,33 +607,25 @@ sealed class LookPresets(SettingsMenu menu)
             if (k == key) slider.Set(BaseSlider(k, slider, meitou));
         }
 
-        menu.Notice = FaithfulLook ? "Back to the game's value." : $"Back to {ActiveLook.Name}'s value.";
+        menu.Notice = PlainFaithful ? "Back to the game's value." : $"Back to {ActiveLook.Name}'s value.";
     }
 
     /// <summary>
-    /// Switches the look to Faithful or Meitou (the active preset), keeping the quality tier: its sliders are set again for the new look.
+    /// Switches the look to plain Faithful, or to Meitou with the saved Meitou preset, keeping the quality tier (<see cref="SwitchLook"/>).
     /// </summary>
-    internal void SetFaithful(bool faithful)
+    internal void SetFaithful(bool faithful) => SwitchLook(faithful ? FaithfulOwn : SavedLook(false));
+
+    /// <summary>
+    /// Turns <paramref name="look"/>'s look on (Faithful or Meitou) with it, keeping the quality tier: its sliders are set again for the new look.
+    /// </summary>
+    void SwitchLook(LookPreset look)
     {
         // The tier stays: its sliders are measured from the switches' sides (Draw distances, Shadows), so they are set again for the new look.
         int tier = menu.Tiers.CurrentPreset();
         menu.Tiers.TierOverride = tier;
         try
         {
-            menu.Config.FaithfulLook = faithful;
-            if (faithful)
-            {
-                SetFaithfulSwitchesAndSliders();
-            }
-            else
-            {
-                // The Meitou quality switches as the tier has them, then the active preset's look.
-                SetMeitouSwitches(tier);
-                ApplyLook(ActiveLook);
-                // The traced techniques follow the indirect light, which the look has just set.
-                menu.Tiers.ApplyTracedSwitches(tier < QualityTiers.CustomPreset ? tier : QualityTiers.HighPreset);
-            }
-
+            SetLookSide(look, tier);
             if (tier < QualityTiers.CustomPreset)
             {
                 foreach (var (p, slider) in menu.Tiers.PresetPairs())
@@ -547,7 +640,32 @@ sealed class LookPresets(SettingsMenu menu)
         }
 
         menu.Tiers.LastTier = tier;
-        menu.Notice = faithful ? "Faithful: every graphics feature as the game ships it." : $"Meitou look: {ActiveLook.Name}.";
+        menu.Notice = !look.Faithful ? Loc.Tr("Meitou look: {1}.", Loc.Tr(look.Name))
+            : ReferenceEquals(look, FaithfulOwn) ? "Faithful: every graphics feature as the game ships it."
+            : Loc.Tr("Faithful look: {1}.", look.Name);
+    }
+
+    /// <summary>
+    /// Saves <paramref name="look"/>'s side and sets its switches: Faithful's all off with the game's sliders, or Meitou's quality switches as
+    /// <paramref name="tier"/> has them; then the look's own values.
+    /// </summary>
+    void SetLookSide(LookPreset look, int tier)
+    {
+        // Saved first: the switches Low holds off follow the look.
+        menu.Config.FaithfulLook = look.Faithful;
+        if (look.Faithful)
+        {
+            SetFaithfulSwitchesAndSliders();
+            SetLookValues(look);
+            return;
+        }
+
+        // The Meitou quality switches as the tier has them, then the preset's look.
+        SetMeitouSwitches(tier);
+        SetLookValues(look);
+
+        // The traced techniques follow the indirect light, which the look has just set.
+        menu.Tiers.ApplyTracedSwitches(tier < QualityTiers.CustomPreset ? tier : QualityTiers.HighPreset);
     }
 
     /// <summary>
@@ -590,27 +708,15 @@ sealed class LookPresets(SettingsMenu menu)
     #region Saving presets
 
     /// <summary>
-    /// Saves the look as the player's preset <paramref name="name"/> and makes it the active one; null (the notice says why) when its file could not
-    /// be written.
+    /// Saves the look as the player's preset <paramref name="name"/>, of the look on, and makes it the active one; null (the notice says why) when
+    /// its file could not be written.
     /// </summary>
     internal LookPreset? SaveLook(string name)
     {
-        var set = new Dictionary<string, float>();
-        foreach (var (key, toggle, meitou) in LookToggles())
-        {
-            bool on = toggle.Get() || CutAtLow(toggle.Label);   // a switch Low holds off keeps the preset's side
-            if (on != meitou) set[key] = on ? 1 : 0;
-        }
-
-        foreach (var (key, slider, meitou) in LookSliders())
-        {
-            if (MathF.Abs(slider.Get() - meitou) > 0.002f * (slider.Max - slider.Min))
-                set[key] = MathF.Round(slider.Get(), 3);
-        }
-
-        var saved = new LookPreset(name, "mine", MeitouVersion, set, Path.Combine(PresetFolder, MakeFileName(name)))
+        var saved = new LookPreset(name, "mine", MeitouVersion, SavedValues(), Path.Combine(PresetFolder, MakeFileName(name)))
         {
             Mods = menu.LookMods.Capture(ActiveLook.Mods),
+            Faithful = FaithfulLook,
         };
         if (!WritePreset(saved)) return null;
 
@@ -630,7 +736,39 @@ sealed class LookPresets(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Deletes the player's preset <paramref name="look"/> (its file too) and applies Meitou.
+    /// The look values a preset saved now holds: those that differ from Meitou's and, on Faithful, from the game's (so a game older than the
+    /// preset's look reads it as close as a Meitou preset can be). A Faithful preset holds the technique choices too: the launcher writes a choice
+    /// over the switches it stands for, and caps Faithful's (<see cref="WorldFrame.FaithfulChoices"/>) where the preset does not set them.
+    /// </summary>
+    Dictionary<string, float> SavedValues()
+    {
+        bool faithful = FaithfulLook;
+        var set = new Dictionary<string, float>();
+        foreach (var (key, toggle, meitou) in LookToggles())
+        {
+            bool on = toggle.Get() || CutAtLow(toggle.Label);   // a switch Low holds off keeps the preset's side
+            if (on != meitou || faithful && on) set[key] = on ? 1 : 0;
+        }
+
+        foreach (var (key, slider, meitou) in LookSliders())
+        {
+            float tolerance = 0.002f * (slider.Max - slider.Min);
+            bool fromGame = faithful && MathF.Abs(slider.Get() - GameValue(slider, meitou)) > tolerance;
+            if (MathF.Abs(slider.Get() - meitou) > tolerance || fromGame) set[key] = MathF.Round(slider.Get(), 3);
+        }
+
+        if (!faithful) return set;
+
+        foreach (var choice in menu.Values.Sliders.Where(c => WorldFrame.ChoiceSliders.Contains(c.Label)))
+        {
+            set[choice.Label] = MathF.Round(choice.Get());
+        }
+
+        return set;
+    }
+
+    /// <summary>
+    /// Deletes the player's preset <paramref name="look"/> (its file too) and applies its look's built-in one.
     /// </summary>
     internal void DeleteLook(LookPreset look)
     {
@@ -646,7 +784,7 @@ sealed class LookPresets(SettingsMenu menu)
         }
 
         Looks().Remove(look);
-        ApplyLook(MeitouLook);
+        ApplyLook(BuiltIn(look.Faithful));
     }
 
     /// <summary>
@@ -665,7 +803,7 @@ sealed class LookPresets(SettingsMenu menu)
     internal void PasteLook()
     {
         if (global::Meitou.Settings.LookPresetFile.FromShareCode(menu.Player.ClipboardRead?.Invoke()) is not { } read
-            || new LookPreset(read.Name, "pasted", read.Made, read.Values) { Mods = read.Mods } is not { } pasted)
+            || FromData(read, "pasted") is not { } pasted)
         {
             menu.Notice = "The clipboard holds no preset code (MT1:…). Copy one with Share first.";
             return;
@@ -713,7 +851,7 @@ sealed class LookPresets(SettingsMenu menu)
     #region Showcase and rows
 
     /// <summary>
-    /// Switches the look to Faithful or Meitou (the settings showcase: <c>--settings-showcase</c> with <c>--screenshot</c>, the Graphics page
+    /// Switches the look to plain Faithful or Meitou (the settings showcase: <c>--settings-showcase</c> with <c>--screenshot</c>, the Graphics page
     /// offscreen).
     /// </summary>
     internal void ShowcaseFaithful(bool faithful) => SetFaithful(faithful);

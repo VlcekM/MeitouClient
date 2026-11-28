@@ -8,14 +8,24 @@ namespace Meitou.Game.Settings;
 sealed class LookBar(SettingsMenu menu)
 {
     /// <summary>
-    /// Where the look drop-down is drawn, and its list opens from.
+    /// Where the look drop-down is drawn.
     /// </summary>
     UiRect LookDropDown => menu.Canvas.R(474, 99, 150, 28);
 
     /// <summary>
+    /// Where the look list opens: under the drop-down, wider than it, so a preset's name keeps room beside its source and side.
+    /// </summary>
+    UiRect LookList => menu.Canvas.R(474, 99, 260, 28);
+
+    /// <summary>
+    /// Where the row's notes start, where Save as starts, the width of a preset's own Save or Delete and of Revert, and the gap between them.
+    /// </summary>
+    const float NoteLeft = 632, ShareLeft = 872, OwnWidth = 64, RevertWidth = 64, Gap = 6;
+
+    /// <summary>
     /// For the screenshot scenes: the look drop-down opened.
     /// </summary>
-    internal void ShowcaseOpenLooks() => menu.OpenChoice(menu.LookPresets.LookChoice, LookDropDown);
+    internal void ShowcaseOpenLooks() => menu.OpenChoice(menu.LookPresets.LookChoice, LookList);
 
     /// <summary>
     /// For the screenshot scenes: the naming dialog opened.
@@ -36,33 +46,15 @@ sealed class LookBar(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The Look row: Faithful with its count of changes from the game, or the named look with its save, delete, share and paste buttons.
+    /// The Look row: Faithful | Meitou, then the active look's drop-down (every look, either side's), its changes, and its save, delete, share and
+    /// paste buttons.
     /// </summary>
     void DrawLookRow()
     {
         bool faithful = menu.LookPresets.FaithfulLook;
         menu.Canvas.Text("Look", menu.Canvas.R(212, 98, 70, 30), 15, SettingsCanvas.LightInk);
         menu.Canvas.Segmented(menu.Canvas.R(286, 101, 172, 24), faithful ? 0 : 1, i => menu.LookPresets.SetFaithful(i == 0));
-        if (faithful)
-        {
-            DrawFaithfulState();
-            return;
-        }
-
         DrawNamedLook();
-    }
-
-    /// <summary>
-    /// Faithful is a starting point, not a lock: every option stays free, and what differs from the game is counted and can be reverted.
-    /// </summary>
-    void DrawFaithfulState()
-    {
-        int changes = menu.LookPresets.LookChanges().Count;
-        if (changes == 0) return;
-
-        string count = changes == 1 ? "1 change from the game" : $"{changes} changes from the game";
-        menu.Canvas.Text(count, menu.Canvas.R(474, 98, 150, 30), 12, SettingsCanvas.Brass);
-        menu.Canvas.Button("Revert", menu.Canvas.R(628, 100, 66, 26), () => menu.LookPresets.SetFaithful(true));
     }
 
     /// <summary>
@@ -72,58 +64,90 @@ sealed class LookBar(SettingsMenu menu)
     void DrawNamedLook()
     {
         // Save as, Share and Paste keep the row's right end; a preset of the player's has Save or Delete before them.
-        const float x = 872, ownWidth = 64, noteLeft = 632, revertWidth = 64, gap = 6;
         var look = menu.LookPresets.ActiveLook;
-        var at = LookDropDown;
-        menu.Canvas.DropDown(look.Name, at, () => menu.OpenChoice(menu.LookPresets.LookChoice, at));
+        menu.Canvas.DropDown(look.Name, LookDropDown, () => menu.OpenChoice(menu.LookPresets.LookChoice, LookList));
         int changes = menu.LookPresets.LookChanges().Count;
         bool mine = look.Source == "mine";
-        float revertLeft = (mine ? x - ownWidth : x) - gap - revertWidth;
         if (changes > 0)
         {
-            string count = changes == 1 ? "1 unsaved change" : $"{changes} unsaved changes";
-            menu.Canvas.Text(count, menu.Canvas.R(noteLeft, 98, revertLeft - gap - noteLeft, 30), 12, SettingsCanvas.Brass);
-            menu.Canvas.Button("Revert", menu.Canvas.R(revertLeft, 100, revertWidth, 26), () =>
-            {
-                menu.LookPresets.ApplyLook(look);
-                menu.Notice = $"Back to {look.Name}.";
-            });
+            DrawChanges(look, changes, mine);
         }
         else
         {
             string source = look.Source == "built in" ? "Built in" : mine ? $"Mine · Meitou {look.Made}" : look.Source;
-            menu.Canvas.Text(source, menu.Canvas.R(noteLeft, 98, x - ownWidth - gap - gap - noteLeft, 30), 12, SettingsCanvas.MutedInk);
+            menu.Canvas.Text(source, menu.Canvas.R(NoteLeft, 98, ShareLeft - OwnWidth - Gap - Gap - NoteLeft, 30), 12, SettingsCanvas.MutedInk);
         }
 
-        if (mine && changes > 0)
+        if (mine) DrawOwnButton(look, changes);
+        DrawShareButtons(look);
+    }
+
+    /// <summary>
+    /// The look's changes, counted from the game (plain Faithful) or as unsaved, and Revert, back to the look.
+    /// </summary>
+    void DrawChanges(LookPresets.LookPreset look, int changes, bool mine)
+    {
+        bool plain = menu.LookPresets.PlainFaithful;
+        string count = plain
+            ? changes == 1 ? "1 change from the game" : $"{changes} changes from the game"
+            : changes == 1 ? "1 unsaved change" : $"{changes} unsaved changes";
+        float revertLeft = (mine ? ShareLeft - OwnWidth : ShareLeft) - Gap - RevertWidth;
+        menu.Canvas.Text(count, menu.Canvas.R(NoteLeft, 98, revertLeft - Gap - NoteLeft, 30), 12, SettingsCanvas.Brass);
+        menu.Canvas.Button("Revert", menu.Canvas.R(revertLeft, 100, RevertWidth, 26), () =>
         {
-            menu.Canvas.Button("Save", menu.Canvas.R(x - 64, 100, 58, 26), () =>
+            if (plain)
+            {
+                menu.LookPresets.SetFaithful(true);
+                return;
+            }
+
+            menu.LookPresets.ApplyLook(look);
+            menu.Notice = $"Back to {look.Name}.";
+        });
+    }
+
+    /// <summary>
+    /// A preset of the player's: Save while it has changes, else Delete (asked first; the look goes back to its side's built-in one).
+    /// </summary>
+    void DrawOwnButton(LookPresets.LookPreset look, int changes)
+    {
+        if (changes > 0)
+        {
+            menu.Canvas.Button("Save", menu.Canvas.R(ShareLeft - 64, 100, 58, 26), () =>
             {
                 if (menu.LookPresets.SaveLook(look.Name) is not null) menu.Notice = $"{look.Name} saved.";
             });
-        }
-        else if (mine)
-        {
-            menu.Canvas.Button("Delete", menu.Canvas.R(x - 70, 100, 64, 26), () =>
-            {
-                menu.PendingAction = () =>
-                {
-                    menu.LookPresets.DeleteLook(look);
-                    return $"{look.Name} deleted; the look is Meitou.";
-                };
-                menu.ConfirmTitle = "Delete preset?";
-                menu.Confirmation = $"Delete {look.Name}? Its file goes; the look goes back to Meitou.";
-                menu.Focus = -1;
-            });
+            return;
         }
 
-        menu.Canvas.Button("Save as", menu.Canvas.R(x, 100, 72, 26), menu.PresetNaming.Begin);
-        menu.Canvas.Button("Share", menu.Canvas.R(x + 78, 100, 70, 26), () =>
+        string builtIn = LookPresets.BuiltIn(look.Faithful).Name;
+        menu.Canvas.Button("Delete", menu.Canvas.R(ShareLeft - 70, 100, 64, 26), () =>
         {
-            menu.Player.ClipboardWrite?.Invoke(LookPresets.ShareCode(look));
+            menu.PendingAction = () =>
+            {
+                menu.LookPresets.DeleteLook(look);
+                return look.Faithful
+                    ? Loc.Tr("{1} deleted; the look is Faithful.", look.Name)
+                    : Loc.Tr("{1} deleted; the look is Meitou.", look.Name);
+            };
+            menu.ConfirmTitle = "Delete preset?";
+            menu.Confirmation = Loc.Tr("Delete {1}? Its file goes; the look goes back to {2}.", look.Name, Loc.Tr(builtIn));
+            menu.Focus = -1;
+        });
+    }
+
+    /// <summary>
+    /// Save as, Share (the code of the look as it is now on the clipboard) and Paste.
+    /// </summary>
+    void DrawShareButtons(LookPresets.LookPreset look)
+    {
+        menu.Canvas.Button("Save as", menu.Canvas.R(ShareLeft, 100, 72, 26), menu.PresetNaming.Begin);
+        menu.Canvas.Button("Share", menu.Canvas.R(ShareLeft + 78, 100, 70, 26), () =>
+        {
+            menu.Player.ClipboardWrite?.Invoke(menu.LookPresets.ShareCode());
             menu.Notice = $"{look.Name}'s code is on the clipboard: paste it on Discord, or in Paste.";
         });
-        menu.Canvas.Button("Paste", menu.Canvas.R(x + 154, 100, 74, 26), menu.LookPresets.PasteLook);
+        menu.Canvas.Button("Paste", menu.Canvas.R(ShareLeft + 154, 100, 74, 26), menu.LookPresets.PasteLook);
     }
 
     /// <summary>

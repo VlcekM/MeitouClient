@@ -6041,3 +6041,31 @@ msgstr "Видеокарта, на которой рисует игра. Авт�
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou рисует на процессоре ({1}), а не на видеокарте, поэтому работает очень медленно. Установите или обновите драйвер видеокарты или выберите её в разделе Настройки, Экран, Видеокарта."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} удалён; стиль — Оригинал."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "Удалить {1}? Его файл будет удалён; стиль вернётся к {2}."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "Игра как в оригинале или Meitou; любой из них — со своим стилем."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Стиль Meitou: {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Стиль Оригинал: {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Ваш стиль сейчас: {1}{2}. То, что он не задаёт, остаётся как в оригинальной игре."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Ваш стиль сейчас: {1}{2}. То, что он не задаёт, по-прежнему следует Meitou."

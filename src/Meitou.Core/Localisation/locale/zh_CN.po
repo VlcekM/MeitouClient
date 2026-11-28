@@ -6868,3 +6868,31 @@ msgstr "游戏用来绘制的显卡。自动：选择可用的最快类型，独
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou 正在用 CPU（{1}）而不是显卡绘制，因此运行非常缓慢。请安装或更新显卡驱动，或在 设置 > 显示 > 显卡 中选择显卡。"
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} 已删除；外观回到忠实。"
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "删除 {1}？其文件将被删除；外观回到 {2}。"
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "按原版游戏的样子，或 Meitou；两者都可用外观预设。"
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Meitou 外观：{1}。"
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "忠实外观：{1}。"
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "你当前的外观：{1}{2}。它未设置的部分保持游戏原样。"
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "你当前的外观：{1}{2}。它未设置的部分继续跟随 Meitou。"

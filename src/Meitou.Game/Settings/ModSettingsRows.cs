@@ -244,7 +244,7 @@ sealed class ModSettingsRows(SettingsMenu menu)
             var settings = group.Settings.Where(s => s.Tab == tab).ToList();
             if (settings.Count == 0) continue;
 
-            if (!menu.LookPresets.FaithfulLook) look ??= menu.LookPresets.LookChanges();
+            if (!menu.LookPresets.PlainFaithful) look ??= menu.LookPresets.LookChanges();
             AddSettingRows(rows, new(group, settings, TabId(group, tab), 0, look, TagOf(group.Name)));
         }
 

@@ -6465,3 +6465,31 @@ msgstr "A placa de vídeo em que o jogo desenha. Automático: o tipo mais rápid
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "O Meitou está desenhando na sua CPU ({1}), não na placa de vídeo, por isso está muito lento. Instale ou atualize o driver da placa de vídeo, ou escolha a placa em Configurações, Exibição, Placa de vídeo."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} excluída; o visual é o Faithful."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "Excluir {1}? O arquivo é apagado; o visual volta para {2}."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "O jogo como é distribuído, ou o Meitou; qualquer um com uma predefinição de visual."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Visual Meitou: {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Visual Faithful: {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Seu visual como está agora: {1}{2}. O que ele não define fica como o jogo é distribuído."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Seu visual como está agora: {1}{2}. O que ele não define continua seguindo o Meitou."

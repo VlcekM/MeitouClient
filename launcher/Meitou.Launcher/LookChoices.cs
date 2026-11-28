@@ -3,10 +3,11 @@ using Meitou.Settings;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// A look the Graphics page's look row offers: the schema's (Meitou first, then an older game's examples), one of the player's (its file) or
-/// one an enabled mod ships (its file, the mod's name as the source).
+/// A look the Graphics page's look row offers: Faithful, the schema's (Meitou first, then an older game's examples), one of the player's (its
+/// file) or one an enabled mod ships (its file, the mod's name as the source). <paramref name="Faithful"/>: made on the Faithful look, its values
+/// over Faithful's.
 /// </summary>
-sealed record LookChoice(SettingsLook Look, string? File, string Source);
+sealed record LookChoice(SettingsLook Look, string? File, string Source, bool Faithful = false);
 
 /// <summary>
 /// The looks the look row offers and the mods' settings a look holds (docs/launcher.md "Graphics", docs/modding.md "Look presets"), apart
@@ -15,13 +16,14 @@ sealed record LookChoice(SettingsLook Look, string? File, string Source);
 static class LookChoices
 {
     /// <summary>
-    /// The schema's looks (Meitou built in, then an older game's examples), the player's files in the look folder under
+    /// Faithful (built in), the schema's looks (Meitou built in, then an older game's examples), the player's files in the look folder under
     /// <paramref name="dataDirectory"/> (beside the game's settings file), then those the enabled <paramref name="mods"/> ship in the same
     /// folder of their own, in load order and marked with the mod's name, as the game lists them; a name a look already has is left out.
     /// </summary>
     public static List<LookChoice> All(SettingsLooks l, string dataDirectory, IEnumerable<(string Name, string Folder)> mods)
     {
         var all = l.Presets.Select((look, i) => new LookChoice(look, null, i == 0 ? "built in" : "example")).ToList();
+        all.Insert(0, new LookChoice(new SettingsLook { Name = "Faithful" }, null, "built in", true));
         if (l.Folder.Length == 0) return all;
 
         AddFolder(all, Path.Combine(dataDirectory, l.Folder), "mine");
@@ -38,7 +40,7 @@ static class LookChoices
         {
             if (all.Any(x => x.Look.Name.Equals(read.Name, StringComparison.OrdinalIgnoreCase))) continue;
 
-            all.Add(new(new SettingsLook { Name = read.Name, Values = read.Values }, file, source));
+            all.Add(new(new SettingsLook { Name = read.Name, Values = read.Values }, file, source, read.Faithful));
         }
     }
 

@@ -1551,9 +1551,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   Graphics page's look presets hold its value (`mods` in the preset file and its share code: mod id, setting key, the saved text; only values
   that are not the default), set it when a preset is chosen (through `ModSetting`'s own set, raising `Changed`; back to the default for a
   preset that holds none, as Meitou; a held value that is no longer one of the setting's falls back to the default too), and count it among the
-  "unsaved changes" when it differs. A preset keeps the values of a mod that is not running when it is saved again. Faithful leaves the mods'
-  settings alone. A mod ships presets as files: `presets/*.json` in its folder (any enabled mod, with code or without; the look preset
-  format: `format`, `name`, `meitou`, `values` by the keys `meitou.user.json`'s `graphics` uses, optional `mods`), listed in the look
+  "unsaved changes" when it differs. A preset keeps the values of a mod that is not running when it is saved again. Plain Faithful leaves the
+  mods' settings alone; a Faithful preset sets them as a Meitou one does. A mod ships presets as files: `presets/*.json` in its folder (any enabled mod, with code or without; the look preset
+  format: `format`, `name`, `meitou`, optional `look` (`faithful`: a Faithful preset, its values over the game's), `values` by the keys
+  `meitou.user.json`'s `graphics` uses, optional `mods`), listed in the look
   drop-down after the player's with the mod's name, in load order; a name a look already has is left out, and the player cannot save over
   one (Save as makes a copy). A game older than `Look` fails reading the attribute, so a mod using it sets `gameVersion`; an older game or
   launcher ignores `mods` in a preset. The launcher lists the mods' presets too and writes a chosen preset's `mods` values

@@ -41,18 +41,24 @@ A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR ou
 
 Graphics (`LookPresets`, `QualityTiers`, `FeatureGrouping`; `--settings-showcase` with `--screenshot` captures it) has two
 rows above its tabs:
-- **Look**: Faithful | Meitou (`faithfulLook`). Faithful is the game as it ships: every Faithful / Meitou effect switch off,
-  look sliders at the game's value (the one the label names, "(0 = game)"), a strength under a switch kept. It is a starting
-  point: changes from it are counted ("N changes from the game", Revert). It leaves the pure-performance switches alone (Mesh
-  welding, Far impostors, Foliage levels, Character levels: `PerformanceSwitches`), which save memory or time without changing
-  the picture. Meitou shows the active **preset** (`lookPreset`): Meitou (built in), the player's and those the enabled mods ship
-  ([modding](modding.md), "Look presets"; marked with the mod's name, not saved over or deleted). A preset also holds the mods' look
-  settings (`mods`). A preset is Meitou plus the look values it sets, keyed as `meitou.user.json` saves them; changes from it are
-  unsaved (Revert, Save for one's own; Save as, Delete). Files `presets/<name>.json` beside `meitou.user.json` (`format`,
-  `name`, `meitou` = the build's tag, `values`); Share copies `MT1:` + base64 of the deflated JSON, Paste adds one (at most
-  64 KiB inflated; names at most 40 characters, `LookPresetFile`, shared with the launcher). A preset whose file fails to write is
-  not added. Unsaved `faithfulLook` is guessed from the effect switches (tier switches and bloom ignored) and not saved;
-  `--faithful all` / `--meitou all` set it, a partial list leaves it guessed.
+- **Look**: Faithful | Meitou (`faithfulLook`), then the active **look** (`lookPreset`) in one drop-down of every look: Faithful and
+  Meitou (built in), the player's presets and those the enabled mods ship ([modding](modding.md), "Look presets"; marked with the mod's
+  name, not saved over or deleted), a Faithful preset marked Faithful. Choosing one turns its side on. Faithful is the game as it ships:
+  every Faithful / Meitou effect switch off, look sliders at the game's value (the one the label names, "(0 = game)"), a strength under
+  a switch kept; it leaves the pure-performance switches alone (Mesh welding, Far impostors, Foliage levels, Character levels:
+  `PerformanceSwitches`), which save memory or time without changing the picture. Plain Faithful is a starting point: changes from it
+  are counted ("N changes from the game", Revert) and it leaves the mods' look settings alone. A preset is its side plus the look values
+  it sets, keyed as `meitou.user.json` saves them, and the mods' look settings (`mods`); changes from it are unsaved (Revert, Save for
+  one's own; Delete goes back to its side's built-in look). Save as saves the look on either side as a preset of that side. The Faithful
+  button goes to plain Faithful (a saved Meitou preset is kept for the Meitou button), Meitou to the saved Meitou preset. Files
+  `presets/<name>.json` beside `meitou.user.json` (`format`, `name`, `meitou` = the build's tag, `look`: `faithful` for a Faithful
+  preset, `values`): a preset holds what differs from Meitou's and, a Faithful one, from the game's, so an older game reads it as the
+  nearest Meitou preset; a Faithful one also holds the technique choices, which the launcher writes. Share copies the look as it is now
+  (`MT1:` + base64 of the deflated JSON), Paste adds one with its side (at most 64 KiB inflated; names at most 40 characters,
+  `LookPresetFile`, shared with the launcher). A preset whose file fails to write is not added. Unsaved `faithfulLook` is guessed from
+  the effect switches (tier switches and bloom ignored) and not saved; `--faithful all` / `--meitou all` set it, a partial list leaves it
+  guessed. **Observed** (2026-11-28, Linux, Vulkan, `--settings-showcase`): Faithful with ambient occlusion turned on, saved as a preset,
+  showed it in the drop-down marked Faithful with Delete, Save as, Share and Paste, the Faithful side still lit.
 - **Quality**: Low / Medium / High / Ultra / Extreme / Custom, always the tier the settings sit at (`CurrentPreset`; a moved slider
   makes it Custom). Each tier is meant for a class of GPU: Low a GTX 1050 to an RTX 3050, Medium an RTX 3060, High an RTX 3070 to
   4070, Ultra an RTX 4070 Ti to 4080, Extreme above. It sets the distance, foliage, grass, reflection, shadow, particle density,
