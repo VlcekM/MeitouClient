@@ -2104,8 +2104,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             if (last) s.Desired = MathF.Min(s.Desired, StopSpeed(dist, PathAcceleration(cold), s.Dt));
             else if (!cold.InCombat)
             {
-                var past = PastCorner(p, cold.Path[n.PathCursor + 1]);
-                if (TurnsAhead(past, dist)) (s.Dir, s.Desired) = CornerBrake(p.Velocity, past, s.Dir, s.Desired, PathAcceleration(cold));
+                if (CornerTested(p, to, dist, cold.Path[n.PathCursor + 1]) is { } tested)
+                    (s.Dir, s.Desired) = CornerBrake(p.Velocity, tested, s.Dir, s.Desired, PathAcceleration(cold));
             }
         }
 
@@ -2670,7 +2670,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The way from the walker to the point past the corner it heads for, the point <see cref="CornerBrake"/> tests.
+    /// The point <see cref="CornerBrake"/> tests, as the way to it from the walker: the one past the corner (#429), or the corner itself where the
+    /// path turns back there by more than a right angle (the past point behind the walker: steered square across toward it, the walker zigzagged
+    /// short of a ramp's top landing, #1570); none where the past point lies back at the walker (<see cref="TurnsAhead"/>).
+    /// </summary>
+    static Vector2? CornerTested(in CharacterHot p, Vector2 to, float dist, Vector3 next)
+    {
+        var past = PastCorner(p, next);
+        if (Vector2.Dot(past, to) < 0) return to;
+
+        return TurnsAhead(past, dist) ? past : null;
+    }
+
+    /// <summary>
+    /// The way from the walker to the point past the corner it heads for.
     /// </summary>
     static Vector2 PastCorner(in CharacterHot p, Vector3 past) => new(past.X - p.Position.X, past.Z - p.Position.Z);
 
