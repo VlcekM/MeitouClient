@@ -1678,7 +1678,9 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   else where it stands; an outpost's are the player's complete, standing houses ([216](game/ai-tasks.md#town-goals)); among those the planner gets it into
   (row 156's B list 59 `hasAnOpenDoor` and 90, **Observed**): `DoorPlan.PlansEntry` plans 216 with the exact state 59, so a closed unlocked door is opened (72) or, for a
   character that wants to (`AggressiveTowards`), bashed first (81: `LockSystem.BashForErrand`); a locked door nobody will bash or unlock leaves the building out. A closed gate on
-  the route is planned the same way (`LockSystem.GateEntry`, `GatePlan.PlansEntry`). It runs into the building and the goal is done once inside (156's update
+  the route is planned the same way (`LockSystem.GateEntry`, `GatePlan.PlansEntry`). Once that bash ends (the door or gate broken, by the
+  raider or a mate, or given up), the run goes on to the building as the plan's next step, 156 (`TownDutySystem.StepRansack`; **Observed**, #1570: on a
+  report's save of a player outpost, raiders that broke its inner gate otherwise stood at it, their walk left with no path). It runs into the building and the goal is done once inside (156's update
   `FUN_1403359a0`, **Verified**: it walks at the building and ends only when the character's building is it); a walk whose path failed is a lost walk (20 s). Engine
   choice: a walk followed to its end outside ends the goal too (the original walks on).
 - **Arrival at a store, a disposal, a cage or a bed** (rows 244, 284, 93, 92, 136, 108, 99 and state 1 in the plans): `isAtLocation` for a building is

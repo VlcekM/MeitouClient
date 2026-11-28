@@ -2081,7 +2081,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// building; once inside the errand ends and the next look draws another, so the raiders run from building to building. 156's update
     /// (<c>Task_EnterBuilding</c> slot 2 <c>FUN_1403359a0</c>, <b>Verified</b>) walks at the building and ends only once the character's building is
     /// it; a walk whose path failed is a lost walk (the building ignored 20 s, <see cref="Lost"/>). Engine choice: a walk followed to its end
-    /// outside ends the errand too (the original's update walks on).
+    /// outside ends the errand too (the original's update walks on). A bash of the way in that ended (the door or gate broke, or the basher gave
+    /// it up) leaves the walk at the door with no path to follow or ask for: the run to the building goes on, as the plan's next step, 156, walks
+    /// there (#1570).
     /// </summary>
     bool StepRansack(World world, TownDuty d, int g)
     {
@@ -2089,7 +2091,13 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var cold = table.Cold(g)!;
         if (cold.Bashing is not null) return true;   // bashing the door first (the lock system walks and swings)
         if (world.Sight.BuildingOf(g) == d.Target) return End(world, d);
-        if (table.Next[g].Task == (byte)CharacterTask.GoTo) return true;
+
+        ref var n = ref table.Next[g];
+        if (n.Task == (byte)CharacterTask.GoTo)
+        {
+            if ((n.Flags & (ushort)MoveFlags.AnyPath) == 0) TaskStart.Walk(world, g, d.Goal, SpeedMode.Run, d.Chosen, TaskSource.Goal);
+            return true;
+        }
 
         return cold.WalkEnd == WalkEnd.Finished ? End(world, d) : Lost(world, d, g, TargetKey(d));
     }
