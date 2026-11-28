@@ -819,6 +819,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     public const float TownRadiusMargin = 200, TownRadiusStart = 1250, TownRadiusMin = 1000, TownRadiusMax = 20000;
 
     /// <summary>
+    /// The repair of the NO_TOWN buildings older Meitou saves carry (#1589).
+    /// </summary>
+    readonly NoTownRepair _noTown = new();
+
+    /// <summary>
+    /// After a Meitou save's buildings are read: the player buildings it left in NO_TOWN join the outposts their placement proposes, which are
+    /// refitted once their navmesh is live (<see cref="NoTownRepair"/>).
+    /// </summary>
+    internal void RejoinNoTown(World world, int faction) => _noTown.Rejoin(world, this, faction);
+
+    /// <summary>
     /// The player town a new site belongs to (docs/game/buildings-production.md "Placement", Outposts): its parent building's (a level building's
     /// town within <see cref="JoinTownRange"/> is not a player town: none); else the nearest player town within <see cref="JoinTownRange"/>; else the
     /// town of the nearest player building within <see cref="JoinBuildingRange"/>; else, for a <c>creates player town</c> building that is not a
@@ -832,6 +843,27 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (site.Parent is { } level && LevelTownOf(world, level, site.Position) is { } centre && DistanceXz(centre, site.Position) <= JoinTownRange)
             return 0;
         int faction = world.Player.Faction;
+        int existing = ExistingTown(reg, site, faction);
+        if (existing > 0) return existing;
+
+        if (data.LinksTogether || !data.CreatesPlayerTown) return 0;
+        var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
+        foreach (var s in reg.All)
+        {
+            if (s.Owner == faction && (s.ForeignTown is null || s.InNoTown) && NearestTown(reg, s.Position, AdoptRange) == town.Number)
+                JoinTown(s, town.Number);
+        }
+
+        return town.Number;
+    }
+
+    /// <summary>
+    /// The town an existing outpost gives a site of <paramref name="faction"/> (<b>Verified</b>, <c>FUN_1404d6d90</c>): the nearest of the faction's
+    /// towns within <see cref="JoinTownRange"/> (X/Z), else the town of the faction's nearest other building within <see cref="JoinBuildingRange"/>;
+    /// 0 when neither gives one.
+    /// </summary>
+    internal static int ExistingTown(BuildingRegistry reg, BuildSite site, int faction)
+    {
         PlayerTown? nearest = null;
         float best = float.MaxValue;
         foreach (var t in reg.Towns)
@@ -847,22 +879,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         best = float.MaxValue;
         foreach (var s in reg.All)
         {
-            if (s.Owner != faction) continue;
+            if (s.Owner != faction || s == site) continue;
             float d = Vector3.Distance(s.Position, site.Position);
             if (d < best) { best = d; near = s; }
         }
 
-        if (near is { Town: > 0 } && best < JoinBuildingRange) return near.Town;
-
-        if (data.LinksTogether || !data.CreatesPlayerTown) return 0;
-        var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
-        foreach (var s in reg.All)
-        {
-            if (s.Owner == faction && (s.ForeignTown is null || s.InNoTown) && NearestTown(reg, s.Position, AdoptRange) == town.Number)
-                JoinTown(s, town.Number);
-        }
-
-        return town.Number;
+        return near is { Town: > 0 } && best < JoinBuildingRange ? near.Town : 0;
     }
 
     /// <summary>
@@ -1019,7 +1041,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// The nearest town (X/Z) within <paramref name="radius"/> of any faction: a player town's number, -1 for a placed town of the level data, 0 for
     /// none.
     /// </summary>
-    int NearestTown(BuildingRegistry reg, Vector3 at, float radius)
+    internal int NearestTown(BuildingRegistry reg, Vector3 at, float radius)
     {
         int found = 0;
         float best = radius * radius;
@@ -1422,10 +1444,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The per-tick walk of the workers: one whose task another order replaced lets go of the work; a door's worker and a site's are scheduled
-    /// (<see cref="ScheduleDoor"/>, <see cref="ScheduleSite"/>).
+    /// (<see cref="ScheduleDoor"/>, <see cref="ScheduleSite"/>). First, a repaired outpost whose navmesh is live is refitted
+    /// (<see cref="NoTownRepair"/>).
     /// </summary>
     public void Schedule(World world)
     {
+        _noTown.RefitWhenMeshed(world, this);
+
         var reg = world.Buildings;
         if (reg.Count == 0 && !_sweep) return;
 

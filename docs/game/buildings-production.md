@@ -334,6 +334,11 @@ shows the first failing message in this order (**Verified** unless marked):
   `PopulationData.Sites` by distance within their radii. Level towns keep `Town = 0`, `ForeignTown = null`,
   `InNoTown = false`, using the existing nearest-town power fallback. Only no containing town records `Hand.NoTown`
   with `InNoTown`; furniture inherits its placed parent's town state.
+  Meitou saves (CAMERA `meitou seed`) from before the #1522 fix carry NO_TOWN for buildings placed beyond their outpost's radius of the time,
+  so those walls and gates were in no gate set or radius and raids aimed inside them (#1589). Loading a Meitou save gives each player
+  NO_TOWN building the town its placement proposes today (the existing-outpost steps above; a wall also the nearest town within 16000 when
+  that is an own outpost; furniture its parent's) and refits each outpost that took one in once its centre's navmesh is live
+  (`NoTownRepair`). The original refits only on a placement or a dismantle; its saves are not touched.
 - **Later adoption** (**Verified**, GOG founding path `0x1404d6730`, decompile `FUN_1404d6d90`): founding an
   outpost explicitly moves existing player buildings into it when their town is a player town or NO_TOWN and their
   nearest town of any faction within 8000 is the new one. An NPC-town building is excluded. Meitou clears the old
