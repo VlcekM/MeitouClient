@@ -744,7 +744,12 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   it was) while every intact platoon is within 6000 of the lead, else it stands within 8294.4 of its point or walks. 45 Bodyguard guards the
   leader, 129 Approaching fast has the campaign's announcement said (serial, `AiSystem.SendAnnouncements`), the phase-2 retreats walk home by their
   own goals. They fight through the normal aggro; arrival, timers and the 20 % rule run. Off screen the trail is laid each look and follower i
-  heads for its point i × slots × 150 / N back.
+  heads for its point i × slots × 150 / N back. An unloaded campaign platoon stands still where the unloaded step stops any stand-in before its
+  job (`PopulationSystem.StandsStill`: inside a loaded zone's trimmed box, off the grid, caged; [unloaded step](game/factions-squads-towns.md)),
+  so one loaded at the player's town is made where it was saved. **Observed** (headless, #1642's save reloaded: a Dust Bandits raid at an outpost's
+  raised gate, closed and locked): before, the follower platoon's stand-in walked 27 units through the gate towards its leader before it was made
+  and its 12 members on the gate's landing came back on the far side; after, all 27 raiders came back on their saved spots and none crossed in
+  1800 ticks.
 - **Assault**: in phase 1 a loaded campaign squad also fights (`Squad.War`, read by the aggro) everyone not of its faction in the target town or in no town (not animals, fake or bandit factions: [sensing hooks](game/ai.md#package-classes)) when its
   `pt2` package is a Package_WarAssault (20, 32), else the target faction when the campaign is hostile. Looting is [goal 177](#carrying-rescue-and-looting) where the package lists it, weighed by the members'
   full minds. A cannibal assault (class 32) goes to phase 2

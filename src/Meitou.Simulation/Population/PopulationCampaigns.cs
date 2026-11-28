@@ -1893,7 +1893,10 @@ public sealed partial class PopulationSystem : IStateHashed
                     // (engine choice for the Unknown: the trail point, not the leader platoon).
                     var goal = leads ? target : TrailPoint(inst, ++follower * slots * TrailStep / count);
                     p.CampaignGoal = goal;
-                    if (p.State != PlatoonState.Unloaded) continue;
+
+                    // The unloaded step stops a stand-in before its campaign's job (FUN_1407ee790): one at the player's town waits there to be
+                    // made instead of walking through its closed gate (#1642).
+                    if (p.State != PlatoonState.Unloaded || StandsStill(world, p)) continue;
 
                     var to = goal - p.Position;
                     float d = to.Length() - (leads ? 0 : CampaignFollowDistance);

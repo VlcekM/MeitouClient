@@ -281,14 +281,11 @@ public sealed partial class PopulationSystem
         // Unknown, none in Meitou) sets 55, so it stands still.
         if (p.Job == PlatoonJob.GoHome) return;
 
-        // It stands still (FUN_1407ee790, Verified): a platoon of the player's faction, one off the zone grid, one inside the trimmed box of a loaded
-        // zone (it waits to be made), and a platoon left with a member caged (or, Meitou, loaded with them all caged: Platoon.CagedAtLoad).
-        if (p.Faction >= 0 && p.Faction == PlayerFactionOf(world) || p.Captive) return;
+        if (StandsStill(world, p)) return;
 
         // Job 0 of a persistent platoon becomes GOHOME (FUN_1407ee790, Verified): it stands still too, whatever its distance from home (9216 only
         // picks GOHOME over the idle hook); only a non-persistent one takes the engine's travel.
         if (p.Job == PlatoonJob.None && (PersistentPlatoon(p) || AiSystem.Occupies(_data.Ai, p.Package))) return;
-        if (WaitsToLoad(p.Position)) return;
 
         if (MissionGoal(p) is >= 0 and var mission)
         {
@@ -345,6 +342,13 @@ public sealed partial class PopulationSystem
         if (d > contract.Reach) Travel(p, goal, StandInSpeed(p, d) * dt);
         return true;
     }
+
+    /// <summary>
+    /// The stand-ins the unloaded step stops before running any job, a campaign's too (<c>FUN_1407ee790</c>, <b>Verified</b>): a platoon of the
+    /// player's faction, one off the zone grid or inside the trimmed box of a loaded zone (it waits to be made), and one left with a member caged
+    /// (or, Meitou, loaded with them all caged: <see cref="Platoon.CagedAtLoad"/>).
+    /// </summary>
+    bool StandsStill(World world, Platoon p) => p.Faction >= 0 && p.Faction == PlayerFactionOf(world) || p.Captive || WaitsToLoad(p.Position);
 
     /// <summary>
     /// A stand-in stops off the zone grid and inside the trimmed box of a loaded zone, where it waits to be made (<c>FUN_1407ee790</c>,
