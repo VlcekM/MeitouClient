@@ -268,6 +268,46 @@ public sealed class NavWorld
     }
 
     /// <summary>
+    /// Whether a walkable collision surface of the zone lies under (x, z) itself within <paramref name="range"/> of <paramref name="y"/>
+    /// (<see cref="NavSurfaces.Covers"/>).
+    /// </summary>
+    internal bool HasSurfaceUnder(float x, float z, float y, float range) =>
+        _slots.TryGetValue(WorldLayout.ZoneOf(x, z), out int slot) && _meshes[slot].Surfaces is { } s && s.Covers(x, z, y, range);
+
+    /// <summary>
+    /// Whether the polygon nearest (x, z) within <paramref name="reach"/>, at most <paramref name="heightSlack"/> from <paramref name="y"/>, is an
+    /// interior's (<see cref="ZoneNavMesh.InteriorStart"/>).
+    /// </summary>
+    internal bool IsInteriorNear(float x, float z, float y, float reach, float heightSlack)
+    {
+        if (!_slots.TryGetValue(WorldLayout.ZoneOf(x, z), out int slot)) return false;
+
+        var m = _meshes[slot];
+        return m.Nearest(x, y, z, reach, out _, null, heightSlack) is var p and >= 0 && p >= m.InteriorStart;
+    }
+
+    /// <summary>
+    /// Whether (x, z), off the mesh, lies in a gap between two pieces of it: beyond it, away from the polygon nearest it within
+    /// <paramref name="reach"/>, another one lies within <paramref name="reach"/> of the point <paramref name="reach"/> further on, both at most
+    /// <paramref name="heightSlack"/> from <paramref name="y"/> (a path crosses there).
+    /// </summary>
+    internal bool InGap(float x, float z, float y, float reach, float heightSlack)
+    {
+        if (!_slots.TryGetValue(WorldLayout.ZoneOf(x, z), out int slot)) return false;
+
+        var m = _meshes[slot];
+        int p = m.Nearest(x, y, z, reach, out _, null, heightSlack);
+        if (p < 0) return false;
+
+        var edge = ClosestPoint(m, p, new Vector3(x, y, z));
+        var away = new Vector2(x - edge.X, z - edge.Z);
+        if (away.LengthSquared() < 1e-8f) return false;
+
+        var beyond = new Vector2(x, z) + Vector2.Normalize(away) * reach;
+        return m.Nearest(beyond.X, y, beyond.Y, reach, out _, i => i == p, heightSlack) >= 0;
+    }
+
+    /// <summary>
     /// The terrain height at (x, z) from the zone's own heightmap samples (<see cref="ZoneNavMesh.Terrain"/>); false where the zone has none.
     /// </summary>
     public bool TryTerrain(float x, float z, out float height)

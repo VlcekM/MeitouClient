@@ -414,9 +414,14 @@ climb of 4 cells instead cut Squin's rock top (18.35, RockOut_Rock at 1709) from
 tile, 107, sampled at 0.25 along one line through the roof terrace's edge in building space): the original's terrace faces end on the `Exterior_ROOF`
 collision's edge in 72, one step off in 24, further in 4, and 7 have no face on the line. Ours, from the [interior cells](#interior-cells), reach past it:
 in the #1595 save (the player's Storm House `2-zone39.28-INGAME`, terrace at 839) 0.73..0.90 perpendicular to the edge, and `EdgeTolerance` stands 2.0
-further, 2.9 in all; the original drops a character saved there to the ground. A stand rule refusing such spots in interiors (no walkable collision
-under them near a mesh end) also refused spots on interior stairs and landings that paths cross (headless A/B of 1,356 floor-to-floor paths in 13
-zones: refused samples rose in 10, 23.22 0 → 82), so it is not used.
+further, 2.9 in all; the original drops a character saved there to the ground. Meitou (engine choice, `NavmeshWalkability.OverAir`): off the mesh,
+`EdgeTolerance` does not stand an interior's polygon edge over air (no walkable collision under the point near the edge's or the walker's height, a
+collision edge beside it, the mesh ending within 2.5, no other polygon beyond within `StandRise` of either height, the terrain not within `StandDrop`
+of either), so the #1595 terrace stands to its polygon's edge, 0.9 past the collision. The polygon's own overhang stays walkable: `NavSurfaces` lacks
+floors walkers stand on (stair treads clipped by solids), and refusing it there refused real paths' steps in 10 of 13 zones and moved 125 standing
+path samples at a load. **Observed** (headless A/B, 1,356 floor-to-floor paths through the interiors of zones 14.23, 18.35, 19.29, 20.32, 23.22,
+26.13, 27.22, 30.49, 43.11, 46.16, 47.16, 48.45, 50.33, stepped at 0.5 with the walker's height carried): the same 31 refused samples as before;
+no standing sample moves at a load (`SeatHeight`).
 **Interiors are one tile** (engine choice): in the zone's 48-cell tiles a stair across a tile line inside a building comes out cut (Stack's Longhouse
 `19.29:6-`; the two tiles' contours put their vertices at different heights along the ramp). <a id="interior-cells"></a>**Interior cells** (engine
 choice, `NavMeshPipeline.InteriorSettings`): interiors are built at half the zone's cell size (1 unit), the settings counted in cells scaled to keep their size

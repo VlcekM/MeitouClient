@@ -95,9 +95,24 @@ public sealed partial class NavmeshWalkability : IWalkability
     public const float EdgeTolerance = 2;
 
     /// <summary>
+    /// How far (units) round a point <see cref="NearMeshEnd"/> looks for the mesh's end (engine choice: past <see cref="EdgeTolerance"/>).
+    /// </summary>
+    const float MeshEndReach = 2.5f;
+
+    /// <summary>
+    /// How far (units) in height from the edge's height the polygon <see cref="OverAir"/> asks of may be (engine choice: the polygon's own height).
+    /// </summary>
+    const float EdgeHeightSlack = 2;
+
+    /// <summary>
     /// This thread's list for the heights of the mesh layers at a point.
     /// </summary>
     [ThreadStatic] static List<float>? s_scratch;
+
+    /// <summary>
+    /// This thread's list for the heights round a point (<see cref="NearMeshEnd"/>), apart from <see cref="s_scratch"/>, which its caller walks.
+    /// </summary>
+    [ThreadStatic] static List<float>? s_around;
 
     /// <summary>
     /// The terrain height: the loaded zone's own heightmap samples, else the terrain function (whose grid may be coarse far from the start).
@@ -298,14 +313,21 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// below it (by the mesh's height or the real one: on steep stairs the mesh is up to 20 off, and judged by the real height alone the walker's own
     /// layer could fall out of reach and drop it to a floor far below, Observed at Fallen Tower); with none there, the one of a polygon within
     /// <see cref="EdgeTolerance"/> (a walker grazing the edge of a hole in a floor; not when <paramref name="edges"/> is false); else the lowest.
-    /// <paramref name="reachable"/>: a layer was within reach. False off the mesh.
+    /// A polygon within <see cref="EdgeTolerance"/> does not count where the point is over air (<see cref="OverAir"/>). <paramref name="reachable"/>:
+    /// a layer was within reach. False off the mesh.
     /// </summary>
     bool TryStand(NavWorld w, float x, float z, float nearY, out float y, out bool reachable, bool edges = true)
     {
         var heights = s_scratch ??= [];
         heights.Clear();
-        float edge = edges && float.IsFinite(nearY) ? EdgeTolerance : 0;
-        w.HeightsAt(x, z, heights, float.IsFinite(nearY) ? nearY : 0, edge);
+        bool offMesh = false;
+        w.HeightsAt(x, z, heights);
+        if (heights.Count == 0 && edges && float.IsFinite(nearY) && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float edgeHeight))
+        {
+            heights.Add(edgeHeight);
+            offMesh = true;
+        }
+
         y = float.MinValue;
         reachable = false;
         if (heights.Count == 0) return false;
@@ -313,6 +335,9 @@ public sealed partial class NavmeshWalkability : IWalkability
         float lowest = float.MaxValue, layer = float.MinValue;
         foreach (float h in heights)
         {
+            // Off the mesh past a floor's edge it is air (#1595: a roof terrace's).
+            if (offMesh && OverAir(w, x, z, h, nearY)) continue;
+
             float s = near ? SurfaceNear(w, x, z, h, nearY) : Snap(w, x, z, h, out _);
             lowest = MathF.Min(lowest, s);
             float reach = MathF.Min(h, s);
@@ -323,15 +348,62 @@ public sealed partial class NavmeshWalkability : IWalkability
         }
 
         // The edge's surface is the walker's as a layer's is (SurfaceNear): its plain snap could take a top beside the walker's floor (a stair's
-        // parapet 18 above its steps, #1587) and lift it there.
-        if (!reachable && near && edges && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float beside))
+        // parapet 18 above its steps, #1587) and lift it there. Past a floor's edge it is air.
+        if (!reachable && near && edges && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float beside)
+            && !OverAir(w, x, z, beside, nearY))
         {
             float s = SurfaceNear(w, x, z, beside, nearY);
             if (MathF.Min(beside, s) <= nearY + StandRise && MathF.Max(beside, s) >= nearY - StandDrop)
                 (y, reachable) = (s, true);
         }
-        if (!reachable) y = lowest;
+
+        if (reachable) return true;
+        if (lowest == float.MaxValue) return false;
+
+        y = lowest;
         return true;
+    }
+
+    /// <summary>
+    /// Whether (x, z), off the mesh beside an interior's polygon whose edge is at height <paramref name="h"/>, is over air for a character at
+    /// <paramref name="nearY"/>: past the edge of the walkable collision (a surface's edge within <see cref="NavSurfaces.EdgeReach"/>, none under the
+    /// point within <see cref="SnapRange"/> of the edge nor within <see cref="StandRise"/> of the character), at the mesh's end (<see cref="NearMeshEnd"/>,
+    /// not in a gap a path crosses, <see cref="NavWorld.InGap"/>), with neither the terrain within <see cref="StandDrop"/> of either height nor the
+    /// water's surface (docs/game/pathfinding.md, "Interior overhang"). Interiors only: there every part of the building is walkable collision, where an
+    /// exterior's mesh also walks the tops of solids and rocks that are not. The character's height is asked too: a stair polygon spanning several
+    /// treads lies farther than <see cref="SnapRange"/> from each (Observed: `26.13:748-`'s stair), and a path from a floor down to the ground beyond
+    /// its door crosses 12.7 below the floor's edge (`46.16:5402-`).
+    /// </summary>
+    bool OverAir(NavWorld w, float x, float z, float h, float nearY)
+    {
+        float t = Ground(w, x, z);
+        bool walker = float.IsFinite(nearY);
+        if (MathF.Abs(t - h) <= StandDrop || walker && MathF.Abs(t - nearY) <= StandDrop) return false;
+        if (t < WorldWater.Height && h < WorldWater.Height + WaterSurfaceBand) return false;
+        if (!w.TrySurfaceNear(x, z, h, SnapRange, out _, out bool beside) || !beside) return false;
+        if (w.HasSurfaceUnder(x, z, h, SnapRange) || walker && w.HasSurfaceUnder(x, z, nearY, StandRise)) return false;
+        if (!w.IsInteriorNear(x, z, h, EdgeTolerance, EdgeHeightSlack)) return false;
+        if (w.InGap(x, z, h, EdgeTolerance, StandRise) || walker && w.InGap(x, z, nearY, EdgeTolerance, StandRise)) return false;
+
+        return NearMeshEnd(w, x, z, h);
+    }
+
+    /// <summary>
+    /// Whether the mesh layer at height <paramref name="h"/> ends within <see cref="MeshEndReach"/> of (x, z): one of eight points round it has no
+    /// polygon within <see cref="StandRise"/> of that height. A hole cut in a floor has the floor round it.
+    /// </summary>
+    static bool NearMeshEnd(NavWorld w, float x, float z, float h)
+    {
+        var around = s_around ??= [];
+        for (int k = 0; k < 8; k++)
+        {
+            float angle = k * MathF.PI / 4;
+            around.Clear();
+            w.HeightsAt(x + MeshEndReach * MathF.Cos(angle), z + MeshEndReach * MathF.Sin(angle), around);
+            if (!around.Exists(a => MathF.Abs(a - h) <= StandRise)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -192,6 +192,29 @@ public sealed class NavSurfaces
     }
 
     /// <summary>
+    /// Whether a surface lies under (x, z) itself, not only beside it, at a height within <paramref name="range"/> of <paramref name="y"/>.
+    /// </summary>
+    internal bool Covers(float x, float z, float y, float range)
+    {
+        if (_cells.Length == 0) return false;
+
+        foreach (int t in _cells[Row(z) * _columns + Col(x)])
+        {
+            ref readonly var box = ref _boxes[t];
+            if (x < box.X0 || x > box.X1 || z < box.Z0 || z > box.Z1 || box.Y0 - y > range || y - box.Y1 > range) continue;
+
+            var a = Corners[t * 3];
+            var b = Corners[t * 3 + 1];
+            var c = Corners[t * 3 + 2];
+            if (!NavGeometry.Barycentric(x, z, a, b, c, out float l1, out float l2, out float l3)) continue;
+            if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+            if (MathF.Abs(l1 * a.Y + l2 * b.Y + l3 * c.Y - y) <= range) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The height of the triangle's edge point nearest to (x, z) seen from above, when it is within <see cref="EdgeReach"/>.
     /// </summary>
     static float? EdgeHeight(Vector3 a, Vector3 b, Vector3 c, float x, float z, out float reach)
