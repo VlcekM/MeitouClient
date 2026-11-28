@@ -1133,11 +1133,14 @@ yet, is left out. Round trip checked with a throwaway probe (write, read, clear)
   `rank` (`FUN_1406b37b0`, `FUN_1406b3300`, **Observed**). Meitou saves `+0x18` of every faction as `meitou global trust` (float on the GAMESTATE_FACTION, only while not 0).
 - **Player faction**: the GAMESTATE_FACTION with a `known` list, else `204-gamedata.base` (`SaveGame.PlayerFaction`, `SaveFaction.IsPlayer`); a
   missing relation table does not mark it, since a Meitou import without relations writes every faction without one. Meitou writes `rank` and the
-  relations the world changed for every other faction, adding an entry the saved table lacks (`SaveCapture.UpdateRelations`). A FACTION of the data
-  that the loaded save has no GAMESTATE_FACTION for (one a mod enabled since added) gets one, with its full live table, rank and global trust, as a
-  new save writes each faction (`SaveCapture.AddMissingFactions`); without one its own row reads its FACTION values at every load while the
-  other factions' tables keep their side (**Verified**, harness: a code mod's faction's relation to the Drifters set to -60, saved, reloaded: 0
-  before, -60 with it). A saved faction the data lacks is kept in the save only.
+  relations the world changed for every other faction, adding an entry the saved table lacks (`SaveCapture.UpdateRelations`).
+- **A faction added since the save** (a data or code mod enabled mid-playthrough): the original's `FactionManager::saveGameState` loops over every
+  live faction, one per FACTION record, and writes each one without the player flag (`+0x250`) through `Faction::saveState`, whatever the loaded save
+  held; the player's is written by `savePlayerGameState` (**Verified**, disassembly of the GOG 1.0.68 executable, `0x140374bb0`). So such a faction
+  loads with its FACTION values, and from the first save on its own table is kept. Meitou does the same: a FACTION with no GAMESTATE_FACTION in the
+  loaded save gets one, with its full live table, rank and global trust (`SaveCapture.AddMissingFactions`; **Verified**,
+  `SaveWorldTests.A_faction_a_mod_added_since_the_save_keeps_its_own_relations_through_a_save_and_load` and the harness: a code mod's faction's relation
+  to the Drifters set to -60, saved, restarted, reloaded). A saved faction the data lacks is kept in the save only.
 - **War flag**: the entry's byte `+2` has no key in the original (**Observed**: the relation writer reads none), so a war declared by a dialogue is forgotten on load. Meitou
   writes bool `meitou war<k>` beside `relation<k>` of the faction's table, only while set.
 - **Bed rent**: the global map of last payments (`FUN_1403576c0`, [locks](../game/locks.md#beds)) is referenced by no other function (**Verified**: references to its
