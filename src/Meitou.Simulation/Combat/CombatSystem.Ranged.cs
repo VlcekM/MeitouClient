@@ -953,7 +953,7 @@ public sealed partial class CombatSystem : IProjectileSource
 
     /// <summary>
     /// What a bolt hit means for a shooter that still lives: a landed hit when it was meant for the victim, an NPC shooter's renewed Assault, the
-    /// victim's alarm and replan, the relation events; then a unique's death and the Luckyren burst.
+    /// victim's alarm, replan and broken-off conversation, the relation events; then a unique's death and the Luckyren burst.
     /// </summary>
     void BoltShooterEffects(World world, in Projectile p, int v, CharacterCold dc, MedicalState medical, bool intended, bool death)
     {
@@ -976,6 +976,8 @@ public sealed partial class CombatSystem : IProjectileSource
             // the victim senses the shooter, with the alarm flag (FUN_140999d50)
             world.SystemOf<AggroSystem>()?.Alarm(world, world.Characters.IdOf(v), world.Characters.IdOf(p.Shooter));
             HitReplan(dc, world.Tick);
+            if (!dc.InCombat && !CharacterFacts.GettingUp(dc, world.Tick))
+                world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, v, p.Shooter);
         }
 
         // The bolt hit's relation events (FUN_140439c90: none without a shooter; a bolt that was not meant for the victim is a minor knock-out and

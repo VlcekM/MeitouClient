@@ -162,6 +162,17 @@ The asleep test shifts the mask by the event's low five bits, so 43, 55, 56 and 
 (`DialogueSystem.SleepsThrough`, asleep as `CarrySystem.Asleep`): a sleeper fires no other event, is offered no Talk and opens no trade, so a
 shopkeeper in bed neither greets a customer nor trades (#582).
 
+**Attacked while talking** (`FUN_1406855c0`, **Verified**, decompile): `AI::underMeleeAttack` (`FUN_140999f00`, the target's fight off, getting up
+or not) and the shot handler (`FUN_140999d50`, fight off and not getting up) call it on the victim's dialogue with the attacker. When that runs a
+conversation (`+0x148` 0) whose event (`+0x188`) is none of 15, 16, 17, 24 and 66, it ends it (`FUN_140674830`) and fires 28
+SPEECH_INTERRUPTED_ATTACKED_BY_TARGET at the attacker when the attacker is the conversation's target (`+0x158`), else 29.
+Meitou: `DialogueSystem.SpeechInterrupted`, from `RetaliationSystem`'s alert (a shooter's first shot since its pick) and the landed blow and bolt
+hit; the running conversation is the open player conversation of its NPC or a bubble chain of its owner or of the speaker of its later lines. So
+Meitou's town stalker (order 165, `TownStalkers`, done once both are free of conversation) stops at its victim's first blow or bolt and its Self
+preservation answers. **Observed** in a headless probe of #1638's save: the United Heroes League's Hero Boss, given `patriot see neutral` (42268) at
+the reporter's skeleton and stalking it, said "What are you doing!?" at the skeleton's first bolt and attacked it; before, he stalked on until the
+bolts knocked him out.
+
 Event 1 starts a [player conversation](#player-conversation), using a stored `interrupt` DIALOGUE instead of the event-1 list when one
 is pending. Every other event starts an [ambient conversation](#ambient-conversations).
 

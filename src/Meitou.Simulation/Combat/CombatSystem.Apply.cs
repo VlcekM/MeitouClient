@@ -381,9 +381,9 @@ public sealed partial class CombatSystem
         world.BlowReactionFilters.Active ? world.BlowReactionFilters.Pass(world, ask) : ask.Kind;
 
     /// <summary>
-    /// What a hit means beyond the fighters: the police-hit rule first (the game's hit outcome runs before the damage), then the victim's alarm and
-    /// replan and its faction's relation events (docs/game/factions-squads-towns.md 3.5), and a unique's death. <paramref name="defenderWasDown"/>:
-    /// the defender was down before the blow landed.
+    /// What a hit means beyond the fighters: the police-hit rule first (the game's hit outcome runs before the damage), then the victim's alarm,
+    /// replan and broken-off conversation and its faction's relation events (docs/game/factions-squads-towns.md 3.5), and a unique's death.
+    /// <paramref name="defenderWasDown"/>: the defender was down before the blow landed.
     /// </summary>
     void BlowConsequences(World world, int a, int d, CharacterCold ac, CharacterCold dc, MedicalState medical, bool death, bool defenderWasDown)
     {
@@ -394,6 +394,7 @@ public sealed partial class CombatSystem
             // the victim senses its attacker, with the alarm flag (FUN_140999f00)
             world.SystemOf<AggroSystem>()?.Alarm(world, table.IdOf(d), table.IdOf(a));
             HitReplan(dc, world.Tick);
+            if (!dc.InCombat) world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, d, a);
         }
 
         Deeds?.Blow(world, a, d, medical.Incapacitated, death);

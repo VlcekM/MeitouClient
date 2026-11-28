@@ -41,6 +41,19 @@ public sealed partial class DialogueSystem
     /// </summary>
     readonly List<Bubble> _bubbles = [];
     /// <summary>
+    /// EV_SPEECH_INTERRUPTED_ATTACKED_BY_TARGET: said at an attacker that is the partner of the conversation it broke (<see cref="SpeechInterrupted"/>).
+    /// </summary>
+    const int AttackedByTarget = 28;
+    /// <summary>
+    /// EV_SPEECH_INTERRUPTED_ATTACKED_BY_STRANGERS: said at any other attacker that broke a conversation (<see cref="SpeechInterrupted"/>).
+    /// </summary>
+    const int AttackedByStrangers = 29;
+    /// <summary>
+    /// The events whose conversation an attack does not break (<c>FUN_1406855c0</c>, <b>Verified</b>): 15 I_DEFEATED_SQUAD, 16 LAUNCH_ATTACK,
+    /// 17 INTRUDER_FOUND, 24 GET_UP_FIGHT, 66 I_SEE_ENEMY_PLAYER.
+    /// </summary>
+    static readonly int[] UninterruptedByAttack = [15, 16, 17, 24, 66];
+    /// <summary>
     /// The lines on show: the text and the tick it goes (display only: follows from the bubbles, so not hashed).
     /// </summary>
     readonly SortedDictionary<CharacterId, (string Text, long Until, bool Large, bool Interrupting, int Event)> _shown =
@@ -272,6 +285,33 @@ public sealed partial class DialogueSystem
 
         EndTalkOf(world, npc);
         return Fire(world, npc, whom, ev, awakeAtSource);
+    }
+
+    /// <summary>
+    /// The speech interrupt of an attack on <paramref name="slot"/> by <paramref name="attacker"/> (<c>FUN_1406855c0</c>, <b>Verified</b>: from
+    /// <c>AI::underMeleeAttack</c> and the shot handler while the victim's fight is off, docs/game/dialogue.md "Firing an event"): a victim running a
+    /// conversation of its own that is none of the events <see cref="UninterruptedByAttack"/> has it ended (<c>FUN_140674830</c>) and says event 28
+    /// SPEECH_INTERRUPTED_ATTACKED_BY_TARGET at the attacker when the attacker is that conversation's partner, else 29 ..._BY_STRANGERS.
+    /// </summary>
+    internal void SpeechInterrupted(World world, int slot, int attacker)
+    {
+        var npc = world.Characters.IdOf(slot);
+        if (OwnConversation(npc) is not { } c || UninterruptedByAttack.Contains(c.Event)) return;
+
+        var by = world.Characters.IdOf(attacker);
+        EndTalkOf(world, npc);
+        Fire(world, npc, by, c.Player == by ? AttackedByTarget : AttackedByStrangers);
+    }
+
+    /// <summary>
+    /// The conversation running on the character's own dialogue state (its ended byte <c>+0x148</c> clear): the open player conversation it is the
+    /// NPC of, a bubble chain it owns, or one whose later line it says (<see cref="Bubble.Chained"/>); null for none.
+    /// </summary>
+    Conversation? OwnConversation(CharacterId who)
+    {
+        if (_open is { } o && o.Npc == who) return o;
+
+        return _bubbles.Find(b => b.C.Npc == who || b.Chained && b.Speaker == who)?.C;
     }
 
     /// <summary>

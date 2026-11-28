@@ -684,8 +684,8 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
 
     /// <summary>
     /// The target's side of an alert (<c>AI::underMeleeAttack</c> for a melee attacker, the shot handler <c>FUN_140999d50</c> for a shooter): it
-    /// senses the attacker (seen), stops sneaking, its squad tags the attacker TEMP_ENEMY, and with its fight off it replans. Only a melee attacker
-    /// makes one staying low stand and rolls the knock-down of one getting up.
+    /// senses the attacker (seen), stops sneaking, its squad tags the attacker TEMP_ENEMY, and with its fight off it replans and its conversation breaks
+    /// off. Only a melee attacker makes one staying low stand and rolls the knock-down of one getting up.
     /// </summary>
     void Alert(World world, int a, int t, bool melee)
     {
@@ -716,6 +716,9 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
         {
             DecisionSystem.Replan(tc);
         }
+
+        // With its fight off its conversation breaks off (FUN_1406855c0): under a melee attack even while it gets up, under a shot only when not.
+        if (!tc.InCombat && (melee || !gettingUp)) world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, t, a);
     }
 
     /// <summary>
