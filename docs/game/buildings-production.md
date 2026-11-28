@@ -470,10 +470,15 @@ shows the first failing message in this order (**Verified** unless marked):
   node type (`0x1404dd250`) is 3 for a `gun turret`, else the `node type` of the first `snaps to` record when that is an `is node` record, else
   none (it snaps to `snaps to` buildings). With a node type the update (`0x1404dd7a0`) takes the nearest node of that **node type** (any record,
   `0x14038aca0`) within 300 units 3D, 60 for a `gun turret`, and its position and turn; a turret then turns 180 degrees about its own up
-  (`0x1404dda21` -> `0x1404d4f80`). The `Node Turret` instances sit on wall parts' walkways (`Wall Level 02`: three at x -1.2, y 43.4 before scale, turned
-  180 degrees about Y; data). The placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile):
-  class 8 (BCTYPE_TURRET) through `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as
-  the site's parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
+  (`0x1404dda21` -> `0x1404d4f80`, `SceneNode::yaw` local) and its caller, the ghost's position update (`0x1404ddd50`), turns it a further
+  90 (`0x1404dde0b`, constant `90.0` at `0x141689850`): 270 in all, so a turret on a wall faces off the wall's outer side. Each position update
+  takes the node's turn again, so the rotate keys do nothing on a node. **Verified** too by the base game's level data: 621 of the 623 turrets
+  standing on a `Node Turret` (walls, towers, houses) are at the node's turn - 90 about Y (within 5; two at its turn), and all 264 lights on a
+  `Node Light Mount` at its turn (a scratch probe of the merged base data and the level placements). The `Node Turret` instances sit on wall
+  parts' walkways (`Wall Level 02`: three at x -1.2, y 43.4 before scale, turned 180 degrees about Y; data). The placed building is then mounted
+  on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
+  `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
+  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,
   `0x1404fe160`, `0x14038cdf0`, `0x140388e10`):
   - A building's `is node` child instances (such as `Node Light Mount`, `node type` 5, or `Node Turret`, `node type` 3) are placed at
@@ -491,9 +496,9 @@ shows the first failing message in this order (**Verified** unless marked):
     ones too.
 - **Meitou** (`GhostSnap`, `BuildMode.SnapToTarget`, `MarkerRenderer.BlueNodes`): a snapping ghost with a snap node type takes the position and
   turn of the nearest node of that type on an owned building or player site (direct pointer ray hover preferred, else nearest within 300 3D, 60
-  for a turret, which turns 180 degrees and is not blocked by walls), one without takes the building of a `snaps to` record whose bounding box
-  (its parts' mesh bounds times `scale`, turned, axis aligned) is nearest the cursor within 180 (Meitou does not prefer the one under the
-  pointer ray); it is judged by its own pitch like a wall piece, its host building does not block it, and an
+  for a turret, which turns 270 degrees, ignores the rotate keys and is not blocked by walls), one without takes the building of a `snaps to`
+  record whose bounding box (its parts' mesh bounds times `scale`, turned, axis aligned) is nearest the cursor within 180 (Meitou does not prefer the
+  one under the pointer ray); it is judged by its own pitch like a wall piece, its host building does not block it, and an
   exterior snap attachment records its parent while staying outside (`Outside` / `flags` bit 0) so it remains visible and lit outdoors when the
   house's interior is closed. While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
   non-destroyed buildings in the level editor) show blue node spheres (`unit_sphere.mesh` scaled 5), and unsnapped placement fails with

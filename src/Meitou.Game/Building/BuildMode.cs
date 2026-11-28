@@ -178,6 +178,12 @@ sealed class BuildMode(PlayerInterface player)
     /// The <c>node type</c> of <c>Node Turret</c>, the snap node a building with a <c>gun turret</c> snaps to (<b>Verified</b>, <c>0x1404dd250</c>).
     /// </summary>
     const int TurretNodeType = 3;
+    /// <summary>
+    /// The turn a turret takes on a snap node about its own up, after the node's: 270 degrees, which faces it off the wall (<b>Verified</b>:
+    /// the node search <c>0x1404dda21</c> yaws a <c>gun turret</c> ghost 180 through <c>0x1404d4f80</c>, then the snapping ghost's position
+    /// update <c>0x1404dde0b</c> yaws it a further 90; every base-game level turret on a <c>Node Turret</c> stands at its node's turn - 90).
+    /// </summary>
+    const float TurretNodeTurn = 1.5f * MathF.PI;
 
     #endregion
 
@@ -621,14 +627,13 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// 180 degrees about its own up (<b>Verified</b>, <c>0x1404dda21</c>: a <c>gun turret</c> ghost's yaw gains 180 through <c>0x1404d4f80</c>
-    /// after it takes the node's). Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall
-    /// piece's footprint reaches it).
+    /// <see cref="TurretNodeTurn"/> about its own up. Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway,
+    /// so the next wall piece's footprint reaches it).
     /// </summary>
     PlacementQuery SnapToNode(PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
     {
         bool turret = q.Building.HasGunTurret;
-        var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) : target.Rotation;
+        var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, TurretNodeTurn) : target.Rotation;
         return q with
         {
             Position = target.Position,
