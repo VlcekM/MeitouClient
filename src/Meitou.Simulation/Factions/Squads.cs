@@ -57,9 +57,20 @@ public sealed class Squad
     /// </summary>
     public string? SaveName { get; init; }
     /// <summary>
-    /// The owner faction, a position in the world's faction list (-1: none).
+    /// The owner faction, a position in the world's faction list (-1: none). Changed only by a code mod's defection
+    /// (<see cref="Defection.DefectSquad"/>).
     /// </summary>
-    public int Faction { get; init; } = -1;
+    public int Faction { get => _faction; init => _faction = value; }
+
+    /// <summary>
+    /// <see cref="Faction"/>'s value.
+    /// </summary>
+    int _faction = -1;
+
+    /// <summary>
+    /// Moves the squad to another faction (<see cref="Defection.DefectSquad"/>, which updates what follows from it).
+    /// </summary>
+    internal void SetFaction(int faction) => _faction = faction;
     /// <summary>
     /// The town it belongs to (a position in the population's site list; -1: none).
     /// </summary>

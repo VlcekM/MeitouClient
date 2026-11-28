@@ -51,9 +51,19 @@ public sealed class Shop
         }
     }
     /// <summary>
-    /// The trader's terms the prices read.
+    /// The trader's terms the prices read. Changed only when its squad changes faction (<see cref="Factions.Defection.DefectSquad"/>).
     /// </summary>
-    public required Trader Terms { get; init; }
+    public required Trader Terms { get => _terms; init => _terms = value; }
+
+    /// <summary>
+    /// <see cref="Terms"/>'s value.
+    /// </summary>
+    Trader _terms;
+
+    /// <summary>
+    /// Gives the shop its squad's new terms (<see cref="Factions.Defection.DefectSquad"/>).
+    /// </summary>
+    internal void SetTerms(Trader terms) => _terms = terms;
     /// <summary>
     /// A building shop's building (<see cref="Meitou.Data.World.TownBuilding.Key"/>), whose stock containers hold its goods; null for a squad shop.
     /// </summary>

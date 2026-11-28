@@ -1555,6 +1555,18 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// A code mod's defector (engine API, not in the original): <see cref="Defection.Defect"/> with this population's data.
+    /// </summary>
+    public bool Defect(World world, CharacterId character, int faction, int squadId = -1) =>
+        Defection.Defect(world, _data, character, faction, squadId);
+
+    /// <summary>
+    /// A code mod moves a whole loaded squad to another faction (engine API, not in the original): <see cref="Defection.DefectSquad"/> with this
+    /// population's data.
+    /// </summary>
+    public bool DefectSquad(World world, int squadId, int faction) => Defection.DefectSquad(world, _data, squadId, faction);
+
+    /// <summary>
     /// Whether a player squad takes no more members: it holds <c>max squad size</c>, or the player faction has <c>max faction size</c> living
     /// characters (the recruit's caps, docs/game/dialogue.md "Recruiting"); a squad a code mod keeps out of that count
     /// (<see cref="Squad.Uncounted"/>) has only the squad cap.

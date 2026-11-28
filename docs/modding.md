@@ -1796,7 +1796,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the player's (a traveller who settles) into a living player squad as a recruit joins (the player's faction, orders and class; no AI, jobs or
   uniform marks; written as a new member at the next save), leading it when it has no leader, and returns false, changing nothing, for
   another squad or character or at the same caps; a squad kept out of the faction size count (`SetSquadUncounted`) has only the squad cap
-  for both; the `VisitTown` command sends a squad running a wandering trader package to a
+  for both; `PopulationSystem.Defect(world, character, faction, squadId)` moves a living, free NPC (not caged, not a slave) to another NPC
+  faction (`Factions.Defection`), staying an NPC run by the AI: into a living squad of that faction made this session (a save's platoon keeps
+  only its saved members), else (`squadId` -1) a new squad of its own from its old squad's template, at its place; the faction change of the
+  original's dismissal (duties released; jobs, pending crimes and AI dropped; its order queue's front planned again; road preference the new
+  faction's; uniform marks cleared); an animal only into a given squad. `PopulationSystem.DefectSquad(world, squadId, faction)` moves a loaded
+  NPC squad and its platoon whole, keeping ids, members, home, town, purse, AI packages and squad memory (a conquered town's residents who
+  change sides keep running it); its shop trades on the new faction's terms; members of its old faction change with it (duties released,
+  pending crimes dropped, uniform marks the new faction's), slaves and captives of other factions keep theirs, and those its old faction owned
+  become the new one's; the buildings it lives in keep their owner. Both return false, changing nothing, during the parallel phase, for the
+  player's faction, no faction or the current one as the target, and DefectSquad for a squad of the player's, a dead or empty one, or one whose
+  platoon is not loaded, marches in a campaign, is declared dead, imprisoned or a nest's. The engine knows no vassals: a mod's vassal is a
+  faction like any other, so its squads may defect to the faction it was copied from (or any NPC faction) and back; nothing remembers a
+  former faction. A save writes the new faction for a save's own
+  platoons and characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change. the `VisitTown` command sends a squad running a wandering trader package to a
   player town for a stay of N hours, counted from its first step there after the command (on the way it stops at no other town; it leaves a
   town that is not public at once, as any trader); `BedSystem.PlayerBedRent` prices the player's indoor beds for other factions: set, an NPC must afford it from its squad purse and
   pays the player once it lies in the bed, and a visitor in a player town picks the nearest bed it can afford before the NPC bed search (null
