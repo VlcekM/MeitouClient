@@ -1747,7 +1747,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     Squad NewSquad(World world, BuiltSquad built, TownSite? site, float radius, int platoonId, bool pinned, bool wild)
     {
         var walk = world.Walkability;
-        float? nearY = built.Grounded ? GroundLevel(walk, built.Position) : built.NearY;
+        float? nearY = built.Grounded ? WalkableSpots.GroundLevel(walk, built.Position) : built.NearY;
         return new Squad
         {
             Id = world.Squads.NextId(),
@@ -1805,10 +1805,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     static (float X, float Z, float? StandY) GroundedSpot(IWalkability walk, BuiltSquad built, float x, float z)
     {
-        if (GroundLevel(walk, new Vector2(x, z)) is { } y) return (x, z, y);
+        if (WalkableSpots.GroundLevel(walk, new Vector2(x, z)) is { } y) return (x, z, y);
 
         var at = built.Position;
-        return (at.X, at.Y, GroundLevel(walk, at));
+        return (at.X, at.Y, WalkableSpots.GroundLevel(walk, at));
     }
 
     /// <summary>

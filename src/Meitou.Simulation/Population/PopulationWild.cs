@@ -1242,11 +1242,11 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The height of a wild spot the original's spot finder accepts, or null: walkable at ground level (<see cref="GroundLevel"/>) and not
-    /// <see cref="SpotRefused"/>.
+    /// The height of a wild spot the original's spot finder accepts, or null: walkable at ground level (<see cref="WalkableSpots.GroundLevel"/>;
+    /// Meitou refuses a spot with only raised surfaces and draws again instead of moving it, engine choice) and not <see cref="SpotRefused"/>.
     /// </summary>
     float? SpotGround(Vector2 p, IWalkability walk, Locks.IGateRegions? regions) =>
-        GroundLevel(walk, p) is { } y && !SpotRefused(p, y, walk, regions) ? y : null;
+        WalkableSpots.GroundLevel(walk, p) is { } y && !SpotRefused(p, y, walk, regions) ? y : null;
 
     /// <summary>
     /// Whether the original's spot finder refuses a point (<c>FUN_1408f50d0</c>, <b>Verified</b>): terrain under <see cref="SpawnFloor"/>, a black
@@ -1258,15 +1258,6 @@ public sealed partial class PopulationSystem
         if (walk.TerrainHeight(p.X, p.Y) < SpawnFloor || _data.Biomes?.IsPainted(p.X, p.Y) == false) return true;
         return regions?.CodeAt(new Vector3(p.X, y, p.Y)) > 0;
     }
-
-    /// <summary>
-    /// The walkable surface at ground level at a spot: the one a character standing on the terrain there would stand on, or null where the only
-    /// surfaces are far above the terrain (a ruin's raised floors, a rock's top). The original sets a wild spot on the terrain and snaps it to the
-    /// navmesh from there (<c>FUN_1408f50d0</c>, <b>Verified</b>), so it starts on the surface nearest the terrain, not the highest (#731: a beak
-    /// thing made on a ruin's top floor); Meitou refuses the spot and draws again instead of moving it (engine choice).
-    /// </summary>
-    static float? GroundLevel(IWalkability walk, Vector2 p) =>
-        walk.TryStand(p.X, p.Y, walk.TerrainHeight(p.X, p.Y), out float y) ? y : null;
 
     /// <summary>
     /// The world's gate codes, when the lock system has them.
@@ -1380,7 +1371,7 @@ public sealed partial class PopulationSystem
                 bool tooClose = false;
                 foreach (var at in players)
                     if (Vector2.DistanceSquared(at, p) < _settings.NestPlayerDistance * _settings.NestPlayerDistance) { tooClose = true; break; }
-                if (!tooClose && GroundLevel(walk, p) is not null) spot = p;
+                if (!tooClose && WalkableSpots.GroundLevel(walk, p) is not null) spot = p;
             }
 
             if (spot is null) continue;

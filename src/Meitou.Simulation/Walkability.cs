@@ -283,6 +283,35 @@ public static class WalkableSpots
         [.. Enumerable.Range(0, 8).Select(k => new Vector2(MathF.Cos(k * MathF.PI / 4), MathF.Sin(k * MathF.PI / 4)))];
 
     /// <summary>
+    /// How far round a moved character's spot a walkable point is looked for (<see cref="Moved"/>; engine choice).
+    /// </summary>
+    const float MovedReach = 32;
+
+    /// <summary>
+    /// The walkable surface at ground level at a spot: the one a character standing on the terrain there would stand on, or null where the only
+    /// surfaces are far above the terrain (a ruin's raised floors, a rock's top, a wall's top). The original sets a wild spot on the terrain and snaps
+    /// it to the navmesh from there (<c>FUN_1408f50d0</c>, <b>Verified</b>), so it starts on the surface nearest the terrain, not the highest (#731: a
+    /// beak thing made on a ruin's top floor).
+    /// </summary>
+    public static float? GroundLevel(IWalkability walk, Vector2 p) =>
+        walk.TryStand(p.X, p.Y, walk.TerrainHeight(p.X, p.Y), out float y) ? y : null;
+
+    /// <summary>
+    /// Where a kept member of a stand-in that travelled <paramref name="delta"/> is made (docs/simulation.md, "Hand-off"): its kept spot moved along,
+    /// on the ground there (<see cref="GroundLevel"/>: not the top floor of a ruin or the top of a wall the stand-in walked under off screen, #731,
+    /// #1570), else on the ground of the nearest walkable point within <see cref="MovedReach"/>, else at the stand-in's <paramref name="standIn"/>.
+    /// </summary>
+    public static Vector3 Moved(IWalkability walk, Vector3 kept, Vector2 delta, Vector2 standIn)
+    {
+        var p = new Vector2(kept.X + delta.X, kept.Z + delta.Y);
+        if (GroundLevel(walk, p) is { } y) return new Vector3(p.X, y, p.Y);
+        if (Nearest(walk, p, out var near, MovedReach) && GroundLevel(walk, near) is { } nearY) return new Vector3(near.X, nearY, near.Y);
+
+        float standY = GroundLevel(walk, standIn) ?? walk.GroundHeight(standIn.X, standIn.Y);
+        return new Vector3(standIn.X, standY, standIn.Y);
+    }
+
+    /// <summary>
     /// <paramref name="at"/> when it is walkable, else the first walkable point on rings of 4 to <paramref name="maxRadius"/> units round it (eight
     /// directions each, nearest ring first, a fixed order); false (and <paramref name="spot"/> = <paramref name="at"/>) when there is none.
     /// </summary>

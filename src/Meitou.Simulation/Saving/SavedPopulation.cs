@@ -798,7 +798,7 @@ internal static class SavedCharacters
             bool corpse = p.Medical is { Dead: true };
             var at = m.Position ?? p.Source.Position;
 
-            if (moved) at = MovedSpot(walk, platoon, at, delta);
+            if (moved) at = WalkableSpots.Moved(walk, at, delta, platoon.Position);
 
             float yaw = m.Position is null ? SaveRotation.YawOf(p.Source.Rotation) : m.Yaw;
             bool wasLeader = m.Cold is not null ? m.Leader : p.Source.IsLeader;
@@ -879,22 +879,6 @@ internal static class SavedCharacters
             HomeRadius = homeRadius,
             HomeBuilding = sp.Pinned && platoon.Origin >= 0 ? SavedHome(world, sp, data.Sites[platoon.Origin]) : null,
         };
-    }
-
-    /// <summary>
-    /// A member's place moved along with its stand-in: the nearest walkable spot to it, else the stand-in's own, on the ground.
-    /// </summary>
-    static Vector3 MovedSpot(IWalkability walk, Platoon platoon, Vector3 at, Vector2 delta)
-    {
-        float x = at.X + delta.X, z = at.Z + delta.Y;
-        if (!walk.IsWalkable(x, z))
-        {
-            (x, z) = WalkableSpots.Nearest(walk, new Vector2(x, z), out var near, 32)
-                ? (near.X, near.Y)
-                : (platoon.Position.X, platoon.Position.Y);
-        }
-
-        return new Vector3(x, walk.GroundHeight(x, z), z);
     }
 
     /// <summary>
