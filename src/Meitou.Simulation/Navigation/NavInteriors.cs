@@ -401,14 +401,18 @@ internal static class NavInteriors
         }
 
         /// <summary>
-        /// The doorway's open edges: the door polygons' (<paramref name="openInside"/>) and those of the interior polygons joined to them that lie
-        /// wholly in the doorway's box [<paramref name="lo"/>, <paramref name="hi"/>]. A door painter that stops short of the hull leaves a strip of
-        /// ground between the door polygons and the exterior, which only it faces (Observed, issue #1685: the Shinobi Thieves' Watchtower
-        /// 13.23:973-zone13.23-INGAME in Mongrel, whose door polygons met the step over 2.2 and 5.1 beside a 13-long strip).
+        /// The doorway's open edges: the door polygons' (<paramref name="openInside"/>) and those of the strip outside them, the interior polygons
+        /// that lie wholly in the doorway's box [<paramref name="lo"/>, <paramref name="hi"/>] and border only door polygons and each other (so no
+        /// floor past the door joins the exterior around it). A door painter that stops short of the hull leaves such a strip of ground between the
+        /// door polygons and the exterior, which only it faces (Observed, issue #1685: the Shinobi Thieves' Watchtower 13.23:973-zone13.23-INGAME
+        /// in Mongrel, whose door polygons met the step over 2.2 and 5.1 beside a 13-long strip).
         /// </summary>
         List<(int, int)> Doorway(List<int> inside, List<(int, int)> openInside, Vector2 lo, Vector2 hi)
         {
-            var strip = Approach(inside, lo, hi).Except(inside);
+            var door = inside.ToHashSet();
+            var strip = Approach(inside, lo, hi).Except(door).ToHashSet();
+            while (strip.RemoveWhere(p => neighbours[p].Any(n => n >= 0 && !door.Contains(n) && !strip.Contains(n))) > 0) { }
+
             return [.. openInside, .. OpenEdges(strip)];
         }
 
