@@ -7,7 +7,8 @@ namespace Meitou.Modding;
 /// <summary>
 /// What a mod gets in <see cref="IModDataPhase.EditData"/> (docs/modding.md "Data phase"): the merged records so far to read, and record changes
 /// in the form of a <c>.mod</c> file's records, queued and applied in order when it returns, each merged as a data file's record listed after
-/// every loaded one (docs/formats/fcs-mod.md "Merging"). Changes can be queued only during <see cref="IModDataPhase.EditData"/>.
+/// every loaded one (docs/formats/fcs-mod.md "Merging"). Changes can be queued only during <see cref="IModDataPhase.EditData"/> and
+/// <see cref="IModDataPhase.EditLateData"/>.
 /// </summary>
 public sealed class ModDataContext
 {
@@ -134,6 +135,6 @@ public sealed class ModDataContext
     /// </summary>
     void EnsureOpen()
     {
-        if (!Open) throw new InvalidOperationException("game data changes can be queued only during EditData");
+        if (!Open) throw new InvalidOperationException("game data changes can be queued only during EditData or EditLateData");
     }
 }
