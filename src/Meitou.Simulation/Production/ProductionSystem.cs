@@ -2342,8 +2342,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_researchVersion == world.Research.Version && _machinesVersion == machines && _researchZone == zone) return _publishedResearch;
 
         // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing or paying at once.
-        bool recent = (ulong)(world.Tick - _researchBuilt) < ResearchRefreshTicks;
+        // queueing or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        ulong since = (ulong)(world.Tick - _researchBuilt);
+        bool recent = since is > 0 and < ResearchRefreshTicks;
         return _researchLists == lists && recent ? _publishedResearch : null;
     }
 
