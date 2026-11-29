@@ -618,6 +618,13 @@ sliver. **Observed** (issue #998, `meitou-tools probe path` with the save's buil
 slope; its doorway's 14-long outer edge met the door's exterior triangle over 2.8 (widest walker radius 1.25) and the stair's top polygon beside it was
 left unjoined, so the house was sealed both ways while the original walks in and out (Kenshi harness, the same save). Of the 29 zones this doc names only
 21.42 `805-rebirth-INGAME` gains such joins (3); the Waystation's are unchanged.
+The doorway edge step joins the door polygons' open edges and those of the interior polygons joined to them that lie wholly within the door polygons'
+bounds grown by `JoinDistance` (`InteriorJoin.Doorway`): a door painter that stops short of the hull leaves a strip of plain ground between the door
+polygons and the exterior. **Observed** (#1685, zone 13.23, `meitou-tools navmesh --path` and `probe path --nav` from each floor): the Shinobi Thieves'
+Watchtower in Mongrel (`13.23:973-zone13.23-INGAME`, Storm_House_09) has a 13-long strip between its door polygon and the outer step, which met the
+door polygon itself over only 2.2 and 5.1, so no walker got in or out; now paths from all four floors reach the street, and the strip's edge
+joins the step. In 10 zones this doc names, the rule adds that link and one more (21.42 `803-rebirth-INGAME`, a strip beside the door polygon
+that joins the same exterior edge). `--compare-interiors towns` is unchanged.
 When neither joins, the interior polygons connected to the door polygons within 32 units of them join the exterior polygons their open
 edges face: a raised sill reached by steps (~47..52°) that cross the hull, whose lower part is the exterior's (cut at the hull: Y351 for
 `29-rebirth-INGAME`, door Y365..380; Y418 for `27-`, door Y430..441) and upper part the interior's, meeting on the hull's edge.

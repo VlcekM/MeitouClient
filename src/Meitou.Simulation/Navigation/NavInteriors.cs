@@ -356,7 +356,7 @@ internal static class NavInteriors
             lo -= new Vector2(JoinDistance);
             hi += new Vector2(JoinDistance);
             var near = Near(lo, hi);
-            if (Link(openInside, OpenEdges(near), $"{doorId} (doorway edge)", counted) + behind > 0) return;
+            if (Link(Doorway(inside, openInside, lo, hi), OpenEdges(near), $"{doorId} (doorway edge)", counted) + behind > 0) return;
 
             // A raised sill reached by steps that cross the hull: the steps' upper part is the interior's (joined to the door polygons), the lower
             // part the exterior's, and the two meet on the hull's edge below the door (Observed: 29- and 27-rebirth-INGAME, zone 18.35). So the
@@ -398,6 +398,18 @@ internal static class NavInteriors
             var near = Near(lo, hi, keptOnly: false).Where(q => kept[q] || areas[q] != NavArea.Door).ToList();
             var openInside = inside.SelectMany(p => Enumerable.Range(0, polygons[p].Length).Where(e => Free(p, e)).Select(e => (p, e))).ToList();
             Link(openInside, OpenEdges(near), $"{name} (doorless hull edge)", distance: hullDistance, uncarried: uncarried);
+        }
+
+        /// <summary>
+        /// The doorway's open edges: the door polygons' (<paramref name="openInside"/>) and those of the interior polygons joined to them that lie
+        /// wholly in the doorway's box [<paramref name="lo"/>, <paramref name="hi"/>]. A door painter that stops short of the hull leaves a strip of
+        /// ground between the door polygons and the exterior, which only it faces (Observed, issue #1685: the Shinobi Thieves' Watchtower
+        /// 13.23:973-zone13.23-INGAME in Mongrel, whose door polygons met the step over 2.2 and 5.1 beside a 13-long strip).
+        /// </summary>
+        List<(int, int)> Doorway(List<int> inside, List<(int, int)> openInside, Vector2 lo, Vector2 hi)
+        {
+            var strip = Approach(inside, lo, hi).Except(inside);
+            return [.. openInside, .. OpenEdges(strip)];
         }
 
         /// <summary>
