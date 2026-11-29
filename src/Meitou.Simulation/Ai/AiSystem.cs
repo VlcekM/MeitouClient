@@ -5013,8 +5013,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             PackageClass.Retreat => !board.Intact,
             PackageClass.Patrol or PackageClass.PatrolRunning => _system.PatrolCanStart(_world, _squad, board, package),
-            PackageClass.Bar => BarHere(board),
-            PackageClass.BarOutdoors => true,
+            PackageClass.Bar or PackageClass.BarOutdoors => BarHere(board),
             PackageClass.CannibalRetreat or PackageClass.CannibalsAtHome or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
                 _system.CaptiveCanStart(_world, _squad, board, package, kind),
             PackageClass.WanderingTrader => _system.TraderCanStart(_world, _squad, board),
@@ -5028,24 +5027,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         };
 
         /// <summary>
-        /// Where a bar package can run: for a squad that is not a town's own (engine choice: a town's squads keep their town), away from home in a
-        /// placed town not hostile to it that has a public bar (the original's <c>Package_HangAroundBar</c> takes the town the squad is in,
-        /// docs/game/ai.md "Package classes"), in a player town not (engine choice: their bars are not read); at home (or in no town), with building
-        /// data only where the town has a bar or an outdoor table, without it the package runs and the squad keeps its spots.
+        /// <c>Package_HangAroundBar</c>'s start test, both kinds (<c>FUN_140291ef0</c>, <b>Verified</b>; the outdoors flag <c>+0x151</c> is not read):
+        /// the squad's current town (<see cref="Blackboard.InTown"/>) is set and is its home town (<see cref="SquadTown.Home"/>, a nest included), or
+        /// a placed town not hostile to it that has a bar. So off-town the package cannot start and is finished, and the slot walk falls to a lower
+        /// slot (#1697: Bandit Raiders away from their nest patrol on slot 1). A player town that is not home: never (engine choice: their bars are
+        /// not read).
         /// </summary>
         bool BarHere(Blackboard board)
         {
             var t = board.InTown;
-            if (!_squad.TownOwn && t.PlayerTown > 0) return false;
-            if (!_squad.TownOwn && t.Site >= 0 && t.Site != board.Town)
-            {
-                int theirs = t.Site < _system.Data.SiteFactions.Count ? _system.Data.SiteFactions[t.Site] : -1;
-                return !(_squad.Faction >= 0 && theirs >= 0 && _system.Data.Relations.IsHostile(_squad.Faction, theirs))
-                    && _system.Places(t.Site).Bars.Count > 0;
-            }
+            if (t.IsNone) return false;
+            if (t == SquadTown.Home(_world, _squad, board)) return true;
+            if (t.Site < 0) return false;
 
-            return board.Town < 0 || _system.Data.Sites[board.Town].Buildings.Count == 0
-                || _system.Places(board.Town) is { } p && (p.Bars.Count > 0 || p.OutdoorTables.Count > 0);
+            int theirs = t.Site < _system.Data.SiteFactions.Count ? _system.Data.SiteFactions[t.Site] : -1;
+            bool hostile = _squad.Faction >= 0 && theirs >= 0 && _system.Data.Relations.IsHostile(_squad.Faction, theirs);
+            return !hostile && _system.Places(t.Site).Bars.Count > 0;
         }
 
         /// <summary>
@@ -5062,8 +5059,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             PackageClass.Patrol or PackageClass.PatrolRunning => PatrolFinished(_world, board),
             PackageClass.CannibalRetreat or PackageClass.CannibalsAtHome or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
                 _system.CaptiveFinished(_world, _squad, board, package, kind),
-            // Away from home a bar package ends where it could not start (the original's finished test is its start test negated).
-            PackageClass.Bar => !_squad.TownOwn && !board.InTown.IsNone && board.InTown != CampaignTown.OfSite(board.Town) && !BarHere(board),
+            // FUN_140291810 (Verified): where it could not start (its test in a player town that is not public is BarHere's player-town case).
+            PackageClass.Bar or PackageClass.BarOutdoors => !BarHere(board),
             PackageClass.WanderingTrader => board.TraderState == 2,
             PackageClass.PassingAssault => _system.AssaultFinished(_world, _squad, board, package),
             PackageClass.OccupyTown => _system.OccupyFinished(_world, _squad, board),
