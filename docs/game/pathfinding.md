@@ -975,8 +975,10 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     toggle's 4/5 test).
   - **Foliage cutters** (FUN_1403bfa10): every foliage instance with a FOLIAGE_MESH `navmesh cutter` radius r (168 of 748
     meshes, **Verified** count; 37 of them also have a `collision` file, and fcs.def says the radius is then unused, which
-    was not traced) becomes an axis-aligned box carver, centre ± r horizontally and
-    ± 100 units (10 Havok) vertically (FUN_1406cd7f0 collects them as (x, y, z, r)). Square, not round.
+    was not traced) becomes an axis-aligned box carver, centre ± r × the instance's scale horizontally and
+    ± 100 units (10 Havok) vertically (FUN_1406cd7f0 collects them as (x, y, z, r × scale), the scale read from the TreeLoader3D
+    entry, `FUN_140a48c00`). Square, not round. **Observed** (issue #1657, zone 18.39, `--probe -61573,32572,250,25`): Newwworld's
+    `Foliage_GungeTree` (cutter 20) at scale 5.3 leaves the original's tile without ground over ±106 round the trunk; with the scale, `--compare` ours-only falls 3.5 → 1.0 % (18.39), 4.4 → 4.3 % (18.35), 2.3 → 2.2 % (21.42), original-only 0.5 → 0.4 % or unchanged.
   - **Seeds** (`regionSeedPoints`, Havok space). Exterior jobs:
     - doors (exterior jobs of both types): for each building in the zone with a door whose outer marker point (door
       building +0x3bc) is inside the box and not below the water level, that point. `door navmesh axis` (FUN_14029cc90) selects a local axis used to

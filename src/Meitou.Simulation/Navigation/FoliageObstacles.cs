@@ -191,7 +191,8 @@ internal sealed class FoliageObstacles : IDisposable
                 float cutter = rec.GetFloat("navmesh cutter");
                 if (path.Length == 0)
                 {
-                    if (cutter > 0) list.Add(new(inst.Position, inst.Transform, null, false, cutter));
+                    // The cutter's half size is the record's radius times the instance's scale (FUN_1406cd7f0).
+                    if (cutter > 0) list.Add(new(inst.Position, inst.Transform, null, false, cutter * inst.Scale));
                 }
                 else if (path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
                 {
