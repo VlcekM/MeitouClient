@@ -3,6 +3,25 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.24.3
+
+- Builders keep what they fetch while the site needs work (Fixes option, on). A builder with no room ditches to a storage within 1200 when Ditch items is on, or drops the plan and takes its next job (#1675)
+- Unarmed raiders bash locked gates with their fists, and NPC melee waits for the bash instead of idling (#1686)
+- Turret harpoons alert their target and count the gunner as an attacker; protectors go after shooters within gun range (#1689)
+- Bodyguards guard their own goal's target, with no slave-owner or leader fallback; hired ones guard their contract's target (#1681)
+- Slaves: saving right after a load no longer loses slave-list entries; guards treat an unshackled own slave as an enemy again, so ordered assaults land (#1660, #1661)
+- Medics ask a walking patient to stand still from afar instead of following it (#1667)
+- Remove Intruder: a gate shut on the way out no longer makes the carrier drop and lift the body again (#1690)
+- Fast walkers no longer run off the side of a stair or under it (#1671)
+- Navmesh: the floor past a closed door no longer joins the street; Mongrel's Shinobi Thieves Watchtower can be left again (#1685)
+- World campfires burn whatever their power state, as in the original (#1688)
+- Research repetitions show as the original's copies: Steel Bars 2 has only its own unlocks and needs the previous level (#1680)
+- Esc menu captions use the game's translations; message boxes widen to fit translated buttons (#1684)
+- Frame generation turns off for the run once VRAM reaches the guard's budget, which fixes device lost on 2 GB cards (#1683)
+- Puddles no longer reflect sky the fog hides, such as sunset clouds in the swamp (#1666)
+- macOS: the terrain no longer drops pixels (#1665)
+- Code mods: shaders for character surfaces (a GLSL file named in meitou.json), a late data pass after every mod's data phase, and the goal line names a mod's job instead of Aimless (#1672)
+
 ## v0.24.2
 
 - Picks a real GPU over a software renderer, lists every device in log.txt; Graphics card setting and `--gpu` (#1634)
