@@ -59,7 +59,8 @@ placement when nothing is over it) is clear; the `interiorlamps` switch leaves t
 character inside a player's house is indoors, so the region's weather (acid rain) skips it as in a town's (**Observed**: issue #1264's save,
 `probe premises --nav` puts the leader in the player's Storm House, outdoors before); a lit lamp of another building's interior is not counted indoors (floors are
 compared only within the character's building). With the `interiorlamps` switch on (Meitou, default) interior lamps count at
-any daylight, as the renderer draws them; off, they follow the power rule above (`SightMap.Powered`; a consumer's grid share is not applied). The ray for a pair where the target or the looker is the player's (not both) or the target sneaks (`SightRay`, aggro's plain test included; the town
+any daylight, as the renderer draws them; off, they follow the power rule above (`SightMap.Powered`). A player building's lamp is scaled by its machine's slot 109 (`SightMap.PowerFactor`:
+0 while inactive, else granted / demand x health), so an unpowered electric lamp, turret light or farm light adds nothing; a town building's lamp by 1. The ray for a pair where the target or the looker is the player's (not both) or the target sneaks (`SightRay`, aggro's plain test included; the town
 early return and the other target states are left out; headless, one player character among 34 NPCs: no measurable tick cost); no weather, no posture factor; the 0.75 / 0.5 light gate is
 evaluated every tick for everyone. The overhead and floor queries are redone only when a character moves (headless, Release:
 0.29 ms per tick for 840 characters, 540 indoors, standing). Observed in the data (headless probe of five big towns' 60
