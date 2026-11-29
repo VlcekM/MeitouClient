@@ -619,8 +619,9 @@ PLATOON keys (**Verified**):
   `FUN_14032e590`, **Verified**). **Observed** in that save: entries in ascending `C`, then `I`; 74 of the 77 are slaves in state 1 whose `slaver`
   names a character of the listing platoon, none a member of it; 2 are free characters with a null `slaver` and 1 names no character of the save
   (stale entries); its 8 escaped slaves (state 2) still have a `slaver` but no list names them. Meitou (`SlaveListSave`) writes the list of each
-  platoon it writes from the state-1 slaves obeying its squad (`SlaveMaster`), keeping read entries for characters it did not write that the save
-  still holds; at load a listed slave takes the listing platoon's squad as master, and its faction as owner when it has none, over its `slaver`
+  platoon whose squad it knows (player, world, stored, wild and touched saved platoons; others keep the list they were read with) from the state-1
+  slaves obeying that squad (`SlaveMaster`), keeping read entries the save still holds whose master it does not know (a character it did not write,
+  or a slave still waiting for its listed master); at load a listed slave takes the listing platoon's squad as master, and its faction as owner when it has none, over its `slaver`
   handle, which decides only for an unlisted slave or one whose listing platoon is gone.
 - A platoon moved out of a house the player bought: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
   `owned<k>` with that house's entry replaced by the new home, else dropped; `persistent` false when it got no home; `is resident`, `sqt` and

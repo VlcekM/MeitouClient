@@ -512,23 +512,32 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// Each marked platoon's slave list: the slaves written that obey its squad, and the entries it was read with that name a character this capture
-    /// did not write but the save still holds (one in a platoon never made, whose slave state Meitou does not know).
+    /// Each marked platoon's slave list: the slaves written that obey its squad, and the entries it was read with that name a character the save
+    /// still holds whose master this capture does not know: one it did not write (in a platoon never made), or a slave still waiting for the master
+    /// its loaded list names (<see cref="SavedPopulation.ListedSlaves"/>).
     /// </summary>
     static void WriteSlaveLists(SaveGame game, MemoryPass pass)
     {
         if (pass.SlaveLists.Count == 0) return;
 
-        var written = pass.ColdHandles.Values.Select(h => (h.C, h.I)).ToHashSet();
+        var written = new Dictionary<(int C, int I), CharacterCold>();
+        foreach (var (cold, hand) in pass.ColdHandles) written[(hand.C, hand.I)] = cold;
         var inSave = game.Characters.Select(sc => (sc.Handle.C, sc.Handle.I)).ToHashSet();
         var byMaster = pass.Slaves.ToLookup(s => s.Master, s => s.Slave);
         foreach (var (record, squad) in pass.SlaveLists)
         {
-            var kept = SlaveListSave.Read(record).Where(h => !written.Contains((h.C, h.I)) && inSave.Contains((h.C, h.I)));
+            var kept = SlaveListSave.Read(record).Where(h => inSave.Contains((h.C, h.I)) && !Settled(written, h));
             var obeying = byMaster[squad].Select(c => pass.ColdHandles.GetValueOrDefault(c, Hand.Null)).Where(h => !h.IsNull);
             SlaveListSave.Write(record, kept.Concat(obeying));
         }
     }
+
+    /// <summary>
+    /// Whether the capture wrote the character a read slave-list entry names and knows whether it belongs on a list: free or escaped, or a slave with
+    /// a master (whose own list takes it).
+    /// </summary>
+    static bool Settled(Dictionary<(int C, int I), CharacterCold> written, Hand entry) =>
+        written.TryGetValue((entry.C, entry.I), out var cold) && !(cold.SlaveState == 1 && cold.SlaveMaster < 0);
 
     /// <summary>
     /// The saved carry links not yet relinked: each keeps its partner's handle while that character is in the save, else is cleared.
