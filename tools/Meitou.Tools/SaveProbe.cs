@@ -1884,7 +1884,8 @@ static class SaveProbe
     /// <summary>
     /// <c>path [x y z] x y z</c>: the path a human walker gets, as the game asks it, from the leader (or the first point when six numbers are given)
     /// to a point: whether one was found, where its provisional part starts, its points and how far its end is from the goal; one that stops short of
-    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by. Needs <c>--nav</c>.
+    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by; and the gate route between the
+    /// two points (<see cref="GateRoute"/>). Needs <c>--nav</c>.
     /// </summary>
     static void PathTo(ProbeWorld probe, List<string> a)
     {
@@ -1897,8 +1898,23 @@ static class SaveProbe
         foreach (var p in path.Points) Console.WriteLine($"  {p:F1}");
         if (path.Points.Count > 0) Console.WriteLine($"  end {Vector3.Distance(path.Points[^1], to):F1} from the goal");
 
+        GateRoute(probe, from, to);
+
         bool arrived = path.Points.Count > 0 && Vector3.Distance(path.Points[^1], to) <= 2;
         if (!arrived) NavmeshTool.DescribeNoPath(probe.Nav.Walkability.World, from, to, verbose: true);
+    }
+
+    /// <summary>
+    /// The gate codes of the two points (above 0: inside town walls), the gate route's state between them (1 open, 2 or more shut) and whether
+    /// state 90 DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS holds (<see cref="LockSystem.NotBlocked"/>).
+    /// </summary>
+    static void GateRoute(ProbeWorld probe, Vector3 from, Vector3 to)
+    {
+        if (probe.World.SystemOf<LockSystem>() is not { Regions: { } regions } locks) return;
+
+        int a = regions.CodeAt(from), b = regions.CodeAt(to);
+        int state = locks.RouteState(probe.World, a, b, new Vector2(from.X, from.Z), out var first);
+        Console.WriteLine($"gates {a} -> {b}: route state {state} via {first?.Building ?? "-"}, not blocked {locks.NotBlocked(probe.World, from, to)}");
     }
 
     /// <summary>
