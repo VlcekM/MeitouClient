@@ -59,15 +59,15 @@ public class ShadowPassNativeTests
             Assert.False(blocker.IsNull);
 
             ctx.Finish();
-            // The blocker map (half a layer, R32F, a layer per cascade): the nearest depth of each 2 × 2 texels of layers cleared to 1.
+            // The blocker map (half a layer, R16F, a layer per cascade): the nearest depth of each 2 × 2 texels of layers cleared to 1.
             Assert.Equal(ctx.Device.ViewAt(shadows.BlockerMap!.View().Index).Handle, ctx.Device.ViewAt(blocker.View.Index).Handle);
             Assert.Equal(MeitouShadowFit.DefaultCascades, shadows.BlockerMap.Desc.Layers);
             for (int layer = 0; layer < MeitouShadowFit.DefaultCascades; layer++)
             {
-                var texels = ctx.ReadBack(shadows.BlockerMap, 4, layer);
-                var depths = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(texels);
+                var texels = ctx.ReadBack(shadows.BlockerMap, 2, layer);
+                var depths = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(texels);
                 Assert.Equal(64 * 64, depths.Length);
-                Assert.All(depths.ToArray(), z => Assert.Equal(1f, z));
+                Assert.All(depths.ToArray(), z => Assert.Equal(1f, (float)z));
             }
 
             // The Faithful CSM (F5): the game's four cascades in the tiles of its atlas, the array made again with that atlas as its one layer.
