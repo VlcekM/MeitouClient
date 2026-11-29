@@ -4,17 +4,20 @@ using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Simulation;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 
 /// <summary>
 /// <c>meitou-tools probe &lt;save&gt; wars [step...]</c>: the factions' running and queued campaigns (docs/game/factions-squads-towns.md
-/// "Campaigns") with their names, phases, towns, platoons and the Upcoming Events lines, after each step in turn. Steps: <c>start &lt;campaign&gt;</c>
-/// requests a campaign (string id or record name) of the faction that lists it against the player town nearest the leader and runs until it sets
-/// out; <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until they are there and loaded, with the last announcement camera cut (#1692); <c>resave
-/// &lt;folder&gt;</c> saves the world into the folder as the game saves it, loads it again and settles it as long (#861: raids lost on a reload).
+/// "Campaigns") with their names, phases, towns, target place (<see cref="Target"/>), platoons and the Upcoming Events lines, after each step in
+/// turn. Steps: <c>start &lt;campaign&gt;</c> requests a campaign (string id or record name) of the faction that lists it against the player town
+/// nearest the leader and runs until it sets out; <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until
+/// they are there and loaded, with the last announcement camera cut (#1692); <c>resave &lt;folder&gt;</c> saves the world into the folder as the
+/// game saves it, loads it again and settles it as long (#861: raids lost on a reload).
 /// </summary>
 static class WarProbe
 {
@@ -212,13 +215,46 @@ static class WarProbe
         Console.WriteLine($"  #{inst.Id} '{c?.Name}' shown '{c?.DisplayName}' phase {inst.Phase} target {Town(probe, inst.Target)} "
             + $"home {Town(probe, inst.Home)} men {inst.Men}/{inst.Required}");
 
+        var centre = Target(probe, population, inst);
         foreach (int id in inst.Platoons)
         {
             string what = world.Platoons.Find(id) is { } p
-                ? $"{p.TemplateId} {p.State} at {p.Position:F0}, living {population.LivingOf(world, p)}, size {p.Size}"
+                ? $"{p.TemplateId} {p.State} at {p.Position:F0} ({Vector2.Distance(p.Position, centre):F0} from the centre), "
+                    + $"living {population.LivingOf(world, p)}, size {p.Size}"
                 : "gone";
             Console.WriteLine($"    platoon {id}{(id == inst.Leader ? " (leader)" : "")}: {what}");
         }
+    }
+
+    /// <summary>
+    /// The campaign target's centre, radius, arrival line (0.8 x radius) and gate point (<see cref="TownExit"/>, where the lead walks), with each
+    /// gateway building of a player town: complete, its own gate code and where it stands. Returns the centre.
+    /// </summary>
+    static Vector2 Target(ProbeWorld probe, PopulationSystem population, CampaignInstance inst)
+    {
+        var world = probe.World;
+        if (inst.Target.IsNone) return default;
+
+        var regions = world.SystemOf<LockSystem>()?.Regions;
+        var centre = TownExit.Centre(world, population.Data, inst.Target);
+        float radius = inst.Target.Site >= 0
+            ? population.Data.Sites[inst.Target.Site].Town.Radius
+            : world.Buildings.FindTown(inst.Target.PlayerTown)?.Radius ?? 0;
+        var point = TownExit.Of(world, population.Data, regions, inst.Target, []);
+        Console.WriteLine($"    target centre {centre:F0} radius {radius:F0} arrival {0.8f * radius:F0} point {point:F0} "
+            + $"({Vector2.Distance(point, centre):F0} from the centre)");
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (inst.Target.Site >= 0 || site.Town != inst.Target.PlayerTown) continue;
+            if (population.Data.Db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
+
+            var codes = regions?.Gates.FirstOrDefault(g => g.Building == site.Id).Codes;
+            string own = string.Join(",", codes ?? []);
+            Console.WriteLine($"      gateway {site.Id} '{r.Name}' complete={site.Complete} codes=[{own}] at {site.Position:F0}");
+        }
+
+        return centre;
     }
 
     /// <summary>

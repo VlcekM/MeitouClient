@@ -152,7 +152,8 @@ The 0x7c records are lights (**Observed**, `packbeast_pole_simple.phs`: position
   `man5.mesh`). Joints: mostly actor0 = parent body, actor1 = child, anchor near the child's bone
   origin (`hu_m_ragdoll_5` ≤ 0.19 units, others up to 0.7). Exceptions: `hu_m_ragdoll_5`
   `Spine1→Bip01` and `Head→Neck` (actor1 is the parent); `hu_m_ragdoll_2` joins both thighs to Spine1.
-  `hu_m_ragdoll` has one joint with both actors -1 (skipped).
+  `hu_m_ragdoll` has one joint with both actors -1 (skipped). An actor index of -1 on one side is a joint to the world: `skimmer`, `flesh_insect`,
+  `cage_beast`, `beakthing`, `hu_m_ragdoll_nolimits` ([ragdolls](../game/ragdolls.md#joints-to-the-world)).
 - Limb capsules span the bone: centre at mid-bone, `size.y` = bone length.
 
 `hu_m_ragdoll_5.phs` (all human races, both sexes). Every actor: mass 1, density 0, angular damping 0.5,
