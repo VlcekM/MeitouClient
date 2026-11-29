@@ -62,6 +62,14 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     /// <inheritdoc/>
     public bool HangsFromCeiling(string record) => db.Find(record)?.GetBool("ceiling placement") == true;
 
+    /// <inheritdoc/>
+    public bool IsLightBuilding(string record)
+    {
+        if (db.Find(record)?.GetReferences("functionality") is not [var link, ..]) return false;
+
+        return db.Find(link.TargetStringId)?.GetInt("function", -1) == WorldLights.LightFunction;
+    }
+
     /// <summary>
     /// A completed player building's lamps, placed as the renderer lights them (<c>GameHost.UpdateLamps</c>: its own lights, no interior layouts).
     /// </summary>

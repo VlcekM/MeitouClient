@@ -84,7 +84,8 @@ power  = powerScale · global (1.0) · effect
 - **Slot 164** (consumer active): 1 for every functional class; `LightBuilding` (`FUN_140297890`): 1 when slot 59 is a valid handle, else
   "not daytime". A light building outdoors thus draws power (slot 163 asks slot 164) and lights only at night. Its `mounted` handle is +0x440.
   Meitou: `Machine.Active`, daytime from `World.Daytime` (the host's clock).
--  Meitou applies only the night flag to them.
+-  Meitou applies only the night flag to them when drawing. The sight light sampler (`FUN_140a08da0`) reads the power scale instead, so it
+  counts a light by this power, not by the night flag ([perception](../game/perception.md#sight) "Light level"; `SightMap.Powered`).
 
 ### Spot direction
 

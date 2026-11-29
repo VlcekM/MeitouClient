@@ -37,6 +37,11 @@ public interface ISightSource
     /// </summary>
     bool HangsFromCeiling(string record) => false;
     /// <summary>
+    /// BUILDING <paramref name="record"/>'s functionality is BF_LIGHT (<see cref="WorldLights.LightFunction"/>): its outdoor lights have power only
+    /// while it is not daytime (false by default).
+    /// </summary>
+    bool IsLightBuilding(string record) => false;
+    /// <summary>
     /// BUILDING <c>enforce ceiling</c> (7 true): nobody on an upper floor of it is on top (<c>Character::threadedUpdatePeriodic</c>,
     /// <b>Verified</b>).
     /// </summary>
@@ -77,7 +82,8 @@ public interface ISightSource
 /// <item><b>Place</b>: the building whose indoor volume holds the character (a carried one takes its carrier's, a caged or bedded one its fixture's
 /// building), else outdoors. Standing in a building with nothing over it (a roof, a roofless part: the original's overhead query <c>0x8079e00</c>)
 /// is <b>on top</b>.</item>
-/// <item><b>Light</b> (<c>FUN_140a0af10</c>): 1 while the daylight factor is above 0.5, else 2 x daylight plus the lit lamps within their radius:
+/// <item><b>Light</b> (<c>FUN_140a0af10</c>): 1 while the daylight factor is above 0.5, else 2 x daylight plus the powered lamps (<see cref="Powered"/>)
+/// within their radius:
 /// <c>1.5 x power x (1 - d^2 / r^2)</c> (x the spot cone) for a lamp of the character's own indoor state, and on its floor when both are inside;
 /// interior lamps lit at any daylight with <see cref="InteriorLampsAllDay"/>. An NPC keeps the bare daylight factor while it is 0.75 or
 /// more.</item>
@@ -118,10 +124,11 @@ public sealed class SightMap
     /// </summary>
     readonly record struct Room(string Key, InteriorVolume Volume, bool EnforcesCeiling);
     /// <summary>
-    /// A lamp, the room it lights (-1: outdoors or not an interior lamp), its floor there, and whether the <c>interiorlamps</c> switch lights it at
-    /// any daylight (a town building's interior lamp, as the renderer draws those; a player lamp keeps its own rule, as drawn).
+    /// A lamp, the room it lights (-1: outdoors or not an interior lamp), its floor there, whether the <c>interiorlamps</c> switch lights it at
+    /// any daylight (a town building's interior lamp, as the renderer draws those; a player lamp keeps its own rule, as drawn), and whether it has
+    /// power only while it is not daytime (an outdoor light of a light building, <see cref="ISightSource.IsLightBuilding"/>).
     /// </summary>
-    readonly record struct Lamp(WorldLight Light, int Room, int Floor, bool AllDay);
+    readonly record struct Lamp(WorldLight Light, int Room, int Floor, bool AllDay, bool Clocked);
     /// <summary>
     /// A player building's room (-1: it has none), the record it was made for (an upgrade makes it anew) and whether it is in the cells now.
     /// </summary>
@@ -242,7 +249,7 @@ public sealed class SightMap
         {
             if (!(l.Intensity > 0) || !(l.Radius > 0)) continue;
             own.Add(_lamps.Count);
-            _lamps.Add(new Lamp(l, l.Interior ? room : -1, LampFloor(l, l.Interior ? room : -1), l.Interior));
+            _lamps.Add(new Lamp(l, l.Interior ? room : -1, LampFloor(l, l.Interior ? room : -1), l.Interior, Clocked(source, l)));
             LampCells(_lamps.Count - 1, add: true);
         }
         _entries[building.Key] = (room, own);
@@ -639,8 +646,8 @@ public sealed class SightMap
     /// </summary>
     float Gain(Lamp lamp, int slot, Vector3 at, bool inside, int floor)
     {
-        var (l, room, lampFloor, allDay) = lamp;
-        if (!WorldLights.IsLit(l, allDay && InteriorLampsAllDay ? 0 : Daylight) || l.Interior != inside) return 0;
+        var (l, room, lampFloor, _, _) = lamp;
+        if (!Powered(lamp) || l.Interior != inside) return 0;
         // The original also matches the light's floor when both are inside; a lamp of another building's interior is taken as on another floor.
         if (inside && (room != _place[slot] || lampFloor != floor)) return 0;
         float d2 = Vector3.DistanceSquared(l.Position, at), r2 = l.Radius * l.Radius;
@@ -656,6 +663,25 @@ public sealed class SightMap
         }
         return LampGain * l.Intensity * f;
     }
+
+    /// <summary>
+    /// Whether a lamp counts now. The original's sampler reads each light's power scale, not whether it is drawn (<c>FUN_140a08da0</c>): its
+    /// building's update sets it to the rolled power x slot 109, 0 while slot 164 is false, so an outdoor light of a light building counts only
+    /// while it is not daytime (the daylight factor 0) and any other building's light at every daylight the sampler looks at (a campfire at
+    /// dusk). An indoor light keeps its building's on state; the <c>interiorlamps</c> switch lights interior lamps at any daylight.
+    /// </summary>
+    bool Powered(Lamp lamp)
+    {
+        if (lamp.AllDay && InteriorLampsAllDay) return true;
+        if (lamp.Light.Rule != WorldLightRule.Night) return WorldLights.IsLit(lamp.Light, Daylight);
+
+        return !lamp.Clocked || Daylight <= 0;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="light"/> has power only while it is not daytime: an outdoor (night-flagged) light of a light building.
+    /// </summary>
+    static bool Clocked(ISightSource source, WorldLight light) => light.Rule == WorldLightRule.Night && source.IsLightBuilding(light.BuildingId);
 
     /// <summary>
     /// Rebuilds the completed player buildings' rooms and lamps when the building registry changed (a level-placed building bought is a town
@@ -749,7 +775,7 @@ public sealed class SightMap
                 if (!(placed.Intensity > 0) || !(placed.Radius > 0)) continue;
                 var l = room >= 0 ? placed with { Interior = true, Floor = site.Floor } : placed;
                 int lamp = _siteLamps.Count;
-                _siteLamps.Add(new Lamp(l, room, l.Floor, false));
+                _siteLamps.Add(new Lamp(l, room, l.Floor, false, Clocked(_source!, l)));
                 for (int x = CellOf(l.Position.X - l.Radius); x <= CellOf(l.Position.X + l.Radius); x++)
                     for (int z = CellOf(l.Position.Z - l.Radius); z <= CellOf(l.Position.Z + l.Radius); z++)
                         Into(_siteCells, (x, z), lamp);
