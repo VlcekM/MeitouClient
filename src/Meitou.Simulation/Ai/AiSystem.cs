@@ -3468,11 +3468,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// only its own or an ally's beds within <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED
     /// buildings in the zones around it (engine choice for the range). Null for a home with such beds (their list is the search's only candidates,
     /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in a player town takes a bed it can rent there first
-    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds).
+    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds), a placed town of the player's faction as an outpost.
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (board.InTown.PlayerTown > 0 && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
+        if (InPlayerFactionTown(world, board) && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
         if (HomeBedClaims.HasBeds(world, board, mind)) return null;
         if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind) is { } own) return own;
         if (board.Home is null && !mind.HomeUnreachable && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;
@@ -3967,14 +3967,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// A <see cref="VisitTown"/>: the trader's next town is the player town and its stay the given hours, from state 0 (on the way), the stay's clock
-    /// waiting for its arrival. The town it last left is forgotten, so a visit back to it is a stop too.
+    /// waiting for its arrival. The town it last left is forgotten, so a visit back to it is a stop too. A visit to a twin goes to its placed town
+    /// (<see cref="Population.TownTwins"/>), the town a character there stands in.
     /// </summary>
-    static void Visit(World world, VisitTown visit)
+    void Visit(World world, VisitTown visit)
     {
-        if (!float.IsFinite(visit.Hours) || world.Buildings.FindTown(visit.PlayerTown) is null) return;
+        if (!float.IsFinite(visit.Hours) || world.Buildings.FindTown(visit.PlayerTown) is not { } town) return;
         if (world.Squads.Find(visit.SquadId) is not { Ai: { CurrentClass: PackageClass.WanderingTrader } board }) return;
 
-        board.Destination = CampaignTown.OfPlayer(visit.PlayerTown);
+        int site = Population.TownTwins.SiteOf(data, town);
+        board.Destination = site >= 0 ? CampaignTown.OfSite(site) : CampaignTown.OfPlayer(visit.PlayerTown);
         board.TraderWait = Math.Max(0, visit.Hours);
         board.TraderState = 0;
         board.TraderLeft = CampaignTown.None;

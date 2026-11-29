@@ -48,13 +48,13 @@ public class CampaignTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A world of the install's population and the player, two threads.
+    /// A world of the install's population and the player (and <paramref name="more"/>), two threads.
     /// </summary>
-    static Run Start(PopulationData data, PopulationSettings settings)
+    static Run Start(PopulationData data, PopulationSettings settings, StandardParts more = 0)
     {
         var walk = new OpenGroundWalkability((_, _) => 300);
         var systems = StandardSystems.Build(data, walk,
-                new StandardSystemOptions { Parts = StandardParts.Population | StandardParts.Player, Population = settings });
+                new StandardSystemOptions { Parts = StandardParts.Population | StandardParts.Player | more, Population = settings });
         return new Run(new SimWorld(new WorldSettings { Seed = 11, Threads = 2, PublishSnapshots = false }, walk, systems.Systems),
                 systems.Population!);
     }
@@ -98,7 +98,7 @@ public class CampaignTests(ITestOutputHelper output)
     /// <summary>
     /// A placed town of the player's faction (Testville given to the player, as a takeover mod or a live transfer does) is a town of the player in
     /// the target rule (<c>CampaignData::vfunc_0</c> reads the town's faction): no target while no player character is in it (Town slot 70), the
-    /// town once one is, with the raiders' own town as home; and the outpost a save gives back for it (<see cref="PopulationSystem.SiteOfTwin"/>)
+    /// town once one is, with the raiders' own town as home; and the outpost a save gives back for it (<see cref="TownTwins.SiteOf"/>)
     /// is the same town, not a second target, while an outpost the player built is one. Catches the target rule going back to outposts only, and
     /// the twin counted twice.
     /// </summary>
@@ -193,6 +193,124 @@ public class CampaignTests(ITestOutputHelper output)
 
         Assert.True(population.TriggerFromDialogue(world, speaker, hero, [new CampaignLink("50-t", 0, 0, 100)]));
         Assert.Equal(CampaignTown.OfSite(SiteOf(data, "inst")), population.WarOf(folk)!.Requests.Single().Target);
+    }
+
+    /// <summary>
+    /// A placed town given to the player's faction has its twin (<see cref="TownTwins"/>) from the first check beat, not from its first save: one
+    /// outpost standing for it, named and sized as the town, with the town's <c>is public</c> as its tick (the original's town setup sets +0x380
+    /// from it); later beats make no second one, and a save and a load give back one twin with the player's tick. Catches the twin made only by a
+    /// load (it was), a second twin per beat or per load, and the twin's 2500 default radius in place of the town's.
+    /// </summary>
+    [Fact]
+    public void A_placed_town_given_to_the_players_faction_has_one_twin_at_once_and_a_save_and_a_load_keep_it_and_its_tick()
+    {
+        var data = PlayerTownData();
+        var site = data.Sites[SiteOf(data, "inst")];
+        using var a = Start(data, new PopulationSettings());
+        var world = a.World;
+        world.Player.Faction = data.PlayerFaction;
+        world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = world.Tick });
+        world.RunTicks(15);
+        var twin = world.Buildings.Towns.Single();
+
+        Assert.Equal((site.Town.ShownName(), site.Position, site.Town.Radius, site.Town.IsPublic, true),
+            (twin.Name, twin.Position, twin.Radius, twin.Public, twin.Twin));
+        Assert.Equal(SiteOf(data, "inst"), TownTwins.SiteOf(data, twin));
+
+        world.RunTicks(30);
+
+        Assert.Same(twin, world.Buildings.Towns.Single());
+
+        twin.Public = !site.Town.IsPublic;
+        var game = CaptureTowns(world, data);
+        using var b = Start(data, new PopulationSettings());
+        SaveLoader.Load(b.World, game, data, new SaveLoadOptions { ApplyRelations = false });
+        b.World.RunTicks(30);
+        var loaded = b.World.Buildings.Towns.Single();
+
+        Assert.Equal(("inst", !site.Town.IsPublic, site.Town.Radius), (loaded.SaveInstance, loaded.Public, loaded.Radius));
+    }
+
+    /// <summary>
+    /// A wandering trader in a placed town of the player's faction reads the town's tick through its twin (<c>FUN_1402868c0</c> reads the town's
+    /// faction and <c>isPublic</c>): while the tick is off it is ready to leave at once, mid-stay, and the next-town draw (<c>FUN_14092c5e0</c>) no
+    /// longer offers the town; with it on, it stays out its hours and the draw offers the town once, as itself, never its twin as a town of its
+    /// own. Catches the rule reading outposts only (a trader staying on in a closed town), the town's <c>is public</c> read in place of the
+    /// player's tick, and the town and its twin both in the draw.
+    /// </summary>
+    [Fact]
+    public void A_trader_leaves_a_closed_placed_town_of_the_players_faction_at_once_and_draws_an_open_one_once_as_the_town()
+    {
+        var data = PlayerTownData();
+        int folk = data.FactionIndex("20-t");
+        var testville = CampaignTown.OfSite(SiteOf(data, "inst"));
+        var faraway = CampaignTown.OfSite(SiteOf(data, "inst2"));
+        using var run = Start(data, new PopulationSettings(), StandardParts.Ai);
+        var world = run.World;
+        world.Player.Faction = data.PlayerFaction;
+        world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = world.Tick });
+        world.RunTicks(15);
+        var twin = world.Buildings.Towns.Single();
+        var ai = world.SystemOf<Meitou.Simulation.Ai.AiSystem>()!;
+        var board = new Meitou.Simulation.Ai.Blackboard([]) { InTown = testville, InTownSince = world.GameHours, TraderWait = 6 };
+        HashSet<CampaignTown> Draws() =>
+            [.. Enumerable.Range(0, 64).Select(r => data.TraderTown(folk, Flat(SyntheticTown.Far), CampaignTown.None, world.Buildings.Towns, (ulong)r << 11))];
+
+        Assert.False(data.Relations.IsHostile(folk, data.PlayerFaction));
+
+        twin.Public = false;
+
+        Assert.True(ai.ReadyToLeave(world, board));
+        Assert.Equal([faraway], Draws());
+
+        twin.Public = true;
+
+        Assert.False(ai.ReadyToLeave(world, board));
+        Assert.Equal([faraway, testville], Draws());
+    }
+
+    /// <summary>
+    /// A <see cref="Meitou.Simulation.Ai.VisitTown"/> naming a placed town's twin sends the trader to the placed town, the town a character there
+    /// stands in, so it arrives and its stay starts: a trader standing in Testville is told to visit the twin and is there at once. Catches the
+    /// visit aimed at the twin as a town of its own, which no squad is ever in, so the trader never arrived (it did not).
+    /// </summary>
+    [Fact]
+    public void A_visit_to_the_twin_of_a_placed_town_arrives_in_that_town()
+    {
+        var data = PlayerTownData();
+        var testville = CampaignTown.OfSite(SiteOf(data, "inst"));
+        using var run = Start(data, new PopulationSettings(), StandardParts.Ai | StandardParts.Movement);
+        var (world, population) = (run.World, run.Population);
+        world.Player.Faction = data.PlayerFaction;
+        world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = world.Tick });
+        world.RunTicks(15);
+        var twin = world.Buildings.Towns.Single();
+        twin.Public = true;
+        var squad = Trader(world, population, data);
+        var board = squad.Ai!;
+        world.RunTicks(30);
+
+        Assert.Equal(testville, board.InTown);
+
+        world.Commands.Enqueue(new Meitou.Simulation.Ai.VisitTown(squad.Id, twin.Number, 4) { Tick = world.Tick });
+        world.RunTicks(100);
+
+        Assert.Equal(testville, board.Destination);
+        Assert.False(board.VisitArrivalPending);
+        Assert.NotEqual(0, board.TraderState);
+    }
+
+    /// <summary>
+    /// A squad of the folk in Testville running a wandering trader package (signal 16).
+    /// </summary>
+    static Squad Trader(SimWorld world, PopulationSystem population, PopulationData data)
+    {
+        var trader = new Meitou.Data.Gameplay.Ai.AiPackage { Id = "trader", Name = "trader", Signal = 16, Roles = [[], [], [], [], []] };
+        var leader = population.SpawnSandbox(world, "2-t", Flat(SyntheticTown.Centre), player: false, faction: data.FactionIndex("20-t"));
+        var squad = world.Squads.Find(world.Characters.Cold(leader.Slot)!.SquadId)!;
+        squad.Ai = new Meitou.Simulation.Ai.Blackboard([new Meitou.Data.Gameplay.Ai.SlottedPackage(0, trader)]);
+        Assert.True(squad.Ai.Resume(trader));
+        return squad;
     }
 
     /// <summary>

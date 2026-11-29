@@ -612,4 +612,10 @@ public readonly record struct TownPower(float Generated, float Demand, float Cha
 /// <summary>
 /// A player outpost as the town panel shows it (docs/game/ui-screens.md "Town panel").
 /// </summary>
-public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Vector3 Position, float Radius, int Owner, bool Public, TownPower Power);
+public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Vector3 Position, float Radius, int Owner, bool Public, TownPower Power)
+{
+    /// <summary>
+    /// Whether it is a placed town's twin (<see cref="Construction.PlayerTown.Twin"/>), which the world map shows as that town, not as an outpost.
+    /// </summary>
+    public bool Twin { get; init; }
+}

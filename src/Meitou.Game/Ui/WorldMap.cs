@@ -608,9 +608,12 @@ sealed class WorldMap(PlayerInterface player)
                 AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known);
         }
 
-        // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10).
+        // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
+        // town's twin is that town, drawn above with its own marker.
         foreach (var outpost in snapshot.Outposts)
         {
+            if (outpost.Twin) continue;
+
             AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
                 player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
                 outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored);

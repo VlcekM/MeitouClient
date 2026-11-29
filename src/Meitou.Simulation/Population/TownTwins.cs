@@ -1,0 +1,96 @@
+using Meitou.Data.Gameplay;
+using Meitou.Simulation.Construction;
+
+namespace Meitou.Simulation.Population;
+
+/// <summary>
+/// The outpost standing for a placed town of the player's faction, its twin: Meitou keeps a player town's own state (its name, the town panel's Open
+/// to public tick, its power and research, the buildings that join it) on a <see cref="PlayerTown"/>, where the original keeps it on the Town itself,
+/// so the two are one town (docs/game/factions-squads-towns.md "Player-faction towns"). A load gives back the twins its save holds
+/// (<c>Saving.BuildingSave</c>); <see cref="Make"/> makes the others, so a town given to the player has one at once, not from its first save.
+/// </summary>
+internal static class TownTwins
+{
+    /// <summary>
+    /// The placed town <paramref name="town"/> stands for: its list entry names the placement's TOWN (<see cref="PlayerTown.SaveTemplate"/>) under
+    /// the placement's instance id (docs/formats/save.md "Player outposts"); -1 for an outpost the player built.
+    /// </summary>
+    public static int SiteOf(PopulationData data, PlayerTown town)
+    {
+        if (town.SaveTemplate is null || town.SaveInstance is not { Length: > 0 } instance) return -1;
+
+        for (int i = 0; i < data.Sites.Count; i++)
+            if (data.Sites[i].InstanceId == instance) return i;
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The twin of <paramref name="site"/> among <paramref name="towns"/>; null when it has none.
+    /// </summary>
+    public static PlayerTown? Of(IEnumerable<PlayerTown> towns, TownSite site)
+    {
+        if (site.InstanceId.Length == 0) return null;
+
+        foreach (var t in towns)
+            if (t.SaveTemplate is not null && t.SaveInstance == site.InstanceId) return t;
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="town"/> is open to the public (Town +0x380, <c>Town::isPublic</c>): an outpost's tick, a placed town's twin's, else
+    /// the placed town's <c>is public</c> (the original's town setup and its replacement both set +0x380 from it, <b>Verified</b>); null for no town
+    /// or an outpost that is gone.
+    /// </summary>
+    public static bool? IsPublic(World world, PopulationData data, CampaignTown town)
+    {
+        if (town.Site >= 0)
+        {
+            if (town.Site >= data.Sites.Count) return null;
+
+            var site = data.Sites[town.Site];
+            return PublicOf(world.Buildings.Towns, data, site);
+        }
+
+        return world.Buildings.FindTown(town.PlayerTown)?.Public;
+    }
+
+    /// <summary>
+    /// Whether placed town <paramref name="site"/> is open to the public: its twin's tick among <paramref name="towns"/> when it is the player's, else
+    /// its <c>is public</c>.
+    /// </summary>
+    public static bool PublicOf(IEnumerable<PlayerTown> towns, PopulationData data, TownSite site)
+    {
+        bool players = data.PlayerFaction >= 0 && site.Index < data.SiteFactions.Count && data.SiteFactions[site.Index] == data.PlayerFaction;
+        return players && Of(towns, site) is { } twin ? twin.Public : site.Town.IsPublic;
+    }
+
+    /// <summary>
+    /// Gives every placed town of the player's faction (nest markers and nulls left out) a twin, fitted to it: the town's position, radius and shown
+    /// name, its TOWN and instance for the save, and its <c>is public</c> as the tick (the original's town setup sets +0x380 from it); a twin a load
+    /// gave back is fitted with the radius.
+    /// </summary>
+    public static void Make(World world, PopulationData data)
+    {
+        int player = world.Player.Faction;
+        if (player < 0) return;
+
+        foreach (var site in data.Sites)
+        {
+            if (site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != player) continue;
+            if (site.Town.Type is TownType.NestMarker or TownType.Null || site.InstanceId.Length == 0) continue;
+
+            var twin = Of(world.Buildings.Towns, site);
+            if (twin is null)
+            {
+                twin = world.Buildings.AddTown(site.Position, player, site.Town.ShownName());
+                twin.SaveTemplate = site.Record.Id;
+                twin.SaveInstance = site.InstanceId;
+                twin.Public = site.Town.IsPublic;
+            }
+
+            twin.PlacedRadius = site.Town.Radius;
+        }
+    }
+}
