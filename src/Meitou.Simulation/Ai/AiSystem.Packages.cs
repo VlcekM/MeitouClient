@@ -482,20 +482,22 @@ public sealed partial class AiSystem
     /// town's squads with their town, so one away from home would vanish when it unloads).
     /// </summary>
     bool TraderCanStart(World world, Squad squad, Blackboard board) =>
-        !squad.TownOwn && (InPrivateOutpost(world, board) || board.TraderState != 2 || ReadyToLeave(world, board));
+        !squad.TownOwn && (InPrivatePlayerTown(world, board) || board.TraderState != 2 || ReadyToLeave(world, board));
 
     /// <summary>
-    /// Ready to go on (<c>FUN_1402868c0</c>): in a player town that is not public (<see cref="Construction.PlayerTown.Public"/>) at once; else after
-    /// its stay (<see cref="Blackboard.TraderWait"/> hours since it came into the town) and only between 06:00 and 20:59.
+    /// Ready to go on (<c>FUN_1402868c0</c>): in a town of the player's faction that is not public (<see cref="InPrivatePlayerTown"/>) at once; else
+    /// after its stay (<see cref="Blackboard.TraderWait"/> hours since it came into the town) and only between 06:00 and 20:59.
     /// </summary>
-    static bool ReadyToLeave(World world, Blackboard board) =>
-        InPrivateOutpost(world, board) || board.TraderWait <= world.GameHours - board.InTownSince && world.Hour is > 5 and < 21;
+    internal bool ReadyToLeave(World world, Blackboard board) =>
+        InPrivatePlayerTown(world, board) || board.TraderWait <= world.GameHours - board.InTownSince && world.Hour is > 5 and < 21;
 
     /// <summary>
-    /// Whether the board's town is a player outpost that is not public.
+    /// Whether the board's town is of the player's faction and not public: the original's test reads the town's faction (Faction +0x250) and its
+    /// <c>isPublic</c> (<c>FUN_1402868c0</c>, <b>Verified</b>), so a placed town given to the player counts as an outpost does
+    /// (<see cref="Population.TownTwins.IsPublic"/>).
     /// </summary>
-    static bool InPrivateOutpost(World world, Blackboard board) =>
-        board.InTown.PlayerTown > 0 && world.Buildings.FindTown(board.InTown.PlayerTown)?.Public != true;
+    bool InPrivatePlayerTown(World world, Blackboard board) =>
+        InPlayerFactionTown(world, board) && Population.TownTwins.IsPublic(world, data, board.InTown) != true;
 
     /// <summary>
     /// The trader's start (vtable +0x30): a stay of uniform [5, 8) hours, state 0 and the next town (<see cref="PopulationData.TraderTown"/> from
@@ -839,6 +841,11 @@ public sealed partial class AiSystem
     /// </summary>
     PlacedTown? PlayerFactionPlace(World world, CampaignTown t) =>
         world.SystemOf<PopulationSystem>()?.OfPlayerFaction(world, t) == true ? TownPlace(data, world, t) : null;
+
+    /// <summary>
+    /// Whether the board's town is of the player's faction (<see cref="PlayerFactionPlace"/>).
+    /// </summary>
+    bool InPlayerFactionTown(World world, Blackboard board) => PlayerFactionPlace(world, board.InTown) is not null;
 
     /// <summary>
     /// Where a town an occupation can hold stands: a placed town or an outpost, of any faction (the original's occupation takes the town its leader

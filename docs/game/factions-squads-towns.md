@@ -644,6 +644,24 @@ building of the player's faction that `PlayerHome.Accepts`. The original's order
 houses by key, then the placed buildings in the registry's order (**engine choice**). `AiSystem.OwnershipsHome` is the getter; of the readers only the
 turret finder uses it so far (the others read the squad's home, which a player squad has none of). Check on a save: `meitou-tools probe <save> home`.
 
+### Player-faction towns
+
+A level town whose faction is the player's (given by a takeover mod, a replacement or a save) is one Town, read by the same rules as an outpost
+wherever they test the town's faction (Faction +0x250) rather than its kind. **Verified** by disassembly (GOG 1.0.68):
+- **Open to public** (Town +0x380, `Town::isPublic`): set from the TOWN's `is public` by the town's setup (`FUN_1409353c0`) and by a replacement
+  (`FUN_1409fe7a0`), and from the state's `public` by a load ([player outposts](../formats/save.md#player-outposts)); the town panel's tick
+  flips it ([ui-screens](ui-screens.md#town-panel)). A wandering trader in such a town that is not public leaves at once (`FUN_1402868c0`).
+- A new player building joins the nearest town of the player's faction within 5000 (`FUN_1404d6d90`, [placement](buildings-production.md)), so
+  the town's power and research take it in.
+
+Meitou (`TownTwins`): the town's own state lives on an outpost at its centre, its twin (`PlayerTown` with the placed town's TOWN and instance,
+its radius, name and `is public`), made for each placed town of the player's faction when the world starts, at the population check after a
+replacement gives one to the player, and given back by a load (the save holds it as the town's own entry and state). Everything an outpost has
+(the panel's name and tick, power, research, joining buildings) the town has through it; the rules that take towns by kind take the placed town
+and skip its twin, and the world map draws only the town's own marker. The original refits such a town as any town of the player's faction (its
+level buildings are members, so it is never removed; [centre and radius](buildings-production.md)). Not modelled: Meitou's placed towns keep
+their centre and radius, so the refit leaves the twin as it is (not moved, resized, removed or merged).
+
 ### Squads without packages
 
 **Verified** (decompile) unless marked.
@@ -993,8 +1011,8 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
 - Meitou (`PopulationSystem`: `EnemyTowns`, `OfPlayerFaction`, `LevelOf`, `TownLevels`): the player's outposts and the placed towns whose faction is
   the player's are its towns in the target, gone, redirect and level tests and the dialogue target. An outpost's level is worked out live; a
   placed town's is its saved `plevel`, recalculated at the close of build mode (`BuildModeClosed`) over its level buildings the player's faction
-  owns and the player's finished buildings within its radius. The outpost a save gives back for such a town ([player outposts](../formats/save.md#player-outposts),
-  `SiteOfTwin`) is the same town: it has the placed town's level, and the town lists take the placed one.
+  owns and the player's finished buildings within its radius. Its twin ([player-faction towns](#player-faction-towns)) is the same
+  town: it has the placed town's level, and the town lists take the placed one.
 - Player town level (+0x388, `FUN_14048c200`, **Verified** by code; 0 for a new outpost; recomputed when towns merge, `FUN_140931840`, and at
   the close of build mode, `FUN_1404d1870`: for the town nearest the camera focus (GameWorld +0x580) at any distance whose faction is the
   player's or whose purchase flag +0x3d0 is set, `FUN_140927e40` with 1e8; **Verified** by disassembly). Every town's state saves it as `plevel`

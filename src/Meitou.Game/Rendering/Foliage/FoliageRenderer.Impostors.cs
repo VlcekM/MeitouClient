@@ -1268,7 +1268,7 @@ public sealed partial class FoliageRenderer
         }
         else
         {
-            Messages.Add($"impostor {Label(a)}: {_impostorBake.Error?.Message}");
+            WarningLines.Add(Messages, $"impostor {Label(a)}: {_impostorBake.Error?.Message}");
             st.Stage = FoliageImpostorStage.None;
 
             // a rock's biome that was not there: asked again once it is wanted again

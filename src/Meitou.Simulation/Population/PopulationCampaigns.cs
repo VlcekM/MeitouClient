@@ -537,7 +537,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The town of <paramref name="faction"/> (the player's) whose centre is nearest <paramref name="at"/> (X/Z, at any distance), among its
-    /// placed towns (nest markers and nulls left out) and outposts (not those standing for a placed town, <see cref="SiteOfTwin"/>), and the placed
+    /// placed towns (nest markers and nulls left out) and outposts (not those standing for a placed town, <see cref="TownTwins"/>), and the placed
     /// towns <paramref name="alsoSite"/> takes; none when there is none.
     /// </summary>
     CampaignTown NearestPlayerFactionTown(World world, int faction, Vector2 at, Func<TownSite, bool> alsoSite)
@@ -555,7 +555,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
         foreach (var pt in world.Buildings.Towns)
         {
-            if (pt.Owner != faction || SiteOfTwin(pt) >= 0) continue;
+            if (pt.Owner != faction || TownTwins.SiteOf(_data, pt) >= 0) continue;
 
             float d = Vector2.DistanceSquared(at, new Vector2(pt.Position.X, pt.Position.Z));
             if (d < bestD) (best, bestD) = (CampaignTown.OfPlayer(pt.Number), d);
@@ -773,7 +773,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The towns of <paramref name="enemy"/>: the faction's placed towns (nest markers and nulls left out), and for the player's faction its
-    /// outposts too, but those standing for a placed town (<see cref="SiteOfTwin"/>, the same town) (<c>CampaignData::vfunc_0</c> and its fallback
+    /// outposts too, but those standing for a placed town (<see cref="TownTwins"/>, the same town) (<c>CampaignData::vfunc_0</c> and its fallback
     /// <c>FUN_140928d60</c> take every town of the faction, <b>Verified</b>).
     /// </summary>
     internal List<CampaignTown> EnemyTowns(World world, int enemy)
@@ -790,7 +790,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (enemy != PlayerFactionOf(world)) return all;
 
         foreach (var town in world.Buildings.Towns)
-            if (town.Owner == enemy && SiteOfTwin(town) < 0) all.Add(CampaignTown.OfPlayer(town.Number));
+            if (town.Owner == enemy && TownTwins.SiteOf(_data, town) < 0) all.Add(CampaignTown.OfPlayer(town.Number));
 
         return all;
     }
@@ -849,31 +849,16 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// A player outpost's level (Town +0x388, the save's <c>plevel</c>; <see cref="TownLevels.Level"/>, recomputed by the original when towns merge
     /// and at the close of build mode; Meitou works it out live) over its finished buildings that stand; a part is a site with a parent. An outpost
-    /// standing for a placed town (<see cref="SiteOfTwin"/>) has the placed town's level.
+    /// standing for a placed town (<see cref="TownTwins"/>) has the placed town's level.
     /// </summary>
     internal int TownLevel(World world, int number)
     {
         var town = world.Buildings.FindTown(number);
-        if (town is not null && SiteOfTwin(town) is >= 0 and var site) return _levels.Of(world, site);
+        if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.Of(world, site);
 
         return TownLevels.Level(_data.Db, world.Buildings.All
             .Where(b => b.Town == number && b.Complete && !b.Destroyed && !b.Ruined)
             .Select(static b => (b.Record, b.Parent is not null)));
-    }
-
-    /// <summary>
-    /// The placed town an outpost stands for: a level town of the player's faction that a save gave back as an outpost (its list entry names the
-    /// placement's TOWN, <see cref="Construction.PlayerTown.SaveTemplate"/>, under the placement's instance id, docs/formats/save.md "Player
-    /// outposts"); -1 for an outpost the player built. The two are one town: its level is the placed town's, and town lists take the placed one.
-    /// </summary>
-    internal int SiteOfTwin(Construction.PlayerTown town)
-    {
-        if (town.SaveTemplate is null || town.SaveInstance is not { Length: > 0 } instance) return -1;
-
-        for (int i = 0; i < _data.Sites.Count; i++)
-            if (_data.Sites[i].InstanceId == instance) return i;
-
-        return -1;
     }
 
     #endregion
