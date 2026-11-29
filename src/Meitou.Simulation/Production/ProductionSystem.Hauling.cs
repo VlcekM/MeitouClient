@@ -564,18 +564,18 @@ public sealed partial class ProductionSystem
     /// vfunc <c>0x3b0</c>, null for a <c>StorageBuilding</c>), each within <see cref="ConstructionSystem.SourceRangeSquared"/> (3D, inclusive) of
     /// the machine (ties: the lower site id); no building of the machine's own record (vfunc <c>0x18</c>, the record, against the excluded target's).
     /// The finder measures from the character, who stands at the machine when it fetches (#963: a well 3000 or more away was missed). A producer
-    /// <paramref name="operating"/> operates counts once its output is full, so it fills the well before it leaves with the water. A storage is
-    /// taken only when the storage filters let <paramref name="fetcher"/> take the item from it (<see cref="IStorageFilter"/>); of those, the one
+    /// counts with any of the item in its output, the one the fetcher operates too (the finder has no operator test: a miner with a processor job
+    /// above the mine's takes its first stone over, #1652). A storage is taken only when the storage filters let <paramref name="fetcher"/> take the item from it (<see cref="IStorageFilter"/>); of those, the one
     /// of the highest take priority (<see cref="IStoragePriority"/>, engine API), the nearest among equals.
     /// </summary>
-    string? NearestSource(World world, BuildSite from, string record, CharacterCold fetcher, CharacterCold? operating = null)
+    string? NearestSource(World world, BuildSite from, string record, CharacterCold fetcher)
     {
         string? own = world.Machines.Find(from.Id)?.Data.Id;
         bool Fetchable(BuildSite s, Machine m) => s.Id != from.Id && m.Data.Id != own && InSourceRange(s.Position, from.Position);
         StoragePriority Stored(BuildSite s, Machine m) => m.Data.IsStorage && Fetchable(s, m) && m.Storage is { } st && StorageHolds(st, record)
             ? world.StorageRank(fetcher, s.Id, StorageUse.Take, record)
             : StoragePriority.Forbidden;
-        bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, s, record, operating) || BenchOffers(m, record));
+        bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record));
 
         return BestStore(world, from.Position, IsStore, Stored) ?? NearestSite(world, from.Position, float.MaxValue, IsMaker, Made);
     }
@@ -587,10 +587,9 @@ public sealed partial class ProductionSystem
         storage.Items.Any(i => i.Record == record && i.Quantity > 0 && i.Section == "main");
 
     /// <summary>
-    /// A producer whose output holds <paramref name="record"/>: one <paramref name="by"/> operates only once its output is full.
+    /// A producer whose output holds <paramref name="record"/>.
     /// </summary>
-    static bool OutputHolds(Machine m, BuildSite s, string record, CharacterCold? by) =>
-        m.Output is { Count: > 0 } o && o.Recipe.Item == record && (o.Full || by?.OperateSite != s.Id);
+    static bool OutputHolds(Machine m, string record) => m.Output is { Count: > 0 } o && o.Recipe.Item == record;
 
     /// <summary>
     /// The nearest complete building <paramref name="by"/> uses (<see cref="StoresFor"/>) within <see cref="InFinderRange"/> of <paramref name="at"/>,

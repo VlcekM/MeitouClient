@@ -488,8 +488,8 @@ phases, no source ever called from the think:
   fight (not for a gunner), the melee alert while the fight is off unless the target gets up or is player-side and moving (horizontal speed above 1), a job list change or the jobs switch,
   a load, a sighting for row 16 (engine: the look stands in for the sensed list's update), a mate's or ally's defence offered, a failed kidnap's, knock-out's or crime's victim and an alarm's investigator told of their threat (`Character::attackTarget`), a fight's end (a follow row then follows again,
   `MovementSystem.FollowAgain`: for an order in `PlayerOrders.Prepare`, for a job as its contributor), a running follow row (a job's, or an order's not yet running its
-  own row) whose list B fails on 16 or 39 (the plan step's end, `FollowDefence.Due`). Also a front whose task ended, or one not tried yet. **Engine** turn (`TurnAsks`; no
-  periodic replan was found): a player character's think turn asks the chooser while its task is a job's, 14 Idleness's or no start's, out of a fight, or its front order runs
+  own row) whose list B fails on 16 or 39 (the plan step's end, `FollowDefence.Due`). Also a front whose task ended, or one not tried yet. **Engine** turn (`TurnAsks`; the original's AI update runs the
+  chooser on every call, `FUN_140511130`): a player character's think turn asks the chooser while its task is a job's, 14 Idleness's or no start's, out of a fight, or its front order runs
   its task (the original's order step tests it on every AI update); any other character's turn always asks. The job step passes
   over a job the general list tests skip (`ListTests.JobSkipped`, [finished tests](game/ai-tasks.md#finished-tests)).
 - **Replan request** (`DecisionSystem.Replan`, `AiMind.AskReplan`; `AiMind.ReplanAsked`, hashed while set): the original's vfunc 3 alone

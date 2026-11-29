@@ -460,8 +460,8 @@ public sealed class DecisionSystem
     }
 
     /// <summary>
-    /// Whether the think's turn asks the chooser again (<b>engine</b>: no periodic replan was found in the original, but Meitou's idleness and job
-    /// tasks do not end where the original's plans do): any character but the player's; a player character whose task the priority-3 goals come
+    /// Whether the think's turn asks the chooser again (the original's AI update runs the chooser on every call, <c>FUN_140511130</c>; Meitou asks at the
+    /// think's turn): any character but the player's; a player character whose task the priority-3 goals come
     /// before (<see cref="GoalsComeFirst"/>), or whose front order or second-list entry runs its task, which the original's order step tests on
     /// every AI update (its list A, <see cref="ListTests.OrderDone"/>), or that its chooser's goal holds (<see cref="AiMind.Goal"/> of a player-faction mind: its
     /// chooser turns as an NPC's, so an urgent job or a higher goal can end the goal and its plan steps run). Not one in a fight or on another plan's

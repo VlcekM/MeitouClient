@@ -863,7 +863,7 @@ public sealed partial class ProductionSystem
     bool CanFetch(World world, BuildSite site, Machine m, CharacterCold cold, string record)
     {
         if (cold.Inventory is not { } inv) return false;
-        if (NearestSource(world, site, record, cold, operating: cold) is null) return false;
+        if (NearestSource(world, site, record, cold) is null) return false;
         return CanFit(inv, record) || OutputStorage(world, site, m, cold) is not null;
     }
 

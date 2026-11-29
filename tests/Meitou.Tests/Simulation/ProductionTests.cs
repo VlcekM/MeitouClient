@@ -1564,7 +1564,7 @@ public class ProductionTests
     /// growing crop for the well again (docs/simulation.md "Production", Hauling and 87).
     /// </summary>
     [Fact]
-    public void A_farmer_fills_the_well_carries_its_water_to_the_farm_and_leaves_the_growing_crop()
+    public void A_farmer_takes_the_wells_first_water_to_the_farm_and_leaves_the_growing_crop()
     {
         using var rig = new Rig(Database(), Constants, [Farm, Well]);
         var farmer = rig.Add(0, StatsEnumerated.Farming, Unit);
@@ -1574,14 +1574,17 @@ public class ProductionTests
         rig.World.Commands.Enqueue(new AddJob([farmer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[1]) { Tick = rig.World.Tick });
         var cold = rig.World.Characters.Cold(farmer.Slot)!;
         bool pumped = false;
+        bool filled = false;
         for (int t = 0; t < 30000 && farm.Inputs[0].Count == 0; t++)
         {
             rig.World.RunTick();
-            // The full output goes to the farm's input the tick it fills (the farm takes water), so a full well or its water carried off counts.
-            pumped |= cold.OperateSite == rig.Sites[1] && (well.Full || rig.Count(farmer, Water) > 0);
+            pumped |= cold.OperateSite == rig.Sites[1];
+            filled |= well.Full;
         }
 
-        Assert.True(pumped && farm.Inputs[0].Count == 10, $"well {well.Count}, farm {farm.Inputs[0].Count}, carried {rig.Count(farmer, Water)}");
+        // The fill finder takes any producer output holding the water, the well its own operator pumps too (#1652), so the farm job takes the
+        // first water over: the well never fills.
+        Assert.True(pumped && !filled && farm.Inputs[0].Count > 0, $"well {well.Count}, farm {farm.Inputs[0].Count}, filled {filled}");
 
         for (int t = 0; t < 600 && cold.OperateSite != rig.Sites[1]; t++)
         {
