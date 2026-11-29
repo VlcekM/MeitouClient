@@ -751,16 +751,16 @@ public sealed class MachineRegistry
     /// <summary>
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed
     /// (<see cref="MachineViewCache"/>), and the list and <see cref="Version"/> only when a view or the set of machines changed. Only the machines
-    /// of <paramref name="shown"/> (sites) get their storage's items.
+    /// of <paramref name="shown"/> (sites) get their storage's items, stolen marked for their owner by <paramref name="holders"/> (null: no marks).
     /// </summary>
-    internal IReadOnlyList<MachineSnapshot> Published(ItemFactory items, IReadOnlyList<string> shown)
+    internal IReadOnlyList<MachineSnapshot> Published(ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
         MachineSnapshot[]? fresh = null;
 
         for (int i = 0; i < _all.Count; i++)
         {
             var m = _all[i];
-            var view = m.View.ViewOf(m, items, shown.Contains(m.Site));
+            var view = m.View.ViewOf(m, items, shown.Contains(m.Site), holders);
             if (fresh is null && i < _published.Count && ReferenceEquals(view, _published[i])) continue;
             fresh ??= Started(i);
             fresh[i] = view;

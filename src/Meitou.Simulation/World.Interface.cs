@@ -29,6 +29,11 @@ public sealed partial class World
     IReadOnlyList<string>? _publishedShownMachines;
 
     /// <summary>
+    /// What marks the shown storages' items stolen for their owner (made at the first machine views).
+    /// </summary>
+    Production.StorageHolders? _storageHolders;
+
+    /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
     /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building settings,
     /// the Stop order and every order (<see cref="OrderCommand"/>: each goes into its characters' queues through the one order path,
@@ -117,12 +122,12 @@ public sealed partial class World
 
     /// <summary>
     /// The machines' views for a publish, the shown machines' storages with their items (<see cref="PlayerState.ShownMachines"/>, remembered for
-    /// the paused publish).
+    /// the paused publish), their items stolen marked for the storage's owner.
     /// </summary>
     IReadOnlyList<Production.MachineSnapshot> MachineViews()
     {
         var shown = _publishedShownMachines = Player.ShownMachines;
-        return _production is null ? [] : Machines.Published(_production.Items, shown);
+        return _production is null ? [] : Machines.Published(_production.Items, shown, _storageHolders ??= new(this));
     }
 
     /// <summary>

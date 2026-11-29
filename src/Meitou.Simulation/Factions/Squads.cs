@@ -175,6 +175,12 @@ public sealed class Squad
     /// </summary>
     public bool HomeInteriorShown { get; set; }
     /// <summary>
+    /// Whether a stock pass has looked at the squad since it entered the world (<see cref="Trading.TradeSystem"/>); until then
+    /// <see cref="HomeInteriorShown"/> stays unset, so a restock due when a save loads happens with a player character inside, as the original's
+    /// load restocks such a shop's every container (docs/game/economy.md "Restock", #1719). Not saved or hashed: every squad has it after one pass.
+    /// </summary>
+    public bool StockChecked { get; set; }
+    /// <summary>
     /// The squad's AI packages and the one running (<see cref="Ai.AiSystem"/>); null for a squad the AI does not run.
     /// </summary>
     public Ai.Blackboard? Ai { get; set; }

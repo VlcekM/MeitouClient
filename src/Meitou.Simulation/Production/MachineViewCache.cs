@@ -6,7 +6,7 @@ namespace Meitou.Simulation.Production;
 /// <summary>
 /// A machine's last published view and every value it was made from (docs/simulation.md "Snapshots"): each publish records the values again and
 /// makes a new <see cref="MachineSnapshot"/> only when one differs, so an idle machine (a storage box) keeps its view and its item views. Exact:
-/// numbers are compared by their bits and strings and data records by reference (all immutable), so no change goes unseen. A storage's items
+/// numbers are compared by their bits, strings by value and data records by reference (all immutable), so no change goes unseen. A storage's items
 /// are walked only for a machine the host shows (<see cref="Player.PlayerState.ShownMachines"/>).
 /// </summary>
 sealed class MachineViewCache
@@ -39,19 +39,20 @@ sealed class MachineViewCache
 
     /// <summary>
     /// The view of <paramref name="m"/> now: the last one while nothing it shows changed, else a new one. Its storage's items are recorded and
-    /// published only while <paramref name="shown"/>; an unshown storage is reused whatever its items, by its size and emptiness alone.
+    /// published only while <paramref name="shown"/>, with their stolen marks for the storage's owner (<paramref name="holders"/>; null: none); an
+    /// unshown storage is reused whatever its items, by its size and emptiness alone.
     /// </summary>
-    internal MachineSnapshot ViewOf(Machine m, ItemFactory items, bool shown)
+    internal MachineSnapshot ViewOf(Machine m, ItemFactory items, bool shown, StorageHolders? holders = null)
     {
         _nextValues.Clear();
         _nextRefs.Clear();
-        Record(m, shown);
+        Record(m, shown, holders);
         if (_view is not null && _shownRevision == ShownText.Revision && Unchanged()) return _view;
 
         (_values, _nextValues) = (_nextValues, _values);
         (_refs, _nextRefs) = (_nextRefs, _refs);
         _shownRevision = ShownText.Revision;
-        return _view = MachineSnapshot.Of(m, items, shown);
+        return _view = MachineSnapshot.Of(m, items, shown, holders);
     }
 
     /// <summary>
@@ -63,29 +64,36 @@ sealed class MachineViewCache
         if (_refs.Count != _nextRefs.Count) return false;
 
         for (int i = 0; i < _refs.Count; i++)
-            if (!ReferenceEquals(_refs[i], _nextRefs[i])) return false;
+            if (!SameRef(_refs[i], _nextRefs[i])) return false;
 
         return true;
     }
 
     /// <summary>
+    /// Whether two recorded references show the same: the same object, or equal strings (a shown name may be made again each publish).
+    /// </summary>
+    static bool SameRef(object? a, object? b) => ReferenceEquals(a, b) || a is string s && b is string t && s == t;
+
+    /// <summary>
     /// Records everything <see cref="MachineSnapshot.Of"/> reads of the machine that can change (its data is immutable); keep the two in step.
     /// </summary>
-    void Record(Machine m, bool shown)
+    void Record(Machine m, bool shown, StorageHolders? holders)
     {
         RecordState(m);
         RecordPower(m);
         RecordSlots(m);
-        RecordStorage(m.Storage, shown);
+        RecordStorage(m, shown, holders);
         if (m.Farm is { } farm) RecordFarm(farm);
         if (m.Craft is { } craft) RecordCraft(craft);
     }
 
     /// <summary>
-    /// Whether the storage's items are published, its presence, size and emptiness, and its items only while <paramref name="shown"/>.
+    /// Whether the storage's items are published, its presence, size and emptiness, and its items with their stolen marks only while
+    /// <paramref name="shown"/>.
     /// </summary>
-    void RecordStorage(Inventory? grid, bool shown)
+    void RecordStorage(Machine m, bool shown, StorageHolders? holders)
     {
+        var grid = m.Storage;
         Flag(shown);
         Flag(grid is not null);
         if (grid is null) return;
@@ -93,7 +101,10 @@ sealed class MachineViewCache
         Number(grid.Width);
         Number(grid.Height);
         Flag(grid.Items.Count == 0);
-        if (shown) RecordGrid(grid);
+        if (!shown) return;
+
+        RecordGrid(grid);
+        if (holders is not null) RecordMarks(grid, holders, holders.HolderOf(m.Site));
     }
 
     /// <summary>
@@ -177,6 +188,23 @@ sealed class MachineViewCache
     }
 
     /// <summary>
+    /// What <see cref="StorageHolders.Marked"/> adds to each item's view: whether it is stolen for <paramref name="holder"/>, then its faction and
+    /// the robbed character's name.
+    /// </summary>
+    void RecordMarks(Inventory grid, StorageHolders holders, int holder)
+    {
+        foreach (var item in grid.Items)
+        {
+            bool stolen = holders.Stolen(item, holder);
+            Flag(stolen);
+            if (!stolen) continue;
+
+            Number(item.StolenFrom);
+            Ref(holders.OwnerName(item));
+        }
+    }
+
+    /// <summary>
     /// The crop's growth, plants and state.
     /// </summary>
     void RecordFarm(FarmState farm)
@@ -233,6 +261,7 @@ sealed class MachineViewCache
         Real(item.Charges);
         Real(item.MaxCharges);
         Flag(item.Unique);
+        Ref(item.Uniform);
         Number(item.Contents?.Items.Count ?? -1);
     }
 

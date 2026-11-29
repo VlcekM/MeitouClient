@@ -178,6 +178,16 @@ public static class TownReport
         world.SystemOf<ProductionSystem>()?.OutpostView(world).ToDictionary(o => o.Number, o => o.Power) ?? [];
 
     /// <summary>
+    /// Whether the town is open to the public: an outpost's tick, a placed town's (its twin's for the player's, <see cref="TownTwins.PublicOf"/>).
+    /// </summary>
+    static bool IsPublic(World world, PopulationData? data, TownEntry e)
+    {
+        if (e.Outpost is { } o) return o.Public;
+
+        return data is null ? e.Placed!.Town.IsPublic : TownTwins.PublicOf(world.Buildings.Towns, data, e.Placed!);
+    }
+
+    /// <summary>
     /// One town: number, kind (<c>placed</c> or <c>outpost</c>), saved instance id (null until a save names an outpost), name, owner faction, whether
     /// the player owns it, centre, radius, public flag, level (<see cref="WriteLevel"/>), building count, nest flag and the power grid (outposts:
     /// generated, demand, charging, draining, charge, capacity; null for a placed town); with <paramref name="sites"/> also the buildings.
@@ -198,7 +208,7 @@ public static class TownReport
         w.WriteNumber("x", R2(e.Position.X));
         w.WriteNumber("z", R2(e.Position.Z));
         w.WriteNumber("radius", R2(e.Radius));
-        w.WriteBoolean("public", e.Outpost?.Public ?? e.Placed!.Town.IsPublic);
+        w.WriteBoolean("public", IsPublic(world, data, e));
         WriteLevel(w, world, e);
 
         WriteCounts(w, world, e);
