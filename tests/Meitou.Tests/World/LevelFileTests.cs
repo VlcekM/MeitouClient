@@ -52,7 +52,7 @@ public class LevelFileTests
         var install = GameInstall.Locate();
         Assert.SkipWhen(install is null, $"No Kenshi install configured ({GameInstall.EnvironmentVariable}).");
 
-        var world = WorldLevelData.LoadBaseGame(install!);
+        var world = InstallData.Levels!;
         Assert.Equal(["(base)", "Newwworld", "Dialogue", "rebirth"], world.Layers.Select(l => l.ToString()));
         Assert.Equal(500, world.Zones.Count);
         Assert.All(world.Zones.Keys, z => Assert.True(z.IsInsideGrid));
@@ -68,7 +68,7 @@ public class LevelFileTests
         Assert.All(local, e => Assert.Equal(FcsRecordType.InventoryState, world.Zones[e.Zone].Find(e.BuildingId)!.Type));
 
         // Targets resolve against the merged game data, except three buildings that no base file defines.
-        var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+        var db = InstallData.BaseGame!;
         var missing = buildings.Select(b => b.BuildingId).Where(id => db.Find(id) is null).Distinct().Order().ToList();
         Assert.Equal(["97576-Newwworld.mod", "97577-Newwworld.mod", "97578-Newwworld.mod"], missing);
         Assert.All(buildings.Where(b => db.Find(b.BuildingId) is not null), b => Assert.Equal(FcsRecordType.Building, db.Find(b.BuildingId)!.Type));

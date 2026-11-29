@@ -547,6 +547,7 @@ public sealed class ModContext
 
         _registry.CheckJobTypeFree(type, Pending, Id);
         Pending.JobTypes[type] = name;
+        Pending.JobTypeTexts[type] = Texts;
     }
 
     /// <summary>

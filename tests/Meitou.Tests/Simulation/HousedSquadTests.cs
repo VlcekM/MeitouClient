@@ -32,7 +32,7 @@ public class HousedSquadTests(ITestOutputHelper output)
             if (s_cached is not null) return s_cached;
             var install = InstallData.Install!;
             var db = InstallData.FullLoadOrder!;
-            var levels = WorldLevelData.LoadBaseGame(install, includeInteriors: true);
+            var levels = InstallData.LevelsWithInteriors!;
             using var map = TerrainHeightmap.Open(install);
             var buildings = TownBuildings.Build(db, levels, new BuildingLayouts(db, levels.Interiors), (x, z) => map.HeightAt((float)x, (float)z));
             return s_cached = PopulationData.Create(db, levels.Towns(), buildings: buildings);

@@ -150,6 +150,10 @@ public sealed class ModHost
     /// </summary>
     public IReadOnlyList<IUiExtension> UiExtensions => _registry.Ui;
     /// <summary>
+    /// The translations of each custom job type's owning mod (<see cref="ModContext.AddJobType"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts => _registry.JobTypeTexts;
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public IReadOnlyList<ModDebugCommand> DebugCommands => _registry.DebugCommands;

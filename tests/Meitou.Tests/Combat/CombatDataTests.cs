@@ -106,15 +106,13 @@ public class CombatDataTests
 [Slow]
 public class CombatInstallTests
 {
-    static GameDatabase? s_cached;
     static CombatDatabase? s_combat;
     static readonly Lock Gate = new();
 
     static GameDatabase Database()
     {
-        var install = GameInstall.Locate();
-        Assert.SkipWhen(install is null, "Kenshi install not found");
-        lock (Gate) return s_cached ??= GameDatabase.Load(LoadOrder.BaseGame(install!));
+        Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
+        return InstallData.BaseGame!;
     }
 
     static CombatDatabase Combat()
@@ -179,7 +177,7 @@ public class RealDuelTests(ITestOutputHelper output)
         {
             if (s_cached is { } c) return c;
 
-            var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+            var db = InstallData.BaseGame!;
             var race = RaceData.From(db.OfType(FcsRecordType.Race).First(r => r.Name == "Greenlander"), db);
             return (s_cached = (db, CombatDatabase.From(db), AnimationLengths.Load(install!.Root), race, install!)).Value;
         }

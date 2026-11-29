@@ -493,7 +493,7 @@ public class DialogueInstallTests
 
         var install = InstallData.Install!;
         var db = InstallData.BaseGame!;
-        var levels = WorldLevelData.LoadBaseGame(install, includeInteriors: true);
+        var levels = InstallData.LevelsWithInteriors!;
         using var map = TerrainHeightmap.Open(install);
         var buildings = TownBuildings.Build(db, levels, new BuildingLayouts(db, levels.Interiors), (x, z) => map.HeightAt((float)x, (float)z));
         var data = PopulationData.Create(db, levels.Towns(), new GeneratedAppearances(db, install.Root), buildings: buildings);
