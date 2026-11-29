@@ -507,7 +507,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (cold.InCombat) return;   // its fight goes on
 
         if (mind.Step == TaskType.RunAway) mind.FleeRequest = FleeAsk.Threat;
-        else if (mind.Step != TaskType.UseTurret) AskFight(world, i, TaskType.SelfPreservation, mind);
+        else if (mind.Step != TaskType.UseTurret) AskFight(world, i, TaskType.SelfPreservation, mind, goal.Task.Target);
     }
 
     /// <summary>
@@ -640,7 +640,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             bool runs = AsksRun(mind, behaviour);
             if (runs) behaviour = Install(world, i, mind, goal, board, type, behaviour);
-            ActOverTask(world, i, mind, type, behaviour);
+            ActOverTask(world, i, mind, type, behaviour, goal.Task.Target);
             return runs;
         }
 
@@ -1190,8 +1190,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 : world.Characters.Cold(self.Slot) is { } runner ? SelfPreservation.RunDesire(runner, SelfPreservation.Walled(world, self.Slot)) : 0,
             // A combat goal: its own desire's zeros and factors, times its finder's factor (an attack goal's 1 with a target, a protect goal's fight
             // threat; AiSystem.Fights.cs).
-            AiBehaviour.Fight => FightDesire(world, self.Slot, type, mind.Squad) is var want and > 0
-                ? want * FightFactor(world, self.Slot, type, mind)
+            AiBehaviour.Fight => FightDesire(world, self.Slot, type, mind.Squad, board, targeting) is var want and > 0
+                ? want * FightFactor(world, self.Slot, type, mind, board, targeting)
                 : 0,
             // The Medic goal: its desire times the finder's score from the serial sweep (the desire's carrying case is a gate of the finder).
             AiBehaviour.Medic => world.Characters.IsAlive(mind.MedicPatient) ? mind.MedicScore * MedicDesire(world, self.Slot) : 0,
@@ -2183,7 +2183,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool foreign = mind.PlayerSide || OnJobTask(table.Next[slot], self);
         if (foreign && !PlayerSideHold.OwnsTask(table.Next[slot], self, mind))
         {
-            ActOverTask(world, slot, mind, type, behaviour);
+            ActOverTask(world, slot, mind, type, behaviour, goal.Task.Target);
             return;
         }
 
@@ -2252,11 +2252,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// any other goal (Self preservation's turret among them) has the serial step end the task (<see cref="LeaveFights"/>: the character idle, the task's handler ended) and is acted out at
     /// the next tick, from its own stand.
     /// </summary>
-    void ActOverTask(World world, int slot, AiMind mind, TaskType type, AiBehaviour behaviour)
+    void ActOverTask(World world, int slot, AiMind mind, TaskType type, AiBehaviour behaviour, TaskTargetType targeting)
     {
         if (behaviour == AiBehaviour.SelfPreserve && GuardsTurret(mind)) LeaveTask(mind);
         else if (behaviour == AiBehaviour.Fight || behaviour == AiBehaviour.SelfPreserve && mind.Step != TaskType.RunAway)
-            AskFight(world, slot, type, mind);
+            AskFight(world, slot, type, mind, targeting);
         else if (behaviour is AiBehaviour.SelfPreserve or AiBehaviour.Flee)
             mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
         else LeaveTask(mind);
@@ -2670,7 +2670,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 // Stands while the serial step starts the fight on the finder's pick (Self preservation's: row 13's attacker of itself; the combat
                 // system walks it there and fights); the request is its own mind's.
                 Become(world, slot, CharacterTask.Idle);
-                AskFight(world, slot, type, mind);
+                AskFight(world, slot, type, mind, goal.Task.Target);
                 break;
             case AiBehaviour.SelfPreserve:
             case AiBehaviour.Flee:

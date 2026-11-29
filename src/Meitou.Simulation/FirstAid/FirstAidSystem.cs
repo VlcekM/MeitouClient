@@ -538,6 +538,8 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             }
 
             cold.TreatKneels = false;
+            if (t != i && !TargetStandingStill(world, t)) AskToStandStill(world, i, t, still: false);
+
             n.TaskTime -= dt;
             var goal = new Vector2(spot.X, spot.Z);
             bool asking = (n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0;
@@ -605,6 +607,21 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
         var subject = table.Cold(patient)!.CarriedBy is { IsNone: false } carrier ? carrier : table.IdOf(patient);
         Ai.BoardRequests.FileOn(world, asker, subject, TaskType.StandStill, TaskPriority.Urgent, StandStillWeight);
+    }
+
+    /// <summary>
+    /// State 42 <c>targetStandingStill</c> (<c>FUN_14079b120</c>, <b>Verified</b>) for a medic not yet in reach: false only while the patient moves
+    /// at the still speed or more and is not carried, in a bed or cage, or getting up. Row 25 First aid (and 249, 60) lists 42 before
+    /// <c>isAtLocation</c>, and the planner follows the first unmet list-B entry, so a medic whose patient walks plans 64 Stand still dammit! first,
+    /// which asks the patient from wherever the medic stands (64 has no location need): a walking patient is stopped, not followed.
+    /// </summary>
+    bool TargetStandingStill(World world, int patient)
+    {
+        var table = world.Characters;
+        var cold = table.Cold(patient)!;
+        if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None || cold.GettingUpUntil > world.Tick) return true;
+
+        return Speed2(table.Previous[patient].Velocity) < Settings.StillSpeed * Settings.StillSpeed;
     }
 
     /// <summary>
