@@ -52,6 +52,25 @@ public class StairFootTests
     {
         // The path starts at the walker, which is still running west from its last walk; the foot and the first step lie behind it, within reach.
         Vector3[] path = [new(4, 0, 8), new(8, 0, 1), new(10, 2, 0.5f), new(108, 100, 0), new(150, 100, 0)];
+
+        AssertClimbs(path, new(-40, 0, 0), 80);
+    }
+
+    [Fact]
+    public void A_fast_walker_coming_at_the_foot_from_beside_the_stair_climbs_it()
+    {
+        // At 120 the walker passes corners from 20 or more away; the first 40 units of the cut from there to the top run beside the stair.
+        Vector3[] path = [new(-40, 0, 40), new(8, 0, 1), new(10, 2, 0.5f), new(108, 100, 0), new(150, 100, 0)];
+
+        AssertClimbs(path, Vector3.Zero, 120);
+    }
+
+    /// <summary>
+    /// Walks a character ordered along <paramref name="path"/> through the <see cref="Bughouse"/> for ten seconds from its first point at
+    /// <paramref name="velocity"/>, and checks it went up the stair and ended on the upper floor at the path's end.
+    /// </summary>
+    static void AssertClimbs(Vector3[] path, Vector3 velocity, float maxSpeed)
+    {
         var walk = new Bughouse(path);
         using var w = new SimWorld(new WorldSettings { Threads = 1, PublishSnapshots = false }, walk,
             [new MovementSystem(new PathService(walk, synchronous: true))]);
@@ -59,7 +78,7 @@ public class StairFootTests
         w.Squads.Add(squad);
         var hot = new CharacterHot
         {
-            Position = path[0], Velocity = new(-40, 0, 0), Health = 100, Task = (byte)CharacterTask.Idle, MaxSpeed = 80, WalkSpeed = 15,
+            Position = path[0], Velocity = velocity, Health = 100, Task = (byte)CharacterTask.Idle, MaxSpeed = maxSpeed, WalkSpeed = 15,
             Mode = SpeedMode.Free,
         };
         var id = w.Characters.Spawn(hot, new CharacterCold { SquadId = squad.Id }, 0);

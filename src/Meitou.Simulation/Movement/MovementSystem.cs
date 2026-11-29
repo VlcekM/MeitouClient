@@ -2123,14 +2123,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             // The last point taken by another body: the walker stops short instead of pushing in (the original's agent, FUN_1401476f0).
             bool occupied = last && dist <= ArriveRadius && GoalOccupied(world, i, waypoint);
-            reached = occupied || dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : pass)
-                && (last || dist <= CornerReach || CanCut(walk, p.Position, cold.Path[n.PathCursor + 1], 2 * pass))
-                // A corner the agent's velocity has carried past (it turns at its acceleration, not at once) is behind it, not circled, when the
-                // whole leg on to the next point can be cut from where it is (engine choice, #1671: a stair's foot and first step behind a walker
-                // that came at them the other way were passed, and it ran on along the ground under the stair toward the point below its top).
-                || !last && dist <= ArriveRadius && to.X * p.Velocity.X + to.Y * p.Velocity.Z < 0
-                    && CanCut(walk, p.Position, cold.Path[n.PathCursor + 1], float.PositiveInfinity)
-                || !last && AtFeet(p.Position, cold.Path[n.PathCursor + 1]);
+            var next = last ? waypoint : cold.Path[n.PathCursor + 1];
+            bool climbs = MathF.Abs(next.Y - p.Position.Y) > CorridorSlack;
+            float cornerPass = climbs ? MathF.Min(pass, ArriveRadius * 0.5f) : pass;
+            reached = occupied || dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass)
+                && (last || dist <= CornerReach || Cuts(walk, p.Position, next, climbs, pass))
+                || !last && CarriedPast(walk, p, to, dist, next, climbs, pass)
+                || !last && AtFeet(p.Position, next);
 
             if (reached)
             {
@@ -2154,10 +2153,62 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 if (CornerTested(p, to, dist, cold.Path[n.PathCursor + 1]) is { } tested)
                     (s.Dir, s.Desired) = CornerBrake(p.Velocity, tested, s.Dir, s.Desired, PathAcceleration(cold));
             }
+
+            if (!cold.InCombat) s.Desired = MathF.Min(s.Desired, StairEntrySpeed(p, cold, n.PathCursor, dist, PathAcceleration(cold)));
         }
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+    }
+
+    /// <summary>
+    /// The speed a turn onto a stair is taken at (units/s; engine choice: a turning radius at <see cref="PathAcceleration"/> of a few units, inside
+    /// a stair's width).
+    /// </summary>
+    const float StairTurnSpeed = 30;
+
+    /// <summary>
+    /// How far ahead (units along the path) a walker looks for a turn onto a stair (<see cref="StairEntrySpeed"/>; engine choice).
+    /// </summary>
+    const float StairLookAhead = 40;
+
+    /// <summary>
+    /// The most a walker heading for waypoint <paramref name="cursor"/> (<paramref name="dist"/> away) may run so that it can brake to
+    /// <see cref="StairTurnSpeed"/> by a corner ahead whose next leg climbs or drops more than <see cref="CorridorSlack"/> and turns more than
+    /// 30 degrees off its heading; unbounded with none (engine choice, #1671: a fast walker took a stair's foot at the speed
+    /// <see cref="CornerBrake"/> allows a level corner, turned too wide and ran off the stair's side onto the floor beside it, then on under the
+    /// stair).
+    /// </summary>
+    static float StairEntrySpeed(in CharacterHot p, CharacterCold cold, int cursor, float dist, float acceleration)
+    {
+        float speed2 = p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z;
+        if (speed2 <= StairTurnSpeed * StairTurnSpeed) return float.MaxValue;
+
+        // The leg it is on, from where it is, then the legs on from each corner ahead.
+        var heading = new Vector2(p.Velocity.X, p.Velocity.Z) / MathF.Sqrt(speed2);
+        if (TurnsOntoStair(heading, p.Position, cold.Path[cursor])) return StairTurnSpeed;
+
+        float along = dist;
+        for (int k = cursor; k + 1 < cold.Path.Length && along <= StairLookAhead; k++)
+        {
+            Vector3 a = cold.Path[k], b = cold.Path[k + 1];
+            if (TurnsOntoStair(heading, a, b)) return MathF.Sqrt(StairTurnSpeed * StairTurnSpeed + 2 * acceleration * along);
+
+            along += Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+        }
+
+        return float.MaxValue;
+    }
+
+    /// <summary>
+    /// Whether the leg from <paramref name="a"/> to <paramref name="b"/> climbs or drops more than <see cref="CorridorSlack"/> and lies more than
+    /// 30 degrees off <paramref name="heading"/> (<see cref="StairEntrySpeed"/>).
+    /// </summary>
+    static bool TurnsOntoStair(Vector2 heading, Vector3 a, Vector3 b)
+    {
+        var leg = new Vector2(b.X - a.X, b.Z - a.Z);
+        float length = leg.Length();
+        return MathF.Abs(b.Y - a.Y) > CorridorSlack && length > 1e-3f && Vector2.Dot(heading, leg / length) < MathF.Cos(MathF.PI / 6);
     }
 
     /// <summary>
@@ -2705,6 +2756,32 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         return true;
     }
+
+    /// <summary>
+    /// Whether the agent's velocity has carried it past a corner <paramref name="dist"/> away (<paramref name="to"/> it), within
+    /// <see cref="ArriveRadius"/>: it turns at its acceleration, not at once, so such a corner is behind it and is not circled. Only while the
+    /// velocity heads on toward the next point and the corner can be cut toward it (<see cref="Cuts"/>; engine choice, #1671: a stair's foot and
+    /// first step behind a walker that came at them the other way were passed, and it ran on along the ground under the stair toward the point
+    /// below its top, or, running fast, off the stair's side).
+    /// </summary>
+    static bool CarriedPast(IWalkability walk, in CharacterHot p, Vector2 to, float dist, Vector3 next, bool climbs, float pass)
+    {
+        if (dist > ArriveRadius || to.X * p.Velocity.X + to.Y * p.Velocity.Z >= 0) return false;
+
+        var ahead = new Vector2(next.X - p.Position.X, next.Z - p.Position.Z);
+        return ahead.X * p.Velocity.X + ahead.Y * p.Velocity.Z > 0 && Cuts(walk, p.Position, next, climbs, pass);
+    }
+
+    /// <summary>
+    /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its
+    /// <paramref name="pass"/> on a level leg, along the whole leg on one that <paramref name="climbs"/> or drops more than <see cref="CorridorSlack"/>
+    /// (engine choice, #1671: from beside a stair's foot the first 17 units toward its top run on the ground beside the stair, where no layer lies
+    /// at the leg's rise, and a fast walker passed the stair's first step there and ran on under the stair and the floor above). Such a corner is
+    /// also passed only within half <see cref="ArriveRadius"/>, so a fast walker brakes into a stair's foot (<see cref="CornerBrake"/>) rather
+    /// than rounding it wide and off the stair's side.
+    /// </summary>
+    static bool Cuts(IWalkability walk, Vector3 from, Vector3 next, bool climbs, float pass) =>
+        CanCut(walk, from, next, climbs ? float.PositiveInfinity : 2 * pass);
 
     /// <summary>
     /// Whether a cut's step at (<paramref name="x"/>, <paramref name="z"/>), standing at <paramref name="y"/>, has left the leg it cuts along: off the
