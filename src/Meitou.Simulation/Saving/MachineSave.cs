@@ -89,14 +89,17 @@ public static class MachineSave
     /// </summary>
     internal static List<SaveItem>? ChangedItems(Machine m)
     {
-        var items = Items(m);
-        return m.LoadedItems is { } loaded && SaveInventory.SameRecords(loaded, items) ? null : items;
+        if (m.LoadedItems is { } loaded && SaveInventory.SameRecords(loaded, SavedKit.ComparisonSnapshot(() => Items(m)))) return null;
+
+        return Items(m);
     }
 
     /// <summary>
-    /// Notes the machine's items once its saved inventory is read (<see cref="ChangedItems"/>).
+    /// Notes the machine's items once its saved inventory is read (<see cref="ChangedItems"/>), using <paramref name="factions"/> so items whose
+    /// stolen marks were restored on load match what a save capture builds while untouched.
     /// </summary>
-    internal static void Loaded(Machine m) => m.LoadedItems = Items(m);
+    internal static void Loaded(Machine m, IReadOnlyList<Data.Gameplay.FactionData>? factions = null) =>
+        m.LoadedItems = SavedKit.ComparisonSnapshot(() => Items(m), factions);
 
     /// <summary>
     /// Replaces the building's inventory record with its items, or removes the record when it holds none: the record its instance lists (the
