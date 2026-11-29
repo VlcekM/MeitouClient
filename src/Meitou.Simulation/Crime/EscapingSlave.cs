@@ -55,13 +55,7 @@ public static class EscapingSlave
     /// <summary>
     /// The shackle slot of <c>FUN_1405c8a10</c>: the item worn in the boots section, else in the armour section, has a lock.
     /// </summary>
-    static bool WearsShackles(CharacterCold c)
-    {
-        var items = c.Inventory?.Items;
-        var worn = items?.Find(i => i.Section == "boots") ?? items?.Find(i => i.Section == "armour");
-
-        return LockSystem.IsShackles(worn);
-    }
+    static bool WearsShackles(CharacterCold c) => LockSystem.ShackleSlot(c) is not null;
 
     /// <summary>
     /// <c>FUN_140852750</c> with an owner at <paramref name="owner"/>: running away (rows 35, 127) escapes; else the current task's position

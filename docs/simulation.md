@@ -1552,7 +1552,7 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   [locks](game/locks.md#cages-and-beds)). Its new squad has no town: its package's go-home rows lead it to the town `AiSystem.HomelessTown` finds
   ([127](game/ai-tasks.md#town-goals)), and a save writes it as a homeless platoon with its contract and `change AI`
   ([save](formats/save.md#wild-and-nest-platoons-meitou-mapping)). DA 48 opens the same window for animals ([buying animals](game/animals.md#buying-animals)). A sold character obeys the slaver's squad (187, [below](#captives)) and is chained: `Character::setChainedMode` (`FUN_14032e590`,
-**Verified** by decompile) puts the ARMOUR `SHACKLES` (boots) on one wearing no locked shackles, `SHACKLES-BODY` when its boots section is disabled (Meitou: the race's `no shoes`),
+**Verified** by decompile) puts the ARMOUR `SHACKLES` (boots) on one wearing no shackles, locked or open (`FUN_1405c8a10`, `LockSystem.ShackleSlot`; the capture's cuff too), `SHACKLES-BODY` when its boots section is disabled (Meitou: the race's `no shoes`),
 what it wore there going into its inventory (engine choice; `DialogueSystem.Chain`). Its other callers (a dialogue action, `FUN_1405dbd80`, `FUN_1405dc310`, `FUN_140583a10`) are not traced.
 
 ## Kidnapping
@@ -1812,8 +1812,10 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   14 each tick, one plant per game second (`ProductionSystem.EatCrop`). NPC towns' farms are not machines in Meitou, so only the player's are eaten.
 - **Escapes** (`EscapeGoals`, [engine goals](#engine-goals), facts: [ai-tasks](game/ai-tasks.md)): 256 Get out of cage (`[256]`, only while its cage's lock is
   not effectively locked), 207 Escape cage (`[207]`) and 202 Escaping (tier 3), chosen by the chooser, in a cage too ([caged](#engine-goals)). 202's plan
-  is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, into the inventory, else the ground; engine
-  choice), then out of the cage (133, 207 or 256, `FixtureRegistry.GetOut` / `GetOutLegit`); a locked cage plans nothing (76 and 285 are not acted out). The act-out
+  is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, destroyed as the
+  original's), then out of the cage (133, 207 or 256, `FixtureRegistry.GetOut` / `GetOutLegit`), a locked one picked (76, skill 166) or cut with a tool (285) where it stands first
+  (the lock system's cage pick or forced lock; 70 `isObjectMine` of the cage as a warden reads it, so 78 Unlocking door opens no other's cage). **Observed** (probe, #1716's save): a
+  caged City Hero (lockpicking 45) whose shackles the probe opened takes them off, picks its level-27 cage lock, escapes, and is recaught and shackled again, leaving no shackles behind. The act-out
   works the plan's front row and is done when that work ends; 202 is planned afresh at each think and dropped once neither chained nor caged. A cage that stays
   shut refuses the start. Act-outs are hashed while any.
 - **Shout** (188): a worker with slaves of its squad's list up and uncaged says event 38 at a random one, walks to it and stands within 40, following it
