@@ -44,13 +44,29 @@ sealed class MessageRoller(PlayerInterface player)
     internal string? MessageClient;
 
     /// <summary>
-    /// Logs the message and queues its line for the panel (<see cref="PlayerInterface.Notice"/>).
+    /// Logs the message and queues its line for the panel (<see cref="PlayerInterface.Notice"/>), unless the same text is already queued or showing.
     /// </summary>
     internal void QueueNotice(string text, bool error, string? logText)
     {
         string line = Loc.Tr(text).ReplaceLineEndings(" ");
         player.DialogueLog.LogMessage("", logText?.ReplaceLineEndings(" ") ?? line, MessageTone.System);
+        if (IsQueuedOrShown(line)) return;
+
         _noticeQueue.Enqueue((line, error));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="line"/> is the shown message's text or a queued one's: the original adds no copy of either (<b>Verified</b>,
+    /// <c>FUN_140724530</c>).
+    /// </summary>
+    bool IsQueuedOrShown(string line)
+    {
+        if (_notice is { } shown && shown.Text == line) return true;
+
+        foreach (var (queued, _) in _noticeQueue)
+            if (queued == line) return true;
+
+        return false;
     }
 
     /// <summary>
