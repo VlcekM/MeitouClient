@@ -516,7 +516,8 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The melee alert's push (<c>AI::underMeleeAttack</c> <c>FUN_140999f00</c> → <c>FUN_140666e20</c>, <b>Verified</b>): <paramref name="a"/> goes on
+    /// The alerts' push (<c>AI::underMeleeAttack</c> <c>FUN_140999f00</c>, a harpoon's shot handler <c>FUN_140999d50</c> → <c>FUN_140666e20</c>,
+    /// <b>Verified</b>): <paramref name="a"/> goes on
     /// <paramref name="t"/>'s engaged list (<see cref="AlertedAttackers"/>) unless it is in as an asker already or the list, the askers that fight
     /// <paramref name="t"/> counted, is full. Serial.
     /// </summary>
