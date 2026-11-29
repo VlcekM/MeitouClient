@@ -610,6 +610,18 @@ static class SaveProbe
     }
 
     /// <summary>
+    /// The door, gate or wall the character bashes with the door's progress left and lock (#1689: a raider at a locked gate stands still while it
+    /// swings), or "-".
+    /// </summary>
+    static string Bash(ProbeWorld probe, CharacterCold c)
+    {
+        if (c.Bashing is not { } id) return "-";
+        if (c.BashWall || probe.World.Fixtures.Find(id) is not { } door) return id;
+
+        return $"{id}@{door.DoorProgress:F2}{(door.Lock is { EffectivelyLocked: true } ? "/locked" : "")}";
+    }
+
+    /// <summary>
     /// The door, gate or lock the character works (a bash, or its way through a locked door): the fixture with its owner and place, whether it is
     /// a way through, an errand or an order, the building the character stands in and its goal; "-" when it works none.
     /// </summary>
@@ -676,7 +688,7 @@ static class SaveProbe
                     + $"orders=[{string.Join(", ", c.OrderQueue.Select(o => o.Row))}] saved={c.SavedOrders?.Count} target={Target(probe, i)} "
                     + $"hunger={c.Medical?.Hunger:F2} fed={c.Medical?.Fed:F2} mode={probe.Characters.Next[i].Mode} own mode={c.RunSpeed} "
                     + $"speed={probe.Characters.Next[i].Velocity.Length():F1} running={Running(c)} follows={Followed(probe, i)} "
-                    + $"race={c.Race?.StringId ?? "none"}");
+                    + $"bash={Bash(probe, c)} body={(Down(c) is "" ? "up" : Down(c)[1..])} race={c.Race?.StringId ?? "none"}");
                 if (c.Decision is { } d) Console.WriteLine($"  decision {d.Tick} {d.Winner}: {string.Join("; ", d.Lines)}");
             }
 

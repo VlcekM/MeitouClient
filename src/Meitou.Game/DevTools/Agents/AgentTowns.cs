@@ -18,8 +18,8 @@ sealed class AgentTowns(GameHost host)
     internal void RegisterControlTownCommands(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
         add("towns", "towns", "JSON of every town the simulation knows (placed towns, then the player's outposts): number, kind, saved instance id, "
-            + "name, owner faction, playerOwned, x, z, radius, public, level (outposts), site count, nest flag, power (outposts: generated, use, "
-            + "battery charge and capacity)", ControlTowns);
+            + "name, owner faction, playerOwned, x, z, radius, public, level (towns of the player's faction), site count, nest flag, "
+            + "power (outposts: generated, use, battery charge and capacity)", ControlTowns);
 
         add("town", "town <number|name>", "the same JSON for one town (number from towns, or its name) with its buildings: id, building key, "
             + "complete, indoors, position", ControlTown);

@@ -124,11 +124,20 @@ public static class ResidentHomes
     /// </list>
     /// </summary>
     public static List<(TownBuilding Building, SquadTemplate Template)> Assign(GameDatabase db, TownData town, FactionData? faction,
-        IReadOnlyList<TownBuilding> buildings, string? playerFactionId, IReadOnlySet<string>? playerOwned = null)
+        IReadOnlyList<TownBuilding> buildings, string? playerFactionId, IReadOnlySet<string>? playerOwned = null) =>
+        Assign(db, town, faction, buildings, playerFactionId, playerOwned, admit: null);
+
+    /// <summary>
+    /// <see cref="Assign(GameDatabase, TownData, FactionData, IReadOnlyList{TownBuilding}, string, IReadOnlySet{string})"/> with only the entries,
+    /// and the default resident, whose template <paramref name="admit"/> takes (null: all): a town of the player's faction houses none, as the
+    /// original runs no resident pick for it, unless a code mod lets other factions' residents in (<c>PopulationData.ResidentAdmit</c>).
+    /// </summary>
+    public static List<(TownBuilding Building, SquadTemplate Template)> Assign(GameDatabase db, TownData town, FactionData? faction,
+        IReadOnlyList<TownBuilding> buildings, string? playerFactionId, IReadOnlySet<string>? playerOwned, Predicate<SquadTemplate>? admit)
     {
         var order = Order(buildings, playerFactionId, playerOwned);
-        var entries = MakeEntries(db, Entries(town, faction));
-        var fallback = DefaultTemplate(db, town, faction);
+        var entries = MakeEntries(db, Entries(town, faction), admit);
+        var fallback = DefaultTemplate(db, town, faction) is { } d && admit?.Invoke(d) != false ? d : null;
         var homes = new Homes(fallback?.Id);
         for (int priority = 5; priority >= 0; priority--) HousePriority(entries, priority, order, homes);
 
@@ -159,15 +168,18 @@ public static class ResidentHomes
     }
 
     /// <summary>
-    /// The entries of <paramref name="table"/> whose record is a squad template.
+    /// The entries of <paramref name="table"/> whose record is a squad template <paramref name="admit"/> takes (null: all).
     /// </summary>
-    static List<Entry> MakeEntries(GameDatabase db, List<RecordLink> table)
+    static List<Entry> MakeEntries(GameDatabase db, List<RecordLink> table, Predicate<SquadTemplate>? admit)
     {
         var entries = new List<Entry>();
         foreach (var link in table)
         {
             if (db.Find(link.Id) is not { } record || !IsTemplate(record)) continue;
+
             var t = SquadTemplate.From(record);
+            if (admit?.Invoke(t) == false) continue;
+
             entries.Add(new Entry
             {
                 Id = link.Id,

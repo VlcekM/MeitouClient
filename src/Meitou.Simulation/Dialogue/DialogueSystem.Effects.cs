@@ -741,6 +741,7 @@ public sealed partial class DialogueSystem
         double now = world.GameHours;
         _lastUse[p.Line.StringId] = now;
         _lastUse[swap.StringId] = now;
+        foreach (var node in p.Through) _lastUse[node.StringId] = now;
         if (p.Root is { } through) _lastUse[through.StringId] = now;
         string template = PickText(world, p.Speaker, p.Line);
         if (!showing) return Expand(world, c, p.Line, template, me, other, depth + 1);

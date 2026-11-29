@@ -73,14 +73,15 @@ public class TextureIdleTests
     }
 
     /// <summary>
-    /// The need factor rises over 90% of the mark (capped at 512), falls under half (floored at 1) and holds between.
+    /// The pivot comes in from the farthest user over 90% of the mark but never nearer than the nearest (issue #1698), holds between, and goes out
+    /// under half, to none once past the farthest.
     /// </summary>
     [Fact]
-    public void Need_scale_follows_the_mark()
+    public void Pivot_follows_the_mark()
     {
-        Assert.Equal(1.6f, CharacterTextureBudget.NextScale(1, 95, 100));
-        Assert.Equal(512f, CharacterTextureBudget.NextScale(512, 95, 100));
-        Assert.Equal(2f, CharacterTextureBudget.NextScale(2, 70, 100));
-        Assert.Equal(1f, CharacterTextureBudget.NextScale(1.1f, 10, 100));
+        Assert.Equal(62.5f, CharacterTextureBudget.NextPivot(float.PositiveInfinity, 1, 100, 95, 100));
+        Assert.Equal(1.5f, CharacterTextureBudget.NextPivot(2, 1.5f, 100, 95, 100));
+        Assert.Equal(10f, CharacterTextureBudget.NextPivot(10, 1, 100, 70, 100));
+        Assert.Equal(float.PositiveInfinity, CharacterTextureBudget.NextPivot(90, 1, 100, 10, 100));
     }
 }

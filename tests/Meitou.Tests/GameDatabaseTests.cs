@@ -139,7 +139,7 @@ public class GameDatabaseTests
         Assert.SkipWhen(install is null, $"No Kenshi install configured ({GameInstall.EnvironmentVariable}).");
 
         var order = LoadOrder.BaseGame(install!);
-        var db = GameDatabase.Load(order);
+        var db = InstallData.BaseGame!;
 
         var files = order.Entries.Select(e => FcsReader.ReadFile(e.Path)).ToList();
         var defined = files.SelectMany(f => f.Records)

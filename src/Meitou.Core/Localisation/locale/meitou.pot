@@ -4565,6 +4565,10 @@ msgstr ""
 msgid "Rendering resolution for rain, dust and other weather particles."
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Reorder research freely"
+msgstr ""
+
 #: launcher/Meitou.Launcher/Rows.cs
 msgid "Request it"
 msgstr ""
@@ -6321,6 +6325,10 @@ msgstr ""
 msgid "Video memory for billboard images. Automatic follows the card's memory."
 msgstr ""
 
+#: src/Meitou.Game/Ui/MemoryWarning.cs
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr ""
+
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "View the next higher building floor."
 msgstr ""
@@ -6575,6 +6583,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
 msgid "You can change this anytime on the Benchmark page."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
 msgstr ""
 
 #: src/Meitou.Simulation/Dialogue/CharacterTrading.cs

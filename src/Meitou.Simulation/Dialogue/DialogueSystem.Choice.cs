@@ -13,9 +13,10 @@ namespace Meitou.Simulation.Dialogue;
 public sealed partial class DialogueSystem
 {
     /// <summary>
-    /// A chosen line, the root it came from (a root's chosen child), and who says it.
+    /// A chosen line, the root it came from (a root's chosen child), who says it, and the interjection nodes the walk went through to reach it
+    /// (outermost first), which are stamped used with it (<see cref="MarkUsed"/>).
     /// </summary>
-    readonly record struct Picked(DialogueNode Line, DialogueNode? Root, CharacterId Speaker);
+    readonly record struct Picked(DialogueNode Line, DialogueNode? Root, CharacterId Speaker, IReadOnlyList<DialogueNode> Through);
 
     /// <summary>
     /// Chooses a line from <paramref name="list"/> (<c>FUN_14067a0c0</c>, docs/game/dialogue.md "Choosing a line"): the list is sorted by score; the
@@ -42,7 +43,7 @@ public sealed partial class DialogueSystem
                 if (FindInterjector(world, c, node) is not { } interjector) continue;
                 c.Interjectors[slot] = interjector;
                 if (Pick(world, c, node.Children, depth + 1, whom, retarget) is not { } inner) continue;
-                Consider(own + LeafScore(inner.Line), inner with { Root = inner.Root ?? c.Root });
+                Consider(own + LeafScore(inner.Line), inner with { Root = inner.Root ?? c.Root, Through = [node, .. inner.Through] });
                 continue;
             }
             if (!SpeakerOf(world, c, node, out var speaker)) continue;
@@ -57,7 +58,7 @@ public sealed partial class DialogueSystem
                 if (child is not { } p) continue;
                 Consider(own + LeafScore(p.Line), p with { Root = node });
             }
-            else Consider(own, new Picked(node, c.Root, speaker));
+            else Consider(own, new Picked(node, c.Root, speaker, []));
         }
         if (candidates.Count == 0) return null;
         return candidates.Count == 1 ? candidates[0] : candidates[Rng.Int(NextRoll(world, c.Npc), candidates.Count)];

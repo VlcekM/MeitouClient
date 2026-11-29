@@ -5994,6 +5994,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "ベッドに入った者は、危険で目を覚まさない限り、ゲームをロードした後も朝まで眠り続けます。ゲームでは、玉座を持つ町のリーダーが夜中に起き上がって玉座に座り、ロード直後にも起き上がります。"
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "研究を自由に並べ替え"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "キューに入っている研究が、キューに入れていない研究を必要としていても、キュー内の研究をドラッグして別の位置へ移動できます。必要とするキュー内の研究より前に移動することは引き続きできません。ゲームでは、このようなキューはまったく並べ替えられません。"
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "ベースゲーム、変更元：{1}"
 
@@ -6084,3 +6092,7 @@ msgstr "建築者は取ってきた資材を手放さない"
 #. machine-translated
 msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
 msgstr "建築者は、最後の資材を他の誰かが運んできても、建築を手伝う間は取ってきた資材を持ち続け、建物が完成したら運搬の仕事がそれを片付けます。資材を入れる空きがない建築者は、「アイテムを預ける」がオンならまず資源を倉庫へ運びます。これがないと、建築の仕事より上の運搬の仕事が資材を持った途端に何度も倉庫へ戻し、所持品がいっぱいの建築者は空きができるまで他の仕事をします。"
+
+#. machine-translated
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr "ビデオメモリが不足しています。設定でテクスチャ品質か描画距離を下げてください。"

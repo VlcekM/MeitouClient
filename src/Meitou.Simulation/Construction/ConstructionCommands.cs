@@ -108,6 +108,12 @@ public sealed record DowngradeSite(string Site) : SimCommand;
 public sealed record SetBuildingPublic(string Building, bool Public) : SimCommand;
 
 /// <summary>
+/// Build mode closed (<c>FUN_1404d1870</c>: Confirm, Esc and the end of a commit): the town of the player's faction nearest the camera's focus has its
+/// level recalculated (<see cref="Population.PopulationSystem"/>).
+/// </summary>
+public sealed record BuildModeClosed : SimCommand;
+
+/// <summary>
 /// The town panel's name box accepted (<c>FUN_140722d60</c>): the player's outpost <see cref="Town"/> is renamed (no uniqueness test; an empty name
 /// is ignored, engine choice).
 /// </summary>

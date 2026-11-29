@@ -408,8 +408,12 @@ used, expand [tokens](#tokens), **run its effects at once**, log the text and pu
 **Last use** (**Verified**, `FUN_140671770`; said line `FUN_140675320`, clicked reply `FUN_140683c00`): the stamp is each node's `repetition limit` clock.
 A line's parent (`+0x230`) is set by the builder (`FUN_14067d260` via `FUN_1406ad9d0`) only when the line's owner is root-like (a DIALOGUE, an interjection
 node or a textless line, see [Choosing a line](#choosing-a-line)), so a line under a text line has none, and a line shared by several roots keeps the last
-one built. Meitou stamps the line and the conversation's root (`MarkUsed`): the same except for a shared line, or a deep line restamping its root, which
-costs no game time while the window pauses the game. No parent link is kept, since the original's depends on load order.
+one built. The stamp walks the parent chain, so the first line under an interjection node stamps that node too (the root test reads the node's
+`interjection` flag, `+0x318`, **Verified** `FUN_14067b070`, `FUN_1406a6050`); of the base data's 687 interjection nodes 21 have a limit, most once-only
+gates such as the bar patrons' Twomoon story (96353 under "Bar patrons random faction comment on world state", whose own limit is 48 h). Meitou stamps
+the line, the interjection nodes its pick went through and the conversation's root (`MarkUsed`): the same except for a shared line, or a deep line
+restamping its root, which costs no game time while the window pauses the game. No parent link is kept, since the original's depends on load order.
+Without the interjection nodes a once-only story was told again each time its root's limit ran out (#1695).
 
 **Choices** (`FUN_140680130`, `FUN_140683c00`): the said line's children are checked in list order (me = NPC, target = the player
 character). If a passing child has speaker T_ME, a single `[...]` button continues to it and the scan stops; otherwise every passing
@@ -432,6 +436,14 @@ data probe): every root used for events 2, 3, 13, 18 and 66, every campaign anno
 with that state, and the lock/unlock/interrupt writes go to the state passed in (`+0x30` lock map, `+0xc8` interrupt); the first line of
 a bubble runs on the owner's (`FUN_140683f90` → `FUN_1406839a0(owner's state)`). Meitou: `Bubble.Chained`. **Observed**: the first line is
 not given a speaker of its own in `FUN_140683f90`; Meitou says it as its resolved speaker.
+**Announcement camera cut** (`FUN_140683f90`, **Verified**): a start with event 2 (ANNOUNCEMENT) and a line, before the function's other
+tests, moves the camera to the owner (`PlayerInterface::focusCamera` -> `CameraClass::teleport`: the pivot put there and on the ground, tracking
+stopped, yaw, pitch and zoom kept), unless the owner is the one that last got here (a process-wide hand, compared with `hand::operator!=`) and the
+game day is the same (the clock object `DAT_1421303d0`, its int at `+8`: its minutes are (hour + day x 24) x 60 + minute); either way the owner
+and the day are stored. A campaign leader repeating its announcement (task 129) thus cuts once a day, another campaign's leader at once; the
+leader announces only within 2500 of the camera centre ([campaigns](factions-squads-towns.md), task 129). Meitou: `AnnouncementCuts` (per world,
+not saved, so a loaded world's first announcement cuts), published as `WorldSnapshot.CameraCut`; the host (`DialogueWindow.CutToAnnouncer`)
+centres on the speaker without following.
 
 **Sight** (`FUN_14085a5f0`, `FUN_140859680`, **Verified**, 1.0.68 decompile; constants from the data dump). **Cadence**: on each of a character's
 update-budget turns ([game loop](game-loop.md#the-character-update-budget)), `FUN_1405c7d40` (Character slot 0x278; a living character with a
@@ -555,7 +567,10 @@ the most used.
 
 ### Memory and saves
 
-- `repetition limit` last-use time lives on the shared line, so **the cooldown is global across characters**; not saved.
+- `repetition limit` last-use time lives on the shared line, so **the cooldown is global across characters**. It is **saved** on the CAMERA record,
+  one float per used node with a limit, keyed by its string id ([save](../formats/save.md#camera-type-56-id-1051-the-world-record)), so a once-only
+  line stays said across a save and a load; an import resets them ([import](../formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
+  Meitou: `Saving/LineUseSave`.
 - `chance permanent` rolls are per character; not written by `Character::serialise` (fcs.def's "saved forever" was not found).
 - **Locks** are per character (default the DIALOGUE's `locked`) and **saved** in the character's save record as pairs `lok0`, `lok1`, ...:
   the string is the DIALOGUE string id, the bool of the same key "locked" (writer `FUN_140679900`, reader `FUN_14067f780`).
@@ -691,7 +706,7 @@ Talk menu's dry run is picking.
 | 68 IS_INDOORS | S's building handle is set (slot 59 `FUN_1405ce020`: its carrier's, its bed's or cage's building, else the one it stands in) | Bool |
 | 69 HAS_ILLEGAL_ITEM | members of S's squad that are S or that Me perceives (`FUN_140855960`) carry an item of the set at `+0x100` of Me's town's faction (else Me's faction) (`FUN_140745f70`, any quantity, one scan of the item list of the carrier's inventory `+0x2e8`; **Observed** by a player report 2026-11-15: the worn backpack's contents are found, a bag carried in the grid is not, so contraband in one is never found; Meitou fix "Bags in the inventory", on by default, also searches carried bags, `World.BagSearchFix`); each carrier found (its first such item) posts "{1} has been discovered smuggling {2}" and becomes the dialogue's target (`FUN_140671930`, [retargeting](#retargeting); Meitou: not yet); the result is the 0/1 found. **Observed** (KenshiLib 1ce4a16: Faction +0x90 `tradeCulture`, its `illegalItems` set at +0x68, the tree head 8 further): the set is the faction culture's `illegal goods`; base data: Holy Nation lists Hashish and the forbidden books its gate guards' lines name (DIALOGUE 52700, event 1; Shek gate guard 9553, event 1; Empire gate guard 9521, event 3) | Num2 on 0/1 |
 | 70 USING_MY_TRAINING_EQUIPMENT | S's `+0x158` is Me's faction (**Verified**, `FUN_140676950` case 0x46): the faction of the training dummy S is using, the field event 59 reads ([ambient conversations](#ambient-conversations)); Meitou `DialogueSystem.TrainingDummyOwner` | Bool |
-| 73 TOWN_LEVEL_CURRENT_LOCATION / 74 PLAYERS_BEST_TOWN_LEVEL | Me's current building (Character slot 15 `+0x78`) has a town (Building slot 77) whose faction is the player's: its `+0x388` ([plevel](factions-squads-towns.md)); otherwise false whatever the value (73) / the highest `+0x388` over the player faction's towns (`FUN_140928cc0`), −1 with none (74) | Num3 |
+| 73 TOWN_LEVEL_CURRENT_LOCATION / 74 PLAYERS_BEST_TOWN_LEVEL | Me's current building (Character slot 15 `+0x78`) has a town (Building slot 77) whose faction is the player's: its `+0x388` ([plevel](factions-squads-towns.md)); otherwise false whatever the value (73) / the highest `+0x388` over the player faction's towns (`FUN_140928cc0`), −1 with none (74). Meitou: placed towns of the player's faction count with their kept level (`PopulationSystem.LevelOf`) | Num3 |
 | 75 IN_A_PLAYER_TOWN | S's [status town](carry-loot.md#the-status-town) (`+0x88`, through Character slot 14) is set and its faction is the player's (`+0x250`), whatever the town's type: so a player outpost counts, and so does a town out to 1.5 x its radius once entered (**Verified**, case 0x4b of `FUN_140676950`). Meitou `DialogueSystem.InPlayerTown`, the status town as for DC 31 | Bool |
 | 76 TARGET_CHARACTER_EXISTS | there is a subject | Bool |
 | 77 IS_RECRUITABLE | no while the player faction holds CONSTANTS `max faction size` characters (`DAT_142133f50`, summed over its squads), for S of combat level ≥ 25 (`FUN_140885050`: the mean of max(martial arts, melee attack), max(dodge, melee defence), max(dexterity, strength), the stored CharStats values) or of class law, military, trader or diplomat; yes otherwise (**Verified**, decompile of case 0x4d) | Bool |

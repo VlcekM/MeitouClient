@@ -200,7 +200,7 @@ public class ParticleTests
     {
         var install = GameInstall.Locate();
         Assert.SkipWhen(install is null, $"No Kenshi install configured ({GameInstall.EnvironmentVariable}).");
-        var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+        var db = InstallData.BaseGame!;
         var library = ParticleLibrary.Load(install!);
         var ash = WeatherEffectAdapter.FromName(db, "Kenshi_Ash-Flakes");
         Assert.Equal(["Kenshi_Ash-Flakes_Light", "poison gas [White]"], ash.Effects.Select(e => e.Effect.Name));
