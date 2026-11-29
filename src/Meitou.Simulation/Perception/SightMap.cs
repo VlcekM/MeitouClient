@@ -125,10 +125,11 @@ public sealed class SightMap
     readonly record struct Room(string Key, InteriorVolume Volume, bool EnforcesCeiling);
     /// <summary>
     /// A lamp, the room it lights (-1: outdoors or not an interior lamp), its floor there, whether the <c>interiorlamps</c> switch lights it at
-    /// any daylight (a town building's interior lamp, as the renderer draws those; a player lamp keeps its own rule, as drawn), and whether it has
-    /// power only while it is not daytime (an outdoor light of a light building, <see cref="ISightSource.IsLightBuilding"/>).
+    /// any daylight (a town building's interior lamp, as the renderer draws those; a player lamp keeps its own rule, as drawn), whether it has
+    /// power only while it is not daytime (an outdoor light of a light building, <see cref="ISightSource.IsLightBuilding"/>), and the player
+    /// building it stands on (null for a town building's), whose machine's power factor scales it (<see cref="PowerFactor"/>).
     /// </summary>
-    readonly record struct Lamp(WorldLight Light, int Room, int Floor, bool AllDay, bool Clocked);
+    readonly record struct Lamp(WorldLight Light, int Room, int Floor, bool AllDay, bool Clocked, string? Site = null);
     /// <summary>
     /// A player building's room (-1: it has none), the record it was made for (an upgrade makes it anew) and whether it is in the cells now.
     /// </summary>
@@ -227,6 +228,10 @@ public sealed class SightMap
     /// The daylight factor of this tick (<see cref="WorldLights.DaylightFactor"/>).
     /// </summary>
     public float Daylight { get; private set; } = 1;
+    /// <summary>
+    /// The world's machines, whose power factor scales the player buildings' lamps (<see cref="PowerFactor"/>; null before the first update).
+    /// </summary>
+    Production.MachineRegistry? _machines;
 
     /// <summary>
     /// Adds a town building's room and lamps once (when its town registers, <see cref="Locks.FixtureRegistry.RegisterSite"/>).
@@ -364,6 +369,7 @@ public sealed class SightMap
     public void Update(World world)
     {
         Daylight = WorldLights.DaylightFactor((float)(world.GameHours % 24), world.Settings.Sunrise, world.Settings.Sunset);
+        _machines = world.Machines;
         var table = world.Characters;
         var prev = table.Previous;
         _count = table.HighWater;
@@ -646,7 +652,7 @@ public sealed class SightMap
     /// </summary>
     float Gain(Lamp lamp, int slot, Vector3 at, bool inside, int floor)
     {
-        var (l, room, lampFloor, _, _) = lamp;
+        var (l, room, lampFloor, _, _, _) = lamp;
         if (!Powered(lamp) || l.Interior != inside) return 0;
         // The original also matches the light's floor when both are inside; a lamp of another building's interior is taken as on another floor.
         if (inside && (room != _place[slot] || lampFloor != floor)) return 0;
@@ -661,7 +667,19 @@ public sealed class SightMap
             float cosOuter = MathF.Cos(l.OuterAngle * 0.5f), cosInner = MathF.Cos(l.InnerAngle * 0.5f);
             f *= Math.Clamp(cosInner != cosOuter ? (cos - cosOuter) / (cosInner - cosOuter) : cos >= cosOuter ? 1 : 0, 0, 1);
         }
-        return LampGain * l.Intensity * f;
+        return LampGain * l.Intensity * PowerFactor(lamp) * f;
+    }
+
+    /// <summary>
+    /// The share of a player building's lamp power its machine has (the original's slot 109 the light's power scale is multiplied by,
+    /// docs/formats/lights.md "Each update"): 0 while inactive, else the grid's granted / demand (1 without demand) x health; 1 for a town
+    /// building's lamp (a town's machines always have power) and a building without a machine.
+    /// </summary>
+    float PowerFactor(Lamp lamp)
+    {
+        if (lamp.Site is null || _machines?.Find(lamp.Site) is not { } machine) return 1;
+
+        return machine.Active ? machine.Power * machine.Health : 0;
     }
 
     /// <summary>
@@ -775,7 +793,7 @@ public sealed class SightMap
                 if (!(placed.Intensity > 0) || !(placed.Radius > 0)) continue;
                 var l = room >= 0 ? placed with { Interior = true, Floor = site.Floor } : placed;
                 int lamp = _siteLamps.Count;
-                _siteLamps.Add(new Lamp(l, room, l.Floor, false, Clocked(_source!, l)));
+                _siteLamps.Add(new Lamp(l, room, l.Floor, false, Clocked(_source!, l), site.Id));
                 for (int x = CellOf(l.Position.X - l.Radius); x <= CellOf(l.Position.X + l.Radius); x++)
                     for (int z = CellOf(l.Position.Z - l.Radius); z <= CellOf(l.Position.Z + l.Radius); z++)
                         Into(_siteCells, (x, z), lamp);
