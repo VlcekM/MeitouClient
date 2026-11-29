@@ -3,6 +3,28 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.24.2
+
+- Picks a real GPU over a software renderer, lists every device in log.txt; Graphics card setting and `--gpu` (#1634)
+- Look presets on Faithful too; mods ship look presets, and the look row lists the enabled mods' presets
+- Stress-base benchmark: camera and simulation segments on a 163-character base
+- Code mods: move NPCs to another faction (Defect, DefectSquad), take over a town building (#1613, #1644)
+- Crafting benches keep leftover ingredients on a recipe switch for operators to carry off; critical weapon crafts give the next model up (#1631, #1553)
+- Operators take output for a higher job at once and check inventory room first, so full inventories no longer loop (#1624, #1652)
+- Builders fetch all a site still owes of a material (Fixes option); engineers repair every damaged door, and doors save their progress (#1545)
+- Medics keep up with carried patients and turn back from treated ones; Heal Carried AI option (#1562, #1572, #1645)
+- Caged prisoners: loaded ones no longer fight and vanish; picking, Use Tools and Use Strength reach neighbouring cages (#1594, #1605, #1618)
+- Turrets: watchtower roof nodes, 270-degree turn off walls, gunners at the use node, bolts no longer stuck in the mount (#1592, #1595, #1598, #1604)
+- Navmesh: Drowned Ruins shop and walkway, open ruins (Outposts s-I..s-V, Broken Watchtower), wall crests, Gunge trees, open bases (#1582, #1633, #1651, #1657)
+- Movement: walkers no longer cut through thin walls, onto parapets or zigzag short of ramps; dogs no longer shove their owners (#1570, #1585, #1587, #1602)
+- Raids: platoons wait outside closed gates, ransackers move on after a bash, raids aim outside outpost gates (#1570, #1589, #1642)
+- Building placement: Slopeless placements work; town block tests the nearest town; tilted rocks no longer mined from afar (#1550, #1643)
+- An attacked talker breaks off its conversation; corpse jobs skip bodies behind closed gates (#1638, #1640)
+- Saves: carried residents, chosen race and gender, mod factions and bar beds keep; Reset squad positions uses the saved camera (#1567, #1603, #1623, #1625)
+- Nav cache no longer freezes zones when squads are far apart; interior furniture effects (Hive hut campfire) (#1639, #1646)
+- Night rain as bright as the game's; terrain material cache shades correctly mid-bake; a mod's looping music no longer stacks (#1586, #1591, #1614)
+- The previous run's native crash is logged at start (#1619)
+
 ## v0.24.1
 
 - Code mods: full-screen post passes, lighting hooks with their own textures, look presets with mod settings, and mod settings on the Graphics tabs

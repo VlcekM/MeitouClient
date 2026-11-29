@@ -2,6 +2,14 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
+## v1.23.0
+
+- Look presets on Faithful too: Save as, Share and Paste under Faithful, one look list for both sides
+- The look row lists the enabled mods' presets and writes a chosen preset's mod settings
+- Faithful presets hold only the technique choices above Faithful's caps, as the game sets them
+- Benchmark page: new stress-base scenario (camera and simulation segments on a 163-character base, for game v0.24.2 and newer)
+- Double-clicking a version installs it, or selects it to play when installed
+
 ## v1.22.0
 
 - macOS: launches the new engine `.app` bundle (Game Mode support), adds Metal benchmarking and Apple GPU tiers, and improves Steam Workshop sync (#1510)
