@@ -81,7 +81,7 @@ public sealed partial class AiSystem
     /// A character that cannot fight wants none: no working fighter, or no working arm (row 4's desire 0, <see cref="SelfPreservation.AttackDesire"/>:
     /// every combat goal plans through 4); a crawler and a turret's gunner none but a protect goal, on row 4's terms (<see cref="ProtectsCrawling"/>).
     /// </summary>
-    float FightDesire(World world, int slot, TaskType type, Squad squad)
+    float FightDesire(World world, int slot, TaskType type, Squad squad, Blackboard? board, TaskTargetType targeting)
     {
         if (world.Characters.Cold(slot) is not { Fighter.CanAttack: true, Medical: { } medical } cold) return 0;
         if (Protects(type) ? !ProtectsCrawling(world, slot, cold) : medical.Crawling || cold.Gunning is not null) return 0;
@@ -98,7 +98,7 @@ public sealed partial class AiSystem
             TaskType.ProtectOwnSquad => ProtectGoalDesire(world, slot, TaskType.ProtectAllies, squad, cold, passive || sneaking),
             // 41's desire is the constant 2 (AI slot 0x178, FUN_1406415d0, Verified): the slave's Slave list weighs it above the other fighting goals.
             TaskType.AttackEnemiesOfMySlavemaster => MasterDesire,
-            TaskType.Bodyguard => BodyguardDesire(world, slot, squad),
+            TaskType.Bodyguard => BodyguardDesire(world, slot, squad, board, targeting),
             _ => 1,
         };
     }
@@ -164,14 +164,15 @@ public sealed partial class AiSystem
     /// <see cref="AggroSystem.FindFoe"/>, factor 1 with a pick. Protect goals: <see cref="ProtectPick"/>. <paramref name="pending"/>: the fights the
     /// serial step started this tick, by target (<see cref="SendFights"/>). Reads only the last tick's state (any thread in the think).
     /// </summary>
-    (float Factor, CharacterId Target) FightPick(World world, int slot, TaskType type, Squad squad, IReadOnlyDictionary<int, int>? pending = null)
+    (float Factor, CharacterId Target) FightPick(World world, int slot, TaskType type, Squad squad, Blackboard? board,
+        TaskTargetType targeting, IReadOnlyDictionary<int, int>? pending = null)
     {
         // An animal in a bed cannot plan any fight: the melee rows need it ready for action and standing, and no row of its repertoire gets it out of
         // the bed (docs/game/ai-tasks.md "Animals in beds").
         if (world.Characters.Cold(slot) is { } lying && Repertoire.StuckInBed(world, lying))
             return (0, CharacterId.None);
 
-        if (type == TaskType.Bodyguard) return BodyguardPick(world, slot, squad, pending);
+        if (type == TaskType.Bodyguard) return BodyguardPick(world, slot, squad, board, targeting, pending);
         if (Protects(type)) return ProtectPick(world, slot, type, squad, pending: pending);
         var foe = type switch
         {
@@ -209,16 +210,16 @@ public sealed partial class AiSystem
     /// also holds enemies no longer seen or heard, which no finder picks, so the fighter stood in its stance until their entries decayed (#1035;
     /// docs/game/combat.md "Leaving a fight").
     /// </summary>
-    float FightFactor(World world, int slot, TaskType type, AiMind mind)
+    float FightFactor(World world, int slot, TaskType type, AiMind mind, Blackboard board, TaskTargetType targeting)
     {
         if (mind.Goal?.Task.Type == type && world.Characters.Cold(slot) is { InCombat: true } cold && OwnsFight(cold, mind))
         {
-            if (type == TaskType.Bodyguard) return BodyguardPick(world, slot, mind.Squad).Factor;
+            if (type == TaskType.Bodyguard) return BodyguardPick(world, slot, mind.Squad, board, targeting).Factor;
             if (Protects(type)) return ProtectPick(world, slot, type, mind.Squad, attacker: false).Factor;
             if (_aggro?.SensesOf(slot) is { Enemies: > 0 } && FightHasTarget(world, slot)) return 1;
         }
 
-        return FightPick(world, slot, type, mind.Squad).Factor;
+        return FightPick(world, slot, type, mind.Squad, board, targeting).Factor;
     }
 
     /// <summary>
@@ -322,13 +323,14 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// Asks the serial step for the fight of a combat goal or of Self preservation (<see cref="FightPick"/>; <see cref="SendFights"/>).
-    /// Writes only its own mind.
+    /// Asks the serial step for the fight of a combat goal or of Self preservation (<see cref="FightPick"/>; <see cref="SendFights"/>), whose pick
+    /// resolves 45 Bodyguard's target hand by <paramref name="targeting"/> (the goal's). Writes only its own mind.
     /// </summary>
-    void AskFight(World world, int slot, TaskType type, AiMind mind)
+    void AskFight(World world, int slot, TaskType type, AiMind mind, TaskTargetType targeting)
     {
-        mind.FightTarget = FightPick(world, slot, type, mind.Squad).Target;
+        mind.FightTarget = FightPick(world, slot, type, mind.Squad, BoardOf(mind, mind.Squad), targeting).Target;
         mind.FightGoal = type;
+        mind.FightTargeting = targeting;
         if (!mind.FightTarget.IsNone) Interlocked.Exchange(ref _fighting, 1);
     }
 
@@ -624,28 +626,32 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// 45 Bodyguard's desire (AI slot 44 <c>FUN_1405991c0</c>, <b>Verified</b>): 1 when its target, the squad leader (targeting LEADER), is the
-    /// character itself or one its last look sensed now (seen or heard), else 0.
+    /// 45 Bodyguard's desire (AI slot 44 <c>FUN_1405991c0</c>, <b>Verified</b>): 1 when its target hand (the goal's <c>targeting</c>:
+    /// <see cref="TaskTargetType.Leader"/> the squad leader, <see cref="TaskTargetType.SquadMission"/> the contract's mission target, which
+    /// <c>FUN_1402704e0</c> fills) is the character itself or one its last look sensed now (seen or heard), else 0.
     /// </summary>
-    float BodyguardDesire(World world, int slot, Squad squad)
+    float BodyguardDesire(World world, int slot, Squad squad, Blackboard? board, TaskTargetType targeting)
     {
-        var leader = squad.Leader;
-        if (leader.Slot == slot && world.Characters.IdOf(slot) == leader) return 1;
+        var guarded = Guarded(targeting, squad, board);
+        if (guarded.IsNone) return 0;
+        if (world.Characters.IdOf(slot) == guarded) return 1;
 
-        return _aggro?.SensesOf(slot) is { } senses && senses.Knows(leader, now: true) ? 1 : 0;
+        return _aggro?.SensesOf(slot) is { } senses && senses.Knows(guarded, now: true) ? 1 : 0;
     }
 
     /// <summary>
-    /// 45 Bodyguard's plan (row 45, list B !16 !39, <b>Verified</b> from the registry): with neither its target, the squad leader, nor itself under
-    /// a melee threat (state 16 on the leader, 39 on itself: <see cref="CharacterFacts.ImmediateThreat"/>) the goal neither acts nor has an effect
-    /// and the scorer drops it (factor 0); else row 13 Attacking attackers of, the only provider of !16 and !39, on the goal's target: the
-    /// leader's attacker (<c>AI::findAttackerOf</c>, <see cref="Combat.CombatSystem.BestAttackerOf"/> with the looker counted), none or one deep
-    /// water bars failing the plan. Reads only the last tick's state (any thread in the think).
+    /// 45 Bodyguard's plan (row 45, list B !16 !39, <b>Verified</b>): with neither its target hand (as the desire) nor itself under a melee threat
+    /// (state 16 on the hand's character, 39 on itself: <see cref="CharacterFacts.ImmediateThreat"/>) the goal neither acts nor has an effect and
+    /// the scorer drops it (factor 0); else row 13 Attacking attackers of, the only provider of !16 and !39, on the goal's target: that character's
+    /// attacker (<c>AI::findAttackerOf</c>, <see cref="Combat.CombatSystem.BestAttackerOf"/> with the looker counted), none or one deep water bars
+    /// failing the plan. Reads only the last tick's state (any thread in the think).
     /// </summary>
-    (float Factor, CharacterId Target) BodyguardPick(World world, int slot, Squad squad, IReadOnlyDictionary<int, int>? pending = null)
+    (float Factor, CharacterId Target) BodyguardPick(World world, int slot, Squad squad, Blackboard? board, TaskTargetType targeting,
+        IReadOnlyDictionary<int, int>? pending = null)
     {
         var table = world.Characters;
-        if (_combat is not { } fights || !table.TryResolveNext(squad.Leader, out int lead)) return (0, CharacterId.None);
+        var guarded = Guarded(targeting, squad, board);
+        if (_combat is not { } fights || !table.TryResolveNext(guarded, out int lead)) return (0, CharacterId.None);
 
         bool threatened = CharacterFacts.ImmediateThreat(fights, world, lead) || CharacterFacts.ImmediateThreat(fights, world, slot);
         if (!threatened) return (0, CharacterId.None);
@@ -656,6 +662,19 @@ public sealed partial class AiSystem
         var id = new CharacterId(foe, table.Previous[foe].Generation);
         return SwimBarred(world, slot, id) ? (0, CharacterId.None) : (1, id);
     }
+
+    /// <summary>
+    /// The character a 45 Bodyguard goal guards, from its target hand (<c>FUN_1402704e0</c>, <b>Verified</b>): targeting
+    /// <see cref="TaskTargetType.Leader"/> the squad leader (<c>FUN_14079aea0</c>), <see cref="TaskTargetType.SquadMission"/> the contract's
+    /// mission target (<c>FUN_140269b60</c>, <see cref="Blackboard.MissionTarget"/>, none without a mission); none for the rest (the base data's
+    /// 45 goals are all LEADER or SQUAD_MISSION).
+    /// </summary>
+    static CharacterId Guarded(TaskTargetType targeting, Squad squad, Blackboard? board) => targeting switch
+    {
+        TaskTargetType.Leader => squad.Leader,
+        TaskTargetType.SquadMission => board?.MissionTarget ?? CharacterId.None,
+        _ => CharacterId.None,
+    };
 
     #endregion
 
@@ -706,8 +725,11 @@ public sealed partial class AiSystem
             var goal = mind.FightGoal;
             mind.FightTarget = CharacterId.None;
             if (!table.Next[s].Alive || cold.InCombat) continue;
-            if (_pendingFights.Count > 0 && FightPick(world, s, goal, mind.Squad, _pendingFights).Target is { IsNone: false } again)
-                foe = again;
+            var board = BoardOf(mind, mind.Squad);
+            var again = _pendingFights.Count > 0
+                ? FightPick(world, s, goal, mind.Squad, board, mind.FightTargeting, _pendingFights).Target
+                : CharacterId.None;
+            if (!again.IsNone) foe = again;
 
             if (!table.TryResolveNext(foe, out int f) || table.Cold(f) is not { Medical.Incapacitated: false }) continue;
             bool self = goal == TaskType.SelfPreservation, protects = self || Protects(goal);

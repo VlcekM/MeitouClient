@@ -232,8 +232,8 @@ public sealed partial class FirstAidSystem
 
     /// <summary>
     /// A chained slave on the medic squad's slave list (pass 3's candidates, <c>FUN_14099f690</c>: the platoon's ownerships): a slave member of the
-    /// squad or one that obeys it (<see cref="CharacterCold.SlaveMaster"/>). Stand-in: <c>SlaveMaster</c> is runtime only, so a slave with no known
-    /// master (after a load, <see cref="MasterUnknown"/>) counts for every squad of its owner faction.
+    /// squad or one that obeys it (<see cref="CharacterCold.SlaveMaster"/>). Stand-in: a slave with no known master (one whose save named none that
+    /// is in the world yet, <see cref="MasterUnknown"/>) counts for every squad of its owner faction.
     /// </summary>
     static bool SquadSlave(CharacterCold medic, CharacterCold slave) =>
         slave.SlaveState == 1 && LockSystem.Chained(slave)

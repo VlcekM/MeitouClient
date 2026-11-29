@@ -135,6 +135,25 @@ static partial class LightingHookFile
     }
 
     /// <summary>
+    /// A character surface hook's file (docs/modding.md "Character surface hooks"), checked as a lighting hook's is, its file-scope names given
+    /// names of their own (<c>meitouSurface&lt;index&gt;_&lt;name&gt;</c>); null, with the reason, when it is refused or defines no
+    /// <c>void hookSurface(...)</c>.
+    /// </summary>
+    internal static string? ParseSurface(string text, int index, out string? problem)
+    {
+        problem = Problem(text, out var names);
+        if (problem is not null) return null;
+        if (!HookSurfaceRegex().IsMatch(Clean(text)))
+        {
+            problem = "it defines no void hookSurface(...)";
+            return null;
+        }
+
+        var renamed = names.ToDictionary(n => n, n => $"meitouSurface{index}_{n}", StringComparer.Ordinal);
+        return WordRegex().Replace(text, m => renamed.GetValueOrDefault(m.Value, m.Value));
+    }
+
+    /// <summary>
     /// The text with every declared name, wherever it stands, replaced by its own name in the shaders.
     /// </summary>
     static string Rename(string text, List<string> names, int index)
@@ -201,6 +220,12 @@ static partial class LightingHookFile
     /// <summary>
     /// A word.
     /// </summary>
+    /// <summary>
+    /// A character surface hook's entry point, <c>void hookSurface(</c>.
+    /// </summary>
+    [GeneratedRegex(@"\bvoid\s+hookSurface\s*\(")]
+    private static partial Regex HookSurfaceRegex();
+
     [GeneratedRegex(@"\b[A-Za-z_]\w*\b")]
     private static partial Regex WordRegex();
 

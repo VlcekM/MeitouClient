@@ -538,6 +538,7 @@ sealed partial class GameHost(
     {
         CreateFeatures();
         Modding.InstallLightingHooks();
+        Modding.InstallCharacterSurfaceHooks();
         ActionLogs.Scope = WorldOptions.ActionLog;
         try
         {

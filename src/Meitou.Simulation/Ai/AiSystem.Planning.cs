@@ -398,7 +398,7 @@ public sealed partial class AiSystem
 
             foreach (var need in row.Needs)
             {
-                bool holds = need.State == StateType.IsAggressionTowards ? FollowedThreatened() == need.Holds : Holds(need, default);
+                bool holds = need.State == StateType.IsAggressionTowards ? FollowedThreatened(goal) == need.Holds : Holds(need, default);
                 if (!holds) return false;
             }
 
@@ -406,11 +406,18 @@ public sealed partial class AiSystem
         }
 
         /// <summary>
-        /// State 16 for the scorer's drop (<see cref="GivesNothingNow"/>): the followed character (<see cref="Followed"/>) has a threat within 40 (its
-        /// <c>+0x2b0</c>, <c>FUN_14059de10</c>, <see cref="CharacterFacts.ImmediateThreat"/>).
+        /// State 16 for the scorer's drop (<see cref="GivesNothingNow"/>): the goal's target hand (<see cref="GoalFollowed"/>) has a threat within
+        /// 40 (its <c>+0x2b0</c>, <c>FUN_14059de10</c>, <see cref="CharacterFacts.ImmediateThreat"/>).
         /// </summary>
-        bool FollowedThreatened() =>
-            Followed() is >= 0 and var at && _system._combat is { } combat && CharacterFacts.ImmediateThreat(combat, _world, at);
+        bool FollowedThreatened(AiGoal goal) =>
+            GoalFollowed(goal) is >= 0 and var at && _system._combat is { } combat && CharacterFacts.ImmediateThreat(combat, _world, at);
+
+        /// <summary>
+        /// The slot of the goal's target hand (<see cref="Guarded"/>, the goal's <c>targeting</c>, as 45 Bodyguard's desire and pick read it); -1 for
+        /// an empty hand or one not in the world.
+        /// </summary>
+        int GoalFollowed(AiGoal goal) =>
+            _world.Characters.TryResolveNext(Guarded(goal.Task.Target, _mind.Squad, _board), out int at) ? at : -1;
 
         /// <summary>
         /// Whether goal <paramref name="type"/> is its own plan, acted out by an engine system (the assault, the combat goals, Medic:

@@ -346,6 +346,15 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(FcsRecord State, CharacterId Owner)> Slavers = [];
         /// <summary>
+        /// The platoon records whose slave list is written once every character has a handle, with the squad id their slaves obey
+        /// (<see cref="CharacterCold.SlaveMaster"/>).
+        /// </summary>
+        public readonly List<(FcsRecord Record, int Squad)> SlaveLists = [];
+        /// <summary>
+        /// The slaves (state 1) written, with the squad each obeys.
+        /// </summary>
+        public readonly List<(int Master, CharacterCold Slave)> Slaves = [];
+        /// <summary>
         /// The handle each character written got, by its cold state (a stored member has no id).
         /// </summary>
         public readonly Dictionary<CharacterCold, Hand> ColdHandles = new(ReferenceEqualityComparer.Instance);
@@ -474,6 +483,8 @@ public static partial class SaveCapture
             if (pass.Handles.TryGetValue(owner, out var slaver)) slaver.Write(state, SlaveSave.SlaverKey);
         }
 
+        WriteSlaveLists(game, pass);
+
         // The queued orders name their target character the same way (`tjobT<i>`); one not saved leaves the null handle.
         foreach (var (record, prefix, who) in pass.OrderTargets)
             (pass.Handles.TryGetValue(who, out var hand2) ? hand2 : Hand.Null).Write(record, prefix);
@@ -490,6 +501,43 @@ public static partial class SaveCapture
             if (item.Written is { } record && pass.Handles.TryGetValue(owner, out var hand)) hand.Write(record, "ownedby");
         }
     }
+
+    /// <summary>
+    /// Marks a platoon record for its slave list (<see cref="SlaveListSave"/>): the slaves that obey <paramref name="squad"/> (-1: none known, the
+    /// record keeps the list it has).
+    /// </summary>
+    static void NoteSlaves(FcsRecord record, int squad)
+    {
+        if (squad >= 0) s_memoryPass?.SlaveLists.Add((record, squad));
+    }
+
+    /// <summary>
+    /// Each marked platoon's slave list: the slaves written that obey its squad, and the entries it was read with that name a character the save
+    /// still holds whose master this capture does not know: one it did not write (in a platoon never made), or a slave still waiting for the master
+    /// its loaded list names (<see cref="SavedPopulation.ListedSlaves"/>).
+    /// </summary>
+    static void WriteSlaveLists(SaveGame game, MemoryPass pass)
+    {
+        if (pass.SlaveLists.Count == 0) return;
+
+        var written = new Dictionary<(int C, int I), CharacterCold>();
+        foreach (var (cold, hand) in pass.ColdHandles) written[(hand.C, hand.I)] = cold;
+        var inSave = game.Characters.Select(sc => (sc.Handle.C, sc.Handle.I)).ToHashSet();
+        var byMaster = pass.Slaves.ToLookup(s => s.Master, s => s.Slave);
+        foreach (var (record, squad) in pass.SlaveLists)
+        {
+            var kept = SlaveListSave.Read(record).Where(h => inSave.Contains((h.C, h.I)) && !Settled(written, h));
+            var obeying = byMaster[squad].Select(c => pass.ColdHandles.GetValueOrDefault(c, Hand.Null)).Where(h => !h.IsNull);
+            SlaveListSave.Write(record, kept.Concat(obeying));
+        }
+    }
+
+    /// <summary>
+    /// Whether the capture wrote the character a read slave-list entry names and knows whether it belongs on a list: free or escaped, or a slave with
+    /// a master (whose own list takes it).
+    /// </summary>
+    static bool Settled(Dictionary<(int C, int I), CharacterCold> written, Hand entry) =>
+        written.TryGetValue((entry.C, entry.I), out var cold) && !(cold.SlaveState == 1 && cold.SlaveMaster < 0);
 
     /// <summary>
     /// The saved carry links not yet relinked: each keeps its partner's handle while that character is in the save, else is cleared.
@@ -860,6 +908,7 @@ public static partial class SaveCapture
 
             // The platoon's `imprisoned` is set only when it unloads (FUN_1407ef4b0), which these squads do not: the record keeps the save's value.
             SetCharCount(platoon);
+            NoteSlaves(platoon.Record, squad.Id);
         }
 
         DropGone(builder, spawned, seen);
@@ -1050,6 +1099,7 @@ public static partial class SaveCapture
         CrimeSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
+        if (cold is { SlaveState: 1, SlaveMaster: >= 0 }) s_memoryPass?.Slaves.Add((cold.SlaveMaster, cold));
         DialogueSave.Write(g, cold);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").
@@ -1330,6 +1380,7 @@ public static partial class SaveCapture
             else if (sp.MemorySet) NoteMemory(platoon.Record, sp.Memory);
             WriteSavedMembers(builder, world, data, options, clock, buildings, races, platoon, sp, squad);
             SetCharCount(platoon);
+            NoteSlaves(platoon.Record, squad?.Id ?? p?.Stored?.SquadId ?? sp.SquadId);
         }
     }
 
@@ -1804,6 +1855,7 @@ public static partial class SaveCapture
                     .Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))
                     .ToList();
                 var sp = WriteWorldSquad(squad, roamer, members, into, declared);
+                NoteSlaves(sp.Record, squad.Id);
                 if (roamer is not null) _written[roamer.Id] = sp;
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
             }
@@ -1889,6 +1941,7 @@ public static partial class SaveCapture
                     Ground(_world, p.Position), ai: stored.Ai, memory: stored.Memory, imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
                     into: into, missionTown: p.Target);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
+                NoteSlaves(_written[p.Id].Record, stored.SquadId);
                 WriteBaseTown(_written[p.Id].Record, p);
                 if (p.Guest) WriteGuestAnchor(_written[p.Id].Record, stored.Anchor);
                 if (p.Guest) _written[p.Id].Position = Ground(_world, p.Position);

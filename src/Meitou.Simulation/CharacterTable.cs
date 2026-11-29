@@ -1233,7 +1233,8 @@ public sealed class CharacterCold
 
     /// <summary>
     /// The squad a slave obeys (the original's owner handle naming a platoon; -1 none): job 187 Obedient Slave runs that squad's <c>Slave AI
-    /// Goals</c> (<see cref="Ai.AiSystem"/>). Runtime only (not saved, not hashed): set where the slave is made or sold.
+    /// Goals</c> (<see cref="Ai.AiSystem"/>). Set where the slave is made or sold; saved as the master platoon's slave list
+    /// (<see cref="Saving.SlaveListSave"/>), not hashed.
     /// </summary>
     public int SlaveMaster { get; set; } = -1;
 

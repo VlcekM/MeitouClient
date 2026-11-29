@@ -227,6 +227,7 @@ static class CharacterShaders
         out float vHidden;
         //MOTION_OUT
         out vec4 vColour;
+        out vec4 vMeshColour;   // the mesh's own vertex colour, as the file holds it (the code mods' character surface hooks read it)
         out vec4 vBlood;        // the blood mapping of character.hlsl (cylinder projection of the part in its own space), before the race scale
         out float vSoak;        // how wet the water's mark leaves the vertex (0..1)
         out vec3 vBind;         // the vertex in the mesh's own space, as modelled (the water beads sit there: CharacterSurface.wetBeads)
@@ -264,6 +265,7 @@ static class CharacterShaders
             vUv = aUv;
             // An icon mesh's own vertex colours (a body's carry the morph slot and limb bits); elsewhere the mesh's up axis in the world, the hair's strand (CharacterSurface).
             vColour = view.fogDistance < 0.0 && view.fogDistance > -1.5 ? aColour : vec4(n[1], 0.0);
+            vMeshColour = aColour;
             // character.hlsl: x = height along the mesh's Y, y = angle round it (atan2(normal.x, normal.z) / 2pi), z = the angle shifted by half a turn (the wrap), w = normal.z.
             float turn = atan(aNormal.x, aNormal.z) / 3.14159265359 * 0.5;
             vBlood = vec4(aPosition.y, turn, turn > 0.0 ? turn - 0.5 : turn + 0.5, aNormal.z);
@@ -418,6 +420,7 @@ static class CharacterShaders
             CharMaterial m = materials.items[vMaterial];
             uint f = m.flags;
             if ((f & 32768u) != 0u) discard;
+            if ((m.vestCount & 65536u) != 0u) discard;   // a code mod's overlay (CharacterSurfaceHooks) writes no depth
             bool cut = false;
             if (m.shading == 2u) cut = (f & 1u) != 0u && dot(hairTex(m, vUv), m.alphaChannel) < m.alphaThreshold;
             else if (m.shading != 1u)
@@ -471,6 +474,7 @@ static class CharacterShaders
         flat in uint vInterior;
         in float vHidden;
         in vec4 vColour;
+        in vec4 vMeshColour;
         in vec4 vBlood;
         in float vSoak;
         in vec3 vBind;
@@ -533,6 +537,7 @@ static class CharacterShaders
             return surfaceOn ? d + skinThrough(l) : d;
         }
 
+        {{CharacterSurfaceHooks.Block()}}
         void main()
         {
             // The backend's discard workaround: preserve the rasterized depth, with writes deferred until after alpha rejection.
@@ -553,7 +558,11 @@ static class CharacterShaders
             uint f = m.flags;
             if (flag(f, 32768u)) DISCARD;   // its cut-out is still streaming in: a solid card would show
             bool glass = m.shading == 0u && flag(f, {{SeeThrough}}u);
-            if (pc.seeThrough == 2u && !glass) DISCARD;
+            // A code mod's overlay (CharacterSurfaceHooks): drawn by the main view's blended see-through pass alone (a portrait or an icon has none).
+            bool overlay = (m.vestCount & {{CharacterSurfaceHooks.Overlay}}u) != 0u;
+            if (pc.seeThrough == 2u && !glass && !overlay) DISCARD;
+            if (pc.seeThrough != 2u && overlay) DISCARD;
+            float surfaceAlpha = 1.0;
             float opacity = 1.0;
             vec3 n = geometric;
             if (m.shading != 2u && !FRONT_FACING) n = -n;
@@ -750,6 +759,9 @@ static class CharacterShaders
                 }
                 woundMetal = metal; woundGloss = gloss;
             }
+            {{CharacterSurfaceHooks.Call()}}
+            if (!overlay) surfaceAlpha = 1.0;   // only an overlay is blended
+            else if (surfaceAlpha <= 0.002) DISCARD;
             if (cut) DISCARD;
             if (view.fogDistance < -4.5) { fragColour = vec4(0.0); return; }   // a studio depth draw (CharacterRenderer.Studio): the cut-outs only
             // The game writes character albedo darkened: 0.7 for bodies, heads and hair (character.hlsl DARKEN), 0.8 for worn items (skin.hlsl); not its icons (rtticons.hlsl,
@@ -934,7 +946,7 @@ static class CharacterShaders
             // A presentation fill (CharacterRenderer.Fill, 0 in play): ambient light, stronger towards the silhouette as a back light rims it.
             if (view.fogDistance > 0.0) colour += albedo * pc.fill.rgb * (1.0 + 2.0 * pow(1.0 - max(dot(n, v), 0.0), 3.0));
             if (view.fogDistance > 0.0) colour = atmoApply(colour, view.eye, vWorld);
-            fragColour = vec4(colour, pc.seeThrough == 2u ? opacity : 1.0);
+            fragColour = vec4(colour, (pc.seeThrough == 2u ? opacity : 1.0) * surfaceAlpha);
         }
         """;
 
@@ -957,6 +969,7 @@ static class CharacterShaders
             CharMaterial m = materials.items[vMaterial];
             uint f = m.flags;
             if ((f & 32768u) != 0u) discard;
+            if ((m.vestCount & 65536u) != 0u) discard;   // a code mod's overlay (CharacterSurfaceHooks) writes no depth
             bool cut = false;
             if (m.shading == 2u && (f & 1u) != 0u)
                 cut = dot(hairTex(m, vUv), m.alphaChannel) < m.alphaThreshold;
@@ -993,6 +1006,7 @@ static class CharacterShaders
             CharMaterial m = materials.items[vMaterial];
             uint f = m.flags;
             if ((f & 32768u) != 0u) discard;
+            if ((m.vestCount & 65536u) != 0u) discard;   // a code mod's overlay (CharacterSurfaceHooks) writes no depth
             if (m.shading == 2u && (f & 1u) != 0u) { if (dot(hairTex(m, vUv), m.alphaChannel) < m.alphaThreshold) discard; }
             else if (m.shading == 0u && (f & 512u) != 0u) { if (tex(m.tex[1], vUv).a < 0.6) discard; }
             // A see-through item writes no depth where it is blended, so the stored depth is what lies behind it, which the test below rejects.

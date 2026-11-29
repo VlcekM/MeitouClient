@@ -494,7 +494,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <see cref="EscapeDistanceSquared"/> (<b>Verified</b>; the town is <see cref="CharacterCold.StatusTown"/>). The owner is the master squad's
     /// leader (<see cref="Kidnap.ObedientSlave.OwnerOf"/>, Meitou's stand-in for the owner handle). With no owner handle the slave escapes in town
     /// too (<c>FUN_1404fe6e0</c> rejects a null handle); a master squad or saved owner (the save's <c>slaver</c> handle, or the Obedient Slave job's,
-    /// <see cref="Kidnap.ObedientSlave.PendingOwnerJob"/>) still waiting to load is kept, and so is one whose Meitou save lost its owner
+    /// <see cref="Kidnap.ObedientSlave.PendingOwnerJob"/>, or a saved platoon's slave list, <see cref="Listed"/>) still waiting to load is kept, and so
+    /// is one whose Meitou save lost its owner
     /// (<see cref="Saving.SavedCharacterLink.SlaverLost"/>) and a slave held in an owned cage (<see cref="CagedByOwner"/>).
     /// </summary>
     void EscapeFarFromOwner(World world)
@@ -506,7 +507,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1 } c) continue;
             if (Kidnap.ObedientSlave.OwnerOf(world, c) is not { } owner)
             {
-                bool pending = c.Save is { Slaver.IsNull: false } or { SlaverLost: true } || Kidnap.ObedientSlave.PendingOwnerJob(c) >= 0;
+                bool pending = c.Save is { Slaver.IsNull: false } or { SlaverLost: true } || Kidnap.ObedientSlave.PendingOwnerJob(c) >= 0
+                    || Listed(world, c);
                 if (c.SlaveMaster < 0 && !pending && !CagedByOwner(world, c)) FixtureRegistry.TagEscaped(world, c);
 
                 continue;
@@ -518,6 +520,12 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (Vector3.DistanceSquared(at, table.Next[owner.Slot].Position) > EscapeDistanceSquared) FixtureRegistry.TagEscaped(world, c);
         }
     }
+
+    /// <summary>
+    /// Whether a saved platoon's slave list still names the slave, waiting for that platoon's squad (<see cref="Saving.SavedPopulation.ListedSlaves"/>).
+    /// </summary>
+    static bool Listed(World world, CharacterCold c) =>
+        c.Save is { } link && world.Saved?.ListedSlaves.ContainsKey((link.Source.Handle.C, link.Source.Handle.I)) == true;
 
     /// <summary>
     /// Whether a slave is held in a cage that has an owner. Entering a cage gives the slave the cage's owner handle (<c>FUN_140330600</c>), a

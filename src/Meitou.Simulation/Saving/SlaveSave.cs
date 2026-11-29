@@ -13,7 +13,7 @@ namespace Meitou.Simulation.Saving;
 /// original's missing job 187). The owner and disobeys keys are written only while set and removed otherwise.
 /// The <c>slaver</c> keys name the leader of the squad the slave obeys once the capture has given every character a handle
 /// (<c>SaveCapture</c>); without a known master they are left as they were read until the slave is freed or handed to another master,
-/// then written as the null handle.
+/// then written as the null handle. The master squad itself is saved on its platoon's slave list (<see cref="SlaveListSave"/>), which wins at load.
 /// </summary>
 public static class SlaveSave
 {

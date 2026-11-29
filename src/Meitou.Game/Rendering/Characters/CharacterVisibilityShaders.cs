@@ -57,6 +57,7 @@ static partial class CharacterVisibilityShaders
             CharMaterial m = materials.items[vMaterial];
             uint f = m.flags;
             if ((f & {{CharacterShaders.AlphaPending}}u) != 0u) discard;
+            if ((m.vestCount & {{CharacterSurfaceHooks.Overlay}}u) != 0u) discard;   // a code mod's overlay: drawn by the see-through pass
             if (m.shading == {{CharacterShaders.ShadeHair}}u)
             {
                 if ((f & {{CharacterShaders.HasDiffuse}}u) != 0u && dot(hairTex(m, vUv), m.alphaChannel) < m.alphaThreshold) discard;

@@ -45,11 +45,11 @@ public enum TaskTargetType
     /// </summary>
     Self = 1,
     /// <summary>
-    /// <c>LEADER</c> (4 records): the squad leader's hand (Observed).
+    /// <c>LEADER</c> (4 records): the squad leader's hand (Verified: <c>FUN_1402704e0</c> fills it from <c>FUN_14079aea0</c>).
     /// </summary>
     Leader = 2,
     /// <summary>
-    /// <c>SQUAD_MISSION</c> (9 records): the Blackboard's mission target (Observed).
+    /// <c>SQUAD_MISSION</c> (9 records): the Blackboard's mission target (Verified: <c>FUN_1402704e0</c> fills it from <c>FUN_140269b60</c>).
     /// </summary>
     SquadMission = 3,
     /// <summary>
