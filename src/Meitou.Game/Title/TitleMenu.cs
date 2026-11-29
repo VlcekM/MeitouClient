@@ -54,6 +54,15 @@ sealed class TitleMenu(PlayerInterface player)
     ];
 
     /// <summary>
+    /// The Esc menu's buttons and the catalog messages their captions are (FUN_1409180e0, upper-cased; the layout's own "EXIT GAME" is replaced).
+    /// </summary>
+    internal static readonly (string Widget, string Caption)[] MenuCaptions =
+    [
+        ("NewGameButton", "New game"), ("SaveGameButton", "Save game"), ("LoadGameButton", "Load game"), ("OptionsButton", "Options"),
+        ("ExitGameButton", "Exit"), ("ResumeButton", "Resume"),
+    ];
+
+    /// <summary>
     /// The Meitou menu's buttons below the card: widget, caption and icon crop in the UI atlas.
     /// </summary>
     static readonly (string Widget, string Caption, UiRect Icon)[] MenuButtons =
