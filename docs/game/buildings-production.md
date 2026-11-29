@@ -338,7 +338,9 @@ shows the first failing message in this order (**Verified** unless marked):
   become unassigned if that handle no longer resolves) with "Player town '<a>' withing boundaries of <b>" ([rule](../formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
   No residents: the template lists none, and the resident pick (`Town::chooseResidents` `FUN_1409370d0`, from the building
   `default resident` / `residents override`) runs from `ZoneManager::loadPhase2` (`FUN_140a0e760`) only for towns whose faction
-  lacks the player flag (FACTION `+0x250`) (**Verified** by decompile and its only caller).
+  lacks the player flag (FACTION `+0x250`) (**Verified** by decompile and its only caller). The bar squads (`FUN_1409fcd20`, called from the
+  zone load `FUN_1409fdbd0`) have no such test (**Verified**, decompile). Meitou: `PopulationData.ResidentAdmit` gives a town of the player's
+  faction no residents and no default resident, for the squads and for every housing that lays its homes out; its bar squads are made.
 - **Town at materialization** (**Verified**, Steam/GOG 1.0.68: placement commit `FUN_1404d72a0`, building creation
   `FUN_14057cc70`, zone load `FUN_1409ffad0`, containment lookup `FUN_140928890`): the 5000-unit ghost lookup
   and wall pass above propose a town (`param_4`). In `FUN_14057cc70`, the radius check that logs

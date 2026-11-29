@@ -285,13 +285,15 @@ public static class SaveLoader
     /// </summary>
     static void LoadTowns(World world, SaveGame save, PopulationData data, SavedPopulation context)
     {
-        // The towns' replacements (replacementTown: the TOWN in their place, "" none).
+        // The towns' replacements (replacementTown: the TOWN in their place, "" none) and the code mods' guest flags, before anything houses them.
         data.ClearReplacements();
 
         foreach (var site in data.Sites)
         {
-            if (site.InstanceId.Length > 0 && context.TownStates.TryGetValue(site.InstanceId, out var state)
-                && state.Strings.GetValueOrDefault("replacementTown") is { Length: > 0 } replacement
+            if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
+
+            data.Guests.Read(site.Index, state);
+            if (state.Strings.GetValueOrDefault("replacementTown") is { Length: > 0 } replacement
                 && data.Db.Find(replacement) is { Type: FcsRecordType.Town } record)
             {
                 data.SetReplacement(site.Index, TownData.From(record));

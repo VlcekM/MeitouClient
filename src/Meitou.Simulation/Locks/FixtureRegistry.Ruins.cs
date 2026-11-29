@@ -77,7 +77,8 @@ public sealed partial class FixtureRegistry
         var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
         string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
         int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
-        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, PlayerOwnedIn(data, site, player));
+        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, PlayerOwnedIn(data, site, player),
+            data.ResidentAdmit(site, player));
         foreach (var b in town.Buildings.ToList())
         {
             bool home = homes.TryGetValue(b.Key, out var template);
@@ -217,10 +218,24 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The keys of a town's buildings that are the player's (<see cref="IsPlayers"/>): its residents are never housed in them
-    /// (docs/game/factions-squads-towns.md "Town residents").
+    /// (docs/game/factions-squads-towns.md "Town residents"). In a player town a code mod lets guests into (<see cref="GuestResidents"/>) every
+    /// building is the player's through the town's faction, so only those the player was given count (<see cref="Granted"/>).
     /// </summary>
-    public HashSet<string> PlayerOwnedIn(PopulationData data, int site, int player) =>
-        [.. data.Sites[site].Buildings.Where(b => IsPlayers(data, site, b, player)).Select(b => b.Key)];
+    public HashSet<string> PlayerOwnedIn(PopulationData data, int site, int player)
+    {
+        bool guests = data.Guests.ExcludedAt(site) is not null && data.ResidentAdmit(site, player) is not null;
+        bool Players(TownBuilding b) => guests ? Granted(data, site, b, player) : IsPlayers(data, site, b, player);
+
+        return [.. data.Sites[site].Buildings.Where(Players).Select(b => b.Key)];
+    }
+
+    /// <summary>
+    /// Whether the player was given a town building: bought or taken over, else (its town not registered) saved as theirs.
+    /// </summary>
+    bool Granted(PopulationData data, int site, TownBuilding b, int player) =>
+        _properties.TryGetValue(b.Key, out var p) ? p.Taken
+        : !_sites.Contains(site) && Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id
+            && data.FactionIndex(id) == player;
 
     /// <summary>
     /// Whether a town building is the player's: bought or owned, else (its town not registered) saved as theirs.
