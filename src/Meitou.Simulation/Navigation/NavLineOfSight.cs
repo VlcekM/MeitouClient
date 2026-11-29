@@ -5,9 +5,10 @@ namespace Meitou.Simulation.Navigation;
 /// <summary>
 /// The navmesh line of sight the fight's chase test asks (<c>CombatClassAI::vfunc_9</c> → <c>FUN_1403a56e0</c>, Havok AI's line-of-sight query,
 /// docs/game/combat.md "Combat stance"): a line of no width walked face to face over the loaded meshes, from the face under one character to the face
-/// under the other. It is clear when it reaches the goal face; it is blocked when it leaves a face across an edge with no face behind it, or into a
-/// closed door's face (the world's edge filter, face data 5), or ends in another face (the goal's floor above or below). It follows the surface, with no
-/// height test of its own.
+/// under the other. It is clear when it reaches the goal face; it is blocked when it leaves a face across an edge with no face behind it, or ends in
+/// another face (the goal's floor above or below), or any face it starts on, crosses or ends on is a closed door's (the world's edge filter, face
+/// data 5, is asked of the walk's current face at every step, the start's and the goal's included). It follows the surface, with no height test of
+/// its own.
 /// </summary>
 static class NavLineOfSight
 {
@@ -35,12 +36,14 @@ static class NavLineOfSight
 
     /// <summary>
     /// Whether the line from <paramref name="from"/> to <paramref name="to"/> is clear. A character with no face within <see cref="FaceSnap"/> blocks
-    /// it (the query with an invalid face key returns "not reached", <c>FUN_140d08210</c>).
+    /// it (the query with an invalid face key returns "not reached", <c>FUN_140d08210</c>), and so does one on a closed door's face, whatever the other
+    /// stands on.
     /// </summary>
     public static bool Clear(NavWorld world, NavDoors doors, Vector3 from, Vector3 to)
     {
         if (!world.TryFindPolygon(from, FaceSnap, out var start, out var a)) return false;
         if (!world.TryFindPolygon(to, FaceSnap, out var goal, out var b)) return false;
+        if (ClosedDoor(world.Mesh(start.Zone), start.Polygon, doors)) return false;
 
         return Walk(world, doors, start, a, goal, b);
     }
