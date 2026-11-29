@@ -218,14 +218,15 @@ sealed class CharacterAssembly(PopulationData data)
     }
 
     /// <summary>
-    /// <c>Character::setChainedMode</c> (<c>FUN_14032e590</c>, <b>Verified</b> by decompile): a character wearing no locked shackles gets a new pair,
+    /// <c>Character::setChainedMode</c> (<c>FUN_14032e590</c>, <b>Verified</b> by decompile): a character wearing no shackles, locked or open
+    /// (<see cref="Locks.LockSystem.ShackleSlot"/>), gets a new pair,
     /// <c>SHACKLES</c> (Prisoner Shackles, boots) while its boots section is enabled, else <c>SHACKLES-BODY</c> (Hive Prisoner Shackles, body; Meitou
     /// reads a disabled boots section as the race's <c>no shoes</c>), worn and locked (the ARMOUR's lock). What it wore in that slot goes into its
     /// inventory (engine choice, as <see cref="Locks.LockSystem"/>'s putting on).
     /// </summary>
     public void Chain(CharacterCold c)
     {
-        if (c.Inventory is not { } inv || Locks.LockSystem.WornShackles(c) is not null) return;
+        if (c.Inventory is not { } inv || Locks.LockSystem.ShackleSlot(c) is not null) return;
         if (data.Items.Create(c.Race?.NoShoes == true ? "SHACKLES-BODY" : Kidnap.CaptiveSystem.ShacklesRecord, 1) is not { } shackles) return;
         if (inv.Items.FirstOrDefault(i => i.Section == shackles.EquipmentSection) is { } worn)
         {

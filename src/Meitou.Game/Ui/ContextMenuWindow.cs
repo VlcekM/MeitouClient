@@ -685,6 +685,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (target.IsTrader && !hostile && Customer(target) is { } customer)
             verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.World.Tick })));
 
+        // A standing character only a mod's inventory access filter opens (a slave or resident the player manages, a pickpocket target).
+        if (target.ModOpensInventory) verbs.Add(InventoryVerb(target));
+
         if (onTurret)
         {
             // The lead mans a turret: the attacks give way to Shoot At (235), given to every selected character with its queue cleared

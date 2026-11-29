@@ -519,11 +519,12 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// The cuffing's result: locked shackles worn (engine choice, see the class remarks).
+    /// The cuffing's result: locked shackles worn, none put on over a pair already worn, locked or open (<c>setChainedMode</c>,
+    /// <see cref="LockSystem.ShackleSlot"/>).
     /// </summary>
     void Cuff(World world, int c, CharacterCold cc)
     {
-        if (cc.Inventory is not { } inv || LockSystem.WornShackles(cc) is not null) return;
+        if (cc.Inventory is not { } inv || LockSystem.ShackleSlot(cc) is not null) return;
         if (data.Items.Create(ShacklesRecord, 1) is not { } shackles) return;
 
         // What the captive wears in that slot goes into its inventory first (as when shackles are put on by hand, LockSystem.PutOn).

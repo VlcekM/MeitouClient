@@ -1016,6 +1016,13 @@ public sealed partial class ProductionSystem
             && Fits(store.Storage!, item);
 
     /// <summary>
+    /// A loose stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it.
+    /// </summary>
+    internal static bool StoresLoot(Machine store, Items.ItemInstance item) =>
+        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.TakesLoot(item.Record, item.Type)
+            && Fits(store.Storage!, item);
+
+    /// <summary>
     /// The record the storage filters are asked about for a ditch trip: the one every ditchable item shares, else null; none without a filter.
     /// </summary>
     static string? DitchRecord(World world, CharacterCold cold, Items.Inventory inv) =>

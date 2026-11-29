@@ -1236,10 +1236,38 @@ public sealed partial class PopulationSystem : IStateHashed
         int phase = assault && c.HasPt2 ? 1 : 2;
         if (inst.Phase == phase) return false;
 
+        StartPhase(world, inst, phase);
+        return true;
+    }
+
+    /// <summary>
+    /// A marcher attacked by its target town's people (<c>FUN_140999c30</c>, from <c>AI::underMeleeAttack</c> and the shot handler with the
+    /// victim's fight off, <b>Verified</b>): the campaign the victim's platoon marches in, still in phase 0 and aimed at a town, starts its assault
+    /// as DA 37 does (phase 1, 2 without a <c>pt2</c> leader package) when the attacker's status town is that town and the attacker is of its
+    /// faction. Serial phases only.
+    /// </summary>
+    public void MarcherAttacked(World world, int victim, int attacker)
+    {
+        var table = world.Characters;
+        if (table.Cold(victim) is not { SquadId: >= 0 } vc || world.Squads.Find(vc.SquadId) is not { PlatoonId: >= 0 } squad) return;
+        if (world.Platoons.Find(squad.PlatoonId)?.Campaign is not { Phase: 0, Target.IsNone: false } inst) return;
+        if (table.Cold(attacker) is not { } ac || inst.Target.Owner(world, _data) != ac.Faction) return;
+
+        // The attacker's status town; one the status pass has not reached yet (none at load) is worked out from where it stands.
+        var status = ac.StatusTown.IsNone ? AiSystem.StatusTownAt(_data, world, table.Next[attacker].Position, CampaignTown.None) : ac.StatusTown;
+        if (status != inst.Target || CampaignOf(inst.CampaignId) is not { } c) return;
+
+        StartPhase(world, inst, c.HasPt2 ? 1 : 2);
+    }
+
+    /// <summary>
+    /// The campaign goes to <paramref name="phase"/>, its phase clock restarting (the record's <c>+0x18</c> and <c>+0x20</c> stamped now).
+    /// </summary>
+    static void StartPhase(World world, CampaignInstance inst, int phase)
+    {
         inst.Phase = phase;
         inst.PhaseStart = world.GameHours;
         inst.FightStart = -1;
-        return true;
     }
 
     /// <summary>

@@ -2302,8 +2302,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                 && (inst.Placed.Kind == PlacedKind.MapFeature ? mask.Overlaps(inst.Centre, inst.Radius) : CutsIntoViewed(inst, mask));
         if (_selecting.Count > 0 && SelectingKey(inst.Placed) is { } selectedKey)
         {
-            _selectionDraws.Add(new(selectedKey, gpu, inst.Materials!, blend, m, weight, value, BackCulled(inst.Placed), site, inst.Centre,
-                    inst.Radius));
+            _selectionDraws.Add(new(selectedKey, gpu, inst.Materials!, blend, WholeSite(m, site), weight, value, BackCulled(inst.Placed), site,
+                    inst.Centre, inst.Radius));
         }
         AddLevels(gpu, inst.Materials!, blend, m, weight, value, BackCulled(inst.Placed), site, highlight, cut);
     }

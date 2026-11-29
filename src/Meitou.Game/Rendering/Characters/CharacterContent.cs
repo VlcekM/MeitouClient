@@ -1233,7 +1233,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// The thickness a <see cref="MarkThickness"/> ray looks for: anything thicker lets no light through.
     /// </summary>
-    const float MaxThickness = 2;
+    internal const float MaxThickness = 2;
 
     /// <summary>
     /// The side of a <see cref="MarkThickness"/> grid cell, in world units.

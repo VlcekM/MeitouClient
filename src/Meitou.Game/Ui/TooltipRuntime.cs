@@ -887,6 +887,11 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string? StolenOwner { get; init; }
 
         /// <summary>
+        /// The faction whose uniform the piece is (<see cref="InventoryItemView.Uniform"/>, the faction record id; "" none).
+        /// </summary>
+        public string Uniform { get; init; } = "";
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -905,6 +910,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 BagItems = v.BagItems,
                 StealChance = v.StealChance,
                 StolenOwner = v.StolenOwner,
+                Uniform = v.Uniform,
                 ModTag = v.ModTag,
             };
 
@@ -918,6 +924,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Unique = v.Unique,
                 BagItems = v.BagItems,
                 StolenOwner = v.StolenOwner,
+                Uniform = v.Uniform,
             };
     }
 
@@ -1087,6 +1094,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (!t.Brief && t.BagItems == 0) name += " (" + Loc.Tr("empty") + ")";
 
         var lines = new List<TooltipLine> { new(t.Quantity > 1 ? $"{name} ({t.Quantity})" : name, "", TooltipTone.Title) };
+        if (!t.Brief && type == Data.Fcs.FcsRecordType.Armour && UniformRow(t) is { } uniform) lines.Add(uniform);
         if (t.Trade is { Buyback: true }) lines.Add(new("Buyback", ""));
         if (t.Brief) return lines;
 
@@ -1194,6 +1202,21 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// (<see cref="UiItemTooltipContext.First"/>); another item's tooltip, or the item changed, is.
     /// </summary>
     ItemTip? _modRowsShownFor;
+
+    /// <summary>
+    /// The <c>Faction Uniform:</c> row of a faction's uniform piece, right under the name (<c>FUN_1407a1650</c>, <b>Verified</b> in the decompile):
+    /// the label in Bad, the faction's name in Bad, or in Ink when it is the player faction's ally (<c>FUN_1406b2630</c>: the same faction or
+    /// relation 50 and up). Null for no uniform or a faction the data lacks.
+    /// </summary>
+    TooltipLine? UniformRow(ItemTip t)
+    {
+        if (t.Uniform.Length == 0 || player.PopulationOf?.Invoke() is not { } d || d.FactionIndex(t.Uniform) is not (>= 0 and var faction))
+            return null;
+
+        int mine = player.Session.World.Player.Faction;
+        var tone = mine >= 0 && d.Relations.IsAlly(mine, faction) ? TooltipTone.Ink : TooltipTone.Bad;
+        return new("Faction Uniform:", player.ShownFactionName(faction) ?? "", TooltipTone.Bad, tone);
+    }
 
     /// <summary>
     /// A blueprint's research title and rows, then the grade line right under the name (a weapon's model, a crossbow's grade).

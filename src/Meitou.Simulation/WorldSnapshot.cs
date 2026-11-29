@@ -331,6 +331,11 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// </summary>
     public bool Unique { get; init; }
     /// <summary>
+    /// The faction whose uniform the piece is (<see cref="Items.ItemInstance.Uniform"/>, the faction record id; "" none): the tooltip's
+    /// <c>Faction Uniform:</c> row.
+    /// </summary>
+    public string Uniform { get; init; } = "";
+    /// <summary>
     /// How many items a bag holds (-1: not a bag); an empty one's tooltip name ends in " (empty)".
     /// </summary>
     public int BagItems { get; init; } = -1;
@@ -358,6 +363,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Charges = item.Charges,
             MaxCharges = item.MaxCharges,
             Unique = item.Unique,
+            Uniform = item.Uniform,
             BagItems = item.Contents?.Items.Count ?? -1,
         };
 }
@@ -857,6 +863,12 @@ public sealed class CharacterSnapshot
     /// the player's own, a sleeper or a prisoner as a pickpocket): the menu's Loot and Trade.
     /// </summary>
     public bool CanOpenInventory { get; internal set; }
+
+    /// <summary>
+    /// The inventory opens only because an inventory access filter opens it (<see cref="Carrying.IInventoryAccessFilter"/>): the menu then offers
+    /// Inventory on a standing character too, where the game's own rows have none.
+    /// </summary>
+    public bool ModOpensInventory { get; internal set; }
     /// <summary>
     /// In a cage: whether it is locked and the sentence (null: not imprisoned).
     /// </summary>
