@@ -112,6 +112,12 @@ drop-in replacement that runs original content and mods unchanged.
 - A public method or constructor that gains a parameter keeps its old signature as a forwarding overload; the build fails on any public
   member gone since the last release unless `CompatibilitySuppressions.xml` lists it ([API compatibility](docs/modding.md#api-compatibility)).
 
+## Changelogs
+
+- A release's section in `CHANGELOG.md` or `launcher/CHANGELOG.md` is exhaustive: every player- or modder-visible change since the previous
+  full release (go through `git log <last tag>..HEAD`), grouped into short lines with their issue numbers. Leave out only internal work
+  (CI, probes, control-channel tooling, docs, refactors) and changes reverted in the same range.
+
 ## Build
 
 - Get the user's explicit approval before adding tests, including new cases in existing tests.
