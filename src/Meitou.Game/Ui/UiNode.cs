@@ -414,6 +414,12 @@ public sealed class UiNode(string id, UiNodeKind kind = UiNodeKind.Panel)
     public bool Focus { get; init; }
 
     /// <summary>
+    /// The text the game's tooltip shows while the pointer rests on the node (one row, a leading <c>#rrggbb</c> colour tag allowed), in the
+    /// translation of the mod that added it; empty: none. A label or picture under the pointer shows it too.
+    /// </summary>
+    public string Tooltip { get; init; } = "";
+
+    /// <summary>
     /// The node's tint (RGBA, each 0 to 1) multiplied into its picture (an image, a portrait) and its skin, as MyGUI's <c>Widget::setColour</c>;
     /// null: none. Its text keeps <see cref="TextColour"/>.
     /// </summary>
