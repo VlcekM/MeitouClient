@@ -251,16 +251,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// looter stops. With the flat reach, a follower backing off from its approaching leader and body contact with a big animal kept the looter
     /// walking after its bag for seconds (#1247).
     /// </summary>
-    float LootReach(World world, int looter, int target) => LootReach(world, target, Stopped(world.Characters.Next[looter]));
+    float LootReach(World world, int looter, int target) => LootReach(world, looter, target, Stopped(world.Characters.Next[looter]));
 
     /// <summary>
     /// <see cref="LootReach(World, int, int)"/> for a looter that has stopped or not (<paramref name="stopped"/>).
     /// </summary>
-    float LootReach(World world, int target, bool stopped)
+    float LootReach(World world, int looter, int target, bool stopped)
     {
         var body = world.Characters.Cold(target)!;
         float reach = ReachOf(world, body) * (stopped ? 2 : 1);
-        if (!body.IsPlayer || CanBeLooted(body)) return reach;
+        if (!OwnInventory(world, looter, target) || CanBeLooted(body)) return reach;
 
         float stride = stopped ? Dialogue.DialogueSystem.TalkReach * 2 : Dialogue.DialogueSystem.TalkReach;
 
@@ -298,6 +298,54 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// player's own, or a pickpocket target; the menu's test (<see cref="CharacterSnapshot.CanOpenInventory"/>).
     /// </summary>
     public static bool Openable(CharacterTable table, int slot) => CanBeOpened(table.Cold(slot)!) || CanBePickpocketed(table, slot);
+
+    /// <summary>
+    /// How <paramref name="opener"/> (<see cref="CharacterId.None"/>: whichever of the player's characters, the menu's ask) may handle slot
+    /// <paramref name="slot"/>'s inventory: the game's verdict (<see cref="Openable(CharacterTable, int)"/>, the player's own) after the inventory
+    /// access filters (<see cref="IInventoryAccessFilter"/>). Any thread.
+    /// </summary>
+    public static InventoryAccess AccessOf(World world, CharacterId opener, int slot)
+    {
+        var table = world.Characters;
+        var game = new InventoryAccess(Openable(table, slot), table.Cold(slot)!.IsPlayer);
+        return world.InventoryAccessFilters.Pass(world, opener, table.IdOf(slot), game);
+    }
+
+    /// <summary>
+    /// <see cref="Openable(CharacterTable, int)"/> after the inventory access filters, for <paramref name="opener"/> (<see cref="AccessOf"/>).
+    /// </summary>
+    public static bool Openable(World world, int slot, CharacterId opener) =>
+        AsksFilters(world, opener) ? AccessOf(world, opener, slot).Open : Openable(world.Characters, slot);
+
+    /// <summary>
+    /// Whether the inventory access filters are asked for <paramref name="opener"/>: some are registered and it is one of the player's characters
+    /// or <see cref="CharacterId.None"/> (the menu's ask). An NPC's loot, a captive's or an animal's is the game's alone.
+    /// </summary>
+    static bool AsksFilters(World world, CharacterId opener)
+    {
+        if (!world.InventoryAccessFilters.Active) return false;
+        if (opener.IsNone) return true;
+
+        var table = world.Characters;
+        return table.TryResolveNext(opener, out int o) && table.Cold(o) is { IsPlayer: true };
+    }
+
+    /// <summary>
+    /// Whether slot <paramref name="target"/>'s belongings count as the player's own for <paramref name="opener"/>'s takes and gives: the player's
+    /// own character, or one an inventory access filter makes own (<see cref="InventoryAccess.Own"/>). Any thread.
+    /// </summary>
+    internal static bool OwnInventory(World world, int opener, int target) =>
+        world.InventoryAccessFilters.Active && world.Characters.Cold(opener) is { IsPlayer: true }
+            ? AccessOf(world, world.Characters.IdOf(opener), target).Own
+            : world.Characters.Cold(target)!.IsPlayer;
+
+    /// <summary>
+    /// Whether a take-all loot of slot <paramref name="target"/> by <paramref name="looter"/> may go ahead: a lootable body
+    /// (<see cref="CanBeLooted"/>) that no inventory access filter keeps shut.
+    /// </summary>
+    static bool Lootable(World world, int looter, int target) =>
+        CanBeLooted(world.Characters.Cold(target)!)
+        && (!AsksFilters(world, world.Characters.IdOf(looter)) || AccessOf(world, world.Characters.IdOf(looter), target).Open);
 
     /// <summary>
     /// Whether slot <paramref name="i"/>'s loot task is the walk of an <see cref="OpenLootOrder"/> (it opens the window instead of taking all).
@@ -458,7 +506,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var table = world.Characters;
         var entry = new OrderEntry(TaskType.LootTarget, this) { Target = open.Target, Detail = OpenInventory };
-        if (table.TryResolveNext(open.Target, out int body2) && Openable(table, body2)
+        if (table.TryResolveNext(open.Target, out int body2) && Openable(world, body2, CharacterId.None)
             && Nearest(table, Who(world, open.Looters), body2, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int opener)
         {
             InventoryPause.Told(world, opener);
@@ -559,7 +607,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 return CanCarry(world, cold, order.Row, ordered: true) && cold.Carrying != order.Target ? OrderCheck.Run : OrderCheck.Blocked();
             case TaskType.LootTarget:
                 // Opening an inventory opens the loot window (OpenWindow).
-                if (order.Detail == OpenInventory ? !Openable(table, target) : !CanBeLooted(tc)) return OrderCheck.Gone;
+                bool opens = order.Detail == OpenInventory ? Openable(world, target, table.IdOf(slot)) : Lootable(world, slot, target);
+                if (!opens) return OrderCheck.Gone;
                 return cold is { Medical.Incapacitated: false, Inventory: not null } && cold.CarriedBy.IsNone ? OrderCheck.Run : OrderCheck.Blocked();
             case TaskType.StealthKnockout:
                 if (!CanBeKnockedOut(tc)) return OrderCheck.Gone;
@@ -717,7 +766,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (table.Next[slot].Task != (byte)CharacterTask.Loot || !table.TryResolveNext(table.Cold(slot)!.CarryTarget, out int t)) return false;
 
         float reach = LootReach(world, slot, t);
-        return !InReach(world, table.Next[slot], table.Next[t], reach) && WalkFails(world, slot, LootReach(world, t, stopped: true));
+        return !InReach(world, table.Next[slot], table.Next[t], reach) && WalkFails(world, slot, LootReach(world, slot, t, stopped: true));
     }
 
     /// <summary>
@@ -877,7 +926,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 || (lifting
                     ? cold.LiftTime < 0 && !(CanCarry(world, cold, cold.Kidnapping ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder)
                         && (Liftable(world, i, t) || cold.Kidnapping && CanBeKidnapped(table, t)))
-                    : !(OpensOrHolds(world, i, cold) ? Openable(table, t) : CanBeLooted(table.Cold(t)!))))
+                    : !(OpensOrHolds(world, i, cold) ? Openable(world, t, table.IdOf(i)) : Lootable(world, i, t))))
             {
                 if (!(lifting && cold.LiftTime >= 0)) End(world, i);   // a lift under way is finished or broken off in SlowWorld
                 continue;
@@ -1335,7 +1384,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             return;
         var victim = table.Cold(t)!;
         bool opening = Opening(world, i);
-        if (cold.Inventory is not { } bag || !(opening ? Openable(table, t) : CanBeLooted(victim)))
+        if (cold.Inventory is not { } bag || !(opening ? Openable(world, t, table.IdOf(i)) : Lootable(world, i, t)))
         {
             End(world, i);
             return;
@@ -1398,7 +1447,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var cold = table.Cold(i)!;
         if (table.Next[i].Task != (byte)CharacterTask.Loot || !Opening(world, i) || cold.Inventory is null) return;
-        if (!table.TryResolveNext(cold.CarryTarget, out int t) || !Openable(table, t)) return;
+        if (!table.TryResolveNext(cold.CarryTarget, out int t) || !Openable(world, t, table.IdOf(i))) return;
         if (InReach(world, table.Next[i], table.Next[t], LootReach(world, i, t))) OpenWindow(world, i, cold);
     }
 
@@ -1436,7 +1485,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var cold = table.Cold(i)!;
         var victim = table.Cold(t)!;
-        bool seen = taken > 0 && cold.IsPlayer && !victim.IsPlayer && cold.Faction != victim.Faction && Witnessed(world, table, i, t);
+        bool seen = taken > 0 && cold.IsPlayer && !OwnInventory(world, i, t) && cold.Faction != victim.Faction && Witnessed(world, table, i, t);
         if (crime && taken > 0) Crimes?.Loot(world, i, t);   // one item at a time: the take's own crime (Crime.CrimeSystem.Pickpocket)
         _loots.Add(new LootEntry(world.Tick, table.IdOf(i), table.IdOf(t), taken, left, seen));
         return seen;
@@ -1466,7 +1515,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var player = world.Player;
         var table = world.Characters;
-        return table.TryResolveNext(player.OpenLoot, out int t) && Openable(table, t)
+        return table.TryResolveNext(player.OpenLoot, out int t) && Openable(world, t, player.LootOpener)
             && table.TryResolveNext(player.LootOpener, out int o)
             && table.Cold(o) is { Medical.Incapacitated: false, Inventory: not null } looter && looter.CarriedBy.IsNone
             && InReach(world, table.Next[o], table.Next[t], LootReach(world, o, t) * 1.5f) ? (o, t) : null;
@@ -1542,7 +1591,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var cold = table.Cold(looter)!;
         var owner = table.Cold(body)!;
-        bool npcOwner = !owner.IsPlayer;
+        bool npcOwner = !OwnInventory(world, looter, body);
         const Crime.CrimeSystem.TakeKind kind = Crime.CrimeSystem.TakeKind.RightClick;
         if (room)
         {

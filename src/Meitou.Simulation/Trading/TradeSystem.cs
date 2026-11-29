@@ -167,6 +167,10 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// </summary>
     public bool Unique { get; init; }
     /// <summary>
+    /// The faction whose uniform the piece is ("" none; as <see cref="InventoryItemView.Uniform"/>).
+    /// </summary>
+    public string Uniform { get; init; } = "";
+    /// <summary>
     /// How many items a bag holds (-1: not a bag); an empty one's tooltip name ends in " (empty)".
     /// </summary>
     public int BagItems { get; init; } = -1;
@@ -1844,7 +1848,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         var cold = world.Characters.Cold(seller)!;
         float p = FenceOdds(world, cold.Stats?[StatsEnumerated.Thieving] ?? 0, item, seller, trader, shopSquad, terms);
-        bool caught = p < 1 && Rng.Float(Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(seller)), RngPurpose.Trade, (ulong)world.Tick)) >= p;
+        ulong counter = Crimes?.DrawCounter(world) ?? (ulong)world.Tick;
+        bool caught = p < 1 && Rng.Float(Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(seller)), RngPurpose.Trade, counter)) >= p;
 
         // The seller trains thievery whenever the odds are below 0.98 (<c>FUN_140793770</c>): 5 x 2 for a fence that works, 20 x 2 for one that is
         // caught.
@@ -2037,6 +2042,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 StolenFrom = stolen ? item.StolenFrom : -1,
                 StolenOwner = stolen ? world.ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
                 Unique = item.Unique,
+                Uniform = item.Uniform,
                 FenceChance = odds is { } shown ? Math.Clamp(shown, 0, 1) : null,
                 FenceOdds = odds is < 1 ? Math.Max(odds.Value, 0) : null,
                 Illegal = sell && IsIllegal(world, m, shop.Terms, item.Record),

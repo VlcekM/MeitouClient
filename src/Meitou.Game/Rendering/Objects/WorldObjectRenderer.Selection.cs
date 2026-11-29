@@ -10,8 +10,8 @@ namespace Meitou.Game.Rendering.Objects;
 
 /// <summary>
 /// The outlined buildings (the selected and the hovered one; Meitou only, docs/game/ui-input.md "Hover outline"): the main view's colour pass keeps
-/// its draws of each building's parts and of the layout objects that go with it (<see cref="Selected"/>), with the levels, fades and construction
-/// clip it drew them at; after the post chain each building's are drawn alone into a mask (<see cref="DrawSelectionMasks"/>) that
+/// its draws of each building's parts and of the layout objects that go with it (<see cref="Selected"/>), with the levels and fades it drew them at
+/// (a construction site whole, <see cref="WholeSite"/>); after the post chain each building's are drawn alone into a mask (<see cref="DrawSelectionMasks"/>) that
 /// <see cref="HoverOutlineRenderer"/> outlines and tints as it does a hovered character. Nothing for a building the interior view shows.
 /// </summary>
 public sealed partial class WorldObjectRenderer
@@ -58,6 +58,22 @@ public sealed partial class WorldObjectRenderer
     /// This frame's masks of the outlined buildings (empty: none).
     /// </summary>
     public IReadOnlyList<HoverMask> SelectionMasks => _selectionMasks;
+
+    /// <summary>
+    /// The look's f a site's mask draws with: its clip at 1.2 f of the mesh top lies above every vertex (mesh y over the packed top, at least 0.1
+    /// and at most 409.5, stays far below 120), so an unbuilt building is outlined whole, not round the few scaffold texels its colour pass kept.
+    /// </summary>
+    const float WholeSiteLook = 100;
+
+    /// <summary>
+    /// The instance matrix a draw of <see cref="_selecting"/> keeps for its mask: a site's (<paramref name="site"/>) with its look at
+    /// <see cref="WholeSiteLook"/>, any other unchanged.
+    /// </summary>
+    static Matrix4x4 WholeSite(Matrix4x4 m, bool site)
+    {
+        if (site) m.M44 = BuildingLodShaders.ScaffoldBase + WholeSiteLook;
+        return m;
+    }
 
     /// <summary>
     /// Whether a placement is building <paramref name="key"/> or one of its parts or layout objects.
