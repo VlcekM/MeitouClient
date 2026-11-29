@@ -115,6 +115,14 @@ swapchain code needs Vulkan headers 1.3.237+, so the script uses Khronos' 1.3.29
   swapchain's pipelines, a descriptor pool size list that drops `STORAGE_BUFFER` (**Observed**, PR #133).
 - **Performance** (**Observed**, single runs, RTX 3070, PR #133): about 1.4 ms more per rendered frame (Proton, TAA),
   presented fps 1.5-1.75x that without it; for about 8 s after it starts the present is slow (31-60 fps).
+- **Memory:** FSR 3's images are not the VRAM guard's to shed: at 1920x1080 the context about 63-72 MB (AMD's SDK 1.1.4
+  `super-resolution-interpolation.md` table, DX12, without the swapchain), the layer's swapchain 7 more output-size images (as many replacement
+  back buffers as the swapchain's minimum image count, here 3, two interpolation outputs, a composition output and the UI copy:
+  `FrameInterpolationSwapchainVK.cpp`), about 58 MB. Once the use reaches the guard's budget (`VramGuard.Fraction` 1) while frame generation is on,
+  it is off for the rest of the run (`GameLoop.HoldFrameGenerationOverBudget`, one log line; the setting is kept, the stats say unavailable).
+  **Observed** (#1683's log, GTX 960 2 GB, 1080p, FSR at 0.59, FSR 3 frame generation): the guard in pressure from each load on; three
+  sessions ended in `ErrorDeviceLost` and one in `ErrorOutOfHostMemory` from the layer's present, at 97-100% of the driver's budget,
+  180-240 MB over the guard's ceiling.
 
 ### DLSS frame generation
 
