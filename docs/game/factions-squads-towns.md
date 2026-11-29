@@ -1063,10 +1063,11 @@ campaign is not hostile, or that is not active (slot 70); a redirected request d
     store, 254 to a downed one, 16 and 15 at what they sense (1500 × the race's `vision range mult`, [perception](perception.md)). With none of them a
     member has only 14 and 32, and an NPC's default task is empty, so it stands (**Observed**, from the rows and [precedence](ai-tasks.md#precedence)).
     A reassessed outpost's radius is max(1250, farthest building + 200), so its stop line is at least 1000 from the centre.
-    In deep water (state 3, `me swim`) none of them plans: the fight rows and 6 Equipping weapon need `!me swim`, which no row provides
-    (**Verified** in the original 1.0.65 with the [Kenshi harness](../../tools/KenshiHarness/README.md) on #1682's feedback save: a Fishmen Coast
-    Raid on an outpost whose only gate stands on the shoreline, its point outside the gates in the sea. The leader's planner gave 216, 270, 16, 15
-    and 276 plan 0, and all 76 members stood in water about 55 deep off the gate for 8.6 game hours. Meitou does the same headless.)
+    Members standing in deep water plan none of them. **Verified** in the original 1.0.65 with the [Kenshi harness](../../tools/KenshiHarness/README.md)
+    (`plans --plan`, `track`) on #1682's feedback save, which Meitou wrote: a Fishmen Coast Raid on an outpost whose only gate stands on the shoreline,
+    its point outside the gates in the sea. At about 55 under the water there (state 3), the leader's 216, 270, 16, 15 and 276 got plan 0, and none of the 76
+    members moved during the run. Meitou does the same headless. **Observed**: two causes from the rows. Rows 4, 262 and 6 need `!me swim`, which no row
+    provides, and these Fishmen carry no weapon, so 216's list B (state 5) does not hold.
   - Kidnapping (**Verified**, data query of the install's AI_PACKAGE records for task enum 254 "Find and kidnap (with cages) urgent"; 132 and 246 are in no
     base package): the leader goal list of `Cannibal Raid Retreat` (the `retreat AI leader` of "BASE Basic Invasion", "slave raider silent", its
     "non slave trade" copy and "BASE- standard cannibal raid"), `Cannibal raid assault town` (the pt2 leader of the cannibal raid), `Cannibals at home`, the squad
