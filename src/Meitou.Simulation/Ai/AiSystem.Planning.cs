@@ -398,7 +398,7 @@ public sealed partial class AiSystem
 
             foreach (var need in row.Needs)
             {
-                bool holds = need.State == StateType.IsAggressionTowards ? FollowedThreatened() == need.Holds : Holds(need, default);
+                bool holds = need.State == StateType.IsAggressionTowards ? FollowedThreatened(goal) == need.Holds : Holds(need, default);
                 if (!holds) return false;
             }
 
@@ -406,11 +406,23 @@ public sealed partial class AiSystem
         }
 
         /// <summary>
-        /// State 16 for the scorer's drop (<see cref="GivesNothingNow"/>): the followed character (<see cref="Followed"/>) has a threat within 40 (its
-        /// <c>+0x2b0</c>, <c>FUN_14059de10</c>, <see cref="CharacterFacts.ImmediateThreat"/>).
+        /// State 16 for the scorer's drop (<see cref="GivesNothingNow"/>): the goal's target hand (<see cref="GoalFollowed"/>) has a threat within
+        /// 40 (its <c>+0x2b0</c>, <c>FUN_14059de10</c>, <see cref="CharacterFacts.ImmediateThreat"/>).
         /// </summary>
-        bool FollowedThreatened() =>
-            Followed() is >= 0 and var at && _system._combat is { } combat && CharacterFacts.ImmediateThreat(combat, _world, at);
+        bool FollowedThreatened(AiGoal goal) =>
+            GoalFollowed(goal) is >= 0 and var at && _system._combat is { } combat && CharacterFacts.ImmediateThreat(combat, _world, at);
+
+        /// <summary>
+        /// The slot of a follow goal's target hand (the goal's <c>targeting</c>, filled by <c>FUN_1402704e0</c>): SQUAD_MISSION the contract's
+        /// mission target, else <see cref="Followed"/> (the squad leader or the slave owner); -1 for none or one not in the world.
+        /// </summary>
+        int GoalFollowed(AiGoal goal)
+        {
+            if (goal.Task.Target == TaskTargetType.SquadMission)
+                return _world.Characters.TryResolveNext(_board.MissionTarget, out int at) ? at : -1;
+
+            return Followed();
+        }
 
         /// <summary>
         /// Whether goal <paramref name="type"/> is its own plan, acted out by an engine system (the assault, the combat goals, Medic:

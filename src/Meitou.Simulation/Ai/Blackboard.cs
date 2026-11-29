@@ -1568,6 +1568,12 @@ public sealed class AiMind
     /// </summary>
     public TaskType FightGoal { get; set; }
     /// <summary>
+    /// The <c>targeting</c> of the goal <see cref="FightGoal"/> came from: the target hand 45 Bodyguard resolves its pick on (LEADER the squad
+    /// leader, SQUAD_MISSION the contract's mission target). Set with <see cref="FightGoal"/> by the think, read by the serial step's re-pick of the
+    /// same tick (never set between ticks; not hashed).
+    /// </summary>
+    public TaskTargetType FightTargeting { get; set; }
+    /// <summary>
     /// The character the goal's finder picked for <see cref="FightGoal"/> (none: no fight asked).
     /// </summary>
     public CharacterId FightTarget { get; set; } = CharacterId.None;
