@@ -1504,7 +1504,8 @@ inputs in list order as the finder does, takes storages before producers and ski
   247, 71, not dismantling) is on while that site needs work, owed or not (`ConstructionSystem.BuildsWith`): the builder delivers it, or keeps
   it while it helps build when others brought the rest; once the work ends the 124 puts it away. A builder about to fetch a material no unit of
   which fits its inventory or backpack (`ConstructionSystem.FetchOrMakeRoom`, also at the source) does not walk there: on the builder job, with
-  its squad's Ditch items on and a storage the 242 finder finds, it ditches as a step of that job (`ProductionSystem.MakeRoom`), then fetches;
+  its squad's Ditch items on and a storage the 242 finder finds within 1200 (`ProductionSystem.MakeRoomRange`, the loose-item reach), it
+  ditches as a step of that job (`ProductionSystem.MakeRoom`), then fetches;
   else the builder job rests for 20 s (`ConstructionSystem.BuilderCooldownKey` in the ignore map) and the character takes its next job. Off,
   the original's: the fetch walks there, takes nothing and the job starts over.
 - Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling".

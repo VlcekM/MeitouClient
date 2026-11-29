@@ -758,9 +758,10 @@ public class ConstructionTests
 
     /// <summary>
     /// A crate of Building Materials (<paramref name="stocked"/> units), a placed shed owing 4, and a builder beside the crate in a squad of its
-    /// own (a character with no squad runs no chooser) with a "Hauling to" job on the crate when <paramref name="haul"/>, then the builder job.
+    /// own (a character with no squad runs no chooser), <paramref name="away"/> further along X, with a "Hauling to" job on the crate when
+    /// <paramref name="haul"/>, then the builder job.
     /// </summary>
-    static (string Crate, BuildSite Shed, CharacterId Builder) HaulAndBuild(Rig rig, int stocked, bool haul)
+    static (string Crate, BuildSite Shed, CharacterId Builder) HaulAndBuild(Rig rig, int stocked, bool haul, float away = 0)
     {
         var crateAt = new Vector3(1000, 300, 2000);
         string crate = SiteId(9, crateAt);
@@ -773,7 +774,7 @@ public class ConstructionTests
         var stock = rig.World.Machines.Find(crate)!.Storage!;
         for (int i = 0; i < stocked; i++) Assert.True(stock.Add(rig.Items.Create(BuildingBuildData.BuildingMaterialsItem, 1)!));
 
-        var builder = rig.Add(1000, 2030, 60);
+        var builder = rig.Add(1000 + away, 2030, 60);
         var squad = new Meitou.Simulation.Factions.Squad { Id = rig.World.Squads.NextId(), TemplateId = "t", Faction = Rig.PlayerFaction };
         rig.World.Squads.Add(squad);
         squad.Members.Add(builder);
@@ -847,18 +848,21 @@ public class ConstructionTests
 
     /// <summary>
     /// A builder whose inventory has no room for a Building Materials unit (one cell, a plank in it) on its builder job: with the squad's Ditch
-    /// items on it ditches the plank into the crate and then fetches and delivers the shed's 4 units; off, the builder job rests
-    /// (<see cref="ConstructionSystem.BuilderCooldownKey"/>) and it does not walk to the crate for a unit it cannot carry. Catches the builder
-    /// walking to the storage, taking nothing and starting over, over and over.
+    /// items on and the crate within <see cref="Meitou.Simulation.Production.ProductionSystem.MakeRoomRange"/> it ditches the plank into the crate
+    /// and then fetches and delivers the shed's 4 units; with Ditch items off, or the crate 1300 away, the builder job rests
+    /// (<see cref="ConstructionSystem.BuilderCooldownKey"/>): off, it never walks to the crate for a unit it cannot carry; far, the idle ditch
+    /// takes the plank meanwhile and the builder delivers after. Catches the builder walking to the storage, taking nothing and starting over,
+    /// over and over, and the builder job's own ditch going to a far storage.
     /// </summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_builder_with_no_room_ditches_resources_or_rests_the_builder_job(bool ditch)
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1300)]
+    public void A_builder_with_no_room_ditches_resources_or_rests_the_builder_job(bool ditch, float away)
     {
         using var rig = new Rig(production: true);
         rig.World.Player.SquadAi = ditch ? Meitou.Simulation.Player.SquadAi.Ditch : Meitou.Simulation.Player.SquadAi.None;
-        var (crate, site, builder) = HaulAndBuild(rig, stocked: 4, haul: false);
+        var (crate, site, builder) = HaulAndBuild(rig, stocked: 4, haul: false, away);
         var cold = rig.Cold(builder);
         cold.Inventory = new Inventory(1, 1);
         Assert.True(cold.Inventory.Add(rig.Items.Create(Plank, 1)!));
@@ -872,16 +876,10 @@ public class ConstructionTests
             rested |= cold.IsUnreachable(ConstructionSystem.BuilderCooldownKey, rig.World.Tick);
         }
 
-        if (ditch)
-        {
-            Assert.Equal((4f, 1), (site.Materials[0].Delivered, Stored(rig, crate, Plank)));
-            Assert.False(rested);
-        }
-        else
-        {
-            Assert.Equal((0f, 1, false), (site.Materials[0].Delivered, rig.Carried(builder, Plank), fetched));
-            Assert.True(rested);
-        }
+        // A far crate: the builder job rests, and the idle ditch (242, the game's own range) takes the plank there in the meantime.
+        Assert.Equal(ditch ? (4f, 1) : (0f, 0), (site.Materials[0].Delivered, Stored(rig, crate, Plank)));
+        Assert.Equal(away > 0 || !ditch, rested);
+        if (!ditch) Assert.False(fetched);
     }
 }
 
