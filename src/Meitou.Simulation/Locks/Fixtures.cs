@@ -369,7 +369,8 @@ public sealed class Fixture
     public bool WantsLock { get; set; }
     /// <summary>
     /// Doors: the door's own construction progress (Building +0x164, as a fraction of <see cref="DoorTarget"/>, 1 when whole; docs/game/locks.md
-    /// "Bash door"): blows take it down, at 0 or below the door breaks (the breaking blow's excess stays). Not among the zone save's door keys, so not saved; hashed only while under 1.
+    /// "Bash door"): blows take it down, at 0 or below the door breaks (the breaking blow's excess stays). Saved as <c>construction progress&lt;i&gt;</c>
+    /// in material units; hashed only while under 1.
     /// </summary>
     public float DoorProgress { get; set; } = 1;
     /// <summary>

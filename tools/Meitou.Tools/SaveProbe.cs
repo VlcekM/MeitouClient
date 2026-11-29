@@ -154,7 +154,7 @@ static class SaveProbe
             case ("storage", >= 2): Storage(probe, a[0], float.Parse(a[1])); return true;
             case ("containers", >= 1): Containers(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 0); return true;
             case ("shopgrid", >= 1): ShopGrid(probe, a[0]); return true;
-            case ("resave", _): Resave(probe); return true;
+            case ("resave", _): Resave(probe, a.Count > 0 ? a[0] : null); return true;
             case ("sites", >= 1): Sites(probe, float.Parse(a[0])); return true;
             case ("machines", >= 1): Machines(probe, float.Parse(a[0])); return true;
             case ("platoons", >= 1): Platoons(probe, float.Parse(a[0])); return true;
@@ -1840,10 +1840,17 @@ static class SaveProbe
     };
 
     /// <summary>
-    /// Writes the world's buildings back into the save (in memory) and lists the instance ids that more than one zone's building list holds.
+    /// Writes the world's buildings back into the save (in memory) and lists the instance ids that more than one zone's building list holds; with a
+    /// <paramref name="folder"/>, writes the world there as the game saves.
     /// </summary>
-    static void Resave(ProbeWorld probe)
+    static void Resave(ProbeWorld probe, string? folder)
     {
+        if (folder is not null)
+        {
+            WriteSave(probe, folder);
+            return;
+        }
+
         BuildingSave.Write(probe.Save, probe.World, probe.Save.PlayerFaction!.Id);
         var listed = probe.Save.Zones.Values
             .Where(z => z.BuildingList is not null)
@@ -2144,6 +2151,17 @@ static class SaveProbe
     }
 
     /// <summary>
+    /// Writes the world as a save into <paramref name="folder"/>, as the game saves (with the level data).
+    /// </summary>
+    static void WriteSave(ProbeWorld probe, string folder)
+    {
+        var options = new SaveCaptureOptions { Placements = [.. probe.Levels.Towns()], Levels = probe.Levels };
+        var game = SaveCapture.Capture(probe.World, probe.Data, new SaveClock(1, 12, 0), probe.Loaded, options);
+        game.Write(folder);
+        Console.WriteLine($"saved to {folder}");
+    }
+
+    /// <summary>
     /// Finishes the rebuild of the bought house <paramref name="key"/> at once and writes the world as a save into <paramref name="folder"/>.
     /// </summary>
     static void SaveRepaired(ProbeWorld probe, string key, string folder)
@@ -2156,10 +2174,8 @@ static class SaveProbe
         }
 
         probe.Tick(2);
-        var options = new SaveCaptureOptions { Placements = [.. probe.Levels.Towns()], Levels = probe.Levels };
-        var game = SaveCapture.Capture(probe.World, probe.Data, new SaveClock(1, 12, 0), probe.Loaded, options);
-        game.Write(folder);
-        Console.WriteLine($"saved with {key} rebuilt to {folder}");
+        WriteSave(probe, folder);
+        Console.WriteLine($"{key} rebuilt");
     }
 
     /// <summary>
@@ -2336,7 +2352,7 @@ static class SaveProbe
               mine <building> <x> <y> <z> [rounds]  the leader ordered to mine that rock: its task and the rock's machine and yield
               platoons <radius>        the save's platoons near the leader: faction, template, file, characters, base and home town
               research                 the research state and each bench's rate factors
-              resave                   re-write the buildings into the save and list ids held by two zones
+              resave [folder]          re-write the buildings into the save and list ids held by two zones; with a folder, write the save there
               heights <x> <z>...       terrain and navmesh heights at each point (needs --nav)
               layout <building key> [buy [save folder]]  a town building (zone:instance id): layout names now, ruin state, its interior layout's
                                        objects and the camp round it; buy: the player buys it and the camp is listed again; a save folder: its

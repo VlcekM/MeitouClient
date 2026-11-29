@@ -2629,6 +2629,7 @@ public sealed partial class FixtureRegistry
                 if (state.Bools.TryGetValue("broken" + i, out bool b)) f.DoorBroken = b;
                 f.GateCode = -1;   // DoorStuff::_loadFromSerialise sets -1 and never reads the saved gatecode (FUN_1402a06a0)
                 if (state.Bools.TryGetValue("wants lock" + i, out bool w)) f.WantsLock = w;
+                if (!level) ReadDoorProgress(state, f, i);
             }
             else if (f.Id == building && f.Lock is { } l) ReadLock(state, l, "", broken: true);
             else if (InteriorKey(f, building) is { } key && f.Lock is { } il && state.Ints.TryGetValue(key, out int packed))
@@ -2638,6 +2639,16 @@ public sealed partial class FixtureRegistry
                 il.Level = Math.Clamp(packed >> 2, 0, 100);
             }
         }
+    }
+
+    /// <summary>
+    /// A saved door's own construction progress, <c>construction progress&lt;i&gt;</c> in material units (the door's Building writer runs with the
+    /// door's suffix, docs/game/locks.md "Save keys"). Older Meitou saves lack the key; their doors stay whole (the original reads a missing key
+    /// as 0, a door to repair).
+    /// </summary>
+    static void ReadDoorProgress(StateKeys state, Fixture door, string i)
+    {
+        if (state.Floats.TryGetValue("construction progress" + i, out float progress)) door.DoorProgress = progress / door.DoorTarget;
     }
 
     /// <summary>
@@ -2740,6 +2751,8 @@ public sealed partial class FixtureRegistry
                 state.Ints["gatecode" + i] = f.GateCode;
                 state.Bools["wants lock" + i] = f.WantsLock;
                 state.Bools.TryAdd("pause" + i, false);   // the original writes it with every door (Observed, 614 of 614)
+                state.Floats["construction progress" + i] = f.DoorProgress * f.DoorTarget;
+                state.Bools["is complete" + i] = true;   // the factory completes a door when it makes it (FUN_14057cc70)
                 state.Ints["lock lvl" + i] = l.Level;
                 state.Bools["locked" + i] = l.EffectivelyLocked;
                 state.Floats["hardness" + i] = l.Hardness;
@@ -2759,6 +2772,24 @@ public sealed partial class FixtureRegistry
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Writes the progress keys of a whole door for each door of a building record whose doors are not registered (an unfinished player building):
+    /// <c>construction progress&lt;i&gt;</c> its target and <c>is complete&lt;i&gt;</c>, a key the state has already (read from a save) kept. The
+    /// original keeps a door's own lock roll and hardness when their keys are missing, so these are enough (docs/game/locks.md "Save keys").
+    /// </summary>
+    public static void WriteWholeDoors(GameDatabase db, string buildingRecord, FcsRecord state)
+    {
+        if (db.Find(buildingRecord) is not { } record) return;
+
+        var doors = record.GetReferences("doors");
+        for (int i = 0; i < doors.Count; i++)
+        {
+            string suffix = i.ToString(CultureInfo.InvariantCulture);
+            state.Floats.TryAdd("construction progress" + suffix, DoorTargetOf(db.Find(doors[i].TargetStringId)));
+            state.Bools.TryAdd("is complete" + suffix, true);
+        }
     }
 
     /// <summary>

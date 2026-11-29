@@ -499,10 +499,11 @@ public static class BuildingSave
         var reg = world.Buildings;
         var live = reg.All.ToDictionary(s => s.Id, s => s.LevelPlacement is null ? s.Zone : (ZoneCoordinate?)null, StringComparer.Ordinal);
         RemoveDismantled(game, playerFactionId, live);
-        var townHands = WriteTowns(game, world, playerFactionId, seed, db ?? world.SystemOf<PopulationSystem>()?.Data.Db);
+        db ??= world.SystemOf<PopulationSystem>()?.Data.Db;
+        var townHands = WriteTowns(game, world, playerFactionId, seed, db);
         if (reg.Count == 0) return townHands;
 
-        WriteSites(game, world, playerFactionId, seed, townHands);
+        WriteSites(game, world, playerFactionId, seed, townHands, db);
         WriteParents(game, world);
         return townHands;
     }
@@ -510,7 +511,8 @@ public static class BuildingSave
     /// <summary>
     /// Writes the current sites using one building and inventory index per zone.
     /// </summary>
-    static void WriteSites(SaveGame game, World world, string playerFactionId, ulong seed, IReadOnlyDictionary<int, Hand> townHands)
+    static void WriteSites(SaveGame game, World world, string playerFactionId, ulong seed, IReadOnlyDictionary<int, Hand> townHands,
+        GameDatabase? db)
     {
         var zones = new Dictionary<ZoneCoordinate, SiteRecords>();
         foreach (var site in world.Buildings.All.Where(s => s.LevelPlacement is null))
@@ -522,7 +524,7 @@ public static class BuildingSave
             }
 
             var town = site.Town == 0 && site.ForeignTown is { } kept ? kept : townHands.GetValueOrDefault(site.Town, Hand.Null);
-            WriteSite(records, site, playerFactionId, seed, town, world.Fixtures, world.Walkability);
+            WriteSite(records, site, playerFactionId, seed, town, world, db);
         }
     }
 
@@ -613,8 +615,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes one site: its instance in the zone's building list, its state record and its keys.
     /// </summary>
-    static void WriteSite(SiteRecords records, BuildSite site, string playerFactionId, ulong seed, Hand town, Locks.FixtureRegistry fixtures,
-        IWalkability walkability)
+    static void WriteSite(SiteRecords records, BuildSite site, string playerFactionId, ulong seed, Hand town, World world, GameDatabase? db)
     {
         var state = records.GetOrAddState(site.Id + StateSuffix);
         var instance = records.GetOrAddInstance(site.Id);
@@ -622,13 +623,14 @@ public static class BuildingSave
         instance.Target = site.Record;
 
         // Outdoor height above terrain; the parent pass supplies indoor height (docs/formats/save.md).
-        instance.Position = at with { Y = at.Y - walkability.TerrainHeight(at.X, at.Z) };
+        instance.Position = at with { Y = at.Y - world.Walkability.TerrainHeight(at.X, at.Z) };
         instance.Rotation = site.Rotation;
         records.KeepInventoryStates(instance);
         instance.States.Add(state.StringId);
 
         var hand = WriteSlot(records.Zone.File, records.Zone, state, site, seed);
-        WriteSiteKeys(state, site, playerFactionId, hand, town, fixtures);
+        WriteSiteKeys(state, site, playerFactionId, hand, town);
+        WriteDoors(state, site, world.Fixtures, db);
     }
 
     /// <summary>
@@ -748,7 +750,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes a site's keys into its state record.
     /// </summary>
-    static void WriteSiteKeys(FcsRecord state, BuildSite site, string playerFactionId, Hand hand, Hand town, Locks.FixtureRegistry fixtures)
+    static void WriteSiteKeys(FcsRecord state, BuildSite site, string playerFactionId, Hand hand, Hand town)
     {
         state.Floats["world Y pos"] = site.Position.Y;
         state.Floats["construction progress"] = site.Progress;
@@ -775,9 +777,17 @@ public static class BuildingSave
         state.Strings["name"] = site.Name;
         if (site.CustomName is { } custom) state.Strings[CustomNameKey] = custom;
         else state.Strings.Remove(CustomNameKey);
+    }
 
-        // Its doors (a finished building has them registered): the same keys as a town building's (docs/game/locks.md "Save keys").
-        fixtures.WriteBuilding(site.Id, state);
+    /// <summary>
+    /// Writes a site's doors, the same keys as a town building's (docs/game/locks.md "Save keys"): a standing building's registered doors, else
+    /// (an unfinished one, whose doors the original has from its placement) whole doors, so the original does not load them at 0.
+    /// </summary>
+    static void WriteDoors(FcsRecord state, BuildSite site, Locks.FixtureRegistry fixtures, GameDatabase? db)
+    {
+        if (fixtures.WriteBuilding(site.Id, state) || site.Destroyed || db is null) return;
+
+        Locks.FixtureRegistry.WriteWholeDoors(db, site.Record, state);
     }
 
     /// <summary>

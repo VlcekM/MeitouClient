@@ -155,7 +155,7 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
   (door vfunc 62, `FUN_14029d690`): the attacker's damage packet, x0.25 for an animal (vfunc 0x248), then
   `f = clamp(2 x blunt + 0.5 x cut, 20, 60)`; 0.015 x f comes off the door's own construction progress (`getBuildState`, slot 69, returns
   the door's Building +0x160; `constructionProgress` +4 = the Building's progress `+0x164` in material units, see Repair); the lock's hardness is not touched
-  (Meitou: `Fixture.DoorProgress`, `LockSystem.Damage`, a fraction of the door record's target (`Fixture.DoorTarget`, its materials) that a blow takes 0.015 f / target off, as Repair adds; not among the door save keys, so not saved; a template's BROKEN door starts at 0, engine reading). At <= 0 the door is broken, its lock
+  (Meitou: `Fixture.DoorProgress`, `LockSystem.Damage`, a fraction of the door record's target (`Fixture.DoorTarget`, its materials) that a blow takes 0.015 f / target off, as Repair adds; saved as `construction progress<i>`, [save keys](#save-keys); a template's BROKEN door starts at 0, engine reading). At <= 0 the door is broken, its lock
   unlocked and the door opened, sound `Break`; the progress is not clamped, so the breaking blow's excess stays below 0 (Meitou too) and the
   panel's `Door Condition` row reads it ([selected building](ui-screens.md#selected-building)). The task ends once the door is broken, open or opening; no timer (**Verified**, `FUN_140348c10`: the door's vfunc `0x3e0`
   `FUN_1402adcc0` returns the door itself, so the "lock owner" tests are the door's own broken flag `+0x3ec` and state `+0x380` 1 or 2; the lock object's locked and broken flags are never read,
@@ -644,6 +644,20 @@ Building records in `zone/*.zone` (**Verified** keys by census of 51 zone files,
 as `lock lvl`, `locked`, `broken`, `hardness` (written for every functional building, lock or not); each door `i` with the
 suffix `i`: `state<i>`, `doa<i>`, `broken<i>`, `gatecode<i>`, `wants lock<i>`, and its lock `lock lvl<i>`, `locked<i>`,
 `hardness<i>`. `locked` is saved true only when the lock is effectively locked; on load, level and `locked` are taken only when the saved `lock lvl` is above 0.
+A door is a Building of its own, so its writer (DoorStuff slot 0x4a0 `FUN_1402a0320`, called by `Building::serialise` `FUN_140552320` for
+every door of the list, complete building or not) first runs the Building writer (slot 0x378 `FUN_1405547f0`) with the suffix: its
+`construction progress<i>` (the door's progress `+0x164`, material units), `is complete<i>`, `pause<i>`, `is public day<i>`,
+`<k>construction mats<i>`, `owner faction ID<i>`, `squad template<i>` (**Verified** by decompile and vtable `0x1416b1ab8`; all on 338 of 338
+door buildings of the bench save `bench-bases-2026-10-27`). Loading (`FUN_14054c6b0` → slot 0x4a8 `FUN_1402a06a0`) runs the Building reader (slot 0x380
+`FUN_140555650`) with the suffix unless the state's byte `+0x10` is set: `is complete` defaults to set, and `construction progress<i>` is
+read through the map's `operator[]`, so a missing key sets the door's progress to 0 (slot 0x238 `FUN_140559ad0`), a door to repair
+(**Verified**: the #1652 save, which Meitou wrote without the key, quicksaved by the original paused right after loading has
+`construction progress0` 0; its lock level and hardness kept their own values). A door is complete from the start: the factory
+(`FUN_14057cc70`) completes a building with the door byte `+0x1a0` (slot 0x240), so a new door is whole, its building finished or not.
+Meitou writes `construction progress<i>` (`Fixture.DoorProgress` x `DoorTarget`) and `is complete<i>` with the door keys, and for a player
+building whose doors are not registered (an unfinished one) whole doors' two keys, keeping keys the state already holds
+(`FixtureRegistry.WriteWholeDoors`); it reads `construction progress<i>` back from a save, a missing key (older Meitou saves) leaving the
+door whole (**Verified**: the #1652 save re-saved by Meitou loads in the original with that door at 12, and no engineer goes to it).
 A machine (UseableStuff, e.g. a safe) writes its own `broken` after its base class's lock keys (`StorageBuilding::vfunc_17` `FUN_1402a14b0` calls `DoorStuff::vfunc_17` first,
 **Observed** by decompile), so the machine's flag wins the shared key and is read back into both; Meitou writes in the same order (`BuildingSave`, then `MachineSave`).
 Shackles: the item's INVENTORY_ITEM_STATE record carries the same four keys (`LockedArmour` vfunc 75 writes, 76 reads through

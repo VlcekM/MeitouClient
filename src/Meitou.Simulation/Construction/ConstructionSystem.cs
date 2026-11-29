@@ -2358,8 +2358,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// What the engineer job (125) works next (<b>Verified</b>, <c>BuildingFinderForEngineers</c> <c>FUN_1409a6900</c> / <c>FUN_1409a6c10</c>):
     /// of the character's faction's unpaused, not dismantled sites, not a destroyed house (function 19; any other destroyed building is ruined by
-    /// the engineer's first touch), and the town houses it owns, one that needs work is itself a candidate, a complete one that needs none puts in
-    /// its doors that need work (its door list, Building <c>+0x1c0</c>; slot 101, progress below target: a damaged or broken door); score
+    /// the engineer's first touch), one that needs work is a candidate; every door of the faction's buildings and town houses that needs work
+    /// (slot 101, progress below target: a damaged or broken door) is a candidate of its own, whatever its building's state; score
     /// <c>max(2 (1 - d^2/9000^2), 0.0001) / (n + 1)</c>, d the 3D distance, n the others working it; the highest wins (the first on a tie). A
     /// stalled site the character carries nothing for counts only when <see cref="Source"/> finds a material; a door never stalls. Null: none.
     /// </summary>
@@ -2412,28 +2412,28 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         for (int i = 0; i < reg.All.Count; i++)
         {
             var site = reg.All[i];
-            if (!EngineerCandidate(world, cold, site)) continue;
+            if (site.Owner != cold.Faction) continue;
 
-            if (site.NeedsWork) WeighSite(world, slot, cold, site, ref best, ref bestScore);
-            else WeighDoors(world, slot, site.Id, ref best, ref bestScore);
+            if (site.NeedsWork && EngineerCandidate(world, cold, site)) WeighSite(world, slot, cold, site, ref best, ref bestScore);
+            WeighDoors(world, slot, cold, site.Id, ref best, ref bestScore);
         }
 
         // The town houses the faction owns are its buildings too; one that is a site was weighed above.
         foreach (var house in world.Fixtures.OwnedPropertyKeys(cold.Faction))
         {
-            if (reg.Find(house) is null && !IsUnreachable(world, cold, house)) WeighDoors(world, slot, house, ref best, ref bestScore);
+            if (reg.Find(house) is null) WeighDoors(world, slot, cold, house, ref best, ref bestScore);
         }
 
         return (best, bestScore);
     }
 
     /// <summary>
-    /// The finder's tests of a building (<c>FUN_1409a6900</c>): not ignored as unreachable (its first condition), the character's faction's, not
+    /// The finder's tests of a site of the character's faction (<c>FUN_1409a6900</c>): not ignored as unreachable (its first condition), not
     /// paused, dismantled or a wall line's member, and not a destroyed house.
     /// </summary>
     bool EngineerCandidate(World world, CharacterCold cold, BuildSite site) =>
         !IsUnreachable(world, cold, site.Id) && !site.Paused && !(site.Destroyed && IsShell(site.Record)) && !site.Dismantling
-            && site.WallParent is null && site.Owner == cold.Faction;
+            && site.WallParent is null;
 
     /// <summary>
     /// Weighs a site that needs work; a stalled one counts only when the character carries its material or a source has it.
@@ -2446,13 +2446,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Weighs the doors of a complete building that need work (<see cref="DoorNeedsWork"/>), each at its leaf (its own node in the original).
+    /// Weighs a building's doors that need work (<see cref="DoorNeedsWork"/>) and are not ignored as unreachable, each at its leaf. A door is a
+    /// candidate of its own, whatever its building's state (complete or not, paused, being dismantled): the factory puts every door in its zone's
+    /// building map, which the finder walks, and the door's owner, pause and dismantle state are its own (docs/game/buildings-production.md
+    /// "Builders and dismantle").
     /// </summary>
-    static void WeighDoors(World world, int slot, string building, ref EngineerTarget? best, ref float bestScore)
+    static void WeighDoors(World world, int slot, CharacterCold cold, string building, ref EngineerTarget? best, ref float bestScore)
     {
         foreach (var door in world.Fixtures.OfBuilding(building))
         {
-            if (door.Kind != Locks.FixtureKind.Door || !DoorNeedsWork(door)) continue;
+            if (door.Kind != Locks.FixtureKind.Door || !DoorNeedsWork(door) || IsUnreachable(world, cold, door.Id)) continue;
 
             var at = world.Fixtures.DoorSpotOf(door)?.Centre ?? door.Position;
             Weigh(world, slot, new EngineerTarget(door.Id, at, null), ref best, ref bestScore);
