@@ -393,7 +393,7 @@ public sealed partial class CombatSystem
             // the victim senses its attacker, with the alarm flag (FUN_140999f00)
             world.SystemOf<AggroSystem>()?.Alarm(world, table.IdOf(d), table.IdOf(a));
             HitReplan(dc, world.Tick);
-            if (!dc.InCombat) world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, d, a);
+            if (!dc.InCombat) RetaliationSystem.FightOffAttacked(world, d, a);
         }
 
         Deeds?.Blow(world, a, d, medical.Incapacitated, death);

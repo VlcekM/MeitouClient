@@ -1100,6 +1100,11 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
     goes to phase 2 (time stamped, `+0xc0` = 2) at 3 carriers or when the stamp's age in clock hours x 60 is above 15 (strictly; hours **Observed**). Meitou `PopulationCampaigns.CannibalsLoaded`.
   - Dialogue (`FUN_140680560`, **Verified**): DA 37 sets phase 1 (2 without a pt2 leader package), DA 38 phase 2, DA 39 phase 3, which no
     phase handles (only a leader wipe ends it; the data never uses DA 39).
+  - Attacked on the march (`FUN_140999c30`, from `AI::underMeleeAttack` with the victim's fight off and the shot handler with its fight off and
+    not getting up, [being targeted](combat.md#fight-lifecycle-and-orders); **Verified**, decompile): when the victim's platoon's campaign is in
+    phase 0, its target is a town, the attacker's [status town](carry-loot.md#the-status-town) is that town and the attacker is of the town's
+    faction, the campaign goes to phase 1 (2 without a pt2 leader package) as DA 37 does. So a target town's turrets, archers or fighters start
+    a gathering raid early. Meitou `PopulationSystem.MarcherAttacked`.
 - Moving: unloaded, the leader travels to the target (TRAVEL_TARGET) and the others head for the target town too (TRAVEL_TARGET_FAST): both jobs read
   `FUN_140269cd0`, which with an override returns its mission town, and the war classes' start sets that to the campaign's target for every platoon
   (**Observed**: both links **Verified**, the unloaded update's own call is upstream's reading, not reopened); speeds as the unloaded step above.
