@@ -53,9 +53,12 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The town's residents and bar squads. <paramref name="held"/>: a loaded save holds squads of the town (its pinned saved platoons), which are
     /// then its whole population and nothing is made (docs/formats/save.md "NPC platoons"). <paramref name="playerOwned"/>: the keys of the town's
-    /// buildings the player owns, which house nobody.
+    /// buildings the player owns, which house nobody. <paramref name="admit"/>: the resident templates the town houses (null: all;
+    /// <see cref="PopulationData.ResidentAdmit"/>); its bar squads are made either way, as the original's (<c>FUN_1409fcd20</c> is called from the
+    /// zone load with no player-flag test, Verified decompile of <c>FUN_1409fdbd0</c>).
     /// </summary>
-    BuiltTown BuildTown(TownSite site, long loadId, ulong seed, IWalkability walk, bool held = false, IReadOnlySet<string>? playerOwned = null)
+    BuiltTown BuildTown(TownSite site, long loadId, ulong seed, IWalkability walk, bool held = false, IReadOnlySet<string>? playerOwned = null,
+        Predicate<SquadTemplate>? admit = null)
     {
         if (held) return new BuiltTown(site.Index, loadId, [], []);
 
@@ -67,7 +70,7 @@ public sealed partial class PopulationSystem
         var entries = ResidentHomes.Entries(town, faction);
         if (site.Buildings.Any(b => b.CanHouse))
         {
-            HouseResidents(site, faction, factionIndex, seed, walk, squads, homes, playerOwned);
+            HouseResidents(site, faction, factionIndex, seed, walk, squads, homes, playerOwned, admit);
         }
         else
         {
@@ -77,6 +80,8 @@ public sealed partial class PopulationSystem
                 if (_data.Db.Find(entries[e].Id) is not { } record || !SquadFactory.IsTemplate(record)) continue;
 
                 var template = SquadTemplate.From(record);
+                if (admit?.Invoke(template) == false) continue;
+
                 for (int k = 0; k < entries[e].V0; k++)
                 {
                     ulong key = Rng.Mix((ulong)site.Index << 40 ^ (ulong)e << 20 ^ (uint)k);

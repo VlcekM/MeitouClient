@@ -171,7 +171,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The camera's view, the clock, money, mods, the squad AI settings and the saved camera position.
+    /// The camera's view, the clock, money, mods, the squad AI settings, the dialogue line uses and the saved camera position.
     /// </summary>
     static void WriteCamera(SaveGame game, World world, PopulationData data, SaveClock clock, SaveCaptureOptions options)
     {
@@ -187,6 +187,7 @@ public static partial class SaveCapture
         camera.Record.Ints[SquadAiKeys.FormationKey] = SquadAiKeys.FormationOf(world, world.Player.Faction, data.Factions);
         camera.Record.Bools["bl"] = world.Player.BanditsLoot;
         BedSave.Write(camera.Record, world);
+        LineUseSave.Write(camera.Record, world, data.Dialogue);
         camera.Record.Strings[SaveLoader.SeedKey] = world.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (options.View is { } view)
         {
@@ -199,7 +200,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The factions' state and the towns' knowledge, pools, artifacts and replacements.
+    /// The factions' state and the towns' knowledge, pools, artifacts, replacements and levels.
     /// </summary>
     static void WriteFactionsAndTowns(SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, PopulationSystem? population)
     {
@@ -215,6 +216,7 @@ public static partial class SaveCapture
         }
 
         WriteTownReplacements(game, data, population);
+        population?.WriteTownLevels(game);
     }
 
     /// <summary>
@@ -717,7 +719,7 @@ public static partial class SaveCapture
     /// <summary>
     /// Each placed town's <c>replacementTown</c> (the TOWN in its place, "" none) and, while replaced, its <c>faction</c>, into its state; a town
     /// whose new residents are still to be made gets <see cref="PopulationSystem.OverridePendingKey"/> when <see cref="PopulationSystem.OverrideSaved"/>
-    /// (dropped once they are).
+    /// (dropped once they are), and a town a code mod lets guests into its flag (<see cref="GuestResidents.Write"/>).
     /// </summary>
     static void WriteTownReplacements(SaveGame game, PopulationData data, PopulationSystem? population)
     {
@@ -733,6 +735,7 @@ public static partial class SaveCapture
 
             if (population?.OverrideSaved(site) == true) town.Record.Bools[PopulationSystem.OverridePendingKey] = true;
             else town.Record.Bools.Remove(PopulationSystem.OverridePendingKey);
+            data.Guests.Write(site, town.Record);
             var replacement = data.Sites[site].Replacement;
             if (replacement is null && !town.Record.Strings.ContainsKey("replacementTown")) continue;
 

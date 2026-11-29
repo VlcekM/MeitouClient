@@ -422,7 +422,8 @@ public sealed class PopulationData
     }
 
     /// <summary>
-    /// Every town back to its own record (a new game or a save starting; the data outlives the worlds, as <see cref="Relations"/> does).
+    /// Every town back to its own record and unflagged for guests (a new game or a save starting; the data outlives the worlds, as
+    /// <see cref="Relations"/> does).
     /// </summary>
     public void ClearReplacements()
     {
@@ -431,8 +432,33 @@ public sealed class PopulationData
             if (s.Replacement is not null) SetReplacement(s.Index, null);
         }
 
+        Guests.Clear();
         ClearRelays();
     }
+
+    /// <summary>
+    /// The player towns a code mod lets other factions' residents into (<see cref="GuestResidents"/>).
+    /// </summary>
+    public GuestResidents Guests { get; } = new();
+
+    /// <summary>
+    /// The resident templates town <paramref name="site"/> houses (docs/game/factions-squads-towns.md "Town residents"): all (null) unless it is of
+    /// the player's faction <paramref name="player"/>, which houses none, as the original runs the resident pick (<c>FUN_1409370d0</c>) from the zone
+    /// populate (<c>FUN_140a0e760</c>) only for a town whose faction lacks the player flag (Verified, decompile); a code mod's guest flag lets
+    /// templates of other factions in (<see cref="GuestResidents.Admits"/>).
+    /// </summary>
+    public Predicate<SquadTemplate>? ResidentAdmit(int site, int player)
+    {
+        if (player < 0 || (uint)site >= (uint)_siteFactions.Length || _siteFactions[site] != player) return null;
+        if (Guests.ExcludedAt(site) is not { } excluded) return NoResidents;
+
+        return t => GuestResidents.Admits(t, excluded, player, FactionIndex);
+    }
+
+    /// <summary>
+    /// The filter of a player town that houses nobody.
+    /// </summary>
+    static readonly Predicate<SquadTemplate> NoResidents = _ => false;
 
     /// <summary>
     /// The building layouts, for laying a town building out afresh (<see cref="Relay"/>); null: buildings keep the boot's layouts.

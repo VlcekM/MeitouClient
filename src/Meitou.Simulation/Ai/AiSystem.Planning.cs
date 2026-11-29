@@ -688,6 +688,9 @@ public sealed partial class AiSystem
                 StateType.IsWithin10Meters => Distance(target) < Within10Meters,
                 StateType.IsWithin50Meters => Distance(target) < Within50Meters,
                 StateType.IsNearTo => Distance(target) <= 10,
+                // 98 (FUN_1405a1940, Verified): a character target's state is its system's (DutyState); with no target, or one that is not a
+                // character or building, true. So 135's effect !98 does not hold on a fresh candidate (root target none) and the goal plans.
+                StateType.MachineOccupantIsAlive => true,
                 // 62 (slot 149), 63 (slot 175) and 64 (62 or 63) of a machine target (FUN_1405974e0, FUN_1405a2ba0, FUN_1405a2e60, Verified); false
                 // for any other target. 65 (any of the character's machines jammed) and 105 are not wired.
                 StateType.MachineHasEmptyInputs => MachineAt(target)?.HasEmptyInputs == true,

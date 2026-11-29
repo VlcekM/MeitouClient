@@ -15,9 +15,7 @@ static class InstallData
     static readonly Lazy<GameDatabase?> BaseGameCache = new(
         () => Install is { } i ? GameDatabase.Load(LoadOrder.BaseGame(i)) : null,
         LazyThreadSafetyMode.ExecutionAndPublication);
-    static readonly Lazy<GameDatabase?> FullLoadOrderCache = new(
-        () => Install is { } i ? GameDatabase.Load(LoadOrder.FromInstall(i)) : null,
-        LazyThreadSafetyMode.ExecutionAndPublication);
+    static readonly Lazy<GameDatabase?> FullLoadOrderCache = new(LoadFullOrder, LazyThreadSafetyMode.ExecutionAndPublication);
     static readonly Lazy<WorldLevelData?> LevelsCache = new(
         () => Install is { } i ? WorldLevelData.LoadBaseGame(i) : null,
         LazyThreadSafetyMode.ExecutionAndPublication);
@@ -49,4 +47,31 @@ static class InstallData
     /// The zone files with the buildings' interiors too (a navmesh with interiors needs them).
     /// </summary>
     public static WorldLevelData? LevelsWithInteriors => LevelsWithInteriorsCache.Value;
+
+    /// <summary>
+    /// The install's whole load order, or the shared base-game database when that order is the base game alone (no mod, issue or translation).
+    /// </summary>
+    static GameDatabase? LoadFullOrder()
+    {
+        if (Install is not { } install) return null;
+
+        var full = LoadOrder.FromInstall(install);
+        if (IsBaseGameOnly(full, LoadOrder.BaseGame(install))) return BaseGameCache.Value;
+
+        return GameDatabase.Load(full);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="full"/> loads the same files as <paramref name="baseOrder"/>, with no issue and no translation file.
+    /// </summary>
+    static bool IsBaseGameOnly(LoadOrder full, LoadOrder baseOrder)
+    {
+        if (full.Issues.Count > 0) return false;
+        if (full.Language.CoreTranslationFile is not null || full.Language.ModTranslationFile is not null) return false;
+        if (full.Entries.Count != baseOrder.Entries.Count) return false;
+
+        return full.Entries
+            .Zip(baseOrder.Entries)
+            .All(p => string.Equals(p.First.Path, p.Second.Path, StringComparison.OrdinalIgnoreCase));
+    }
 }

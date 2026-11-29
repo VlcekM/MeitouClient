@@ -596,7 +596,9 @@ doors, contents; `FixtureRegistry.TownReplaced`; a save writes their owner and l
 Saves write `replacementTown` (and the town's `faction` while replaced) and read it back; a new game or a load clears them first. A town replaced but not
 loaded since gets `meitou override pending` on its state (`PopulationSystem.OverridePendingKey`) with `OffscreenOverrides` on or after a change made away from a
 load (`OverrideSaved`; Faithful leaves a load's own change unsaved, as the original's `updatedTownOverrides`), read back into `Repopulate` and `SwitchedAway`; a stored platoon's `basetown` is
-its `Platoon.BaseTown` (a world squad's its platoon's), so one of an older version stays refused after a load.
+its `Platoon.BaseTown` (a world squad's its platoon's), so one of an older version stays refused after a load. A code mod's change that keeps the
+residents (`ApplyTownVersion(..., keepResidents: true)`, `KeepOffscreen`) sets neither `Repopulate` nor a zone reset: the town's own platoons
+of the old version get the new TOWN as `BaseTown` and saved `basetown` (`Retag`), so they activate and save as its residents.
 Tests (the load rule only, with `OffscreenOverrides` off): `PopulationTests.A_town_takes_its_heaviest_qualifying_override_at_each_load_and_makes_its_residents`, `..._whose_residents_were_never_made_...`,
 `TownOverrideSaveTests`.
 
@@ -872,7 +874,7 @@ update that changes any of them builds the meshes again. The cache holds the zon
 zone is resolved again whenever one is published or unloaded (the border rule toward unloaded sides, the neighbours' kept edges, `KeepAt` points;
 [zone borders](game/pathfinding.md#own-builder)); the flood, the interiors' carry and the fallback region never pass an exterior edge under 9 units
 ([narrow portals](game/pathfinding.md#own-builder)). Unloading a zone skips its queued build;
-a running one is still cached but not published, and its task is cancelled. A zone's tiles build in parallel on every core but one under a
+a running one is still cached but not published, and its task is cancelled. A zone's tiles and interiors build in parallel on every core but one under a
 loading screen and on a quarter of the cores in play (`NavMeshService.Covered`): **Observed** (allocation trace, coming down into unbuilt zones) the tile
 builds allocated ~13 GB in 5 s and, on every core, starved every simulation system and the render thread into 100-180 ms frames.
 A tile's heightfield stage is ours (`NavTriangleRaster`, `NavSpanField`, `NavTileSpans`, `NavCompactField`: rasterization, the two span filters, the
@@ -1730,7 +1732,7 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   states are asked of `CaptiveGoals` for the target (character, cage, farm, limb; evaluators in [ai-tasks](game/ai-tasks.md#prisoner-fate-and-slave-rows)), the
   at-location test passing at the job's work or within its reach. Mod-held minds take none; a player-faction mind takes its obeyed master's Slave goals and its own lists' types
   on the chooser's rungs (`Ladder.OnRungs`: an animal's race goals, [animals](#animals)), under the engine's empty board.
-- **Kill** (135; the desire reads the town and creates its timer first, whatever the worker carries; its plan then draws a weapon, `DrawWeapon`: one in a back or hip slot, else a melee weapon of its inventory put in a free slot, else the start is refused): when the kill timer of the town the worker stands in (else its squad's: engine reading) has run out or all the faction's cages there are held; the best occupied cage by the cage finder's weights
+- **Kill** (135; the desire reads the town and creates its timer first, whatever the worker carries; its plan then draws a weapon, `DrawWeapon`: one in a back or hip slot, else a melee weapon of its inventory put in a free slot, else a person's fists (`CharacterCold.FistsDrawn`); refused only when row 6 cannot run: an animal, or a person swimming or with no working arm): when the kill timer of the town the worker stands in (else its squad's: engine reading) has run out or all the faction's cages there are held; the best occupied cage by the cage finder's weights
   and usable test (`FindCage` in its occupied mode over `CageCandidates`: the worker's town, else its faction's nearest, plus its home's; x100 own faction, x100 home building; another faction's cage only when `CanUse` passes), not a robot. At the cage it holds `chop down static` (`CharacterCold.ActionClip`, which the animation system plays for an idle character) and strikes once per
   clip length at 0.55 of it (`CombatSystem.Execute`: the weapon packet landed through armour, no defence, no crime) until the captive dies. Events 10 (on picking) and 11 (each blow).
 - **Eat** (139 always; 282 "Dinner time" at the kill rate): same target, weapon sheathed, `eat` held, `MedicalState.BeingEaten` each tick at lerp(2, 0.4, toughness/100) a second

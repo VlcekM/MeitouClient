@@ -322,6 +322,10 @@ four residents saved there (80917..80927, 82690..82699) stood for 28,000 ticks, 
 left only through 4..5.5-wide wall-ended edges at x -46080 (-46067..-46091, -644..-650), each leading into one more dead end (searches ran dry at 19, 20, 22);
 with the limit at 8 he and the squad following him stood for good, at 32 he is through by tick 300 and the squad travels on. The original's tile has
 no ground polygon within 130 of the pinch (`navmesh --zone 21,31 --probe`): there the slope is off the mesh.
+A search that starts on a closed door's polygon may cross that door's other polygons (`NavQuery.OfStartDoor`; engine choice: Meitou cuts a door's
+area into polygons of at most 6 corners). **Observed** (#1691 save, a player's gate on a raised floor at -27112,1827,5640, closed, `probe path --nav`): its
+door area is a wide polygon and a sliver along its west side; a marauder standing in the wide one found no path west (only along the
+strip), now it paths out on both sides, and paths across the closed gate still fail both ways.
 A walker off the mesh (engine choices): its path starts at its own position, then the nearest mesh point, which it walks to; if the nearest start polygon gives no path, or
 one whose first 10 units it cannot stand along, up to 4 next-nearest starts are tried, then the nearest start within `StandRise`/`StandDrop` of its height,
 which it walks out of the hole to (start polygons score 4 × plan distance + height gap). **Observed** (#780, the issue's save, a Scrawny Cannibal at

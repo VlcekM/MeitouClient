@@ -359,7 +359,7 @@ public readonly record struct CaptiveEvent(long Tick, CaptiveEventKind Kind, Cap
 /// weights and usable test, <c>FUN_1408d0770</c>,
 /// <see cref="FateTarget"/>), its occupant alive; when that best cage holds a robot there is no target this ask;
 /// the occupant says event 10 MARKED_FOR_DEATH to the worker. Its plan draws a weapon first (B list hasWeaponEquipped, <see cref="DrawWeapon"/>);
-/// with none to draw the goal does not plan. At the cage it plays <c>chop down static</c> and strikes once per clip at
+/// a person with none to draw draws its fists. At the cage it plays <c>chop down static</c> and strikes once per clip at
 /// 0.55 of it (<see cref="CombatSystem.Execute"/>), the occupant crying event 11 SCREAMING_TORTURE each time, until it dies.</item>
 /// <item><b>Eat</b> (139 "Eat random prisoner", wanted always; 282 at the kill rate): the same target; the eater sheathes its weapon (B list
 /// !hasWeaponEquipped), plays <c>eat</c>, says event 52 EATING_SOMETHING_SOUNDS while the captive says 11, and the captive is eaten
@@ -717,7 +717,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// The plan's equip step before 134 Kill prisoner (B list hasWeaponEquipped; 6 <c>Task_EquipBestWeapon</c> <c>FUN_140346c30</c>, <b>Verified</b>:
     /// the weapon on its back, then on its hip, else for a non-player any WEAPON item of its inventory), as the kill's start makes sure of it: a
     /// captor with a weapon in a weapon slot draws it; one carrying a melee weapon elsewhere puts it in a free slot first (<b>engine reading</b>: with
-    /// no free slot the original's equip is not read). False with no weapon to draw: the start is refused (finding one is goals 8 and 42).
+    /// no free slot the original's equip is not read). A person with none draws its fists (<see cref="DrawFists"/>). False only when row 6 cannot
+    /// run: an animal with no weapon, or a person swimming or with no working arm; the start is then refused.
     /// </summary>
     internal bool DrawWeapon(CharacterCold cold)
     {
@@ -736,8 +737,24 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             }
         }
 
-        if (cold.Fighter is not { Unarmed: false } armed) return false;
+        if (cold.Fighter is not { Unarmed: false } armed) return DrawFists(cold);
         cold.DrawnWeapon = CombatSystem.MeleeDrawn(armed);
+        return true;
+    }
+
+    /// <summary>
+    /// The fists of a person with no weapon to draw (<b>Verified</b>, docs/game/locks.md "Weapon in hand"): <c>Task_EquipBestWeapon</c> equips nothing
+    /// and the equip handler holds the character's own FISTS weapon, so state 5 holds and 134's blows are the fists' (<c>Task_KillPrisoner</c>'s
+    /// update reads no held weapon). Row 6's list B (!139 not swimming, 38 an arm that works) decides; an animal's hand is another field. False
+    /// when row 6 cannot run.
+    /// </summary>
+    static bool DrawFists(CharacterCold cold)
+    {
+        if (cold.Fighter is { IsAnimal: true }) return false;
+        if (DoorPlan.BasherHolds(StateType.MeSwim, cold) || !DoorPlan.BasherHolds(StateType.HasOneWorkingArm, cold)) return false;
+
+        cold.DrawnWeapon = WeaponKinds.None;
+        cold.FistsDrawn = true;
         return true;
     }
 

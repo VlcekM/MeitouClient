@@ -367,8 +367,9 @@ public sealed class CharacterCold
     }
 
     /// <summary>
-    /// A person's fists are in hand (<see cref="DrawnWeapon"/> stays None, its stance unarmed): row 6 or 264 Equipping weapon found nothing to draw,
-    /// so the original equips the character's own FISTS weapon (docs/game/locks.md "Weapon in hand"), which counts for states 5 and 157.
+    /// A person's fists are in hand (<see cref="DrawnWeapon"/> stays None, its stance unarmed): row 6 or 264 Equipping weapon, or the kill's start
+    /// (<see cref="Kidnap.CaptiveSystem.DrawWeapon"/>), found nothing to draw, so the original equips the character's own FISTS weapon
+    /// (docs/game/locks.md "Weapon in hand"), which counts for states 5 and 157.
     /// </summary>
     public bool FistsDrawn { get; set; }
 

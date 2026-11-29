@@ -11,6 +11,7 @@ namespace Meitou.Tests.Navigation;
 /// was written; a drop means a building lost a stair, a floor or its interior (issues #139, #142, #147, #149).
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class InteriorCoverageTests
 {
     static readonly (int X, int Z, int FloorPercent, string Town)[] Towns =
@@ -32,12 +33,8 @@ public class InteriorCoverageTests
         var zone = new ZoneCoordinate(x, z);
         var groups = OriginalNavTiles.LoadInteriors(install!, zone);
         Assert.NotEmpty(groups);
-        using var gatherer = new ZoneGeometryGatherer(install!, InstallData.FullLoadOrder!, InstallData.LevelsWithInteriors!,
-            new CollisionCache(install!));
-        var settings = new NavBuildSettings();
-        var g = gatherer.Gather(zone);
-        var mesh = ZoneKeptClosure.ResolveAlone(NavMeshPipeline.BuildZone(gatherer, g, settings, out _, interiors: true), settings);
-        var coverage = OriginalNavTiles.CoverInteriors(groups, mesh, g.ZoneMin, g.ZoneMax);
+        var built = InstallNavmesh.Zone(zone);
+        var coverage = OriginalNavTiles.CoverInteriors(groups, built.Alone, built.ZoneMin, built.ZoneMax);
         int faces = coverage.Sum(c => c.Faces), covered = coverage.Sum(c => c.Covered);
         Assert.True(faces > 0, $"{town} {zone}: no original interior face in the zone");
         double percent = 100.0 * covered / faces;

@@ -608,16 +608,19 @@ public sealed partial class AiSystem
         c.Faction == faction || c.IsPlayer && faction == (world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction);
 
     /// <summary>
-    /// Whether a passing-by assault may start (vtable +0x60, <c>FUN_140290450</c>): attacks not set to Never; not spent; its leader in a player town
-    /// whose faction it is not allied with (same or relation ≥ 50, <c>FUN_1406b2630</c>); the squad intact; its faction's wait passed
-    /// (<c>FUN_140290020</c>: free while another squad of the faction assaults; a faction that never ended one is free and its clock starts now); and
-    /// someone of the town's faction within 2500 of the town. The town test vtable +0x2f0 (Town +0x3b0, <b>Unknown</b>) is taken as passing.
+    /// Whether a passing-by assault may start (vtable +0x60, <c>FUN_140290450</c>): attacks not set to Never; not spent; its leader in a town of the
+    /// player's faction (Faction +0x250, an outpost or a placed town, <see cref="PlayerFactionPlace"/>) whose faction it is not allied with (same
+    /// or relation ≥ 50, <c>FUN_1406b2630</c>); the squad intact; its faction's wait passed (<c>FUN_140290020</c>: free while another squad of the
+    /// faction assaults; a faction that never ended one is free and its clock starts now); and someone of the town's faction within 2500 of the town.
+    /// The town test vtable +0x2f0 (Town +0x3b0, <b>Unknown</b>) is taken as passing.
     /// </summary>
     bool AssaultCanStart(World world, Squad squad, Blackboard board)
     {
         if (Settings.TownAttacks >= 5 || board.AssaultDone || !world.Characters.IsAlive(squad.Leader) || !board.Intact) return false;
-        if (board.InTown.PlayerTown <= 0 || world.Buildings.FindTown(board.InTown.PlayerTown) is not { } town) return false;
-        if (data.Relations.IsAlly(squad.Faction, town.Owner)) return false;
+        if (PlayerFactionPlace(world, board.InTown) is not { } town) return false;
+
+        int owner = board.InTown.Owner(world, data);
+        if (data.Relations.IsAlly(squad.Faction, owner)) return false;
         if (!Assaulting(world, squad.Faction, squad))
         {
             if (_assaultEnds.TryGetValue(squad.Faction, out double end))
@@ -627,7 +630,7 @@ public sealed partial class AiSystem
             else _assaultEnds[squad.Faction] = world.GameHours;
         }
 
-        return FactionNear(world, town.Owner, Flat(town.Position), AssaultReach);
+        return FactionNear(world, owner, town.Centre, AssaultReach);
     }
 
     /// <summary>
@@ -652,16 +655,16 @@ public sealed partial class AiSystem
         board.AssaultCooldown = min + (max - min) * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Think, SeedSalts.AiAssaultWait));
         board.Destination = board.InTown;
         board.AssaultStart = world.GameHours;
-        board.AssaultEnemy = world.Buildings.FindTown(board.InTown.PlayerTown)?.Owner ?? -1;
+        board.AssaultEnemy = board.InTown.Owner(world, data);
         board.AssaultTargets.Clear();
         SeedAssaultTargets(world, board);
         if (DestinationCentre(world, board) is { } centre) PostsInto(world, squad, centre, null);
     }
 
     /// <summary>
-    /// A passing-by assault a save held as running (its <c>currentPackage</c>): it starts again in the player town the squad is in, as the original's
-    /// load starts the saved package (<c>FUN_1402721a0</c>), and the saved keys go over what the start set (<see cref="Saving.PackageSave"/>); out of
-    /// a player town only its spent mark is kept.
+    /// A passing-by assault a save held as running (its <c>currentPackage</c>): it starts again in the town of the player's faction the squad is in,
+    /// as the original's load starts the saved package (<c>FUN_1402721a0</c>), and the saved keys go over what the start set
+    /// (<see cref="Saving.PackageSave"/>); out of such a town only its spent mark is kept.
     /// </summary>
     void ResumeAssault(World world, Squad squad)
     {
@@ -672,7 +675,10 @@ public sealed partial class AiSystem
             return;
 
         board.AssaultDone = saved.Done;
-        if (board.Contract is not null || CurrentTown(world, squad.Position) is not { PlayerTown: > 0 } there || !board.Resume(package)) return;
+        if (board.Contract is not null) return;
+
+        var there = CurrentTown(world, squad.Position);
+        if (PlayerFactionPlace(world, there) is null || !board.Resume(package)) return;
 
         board.InTown = there;
         AssaultStarted(world, squad, board);
@@ -813,41 +819,64 @@ public sealed partial class AiSystem
     void OccupyResumed(World world, Squad squad, Blackboard board) => Occupy(world, squad, board, null);
 
     /// <summary>
-    /// Occupies the player town the squad stands in: the town becomes its destination, the town's owner its enemy, and its members take posts round
-    /// the town's position (<paramref name="say"/>: the line they say, if any).
+    /// Occupies the town the squad stands in, of any faction (<see cref="OccupiablePlace"/>, as the original's start takes the leader's town): the
+    /// town becomes its destination, the town's owner its enemy, and its members take posts round the town's position (<paramref name="say"/>: the
+    /// line they say, if any).
     /// </summary>
     void Occupy(World world, Squad squad, Blackboard board, int? say)
     {
         board.OccupyAway = 0;
-        if (board.InTown.PlayerTown <= 0 || world.Buildings.FindTown(board.InTown.PlayerTown) is not { } town) return;
+        if (OccupiablePlace(world, board.InTown) is not { } town) return;
+
         board.Destination = board.InTown;
-        board.AssaultEnemy = town.Owner;
-        PostsInto(world, squad, Flat(town.Position), say);
+        board.AssaultEnemy = board.InTown.Owner(world, data);
+        PostsInto(world, squad, town.Centre, say);
     }
 
     /// <summary>
-    /// The complete buildings of the player town the squad's occupation holds (0 without one): where its town goals walk (<see cref="OccupiedSpot"/>).
+    /// Where the town stands when it is of the player's faction (an outpost, or a placed town whose faction is the player's: the original's assault
+    /// test reads the town's faction, Faction +0x250, not its kind); null otherwise or without a population.
     /// </summary>
-    static int OccupiedBuildings(World world, Blackboard board)
+    PlacedTown? PlayerFactionPlace(World world, CampaignTown t) =>
+        world.SystemOf<PopulationSystem>()?.OfPlayerFaction(world, t) == true ? TownPlace(data, world, t) : null;
+
+    /// <summary>
+    /// Where a town an occupation can hold stands: a placed town or an outpost, of any faction (the original's occupation takes the town its leader
+    /// is in, docs/game/ai.md); null for a nest, no town or an outpost that is gone.
+    /// </summary>
+    PlacedTown? OccupiablePlace(World world, CampaignTown t) => t.Nest > 0 ? null : TownPlace(data, world, t);
+
+    /// <summary>
+    /// The positions of the buildings of the town the squad's occupation holds (none without one), where its town goals walk
+    /// (<see cref="OccupiedSpot"/>): an outpost's complete buildings, a placed town's buildings that stand.
+    /// </summary>
+    IEnumerable<Vector3> OccupiedBuildings(World world, Blackboard board)
     {
-        if (board.CurrentClass != PackageClass.OccupyTown || board.Destination.PlayerTown <= 0) return 0;
-        int n = 0;
-        foreach (var site in world.Buildings.All) if (site.Complete && site.Town == board.Destination.PlayerTown) n++;
-        return n;
+        var t = board.Destination;
+        if (board.CurrentClass != PackageClass.OccupyTown || OccupiablePlace(world, t) is null) return [];
+        if (t.Site >= 0)
+        {
+            return data.Sites[t.Site].Buildings
+                .Where(b => !world.Fixtures.IsDestroyed(b))
+                .Select(static b => b.Position);
+        }
+
+        return world.Buildings.All
+            .Where(b => b.Complete && b.Town == t.PlayerTown)
+            .Select(static b => b.Position);
     }
 
     /// <summary>
-    /// Where 37 Wandering town of an occupier walks: a random complete building of the player town it holds (<b>engine choice</b>: Meitou reads no
-    /// nodes in a player town); null without one. 36 Patrolling town patrols round that town's centre (<see cref="PatrolArea"/>).
+    /// Where 37 Wandering town of an occupier walks: a random building of the town it holds (<see cref="OccupiedBuildings"/>; <b>engine choice</b>:
+    /// Meitou reads no nodes in a town it occupies); null without one. 36 Patrolling town patrols round that town's centre (<see cref="PatrolArea"/>).
     /// </summary>
-    static Vector3? OccupiedSpot(World world, Blackboard board, CharacterId self)
+    Vector3? OccupiedSpot(World world, Blackboard board, CharacterId self)
     {
-        int n = OccupiedBuildings(world, board);
-        if (n == 0) return null;
-        int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, SeedSalts.AiTarget ^ (ulong)world.Tick << 8 ^ 0x4F), n);
-        foreach (var site in world.Buildings.All)
-            if (site.Complete && site.Town == board.Destination.PlayerTown && pick-- == 0) return site.Position;
-        return null;
+        var spots = OccupiedBuildings(world, board).ToList();
+        if (spots.Count == 0) return null;
+
+        int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, SeedSalts.AiTarget ^ (ulong)world.Tick << 8 ^ 0x4F), spots.Count);
+        return spots[pick];
     }
 
     /// <summary>
@@ -857,15 +886,16 @@ public sealed partial class AiSystem
     /// and has room or holds one of its squad, so the members spread over the beds and keep theirs as the others lie down (<b>engine choice</b>);
     /// null without one.
     /// </summary>
-    static Locks.Fixture? OccupiedBed(World world, Blackboard board, AiMind mind, int slot)
+    Locks.Fixture? OccupiedBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (board.CurrentClass != PackageClass.OccupyTown || board.Destination.PlayerTown <= 0 || world.Characters.Cold(slot) is not { } self)
+        var town = board.Destination;
+        if (board.CurrentClass != PackageClass.OccupyTown || OccupiablePlace(world, town) is null || world.Characters.Cold(slot) is not { } self)
             return null;
 
         var table = world.Characters;
         bool Takes(Locks.Fixture f) =>
             f.Kind == Locks.FixtureKind.Bed && f.Bed.Function == Meitou.Data.World.TownBuildings.BedFunction
-            && world.Buildings.Find(f.Building) is { Complete: true } site && site.Town == board.Destination.PlayerTown
+            && InOccupiedTown(world, f, town)
             && world.Fixtures.Reachable(world, f, self.Faction)
             && (Locks.FixtureRegistry.IsFree(table, f) || HeldByMate(table, f, mind.Squad.Id));
         int count = 0;
@@ -875,6 +905,16 @@ public sealed partial class AiSystem
         foreach (var f in world.Fixtures.All)
             if (Takes(f) && want-- == 0) return f;
         return null;
+    }
+
+    /// <summary>
+    /// Whether a fixture stands in the occupied town: of a placed town's level buildings, or of a complete building of an outpost.
+    /// </summary>
+    static bool InOccupiedTown(World world, Locks.Fixture f, CampaignTown town)
+    {
+        if (town.Site >= 0) return f.Site == town.Site;
+
+        return world.Buildings.Find(f.Building) is { Complete: true } site && site.Town == town.PlayerTown;
     }
 
     /// <summary>
@@ -896,12 +936,12 @@ public sealed partial class AiSystem
         package is not null && ai.Package(package) is { } p && PackageClasses.Of(p.Signal) == PackageClass.OccupyTown;
 
     /// <summary>
-    /// Whether the occupation is over (vtable +0x68, <c>FUN_140289290</c>): the town gone; or no member alive and up in it (<c>FUN_140289180</c>) for
-    /// more than 4 game seconds in a row (counted on the package cadence).
+    /// Whether the occupation is over (vtable +0x68, <c>FUN_140289290</c>): the town gone; or no member alive and up in it (<c>FUN_140289180</c>)
+    /// for more than 4 game seconds in a row (counted on the package cadence).
     /// </summary>
     bool OccupyFinished(World world, Squad squad, Blackboard board)
     {
-        if (board.Destination.PlayerTown <= 0 || world.Buildings.FindTown(board.Destination.PlayerTown) is null) return true;
+        if (OccupiablePlace(world, board.Destination) is null) return true;
         var table = world.Characters;
         foreach (var m in squad.Members)
         {
@@ -922,9 +962,20 @@ public sealed partial class AiSystem
     /// </summary>
     void OccupyEnded(World world, Squad squad, Blackboard board)
     {
-        if (board.Destination.PlayerTown <= 0 || world.Buildings.FindTown(board.Destination.PlayerTown) is not { } town) return;
+        if (OccupiedTownName(world, board.Destination) is not { } town) return;
+
         string faction = squad.Faction >= 0 && squad.Faction < data.Factions.Count ? World.ShownName(data.Factions[squad.Faction]) : "";
-        world.Post(Loc.Tr("{1} squad has been removed from {2}", faction, world.ShownName(town)));
+        world.Post(Loc.Tr("{1} squad has been removed from {2}", faction, town));
+    }
+
+    /// <summary>
+    /// The shown name of the occupied town while it stands: a placed town's, an outpost's; null for none or an outpost that is gone.
+    /// </summary>
+    string? OccupiedTownName(World world, CampaignTown town)
+    {
+        if (town.Site >= 0) return town.Site < data.Sites.Count ? data.Sites[town.Site].Town.ShownName() : null;
+
+        return town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } outpost ? world.ShownName(outpost) : null;
     }
 
     /// <summary>

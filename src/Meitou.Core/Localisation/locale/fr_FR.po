@@ -5997,6 +5997,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "Quelqu'un qui s'est couché dort toute la nuit, même après le chargement d'une partie, sauf si un danger le réveille. Dans le jeu, un chef de ville qui a un trône se lève en pleine nuit pour s'y asseoir, et aussitôt après un chargement."
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "Réorganiser la recherche librement"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "Vous pouvez faire glisser une recherche de la file vers un autre emplacement même si un élément de la file a besoin d'une recherche que vous n'avez pas mise en file. Une recherche ne peut toujours pas passer devant une recherche en file dont elle a besoin. Dans le jeu, une telle file ne peut pas du tout être réorganisée."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Jeu de base, modifié par : {1}"
 
@@ -6087,3 +6095,7 @@ msgstr "Les bâtisseurs gardent ce qu’ils vont chercher"
 #. machine-translated
 msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
 msgstr "Un bâtisseur garde les matériaux qu’il est allé chercher tant qu’il aide à construire, même si quelqu’un d’autre a apporté les derniers, et une tâche de transport les range une fois le bâtiment terminé. Un bâtisseur sans place pour un matériau dépose d’abord des ressources au stockage si « Se débarrasser des objets » est activé. Sans cela, une tâche de transport placée avant la construction remet les matériaux en place dès qu’il les porte, encore et encore, et un bâtisseur à l’inventaire plein fait ses autres tâches jusqu’à ce qu’une place se libère."
+
+#. machine-translated
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr "La mémoire vidéo devient insuffisante. Baissez la qualité des textures ou les distances d'affichage dans les Paramètres."

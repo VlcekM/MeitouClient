@@ -5997,6 +5997,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "Wer zu Bett gegangen ist, schläft die Nacht durch, auch nachdem du einen Spielstand lädst, es sei denn, Gefahr weckt ihn. Im Spiel steht ein Stadtanführer mit einem Thron mitten in der Nacht auf, um sich darauf zu setzen, und nach dem Laden sofort."
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "Forschung frei umordnen"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "Du kannst Forschung in der Warteschlange an eine neue Stelle ziehen, auch wenn etwas in der Warteschlange Forschung braucht, die du nicht eingereiht hast. Forschung kann weiterhin nicht vor eingereihte Forschung rücken, die sie braucht. Im Spiel lässt sich eine solche Warteschlange gar nicht umordnen."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Basisspiel, geändert von: {1}"
 
@@ -6087,3 +6095,7 @@ msgstr "Bauarbeiter behalten, was sie holen"
 #. machine-translated
 msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
 msgstr "Ein Bauarbeiter behält die geholten Materialien, während er beim Bau hilft, auch wenn jemand anderes die letzten gebracht hat, und ein Transportauftrag räumt sie weg, sobald das Gebäude fertig ist. Ein Bauarbeiter ohne Platz für ein Material bringt zuerst Ressourcen ins Lager, wenn „Gegenstände abladen“ an ist. Ohne dies legt ein Transportauftrag über dem Bauauftrag die Materialien immer wieder zurück, sobald der Bauarbeiter sie trägt, und ein Bauarbeiter mit vollem Inventar erledigt seine anderen Aufträge, bis etwas Platz schafft."
+
+#. machine-translated
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr "Der Grafikspeicher wird knapp. Senke in den Einstellungen die Texturqualität oder die Sichtweiten."

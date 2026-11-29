@@ -17,7 +17,7 @@ public class HeatHazeTests
     {
         var install = GameInstall.Locate();
         Assert.SkipWhen(install is null, $"No Kenshi install configured ({GameInstall.EnvironmentVariable}).");
-        var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+        var db = InstallData.BaseGame!;
         Assert.Equal(0f, SkyWeather.Find(db, null)!.HeatHaze);
         Assert.Equal(0.6f, SkyWeather.Find(db, "Desert Calm hot 0.6")!.HeatHaze, 4);
         Assert.Equal(1f, SkyWeather.Find(db, "venge beams")!.HeatHaze, 4);

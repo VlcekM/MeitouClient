@@ -77,6 +77,7 @@ public class GateRegionTests
 /// The gate-code pass over the install's navmesh (docs/game/pathfinding.md "Gate codes"): Squin's two gates wall the town in, the first side inside.
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class SquinGateCodeTests
 {
     [Fact]
@@ -84,16 +85,14 @@ public class SquinGateCodeTests
     {
         Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
 
-        var install = InstallData.Install!;
-        using var gatherer = new ZoneGeometryGatherer(install, InstallData.FullLoadOrder!, InstallData.LevelsWithInteriors!, new CollisionCache(install));
-        var settings = new NavBuildSettings();
+        var settings = InstallNavmesh.Settings;
         var full = new Dictionary<ZoneCoordinate, ZoneNavMesh>();
         for (int dz = -1; dz <= 1; dz++)
         {
             for (int dx = -1; dx <= 1; dx++)
             {
                 var c = new ZoneCoordinate(18 + dx, 35 + dz);
-                full[c] = NavMeshPipeline.BuildZone(gatherer, gatherer.Gather(c), settings, out _);
+                full[c] = InstallNavmesh.Zone(c).Full;
             }
         }
 

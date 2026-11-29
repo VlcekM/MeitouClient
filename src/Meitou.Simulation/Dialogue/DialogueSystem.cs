@@ -104,6 +104,10 @@ public interface IDialogueSource
     /// </summary>
     CharacterTradeView? PublishCharacterTrade() => null;
     /// <summary>
+    /// The last camera cut to an announcing character (<see cref="CameraCut"/>; null: none).
+    /// </summary>
+    CameraCut? PublishCut() => null;
+    /// <summary>
     /// The character answers the player's Talk (it has event-1 dialogue, and with <paramref name="talker"/> given, a line of it passes now).
     /// </summary>
     bool CanTalk(World world, int slot, CharacterId? talker = null);
@@ -223,6 +227,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// The last request to the host.
     /// </summary>
     DialogueRequest? _request;
+    /// <summary>
+    /// The camera cuts of announcements' starts.
+    /// </summary>
+    readonly AnnouncementCuts _cuts = new();
 
     /// <summary>
     /// The population system whose states and town levels the line checks read; null: the data's states and no town levels.
@@ -607,7 +615,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         // Verified): a squad search during the pick moves nothing. A pending interrupt's line is picked inside the start, after that reset.
         if (interrupt is null) c.Player = player;
 
-        if (IsNpcSide(p.Line.Speaker)) Say(world, c, p.Line, p.Speaker);
+        if (IsNpcSide(p.Line.Speaker)) Say(world, c, p.Line, p.Speaker, p.Through);
         else Offer(world, c, p.Root ?? p.Line);
 
         // The start ends by writing the talker back (FUN_140684320, Verified): a search while the line's replies were checked moved the target for
@@ -723,19 +731,20 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     static bool IsNpcSide(Talker t) => t is Talker.Me or Talker.Interjector1 or Talker.Interjector2 or Talker.Interjector3 or Talker.WholeSquad;
 
     /// <summary>
-    /// The NPC side says <paramref name="line"/> (docs/game/dialogue.md "Saying a line"): a text, marked used, its effects at once, then the choices.
+    /// The NPC side says <paramref name="line"/> (docs/game/dialogue.md "Saying a line"): a text, marked used with the interjection nodes
+    /// <paramref name="through"/> its pick went through, its effects at once, then the choices.
     /// </summary>
-    void Say(World world, Conversation c, DialogueNode line, CharacterId speaker)
+    void Say(World world, Conversation c, DialogueNode line, CharacterId speaker, IReadOnlyList<DialogueNode> through)
     {
         if (line.Children.Count == 0)
         {
-            SayAsBubble(world, c, line, speaker);
+            SayAsBubble(world, c, line, speaker, through);
             return;
         }
 
         c.Line = line;
         c.Speaker = speaker;
-        MarkUsed(world, c, line);
+        MarkUsed(world, c, line, through);
         var (said, shown) = Line(world, c, line, speaker, speaker, c.Player);
         string cost = MoneySuffix(line);
         string text = said + cost;
@@ -754,12 +763,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// A player conversation's NPC line with no children (<c>FUN_1406839a0</c>, <b>Verified</b>): the conversation ends and the line is said as a
     /// bubble (<c>FUN_140683910</c>: its text and bubble, then its effects), never shown in the window.
     /// </summary>
-    void SayAsBubble(World world, Conversation c, DialogueNode line, CharacterId speaker)
+    void SayAsBubble(World world, Conversation c, DialogueNode line, CharacterId speaker, IReadOnlyList<DialogueNode> through)
     {
         c.Ended = true;
         if (!world.Characters.TryResolveNext(speaker, out int n)) return;
 
-        SayBubble(world, new Bubble(c, line, world.Tick, speaker), n);
+        SayBubble(world, new Bubble(c, line, world.Tick, speaker) { Through = through }, n);
     }
 
     /// <summary>
@@ -815,7 +824,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             world.Said(name.Length > 0 ? name : "Player", chosen ?? text, true);
             world.DialogueLines.Line(world, "reply", $"{EventLog.Who(world, c.Player)} to {EventLog.Who(world, c.Npc)}: \"{text}\" "
                 + $"(line {DialogueLog.Node(reply)}{DialogueLog.Effects(reply)})");
-            MarkUsed(world, c, reply);
+            MarkUsed(world, c, reply, []);
             RunEffects(world, c, reply, c.Npc);
             if (c.Ended) return;
             from = reply;
@@ -831,7 +840,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             c.Ended = true;
             return;
         }
-        if (IsNpcSide(p.Line.Speaker)) Say(world, c, p.Line, p.Speaker);
+        if (IsNpcSide(p.Line.Speaker)) Say(world, c, p.Line, p.Speaker, p.Through);
         else
         {
             c.Choices.Clear();
@@ -872,13 +881,27 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// Marks <paramref name="line"/> and the conversation's root used at this game hour.
+    /// Marks <paramref name="line"/>, the interjection nodes <paramref name="through"/> its pick went through and the conversation's root used at
+    /// this game hour (the original's stamp walks the line's parent chain, <c>FUN_140671770</c>, and an interjection node is a parent:
+    /// docs/game/dialogue.md "Last use"). Without the nodes a once-only interjection, such as the bar patrons' Twomoon story, was told again
+    /// whenever its root's own limit ran out (#1695).
     /// </summary>
-    void MarkUsed(World world, Conversation c, DialogueNode line)
+    void MarkUsed(World world, Conversation c, DialogueNode line, IReadOnlyList<DialogueNode> through)
     {
         _lastUse[line.StringId] = world.GameHours;
+        foreach (var node in through) _lastUse[node.StringId] = world.GameHours;
         if (c.Root is { } root) _lastUse[root.StringId] = world.GameHours;
     }
+
+    /// <summary>
+    /// The game hour each line, root and word swap was last used, by its string id (saved by <see cref="Saving.LineUseSave"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<string, double> LastUses => _lastUse;
+
+    /// <summary>
+    /// Sets the game hour <paramref name="id"/> was last used (a load's <see cref="Saving.LineUseSave"/>).
+    /// </summary>
+    internal void SetLastUse(string id, double hours) => _lastUse[id] = hours;
 
     /// <summary>
     /// The next dialogue roll of <paramref name="who"/>'s (counted by <see cref="_rolls"/>).
@@ -941,6 +964,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     public DialogueRequest? PublishRequest() => _request;
     /// <inheritdoc/>
     public CharacterTradeView? PublishCharacterTrade() => _characterTrading.View;
+    /// <inheritdoc/>
+    public CameraCut? PublishCut() => _cuts.Published;
 
     /// <summary>
     /// EV_BOUGHT_ME_FROM_SLAVERY.

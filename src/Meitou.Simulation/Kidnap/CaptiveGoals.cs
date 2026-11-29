@@ -749,8 +749,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         };
 
     /// <summary>
-    /// A kill or a meal on a caged captive: the kill draws its weapon (refused with none: row 134 needs it), the eater sheathes (220's
-    /// !hasWeaponEquipped). The town is the one its desire read (the kill timer the captive's death resets).
+    /// A kill or a meal on a caged captive: the kill draws its weapon or a person's fists (refused when row 6 cannot run: row 134 needs state 5),
+    /// the eater sheathes (220's !hasWeaponEquipped). The town is the one its desire read (the kill timer the captive's death resets).
     /// </summary>
     CaptiveJob? FateJob(World world, in DutyAsk ask, CharacterCold cold, in PlanTarget target, CaptiveJobKind kind)
     {
