@@ -1699,7 +1699,8 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   stops, at its height; a walk followed to its end out of it is a lost walk (the target ignored 20 s). Meitou `TownDutySystem.AtStore` (a player machine's
   `ProductionSystem.AtMachine`, a container's `FixtureRegistry.AtFixture`), `TownDutySystem.AtDisposal` (`ProductionSystem.AtDisposal`), `FixtureRegistry.AtCage`; the
   planner's state 1 reads the same tests on the last tick's place. The bed's put-in walk is `BedSystem.PutIn`'s own.
-- Not goals: the ditch the plan's step 93 asks for (rows 113, 114, 242; `AiMind.DitchRequest`) is held by that step (`AiSystem.RunsDitchStep`: the AI
+- Not goals: the ditch the plan's step 93 asks for (rows 113, 114, 242; `AiMind.DitchRequest`; its store `TownDutySystem.DitchStore`, a function 2 one only,
+  [ditching](game/ai-tasks.md#ditching)) is held by that step (`AiSystem.RunsDitchStep`: the AI
   holds its walk and may choose another goal over it, which ends it), and so is the fetch step 92 asks for at row 94's loose item or storage
   (`AiMind.FetchRequest`, `AiSystem.RunsFetchStep`, the `Fetch` errand). A fight interrupts their walk (`TownDutySystem.IsErrandRow`), an order on
   the body ends them.

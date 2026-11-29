@@ -175,6 +175,12 @@ public sealed record MachineData
     public bool IsStorage => HasInventory && Function is ResourceStorageFunction or GeneralStorageFunction;
 
     /// <summary>
+    /// A storage the AI's storage pick and the fetch count reach (<c>FUN_14059acd0</c>, <c>FUN_140356db0</c>, <b>Verified</b>): a function 2
+    /// <c>StorageBuilding</c>, which their vfunc <c>0x2f8</c> cast returns; a function 13 store is a plain <c>UseableStuff</c>, which it does not.
+    /// </summary>
+    public bool IsStorageBuilding => IsStorage && Function == ResourceStorageFunction;
+
+    /// <summary>
     /// Whether the storage takes an item of this record and type when the AI looks for a storage to fill or haul to (<c>FUN_1402988c0</c>,
     /// <b>Verified</b>): the record type is <see cref="ItemTypeLimit"/>, and the item is listed when there is a <see cref="StorageLimit"/>.
     /// </summary>

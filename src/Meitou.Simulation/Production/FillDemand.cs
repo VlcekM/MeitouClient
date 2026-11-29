@@ -73,7 +73,8 @@ internal static class FillDemand
 
     /// <summary>
     /// A candidate storage takes a unit (<c>StorageBuilding</c> slot <c>0x4a0</c>, <c>FUN_1402988c0</c>; its entry 0 is empty, so the count's
-    /// loop returns 5 on its inventory's room, <c>FUN_14074afa0</c>): a container fixture or a player storage machine the character may use.
+    /// loop returns 5 on its inventory's room, <c>FUN_14074afa0</c>): a container fixture or a player storage machine the character may use. Only
+    /// function 2 stores: the count's vfunc <c>0x2f8</c> cast drops a function 13 one (<see cref="Kidnap.TownDutySystem.Takes"/>).
     /// </summary>
     static bool StorageTakes(World world, CharacterCold cold, ItemInstance unit, string sourceId, string sourceRecord,
         Func<Vector3, bool>? inTown)
@@ -91,7 +92,7 @@ internal static class FillDemand
 
         foreach (var m in world.Machines.All)
         {
-            if (!m.Data.IsStorage || m.Storage is null || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
+            if (!m.Data.IsStorageBuilding || m.Storage is null || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
             if (!ProductionSystem.Stores(m, unit) || world.Buildings.Find(m.Site) is not { } site) continue;
             if (world.Fixtures.CanUse(world, cold, site.Owner, (Fixture?)null)) return true;
         }
