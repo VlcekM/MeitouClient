@@ -107,21 +107,25 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// 219 Removing Shackles (<c>Task_TakeOffCuffs</c>, <b>Verified</b>: its update queues <c>Character::setChainedMode(self, false)</c>,
-    /// <c>FUN_14032e590</c>): the worn locked-armour item, in the boots section else the body one, leaves the equipment whatever its lock state.
-    /// <b>Engine choice</b>: it goes to the character's inventory, else the ground (where the original sends it is <b>Unknown</b>); the planner's
-    /// chained flag (<c>+0x320</c>) is read as wearing such an item.
+    /// <c>FUN_14032e590</c>): the worn locked-armour item, in the boots section else the body one, is destroyed whatever its lock state (the
+    /// inventory's <c>removeItemAutoDestroy</c>, <b>Verified</b>), so a prisoner re-shackled and freeing itself again leaves no pile (#1716). The
+    /// planner's chained flag (<c>+0x320</c>) is read as wearing such an item.
     /// </summary>
-    internal void TakeOffCuffs(World world, CharacterCold c, Vector3 at)
+    internal void TakeOffCuffs(World world, CharacterCold c)
     {
         if (c.Inventory is not { } inv) return;
+
         var cuffs = inv.Items.FirstOrDefault(i => i.IsLocked && i.Section == "boots")
                 ?? inv.Items.FirstOrDefault(i => i.IsLocked && i.Section == "armour");
-        if (cuffs is not null) TakeOff(world, c, cuffs, at);
+        if (cuffs is null) return;
+
+        inv.Items.Remove(cuffs);
+        Assembly?.RefreshEquipment(c);
     }
 
     /// <summary>
-    /// Worn shackles leave the equipment: into the wearer's inventory, else onto the ground at <paramref name="at"/> (engine choice, as
-    /// <see cref="TakeOffCuffs"/>).
+    /// Worn shackles leave the equipment: into the wearer's inventory, else onto the ground at <paramref name="at"/> (engine choice for the
+    /// player's drag out of the slot, <see cref="TakeOffShacklesOrder"/>).
     /// </summary>
     internal void TakeOff(World world, CharacterCold c, Items.ItemInstance cuffs, Vector3 at)
     {

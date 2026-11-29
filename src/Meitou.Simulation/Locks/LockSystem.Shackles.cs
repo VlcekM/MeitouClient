@@ -89,6 +89,18 @@ public sealed partial class LockSystem
         c?.Inventory?.Items.FirstOrDefault(i => i.IsLocked && CuffSection(i.Section) && i.Lock is not { EffectivelyLocked: true });
 
     /// <summary>
+    /// The shackle slot (<c>FUN_1405c8a10</c>, <b>Verified</b>): the item worn in the boots section, else in the armour section, when it has a lock,
+    /// locked or not (null: none). <c>setChainedMode</c> puts no new pair on a character that has one.
+    /// </summary>
+    public static Items.ItemInstance? ShackleSlot(CharacterCold? c)
+    {
+        var items = c?.Inventory?.Items;
+        var worn = items?.Find(i => i.Section == "boots") ?? items?.Find(i => i.Section == "armour");
+
+        return IsShackles(worn) ? worn : null;
+    }
+
+    /// <summary>
     /// The chained flag (<c>Character+0x320</c>, <c>setChainedMode</c>): wears a piece with a lock, locked or not. The original's equip and unequip
     /// handlers set and clear it as such a piece goes on or comes off; a picked, cut or broken lock leaves it set (<b>Verified</b>, docs/game/locks.md).
     /// </summary>

@@ -1367,7 +1367,9 @@ type to equal `itemtype limit` (and the item in `limit inventory` when listed); 
 code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives type 7 "any" unless `itemtype limit` is WEAPON
 (Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
-it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player).
+it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player). 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
+`0x300`), so a function 13 store answers by its own slot `0x4a0` `FUN_140296ee0`, the inventory's section test and room (`FUN_14074afa0`): it takes
+stolen goods of any type a player could put in (**Verified**, decompile; `MachineData.TakesLoot`, [184](ai-tasks.md)).
 
 ### NPC town machines
 
@@ -1498,7 +1500,7 @@ inputs in list order as the finder does, takes storages before producers and ski
   buildings (the nearest-allies query, mask `0x4002436`) with a StorageBuilding cast, complete, of the character's faction, other than the served
   machine (the third argument; the ditch finder passes its target's) and of another record (vfunc `0x18`), whose slot `0x4a0`
   takes the item; the nearest to the character by squared 3D distance wins, within the AI's range-mode bound (ROAM_FAR 4.246733e7). Slot `0x4a0`
-  by class (**Verified**, decompile): a storage `FUN_1402988c0` (type limit and `limit inventory`, the AI rule under **Storage**); a production building
+  by class (**Verified**, decompile): a storage `FUN_1402988c0` (type limit and `limit inventory`, the AI rule under **Storage**); a plain `UseableStuff` (function 13) `FUN_140296ee0`, its inventory's room for the record, which only 184's finder reaches; a production building
   `FUN_1402989b0` (`ProductionBuilding::canHaveSomeOfThese`): its first input entry (`+0x480` list, the one `FUN_140299d00` walks) of the item holds
   fewer than its max (`+0x8` above 0; else the input section's room test); a crafting bench `FUN_140298a80` the same, only while its vfunc `0x5d8`
   holds (KenshiLib name `hasCraftingQueued`, **Observed**). So refineries, generators and benches whose input takes the item are candidates as

@@ -40,6 +40,12 @@ public sealed record DialogueEvent(CharacterId Npc, CharacterId Target, int Even
     /// limb's line, said before the leg's collapse knocks the character out). Being caged and asleep are still tested.
     /// </summary>
     public bool AwakeAtSource { get; init; }
+
+    /// <summary>
+    /// The NPC's AI task system is reset after the event, said or not (<c>FUN_1405074a0</c> right after the fire, as a chase's give-up does in
+    /// <c>FUN_14034ca40</c>, <b>Verified</b>): the orders its line just gave go too, so "Shek give up chase"'s DA 7 leaves no walk home.
+    /// </summary>
+    public bool ResetsPlan { get; init; }
 }
 
 /// <summary>
@@ -421,6 +427,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
                         if (_dialogue.Node(id) is { IsRoot: true } root) StartBubbles(world, e.Npc, e.Target, root, e.Event);
                     }
                     else if (Settings.AmbientEvents) FireQueued(world, e);
+
+                    if (e.ResetsPlan && world.Characters.TryResolveNext(e.Npc, out int reset)) PlayerOrders.Wipe(world.Characters.Cold(reset)!);
                     break;
             }
         }

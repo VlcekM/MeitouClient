@@ -2958,8 +2958,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         s.ChaseStart = -1;
         ResetPlan(cold);   // the caller ends the task and resets the AI task system (FUN_14034ca40:36-48): the next think plans afresh
+
+        // The original fires event 60 before that reset, so the orders its line gives (DA 7's walk home) are wiped with the rest (#1709).
         world.Defer(new StopCommand([table.IdOf(i)]) { Tick = world.Tick + 1 });
-        world.Defer(new Dialogue.DialogueEvent(table.IdOf(i), table.IdOf(t), 60) { Tick = world.Tick + 1 });
+        world.Defer(new Dialogue.DialogueEvent(table.IdOf(i), table.IdOf(t), 60) { Tick = world.Tick + 1, ResetsPlan = true });
     }
 
     /// <summary>

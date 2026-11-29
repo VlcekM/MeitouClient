@@ -497,7 +497,7 @@ internal sealed class WardenGoals(LockSystem locks)
     /// <b>Verified</b>), 56 its lock broken, 70 its owner the character's faction or its building the character's (<b>Observed</b> reading of
     /// <c>FUN_1405a3c10</c>), 57 within its <c>use range</c> + <see cref="LockSystem.Reach"/>.
     /// </summary>
-    static bool? CageState(World world, int slot, Fixture cage, StateType state) => state switch
+    internal static bool? CageState(World world, int slot, Fixture cage, StateType state) => state switch
     {
         StateType.IsDoorLocked => cage.Lock is { EffectivelyLocked: true },
         StateType.DoorIsOpen => false,
