@@ -253,6 +253,18 @@ sealed class PlayBench(GameHost host)
     CharacterId _benchLeader;
 
     /// <summary>
+    /// The script to run: a launcher benchmark's scenario's (Shark's fly-by, or the play bench's segments of its timeline), else the whole play bench.
+    /// </summary>
+    BenchSegment[] BenchScript()
+    {
+        var script = new PlayBenchScript(host, _benchLeader, _benchOrigin, _benchDirection);
+        if (host.GameOptions.Benchmark is null || Benchmark.BenchmarkSpec.Find(host.GameOptions.BenchmarkScenario) is not { } scenario)
+            return script.Segments();
+
+        return scenario.Id == Benchmark.SharkFlyby.Id ? new Benchmark.SharkFlyby(host).Segments() : script.Segments(scenario.Timeline);
+    }
+
+    /// <summary>
     /// The frame's script step (before the world's update): false once the script is done. Waits for the world (no loading screen, a player
     /// character) first.
     /// </summary>
@@ -272,9 +284,7 @@ sealed class PlayBench(GameHost host)
             _benchLeader = (host.PlayerSquad is { Leader.IsNone: false } squad ? squad.Leader : players[0].Id);
             _benchOrigin = host.Session.Camera.Strategy.PivotXz;
             _benchDirection = _benchOrigin.LengthSquared() > 1 ? Vector2.Normalize(-_benchOrigin) : Vector2.UnitX;
-            _benchScript = host.GameOptions.Benchmark is not null && host.GameOptions.BenchmarkScenario == Benchmark.SharkFlyby.Id
-                ? new Benchmark.SharkFlyby(host).Segments()
-                : new PlayBenchScript(host, _benchLeader, _benchOrigin, _benchDirection).Segments();
+            _benchScript = BenchScript();
 
             // MEITOU_BENCH_ONLY=settle,zoom: only those segments (iterating on one hitch); the launcher benchmark runs them all.
             if (Environment.GetEnvironmentVariable("MEITOU_BENCH_ONLY") is { Length: > 0 } only && host.GameOptions.Benchmark is null)

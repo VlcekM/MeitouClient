@@ -157,6 +157,18 @@ static class BenchmarkSpec
         ]));
 
     /// <summary>
+    /// <c>stress-base</c>: the play bench's camera and simulation segments (PlayBenchScript.StressBaseTimeline) on the frozen save
+    /// <c>stress-base-2026-11-26</c>, a large player base.
+    /// </summary>
+    static readonly BenchmarkScenario StressBase = new("stress-base", "load the save", "stress-base-2026-11-26",
+        "c672e73c1738d3470ef947831f1562285cae235e26912d2d0ad71dcf1d41cf97", PlayBenchScript.StressBaseTimeline,
+        WithAll(PlayBenchScript.StressBaseTimeline,
+        [
+            ("camera", ["idle", "orbit", "zoom", "pan"]),
+            ("simulation", ["paths", "fight", "fight-on", "speed-x2", "speed-x5"]),
+        ]));
+
+    /// <summary>
     /// <c>shark-flyby</c>: a new game's camera flown round the town Shark (SharkFlyby).
     /// </summary>
     static readonly BenchmarkScenario SharkFlybyScenario = new(SharkFlyby.Id, SharkFlyby.Start, null, null, SharkFlyby.Timeline,
@@ -165,7 +177,7 @@ static class BenchmarkSpec
     /// <summary>
     /// The scenarios, the default first.
     /// </summary>
-    public static IReadOnlyList<BenchmarkScenario> Scenarios { get; } = [Bases, SharkFlybyScenario];
+    public static IReadOnlyList<BenchmarkScenario> Scenarios { get; } = [Bases, SharkFlybyScenario, StressBase];
 
     /// <summary>
     /// The scenario <paramref name="id"/>; null for an unknown one.

@@ -142,9 +142,26 @@ sealed class PlayBenchScript
     internal const int BenchmarkFlightMembers = 6;
 
     /// <summary>
+    /// The launcher benchmark <c>stress-base</c>'s segments, of <see cref="Timeline"/>'s lengths: the camera's, then the squad's paths and the fight
+    /// at normal speed, then time x2 and x5 while the fight goes on.
+    /// </summary>
+    internal static readonly (string Name, double Seconds)[] StressBaseTimeline =
+        Pick("settle", "idle", "orbit", "zoom", "pan", "paths", "fight", "fight-on", "speed-x2", "speed-x5");
+
+    /// <summary>
     /// The script: each segment of <see cref="Timeline"/> with what it does each frame (t: seconds into it, dt: the frame's).
     /// </summary>
-    public BenchSegment[] Segments() => [.. Timeline.Select(s => Segment(s.Name, s.Seconds))];
+    public BenchSegment[] Segments() => Segments(Timeline);
+
+    /// <summary>
+    /// The script of <paramref name="timeline"/>'s segments, in its order and of its lengths.
+    /// </summary>
+    public BenchSegment[] Segments(IEnumerable<(string Name, double Seconds)> timeline) => [.. timeline.Select(s => Segment(s.Name, s.Seconds))];
+
+    /// <summary>
+    /// The segments of <see cref="Timeline"/> named <paramref name="names"/>, in that order.
+    /// </summary>
+    static (string Name, double Seconds)[] Pick(params string[] names) => [.. names.Select(name => Timeline.First(s => s.Name == name))];
 
     /// <summary>
     /// Segment <paramref name="name"/> of <paramref name="seconds"/>: its frame and begin steps.
