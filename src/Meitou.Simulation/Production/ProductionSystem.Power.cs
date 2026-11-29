@@ -515,10 +515,10 @@ public sealed partial class ProductionSystem
         if (key is null || LevelPiece(world, key) is not { } found || PanelData(found.Record) is not { } data) return null;
         if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites || SiteOf(sites, found.Town) is not { } town) return null;
 
-        var level = MachineSnapshot.Of(LevelMachine(world, key, town, found, data), Items);
+        var level = MachineSnapshot.Of(LevelMachine(world, key, town, found, data), Items, world: world);
         if (world.Machines.Find(TownWorkPrefix + key) is not { } own) return level;
 
-        var mine = MachineSnapshot.Of(own, Items);
+        var mine = MachineSnapshot.Of(own, Items, world: world);
         return mine with
         {
             Power = level.Power is { } power && mine.Power is { } fuel ? power with { Fueled = fuel.Fueled } : level.Power,

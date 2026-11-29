@@ -452,8 +452,21 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// <summary>
     /// A storage grid's view with its items, each in section "main".
     /// </summary>
-    static InventoryView StorageView(Inventory grid) => new(grid.Width, grid.Height, 0, 0,
-        Array.AsReadOnly(grid.Items.Select((item, index) => InventoryItemView.Of(index, item) with { Section = "main" }).ToArray()));
+    static InventoryView StorageView(Inventory grid, string site, World? world)
+    {
+        int owner = world is not null ? Player.HeldItemTheft.OwnerOf(world, site) : -1;
+        var population = world?.SystemOf<Population.PopulationSystem>()?.Data;
+        return new(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(grid.Items.Select((item, index) =>
+        {
+            bool stolen = world is not null && item.IsStolenFor(owner, population);
+            return InventoryItemView.Of(index, item) with
+            {
+                Section = "main",
+                StolenFrom = stolen ? item.StolenFrom : -1,
+                StolenOwner = stolen ? world!.ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
+            };
+        }).ToArray()));
+    }
 
     /// <summary>
     /// The host's view of a machine: its slots with their items, its storage, farm, crafting, power and efficiency. Every machine state read here
@@ -463,12 +476,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// <param name="items">The item data its slots and grid are named from.</param>
     /// <param name="storageItems">Whether <see cref="Storage"/> is made with its items (a machine the host shows); else only
     /// <see cref="StorageSize"/> and <see cref="StorageEmpty"/> are.</param>
-    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true)
+    /// <param name="world">The world, for resolving storage items' stolen marks against the machine's owner faction (null: no stolen marks).</param>
+    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, World? world = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
         var inputs = m.Inputs.Select(i => InputView(m, i, items)).ToArray();
         MachineSlotView? output = m.Output is { } o ? OutputView(o, items) : null;
-        InventoryView? storage = storageItems && m.Storage is { } s ? StorageView(s) : null;
+        InventoryView? storage = storageItems && m.Storage is { } s ? StorageView(s, m.Site, world) : null;
         FarmView? farm = m.Farm is { } f && m.Data.Farm is { } fd
             ? new FarmView(f.Growth, f.Death, f.Harvested, f.Plants.Length, f.Status, m.Yield, m.CropMatch,
                 Math.Clamp(f.HarvestProgress, 0, 1))

@@ -41,17 +41,17 @@ sealed class MachineViewCache
     /// The view of <paramref name="m"/> now: the last one while nothing it shows changed, else a new one. Its storage's items are recorded and
     /// published only while <paramref name="shown"/>; an unshown storage is reused whatever its items, by its size and emptiness alone.
     /// </summary>
-    internal MachineSnapshot ViewOf(Machine m, ItemFactory items, bool shown)
+    internal MachineSnapshot ViewOf(Machine m, ItemFactory items, bool shown, World? world = null)
     {
         _nextValues.Clear();
         _nextRefs.Clear();
-        Record(m, shown);
+        Record(m, shown, world);
         if (_view is not null && _shownRevision == ShownText.Revision && Unchanged()) return _view;
 
         (_values, _nextValues) = (_nextValues, _values);
         (_refs, _nextRefs) = (_nextRefs, _refs);
         _shownRevision = ShownText.Revision;
-        return _view = MachineSnapshot.Of(m, items, shown);
+        return _view = MachineSnapshot.Of(m, items, shown, world);
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ sealed class MachineViewCache
         if (_refs.Count != _nextRefs.Count) return false;
 
         for (int i = 0; i < _refs.Count; i++)
-            if (!ReferenceEquals(_refs[i], _nextRefs[i])) return false;
+            if (!ReferenceEquals(_refs[i], _nextRefs[i]) && !(_refs[i] is string a && _nextRefs[i] is string b && a == b)) return false;
 
         return true;
     }
@@ -71,12 +71,12 @@ sealed class MachineViewCache
     /// <summary>
     /// Records everything <see cref="MachineSnapshot.Of"/> reads of the machine that can change (its data is immutable); keep the two in step.
     /// </summary>
-    void Record(Machine m, bool shown)
+    void Record(Machine m, bool shown, World? world)
     {
         RecordState(m);
         RecordPower(m);
         RecordSlots(m);
-        RecordStorage(m.Storage, shown);
+        RecordStorage(m.Storage, shown, m.Site, world);
         if (m.Farm is { } farm) RecordFarm(farm);
         if (m.Craft is { } craft) RecordCraft(craft);
     }
@@ -84,7 +84,7 @@ sealed class MachineViewCache
     /// <summary>
     /// Whether the storage's items are published, its presence, size and emptiness, and its items only while <paramref name="shown"/>.
     /// </summary>
-    void RecordStorage(Inventory? grid, bool shown)
+    void RecordStorage(Inventory? grid, bool shown, string site, World? world)
     {
         Flag(shown);
         Flag(grid is not null);
@@ -93,7 +93,7 @@ sealed class MachineViewCache
         Number(grid.Width);
         Number(grid.Height);
         Flag(grid.Items.Count == 0);
-        if (shown) RecordGrid(grid);
+        if (shown) RecordGrid(grid, site, world);
     }
 
     /// <summary>
@@ -168,12 +168,20 @@ sealed class MachineViewCache
     }
 
     /// <summary>
-    /// A shown storage grid's items.
+    /// A shown storage grid's items, including each item's stolen mark against the storage's owning faction.
     /// </summary>
-    void RecordGrid(Inventory grid)
+    void RecordGrid(Inventory grid, string site, World? world)
     {
+        int owner = world is not null ? Player.HeldItemTheft.OwnerOf(world, site) : -1;
+        var population = world?.SystemOf<Population.PopulationSystem>()?.Data;
         Number(grid.Items.Count);
-        foreach (var item in grid.Items) RecordItem(item);
+        foreach (var item in grid.Items)
+        {
+            RecordItem(item);
+            bool stolen = world is not null && item.IsStolenFor(owner, population);
+            Number(stolen ? item.StolenFrom : -1);
+            Ref(stolen ? world!.ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null);
+        }
     }
 
     /// <summary>
@@ -219,6 +227,7 @@ sealed class MachineViewCache
         Ref(item.MaterialId);
         Ref(item.CompanyId);
         Ref(item.Crafter);
+        Ref(item.Uniform);
         Ref(item.ModTag);
         Ref(item.ColourId);
         Number(item.X);

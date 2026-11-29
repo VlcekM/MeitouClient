@@ -302,6 +302,10 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// </summary>
     public string Crafter { get; init; } = "";
     /// <summary>
+    /// The faction record id this armour is a uniform of (<see cref="Items.ItemInstance.Uniform"/>; "" none): the tooltip's <c>Faction Uniform:</c>.
+    /// </summary>
+    public string Uniform { get; init; } = "";
+    /// <summary>
     /// The item's code-mod tag (<see cref="Items.ItemInstance.ModTag"/>; "" none), carried into the window's click tokens.
     /// </summary>
     public string ModTag { get; init; } = "";
@@ -353,6 +357,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Charge = item.ChargeFraction,
             Company = item.CompanyId,
             Crafter = item.Crafter,
+            Uniform = item.Uniform,
             ModTag = item.ModTag,
             Level = item.Level,
             Charges = item.Charges,

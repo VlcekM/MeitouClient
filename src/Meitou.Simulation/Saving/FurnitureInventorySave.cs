@@ -40,12 +40,17 @@ public static class FurnitureInventorySave
     /// original's loader) and returns them as a save would write them now, for <see cref="Write"/>; null when the entry lists no inventory or its
     /// zone loads fresh.
     /// </summary>
-    internal static List<SaveItem>? Read(SavedPiece entry, Inventory grid, ItemFactory factory)
+    internal static List<SaveItem>? Read(SavedPiece entry, Inventory grid, ItemFactory factory, Action<Inventory>? noteOwners = null,
+        IReadOnlyList<Data.Gameplay.FactionData>? factions = null)
     {
         if (entry.Fresh || MachineSave.ListedInventory(entry.Zone.File, entry.Instance) is not { } inventory) return null;
 
         MachineSave.PutInGrid(grid, SaveInventory.Read(entry.Zone.File, inventory), factory, furnace: false);
-        return [.. MachineSave.StorageItems(grid)];
+        noteOwners?.Invoke(grid);
+        var prevFactions = SavedKit.Factions;
+        SavedKit.Factions = factions;
+        try { return SnapshotForComparison(grid); }
+        finally { SavedKit.Factions = prevFactions; }
     }
 
     /// <summary>
@@ -98,10 +103,21 @@ public static class FurnitureInventorySave
     /// </summary>
     static void WriteInto(SavedPiece entry, Fixture f, Inventory grid)
     {
-        List<SaveItem> items = [.. MachineSave.StorageItems(grid)];
-        if (f.LoadedContents is { } loaded && SaveInventory.SameRecords(loaded, items)) return;
+        if (f.LoadedContents is { } loaded && SaveInventory.SameRecords(loaded, SnapshotForComparison(grid))) return;
 
+        List<SaveItem> items = [.. MachineSave.StorageItems(grid)];
         MachineSave.WriteInventory(entry.Zone.File, entry.Zone.Coordinate, entry.Instance, null, items);
+    }
+
+    /// <summary>
+    /// The container's items as a comparison snapshot (<see cref="SavedKit.ComparingUnchanged"/>).
+    /// </summary>
+    static List<SaveItem> SnapshotForComparison(Inventory grid)
+    {
+        bool prev = SavedKit.ComparingUnchanged;
+        SavedKit.ComparingUnchanged = true;
+        try { return [.. MachineSave.StorageItems(grid)]; }
+        finally { SavedKit.ComparingUnchanged = prev; }
     }
 
     /// <summary>

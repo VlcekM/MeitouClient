@@ -887,6 +887,12 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string? StolenOwner { get; init; }
 
         /// <summary>
+        /// The faction record id this armour is a uniform of (<see cref="InventoryItemView.Uniform"/>; "" none): the tooltip's
+        /// <c>Faction Uniform:</c> row.
+        /// </summary>
+        public string Uniform { get; init; } = "";
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -905,6 +911,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 BagItems = v.BagItems,
                 StealChance = v.StealChance,
                 StolenOwner = v.StolenOwner,
+                Uniform = v.Uniform,
                 ModTag = v.ModTag,
             };
 
@@ -918,6 +925,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Unique = v.Unique,
                 BagItems = v.BagItems,
                 StolenOwner = v.StolenOwner,
+                Uniform = v.Uniform,
             };
     }
 
@@ -1117,6 +1125,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             : t.Weight;
 
         AddKindMarkers(lines, t, record, function);
+        AddUniformRow(lines, t, type);
         AddStolenRows(lines, t);
         AddAmmunitionRows(lines, t, function);
 
@@ -1245,6 +1254,31 @@ sealed class TooltipRuntime(PlayerInterface player)
                 .Where(n => n is { Length: > 0 }));
             lines.Add(new("Ingredients", ingredients, TooltipTone.Ink, TooltipTone.Ink));
         }
+    }
+
+    /// <summary>
+    /// The <c>Faction Uniform:</c> row of an armour piece (<c>FUN_1407a1650</c>, <b>Verified</b> by disassembly): shown when the piece carries a
+    /// uniform faction, key in Bad, value in Ink while the player's faction is allied with it (<c>FUN_1406b2630</c>, same faction or relation &gt;= 50)
+    /// and Bad otherwise.
+    /// </summary>
+    void AddUniformRow(List<TooltipLine> lines, ItemTip t, Data.Fcs.FcsRecordType? type)
+    {
+        if (type != Data.Fcs.FcsRecordType.Armour || t.Uniform.Length == 0) return;
+
+        string? factionName = null;
+        bool allied = false;
+        if (player.PopulationOf?.Invoke() is { } data && data.FactionIndex(t.Uniform) is >= 0 and var faction)
+        {
+            factionName = player.ShownFactionName(faction) ?? data.ShownFactionName(faction);
+            allied = data.Relations.IsAlly(player.Session.World.Player.Faction, faction);
+        }
+        else if (player.RecordName?.Invoke(t.Uniform) is { Length: > 0 } recordName)
+        {
+            factionName = recordName;
+        }
+
+        if (factionName is { Length: > 0 })
+            lines.Add(new("Faction Uniform:", factionName, TooltipTone.Bad, allied ? TooltipTone.Ink : TooltipTone.Bad));
     }
 
     /// <summary>

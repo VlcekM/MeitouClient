@@ -235,6 +235,13 @@ public static class SavedKit
     [ThreadStatic] internal static IReadOnlyList<Data.Gameplay.FactionData>? Factions;
 
     /// <summary>
+    /// True while building comparison snapshots for unchanged-inventory checks (<see cref="MachineSave.ChangedItems"/>,
+    /// <see cref="FurnitureInventorySave"/>): leaves <c>ownedby</c> untouched on items whose saved owner is still intact and skips
+    /// <see cref="OwnerNotes"/>.
+    /// </summary>
+    [ThreadStatic] internal static bool ComparingUnchanged;
+
+    /// <summary>
     /// A saved item written under <paramref name="section"/> (a machine grid whose original section name is not Meitou's <c>main</c>). Its
     /// <c>ownedby</c> is the robbed character's handle, the null handle when the owner read from the save was cleared since, else the record's own;
     /// a stolen one also names the robbed faction.
@@ -267,10 +274,10 @@ public static class SavedKit
             Rotated = i.Rotated,
             Lock = i.Lock is { } l ? new SaveItemLock(l.Level, l.EffectivelyLocked, l.Broken, l.Hardness) : null,
             Contents = i.Contents is { } bag ? FromInventory(bag) : null,
-            OwnedBy = !i.Owner.IsNone || i.OwnerFromSave ? Hand.Null : null,
+            OwnedBy = (ComparingUnchanged ? !i.Owner.IsNone != i.OwnerFromSave : !i.Owner.IsNone || i.OwnerFromSave) ? Hand.Null : null,
             StolenFrom = (uint)i.StolenFrom < (uint)(Factions?.Count ?? 0) ? Factions![i.StolenFrom].Id : null,
         };
-        if (!i.Owner.IsNone) OwnerNotes?.Add((saved, i.Owner));
+        if (!ComparingUnchanged && !i.Owner.IsNone) OwnerNotes?.Add((saved, i.Owner));
 
         return saved;
     }

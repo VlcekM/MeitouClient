@@ -122,7 +122,7 @@ public sealed partial class World
     IReadOnlyList<Production.MachineSnapshot> MachineViews()
     {
         var shown = _publishedShownMachines = Player.ShownMachines;
-        return _production is null ? [] : Machines.Published(_production.Items, shown);
+        return _production is null ? [] : Machines.Published(_production.Items, shown, this);
     }
 
     /// <summary>

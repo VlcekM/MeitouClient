@@ -388,13 +388,22 @@ public sealed partial class World
         if (Player.OpenContainer is not { } id || Items.GroundBags.Find(this, id) is not { Contents: not null } f) return null;
 
         var grid = f.Contents;
+        var population = SystemOf<Population.PopulationSystem>()?.Data;
         float? steal = Characters.TryResolveNext(Player.ContainerOpener, out int thief)
             ? Crime.CrimeSystem.StealChanceOf(this, thief, Crime.StealSource.Of(f))
             : null;
         var storage = new InventoryView(grid.Width, grid.Height, 0, 0,
-            Array.AsReadOnly(grid.Items
-                .Select((item, index) => InventoryItemView.Of(index, item) with { Section = "main", StealChance = steal })
-                .ToArray()));
+            Array.AsReadOnly(grid.Items.Select((item, index) =>
+            {
+                bool stolen = item.IsStolenFor(f.Owner, population);
+                return InventoryItemView.Of(index, item) with
+                {
+                    Section = "main",
+                    StolenFrom = stolen ? item.StolenFrom : -1,
+                    StolenOwner = stolen ? ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
+                    StealChance = steal,
+                };
+            }).ToArray()));
         return new Production.MachineSnapshot(id, f.RecordId, [], null, storage, null, 0, 0, 0) { IsContainer = true };
     }
 

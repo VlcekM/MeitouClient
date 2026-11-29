@@ -97,6 +97,35 @@ public static class SaveLoader
         var bySource = new Dictionary<SaveCharacter, CharacterId>();
         var assembly = new CharacterAssembly(data);
         var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
+        foreach (var m in world.Machines.All)
+        {
+            if (m.Storage is { } storage)
+            {
+                context.NoteOwners(storage, Player.HeldItemTheft.OwnerOf(world, m.Site), data);
+                MachineSave.Loaded(m, data.Factions);
+            }
+        }
+
+        if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } townProduction)
+        {
+            Action<Production.Machine> noteMachine = m =>
+            {
+                if (m.Storage is not { } storage) return;
+
+                context.NoteOwners(storage, Player.HeldItemTheft.OwnerOf(world, m.Site), data);
+                context.ResolveOwners(world);
+            };
+            townProduction.RestoreTownMachine = TownMachineSave.Restorer(save, data.Items, noteMachine, data.Factions);
+            townProduction.RestorePieceMachine = TownMachineSave.PieceRestorer(save, data.Items, noteMachine, data.Factions);
+        }
+
+        world.Fixtures.FactionIndexOf = data.FactionIndex;
+        world.Fixtures.SavedFactions = data.Factions;
+        world.Fixtures.NoteContainerOwners = (grid, owner) =>
+        {
+            context.NoteOwners(grid, owner, data);
+            context.ResolveOwners(world);
+        };
         LoadTowns(world, save, data, context);
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
 
@@ -243,8 +272,6 @@ public static class SaveLoader
         // and of worked rocks (docs/formats/save.md "Town machines", "Rock machines").
         if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } townProduction)
         {
-            townProduction.RestoreTownMachine = TownMachineSave.Restorer(save, data.Items);
-            townProduction.RestorePieceMachine = TownMachineSave.PieceRestorer(save, data.Items);
             TownMachineSave.Read(camera.Record, world, townProduction);
             RockMachineSave.Read(camera.Record, world, townProduction);
         }

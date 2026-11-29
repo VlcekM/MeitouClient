@@ -163,6 +163,10 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// </summary>
     public string? StolenOwner { get; init; }
     /// <summary>
+    /// The faction record id this armour is a uniform of (<see cref="Items.ItemInstance.Uniform"/>; "" none): the tooltip's <c>Faction Uniform:</c>.
+    /// </summary>
+    public string Uniform { get; init; } = "";
+    /// <summary>
     /// The item's <c>unique</c> flag (<see cref="Items.ItemInstance.Unique"/>): the tooltip's [Unique] row.
     /// </summary>
     public bool Unique { get; init; }
@@ -2036,6 +2040,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 MaxCharges = item.MaxCharges,
                 StolenFrom = stolen ? item.StolenFrom : -1,
                 StolenOwner = stolen ? world.ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
+                Uniform = item.Uniform,
                 Unique = item.Unique,
                 FenceChance = odds is { } shown ? Math.Clamp(shown, 0, 1) : null,
                 FenceOdds = odds is < 1 ? Math.Max(odds.Value, 0) : null,
