@@ -1127,7 +1127,7 @@ campaign is not hostile, or that is not active (slot 70); a redirected request d
   and at the package target (131 `atPackageTarget`, [TaskData](ai-tasks.md)); list A is 76 `isMessageDelivered` ([StateType ids](ai-tasks.md#statetype-ids)).
   Each run's first update posts "{1} has arrived at {2}" for a town target (its +0x7a; a new run is a new task, so a repeat posts it again). With the
   leader within 2500 of the camera and a target-faction member within 2500 of it (`FUN_140354990`), `dialog announcement` fires as event 2
-  ANNOUNCEMENT with no target (`FUN_140685750`) and sets +0x78. While +0x78 is set the update waits for the conversation's end (+0x79,
+  ANNOUNCEMENT with no target (`FUN_140685750`; its start cuts the camera to the leader, [dialogue](dialogue.md#ambient-conversations)) and sets +0x78. While +0x78 is set the update waits for the conversation's end (+0x79,
   `FUN_140671c60`); then with `FUN_140673830(dialogue, 2)` true the run is finished (slot 4 `FUN_140333f60`) and the plan step ends it, else +0x78
   is cleared and it announces again. A fresh 129 never passes the scorer's done test (slot 4 false), so it is planned again and repeats while the
   leader stands at the target and the conditions hold.

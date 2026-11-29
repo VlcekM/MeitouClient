@@ -189,7 +189,12 @@ public sealed partial class DialogueSystem
         else if (!Awake(world.Characters, n) || BubbleOf(npc)) return false;
         var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root };
         IReadOnlyList<DialogueNode> from = checkRoot ? [root] : root.Children;
-        if (Pick(world, c, from) is not { } first || !force && Busy(first.Speaker, c)) return false;
+        if (Pick(world, c, from) is not { } first) return false;
+
+        // An announcement cuts the camera to its speaker once a line of it is picked (FUN_140683f90, Verified).
+        if (ev == DialogueEvents.Announcement) _cuts.Started(world, npc);
+        if (!force && Busy(first.Speaker, c)) return false;
+
         _starters.Started(npc, whom);
         FaceOnce(world, n, whom);
         _bubbles.Add(new Bubble(c, first.Line, world.Tick, first.Speaker));

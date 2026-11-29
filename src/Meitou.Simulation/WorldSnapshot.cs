@@ -1012,6 +1012,10 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public Dialogue.DialogueRequest? DialogueRequest { get; init; }
     /// <summary>
+    /// The last camera cut to a character starting an announcement (the host acts on each object once; null: none).
+    /// </summary>
+    public Dialogue.CameraCut? CameraCut { get; init; }
+    /// <summary>
     /// What the player knows of each placed town (<see cref="PlayerState.Towns"/>).
     /// </summary>
     public IReadOnlyList<TownKnowledge> Towns { get; init; } = [];

@@ -432,6 +432,14 @@ data probe): every root used for events 2, 3, 13, 18 and 66, every campaign anno
 with that state, and the lock/unlock/interrupt writes go to the state passed in (`+0x30` lock map, `+0xc8` interrupt); the first line of
 a bubble runs on the owner's (`FUN_140683f90` → `FUN_1406839a0(owner's state)`). Meitou: `Bubble.Chained`. **Observed**: the first line is
 not given a speaker of its own in `FUN_140683f90`; Meitou says it as its resolved speaker.
+**Announcement camera cut** (`FUN_140683f90`, **Verified**): a start with event 2 (ANNOUNCEMENT) and a line, before the function's other
+tests, moves the camera to the owner (`PlayerInterface::focusCamera` -> `CameraClass::teleport`: the pivot put there and on the ground, tracking
+stopped, yaw, pitch and zoom kept), unless the owner is the one that last got here (a process-wide hand, compared with `hand::operator!=`) and the
+game day is the same (the clock object `DAT_1421303d0`, its int at `+8`: its minutes are (hour + day x 24) x 60 + minute); either way the owner
+and the day are stored. A campaign leader repeating its announcement (task 129) thus cuts once a day, another campaign's leader at once; the
+leader announces only within 2500 of the camera centre ([campaigns](factions-squads-towns.md), task 129). Meitou: `AnnouncementCuts` (per world,
+not saved, so a loaded world's first announcement cuts), published as `WorldSnapshot.CameraCut`; the host (`DialogueWindow.CutToAnnouncer`)
+centres on the speaker without following.
 
 **Sight** (`FUN_14085a5f0`, `FUN_140859680`, **Verified**, 1.0.68 decompile; constants from the data dump). **Cadence**: on each of a character's
 update-budget turns ([game loop](game-loop.md#the-character-update-budget)), `FUN_1405c7d40` (Character slot 0x278; a living character with a
