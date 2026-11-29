@@ -98,6 +98,23 @@ public sealed record ResearchData
     }
 
     /// <summary>
+    /// The name of repetition <paramref name="times"/> (0 the first) made from <paramref name="name"/> (<b>Verified</b>, loader <c>FUN_140834b70</c>
+    /// and the exe's separator bytes): the first keeps it, repetition j &gt;= 1 is the copy "name j+1" (Steel Bars, Steel Bars 2, Steel Bars 3).
+    /// </summary>
+    public static string NameAt(string name, int times) =>
+        times < 1 ? name : name + " " + (times + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The <see cref="Unlocks"/> of repetition <paramref name="times"/> (<b>Verified</b>, <c>FUN_1408320a0</c>, <c>FUN_140831e60</c>): with
+    /// <c>repeats</c> above 0 only the entries whose v0 is its number; without repeats all of them.
+    /// </summary>
+    public IEnumerable<(string Field, string Id)> UnlocksAt(int times)
+    {
+        for (int i = 0; i < Unlocks.Count; i++)
+            if (Repeats <= 0 || EnableFloors[i].Repetition == times) yield return Unlocks[i];
+    }
+
+    /// <summary>
     /// <c>improve buildings</c>: the BUILDINGs its <see cref="ProductionMult"/>, <see cref="PowerIncrease"/> and <see cref="CapacityIncrease"/> apply
     /// to (<b>Observed</b>, <c>FUN_140831a60</c>).
     /// </summary>

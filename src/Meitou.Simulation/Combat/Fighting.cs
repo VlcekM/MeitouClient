@@ -699,6 +699,17 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     internal void UnderMeleeAttack(World world, int attacker, int target) => Alert(world, attacker, target, melee: true);
 
     /// <summary>
+    /// The shot handler on a turret's target (<c>FUN_14043a730</c> → <c>FUN_140999d50</c> with its flag set, <b>Verified</b>): every harpoon fired
+    /// alerts <paramref name="target"/> about <paramref name="gunner"/> as a bowman's shot does (<see cref="Alert"/>), and the protectors are asked
+    /// to think (<see cref="AskProtectors"/>). The gunner's engaged-list entry is the turret's (<c>CombatSystem.TurretShotAlert</c>). Serial phases only.
+    /// </summary>
+    internal void TurretShot(World world, int gunner, int target)
+    {
+        Alert(world, gunner, target, melee: false);
+        AskProtectors(world, world.Characters, gunner, target);
+    }
+
+    /// <summary>
     /// The target's side of an alert (<c>AI::underMeleeAttack</c> for a melee attacker, the shot handler <c>FUN_140999d50</c> for a shooter): it
     /// senses the attacker (seen), stops sneaking, its squad tags the attacker TEMP_ENEMY, and with its fight off it replans and its conversation breaks
     /// off. Only a melee attacker makes one staying low stand and rolls the knock-down of one getting up.

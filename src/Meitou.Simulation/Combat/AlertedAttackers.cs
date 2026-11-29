@@ -3,7 +3,8 @@ namespace Meitou.Simulation.Combat;
 /// <summary>
 /// The entries the alerts put on a character's engaged list (CombatClass <c>+0x1f8</c>, <c>FUN_140666e20</c>, <b>Verified</b>; docs/game/combat.md
 /// "Attack slots and circling"): the melee alert <c>AI::underMeleeAttack</c> (<c>FUN_140999f00</c>) puts the attacker there whether or not it
-/// fights the character (a failed stealth knock-out's attacker does not). The askers that join the list in the fight are Meitou's
+/// fights the character (a failed stealth knock-out's attacker does not), and the shot handler <c>FUN_140999d50</c> a turret's gunner at each harpoon
+/// (<c>CombatSystem.TurretShotAlert</c>, which takes it off again). The askers that join the list in the fight are Meitou's
 /// <see cref="CombatSlot.Engaged"/> flags; this list holds the rest. An entry is stamped with its owner's <see cref="CombatSlot.ListEpoch"/>, so the
 /// end of the owner's fight task (<c>FUN_1406659b0</c> mode 2 zeroes the list) leaves it out; a blow the owner lands on it, or one it blocks, takes
 /// it off (<c>FUN_14060a2f0</c> → <c>FUN_1406657d0</c>), and so does the attacker turning from the owner to another target (<c>FUN_140665580</c>

@@ -1131,8 +1131,12 @@ to `FUN_140836b70`: contribution k of the frame is x 0.6^k (counter `+0x174`, cl
   of the last `FocusCommand` (sent when the camera moved 50 units; derived, not saved; none, as in headless runs: every bench), so a camera in another zone sees no bench. Partial progress is kept when an item leaves the queue.
 - **Repetitions** (**Verified**, loader `FUN_140834b70`, `FUN_1408320a0`; Meitou `ResearchData.CostAt` / `TimeAt`, `ResearchState`): a research
   with `repeats` R > 1 gets copies "name 2" .. "name R" (repetition j = 1 .. R-1) beside the base (j = 0), so it is finished max(1, R)
-  times in all. Repetition j has factor f = max(1, `repeat mult`^(j-1)) (1 for j = 0 and 1); each `cost` count c becomes
-  max(trunc(c x f), c + j) and `time` trunc(time x f), which the hours above read. Mult 2, c 10: 10, 11, 20, 40, 80.
+  times in all. Copy j is the base record copied with string id `<id>.<j+1>` and name `<name> <j+1>` (the exe's "." and " " separators),
+  int `repetition number` j (the base 0), and the record before it (the base or copy j-1) added to its `requirements`, so it is offered once
+  that one is finished; the save's `finished<k>` and `current<k>` hold the record's string id (`FUN_1408310b0`), so a copy's. Meitou counts
+  repetitions on the base id and shows repetition j's name, unlocks and that requirement (`ResearchData.NameAt` / `UnlocksAt`, #1680).
+  Repetition j has factor f = max(1, `repeat mult`^(j-1)) (1 for j = 0 and 1); each `cost` count c becomes max(trunc(c x f), c + j) and
+  `time` trunc(time x f), which the hours above read. Mult 2, c 10: 10, 11, 20, 40, 80.
 - **Enable lists per repetition** (**Verified**, `FUN_140834b70` calls `FUN_1408320a0` for every research with `repeats` > 0, repeats 1 included, on the base as repetition 0
   and on each copy; `FUN_140831e60` runs it over `enable buildings`, `enable weapon type`, `enable weapon model`, `enable armour`, `enable item`, `enable robotics`,
   `enable crossbow`, `enable backpack`): an entry's v0 is the repetition that unlocks it and v1 a level floor. Repetition j keeps the entries with v0 = j (others are removed

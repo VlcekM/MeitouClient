@@ -63,3 +63,16 @@ original's behaviour), or is to get one.
   it carries it. A builder with no room for the material passes its builder job over until something makes room
   ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
+
+## Leaders get up from bed to reign (#1670)
+
+- **Original** (**Verified**, decompile and the data): a package leader with a throne scores 255 Reigning at 1.0 (desire AI slot 67 and the
+  throne finder, both 1.0, [town goals](game/ai-tasks.md#town-goals); weight 1, val2 0) against its bed goal 153's 0.4 x 1 (Rebirth's
+  `Cannibals at home- skinbandits THRONE`: `Go home go to bed` 23 to 7 at val2 40). It goes to bed only once the throne's commitment (0.2 to 1 h)
+  has run out, and stays there only while 153's commitment (2 to 10 h) runs ([desire and commitment](game/ai-tasks.md#desire-and-commitment)); then
+  the throne wins again in the middle of the night. A save keeps neither the current goal nor the commitment
+  ([NPC goals across a load](formats/save.md#npc-goals-across-a-load)), so a load gets the sleeper up at once. **Observed** (headless probe of
+  #1670's save, the Savant in the skin bandits' HQ at night with the player's squad sent off and back): in bed at 01:21, up for the throne at 04:15; laid
+  in bed and saved, up at the first think after the load.
+- **Fix** (to get one): keep a sleeper's bed goal while it lies in its bed within the goal's hours, so the throne waits for the morning; and keep
+  the sleep across a load.

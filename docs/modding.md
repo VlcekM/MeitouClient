@@ -1065,8 +1065,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   below it; one mod per number, also refused when another mod holds it as a goal type; a mod may hold one number as both). The mod
   puts such jobs in `CharacterCold.Jobs` and runs them itself (an `IJobSource` its system registers, Chooser goals and jobs below); like the
   game's jobs, they are worked only while the character's jobs switch is on. Taking a mod job off the list does not stop a task the mod already
-  started from it, so the mod checks that the job is still listed. The jobs panel names them `name`. A save keeps each in its place in the list
-  under Meitou keys (`meitou mjob<k>`, [save](formats/save.md)), out of the original's `pjob` list, with its building id but not a character
+  started from it, so the mod checks that the job is still listed. The jobs panel names them `name`, and so does the HUD's Goal line while
+  the character runs one and nothing else names its goal (`AiSystem.ActivityText`): a task from its job list (`TaskSource.Job`) whose job
+  (`RunningTask.Job`), else whose row, is the type, on whatever movement task, Idle included, which would read Aimless. A save keeps each in its
+  place in the list under Meitou keys (`meitou mjob<k>`, [save](formats/save.md)), out of the original's `pjob` list, with its building id but not a character
   target; a load puts it back while the type is registered and drops it otherwise.
   `AddJobOffer(new ModJobOffer(type, buildings, caption, takers))` (engine API, not in the original; after the type's `AddJobType`, one offer per
   type) lets the player give such a job: the menu of a finished building of the player's faction (any faction's with
@@ -1955,8 +1957,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   package's other goals, or an order (Ordering characters, below).
 - **Chooser goals and jobs** (`Meitou.Simulation.Ai`, [rules](simulation.md#engine-goals) "Code mods' goals"; **Observed**, by reading
   `ChooserRegistry`, `ModGoal`, `DutyGoals` and `AiSystem`): `AddGoalType(type, name)` and `AddJobType(type, name)` claim task type numbers from
-  1000 up, one owning mod per number across both (a mod may claim one number as both, so it can be its goal type and its act-out's row); `name`
-  is for log lines and notices (the HUD's Goal line shows the AI_TASK record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
+  1000 up, one owning mod per number across both (a mod may claim one number as both, so it can be its goal type and its act-out's row); a job's
+  `name` is shown in the jobs panel and on the Goal line (Mod jobs above), a goal's is for log lines and notices (the HUD's Goal line shows the
+  AI_TASK record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
   made, in system order, and calls `Goal(type, IModGoal)` for a goal type and `Jobs(type, IJobSource)` for a job type its mod claimed. A type not
   claimed, another mod's or registered twice, or a call outside `Register`, throws, and a throw drops everything that system registered, with a
   log line, and stops the system (Tick systems above). A system added later (`World.AddSystem`) registers job contributors only.
