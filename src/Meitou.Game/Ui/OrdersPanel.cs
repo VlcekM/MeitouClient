@@ -70,6 +70,11 @@ sealed class OrdersPanel(PlayerInterface player)
     /// </summary>
     internal JobModButtons ModButtons { get; } = new(player);
 
+    /// <summary>
+    /// The translations of each custom job type's owning mod (set by <see cref="Modding.GameMods.ConnectModUi"/>; null without mod jobs).
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations>? JobTypeTexts;
+
     #endregion
 
     #region Order toggles
@@ -230,11 +235,16 @@ sealed class OrdersPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The name a mod registered for its own job type (docs/modding.md "Mod jobs"); null for any other type.
+    /// The name a mod registered for its own job type (docs/modding.md "Mod jobs"), in its owning mod's translation when present; null for any
+    /// other type.
     /// </summary>
-    string? ModJobName(Data.Gameplay.Ai.TaskType type) => player.Session.World.Systems
-        .OfType<Simulation.Player.PlayerSystem>()
-        .FirstOrDefault()?.Extensions?.JobTypes.GetValueOrDefault(type);
+    string? ModJobName(Data.Gameplay.Ai.TaskType type)
+    {
+        string? name = player.Session.World.Systems
+            .OfType<Simulation.Player.PlayerSystem>()
+            .FirstOrDefault()?.Extensions?.JobTypes.GetValueOrDefault(type);
+        return name is null ? null : JobTypeTexts is not null && JobTypeTexts.TryGetValue(type, out var texts) ? texts.Text(name) : name;
+    }
 
     /// <summary>
     /// A jobs row: the type's text (a mod's job: the name it registered) and the building, town machine, rock, training dummy or character it

@@ -62,6 +62,10 @@ sealed class ModRegistrations
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> JobTypes { get; } = [];
     /// <summary>
+    /// The translations of the mod each of its job types belongs to (its jobs panel row is shown through them).
+    /// </summary>
+    public Dictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts { get; } = [];
+    /// <summary>
     /// The mod's offers of its job types on the player's buildings, in registration order.
     /// </summary>
     public List<ModJobOffer> JobOffers { get; } = [];
@@ -300,6 +304,10 @@ sealed class ModRegistry
     /// </summary>
     public Dictionary<IUiExtension, Localisation.ModTranslations> UiTexts { get; } = new(ReferenceEqualityComparer.Instance);
     /// <summary>
+    /// The translations of the mod each custom job type belongs to.
+    /// </summary>
+    public Dictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts { get; } = [];
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public List<ModDebugCommand> DebugCommands { get; } = [];
@@ -424,6 +432,7 @@ sealed class ModRegistry
             _jobTypeOwners[type] = mod;
             Simulation.JobTypes[type] = name;
             Simulation.TaskOwners[type] = mod;
+            if (r.JobTypeTexts.TryGetValue(type, out var texts)) JobTypeTexts[type] = texts;
         }
         Simulation.JobOffers.AddRange(r.JobOffers);
         foreach (var (type, name) in r.GoalTypes)
