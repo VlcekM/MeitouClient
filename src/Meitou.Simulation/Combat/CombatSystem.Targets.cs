@@ -53,7 +53,8 @@ public sealed partial class CombatSystem
         /// </summary>
         public CharacterCold Cold;
         /// <summary>
-        /// Whether the chooser is the player's, holds, is down (prone) and is an animal.
+        /// Whether the player's range clamp applies (<see cref="TargetScore.PlayerRange"/>: a player's chooser in the in-fight choice only, the clamp
+        /// flag of <c>FUN_14059e300</c>; every goal finder passes 0), and whether the chooser holds, is down (prone) and is an animal.
         /// </summary>
         public bool Player, Hold, Prone, Animal;
         /// <summary>
@@ -275,7 +276,10 @@ public sealed partial class CombatSystem
             Kind = TargetChoiceKind.Join,
             Current = -1,
             Cold = cold,
-            Player = cold.IsPlayer,
+
+            // findAttackerOf scores with the clamp flag 0 (FUN_14099c3b0, Verified): a player character joins a mate's fight from any distance it senses
+            // it at (#1699: a miner 430 away kept working while its squad fought).
+            Player = false,
             Prone = medical.Prone,
             Animal = fighter.IsAnimal,
             Protectee = -1,

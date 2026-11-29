@@ -551,6 +551,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SleepersStayFix { get; set; } = true;
     /// <summary>
+    /// A research queue drop ignores a queued research's unmet requirement that is not in the queue, which no order can satisfy (Fixes settings,
+    /// Meitou, #1703; <see cref="Production.ProductionSystem"/>); off, such a requirement refuses every drop, as the game does
+    /// (docs/optional-fixes.md "Research queue stuck by a missing prerequisite").
+    /// </summary>
+    public bool ResearchOrderFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").

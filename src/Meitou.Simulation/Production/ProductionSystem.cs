@@ -2025,16 +2025,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         for (int i = 0; i < state.Queue.Count; i++) positions.Add(state.Queue[i].Id, i);
 
         if (!positions.TryGetValue(move.Research, out int from) || !positions.TryGetValue(move.Target, out int to) || from == to) return;
-        if (!CanMoveResearch(state, positions, from, to)) return;
+        if (!CanMoveResearch(state, positions, from, to, world.ResearchOrderFix)) return;
 
         state.Move(from, to);
     }
 
     /// <summary>
     /// The original drop check (<c>FUN_14049f320</c>): look up prerequisites with the endpoints swapped and compare against each dependent's
-    /// original index.
+    /// original index. An unmet prerequisite not in the queue refuses every drop there; <paramref name="skipUnqueued"/> (the Fixes setting,
+    /// <see cref="World.ResearchOrderFix"/>) passes over it instead.
     /// </summary>
-    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to)
+    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to, bool skipUnqueued)
     {
         var queue = state.Queue;
         for (int i = 0; i < queue.Count; i++)
@@ -2045,7 +2046,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             {
                 if (_db.Find(id) is not { } record || RequirementMet(state, record)) continue;
 
-                if (!positions.TryGetValue(id, out int index)) return false;
+                if (!positions.TryGetValue(id, out int index))
+                {
+                    if (skipUnqueued) continue;
+
+                    return false;
+                }
 
                 int swapped = index == from ? to
                     : index == to ? from

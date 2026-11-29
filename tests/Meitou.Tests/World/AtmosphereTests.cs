@@ -87,7 +87,7 @@ public class AtmosphereTests
     {
         var install = GameInstall.Locate();
         Assert.SkipWhen(install is null, $"No Kenshi install configured ({GameInstall.EnvironmentVariable}).");
-        var db = GameDatabase.Load(LoadOrder.FromInstall(install!));
+        var db = InstallData.FullLoadOrder!;
         var shipped = TextureLoader.LoadImage(File.ReadAllBytes(Path.Combine(install!.DataDirectory, "newland/land/overlaymaps/ambientmap.png")));
         var biomes = TextureLoader.LoadImage(File.ReadAllBytes(Path.Combine(install.DataDirectory, TerrainMaps.BiomeMap)));
         var built = AmbientMap.Build(db, biomes);

@@ -302,6 +302,7 @@ public sealed partial class World
             CharacterTrade = _dialogues?.PublishCharacterTrade(),
             Speech = PublishSpeech(),
             DialogueRequest = _dialogues?.PublishRequest(),
+            CameraCut = _dialogues?.PublishCut(),
             Towns = Player.Towns,
             Camps = Player.Camps,
             KnownFactions = Player.KnownFactions,

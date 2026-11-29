@@ -6827,6 +6827,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "上床睡觉的人会一觉睡到天亮，读取存档后也是如此，除非有危险把他们吵醒。在游戏中，拥有王座的城镇首领会在半夜起床去坐王座，读档后也会立刻起床。"
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "自由调整研究顺序"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "即使队列中的某项研究需要你未加入队列的研究，你也可以将队列中的研究拖到新位置。研究仍然不能移到它所需的、已在队列中的研究之前。在游戏中，这样的队列完全无法调整顺序。"
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "原版游戏，修改者：{1}"
 

@@ -142,8 +142,8 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   in each town's bar 5-8 h. Unread: a leader flag (Character +0x648 → +0x70) that also lets it leave 0.2 h after being set.
   Meitou (`PopulationData.TraderTown`): placed towns and the player's outposts (`PlayerTown.Public`, the [town panel](ui-screens.md#town-panel)'s tick) in one nearest-4 draw, placed towns first in a tie.
   Meitou (`AiSystem.StepTrader`, `Blackboard.TraderLeft`): the same stop rule.
-- **Package_PassingByTownAssault** (29): can start when `attacks` (settings.cfg) is not 5, it is not spent (+0xb4), its leader's town is a player town whose faction it is
-  not allied with (`FUN_1406b2630`: same or relation ≥ 50), the platoon is intact, the faction's wait has passed (global map by faction `DAT_14212dde0` of
+- **Package_PassingByTownAssault** (29): can start when `attacks` (settings.cfg) is not 5, it is not spent (+0xb4), its leader's town is a player town (its faction's +0x250, any kind
+  of town, **Verified** by disassembly, GOG 1.0.68) whose faction it is not allied with (`FUN_1406b2630`: same or relation ≥ 50), the platoon is intact, the faction's wait has passed (global map by faction `DAT_14212dde0` of
   {last end, running}: free while one runs; a faction that never ended one is free; else more than the wait since the last end) and that town's faction has someone
   within 2500 of it (and Town vfunc 0x2f0, +0x3b0 set). Start: the wait for next time by `attacks` (`FUN_140286a70`, uniform, game hours **Observed**: 0 none, 1 [6, 48),
   2 [32, 96), 3 [72, 144), 4 [130, 188)), the town as mission town and target, its faction the enemy (+0x100), start hour, and the enemy's people within 2500 as targets;
@@ -182,7 +182,9 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   each member fires TAKEN_OVER_PLAYER_TOWN (73), the platoon made persistent if it was not (undone at the end). Update: the platoon joins the town's occupier set
   (Town +0x118; its count +0x128 is "Hostile Occupiers:" in the town panel, `FUN_140922e60`). End: removed from the set, "{1} squad has been removed from {2}"
   (faction, town). Finished: the town gone (vfunc 0x2f0 false), or no member alive and up in it (`FUN_140289180`) for more than 4 of its timer (`DAT_142133794` per
-  call, read as seconds, **Observed**). No ownership change: the town stays the player's. `campaign victory occupy town` sits only in an unread `victory AI leader`.
+  call, read as seconds, **Observed**). No ownership change: the town stays the player's. Meitou (`AiSystem.Occupy`, `OccupiablePlace`): an occupation and its
+  resume after a load take the town the leader is in, of any faction (an outpost or a placed town, not a nest); the passing assault's start and resume take a
+  town of the player's faction (`PlayerFactionPlace`); an occupier in a placed town walks to and sleeps in its standing level buildings. `campaign victory occupy town` sits only in an unread `victory AI leader`.
 - **Package_Refugee** (22, 4 templates: the Bandit Raiders roamers, Black Dragon and the two White Eyebrow camp squads; all list it beside patrol/bar/assault/occupy packages, at slot 0 or 2; goals
   215 TRAVEL_TO_TARGET_PACKAGE to the mission, 15, 22, 127 RUN_AWAY_HOMETOWN, 36). **Verified** by decompile (vtable `Package_Refugee` 0x1416adf38; the package's +0x88 is its platoon):
   - Can start (`FUN_140288ed0`): the home town's vfunc 0x288 (`TownBase +0xe0 → +8`, read as destroyed), or the platoon's leader is a slave

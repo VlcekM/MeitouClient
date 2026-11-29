@@ -27,7 +27,7 @@ public class MapFeatureFileTests
         Assert.True(all.Count(a => Math.Abs(a.Feature.Rotation.Length() - 1) < 1e-3) >= all.Count - 1);
         Assert.True(all.Count(a => a.Feature.Rotation.X == 0 && a.Feature.Rotation.Z == 0) > all.Count / 2);
 
-        var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+        var db = InstallData.BaseGame!;
         var found = all.Where(a => db.Find(a.Feature.StringId) is not null).ToList();
         Assert.Equal(1808, found.Count);
         Assert.All(found, a => Assert.Equal(FcsRecordType.MapFeatures, db.Find(a.Feature.StringId)!.Type));

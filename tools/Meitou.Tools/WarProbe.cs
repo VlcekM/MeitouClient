@@ -13,7 +13,7 @@ using Meitou.Simulation.Saving;
 /// <c>meitou-tools probe &lt;save&gt; wars [step...]</c>: the factions' running and queued campaigns (docs/game/factions-squads-towns.md
 /// "Campaigns") with their names, phases, towns, platoons and the Upcoming Events lines, after each step in turn. Steps: <c>start &lt;campaign&gt;</c>
 /// requests a campaign (string id or record name) of the faction that lists it against the player town nearest the leader and runs until it sets
-/// out; <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until they are there and loaded; <c>resave
+/// out; <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until they are there and loaded, with the last announcement camera cut (#1692); <c>resave
 /// &lt;folder&gt;</c> saves the world into the folder as the game saves it, loads it again and settles it as long (#861: raids lost on a reload).
 /// </summary>
 static class WarProbe
@@ -121,6 +121,8 @@ static class WarProbe
         double from = world.GameHours;
         bool there = RunUntil(probe, There);
         Console.WriteLine($"after {world.GameHours - from:0.00} h: {string.Join(" | ", world.TakeMessages())}");
+        var cut = world.SystemOf<Meitou.Simulation.Dialogue.DialogueSystem>()?.PublishCut();
+        Console.WriteLine($"camera cut: {(cut is null ? "none" : EventLog.Who(world, cut.Speaker))}");
         return there || Failed("they never arrived and loaded");
     }
 

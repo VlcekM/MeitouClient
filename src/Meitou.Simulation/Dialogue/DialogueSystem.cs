@@ -104,6 +104,10 @@ public interface IDialogueSource
     /// </summary>
     CharacterTradeView? PublishCharacterTrade() => null;
     /// <summary>
+    /// The last camera cut to an announcing character (<see cref="CameraCut"/>; null: none).
+    /// </summary>
+    CameraCut? PublishCut() => null;
+    /// <summary>
     /// The character answers the player's Talk (it has event-1 dialogue, and with <paramref name="talker"/> given, a line of it passes now).
     /// </summary>
     bool CanTalk(World world, int slot, CharacterId? talker = null);
@@ -223,6 +227,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// The last request to the host.
     /// </summary>
     DialogueRequest? _request;
+    /// <summary>
+    /// The camera cuts of announcements' starts.
+    /// </summary>
+    readonly AnnouncementCuts _cuts = new();
 
     /// <summary>
     /// The population system whose states and town levels the line checks read; null: the data's states and no town levels.
@@ -941,6 +949,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     public DialogueRequest? PublishRequest() => _request;
     /// <inheritdoc/>
     public CharacterTradeView? PublishCharacterTrade() => _characterTrading.View;
+    /// <inheritdoc/>
+    public CameraCut? PublishCut() => _cuts.Published;
 
     /// <summary>
     /// EV_BOUGHT_ME_FROM_SLAVERY.

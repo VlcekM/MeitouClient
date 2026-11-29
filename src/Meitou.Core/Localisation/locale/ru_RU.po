@@ -6000,6 +6000,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "Тот, кто лёг спать, спит всю ночь, в том числе после загрузки игры, если его не разбудит опасность. В игре глава города с троном встаёт посреди ночи, чтобы сесть на него, и сразу же после загрузки."
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "Свободный порядок исследований"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "Можно перетащить исследование в очереди на другое место, даже если чему-то в очереди нужно исследование, которое вы не поставили в очередь. Исследование по-прежнему нельзя поставить перед исследованием в очереди, которое ему нужно. В игре такую очередь вообще нельзя переупорядочить."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Базовая игра, изменения: {1}"
 
