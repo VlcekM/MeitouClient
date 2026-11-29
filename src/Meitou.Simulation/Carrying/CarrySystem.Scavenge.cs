@@ -106,12 +106,12 @@ public sealed partial class CarrySystem
 
     /// <summary>
     /// Whether the looter at <paramref name="slot"/> stands where its loot of the body at <paramref name="body"/> takes (the loot's reach,
-    /// <see cref="ReachOf"/>), from the last tick's places: state 1 of goals 177's and 42's body for the parallel think (<see cref="LootGoals"/>).
+    /// <see cref="ArrivalReach"/>), from the last tick's places: state 1 of goals 177's and 42's body for the parallel think (<see cref="LootGoals"/>).
     /// </summary>
     internal bool AtBody(World world, int slot, int body)
     {
         var previous = world.Characters.Previous;
-        return InReach(world, previous[slot], previous[body], ReachOf(world, world.Characters.Cold(body)!));
+        return InReach(world, previous[slot], previous[body], ArrivalReach(world, previous[slot], world.Characters.Cold(body)!));
     }
 
     /// <summary>

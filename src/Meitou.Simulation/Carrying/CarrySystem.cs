@@ -233,19 +233,35 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             : Settings.Reach;
 
     /// <summary>
-    /// How near a looter must come to the character it loots or opens: <see cref="ReachOf"/> for a down or carried one or a pickpocket target; for
-    /// one of the player's own standing, at least the original's arrival test on a character, row 26's <c>isAtLocation</c> (<c>FUN_1405a2450</c>
+    /// <see cref="ReachOf"/> for a lifter or looter at <paramref name="walker"/>: doubled once it stops, as the original's arrival at a character
+    /// (<c>AI::isWithinChoppingRange</c>, <c>FUN_14059c6d0</c>, <b>Verified</b>, docs/game/buildings-production.md "Work distance"). A body in a bed
+    /// lies over the hole the bed cuts in the floor, so the walk ends beside the bed, out of the moving reach (#1706).
+    /// </summary>
+    float ArrivalReach(World world, in CharacterHot walker, CharacterCold body) => ReachOf(world, body) * (Stopped(walker) ? 2 : 1);
+
+    /// <summary>
+    /// Whether the walker at <paramref name="walker"/> follows no path (the original's not moving of its arrival tests).
+    /// </summary>
+    static bool Stopped(in CharacterHot walker) => (walker.Flags & (ushort)MoveFlags.AnyPath) == 0;
+
+    /// <summary>
+    /// How near a looter must come to the character it loots or opens: <see cref="ArrivalReach"/> for a down or carried one or a pickpocket target;
+    /// for one of the player's own standing, at least the original's arrival test on a character, row 26's <c>isAtLocation</c> (<c>FUN_1405a2450</c>
     /// over <c>FUN_14059c6d0</c>, <b>Observed</b>): the target's radius + <see cref="Dialogue.DialogueSystem.TalkReach"/>, doubled once the
     /// looter stops. With the flat reach, a follower backing off from its approaching leader and body contact with a big animal kept the looter
     /// walking after its bag for seconds (#1247).
     /// </summary>
-    float LootReach(World world, int looter, int target)
+    float LootReach(World world, int looter, int target) => LootReach(world, target, Stopped(world.Characters.Next[looter]));
+
+    /// <summary>
+    /// <see cref="LootReach(World, int, int)"/> for a looter that has stopped or not (<paramref name="stopped"/>).
+    /// </summary>
+    float LootReach(World world, int target, bool stopped)
     {
         var body = world.Characters.Cold(target)!;
-        float reach = ReachOf(world, body);
+        float reach = ReachOf(world, body) * (stopped ? 2 : 1);
         if (!body.IsPlayer || CanBeLooted(body)) return reach;
 
-        bool stopped = (world.Characters.Next[looter].Flags & (ushort)MoveFlags.AnyPath) == 0;
         float stride = stopped ? Dialogue.DialogueSystem.TalkReach * 2 : Dialogue.DialogueSystem.TalkReach;
 
         return MathF.Max(reach, CombatSteering.Radius(body) + stride);
@@ -685,7 +701,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var table = world.Characters;
         bool walks = table.Next[slot].Task == (byte)CharacterTask.PickUp && table.Cold(slot)!.LiftTime < 0;
-        return walks && table.TryResolveNext(table.Cold(slot)!.CarryTarget, out int t) && WalkFails(world, slot, ReachOf(world, table.Cold(t)!));
+        if (!walks || !table.TryResolveNext(table.Cold(slot)!.CarryTarget, out int t)) return false;
+
+        // The walk ends stopped, where the reach is doubled (ArrivalReach).
+        return WalkFails(world, slot, 2 * ReachOf(world, table.Cold(t)!));
     }
 
     /// <summary>
@@ -698,12 +717,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (table.Next[slot].Task != (byte)CharacterTask.Loot || !table.TryResolveNext(table.Cold(slot)!.CarryTarget, out int t)) return false;
 
         float reach = LootReach(world, slot, t);
-        return !InReach(world, table.Next[slot], table.Next[t], reach) && WalkFails(world, slot, reach);
+        return !InReach(world, table.Next[slot], table.Next[t], reach) && WalkFails(world, slot, LootReach(world, t, stopped: true));
     }
 
     /// <summary>
-    /// The walk to the body has no path for good: none found, or one whose navmesh part ends farther than <paramref name="reach"/> from the spot it
-    /// walks to; false while a request is on its way.
+    /// The walk to the body has no path for good: none found, or one whose navmesh part ends farther than <paramref name="reach"/> (the reach of a
+    /// walker stopped there, <see cref="ArrivalReach"/>) from the spot it walks to; false while a request is on its way.
     /// </summary>
     bool WalkFails(World world, int slot, float reach)
     {
@@ -864,7 +883,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 continue;
             }
             const ushort path = (ushort)MoveFlags.AnyPath;
-            if (InReach(world, next[i], next[t], lifting ? ReachOf(world, table.Cold(t)!) : LootReach(world, i, t)))
+            if (InReach(world, next[i], next[t], lifting ? ArrivalReach(world, next[i], table.Cold(t)!) : LootReach(world, i, t)))
             {
                 if ((n.Flags & path) != 0)
                 {
