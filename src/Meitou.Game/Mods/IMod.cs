@@ -16,8 +16,8 @@ public interface IMod
 
 /// <summary>
 /// A code mod's data phase (docs/modding.md "Data phase"), implemented by its entry type (or a base class in the same assembly) beside
-/// <see cref="IMod"/>: <see cref="EditData"/> runs once per session as the game data is read, in <c>mods.cfg</c> order, before anything is built from
-/// the records and before any mod's <see cref="IMod.Initialize"/>.
+/// <see cref="IMod"/>: <see cref="EditData"/> runs once per session as the game data is read, in <c>mods.cfg</c> order, then
+/// <see cref="EditLateData"/> in the same order, before anything is built from the records and before any mod's <see cref="IMod.Initialize"/>.
 /// </summary>
 public interface IModDataPhase
 {
@@ -26,6 +26,16 @@ public interface IModDataPhase
     /// and disables the mod for the session (its <see cref="IMod.Initialize"/> is not called).
     /// </summary>
     void EditData(ModDataContext context);
+
+    /// <summary>
+    /// A second pass once every mod's <see cref="EditData"/> has returned and its changes are merged, in <c>mods.cfg</c> order: the context's data
+    /// holds every mod's changes, so the records a mod later in the list added can be changed too (a mod's clips linked to races another mod
+    /// makes). Its changes are checked and merged as <see cref="EditData"/>'s; a throw discards them and disables the mod for the session (changes
+    /// already merged stay). Does nothing unless implemented; a game without the pass never calls it.
+    /// </summary>
+    void EditLateData(ModDataContext context)
+    {
+    }
 }
 
 /// <summary>

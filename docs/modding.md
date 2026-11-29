@@ -146,9 +146,16 @@ is the consent, as in RimWorld: the game loads every enabled code mod's code, wi
   one is read from the assemblies' metadata (no code run); a base class in another assembly (a framework's) does not give a mod a data phase,
   and only the mods found that way are called, whatever other mods are enabled. A loaded entry that is an `IModDataPhase` the scan did not
   find gets a log line saying its `EditData` does not run.
+- Late pass: once every such mod's `EditData` has returned and been merged, each of those mods' `EditLateData(ModDataContext)` runs, in the
+  same order, on a new context whose `Data` holds every mod's changes, so a mod can change records that mods below it in `mods.cfg` added
+  (a mod's clips linked to races another mod makes in its data phase). It is a default interface method that does nothing: mods that leave it
+  out are unchanged, and a mod built with it still loads on a game without the pass, where it is not called (name the releases that have it
+  in `gameVersion` when the mod needs it). Its changes are checked and merged as `EditData`'s; a throw or a bad change refuses the mod, its
+  first pass's changes staying merged. A mod skipped or refused in the first pass gets no late pass; one whose required dependency is
+  refused in the late pass is skipped. The log names it "late data pass".
 - `ModDataContext`: `Id`, `Name`, `Folder`, `Manifest`, `Log`/`LogError`, the merged `Data` to read (the files, translations
   and the earlier mods' changes), and changes in the form of a `.mod` file's records: `Edit(id)` (a change of a loaded record, returned to
-  fill), `Add(id, type, name)`, `Remove(id)` and `Apply(FcsRecord)`, allowed only during `EditData` (later they throw). They are queued; when
+  fill), `Add(id, type, name)`, `Remove(id)` and `Apply(FcsRecord)`, allowed only during `EditData` and `EditLateData` (later they throw). They are queued; when
   `EditData` returns they are copied and checked whole (an id on each, no null name, value, reference target or instance), then merged in
   order by the
   record rules of a data file listed after every loaded one ([fcs-mod](formats/fcs-mod.md#merging); the loader's byte rules for reading a

@@ -116,6 +116,16 @@ public sealed class ModHost
     ModHost() { }
 
     /// <summary>
+    /// A host holding <paramref name="mods"/> as prepared, in order, their entries already made: the data phase without loading any code.
+    /// </summary>
+    internal static ModHost WithPrepared(IReadOnlyList<LoadedMod> mods)
+    {
+        var host = new ModHost();
+        for (int i = 0; i < mods.Count; i++) host._prepared.Add((mods[i], i));
+        return host;
+    }
+
+    /// <summary>
     /// The mods that loaded, in load order.
     /// </summary>
     public IReadOnlyList<LoadedMod> Mods => _mods;
@@ -482,32 +492,66 @@ public sealed class ModHost
     /// <summary>
     /// The data phase (docs/modding.md "Data phase"): each prepared mod named in <paramref name="phased"/> (the mods <see cref="ModDataScan"/> found
     /// declaring <see cref="IModDataPhase"/>, by name), in load order, edits <paramref name="data"/>; its queued changes are checked whole and then
-    /// merged when it returns, so the next mod reads them. One that throws or queues a change that cannot be merged has none of its changes merged
-    /// and is refused; a mod with a required dependency that was refused or skipped here, directly or through others, is skipped (its own
+    /// merged when it returns, so the next mod reads them; then each mod's late pass (<see cref="IModDataPhase.EditLateData"/>) in the same order.
+    /// One that throws or queues a change that cannot be merged has none of that pass's changes merged and is refused; a mod with a required dependency that was refused or skipped here, directly or through others, is skipped (its own
     /// dependency check then refuses it at <see cref="Start"/>). Never throws for a mod's fault. On the thread reading the data, before anything is
     /// built from it.
     /// </summary>
     public void EditData(GameDatabase data, IReadOnlySet<string> phased)
     {
         var lost = new HashSet<LoadedMod>();
+        var edited = new List<(LoadedMod Mod, int Index, IModDataPhase Editor)>();
         foreach (var (mod, index) in _prepared.ToList())
+        {
+            if (Phased(mod, phased, lost) is not { } editor) continue;
+
+            if (TryEditData(mod, index, data, editor.EditData, late: false)) edited.Add((mod, index, editor));
+            else lost.Add(mod);
+        }
+
+        EditLateData(data, edited, lost);
+    }
+
+    /// <summary>
+    /// The late pass (<see cref="IModDataPhase.EditLateData"/>): each mod whose <see cref="IModDataPhase.EditData"/> was merged, in load order, once
+    /// every mod's was; one with a required dependency refused here or before is skipped, as in the first pass.
+    /// </summary>
+    void EditLateData(GameDatabase data, List<(LoadedMod Mod, int Index, IModDataPhase Editor)> edited, HashSet<LoadedMod> lost)
+    {
+        foreach (var (mod, index, editor) in edited)
         {
             if (LostDependency(mod, lost) is { } gone)
             {
                 lost.Add(mod);
-                if (phased.Contains(mod.Info.Name))
-                    Console.Error.WriteLine($"mod       {mod.Manifest.Id}: data phase skipped: its dependency '{gone.Manifest.Id}' was left out");
+                Console.Error.WriteLine($"mod       {mod.Manifest.Id}: late data pass skipped: its dependency '{gone.Manifest.Id}' was left out");
                 continue;
             }
-            if (!phased.Contains(mod.Info.Name))
-            {
-                if (mod.Instance is IModDataPhase) NoteUnscannedDataPhase(mod);
-                continue;
-            }
-            if (mod.Instance is not IModDataPhase editor) continue;
 
-            if (!TryEditData(mod, index, editor, data)) lost.Add(mod);
+            if (!TryEditData(mod, index, data, editor.EditLateData, late: true)) lost.Add(mod);
         }
+    }
+
+    /// <summary>
+    /// The prepared mod's data phase when it takes part in this one: named in <paramref name="phased"/>, its entry an <see cref="IModDataPhase"/> and
+    /// no required dependency in <paramref name="lost"/> (else it is added there and skipped with a log line); null otherwise.
+    /// </summary>
+    static IModDataPhase? Phased(LoadedMod mod, IReadOnlySet<string> phased, HashSet<LoadedMod> lost)
+    {
+        if (LostDependency(mod, lost) is { } gone)
+        {
+            lost.Add(mod);
+            if (phased.Contains(mod.Info.Name))
+                Console.Error.WriteLine($"mod       {mod.Manifest.Id}: data phase skipped: its dependency '{gone.Manifest.Id}' was left out");
+            return null;
+        }
+
+        if (!phased.Contains(mod.Info.Name))
+        {
+            if (mod.Instance is IModDataPhase) NoteUnscannedDataPhase(mod);
+            return null;
+        }
+
+        return mod.Instance as IModDataPhase;
     }
 
     /// <summary>
@@ -536,17 +580,17 @@ public sealed class ModHost
         mod.Manifest.DependsOn.FirstOrDefault(d => d.Id == dependency.Manifest.Id) is { Optional: false };
 
     /// <summary>
-    /// Runs one mod's <see cref="IModDataPhase.EditData"/>, checks its changes and merges them; false when the mod was refused (a throw, or a change
-    /// that cannot be merged), with none of its changes merged.
+    /// Runs one of a mod's data passes (<paramref name="pass"/>, the late one when <paramref name="late"/>), checks its changes and merges them;
+    /// false when the mod was refused (a throw, or a change that cannot be merged), with none of this pass's changes merged.
     /// </summary>
-    bool TryEditData(LoadedMod mod, int index, IModDataPhase editor, GameDatabase data)
+    bool TryEditData(LoadedMod mod, int index, GameDatabase data, Action<ModDataContext> pass, bool late)
     {
         var context = new ModDataContext(mod, data);
         List<FcsRecord> changes = [];
         string? failure;
         try
         {
-            editor.EditData(context);
+            pass(context);
             context.Open = false;
 
             // Copied before the check, so a mod's thread still writing to the records it queued cannot change them between check and merge.
@@ -563,7 +607,7 @@ public sealed class ModHost
             context.Open = false;
         }
 
-        if (failure is null && TryApplyChanges(context, changes, data)) return true;
+        if (failure is null && TryApplyChanges(context, changes, data, late)) return true;
 
         _prepared.Remove((mod, index));
         Refuse(mod.Info.Name, failure ?? "its game data changes failed to apply");
@@ -573,9 +617,9 @@ public sealed class ModHost
     /// <summary>
     /// A data phase's checked changes (<paramref name="changes"/>, the copy of the mod's queue) into <paramref name="data"/>, in order, as made by
     /// the mod's own data file, and their fingerprint into <see cref="GameDatabase.CodeEdits"/>. False when the merge threw, which the check before
-    /// it rules out; the changes merged before the throw then stay (a merge cannot be undone in place), and the line says so.
+    /// it rules out; the changes merged before the throw then stay (a merge cannot be undone in place), and the line says so; <paramref name="late"/> names the late pass in the log.
     /// </summary>
-    static bool TryApplyChanges(ModDataContext context, List<FcsRecord> changes, GameDatabase data)
+    static bool TryApplyChanges(ModDataContext context, List<FcsRecord> changes, GameDatabase data, bool late)
     {
         if (changes.Count == 0) return true;
 
@@ -585,12 +629,16 @@ public sealed class ModHost
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"mod       {context.Id}: data phase changes failed part way and are partly applied: {e}");
+            Console.Error.WriteLine(late
+                ? $"mod       {context.Id}: late data pass changes failed part way and are partly applied: {e}"
+                : $"mod       {context.Id}: data phase changes failed part way and are partly applied: {e}");
             return false;
         }
 
         data.CodeEdits.Add(ModDataChanges.Fingerprint(context.Id, changes));
-        Console.WriteLine($"mod       {context.Id}: data phase changed {changes.Count} record(s)");
+        Console.WriteLine(late
+            ? $"mod       {context.Id}: late data pass changed {changes.Count} record(s)"
+            : $"mod       {context.Id}: data phase changed {changes.Count} record(s)");
         return true;
     }
 
