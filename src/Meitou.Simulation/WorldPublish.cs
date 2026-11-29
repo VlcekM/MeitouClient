@@ -148,9 +148,10 @@ public sealed partial class World
     /// <param name="ExtraBloodLoss">The body parts' extra blood loss factor (1 without a body system).</param>
     /// <param name="OwnerSlot">The inventory window's default character (<see cref="InventoryOwnerSlot"/>; -1: none).</param>
     /// <param name="AllSelectedGrids">Every selected character gets its grid (<see cref="PlayerState.AllSelectedGrids"/>).</param>
+    /// <param name="ModJobs">The code mods' job types and their names (<see cref="SimulationExtensions.JobTypes"/>; null: none), for the Goal line.</param>
     readonly record struct PublishFacts(int KoSlot, int LeadSlot, CharacterId Pointed, AggroSystem? Aggro, Dialogue.DialogueSystem? Talk,
         Combat.CombatSystem? Combat, GameConstants? BodyConstants, PopulationData? Population, float ExtraBloodLoss, int OwnerSlot,
-        bool AllSelectedGrids);
+        bool AllSelectedGrids, IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs);
 
     /// <summary>
     /// Builds the <see cref="WorldSnapshot"/> of the tick that just ended from the state it left in <see cref="CharacterTable.Previous"/>.
@@ -188,7 +189,7 @@ public sealed partial class World
         _publishedJobs.Reserve(state.Length);
         _publishedBolts.Reserve(state.Length);
         var facts = new PublishFacts(koSlot, leadSlot, pointed, aggro, talk, combat, bodyConstants, population, extraBloodLoss,
-            InventoryOwnerSlot(), allGrids);
+            InventoryOwnerSlot(), allGrids, Extensions()?.JobTypes);
         Movement.LookTargets.Gather(this, _looks);
 
         // A character the far cadence skipped this tick has not changed: the last publish's object stands for it again (docs/simulation.md "Far
@@ -663,7 +664,7 @@ public sealed partial class World
         s.WeatherNotice = cold?.WeatherNotice ?? WeatherNotice.None;
         s.WeatherNoticeProtection = cold?.WeatherNoticeProtection ?? 0;
         s.Decision = Decisions.Tracing ? cold?.Decision : null;
-        s.Activity = cold is not null && (shown || cold.IsPlayer) ? Ai.AiSystem.ActivityText(state[i], cold, Tick) : null;
+        s.Activity = cold is not null && (shown || cold.IsPlayer) ? Ai.AiSystem.ActivityText(state[i], cold, Tick, f.ModJobs) : null;
     }
 
     /// <summary>
