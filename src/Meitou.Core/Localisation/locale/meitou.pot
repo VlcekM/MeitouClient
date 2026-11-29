@@ -188,11 +188,11 @@ msgid "A builder fetching materials from a storage takes all the building still 
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
-msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on, else does its other jobs for a while. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, and a builder with a full inventory walks to the storage and back, over and over."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
-msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs

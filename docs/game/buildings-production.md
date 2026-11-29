@@ -1500,9 +1500,13 @@ inputs in list order as the finder does, takes storages before producers and ski
   back. **Observed** (Meitou, a player outpost, headless replay with the player's code mods): a builder with nine 124 jobs above its 125 fetched
   a site's one Building Materials into its backpack, the 124 on that storage took over at the next think turn and put it back, the builder
   fetched it again, about every 15 ticks. Meitou fix (Fixes page `Builders keep what they fetch`, on by default; `World.KeepMaterialsFix`,
-  #1675): a 124 job's carried-item test (`ProductionSystem.Blocked`) leaves out what the character's running build work (2, 247, 71, not
-  dismantling) still owes its site (`ConstructionSystem.BuildsWith`), so the builder delivers it; a 124 that runs for another reason still puts
-  away everything the storage takes.
+  #1675): a 124 job's carried-item test (`ProductionSystem.Blocked`) leaves out a material of the site the character's running build work (2,
+  247, 71, not dismantling) is on while that site needs work, owed or not (`ConstructionSystem.BuildsWith`): the builder delivers it, or keeps
+  it while it helps build when others brought the rest; once the work ends the 124 puts it away. A builder about to fetch a material no unit of
+  which fits its inventory or backpack (`ConstructionSystem.FetchOrMakeRoom`, also at the source) does not walk there: on the builder job, with
+  its squad's Ditch items on and a storage the 242 finder finds, it ditches as a step of that job (`ProductionSystem.MakeRoom`), then fetches;
+  else the builder job rests for 20 s (`ConstructionSystem.BuilderCooldownKey` in the ignore map) and the character takes its next job. Off,
+  the original's: the fetch walks there, takes nothing and the job starts over.
 - Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling".
 
 ## House sales

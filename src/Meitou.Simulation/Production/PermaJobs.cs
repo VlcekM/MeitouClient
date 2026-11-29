@@ -108,12 +108,12 @@ public static class PermaJobs
 
     /// <summary>
     /// The provenance of the production pick's job the character's <paramref name="task"/> runs: a list job it carries out (<see cref="Runs"/>, the
-    /// follow jobs <see cref="Follows"/>; its index <see cref="RunningTask.Job"/>) or an implicit job (<see cref="RunningTask.Implicit"/>), not a
+    /// follow jobs <see cref="Follows"/>, a ditch trip a builder job makes room with; its index <see cref="RunningTask.Job"/>) or an implicit job (<see cref="RunningTask.Implicit"/>), not a
     /// fight that is a step of a follow row; null for any other task.
     /// </summary>
     public static RunningTask? ListJob(CharacterCold cold, CharacterTask task) =>
         task != CharacterTask.Attack && cold.Running is { Source: TaskSource.Job } run && run.Runs(task)
-            && (run.Implicit || run.Job >= 0 && (Runs(run.Row) || Follows(run.Row)))
+            && (run.Implicit || run.Job >= 0 && (Runs(run.Row) || Follows(run.Row) || run.Row == TaskType.DitchAllResources))
                 ? run
                 : null;
 

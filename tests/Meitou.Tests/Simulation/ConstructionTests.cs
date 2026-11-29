@@ -757,6 +757,46 @@ public class ConstructionTests
     // ------------------------------------------------------------------ hauling over building
 
     /// <summary>
+    /// A crate of Building Materials (<paramref name="stocked"/> units), a placed shed owing 4, and a builder beside the crate in a squad of its
+    /// own (a character with no squad runs no chooser) with a "Hauling to" job on the crate when <paramref name="haul"/>, then the builder job.
+    /// </summary>
+    static (string Crate, BuildSite Shed, CharacterId Builder) HaulAndBuild(Rig rig, int stocked, bool haul)
+    {
+        var crateAt = new Vector3(1000, 300, 2000);
+        string crate = SiteId(9, crateAt);
+        rig.World.Buildings.Add(new BuildSite
+        {
+            Id = crate, Record = Crate, Position = crateAt, Owner = Rig.PlayerFaction, Materials = [], Complete = true, Target = 1, Progress = 1,
+        });
+        rig.Say(new PlaceBuildings([new PlannedBuilding(Shed, ShedAt, Quaternion.Identity)]) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        var stock = rig.World.Machines.Find(crate)!.Storage!;
+        for (int i = 0; i < stocked; i++) Assert.True(stock.Add(rig.Items.Create(BuildingBuildData.BuildingMaterialsItem, 1)!));
+
+        var builder = rig.Add(1000, 2030, 60);
+        var squad = new Meitou.Simulation.Factions.Squad { Id = rig.World.Squads.NextId(), TemplateId = "t", Faction = Rig.PlayerFaction };
+        rig.World.Squads.Add(squad);
+        squad.Members.Add(builder);
+        squad.Leader = builder;
+        rig.Cold(builder).SquadId = squad.Id;
+        var shed = rig.World.Buildings.All.Single(s => s.Record == Shed);
+        if (haul) rig.Say(new AddJob([builder], Meitou.Data.Gameplay.Ai.TaskType.OperateStorage, crate) { Tick = rig.World.Tick });
+        return (crate, shed, builder);
+    }
+
+    /// <summary>
+    /// Gives the builder its builder job on the shed, after any job <see cref="HaulAndBuild"/> gave.
+    /// </summary>
+    static void BuilderJob(Rig rig, CharacterId builder, BuildSite shed) =>
+        rig.Say(new AddJob([builder], Meitou.Data.Gameplay.Ai.TaskType.Build, shed.Id) { Tick = rig.World.Tick });
+
+    /// <summary>
+    /// The units of <paramref name="record"/> in a storage's grid.
+    /// </summary>
+    static int Stored(Rig rig, string storage, string record) =>
+        rig.World.Machines.Find(storage)!.Storage!.Items.Where(i => i.Record == record).Sum(i => i.Quantity);
+
+    /// <summary>
     /// A builder whose "Hauling to" job on a Building Materials crate comes before its builder job (docs/game/buildings-production.md "Hauling",
     /// #1675): with <see cref="SimWorld.KeepMaterialsFix"/> it fetches the shed's 4 units from the crate and delivers them; off, the haul takes over
     /// once it carries them and puts them back, so the shed never gets one. Catches the haul counting what the build work fetched for its site.
@@ -766,34 +806,82 @@ public class ConstructionTests
     [InlineData(false)]
     public void A_haul_job_above_the_builder_job_leaves_what_the_builder_fetched_with_the_fix(bool fix)
     {
-        const string materials = BuildingBuildData.BuildingMaterialsItem;
         using var rig = new Rig(production: true);
         rig.World.KeepMaterialsFix = fix;
-        var crateAt = new Vector3(1000, 300, 2000);
-        string crate = SiteId(9, crateAt);
-        rig.World.Buildings.Add(new BuildSite
-        {
-            Id = crate, Record = Crate, Position = crateAt, Owner = Rig.PlayerFaction, Materials = [], Complete = true, Target = 1, Progress = 1,
-        });
-        rig.Say(new PlaceBuildings([new PlannedBuilding(Shed, ShedAt, Quaternion.Identity)]) { Tick = 0 });
-        rig.World.RunTick();
-        var stock = rig.World.Machines.Find(crate)!.Storage!;
-
-        for (int i = 0; i < 4; i++) Assert.True(stock.Add(rig.Items.Create(materials, 1)!));
-
-        var builder = rig.Add(1000, 2030, 60);
-        var squad = new Meitou.Simulation.Factions.Squad { Id = rig.World.Squads.NextId(), TemplateId = "t", Faction = Rig.PlayerFaction };
-        rig.World.Squads.Add(squad);
-        squad.Members.Add(builder);
-        squad.Leader = builder;
-        rig.Cold(builder).SquadId = squad.Id;
-        string shed = rig.World.Buildings.All.Single(s => s.Record == Shed).Id;
-        rig.Say(new AddJob([builder], Meitou.Data.Gameplay.Ai.TaskType.OperateStorage, crate) { Tick = rig.World.Tick });
-        rig.Say(new AddJob([builder], Meitou.Data.Gameplay.Ai.TaskType.Build, shed) { Tick = rig.World.Tick });
-        var site = rig.World.Buildings.Find(shed)!;
+        var (_, site, builder) = HaulAndBuild(rig, stocked: 4, haul: true);
+        BuilderJob(rig, builder, site);
         for (int t = 0; t < 4000 && site.Materials[0].Delivered < 4; t++) rig.World.RunTick();
 
         Assert.Equal(fix ? 4 : 0, site.Materials[0].Delivered);
+    }
+
+    /// <summary>
+    /// A builder walking back with a Building Materials unit the shed no longer owes (another builder brought the rest), with a "Hauling to" job
+    /// on the crate above its builder job: it keeps the unit while it helps build the shed, and once the shed is done the haul puts it away. Catches
+    /// the haul taking it back as soon as the site stopped owing it, sending the builder off before the building is up.
+    /// </summary>
+    [Fact]
+    public void A_builder_keeps_a_material_no_longer_owed_until_the_building_is_done_then_hauls_it()
+    {
+        const string materials = BuildingBuildData.BuildingMaterialsItem;
+        using var rig = new Rig(production: true);
+        var (crate, site, builder) = HaulAndBuild(rig, stocked: 1, haul: true);
+        BuilderJob(rig, builder, site);
+        for (int t = 0; t < 2000 && rig.Carried(builder, materials) == 0; t++) rig.World.RunTick();
+
+        // On its way back with the unit, another builder delivers the rest.
+        Assert.Equal(1, rig.Carried(builder, materials));
+        site.Materials[0].Delivered = site.Materials[0].Required;
+        bool keptWhileBuilding = true;
+        for (int t = 0; t < 6000 && !site.Complete; t++)
+        {
+            rig.World.RunTick();
+            keptWhileBuilding &= site.Complete || rig.Carried(builder, materials) == 1;
+        }
+        for (int t = 0; t < 3000 && Stored(rig, crate, materials) == 0; t++) rig.World.RunTick();
+
+        Assert.True(site.Complete);
+        Assert.True(keptWhileBuilding);
+        Assert.Equal((0, 1), (rig.Carried(builder, materials), Stored(rig, crate, materials)));
+    }
+
+    /// <summary>
+    /// A builder whose inventory has no room for a Building Materials unit (one cell, a plank in it) on its builder job: with the squad's Ditch
+    /// items on it ditches the plank into the crate and then fetches and delivers the shed's 4 units; off, the builder job rests
+    /// (<see cref="ConstructionSystem.BuilderCooldownKey"/>) and it does not walk to the crate for a unit it cannot carry. Catches the builder
+    /// walking to the storage, taking nothing and starting over, over and over.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_builder_with_no_room_ditches_resources_or_rests_the_builder_job(bool ditch)
+    {
+        using var rig = new Rig(production: true);
+        rig.World.Player.SquadAi = ditch ? Meitou.Simulation.Player.SquadAi.Ditch : Meitou.Simulation.Player.SquadAi.None;
+        var (crate, site, builder) = HaulAndBuild(rig, stocked: 4, haul: false);
+        var cold = rig.Cold(builder);
+        cold.Inventory = new Inventory(1, 1);
+        Assert.True(cold.Inventory.Add(rig.Items.Create(Plank, 1)!));
+
+        BuilderJob(rig, builder, site);
+        bool fetched = false, rested = false;
+        for (int t = 0; t < 6000 && site.Materials[0].Delivered < 4; t++)
+        {
+            rig.World.RunTick();
+            fetched |= rig.World.Characters.Next[builder.Slot].Task == (byte)CharacterTask.FetchMaterials;
+            rested |= cold.IsUnreachable(ConstructionSystem.BuilderCooldownKey, rig.World.Tick);
+        }
+
+        if (ditch)
+        {
+            Assert.Equal((4f, 1), (site.Materials[0].Delivered, Stored(rig, crate, Plank)));
+            Assert.False(rested);
+        }
+        else
+        {
+            Assert.Equal((0f, 1, false), (site.Materials[0].Delivered, rig.Carried(builder, Plank), fetched));
+            Assert.True(rested);
+        }
     }
 }
 

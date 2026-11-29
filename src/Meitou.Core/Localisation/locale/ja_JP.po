@@ -6081,5 +6081,5 @@ msgid "Builders keep what they fetch"
 msgstr "建築者は取ってきた資材を手放さない"
 
 #. machine-translated
-msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
-msgstr "建築の仕事より上に運搬の仕事がある建築者は、取ってきた資材を建物へ運びます。これがないと、資材を持った途端に運搬の仕事が優先されて倉庫へ戻してしまい、建築者は何度も何度も取りに行くことになります。"
+msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on, else does its other jobs for a while. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, and a builder with a full inventory walks to the storage and back, over and over."
+msgstr "建築者は、最後の資材を他の誰かが運んできても、建築を手伝う間は取ってきた資材を持ち続け、建物が完成したら運搬の仕事がそれを片付けます。資材を入れる空きがない建築者は、「アイテムを預ける」がオンならまず資源を倉庫へ運び、そうでなければしばらく他の仕事をします。これがないと、建築の仕事より上の運搬の仕事が資材を持った途端に倉庫へ戻し、所持品がいっぱいの建築者は倉庫との往復を何度も繰り返します。"

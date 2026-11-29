@@ -655,8 +655,9 @@ sealed class UserConfig
     /// </summary>
     public bool FixFetchAll { get; set; } = true;
     /// <summary>
-    /// A "Hauling to" job leaves what a builder fetched for its site, so a builder with that job above its builder job delivers it (Fixes settings;
-    /// off: the job takes it back to the storage and the builder fetches it again, over and over; docs/game/buildings-production.md "Hauling").
+    /// A builder keeps what it fetched while its site needs work, and one with no room for a material ditches resources or rests its builder job
+    /// (Fixes settings, <see cref="Simulation.World.KeepMaterialsFix"/>; off: the haul takes it back and a full builder walks to the storage for
+    /// nothing, over and over; docs/game/buildings-production.md "Hauling").
     /// </summary>
     public bool FixKeepMaterials { get; set; } = true;
     /// <summary>

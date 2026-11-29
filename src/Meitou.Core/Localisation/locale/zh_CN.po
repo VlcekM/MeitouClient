@@ -6914,5 +6914,5 @@ msgid "Builders keep what they fetch"
 msgstr "建造者保留取来的材料"
 
 #. machine-translated
-msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
-msgstr "运送工作排在建造工作之前的建造者会把取来的材料送到建筑。否则，建造者一拿起材料，运送工作就会接手并把材料放回仓库，建造者只好一次又一次地去取。"
+msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on, else does its other jobs for a while. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, and a builder with a full inventory walks to the storage and back, over and over."
+msgstr "建造者在帮忙建造时会一直带着取来的材料，即使最后的材料已由别人送到；建筑完工后，运送工作再把它们收好。没有空间装材料的建造者，若开启了“丢弃物品”，会先把资源送到仓库，否则会先做一阵其他工作。否则，排在建造之前的运送工作会在建造者一拿起材料时就把它们放回，背包已满的建造者也会一次又一次往返仓库。"

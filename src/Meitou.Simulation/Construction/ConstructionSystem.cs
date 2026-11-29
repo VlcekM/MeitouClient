@@ -1239,15 +1239,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             or (byte)CharacterTask.FetchMaterials;
 
     /// <summary>
-    /// The character's running build work (building, fetching or delivering, not dismantling) is for a site that still owes
-    /// <paramref name="record"/>: a unit of it it carries is on its way to the site (<see cref="World.KeepMaterialsFix"/>).
+    /// The character's running build work (building, fetching or delivering, not dismantling) is for a site that still needs work and takes
+    /// <paramref name="record"/>: a unit of it it carries goes with it to the site, owed or not (another builder may have brought the last one),
+    /// until the work ends (<see cref="World.KeepMaterialsFix"/>).
     /// </summary>
     internal static bool BuildsWith(World world, int slot, string record)
     {
         byte task = world.Characters.Next[slot].Task;
         if (!IsWork(task) || task == (byte)CharacterTask.Dismantle || world.Characters.Cold(slot)?.BuildSite is not { } id) return false;
 
-        return Root(world.Buildings, world.Buildings.Find(id)) is { } site && Owed(site, record) > 0;
+        return Root(world.Buildings, world.Buildings.Find(id)) is { NeedsWork: true } site && Array.Exists(site.Materials, m => m.Item == record);
     }
 
     /// <summary>
@@ -1377,7 +1378,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (Root(world.Buildings, site) is not { Stalled: true } root || Carries(cold, root) || Source(world, slot, cold, root) is not { } source)
             return false;
 
-        Fetch(world, slot, cold, source);
+        FetchOrMakeRoom(world, slot, cold, source);
         return true;
     }
 
@@ -1555,6 +1556,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     public const float UnreachableSeconds = 20;
 
     /// <summary>
+    /// The key a builder's cooldown takes in the AI's ignore map (<see cref="CharacterCold.NoteUnreachable"/>): while it holds, the engineer job
+    /// is skipped and the character goes on down its job list.
+    /// </summary>
+    internal const string BuilderCooldownKey = "job:engineer";
+
+    /// <summary>
     /// The path of a worker ended short of its target (<c>FUN_14059c6d0</c>, "Task impossible: X can't get to Y"): the site, or the loose item it
     /// fetches, is ignored for <see cref="UnreachableSeconds"/> (readers: <see cref="EngineerWork"/>, <see cref="Source"/>). A fetcher of a loose
     /// item picks another source (<see cref="FetchFailed"/>); a worker of the site itself ends the work, as the plan step ends a task whose target
@@ -1704,7 +1711,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 TaskStart.Step(table, slot, CharacterTask.DeliverMaterials);
                 cold.BuildBar = 0;
             }
-            else if (Source(world, slot, cold, site) is { } source) Fetch(world, slot, cold, source);
+            else if (Source(world, slot, cold, site) is { } source) FetchOrMakeRoom(world, slot, cold, source);
             else End(world, slot);
             return;
         }
@@ -2107,7 +2114,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         ClearFetch(cold);
         if (!site.Stalled || Carries(cold, site)) BackToSite(world.Characters, slot, cold);
-        else if (Source(world, slot, cold, site) is { } source) Fetch(world, slot, cold, source);
+        else if (Source(world, slot, cold, site) is { } source) FetchOrMakeRoom(world, slot, cold, source);
         else End(world, slot);
     }
 
@@ -2132,7 +2139,39 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         if (taken > 0) BackToSite(table, slot, cold);
+        else if (world.KeepMaterialsFix && cold.FetchRecord is { } wanted && !HasRoom(cold, wanted)) NoRoom(world, slot, cold);
         else End(world, slot);
+    }
+
+    /// <summary>
+    /// Sends a builder for a material when a unit of it fits its inventory or backpack; else, with <see cref="World.KeepMaterialsFix"/>, makes
+    /// room first or rests the builder job (<see cref="NoRoom"/>). Off, it walks there and its fetch takes nothing, as before.
+    /// </summary>
+    void FetchOrMakeRoom(World world, int slot, CharacterCold cold, MaterialSource source)
+    {
+        if (!world.KeepMaterialsFix || HasRoom(cold, source.Record)) Fetch(world, slot, cold, source);
+        else NoRoom(world, slot, cold);
+    }
+
+    /// <summary>
+    /// Whether a unit of <paramref name="record"/> fits the character's inventory or backpack.
+    /// </summary>
+    bool HasRoom(CharacterCold cold, string record) =>
+        cold.Inventory is { } inv && _items.Create(record, 1) is { } one && inv.HasRoomFor(one);
+
+    /// <summary>
+    /// A builder with no room for the material it needs (<see cref="World.KeepMaterialsFix"/>): on the builder job, it ditches resources into a
+    /// storage when its squad's Ditch items is on and a storage takes some (<see cref="Production.ProductionSystem.MakeRoom"/>), the builder job
+    /// going on through the trip; when it cannot, the builder job rests for <see cref="UnreachableSeconds"/> (<see cref="BuilderCooldownKey"/>) and
+    /// the work ends, so the character takes its next job. An ordered build just ends.
+    /// </summary>
+    void NoRoom(World world, int slot, CharacterCold cold)
+    {
+        bool job = cold.Running is { Source: TaskSource.Job, Implicit: false, Row: TaskType.JobBuilder or TaskType.Build } run && run.Job >= 0;
+        if (job && world.SystemOf<Production.ProductionSystem>()?.MakeRoom(world, slot, cold.Running!.Job) == true) return;
+
+        if (job) cold.NoteUnreachable(BuilderCooldownKey, world.Tick + (long)MathF.Ceiling(UnreachableSeconds / world.TickSeconds));
+        End(world, slot);
     }
 
     /// <summary>
