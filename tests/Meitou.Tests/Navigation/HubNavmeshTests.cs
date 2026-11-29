@@ -11,31 +11,9 @@ namespace Meitou.Tests.Navigation;
 /// The navmesh pipeline on The Hub (zones 20.32 and 21.32) against the Kenshi install.
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class HubNavmeshTests
 {
-    static readonly object Gate = new();
-    static readonly Dictionary<ZoneCoordinate, (ZoneGeometry Geometry, ZoneNavMesh Full)> Built = [];
-
-    // With the zones' interior files, as the game and `meitou-tools navmesh --fingerprint` load them (the pins come from the latter).
-    static readonly Lazy<WorldLevelData?> Levels = new(() =>
-        InstallData.Install is { } i ? WorldLevelData.LoadBaseGame(i, includeInteriors: true) : null);
-
-    static (GameInstall Install, GameDatabase Db, WorldLevelData Levels)? Load() =>
-        InstallData.Install is { } install ? (install, InstallData.FullLoadOrder!, Levels.Value!) : null;
-
-    static (ZoneGeometry Geometry, ZoneNavMesh Full) Zone(ZoneCoordinate zone)
-    {
-        var (install, db, levels) = Load()!.Value;
-        lock (Gate)
-        {
-            if (Built.TryGetValue(zone, out var b)) return b;
-            using var gatherer = new ZoneGeometryGatherer(install, db, levels, new CollisionCache(install));
-            var g = gatherer.Gather(zone);
-            var mesh = NavMeshPipeline.BuildZone(gatherer, g, new NavBuildSettings(), out _);
-            return Built[zone] = (g, mesh);
-        }
-    }
-
     static readonly ZoneCoordinate West = new(20, 32), East = new(21, 32);
 
     static string Pin(PathResult path) =>
@@ -46,9 +24,9 @@ public class HubNavmeshTests
     [Fact]
     public void The_hub_paths_keep_their_exact_points()
     {
-        Assert.SkipWhen(Load() is null, "Kenshi install not found");
-        var west = Zone(West).Full;
-        var east = Zone(East).Full;
+        Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
+        var west = InstallNavmesh.Zone(West).Full;
+        var east = InstallNavmesh.Zone(East).Full;
         var doors = new NavDoors();
         var house = new NavQuery(NavWorld.Empty.With(west.WithoutPruned()), doors);
         var street = new Vector3(-51290, 1566, 2625);
@@ -79,8 +57,8 @@ public class HubNavmeshTests
     [Fact]
     public void A_polygon_over_a_hollow_reads_the_ground_not_its_plane()
     {
-        Assert.SkipWhen(Load() is null, "Kenshi install not found");
-        Assert.True(Zone(West).Full.TryHighestAt(-50695, 807, out float height));
+        Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
+        Assert.True(InstallNavmesh.Zone(West).Full.TryHighestAt(-50695, 807, out float height));
         Assert.InRange(height, 1242, 1251);
     }
 }

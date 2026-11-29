@@ -32,7 +32,7 @@ public class WaterTests
     {
         var install = GameInstall.Locate();
         Assert.SkipWhen(install is null, $"No Kenshi install configured ({GameInstall.EnvironmentVariable}).");
-        var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+        var db = InstallData.BaseGame!;
         var clock = SkyClock.FromDatabase(db);
         Assert.Equal(new SkyClock(54, 5, 23), clock);
 

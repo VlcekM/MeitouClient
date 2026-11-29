@@ -585,7 +585,7 @@ public class KidnapInstallTests(ITestOutputHelper output)
     {
         var install = InstallData.Install!;
         var db = InstallData.FullLoadOrder!;
-        levels = WorldLevelData.LoadBaseGame(install, includeInteriors: true);
+        levels = InstallData.LevelsWithInteriors!;
         var buildings = TownBuildings.Build(db, levels, new BuildingLayouts(db, levels.Interiors), (x, z) => map.HeightAt((float)x, (float)z));
         return PopulationData.Create(db, levels.Towns(), new GeneratedAppearances(db, install.Root), buildings: buildings);
     }

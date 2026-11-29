@@ -46,7 +46,8 @@ internal static class NavMeshPipeline
         // has few polygons to save.
         var geometries = GatherInteriors(gatherer, geometry, settings);
         var built = new ZoneNavMesh[geometries.Count];
-        Parallel.For(0, geometries.Count, NavBuildScheduler.Options(Environment.ProcessorCount - 1), i =>
+        int interiorThreads = settings.Threads > 0 ? settings.Threads : Math.Max(1, Environment.ProcessorCount - 1);
+        Parallel.For(0, geometries.Count, NavBuildScheduler.Options(interiorThreads), i =>
         {
             built[i] = ZoneNavMeshBuilder.Build(geometries[i], InteriorSettings(settings, geometries[i]), out _);
             built[i].Surfaces = new NavSurfaces(NavSurfaces.From(geometries[i], geometries[i].ZoneMin, geometries[i].ZoneMax));
