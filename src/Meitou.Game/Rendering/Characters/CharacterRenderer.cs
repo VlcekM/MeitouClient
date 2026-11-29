@@ -1847,11 +1847,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void OfferTextureNeeds()
     {
         foreach (var part in _slotParts)
-            Offer(part, part.Near / part.UvScale * _budget.NeedScale);
+            Offer(part, _budget.Scaled(part.Near, part.UvScale));
         foreach (var (asset, distance) in _keptLooks)
         {
+            float near = Math.Max(Math.Max(distance, KeptViewDistance) - asset.Radius * 0.5f, 0.5f);
             foreach (var part in asset.Parts)
-                Offer(part, Math.Max(Math.Max(distance, KeptViewDistance) - asset.Radius * 0.5f, 0.5f) / part.UvScale * _budget.NeedScale);
+                Offer(part, _budget.Scaled(near, part.UvScale));
         }
 
         static void Offer(AssetPart part, float need)
@@ -2145,11 +2146,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// A line about the content for the statistics: appearances, meshes and their memory, the texture cache and the governor's need factor.
+    /// A line about the content for the statistics: appearances, meshes and their memory, the texture cache and the governor's pivot.
     /// </summary>
     public string Describe() =>
         $"{Assets} appearances, {_content.MeshCount} meshes ({_content.MeshBytes / 1048576.0:0.0} MB), {_content.Textures.Describe()}, " +
-        $"texture need x{_budget.NeedScale:0.0} (mark {_content.Textures.MarkMb:0} MB)";
+        $"texture pivot {(float.IsFinite(_budget.Pivot) ? _budget.Pivot.ToString("0.##") : "off")} (mark {_content.Textures.MarkMb:0} MB)";
 
     /// <summary>
     /// Prints the statistics when anything was drawn, then frees the programs, the frame sets, the content, the skin table, the portraits, the stage,

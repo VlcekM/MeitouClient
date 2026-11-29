@@ -1607,7 +1607,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `_`; false otherwise; **Observed**, 2026-11-24 scratch check of `ModTranslations`). Catalogues are looked up by the English text in the
   order added. Then the mod's
   `UiNode` texts (not a text box's), right-click menu rows, squad AI options and building panel buttons (captions and tooltips), its settings'
-  labels, hints, sub-groups, buttons and choices (a choice is still saved by its own text) and its key actions' labels show through them, the
+  labels, hints, sub-groups, buttons and choices (a choice is still saved by its own text), its key actions' labels and its job types'
+  names in the jobs panel show through them, the
   game's own lookup after as before; other texts the mod passes through `context.Tr(english)` (the mod's catalogues, then the game's and
   Meitou's, else unchanged; any thread), `Tr(english, args)` (`{1}` placeholders, as `Loc.Tr`), `TrIn(context, english)` (`msgctxt`) and
   `Plural(singular, plural, n, args)` (the catalogue's `Plural-Forms`). Without catalogues every text shows as written. Engine API, not in the
@@ -1888,7 +1889,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   leaves its shop and home, is not in the host's pools, does not stop the host making its own residents, is left alone by the host's later changes; saved, its members come
   back round the host's centre), and those still homeless when every observer has heard are despawned (with Towns change far away off, as in the
   game, they are refused when they would come back instead). `OffscreenSwitches` counts changes made off
-  screen.
+  screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
+  residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
+  with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
+  residents only as any town does: none for a town made once, its own at the first load of one never made. Refusals are the plain call's.
+  A town of the player's faction makes no residents, as in the game (its bar squads still come).
+  `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
+  then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
+  none would be the player's and is skipped), in the buildings the player was not given (bought or taken over); checked each time the town
+  makes residents, and a town whose new residents are still to be made has its homes laid out for them again. Saved with the town in the
+  mod's name ([save](formats/save.md) "Guest residents"), read before the loading screen makes the town; a load without that mod releases it
+  with a log line. True for the town's current value too; false for an unknown town or one another mod flagged. **Verified** by
+  `OffscreenOverrideTests` (synthetic town): a kept change brings the same squads back, and no second set, at the next load and after a save;
+  a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod.
 - **Driving NPCs** (engine API; serial phases): `PopulationSystem.HoldPlatoon` stops a roaming platoon's trips and its
   stand-in's travel (it still unloads, and despawns as any platoon but a mod's spawn). `HoldPlatoon(world, platoon, context.Id, held)` takes
   the hold in the mod's name: only that mod sends or releases it, another mod's hold (named or not) refuses it, and it is saved with its goal

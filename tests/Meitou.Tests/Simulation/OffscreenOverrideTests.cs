@@ -312,4 +312,108 @@ public class OffscreenOverrideTests
             Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
         }
     }
+
+    /// <summary>
+    /// The town's platoons, by id.
+    /// </summary>
+    static int[] Garrison(SimWorld world) => [.. world.Platoons.All.Where(p => p.Origin == 0 && p.Pinned).Select(p => p.Id).Order()];
+
+    /// <summary>
+    /// Saves <paramref name="world"/> and loads it into a new world on the same data (its replacements and guest flags cleared first).
+    /// </summary>
+    static void SaveAndLoad(SimWorld world, PopulationData data, Action<SimWorld> then)
+    {
+        TownPlacement[] placements = [new TownPlacement("inst", "30-t", SyntheticTown.Centre, null)];
+        var options = new SaveCaptureOptions { Placements = placements };
+        var save = SaveCapture.Capture(world, data, new SaveClock(3, 7, 45), null, options, SaveCapture.PrepareBase(data, null, options));
+        string folder = Path.Combine(Temp("town-keeps"), QuickSave.Name);
+        try
+        {
+            save.Write(folder);
+            data.ClearReplacements();
+            using var loaded = World(data);
+            SaveLoader.Load(loaded, SaveGame.Load(folder), data);
+            then(loaded);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_change_that_keeps_the_residents_leaves_the_same_platoons_through_the_next_load_and_a_save()
+    {
+        var data = PopulationTests.WithStates(SyntheticTown.Data(PopulationTests.OverrideDb()), new PopulationTests.FixedStates());
+        using var world = World(data);
+        var population = Population(world);
+        Focus(world, SyntheticTown.Centre, 170);
+        string[] own = Templates(world);
+        Focus(world, Away, 180);
+        int[] garrison = Garrison(world);
+
+        // D (one Patrol of its own) takes the town's place; nobody is homeless or dropped and nothing is to be made.
+        Assert.True(population.ApplyTownVersion(world, 0, "53-t", keepResidents: true));
+        Assert.Equal(("53-t", false), (data.Sites[0].Replacement?.Id, population.OverridePending(0)));
+        Assert.Equal(garrison, Garrison(world));
+
+        // The next load brings the same squads back and no second set; so does a load of a save.
+        Focus(world, SyntheticTown.Centre, 170);
+
+        Assert.Equal(own, Templates(world));
+
+        Focus(world, Away, 180);
+        SaveAndLoad(world, data, loaded =>
+        {
+            Assert.Equal("53-t", data.Sites[0].Replacement?.Id);
+            Focus(loaded, SyntheticTown.Centre, 170);
+            Assert.Equal(own, Templates(loaded));
+        });
+    }
+
+    [Fact]
+    public void A_player_town_makes_no_residents_unless_a_mod_lets_other_factions_in_and_the_flag_is_saved_in_its_name()
+    {
+        // Testville is the player's faction's; it lists a squad of the Others (21) and one of the Strangers (22) besides its own.
+        var r = SyntheticTown.Ref;
+        FcsRecord Template(string id, string faction)
+        {
+            var t = SyntheticTown.Rec(id, FcsRecordType.SquadTemplate, id);
+            t.References["squad"] = [r("2-t", 2)];
+            t.References["faction"] = [r(faction)];
+            return t;
+        }
+        FcsRecord[] extra = [SyntheticTown.Rec("21-t", FcsRecordType.Faction, "Others"), SyntheticTown.Rec("22-t", FcsRecordType.Faction, "Strangers"),
+            Template("14-t", "21-t"), Template("15-t", "22-t")];
+        var db = SyntheticTown.Database(extra: extra,
+            changeTown: t => t.References["residents"] = [.. t.References["residents"], r("14-t", 1, 0), r("15-t", 1, 0)]);
+        var made = SyntheticTown.Data(db);
+        var data = new PopulationData
+        {
+            Db = made.Db, Sites = made.Sites, Factions = made.Factions, PlayerFaction = made.FactionIndex("20-t"), Relations = made.Relations,
+            SiteFactions = made.SiteFactions, States = new PopulationTests.FixedStates(),
+        };
+
+        using (var plain = World(data))
+        {
+            Focus(plain, SyntheticTown.Centre, 170);
+            Assert.Empty(Templates(plain));
+        }
+
+        // Flagged, keeping the Strangers out: only the Others' squad, after a save and a load too; only the owner mod changes the flag.
+        using var world = World(data);
+        var population = Population(world);
+        Assert.True(population.AllowGuestResidents(world, 0, "mod.a", true, ["22-t"]));
+        Assert.False(population.AllowGuestResidents(world, 0, "mod.b", false));
+        SaveAndLoad(world, data, loaded =>
+        {
+            Assert.Equal("mod.a", data.Guests.OwnerOf(0));
+            Focus(loaded, SyntheticTown.Centre, 170);
+            Assert.Equal(["14-t"], Templates(loaded));
+
+            // A load without the mod releases it.
+            Assert.Equal(1, PopulationSystem.DropUnownedGuestResidents(loaded, _ => false));
+            Assert.Null(data.Guests.OwnerOf(0));
+        });
+    }
 }

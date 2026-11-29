@@ -354,10 +354,12 @@ sealed class ProbeWorld : IDisposable
     }
 
     /// <summary>
-    /// The living characters' slots whose name contains <paramref name="name"/>.
+    /// The living characters' slots whose name contains <paramref name="name"/>; <c>#slot</c> names that slot alone (characters sharing a name).
     /// </summary>
     public List<int> Named(string name) =>
-        [.. Enumerable.Range(0, Characters.HighWater).Where(i => Characters.Next[i].Alive && Characters.Cold(i)?.Name.Contains(name) == true)];
+        name.StartsWith('#') && int.TryParse(name[1..], out int slot)
+            ? [slot]
+            : [.. Enumerable.Range(0, Characters.HighWater).Where(i => Characters.Next[i].Alive && Characters.Cold(i)?.Name.Contains(name) == true)];
 
     /// <summary>
     /// The living characters' slots within <paramref name="radius"/> (3D) of <paramref name="at"/>.

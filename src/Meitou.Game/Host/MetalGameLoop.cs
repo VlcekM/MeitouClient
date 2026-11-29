@@ -836,6 +836,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
         host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
         host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
+        host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
         host.Session.World.CounterTalk = host.Config.CounterTalk;
         host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
         host.Session.World.DropFromLoot = host.Config.DropFromLoot;
@@ -1185,6 +1186,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FeedbackButtonInPlay = host.Config.FeedbackButton,
             XpLabel = Settings.SkillXp.Label(host.Config),
         };
+        _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;
         host.Player = _hud;
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
@@ -1411,6 +1413,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
             FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
             SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
+            ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,
             DropFromLootChanged = on => host.Session.World.DropFromLoot = on,

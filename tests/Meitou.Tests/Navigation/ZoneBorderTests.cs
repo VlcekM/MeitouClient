@@ -10,6 +10,7 @@ namespace Meitou.Tests.Navigation;
 /// of loaded zones is a long route through the zones between.
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class ZoneBorderTests
 {
     static readonly ZoneCoordinate FogIslands = new(14, 26);
@@ -24,9 +25,9 @@ public class ZoneBorderTests
     {
         var install = InstallData.Install;
         Assert.SkipWhen(install is null, "Kenshi install not found");
-        using var gatherer = new ZoneGeometryGatherer(install!, InstallData.FullLoadOrder!, InstallData.Levels!, new CollisionCache(install!));
+        using var gatherer = new ZoneGeometryGatherer(install!, InstallData.FullLoadOrder!, InstallData.Levels!, InstallNavmesh.Collisions);
         var g = gatherer.Gather(FogIslands);
-        var settings = new NavBuildSettings();
+        var settings = InstallNavmesh.Settings;
         var built = NavMeshPipeline.BuildZone(gatherer, g, settings, out _, interiors: false);
         Assert.True(g.Seeds.Count <= 1, $"{g.Seeds.Count} seeds: no longer the one-seed case");
         // The built mesh is pruned by its own seed only (269 of 8,292 polygons);

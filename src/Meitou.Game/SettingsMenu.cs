@@ -564,6 +564,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? SleepersStayChanged { get; init; }
 
     /// <summary>
+    /// Applies the research queue order fix (<see cref="UserConfig.FixResearchOrder"/>).
+    /// </summary>
+    public Action<bool>? ResearchOrderChanged { get; init; }
+
+    /// <summary>
     /// Applies the shop counter talk reach (<see cref="UserConfig.CounterTalk"/>).
     /// </summary>
     public Action<bool>? CounterTalkChanged { get; init; }
@@ -1876,6 +1881,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         FreedSlavesChanged?.Invoke(true);
         Config.FixSleepersStay = true;
         SleepersStayChanged?.Invoke(true);
+        Config.FixResearchOrder = true;
+        ResearchOrderChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = false;
         Config.KeepInfoPanel = true;

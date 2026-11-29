@@ -96,6 +96,9 @@ public static class SaveImport
         records.RemoveAll(VariableSave.IsVariable);
         if ((options & ImportOptions.Research) == 0) ResetResearch(records);
 
+        // The dialogue's line uses start afresh: the import resets them with the world and never reads them back.
+        LineUseSave.Strip(game.Camera.Record, data.Dialogue);
+
         game.Camera.PlayerMoney = Math.Max(0, game.Camera.PlayerMoney);
         return Rebuild(game);
     }

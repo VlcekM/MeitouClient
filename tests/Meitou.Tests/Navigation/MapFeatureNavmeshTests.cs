@@ -12,26 +12,10 @@ namespace Meitou.Tests.Navigation;
 /// the zones are built alone, as <c>--around 0</c> does.
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class MapFeatureNavmeshTests
 {
-    static readonly object Gate = new();
-    static readonly Dictionary<ZoneCoordinate, (ZoneGeometry Geometry, ZoneNavMesh Kept)> Built = [];
-
-    static readonly ZoneCoordinate Rebirth = new(21, 19), Mourn = new(34, 46), Squin = new(18, 35);
-
-    static (ZoneGeometry Geometry, ZoneNavMesh Kept) Zone(ZoneCoordinate zone)
-    {
-        var install = InstallData.Install!;
-        lock (Gate)
-        {
-            if (Built.TryGetValue(zone, out var b)) return b;
-            using var gatherer = new ZoneGeometryGatherer(install, InstallData.FullLoadOrder!, InstallData.LevelsWithInteriors!,
-                new CollisionCache(install));
-            var settings = new NavBuildSettings();
-            var g = gatherer.Gather(zone);
-            return Built[zone] = (g, ZoneKeptClosure.ResolveAlone(NavMeshPipeline.BuildZone(gatherer, g, settings, out _), settings));
-        }
-    }
+    static readonly ZoneCoordinate Rebirth = new(21, 19);
 
     /// <summary>
     /// The terrain height at a point (the heightmap the gatherer reads).
@@ -64,7 +48,7 @@ public class MapFeatureNavmeshTests
     public void Rebirth_statue_foundation_is_solid_and_its_top_is_walked()
     {
         Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
-        var (_, kept) = Zone(Rebirth);
+        var kept = InstallNavmesh.Zone(Rebirth).Alone;
         // Huge_Stone_Emperor_Statue's foundation (issue #161): terrain 724 / 738 inside it,
         // its top at 755.8 in the original's tile (ours 755.9 / 755.5).
         foreach (var (x, z) in StatueFoundation)

@@ -266,10 +266,10 @@ internal sealed class TownTravel(PopulationData data)
 
     /// <summary>
     /// The functor <c>FUN_140342a30</c> on the start's mode (<see cref="Mode"/>): 1 a jog capped at 55, 2 a run at 999, any other the walk at the
-    /// mover's walk cap (<c>+0xc0</c>, <see cref="CharacterHot.WalkSpeed"/>); then over the squad's members, the traveller included, in member
-    /// order (engine reading of the platoon's ordered set), each one in the world and not carried (<c>+0x3d4</c>) whose stats' top speed
-    /// (CharStats <c>+0x17c</c>, <see cref="CharacterCold.StatsTopSpeed"/>) is below the cap lowers it to 0.9 of that speed. The mode is the
-    /// movement's (walk, jog, run); the cap its pace (<see cref="CharacterCold.PaceCap"/>).
+    /// mover's walk cap (<c>+0xc0</c>, <see cref="CharacterHot.WalkSpeed"/>); then over the traveller's Ownerships list (<see cref="Ownerships"/>),
+    /// each one in the world and not carried (<c>+0x3d4</c>) whose stats' top speed (CharStats <c>+0x17c</c>,
+    /// <see cref="CharacterCold.StatsTopSpeed"/>) is below the cap lowers it to 0.9 of that speed. The mode is the movement's (walk, jog, run); the
+    /// cap its pace (<see cref="CharacterCold.PaceCap"/>).
     /// </summary>
     static (byte Mode, float Cap) Speed(World world, int slot, CharacterCold cold, Squad squad, Blackboard board, TaskType row)
     {
@@ -282,9 +282,9 @@ internal sealed class TownTravel(PopulationData data)
         };
 
         var table = world.Characters;
-        foreach (var member in squad.Members)
+        foreach (int m in Ownerships(world, cold, squad))
         {
-            if (!table.TryResolveNext(member, out int m) || table.Cold(m) is not { CarriedBy.IsNone: true } c) continue;
+            if (table.Cold(m) is not { CarriedBy.IsNone: true } c) continue;
             if (c.StatsTopSpeed is { } top && top < cap) cap = top * SlowerShare;
         }
 
@@ -296,6 +296,27 @@ internal sealed class TownTravel(PopulationData data)
         };
         return (moves, cap);
     }
+
+    /// <summary>
+    /// The traveller's Ownerships list (<c>FUN_1407956a0</c>, <b>Verified</b>: a player-faction character's is the player's ownerships, anyone else's
+    /// its platoon's): the living characters of the player's faction, or the slaves its squad owns (<see cref="Kidnap.CaptiveSystem.SlavesOf"/>; what
+    /// fills a platoon's list is <b>Observed</b>). An NPC's own squad mates are not on it, so a crippled one does not slow the travellers to its
+    /// crawl (<b>Verified</b> in the original 1.0.65
+    /// through the Kenshi harness, #1697: a Dust Bandit travelling on row 130 kept its walk cap of 15 while two crawlers of its platoon had a stats
+    /// top speed of 5).
+    /// </summary>
+    static IEnumerable<int> Ownerships(World world, CharacterCold cold, Squad squad)
+    {
+        if (!PlayerSide(world, cold)) return Kidnap.CaptiveSystem.SlavesOf(world, squad);
+
+        var table = world.Characters;
+        return Enumerable.Range(0, table.HighWater).Where(s => table.Next[s].Alive && table.Cold(s) is { } c && PlayerSide(world, c));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is of the player's faction (faction <c>+0x250</c> set).
+    /// </summary>
+    static bool PlayerSide(World world, CharacterCold c) => c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction;
 
     /// <summary>
     /// The mode: the start keeps the running package's speed mode (package slot 3, <see cref="AiSystem.PackageSpeed"/>), even its 4, else the row's

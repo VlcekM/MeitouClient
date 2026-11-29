@@ -25,7 +25,7 @@ public class FoliageSizeTests
 
         Assert.SkipWhen(install is null, "Kenshi install not found");
 
-        var db = GameDatabase.Load(LoadOrder.BaseGame(install!));
+        var db = InstallData.BaseGame!;
         var catalog = FoliageCatalog.Load(db);
         var assets = new AssetLocator(install!);
         const FoliageSizeClass sm = FoliageSizeClass.Small, md = FoliageSizeClass.Medium, lg = FoliageSizeClass.Large;

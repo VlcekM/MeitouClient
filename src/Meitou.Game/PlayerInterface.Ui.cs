@@ -1072,6 +1072,7 @@ sealed partial class PlayerInterface
         PointerPanel.AddPointerChance(controls);
         ContextMenuWindow.AddContextMenu(controls);
         FeedbackPanel.AddFeedbackButton(controls);
+        MemoryWarning.AddMemoryWarning(controls);
     }
 
     /// <summary>

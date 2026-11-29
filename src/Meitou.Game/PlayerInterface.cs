@@ -167,6 +167,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal BiomeBanner BiomeBanner => field ??= new(this);
     /// <summary>
+    /// The low video memory warning at the screen's top left edge.
+    /// </summary>
+    internal MemoryWarning MemoryWarning => field ??= new(this);
+    /// <summary>
     /// The HUD's town panel (TownPanel of Kenshi_MainPanel, docs/game/ui-screens.md "Town panel").
     /// </summary>
     internal TownPanel TownPanel => field ??= new(this);

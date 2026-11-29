@@ -672,6 +672,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixSleepersStay { get; set; } = true;
     /// <summary>
+    /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued (Fixes settings,
+    /// <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does; docs/optional-fixes.md "Research queue
+    /// stuck by a missing prerequisite").
+    /// </summary>
+    public bool FixResearchOrder { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

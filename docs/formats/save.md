@@ -161,7 +161,10 @@ set) and it has no `homebuilding`. While unloaded its position is at the host an
 characters' saved places belong to (at the old town), read back as the anchor so they come to the host with it. Read back as `Platoon.Guest`: never
 refused as a replaced town's platoon and not counted as the host's own squads. **Town override pending** (Meitou bool `meitou override pending` on a
 town's state, absent: none): the town changed version but its new residents are not made yet (`SiteState.Repopulate`, [simulation](../simulation.md)
-"Town overrides"); written with Towns change far away on, or for a change made away from a zone's load, and read back as such a change. The original ignores these keys.
+"Town overrides"); written with Towns change far away on, or for a change made away from a zone's load, and read back as such a change. **Guest
+residents** (Meitou strings on a town's state, absent: none; [modding](../modding.md) "Town overrides"): `meitou guest residents` is the manifest id of
+the code mod that lets other factions' residents into the player's town, `meitou guest excluded` the faction string ids it keeps out, `|` between
+them (`GuestResidents`); read back before any town is housed, and released at a load without that mod. The original ignores these keys.
 
 **Building record** (Meitou keys on a registered town building's GAMESTATE_BUILDING, [locks](../game/locks.md#building-record)): int `meitou designation`, string `meitou template` (the last assigned SQUAD_TEMPLATE id, absent: none) and the stored public byte as `is public day`; a state without them is a building with no record yet.
 
@@ -324,7 +327,7 @@ Import is a new game that brings part of an old save. The window's ticks are the
 Reset squad positions 0x1, Buildings 0x4, Research 0x8, Dead NPCs 0x10, Relations 0x20; 0x2 is always added and nothing tests it. In order:
 
 1. `<save>/quick.save` must exist, else the request fails. The version string becomes "1.0.68" and the whole world is reset as a new game does
-   (`FUN_14036cb80`: factions, platoons, research, unique table, player name = the `204-gamedata.base` faction's name or "Nameless"). Factions are made from the
+   (`FUN_14036cb80`: factions, platoons, research, unique table, the dialogue's [line stamps](#camera-type-56-id-1051-the-world-record), player name = the `204-gamedata.base` faction's name or "Nameless"). Factions are made from the
    FACTION records with **no** saved faction states. While background loading is busy the request is retried next frame.
 2. The old `quick.save` is read into the save container. The clock hour is set to 10, then step 8 overwrites the clock.
 3. Towns come from the level data as in a new game. **Buildings**: the save's towns of the player faction that were `discovered` and are not nests are loaded
@@ -418,6 +421,7 @@ not predictable (**Verified** by code: `I` from a rotating free-slot cursor `FUN
 | `time day`, `time hour`, `time minute` (ints) | **Observed**: in-game clock (sample: day 1, 13:39); how the clock advances and wraps is in [game-loop.md](../game/game-loop.md#frame-clocks) (**Verified** there). Written by `FUN_14066d7d0` |
 | `sky update current time`, `sky update total time`, `sky updating`, `sky ambient color mult`, `sky ambient color mult speed`, `sky clouds density`, `sky clouds density speed` | state of the camera's 30 s sky transition ([sky.md](sky.md)); **Observed**. The regions' weather is in [BIOMES](#biomes-type-28-quicksave-weather-per-region) |
 | `player money` (int), `squads` (1), `members` (1), `floor num`, `formation` | player squad summary (`FUN_140375360` reads them from the player object) |
+| float `<DIALOGUE, DIALOGUE_LINE or WORD_SWAPS id>` | the node's `repetition limit` clock, the game hour (day x 24 + hour + minute / 60) of its last use ([dialogue](../game/dialogue.md#memory-and-saves)): **Verified** by decompile (writer `FUN_140387b40`, called by the save `FUN_140375360`, writes every node whose cooldown is above 0 and stamp above -1; reader `FUN_140387c50`, called by the load `FUN_140373f00`, gives every node with a cooldown the value its key holds) and by an original save (61 keys, the largest 197.51 in a save at day 8 05:38, 197.63 h). A new game and an import reset every stamp to -99 (never used, `FUN_1403857d0`); the import never runs the reader. Meitou: `Saving/LineUseSave`, the old keys removed before writing and by the import filter |
 | `pfaction name` ("Nameless") | the player's faction name; **Verified** it equals the name of the GAMESTATE_FACTION whose `gamedata stringID` is `204-gamedata.base` (record 670) |
 | `pos` (vec3), `rot` (vec4 x y z w), `zoom`, `alt` | camera pivot position, rotation and zoom ([camera.md](camera.md)); **Observed** |
 | `selected_gui_object*`, `selected_character*`, `selected_characters<k>*` (handles) | current selection; the sample selects the player's character (handle C 1, I 1, TYPE 1) |
@@ -1032,7 +1036,7 @@ An outpost's entry (**Verified** by code, `Town::vfunc_17` `14036eb20` with `FUN
 instance id, or a new `<n>-quick.save-INGAME` (kept on the town, so later saves reuse it); target = the town's TOWN
 record (`player_town_template`); position = the town's, absolute; quaternion (0, 0, 0, 0); state `<id>-S5e`. Its
 full runtime GAMESTATE_TOWN (`Town::vfunc_85` `140376b80` and the TownBase writer) is labeled `Town state <name>` and stores the display name in string `name` (restored by `FUN_14036fc30`, **Observed**). It has the base
-towns' keys: `instance` = the entry id, `is nest` false, `building material`, `public` (Town +0x380, the [town panel](../game/ui-screens.md#town-panel)'s Open to public, false when made; **Verified**, `param_1[0x70]`; Meitou round-trips it as `PlayerTown.Public`), `plevel`,
+towns' keys: `instance` = the entry id, `is nest` false, `building material`, `public` (Town +0x380, the [town panel](../game/ui-screens.md#town-panel)'s Open to public, false when made; **Verified**, `param_1[0x70]`; Meitou round-trips it as `PlayerTown.Public`), `plevel` (Town +0x388, the [town level](../game/factions-squads-towns.md#campaigns); every town's state has it, a level town's included, and a load reads it when present),
 `replacementTown` (the string id of the TOWN in the town's place, "" none: [town overrides](../game/factions-squads-towns.md#town-overrides)), `trade goods`, optionally `faction` = the player faction, `factions here<i>`, `discovered` / `explored` /
 `recently discovered`, `artifacts count`, the handle `hand*` (type 13 TOWN) and the population floats; Meitou adds each code mod's tag on the outpost (`PlayerTown.ModTags`) as
 `meitou mod tag <mod id>` (string, `Saving/ModTagSave`), only while set; plus float
@@ -1133,11 +1137,14 @@ yet, is left out. Round trip checked with a throwaway probe (write, read, clear)
   `rank` (`FUN_1406b37b0`, `FUN_1406b3300`, **Observed**). Meitou saves `+0x18` of every faction as `meitou global trust` (float on the GAMESTATE_FACTION, only while not 0).
 - **Player faction**: the GAMESTATE_FACTION with a `known` list, else `204-gamedata.base` (`SaveGame.PlayerFaction`, `SaveFaction.IsPlayer`); a
   missing relation table does not mark it, since a Meitou import without relations writes every faction without one. Meitou writes `rank` and the
-  relations the world changed for every other faction, adding an entry the saved table lacks (`SaveCapture.UpdateRelations`). A FACTION of the data
-  that the loaded save has no GAMESTATE_FACTION for (one a mod enabled since added) gets one, with its full live table, rank and global trust, as a
-  new save writes each faction (`SaveCapture.AddMissingFactions`); without one its own row reads its FACTION values at every load while the
-  other factions' tables keep their side (**Verified**, harness: a code mod's faction's relation to the Drifters set to -60, saved, reloaded: 0
-  before, -60 with it). A saved faction the data lacks is kept in the save only.
+  relations the world changed for every other faction, adding an entry the saved table lacks (`SaveCapture.UpdateRelations`).
+- **A faction added since the save** (a data or code mod enabled mid-playthrough): the original's `FactionManager::saveGameState` loops over every
+  live faction, one per FACTION record, and writes each one without the player flag (`+0x250`) through `Faction::saveState`, whatever the loaded save
+  held; the player's is written by `savePlayerGameState` (**Verified**, disassembly of the GOG 1.0.68 executable, `0x140374bb0`). So such a faction
+  loads with its FACTION values, and from the first save on its own table is kept. Meitou does the same: a FACTION with no GAMESTATE_FACTION in the
+  loaded save gets one, with its full live table, rank and global trust (`SaveCapture.AddMissingFactions`; **Verified**,
+  `SaveWorldTests.A_faction_a_mod_added_since_the_save_keeps_its_own_relations_through_a_save_and_load` and the harness: a code mod's faction's relation
+  to the Drifters set to -60, saved, restarted, reloaded). A saved faction the data lacks is kept in the save only.
 - **War flag**: the entry's byte `+2` has no key in the original (**Observed**: the relation writer reads none), so a war declared by a dialogue is forgotten on load. Meitou
   writes bool `meitou war<k>` beside `relation<k>` of the faction's table, only while set.
 - **Bed rent**: the global map of last payments (`FUN_1403576c0`, [locks](../game/locks.md#beds)) is referenced by no other function (**Verified**: references to its
