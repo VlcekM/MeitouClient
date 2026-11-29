@@ -53,6 +53,21 @@ internal static class NavContourJoints
     }
 
     /// <summary>
+    /// Clears <see cref="BorderVertex"/> on every vertex of <paramref name="set"/>, so the polygons keep them. Recast drops such a vertex on the
+    /// tile's edge after the polygons are made; where two regions meet there, the edge of the one beside it then runs off the edge line to the
+    /// next vertex, and a piece of an interior cut by a zone border touched the other piece at one point only (docs/game/pathfinding.md, "Zone
+    /// borders", #1720).
+    /// </summary>
+    public static void KeepBorderVertices(RcContourSet set)
+    {
+        foreach (var contour in set.conts)
+        {
+            for (int i = 0; i < contour.nverts; i++)
+                contour.verts[i * 4 + 3] &= ~BorderVertex;
+        }
+    }
+
+    /// <summary>
     /// How many contour vertices of <paramref name="set"/> stand at each point (cells).
     /// </summary>
     static Dictionary<(int X, int Y, int Z), int> VertexCounts(RcContourSet set)

@@ -786,7 +786,12 @@ seed keeps nothing (no largest-region fallback) and is kept through the closure 
 19.29/20.29, scratch NavSystem probe): the Y-House `2-Newwworld-INGAME` (x−55338, border x−55296) and Old Storm House `14-` have their
 doors in 20.29; built only in 19.29 they had no door join and their 20.29 half was invisible to point queries. Now a path from the
 street reaches the door and the far end of the Y-House. Doorless interiors on a border (20.32/21.32 `20-`, `26-Newwworld`) lose their
-fallback island.
+fallback island. Such a part keeps the contour vertices Recast drops on the tile's edge (RC_BORDER_VERTEX; `NavBuildSettings.KeepBorderVertices`):
+where two regions met on the border line, the dropped vertex ran the neighbouring region's edge off the line to its next vertex, so the two parts
+touched at one point, which neither the closure's border seeds nor the border links take. **Observed** (#1720, Ancient Lab `28.43:2-rebirth-INGAME`
+over 28.43/28.42, `meitou-tools navmesh --compare-interiors 28,43 --around 1`): its stair rises in 28.42 and its top met floor 1 in 28.43 at a
+vertex only, so floors 1 and 2 were pruned: 248 of the original's 524 faces covered (47.3 %) before, 523 (99.8 %) after; on a save with the squad
+on floor 2 of that lab, `probe path --nav` from floor 0 to the Ancient Safe on floor 2 and from floor 2 out to the ground both arrive.
 **Shared boundaries** (engine choice): Recast runs the boundary two regions of a tile share straight between the points where a contour's
 neighbour changes, per contour. An obstacle touching that boundary with a corner only (a tree's cutter cell) is a change for the region it lies
 in and none for the other, so one contour bends at the corner and the other passes it: the triangle between belongs to no polygon, a hole a few

@@ -90,13 +90,15 @@ public static class SaveLoader
         int playerIndex = LoadPlayer(world, save, data, options);
         var instanceOf = LoadFixtures(world, save, data);
         var handles = save.BuildHandles();
-        LoadWorks(world, save, data, playerIndex, loaded);
+        var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
+        HookContainerOwners(world, data, context);
+        LoadWorks(world, save, data, playerIndex, loaded, context);
+        NotePlayerMachineOwners(world, data, context);
 
         var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
         var parts = new Dictionary<string, BodyPartTemplate?>(StringComparer.Ordinal);
         var bySource = new Dictionary<SaveCharacter, CharacterId>();
         var assembly = new CharacterAssembly(data);
-        var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
         LoadTowns(world, save, data, context);
         TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
@@ -226,7 +228,7 @@ public static class SaveLoader
     /// <summary>
     /// The research, the Extra Extensions variables, the player's buildings and machines, the NPC town and rock machines and the zones' loose items.
     /// </summary>
-    static void LoadWorks(World world, SaveGame save, PopulationData data, int playerIndex, LoadedSave loaded)
+    static void LoadWorks(World world, SaveGame save, PopulationData data, int playerIndex, LoadedSave loaded, SavedPopulation context)
     {
         var camera = save.Camera;
         var playerFaction = save.PlayerFaction;
@@ -244,8 +246,7 @@ public static class SaveLoader
         // and of worked rocks (docs/formats/save.md "Town machines", "Rock machines").
         if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } townProduction)
         {
-            townProduction.RestoreTownMachine = TownMachineSave.Restorer(save, data.Items);
-            townProduction.RestorePieceMachine = TownMachineSave.PieceRestorer(save, data.Items);
+            HookTownMachines(world, save, data, context, townProduction);
             TownMachineSave.Read(camera.Record, world, townProduction);
             RockMachineSave.Read(camera.Record, world, townProduction);
         }
@@ -255,6 +256,58 @@ public static class SaveLoader
         if (GroundItemSave.Load(save, world, data.Items,
             id => data.FactionIndex(id) is var f and >= 0 && !data.Factions[f].NotReal ? f : -1) is > 0 and var lost)
             loaded.Notes.Add($"{lost} loose items name records this game does not have; they stay in the zone files.");
+    }
+
+    /// <summary>
+    /// What a town machine just made takes from the loaded save (<see cref="TownMachineSave.Restorer(SaveGame, ItemFactory)"/>, its layout
+    /// object's <see cref="TownMachineSave.PieceRestorer(SaveGame, ItemFactory)"/>), its storage's stolen items marked as a character's carried
+    /// ones. Set before the older saves' CAMERA keys make machines.
+    /// </summary>
+    static void HookTownMachines(World world, SaveGame save, PopulationData data, SavedPopulation context, Production.ProductionSystem production)
+    {
+        production.RestoreTownMachine = TownMachineSave.Restorer(save, data.Items, NoteMachine, data.Factions);
+        production.RestorePieceMachine = TownMachineSave.PieceRestorer(save, data.Items, NoteMachine, data.Factions);
+
+        void NoteMachine(Production.Machine m)
+        {
+            if (m.Storage is not { } storage) return;
+
+            context.NoteOwners(storage, Player.HeldItemTheft.OwnerOf(world, m.Site), data);
+            context.ResolveOwners(world);
+        }
+    }
+
+    /// <summary>
+    /// Marks the stolen items of the player's machines whose inventory the save held (<see cref="MachineSave.Read"/>) for their owner faction, then
+    /// notes them as loaded again, so an untouched storage is still not written back. Town machines are marked as they are made
+    /// (<see cref="HookTownMachines"/>).
+    /// </summary>
+    static void NotePlayerMachineOwners(World world, PopulationData data, SavedPopulation context)
+    {
+        foreach (var m in world.Machines.All)
+        {
+            if (m.LoadedItems is null || m.Storage is not { } storage || Production.ProductionSystem.IsTownWork(m.Site)) continue;
+
+            context.NoteOwners(storage, Player.HeldItemTheft.OwnerOf(world, m.Site), data);
+            MachineSave.Loaded(m, data.Factions);
+        }
+    }
+
+    /// <summary>
+    /// What a container restored when its building registers takes from the load: the factions its saved stolen marks name, and the stolen marks
+    /// of the original's furniture inventories.
+    /// </summary>
+    static void HookContainerOwners(World world, PopulationData data, SavedPopulation context)
+    {
+        world.Fixtures.FactionIndexOf = data.FactionIndex;
+        world.Fixtures.SavedFactions = data.Factions;
+        world.Fixtures.NoteContainerOwners = NoteContainer;
+
+        void NoteContainer(Items.Inventory grid, int owner)
+        {
+            context.NoteOwners(grid, owner, data);
+            context.ResolveOwners(world);
+        }
     }
 
     /// <summary>
