@@ -857,6 +857,12 @@ public sealed class CharacterSnapshot
     /// the player's own, a sleeper or a prisoner as a pickpocket): the menu's Loot and Trade.
     /// </summary>
     public bool CanOpenInventory { get; internal set; }
+
+    /// <summary>
+    /// The inventory opens only because an inventory access filter opens it (<see cref="Carrying.IInventoryAccessFilter"/>): the menu then offers
+    /// Inventory on a standing character too, where the game's own rows have none.
+    /// </summary>
+    public bool ModOpensInventory { get; internal set; }
     /// <summary>
     /// In a cage: whether it is locked and the sentence (null: not imprisoned).
     /// </summary>

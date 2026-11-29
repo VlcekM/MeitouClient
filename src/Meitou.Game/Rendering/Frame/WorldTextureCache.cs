@@ -628,7 +628,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         if (t.Path is null)
         {
             t.State = WorldTexture.Residency.Missing;
-            if (ShouldWarnMissing(name)) Messages.Add($"texture not found: {name}");
+            if (ShouldWarnMissing(name)) WarningLines.Add(Messages, $"texture not found: {name}");
             return t;
         }
 

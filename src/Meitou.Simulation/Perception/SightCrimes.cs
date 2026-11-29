@@ -137,7 +137,8 @@ static class SightCrimes
     static bool TownIntruder(World world, PopulationData data, int w, CharacterCold lc, int t, CharacterCold tc)
     {
         if (lc.SquadId < 0 || world.Squads.Find(lc.SquadId) is not { TownOwn: true, Town: >= 0 } squad) return false;
-        if (TownOf(world, data, t, tc).Site != squad.Town || squad.Town >= data.Sites.Count || data.Sites[squad.Town].Town.IsPublic) return false;
+        if (TownOf(world, data, t, tc).Site != squad.Town || squad.Town >= data.Sites.Count) return false;
+        if (TownTwins.PublicOf(world.Buildings.Towns, data, data.Sites[squad.Town])) return false;
         if (world.SystemOf<LockSystem>()?.Regions?.CodeAt(world.Characters.Next[t].Position) is 0) return false;
 
         bool looksSlave = world.SystemOf<Kidnap.CaptiveSystem>()?.LooksLikeASlave(lc, tc) == true;

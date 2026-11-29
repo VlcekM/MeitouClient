@@ -608,9 +608,12 @@ sealed class WorldMap(PlayerInterface player)
                 AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known);
         }
 
-        // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10).
+        // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
+        // town's twin is that town, drawn above with its own marker.
         foreach (var outpost in snapshot.Outposts)
         {
+            if (outpost.Twin) continue;
+
             AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
                 player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
                 outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored);
@@ -658,6 +661,7 @@ sealed class WorldMap(PlayerInterface player)
             _ => NeutralColour,
         };
         string shownName = explored || unexploredName.Length == 0 ? townName : unexploredName;
+        if (!Shown(UiMapMarkerKind.Place, name, position, group, ref colour)) return;
 
         // An explored place's tooltip: its name, its faction and the player's relation to it.
         string? tooltip = explored ? PlaceTooltip(shownName, faction) : null;
@@ -724,9 +728,13 @@ sealed class WorldMap(PlayerInterface player)
 
         foreach (var character in frame.Players)
         {
-            var at = MapScreen(ref frame, player.Where(character));
-            AddMarker(ref frame, "map-character-" + character.Id, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y),
-                character.Selected ? SelectedColour : PlayerColour);
+            string name = "map-character-" + character.Id;
+            var where = player.Where(character);
+            var colour = character.Selected ? SelectedColour : PlayerColour;
+            if (!Shown(UiMapMarkerKind.Character, name, where, "Character", ref colour, character.Id, character.Selected)) continue;
+
+            var at = MapScreen(ref frame, where);
+            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour);
         }
     }
 
@@ -745,8 +753,12 @@ sealed class WorldMap(PlayerInterface player)
                 : squad.Ally || standing == MapStanding.Ally ? AllyColour
                 : standing == MapStanding.Enemy ? EnemyColour
                 : NeutralColour;
-            var at = MapScreen(ref frame, new(squad.Position.X, 0, squad.Position.Y));
-            AddMarker(ref frame, "map-squad-" + squad.Key, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour);
+            string name = "map-squad-" + squad.Key;
+            var point = new Vector3(squad.Position.X, 0, squad.Position.Y);
+            if (!Shown(UiMapMarkerKind.Squad, name, point, "Character", ref colour)) continue;
+
+            var at = MapScreen(ref frame, point);
+            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour);
         }
     }
 
@@ -759,8 +771,26 @@ sealed class WorldMap(PlayerInterface player)
         var look = new Vector2(camera.Forward.X, camera.Forward.Z);
         float angle = look.LengthSquared() > 1e-8f ? MathF.Acos(Math.Clamp(-Vector2.Normalize(look).Y, -1, 1)) * (look.X < 0 ? -1 : 1) : 0;
         var size = GroupSize("Camera") * frame.Ui;
+        var colour = PlayerColour;
+        if (!Shown(UiMapMarkerKind.Camera, "map-camera", camera.Target, "Camera", ref colour)) return;
+
         var at = MapScreen(ref frame, camera.Target);
-        AddMarker(ref frame, "map-camera", "Camera", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), PlayerColour, angle);
+        AddMarker(ref frame, "map-camera", "Camera", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, angle);
+    }
+
+    /// <summary>
+    /// Whether one of the game's own markers shows after the extensions' map marker filters (<see cref="UiRegistration.AddMapMarkerFilter"/>), with
+    /// <paramref name="colour"/> set to the tint they leave; nothing is asked without a filter.
+    /// </summary>
+    bool Shown(UiMapMarkerKind kind, string name, Vector3 at, string group, ref Vector4 colour, CharacterId? character = null, bool selected = false)
+    {
+        if (!player.HasMapMarkerFilters) return true;
+
+        var ask = new UiMapMarkerAsk(kind, name, new(at.X, at.Z), group, colour, character ?? CharacterId.None, selected);
+        if (player.FilterMapMarker(ask) is not { } tint) return false;
+
+        colour = tint;
+        return true;
     }
 
     #endregion

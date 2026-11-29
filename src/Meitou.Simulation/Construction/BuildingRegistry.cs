@@ -268,10 +268,23 @@ public sealed class PlayerTown
     /// </summary>
     public float Override { get; set; }
     /// <summary>
-    /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): <see cref="Override"/>, or 2500 while that is at
-    /// most 1.
+    /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): a twin's is its placed town's
+    /// (<see cref="PlacedRadius"/>, whatever an older save's refit left in <see cref="Override"/>); else <see cref="Override"/>, or 2500 while that
+    /// is at most 1.
     /// </summary>
-    public float Radius => Override > 1 ? Override : 2500;
+    public float Radius =>
+        PlacedRadius > 0 ? PlacedRadius
+        : Override > 1 ? Override
+        : 2500;
+    /// <summary>
+    /// The radius of the placed town it stands for (<c>Population.TownTwins</c>: one town, whose radius is the placed one's); 0 for an outpost the
+    /// player built. Fitted again after each load, not saved.
+    /// </summary>
+    public float PlacedRadius { get; set; }
+    /// <summary>
+    /// Whether it is a placed town's twin (<c>Population.TownTwins</c>), fitted to it (<see cref="PlacedRadius"/>), not an outpost the player built.
+    /// </summary>
+    public bool Twin => PlacedRadius > 0;
     /// <summary>
     /// The owning faction, a position in the world's faction list.
     /// </summary>
@@ -313,6 +326,7 @@ public sealed class PlayerTown
         h.Add(Position);
         h.Add(Owner);
         if (Override != 0) h.Add(Override);
+        if (PlacedRadius != 0) h.Add(PlacedRadius);
         if (Public) h.Add(1);
         foreach (var (mod, tag) in ModTags)
         {
