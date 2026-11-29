@@ -70,7 +70,7 @@ public class TaskStartTests
         var cage = Rec(Cage, FcsRecordType.Building, "Test Cage");
         cage.References["functionality"] = [new FcsReference("91-t", 0, 0, 0)];
         var storeFn = Rec("92-t", FcsRecordType.BuildingFunctionality, "92-t");
-        storeFn.Ints["function"] = MachineData.GeneralStorageFunction;
+        storeFn.Ints["function"] = MachineData.ResourceStorageFunction;
         var store = Rec(Store, FcsRecordType.Building, "Test Store");
         store.Bools["has inventory"] = true;
         store.References["functionality"] = [new FcsReference("92-t", 0, 0, 0)];
