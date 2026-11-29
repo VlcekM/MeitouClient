@@ -130,8 +130,12 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   status town's second list), so a nest's squad waits its 8 h in the nest. Meitou: `AiSystem.PatrolCanStart`,
   `PatrolFinished`, `Blackboard.PatrolStart` (not saved: a loaded patrol counts its 12 h from the load, engine choice). **Observed** (headless,
   #1030 save): a homeless `skin bandit patrol` platoon beside the player runs `Cannibal patrol map (short range)` and walks to a sector point.
-- **Package_HangAroundBar** (17/26): can start in its home town, or in a town not hostile to it that has bars (`vfunc 0x2d0` kind 3); finished in a player town
-  that is not `is public` (the squad not the player's) or when it can no longer start. So a bar package runs where the squad is.
+- **Package_HangAroundBar** (17/26; can start `FUN_140291ef0`, finished `FUN_140291810`, **Verified**; both kinds alike, the outdoors flag `+0x151` is not
+  read): can start while the blackboard's current town (`+0x138`) is set and is its home town (Ownerships `+0x30`), or a town not hostile to it that has bars
+  (`vfunc 0x2d0` kind 3); finished in a player town that is not `is public` (the squad not the player's) or when it can no longer start. So a bar package runs
+  where the squad is, and in no town it ends: Bandit Raiders (`At home nest -human` at slot 2) away from their nest fall to slot 1's patrol, whose Follow
+  leader has their crawlers crawl after the group (#1697, harness on 1.0.65). Meitou: `AiSystem.Rules.BarHere` (a player town that is not home: never,
+  engine choice: their bars are not read).
 - **Package_WanderingTrader** (16): start draws the stay W = uniform[5, 8) h, state 0 and the next town with the chooser `FUN_14092c5e0` (faction = own, from the
   platoon's position, excluding the current town, mask 0x6c: towns of type town, village, slave camp or military, or any player town; kept only when `is public`
   (Town +0x380) or of its own faction, not hostile, not in its `no-go zones` (FactionWarMgr +0xa0); the 4 nearest by X/Z, one uniformly). Update (`FUN_140288c30`,
