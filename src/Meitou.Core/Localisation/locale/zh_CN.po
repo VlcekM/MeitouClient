@@ -6908,3 +6908,11 @@ msgstr "大型基地中的镜头与模拟"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "压力测试基地：大型基地中的镜头与模拟"
+
+#. machine-translated
+msgid "Builders keep what they fetch"
+msgstr "建造者保留取来的材料"
+
+#. machine-translated
+msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
+msgstr "运送工作排在建造工作之前的建造者会把取来的材料送到建筑。否则，建造者一拿起材料，运送工作就会接手并把材料放回仓库，建造者只好一次又一次地去取。"

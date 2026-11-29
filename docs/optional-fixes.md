@@ -54,3 +54,10 @@ original's behaviour), or is to get one.
   walk along it onto the inner ring's wall top and down the ring's own ramp, past its locked gate.
 - **Fix** (to get one): keep a wall's walkway from joining another wall line's walkway across a parapet, so only a ramp or a gate leads from one
   ring into the other.
+
+## Haulers take back a builder's materials (#1675)
+
+- **Original** (**Verified**, the TaskData rows): row 124 Hauling to has no done states and needs `2 67 1`, and a job higher in the list takes
+  over at the next choice ([perma-jobs](game/ai-tasks.md#perma-jobs)), so a builder with a 124 job above its builder job puts back what it
+  fetched from that storage once it carries it.
+- **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).

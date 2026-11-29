@@ -1495,6 +1495,14 @@ inputs in list order as the finder does, takes storages before producers and ski
   gear (ARMOUR, WEAPON or CROSSBOW `itemtype limit`, no list: Armour Storage, weapon racks) takes the nearest loose item of its type, whatever section the loose item keeps (a spawned one has none, **Observed**), and carried
   ones (`MachineData.HaulsAnyOfType`, engine choice); never an item another faction owns (engine choice); then the player machines' outputs ([job lists](../simulation.md#job-lists)). The item taken is kept for the trip
   (`CharacterCold.HaulItem`): while it still lies there the job is not blocked, wherever the walk to it leads (`FetchesLoose`, engine choice).
+- **Builder above or below a haul**: row 124 has no done states (list A empty) and needs `2 67 1` (**Verified**, the transcribed TaskData rows),
+  so a 124 job higher in the list than a builder job can run once the builder carries a material its storage takes, and it puts the material
+  back. **Observed** (Meitou, a player outpost, headless replay with the player's code mods): a builder with nine 124 jobs above its 125 fetched
+  a site's one Building Materials into its backpack, the 124 on that storage took over at the next think turn and put it back, the builder
+  fetched it again, about every 15 ticks. Meitou fix (Fixes page `Builders keep what they fetch`, on by default; `World.KeepMaterialsFix`,
+  #1675): a 124 job's carried-item test (`ProductionSystem.Blocked`) leaves out what the character's running build work (2, 247, 71, not
+  dismantling) still owes its site (`ConstructionSystem.BuildsWith`), so the builder delivers it; a 124 that runs for another reason still puts
+  away everything the storage takes.
 - Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling".
 
 ## House sales

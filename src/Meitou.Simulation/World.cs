@@ -531,6 +531,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FetchAllFix { get; set; } = true;
     /// <summary>
+    /// A "Hauling to" job does not take back what the character's running build work fetched for its site, so a builder with that job above its
+    /// builder job delivers the material (Fixes settings, Meitou, #1675); off, the job takes over once the builder carries an item the storage
+    /// takes and puts it back, and the builder fetches it again, over and over (docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    public bool KeepMaterialsFix { get; set; } = true;
+    /// <summary>
     /// A slave a player-faction character sets free stops obeying its owner (job 187 ended, as DA 28's split does), so it stays out of its cage
     /// until its thanks line runs (Fixes settings, Meitou); off, it stays obedient and its master's 172 walks it back in, as the game does
     /// (docs/optional-fixes.md "Freed slaves walk back into a cage").

@@ -192,6 +192,10 @@ msgid "A builder told to build something it has no materials for says which mate
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
+msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
 msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
 msgstr ""
 
@@ -935,6 +939,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Builders fetch all they need"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Builders keep what they fetch"
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs

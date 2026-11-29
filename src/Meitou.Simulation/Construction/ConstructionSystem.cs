@@ -1239,6 +1239,18 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             or (byte)CharacterTask.FetchMaterials;
 
     /// <summary>
+    /// The character's running build work (building, fetching or delivering, not dismantling) is for a site that still owes
+    /// <paramref name="record"/>: a unit of it it carries is on its way to the site (<see cref="World.KeepMaterialsFix"/>).
+    /// </summary>
+    internal static bool BuildsWith(World world, int slot, string record)
+    {
+        byte task = world.Characters.Next[slot].Task;
+        if (!IsWork(task) || task == (byte)CharacterTask.Dismantle || world.Characters.Cold(slot)?.BuildSite is not { } id) return false;
+
+        return Root(world.Buildings, world.Buildings.Find(id)) is { } site && Owed(site, record) > 0;
+    }
+
+    /// <summary>
     /// A character that can work a site: awake, not carried. Carrying someone is no gate: rows 2, 95 and 96 need nothing of it (docs/game/ai-tasks.md
     /// "Planner"; #361). A fight is none either: an order's new task ends it (<see cref="TaskStart.Start"/>; docs/game/combat.md "Fight lifecycle and
     /// orders"), and a fight that starts ends the work the same way. Nor is a cage: rows 2, 95, 96 and 125 do not register the imprisoned or chained

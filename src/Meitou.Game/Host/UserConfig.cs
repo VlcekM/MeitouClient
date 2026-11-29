@@ -655,6 +655,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixFetchAll { get; set; } = true;
     /// <summary>
+    /// A "Hauling to" job leaves what a builder fetched for its site, so a builder with that job above its builder job delivers it (Fixes settings;
+    /// off: the job takes it back to the storage and the builder fetches it again, over and over; docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    public bool FixKeepMaterials { get; set; } = true;
+    /// <summary>
     /// A slave the player sets free stops obeying its owner, so it stays out of its cage (Fixes settings; off: it walks back in, as the game does;
     /// docs/optional-fixes.md "Freed slaves walk back into a cage").
     /// </summary>

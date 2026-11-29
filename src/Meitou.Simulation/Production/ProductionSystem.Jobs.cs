@@ -783,13 +783,20 @@ public sealed partial class ProductionSystem
                 // On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94 feeds): its inputs.
                 if (m.Data.IsHauledAutomatic) return !AutoWork(world, site, m, cold);
                 if (!m.Data.IsStorage || m.Storage is null || cold.Inventory is not { } inv) return true;
-                if (inv.All().Any(i => Takes(world, m, i))) return false;
+                if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return false;
                 if (FetchesLoose(world, cold, id)) return false;
                 return LooseFor(world, cold, at, m) is null && HaulSource(world, site, m, inv) is null;
             default:
                 return true;
         }
     }
+
+    /// <summary>
+    /// A carried item the character's running build work still owes its site (<see cref="World.KeepMaterialsFix"/>): a "Hauling to" job does not
+    /// count it, so the job does not take over and put back what the builder fetched (#1675).
+    /// </summary>
+    static bool ForBuilding(World world, int slot, Items.ItemInstance item) =>
+        world.KeepMaterialsFix && ConstructionSystem.BuildsWith(world, slot, item.Record);
 
     /// <summary>
     /// The character is on its way to the loose item it took for this storage (<see cref="CharacterCold.HaulItem"/>) and the item still lies there:

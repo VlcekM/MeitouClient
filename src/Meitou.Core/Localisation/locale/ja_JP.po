@@ -6075,3 +6075,11 @@ msgstr "大規模な拠点でのカメラとシミュレーション"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "負荷テスト拠点：大規模な拠点でのカメラとシミュレーション"
+
+#. machine-translated
+msgid "Builders keep what they fetch"
+msgstr "建築者は取ってきた資材を手放さない"
+
+#. machine-translated
+msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
+msgstr "建築の仕事より上に運搬の仕事がある建築者は、取ってきた資材を建物へ運びます。これがないと、資材を持った途端に運搬の仕事が優先されて倉庫へ戻してしまい、建築者は何度も何度も取りに行くことになります。"

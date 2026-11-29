@@ -6078,3 +6078,11 @@ msgstr "Kamera und Simulation in einer großen Basis"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "Stressbasis: Kamera und Simulation in einer großen Basis"
+
+#. machine-translated
+msgid "Builders keep what they fetch"
+msgstr "Bauarbeiter behalten, was sie holen"
+
+#. machine-translated
+msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
+msgstr "Ein Bauarbeiter mit einem Transportauftrag über seinem Bauauftrag bringt die geholten Materialien zum Gebäude. Ohne dies übernimmt der Transportauftrag, sobald der Bauarbeiter sie trägt, und legt sie zurück ins Lager, sodass er sie immer wieder holt."
