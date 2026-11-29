@@ -4,6 +4,7 @@ using Meitou.Game;
 using Meitou.Game.DevTools;
 using Meitou.Game.Effects;
 using Meitou.Game.Host;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Sky;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
@@ -135,6 +136,38 @@ sealed class GameMods(GameHost host)
         foreach (var (id, reason) in LightingHooks.Install(sources))
             Console.Error.WriteLine($"mod       {id}: lighting hook left out: {reason}");
         Console.WriteLine($"mods      {LightingHooks.Installed.Count} lighting hook(s) in the lighting shaders");
+    }
+
+    /// <summary>
+    /// Puts the enabled code mods' character surface hooks into the characters' colour program (docs/modding.md "Character surface hooks"),
+    /// before any character program is compiled; a hook left out is logged with the reason.
+    /// </summary>
+    internal void InstallCharacterSurfaceHooks()
+    {
+        var sources = new List<CharacterSurfaceHooks.Source>();
+        foreach (var mod in CodeMods().Enabled)
+        {
+            try
+            {
+                var manifest = Content.CodeModManifest.Read(Path.Combine(mod.Folder, Content.ModList.CodeManifestFile));
+                if (manifest.CharacterSurface is not { } surface) continue;
+                sources.Add(new(manifest.Id, surface, File.ReadAllText(Path.Combine(mod.Folder, surface.File))));
+            }
+            catch (InvalidDataException)
+            {
+                // A manifest that cannot be read is reported when the mod loads.
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"mod       {mod.Name}: character surface hook left out: {e.Message}");
+            }
+        }
+
+        if (sources.Count == 0) return;
+
+        foreach (var (id, reason) in CharacterSurfaceHooks.Install(sources))
+            Console.Error.WriteLine($"mod       {id}: character surface hook left out: {reason}");
+        Console.WriteLine($"mods      {CharacterSurfaceHooks.Installed.Count} character surface hook(s) in the character shaders");
     }
 
     /// <summary>

@@ -786,7 +786,7 @@ internal sealed unsafe partial class CharacterRenderer
             {
                 if (GroupLevel(gps[g], level) is not int lv) continue;
                 int id = BatchId(part, g, gps[g], lv, part.Material.DoubleSided);
-                if (part.Material.SeeThrough) NoteSeeThrough(id);
+                if (part.Material.SeeThrough || part.Material.Overlay) NoteSeeThrough(id);
                 var batch = vb.Get(id, this);
                 if (batch.Count == 0) vb.Active.Add(batch);
                 batch.Add(in instance);
@@ -1081,7 +1081,7 @@ internal sealed unsafe partial class CharacterRenderer
                 if (GroupLevel(gps[g], level) is not int lv) continue;
 
                 int id = BatchId(part, g, gps[g], lv, twoSided);
-                if (part.Material.SeeThrough) NoteSeeThrough(id);
+                if (part.Material.SeeThrough || part.Material.Overlay) NoteSeeThrough(id);
                 chunk.Add(id, in instance);
             }
         }

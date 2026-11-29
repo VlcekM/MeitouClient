@@ -220,6 +220,14 @@ internal sealed class PartMaterial
     /// </summary>
     public bool SeeThrough;
     /// <summary>
+    /// A code mod's character surface hook that runs on the part (<see cref="CharacterSurfaceHooks"/>): its number + 1, 0 for none.
+    /// </summary>
+    public int SurfaceHook;
+    /// <summary>
+    /// A code mod's overlay (<see cref="CharacterSurfaceHooks"/>): drawn by the main view's blended see-through pass alone, left out of every other pass.
+    /// </summary>
+    public bool Overlay;
+    /// <summary>
     /// Worn on the body's skeleton (the original's Skinned template): matte (its glossMult is 0).
     /// </summary>
     public bool Worn;
@@ -2015,7 +2023,7 @@ internal sealed class CharacterContent : IDisposable
                 Label = $"{part.Record.Type} '{part.Record.Name}' .{part.Field}",
                 Mesh = loaded.Gpu,
                 Shared = shared,
-                Material = MarkGear(MarkScabbard(ItemMaterial(c, part, path, loaded), part), c, part, loaded),
+                Material = Surfaced(MarkGear(MarkScabbard(ItemMaterial(c, part, path, loaded), part), c, part, loaded), c, part, path),
                 BoundsCentre = loaded.Centre,
                 BoundsRadius = loaded.Radius,
                 Shown = part.Shown,
@@ -2383,6 +2391,15 @@ internal sealed class CharacterContent : IDisposable
         part.Slot == AttachSlot.Weapon
         && part.Mode != AttachMode.SharedSkeleton
         && (part.Field == "sheath" || part.Field.StartsWith("mesh", StringComparison.Ordinal) && part.Record.GetPath("sheath").Length > 0);
+
+    /// <summary>
+    /// <paramref name="m"/> with the code mods' character surface hook its part takes (<see cref="CharacterSurfaceHooks.Apply"/>).
+    /// </summary>
+    static PartMaterial Surfaced(PartMaterial m, CharacterAppearance c, CharacterPart part, string path)
+    {
+        CharacterSurfaceHooks.Apply(m, c, part, path);
+        return m;
+    }
 
     /// <summary>
     /// Marks a weapon's scabbard (<see cref="PartMaterial.Scabbard"/>).

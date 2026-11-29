@@ -86,7 +86,8 @@ the game ([Loading](#loading)). The Metal backend's types (macOS builds only) ar
   (`CodeModManifest`). `id`: letters, digits, `. _ -`, at most 64; it keys the mod's save data, Harmony instance and log lines.
   `assemblies`: DLL file names in the mod folder, loaded in order. `entry`: the full name of the `IMod` type. Comments and trailing
   commas are allowed. API 2 adds optional `version`, `dependencies`, `loadAfter`, `incompatible` and `gameVersion`
-  ([dependencies](modding-dependencies.md)). Optional `lighting`: the mod's lighting hook ("Lighting hooks" below).
+  ([dependencies](modding-dependencies.md)). Optional `lighting`: the mod's lighting hook ("Lighting hooks" below). Optional
+  `characterSurface`: the mod's character surface hook ("Character surface hooks" below).
 - `ModInfo.HasCode` reports it beside `HasNativePlugin`; the launcher marks such mods.
 - Load set: the enabled mods of `mods.cfg` in order, filtered to those with a manifest. A disabled mod's DLL is never opened. Changes take
   effect at the next launch, like data mods.
@@ -415,6 +416,30 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   reflections on (the two pictures differ as the game's own two do, at the shadows' edges), the lamps' light kept at night; `hookAlbedo`
   saturating and `hookLit` tinting every lit surface, each by its parameter; a clamped ramp image and a tiling hatch image read by
   `hookLight` on the terrain, the buildings and the foliage; switched off, the picture is the same as without the mod, pixel for pixel.
+- **Character surface hooks:** `"characterSurface": { "file": "wounds.glsl" }` in `meitou.json` (`CodeModCharacterSurface`) puts a mod's GLSL
+  into the characters' colour program (`CharacterShaders.FragmentBody`, `CharacterSurfaceHooks`), with no Harmony patch on the shader text or
+  the draw code. The file defines `void hookSurface(inout vec3 albedo, inout float gloss, inout float metal, inout float alpha, vec2 uv, vec4
+  meshColour, vec3 bind)`: the part's surface once its material, the blood and the wounds are laid and before it is lit (`albedo`, `gloss`,
+  `metal`), `uv` the mesh's, `meshColour` the mesh's own vertex colour as the file holds it (`vMeshColour`, in every view, which the colour
+  program's `vColour` is not), `bind` the vertex as modelled. It runs only on the parts the mod marks:
+  `context.CharacterSurface` (`CharacterSurface`, null without an installed hook) has `Mark(Func<CharacterSurfaceAsk, bool> applies,
+  bool overlay = false)`, asked when a part's material is made (a look built or rebuilt; `CharacterSurfaceAsk`: the look, the part and its mesh's
+  path), the first mark of every mod's in registration order that accepts the part winning. A marked part's material record carries the hook's
+  number (`vestCount` bits 8 to 15). With `overlay` the part is an overlay, a mesh laid over another (a bruise over the skin): the main view
+  draws it in its blended see-through pass alone (`DrawSeeThrough`), over what lies under it by the hook's `alpha` (0 discards), whichever
+  way the characters are drawn (the colour pass or the visibility buffer); the colour pass, the depth prepass, the visibility buffer's id pass,
+  the motion pass and the shadow casters leave it out (`vestCount` bit 16), and so do a portrait and an icon, which have no blended pass. A
+  part that is not an overlay keeps an `alpha` of 1. The file is checked as a lighting hook's is (no `#version`, `uniform`, `in`, `out`,
+  `discard`, derivatives; its file-scope names renamed `meitouSurface<n>_<name>`) and compiled with the others in a scratch program; one that
+  fails is left out with a log line, as are hooks past the 32nd. The files are read at the game's start
+  (`GameMods.InstallCharacterSurfaceHooks`), before any character program is compiled. Without an installed hook the character programs
+  are the game's own, but for the overlay bit the depth programs test, which no material carries then. An older game ignores the key.
+  Engine API, not in the original.
+  **Verified** by `CharacterSurfaceHookTests`: the manifest key and its refusals; the file checks and the renaming; two hooks with the same
+  helper name installed and compiled together, a broken one left out, none taken once the text is made; no hook code without a hook.
+  **Observed** in the game (2026-11-29, Windows, Vulkan, the Brutality mod's wounds in a sandbox fight): its bruise, scar and blood-run
+  overlays marked as overlays and drawn by the hook as thin feathered streaks over the skin and the clothing, with the colour pass and with the
+  visibility buffer (`MEITOU_CHARACTER_VISIBILITY=1`), no slab of solid triangles and no shader error.
 - **Hits before they land:** a registered system implementing `ICombatHitFilter` receives `HitLanding(World, ref PendingHit)` for each melee
   blow about to hit (after the defender's block and dodge are decided), bolt about to strike a body and execution blow on a captive, before
   armour and toughness: the tick, the `CombatHitSource`, attacker and victim, the sequence and blow as in `CombatHit`, whether the victim

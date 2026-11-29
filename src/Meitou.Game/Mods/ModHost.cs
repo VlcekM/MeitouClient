@@ -823,6 +823,7 @@ public sealed class ModHost
         catch
         {
             Game.Rendering.Sky.LightingHooks.Switch(context.Id, false);
+            Game.Rendering.Characters.CharacterSurfaceHooks.Unmark(context.Id);
             _registry.Graphics.Drop(context.Id);
             if (context.HasHarmony) context.Harmony.UnpatchAll(context.Id);
             _registry.Effects.Drop(context.Id);

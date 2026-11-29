@@ -2048,7 +2048,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
         r.Shading = m.Shading;
         r.Flags = flags;
-        r.VestCount = vests;
+        uint hook = (uint)Math.Clamp(m.SurfaceHook, 0, (int)CharacterSurfaceHooks.HookMask) << (int)CharacterSurfaceHooks.HookShift;
+        r.VestCount = vests | hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0);
         r.AlphaThreshold = m.AlphaThreshold;
         r.ShirtColour = new Vector4(m.ShirtColour, m.GlossMult);
         r.SkinTone = new Vector4(m.SkinTone, has[CharacterShaders.SlotBlendNormal] ? m.MuscleBlend : 0);
