@@ -11,8 +11,8 @@ public class GoldenHashTests(ITestOutputHelper output)
 {
     static readonly Dictionary<string, ulong[]> Golden = new()
     {
-        ["wander"] = [0xD1500034628C41D4UL, 0xC2340E8F70A18BFEUL, 0xB81E6A160F9D1F38UL, 0xBBE20F6A3B73104CUL, 0xAB6267B04ABC2401UL,
-                0xEF2473425CE9AC92UL],
+        ["wander"] = [0x6AD6961C00FE8A1AUL, 0xC2340E8F70A18BFEUL, 0x289B7669A3D154C9UL, 0x1537C653489DD087UL, 0xDC4DEADFE4F4F75BUL,
+                0x3EC13465127FB82AUL],
         ["player"] = [0xA00EB3136EEF0C30UL, 0xE101DCCBD2BDE6E3UL, 0x9649F6F586013E68UL, 0xC110B55BD04BC56DUL, 0x0434BB4509C7514EUL,
                 0x81CB56579D24CE52UL],
         ["roaming"] = [0xBE006392205D15A7UL, 0x61244A90A2BB8986UL, 0x90EC1401362E1A67UL, 0x426A931A7E033EAFUL, 0xCFC3FFE443E45B86UL,
@@ -22,7 +22,7 @@ public class GoldenHashTests(ITestOutputHelper output)
         ["fight"] = [0x781B4979FCF561C6UL, 0xE116E4C6BD49B7EAUL, 0x617BE63F12C72F0EUL, 0x523A45EE0BE3F0EFUL, 0xBFC79DB4C7E67A77UL],
         ["duels"] = [0x24C90E8A8C0F5977UL, 0x29D3404ABCA353BBUL, 0x942125CC896006DEUL, 0xDDABE40000B6080AUL, 0x8475C99B8F078442UL,
                 0xC867FADD1FD9FBA4UL],
-        ["wander-parts"] = [0x207C09DDD8D8C79DUL, 0xE812753F34AF26C5UL, 0x02676EDB7F8150D0UL, 0x93618B2A03EE44FDUL],
+        ["wander-parts"] = [0x207C09DDD8D8C79DUL, 0x8D6469D95162CA89UL, 0xA3E81B54AD69C987UL, 0xB68C351BE6B4CBE1UL],
         ["town-parts"] = [0xC8B31EFDCBB8BD69UL, 0xC67EFC27524C90F6UL, 0x944581B4C795BBDEUL, 0xF3337E5EA8047016UL],
         ["first-aid"] = [0xD7B3BEED483A520CUL, 0x8CDE36A4A85CAFC1UL, 0x7558D57013F8BEEFUL, 0x656905B7F889E19FUL, 0x9A930138E1D05052UL,
                 0xE81F1E06678259FFUL],
@@ -101,9 +101,9 @@ public class GoldenHashTests(ITestOutputHelper output)
     [Fact]
     public void Scripted_scenarios_hash_as_pinned()
     {
-        // The pins were made on Windows; the wandering scenarios use MathF.Sin/Cos/Atan2, which come from the platform's C library and can differ in
-        // the last bit elsewhere.
-        Assert.SkipWhen(!OperatingSystem.IsWindows(), "hashes are pinned on Windows");
+        // The pins were made on Linux with glibc 2.41 or newer, as tests.yml runs them; the wandering scenarios use MathF.Sin/Cos/Atan2, which come
+        // from the platform's C library and can differ in the last bit elsewhere (an older glibc's atan2f, Windows, macOS).
+        Assert.SkipWhen(!OperatingSystem.IsLinux(), "hashes are pinned on Linux");
 
         var failures = new List<string>();
         foreach (var (name, run) in Scenarios)

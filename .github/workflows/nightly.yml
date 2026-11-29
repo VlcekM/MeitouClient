@@ -12,10 +12,10 @@ permissions:
   contents: write
 
 jobs:
-  # Makes up the version and notes, runs the quick tests; nothing is built or released if this fails.
+  # Makes up the version and notes; nothing is built or released if this or the tests fail.
   # No game changes since the newest v* tag (nightly or full) stops here without failing.
   version:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
       skip: ${{ steps.version.outputs.skip }}
@@ -23,10 +23,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 11.0.x
 
       - name: Version
         id: version
@@ -55,10 +51,6 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
           "skip=false" >> $env:GITHUB_OUTPUT
 
-      - name: Quick tests
-        if: steps.version.outputs.skip != 'true'
-        run: dotnet test --filter "Category!=Slow&Category!=Bench" -c Release
-
       - uses: actions/upload-artifact@v4
         if: steps.version.outputs.skip != 'true'
         with:
@@ -66,9 +58,15 @@ jobs:
           path: ${{ runner.temp }}/changes.md
           if-no-files-found: error
 
+  # The quick tests on Linux (tests.yml); nothing is built if they fail.
+  tests:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    uses: ./.github/workflows/tests.yml
+
   # One zip per runtime. Unix zips are made on Unix so the execute bits survive; macOS ones on a Mac, which signs the binaries.
   package:
-    needs: version
+    needs: [version, tests]
     if: needs.version.outputs.skip != 'true'
     strategy:
       matrix:

@@ -85,6 +85,4 @@ CPU 6.3 ms). Render scale is the effective knob; VRAM 3.7–4.7 of 10.7 GB.
 
 ## Open
 
-- `GoldenHashTests.Scripted_scenarios_hash_as_pinned`: 10 of 15 scenarios hash differently on arm64 (floating-point
-  differences across architectures); the hashes are pinned for x64.
 - Bindless floor: keep the static 8192 or make it configurable.

@@ -21,19 +21,15 @@ permissions:
   contents: write
 
 jobs:
-  # Checks the version and its changelog section, runs the quick tests; nothing is built or released if this fails.
+  # Checks the version and its changelog section; nothing is built or released if this or the tests fail.
   version:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 11.0.x
 
       - name: Version
         id: version
@@ -67,18 +63,20 @@ jobs:
           Set-Content -Path "$env:RUNNER_TEMP/changes.md" -Value "## v$v`n`n$section" -Encoding utf8
           "version=$v" >> $env:GITHUB_OUTPUT
 
-      - name: Quick tests
-        run: dotnet test --filter "Category!=Slow&Category!=Bench" -c Release
-
       - uses: actions/upload-artifact@v4
         with:
           name: changes
           path: ${{ runner.temp }}/changes.md
           if-no-files-found: error
 
+  # The quick tests on Linux (tests.yml); nothing is built if they fail.
+  tests:
+    needs: version
+    uses: ./.github/workflows/tests.yml
+
   # One zip per runtime. Unix zips are made on Unix so the execute bits survive; macOS ones on a Mac, which signs the binaries.
   package:
-    needs: version
+    needs: [version, tests]
     strategy:
       matrix:
         include:

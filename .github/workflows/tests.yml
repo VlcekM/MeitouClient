@@ -1,0 +1,28 @@
+# The quick tests (Category!=Slow&Category!=Bench), run by nightly.yml and release.yml before anything is built, or by hand; never builds or
+# releases anything. In Debian trixie (glibc 2.41): GoldenHashTests' pins are made on Linux, and from glibc 2.41 atan2f is correctly rounded, so
+# hashes pinned on a newer glibc match here, which ubuntu-latest's older glibc does not promise.
+name: Tests
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Tools
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Quick tests
+        run: dotnet test --filter "Category!=Slow&Category!=Bench" -c Release
