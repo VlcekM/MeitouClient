@@ -1739,6 +1739,23 @@ static class SaveProbe
                 + $"powerOn={m.PowerOn} active={m.Active} mult={upgrade.ProductionMult} operators={m.LastOperators}");
             if (world.Buildings.Find(m.Site) is { } site) Grid(world, site.Town);
         }
+
+        ResearchOffer(world);
+    }
+
+    /// <summary>
+    /// The research on offer as the research tab lists it: category, name, hours, then what its description names as requirements and unlocks.
+    /// </summary>
+    static void ResearchOffer(World world)
+    {
+        if (world.SystemOf<Meitou.Simulation.Production.ProductionSystem>() is not { } production) return;
+
+        foreach (var r in production.ResearchView(world).Available.OrderBy(r => r.Category).ThenBy(r => r.Name))
+        {
+            var requires = string.Join(", ", r.Requirements.Select(q => q.Finished ? q.Name : q.Name + " (unfinished)"));
+            var unlocks = string.Join(", ", r.Unlocks.Select(u => u.Name));
+            Console.WriteLine($"offer [{r.Category}] {r.Name} {r.Hours:F1}h level {r.Level}; requires: {requires}; unlocks: {unlocks}");
+        }
     }
 
     /// <summary>
@@ -2351,7 +2368,7 @@ static class SaveProbe
               machines <radius>        town buildings' machines near the leader: status, output, inputs, farm growth and operators
               mine <building> <x> <y> <z> [rounds]  the leader ordered to mine that rock: its task and the rock's machine and yield
               platoons <radius>        the save's platoons near the leader: faction, template, file, characters, base and home town
-              research                 the research state and each bench's rate factors
+              research                 the research state, each bench's rate factors and the research on offer
               resave [folder]          re-write the buildings into the save and list ids held by two zones; with a folder, write the save there
               heights <x> <z>...       terrain and navmesh heights at each point (needs --nav)
               layout <building key> [buy [save folder]]  a town building (zone:instance id): layout names now, ruin state, its interior layout's

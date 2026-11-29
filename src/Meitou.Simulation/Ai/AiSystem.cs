@@ -769,6 +769,26 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         : cold.Ai is { Goal: { } goal } && Holds(n, cold) ? GoalText(goal) : null;
 
     /// <summary>
+    /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else the name a mod registered
+    /// (<c>ModContext.AddJobType</c>, in <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>); null for the rest.
+    /// </summary>
+    internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
+        ActivityText(n, cold, tick) ?? ModJobText(cold, modJobs);
+
+    /// <summary>
+    /// The registered name of the code mod's job the character runs (docs/modding.md "Mod jobs"): the provenance of a task of its job list
+    /// (<see cref="TaskSource.Job"/>) whose job, else whose row, is a type <paramref name="modJobs"/> names; null otherwise. Not tested against the
+    /// task now: a mod's walk that stands at its spot (<see cref="TaskStart.Stand"/>) keeps its provenance while the character stands idle.
+    /// </summary>
+    static string? ModJobText(CharacterCold cold, IReadOnlyDictionary<TaskType, string>? modJobs)
+    {
+        if (modJobs is null || cold.Running is not { Source: TaskSource.Job } run) return null;
+
+        string? listed = (uint)run.Job < (uint)cold.Jobs.Count ? modJobs.GetValueOrDefault(cold.Jobs[run.Job].Type) : null;
+        return listed ?? modJobs.GetValueOrDefault(run.Row);
+    }
+
+    /// <summary>
     /// A goal's HUD text: the TaskData display text (<see cref="TaskBehaviours.Text"/>), or for a code mod's type (from 1000 up) its AI_TASK
     /// record's name.
     /// </summary>
