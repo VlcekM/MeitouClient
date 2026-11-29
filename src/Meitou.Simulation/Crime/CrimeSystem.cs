@@ -969,11 +969,13 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// Adds the town alarms (town, code, faction, position, life; place and floor for one raised in a building) to the world hash, only while there
-    /// are any.
+    /// Adds the theft rolls drawn (once there are any) and the town alarms (town, code, faction, position, life; place and floor for one raised in a
+    /// building) to the world hash, only while there are any.
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
+        // only once a theft roll was drawn, so the others hash as before
+        if (_theftDraws > 0) hasher.Add(_theftDraws);
         if (_alarms.Count == 0) return;
         hasher.Add(_alarms.Count);
         foreach (var a in _alarms)

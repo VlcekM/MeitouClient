@@ -1844,7 +1844,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         var cold = world.Characters.Cold(seller)!;
         float p = FenceOdds(world, cold.Stats?[StatsEnumerated.Thieving] ?? 0, item, seller, trader, shopSquad, terms);
-        bool caught = p < 1 && Rng.Float(Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(seller)), RngPurpose.Trade, (ulong)world.Tick)) >= p;
+        ulong counter = Crimes?.DrawCounter(world) ?? (ulong)world.Tick;
+        bool caught = p < 1 && Rng.Float(Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(seller)), RngPurpose.Trade, counter)) >= p;
 
         // The seller trains thievery whenever the odds are below 0.98 (<c>FUN_140793770</c>): 5 x 2 for a fence that works, 20 x 2 for one that is
         // caught.

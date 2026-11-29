@@ -184,6 +184,9 @@ or loot path). Thievery XP 2 x 20, caught 2 x 80, none when p >= 0.98, the thief
 `+0x180` is the pending crime's timer (ledger at `+0xF0`, timer `+0x90`, the setter `FUN_140852e10(this + 0xF0, ...)`), so a caught thief
 (Theft, 30) gets none unless the setter refused. A playing-dead owner (posture 3) is down for the codes (`isDown`) but not for the roll
 (only `+0x5b9`, dead, carried, imprisoned skip it), and a caught one stands up.
+The draw (`FUN_1409b1c10`, `rand()`, **Verified** decompile) is fresh for each roll, so a retry is a new chance; Meitou keys it on the tick
+and a count of the theft rolls drawn (`CrimeSystem.DrawCounter`, shared with the fence roll), since the paused interface's commands all run on
+one tick.
 
 Witnesses must be eligible and care about victim for theft/fencing/looting/kidnapping;
 assault/murder have separate branches. Ordinary witness reacts; only police-like witness with
