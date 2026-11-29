@@ -43,3 +43,23 @@ public static class TerrainReliefPass
         _ => null,
     };
 }
+
+/// <summary>
+/// The resolve's prepass writes its depth from the fragment's own z (docs/render-terrain.md "Resolved colour", Prepass depth): the resolve keeps a
+/// pixel whose stored depth equals the z the prepass kept beside it, and no API promises that z bit-equal to the depth the rasteriser stores; a
+/// pixel where they differ is dropped and shows the fog colour (light dots on near ground, reported from a Mac). On macOS by default (Metal and
+/// MoltenVK alike), untested there; the fragment's depth gives up the early depth test in that pass. <c>MEITOU_TERRAIN_PREPASS_DEPTH=0</c> or
+/// <c>1</c> forces it off or on, for comparing.
+/// </summary>
+public static class TerrainPrepassDepth
+{
+    /// <summary>
+    /// The prepass's fragment writes the depth (true) or leaves the rasteriser's (false); read when the terrain's programs are made.
+    /// </summary>
+    public static bool Enabled { get; set; } = Environment.GetEnvironmentVariable("MEITOU_TERRAIN_PREPASS_DEPTH") switch
+    {
+        "0" => false,
+        "1" => true,
+        _ => OperatingSystem.IsMacOS(),
+    };
+}

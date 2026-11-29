@@ -2388,10 +2388,16 @@ static partial class TerrainShaders
     /// <summary>
     /// The patches' depth pass for the resolved colour (<see cref="ResolveFragmentNative"/>): besides the depth it writes, per pixel, the
     /// undisplaced point less the drawn one (what the material's coordinates need back) and the fragment's depth (0 stays where no patch drew).
+    /// With <see cref="TerrainPrepassDepth"/> the stored depth is that same value, written by the fragment.
     /// </summary>
     public static string PrepassResolveFragmentNative(bool interiorCut = false)
     {
-        const string text = "#version 330 core\nin vec3 vWorld;\nin vec3 vNormal;\nout vec4 fragColour;\nvoid main()\n{\n    fragColour = vec4(vNormal - vWorld, gl_FragCoord.z);\n}\n";
+        // The resolve keeps a pixel whose stored depth equals the z kept here (resolvePoint): the fragment's z written as the depth makes the two
+        // one value, where the rasteriser's own depth may round another way.
+        string ownDepth = TerrainPrepassDepth.Enabled ? "    gl_FragDepth = gl_FragCoord.z;\n" : "";
+        string text = "#version 330 core\nin vec3 vWorld;\nin vec3 vNormal;\nout vec4 fragColour;\nvoid main()\n{\n"
+            + "    fragColour = vec4(vNormal - vWorld, gl_FragCoord.z);\n" + ownDepth + "}\n";
+
         return Native(interiorCut ? InteriorMaskRenderer.WithCut(text) : text);
     }
 

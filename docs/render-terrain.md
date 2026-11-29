@@ -226,6 +226,14 @@ Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `Pos
   High, paused, zoom 31 and 300): against the patches' second pass, about 100 of 8.3 M pixels differ by more than 3 %. The split's near rectangle
   (`NearScissor`, the scissor of the relief pass and the near program) counts its rows from the top there too: counted from the bottom, a zoomed-out view
   (where the split runs) showed the sky through the near ground, bounded by the march's distance (**Observed**, 20 characters in open desert at (36282, -50663), 10:18, zoom 689; whole at 300 to 2000 after).
+- **Prepass depth** (`TerrainPrepassDepth`; on macOS by default, Metal and MoltenVK alike; `MEITOU_TERRAIN_PREPASS_DEPTH=0` or `1` forces it off or on, for comparing): the
+  prepass's fragment writes its z as the depth too (`gl_FragDepth`), so the resolve's test (the stored depth equal to the z kept in the target) compares one value; that pass
+  gives up its early depth test. **Why**: neither API promises the fragment's z bit-equal to the depth the rasteriser stores, and a pixel where they differ is left out of the
+  resolve, showing the fog colour the scene was cleared to. **Observed** (a player's report from a Mac, v0.24.2, the ground at (-51282, 2573) seen from boom 10, pitch 39, 10:58):
+  light dots over the ground, 5.9 % of the pixels brighter than their surroundings, the same cell repeating every 60.7 pixels of the 1440-row picture along both axes;
+  on Vulkan (RTX 4070) the same save and camera show none. **Observed** (RTX 4070, Vulkan, that view, displacement off, the relief pass on):
+  with the kept z one float step off on one pixel in 31, the same light dots (5.2 % of the pixels, 0.4 % without); with the depth written too, 0.4 %; without that fault the
+  pictures with and without the write differ as two runs of one setting do, at boom 10 and 300. Not run on a Mac: its effect and its cost there are not measured.
 - **Split at the march's distance** (`TerrainShaders.ResolvePart`, `TerrainRenderer.NearRect`, switch `TerrainResolveSplit`): with the ground parallax on, the
   resolve is two triangles. The far program is built without the march (`NO_MARCH`) and leaves out the pixels the march's own test takes
   (`uParallax > 0.0 && distance < uParallaxEnd`); the near program is the full one, drawn last, keeps those pixels and a unit more (so the two programs' rounding leaves
