@@ -445,8 +445,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
-                        // On a storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no job.
-                        if (machine.Data.IsStorage && !machine.Data.Operable)
+                        // On a function 2 storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no
+                        // job; a function 13 one has no 124 (FUN_1407a6bc0 offers it only with the vfunc 0x2f8 cast).
+                        if (machine.Data.IsStorageBuilding && !machine.Data.Operable)
                         {
                             foreach (var id in Who(world, order.Characters))
                             {

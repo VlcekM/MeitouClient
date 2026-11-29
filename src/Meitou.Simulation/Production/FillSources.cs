@@ -73,10 +73,11 @@ internal static class FillSources
         or MachineData.GeneratorFunction or CraftBench.CraftingFunction or MachineData.GeneralStorageFunction or MachineData.RainCollectorFunction;
 
     /// <summary>
-    /// The storages of the mask (functions 2 and 13): the buildings whose vfunc <c>0x3b0</c> is null (<c>StorageBuilding</c>), searched before the
-    /// producers.
+    /// The storages of the mask the finder reaches: a building it keeps through the vfunc <c>0x2f8</c> cast whose vfunc <c>0x3b0</c> is null, a
+    /// function 2 <c>StorageBuilding</c> (a function 13 store is a plain <c>UseableStuff</c>, which the cast drops, <b>Verified</b>), searched
+    /// before the producers.
     /// </summary>
-    static bool IsStorage(int function) => function is MachineData.ResourceStorageFunction or MachineData.GeneralStorageFunction;
+    static bool IsStorage(int function) => function == MachineData.ResourceStorageFunction;
 
     /// <summary>
     /// The nearest storage holding <paramref name="record"/> that the character may use (<c>canIUseThisBuilding</c>,
@@ -103,7 +104,7 @@ internal static class FillSources
 
         foreach (var m in world.Machines.All)
         {
-            if (!m.Data.IsStorage || m.Storage is not { } st || !ProductionSystem.StorageHolds(st, record)) continue;
+            if (!m.Data.IsStorageBuilding || m.Storage is not { } st || !ProductionSystem.StorageHolds(st, record)) continue;
             if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
 
             float d = Vector3.DistanceSquared(site.Position, at);

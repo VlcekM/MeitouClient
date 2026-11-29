@@ -318,9 +318,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public bool InputsEmpty { get; init; }
     /// <summary>
-    /// A storage (a "Hauling to" job can name it).
+    /// A storage (function 2 or 13 with an inventory).
     /// </summary>
     public bool IsStorage { get; init; }
+    /// <summary>
+    /// A function 2 storage, the one a "Hauling to" job or an Auto-Haul order can name (<see cref="MachineData.IsStorageBuilding"/>).
+    /// </summary>
+    public bool IsStorageBuilding { get; init; }
     /// <summary>
     /// A storage's put priority, set on its panel (<see cref="Machine.PutPriority"/>).
     /// </summary>
@@ -505,6 +509,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             IsAutomatic = m.Data.IsAutomatic,
             InputsEmpty = m.HasEmptyInputs,
             IsStorage = m.Data.IsStorage,
+            IsStorageBuilding = m.Data.IsStorageBuilding,
             PutPriority = m.PutPriority,
             TakePriority = m.TakePriority,
             Function = m.Data.Function,

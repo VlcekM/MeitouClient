@@ -1699,12 +1699,13 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// A finished machine's verbs: a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an inventory, a corpse machine's
-    /// Corpse Disposal, a turret's Man Turret.
+    /// Corpse Disposal, a turret's Man Turret. Auto-Haul, and Shift's Hauling to, only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds
+    /// 124 and the dispatch (<c>FUN_1407fa650</c>) turns Shift's 26 into it only for a building with the vfunc <c>0x2f8</c> cast (<b>Verified</b>).
     /// </summary>
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
     {
-        if (machine.IsStorage)
+        if (machine.IsStorageBuilding)
             // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650).
             verbs.Add(("Auto-Haul", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
@@ -1717,10 +1718,11 @@ sealed class BuildMode(PlayerInterface player)
         {
             verbs.Add(("Inventory", () =>
             {
-                if (player.SlowModifier)
+                // With Shift on a function 13 storage the dispatch gives no order (FUN_1407fa650 rebuilds the menu).
+                if (player.SlowModifier && machine.IsStorageBuilding)
                     player.Say(new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
                         { Tick = player.Session.World.Tick });
-                else
+                else if (!player.SlowModifier)
                     OpenStorage(site);
             }));
         }
@@ -1856,7 +1858,7 @@ sealed class BuildMode(PlayerInterface player)
         if (_sitePending is not { } pending) return;
         _sitePending = null;
         if (player.SlowModifier && pending.Site.Complete && player.Production.Machine(pending.Site.Id) is { } job
-            && (job.Operable || job.IsStorage
+            && (job.Operable || job.IsStorageBuilding
                 || job.Function is ObjectRanges.TurretFunction or MachineData.TrainingFunction
                     or TownBuildings.ChairFunction or TownBuildings.ThroneFunction or TownBuildings.CorpseDisposalFunction))
         {

@@ -400,7 +400,7 @@ public sealed partial class ProductionSystem
             // something carried.
             if (on == TaskType.DitchAllResources && cold.HaulTo is { } keep && !PlayerOrders.Holds(world, slot) && cold.Inventory is { } held
                 && Site(world, keep) is { Complete: true } keptSite && keptSite.Owner == world.Player.Faction
-                && Ensure(world, keptSite) is { } keptStore && keptStore.Data.IsStorage && keptStore.Storage is not null
+                && Ensure(world, keptSite) is { } keptStore && keptStore.Data.IsStorageBuilding && keptStore.Storage is not null
                 && Ditchable(world, cold, held).Any(item => Stores(keptStore, item))
                 && world.StorageRank(cold, keep, StorageUse.Put, DitchRecord(world, cold, held)) != StoragePriority.Forbidden)
                 return (TaskType.DitchAllResources, keep);
@@ -831,7 +831,7 @@ public sealed partial class ProductionSystem
             case TaskType.OperateStorage:
                 // On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94 feeds): its inputs.
                 if (m.Data.IsHauledAutomatic) return !AutoWork(world, site, m, cold);
-                if (!m.Data.IsStorage || m.Storage is null || cold.Inventory is not { } inv) return true;
+                if (!m.Data.IsStorageBuilding || m.Storage is null || cold.Inventory is not { } inv) return true;
                 if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return false;
                 if (FetchesLoose(world, cold, id)) return false;
                 return LooseFor(world, cold, at, m) is null && HaulSource(world, site, m, inv) is null;
