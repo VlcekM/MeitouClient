@@ -1322,7 +1322,9 @@ unload, hashed only once non-empty. Facts: [locks](game/locks.md), [economy 11.5
   without beds at home they go to the bed `AiSystem.SpareBed` finds; with none the goal is not wanted (desire 0).
   One already in a bed keeps it: the goal's target is where it lies, so its plan is 98 alone and it stays in; the goal takes its
   sleep as its own (provenance 153/239, so the plan step 98 is its order, as the original's `Task_UseBed`), also for one loaded
-  in bed or laid in by the walk's end. A goal of any other behaviour gets them out (`LeaveBed`, in the think). A character a carrier laid in a bed (a
+  in bed or laid in by the walk's end. With the Fixes setting "Sleepers stay in bed" it keeps that goal through its hours, a load included
+  ([optional fixes](optional-fixes.md#leaders-get-up-from-bed-to-reign-1670)). A goal of any other behaviour gets them out (`LeaveBed`, in the
+  think). A character a carrier laid in a bed (a
   put-in, the player's or an NPC's goal 106) is the AI's once it comes round, as no task of its own keeps it there and the goal it had before it went
   down is stale (`AiSystem.Holds`, engine choice): its think lets it lie on or gets it out, as any sleeper's. This includes a member of an autonomous
   player squad ([autonomous player squads](#autonomous-player-squads)) that the player laid in a bed to heal: its AI takes it when it wakes and gets

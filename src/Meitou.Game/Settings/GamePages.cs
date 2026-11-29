@@ -805,6 +805,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
                 v => { menu.Config.FixFreedSlaves = v; menu.FreedSlavesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Sleepers stay in bed",
+            "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. "
+            + "In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load.",
+            Toggle: new("Sleepers stay in bed", () => menu.Config.FixSleepersStay,
+                v => { menu.Config.FixSleepersStay = v; menu.SleepersStayChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

@@ -666,6 +666,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixFreedSlaves { get; set; } = true;
     /// <summary>
+    /// An NPC lying in its bed stays there for its bed hours, also after a load (Fixes settings, <see cref="Simulation.World.SleepersStayFix"/>;
+    /// off: a goal that outscores the bed, as a leader's throne, gets it up, as the game does; docs/optional-fixes.md "Leaders get up from bed to
+    /// reign").
+    /// </summary>
+    public bool FixSleepersStay { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

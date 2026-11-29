@@ -559,6 +559,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? FreedSlavesChanged { get; init; }
 
     /// <summary>
+    /// Applies the sleepers' stay-in-bed fix (<see cref="UserConfig.FixSleepersStay"/>).
+    /// </summary>
+    public Action<bool>? SleepersStayChanged { get; init; }
+
+    /// <summary>
     /// Applies the shop counter talk reach (<see cref="UserConfig.CounterTalk"/>).
     /// </summary>
     public Action<bool>? CounterTalkChanged { get; init; }
@@ -1869,6 +1874,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         KeepMaterialsChanged?.Invoke(true);
         Config.FixFreedSlaves = true;
         FreedSlavesChanged?.Invoke(true);
+        Config.FixSleepersStay = true;
+        SleepersStayChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = false;
         Config.KeepInfoPanel = true;

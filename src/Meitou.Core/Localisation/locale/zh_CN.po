@@ -6819,6 +6819,14 @@ msgid "A slave you set free from a cage stops obeying its owner, so it can run o
 msgstr "你从笼子里释放的奴隶不再服从主人，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
 
 #. machine-translated
+msgid "Sleepers stay in bed"
+msgstr "睡觉者留在床上"
+
+#. machine-translated
+msgid "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load."
+msgstr "上床睡觉的人会一觉睡到天亮，读取存档后也是如此，除非有危险把他们吵醒。在游戏中，拥有王座的城镇首领会在半夜起床去坐王座，读档后也会立刻起床。"
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "原版游戏，修改者：{1}"
 

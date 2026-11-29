@@ -5992,6 +5992,14 @@ msgid "A slave you set free from a cage stops obeying its owner, so it can run o
 msgstr "Раб, которого вы выпустили из клетки, перестаёт подчиняться хозяину и может сбежать. В игре он продолжает подчиняться, и раб с фермы сразу возвращается в свою клетку, которая запирается за ним."
 
 #. machine-translated
+msgid "Sleepers stay in bed"
+msgstr "Спящие остаются в постели"
+
+#. machine-translated
+msgid "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load."
+msgstr "Тот, кто лёг спать, спит всю ночь, в том числе после загрузки игры, если его не разбудит опасность. В игре глава города с троном встаёт посреди ночи, чтобы сесть на него, и сразу же после загрузки."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Базовая игра, изменения: {1}"
 
