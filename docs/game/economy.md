@@ -185,7 +185,8 @@ Goal 118/119 shoppers: the sale is `FUN_14074a630`, called by [`FUN_1409a14b0`](
   Wanderer standing in the Hub's bar (`Bar blackmarket`, 24 h) through 26 game hours left all its containers unchanged; a quicksave and its load then gave every container new
   stock at once). Meitou (`Squad.HomeInteriorShown`, `TradeSystem.MarkShownHomes`): set each
   tick for a squad whose home a living player character is in or on, kept until the squad leaves the world with its town; then a building shop's restock and a
-  home's refill wait, their time unmoved (#833).
+  home's refill wait, their time unmoved (#833). It is set only once a stock pass has looked at the squad (`Squad.StockChecked`), so a restock a loaded save has
+  due happens at once with a player character inside, as the original's load above (#1719).
 - **Production** (**Observed**, a search of the decompile for production-building calls and keys): no filler reads a production building (`FUN_14095b210`, `FUN_14095b9d0`, `FUN_14095a5b0`, `FUN_1409562f0`, `FUN_140958740`, `FUN_140959800`);
   town production reaches a shop only as a worker's ditch into one of its stock containers ([ditching](ai-tasks.md#ditching)), which then sells it until a restock clears it.
 - Meitou, non-traders (`TradeSystem.FillHome`, `StockEmptyHome`): the stock rolls as a building shop's and is placed as below (`PlaceFill`, `HomeStock`); engine choices: the
