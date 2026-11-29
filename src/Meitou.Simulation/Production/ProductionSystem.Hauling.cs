@@ -42,17 +42,21 @@ public sealed partial class ProductionSystem
         bool changed = Array.Exists(m.Inputs, i => i.Invalid) && TakeRidOf(world, cold, inv, at, m);
         changed |= PutCarried(inv, m);
 
-        // A full output is taken only when some storage takes it; without one the machine stays full.
+        // A full output is taken only when some storage takes it, and only as much as that target wants (row 92, TakeCount); without one the
+        // machine stays full.
         bool took = false;
-        if (m.Output is { Count: > 0 } output && (output.Full || autoHaul) && _items.Create(output.Recipe.Item, output.Count) is { } made
-            && StorageFor(world, site, made, cold, at) is not null)
+        if (m.Output is { Count: > 0 } output && (output.Full || autoHaul) && _items.Create(output.Recipe.Item, 1) is { } unit
+            && StorageFor(world, site, unit, cold, at) is { } target)
         {
-            int moved = Placed(inv, made);
-            if (moved > 0) { output.Count -= moved; changed = took = true; }
+            int before = output.Count;
+            TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target), inv);
+            if (output.Count != before) changed = took = true;
         }
 
-        // A bench full on its first craft: its finished items a storage takes (#762), and the leftovers of its unused sections with them.
-        if (m.Craft is { } craft && CraftFull(craft) && TakeDone(craft, inv, i => StorageFor(world, site, i, cold, at) is not null))
+        // A bench full on its first craft whose finished item a storage takes (#762): that item up to the target's count, and the leftovers of its
+        // unused sections with it.
+        if (m.Craft is { Done: [var done, ..] } craft && CraftFull(craft) && StorageFor(world, site, done, cold, at) is { } doneTarget
+            && TakeListed(world, inv, m, null, done.Record, TakeCount(world, cold, at, m, done, doneTarget)) > 0)
         {
             TakeRidOf(world, cold, inv, at, m);
             changed = took = true;
@@ -268,6 +272,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// How many units of <paramref name="unit"/>'s record a player's row 92 takes out of <paramref name="source"/> for the storage or machine
+    /// <paramref name="target"/> it carries them to (<c>Task_EmptyMachine</c>'s slot 5, <see cref="FillDemand"/>): 5 for a storage, as the original's
+    /// count returns 5 at the first storage of its candidates that takes the item, and the target is one of them; for a machine its inputs' room for
+    /// the item, or what the town wants (<see cref="FillDemand.Count"/>) when that is more.
+    /// </summary>
+    int TakeCount(World world, CharacterCold cold, Vector3 at, Machine source, ItemInstance unit, string target)
+    {
+        if (world.Machines.Find(target) is not { } into) return 0;
+        if (into.Data.IsStorage) return FillDemand.ElsewhereCount;
+
+        int town = FillDemand.Count(world, _towns, cold, at, unit, source.Site, source.Data.Id);
+        return Math.Max(town, InputRoom(into, unit.Record));
+    }
+
+    /// <summary>
     /// Takes up to <paramref name="limit"/> units of <paramref name="want"/> out of a producer's output into <paramref name="inv"/>.
     /// </summary>
     void TakeOutput(Machine store, string want, int limit, Inventory inv)
@@ -351,35 +370,6 @@ public sealed partial class ProductionSystem
     /// Whether a bench's output takes no more of its first craft (<see cref="OutputFull"/>).
     /// </summary>
     static bool CraftFull(CraftState state) => state.Queue.Count > 0 && OutputFull(state, state.Queue[0].Option);
-
-    /// <summary>
-    /// Moves a bench's finished items that <paramref name="takes"/> into the inventory, the instances themselves so a crafted piece keeps its
-    /// quality and model; true when any moved. What finds no room stays in the bench.
-    /// </summary>
-    static bool TakeDone(CraftState state, Inventory inv, Func<ItemInstance, bool> takes)
-    {
-        bool moved = false;
-        for (int k = 0; k < state.Done.Count; k++)
-        {
-            var item = state.Done[k];
-            if (!takes(item)) continue;
-
-            int before = item.Quantity;
-            state.Done.RemoveAt(k);
-            if (inv.Add(item))
-            {
-                moved = true;
-                k--;
-                continue;
-            }
-
-            // Inventory.Add leaves the units it could not place on the item; keep going in case a smaller finished item fits.
-            moved |= item.Quantity < before;
-            state.Done.Insert(k, item);
-        }
-
-        return moved;
-    }
 
     /// <summary>
     /// A bench's <c>CraftingBuilding::getItemsWeWantRidOf</c> (<c>FUN_1402b5450</c>, <b>Verified</b>): its output's first finished item, then each
@@ -473,26 +463,6 @@ public sealed partial class ProductionSystem
 
         done.Quantity--;
         if (done.Quantity <= 0) craft.Done.Remove(done);
-    }
-
-    /// <summary>
-    /// A storage hauler's take of a bench's leftovers at the bench (row 92 at a source the fill finder gave, <see cref="BenchOffers"/>): every
-    /// leftover unit <paramref name="takes"/> accepts that the inventory has room for. True when any moved.
-    /// </summary>
-    bool TakeLeftovers(World world, Machine m, Inventory inv, Func<ItemInstance, bool> takes)
-    {
-        bool moved = false;
-        foreach (var input in m.Inputs)
-        {
-            foreach (var stray in input.Strays.ToList())
-            {
-                if (_items.Create(stray.Item, 1) is not { } one || !takes(one)) continue;
-
-                moved |= TakeListed(world, inv, m, input, stray.Item, stray.Count) > 0;
-            }
-        }
-
-        return moved;
     }
 
     /// <summary>
