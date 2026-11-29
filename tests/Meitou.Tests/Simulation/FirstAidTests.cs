@@ -227,6 +227,41 @@ public class FirstAidTests
         Assert.True(rig.Cold(medic).Stats![StatsEnumerated.Medic] > medicBefore, "treating trains the medic skill");
     }
 
+    /// <summary>
+    /// docs/game/ai-tasks.md "Stand still": row 25 lists 42 targetStandingStill before isAtLocation, so a medic whose patient walks asks it for 62
+    /// Standing still from afar (row 64), not only once in reach; a patient keeping still far off is not asked.
+    /// </summary>
+    [Fact]
+    public void A_medic_asks_a_walking_patient_to_stand_still_before_it_reaches_it()
+    {
+        using var rig = new Rig(settings: new FirstAidSettings { AutoNpcs = false });
+        var medic = rig.Add(1000, 2000, medic: 50, kits: "72-t");
+        var patient = rig.Add(1600, 2000, squad: 1);
+        rig.Hurt(patient, RLeg, 0.3f);
+        rig.World.RunTicks(2);
+        rig.Say(new TreatOrder([medic], patient) { Tick = rig.World.Tick });
+        rig.World.RunTicks(10);
+
+        Assert.Equal(CharacterTask.Treat, rig.Task(medic));
+        Assert.False(AskedToStandStill(rig, patient), "a patient keeping still is not asked before the medic is in reach");
+
+        rig.Say(new MoveOrder([patient], new Vector3(2600, 0, 2000)) { Tick = rig.World.Tick });
+        rig.World.RunTicks(30);
+
+        Assert.True(rig.Where(patient).X - rig.Where(medic).X > 200, "the medic is still far off");
+        Assert.True(AskedToStandStill(rig, patient), "the walking patient is asked to stand still from afar");
+    }
+
+    /// <summary>
+    /// Whether the patient's squad blackboard holds a live 62 Standing still request for it.
+    /// </summary>
+    static bool AskedToStandStill(Rig rig, CharacterId patient)
+    {
+        var goals = new List<AiGoal>();
+        rig.World.Squads.Find(rig.Cold(patient).SquadId)?.Requests?.For(TaskPriority.Urgent, patient, rig.World.Tick, goals);
+        return goals.Exists(g => g.Task.Type == TaskType.StandStill);
+    }
+
     [Fact]
     public void A_splint_order_rigs_the_broken_leg_with_the_kit_and_a_medic_without_one_refuses()
     {
