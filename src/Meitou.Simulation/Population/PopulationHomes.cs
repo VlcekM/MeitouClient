@@ -26,13 +26,14 @@ public sealed partial class PopulationSystem
     /// Houses the town's resident entries in its buildings (<see cref="ResidentHomes.Assign"/>) and builds their squads into
     /// <paramref name="squads"/>, each building with its template into <paramref name="homes"/>; returns the town's bars (for the bar squads). Each
     /// housed template's squads: its <c>housemates</c> (v0, or v0..v1 when v1 &gt; 0), then itself. The buildings in <paramref name="playerOwned"/>
-    /// (the player's) house nobody.
+    /// (the player's) house nobody; only the templates <paramref name="admit"/> takes are housed (null: all).
     /// </summary>
     List<TownBuilding> HouseResidents(TownSite site, FactionData? faction, int factionIndex, ulong seed, IWalkability walk,
-        List<BuiltSquad> squads, List<(TownBuilding Building, SquadTemplate Template)> homes, IReadOnlySet<string>? playerOwned)
+        List<BuiltSquad> squads, List<(TownBuilding Building, SquadTemplate Template)> homes, IReadOnlySet<string>? playerOwned,
+        Predicate<SquadTemplate>? admit)
     {
         string? player = _data.PlayerFaction >= 0 ? _data.Factions[_data.PlayerFaction].Id : null;
-        var housed = ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, playerOwned);
+        var housed = ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, playerOwned, admit);
         for (int h = 0; h < housed.Count; h++)
         {
             var (b, t) = housed[h];

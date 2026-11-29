@@ -488,7 +488,7 @@ public sealed partial class FixtureRegistry
         string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
         int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
         var players = PlayerOwnedIn(data, site, player);
-        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players);
+        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players, data.ResidentAdmit(site, player));
         return homes.Keys
             .Where(key => !players.Contains(key))
             .ToHashSet(StringComparer.Ordinal);

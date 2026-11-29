@@ -886,16 +886,19 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (held) CheckRegeneration(world, site.Index);
         else if (!replaced) DropUnmade(world, site.Index);
 
-        // Taken here, not on the build thread: the buildings the player owns house no residents (docs/game/factions-squads-towns.md "Town residents").
-        var owned = world.Fixtures.PlayerOwnedIn(_data, site.Index, world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction);
+        // Taken here, not on the build thread: the buildings the player owns house no residents, nor does a town of the player's faction but a
+        // code mod's guests (docs/game/factions-squads-towns.md "Town residents").
+        int player = PlayerFactionOf(world);
+        var owned = world.Fixtures.PlayerOwnedIn(_data, site.Index, player);
+        var admit = _data.ResidentAdmit(site.Index, player);
         if (_work is null)
         {
-            Spawn(world, BuildTown(site, loadId, seed, walk, held, owned));
+            Spawn(world, BuildTown(site, loadId, seed, walk, held, owned, admit));
             state.Status = SiteStatus.Loaded;
         }
         else
         {
-            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned)));
+            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit)));
         }
     }
 
@@ -1077,23 +1080,107 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// may be switched this way. False, changing nothing, for an unknown town, one loaded or loading or whose zone is active, a record that is no
     /// TOWN, or the version already in place. Serial phases only.
     /// </summary>
-    public bool ApplyTownVersion(World world, int site, string? town)
-    {
-        if (!Switchable(world, site, byMod: true)) return false;
+    public bool ApplyTownVersion(World world, int site, string? town) => ApplyTownVersion(world, site, town, keepResidents: false);
 
-        var target = _data.Sites[site];
-        TownData? version = null;
+    /// <summary>
+    /// <see cref="ApplyTownVersion(World, int, string)"/>, or with <paramref name="keepResidents"/> a change that keeps the town's people (engine
+    /// API, docs/modding.md "Town overrides"): its own platoons stay its residents under the new version, in their homes, with their characters,
+    /// uniques, purses, shops and factions; its zone is not reset, the observers hear the change with no one homeless, and the new version makes
+    /// residents only as any town does, so a town made once makes none (<see cref="KeepOffscreen"/>). Same refusals. Serial phases only.
+    /// </summary>
+    public bool ApplyTownVersion(World world, int site, string? town, bool keepResidents)
+    {
+        if (!Switchable(world, site, byMod: true) || !TryVersion(_data.Sites[site], town, out var version)) return false;
+
+        if (keepResidents) KeepOffscreen(world, _data.Sites[site], version);
+        else SwitchOffscreen(world, _data.Sites[site], version);
+        return true;
+    }
+
+    /// <summary>
+    /// The version <paramref name="town"/> names for <paramref name="target"/> (null or the town's own id: its own record, <paramref name="version"/>
+    /// null); false for a record that is no TOWN or the version already in place.
+    /// </summary>
+    bool TryVersion(TownSite target, string? town, out TownData? version)
+    {
+        version = null;
         if (town is not null && town != target.Record.Id)
         {
             if (_data.Db.Find(town) is not { Type: FcsRecordType.Town } record) return false;
             version = TownData.From(record);
         }
 
-        if ((version?.Id ?? "") == VersionOf(target)) return false;
+        return (version?.Id ?? "") != VersionOf(target);
+    }
 
-        SwitchOffscreen(world, target, version);
+    /// <summary>
+    /// A code mod's change that keeps the residents (<see cref="ApplyTownVersion(World, int, string, bool)"/>): the version put in place, the town's
+    /// own platoons of the old version retagged to the new one (<see cref="Retag"/>), so their activation and a save take them as its; logged,
+    /// heard with no one homeless and counted as a change off screen. Residents still to be made from an earlier change are the new version's, its
+    /// homes laid out for them again (<see cref="ResetZone"/>).
+    /// </summary>
+    void KeepOffscreen(World world, TownSite site, TownData? version)
+    {
+        string from = VersionOf(site);
+        string? fromId = site.Replacement?.Id;
+        var kept = world.Platoons.All
+            .Where(p => p.Origin == site.Index && p.Pinned && !p.Guest && p.Campaign is null && !Outdated(p, site))
+            .ToList();
+        _data.SetReplacement(site.Index, version);
+        _overrides.Changed(site.Index);
+        Retag(kept, TownIdOf(site));
+
+        var state = _states[site.Index];
+        if (state.Repopulate)
+        {
+            state.SwitchedAway = true;
+            ResetZone(world, site);
+        }
+
+        LogSwitch(site, version, offscreen: true);
+        world.TownSwitchObservers.Observe(world, new TownSwitch(world.Tick, site.Index, fromId, version?.Id, [], Offscreen: true));
+        _overrides.Visited(site.Index, from, VersionOf(site));
+        _overrides.CountOffscreen();
+    }
+
+    /// <summary>
+    /// Kept platoons belong to TOWN <paramref name="town"/> now: the TOWN they were stored from (<see cref="Platoon.BaseTown"/>) and a save's
+    /// <c>basetown</c>, which its activation tests (<see cref="HomeFits(Platoon)"/>) and the next save writes.
+    /// </summary>
+    static void Retag(List<Platoon> kept, string town)
+    {
+        foreach (var p in kept)
+        {
+            if (p.BaseTown is not null) p.BaseTown = town;
+            if (p.Saved is { } saved) saved.Source.Record.Strings["basetown"] = town;
+        }
+    }
+
+    /// <summary>
+    /// Mod <paramref name="mod"/> (its manifest id) lets residents of other factions into a town of the player's faction, or stops (engine API, not
+    /// in the original; docs/modding.md "Town overrides"): while it does, the town's resident pick, which the player's towns otherwise skip, houses
+    /// the entries whose template names a faction other than the player's and not in <paramref name="excluded"/> (string ids), in the buildings the
+    /// player was not given. Checked each time the town makes residents; one whose new residents are still to be made has its homes laid out for
+    /// them again. Saved with the town in the mod's name (<see cref="GuestResidents.OwnerKey"/>); a load without the mod releases it
+    /// (<see cref="DropUnownedGuestResidents"/>). True for the town's current value too; false for an unknown town, an empty mod id or a town
+    /// another mod flagged. Serial phases only.
+    /// </summary>
+    public bool AllowGuestResidents(World world, int site, string mod, bool allowed, IReadOnlyCollection<string>? excluded = null)
+    {
+        if ((uint)site >= (uint)_data.Sites.Count || !_data.Guests.Set(site, mod, allowed, excluded, out bool changed)) return false;
+
+        var town = _data.Sites[site];
+        var state = _states[site];
+        if (changed && state.Repopulate && state.Status == SiteStatus.Unloaded && PlayersTown(world, town)) ResetZone(world, town);
         return true;
     }
+
+    /// <summary>
+    /// The guest flags (<see cref="AllowGuestResidents"/>) of mods that are not running (<paramref name="running"/> says no) are released, so their
+    /// towns go back to the game's rule; how many were. Called at a load before the loading screen's towns are made.
+    /// </summary>
+    public static int DropUnownedGuestResidents(World world, Func<string, bool> running) =>
+        world.SystemOf<PopulationSystem>()?._data.Guests.DropUnowned(running) ?? 0;
 
     /// <summary>
     /// A code mod takes a town out of the override checks, or gives it back (engine API, docs/modding.md "Town overrides"): held, neither its
@@ -1213,11 +1300,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Adds the replaced towns, the pending ones and the holds to the world's state hash, only once a town is replaced, pending or held (so worlds
-    /// without them hash as before), then the platoons of an older version (<see cref="HashOutdated"/>).
+    /// without them hash as before), the guest flags (<see cref="GuestResidents"/>), then the platoons of an older version (<see cref="HashOutdated"/>).
     /// </summary>
     void HashOverrides(ref StateHasher h)
     {
         HashVersions(ref h);
+        _data.Guests.Hash(ref h);
         if (_world is { } world) HashOutdated(world, ref h);
     }
 

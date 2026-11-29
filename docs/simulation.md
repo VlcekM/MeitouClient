@@ -596,7 +596,9 @@ doors, contents; `FixtureRegistry.TownReplaced`; a save writes their owner and l
 Saves write `replacementTown` (and the town's `faction` while replaced) and read it back; a new game or a load clears them first. A town replaced but not
 loaded since gets `meitou override pending` on its state (`PopulationSystem.OverridePendingKey`) with `OffscreenOverrides` on or after a change made away from a
 load (`OverrideSaved`; Faithful leaves a load's own change unsaved, as the original's `updatedTownOverrides`), read back into `Repopulate` and `SwitchedAway`; a stored platoon's `basetown` is
-its `Platoon.BaseTown` (a world squad's its platoon's), so one of an older version stays refused after a load.
+its `Platoon.BaseTown` (a world squad's its platoon's), so one of an older version stays refused after a load. A code mod's change that keeps the
+residents (`ApplyTownVersion(..., keepResidents: true)`, `KeepOffscreen`) sets neither `Repopulate` nor a zone reset: the town's own platoons
+of the old version get the new TOWN as `BaseTown` and saved `basetown` (`Retag`), so they activate and save as its residents.
 Tests (the load rule only, with `OffscreenOverrides` off): `PopulationTests.A_town_takes_its_heaviest_qualifying_override_at_each_load_and_makes_its_residents`, `..._whose_residents_were_never_made_...`,
 `TownOverrideSaveTests`.
 

@@ -177,10 +177,19 @@ public static class ResidentRuins
     /// the buildings the player owns now, which house nobody (<see cref="ResidentHomes.Assign"/>).
     /// </summary>
     public static Dictionary<string, SquadTemplate> HomeTemplates(GameDatabase db, TownData town, FactionData? faction,
-        IReadOnlyList<TownBuilding> buildings, string? playerFactionId, IReadOnlySet<string>? playerOwned = null)
+        IReadOnlyList<TownBuilding> buildings, string? playerFactionId, IReadOnlySet<string>? playerOwned = null) =>
+        HomeTemplates(db, town, faction, buildings, playerFactionId, playerOwned, admit: null);
+
+    /// <summary>
+    /// <see cref="HomeTemplates(GameDatabase, TownData, FactionData, IReadOnlyList{TownBuilding}, string, IReadOnlySet{string})"/> housing only
+    /// the templates <paramref name="admit"/> takes (null: all; <see cref="ResidentHomes.Assign(GameDatabase, TownData, FactionData,
+    /// IReadOnlyList{TownBuilding}, string, IReadOnlySet{string}, Predicate{SquadTemplate})"/>).
+    /// </summary>
+    public static Dictionary<string, SquadTemplate> HomeTemplates(GameDatabase db, TownData town, FactionData? faction,
+        IReadOnlyList<TownBuilding> buildings, string? playerFactionId, IReadOnlySet<string>? playerOwned, Predicate<SquadTemplate>? admit)
     {
         var result = new Dictionary<string, SquadTemplate>(StringComparer.Ordinal);
-        foreach (var (b, t) in ResidentHomes.Assign(db, town, faction, buildings, playerFactionId, playerOwned)) result[b.Key] = t;
+        foreach (var (b, t) in ResidentHomes.Assign(db, town, faction, buildings, playerFactionId, playerOwned, admit)) result[b.Key] = t;
         return result;
     }
 
