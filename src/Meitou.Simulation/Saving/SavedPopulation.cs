@@ -333,6 +333,15 @@ public sealed class SavedPopulation
     /// </summary>
     public Dictionary<(int C, int CS), int> PlatoonIds { get; } = [];
     /// <summary>
+    /// The player platoons' handles (container and serial) to the squad each was loaded as.
+    /// </summary>
+    public Dictionary<(int C, int CS), int> PlayerSquads { get; } = [];
+    /// <summary>
+    /// Each slave a platoon's saved slave list names (<see cref="SlaveListSave"/>), by its handle's container and slot, to that platoon's handle
+    /// (container and serial): the slave's master until <see cref="Kidnap.CaptiveSystem"/> finds the platoon's squad in the world.
+    /// </summary>
+    public Dictionary<(int C, int I), (int C, int CS)> ListedSlaves { get; } = [];
+    /// <summary>
     /// Items made from the save whose <c>ownedby</c> names a character of another faction than their holder's (docs/game/economy.md "Fencing,
     /// stealing and smuggling"): stolen from that faction at once, and from the character itself once it is in the world
     /// (<see cref="ResolveOwners"/>).

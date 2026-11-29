@@ -42,10 +42,63 @@ public sealed partial class CaptiveSystem
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { } cold) continue;
 
+            if (cold.Save is { } listed && RestoreListedMaster(world, cold, listed)) continue;
             if (cold.Save is { Slaver.IsNull: false } link) RestoreSlaver(world, i, cold, link, ref bySave);
             if (ObedientSlave.PendingOwnerJob(cold) is >= 0 and var k) RestoreJobOwner(world, i, cold, k, ref bySave);
             if (cold.Save is { SlaverLost: true } lost) RestoreLostSlaver(world, i, cold, lost);
         }
+    }
+
+    /// <summary>
+    /// A slave a saved platoon's slave list names (<see cref="Saving.SavedPopulation.ListedSlaves"/>), which wins over its <c>slaver</c> handle: once
+    /// that platoon's squad is in the world the slave obeys it and takes its faction as owner when it has none, and the <c>slaver</c> handle is spent.
+    /// True while the slave is listed and waits for the squad; a slave no longer waiting (one not in state 1, or with a master) or whose platoon is
+    /// gone leaves the list, and the <c>slaver</c> handle decides.
+    /// </summary>
+    static bool RestoreListedMaster(World world, CharacterCold cold, Saving.SavedCharacterLink link)
+    {
+        if (world.Saved is not { } saved || !saved.ListedSlaves.TryGetValue((link.Source.Handle.C, link.Source.Handle.I), out var platoon))
+            return false;
+
+        Squad? squad = null;
+        bool gone = true;
+        if (cold.SlaveState == 1 && cold.SlaveMaster < 0) squad = ListedSquad(world, saved, platoon, out gone);
+        if (squad is null && !gone) return true;
+
+        saved.ListedSlaves.Remove((link.Source.Handle.C, link.Source.Handle.I));
+        if (squad is null) return false;
+
+        cold.SlaveMaster = squad.Id;
+        if (cold.SlaveOwner < 0) cold.SlaveOwner = squad.Faction;
+        link.Slaver = Data.Save.Hand.Null;
+        return true;
+    }
+
+    /// <summary>
+    /// The squad in the world of the saved platoon with handle <paramref name="platoon"/>: a player platoon's, or an NPC platoon's while it is
+    /// loaded; null while it is not, and <paramref name="gone"/> when it never can be (no platoon of the world, or one wiped out).
+    /// </summary>
+    static Squad? ListedSquad(World world, Saving.SavedPopulation saved, (int C, int CS) platoon, out bool gone)
+    {
+        gone = false;
+        if (saved.PlayerSquads.TryGetValue(platoon, out int id))
+        {
+            var player = world.Squads.Find(id);
+            gone = player is null;
+            return player;
+        }
+
+        if (!saved.PlatoonIds.TryGetValue(platoon, out int platoonId) || world.Platoons.Find(platoonId) is not { } p)
+        {
+            gone = true;
+            return null;
+        }
+
+        if (p.State != PlatoonState.Loaded) return null;
+
+        var squad = world.Squads.Find(p.SquadId);
+        gone = squad is null;
+        return squad;
     }
 
     /// <summary>

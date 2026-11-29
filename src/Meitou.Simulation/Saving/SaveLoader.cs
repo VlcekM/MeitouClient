@@ -275,6 +275,7 @@ public static class SaveLoader
         ReadNests(save, data, context);
         foreach (var town in save.Towns)
             if (!town.IsNest && town.Instance.Length > 0) context.TownStates.TryAdd(town.Instance, town.Record);
+        ReadSlaveLists(save, context);
 
         return context;
     }
@@ -501,6 +502,20 @@ public static class SaveLoader
     }
 
     /// <summary>
+    /// The slaves each platoon's slave list names (<see cref="SavedPopulation.ListedSlaves"/>); a slave two lists name stays with the first.
+    /// </summary>
+    static void ReadSlaveLists(SaveGame save, SavedPopulation context)
+    {
+        foreach (var platoon in save.Platoons)
+        {
+            if (platoon.Handle.IsNull) continue;
+
+            foreach (var slave in SlaveListSave.Read(platoon.Record))
+                context.ListedSlaves.TryAdd((slave.C, slave.I), (platoon.Handle.C, platoon.Handle.Cs));
+        }
+    }
+
+    /// <summary>
     /// Makes a player platoon of the save a squad in the world with its characters.
     /// </summary>
     static void LoadPlayerPlatoon(World world, SavePlatoon platoon, PopulationData data, SaveLoadOptions options, LoadedSave loaded,
@@ -557,6 +572,7 @@ public static class SaveLoader
 
         world.Squads.Add(squad);
         loaded.PlayerPlatoons.Add(new LoadedPlatoon(platoon, squad));
+        if (!platoon.Handle.IsNull) context.PlayerSquads.TryAdd((platoon.Handle.C, platoon.Handle.Cs), squad.Id);
     }
 
     /// <summary>

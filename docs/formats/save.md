@@ -616,7 +616,12 @@ PLATOON keys (**Verified**):
   finder's pass 3 walks ([medic jobs](../game/ai-tasks.md#medic-jobs)). The original writes it (**Observed**: a save the original wrote of a long game with many
   towns visited: 77 entries over 538 platoon records) and does not rebuild it from the slaves' `slaver` handles at load: the character loader (`FUN_140627b30`, **Verified**) copies `slaver` into
   the owner handle `+0x328` only, while the insert into the owner's set is done by the owner setters (`FUN_14032e430`, `setChainedMode`
-  `FUN_14032e590`, **Verified**).
+  `FUN_14032e590`, **Verified**). **Observed** in that save: entries in ascending `C`, then `I`; 74 of the 77 are slaves in state 1 whose `slaver`
+  names a character of the listing platoon, none a member of it; 2 are free characters with a null `slaver` and 1 names no character of the save
+  (stale entries); its 8 escaped slaves (state 2) still have a `slaver` but no list names them. Meitou (`SlaveListSave`) writes the list of each
+  platoon it writes from the state-1 slaves obeying its squad (`SlaveMaster`), keeping read entries for characters it did not write that the save
+  still holds; at load a listed slave takes the listing platoon's squad as master, and its faction as owner when it has none, over its `slaver`
+  handle, which decides only for an unlisted slave or one whose listing platoon is gone.
 - A platoon moved out of a house the player bought: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
   `owned<k>` with that house's entry replaced by the new home, else dropped; `persistent` false when it got no home; `is resident`, `sqt` and
   `hometown` as they were (**Observed**: Squin's `Shek Kingdom_15`, the Longhouse's residents, has the Longhouse as `homebuilding` and `owned0`,

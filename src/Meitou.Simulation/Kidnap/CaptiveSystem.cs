@@ -1716,7 +1716,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
                 + 1 });
 
         // The owner is set only when it had none that resolves (FUN_14032e430 behind FUN_14035aa20): a recaptured slave keeps its owner and its
-        // master squad. Meitou's owner is a faction, and the master squad (runtime only) stands for the handle when it is known.
+        // master squad. Meitou's owner is a faction, and the master squad stands for the handle when it is known.
         bool owned = cc.SlaveOwner >= 0 && (cc.SlaveMaster < 0 || world.Squads.Find(cc.SlaveMaster) is not null);
         if (owned) FixtureRegistry.Enslave(world, cc, cc.SlaveOwner);
         else FixtureRegistry.Enslave(world, cc, wc.Faction, wc.SquadId);
