@@ -532,9 +532,9 @@ public sealed partial class World : IDisposable
     public bool FetchAllFix { get; set; } = true;
     /// <summary>
     /// A "Hauling to" job leaves a material the character's running build work carries while its site still needs work (owed or not), and a
-    /// builder with no room for a material ditches resources (Ditch items on) or rests its builder job instead of walking to the storage for
-    /// nothing (Fixes settings, Meitou, #1675); off, the haul puts the material back as soon as it is carried and a full builder walks to the
-    /// storage and back, both over and over (docs/game/buildings-production.md "Hauling").
+    /// builder job with no room for a material ditches resources first (Ditch items on, a storage near; Fixes settings, Meitou, #1675); off, the
+    /// haul puts the material back as soon as it is carried, over and over, and a full builder skips its builder job until it has room, as the
+    /// game's plan fails on state 82 (docs/game/buildings-production.md "Hauling").
     /// </summary>
     public bool KeepMaterialsFix { get; set; } = true;
     /// <summary>

@@ -6081,5 +6081,5 @@ msgid "Builders keep what they fetch"
 msgstr "건축가가 가져온 자재를 지킴"
 
 #. machine-translated
-msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on, else does its other jobs for a while. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, and a builder with a full inventory walks to the storage and back, over and over."
-msgstr "건축가는 다른 누군가가 마지막 자재를 가져왔더라도 건축을 돕는 동안 가져온 자재를 지니고 있으며, 건물이 완성되면 운반 작업이 그것을 치웁니다. 자재를 넣을 공간이 없는 건축가는 \"아이템 버리기\"가 켜져 있으면 먼저 자원을 창고에 가져다 두고, 그렇지 않으면 한동안 다른 작업을 합니다. 이것이 없으면 건축 작업보다 위의 운반 작업이 자재를 드는 순간 도로 넣고, 인벤토리가 가득 찬 건축가는 창고를 계속 오갑니다."
+msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
+msgstr "건축가는 다른 누군가가 마지막 자재를 가져왔더라도 건축을 돕는 동안 가져온 자재를 지니고 있으며, 건물이 완성되면 운반 작업이 그것을 치웁니다. 자재를 넣을 공간이 없는 건축가는 \"아이템 버리기\"가 켜져 있으면 먼저 자원을 창고에 가져다 둡니다. 이것이 없으면 건축 작업보다 위의 운반 작업이 자재를 드는 순간 계속 도로 넣고, 인벤토리가 가득 찬 건축가는 공간이 생길 때까지 다른 작업을 합니다."

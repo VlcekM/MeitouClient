@@ -795,9 +795,9 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Builders keep what they fetch",
             "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, "
             + "and a hauling job puts them away once the building is done. "
-            + "A builder with no room for a material first takes resources to storage when Ditch items is on, else does its other jobs for a while. "
-            + "Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, "
-            + "and a builder with a full inventory walks to the storage and back, over and over.",
+            + "A builder with no room for a material first takes resources to storage when Ditch items is on. "
+            + "Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, "
+            + "and a builder with a full inventory does its other jobs until something makes room.",
             Toggle: new("Builders keep what they fetch", () => menu.Config.FixKeepMaterials,
                 v => { menu.Config.FixKeepMaterials = v; menu.KeepMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Freed slaves stay free",

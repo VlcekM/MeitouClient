@@ -676,6 +676,23 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Whether a builder can make room for a material (<see cref="MakeRoom"/>): its squad's Ditch items is on and a storage within
+    /// <see cref="MakeRoomRange"/> takes something it carries.
+    /// </summary>
+    internal bool CanMakeRoom(World world, int slot) => RoomStore(world, slot) is not null;
+
+    /// <summary>
+    /// The storage a builder making room ditches into (<see cref="DitchStore"/> within <see cref="MakeRoomRange"/>); null with Ditch items off.
+    /// </summary>
+    string? RoomStore(World world, int slot)
+    {
+        var cold = world.Characters.Cold(slot)!;
+        if ((SquadAiRules.For(world, cold) & SquadAi.Ditch) == 0) return null;
+
+        return DitchStore(world, slot, cold, world.Characters.Next[slot].Position, MakeRoomRange);
+    }
+
+    /// <summary>
     /// A builder with no room for the material its list job <paramref name="job"/> needs makes some (<see cref="World.KeepMaterialsFix"/>): with
     /// its squad's Ditch items on, it ditches resources into the storage <see cref="DitchStore"/> finds, as a step of that job (the job keeps
     /// running through the trip, and the builder fetches once it ends), to a storage within <see cref="MakeRoomRange"/>. False when Ditch items
@@ -683,9 +700,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     internal bool MakeRoom(World world, int slot, int job)
     {
-        var cold = world.Characters.Cold(slot)!;
-        if ((SquadAiRules.For(world, cold) & SquadAi.Ditch) == 0) return false;
-        if (DitchStore(world, slot, cold, world.Characters.Next[slot].Position, MakeRoomRange) is not { } store) return false;
+        if (RoomStore(world, slot) is not { } store) return false;
 
         var request = new TaskRequest(CharacterTask.Haul, TaskType.DitchAllResources, TaskSource.Job) { Site = store, Job = job };
         return TaskStart.Start(world, slot, request) == StartResult.Started;
@@ -751,10 +766,9 @@ public sealed partial class ProductionSystem
         // "Builders and dismantle"); a pick out of range fails the job, and so does a character with no working arm (row 2's state 38).
         if (job.Type == TaskType.JobBuilder)
         {
-            // A builder with no room it could make rests the job (ConstructionSystem.BuilderCooldownKey, World.KeepMaterialsFix).
-            if (cold.IsUnreachable(ConstructionSystem.BuilderCooldownKey, world.Tick)) return false;
+            // A pick whose plan fails on state 82 (no room for the material to fetch) fails the job (ConstructionSystem.EngineerPlans).
             return ConstructionSystem.HasWorkingArm(cold) && Construction?.EngineerWork(world, slot) is { } pick
-                && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq;
+                && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq && Construction.EngineerPlans(world, slot, pick);
         }
 
         if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq) return false;

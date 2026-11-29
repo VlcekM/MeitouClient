@@ -848,17 +848,17 @@ public class ConstructionTests
 
     /// <summary>
     /// A builder whose inventory has no room for a Building Materials unit (one cell, a plank in it) on its builder job: with the squad's Ditch
-    /// items on and the crate within <see cref="Meitou.Simulation.Production.ProductionSystem.MakeRoomRange"/> it ditches the plank into the crate
-    /// and then fetches and delivers the shed's 4 units; with Ditch items off, or the crate 1300 away, the builder job rests
-    /// (<see cref="ConstructionSystem.BuilderCooldownKey"/>): off, it never walks to the crate for a unit it cannot carry; far, the idle ditch
-    /// takes the plank meanwhile and the builder delivers after. Catches the builder walking to the storage, taking nothing and starting over,
-    /// over and over, and the builder job's own ditch going to a far storage.
+    /// items on and the crate within <see cref="Meitou.Simulation.Production.ProductionSystem.MakeRoomRange"/> its builder job ditches the plank
+    /// into the crate, then fetches and delivers the shed's 4 units; with Ditch items off it never builds, and with the crate 1300 away the idle
+    /// ditch (242) takes the plank first. It never walks for a unit it has no room for (state 82, docs/game/buildings-production.md "Material
+    /// delivery"). Catches the builder walking to the storage, taking nothing and starting over, and the builder job's own ditch going to a far
+    /// storage.
     /// </summary>
     [Theory]
     [InlineData(true, 0)]
     [InlineData(false, 0)]
     [InlineData(true, 1300)]
-    public void A_builder_with_no_room_ditches_resources_or_rests_the_builder_job(bool ditch, float away)
+    public void A_builder_with_no_room_ditches_resources_or_passes_the_builder_job_over(bool ditch, float away)
     {
         using var rig = new Rig(production: true);
         rig.World.Player.SquadAi = ditch ? Meitou.Simulation.Player.SquadAi.Ditch : Meitou.Simulation.Player.SquadAi.None;
@@ -868,18 +868,20 @@ public class ConstructionTests
         Assert.True(cold.Inventory.Add(rig.Items.Create(Plank, 1)!));
 
         BuilderJob(rig, builder, site);
-        bool fetched = false, rested = false;
+        bool fetchedFull = false, jobDitched = false;
         for (int t = 0; t < 6000 && site.Materials[0].Delivered < 4; t++)
         {
             rig.World.RunTick();
-            fetched |= rig.World.Characters.Next[builder.Slot].Task == (byte)CharacterTask.FetchMaterials;
-            rested |= cold.IsUnreachable(ConstructionSystem.BuilderCooldownKey, rig.World.Tick);
+            bool fetching = rig.World.Characters.Next[builder.Slot].Task == (byte)CharacterTask.FetchMaterials;
+            fetchedFull |= fetching && rig.Carried(builder, Plank) > 0;
+            jobDitched |= cold.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.DitchAllResources, Implicit: false };
         }
 
-        // A far crate: the builder job rests, and the idle ditch (242, the game's own range) takes the plank there in the meantime.
+        // A far crate: the builder job is passed over, and the idle ditch (242, the game's own range) heads there (once within reach, the
+        // builder job may take the trip over).
         Assert.Equal(ditch ? (4f, 1) : (0f, 0), (site.Materials[0].Delivered, Stored(rig, crate, Plank)));
-        Assert.Equal(away > 0 || !ditch, rested);
-        if (!ditch) Assert.False(fetched);
+        if (away == 0) Assert.Equal(ditch, jobDitched);
+        Assert.False(fetchedFull);
     }
 }
 
