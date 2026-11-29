@@ -588,7 +588,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
             _reshaping.RemoveAt(i--);
             DecodedObjectMesh? decoded = null;
             try { decoded = m.Reshape.Result; }
-            catch (AggregateException e) { Messages.Add($"mesh {m.Key}: {e.InnerException?.Message ?? e.Message}"); }
+            catch (AggregateException e) { WarningLines.Add(Messages, $"mesh {m.Key}: {e.InnerException?.Message ?? e.Message}"); }
             if (decoded is null || m.Gpu is not { } old || old.MinLevel == decoded.MinLevel)
             {
                 EndReshape(m);
@@ -654,7 +654,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
             _running.RemoveAt(i--);
             DecodedObjectMesh? decoded = null;
             try { decoded = m.Job.Result; }
-            catch (AggregateException e) { Messages.Add($"mesh {m.Key}: {e.InnerException?.Message ?? e.Message}"); }
+            catch (AggregateException e) { WarningLines.Add(Messages, $"mesh {m.Key}: {e.InnerException?.Message ?? e.Message}"); }
             m.Job = null;
             if (decoded is null)
             {
