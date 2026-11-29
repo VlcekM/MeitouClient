@@ -922,7 +922,11 @@ sealed class BuildMode(PlayerInterface player)
                 player.Notice(PlacementCheck.Message(bad.Failure, bad.Refusal), error: true);
                 return true;
             }
-            foreach (var (piece, _, hull, _) in WallPieces) BuildQueue.Add(new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull));
+            foreach (var (piece, _, hull, _) in WallPieces)
+            {
+                var boxes = Boxes(piece.Data, piece.Position, piece.Rotation);
+                BuildQueue.Add(new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull) { Boxes = boxes });
+            }
             WallLine = null;
             if (_wallEndSnap is null && line.Master.LinkType != 3)
             {
@@ -1091,6 +1095,13 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// The footprint boxes of <paramref name="building"/> queued at <paramref name="position"/> turned by <paramref name="rotation"/>, which later ghosts
+    /// on the terrain are tested against; null without the build services.
+    /// </summary>
+    FootprintBox[]? Boxes(BuildingBuildData building, Vector3 position, Quaternion rotation) =>
+        Services is { } host ? PlacementCheck.FootprintBoxes(host.Parts(building.Id), host.Placement.PartBounds, position, rotation) : null;
+
+    /// <summary>
     /// Queues the ghost as it stands (the original's click: the ghost joins the queue and a new one starts).
     /// </summary>
     void QueueGhost()
@@ -1099,7 +1110,8 @@ sealed class BuildMode(PlayerInterface player)
         if (Ghost is not { Failure: PlacementFailure.None } g) return;
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
         bool outside = g.On is null && _ghostSnappedOn is not null;
-        BuildQueue.Add(new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside));
+        var boxes = Boxes(g.Building, g.Position, g.Rotation);
+        BuildQueue.Add(new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes });
         player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
         _ghostLift = 0;
     }

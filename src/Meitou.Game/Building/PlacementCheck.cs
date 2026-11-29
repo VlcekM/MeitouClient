@@ -14,6 +14,12 @@ public sealed record QueuedGhost(
     BuildingBuildData Building, Vector3 Position, Quaternion Rotation, int Floor, Vector2[]? Hull, string? Parent = null, bool Outside = false)
 {
     /// <summary>
+    /// Its footprint boxes where it stands (<see cref="PlacementCheck.FootprintBoxes(IReadOnlyList{PlacedMesh}, Func{string, ValueTuple{Vector3,
+    /// Vector3}?}, Vector3, Quaternion)"/>), what a ghost on the terrain is tested against; null when not known (then its <see cref="Hull"/> is).
+    /// </summary>
+    public FootprintBox[]? Boxes { get; init; }
+
+    /// <summary>
     /// The signature before <c>Outside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public QueuedGhost(BuildingBuildData building, Vector3 position, Quaternion rotation, int floor, Vector2[]? hull, string? parent)
@@ -321,6 +327,10 @@ public static class PlacementCheck
     /// </summary>
     const float MaxFloorRise = 5;
     /// <summary>
+    /// The half width of the ghost's centre line (<see cref="CentreLine"/>, engine choice).
+    /// </summary>
+    const float CentreLineRadius = 0.5f;
+    /// <summary>
     /// The slope the original refuses outright (the ground's normal Y below 0.2).
     /// </summary>
     const float SteepestNormalY = 0.2f;
@@ -416,11 +426,14 @@ public static class PlacementCheck
         || q.SnappedOn is { IsLevel: false } && q.Sites.FirstOrDefault(s => s.Id == parent) is null;
 
     /// <summary>
-    /// A building under the ghost's centre <paramref name="at"/> that blocks it; None when there is none.
+    /// A building under the ghost's centre <paramref name="at"/> that blocks it; None when there is none. On the terrain only a building whose
+    /// collision the ghost's centre line passes through (<see cref="CentreLine"/>) is under it: the original's ghost goes where the cursor's ray meets
+    /// the ground or a building, so a ghost on the ground inside another building's hull (beside a gate, in its arch) is not in it.
     /// </summary>
     static PlacementFailure CentreBlock(PlacementQuery q, Vector2 at, Vector2[]? hull, string? parent)
     {
         var ghostFootprint = q.Services.Footprint(q.Building.Id);
+        FootprintBox[]? line = q.On is null ? [CentreLine(q, ghostFootprint)] : null;
         // A building under the ghost's centre (the one it stands in aside): another town's or the level's (not ours), or an unfinished site of ours.
         foreach (var site in q.Sites)
         {
@@ -430,13 +443,40 @@ public static class PlacementCheck
                 && q.Services.Footprint(site.Record) is { } siteFootprint
                 && (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, siteFootprint))
                 && Contains(siteFootprint.Place(site.Position, site.Rotation), at)
-                && Reaches(q, hull, siteFootprint, site.Position, site.Rotation))
+                && UnderCentre(q, line, hull, siteFootprint, site.Position, site.Rotation))
                 return site.Complete ? PlacementFailure.TooCloseToBuilding : PlacementFailure.InsideIncomplete;
         }
         foreach (var other in q.Services.StaticAround(at, 20))
-            if (Blocks(q, other, parent) && Contains(other.Hull, at)) return PlacementFailure.NotOwnedBuilding;
+        {
+            if (!Blocks(q, other, parent) || !Contains(other.Hull, at)) continue;
+            if (UnderCentre(q, line, hull, q.Services.Footprint(other.Record), other.Position, other.Rotation))
+                return PlacementFailure.NotOwnedBuilding;
+        }
         return PlacementFailure.None;
     }
+
+    /// <summary>
+    /// The ghost's upright centre line as a thin box (engine stand-in for the cursor's ray), from its footprint's bottom to its top (else from its
+    /// origin up its <c>building height</c>).
+    /// </summary>
+    static FootprintBox CentreLine(PlacementQuery q, BuildingFootprint? footprint)
+    {
+        float bottom = footprint?.YMin ?? 0;
+        float top = footprint?.YMax ?? q.Building.BuildingHeight;
+        var centre = q.Position + new Vector3(0, (bottom + top) / 2, 0);
+
+        var half = new Vector3(CentreLineRadius, (top - bottom) / 2, CentreLineRadius);
+
+        return new FootprintBox(centre, (Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ), half);
+    }
+
+    /// <summary>
+    /// Whether a building <paramref name="other"/> whose footprint holds the ghost's centre is under it: on the terrain its collision meets the
+    /// centre <paramref name="line"/>, on a floor (no line) its collision reaches into the ghost's footprint <paramref name="hull"/>.
+    /// </summary>
+    static bool UnderCentre(PlacementQuery q, FootprintBox[]? line, Vector2[]? hull, BuildingFootprint? other, Vector3 position,
+        Quaternion rotation) =>
+        line is null ? Reaches(q, hull, other, position, rotation) : Meets(line, other, position, rotation);
 
     /// <summary>
     /// Whether a level building may block the ghost: not the one it stands in (<paramref name="parent"/>), nor one it passes (a record it passes
@@ -446,8 +486,9 @@ public static class PlacementCheck
         other.Id != parent && !q.Passes(other.Record, other.Position, other.Rotation);
 
     /// <summary>
-    /// What the ghost's footprint <paramref name="hull"/> overlaps: the floor's edge, a building, a site, a queued ghost or a character;
-    /// None when nothing.
+    /// What the ghost overlaps: the floor's edge, a building, a site, a queued ghost or a character; None when nothing. On the terrain (and snapped
+    /// to a building's outside) its footprint boxes (<see cref="FootprintBoxes(PlacementQuery)"/>) are tested in 3D against the other buildings'
+    /// collision and the queued ghosts' boxes, as the original does; on a building's floor its footprint <paramref name="hull"/> (engine stand-in).
     /// </summary>
     static PlacementFailure HullBlock(PlacementQuery q, Vector2[] hull, Vector2 at, string? parent)
     {
@@ -455,36 +496,83 @@ public static class PlacementCheck
         // indoor hull.
         if (q.On is { } on && hull.Any(p => Distance(on.Footprint, p) > 0)) return PlacementFailure.TooCloseToBuilding;
         if (CutsStructure(q, hull)) return PlacementFailure.TooCloseToBuilding;
-        var ghostFootprint = q.Services.Footprint(q.Building.Id);
-        float reach = hull.Max(p => Vector2.Distance(p, at)) + 150;
+
+        var boxes = q.On is null ? FootprintBoxes(q) : null;
+        if (StaticBlocks(q, hull, boxes, at, parent) || SiteBlocks(q, hull, boxes, parent) || QueuedBlocks(q, hull, boxes, parent))
+            return PlacementFailure.TooCloseToBuilding;
+
+        return CharacterBlock(q, hull);
+    }
+
+    /// <summary>
+    /// Whether a level building round <paramref name="at"/> meets the ghost: its collision cuts one of the ghost's <paramref name="boxes"/>, or on a
+    /// floor (no boxes) its footprint overlaps <paramref name="hull"/> and its collision reaches into the ghost.
+    /// </summary>
+    static bool StaticBlocks(PlacementQuery q, Vector2[] hull, FootprintBox[]? boxes, Vector2 at, string? parent)
+    {
+        float reach = MathF.Max(hull.Max(p => Vector2.Distance(p, at)), BoxReach(boxes, at)) + 150;
         foreach (var other in q.Services.StaticAround(at, reach))
         {
-            if (Blocks(q, other, parent) && Overlap(hull, other.Hull) && Reaches(q, hull, q.Services.Footprint(other.Record), other.Position, other.Rotation))
-                return PlacementFailure.TooCloseToBuilding;
+            if (!Blocks(q, other, parent)) continue;
+
+            var footprint = q.Services.Footprint(other.Record);
+            bool meets = boxes is not null
+                ? Meets(boxes, footprint, other.Position, other.Rotation)
+                : Overlap(hull, other.Hull) && Reaches(q, hull, footprint, other.Position, other.Rotation);
+            if (meets) return true;
         }
 
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a site meets the ghost, as <see cref="StaticBlocks"/> has it for a level building; a site on another floor of the building the ghost
+    /// stands in, or one it passes, never does.
+    /// </summary>
+    static bool SiteBlocks(PlacementQuery q, Vector2[] hull, FootprintBox[]? boxes, string? parent)
+    {
+        var ghostFootprint = q.Services.Footprint(q.Building.Id);
         foreach (var site in q.Sites)
         {
-            if (site.Id != parent
-                && !OtherFloor(q, parent, site.Parent, site.Floor)
-                && !q.Passes(site.Record, site.Position, site.Rotation)
-                && q.Services.Footprint(site.Record) is { } f
-                && (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, f))
-                && Overlap(hull, f.Place(site.Position, site.Rotation))
-                && Reaches(q, hull, f, site.Position, site.Rotation))
-                return PlacementFailure.TooCloseToBuilding;
+            if (site.Id == parent || OtherFloor(q, parent, site.Parent, site.Floor) || q.Passes(site.Record, site.Position, site.Rotation)) continue;
+            if (q.Services.Footprint(site.Record) is not { } f) continue;
+
+            bool meets = boxes is not null
+                ? Meets(boxes, f, site.Position, site.Rotation)
+                : (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, f))
+                    && Overlap(hull, f.Place(site.Position, site.Rotation))
+                    && Reaches(q, hull, f, site.Position, site.Rotation);
+            if (meets) return true;
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a queued ghost meets the ghost: one of its footprint boxes meets one of <paramref name="boxes"/> (the original tests box against box),
+    /// else (on a floor, or a queued ghost without boxes) their footprints overlap at the same height.
+    /// </summary>
+    static bool QueuedBlocks(PlacementQuery q, Vector2[] hull, FootprintBox[]? boxes, string? parent)
+    {
+        var ghostFootprint = q.Services.Footprint(q.Building.Id);
         foreach (var queued in q.Queued)
         {
-            if (queued.Hull is not null
-                && !OtherFloor(q, parent, queued.Parent, queued.Floor)
-                && !q.PassesQueued(queued)
-                && (q.SnappedOn is null && !queued.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, queued.Position.Y,
-                    q.Services.Footprint(queued.Building.Id), queued.Building.BuildingHeight))
-                && Overlap(hull, queued.Hull))
-                return PlacementFailure.TooCloseToBuilding;
+            if (OtherFloor(q, parent, queued.Parent, queued.Floor) || q.PassesQueued(queued)) continue;
+
+            if (boxes is not null && queued.Boxes is { } theirs)
+            {
+                if (Meets(boxes, theirs)) return true;
+                continue;
+            }
+            if (queued.Hull is null) continue;
+
+            var theirFootprint = q.Services.Footprint(queued.Building.Id);
+            bool sameHeight = q.SnappedOn is null && !queued.Outside
+                || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, queued.Position.Y, theirFootprint, queued.Building.BuildingHeight);
+            if (sameHeight && Overlap(hull, queued.Hull)) return true;
         }
-        return CharacterBlock(q, hull);
+
+        return false;
     }
 
     /// <summary>
@@ -833,6 +921,111 @@ public static class PlacementCheck
         else
             step = m.Down + m.Up < 0 ? (m.Up - m.Down) * 0.5f : m.Down < 0 ? -m.Down : m.Up < 0 ? m.Up : 0;
         return (step, new VerticalMargins(m.Down + step, m.Up - step));
+    }
+
+    #endregion
+
+    #region Footprint boxes
+
+    /// <summary>
+    /// The ghost's footprint boxes where it stands (<see cref="FootprintBoxes(IReadOnlyList{PlacedMesh}, Func{string, ValueTuple{Vector3, Vector3}?},
+    /// Vector3, Quaternion)"/>).
+    /// </summary>
+    static FootprintBox[] FootprintBoxes(PlacementQuery q) => FootprintBoxes(q.Parts, q.Services.PartBounds, q.Position, q.Rotation);
+
+    /// <summary>
+    /// A building's footprint boxes at <paramref name="position"/> turned by <paramref name="rotation"/> (<b>Verified</b>, <c>FUN_1407e5f80</c>,
+    /// <c>FUN_1404d9530</c>, <c>FUN_1404d1e60</c>): one per BUILDING_PART with <c>affects footprint</c>, its mesh's bounds box scaled, turned and
+    /// moved with the part (<paramref name="parts"/> laid out at the origin, as <see cref="PlacementQuery.Parts"/>). A part whose bounds are not
+    /// known yet has none, and a building without such parts has none at all, so nothing is ever too close to it.
+    /// </summary>
+    public static FootprintBox[] FootprintBoxes(IReadOnlyList<PlacedMesh> parts, Func<string, (Vector3 Min, Vector3 Max)?> bounds,
+        Vector3 position, Quaternion rotation)
+    {
+        var ghost = Matrix4x4.CreateFromQuaternion(Normalised(rotation)) * Matrix4x4.CreateTranslation(position);
+        var boxes = new List<FootprintBox>();
+        foreach (var part in parts)
+        {
+            if (!part.Source.GetBool("affects footprint") || bounds(part.MeshPath) is not { } box) continue;
+            boxes.Add(FootprintBox.Of(box.Min, box.Max, part.Transform * ghost));
+        }
+
+        return [.. boxes];
+    }
+
+    /// <summary>
+    /// Whether one of <paramref name="boxes"/> meets the collision of a building <paramref name="other"/> at <paramref name="position"/> turned by
+    /// <paramref name="rotation"/> (<b>Verified</b>, <c>FUN_1404d2f40</c>: each box's overlap query against the physics shapes): one of its triangles
+    /// cuts the box, or the box's centre lies in one of its solids. A building without collision meets nothing.
+    /// </summary>
+    static bool Meets(FootprintBox[] boxes, BuildingFootprint? other, Vector3 position, Quaternion rotation)
+    {
+        if (other is not { Triangles.Length: > 0 } || boxes.Length == 0) return false;
+
+        var turn = Normalised(rotation);
+        foreach (var box in boxes)
+        {
+            var local = box.Into(position, turn);
+            if (WithinBounds(local, other) && Meets(local, other)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="box"/> (in the building's own space) reaches the box round the building's collision <paramref name="other"/>.
+    /// </summary>
+    static bool WithinBounds(FootprintBox box, BuildingFootprint other)
+    {
+        var (axes, half) = (box.Axes, box.Half);
+        var reach = Vector3.Abs(axes.X) * half.X + Vector3.Abs(axes.Y) * half.Y + Vector3.Abs(axes.Z) * half.Z;
+        var (min, max) = other.Bounds;
+
+        return box.Centre.X + reach.X >= min.X && box.Centre.X - reach.X <= max.X
+            && box.Centre.Z + reach.Z >= min.Y && box.Centre.Z - reach.Z <= max.Y
+            && box.Centre.Y + reach.Y >= other.YMin && box.Centre.Y - reach.Y <= other.YMax;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="box"/> (in the building's own space) meets the building's collision <paramref name="other"/>.
+    /// </summary>
+    static bool Meets(FootprintBox box, BuildingFootprint other)
+    {
+        var corners = other.Triangles;
+        for (int i = 0; i + 2 < corners.Length; i += 3)
+            if (box.Meets(corners[i], corners[i + 1], corners[i + 2])) return true;
+
+        foreach (var (start, count) in other.Solids)
+            if (box.Inside(corners, start, count)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether one of <paramref name="boxes"/> meets one of <paramref name="theirs"/> (<b>Verified</b>, <c>FUN_1404d48f0</c>: a box test against
+    /// every other ghost's footprint boxes).
+    /// </summary>
+    static bool Meets(FootprintBox[] boxes, FootprintBox[] theirs)
+    {
+        foreach (var box in boxes)
+        {
+            foreach (var other in theirs)
+                if (box.Meets(other)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// How far from <paramref name="at"/> (X, Z) the farthest of <paramref name="boxes"/> reaches; 0 without boxes.
+    /// </summary>
+    static float BoxReach(FootprintBox[]? boxes, Vector2 at)
+    {
+        float reach = 0;
+        foreach (var box in boxes ?? [])
+            reach = MathF.Max(reach, Vector2.Distance(new Vector2(box.Centre.X, box.Centre.Z), at) + box.Half.Length());
+
+        return reach;
     }
 
     #endregion
