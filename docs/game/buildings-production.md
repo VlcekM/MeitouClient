@@ -1121,9 +1121,12 @@ to `FUN_140836b70`: contribution k of the frame is x 0.6^k (counter `+0x174`, cl
   research load zero it (**Verified**, `FUN_140834390`, `FUN_140836cb0`, `FUN_1408360f0`). Available (`FUN_1408333b0`): not `blueprint only`, not finished or queued,
   `level` <= tech level, requirements met leniently (`FUN_140832fa0` with its flag set, **Verified**: a RESEARCH finished, another record
   unlocked, or else that record's own `requirements` all met strictly, one level, an empty list passing; blueprint learning `FUN_1402b65d0`
-  checks strictly), grouped by `category`. The research window's queue click (`FUN_1404976c0`) checks leniently too (**Verified**, disassembly: flags 1, 1;
-  "Cannot research '{1}'. Requirements not met." otherwise), so a research one unfinished requirement away queues and completes: base Tech Level 2 needs the research
-  Small House, which needs nothing (#363). Meitou skips it.
+  checks strictly), no unmet requirement `blueprint only` (`FUN_140830490` with its flag set, **Verified** by decompile: Nodachi stays hidden until Katanas
+  is learned), grouped by `category`. The research window's queue click (`FUN_1404976c0`) checks leniently too (**Verified**, disassembly of 1.0.68
+  `kenshi_x64.exe` at `140497810`: r8b and r9b 1; "Cannot research '{1}'. Requirements not met." otherwise), so a research one unfinished requirement away
+  queues and completes, a "II" before its "I" (#363, #1707). **Verified** in the original (1.0.65 through the Kenshi harness, a save with only the default start
+  research): Smithing lists Hats and Headgear, Basic Weapon Grades and Simple Clothing Types beside their unfinished Clothing Manufacture and Basic Weapon
+  Smithing. Meitou does the same (`ProductionSystem.Available`).
 - **Queue** (`FUN_1408348a0`): needs `level` <= bench level (`FUN_140830a30` names the missing level) and the cost
   paid (`FUN_1408343c0`): `cost` items (of the repetition, below) summed over the inventories of the
   player's research benches (**Verified**: `FUN_14082e750` runs a `BuildingFinderNearestAllies_Function` at the position of the camera focus node
