@@ -413,16 +413,11 @@ public sealed partial class AiSystem
             GoalFollowed(goal) is >= 0 and var at && _system._combat is { } combat && CharacterFacts.ImmediateThreat(combat, _world, at);
 
         /// <summary>
-        /// The slot of a follow goal's target hand (the goal's <c>targeting</c>, filled by <c>FUN_1402704e0</c>): SQUAD_MISSION the contract's
-        /// mission target, else <see cref="Followed"/> (the squad leader or the slave owner); -1 for none or one not in the world.
+        /// The slot of the goal's target hand (<see cref="Guarded"/>, the goal's <c>targeting</c>, as 45 Bodyguard's desire and pick read it); -1 for
+        /// an empty hand or one not in the world.
         /// </summary>
-        int GoalFollowed(AiGoal goal)
-        {
-            if (goal.Task.Target == TaskTargetType.SquadMission)
-                return _world.Characters.TryResolveNext(_board.MissionTarget, out int at) ? at : -1;
-
-            return Followed();
-        }
+        int GoalFollowed(AiGoal goal) =>
+            _world.Characters.TryResolveNext(Guarded(goal.Task.Target, _mind.Squad, _board), out int at) ? at : -1;
 
         /// <summary>
         /// Whether goal <paramref name="type"/> is its own plan, acted out by an engine system (the assault, the combat goals, Medic:
