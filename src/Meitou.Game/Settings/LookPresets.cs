@@ -396,7 +396,7 @@ sealed class LookPresets(SettingsMenu menu)
     internal static string? ImpactOf(string label) => label switch
     {
         "Indirect light" or WorldFrame.GiCharactersSwitch or "Lamp shadows" or "Indoor GI" or "Planetshine" or "Reflections" or "Anti-aliasing"
-            or "Hybrid GI" or WorldFrame.GiCacheSwitch or WorldFrame.TracedGrassSwitch or WorldFrame.TracedFarCascadesSwitch or WorldFrame.SunShadowsChoice
+            or "Hybrid GI" or WorldFrame.GiCacheSwitch or WorldFrame.TracedGrassSwitch or WorldFrame.SunShadowsChoice
             or WorldFrame.WaterReflectionSlider or "Ground parallax" or "Render scale (upscaler)" => "High impact",
         "Ambient occlusion" or "Ground-truth occlusion" or WorldFrame.GtaoQualitySlider or "Light shafts" or "Water" or "Clouds" or "Cloud shadows"
             or "Ground trails" or "Ground displacement (tessellation)" or "Ground parallax distance (m)" or "Terrain outline refinement (tessellation)"

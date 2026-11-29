@@ -4,8 +4,8 @@ namespace Meitou.Game.Rendering.Shadows;
 /// <summary>
 /// The sun's shadows as one setting (docs/render-shadows.md "Modes and resources"), for a settings control to bind to: <see cref="Off"/> draws no
 /// shadow maps and traces no rays (the sun is shaded by the clouds and the ground's own relief alone; the light shafts and the lit dust then see no
-/// shadow), <see cref="Cascades"/> the shadow maps, the game's or Meitou's by the <c>shadows</c> switch, <see cref="Traced"/> rays to the sun (needs
-/// ray queries and Indirect light; without them the frame falls back to the cascades).
+/// shadow), <see cref="Cascades"/> the shadow maps, the game's or Meitou's by the <c>shadows</c> switch, <see cref="Traced"/> rays to the sun near the
+/// camera and cascades further away (needs ray queries and Indirect light; without them the frame falls back to the cascades).
 /// </summary>
 public enum SunShadowMode
 {
@@ -20,7 +20,7 @@ public enum SunShadowMode
     Cascades,
 
     /// <summary>
-    /// Rays to the sun, falling back to the cascades without ray queries and Indirect light.
+    /// Rays to the sun near the camera and cascades further away, falling back to the cascades without ray queries and Indirect light.
     /// </summary>
     Traced,
 }

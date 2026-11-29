@@ -487,9 +487,9 @@ public static class Enhancements
         new("traced", "Traced sun shadows", "cascades", "ray-traced",
             () => post.TracedSun, v => post.TracedSun = v,
             "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel "
-                + "at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, "
-                + "characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by "
-                + "default)"),
+                + "near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, "
+                + "characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray "
+                + "tracing and Indirect light; off by default)"),
         new("previewsun", "Portrait and editor sun", "key light", "fixed sun",
             () => Characters.PreviewStudio.Sun, v => Characters.PreviewStudio.Sun = v,
             "the game lights its portraits and the character editor with a plain key light and nothing else; Meitou sets a fixed warm sun high on "

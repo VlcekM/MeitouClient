@@ -378,11 +378,6 @@ static partial class WorldFrame
     public const string TracedGrassSwitch = "Traced grass shadows";
 
     /// <summary>
-    /// The traced sun shadows near, cascades far (<see cref="PostOptions.TracedFarCascades"/>), the <see cref="SunShadowsChoice"/>'s fourth position.
-    /// </summary>
-    public const string TracedFarCascadesSwitch = "Cascades past traced shadows";
-
-    /// <summary>
     /// The hybrid GI's parts as switches (<see cref="PostOptions.GiRelocate"/>, <see cref="PostOptions.GiCloudShadows"/>,
     /// <see cref="PostOptions.GiCache"/>).
     /// </summary>
@@ -517,7 +512,7 @@ static partial class WorldFrame
     /// The switches the <see cref="ChoiceSliders"/> replace on screen.
     /// </summary>
     public static readonly string[] ChoiceDrivenSwitches =
-        ["Shadows", "Traced sun shadows", TracedFarCascadesSwitch, "Ambient occlusion", "Ground-truth occlusion", "Indirect light", "Hybrid GI"];
+        ["Shadows", "Traced sun shadows", "Ambient occlusion", "Ground-truth occlusion", "Indirect light", "Hybrid GI"];
 
     /// <summary>
     /// The weather particles slider's position for the renderer's state: 0 off, 1 quarter, 2 half, 3 by sprite size (auto), 4 full size.
@@ -654,7 +649,7 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// Sun shadows (Off / Faithful cascades / Meitou cascades / Traced / Traced near, cascades far), ambient occlusion (Off / SSAO / GTAO) and
+    /// Sun shadows (Off / Faithful cascades / Meitou cascades / Traced near, cascades far), ambient occlusion (Off / SSAO / GTAO) and
     /// global illumination (Off / Probes / Probes + hybrid) as choices: each reads and writes the Faithful / Meitou switches and the shadow distance
     /// it stands for, so a settings file of the switches still loads. Both settings panels have them (each where it has the switches). Traced needs
     /// the indirect light (the rays use its scene), so choosing it turns the GI on, and the GI off leaves the cascades.
@@ -664,7 +659,7 @@ static partial class WorldFrame
         if (sliders.FirstOrDefault(s => s.Label == ShadowDistanceSlider) is { } distance && g.Shadow is { } shadow
             && ChoiceToggle(toggles, "Shadows") is not null)
         {
-            sliders.Add(new Slider(SunShadowsChoice, 0, 4, () => SunShadowsMode(toggles, shadow),
+            sliders.Add(new Slider(SunShadowsChoice, 0, 3, () => SunShadowsMode(toggles, shadow),
                 v => SetSunShadowsMode(toggles, shadow, distance, ChoiceIndex(v)), "0"));
         }
 
@@ -698,21 +693,20 @@ static partial class WorldFrame
     static int ChoiceIndex(float v) => (int)MathF.Round(v);
 
     /// <summary>
-    /// The <see cref="SunShadowsChoice"/> the switches stand for: 0 off, 1 Faithful cascades, 2 Meitou cascades, 3 traced, 4 traced near and
-    /// cascades far.
+    /// The <see cref="SunShadowsChoice"/> the switches stand for: 0 off, 1 Faithful cascades, 2 Meitou cascades, 3 traced near and cascades far.
     /// </summary>
     static float SunShadowsMode(List<Toggle> toggles, ShadowPass shadow) =>
         ChoiceFromSwitches(SunShadowsChoice, label => ChoiceOn(toggles, label), shadow.Enabled);
 
     /// <summary>
     /// The value of the technique choice <paramref name="choice"/> the switches stand for (<paramref name="on"/>: a switch is on its Meitou side;
-    /// <paramref name="shadows"/>: the sun's shadows are drawn): sun shadows 0 off, 1 Faithful cascades, 2 Meitou cascades, 3 traced, 4 traced near
-    /// and cascades far; ambient occlusion 0 off, 1 SSAO, 2 GTAO; global illumination 0 off, 1 probes, 2 probes and hybrid.
+    /// <paramref name="shadows"/>: the sun's shadows are drawn): sun shadows 0 off, 1 Faithful cascades, 2 Meitou cascades, 3 traced near and
+    /// cascades far; ambient occlusion 0 off, 1 SSAO, 2 GTAO; global illumination 0 off, 1 probes, 2 probes and hybrid.
     /// </summary>
     internal static float ChoiceFromSwitches(string choice, Func<string, bool> on, bool shadows) => choice switch
     {
         SunShadowsChoice => !shadows ? 0
-            : on("Traced sun shadows") ? on(TracedFarCascadesSwitch) ? 4 : 3
+            : on("Traced sun shadows") ? 3
             : on("Shadows") ? 2
             : 1,
         OcclusionChoice => !on("Ambient occlusion") ? 0
@@ -724,12 +718,12 @@ static partial class WorldFrame
     };
 
     /// <summary>
-    /// Sets the switches and the shadow distance for the <see cref="SunShadowsChoice"/> <paramref name="mode"/>.
+    /// Sets the switches and the shadow distance for the <see cref="SunShadowsChoice"/> <paramref name="mode"/>; an older settings file's 4 (its
+    /// traced near, cascades far, past the pure traced 3) is traced as 3 is.
     /// </summary>
     static void SetSunShadowsMode(List<Toggle> toggles, ShadowPass shadow, Slider distance, int mode)
     {
         ChoiceSet(toggles, "Traced sun shadows", mode >= 3);
-        if (mode >= 3) ChoiceSet(toggles, TracedFarCascadesSwitch, mode == 4);
         if (mode == 0)
         {
             distance.Set(distance.Min);
@@ -1269,9 +1263,8 @@ static partial class WorldFrame
         toggles.AddRange(GiHybridToggles(post.Options));
         toggles.Add(new Toggle(GiCharactersSwitch, () => post.Options.CharacterOcclusion, v => post.Options.CharacterOcclusion = v));
 
-        // The traced sun shadows' grass, a plain on / off row, and their far cascades (the sun shadows' choice); they act while the sun is traced.
+        // The traced sun shadows' grass, a plain on / off row; it acts while the sun is traced.
         toggles.Add(new Toggle(TracedGrassSwitch, () => post.Options.TracedGrass, v => post.Options.TracedGrass = v));
-        toggles.Add(new Toggle(TracedFarCascadesSwitch, () => post.Options.TracedFarCascades, v => post.Options.TracedFarCascades = v));
     }
 
     /// <summary>
@@ -1543,8 +1536,7 @@ static partial class WorldFrame
                 (_, worldToClip, planes, lodEye) => lo.DrawLandmarksDepth(worldToClip, lodEye, planes, render, gpu.Terrain))
             : (ShadowPass.LandmarkCasters?)null;
         shadow.CameraFlying = gpu.CameraFlying;
-        shadow.Traced = gpu.Traced;   // the rays take the sun, characters included (Gi.TracedCharacters)
-        shadow.FarCascades = gpu.PostChain is { Options.TracedFarCascades: true };   // ... as far as the handoff, the cascades past it
+        shadow.Traced = gpu.Traced;   // the rays take the sun, characters included (Gi.TracedCharacters), as far as the handoff
         shadow.Render(view, light.SunDirection, casters.Draw, sunHeight, landmarks, casters.Prepare);
         shadow.CasterStats = casters.Stats();
     }

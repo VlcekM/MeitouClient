@@ -143,9 +143,6 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Lamp shadows", false, false, true, High: false),
         // The characters' traced indirect light: 2.7 ms on a close-up, 3.6 in a hall full of characters; High keeps GTAO without it.
         new(WorldFrame.GiCharactersSwitch, false, false, true, High: false),
-        // Off in every tier: with the rays on, they take the sun at every distance. With the cascades past 2000 the shadows of trees changed
-        // (sharp to soft) as the camera moved the band over them.
-        new(WorldFrame.TracedFarCascadesSwitch, false, false, false, High: false),
         new(WorldFrame.TracedGrassSwitch, false, false, false, High: false, Extreme: true),
 
         // Metal: the hybrid GI's radiance cache and the probes' 64 rays at Extreme only (docs/metal-performance-memory.md "Metal profiler": an M6 at
@@ -173,7 +170,7 @@ sealed class QualityTiers(SettingsMenu menu)
     /// The tier switches that need the indirect light's traced scene: off, whatever the tier, while it is off (no ray tracing on the device).
     /// </summary>
     internal static readonly string[] TracedSwitches =
-        ["Hybrid GI", "Traced sun shadows", WorldFrame.TracedFarCascadesSwitch, "Lamp shadows", WorldFrame.GiCharactersSwitch];
+        ["Hybrid GI", "Traced sun shadows", "Lamp shadows", WorldFrame.GiCharactersSwitch];
 
     /// <summary>
     /// The tier switches of the indirect light itself: off, whatever the tier, on a device without the GI (no ray queries, <c>--no-gi</c>; <see

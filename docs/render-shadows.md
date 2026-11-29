@@ -158,16 +158,17 @@ the volume 0.09-0.11 ms, a close-up character 0.06 ms. With a still camera the f
 
 ## Traced near, cascades far
 
-`TracedFarCascades` (the switch of the sun shadows' fourth position, "Traced near, cascades far": Meitou engine choice, off by default, on in the
-Meitou-local (this branch): no tier turns the far cascades on (`QualityTiers`); the switch stays. **Observed** (a scene with trees, 2560x1440): with them the shadows of trees turn from sharp to soft blobs in the band at view depth 1600-2000, which moves over the trees with the camera (10,900 pixels differ by more than 15 levels against the rays at every depth), and the frame cost more (12.1 ms against 10.0).
-tiers that trace the sun, Ultra and Extreme; `ShadowPass.FarCascades`): the rays take the sun to view depth 2000 (`ShadowPass.TracedHandoff`)
+The traced sun always ends in cascades (the sun shadows' choice: Off / Faithful cascades / Meitou cascades / Traced near, cascades far; no
+position traces every depth; `ShadowPass.Handoff`): the rays take the sun to view depth 2000 (`ShadowPass.TracedHandoff`)
 and four cascades (`HandoffCascades`) from 1600 to the shadow range, split by the practical scheme without the focus rule (`CascadeSplits`), drawn, cached and filtered as the Meitou cascades are (their blocker search included). `atmoTracedShare` falls from 1 to 0 over 1600-2000 (cascade 0's
 first depth to `msHandoff`), the colour taking the cascades' share; past 2000 no pixel is marked traced, so the rays and the grass reach (`TracedDepth` 2000) end there. The
 sun map stays for what draws no traced pixel nearer than cascade 0 (shafts and lit dust switch at its first depth, `msVolumeServes`; `kenshiShadowMeitou` blends map into
 cascades over the band; a traced receiver's other share there reads the cascades alone, `msCascadesOnly`). A set shadow range under 4000 traces every depth
-as without the switch (the set range: the fog cap moves the effective one each frame). Cascade 0 (1600 to about 2800 at range 10000) is redrawn every frame, cascade 1
-every 4th; in a flight only cascade 0 is published, as with the cascades. A change of layout (the switch, a new cascade count, back from the rays) drops the stored
-cascades, so every one is drawn that frame instead of one far cascade a frame over stale layers (`ForgetCascades`).
+and draws no cascade (the set range: the fog cap moves the effective one each frame). Cascade 0 (1600 to about 2800 at range 10000) is redrawn every frame, cascade 1
+every 4th; in a flight only cascade 0 is published, as with the cascades. A change of layout (the range crossing 4000, a new cascade count, back from the rays) drops the stored
+cascades, so every one is drawn that frame instead of one far cascade a frame over stale layers (`ForgetCascades`). **Observed** (a scene with
+trees, 2560x1440, against the rays at every depth): the shadows of trees turn from sharp to soft in the band at view depth 1600-2000, which moves
+over them with the camera (10,900 pixels differ by more than 15 levels), and the frame costs more (12.1 ms against 10.0).
 
 ## Soft grazing sun
 

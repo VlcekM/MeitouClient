@@ -1740,7 +1740,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         toggles.AddRange(WorldFrame.GiHybridToggles(post));
         toggles.Add(SwitchToggle("traced"));
         toggles.Add(new Toggle(WorldFrame.TracedGrassSwitch, () => post.TracedGrass, v => post.TracedGrass = v));
-        toggles.Add(new Toggle(WorldFrame.TracedFarCascadesSwitch, () => post.TracedFarCascades, v => post.TracedFarCascades = v));
         toggles.Add(SwitchToggle("lampshadows"));
         toggles.Add(new Toggle(WorldFrame.GiCharactersSwitch, () => post.CharacterOcclusion, v => post.CharacterOcclusion = v));
     }

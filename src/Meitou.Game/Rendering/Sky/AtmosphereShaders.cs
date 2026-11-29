@@ -639,7 +639,7 @@ static class AtmosphereShaders
         int atmoReceiver = 0;
         // How much of the sun at a world point is written apart (tracedSunOut), on every receiver but the impostors: all of it while the contact shadows take the sun alone (bit 8:
         // with its cascades, PostProcess.ContactSun); while this view traces (uGiParams.z bit 4, uMsFlags.w above 0; the traced sun is the main view's) all of it at every depth with
-        // no cascade, else (ShadowPass.FarCascades) handed to the cascades over the band from cascade 0's first depth to where the rays end (msHandoff).
+        // no cascade under a short set range, else (ShadowPass.Handoff) handed to the cascades over the band from cascade 0's first depth to where the rays end (msHandoff).
         float atmoTracedShare(vec3 world)
         {
             int bits = int(uGiParams.z + 0.5);

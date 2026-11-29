@@ -1065,10 +1065,6 @@ msgstr ""
 msgid "Cancelled."
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
-msgid "Cascades past traced shadows"
-msgstr ""
-
 #: src/Meitou.Game/Building/BuildSearchBar.cs
 msgid "Categories"
 msgstr ""
@@ -4454,10 +4450,6 @@ msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
 msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs
-msgid "Ray traced"
-msgstr ""
-
-#: src/Meitou.Game/SettingsMenu.cs
 msgid "Ray traced + cascades"
 msgstr ""
 
@@ -4466,11 +4458,7 @@ msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of 
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
-msgid "Ray-traced shadows near the camera only; four soft cascades take over further away, where distant trees and buildings keep their shadows."
-msgstr ""
-
-#: src/Meitou.Game/Settings/SettingHints.cs
-msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgid "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. Needs ray tracing."
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -5206,7 +5194,7 @@ msgid "Sneak attack"
 msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light); or rays near the camera and soft cascades further away."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass shadows too, and soft cascades further away (needs ray tracing, turns on indirect light)."
 msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs
@@ -5794,7 +5782,7 @@ msgid "The game wrote no result.json into {1}; its log is {2}"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
-msgid "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near and soft cascades further away (both need ray tracing and turn on global illumination)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades further away (needs ray tracing and turns on global illumination)."
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs
@@ -5942,7 +5930,7 @@ msgid "The sky's light in shade, at night and indoors."
 msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs
-msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
+msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
@@ -6071,10 +6059,6 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
-msgstr ""
-
-#: src/Meitou.Game/Settings/LauncherSchema.cs
-msgid "Traced (ray tracing)"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
@@ -7184,7 +7168,7 @@ msgid "the game's sky has only its one low cloud layer; Meitou can add altocumul
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
-msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by default)"
+msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray tracing and Indirect light; off by default)"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs

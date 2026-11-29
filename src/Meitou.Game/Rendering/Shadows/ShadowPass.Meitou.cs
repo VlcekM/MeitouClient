@@ -394,7 +394,7 @@ public sealed unsafe partial class ShadowPass
     #region Cascade drawing
 
     /// <summary>
-    /// The view depth where the rays end with <see cref="FarCascades"/>: they hand the sun to cascade 0 over the band before it.
+    /// The view depth where the rays end (<see cref="Handoff"/>): they hand the sun to cascade 0 over the band before it.
     /// </summary>
     public const float TracedHandoff = 2000;
 
@@ -404,22 +404,16 @@ public sealed unsafe partial class ShadowPass
     public const float HandoffBand = 0.2f;
 
     /// <summary>
-    /// The cascades past the rays with <see cref="FarCascades"/>.
+    /// The cascades past the rays (<see cref="Handoff"/>).
     /// </summary>
     public const int HandoffCascades = 4;
 
     /// <summary>
     /// The sun is traced this frame (docs/render-shadows.md "Traced sun"): the rays take the sun of every lit surface, characters included, so the
-    /// receivers leave the cascades out of it; at every depth (no cascade is drawn), or with <see cref="FarCascades"/> as far as
-    /// <see cref="TracedHandoff"/>.
+    /// receivers leave the cascades out of it, as far as <see cref="TracedHandoff"/> and <see cref="HandoffCascades"/> cascades past it
+    /// (docs/render-shadows.md "Traced near, cascades far"), or at every depth (no cascade is drawn) under a set range without room for them.
     /// </summary>
     public bool Traced { get; set; }
-
-    /// <summary>
-    /// While traced: the rays end at <see cref="TracedHandoff"/> and <see cref="HandoffCascades"/> cascades take the sun from there to the range
-    /// (docs/render-shadows.md "Traced near, cascades far").
-    /// </summary>
-    public bool FarCascades { get; set; }
 
     /// <summary>
     /// The last publish's cascade count while the sun is traced (0: it is not; the receivers' <c>uMsFlags.w</c>).
@@ -437,10 +431,10 @@ public sealed unsafe partial class ShadowPass
     bool _storedHandoff;
 
     /// <summary>
-    /// The cascades this frame start where the rays end: traced with <see cref="FarCascades"/>, over a set range that leaves them room (the set
+    /// The cascades this frame start where the rays end: traced, over a set range that leaves them room (the set
     /// one, not <see cref="EffectiveRange"/>: the fog's cap and the memory guard move that from frame to frame, and each change of mode redraws all).
     /// </summary>
-    bool Handoff => Traced && FarCascades && Settings.Range >= 2 * TracedHandoff;
+    bool Handoff => Traced && Settings.Range >= 2 * TracedHandoff;
 
     /// <summary>
     /// One frame of the Meitou shadows: the splits, which cascades are drawn now (wanted, the far budget, a flight), the drawing, the blocker,

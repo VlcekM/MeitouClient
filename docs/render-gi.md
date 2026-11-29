@@ -250,8 +250,8 @@ a Metal traced scene, running the **same shaders** (`GiShaders.ProbeTrace`/`Prob
   kernels compute NDC with row 0 at the bottom, so the inverse they take has y turned round first. While traced the scene holds the casters
   (`MetalGiScene.Casters`): objects to the shadows' range, the small foliage by size on screen, cut parts as candidates, and the characters
   (`MetalTracedCharacters`: `TracedCharacters.Skin`, its push block renamed `Push`; a refittable bottom level each, the skinned buffers declared
-  written so their builds wait for the kernel). Traced near, cascades far ([render-shadows](render-shadows.md#traced-near-cascades-far)) as on Vulkan: the shared
-  `ShadowPass` takes the switch from the frame's post chain (`WorldGpu.PostChain`).
+  written so their builds wait for the kernel). Traced near, cascades far ([render-shadows](render-shadows.md#traced-near-cascades-far)) as on Vulkan, in the shared
+  `ShadowPass`.
 - **Lamp shadows** (`MetalLampShadows`, `MetalPostChain.RunLampShadows`, after the resolve): Vulkan's full-screen trace (every lamp of a pixel's
   cell; no tile cache on Metal, so the per-lamp passes do not run), the shared penumbra filter (`named`), the apply (reverse subtract) and floor (max)
   passes. While on, the scene holds the casters and the characters draw as the lamps' receivers (`uGiParams.z` bit 16).
