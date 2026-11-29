@@ -6066,3 +6066,15 @@ msgstr "Tu estilo tal como está ahora: {1}{2}. Lo que no fija queda tal como vi
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "Tu estilo tal como está ahora: {1}{2}. Lo que no fija sigue a Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Base de estrés"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Cámara y simulación en una base grande"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Base de estrés: cámara y simulación en una base grande"

@@ -6066,3 +6066,15 @@ msgstr "Dein Look, wie er jetzt ist: {1}{2}. Was er nicht festlegt, bleibt so, w
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "Dein Look, wie er jetzt ist: {1}{2}. Was er nicht festlegt, folgt weiter Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Stressbasis"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Kamera und Simulation in einer großen Basis"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Stressbasis: Kamera und Simulation in einer großen Basis"

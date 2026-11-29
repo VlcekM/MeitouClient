@@ -10,7 +10,7 @@
   const TIERS = ["low", "medium", "high", "ultra", "extreme", "baseline"];
 
   /** Scenarios in their order and names; the old kit's two (version 0) have names of their own. Others sort after, by id. */
-  const SCENARIOS = { bases: "Bases", "shark-flyby": "Shark flyby" };
+  const SCENARIOS = { bases: "Bases", "shark-flyby": "Shark flyby", "stress-base": "Stress base" };
   const LEGACY_SCENARIOS = { play: "Play benchmark", bases: "Base switch" };
 
   /** Groups of a scenario's segments as result.json names them (they differ per scenario); "all" sorts first, others by id. */
@@ -27,6 +27,14 @@
     views: "Heavy draw-distance angles (low grazing horizon sweep and high top-down overview) plus camera flights hopping between squad members.",
     flight: "Fixed camera flyby around the busy swamp town of Shark: a high 360\u00B0 orbit, a closer low orbit, and a low pass through the centre.",
     all: "Combined results across every measured segment in the scenario (excluding the initial uncounted settle)."
+  };
+
+  /** Descriptions of groups whose segments differ in a scenario, by scenario. */
+  const SCENARIO_GROUP_DESC = {
+    "stress-base": {
+      camera: "Basic camera movement around a large player base: stationary idle, 360\u00B0 orbit, zooming out and in, and steady panning.",
+      simulation: "The base's crowd under load: pathfinding bursts and combat at normal speed, then 2x and 5x speed while the fight goes on."
+    }
   };
 
   /** What the legacy view shows, under the controls. */
@@ -498,7 +506,11 @@
 
   function groupName(g) { return own(GROUPS, g) ? GROUPS[g] : g; }
 
-  function groupDesc(g) { return own(GROUP_DESC, g) ? GROUP_DESC[g] : ""; }
+  function groupDesc(g) {
+    const scenarioDesc = own(SCENARIO_GROUP_DESC, state.scenario) ? SCENARIO_GROUP_DESC[state.scenario] : {};
+    if (own(scenarioDesc, g)) return scenarioDesc[g];
+    return own(GROUP_DESC, g) ? GROUP_DESC[g] : "";
+  }
 
   function render() {
     document.getElementById("toolbar").hidden = false;

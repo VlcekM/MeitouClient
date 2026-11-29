@@ -6896,3 +6896,15 @@ msgstr "你当前的外观：{1}{2}。它未设置的部分保持游戏原样。
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "你当前的外观：{1}{2}。它未设置的部分继续跟随 Meitou。"
+
+#. machine-translated
+msgid "Stress base"
+msgstr "压力测试基地"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "大型基地中的镜头与模拟"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "压力测试基地：大型基地中的镜头与模拟"

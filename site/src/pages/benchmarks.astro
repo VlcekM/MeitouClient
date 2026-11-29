@@ -74,6 +74,38 @@ const basesGroups: [string, string, string, [string, string][]][] = [
   ],
 ];
 
+const stressGroups: [string, string, string, [string, string][]][] = [
+  [
+    'Camera',
+    'camera',
+    'Basic camera movement around the base.',
+    [
+      ['idle', 'Stationary camera looking at the base.'],
+      ['orbit', 'Full 360° camera rotation around the base.'],
+      ['zoom', 'Zooms out to maximum camera distance and back in.'],
+      ['pan', 'Smoothly pans the camera across the terrain at normal speed.'],
+    ],
+  ],
+  [
+    'Simulation',
+    'simulation',
+    "The base's crowd under load: pathfinding and combat at normal speed, then higher game speeds while the fight goes on.",
+    [
+      ['paths', 'Sends the squad or individual members to random destinations 20–200 m away every 0.5 s to stress pathfinding.'],
+      ['fight', 'Spawns six hostile NPCs beside the squad.'],
+      ['fight-on', 'Orders the squad to attack the nearest enemy.'],
+      ['speed-x2', 'Follows the squad leader at 2x game speed.'],
+      ['speed-x5', 'Follows the squad leader at 5x game speed.'],
+    ],
+  ],
+  [
+    'All segments',
+    'all',
+    'Combined results across every measured segment in the scenario (excluding settle).',
+    [],
+  ],
+];
+
 const sharkGroups: [string, string, string, [string, string][]][] = [
   [
     'Flight',
@@ -129,7 +161,8 @@ const sharkGroups: [string, string, string, [string, string][]][] = [
       <dl class="setup">
         <div><dt>Builds</dt><dd>Every release and each scheduled daily build (17:00 UTC); other builds can be benchmarked but not submitted</dd></div>
         <div><dt>Scenarios</dt><dd><strong>Bases</strong>: a frozen save (<code>bench-bases-2026-10-27</code>, two player bases), checked by hash.
-          <strong>Shark flyby</strong>: a new game's default start, the camera flown round the town Shark on a fixed path</dd></div>
+          <strong>Shark flyby</strong>: a new game's default start, the camera flown round the town Shark on a fixed path.
+          <strong>Stress base</strong>: a frozen save (<code>stress-base-2026-11-26</code>, a base of 163 player characters), checked by hash</dd></div>
         <div><dt>Graphics</dt><dd>A quality tier from default settings, Vulkan, windowed 1920x1080, no frame limit or vsync, no upscaler</dd></div>
         <div><dt>Runs</dt><dd>Two launches per scenario and tier; run 1 may be cache-cold, so the chart shows run 2 and run 1 dimmed, never an average</dd></div>
       </dl>
@@ -159,6 +192,26 @@ const sharkGroups: [string, string, string, [string, string][]][] = [
       <table class="groups">
         <tbody>
           {sharkGroups.map(([name, id, desc, segs]) => (
+            <tr>
+              <td><strong>{name}</strong><br /><code>{id}</code></td>
+              <td>
+                {desc}
+                {segs.length > 0 && (
+                  <ul class="seg-list">
+                    {segs.map(([seg, meaning]) => <li><code>{seg}</code> &mdash; {meaning}</li>)}
+                  </ul>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>Segments of the Stress base scenario</h3>
+      <p class="muted">The play benchmark's camera and simulation segments on a large player base. <code>settle</code> runs first and is
+      never counted.</p>
+      <table class="groups">
+        <tbody>
+          {stressGroups.map(([name, id, desc, segs]) => (
             <tr>
               <td><strong>{name}</strong><br /><code>{id}</code></td>
               <td>

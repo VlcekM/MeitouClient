@@ -1009,6 +1009,10 @@ msgstr ""
 msgid "Camera"
 msgstr ""
 
+#: launcher/Meitou.Launcher/Benchmarks/BenchmarkScenario.cs
+msgid "Camera and simulation on a large base"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
 msgid "Camera effects in the strategy camera"
 msgstr ""
@@ -5347,6 +5351,14 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkTiers.cs
 msgid "Streaming"
+msgstr ""
+
+#: launcher/Meitou.Launcher/Benchmarks/BenchmarkScenario.cs
+msgid "Stress base"
+msgstr ""
+
+#: launcher/Meitou.Launcher/Benchmarks/BenchmarkScenario.cs
+msgid "Stress base: camera and simulation on a large base"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkResultsPanel.cs

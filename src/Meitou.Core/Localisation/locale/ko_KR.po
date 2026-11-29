@@ -6063,3 +6063,15 @@ msgstr "현재 룩: {1}{2}. 설정하지 않은 항목은 출시된 게임 그�
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "현재 룩: {1}{2}. 설정하지 않은 항목은 계속 Meitou를 따릅니다."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "스트레스 기지"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "대규모 기지에서의 카메라와 시뮬레이션"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "스트레스 기지: 대규모 기지에서의 카메라와 시뮬레이션"

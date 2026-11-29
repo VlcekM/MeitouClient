@@ -17,7 +17,7 @@ sealed record BenchmarkScenario(string Id, string? Save, IReadOnlyList<string> G
     /// <summary>
     /// The scenarios this launcher knows, offered before a build has listed its own; a build without one skips it with a notice.
     /// </summary>
-    public static readonly IReadOnlyList<string> Known = [Default, "shark-flyby"];
+    public static readonly IReadOnlyList<string> Known = [Default, "shark-flyby", "stress-base"];
 
     /// <summary>
     /// The file a build's list is kept in, in its folder, so it is asked for once.
@@ -41,6 +41,7 @@ sealed record BenchmarkScenario(string Id, string? Save, IReadOnlyList<string> G
     {
         "bases" => LauncherText.Translate("Bases"),
         "shark-flyby" => LauncherText.Translate("Shark fly-by"),
+        "stress-base" => LauncherText.Translate("Stress base"),
         _ => id,
     };
 
@@ -51,6 +52,7 @@ sealed record BenchmarkScenario(string Id, string? Save, IReadOnlyList<string> G
     {
         "bases" => LauncherText.Translate("The play bench on a save"),
         "shark-flyby" => LauncherText.Translate("A new game, flying round Shark"),
+        "stress-base" => LauncherText.Translate("Camera and simulation on a large base"),
         _ => "",
     };
 
@@ -61,6 +63,7 @@ sealed record BenchmarkScenario(string Id, string? Save, IReadOnlyList<string> G
     {
         "bases" => LauncherText.Translate("Bases: the play bench on a save"),
         "shark-flyby" => LauncherText.Translate("Shark fly-by: a new game, flying round Shark"),
+        "stress-base" => LauncherText.Translate("Stress base: camera and simulation on a large base"),
         _ => id,
     };
 

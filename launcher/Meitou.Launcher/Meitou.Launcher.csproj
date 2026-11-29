@@ -17,6 +17,9 @@
     <AvaloniaResource Include="../../assets/branding/meitou-64.png" Link="Assets/meitou-64.png" />
     <!-- The app menu entry's icon on Linux (AppMenuEntry.cs). -->
     <EmbeddedResource Include="../../assets/branding/meitou-128.png" LogicalName="meitou-128.png" Link="Assets/meitou-128.png" />
+    <!-- The stress-base benchmark's save (Benchmarks/BenchmarkSave.cs). -->
+    <EmbeddedResource Include="../../assets/benchmark/stress-base-2026-11-26.zip" LogicalName="benchmark/stress-base-2026-11-26.zip"
+                      Link="Assets/stress-base-2026-11-26.zip" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meitou.Core\Meitou.Core.csproj" />

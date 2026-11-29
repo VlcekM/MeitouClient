@@ -6066,3 +6066,15 @@ msgstr "Ton style tel qu'il est maintenant : {1}{2}. Ce qu'il ne règle pas rest
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "Ton style tel qu'il est maintenant : {1}{2}. Ce qu'il ne règle pas continue de suivre Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Base de stress"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Caméra et simulation sur une grande base"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Base de stress : caméra et simulation sur une grande base"

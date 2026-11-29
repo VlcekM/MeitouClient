@@ -5,75 +5,111 @@ using System.Text;
 namespace Meitou.Launcher.Benchmarks;
 
 /// <summary>
-/// The benchmark's save: its zip downloaded once into <see cref="BenchmarkFolders.Downloads"/>, unpacked into <see cref="BenchmarkFolders.Save"/>
-/// and checked against the save hash before a session, and a fresh copy for each run.
+/// A benchmark scenario's save: its name (also its folder's), the save hash the benchmark expects (<see cref="BenchmarkSave.Hash"/> of the
+/// unpacked folder; the game checks it too) and where its zip comes from: a published <paramref name="Url"/>, downloaded once into
+/// <see cref="BenchmarkFolders.Downloads"/>, or a <paramref name="Resource"/> embedded in the launcher.
 /// </summary>
-sealed class BenchmarkSave(HttpClient http)
+sealed record BenchmarkSaveSource(string Name, string ExpectedHash, string? Url, string? Resource)
 {
     /// <summary>
-    /// The save's name, also its folder's.
+    /// The cached zip of a downloaded save.
     /// </summary>
-    public const string Name = "bench-bases-2026-10-27";
-
-    /// <summary>
-    /// Where the zip is published.
-    /// </summary>
-    const string Url = "https://github.com/Demitrix2k/meitou-bench/releases/download/bench-save-2026-10-27/bench-bases-2026-10-27.zip";
-
-    /// <summary>
-    /// The save hash the benchmark expects (<see cref="Hash"/> of the unpacked folder); the game checks it too.
-    /// </summary>
-    const string ExpectedHash = "ceb2fb186fcfce7d3841a947914eac89f37547b028fbf05fb760aa8613dac4ff";
-
-    /// <summary>
-    /// The cached zip.
-    /// </summary>
-    static string ZipPath => Path.Combine(BenchmarkFolders.Downloads, Name + ".zip");
+    public string ZipPath => Path.Combine(BenchmarkFolders.Downloads, Name + ".zip");
 
     /// <summary>
     /// The unpacked save.
     /// </summary>
-    static string Folder => Path.Combine(BenchmarkFolders.Save, Name);
+    public string Folder => Path.Combine(BenchmarkFolders.Save, Name);
 
     /// <summary>
     /// The copy a run loads.
     /// </summary>
-    public static string Copy => Path.Combine(BenchmarkFolders.SaveCopy, Name);
+    public string Copy => Path.Combine(BenchmarkFolders.SaveCopy, Name);
+}
+
+/// <summary>
+/// The benchmark's saves: each unpacked into <see cref="BenchmarkFolders.Save"/> and checked against its save hash before a session, and a fresh
+/// copy for each run.
+/// </summary>
+sealed class BenchmarkSave(HttpClient http)
+{
+    /// <summary>
+    /// <c>bases</c>' save, published by DemitriX.
+    /// </summary>
+    static readonly BenchmarkSaveSource Bases = new("bench-bases-2026-10-27",
+        "ceb2fb186fcfce7d3841a947914eac89f37547b028fbf05fb760aa8613dac4ff",
+        "https://github.com/Demitrix2k/meitou-bench/releases/download/bench-save-2026-10-27/bench-bases-2026-10-27.zip", null);
 
     /// <summary>
-    /// Makes sure the unpacked save is there and holds exactly the expected files: unpacked again from the zip (downloaded when missing) when
-    /// it is not. Throws <see cref="InvalidDataException"/> when even a fresh download does not match.
+    /// <c>stress-base</c>'s save, embedded (assets/benchmark).
     /// </summary>
-    public async Task EnsureAsync(IProgress<(long Done, long Total)> progress, CancellationToken ct)
-    {
-        if (Directory.Exists(Folder) && await Task.Run(() => Hash(Folder), ct) == ExpectedHash) return;
-        bool cached = File.Exists(ZipPath);
-        if (!cached) await DownloadAsync(progress, ct);
-        await UnpackAsync(ct);
-        if (await Task.Run(() => Hash(Folder), ct) == ExpectedHash) return;
+    static readonly BenchmarkSaveSource StressBase = new("stress-base-2026-11-26",
+        "c672e73c1738d3470ef947831f1562285cae235e26912d2d0ad71dcf1d41cf97", null, "benchmark/stress-base-2026-11-26.zip");
 
-        // A damaged cached zip: once more from GitHub.
-        File.Delete(ZipPath);
-        if (!cached) throw new InvalidDataException("the downloaded benchmark save does not match its hash");
-        await DownloadAsync(progress, ct);
-        await UnpackAsync(ct);
-        if (await Task.Run(() => Hash(Folder), ct) != ExpectedHash)
-            throw new InvalidDataException("the downloaded benchmark save does not match its hash");
+    /// <summary>
+    /// The saves this launcher can give a scenario.
+    /// </summary>
+    static readonly BenchmarkSaveSource[] Known = [Bases, StressBase];
+
+    /// <summary>
+    /// The save named <paramref name="name"/>; null for one this launcher cannot give.
+    /// </summary>
+    public static BenchmarkSaveSource? Find(string? name) => Known.FirstOrDefault(save => save.Name == name);
+
+    /// <summary>
+    /// Makes sure <paramref name="save"/> is unpacked and holds exactly the expected files: unpacked again from its zip (downloaded when missing)
+    /// when it is not. Throws <see cref="InvalidDataException"/> when even a fresh zip does not match.
+    /// </summary>
+    public async Task EnsureAsync(BenchmarkSaveSource save, IProgress<(long Done, long Total)> progress, CancellationToken ct)
+    {
+        if (await MatchesAsync(save, ct)) return;
+        if (save.Resource is { } resource)
+        {
+            await UnpackEmbeddedAsync(save, resource, ct);
+            if (!await MatchesAsync(save, ct)) throw new InvalidDataException($"the embedded benchmark save {save.Name} does not match its hash");
+            return;
+        }
+
+        await EnsureDownloadedAsync(save, progress, ct);
     }
 
     /// <summary>
-    /// Replaces <see cref="Copy"/> with a fresh copy of the checked save.
+    /// Replaces <paramref name="save"/>'s <see cref="BenchmarkSaveSource.Copy"/> with a fresh copy of the checked save.
     /// </summary>
-    public static Task CopyForRunAsync(CancellationToken ct) => Task.Run(() =>
+    public static Task CopyForRunAsync(BenchmarkSaveSource save, CancellationToken ct) => Task.Run(() =>
     {
-        if (Directory.Exists(Copy)) Directory.Delete(Copy, recursive: true);
-        CopyDirectory(Folder, Copy);
+        if (Directory.Exists(save.Copy)) Directory.Delete(save.Copy, recursive: true);
+        CopyDirectory(save.Folder, save.Copy);
     }, ct);
+
+    /// <summary>
+    /// Whether <paramref name="save"/>'s folder is there with its expected hash.
+    /// </summary>
+    static async Task<bool> MatchesAsync(BenchmarkSaveSource save, CancellationToken ct) =>
+        Directory.Exists(save.Folder) && await Task.Run(() => Hash(save.Folder), ct) == save.ExpectedHash;
+
+    /// <summary>
+    /// A published save: unpacked from the cached zip (downloaded when missing); a damaged cached zip is downloaded once more.
+    /// </summary>
+    async Task EnsureDownloadedAsync(BenchmarkSaveSource save, IProgress<(long Done, long Total)> progress, CancellationToken ct)
+    {
+        bool cached = File.Exists(save.ZipPath);
+        if (!cached) await DownloadAsync(save, progress, ct);
+        await UnpackAsync(save, ct);
+        if (await MatchesAsync(save, ct)) return;
+
+        // A damaged cached zip: once more from GitHub.
+        File.Delete(save.ZipPath);
+        if (!cached) throw new InvalidDataException("the downloaded benchmark save does not match its hash");
+        await DownloadAsync(save, progress, ct);
+        await UnpackAsync(save, ct);
+        if (!await MatchesAsync(save, ct)) throw new InvalidDataException("the downloaded benchmark save does not match its hash");
+    }
 
     /// <summary>
     /// The save hash of <paramref name="folder"/>: SHA-256 of a manifest with one line <c>&lt;sha256 hex&gt;  ./&lt;path&gt;\n</c> per file
     /// of the folder (relative, <c>/</c> separators), sorted by path (ordinal). Verified: the published zip's folder gives
-    /// <see cref="ExpectedHash"/>, as the old kit's <c>save-checksums.sha256</c> did.
+    /// <c>bench-bases-2026-10-27</c>'s expected hash, as the old kit's <c>save-checksums.sha256</c> did.
     /// </summary>
     public static string Hash(string folder)
     {
@@ -96,19 +132,19 @@ sealed class BenchmarkSave(HttpClient http)
     /// <summary>
     /// Downloads the zip into the cache through a partial file, reporting the bytes done and the total.
     /// </summary>
-    async Task DownloadAsync(IProgress<(long Done, long Total)> progress, CancellationToken ct)
+    async Task DownloadAsync(BenchmarkSaveSource save, IProgress<(long Done, long Total)> progress, CancellationToken ct)
     {
         Directory.CreateDirectory(BenchmarkFolders.Downloads);
-        string partial = ZipPath + ".partial";
+        string partial = save.ZipPath + ".partial";
         try
         {
-            using var response = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var response = await http.GetAsync(save.Url, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
             long total = response.Content.Headers.ContentLength ?? 0;
             await using (var source = await response.Content.ReadAsStreamAsync(ct))
             await using (var file = File.Create(partial))
                 await CopyWithProgressAsync(source, file, total, progress, ct);
-            File.Move(partial, ZipPath, overwrite: true);
+            File.Move(partial, save.ZipPath, overwrite: true);
         }
         finally
         {
@@ -137,20 +173,37 @@ sealed class BenchmarkSave(HttpClient http)
     }
 
     /// <summary>
-    /// Unpacks the cached zip into <see cref="Folder"/>, its single top folder (the save's) becoming the folder.
+    /// Unpacks <paramref name="save"/>'s cached zip into its folder.
     /// </summary>
-    static async Task UnpackAsync(CancellationToken ct)
+    static Task UnpackAsync(BenchmarkSaveSource save, CancellationToken ct) =>
+        UnpackAsync(save, staging => ZipFile.ExtractToDirectoryAsync(save.ZipPath, staging, ct));
+
+    /// <summary>
+    /// Unpacks <paramref name="save"/>'s zip embedded as <paramref name="resource"/> into its folder.
+    /// </summary>
+    static Task UnpackEmbeddedAsync(BenchmarkSaveSource save, string resource, CancellationToken ct) => UnpackAsync(save, async staging =>
     {
-        string staging = Folder + ".partial";
+        await using var zip = typeof(BenchmarkSave).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidDataException($"the launcher has no embedded {resource}");
+        await ZipFile.ExtractToDirectoryAsync(zip, staging, ct);
+    });
+
+    /// <summary>
+    /// Unpacks a zip with <paramref name="extract"/> into a staging folder, then moves it to <paramref name="save"/>'s folder, its single top
+    /// folder (the save's) becoming the folder.
+    /// </summary>
+    static async Task UnpackAsync(BenchmarkSaveSource save, Func<string, Task> extract)
+    {
+        string staging = save.Folder + ".partial";
         try
         {
             if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-            await ZipFile.ExtractToDirectoryAsync(ZipPath, staging, ct);
+            await extract(staging);
             MakeWritable(staging);
             string root = Directory.GetFiles(staging).Length == 0 && Directory.GetDirectories(staging) is [var only] ? only : staging;
-            if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true);
+            if (Directory.Exists(save.Folder)) Directory.Delete(save.Folder, recursive: true);
             Directory.CreateDirectory(BenchmarkFolders.Save);
-            Directory.Move(root, Folder);
+            Directory.Move(root, save.Folder);
         }
         finally
         {

@@ -255,6 +255,10 @@ is the launcher's benchmark: the play bench machinery with a fixed workload, com
     camera over it and lasts 15 s, held (120 s at most) while fewer than 50 residents are within 5000 units or their count rose by 5 in
     the last 5 s (a cold navmesh cache fills the town a minute or more late); then `circle-high` (30 s, one turn, boom 2000, pitch 0.7 rad), `circle-low` (25 s, boom 900, pitch 0.3), `pass`
     (20 s, 4000 units along +x through the centre, boom 300, pitch 0.15). Group `flight`.
+  - `stress-base`: the play bench's camera and simulation segments (`PlayBenchScript.StressBaseTimeline`) on save `stress-base-2026-11-26`
+    (`--load` required; a base of 163 player characters), in this order: settle, idle, orbit, zoom, pan, paths, fight, fight-on, speed-x2,
+    speed-x5 (the fight goes on at x2 and x5). Groups: camera (idle, orbit, zoom, pan), simulation (paths to speed-x5).
+    **Observed** (2026-11-29, Linux Debug build, `--headless`, Low, one run): exit 0, 114 s measured, the spawned fight engaged.
   - Every scenario has `all` (every segment but settle); settle is never counted.
   - **Observed** (2026-11-23, RTX 4070, Linux, `--headless`, Medium and High): `bases` with all 62 player characters' flights measured
     about 1005 s (flights 744 s), hence the cap; `shark-flyby` measures 75 s, 108 s with loading, 198 s on a cold navmesh cache
@@ -262,6 +266,7 @@ is the launcher's benchmark: the play bench machinery with a fixed workload, com
     and applied hash; the applied hash differed between tiers.
 - Save hash: SHA-256 of the manifest `<sha256>  ./<relative path>\n` per file, sorted by path (ordinal), as `sha256sum` prints it;
   `bench-bases-2026-10-27` is `ceb2fb18…dac4ff` (**Observed**: the release zip's 1448 files with `find | sort | sha256sum` and the game's check agree).
+  `stress-base-2026-11-26` is `c672e73c…41cf97` (**Observed**: its 36 files with `find | sort | sha256sum` and the game's check agree).
 - Exit codes: 0 done, 1 the script did not finish (no result.json), 2 bad options (a missing `--benchmark-out` or `--load`), 5 a tier that needs ray queries on a device without them (checked on the made device, before loading), 6 the save's hash
   is not the scenario's (checked before the window), 7 an unknown scenario.
 - `--benchmark-probe <file> [--renderer metal]` writes the hardware record alone (`HardwareRecord`): cpu, threads, ramGb, gpu, driver, vramMb,

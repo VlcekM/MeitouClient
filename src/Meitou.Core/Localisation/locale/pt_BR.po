@@ -6493,3 +6493,15 @@ msgstr "Seu visual como está agora: {1}{2}. O que ele não define fica como o j
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "Seu visual como está agora: {1}{2}. O que ele não define continua seguindo o Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Base de estresse"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Câmera e simulação em uma base grande"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Base de estresse: câmera e simulação em uma base grande"

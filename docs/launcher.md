@@ -494,8 +494,8 @@ within rounding, sound length matches), and the win-x64 publish contains libvpx 
 The Benchmark page (`Benchmarks/`) runs the game's launcher benchmarks and submits them to the reports service
 (`https://gear-pastry-chorus.cloudovna.app`, the game's `FeedbackSender.ServiceUrl`). Everything it writes is under `benchmark/` in the data
 folder, never in the installed versions or Kenshi's save folder:
-`builds/<version>-<rid>/` (the build, with its `benchmark-scenarios.json`), `downloads/` (the save zip, kept), `save/` (the unpacked save),
-`save-copy/` (made fresh before each run), `proton-prefix/`, `sessions/<version>/<platform>/<scenario>/<tier>/run1|run2/` (the game's
+`builds/<version>-<rid>/` (the build, with its `benchmark-scenarios.json`), `downloads/` (a published save's zip, kept), `save/<name>/` (each unpacked save),
+`save-copy/<name>/` (made fresh before each run), `proton-prefix/`, `sessions/<version>/<platform>/<scenario>/<tier>/run1|run2/` (the game's
 `--benchmark-out`; `submitted.txt` holds the service's id once submitted).
 
 - Build: every game release GitHub lists, marked target or not from `GET /bench/targets`; the newest target is chosen. Install (shown when
@@ -516,7 +516,9 @@ folder, never in the installed versions or Kenshi's save folder:
   and tier, each its `seconds` plus 90 s (8 min while the list is unknown).
 - Start: before the first target benchmark (`AutoSubmit` unset in `launcher.json`), a dialog asks whether to submit results automatically
   after finishing (with an optional handle field); the choice is saved and can be toggled on the Run row. Start then ensures the build and
-  list, downloads/unpacks the save only when a ticked scenario has `save` (checked against `ceb2fb18…`, redownloaded once on mismatch), runs
+  list, unpacks the save of each ticked scenario that has one (`BenchmarkSave`), checked against its hash: `bench-bases-2026-10-27` (`ceb2fb18…`) is
+  downloaded from DemitriX's release and redownloaded once on mismatch; `stress-base-2026-11-26` (`c672e73c…`) is embedded in the launcher
+  (`assets/benchmark/`). A scenario whose save the launcher does not know is skipped with a notice. Then it runs
   `--benchmark-probe <file>` (kept as `Hardware` in `launcher.json`, seeding `MachineId` if empty), then per scenario and tier runs two
   launches of `--benchmark <tier> --benchmark-scenario <id> --benchmark-out <run dir>` plus `--load <save copy>` for a scenario with a save.
   The native game works from the data folder like Play; neither gets Steam's app id variables. Exit 5 (no ray queries) and 7 (unknown

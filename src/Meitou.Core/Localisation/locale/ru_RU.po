@@ -6069,3 +6069,15 @@ msgstr "Ваш стиль сейчас: {1}{2}. То, что он не зада�
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "Ваш стиль сейчас: {1}{2}. То, что он не задаёт, по-прежнему следует Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Стресс-база"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Камера и симуляция на большой базе"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Стресс-база: камера и симуляция на большой базе"

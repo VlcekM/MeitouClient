@@ -105,7 +105,8 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
     {
         var (exe, listed) = await PrepareBuildAsync(job, view, ct);
         var scenarios = Runnable(job, listed, view);
-        if (scenarios.Any(scenario => scenario.Save is not null)) await PrepareSaveAsync(view, ct);
+        foreach (var source in scenarios.Select(scenario => BenchmarkSave.Find(scenario.Save)).OfType<BenchmarkSaveSource>().Distinct())
+            await PrepareSaveAsync(source, view, ct);
         string? renderer = job.Platform.Renderer(job.Release.Version);
         var hardware = await ProbeAsync(job, exe, renderer, view, ct);
         bool rayQueries = hardware["rayQueries"] is JsonValue value && value.TryGetValue(out bool has) && has;
@@ -229,20 +230,20 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
     }
 
     /// <summary>
-    /// Whether the launcher can give <paramref name="scenario"/> its save: it needs none, or the one <see cref="BenchmarkSave"/> downloads.
+    /// Whether the launcher can give <paramref name="scenario"/> its save: it needs none, or one <see cref="BenchmarkSave"/> knows.
     /// </summary>
-    static bool HasSave(BenchmarkScenario scenario) => scenario.Save is null or BenchmarkSave.Name;
+    static bool HasSave(BenchmarkScenario scenario) => scenario.Save is null || BenchmarkSave.Find(scenario.Save) is not null;
 
     /// <summary>
-    /// The save downloaded (once), unpacked and checked.
+    /// <paramref name="source"/> downloaded (once) or taken from the launcher, unpacked and checked.
     /// </summary>
-    async Task PrepareSaveAsync(IBenchmarkView view, CancellationToken ct)
+    async Task PrepareSaveAsync(BenchmarkSaveSource source, IBenchmarkView view, CancellationToken ct)
     {
         view.Step(Tr("Checking the benchmark save..."));
         var progress = new Progress<(long Done, long Total)>(p => view.Download(p.Done, p.Total));
         try
         {
-            await save.EnsureAsync(progress, ct);
+            await save.EnsureAsync(source, progress, ct);
         }
         catch (InvalidDataException)
         {
@@ -303,10 +304,10 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
         {
             string output = BenchmarkFolders.Run(session, run);
             Directory.CreateDirectory(output);
-            if (scenario.Save is not null)
+            if (BenchmarkSave.Find(scenario.Save) is { } source)
             {
                 view.Step(Tr("Copying the save..."));
-                await BenchmarkSave.CopyForRunAsync(ct);
+                await BenchmarkSave.CopyForRunAsync(source, ct);
             }
 
             view.RunStarted(scenario, tier, run, index + run, count);
@@ -340,7 +341,7 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
     {
         List<string> arguments = ["--benchmark", tier, "--benchmark-scenario", scenario.Id, "--benchmark-out", platform.GamePath(output)];
         if (renderer is not null) arguments.AddRange(["--renderer", renderer]);
-        if (scenario.Save is not null) arguments.AddRange(["--load", platform.GamePath(BenchmarkSave.Copy)]);
+        if (BenchmarkSave.Find(scenario.Save) is { } source) arguments.AddRange(["--load", platform.GamePath(source.Copy)]);
         return arguments;
     }
 

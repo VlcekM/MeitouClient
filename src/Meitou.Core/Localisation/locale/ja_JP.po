@@ -6063,3 +6063,15 @@ msgstr "現在のルック：{1}{2}。設定しない項目は出荷時のゲー
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
 msgstr "現在のルック：{1}{2}。設定しない項目は引き続き Meitou に従います。"
+
+#. machine-translated
+msgid "Stress base"
+msgstr "負荷テスト拠点"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "大規模な拠点でのカメラとシミュレーション"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "負荷テスト拠点：大規模な拠点でのカメラとシミュレーション"
