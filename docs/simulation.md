@@ -672,11 +672,13 @@ Implemented (`PopulationRoaming.cs`):
   stands on the surface at terrain level there, not a ruin's upper floor or a wall's top over it (`WalkableSpots.Moved`, #731; engine choice), kept
   squads and a save's platoons alike. A town's
   own or wild platoon, or one that did not move, keeps its characters' exact places. The original (**Verified**): the activation
-  (`FUN_1407ebdf0`) hands the active platoon the unloaded one's travel (its mover place +0x64 less a place the decompile hides; **Observed**:
-  the unloaded platoon's constructor `FUN_1407ef040` keeps its place at unload at +0x80 beside the mover's) and its spawn place (the mover's); loading the characters (`FUN_140795b30`) moves each one of a kept platoon by that travel (`FUN_1405c8460`, += on its saved
-  place); one inside walls goes to the spawn place (`FUN_1404ffad0`). A save writes an unloaded platoon's mover place (`FUN_140372ef0`) and its
-  characters' records as they left (`FUN_14036bad0`), and the load starts the unloaded platoon at that saved place (`FUN_1407f85f0` ->
-  `FUN_1407ef4b0`), so only the travel after the load moves them. Meitou the same: `SaveCapture` writes a travelled stand-in's place and its
+  (`FUN_1407ebdf0`) hands the active platoon the unloaded one's travel (its mover place +0x64 less +0x80, its place at the unload, which its
+  constructor `FUN_1407ef040` sets once; disassembly) and its spawn place (the mover's); loading the characters (`FUN_140795b30`) makes each at its record's own place, whatever
+  place the loader passes (`FUN_140581770` takes the record's), and moves each one of a kept platoon (`FUN_1407ec570`) by that travel
+  (`FUN_1405c8460`, += on its saved place), once; one not kept is not moved. Nothing gathers the members: one that stood apart from the
+  others at the unload comes back as far from them (#1702); one inside walls goes to the spawn place (`FUN_1404ffad0`). A save writes an unloaded platoon's mover place (`FUN_140372ef0`) and its
+  characters' records as they left (`FUN_14036bad0`), and the load makes the platoon at that saved place (`FUN_1407f85f0`): active with no travel when its
+  zone is loaded or requested, it is the player's, or it is neither a campaign's nor kept, else unloaded from there (`FUN_1407ef4b0`), so only the travel after the load moves them. Meitou the same: `SaveCapture` writes a travelled stand-in's place and its
   characters where they left.
 - **Cost** (**Observed**, headless, a test save with 2000 extra travelling stand-ins, warm): the step 0.08-0.1 ms per look at 1 or 8 threads (too little
   work for the threads to pay), pools and fights 0.23-0.26 ms per look (fights run every 4th look), about 0.03 ms a tick in all; the save alone
