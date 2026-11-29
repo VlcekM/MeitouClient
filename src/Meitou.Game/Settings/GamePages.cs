@@ -792,6 +792,14 @@ sealed class GamePages(SettingsMenu menu)
             + "The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops.",
             Toggle: new("Builders fetch all they need", () => menu.Config.FixFetchAll,
                 v => { menu.Config.FixFetchAll = v; menu.FetchAllChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Builders keep what they fetch",
+            "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, "
+            + "and a hauling job puts them away once the building is done. "
+            + "A builder with no room for a material first takes resources to storage when Ditch items is on. "
+            + "Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, "
+            + "and a builder with a full inventory does its other jobs until something makes room.",
+            Toggle: new("Builders keep what they fetch", () => menu.Config.FixKeepMaterials,
+                v => { menu.Config.FixKeepMaterials = v; menu.KeepMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Freed slaves stay free",
             "A slave you set free from a cage stops obeying its owner, so it can run off. "
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",

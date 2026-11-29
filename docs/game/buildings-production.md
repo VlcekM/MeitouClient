@@ -114,7 +114,15 @@ while the character has room, then ends. Meitou takes the material instead of th
 `Builders fetch all they need`, on by default; `World.FetchAllFix`, #1545): the builder takes the units of the material the site still owes
 (required - delivered over its entries of that record, rounded up), less what it already carries, while it has room, so a farm upgrade or an
 Iron Plates wall is one trip instead of one per 2 units; builders sharing a site each take the full amount (engine choice), the surplus staying
-in their inventories. Looting food (284, `Task_EmptyMachine` with flag +0x78 = 1, `FUN_14033cd10`, **Verified**) takes the first listed record (the storage's distinct records in inventory item order, `FUN_140299990`, no food filter) the same way but up to 10 units, one per pass, ending when the building no longer holds it or there is no room.
+in their inventories.
+**No room** (**Verified**, the TaskData rows and `FUN_14059bd80`): 247's list B needs 82 `gotInventoryRoomForResources`, which no row provides
+(no list A holds it). At a building target 82 asks room in the inventory, else the worn backpack, for the storage's record (vfunc `0x550`), or Raw
+Stone (`1515-gamedata.base`) at a building that is no storage; at a loose item, for its record. So a builder that carries nothing for a stalled
+site and has no room fails its plan before it walks: the engineer finder's pick is not changed (it asks only the 115 finder's value,
+`FUN_14060f1d0`, a cached finder call), and the pick (`FUN_14050df10`) passes over the failed 125 to the next job, on every pass until there is
+room; an order stays queued (**Observed**, the planner rules). Meitou (`ConstructionSystem.NoRoomToFetch`, `EngineerPlans`): room for a unit of
+the material fetched (engine reading of the storage's record, as `AiSystem`'s 82); a running builder whose next fetch has no room ends its work.
+Looting food (284, `Task_EmptyMachine` with flag +0x78 = 1, `FUN_14033cd10`, **Verified**) takes the first listed record (the storage's distinct records in inventory item order, `FUN_140299990`, no food filter) the same way but up to 10 units, one per pass, ending when the building no longer holds it or there is no room.
 
 Missing-material speech: **Verified** text in the original `locale/zh_CN/LC_MESSAGES/main.po`, source annotation
 `character.cpp:3412`: "I don't have any building materials." / "我没有建筑材料了。" The separate GOAP.cpp:490
@@ -1495,6 +1503,17 @@ inputs in list order as the finder does, takes storages before producers and ski
   gear (ARMOUR, WEAPON or CROSSBOW `itemtype limit`, no list: Armour Storage, weapon racks) takes the nearest loose item of its type, whatever section the loose item keeps (a spawned one has none, **Observed**), and carried
   ones (`MachineData.HaulsAnyOfType`, engine choice); never an item another faction owns (engine choice); then the player machines' outputs ([job lists](../simulation.md#job-lists)). The item taken is kept for the trip
   (`CharacterCold.HaulItem`): while it still lies there the job is not blocked, wherever the walk to it leads (`FetchesLoose`, engine choice).
+- **Builder above or below a haul**: row 124 has no done states (list A empty) and needs `2 67 1` (**Verified**, the transcribed TaskData rows),
+  so a 124 job higher in the list than a builder job can run once the builder carries a material its storage takes, and it puts the material
+  back. **Observed** (Meitou, a player outpost, headless replay with the player's code mods): a builder with nine 124 jobs above its 125 fetched
+  a site's one Building Materials into its backpack, the 124 on that storage took over at the next think turn and put it back, the builder
+  fetched it again, about every 15 ticks. Meitou fix (Fixes page `Builders keep what they fetch`, on by default; `World.KeepMaterialsFix`,
+  #1675): a 124 job's carried-item test (`ProductionSystem.Blocked`) leaves out a material of the site the character's running build work (2,
+  247, 71, not dismantling) is on while that site needs work, owed or not (`ConstructionSystem.BuildsWith`): the builder delivers it, or keeps
+  it while it helps build when others brought the rest; once the work ends the 124 puts it away. A builder job whose fetch has no room
+  ([no room](#material-delivery), the original's plan failing) runs anyway with its squad's Ditch items on and a storage the 242 finder finds
+  within 1200 (`ProductionSystem.CanMakeRoom`, `MakeRoomRange`, the loose-item reach): it ditches as a step of that job
+  (`ProductionSystem.MakeRoom`), then fetches. Off, as the original: the job is passed over until something makes room.
 - Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling".
 
 ## House sales

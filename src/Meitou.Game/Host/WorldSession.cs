@@ -159,6 +159,7 @@ public sealed class WorldSession : IDisposable
         next.PickUpTheftFix = World.PickUpTheftFix;
         next.MissingMaterialsFix = World.MissingMaterialsFix;
         next.FetchAllFix = World.FetchAllFix;
+        next.KeepMaterialsFix = World.KeepMaterialsFix;
         next.FreedSlaveFix = World.FreedSlaveFix;
         next.CounterTalk = World.CounterTalk;
         next.TakeIntoBackpack = World.TakeIntoBackpack;

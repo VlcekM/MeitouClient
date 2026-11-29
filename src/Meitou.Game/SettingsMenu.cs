@@ -549,6 +549,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? FetchAllChanged { get; init; }
 
     /// <summary>
+    /// Applies the builders' kept-materials fix (<see cref="UserConfig.FixKeepMaterials"/>).
+    /// </summary>
+    public Action<bool>? KeepMaterialsChanged { get; init; }
+
+    /// <summary>
     /// Applies the freed-slave fix (<see cref="UserConfig.FixFreedSlaves"/>).
     /// </summary>
     public Action<bool>? FreedSlavesChanged { get; init; }
@@ -1860,6 +1865,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         MissingMaterialsChanged?.Invoke(true);
         Config.FixFetchAll = true;
         FetchAllChanged?.Invoke(true);
+        Config.FixKeepMaterials = true;
+        KeepMaterialsChanged?.Invoke(true);
         Config.FixFreedSlaves = true;
         FreedSlavesChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;

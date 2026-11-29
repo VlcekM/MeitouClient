@@ -655,6 +655,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixFetchAll { get; set; } = true;
     /// <summary>
+    /// A builder keeps what it fetched while its site needs work, and one with no room for a material ditches resources first (Fixes settings,
+    /// <see cref="Simulation.World.KeepMaterialsFix"/>; off: the haul takes it back, and a full builder skips its builder job until it has room;
+    /// docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    public bool FixKeepMaterials { get; set; } = true;
+    /// <summary>
     /// A slave the player sets free stops obeying its owner, so it stays out of its cage (Fixes settings; off: it walks back in, as the game does;
     /// docs/optional-fixes.md "Freed slaves walk back into a cage").
     /// </summary>

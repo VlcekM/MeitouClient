@@ -13,6 +13,7 @@ using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 using Meitou.Simulation.Saving;
 using static Meitou.Tests.Bodies.BodyFixtures;
 using SimWorld = Meitou.Simulation.World;
@@ -26,7 +27,7 @@ public class ConstructionTests
 {
     const string Plank = "70-t", Iron = "71-t", Hut = "80-t", Shed = "81-t", Outpost = "82-t", Research = "90-t";
     const string WallRecord = "83-t", ShortRecord = "84-t", GateRecord = "85-t", ConnectorRecord = "86-t";
-    const string GateMk1 = "87-t", GateMk2 = "88-t", StoreMk1 = "91-t", StoreMk2 = "92-t";
+    const string GateMk1 = "87-t", GateMk2 = "88-t", StoreMk1 = "91-t", StoreMk2 = "92-t", Crate = "94-t", CrateFunction = "95-t";
     /// <summary>
     /// Engineering 41.17647: lerp(0.3, 2, e/100) is 1, the factor the build window's estimate leaves out.
     /// </summary>
@@ -97,6 +98,15 @@ public class ConstructionTests
         var store1 = Store(StoreMk1, "Test Store Mk1", 2, 4);
         store1.References["upgrades to"] = [new FcsReference(StoreMk2, 0, 0, 0)];
         var store2 = Store(StoreMk2, "Test Store Mk2", 10, 6);
+
+        // A resource storage keeping Building Materials and planks (two items: its storage size, not one item's footprint), which a "Hauling to"
+        // job on it takes from a carrier.
+        var crate = Store(Crate, "Test Materials Crate", 2, 4);
+        crate.References["functionality"] = [new FcsReference(CrateFunction, 0, 0, 0)];
+        var kept = new FcsReference(BuildingBuildData.BuildingMaterialsItem, 0, 0, 0);
+        crate.References["limit inventory"] = [kept, new FcsReference(Plank, 0, 0, 0)];
+        var crateFunction = Rec(CrateFunction, FcsRecordType.BuildingFunctionality, "Test Resource Storage");
+        crateFunction.Ints["function"] = MachineData.ResourceStorageFunction;
         research.References["enable buildings"] = [new FcsReference(Hut, 0, 0, 0), new FcsReference(Shed, 0, 0, 0),
                 new FcsReference(Outpost, 0, 0, 0),
             new FcsReference(WallRecord, 0, 0, 0), new FcsReference(GateRecord, 0, 0, 0), new FcsReference(GateMk1, 0, 0, 0),
@@ -105,7 +115,7 @@ public class ConstructionTests
         var file = new FcsFile();
         file.Records.AddRange([Item(Plank, "Plank"), Item(Iron, "Iron"), Item(BuildingBuildData.BuildingMaterialsItem, "Building Materials"), hut,
                 shed, outpost, research,
-            wall, gate, mk1, mk2, store1, store2, Wall(ShortRecord, "Test Wall Short", 4, 50, 1),
+            wall, gate, mk1, mk2, store1, store2, crate, crateFunction, Wall(ShortRecord, "Test Wall Short", 4, 50, 1),
                     Wall(ConnectorRecord, "Test Wall Connector", 1, 20, 1)]);
         var db = new GameDatabase();
         db.Apply(file, "test.mod");
@@ -126,13 +136,15 @@ public class ConstructionTests
             var db = Db = Database();
             Items = new ItemFactory(db, Constants);
             var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-            var systems = new List<ITickSystem>
-            {
-                new PlayerSystem(), new MovementSystem(new PathService(walk, true)),
-                new ConstructionSystem(db, Constants, BodyOptions.Default, Items, [], "", new ConstructionSettings()),
-            };
+            var construction = new ConstructionSystem(db, Constants, BodyOptions.Default, Items, [], "", new ConstructionSettings());
+            var systems = new List<ITickSystem> { new PlayerSystem(), new MovementSystem(new PathService(walk, true)), construction };
             if (production)
-                systems.Add(new Meitou.Simulation.Production.ProductionSystem(db, Constants, BodyOptions.Default, Items, null));
+            {
+                systems.Add(new ProductionSystem(db, Constants, BodyOptions.Default, Items, null)
+                {
+                    Construction = construction,
+                });
+            }
             if (population is not null) systems.Add(new PopulationSystem(population));
             World = new SimWorld(new WorldSettings { Seed = seed, Threads = threads, PublishSnapshots = snapshots, MinPartitionSize = 1 }, walk,
                     systems);
@@ -740,6 +752,136 @@ public class ConstructionTests
         Assert.Equal(StoreMk2, machine.Data.Id);
         Assert.Equal(Plank, Assert.Single(machine.Storage!.Items).Record);
         Assert.Equal(1, rig.World.Machines.Count);
+    }
+
+    // ------------------------------------------------------------------ hauling over building
+
+    /// <summary>
+    /// A crate of Building Materials (<paramref name="stocked"/> units), a placed shed owing 4, and a builder beside the crate in a squad of its
+    /// own (a character with no squad runs no chooser), <paramref name="away"/> further along X, with a "Hauling to" job on the crate when
+    /// <paramref name="haul"/>, then the builder job.
+    /// </summary>
+    static (string Crate, BuildSite Shed, CharacterId Builder) HaulAndBuild(Rig rig, int stocked, bool haul, float away = 0)
+    {
+        var crateAt = new Vector3(1000, 300, 2000);
+        string crate = SiteId(9, crateAt);
+        rig.World.Buildings.Add(new BuildSite
+        {
+            Id = crate, Record = Crate, Position = crateAt, Owner = Rig.PlayerFaction, Materials = [], Complete = true, Target = 1, Progress = 1,
+        });
+        rig.Say(new PlaceBuildings([new PlannedBuilding(Shed, ShedAt, Quaternion.Identity)]) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        var stock = rig.World.Machines.Find(crate)!.Storage!;
+        for (int i = 0; i < stocked; i++) Assert.True(stock.Add(rig.Items.Create(BuildingBuildData.BuildingMaterialsItem, 1)!));
+
+        var builder = rig.Add(1000 + away, 2030, 60);
+        var squad = new Meitou.Simulation.Factions.Squad { Id = rig.World.Squads.NextId(), TemplateId = "t", Faction = Rig.PlayerFaction };
+        rig.World.Squads.Add(squad);
+        squad.Members.Add(builder);
+        squad.Leader = builder;
+        rig.Cold(builder).SquadId = squad.Id;
+        var shed = rig.World.Buildings.All.Single(s => s.Record == Shed);
+        if (haul) rig.Say(new AddJob([builder], Meitou.Data.Gameplay.Ai.TaskType.OperateStorage, crate) { Tick = rig.World.Tick });
+        return (crate, shed, builder);
+    }
+
+    /// <summary>
+    /// Gives the builder its builder job on the shed, after any job <see cref="HaulAndBuild"/> gave.
+    /// </summary>
+    static void BuilderJob(Rig rig, CharacterId builder, BuildSite shed) =>
+        rig.Say(new AddJob([builder], Meitou.Data.Gameplay.Ai.TaskType.Build, shed.Id) { Tick = rig.World.Tick });
+
+    /// <summary>
+    /// The units of <paramref name="record"/> in a storage's grid.
+    /// </summary>
+    static int Stored(Rig rig, string storage, string record) =>
+        rig.World.Machines.Find(storage)!.Storage!.Items.Where(i => i.Record == record).Sum(i => i.Quantity);
+
+    /// <summary>
+    /// A builder whose "Hauling to" job on a Building Materials crate comes before its builder job (docs/game/buildings-production.md "Hauling",
+    /// #1675): with <see cref="SimWorld.KeepMaterialsFix"/> it fetches the shed's 4 units from the crate and delivers them; off, the haul takes over
+    /// once it carries them and puts them back, so the shed never gets one. Catches the haul counting what the build work fetched for its site.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_haul_job_above_the_builder_job_leaves_what_the_builder_fetched_with_the_fix(bool fix)
+    {
+        using var rig = new Rig(production: true);
+        rig.World.KeepMaterialsFix = fix;
+        var (_, site, builder) = HaulAndBuild(rig, stocked: 4, haul: true);
+        BuilderJob(rig, builder, site);
+        for (int t = 0; t < 4000 && site.Materials[0].Delivered < 4; t++) rig.World.RunTick();
+
+        Assert.Equal(fix ? 4 : 0, site.Materials[0].Delivered);
+    }
+
+    /// <summary>
+    /// A builder walking back with a Building Materials unit the shed no longer owes (another builder brought the rest), with a "Hauling to" job
+    /// on the crate above its builder job: it keeps the unit while it helps build the shed, and once the shed is done the haul puts it away. Catches
+    /// the haul taking it back as soon as the site stopped owing it, sending the builder off before the building is up.
+    /// </summary>
+    [Fact]
+    public void A_builder_keeps_a_material_no_longer_owed_until_the_building_is_done_then_hauls_it()
+    {
+        const string materials = BuildingBuildData.BuildingMaterialsItem;
+        using var rig = new Rig(production: true);
+        var (crate, site, builder) = HaulAndBuild(rig, stocked: 1, haul: true);
+        BuilderJob(rig, builder, site);
+        for (int t = 0; t < 2000 && rig.Carried(builder, materials) == 0; t++) rig.World.RunTick();
+
+        // On its way back with the unit, another builder delivers the rest.
+        Assert.Equal(1, rig.Carried(builder, materials));
+        site.Materials[0].Delivered = site.Materials[0].Required;
+        bool keptWhileBuilding = true;
+        for (int t = 0; t < 6000 && !site.Complete; t++)
+        {
+            rig.World.RunTick();
+            keptWhileBuilding &= site.Complete || rig.Carried(builder, materials) == 1;
+        }
+        for (int t = 0; t < 3000 && Stored(rig, crate, materials) == 0; t++) rig.World.RunTick();
+
+        Assert.True(site.Complete);
+        Assert.True(keptWhileBuilding);
+        Assert.Equal((0, 1), (rig.Carried(builder, materials), Stored(rig, crate, materials)));
+    }
+
+    /// <summary>
+    /// A builder whose inventory has no room for a Building Materials unit (one cell, a plank in it) on its builder job: with the squad's Ditch
+    /// items on and the crate within <see cref="Meitou.Simulation.Production.ProductionSystem.MakeRoomRange"/> its builder job ditches the plank
+    /// into the crate, then fetches and delivers the shed's 4 units; with Ditch items off it never builds, and with the crate 1300 away the idle
+    /// ditch (242) takes the plank first. It never walks for a unit it has no room for (state 82, docs/game/buildings-production.md "Material
+    /// delivery"). Catches the builder walking to the storage, taking nothing and starting over, and the builder job's own ditch going to a far
+    /// storage.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1300)]
+    public void A_builder_with_no_room_ditches_resources_or_passes_the_builder_job_over(bool ditch, float away)
+    {
+        using var rig = new Rig(production: true);
+        rig.World.Player.SquadAi = ditch ? Meitou.Simulation.Player.SquadAi.Ditch : Meitou.Simulation.Player.SquadAi.None;
+        var (crate, site, builder) = HaulAndBuild(rig, stocked: 4, haul: false, away);
+        var cold = rig.Cold(builder);
+        cold.Inventory = new Inventory(1, 1);
+        Assert.True(cold.Inventory.Add(rig.Items.Create(Plank, 1)!));
+
+        BuilderJob(rig, builder, site);
+        bool fetchedFull = false, jobDitched = false;
+        for (int t = 0; t < 6000 && site.Materials[0].Delivered < 4; t++)
+        {
+            rig.World.RunTick();
+            bool fetching = rig.World.Characters.Next[builder.Slot].Task == (byte)CharacterTask.FetchMaterials;
+            fetchedFull |= fetching && rig.Carried(builder, Plank) > 0;
+            jobDitched |= cold.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.DitchAllResources, Implicit: false };
+        }
+
+        // A far crate: the builder job is passed over, and the idle ditch (242, the game's own range) heads there (once within reach, the
+        // builder job may take the trip over).
+        Assert.Equal(ditch ? (4f, 1) : (0f, 0), (site.Materials[0].Delivered, Stored(rig, crate, Plank)));
+        if (away == 0) Assert.Equal(ditch, jobDitched);
+        Assert.False(fetchedFull);
     }
 }
 

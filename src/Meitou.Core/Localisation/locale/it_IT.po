@@ -6078,3 +6078,11 @@ msgstr "Telecamera e simulazione su una grande base"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "Base sotto stress: telecamera e simulazione su una grande base"
+
+#. machine-translated
+msgid "Builders keep what they fetch"
+msgstr "I costruttori tengono ciò che prendono"
+
+#. machine-translated
+msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
+msgstr "Un costruttore tiene i materiali che ha preso mentre aiuta a costruire, anche se qualcun altro ha portato gli ultimi, e un lavoro di trasporto li ripone quando l’edificio è finito. Un costruttore senza spazio per un materiale porta prima delle risorse in magazzino se «Scarica oggetti» è attivo. Senza questo, un lavoro di trasporto sopra quello di costruzione rimette a posto i materiali appena il costruttore li porta, ancora e ancora, e un costruttore con l’inventario pieno fa gli altri suoi lavori finché qualcosa non gli libera spazio."

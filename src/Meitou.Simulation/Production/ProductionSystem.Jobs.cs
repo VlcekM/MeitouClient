@@ -370,6 +370,12 @@ public sealed partial class ProductionSystem
     public const float SeatRange = 600;
 
     /// <summary>
+    /// How far a builder making room (<see cref="MakeRoom"/>) takes resources: a storage within the reach the game finds loose items in
+    /// (<see cref="LooseSource.Radius"/>, 1200), so it ditches nearby and goes back to its work, not across the outpost (Meitou, #1675).
+    /// </summary>
+    internal const float MakeRoomRange = LooseSource.Radius;
+
+    /// <summary>
     /// The implicit job of a character whose list has none to run (docs/game/ai-tasks.md "Perma-jobs": the original's lowest keys, in this order),
     /// with the jobs switch on and not sneaking (the tail has no slave test); Sleep and Sit not while it holds position, carries someone or is selected. <see cref="SquadAi.Ditch"/>: carried items a
     /// storage takes go there (242; only with no queued orders). <see cref="SquadAi.Sleep"/>: an injured character lies in the bed the bed search
@@ -399,13 +405,7 @@ public sealed partial class ProductionSystem
                 && world.StorageRank(cold, keep, StorageUse.Put, DitchRecord(world, cold, held)) != StoragePriority.Forbidden)
                 return (TaskType.DitchAllResources, keep);
 
-            bool ditching = !PlayerOrders.Holds(world, slot) && cold.Inventory is { } carried && Ditchable(world, cold, carried).Any();
-            if (ditching && BestStore(world, at, IsStore, Ditches) is { } store)
-                return (TaskType.DitchAllResources, store);
-
-            StoragePriority Ditches(BuildSite s, Machine m) => InFinderRange(s.Position, at) && TakesDitched(world, cold, m)
-                ? world.StorageRank(cold, s.Id, StorageUse.Put, DitchRecord(world, cold, cold.Inventory!))
-                : StoragePriority.Forbidden;
+            if (DitchStore(world, slot, cold, at) is { } store) return (TaskType.DitchAllResources, store);
         }
 
         // Sleep and Sit not while holding position (FUN_1402b2b90), carrying someone (+0x348) or selected by the player (FUN_1407f4d20, the
@@ -659,6 +659,54 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// The storage 242 Ditch all resources takes the character's ditchable items to (<see cref="Ditchable"/>), the best within the finder's range of
+    /// <paramref name="at"/> (and within <paramref name="range"/>) by the storage priorities; null with no queued order holding it, nothing
+    /// ditchable or no storage that takes any.
+    /// </summary>
+    string? DitchStore(World world, int slot, CharacterCold cold, Vector3 at, float range = float.MaxValue)
+    {
+        if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
+
+        return BestStore(world, at, IsStore, Ditches);
+
+        StoragePriority Ditches(BuildSite s, Machine m) =>
+            InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, m)
+            ? world.StorageRank(cold, s.Id, StorageUse.Put, DitchRecord(world, cold, carried))
+            : StoragePriority.Forbidden;
+    }
+
+    /// <summary>
+    /// Whether a builder can make room for a material (<see cref="MakeRoom"/>): its squad's Ditch items is on and a storage within
+    /// <see cref="MakeRoomRange"/> takes something it carries.
+    /// </summary>
+    internal bool CanMakeRoom(World world, int slot) => RoomStore(world, slot) is not null;
+
+    /// <summary>
+    /// The storage a builder making room ditches into (<see cref="DitchStore"/> within <see cref="MakeRoomRange"/>); null with Ditch items off.
+    /// </summary>
+    string? RoomStore(World world, int slot)
+    {
+        var cold = world.Characters.Cold(slot)!;
+        if ((SquadAiRules.For(world, cold) & SquadAi.Ditch) == 0) return null;
+
+        return DitchStore(world, slot, cold, world.Characters.Next[slot].Position, MakeRoomRange);
+    }
+
+    /// <summary>
+    /// A builder with no room for the material its list job <paramref name="job"/> needs makes some (<see cref="World.KeepMaterialsFix"/>): with
+    /// its squad's Ditch items on, it ditches resources into the storage <see cref="DitchStore"/> finds, as a step of that job (the job keeps
+    /// running through the trip, and the builder fetches once it ends), to a storage within <see cref="MakeRoomRange"/>. False when Ditch items
+    /// is off or no storage that near takes anything it carries.
+    /// </summary>
+    internal bool MakeRoom(World world, int slot, int job)
+    {
+        if (RoomStore(world, slot) is not { } store) return false;
+
+        var request = new TaskRequest(CharacterTask.Haul, TaskType.DitchAllResources, TaskSource.Job) { Site = store, Job = job };
+        return TaskStart.Start(world, slot, request) == StartResult.Started;
+    }
+
+    /// <summary>
     /// Starts an implicit job: a bed's sleep, a ditch's haul, else operating the site.
     /// </summary>
     void StartImplicit(World world, int slot, TaskType type, string siteId)
@@ -718,8 +766,9 @@ public sealed partial class ProductionSystem
         // "Builders and dismantle"); a pick out of range fails the job, and so does a character with no working arm (row 2's state 38).
         if (job.Type == TaskType.JobBuilder)
         {
+            // A pick whose plan fails on state 82 (no room for the material to fetch) fails the job (ConstructionSystem.EngineerPlans).
             return ConstructionSystem.HasWorkingArm(cold) && Construction?.EngineerWork(world, slot) is { } pick
-                && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq;
+                && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq && Construction.EngineerPlans(world, slot, pick);
         }
 
         if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq) return false;
@@ -783,13 +832,20 @@ public sealed partial class ProductionSystem
                 // On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94 feeds): its inputs.
                 if (m.Data.IsHauledAutomatic) return !AutoWork(world, site, m, cold);
                 if (!m.Data.IsStorage || m.Storage is null || cold.Inventory is not { } inv) return true;
-                if (inv.All().Any(i => Takes(world, m, i))) return false;
+                if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return false;
                 if (FetchesLoose(world, cold, id)) return false;
                 return LooseFor(world, cold, at, m) is null && HaulSource(world, site, m, inv) is null;
             default:
                 return true;
         }
     }
+
+    /// <summary>
+    /// A carried item the character's running build work still owes its site (<see cref="World.KeepMaterialsFix"/>): a "Hauling to" job does not
+    /// count it, so the job does not take over and put back what the builder fetched (#1675).
+    /// </summary>
+    static bool ForBuilding(World world, int slot, Items.ItemInstance item) =>
+        world.KeepMaterialsFix && ConstructionSystem.BuildsWith(world, slot, item.Record);
 
     /// <summary>
     /// The character is on its way to the loose item it took for this storage (<see cref="CharacterCold.HaulItem"/>) and the item still lies there:
@@ -1117,9 +1173,9 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The haul trip is the implicit ditching's (242).
+    /// The haul trip is a ditching (242): the implicit job's, or a builder making room (<see cref="MakeRoom"/>).
     /// </summary>
-    static bool Ditching(CharacterCold cold) => cold.Running is { Implicit: true, Row: TaskType.DitchAllResources } run && run.Runs(CharacterTask.Haul);
+    static bool Ditching(CharacterCold cold) => cold.Running is { Row: TaskType.DitchAllResources } run && run.Runs(CharacterTask.Haul);
 
     /// <summary>
     /// A hauler at the end of a leg (serial): at the source it takes the output, then makes for the storage; at the storage it puts in what the
