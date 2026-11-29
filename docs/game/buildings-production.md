@@ -130,7 +130,7 @@ that wants Iron Plates seems to deny holding them.
 Task ids and AI conditions: [ai-tasks](ai-tasks.md#build-tasks). Engineer job (**Verified**): row 125 "Engineer" has no
 lists, effect 2 and the finder `FUN_140999060`, which ignores the job's target and runs `BuildingFinderForEngineers`
 (`FUN_1409a6900`, `FUN_1409a6c10`) from the character's position. The list it visits (**Verified**, `FUN_1409fc540`): with a status
-town (Character `+0x18` → `+0x88`), that town's slot 0x2c8 (`FUN_1408d10f0`, the same for `TownBase` vtable `0x141734f48` and `Town`
+town (the finder caller's `+0x18` → `+0x88`), that town's slot 0x2c8 (`FUN_1408d10f0`, the same for `TownBase` vtable `0x141734f48` and `Town`
 `0x141735ba8`): the zones the town lies in (`+0x1b0`, else the zone at its position); without one, the zones within one cell of the
 character (`FUN_1409fc450`). In each zone `FUN_1409fb880` takes the buildings of the zone's map by building function (`+0x70`, key slot
 0x2f0) with mask 0 (every function) whose town (`FUN_1400f6c20`) is the status town (any without one), and hands each to the collector.
@@ -147,8 +147,8 @@ it. **Observed** (the #1652 feedback save loaded in the original: Meitou had wri
 so its door loaded at progress 0, [save keys](locks.md#save-keys)): both Engineer-job characters repaired that door to its 12 while the
 shack stayed stalled. Meitou: `ConstructionSystem.EngineerWork` (sites in `BuildingRegistry.All`, and the town houses the faction owns,
 `FixtureRegistry.OwnedPropertyKeys`): a site that needs work and passes the tests above, and every registered door of the faction's sites and
-houses that needs work and is not ignored as unreachable, whatever its building's state (doors are registered for standing buildings,
-upgrades included); a door's work is the door repair
+houses that needs work and is not ignored as unreachable, whatever its building's state. Doors are registered for standing buildings,
+upgrades included, not for a plain unfinished one (**engine choice**; its saved door state applies once it is finished); a door's work is the door repair
 ([locks](locks.md#cutting-and-breaking-285--185-cut-286--186-break)). Score `max(2 (1 - d^2 / 9000^2),
 0.0001)` (d 3D), x0.5 when slot 89 is set, / (n + 1) with n = characters already working it; a stalled site the
 character has no material for (condition 50 false) is multiplied by the planner cost of the 115 finder (`FUN_14060f1d0`)

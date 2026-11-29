@@ -289,7 +289,7 @@ static class SaveProbe
             .Where(q => (q.Ai?.OwnHome ?? q.HomeBuilding)?.Key == door.Building)
             .Select(q => $"{q.Id}:'{q.Name}' goal={LeaderGoal(probe, q.Leader.Slot)}");
         return $"{door.Id} {door.HostRecordId} at=<{door.Position.X:F0}, {door.Position.Z:F0}> gate={door.IsGate} owner={probe.Faction(door.Owner)} {door.Motion} open={door.OpenAmount:F2} "
-            + $"locked={door.Lock?.Locked} wants={door.WantsLock} broken={door.DoorBroken} restored={door.Restored} "
+            + $"locked={door.Lock?.Locked} wants={door.WantsLock} broken={door.DoorBroken} progress={door.DoorProgress:F3} restored={door.Restored} "
             + $"level={LevelDoor(world, door)} homelok={world.SystemOf<LockSystem>()?.IsHouseLocked(world, door.Building)} "
             + $"homes=[{string.Join(", ", squads)}]";
     }
@@ -1126,7 +1126,7 @@ static class SaveProbe
     /// </summary>
     static void Door(ProbeWorld probe, Fixture f)
     {
-        Console.WriteLine($"  door motion={f.Motion} open={f.OpenAmount:F2} broken={f.DoorBroken} gate={f.IsGate} wantsLock={f.WantsLock} "
+        Console.WriteLine($"  door motion={f.Motion} open={f.OpenAmount:F2} progress={f.DoorProgress:F3} broken={f.DoorBroken} gate={f.IsGate} wantsLock={f.WantsLock} "
             + $"restored={f.Restored} lock={f.Lock?.Level} locked={f.Lock?.Locked} effective={f.Lock?.EffectivelyLocked}");
         if (probe.World.SystemOf<LockSystem>()?.Regions is not { } regions) return;
 

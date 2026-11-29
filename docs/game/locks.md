@@ -657,7 +657,7 @@ read through the map's `operator[]`, so a missing key sets the door's progress t
 Meitou writes `construction progress<i>` (`Fixture.DoorProgress` x `DoorTarget`) and `is complete<i>` with the door keys, and for a player
 building whose doors are not registered (an unfinished one) whole doors' two keys, keeping keys the state already holds
 (`FixtureRegistry.WriteWholeDoors`); it reads `construction progress<i>` back from a save, a missing key (older Meitou saves) leaving the
-door whole (**Verified**: the #1652 save re-saved by Meitou loads in the original with that door at 12, and no engineer goes to it).
+door whole (**Verified**: the #1652 save re-saved by Meitou loads in the original with that door at 12, still 12 a game minute on).
 A machine (UseableStuff, e.g. a safe) writes its own `broken` after its base class's lock keys (`StorageBuilding::vfunc_17` `FUN_1402a14b0` calls `DoorStuff::vfunc_17` first,
 **Observed** by decompile), so the machine's flag wins the shared key and is read back into both; Meitou writes in the same order (`BuildingSave`, then `MachineSave`).
 Shackles: the item's INVENTORY_ITEM_STATE record carries the same four keys (`LockedArmour` vfunc 75 writes, 76 reads through
