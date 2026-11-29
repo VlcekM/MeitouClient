@@ -24,7 +24,7 @@
     <PackageDownload Include="Meitou.References" Version="[$(MeitouApiBaseline)]" />
   </ItemGroup>
   <PropertyGroup Condition="'$(ApiCompatValidateAssemblies)' == 'true'">
-    <MeitouApiBaselineDirectory>$(NuGetPackageRoot)meitou.references/$(MeitouApiBaseline)/assemblies/$(TargetFramework)/ref/</MeitouApiBaselineDirectory>
+    <MeitouApiBaselineDirectory>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))meitou.references/$(MeitouApiBaseline)/assemblies/$(TargetFramework)/ref/</MeitouApiBaselineDirectory>
     <ApiCompatContractAssembly>$(MeitouApiBaselineDirectory)$(AssemblyName).dll</ApiCompatContractAssembly>
     <ApiCompatUseImplementationReferencesForContract>false</ApiCompatUseImplementationReferencesForContract>
   </PropertyGroup>
