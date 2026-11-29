@@ -145,6 +145,50 @@ public class SaveWorldTests
         }
     }
 
+    /// <summary>
+    /// A faction a mod added since the save was made keeps its own relations through the next save and a load after a restart, as the original's
+    /// saver writes every live faction. Catches a save over a loaded one that rewrites only the factions that save already had, so the new faction's
+    /// own row goes back to its FACTION values at every load.
+    /// </summary>
+    [Fact]
+    public void A_faction_a_mod_added_since_the_save_keeps_its_own_relations_through_a_save_and_load()
+    {
+        string root = Dir("added-faction");
+        string first = Path.Combine(root, "first");
+        string second = Path.Combine(root, "second");
+        try
+        {
+            // The playthrough before the mod: no Outsiders.
+            using (var g = NewGame()) SaveCapture.Capture(g.World, g.Data, new SaveClock(1, 12, 0)).Write(first);
+
+            // The mod enabled, the save loaded and the Outsiders' side of a relation changed in play.
+            var db = SyntheticTown.Database();
+            var mod = new FcsFile();
+            mod.Records.Add(SyntheticTown.Rec("21-t", FcsRecordType.Faction, "Outsiders"));
+            db.Apply(mod, "outsiders.mod");
+            var data = SyntheticTown.Data(db);
+            int folk = data.FactionIndex("20-t");
+            int outsiders = data.FactionIndex("21-t");
+            using (var world = EmptyWorld())
+            {
+                var loaded = SaveLoader.Load(world, SaveGame.Load(first), data);
+                data.Relations.Set(outsiders, folk, -60);
+                SaveCapture.Capture(world, data, new SaveClock(1, 13, 0), loaded).Write(second);
+            }
+
+            // A restart: the factions start from their records, then the save.
+            var restarted = SyntheticTown.Data(db);
+            using var again = EmptyWorld();
+            SaveLoader.Load(again, SaveGame.Load(second), restarted);
+
+            Assert.Equal(-60, restarted.Relations.Get(outsiders, folk));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_new_game_starts_from_the_level_data_player_faction_state_instead_of_the_setup_and_adds_the_start_off_factions()
     {
