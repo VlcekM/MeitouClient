@@ -39,7 +39,10 @@ relations: [factions](factions-squads-towns.md). Simulation senses/leash remain 
   daylight 0.5, else 2 x daylight + per light within 500 of the zone search: 1.5 x power scale x (1 - d^2 / r^2) (x the spot
   cone (cos - cos(outer/2)) / (cos(inner/2) - cos(outer/2)), clamped) while d <= r; a light counts only when its indoor flag
   equals the character's and, both inside, its floor (custom parameter 0's y) equals the character's (slot 0x60). Building
-  lights and characters' carried lights both count. A light's floor is set when its building's parts are lit (`FUN_140553dc0`,
+  lights and characters' carried lights both count. The light's power scale is read, not whether it is drawn: a building's update sets it
+  to the rolled power x slot 109 ([lights](../formats/lights.md#when-a-light-is-on)), so an outdoor light of a BF_LIGHT building counts only
+  while it is not daytime and any other building's (a campfire) at every daylight <= 0.5, past the light pass's 0.1 cut. A light's floor is
+  set when its building's parts are lit (`FUN_140553dc0`,
   **Verified**): a building with an interior object (`+0x1f0`, made by `FUN_140551b20` when the BUILDING lists an `interior`) gives
   each light its part's `building floor`; one without (furniture, lamps) gives every light its own floor (`getFloor`, `+0xa4`).
   Meitou: an interior layout's furniture without `interior` takes the floor of the spot it stands on (`WorldLight.FloorAnchor`).
@@ -56,7 +59,7 @@ placement when nothing is over it) is clear; the `interiorlamps` switch leaves t
 character inside a player's house is indoors, so the region's weather (acid rain) skips it as in a town's (**Observed**: issue #1264's save,
 `probe premises --nav` puts the leader in the player's Storm House, outdoors before); a lit lamp of another building's interior is not counted indoors (floors are
 compared only within the character's building). With the `interiorlamps` switch on (Meitou, default) interior lamps count at
-any daylight, as the renderer draws them; off, night-only ones count at daylight <= 0.1 as in the game. The ray for a pair where the target or the looker is the player's (not both) or the target sneaks (`SightRay`, aggro's plain test included; the town
+any daylight, as the renderer draws them; off, they follow the power rule above (`SightMap.Powered`; a consumer's grid share is not applied). The ray for a pair where the target or the looker is the player's (not both) or the target sneaks (`SightRay`, aggro's plain test included; the town
 early return and the other target states are left out; headless, one player character among 34 NPCs: no measurable tick cost); no weather, no posture factor; the 0.75 / 0.5 light gate is
 evaluated every tick for everyone. The overhead and floor queries are redone only when a character moves (headless, Release:
 0.29 ms per tick for 840 characters, 540 indoors, standing). Observed in the data (headless probe of five big towns' 60
