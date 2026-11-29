@@ -846,7 +846,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             }
             catch (AggregateException e)
             {
-                Messages.Add($"foliage zone {state.Zone}: {e.InnerException?.Message ?? e.Message}");
+                WarningLines.Add(Messages, $"foliage zone {state.Zone}: {e.InnerException?.Message ?? e.Message}");
                 state.Ready = state.Complete = state.MeshLayers = true;
             }
             if (state.JobTowns is { } started && IsStale(state, started)) _dropping.Add(state);
@@ -1066,16 +1066,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// The update's and the texture cache's messages to the console (20 at most), then cleared.
+    /// The update's and the texture cache's messages to the console (20 at most), then cleared. Decode workers add to the lists meanwhile, so
+    /// each is drained under its own lock.
     /// </summary>
     void FlushMessages()
     {
-        lock (_textures.Messages)
-        {
-            foreach (var m in Messages.Concat(_textures.Messages).Distinct().Take(20)) Console.WriteLine($"warning   {m}");
-            Messages.Clear();
-            _textures.Messages.Clear();
-        }
+        var lines = WarningLines.Drain(Messages)
+            .Concat(WarningLines.Drain(_textures.Messages))
+            .Distinct()
+            .Take(20);
+        foreach (var m in lines) Console.WriteLine($"warning   {m}");
     }
 
     /// <summary>
@@ -1794,7 +1794,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             _decoding.RemoveAt(i--);
             (Model? main, Model? leaves) = (null, null);
             try { (main, leaves) = a.Job.Result; }
-            catch (AggregateException e) { Messages.Add($"foliage mesh {a.Mesh.MeshPath}: {e.InnerException?.Message ?? e.Message}"); }
+            catch (AggregateException e) { WarningLines.Add(Messages, $"foliage mesh {a.Mesh.MeshPath}: {e.InnerException?.Message ?? e.Message}"); }
             a.Job = null;
             if (main is null)
             {

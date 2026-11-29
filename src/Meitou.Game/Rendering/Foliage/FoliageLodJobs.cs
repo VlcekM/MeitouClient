@@ -107,7 +107,7 @@ sealed class FoliageLodJobs(AssetLocator assets, List<string> messages, Func<str
             a.LodDone = true;   // an unloaded mesh makes them again with its next residency
             LodResult? result = null;
             try { result = task.Result; }
-            catch (AggregateException e) { messages.Add($"foliage levels {name}: {e.InnerException?.Message ?? e.Message}"); }
+            catch (AggregateException e) { WarningLines.Add(messages, $"foliage levels {name}: {e.InnerException?.Message ?? e.Message}"); }
             if (result?.Set is { } set && a.Main is { } main && main.Parts.Count == set.Indices.Length)
                 _finished.Add((a, main, set));
         }

@@ -963,16 +963,23 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
             _unloadedMeshes.Clear();
         }
         _textureCache.Pump(wait: unlimited, max: unlimited ? 16 : 8, budgetMs: Math.Max(budgetMs * 0.5, 0.5));
-        lock (_textureCache.Messages)
-        {
-            foreach (var m in Messages.Concat(_meshes.Messages).Concat(_textureCache.Messages).Take(30)) Console.WriteLine($"warning   {m}");
-            Messages.Clear();
-            _meshes.Messages.Clear();
-            _textureCache.Messages.Clear();
-        }
+        FlushMessages();
         _uploads.Run(budgetMs);
         LastUpdateMs = watch.Elapsed.TotalMilliseconds;
         if (!unlimited && LastUpdateMs > 6) SpikeLog.Note($"slow objects update [{_uploads.LastRun}]", ms: LastUpdateMs);
+    }
+
+    /// <summary>
+    /// The update's, the mesh cache's and the texture cache's messages to the console (30 at most), then cleared. Decode workers add to the
+    /// lists meanwhile, so each is drained under its own lock.
+    /// </summary>
+    void FlushMessages()
+    {
+        var lines = WarningLines.Drain(Messages)
+            .Concat(WarningLines.Drain(_meshes.Messages))
+            .Concat(WarningLines.Drain(_textureCache.Messages))
+            .Take(30);
+        foreach (var m in lines) Console.WriteLine($"warning   {m}");
     }
 
     /// <summary>

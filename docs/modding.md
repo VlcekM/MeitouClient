@@ -1846,10 +1846,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   dead, imprisoned or a nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
   was copied from (or any NPC faction) and back; nothing remembers a former faction. A save writes the new faction for a save's own platoons and
   characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change; the `VisitTown` command sends a squad
-  running a wandering trader package to a player town for a stay of N hours, counted from its first step there after the command (on the way it
+  running a wandering trader package to a player town (an outpost, or the twin of a placed town of the player's faction, which sends it to that
+  town, [player-faction towns](game/factions-squads-towns.md#player-faction-towns)) for a stay of N hours, counted from its first step there after the command (on the way it
   stops at no other town; it leaves a town that is not public at once, as any trader); `BedSystem.PlayerBedRent` prices the player's indoor beds for
   other factions: set, an NPC must afford it from its squad purse and
-  pays the player once it lies in the bed, and a visitor in a player town picks the nearest bed it can afford before the NPC bed search (null
+  pays the player once it lies in the bed, and a visitor in a town of the player's faction picks the nearest bed it can afford before the NPC bed search (null
   keeps the original: NPCs never pay). Non-finite delays, hours, points and radii are refused. **Verified** by `ModHookTests` (synthetic
   world): the spawn ring, purse and refusals, a never-loaded spawn kept and reloaded with its tag, and the campaign queue.
 - **Placing characters** (engine API, not in the original; serial phases and `IWorldReady`, once per event): `CharacterPlacement.Place(world,

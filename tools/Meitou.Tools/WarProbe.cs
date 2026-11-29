@@ -3,21 +3,26 @@ using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
+using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 
 /// <summary>
 /// <c>meitou-tools probe &lt;save&gt; wars [step...]</c>: the factions' running and queued campaigns (docs/game/factions-squads-towns.md
-/// "Campaigns") with their names, phases, towns, target place (<see cref="Target"/>), platoons and the Upcoming Events lines, after each step in
-/// turn. Steps: <c>start &lt;campaign&gt;</c> requests a campaign (string id or record name) of the faction that lists it against the player town
-/// nearest the leader and runs until it sets out; <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until
-/// they are there and loaded, with the last announcement camera cut (#1692); <c>resave &lt;folder&gt;</c> saves the world into the folder as the
-/// game saves it, loads it again and settles it as long (#861: raids lost on a reload).
+/// "Campaigns") with their names, phases, towns, target place (<see cref="Target"/>), platoons (a loaded one's leaders and members,
+/// <see cref="Members"/>) and the Upcoming Events lines, after each step in turn. Steps: <c>start &lt;campaign&gt;</c> requests a campaign
+/// (string id or record name) of the faction that lists it against the player town nearest the leader and runs until it sets out;
+/// <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until they are there and loaded, with the last
+/// announcement camera cut (#1692); <c>resave &lt;folder&gt;</c> saves the world into the folder as the game saves it, loads it again and
+/// settles it as long (#861: raids lost on a reload); <c>follow &lt;rounds&gt; &lt;interval&gt;</c> prints each loaded campaign's phase and
+/// leaders every interval ticks (<see cref="Follow"/>, #1702).
 /// </summary>
 static class WarProbe
 {
@@ -43,6 +48,7 @@ static class WarProbe
                 "start" when i + 1 < args.Count => Start(current, args[++i]),
                 "arrive" => Arrive(current),
                 "resave" when i + 1 < args.Count => Resave(ref current, install, order, ticks, args[++i]),
+                "follow" when i + 2 < args.Count => Follow(current, int.Parse(args[++i]), int.Parse(args[++i])),
                 _ => Failed("unknown step " + step),
             };
             if (!done) break;
@@ -52,6 +58,58 @@ static class WarProbe
         }
 
         if (!ReferenceEquals(current, probe)) current.Dispose();
+    }
+
+    /// <summary>
+    /// Every <paramref name="interval"/> ticks, <paramref name="rounds"/> times, each loaded campaign's phase, arrival and announcement hours and
+    /// its leader character (the lead platoon's effective leader): down, its goal, behaviour and task (#1702: a raid that never leaves phase 0).
+    /// </summary>
+    static bool Follow(ProbeWorld probe, int rounds, int interval)
+    {
+        var world = probe.World;
+        if (world.SystemOf<PopulationSystem>() is not { } population) return false;
+
+        for (int round = 0; round < rounds; round++)
+        {
+            foreach (var inst in population.Wars.SelectMany(w => w.Actives)) FollowLine(probe, population, inst);
+            probe.PrintMessages();
+            probe.Tick(interval);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// One campaign of <see cref="Follow"/>; nothing for one whose lead platoon is not in the world.
+    /// </summary>
+    static void FollowLine(ProbeWorld probe, PopulationSystem population, CampaignInstance inst)
+    {
+        var world = probe.World;
+        var table = world.Characters;
+        if (world.Platoons.Find(inst.Leader) is not { State: PlatoonState.Loaded } lead || world.Squads.Find(lead.SquadId) is not { } squad) return;
+        if (!table.TryResolveNext(population.ActingLeader(world, squad), out int s) || table.Cold(s) is not { } cold) return;
+
+        Console.WriteLine($"tick {world.Tick} #{inst.Id} '{population.CampaignOf(inst.CampaignId)?.Name}' phase {inst.Phase} "
+            + $"arrived {inst.ArrivedAt:F2} announced {inst.AnnouncedAt:F2} by #{inst.Announcer.Slot}; stored leader #{squad.Leader.Slot}, "
+            + $"leader {probe.Who(s)} down={CharacterFacts.Down(cold)} goal={cold.Ai?.Goal?.Task.Type} behaviour={cold.Ai?.Behaviour} "
+            + $"package={squad.Ai?.Current?.Name}");
+        if (table.TryResolveNext(squad.Leader, out int stored)) Console.WriteLine("    stored " + LeaderState(probe, stored));
+        if (stored != s) Console.WriteLine("    acting " + LeaderState(probe, s));
+    }
+
+    /// <summary>
+    /// A leader's state for <see cref="Follow"/>: out cold, dead, playing dead, crawling, who carries it, whom it carries, its goal and task, and
+    /// whether its announcement counts as delivered (state 76).
+    /// </summary>
+    static string LeaderState(ProbeWorld probe, int slot)
+    {
+        var world = probe.World;
+        var cold = world.Characters.Cold(slot)!;
+        var m = cold.Medical;
+        bool delivered = world.SystemOf<Meitou.Simulation.Dialogue.DialogueSystem>()?.MessageDelivered(world, world.Characters.IdOf(slot)) == true;
+        return $"#{slot} ko={m?.Unconscious} dead={m?.Dead} playsDead={m?.PlayingDead} crawls={m?.Crawling} carriedBy=#{cold.CarriedBy.Slot} "
+            + $"carrying={cold.Carrying} goal={cold.Ai?.Goal?.Task.Type} task={(CharacterTask)world.Characters.Next[slot].Task} "
+            + $"announced={cold.Ai?.Announced} delivered={delivered} at {world.Characters.Next[slot].Position:F0}";
     }
 
     /// <summary>
@@ -223,6 +281,30 @@ static class WarProbe
                     + $"living {population.LivingOf(world, p)}, size {p.Size}"
                 : "gone";
             Console.WriteLine($"    platoon {id}{(id == inst.Leader ? " (leader)" : "")}: {what}");
+            if (world.Platoons.Find(id) is { State: PlatoonState.Loaded } loaded) Members(probe, population, loaded);
+        }
+    }
+
+    /// <summary>
+    /// A loaded platoon's stored leader, cached backup and effective leader (whose place the platoon's is), then each member: down, bed or cage,
+    /// whom it carries and who carries it, its place and whether its zone is active, which the effective leader's scan asks (#1702).
+    /// </summary>
+    static void Members(ProbeWorld probe, PopulationSystem population, Platoon platoon)
+    {
+        var world = probe.World;
+        var table = world.Characters;
+        if (world.Squads.Find(platoon.SquadId) is not { } squad) return;
+
+        var acting = population.ActingLeader(world, squad);
+        Console.WriteLine($"      leader #{squad.Leader.Slot} backup #{squad.Backup.Slot} effective #{acting.Slot}");
+        foreach (var m in squad.Members)
+        {
+            if (!table.TryResolveNext(m, out int s) || table.Cold(s) is not { } cold) continue;
+
+            var at = table.Next[s].Position;
+            bool active = population.ActiveZones.Contains(WorldLayout.ZoneOf(at.X, at.Z));
+            Console.WriteLine($"      #{s} '{cold.Name}' down={CharacterFacts.Down(cold)} in={cold.InSomething} carries=#{cold.Carrying.Slot} "
+                + $"carried by=#{cold.CarriedBy.Slot} at {at:F0} zone active={active}");
         }
     }
 

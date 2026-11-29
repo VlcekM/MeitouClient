@@ -644,6 +644,24 @@ building of the player's faction that `PlayerHome.Accepts`. The original's order
 houses by key, then the placed buildings in the registry's order (**engine choice**). `AiSystem.OwnershipsHome` is the getter; of the readers only the
 turret finder uses it so far (the others read the squad's home, which a player squad has none of). Check on a save: `meitou-tools probe <save> home`.
 
+### Player-faction towns
+
+A level town whose faction is the player's (given by a takeover mod, a replacement or a save) is one Town, read by the same rules as an outpost
+wherever they test the town's faction (Faction +0x250) rather than its kind. **Verified** by disassembly (GOG 1.0.68):
+- **Open to public** (Town +0x380, `Town::isPublic`): set from the TOWN's `is public` by the town's setup (`FUN_1409353c0`) and by a replacement
+  (`FUN_1409fe7a0`), and from the state's `public` by a load ([player outposts](../formats/save.md#player-outposts)); the town panel's tick
+  flips it ([ui-screens](ui-screens.md#town-panel)). A wandering trader in such a town that is not public leaves at once (`FUN_1402868c0`).
+- A new player building joins the nearest town of the player's faction within 5000 (`FUN_1404d6d90`, [placement](buildings-production.md)), so
+  the town's power and research take it in.
+
+Meitou (`TownTwins`): the town's own state lives on an outpost at its centre, its twin (`PlayerTown` with the placed town's TOWN and instance,
+its radius, name and `is public`), made for each placed town of the player's faction when the world starts, at the population check after a
+replacement gives one to the player, and given back by a load (the save holds it as the town's own entry and state). Everything an outpost has
+(the panel's name and tick, power, research, joining buildings) the town has through it; the rules that take towns by kind take the placed town
+and skip its twin, and the world map draws only the town's own marker. The original refits such a town as any town of the player's faction (its
+level buildings are members, so it is never removed; [centre and radius](buildings-production.md)). Not modelled: Meitou's placed towns keep
+their centre and radius, so the refit leaves the twin as it is (not moved, resized, removed or merged).
+
 ### Squads without packages
 
 **Verified** (decompile) unless marked.
@@ -993,8 +1011,8 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
 - Meitou (`PopulationSystem`: `EnemyTowns`, `OfPlayerFaction`, `LevelOf`, `TownLevels`): the player's outposts and the placed towns whose faction is
   the player's are its towns in the target, gone, redirect and level tests and the dialogue target. An outpost's level is worked out live; a
   placed town's is its saved `plevel`, recalculated at the close of build mode (`BuildModeClosed`) over its level buildings the player's faction
-  owns and the player's finished buildings within its radius. The outpost a save gives back for such a town ([player outposts](../formats/save.md#player-outposts),
-  `SiteOfTwin`) is the same town: it has the placed town's level, and the town lists take the placed one.
+  owns and the player's finished buildings within its radius. Its twin ([player-faction towns](#player-faction-towns)) is the same
+  town: it has the placed town's level, and the town lists take the placed one.
 - Player town level (+0x388, `FUN_14048c200`, **Verified** by code; 0 for a new outpost; recomputed when towns merge, `FUN_140931840`, and at
   the close of build mode, `FUN_1404d1870`: for the town nearest the camera focus (GameWorld +0x580) at any distance whose faction is the
   player's or whose purchase flag +0x3d0 is set, `FUN_140927e40` with 1e8; **Verified** by disassembly). Every town's state saves it as `plevel`
@@ -1112,8 +1130,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   leader. Its update: the destination is the platoon's package target turned into a position (`FUN_14079d390`): a hand that resolves gives the resolved
   object's position, only an unset or unresolved one the point stored beside it; the character is ordered there. Outside a campaign the speed mode is the
   package's (+0x18), else the task's own. In a campaign without a leader character: speed mode 1. With one: 100 or more from the destination JOG
-  (mode 1); nearer, a straight move at it at the campaign leader's current speed (× 0.9 under 70). The campaign leader (the leader platoon's squad
-  leader, else its first living uncaged member in a loaded zone; CampaignInstance slot 5) uses `travel speed loaded` while every intact platoon (loaded,
+  (mode 1); nearer, a straight move at it at the campaign leader's current speed (× 0.9 under 70). The campaign leader (CampaignInstance slot 5 `FUN_140285820`, **Verified**: the leader platoon's
+  effective leader `FUN_140792b90`, its squad leader while not down and out of bed and cage, else the cached backup, else its first member not down in a
+  loaded zone) uses `travel speed loaded` while every intact platoon (loaded,
   or unloaded on job 5/6) is within 6000 of the leader platoon (`FUN_1409c3910`; a loaded platoon whose members are all down, Platoon vfunc 0x30
   `FUN_140998b00` on the `Platoon` vtable `0x141718808` (its RTTI in the exe; `0x1416e2e08` is `ActivePlatoon`, the +0x1d8 part), does not count; off screen the job is the campaign's slot 12 `FUN_1409d4cc0`, which
   `FUN_1407ee790` asks first, so 5 for the lead platoon and 6 for the others, and loading drops the off-screen part, +0x1e0, `FUN_1407ebdf0`;
@@ -1131,12 +1150,15 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_14028fb10` only for kind 1) is clear, so the hand is looked up as a town (`FUN_140792980`, the towns' list) and none is found; with its finished
   test false its 215 is never dropped. Where a hand no longer resolves, campaign slot 21 (`FUN_1409d5990`) gives the point: without a current lead
   the asker's own position, for the lead the campaign target's point (`FUN_1409b65d0`), else its trail point (its own position on an empty trail)
-  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`): the lead platoon's members walk to the target town's own point (a nest's centre),
+  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, also 215's finished test
+  `TaskFinished.LeadsCampaign`, #1702): the lead platoon's members walk to the target town's own point (a nest's centre),
   the others to the lead platoon's position (`Platoon.Position`, one look old), the fallback as above (`PopulationSystem.TrailAim`); a member's pace
   inside 100 is capped by `CharacterCold.PaceCap` = the campaign leader's last velocity, × 0.9 under 70, only while 215 runs (reading the speed value as
   the velocity is an engine reading). Off screen the leader travels to the target and the followers to their trail points (`MoveCampaigns`; the
   trail point is measured from the trail's newest point and stops at its oldest).
-- Announcement (task 129 `Task_MakeAnnouncement` in the pt1 leader package, update `FUN_140355770`, **Verified**): 129 needs the leader not down (!101)
+- Announcement (task 129 `Task_MakeAnnouncement` in the pt1 leader package, update `FUN_140355770`, **Verified**): 129 needs the leader not down (!101:
+  the platoon's stored leader +0xa0 is unset, carried or ragdolled (`FUN_1407d1440`), unconscious, dead or crippled, `FUN_140997c70`, **Verified**; so
+  one standing in for it never announces)
   and at the package target (131 `atPackageTarget`, [TaskData](ai-tasks.md)); list A is 76 `isMessageDelivered` ([StateType ids](ai-tasks.md#statetype-ids)).
   Each run's first update posts "{1} has arrived at {2}" for a town target (its +0x7a; a new run is a new task, so a repeat posts it again). With the
   leader within 2500 of the camera and a target-faction member within 2500 of it (`FUN_140354990`), `dialog announcement` fires as event 2
