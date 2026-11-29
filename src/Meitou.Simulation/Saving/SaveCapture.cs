@@ -199,7 +199,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The factions' state and the towns' knowledge, pools, artifacts and replacements.
+    /// The factions' state and the towns' knowledge, pools, artifacts, replacements and levels.
     /// </summary>
     static void WriteFactionsAndTowns(SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, PopulationSystem? population)
     {
@@ -215,6 +215,7 @@ public static partial class SaveCapture
         }
 
         WriteTownReplacements(game, data, population);
+        population?.WriteTownLevels(game);
     }
 
     /// <summary>
