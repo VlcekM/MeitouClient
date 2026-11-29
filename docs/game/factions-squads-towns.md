@@ -1130,8 +1130,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   leader. Its update: the destination is the platoon's package target turned into a position (`FUN_14079d390`): a hand that resolves gives the resolved
   object's position, only an unset or unresolved one the point stored beside it; the character is ordered there. Outside a campaign the speed mode is the
   package's (+0x18), else the task's own. In a campaign without a leader character: speed mode 1. With one: 100 or more from the destination JOG
-  (mode 1); nearer, a straight move at it at the campaign leader's current speed (× 0.9 under 70). The campaign leader (the leader platoon's squad
-  leader, else its first living uncaged member in a loaded zone; CampaignInstance slot 5) uses `travel speed loaded` while every intact platoon (loaded,
+  (mode 1); nearer, a straight move at it at the campaign leader's current speed (× 0.9 under 70). The campaign leader (CampaignInstance slot 5 `FUN_140285820`, **Verified**: the leader platoon's
+  effective leader `FUN_140792b90`, its squad leader while not down and out of bed and cage, else the cached backup, else its first member not down in a
+  loaded zone) uses `travel speed loaded` while every intact platoon (loaded,
   or unloaded on job 5/6) is within 6000 of the leader platoon (`FUN_1409c3910`; a loaded platoon whose members are all down, Platoon vfunc 0x30
   `FUN_140998b00` on the `Platoon` vtable `0x141718808` (its RTTI in the exe; `0x1416e2e08` is `ActivePlatoon`, the +0x1d8 part), does not count; off screen the job is the campaign's slot 12 `FUN_1409d4cc0`, which
   `FUN_1407ee790` asks first, so 5 for the lead platoon and 6 for the others, and loading drops the off-screen part, +0x1e0, `FUN_1407ebdf0`;
@@ -1149,12 +1150,15 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_14028fb10` only for kind 1) is clear, so the hand is looked up as a town (`FUN_140792980`, the towns' list) and none is found; with its finished
   test false its 215 is never dropped. Where a hand no longer resolves, campaign slot 21 (`FUN_1409d5990`) gives the point: without a current lead
   the asker's own position, for the lead the campaign target's point (`FUN_1409b65d0`), else its trail point (its own position on an empty trail)
-  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`): the lead platoon's members walk to the target town's own point (a nest's centre),
+  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, also 215's finished test
+  `TaskFinished.LeadsCampaign`, #1702): the lead platoon's members walk to the target town's own point (a nest's centre),
   the others to the lead platoon's position (`Platoon.Position`, one look old), the fallback as above (`PopulationSystem.TrailAim`); a member's pace
   inside 100 is capped by `CharacterCold.PaceCap` = the campaign leader's last velocity, × 0.9 under 70, only while 215 runs (reading the speed value as
   the velocity is an engine reading). Off screen the leader travels to the target and the followers to their trail points (`MoveCampaigns`; the
   trail point is measured from the trail's newest point and stops at its oldest).
-- Announcement (task 129 `Task_MakeAnnouncement` in the pt1 leader package, update `FUN_140355770`, **Verified**): 129 needs the leader not down (!101)
+- Announcement (task 129 `Task_MakeAnnouncement` in the pt1 leader package, update `FUN_140355770`, **Verified**): 129 needs the leader not down (!101:
+  the platoon's stored leader +0xa0 is unset, carried or ragdolled (`FUN_1407d1440`), unconscious, dead or crippled, `FUN_140997c70`, **Verified**; so
+  one standing in for it never announces)
   and at the package target (131 `atPackageTarget`, [TaskData](ai-tasks.md)); list A is 76 `isMessageDelivered` ([StateType ids](ai-tasks.md#statetype-ids)).
   Each run's first update posts "{1} has arrived at {2}" for a town target (its +0x7a; a new run is a new task, so a repeat posts it again). With the
   leader within 2500 of the camera and a target-faction member within 2500 of it (`FUN_140354990`), `dialog announcement` fires as event 2
