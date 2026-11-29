@@ -832,7 +832,7 @@ sealed class FurnitureUse(PlayerInterface player)
 
     // Mining rocks by hand (docs/simulation.md "Production", natural sites): a right click on a resource rock with characters selected has them
     // operate it, with Shift it becomes a job (Operating machine). A left click selects it; its machine window holds the mined ore, taken out by
-    // hand. Rocks are the foliage system's (Rocks); a rock is hit by its mesh's triangles, as drawn (engine choice: the original picks the rock
+    // hand; the held menu's Loot opens that window beside the character's inventory (#1715). Rocks are the foliage system's (Rocks); a rock is hit by its mesh's triangles, as drawn (engine choice: the original picks the rock
     // building's collision; without the mesh, a sphere of its radius).
     /// <summary>
     /// A right press on a rock waiting for its release or the hold time: the rock, where it was and when (Stopwatch).
@@ -898,7 +898,7 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// A right press on a rock with characters selected: released before the menu opens it mines (with Shift as a job), held longer it opens the menu
-    /// (Mine, Add to jobs) as a site's does (true: taken).
+    /// (Mine, Add to jobs, Loot once mined) as a site's does (true: taken).
     /// </summary>
     internal bool RockPress(Vector2 p)
     {
@@ -934,11 +934,34 @@ sealed class FurnitureUse(PlayerInterface player)
         if (player.SelectedIds() is not { Count: > 0 } selection) return;
 
         string name = player.Build.Services?.ShownName(pending.Rock.Record) ?? pending.Rock.Record;
-        player.ContextMenuWindow.OpenMenu = new(name, pending.At,
-        [
-            ("Mine", () => MineRock(selection, pending.Rock, false)),
-            ("Add to jobs", () => MineRock(selection, pending.Rock, true)),
-        ]);
+        player.ContextMenuWindow.OpenMenu = new(name, pending.At, RockVerbs(selection, pending.Rock));
+    }
+
+    /// <summary>
+    /// A rock's menu: Mine and Add to jobs, then Loot (26) once its machine exists. The original adds 26 to every building with an inventory
+    /// (<c>FUN_1407a6bc0</c>) and labels it Loot on a building no player faction owns (<c>FUN_14079b2d0</c>, <b>Verified</b>); a rock is owned by none.
+    /// </summary>
+    List<(string Caption, Action Give)> RockVerbs(IReadOnlyList<CharacterId> selection, ResourceNode rock)
+    {
+        var verbs = new List<(string, Action)>
+        {
+            ("Mine", () => MineRock(selection, rock, false)),
+            ("Add to jobs", () => MineRock(selection, rock, true)),
+        };
+        string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
+        if (player.Production.Machine(site) is not null) verbs.Add(("Loot", () => LootRock(site, rock)));
+        return verbs;
+    }
+
+    /// <summary>
+    /// The selection walks to the rock's walk point on the lead's side (a large rock's position lies inside its pile, where no path leads), and the
+    /// rock's machine window then opens beside the character's inventory, the rock selected as its building.
+    /// </summary>
+    void LootRock(string site, ResourceNode rock)
+    {
+        var from = player.SelectedPosition ?? rock.Position;
+        var spot = ProductionSystem.RockGoal(player.Session.World.Walkability, rock.Position, from);
+        player.Build.OpenMachineWindow(site, spot, RockBuilding(rock));
     }
 
     #endregion
