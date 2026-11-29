@@ -1095,8 +1095,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         try
         {
             PoseDerived(scratch, r.Setup, cold);
-            var turn = Quaternion.CreateFromRotationMatrix(placement with { M41 = 0, M42 = 0, M43 = 0 });
-            turn = Quaternion.Normalize(turn);
+            var turn = TurnOf(placement);
             var bodies = r.Definition.Bodies;
             var poses = new RigidTransform[bodies.Length];
             for (int b = 0; b < bodies.Length; b++)
@@ -1209,10 +1208,16 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <summary>
     /// The frame of a ragdoll's joints to the world: the placement's position and turn (its size is in the bodies' model-space anchors).
     /// </summary>
-    static RigidTransform InsertOf(Matrix4x4 placement)
+    static RigidTransform InsertOf(Matrix4x4 placement) => new(placement.Translation, TurnOf(placement));
+
+    /// <summary>
+    /// The placement's turn without its size: <see cref="Quaternion.CreateFromRotationMatrix"/> of a scaled matrix turns too far or too little (an
+    /// animal's age-lerped size), so the turn comes from <see cref="Matrix4x4.Decompose"/>.
+    /// </summary>
+    static Quaternion TurnOf(Matrix4x4 placement)
     {
-        Matrix4x4.Decompose(placement, out _, out var turn, out var at);
-        return new RigidTransform(at, Quaternion.Normalize(turn));
+        Matrix4x4.Decompose(placement, out _, out var turn, out _);
+        return Quaternion.Normalize(turn);
     }
 
     /// <summary>
@@ -1809,7 +1814,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         bool blending = r.Mask == RagdollPart.None;
         if (!blending && !r.Dynamic.Any(d => d)) return null;
         if (!Matrix4x4.Invert(placement, out var toModel)) return null;
-        var turn = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(placement with { M41 = 0, M42 = 0, M43 = 0 }));
+        var turn = TurnOf(placement);
         var unturn = Quaternion.Inverse(turn);
         var pose = new BonePose(r.Setup.Rig.BoneCount) { Weight = blending ? r.BlendLeft / GetUpBlend : 1 };
         var bodies = r.Definition.Bodies;
