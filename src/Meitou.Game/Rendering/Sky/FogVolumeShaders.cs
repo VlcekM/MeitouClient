@@ -10,10 +10,10 @@ namespace Meitou.Game.Rendering.Sky;
 /// depth; Meitou does the same in one full-screen pass (<see cref="PostProcessShaders.FogVolumes"/>, run by
 /// <c>PostProcess.RunFogVolumes</c>)
 /// that rebuilds each pixel's distance from the depth (the haze's far distance D for the sky, the water plane where it covers the pixel), and in
-/// SSAO's air visibility. Not in the world shaders. This text uses <c>hazeTarget</c> (the haze colour plus the night air) and the atmosphere's
-/// uniforms (so follows
-/// <see cref="AtmosphereShaders.Functions"/>). The data come from <see cref="FogVolumes"/>: every volume in view, packed into <c>uFogVolumeData</c>
-/// farthest first, each starting with a vec4 whose w is its type.
+/// SSAO's air visibility. In the world shaders only for a puddle's mirrored sky (<c>ATMO_PUDDLE_FOG</c>, <c>atmoSkyFogVolumes</c>). This text
+/// uses <c>hazeTarget</c> (the haze colour plus the night air) and the atmosphere's uniforms (so follows <see cref="AtmosphereShaders.Functions"/>).
+/// The data come from <see cref="FogVolumes"/>: every volume in view, packed into <c>uFogVolumeData</c> farthest first, each starting with a vec4
+/// whose w is its type.
 /// </summary>
 static class FogVolumeShaders
 {
