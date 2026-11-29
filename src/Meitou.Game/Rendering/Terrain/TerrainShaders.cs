@@ -768,7 +768,8 @@ static partial class TerrainShaders
     /// under <c>TERRAIN_TRAILS</c>).
     /// </summary>
     public static readonly string Fragment = "#version 330 core\n#extension GL_ARB_derivative_control : require\n" + VariantDefaults + HeightFunctions
-        + ReliefDepth + "\n#ifdef TERRAIN_TRAILS\n" + TrailFunctions + "\n#endif\n" + AtmosphereShaders.Functions + """
+        + ReliefDepth + "\n#ifdef TERRAIN_TRAILS\n" + TrailFunctions + "\n#endif\n#define ATMO_PUDDLE_FOG\n" + AtmosphereShaders.Functions
+        + FogVolumeShaders.Functions + """
 
         in vec3 vWorld;
         in vec3 vNormal;

@@ -381,7 +381,29 @@ static class SaveProbe
                     + $"dy={p.Y - at.Y:F1} {FightLine(s)}");
             }
 
+            PrintTurretsAt(probe, combat, slot);
             probe.Tick(interval);
+        }
+    }
+
+    /// <summary>
+    /// The character's goal and fight threat, then each manned turret aiming at it: its gunner, gap, harpoons fired and whom its last shot alerted
+    /// (#1689: a campaign squad that stood under turret fire).
+    /// </summary>
+    static void PrintTurretsAt(ProbeWorld probe, CombatSystem combat, int slot)
+    {
+        var t = probe.Characters;
+        var at = t.Next[slot].Position;
+        var senses = probe.World.SystemOf<Meitou.Simulation.Aggro.AggroSystem>()?.SensesOf(slot);
+        float threat = combat.FightThreat(probe.World, slot, senses);
+        Console.WriteLine($"  goal={t.Cold(slot)?.Ai?.Goal?.Task.Type} threat={threat:F2}");
+        foreach (var turret in combat.TurretStates)
+        {
+            if (!turret.Manned || turret.Target != slot) continue;
+
+            float gap = Vector2.Distance(new(turret.Position.X, turret.Position.Z), new(at.X, at.Z));
+            string gunner = probe.Who(turret.Gunner);
+            Console.WriteLine($"  turret {turret.Key} gunner={gunner} gap={gap:F0} shots={turret.Shots} alerted={turret.PushedOn.Slot}");
         }
     }
 
@@ -1901,7 +1923,8 @@ static class SaveProbe
     /// <summary>
     /// <c>path [x y z] x y z</c>: the path a human walker gets, as the game asks it, from the leader (or the first point when six numbers are given)
     /// to a point: whether one was found, where its provisional part starts, its points and how far its end is from the goal; one that stops short of
-    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by. Needs <c>--nav</c>.
+    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by; and the gate route between the
+    /// two points (<see cref="GateRoute"/>). Needs <c>--nav</c>.
     /// </summary>
     static void PathTo(ProbeWorld probe, List<string> a)
     {
@@ -1914,8 +1937,23 @@ static class SaveProbe
         foreach (var p in path.Points) Console.WriteLine($"  {p:F1}");
         if (path.Points.Count > 0) Console.WriteLine($"  end {Vector3.Distance(path.Points[^1], to):F1} from the goal");
 
+        GateRoute(probe, from, to);
+
         bool arrived = path.Points.Count > 0 && Vector3.Distance(path.Points[^1], to) <= 2;
         if (!arrived) NavmeshTool.DescribeNoPath(probe.Nav.Walkability.World, from, to, verbose: true);
+    }
+
+    /// <summary>
+    /// The gate codes of the two points (above 0: inside town walls), the gate route's state between them (1 open, 2 or more shut) and whether
+    /// state 90 DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS holds (<see cref="LockSystem.NotBlocked"/>).
+    /// </summary>
+    static void GateRoute(ProbeWorld probe, Vector3 from, Vector3 to)
+    {
+        if (probe.World.SystemOf<LockSystem>() is not { Regions: { } regions } locks) return;
+
+        int a = regions.CodeAt(from), b = regions.CodeAt(to);
+        int state = locks.RouteState(probe.World, a, b, new Vector2(from.X, from.Z), out var first);
+        Console.WriteLine($"gates {a} -> {b}: route state {state} via {first?.Building ?? "-"}, not blocked {locks.NotBlocked(probe.World, from, to)}");
     }
 
     /// <summary>
@@ -2311,7 +2349,8 @@ static class SaveProbe
               cost [rounds] [interval] [slow ms]  what a tick costs every interval (300) ticks: characters, mean and slowest tick, ms by phase,
                                        system and part; each tick over slow ms (20) with the paths it asked for
               crowd <radius> [rounds] [interval]  characters near the leader every interval (40) ticks: down, water state, goal, load, fight target
-              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed
+              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed;
+                                         its goal, fight threat and the turrets aiming at it
               crime <name> [rounds] [interval]  a character's saved squad memory, then its pending crime, bounties and who targets it with which tags
               meet <name> <near> [gap] [rounds] [interval] [forget] [dress]  heals <name>, puts it gap from <near> (forget: its squad drops TEMP_ENEMY; dress: wears its uniforms),
                                        then the lines said and how that squad senses, fights and remembers it

@@ -659,11 +659,13 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether the fighter can choose another target. A focused order or a melee path chase keeps its target until the path fails.
+    /// Whether the fighter can choose another target. A focused order or a melee path chase keeps its target until the path fails. A basher
+    /// (<see cref="CharacterCold.Bashing"/>) keeps it too: its bash is a step of the attack's plan ahead of the melee task (Task_BashDoor before
+    /// Task_MeleeAttack, docs/game/locks.md "Gates"), whose in-fight chooser does not run until the gate or door is through.
     /// </summary>
     static bool CanRepick(in CombatSlot s, CharacterCold cold, int now)
     {
-        if (now < s.PickTick || s.AttackTech >= 0 || s.ReactTech >= 0) return false;
+        if (now < s.PickTick || s.AttackTech >= 0 || s.ReactTech >= 0 || cold.Bashing is not null) return false;
         if (!s.Picked && (s.Ranged || !PathChasing(cold, s.TargetSlot))) return true;
 
         return PursuitSystem.PathImpossible(cold, new CharacterId(s.TargetSlot, s.TargetGeneration), now);

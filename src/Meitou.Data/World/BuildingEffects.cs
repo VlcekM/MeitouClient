@@ -11,7 +11,7 @@ namespace Meitou.Data.World;
 public static class BuildingEffects
 {
     /// <summary>
-    /// The effects of every placed building of the world that is neither destroyed nor switched off.
+    /// The effects of every placed building of the world that is not destroyed.
     /// </summary>
     public static List<PlacedEffect> ForWorld(GameDatabase db, WorldLevelData levels, Func<double, double, float> terrainHeight,
         BuildingLayouts? layouts = null)
@@ -24,17 +24,17 @@ public static class BuildingEffects
     }
 
     /// <summary>
-    /// The effects of one resolved placement: none when it is destroyed or its state's <c>power on</c> is false (lights and effects switch together);
-    /// else its own, its exterior layout's and, unless the placement is <see cref="BuildingPlacement.WithoutInterior"/>, its interior layout's.
+    /// The effects of one resolved placement: none when it is destroyed; else its own, its exterior layout's and, unless the placement is
+    /// <see cref="BuildingPlacement.WithoutInterior"/>, its interior layout's. Its state's <c>power on</c> does not switch them off: the original
+    /// burns a campfire whose state says false (docs/formats/lights.md "Effects on buildings", #1688).
     /// </summary>
     public static List<PlacedEffect> ForBuilding(GameDatabase db, WorldLevelData levels, ResolvedBuilding building, BuildingLayouts? layouts = null)
     {
         var result = new List<PlacedEffect>();
         if (building.Destroyed) return result;
+
         var b = building.Placement;
         var state = b.StateId is not null && levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
-        if (state is not null && !state.GetBool("power on", true)) return result;
-
         WorldObjectLayout.Building(db, building.Record, b.InstanceId, building.Position, b.Rotation,
             new BuildingState { Identity = b.Key }, null, result);
         if (layouts is null) return result;

@@ -12,9 +12,10 @@ namespace Meitou.Simulation.Locks;
 /// <summary>
 /// The planner's view of an NPC attacker whose target is behind a gate that is not open (docs/game/locks.md "Gates"): row 4 Attacking needs
 /// DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS (90), whose provider 122 Open gate finds the gate and needs it unlocked (!54), which 123 / 290 Bashing
-/// gate give at the gate (AT_LOCATION_FORTIFICATION_GATE 91, walked to by 121). Only the gate's states are evaluated; the rest of row 4's list B is
-/// held. Serial phase only. 122 is a restricted row, which the original's planner offers to every plan of a character whose faction is not the
-/// player's (<c>FUN_14051bae0</c>, <b>Verified</b>); the attackers here are NPCs.
+/// gate give at the gate (AT_LOCATION_FORTIFICATION_GATE 91, walked to by 121). Only the gate's states and the basher's own
+/// (<see cref="DoorPlan.BasherHolds"/>) are evaluated; the rest of row 4's list B is held. Serial phase only. 122 is a restricted row, which the
+/// original's planner offers to every plan of a character whose faction is not the player's (<c>FUN_14051bae0</c>, <b>Verified</b>); the attackers
+/// here are NPCs.
 /// </summary>
 sealed class GatePlan : IPlanWorld
 {
@@ -168,7 +169,7 @@ sealed class GatePlan : IPlanWorld
 
     /// <summary>
     /// A gate state's value for a target (the gate's open state, the character at the gate or the foe, the way not blocked by fortifications, the
-    /// wall); the rest is held.
+    /// wall, the basher's weapon or fists); the rest is held.
     /// </summary>
     public bool Holds(TaskCondition condition, in PlanTarget target)
     {
@@ -189,7 +190,7 @@ sealed class GatePlan : IPlanWorld
             StateType.IsObjectMine => owner == _cold.Faction,
             StateType.IsAlly => _combat?.Relations is { } r && r.Contains(_cold.Faction) && r.Contains(owner)
                     && r.Get(_cold.Faction, owner) >= FactionRelations.AllyThreshold,
-            StateType.HasWeaponEquipped => _cold.Fighter is { } f && (f.IsAnimal || !f.Unarmed),
+            StateType.HasWeaponEquipped or StateType.HasOneWorkingArm or StateType.MeSwim => DoorPlan.BasherHolds(condition.State, _cold),
             // 123 / 290 carry !158: a melee threat within reach of the basher refuses the plan (Character +0x2b0, docs/game/combat.md "Threats").
             StateType.IAmBeingMeleeAttackedImmediate => _combat is not null && CharacterFacts.ImmediateThreat(_combat, _world, _me),
             StateType.CrowdLimit8 => LockSystem.BashersAt(_world, _wall?.Id ?? _door!.Id) < CrowdLimit,
