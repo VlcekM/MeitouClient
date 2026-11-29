@@ -499,7 +499,7 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 | 94 | `atDestinationTown` |
 | 95 | `isAtHomeTown` (`FUN_140997fe0`, **Verified**): my status town `+0x88` is set and its vfunc `0x2c0` (Town: `FUN_140952060`) accepts my faction: the town's own faction, or one of its set `+0xe8`, which the housing `FUN_14057f820` fills with the faction of every squad housed in the town. Meitou: `ArrestSystem.AtHomeTown` |
 | 97 | `CAGES_ARE_ALL_FULL` |
-| 98 | `MACHINE_OCCUPANT_IS_ALIVE` |
+| 98 | `MACHINE_OCCUPANT_IS_ALIVE` (`FUN_1405a1940`, **Verified** decompile): of a hand that resolves to a character, not dead (`+0x5bc`); of a building hand (object, kind 0), the same of its first occupant (vfunc `0x300`'s list), true with none; true for any other hand, none or unresolvable. So 135's effect `!98` does not hold on a fresh candidate, whose hand is empty, and 135 plans. Meitou: `PlanContext.Holds` (true), the kill duty's target in `CaptiveGoals` |
 | 99 | `isCarriedDudeDead` |
 | 100 | `CARRIED_DUDE_NOW_IN_DISPOSAL_MACHINE` |
 | 101 | `isLeaderDown` |
