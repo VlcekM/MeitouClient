@@ -104,7 +104,14 @@ public static class TownMachineSave
     /// entry's state (<see cref="SavedPieces"/>), as a building's (<see cref="Restore"/>), and a battery bank's switch and charge
     /// (<c>power on</c>, <c>batterycharge</c>; <c>FUN_1402a1750</c>); nothing from an entry of a zone that loads fresh.
     /// </summary>
-    public static Action<TownLayoutBuilding, Machine> PieceRestorer(SaveGame save, ItemFactory factory)
+    public static Action<TownLayoutBuilding, Machine> PieceRestorer(SaveGame save, ItemFactory factory) =>
+        PieceRestorer(save, factory, null, null);
+
+    /// <summary>
+    /// <see cref="PieceRestorer(SaveGame, ItemFactory)"/>, also restoring stolen marks on the machine's storage before snapshotting it as loaded.
+    /// </summary>
+    internal static Action<TownLayoutBuilding, Machine> PieceRestorer(SaveGame save, ItemFactory factory, Action<Machine>? noteOwners,
+        IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         SavedPieces? pieces = null;
         return (piece, m) =>
@@ -112,7 +119,7 @@ public static class TownMachineSave
             pieces ??= new SavedPieces(save);
             if (pieces.Of(piece) is not { Fresh: false } entry) return;
 
-            Restore(m, (entry.Zone, entry.Instance, entry.State), factory);
+            Restore(m, (entry.Zone, entry.Instance, entry.State), factory, noteOwners, factions);
             if (entry.State is { } state && m.Data.IsBattery) ReadBattery(state, m);
         };
     }
@@ -130,13 +137,20 @@ public static class TownMachineSave
     /// What a town machine just made takes from the loaded save (<see cref="ProductionSystem.RestoreTownMachine"/>): its building's state, read by
     /// <see cref="Restore"/> from the zones' instances (indexed at the first call).
     /// </summary>
-    public static Action<TownBuilding, Machine> Restorer(SaveGame save, ItemFactory factory)
+    public static Action<TownBuilding, Machine> Restorer(SaveGame save, ItemFactory factory) =>
+        Restorer(save, factory, null, null);
+
+    /// <summary>
+    /// <see cref="Restorer(SaveGame, ItemFactory)"/>, also restoring stolen marks on the machine's storage before snapshotting it as loaded.
+    /// </summary>
+    internal static Action<TownBuilding, Machine> Restorer(SaveGame save, ItemFactory factory, Action<Machine>? noteOwners,
+        IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         Dictionary<string, (SaveZone Zone, FcsInstance Instance, FcsRecord? State)>? instances = null;
         return (building, m) =>
         {
             instances ??= Instances(save);
-            if (instances.TryGetValue(building.Key, out var placed)) Restore(m, placed, factory);
+            if (instances.TryGetValue(building.Key, out var placed)) Restore(m, placed, factory, noteOwners, factions);
         };
     }
 
@@ -144,13 +158,15 @@ public static class TownMachineSave
     /// A town machine takes its building's saved state: the production keys of its GAMESTATE_BUILDING and the items of the INVENTORY_STATE its
     /// instance lists.
     /// </summary>
-    static void Restore(Machine m, (SaveZone Zone, FcsInstance Instance, FcsRecord? State) placed, ItemFactory factory)
+    static void Restore(Machine m, (SaveZone Zone, FcsInstance Instance, FcsRecord? State) placed, ItemFactory factory,
+        Action<Machine>? noteOwners, IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         if (placed.State is { } state) MachineSave.ReadProduction(state, m);
         if (MachineSave.ListedInventory(placed.Zone.File, placed.Instance) is not { } inventory) return;
 
         MachineSave.PutItems(m, SaveInventory.Read(placed.Zone.File, inventory), factory);
-        MachineSave.Loaded(m);
+        noteOwners?.Invoke(m);
+        MachineSave.Loaded(m, factions);
     }
 
     /// <summary>

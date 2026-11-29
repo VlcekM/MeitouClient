@@ -6107,3 +6107,11 @@ msgstr "Avviso di memoria video scarsa"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "L'avviso in alto a sinistra quando la memoria video si sta esaurendo. Disattivato, il gioco riduce comunque le distanze di visualizzazione per starci, senza avvisarti."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "I compagni di squadra trasportati vengono messi a terra"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Chi trasporta un membro della propria squadra lo mette a terra appena ha ripreso i sensi e può camminare. Nel gioco la maggior parte delle squadre non lo fa mai, quindi un'incursione il cui capo si è svegliato su una spalla aspetta fuori dalla tua base senza mai attaccare."

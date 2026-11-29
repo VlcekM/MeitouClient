@@ -1165,7 +1165,7 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
 - Announcement (task 129 `Task_MakeAnnouncement` in the pt1 leader package, update `FUN_140355770`, **Verified**): 129 needs the leader not down (!101:
   the platoon's stored leader +0xa0 is unset, carried or ragdolled (`FUN_1407d1440`), unconscious, dead or crippled, `FUN_140997c70`, **Verified**; so
   one standing in for it never announces; **Verified** in the original with the Kenshi harness: the stand-in's 129 scores 1.0 with no plan while
-  the leader rides awake on a squad mate, [carry](carry-loot.md), so the raid waits, #1702)
+  the leader rides awake on a squad mate, so the raid waits; Meitou's fix puts him down, [carry](carry-loot.md), #1702)
   and at the package target (131 `atPackageTarget`, [TaskData](ai-tasks.md)); list A is 76 `isMessageDelivered` ([StateType ids](ai-tasks.md#statetype-ids)).
   Each run's first update posts "{1} has arrived at {2}" for a town target (its +0x7a; a new run is a new task, so a repeat posts it again). With the
   leader within 2500 of the camera and a target-faction member within 2500 of it (`FUN_140354990`), `dialog announcement` fires as event 2

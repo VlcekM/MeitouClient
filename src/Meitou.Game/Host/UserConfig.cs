@@ -630,6 +630,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixSeatBeds { get; set; } = true;
     /// <summary>
+    /// An NPC puts down a member of its own squad that came round on its shoulder and can walk, whatever its AI package (Fixes settings; off:
+    /// only where the package lists the put-down goal, as the game does; docs/game/carry-loot.md "Goal 169").
+    /// </summary>
+    public bool FixWokenCarry { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose (Fixes settings; off: it holds its wounds there, as the game does;
     /// docs/animation.md "Injury holds").
     /// </summary>

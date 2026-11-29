@@ -1273,19 +1273,23 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// Whether a player town's storage machine takes the loose stack: 184's acceptance (<see cref="ProductionSystem.StoresLoot"/>) for
-    /// <paramref name="loot"/>, else the storage finder's (<see cref="ProductionSystem.Stores"/>).
+    /// <paramref name="loot"/>, else the storage finder's (<see cref="ProductionSystem.Stores"/>), which reaches only a function 2 store
+    /// (<see cref="Data.Gameplay.Construction.MachineData.IsStorageBuilding"/>).
     /// </summary>
-    static bool Stores(Machine m, ItemInstance item, bool loot) => loot ? ProductionSystem.StoresLoot(m, item) : ProductionSystem.Stores(m, item);
+    static bool Stores(Machine m, ItemInstance item, bool loot) =>
+        loot ? ProductionSystem.StoresLoot(m, item) : m.Data.IsStorageBuilding && ProductionSystem.Stores(m, item);
 
     /// <summary>
     /// A container takes a loose stack (<c>StorageBuilding</c> slot 0x4a0, <c>FUN_1402988c0</c>, <b>Observed</b>): the item's type is the container's
     /// <c>itemtype limit</c> and, when it has a <c>limit inventory</c> list, the item is in it, and there is room (a stack of it with space, or a
     /// free cell). Same test as <see cref="Production.ProductionSystem.Stores"/> for a machine; a building shop's stock containers hold its goods, so
-    /// what goes into one is for sale.
+    /// what goes into one is for sale. Never a function 13 store: the finders that ask it (the storage pick <c>FUN_14059acd0</c>, the ditch finder
+    /// <c>FUN_1405a59a0</c>, the fetch count <c>FUN_140356db0</c>) cast each building through vfunc <c>0x2f8</c>, null for a plain
+    /// <c>UseableStuff</c> (<c>FUN_1402adb10</c>, <b>Verified</b>), so a Secure Wooden Chest or a barrel is no candidate.
     /// </summary>
     internal bool Takes(Fixture f, ItemInstance item)
     {
-        if (!Accepts(f, item)) return false;
+        if (StorageOf(f).General || !Accepts(f, item)) return false;
 
         // The stacking rule the put follows (Inventory.SameStack), so a container chosen for a stack always takes some of it.
         return f.Contents!.HasRoomIn("main", item);

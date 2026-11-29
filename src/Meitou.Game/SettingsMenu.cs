@@ -519,6 +519,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? SeatBedsChanged { get; init; }
 
     /// <summary>
+    /// Applies the woken carry fix (<see cref="UserConfig.FixWokenCarry"/>).
+    /// </summary>
+    public Action<bool>? WokenCarryChanged { get; init; }
+
+    /// <summary>
     /// Applies the prisoner pose fix (<see cref="UserConfig.FixPrisonPose"/>).
     /// </summary>
     public Action<bool>? PrisonPoseChanged { get; init; }
@@ -1863,6 +1868,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         BenchFacingChanged?.Invoke(true);
         Config.FixSeatBeds = true;
         SeatBedsChanged?.Invoke(true);
+        Config.FixWokenCarry = true;
+        WokenCarryChanged?.Invoke(true);
         Config.FixPrisonPose = true;
         PrisonPoseChanged?.Invoke(true);
         Config.FixCagedAnimals = true;

@@ -337,7 +337,8 @@ internal sealed class TierRungs : ITierRungs
     /// drops it unless its list B <c>!162 !157</c> fails, so it is weighed only prone or armed; it plans only armed and standing, sheathing: prone
     /// the crippled repertoire has no 65), then for a
     /// player-faction mind only the types on the ladder's rungs or of a code mod (<see cref="AiSystem.OnRungs"/>; the rest are their sources'),
-    /// then the Hold entry last (<see cref="AiSystem.HoldGoalOf"/>).
+    /// then the Hold entry (<see cref="AiSystem.HoldGoalOf"/>) and Meitou's put-down of a woken mate (<see cref="Carrying.PutDownGoals.OwnGoalOf"/>)
+    /// last.
     /// </summary>
     void AddOwnLists(List<(AiGoal? Goal, float Score, float Desire, int Source)> candidates, TaskPriority tier)
     {
@@ -350,7 +351,10 @@ internal sealed class TierRungs : ITierRungs
             Consider(candidates, own[k], tier);
         }
 
-        if (_world.Characters.Cold(_slot) is { } cold && AiSystem.HoldGoalOf(cold, _mind) is { } hold) Consider(candidates, hold, tier);
+        if (_world.Characters.Cold(_slot) is not { } cold) return;
+
+        if (AiSystem.HoldGoalOf(cold, _mind) is { } hold) Consider(candidates, hold, tier);
+        if (Carrying.PutDownGoals.OwnGoalOf(_world, _slot, cold, _mind) is { } putDown) Consider(candidates, putDown, tier);
     }
 
     /// <summary>

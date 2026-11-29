@@ -458,10 +458,12 @@ public class CarryTests
     public void Goal_169_puts_a_woken_body_down_only_for_a_carrier_whose_goal_lists_hold_it()
     {
         // The AI scores only the goals of its lists: a carrier whose package lacks 169 keeps the awake body on its shoulder; one whose package lists it
-        // puts it down through its plan [69, 169] (FUN_1405a0710's desire; 69 the only provider of !47).
+        // puts it down through its plan [69, 169] (FUN_1405a0710's desire; 69 the only provider of !47). The game's rule: Meitou's fix, which puts a
+        // squad mate down under any package (World.WokenCarryFix), is off.
         foreach (bool listed in new[] { false, true })
         {
             using var rig = new Rig(1, minPartition: 1, seed: 21, ai: true);
+            rig.World.WokenCarryFix = false;
             var carrier = rig.Add(1000, 2000, player: false, squad: 1, faction: 0, leader: true);
             var body = rig.Add(1050, 2000, player: false, squad: 1, faction: 0);
             var goal = new AiGoal(new AiTask("169", "Putting down", TaskType.PutDownCarriedDudeIfTheyCanWalk, TaskPriority.Urgent,

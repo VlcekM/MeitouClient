@@ -150,7 +150,7 @@ internal static class ShopSave
         squad.ShopTemplate = platoon.Strings.GetValueOrDefault(TemplateKey) is { Length: > 0 } id ? id : null;
         var template = squad.ShopTemplate is { } named ? TradeSystem.TemplateRecord(data, named) : null;
         var shop = new Shop { Terms = TradeSystem.TermsOf(squad, template), Fills = platoon.Ints.GetValueOrDefault(FillsKey) };
-        ContainerSave.Read(text, shop.Stock, data.Items);
+        ContainerSave.Read(text, shop.Stock, data.Items, data.FactionIndex);
 
         double hours = Math.Max(platoon.Floats.GetValueOrDefault(PlayerRestockKey) - world.GameHours, 0);
         if (template is { HasShop: true }) hours = Math.Min(hours, template.VendorsRefreshTime);
@@ -177,14 +177,14 @@ internal static class ShopSave
     {
         if (shop.Building is null)
         {
-            ContainerSave.Read(text, shop.Stock, data.Items);
+            ContainerSave.Read(text, shop.Stock, data.Items, data.FactionIndex);
             return;
         }
 
         if (text == "[]") return;
 
         shop.Stock = new Inventory(shop.ViewSize.Columns, OldStockRows) { StackBonusMult = Shop.StockStackMult };
-        ContainerSave.Read(text, shop.Stock, data.Items);
+        ContainerSave.Read(text, shop.Stock, data.Items, data.FactionIndex);
         shop.View.Adopt();
     }
 }

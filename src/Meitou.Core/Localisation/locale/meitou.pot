@@ -1065,6 +1065,10 @@ msgstr ""
 msgid "Cancelled."
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Carried squad mates are put down"
+msgstr ""
+
 #: src/Meitou.Game/Building/BuildSearchBar.cs
 msgid "Categories"
 msgstr ""
@@ -5219,6 +5223,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Soften dust and fog where they meet the ground, and light them by the sun and its shadows."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs

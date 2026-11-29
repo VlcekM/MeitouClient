@@ -751,6 +751,11 @@ sealed class GamePages(SettingsMenu menu)
             + "The game seats it on the furniture's middle, so it lies across the foot of the bed.",
             Toggle: new("Beds used as seats", () => menu.Config.FixSeatBeds,
                 v => { menu.Config.FixSeatBeds = v; menu.SeatBedsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Carried squad mates are put down",
+            "Someone carrying a member of their own squad puts them down once they have come round and can walk. "
+            + "In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking.",
+            Toggle: new("Carried squad mates are put down", () => menu.Config.FixWokenCarry,
+                v => { menu.Config.FixWokenCarry = v; menu.WokenCarryChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Prisoners hold still",
             "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. "
             + "In the game it clutches its wounds there instead.",

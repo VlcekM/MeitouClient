@@ -6937,3 +6937,11 @@ msgstr "显存不足警告"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "显存即将不足时左上角显示的警告。关闭后，游戏仍会降低绘制距离以适应显存，但不再提示。"
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "放下被扛着的队友"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"

@@ -827,6 +827,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
         host.Session.World.BenchFacingFix = host.Config.FixBenchFacing;
         host.Session.World.SeatBedFix = host.Config.FixSeatBeds;
+        host.Session.World.WokenCarryFix = host.Config.FixWokenCarry;
         host.Session.World.PrisonPoseFix = host.Config.FixPrisonPose;
         host.Session.World.CagedAnimalFix = host.Config.FixCagedAnimals;
         host.Session.World.BagSearchFix = host.Config.FixBagSearch;
@@ -1405,6 +1406,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             },
             BenchFacingChanged = on => host.Session.World.BenchFacingFix = on,
             SeatBedsChanged = on => host.Session.World.SeatBedFix = on,
+            WokenCarryChanged = on => host.Session.World.WokenCarryFix = on,
             PrisonPoseChanged = on => host.Session.World.PrisonPoseFix = on,
             CagedAnimalsChanged = on => host.Session.World.CagedAnimalFix = on,
             BagSearchChanged = on => host.Session.World.BagSearchFix = on,

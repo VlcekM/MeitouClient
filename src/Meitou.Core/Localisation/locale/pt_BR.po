@@ -6534,3 +6534,11 @@ msgstr "Aviso de pouca memória de vídeo"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "O aviso no canto superior esquerdo quando a memória de vídeo está acabando. Desligado, o jogo continua reduzindo as distâncias de renderização para caber, sem avisar."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "Companheiros de esquadrão carregados são colocados no chão"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Quem carrega um membro do próprio esquadrão o coloca no chão assim que ele recobra a consciência e consegue andar. No jogo, a maioria dos esquadrões nunca faz isso, então uma incursão cujo líder acordou em um ombro fica esperando fora da sua base sem nunca atacar."
