@@ -48,24 +48,24 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 330,
-    "areas": "Shown text, Navmesh, Buildings"
+    "commits": 337,
+    "areas": "Shown text, Navmesh, Hauling"
   },
   "robgreen490": {
     "commits": 4,
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 59,
-    "areas": "Metal rendering, Debug menu"
+    "commits": 73,
+    "areas": "Metal rendering, debug menu, presets"
   },
   "mattresspad": {
     "commits": 3,
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 20,
-    "areas": "Meitou.Lua, Settings window, Speed groups"
+    "commits": 22,
+    "areas": "Mod hooks, Settings window"
   },
   "dk853": {
     "commits": 3,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 7,
-    "areas": "Locks, Trade orders"
+    "commits": 11,
+    "areas": "Turrets, construction, trade orders, locks"
   },
   "leviathanu158": {
     "commits": 1,
@@ -86,5 +86,9 @@
   "impulsespecifix": {
     "commits": 1,
     "areas": "2D skybox clouds"
+  },
+  "g4rd3ng0bl1n": {
+    "commits": 1,
+    "areas": "Render phase barriers"
   }
 }
