@@ -74,5 +74,7 @@ original's behaviour), or is to get one.
   ([NPC goals across a load](formats/save.md#npc-goals-across-a-load)), so a load gets the sleeper up at once. **Observed** (headless probe of
   #1670's save, the Savant in the skin bandits' HQ at night with the player's squad sent off and back): in bed at 01:21, up for the throne at 04:15; laid
   in bed and saved, up at the first think after the load.
-- **Fix** (to get one): keep a sleeper's bed goal while it lies in its bed within the goal's hours, so the throne waits for the morning; and keep
-  the sleep across a load.
+- **Fix** (Fixes setting "Sleepers stay in bed", `World.SleepersStayFix`, on by default): an NPC lying in its bed whose bed goal (153, 239) is in
+  its hours with a desire above 0 stays committed to it (`TierRungs.KeepsSleeping` holds its commitment and task timer a game minute ahead), so
+  only a higher tier gets it up (danger, a fight); one lying in its bed with no goal (loaded, or laid in) takes that goal up through the committed
+  stop. **Observed** (the same probe with the fix): in bed through the night and across a save and load, up for the throne at 07:00.

@@ -117,6 +117,11 @@ internal sealed class TierRungs : ITierRungs
     #region Ladder rungs
 
     /// <summary>
+    /// How far ahead <see cref="KeepsSleeping"/> holds a kept sleeper's commitment, in game hours (one game minute: past the next think).
+    /// </summary>
+    const double SleepHoldHours = 1 / 60.0;
+
+    /// <summary>
     /// The update's start (<c>FUN_140511130</c>, <b>Verified</b>; docs/game/ai-tasks.md "Precedence"). Without a replan request: the plan step
     /// (<see cref="AiSystem.EndStep"/>), then committed mode: while a goal it committed to is running, only a tier above that goal's priority may take
     /// over; if none plans, the goal and its plan stay (<c>FUN_140510ef0</c> in committed mode). Not past its hours: the plan step ends a goal's plan
@@ -127,6 +132,8 @@ internal sealed class TierRungs : ITierRungs
     public TaskPriority Begin()
     {
         _mind.CommitEnded = false;
+        if (KeepsSleeping()) return _committed!.Task.Priority;
+
         EndCommittedTask();
         if (_replan) return Replanned();
 
@@ -157,6 +164,60 @@ internal sealed class TierRungs : ITierRungs
     internal static AiGoal? CommittedTo(World world, AiMind mind, int hour) =>
         mind.Goal is { } running && mind.Plan.Count > 0 && TaskProfiles.Of(running.Task.Type).Commits
             && world.GameHours < mind.CommitUntil && running.InWindow(hour) ? running : null;
+
+    /// <summary>
+    /// Meitou's fix for a sleeper (<see cref="World.SleepersStayFix"/>, docs/optional-fixes.md "Leaders get up from bed to reign"): an NPC lying in a
+    /// bed whose bed goal is in its hours and still wanted stays committed to it, its commitment and task timer held <see cref="SleepHoldHours"/>
+    /// ahead, so only a higher tier gets it up; one with no goal (loaded in bed, or laid in) takes that goal up through the committed stop, its
+    /// replan request spent. True when the goal is taken up so.
+    /// </summary>
+    bool KeepsSleeping()
+    {
+        if (SleepGoal() is not { } goal) return false;
+
+        if (_mind.Goal is not null)
+        {
+            _mind.CommitUntil = Math.Max(_mind.CommitUntil, _world.GameHours + SleepHoldHours);
+            _mind.TaskCommitUntil = Math.Max(_mind.TaskCommitUntil, _world.GameHours + SleepHoldHours);
+            return false;
+        }
+
+        if (!_plans.TryPlan(goal, SleepDesire(goal))) return false;
+
+        _committed = goal;
+        _replan = false;
+        return true;
+    }
+
+    /// <summary>
+    /// The bed goal <see cref="KeepsSleeping"/> keeps: with the fix on, for an NPC lying in a bed, its current goal when that is a bed goal (153, 239)
+    /// in its hours with a desire above 0, or with no current goal the first such goal of its role list; else null.
+    /// </summary>
+    AiGoal? SleepGoal()
+    {
+        if (!_world.SleepersStayFix || _mind.Player || _mind.PlayerSide) return null;
+        if (_world.Characters.Cold(_slot) is not { InSomething: Locks.HeldState.Bed }) return null;
+        if (_mind.Goal is { } current) return KeepsBed(current) ? current : null;
+
+        for (int k = 0; k < _roles.Count; k++)
+        {
+            if (KeepsBed(_roles[k])) return _roles[k];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="g"/> is a bed goal in its hours that the character still wants (<see cref="SleepDesire"/> above 0).
+    /// </summary>
+    bool KeepsBed(AiGoal g) =>
+        g.Task.Type is TaskType.GoHomeAndGoToBed or TaskType.GoHomeAndGoToBedSecure && g.InWindow(_hour) && SleepDesire(g) > 0;
+
+    /// <summary>
+    /// A bed goal's desire, as the scorer asks it.
+    /// </summary>
+    float SleepDesire(AiGoal g) =>
+        _ai.Desire(_world, TaskBehaviours.Of(g.Task.Type), g.Task.Type, TaskProfiles.Of(g.Task.Type), _squad, _board, _mind, _id, g.Task.Target);
 
     /// <summary>
     /// The update's start with a replan request (<c>FUN_140511130</c>, <b>Verified</b>): the running task is stopped and the current goal cleared,

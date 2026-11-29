@@ -665,6 +665,7 @@ sealed partial class GameHost(
         Session.World.FetchAllFix = Config.FixFetchAll;
         Session.World.KeepMaterialsFix = Config.FixKeepMaterials;
         Session.World.FreedSlaveFix = Config.FixFreedSlaves;
+        Session.World.SleepersStayFix = Config.FixSleepersStay;
         Session.World.CounterTalk = Config.CounterTalk;
         Session.World.TakeIntoBackpack = Config.TakeIntoBackpack;
         Session.World.DropFromLoot = Config.DropFromLoot;
