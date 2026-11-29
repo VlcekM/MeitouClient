@@ -408,8 +408,12 @@ used, expand [tokens](#tokens), **run its effects at once**, log the text and pu
 **Last use** (**Verified**, `FUN_140671770`; said line `FUN_140675320`, clicked reply `FUN_140683c00`): the stamp is each node's `repetition limit` clock.
 A line's parent (`+0x230`) is set by the builder (`FUN_14067d260` via `FUN_1406ad9d0`) only when the line's owner is root-like (a DIALOGUE, an interjection
 node or a textless line, see [Choosing a line](#choosing-a-line)), so a line under a text line has none, and a line shared by several roots keeps the last
-one built. Meitou stamps the line and the conversation's root (`MarkUsed`): the same except for a shared line, or a deep line restamping its root, which
-costs no game time while the window pauses the game. No parent link is kept, since the original's depends on load order.
+one built. The stamp walks the parent chain, so the first line under an interjection node stamps that node too (the root test reads the node's
+`interjection` flag, `+0x318`, **Verified** `FUN_14067b070`, `FUN_1406a6050`); of the base data's 687 interjection nodes 21 have a limit, most once-only
+gates such as the bar patrons' Twomoon story (96353 under "Bar patrons random faction comment on world state", whose own limit is 48 h). Meitou stamps
+the line, the interjection nodes its pick went through and the conversation's root (`MarkUsed`): the same except for a shared line, or a deep line
+restamping its root, which costs no game time while the window pauses the game. No parent link is kept, since the original's depends on load order.
+Without the interjection nodes a once-only story was told again each time its root's limit ran out (#1695).
 
 **Choices** (`FUN_140680130`, `FUN_140683c00`): the said line's children are checked in list order (me = NPC, target = the player
 character). If a passing child has speaker T_ME, a single `[...]` button continues to it and the scan stops; otherwise every passing
@@ -563,7 +567,10 @@ the most used.
 
 ### Memory and saves
 
-- `repetition limit` last-use time lives on the shared line, so **the cooldown is global across characters**; not saved.
+- `repetition limit` last-use time lives on the shared line, so **the cooldown is global across characters**. It is **saved** on the CAMERA record,
+  one float per used node with a limit, keyed by its string id ([save](../formats/save.md#camera-type-56-id-1051-the-world-record)), so a once-only
+  line stays said across a save and a load; an import resets them ([import](../formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
+  Meitou: `Saving/LineUseSave`.
 - `chance permanent` rolls are per character; not written by `Character::serialise` (fcs.def's "saved forever" was not found).
 - **Locks** are per character (default the DIALOGUE's `locked`) and **saved** in the character's save record as pairs `lok0`, `lok1`, ...:
   the string is the DIALOGUE string id, the bool of the same key "locked" (writer `FUN_140679900`, reader `FUN_14067f780`).

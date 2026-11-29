@@ -167,7 +167,8 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The player: its faction (renamed or not), money, squad AI switches, bed and town knowledge, known factions and uniques; returns its faction.
+    /// The player: its faction (renamed or not), money, squad AI switches, bed, dialogue line uses and town knowledge, known factions and uniques;
+    /// returns its faction.
     /// </summary>
     static int LoadPlayer(World world, SaveGame save, PopulationData data, SaveLoadOptions options)
     {
@@ -189,6 +190,7 @@ public static class SaveLoader
         // The original's loader reads `bl` only from a save holding the advanced options (float `cod`; docs/game/character-stats.md).
         world.Player.BanditsLoot = !camera.Record.Floats.ContainsKey("cod") || camera.Record.Bools.GetValueOrDefault("bl", true);
         BedSave.Read(camera.Record, world);
+        LineUseSave.Read(camera.Record, world, data.Dialogue);
         LoadTownKnowledge(save, data, world.Player);
         world.Player.KnownFactions = KnownFactions(playerFaction, data, world.Player, options);
         LoadUniques(camera.Record, data, world.Uniques);

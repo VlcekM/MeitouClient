@@ -327,7 +327,7 @@ Import is a new game that brings part of an old save. The window's ticks are the
 Reset squad positions 0x1, Buildings 0x4, Research 0x8, Dead NPCs 0x10, Relations 0x20; 0x2 is always added and nothing tests it. In order:
 
 1. `<save>/quick.save` must exist, else the request fails. The version string becomes "1.0.68" and the whole world is reset as a new game does
-   (`FUN_14036cb80`: factions, platoons, research, unique table, player name = the `204-gamedata.base` faction's name or "Nameless"). Factions are made from the
+   (`FUN_14036cb80`: factions, platoons, research, unique table, the dialogue's [line stamps](#camera-type-56-id-1051-the-world-record), player name = the `204-gamedata.base` faction's name or "Nameless"). Factions are made from the
    FACTION records with **no** saved faction states. While background loading is busy the request is retried next frame.
 2. The old `quick.save` is read into the save container. The clock hour is set to 10, then step 8 overwrites the clock.
 3. Towns come from the level data as in a new game. **Buildings**: the save's towns of the player faction that were `discovered` and are not nests are loaded
@@ -421,6 +421,7 @@ not predictable (**Verified** by code: `I` from a rotating free-slot cursor `FUN
 | `time day`, `time hour`, `time minute` (ints) | **Observed**: in-game clock (sample: day 1, 13:39); how the clock advances and wraps is in [game-loop.md](../game/game-loop.md#frame-clocks) (**Verified** there). Written by `FUN_14066d7d0` |
 | `sky update current time`, `sky update total time`, `sky updating`, `sky ambient color mult`, `sky ambient color mult speed`, `sky clouds density`, `sky clouds density speed` | state of the camera's 30 s sky transition ([sky.md](sky.md)); **Observed**. The regions' weather is in [BIOMES](#biomes-type-28-quicksave-weather-per-region) |
 | `player money` (int), `squads` (1), `members` (1), `floor num`, `formation` | player squad summary (`FUN_140375360` reads them from the player object) |
+| float `<DIALOGUE, DIALOGUE_LINE or WORD_SWAPS id>` | the node's `repetition limit` clock, the game hour (day x 24 + hour) of its last use ([dialogue](../game/dialogue.md#memory-and-saves)): **Verified** by decompile (writer `FUN_140387b40`, called by the save `FUN_140375360`, writes every node whose cooldown is above 0 and stamp above -1; reader `FUN_140387c50`, called by the load `FUN_140373f00`, gives every node with a cooldown the value its key holds) and by an original save (61 keys, the largest 197.5 at day 8 05:00). A new game and an import reset every stamp to -99 (never used, `FUN_1403857d0`); the import never runs the reader. Meitou: `Saving/LineUseSave`, the old keys removed before writing and by the import filter |
 | `pfaction name` ("Nameless") | the player's faction name; **Verified** it equals the name of the GAMESTATE_FACTION whose `gamedata stringID` is `204-gamedata.base` (record 670) |
 | `pos` (vec3), `rot` (vec4 x y z w), `zoom`, `alt` | camera pivot position, rotation and zoom ([camera.md](camera.md)); **Observed** |
 | `selected_gui_object*`, `selected_character*`, `selected_characters<k>*` (handles) | current selection; the sample selects the player's character (handle C 1, I 1, TYPE 1) |

@@ -34,6 +34,11 @@ public sealed partial class DialogueSystem
         /// speaker is out cold by now, as the original said it before the knock-out.
         /// </summary>
         public bool AwakeAtSource { get; init; }
+
+        /// <summary>
+        /// The interjection nodes the line's pick went through, stamped used with it (<see cref="MarkUsed"/>).
+        /// </summary>
+        public IReadOnlyList<DialogueNode> Through { get; init; } = [];
     }
 
     /// <summary>
@@ -197,7 +202,7 @@ public sealed partial class DialogueSystem
 
         _starters.Started(npc, whom);
         FaceOnce(world, n, whom);
-        _bubbles.Add(new Bubble(c, first.Line, world.Tick, first.Speaker));
+        _bubbles.Add(new Bubble(c, first.Line, world.Tick, first.Speaker) { Through = first.Through });
         if (now) StepBubbles(world);
         return true;
     }
@@ -235,7 +240,11 @@ public sealed partial class DialogueSystem
         c.Root = picked.Root;
         _starters.Started(npc, whom);
         FaceOnce(world, n, whom);
-        _bubbles.Add(new Bubble(c, picked.Line, world.Tick, picked.Speaker) { AwakeAtSource = awakeAtSource && picked.Speaker == npc });
+        _bubbles.Add(new Bubble(c, picked.Line, world.Tick, picked.Speaker)
+        {
+            AwakeAtSource = awakeAtSource && picked.Speaker == npc,
+            Through = picked.Through,
+        });
         StepBubbles(world);
         if (ev is 3 or 4 or SeeAnimalSquad or 66 or 67) _eventCooldown[(npc, ev)] = world.Tick + CooldownTicks(world);
         return true;
@@ -577,7 +586,7 @@ public sealed partial class DialogueSystem
     float SayBubble(World world, Bubble b, int n)
     {
         var (c, line, _, speaker, chained) = b;
-        MarkUsed(world, c, line);
+        MarkUsed(world, c, line, b.Through);
         var (said, shown) = Line(world, c, line, speaker, speaker, speaker == c.Player ? c.Npc : c.Player);
         string cost = MoneySuffix(line);
         string text = said + cost;
@@ -607,7 +616,8 @@ public sealed partial class DialogueSystem
         var (c, line, _, _, _) = b;
         if (!c.Ended && NextBubble(world, c, line) is { } next)
         {
-            _bubbles[k] = new Bubble(c, next.Line, world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds), next.Speaker, Chained: true);
+            long due = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
+            _bubbles[k] = new Bubble(c, next.Line, due, next.Speaker, Chained: true) { Through = next.Through };
             return false;
         }
 
