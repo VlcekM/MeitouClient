@@ -417,12 +417,13 @@ public sealed partial class CrimeSystem
     /// The chance the inventory window prints for a take of <paramref name="item"/> out of another faction's character (<c>FUN_140712920</c>
     /// "Stealing chance:", <b>Observed</b>): the roll's p with the item passed, so an equipped item shows the x0.75 even though the drag rolls without
     /// it. Null when the take is not a steal (<see cref="Pickpocket"/>'s gates) or the owner does not watch (engine choice: the original's gate for a
-    /// down owner is <b>Unknown</b>).
+    /// down owner is <b>Unknown</b>). Null too for one an inventory access filter makes the player's own.
     /// </summary>
     public static float? StealChanceOf(World world, int thief, int owner, Items.ItemInstance item)
     {
         var table = world.Characters;
-        if (table.Cold(thief) is not { } c || table.Cold(owner) is not { IsPlayer: false } o || o.Faction == c.Faction || !IsStealing(world, o))
+        if (table.Cold(thief) is not { } c || table.Cold(owner) is not { IsPlayer: false } o || o.Faction == c.Faction || !IsStealing(world, o)
+            || Carrying.CarrySystem.OwnInventory(world, thief, owner))
             return null;
 
         return PickpocketChance(c, o, item);

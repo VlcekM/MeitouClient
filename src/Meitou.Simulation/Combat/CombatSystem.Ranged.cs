@@ -977,7 +977,7 @@ public sealed partial class CombatSystem : IProjectileSource
             world.SystemOf<AggroSystem>()?.Alarm(world, world.Characters.IdOf(v), world.Characters.IdOf(p.Shooter));
             HitReplan(dc, world.Tick);
             if (!dc.InCombat && !CharacterFacts.GettingUp(dc, world.Tick))
-                world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, v, p.Shooter);
+                RetaliationSystem.FightOffAttacked(world, v, p.Shooter);
         }
 
         // The bolt hit's relation events (FUN_140439c90: none without a shooter; a bolt that was not meant for the victim is a minor knock-out and
