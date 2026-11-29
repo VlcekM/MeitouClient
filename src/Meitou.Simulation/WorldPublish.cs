@@ -735,7 +735,8 @@ public sealed partial class World
         s.Conscious = cold is not null && CharacterFacts.Conscious(cold);
         s.Standing = cold is not null && CharacterFacts.Standing(cold);
         s.Animal = cold is not null && CharacterFacts.Animal(cold);
-        s.CanOpenInventory = cold is not null && Carrying.CarrySystem.Openable(table, i);
+        s.CanOpenInventory = cold is not null && Carrying.CarrySystem.Openable(this, i, CharacterId.None);
+        s.ModOpensInventory = s.CanOpenInventory && InventoryAccessFilters.Active && !Carrying.CarrySystem.Openable(table, i);
         s.KidnapChance = shown && leadSlot >= 0 && i != leadSlot && cold is { IsPlayer: false }
             ? Carrying.CarrySystem.KidnapChance(table.Cold(leadSlot)!, cold, Tick)
             : null;

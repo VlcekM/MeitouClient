@@ -791,6 +791,25 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   game's terms. Not asked for a stored maximum of 0 or below. Filters run in system order, each seeing the earlier answer, in the parallel body
   step: quick, thread-safe, a pure read. A throw or an answer not finite and above 0 keeps the maximum; the filter is still asked for the rest
   of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked and the factor is 1. Engine API.
+- **Inventory access:** a registered system implementing `IInventoryAccessFilter` (`Meitou.Simulation.Carrying`) is asked
+  `Access(World, in InventoryAccessAsk)` wherever the game decides how the player's characters may handle another character's inventory: the
+  right-click menu's Inventory and Loot rows (`CharacterSnapshot.CanOpenInventory`, every character each published frame), an open-inventory
+  order and its window staying open, a take-all loot order, the reach to the character, and the crime, stolen mark and steal roll of every take
+  (take-all, right click, drag) and give, the stealing chance an item's tooltip prints and whether a held item came from the player's own
+  window (give range, dropping). Only the player's characters' handling is asked: an NPC's, a captive's or an animal's loot is the game's.
+  A standing character the game does not open but a filter does gets the menu's Inventory row. The ask names the tick, the opener
+  (`CharacterId.None` for the menu's ask and an open order's first check, before the game picks which of the player's characters goes), the
+  target, `Game` (the game's verdict) and `Access` (the answer so far); the answer is an `InventoryAccess`:
+  `Open`, whether it opens at all, and `Own`, whether its belongings count as the player's own there (no crime, no stolen mark, no steal roll,
+  a standing one reached as the player's own are). The game's verdict: open when down, dead, playing dead, carried, the player's own or (another
+  faction's, in a bed or imprisoned) a pickpocket target; own for the player's characters. Opened but not own, a standing character is handled
+  as a pickpocket target (each take rolls the steal check) and a down one as a body. So a mod lets the player manage the gear of characters it
+  keeps in another faction (slaves, residents, hired companions) as the player's own, makes a standing stranger a pickpocket target, or keeps
+  some bodies shut. `CarrySystem.AccessOf(World, CharacterId opener, int slot)` is the verdict after the filters. Filters run in system order
+  (mods in load order), each seeing the one before's answer, on any thread and concurrently (the menu's ask runs in the parallel publish):
+  quick, thread-safe, a pure read of the ask and of world state the tick has settled. A throw keeps the answer as it came; the filter is still
+  asked for the rest of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked. Engine API, not
+  in the original.
 - **Bed search:** a registered system implementing `IBedFilter` (`Meitou.Simulation.Locks`) is asked `Allows(World, in BedAsk)` by the bed search
   (`FixtureRegistry.FindBed`: the go-to-bed goals, rescue, the bed orders' spare bed): the tick, sleeper, bed fixture id, its building and owner
   faction and `Allowed`, the game's verdict; it answers whether the bed may be taken. For a player character every free, reachable bed in reach
@@ -1286,6 +1305,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   runs). Several mods may each use their own files at once. A source that throws or gives a marker with a group the marker set lacks (with an
   image: a group neither empty nor in the set), a point, tint or size not finite, a size not above 0 or a zoom level outside 0 to 2 is logged
   once and dropped.
+- **Map marker filter:** `UiRegistration.AddMapMarkerFilter(filter)` filters the game's own world map markers: `filter` gets a
+  `UiMapMarkerAsk` for each place (towns, villages, camps, nests, ruins, the player's outposts; their New Discovered mark and label go with
+  them), tracked squad, player character and the camera each frame the map is shown, on the host's thread, so it must not touch the world,
+  and returns the tint to draw the marker in or null to hide it. The ask gives the `UiMapMarkerKind`, the marker's control name
+  (`map-town-<n>`, `map-camp-<site>`, `map-outpost-<n>`, `map-squad-<key>`, `map-character-<id>`, `map-camera`), the world point (X, Z),
+  its image group, the tint so far, and for a character its id and whether it is selected. Filters run in registration order, each asked
+  with the tint the one before left; a hidden marker asks no later filter. So a mod hides the characters it runs in the background (a
+  town's settlers in hidden squads), recolours squads by its own rule, or hides places for a fog of war. The mods' own markers
+  (`AddMapMarkers`) are not asked. A filter that throws or gives a tint not finite is logged once and dropped; it goes with its mod's
+  registration. Without a filter nothing is asked.
 - **Right-click menu rows:** in `Register`, `registration.AddCharacterMenuVerbs(context => rows)` adds rows to a character's right-click menu
   after the game's own. The source runs on the host thread whenever the game asks for the menu, which includes every frame a character is under
   the cursor (whether it offers a menu decides what a right click there does), so it must be cheap; a tick may be in flight, so it must not

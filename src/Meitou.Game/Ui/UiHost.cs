@@ -27,6 +27,39 @@ public sealed record UiMapMarker(System.Numerics.Vector2 At, string Group, Syste
 }
 
 /// <summary>
+/// Which of the game's own world map markers a map marker filter is asked about (<see cref="UiMapMarkerAsk"/>).
+/// </summary>
+public enum UiMapMarkerKind
+{
+    /// <summary>
+    /// A town, village, camp, nest, ruin or other place, or one of the player's outposts (its New Discovered mark and label go with it).
+    /// </summary>
+    Place,
+    /// <summary>
+    /// A tracked squad of another faction (a campaign platoon, a squad the player hired).
+    /// </summary>
+    Squad,
+    /// <summary>
+    /// One of the player's characters.
+    /// </summary>
+    Character,
+    /// <summary>
+    /// The camera.
+    /// </summary>
+    Camera,
+}
+
+/// <summary>
+/// One of the game's own world map markers, as a map marker filter is asked about it (<see cref="UiRegistration.AddMapMarkerFilter"/>): its kind,
+/// its control's name (<c>map-town-3</c>, <c>map-camp-&lt;site&gt;</c>, <c>map-outpost-&lt;n&gt;</c>, <c>map-squad-&lt;key&gt;</c>,
+/// <c>map-character-&lt;id&gt;</c>, <c>map-camera</c>), the world point (X, Z), its image group, the tint so far (the game's, then each earlier
+/// filter's), the character for a <see cref="UiMapMarkerKind.Character"/> marker (else <see cref="Simulation.CharacterId.None"/>) and whether
+/// that character is selected.
+/// </summary>
+public readonly record struct UiMapMarkerAsk(UiMapMarkerKind Kind, string Name, System.Numerics.Vector2 At, string Group,
+    System.Numerics.Vector4 Colour, Simulation.CharacterId Character, bool Selected);
+
+/// <summary>
 /// What an extension's map markers get: the snapshot the map is drawn from and its zoom level (0, the whole map, to 2).
 /// </summary>
 public sealed class UiMapContext(Simulation.WorldSnapshot snapshot, int level)
@@ -516,6 +549,11 @@ public sealed partial class UiHost
     readonly List<(string Owner, Func<UiMapContext, IEnumerable<UiMapMarker>> Markers)> _mapMarkers = [];
 
     /// <summary>
+    /// The extensions' filters over the game's own map markers, in registration order (<see cref="UiRegistration.AddMapMarkerFilter"/>).
+    /// </summary>
+    readonly List<(string Owner, Func<UiMapMarkerAsk, System.Numerics.Vector4?> Filter)> _mapFilters = [];
+
+    /// <summary>
     /// The data of the last arranged frame (the actions get it); null before the first.
     /// </summary>
     UiFrameContext? _frame;
@@ -662,6 +700,11 @@ public sealed partial class UiHost
     internal void AddMapMarkers(string owner, Func<UiMapContext, IEnumerable<UiMapMarker>> markers) => _mapMarkers.Add((owner, markers));
 
     /// <summary>
+    /// Registers a filter over the game's own map markers (<see cref="UiRegistration.AddMapMarkerFilter"/>).
+    /// </summary>
+    internal void AddMapMarkerFilter(string owner, Func<UiMapMarkerAsk, System.Numerics.Vector4?> filter) => _mapFilters.Add((owner, filter));
+
+    /// <summary>
     /// Adds a right-click menu row source for <paramref name="owner"/>.
     /// </summary>
     internal void AddMenuVerbs(string owner, Func<UiMenuContext, IEnumerable<UiMenuVerb>> verbs) => _menuVerbs.Add((owner, verbs));
@@ -693,6 +736,7 @@ public sealed partial class UiHost
         _controlOverrides.RemoveAll(o => o.Owner == owner);
         _contributions.RemoveAll(c => c.Owner == owner);
         _mapMarkers.RemoveAll(m => m.Owner == owner);
+        _mapFilters.RemoveAll(f => f.Owner == owner);
         _markerImages.Remove(owner);
         _menuVerbs.RemoveAll(v => v.Owner == owner);
         RemovePointerState(owner);
@@ -831,6 +875,39 @@ public sealed partial class UiHost
     /// Whether any extension adds world map markers (<see cref="MapMarkers"/>).
     /// </summary>
     public bool HasMapMarkers => _mapMarkers.Count > 0;
+
+    /// <summary>
+    /// Whether any extension filters the game's own map markers.
+    /// </summary>
+    public bool HasMapMarkerFilters => _mapFilters.Count > 0;
+
+    /// <summary>
+    /// The tint the game's map marker <paramref name="ask"/> names is drawn in after every filter, in registration order, each asked with the tint
+    /// so far; null hides it (later filters are not asked). A filter that throws or gives a tint not finite is reported once as a
+    /// <see cref="Diagnostic"/> and dropped, the tint kept as it came.
+    /// </summary>
+    public System.Numerics.Vector4? FilterMapMarker(UiMapMarkerAsk ask)
+    {
+        for (int i = 0; i < _mapFilters.Count; i++)
+        {
+            var (owner, filter) = _mapFilters[i];
+            try
+            {
+                if (filter(ask) is not { } colour) return null;
+                if (!float.IsFinite(colour.X + colour.Y + colour.Z + colour.W))
+                    throw new InvalidOperationException("A map marker filter's tint must be finite.");
+
+                ask = ask with { Colour = colour };
+            }
+            catch (Exception e)
+            {
+                _mapFilters.RemoveAt(i--);
+                Diagnostic?.Invoke(new UiDiagnostic(owner, "map marker filter (dropped)", e));
+            }
+        }
+
+        return ask.Colour;
+    }
 
     /// <summary>
     /// The markers the extensions add to the world map, with their owners, in registration order (a copy of the sources is walked, so a source may
@@ -1865,6 +1942,18 @@ public sealed class UiRegistration : IDisposable
         Check();
         ArgumentNullException.ThrowIfNull(markers);
         _host.AddMapMarkers(Id, markers);
+    }
+
+    /// <summary>
+    /// Filters the game's own world map markers (docs/modding.md "Map marker filter"): <paramref name="filter"/> is asked on the host's thread for
+    /// each place, tracked squad, player character and the camera each frame the map is shown, and returns the tint to draw it in, or null to
+    /// hide it. It must not touch the world.
+    /// </summary>
+    public void AddMapMarkerFilter(Func<UiMapMarkerAsk, System.Numerics.Vector4?> filter)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(filter);
+        _host.AddMapMarkerFilter(Id, filter);
     }
 
     /// <summary>

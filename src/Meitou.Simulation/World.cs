@@ -276,6 +276,7 @@ public sealed partial class World : IDisposable
             TargetScoreFilters.Register(this._systems[k], k);
             DitchItemFilters.Register(this._systems[k], k);
             BedFilters.Register(this._systems[k], k);
+            InventoryAccessFilters.Register(this._systems[k], k);
             JobScoreFilters.Register(this._systems[k], k);
             PartMaxFilters.Register(this._systems[k], k);
         }
@@ -694,6 +695,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Locks.BedFilters BedFilters { get; } = new();
     /// <summary>
+    /// The systems asked how the player's characters may handle another character's inventory (<see cref="Carrying.IInventoryAccessFilter"/>).
+    /// </summary>
+    internal Carrying.InventoryAccessFilters InventoryAccessFilters { get; } = new();
+    /// <summary>
     /// The systems asked to score the AI's job candidates (<see cref="Ai.IJobScoreFilter"/>).
     /// </summary>
     internal Ai.JobScoreFilters JobScoreFilters { get; } = new();
@@ -1025,6 +1030,7 @@ public sealed partial class World : IDisposable
         TargetScoreFilters.Register(system, _systems.Count - 1);
         DitchItemFilters.Register(system, _systems.Count - 1);
         BedFilters.Register(system, _systems.Count - 1);
+        InventoryAccessFilters.Register(system, _systems.Count - 1);
         JobScoreFilters.Register(system, _systems.Count - 1);
         PartMaxFilters.Register(system, _systems.Count - 1);
         RegisterTasks(system, _systems.Count - 1);
@@ -1733,6 +1739,7 @@ public sealed partial class World : IDisposable
         TargetScoreFilters.HashFaults(ref h);
         DitchItemFilters.HashFaults(ref h);
         BedFilters.HashFaults(ref h);
+        InventoryAccessFilters.HashFaults(ref h);
         JobScoreFilters.HashFaults(ref h);
         PartMaxFilters.HashFaults(ref h);
         Decisions.HashFaults(ref h);
