@@ -552,6 +552,7 @@ sealed class GameLoop(GameHost host)
             KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
             FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
             SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
+            ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,
             DropFromLootChanged = on => host.Session.World.DropFromLoot = on,

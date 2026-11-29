@@ -810,6 +810,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load.",
             Toggle: new("Sleepers stay in bed", () => menu.Config.FixSleepersStay,
                 v => { menu.Config.FixSleepersStay = v; menu.SleepersStayChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Reorder research freely",
+            "You can drag research in the queue to a new place even when something queued needs research you have not queued. "
+            + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
+            Toggle: new("Reorder research freely", () => menu.Config.FixResearchOrder,
+                v => { menu.Config.FixResearchOrder = v; menu.ResearchOrderChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
