@@ -515,7 +515,7 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// DC_PLAYERS_BEST_TOWN_LEVEL (<c>FUN_140676950</c>): the highest level over the player faction's towns, placed towns and outposts (Town +0x388,
-    /// <see cref="PopulationSystem.LevelOf"/>; an outpost standing for a placed town is that town, <see cref="PopulationSystem.SiteOfTwin"/>); -1
+    /// <see cref="PopulationSystem.LevelOf"/>; an outpost standing for a placed town is that town, <see cref="TownTwins"/>); -1
     /// with none.
     /// </summary>
     int PlayersBestTownLevel(World world)
@@ -525,7 +525,7 @@ public sealed partial class DialogueSystem
 
         foreach (var town in world.Buildings.Towns)
         {
-            if (town.Owner == world.Player.Faction && _population.SiteOfTwin(town) < 0)
+            if (town.Owner == world.Player.Faction && TownTwins.SiteOf(_data, town) < 0)
                 best = Math.Max(best, _population.TownLevel(world, town.Number));
         }
 
