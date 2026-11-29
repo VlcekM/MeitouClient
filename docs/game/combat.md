@@ -490,7 +490,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 - **Joining a fight** (**Observed**: fights are plan rows of priority-3 goals, `chooseGoal` `FUN_140510ef0`). No rule outside the goals adds an NPC to a fight: it joins only by a combat
   goal of its lists in their hours, each with its own finder ([combat goals](ai-tasks.md#combat-goals)): 16 / 21 / 144 attack on sight, 143 for a squad mate in a fight (while a sensed ally is under threat: its desire is 15's, AI slot 14 `FUN_140599b90`, so
   143 never covers its holder alone, **Verified**), 15 / 288 for a
-  sensed ally in one (valued by its fight threat, through row 13 within 150 of the one protected), 34 against an aggressive enemy, or a neutral attacking an ally, in the looker's town. A squad
+  sensed ally in one (valued by its fight threat, through row 13 on an attacker within 150 of the one protected, a shooter within its gun's range), 34 against an aggressive enemy, or a neutral attacking an ally, in the looker's town. A squad
   shares sightings ([perception](perception.md), `FUN_140857b10`), not attacks. So a vanilla shopkeeper (143 only) follows its guards (143 and 34) into a fight only once one of them is in it,
   against that guard's foe within 150 of it. **Verified** with the harness on the original 1.0.65 (5 runs): a Sho-Battai Samurai Gate Guard on Static guard that a player crossbowman shot at from 300 to 340 took 34 Attacking trouble makers within 1 s of the shooter's aim, before a bolt landed (the shooter on its threats list), and came for it; 144 and 32 followed at close range. **Observed** (1 run): an Empire Peasant shot at from 400 kept Relaxing with the shooter on its threats list and took 32 only at about 135, in Self preservation's 0.7 band.
 - **Being targeted.** Choosing a fight target (`CombatClass::setAttackTarget`, `setAttackTargetHandle`) calls `AI::underMeleeAttack` on the
@@ -509,9 +509,9 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   to the old target (the shot handler with its flag clear, `FUN_1406657d0` only; its one other call, `FUN_1405c68a0`, drives the shooter's own movement object), so the
   new target learns nothing at the pick. Each shot fired (`FUN_14043a730`) and each bolt hit (`FUN_140439c90`) calls the shot handler `FUN_140999d50` on the target with
   the flag set: the forced sense of the shooter with the alarm flag (`FUN_140858f40`, 1), sneaking off (`FUN_1405ca9a0`, 0), the squad's TEMP_ENEMY tag
-  (`FUN_1406744a0`, 4), and with its fight off (+0x130) and not getting up (+0x278) a replan and the speech interrupt (`FUN_1406855c0`); no knock-down roll and no stand from staying low (**Verified**, decompile; the only writer of 10.0 to +0x4f8 is
-  `FUN_140999f00`). So crossbowmen picking or shooting a character that gets up never knock it down, and a target learns of a shooter at its first shot. Meitou:
-  `CombatSystem.Alerts` for a melee attacker, the first shot since the pick for a shooter (`RetaliationSystem.AlertsNow`; the bowman's alert adds `AggroSystem.Alarm`), taken by
+  (`FUN_1406744a0`, 4), the shooter on the target's engaged list (`FUN_140666e20`), and with its fight off (+0x130) and not getting up (+0x278) a replan and the speech interrupt (`FUN_1406855c0`); no knock-down roll and no stand from staying low (**Verified**, decompile; the only writer of 10.0 to +0x4f8 is
+  `FUN_140999f00`). The setter's clear branch and the turret task's end (`FUN_140437470`) take the shooter off again. A turret's harpoon is the same shot (a `GunClassTurret`), so a gunner is on its target's list from its first harpoon until it aims elsewhere or leaves. So crossbowmen picking or shooting a character that gets up never knock it down, and a target learns of a shooter at its first shot. Meitou:
+  `CombatSystem.Alerts` for a melee attacker, the first shot since the pick for a shooter (`RetaliationSystem.AlertsNow`; the bowman's alert adds `AggroSystem.Alarm`; its fight target stands for the list entry), every harpoon for a turret's gunner (`RetaliationSystem.TurretShot`; the entry `CombatSystem.TurretShotAlert`, kept on `TurretState.PushedOn` and taken off by `TurretAimMoved`), taken by
   `RetaliationSystem` the same tick (it ends sneaking, makes the attacker a threat of the target at once, `AggroSystem.Force`, and asks an NPC's AI to think at the next tick); same place by `SightMap.PlaceOf`, same floor as within 20 units of height inside, a terrain and
   building line between the eyes; aware = fighting the attacker or hit by it (engine readings). The 10% knock-down: `CombatSystem.UnderAttackGettingUp`, from the alert of
   an attacker not in ranged mode (`CombatSlot.Ranged`) and from a landed melee blow outside a fight; a bolt's stagger skips it. A landed blow or bolt on an NPC with its fight off, not getting up, asks its AI to think again (`CombatSystem.HitReplan`).
@@ -526,7 +526,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   the gate test is `LockSystem.NotBlocked`; getting up not modelled).
 - **Self-defence.** Self preservation's desire (AI slot 17): 1 with a threat within 40, 0.7 with a threat of positive aggression within 181.7
   (squared 33000), else 0. It wants `!isAggressionTowardsMe`, given by 13 "Attacking attackers of" (desire 1; finder `AI::findAttackerOf`:
-  the subject's attackers and threats that are enemies or target it, never allies, within 150 of a subject other than the chooser; best by the
+  the subject's attackers and threats that are enemies or target it, never allies, within 150 of a subject other than the chooser (a shooter: the subject within its gun's range); best by the
   target score) or 35 Running away (slot 55 `FUN_1405a34e0`, **Verified** by decompile: for a character whose faction object is set at `+0x250` (a player
   faction, `FUN_1407916d0`) 0 when it has an arm to fight with (either arm usable, medical `+0x165` / `+0x166`, `FUN_140644150`), when `FUN_1404366b0` holds
   (the character's `+0x2f0` object, read as ranged mode, has its flag `+0x36` set and the hand it names resolves to something not down), or when an

@@ -381,7 +381,29 @@ static class SaveProbe
                     + $"dy={p.Y - at.Y:F1} {FightLine(s)}");
             }
 
+            PrintTurretsAt(probe, combat, slot);
             probe.Tick(interval);
+        }
+    }
+
+    /// <summary>
+    /// The character's goal and fight threat, then each manned turret aiming at it: its gunner, gap, harpoons fired and whom its last shot alerted
+    /// (#1689: a campaign squad that stood under turret fire).
+    /// </summary>
+    static void PrintTurretsAt(ProbeWorld probe, CombatSystem combat, int slot)
+    {
+        var t = probe.Characters;
+        var at = t.Next[slot].Position;
+        var senses = probe.World.SystemOf<Meitou.Simulation.Aggro.AggroSystem>()?.SensesOf(slot);
+        float threat = combat.FightThreat(probe.World, slot, senses);
+        Console.WriteLine($"  goal={t.Cold(slot)?.Ai?.Goal?.Task.Type} threat={threat:F2}");
+        foreach (var turret in combat.TurretStates)
+        {
+            if (!turret.Manned || turret.Target != slot) continue;
+
+            float gap = Vector2.Distance(new(turret.Position.X, turret.Position.Z), new(at.X, at.Z));
+            string gunner = probe.Who(turret.Gunner);
+            Console.WriteLine($"  turret {turret.Key} gunner={gunner} gap={gap:F0} shots={turret.Shots} alerted={turret.PushedOn.Slot}");
         }
     }
 
@@ -2327,7 +2349,8 @@ static class SaveProbe
               cost [rounds] [interval] [slow ms]  what a tick costs every interval (300) ticks: characters, mean and slowest tick, ms by phase,
                                        system and part; each tick over slow ms (20) with the paths it asked for
               crowd <radius> [rounds] [interval]  characters near the leader every interval (40) ticks: down, water state, goal, load, fight target
-              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed
+              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed;
+                                         its goal, fight threat and the turrets aiming at it
               crime <name> [rounds] [interval]  a character's saved squad memory, then its pending crime, bounties and who targets it with which tags
               meet <name> <near> [gap] [rounds] [interval] [forget] [dress]  heals <name>, puts it gap from <near> (forget: its squad drops TEMP_ENEMY; dress: wears its uniforms),
                                        then the lines said and how that squad senses, fights and remembers it
