@@ -84,7 +84,8 @@ public sealed class RagdollBody
 /// <summary>
 /// A joint between two bodies (indices into <see cref="RagdollDefinition.Bodies"/>), with its anchor and twist basis in each body's frame. The twist
 /// basis has the joint's axis as Z and its normal as X, the same world basis seen from both bodies in the binding pose, so an angle of 0 is the
-/// binding pose (as PhysX makes it when the joint is built from the file). Angles in radians.
+/// binding pose (as PhysX makes it when the joint is built from the file). Angles in radians. A joint to the world
+/// (<see cref="RagdollDefinition.WorldJoints"/>) has -1 for that side, whose anchor and basis are in model space.
 /// </summary>
 public sealed class RagdollJoint
 {
@@ -171,6 +172,11 @@ public sealed class RagdollDefinition
     /// </summary>
     public required RagdollJoint[] Joints { get; init; }
     /// <summary>
+    /// The joints of one body to the world: the file's other actor index is -1, which the game's joint builder takes as no actor and joins to the
+    /// world where the ragdoll was put in the scene (the skimmer's tail, docs/game/ragdolls.md "Joints to the world").
+    /// </summary>
+    public RagdollJoint[] WorldJoints { get; init; } = [];
+    /// <summary>
     /// By bone handle: the body moving it, -1 none.
     /// </summary>
     public required int[] BodyOfBone { get; init; }
@@ -217,22 +223,49 @@ public sealed class RagdollDefinition
 
         if (bodies.Count == 0) return null;
 
+        var (joints, world, joined) = JoinBodies(file, bodyOfActor, bodies, scale);
+        int root = rig.Handle("Bip01") is int r && bodyOfBone[r] >= 0 ? bodyOfBone[r] : 0;
+        return new RagdollDefinition
+        {
+            Bodies = [.. bodies],
+            Joints = joints,
+            WorldJoints = world,
+            BodyOfBone = bodyOfBone,
+            Root = root,
+            Joined = joined,
+        };
+    }
+
+    /// <summary>
+    /// The file's joints between two of the <paramref name="bodies"/>, its joints of one body to the world, and by body the bodies joined to it.
+    /// </summary>
+    static (RagdollJoint[] Joints, RagdollJoint[] World, ulong[] Joined) JoinBodies(PhysicsFile file, int[] bodyOfActor, List<RagdollBody> bodies,
+        float scale)
+    {
         var joints = new List<RagdollJoint>();
+        var world = new List<RagdollJoint>();
         var joined = new ulong[bodies.Count];
         foreach (var j in file.Joints)
         {
             int a = j.Actor0 >= 0 && j.Actor0 < bodyOfActor.Length ? bodyOfActor[j.Actor0] : -1;
             int b = j.Actor1 >= 0 && j.Actor1 < bodyOfActor.Length ? bodyOfActor[j.Actor1] : -1;
+            if (j.Type is not (PhysicsJointType.Revolute or PhysicsJointType.Spherical or PhysicsJointType.Fixed)) continue;
 
-            // A joint to the world (an index of -1 or a static actor) would nail the ragdoll to a point of model space; none of the ragdolls has one.
-            if (a < 0 || b < 0 || a == b || j.Type is not (PhysicsJointType.Revolute or PhysicsJointType.Spherical or PhysicsJointType.Fixed)) continue;
+            // An actor index of -1 is no actor: the game's builder (FUN_1401a81b0) drops a joint only when both are missing or the same, and joins
+            // one body to the world (skimmer, flesh_insect, cage_beast, beakthing; hu_m_ragdoll's joint has both -1).
+            if (j.Actor0 == -1 && b >= 0 || j.Actor1 == -1 && a >= 0)
+            {
+                world.Add(NewJoint(j, a, b, bodies, scale));
+                continue;
+            }
+
+            if (a < 0 || b < 0 || a == b) continue;
             joints.Add(NewJoint(j, a, b, bodies, scale));
             if (a < 64) joined[b] |= 1UL << a;
             if (b < 64) joined[a] |= 1UL << b;
         }
 
-        int root = rig.Handle("Bip01") is int r && bodyOfBone[r] >= 0 ? bodyOfBone[r] : 0;
-        return new RagdollDefinition { Bodies = [.. bodies], Joints = [.. joints], BodyOfBone = bodyOfBone, Root = root, Joined = joined };
+        return ([.. joints], [.. world], joined);
     }
 
     /// <summary>
@@ -287,8 +320,8 @@ public sealed class RagdollDefinition
     }
 
     /// <summary>
-    /// A joint between bodies <paramref name="a"/> and <paramref name="b"/>: its anchor and basis in each body's frame, its spring and limits in
-    /// radians.
+    /// A joint between bodies <paramref name="a"/> and <paramref name="b"/>: its anchor and basis in each body's frame (a side of -1, the world, in
+    /// model space), its spring and limits in radians.
     /// </summary>
     static RagdollJoint NewJoint(PhysicsJoint j, int a, int b, List<RagdollBody> bodies, float scale)
     {
@@ -296,7 +329,8 @@ public sealed class RagdollDefinition
         var normal = j.Normal - Vector3.Dot(j.Normal, axis) * axis;
         normal = normal.LengthSquared() > 1e-8f ? Vector3.Normalize(normal) : Perpendicular(axis);
         var basis = PhysicsAttachmentFile.FromColumns(normal, Vector3.Cross(axis, normal), axis);
-        var (bindA, bindB) = (bodies[a].Bind, bodies[b].Bind);
+        var bindA = a >= 0 ? bodies[a].Bind : RigidTransform.Identity;
+        var bindB = b >= 0 ? bodies[b].Bind : RigidTransform.Identity;
         var anchor = j.Anchor * scale;
         float deg = MathF.PI / 180;
         return new RagdollJoint

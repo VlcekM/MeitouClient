@@ -268,6 +268,19 @@ pose exists only as pinned kinematic bones.
 - **Verified** pinned bodies (`FUN_1407d1550` -> `FUN_1401a9ea0`, `FUN_1401a9f00`): a pinned body gets position and orientation **set** (separate setters, not a kinematic move) and its linear and angular velocity zeroed,
   every frame; a joint to a simulated limb therefore sees only the position error of the jump, never the pinned body's speed. Meitou: `RagdollSystem.Pin` does the same (**Observed** in the sandbox carry scene: the joints stay stable, the forearms swing slightly more after the lift than with the velocity drive it replaced).
 
+### Joints to the world
+
+- **Verified** (decompile of the insert `FUN_1401b1f20` and the joint builder `FUN_1401a81b0` / `FUN_1401a7e90`): a joint actor index of -1 becomes no actor, and the
+  builder drops a joint only when both actors are missing or they are the same, so a joint with one -1 joins its body to the world. Its world side is the file's anchor and
+  axes at the ragdoll's insert pose (the scene node, [Bodies](#bodies-kinematic-or-simulated)), set when the ragdoll is made; the bodies are then placed at the animation.
+  **Verified** (`PhysicsFile` dump of the install's ragdoll files): `skimmer.phs` joins `Bip01 Tail` to the world (revolute, -20 to 20; its `Tail1` hangs from it, nothing else
+  holds the tail), `flesh_insect.phs`, `cage_beast.phs` and `hu_m_ragdoll_nolimits.phs` one actor each, `beakthing.phs` five; `hu_m_ragdoll`'s has both -1.
+- Meitou (`RagdollDefinition.WorldJoints`, `RagdollSystem.SideOf`): the world side is a kinematic body with no shape at the character's placement (position and turn) when the
+  ragdoll came into the scene, raised with the body by the start lift; it stays through mask changes, freezing and carrying until the ragdoll leaves the scene, so a
+  carried skimmer's tail stays where it went down. **Observed** (#1705's save headless with ragdolls, a skimmer knocked out where it slept on a slope): without the joint
+  the free tail started under the ground and its two bodies sank 450 to 550 under the terrain within 3 s (the one-sided ground holds nothing that starts behind it); with
+  it the tail hangs 23 to 40 over the ground, at its standing height, and the rest lies on it, there and at two spots of the report's dune.
+
 ### Joint frames, zero angle and body properties
 
 - **Verified** (decompile of `FUN_1401a81b0` and its common part `FUN_1401a7e90`): a joint's two actors get the same local normal and local axis (the file's, turned by the insert rotation) and the anchor

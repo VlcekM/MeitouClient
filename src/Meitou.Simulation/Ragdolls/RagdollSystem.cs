@@ -337,6 +337,15 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         /// </summary>
         public readonly List<ConstraintHandle> Joints = [];
         /// <summary>
+        /// The character's placement (position and turn, no size) when the ragdoll last came into the scene: the frame of its joints to the world,
+        /// as the game builds them at the ragdoll's insert pose (<see cref="RagdollDefinition.WorldJoints"/>).
+        /// </summary>
+        public RigidTransform Insert = RigidTransform.Identity;
+        /// <summary>
+        /// The kinematic body with no shape at <see cref="Insert"/> that stands for the world in those joints, while one is in the scene.
+        /// </summary>
+        public BodyHandle? Anchor;
+        /// <summary>
         /// Advanced ragdolls: the joints have soft limits (set when the bodies are built), and the relaxed pull of <see cref="Tone"/> (its servos in
         /// <see cref="Relax"/>).
         /// </summary>
@@ -842,6 +851,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         bool letGo = (r.Mask & RagdollPart.CarryMode) != 0 && (wanted & RagdollPart.CarryMode) == 0;
         var animated = Animated(r, cold, letGo && r.HungIn is { } hung ? hung : placement);
         bool restored = restore is not null && Fits(r, restore, hot.Position);
+        if (!r.InScene) r.Insert = InsertOf(placement);
         Rebuild(r, wanted, restored ? restore!.Pose : animated, restored ? default : blow, advanced, world.Seed);
         if (restored)
         {
@@ -1168,6 +1178,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // A whole body that starts in the ground (a foot on a slope: the animated pose is not clipped to the terrain) is lifted out of it as one, as
         // the game snaps a new ragdoll up to the terrain: the ground is a one-sided mesh, and a body that starts behind it has nothing to land on.
         float lift = (mask & RagdollPart.Whole) != 0 && !had.Contains(true) ? OutOfGround(_environment, animated, dynamic) : 0;
+        if (lift > 0) r.Insert = r.Insert with { Position = r.Insert.Position + new Vector3(0, lift, 0) };
         r.Tag = _nextTag++;
         r.Bodies = new BodyHandle?[bodies.Length];
         r.Dynamic = dynamic;
@@ -1191,6 +1202,32 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         foreach (var j in r.Definition.Joints)
             if (dynamic[j.A] || dynamic[j.B]) AddJoint(r, j);
+        foreach (var j in r.Definition.WorldJoints)
+            if (dynamic[j.A < 0 ? j.B : j.A]) AddJoint(r, j);
+    }
+
+    /// <summary>
+    /// The frame of a ragdoll's joints to the world: the placement's position and turn (its size is in the bodies' model-space anchors).
+    /// </summary>
+    static RigidTransform InsertOf(Matrix4x4 placement)
+    {
+        Matrix4x4.Decompose(placement, out _, out var turn, out var at);
+        return new RigidTransform(at, Quaternion.Normalize(turn));
+    }
+
+    /// <summary>
+    /// The scene body of side <paramref name="index"/> of a joint: the ragdoll's body, or for -1 the world, its <see cref="Ragdoll.Anchor"/> (made at
+    /// <see cref="Ragdoll.Insert"/> the first time).
+    /// </summary>
+    BodyHandle SideOf(Ragdoll r, int index)
+    {
+        if (index >= 0) return r.Bodies[index]!.Value;
+        if (r.Anchor is { } anchor) return anchor;
+
+        var pose = new RigidPose(r.Insert.Position, r.Insert.Rotation);
+        var description = BodyDescription.CreateKinematic(pose, default(CollidableDescription), new BodyActivityDescription(0.01f));
+        r.Anchor = _physics.AddBody(description, new BodyTag { Ragdoll = r.Tag, Index = -1 });
+        return r.Anchor.Value;
     }
 
     /// <summary>
@@ -1229,9 +1266,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             return along > 1e-9f ? 1 / along : 1;
         }
 
-        float inertia = r.Dynamic[j.A] && r.Dynamic[j.B]
+        // The world (-1, a joint of WorldJoints) does not move.
+        bool movesA = j.A >= 0 && r.Dynamic[j.A], movesB = j.B >= 0 && r.Dynamic[j.B];
+        float inertia = movesA && movesB
             ? 1 / (1 / Inertia(j.A, j.AxisA) + 1 / Inertia(j.B, j.AxisB))
-            : r.Dynamic[j.A] ? Inertia(j.A, j.AxisA) : Inertia(j.B, j.AxisB);
+            : movesA ? Inertia(j.A, j.AxisA) : Inertia(j.B, j.AxisB);
         float omega = MathF.Sqrt(j.SpringStiffness / inertia);
         float ratio = j.SpringDamper / (2 * MathF.Sqrt(j.SpringStiffness * inertia));
         return new TwistServo
@@ -1249,8 +1288,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void AddJoint(Ragdoll r, RagdollJoint j)
     {
-        var a = r.Bodies[j.A]!.Value;
-        var b = r.Bodies[j.B]!.Value;
+        var a = SideOf(r, j.A);
+        var b = SideOf(r, j.B);
         var solver = _physics.Simulation.Solver;
         var spring = new SpringSettings(30, 1);
         switch (j.Type)
@@ -1299,7 +1338,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
                 break;
             default:
-                var (ra, rb) = (r.Definition.Bodies[j.A].Bind, r.Definition.Bodies[j.B].Bind);
+                var ra = j.A >= 0 ? r.Definition.Bodies[j.A].Bind : RigidTransform.Identity;
+                var rb = j.B >= 0 ? r.Definition.Bodies[j.B].Bind : RigidTransform.Identity;
                 var relative = rb.Then(ra.Inverse());
                 r.Joints.Add(solver.Add(a, b,
                     new Weld { LocalOffset = relative.Position, LocalOrientation = relative.Rotation, SpringSettings = spring }));
@@ -1865,6 +1905,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         SetTone(r, Tone.None);
         for (int b = 0; b < r.Bodies.Length; b++)
             if (r.Bodies[b] is { } handle) _physics.Simulation.Bodies.Remove(handle);
+        if (r.Anchor is { } anchor) _physics.Simulation.Bodies.Remove(anchor);
+        r.Anchor = null;
         r.Bodies = [];
         r.Dynamic = [];
     }
@@ -1895,6 +1937,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             hasher.Add(r.Age);
             if (r.WindowStart != FreezeEarliest) hasher.Add(r.WindowStart);
             hasher.Add(r.BlendLeft);
+            if (r.Anchor is not null) hasher.Add(r.Insert.Position);
             foreach (var p in r.Pose)
             {
                 hasher.Add(p.Position);
