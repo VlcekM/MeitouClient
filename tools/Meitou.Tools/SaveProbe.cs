@@ -145,6 +145,9 @@ static class SaveProbe
                     a.Count > 5 ? a[5] : null);
                 return true;
             case ("cage", _): PutInCage(probe, a.Count > 0 ? a[0] : null); return true;
+            case ("kill", >= 1):
+                KillProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 10, a.Count > 2 ? int.Parse(a[2]) : 40, a.Skip(3).Contains("unarm"));
+                return true;
             case ("escape", >= 1):
                 Vector3? walk = a.Count > 4 ? new(float.Parse(a[3]), 0, float.Parse(a[4])) : null;
                 Escape(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 20, a.Count > 2 ? int.Parse(a[2]) : 20, walk);
@@ -2395,6 +2398,8 @@ static class SaveProbe
               force <name> <tools|strength> [fixture id]  a character cuts or breaks a fixture's lock (a prisoner its own cage's); 120 ticks of it
               free <name> [rounds] [unlocked]  the squad's Set Free (110) on a caged character, its lock opened first or not: its hold and who frees it
               cage [cage id]           the carrying player character puts its load in a cage; 600 ticks of it
+              kill <cage id> [rounds] [interval] [unarm]  the leader is caged and every kill timer held due: the cage owner's people on 135 Kill
+                                       random prisoner (step, weapon, fists) and the Kill jobs on the leader; unarm takes their weapons first
               escape <cage id> [rounds] [interval] [x z]  the leader is caged, sneaks out and walks to x z: who sees, has spotted or fights it (#776)
               wars [start <campaign> | arrive | resave <folder>]...  campaigns and Upcoming Events after each step: start one against the
                                        nearest player town, its raiders at it, or a save and load through the folder (#861)
