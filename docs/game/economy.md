@@ -332,7 +332,11 @@ that zone is visited writes no file for it, so loses it. Items flagged unique (`
 fill and `FillHome` keep them, and a building shop takes its containers' items into its stock when it is made and gives its unique items back to them when its squad is
 dropped or made afresh; once nobody of its squad is alive the shop closes and its whole stock goes back into the containers, which a save keeps with the building. Not modelled: the shop fill's container choice; after a fill each
 stock container holding something is locked (`FUN_1409565e0`: lock byte `+0x20` set when the inventory is not empty, **Observed**, #328). Not modelled either: an import of a save that has no state for a placed town (a mod's town added since) gives that town
-no artifacts, as Meitou adds no state for a town a loaded save lacks. Tests: `ArtifactTests`, `TownArtifactTests`.
+no artifacts, as Meitou adds no state for a town a loaded save lacks. A plain load gives such a town none in the original too (**Verified**, decompile: the
+list builder `FUN_1400b90a0` is called only by the new game `FUN_14047c310` and the import `FUN_140378a30`; a load fills the lists from the states,
+`FUN_14036fc30`). **Observed** (#1720, a save begun under a mod list with Kenshi Aftermath, which replaced towns, then loaded without it): 104 placed towns,
+among them an Ancient Labs, had no state, 98 of them with one of a no longer loaded mod's town in their zone; their labs' safes stayed empty and unlocked.
+Tests: `ArtifactTests`, `TownArtifactTests`.
 
 ## Crimes, bounties and prisoners
 
