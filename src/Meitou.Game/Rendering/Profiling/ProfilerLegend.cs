@@ -62,6 +62,11 @@ readonly struct LegendTimings
     public required int SimPhases { get; init; }
 
     /// <summary>
+    /// How many of <see cref="SimRows"/> after the phases are parts of the time outside the world's ticks, listed under it while it is open.
+    /// </summary>
+    public required int SimOutsideParts { get; init; }
+
+    /// <summary>
     /// The paths waiting in the simulation.
     /// </summary>
     public required int SimPaths { get; init; }
@@ -79,9 +84,10 @@ readonly struct LegendTimings
 sealed class ProfilerLegend
 {
     /// <summary>
-    /// What a click on a row opens besides a group (its index) or nothing (-1): upd-chars's parts, the simulation's rows.
+    /// What a click on a row opens besides a group (its index) or nothing (-1): upd-chars's parts, the simulation's rows, the parts of the time
+    /// outside its ticks.
     /// </summary>
-    const int PartsRow = -2, SimRow = -3;
+    const int PartsRow = -2, SimRow = -3, OutsideRow = -4;
 
     /// <summary>
     /// A row's colour swatch, in pixels.
@@ -94,9 +100,9 @@ sealed class ProfilerLegend
     readonly bool[] _groupOpen = new bool[FrameProfiler.Groups.Length];
 
     /// <summary>
-    /// upd-chars's parts and the simulation's rows are listed.
+    /// upd-chars's parts, the simulation's rows and the parts of the time outside its ticks are listed.
     /// </summary>
-    bool _partsOpen, _simOpen;
+    bool _partsOpen, _simOpen, _outsideOpen;
 
     /// <summary>
     /// Each row drawn last: its top and what a click on it opens (a group, <see cref="PartsRow"/>, <see cref="SimRow"/> or nothing, -1).
@@ -164,11 +170,12 @@ sealed class ProfilerLegend
     public float Left => _box.X0;
 
     /// <summary>
-    /// The rows the legend lists with upd-chars's <paramref name="partCount"/> parts and <paramref name="simRowCount"/> sim rows (for the panel's
-    /// height).
+    /// The rows the legend lists with upd-chars's <paramref name="partCount"/> parts and <paramref name="simRowCount"/> sim rows, of them
+    /// <paramref name="outsideParts"/> under the time outside the ticks (for the panel's height).
     /// </summary>
-    public int RowCount(int partCount, int simRowCount)
+    public int RowCount(int partCount, int simRowCount, int outsideParts)
     {
+        int simRows = simRowCount + 2 - (_outsideOpen ? 0 : outsideParts);
         int rowCount = 0;
         for (int gi = 0; gi < FrameProfiler.Groups.Length; gi++)
         {
@@ -180,7 +187,7 @@ sealed class ProfilerLegend
                 {
                     rowCount += 1;
                     if (s == StageClock.UpdChars && _partsOpen) rowCount += partCount;
-                    if (s == StageClock.Sim && _simOpen) rowCount += simRowCount + 2;
+                    if (s == StageClock.Sim && _simOpen) rowCount += simRows;
                 }
             }
         }
@@ -204,6 +211,7 @@ sealed class ProfilerLegend
             if (opens >= 0) _groupOpen[opens] = !_groupOpen[opens];
             else if (opens == PartsRow) _partsOpen = !_partsOpen;
             else if (opens == SimRow) _simOpen = !_simOpen;
+            else if (opens == OutsideRow) _outsideOpen = !_outsideOpen;
             break;
         }
 
@@ -343,8 +351,8 @@ sealed class ProfilerLegend
     }
 
     /// <summary>
-    /// Under sim: the world ticks a frame ran and the mean tick, the paths waiting, then the phases, the time outside the ticks and the costliest
-    /// systems.
+    /// Under sim: the world ticks a frame ran and the mean tick, the paths waiting, then the phases, the time outside the ticks (opening to its
+    /// parts) and the costliest systems.
     /// </summary>
     void SimDetail(string indent)
     {
@@ -355,11 +363,25 @@ sealed class ProfilerLegend
             $"{indent}    {ticks:0.0} ticks, {(ticks > 0 ? inTicks / ticks : 0):0.00} ms each");
         _overlay.Text(ticksText, _lx + Swatch + 6, NextRow(-1), dim);
         _overlay.Text($"{indent}    {_data.SimPaths} paths waiting", _lx + Swatch + 6, NextRow(-1), dim);
-        foreach (var (name, ms) in _data.SimRows)
+
+        int outside = _data.SimPhases - 1, outsideEnd = outside + _data.SimOutsideParts;
+        for (int r = 0; r < _data.SimRows.Count; r++)
         {
-            string row = indent + "    " + name;
-            _overlay.Text($"{(row.Length > 16 ? row[..16] : row),-16}{Ms(true, ms),10}{"",10}", _lx + Swatch + 6, NextRow(-1), dim);
+            bool opens = r == outside && _data.SimOutsideParts > 0, under = r > outside && r <= outsideEnd;
+            if (under && !_outsideOpen) continue;
+
+            string mark = opens ? _outsideOpen ? "- " : "+ " : under ? "    " : "  ";
+            SimLine(indent + "  " + mark + _data.SimRows[r].Name, _data.SimRows[r].Ms, opens ? OutsideRow : -1);
         }
+    }
+
+    /// <summary>
+    /// One row under sim: <paramref name="row"/> cut to the label column and its ms, a click on it opening <paramref name="opens"/>.
+    /// </summary>
+    void SimLine(string row, double ms, int opens)
+    {
+        string label = row.Length > 16 ? row[..16] : row;
+        _overlay.Text($"{label,-16}{Ms(true, ms),10}{"",10}", _lx + Swatch + 6, NextRow(opens), FrameProfiler.DimColour);
     }
 
     /// <summary>

@@ -166,15 +166,16 @@ public sealed class FrameProfiler : IDisposable
 
     /// <summary>
     /// The simulation's parts (Outside with parts): the names, how many lead as phases (the last of them the time outside the world's ticks), how
-    /// many systems follow (listed by cost; the rest are parts of systems, listed in order), each one's ms and the world ticks per frame, listed
-    /// under sim in the legend, not plotted. simNow is the newest call's, kept with the frame at EndFrame.
+    /// many parts of that time follow, how many systems (listed by cost; the rest are parts of systems, listed in order), each one's ms and the
+    /// world ticks per frame, listed under sim in the legend, not plotted. simNow is the newest call's, kept with the frame at EndFrame.
     /// </summary>
     string[] _simNames = [];
 
     /// <summary>
-    /// How many of the simulation's parts lead as phases, how many systems follow, and the path requests not answered yet.
+    /// How many of the simulation's parts lead as phases, how many parts of the time outside the ticks follow, how many systems follow them, and the
+    /// path requests not answered yet.
     /// </summary>
-    int _simPhases, _simSystems, _simPaths;
+    int _simPhases, _simOutsideParts, _simSystems, _simPaths;
 
     /// <summary>
     /// Each simulation part's ms per frame of the history.
@@ -313,8 +314,16 @@ public sealed class FrameProfiler : IDisposable
     /// cost, the rest (parts of systems) in order; <paramref name="ticks"/> the world ticks run; <paramref name="pathsWaiting"/> the path requests
     /// not answered yet.
     /// </summary>
-    public void Outside(double simMs, int ticks, string[] names, ReadOnlySpan<double> ms, int phases, int systems, int pathsWaiting = 0)
+    public void Outside(double simMs, int ticks, string[] names, ReadOnlySpan<double> ms, int phases, int systems, int pathsWaiting = 0) =>
+        Outside(simMs, ticks, names, ms, phases, 0, systems, pathsWaiting);
+
+    /// <summary>
+    /// <see cref="Outside(double, int, string[], ReadOnlySpan{double}, int, int, int)"/> with the <paramref name="outsideParts"/> parts of the time
+    /// outside the ticks right after the phases (listed under that row, which then opens), before the systems.
+    /// </summary>
+    public void Outside(double simMs, int ticks, string[] names, ReadOnlySpan<double> ms, int phases, int outsideParts, int systems, int pathsWaiting)
     {
+        _simOutsideParts = outsideParts;
         _simSystems = systems;
         _simPaths = pathsWaiting;
         _outsideSim = simMs;
@@ -769,7 +778,7 @@ public sealed class FrameProfiler : IDisposable
     /// </summary>
     (float X0, float Y0, float X1, float Y1) DrawPanel(DebugOverlay overlay, int width, int height, bool showGpu)
     {
-        int rowCount = _legend.RowCount(_parts.Length, _simRows.Count);
+        int rowCount = _legend.RowCount(_parts.Length, _simRows.Count, _simOutsideParts);
         float lh = overlay.LineHeight;
         float panelH = (rowCount + 2.5f) * lh + 2 * Pad;
         float x0 = Margin, x1 = width - Margin, y1 = height - Margin, y0 = Math.Max(y1 - panelH, Margin);
@@ -824,6 +833,7 @@ public sealed class FrameProfiler : IDisposable
         SimTicks = _simTicks,
         SimRows = _simRows,
         SimPhases = _simPhases,
+        SimOutsideParts = _simOutsideParts,
         SimPaths = _simPaths,
         SimExpands = _simNames.Length > 0,
     };
@@ -921,18 +931,19 @@ public sealed class FrameProfiler : IDisposable
     }
 
     /// <summary>
-    /// The sim rows to list: the phases in order, then the systems costing the most over the last <paramref name="frames"/> frames and the rest as
-    /// one row, then the systems' parts in order.
+    /// The sim rows to list: the phases in order, the parts of the time outside the ticks, then the systems costing the most over the last
+    /// <paramref name="frames"/> frames and the rest as one row, then the systems' parts in order.
     /// </summary>
     void SimRows(int frames)
     {
         const int shown = 10;
         _simRows.Clear();
-        int systemsEnd = Math.Min(_simParts.Length, _simPhases + _simSystems);
-        for (int p = 0; p < _simPhases && p < _simParts.Length; p++)
+        int firstSystem = Math.Min(_simParts.Length, _simPhases + _simOutsideParts);
+        int systemsEnd = Math.Min(_simParts.Length, firstSystem + _simSystems);
+        for (int p = 0; p < firstSystem; p++)
             _simRows.Add((_simNames[p], Mean(_simParts[p], _cpuHead, _cpuCount, frames)));
 
-        var systems = Enumerable.Range(_simPhases, Math.Max(0, systemsEnd - _simPhases))
+        var systems = Enumerable.Range(firstSystem, Math.Max(0, systemsEnd - firstSystem))
             .Select(p => (Name: "  " + _simNames[p], Ms: Mean(_simParts[p], _cpuHead, _cpuCount, frames)))
             .OrderByDescending(r => r.Ms)
             .ToList();

@@ -13,8 +13,14 @@ sealed class SimProfileWindow(GameHost host)
 {
     #region Frame parts
 
-    // F12's sim parts: the names (the tick phases, the time outside the world's ticks, the world's systems), made again when the world is, and the
-    // frame's ms.
+    // F12's sim parts: the names (the tick phases, the time outside the world's ticks and its parts, the world's systems), made again when the
+    // world is, and the frame's ms.
+
+    /// <summary>
+    /// The parts of the time outside the ticks, listed under it: the control ticks' input and camera, and the host's handlers of them
+    /// (<see cref="WorldSession.CameraMs"/>, <see cref="WorldSession.HandlersMs"/>).
+    /// </summary>
+    static readonly string[] OutsideParts = ["camera", "handlers"];
 
     /// <summary>
     /// The world the names were made for.
@@ -22,7 +28,7 @@ sealed class SimProfileWindow(GameHost host)
     World? _simNamesFor;
 
     /// <summary>
-    /// The parts' names: the phases, "outside ticks", the systems, the profile's parts and "tick ahead".
+    /// The parts' names: the phases, "outside ticks", its <see cref="OutsideParts"/>, the systems, the profile's parts and "tick ahead".
     /// </summary>
     string[] _simNames = [];
 
@@ -33,33 +39,49 @@ sealed class SimProfileWindow(GameHost host)
 
     /// <summary>
     /// Hands the frame's <paramref name="advanceMs"/> to the profiler with the world's tick profile split into phases and systems, and clears the
-    /// profile.
+    /// profile and the session's control tick times.
     /// </summary>
     internal void SimProfile(FrameProfiler profiler, double advanceMs)
     {
         var world = host.Session.World;
         var profile = world.Profile;
-        int phases = TickProfile.PhaseNames.Length;
-        int systems = world.Systems.Count, parts = phases + 1 + systems;
+        int phases = TickProfile.PhaseNames.Length, firstSystem = phases + 1 + OutsideParts.Length;
+        int systems = world.Systems.Count, parts = firstSystem + systems;
         if (_simNamesFor != world || _simNames.Length != parts + profile.Parts.Count + 1) NameParts(world, profile);
 
-        Array.Clear(_simMs);
-        double inTicks = 0, ahead = host.Session.TakeAheadMs();
-        for (int p = 0; p < phases; p++) inTicks += _simMs[p] = profile.PhaseMs[p];
-        // The phases also hold the tick run ahead during the last draw (docs/simulation.md "Tick ahead"), which is not in this frame's advance.
-        _simMs[phases] = Math.Max(0, advanceMs - Math.Max(0, inTicks - ahead));
-        for (int k = 0; k < profile.SystemMs.Length && phases + 1 + k < parts; k++) _simMs[phases + 1 + k] = profile.SystemMs[k];
-        for (int k = 0; k < profile.Parts.Count && parts + k < _simMs.Length; k++) _simMs[parts + k] = profile.Parts[k].Ms;
-        _simMs[^1] = ahead;
+        double ahead = FillMs(profile, advanceMs, phases, firstSystem, parts);
         int paths = world.Systems.OfType<MovementSystem>().FirstOrDefault()?.Paths.Pending ?? 0;
-        profiler.Outside(advanceMs, profile.Ticks, _simNames, _simMs, phases + 1, systems, paths);
+        profiler.Outside(advanceMs, profile.Ticks, _simNames, _simMs, phases + 1, OutsideParts.Length, systems, paths);
 
         // --log-spikes: a slow frame's simulation by system and part (the phases only add up what these hold).
         if (SpikeLog.Enabled && advanceMs > GameHost.SpikeSimMs)
             for (int k = phases + 1; k < _simMs.Length; k++)
                 if (_simMs[k] >= 2) SpikeLog.Note($"sim {_simNames[k]}", ms: _simMs[k]);
-        if (SpikeLog.Enabled) SimWindow(profile, advanceMs, ahead, phases + 1, parts);
+        if (SpikeLog.Enabled) SimWindow(profile, advanceMs, ahead, phases, firstSystem, parts);
+
         profile.Clear();
+        (host.Session.CameraMs, host.Session.HandlersMs) = (0, 0);
+    }
+
+    /// <summary>
+    /// Fills <see cref="_simMs"/> with the frame's phases, the time outside the ticks and its parts, the systems, the profile's parts and the tick
+    /// run ahead; returns that last.
+    /// </summary>
+    double FillMs(TickProfile profile, double advanceMs, int phases, int firstSystem, int parts)
+    {
+        Array.Clear(_simMs);
+        double inTicks = 0, ahead = host.Session.TakeAheadMs();
+        for (int p = 0; p < phases; p++) inTicks += _simMs[p] = profile.PhaseMs[p];
+
+        // The phases also hold the tick run ahead during the last draw (docs/simulation.md "Tick ahead"), which is not in this frame's advance.
+        _simMs[phases] = Math.Max(0, advanceMs - Math.Max(0, inTicks - ahead));
+        _simMs[phases + 1] = host.Session.CameraMs;
+        _simMs[phases + 2] = host.Session.HandlersMs;
+
+        for (int k = 0; k < profile.SystemMs.Length && firstSystem + k < parts; k++) _simMs[firstSystem + k] = profile.SystemMs[k];
+        for (int k = 0; k < profile.Parts.Count && parts + k < _simMs.Length; k++) _simMs[parts + k] = profile.Parts[k].Ms;
+        _simMs[^1] = ahead;
+        return ahead;
     }
 
     /// <summary>
@@ -72,6 +94,7 @@ sealed class SimProfileWindow(GameHost host)
         [
             .. TickProfile.PhaseNames,
             "outside ticks",
+            .. OutsideParts,
             .. world.Systems.Select(s => s.GetType().Name is var n && n.EndsWith("System", StringComparison.Ordinal) && n.Length > 6 ? n[..^6] : n),
             .. profile.Parts.Select(p => p.Name),
             "tick ahead",
@@ -125,11 +148,11 @@ sealed class SimProfileWindow(GameHost host)
     /// --log-spikes: every <see cref="SimWindowSeconds"/> one line of the speed, ticks a second, the sim's ms a frame, then ms a tick by phase, by
     /// system, by system in the slow world phase and by part, biggest first. Keys carry their list's prefix: '#' phase, '~' slow world, '.' part.
     /// </summary>
-    void SimWindow(TickProfile profile, double advanceMs, double ahead, int firstSystem, int firstPart)
+    void SimWindow(TickProfile profile, double advanceMs, double ahead, int phases, int firstSystem, int firstPart)
     {
         double now = host.RealTime.Elapsed.TotalSeconds;
         if (_simWindowStart < 0) _simWindowStart = now;
-        AddFrame(profile, advanceMs, ahead, firstSystem, firstPart);
+        AddFrame(profile, advanceMs, ahead, phases, firstSystem, firstPart);
 
         double seconds = now - _simWindowStart;
         if (seconds < SimWindowSeconds) return;
@@ -139,14 +162,15 @@ sealed class SimProfileWindow(GameHost host)
     }
 
     /// <summary>
-    /// Adds the frame's ticks, ms by key and ragdolls to the window.
+    /// Adds the frame's ticks, ms by key and ragdolls to the window (the outside time's parts as parts).
     /// </summary>
-    void AddFrame(TickProfile profile, double advanceMs, double ahead, int firstSystem, int firstPart)
+    void AddFrame(TickProfile profile, double advanceMs, double ahead, int phases, int firstSystem, int firstPart)
     {
         (_simWindowTicks, _simWindowMain, _simWindowAhead, _simWindowFrames) =
             (_simWindowTicks + profile.Ticks, _simWindowMain + advanceMs, _simWindowAhead + ahead, _simWindowFrames + 1);
         void Add(string key, double ms) => _simWindowMs[key] = _simWindowMs.GetValueOrDefault(key) + ms;
-        for (int p = 0; p < firstSystem - 1; p++) Add("#" + _simNames[p], _simMs[p]);
+        for (int p = 0; p < phases; p++) Add("#" + _simNames[p], _simMs[p]);
+        for (int k = phases + 1; k < firstSystem; k++) Add("." + _simNames[k], _simMs[k]);
         for (int k = firstSystem; k < _simMs.Length - 1; k++) Add((k >= firstPart ? "." : "") + _simNames[k], _simMs[k]);
         for (int k = 0; k < profile.SystemMs.Length && firstSystem + k < firstPart; k++)
             Add("~" + _simNames[firstSystem + k], profile.Ms(TickProfile.SlowWorld, k));
