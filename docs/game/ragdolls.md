@@ -275,11 +275,15 @@ pose exists only as pinned kinematic bones.
   axes at the ragdoll's insert pose (the scene node, [Bodies](#bodies-kinematic-or-simulated)), set when the ragdoll is made; the bodies are then placed at the animation.
   **Verified** (`PhysicsFile` dump of the install's ragdoll files): `skimmer.phs` joins `Bip01 Tail` to the world (revolute, -20 to 20; its `Tail1` hangs from it, nothing else
   holds the tail), `flesh_insect.phs`, `cage_beast.phs` and `hu_m_ragdoll_nolimits.phs` one actor each, `beakthing.phs` five; `hu_m_ragdoll`'s has both -1.
+- **Verified** (decompile of AnimationClass slot 10 `FUN_1405b9a10`): the ragdoll object (`FUN_1407e4ed0`) is made only when the character has none and deleted only when its
+  part mask becomes 0; a carry request or a set-down adds or removes a bit while the body stays a ragdoll, so the world side stays where the ragdoll began and a carried
+  skimmer's tail stays behind there.
 - Meitou (`RagdollDefinition.WorldJoints`, `RagdollSystem.SideOf`): the world side is a kinematic body with no shape at the character's placement (position and turn) when the
-  ragdoll came into the scene, raised with the body by the start lift; it stays through mask changes, freezing and carrying until the ragdoll leaves the scene, so a
-  carried skimmer's tail stays where it went down. **Observed** (#1705's save headless with ragdolls, a skimmer knocked out where it slept on a slope): without the joint
-  the free tail started under the ground and its two bodies sank 450 to 550 under the terrain within 3 s (the one-sided ground holds nothing that starts behind it); with
-  it the tail hangs 23 to 40 over the ground, at its standing height, and the rest lies on it, there and at two spots of the report's dune.
+  ragdoll came into the scene, raised with the body by the start lift; it stays through mask changes, freezing and carrying until the ragdoll leaves the scene.
+  **Observed** (#1705's save headless with ragdolls, a skimmer knocked out where it slept on a slope): without the joint the free tail started under the ground and its two
+  bodies sank 450 to 550 under the terrain within 3 s (the one-sided ground holds nothing that starts behind it); with it the tail hangs 23 to 40 over the ground, at its
+  standing height, and the rest lies on it, there and at two spots of the report's dune. That body's root rises to 41 over the ground at 0.7 s (19 without the joint) before
+  it settles. Seven skimmers knocked out by the town's police in a fight staged at the report's spot lay on the terrain with or without the joint.
 
 ### Joint frames, zero angle and body properties
 
