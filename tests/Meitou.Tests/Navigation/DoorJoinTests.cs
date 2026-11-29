@@ -10,28 +10,19 @@ namespace Meitou.Tests.Navigation;
 /// the seed ray rule on floor-0/1 parts keeps the Hive village's ground, and the seam rule joins Storm House 27.22's ramp to its door landing.
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class DoorJoinTests
 {
-    static readonly object Gate = new();
-    static readonly Dictionary<ZoneCoordinate, Built> BuiltCache = [];
+    static readonly Lock Gate = new();
+    static readonly Dictionary<ZoneCoordinate, Dictionary<string, (int Painters, bool Doorless, bool Destroyed)>> SitesCache = [];
 
-    /// <summary>
-    /// A zone's build: the combined mesh before its kept set is resolved, its interiors in the order they were appended,
-    /// and each interior site's gathered painters and kind.
-    /// </summary>
-    sealed record Built(ZoneNavMesh Full, IReadOnlyList<InteriorMesh> Inner, Dictionary<string, (int Painters, bool Doorless, bool Destroyed)> Sites);
-
-    static Built Zone(int x, int z)
+    static Dictionary<string, (int Painters, bool Doorless, bool Destroyed)> Sites(ZoneCoordinate zone)
     {
-        var zone = new ZoneCoordinate(x, z);
-        var install = InstallData.Install!;
         lock (Gate)
         {
-            if (BuiltCache.TryGetValue(zone, out var b)) return b;
-            using var gatherer = new ZoneGeometryGatherer(install, InstallData.FullLoadOrder!, InstallData.LevelsWithInteriors!,
-                new CollisionCache(install));
-            var settings = new NavBuildSettings();
-            var full = NavMeshPipeline.BuildZone(gatherer, gatherer.Gather(zone), settings, out _, out var inner, interiors: true);
+            if (SitesCache.TryGetValue(zone, out var cached)) return cached;
+            using var gatherer = InstallNavmesh.Gatherer();
+            var settings = InstallNavmesh.Settings;
             var sites = new Dictionary<string, (int, bool, bool)>();
             foreach (var site in gatherer.InteriorSites(zone))
             {
@@ -41,19 +32,19 @@ public class DoorJoinTests
                     sites[key] = (g.Painters.Count, g.InteriorDoorless, g.InteriorDestroyed);
                 }
             }
-            return BuiltCache[zone] = new Built(full, inner, sites);
+            return SitesCache[zone] = sites;
         }
     }
 
     /// <summary>
     /// The zone with its kept set resolved as the game publishes a zone loaded alone, for path queries.
     /// </summary>
-    static NavQuery Query(Built b) => new(NavWorld.Empty.With(ZoneKeptClosure.ResolveAlone(b.Full, new NavBuildSettings())));
+    static NavQuery Query(BuiltZoneNav b) => new(NavWorld.Empty.With(b.Alone));
 
     /// <summary>
     /// Each interior's polygon range in the combined mesh (the exterior's polygons come first).
     /// </summary>
-    static IEnumerable<(InteriorMesh Interior, int First)> Ranges(Built b)
+    static IEnumerable<(InteriorMesh Interior, int First)> Ranges(BuiltZoneNav b)
     {
         int first = b.Full.PolygonCount - b.Inner.Sum(i => i.Mesh.PolygonCount);
         foreach (var interior in b.Inner)
@@ -79,10 +70,11 @@ public class DoorJoinTests
 
     static void AllJoined(int x, int z, int painted, string[] doorToDoor)
     {
-        var b = Zone(x, z);
+        var zone = new ZoneCoordinate(x, z);
+        var b = InstallNavmesh.Zone(zone);
         var mesh = b.Full;
         int exterior = mesh.PolygonCount - b.Inner.Sum(i => i.Mesh.PolygonCount);
-        var expected = b.Sites
+        var expected = Sites(zone)
             .Where(s => s.Value.Painters > 0 && !s.Value.Doorless && !s.Value.Destroyed)
             .Select(s => s.Key)
             .ToHashSet();
@@ -121,7 +113,7 @@ public class DoorJoinTests
         Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
         // Heft's bar, the Outpost s-III 47.16:241-Newwworld-INGAME (issue #130): its door leaf stands outside the hull;
         // the street south of its door, the upper floor at 1187 over the ground floor at 1141.
-        var path = Query(Zone(47, 16)).FindPath(new Vector3(70150, 1104, -70800), new Vector3(70200, 1187, -70660));
+        var path = Query(InstallNavmesh.Zone(new ZoneCoordinate(47, 16))).FindPath(new Vector3(70150, 1104, -70800), new Vector3(70200, 1187, -70660));
         Assert.True(path.Found, "no path from the street to the bar's upper floor");
         Assert.InRange(path.Points[^1].Y, 1185f, 1189f);
         Assert.InRange(path.Points[0].Y, 1100f, 1108f);

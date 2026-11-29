@@ -30,14 +30,10 @@ public class BodyInstallTests
         Assert.NotEqual(a[StatsEnumerated.Strength], b[StatsEnumerated.Strength]);
     }
 
-    static GameDatabase? s_cached;
-    static readonly Lock Gate = new();
-
     static GameDatabase Database()
     {
-        var install = GameInstall.Locate();
-        Assert.SkipWhen(install is null, "Kenshi install not found");
-        lock (Gate) return s_cached ??= GameDatabase.Load(LoadOrder.BaseGame(install!));
+        Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
+        return InstallData.BaseGame!;
     }
 
     static RaceData Race(string stringId)

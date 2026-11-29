@@ -16,7 +16,19 @@ static class InstallData
         () => Install is { } i ? GameDatabase.Load(LoadOrder.BaseGame(i)) : null,
         LazyThreadSafetyMode.ExecutionAndPublication);
     static readonly Lazy<GameDatabase?> FullLoadOrderCache = new(
-        () => Install is { } i ? GameDatabase.Load(LoadOrder.FromInstall(i)) : null,
+        () =>
+        {
+            if (Install is not { } i) return null;
+            var full = LoadOrder.FromInstall(i);
+            var baseOrder = LoadOrder.BaseGame(i);
+            if (full.Issues.Count == 0
+                && full.Language.CoreTranslationFile is null
+                && full.Language.ModTranslationFile is null
+                && full.Entries.Count == baseOrder.Entries.Count
+                && full.Entries.Zip(baseOrder.Entries).All(p => string.Equals(p.First.Path, p.Second.Path, StringComparison.OrdinalIgnoreCase)))
+                return BaseGameCache.Value;
+            return GameDatabase.Load(full);
+        },
         LazyThreadSafetyMode.ExecutionAndPublication);
     static readonly Lazy<WorldLevelData?> LevelsCache = new(
         () => Install is { } i ? WorldLevelData.LoadBaseGame(i) : null,

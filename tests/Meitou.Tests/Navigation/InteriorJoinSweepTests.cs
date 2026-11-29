@@ -11,6 +11,7 @@ namespace Meitou.Tests.Navigation;
 /// is the count when the test was written less about a tenth (87 in all; The Hub has 2, its other 19 are ruins).
 /// </summary>
 [Slow]
+[Collection(InstallNavmeshCollection.Name)]
 public class InteriorJoinSweepTests
 {
     static readonly (int X, int Z, int MatchedFloor, string Place)[] Zones =
@@ -33,12 +34,11 @@ public class InteriorJoinSweepTests
         var zone = new ZoneCoordinate(x, z);
         var groups = OriginalNavTiles.LoadInteriors(install!, zone);
         Assert.NotEmpty(groups);
-        using var gatherer = new ZoneGeometryGatherer(install!, InstallData.FullLoadOrder!, InstallData.LevelsWithInteriors!,
-            new CollisionCache(install!));
-        var settings = new NavBuildSettings();
-        var full = NavMeshPipeline.BuildZone(gatherer, gatherer.Gather(zone), settings, out _, out var inner, interiors: true);
+        var built = InstallNavmesh.Zone(zone);
+        using var gatherer = InstallNavmesh.Gatherer();
+        var settings = InstallNavmesh.Settings;
         var joins = InteriorJoinSweep.Compare(gatherer, zone, groups, InteriorJoinSweep.Sites(gatherer, zone, settings),
-            InteriorJoinSweep.Reached(zone, full, inner, settings), settings);
+            InteriorJoinSweep.Reached(zone, built.Full, built.Inner, settings), settings);
         var intact = joins.Where(j => j.Original && j.Site is { Destroyed: false }).ToList();
         var sealedOnes = intact.Where(j => j.Sealed)
             .Select(j => $"{j.Group.Uid}: {j.Site!.Key} {j.Site.Name} ({j.Group.Connections} connections)")
