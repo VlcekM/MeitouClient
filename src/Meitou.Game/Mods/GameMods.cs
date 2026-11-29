@@ -138,6 +138,36 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
+    /// Puts the enabled code mods' character surface hooks into the characters' colour program (docs/modding.md "Character surface hooks"),
+    /// before any character program is compiled; a hook left out is logged with the reason.
+    /// </summary>
+    internal void InstallCharacterSurfaceHooks()
+    {
+        var sources = new List<Meitou.Game.Rendering.Characters.CharacterSurfaceHooks.Source>();
+        foreach (var mod in CodeMods().Enabled)
+        {
+            try
+            {
+                var manifest = Content.CodeModManifest.Read(Path.Combine(mod.Folder, Content.ModList.CodeManifestFile));
+                if (manifest.CharacterSurface is not { } surface) continue;
+                sources.Add(new(manifest.Id, surface, File.ReadAllText(Path.Combine(mod.Folder, surface.File))));
+            }
+            catch (InvalidDataException)
+            {
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"mod       {mod.Name}: character surface hook left out: {e.Message}");
+            }
+        }
+        if (sources.Count == 0) return;
+
+        foreach (var (id, reason) in Meitou.Game.Rendering.Characters.CharacterSurfaceHooks.Install(sources))
+            Console.Error.WriteLine($"mod       {id}: character surface hook left out: {reason}");
+        Console.WriteLine($"mods      {Meitou.Game.Rendering.Characters.CharacterSurfaceHooks.Installed.Count} character surface hook(s) in the character shaders");
+    }
+
+    /// <summary>
     /// The lighting hook a mod's manifest declares, with its file's text; null without one. A manifest that cannot be read is reported when
     /// the mod loads, a hook file that cannot here.
     /// </summary>

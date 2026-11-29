@@ -137,6 +137,25 @@ static partial class LightingHookFile
     /// <summary>
     /// The text with every declared name, wherever it stands, replaced by its own name in the shaders.
     /// </summary>
+    /// <summary>
+    /// A character surface hook's file (docs/modding.md "Character surface hooks"), checked as a lighting hook's is, its file-scope names given
+    /// names of their own (<c>meitouSurface&lt;index&gt;_&lt;name&gt;</c>); null, with the reason, when it is refused or defines no
+    /// <c>void hookSurface(...)</c>.
+    /// </summary>
+    internal static string? ParseSurface(string text, int index, out string? problem)
+    {
+        problem = Problem(text, out var names);
+        if (problem is not null) return null;
+        if (!Regex.IsMatch(Clean(text), @"\bvoid\s+hookSurface\s*\("))
+        {
+            problem = "it defines no void hookSurface(...)";
+            return null;
+        }
+
+        var renamed = names.ToDictionary(n => n, n => $"meitouSurface{index}_{n}", StringComparer.Ordinal);
+        return WordRegex().Replace(text, m => renamed.GetValueOrDefault(m.Value, m.Value));
+    }
+
     static string Rename(string text, List<string> names, int index)
     {
         if (names.Count == 0) return text;
