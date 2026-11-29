@@ -115,8 +115,8 @@ public sealed class ResearchState
         _completed.Clear();
         BenchLevel = 0;
 
-        // A repeatable research is listed once per time it was finished (engine reading: the save format of repetitions is Unknown); extra listings
-        // are dropped.
+        // A repeatable research is listed once per time it was finished (Meitou's form: the original lists repetition j's own copy id <id>.<j+1>,
+        // docs/game/buildings-production.md "Repetitions"); extra listings are dropped.
         foreach (var id in ids)
             if (Times(id) < RepetitionsOf(db, id)) _completed.Add(id);
         _queue.Clear();

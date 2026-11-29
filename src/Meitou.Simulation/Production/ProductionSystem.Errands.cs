@@ -183,7 +183,10 @@ public sealed partial class ProductionSystem
             if (owner._errands.TryGetValue(table.IdOf(slot), out var e))
             {
                 if (e.Kind != kind || !Lifting(table, slot, cold, e) && cold.Carrying != e.Body) return DecisionCheck.No("another errand");
-                return cold.Carrying.IsNone || DeliveryReady(cold, kind) ? DecisionCheck.Runs : DecisionCheck.No("nothing to deliver to");
+                if (cold.Carrying.IsNone) return DecisionCheck.Runs;
+                if (!DeliveryReady(cold, kind)) return DecisionCheck.No("nothing to deliver to");
+
+                return CarryOutShut(world, slot, cold, kind, e.Goal) ? DecisionCheck.No("shut out by a gate") : DecisionCheck.Runs;
             }
 
             if (!cold.Carrying.IsNone) return CarriedOut(world, slot, k, cold, kind);
@@ -256,7 +259,8 @@ public sealed partial class ProductionSystem
         /// <summary>
         /// An intruder job of a character that carries a body with no carrying out under way (it was broken off, or the body was lifted otherwise):
         /// the desire of 224 / 274 is 2.0 for any carried character the carrier does not regard as friendly (<c>FUN_1405a13a0</c>, <b>Verified</b>),
-        /// so the carrying out starts again from where the carrier stands (<see cref="CarryOutGoal"/>).
+        /// so the carrying out starts again from where the carrier stands (<see cref="CarryOutGoal"/>), unless a gate shuts its walk
+        /// (<see cref="CarryOutShut"/>).
         /// </summary>
         DecisionCheck CarriedOut(World world, int slot, int k, CharacterCold cold, ErrandKind kind)
         {
@@ -265,7 +269,10 @@ public sealed partial class ProductionSystem
             if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { } body) return DecisionCheck.No("carrying");
             if (owner.Carry!.Friendly(cold, body)) return DecisionCheck.No("carrying a friend");
 
-            _found = (world.Tick, slot, k, cold.Carrying, owner.CarryOutGoal(world, slot, kind));
+            var goal = owner.CarryOutGoal(world, slot, kind);
+            if (CarryOutShut(world, slot, cold, kind, goal)) return DecisionCheck.No("shut out by a gate");
+
+            _found = (world.Tick, slot, k, cold.Carrying, goal);
             return DecisionCheck.Run;
         }
 
@@ -349,6 +356,19 @@ public sealed partial class ProductionSystem
         if (!DestinationAccess.PlayerSide(world, cold) || world.SystemOf<LockSystem>() is not { } locks) return false;
 
         return !locks.NotBlocked(world, world.Characters.Next[slot].Position, to);
+    }
+
+    /// <summary>
+    /// Whether a gate shuts the carrying out of a town intruder to <paramref name="goal"/> (<see cref="GateShut"/>): 274 Throwing out has 90 in its
+    /// list B (<b>Verified</b>, TaskData table), so its plan fails and the carrier keeps the body (issue 1690: it was dropped where its path failed
+    /// and lifted again). 224 Intruder out has no 90.
+    /// </summary>
+    static bool CarryOutShut(World world, int slot, CharacterCold cold, ErrandKind kind, Vector2 goal)
+    {
+        if (kind != ErrandKind.OutOfTown) return false;
+
+        var to = new Vector3(goal.X, world.Walkability.GroundHeight(goal.X, goal.Y), goal.Y);
+        return GateShut(world, slot, cold, to);
     }
 
     /// <summary>
@@ -470,12 +490,14 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A job's delivery whose walk to <paramref name="machine"/> a gate shuts (<see cref="GateShut"/>) is over: its plan fails, so the walk under way
-    /// stops and the carrier keeps the body. The order's walk is not the job pass's and goes on.
+    /// A job's delivery whose walk a gate shuts is over (to <paramref name="machine"/>, <see cref="DisposalShut"/>; out of the town,
+    /// <see cref="CarryOutShut"/>): its plan fails, so the walk under way stops and the carrier keeps the body. The order's walk is not the job
+    /// pass's and goes on.
     /// </summary>
     bool ShutOut(World world, int i, CharacterCold cold, Errand e, CorpseMachine? machine, CharacterTask task)
     {
-        if (machine is null || e.Ordered || !DisposalShut(world, i, cold, machine)) return false;
+        bool shut = machine is not null ? !e.Ordered && DisposalShut(world, i, cold, machine) : CarryOutShut(world, i, cold, e.Kind, e.Goal);
+        if (!shut) return false;
 
         _errands.Remove(world.Characters.IdOf(i));
         if (task == CharacterTask.GoTo) TaskStart.End(world, i, TaskEnd.Done);
