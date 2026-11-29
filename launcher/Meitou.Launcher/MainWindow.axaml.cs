@@ -11,6 +11,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Meitou.Content;
 using Meitou.Localisation;
 using Meitou.Steam;
@@ -2012,9 +2013,13 @@ public sealed partial class MainWindow : Window
     /// </summary>
     void SelectVersion_Click(object? sender, RoutedEventArgs e)
     {
-        if (ReleaseListBox.SelectedItem is ReleaseRow { Installed: true, Release: var release })
-            PickVersion(release.Version == _installedVersions.FirstOrDefault() ? null : release.Version);
+        if (ReleaseListBox.SelectedItem is ReleaseRow { Installed: true, Release: var release }) SelectRelease(release);
     }
+
+    /// <summary>
+    /// Makes installed <paramref name="release"/> the one Play starts (the newest: none picked).
+    /// </summary>
+    void SelectRelease(Release release) => PickVersion(release.Version == _installedVersions.FirstOrDefault() ? null : release.Version);
 
     /// <summary>
     /// The newest game release with a build for this platform, honouring the pre-release setting.
@@ -2138,6 +2143,23 @@ public sealed partial class MainWindow : Window
         ReleaseNotes.Content = release is null ? null : MarkdownView.Render(ReleaseNotesPost(release), _newsMedia, OpenLink);
         NotesEmpty.IsVisible = release is null;
         ShowVersionButtons();
+    }
+
+    /// <summary>
+    /// A release double-clicked: an installed one is selected to play, another installed (not while a download runs). A double click
+    /// beside the rows does nothing.
+    /// </summary>
+    async void ReleaseListBox_DoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not ReleaseRow row) return;
+
+        if (row.Installed)
+        {
+            if (!row.Played) SelectRelease(row.Release);
+            return;
+        }
+
+        if (_download is null && row.Release.Asset is not null) await InstallAsync(row.Release);
     }
 
     /// <summary>

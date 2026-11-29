@@ -382,7 +382,7 @@
           </StackPanel>
           <Grid ColumnDefinitions="*,22,*">
             <TextBlock x:Name="ReleasesEmpty" Classes="empty" IsVisible="False" />
-            <ListBox x:Name="ReleaseListBox" SelectionChanged="ReleaseListBox_SelectionChanged">
+            <ListBox x:Name="ReleaseListBox" SelectionChanged="ReleaseListBox_SelectionChanged" DoubleTapped="ReleaseListBox_DoubleTapped">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="l:ReleaseRow">
                   <DockPanel>
