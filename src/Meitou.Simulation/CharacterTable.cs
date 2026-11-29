@@ -347,11 +347,30 @@ public sealed class CharacterCold
     public CharacterAnimation? Animation { get; set; }
 
     /// <summary>
+    /// The backing value of <see cref="DrawnWeapon"/>.
+    /// </summary>
+    Data.Gameplay.WeaponKinds _drawnWeapon;
+
+    /// <summary>
     /// The kind of weapon drawn in the right hand (None while sheathed): the stance animations are chosen for
     /// (<see cref="Data.Gameplay.HandHold.OfDrawn"/>); a drawn crossbow is plain <c>1 handed</c>, a person's melee weapon of no skill class
-    /// <c>1 handed</c> with <see cref="Data.Gameplay.WeaponKinds.MeleeMark"/>.
+    /// <c>1 handed</c> with <see cref="Data.Gameplay.WeaponKinds.MeleeMark"/>. Any write puts away the fists (<see cref="FistsDrawn"/>).
     /// </summary>
-    public Data.Gameplay.WeaponKinds DrawnWeapon { get; set; }
+    public Data.Gameplay.WeaponKinds DrawnWeapon
+    {
+        get => _drawnWeapon;
+        set
+        {
+            _drawnWeapon = value;
+            FistsDrawn = false;
+        }
+    }
+
+    /// <summary>
+    /// A person's fists are in hand (<see cref="DrawnWeapon"/> stays None, its stance unarmed): row 6 or 264 Equipping weapon found nothing to draw,
+    /// so the original equips the character's own FISTS weapon (docs/game/locks.md "Weapon in hand"), which counts for states 5 and 157.
+    /// </summary>
+    public bool FistsDrawn { get; set; }
 
     /// <summary>
     /// The bolts loaded in the crossbow (the combat slot's, mirrored for the renderer's loaded string and bolts; display only: not hashed, not
@@ -1969,7 +1988,7 @@ public sealed class CharacterTable
         hasher.Add(k.PathRequest);
         hasher.Add(k.IsPlayer);
         k.OrderQueue.Hash(ref hasher);
-        hasher.Add((int)k.DrawnWeapon);
+        hasher.Add((int)k.DrawnWeapon | (k.FistsDrawn ? 1 << 16 : 0));   // WeaponKinds is 16 bits
         BodyHash.Add(ref hasher, k.Stats, k.Medical);
         if (k.Inventory is null) hasher.Add(-1); else k.Inventory.Hash(ref hasher);
         hasher.Add(k.DiedTick);

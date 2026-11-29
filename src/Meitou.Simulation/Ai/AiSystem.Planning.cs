@@ -711,10 +711,11 @@ public sealed partial class AiSystem
                 StateType.HaveSomeResourcesFromThisMachineButWantThemGoneIfPossible => MachineAt(target) is { Output: { } made } m
                     && Production.ProductionSystem.CarriesOutputOf(cold, m)
                     && _world.SystemOf<Kidnap.TownDutySystem>()?.OutputStore(_world, _mind.Squad, cold, Me.Position, made.Recipe.Item) is not null,
-                // 5: a weapon in hand that is not ranged; 156: a ranged one; 157: either (FUN_140596a30 / FUN_140596a70 / FUN_14060e540, Verified).
-                StateType.HasWeaponEquipped => cold.DrawnWeapon != WeaponKinds.None && cold.DrawnWeapon != BowHold,
+                // 5: a weapon in hand that is not ranged, the fists among them; 156: a ranged one; 157: either (FUN_140596a30 / FUN_140596a70 /
+                // FUN_14060e540, Verified).
+                StateType.HasWeaponEquipped => cold.FistsDrawn || cold.DrawnWeapon != WeaponKinds.None && cold.DrawnWeapon != BowHold,
                 StateType.HasWeaponEquipped156 => cold.DrawnWeapon == BowHold,
-                StateType.HasWeaponEquipped157 => cold.DrawnWeapon != WeaponKinds.None,
+                StateType.HasWeaponEquipped157 => cold.FistsDrawn || cold.DrawnWeapon != WeaponKinds.None,
                 // 162 iAmProne (FUN_140598bf0, Verified): the posture (vfunc 0x368) is not 0.
                 StateType.IAmProne => !CharacterFacts.PostureZero(cold),
                 StateType.HasWeapon => cold.Fighter is { Weapon: not null, Unarmed: false },

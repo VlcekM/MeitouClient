@@ -2567,8 +2567,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Task_EquipBestWeapon (6 melee only, 264 ranged only; <c>FUN_140346c30</c>, Verified): the matching weapon it carries comes out, else the
-    /// hand is emptied; the step is done.
+    /// Task_EquipBestWeapon (6 melee only, 264 ranged only; <c>FUN_140346c30</c>, Verified): the matching weapon it carries comes out, else a
+    /// person's fists (<see cref="CharacterCold.FistsDrawn"/>); the step is done.
     /// </summary>
     void EquipStep(World world, int slot, AiMind mind)
     {
@@ -2583,6 +2583,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool worn = !ranged && armed.Fighter?.Weapon is not null;
         if (armed.DrawnWeapon == WeaponKinds.None && !worn && DrawFromInventory(world, armed, ranged) && armed.Fighter is { } rebuilt)
             armed.DrawnWeapon = !ranged ? Combat.CombatSystem.MeleeDrawn(rebuilt) : rebuilt.Crossbow is not null ? BowHold : WeaponKinds.None;
+
+        // Nothing matching drawn: the original equips the person's own FISTS weapon instead (docs/game/locks.md "Weapon in hand"). An animal's
+        // hand is another field, not read here.
+        if (armed.DrawnWeapon == WeaponKinds.None && armed.Fighter is not { IsAnimal: true }) armed.FistsDrawn = true;
 
         StepDone(mind);
     }

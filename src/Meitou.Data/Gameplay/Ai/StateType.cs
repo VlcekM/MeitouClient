@@ -27,7 +27,7 @@ public enum StateType
     /// </summary>
     HasWeapon = 4,
     /// <summary>
-    /// Registered as <c>hasWeaponEquipped</c>: a weapon in hand that is not ranged (<c>FUN_140596a30</c>, Verified).
+    /// Registered as <c>hasWeaponEquipped</c>: a weapon in hand that is not ranged, a person's fists among them (<c>FUN_140596a30</c>, Verified).
     /// </summary>
     HasWeaponEquipped = 5,
     /// <summary>
