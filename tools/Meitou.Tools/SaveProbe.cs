@@ -821,6 +821,8 @@ static class SaveProbe
     static string Down(CharacterCold c) =>
         c.Medical is { Dead: true } ? "/dead"
         : c.Medical is { Unconscious: true } ? "/ko"
+        : c.Medical is { Crawling: true } ? "/crawl"
+        : c.Medical is { StayingLow: true } ? "/low"
         : "";
 
     /// <summary>

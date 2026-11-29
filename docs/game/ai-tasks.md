@@ -1651,9 +1651,11 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     `Contract_UntilExSlave`, `Contract_UntilOutOfDanger`, the passing assault and the war assaults; 1 for `Contract_HiredAlly`, both base defences, the cannibal retreats and
     the refugee; 0 for both slaver shippings). Each update the functor takes the package's mode when not 4, turns a carrier's 0 (`+0x348`) into 1, takes the platoon's
     `+0xb0` (the template's `force speed`) when not 4, and gives 2 to an escaped slave (the character's slave state, status `+0`, is 2) and to a squad that is not intact
-    (`FUN_1407a5be0`). Mode 1 caps at 55, 2 at 999, any other at the mover's walk cap (`+0xc0`). Then, over the platoon's Ownerships members (an ordered set, the traveller
-    among them), each resolved, uncarried (`+0x3d4`) one whose CharStats top speed (Character `+0x450` → `+0x17c`) is below the cap lowers it to 0.9 x that speed (`0x14168a25c`),
-    so the result lies between 0.9 x and 1 x the slowest. The cap is the mover's desired speed (`+0xbc`). So under a package of mode 4 both rows walk and a carrier does not jog.
+    (`FUN_1407a5be0`). Mode 1 caps at 55, 2 at 999, any other at the mover's walk cap (`+0xc0`). Then, over the traveller's Ownerships hand list (`FUN_1407956a0` `+0x10`:
+    the player's ownerships for a player-faction character, else its platoon's, the squad's owned slaves; **Observed**, as for row 15's second loop), each resolved, uncarried (`+0x3d4`) one whose CharStats top speed (Character `+0x450` → `+0x17c`) is below the cap lowers it to 0.9 x that speed (`0x14168a25c`),
+    so slavers keep to their slowest slave. The squad's own members are not on an NPC's list (**Verified** with the harness on the original 1.0.65, #1697: a Dust Bandit on 130
+    kept its walk cap of 15, mover `+0xbc` = `+0xc0`, while two crawlers of its platoon had top speed 5.0). The cap is the mover's desired speed (`+0xbc`). So under a package of mode 4 both rows walk and a carrier does not jog.
+    Meitou: `TownTravel.Speed` over `TownTravel.Ownerships` (`CaptiveSystem.SlavesOf`).
   - Walk: to the squad's town, or the detour once set (`+0x90`, resolved by `FUN_140792980`), through `FUN_1405c68a0`: a town's point is its waypoint (Town vfunc `0x38`,
     `getPosWithinChoppingRange` `FUN_14059bf30`, the town's slot 5 `FUN_1400d1d80` being false for town and nest kinds). Each update it applies the mover's own mode,
     then sets mode 2 (run) while AI `+0xb8` (SensoryData `+0x90`, [perception](perception.md)), the character's own goal aggression (status `+0xac`) or AI `+0xb4`
