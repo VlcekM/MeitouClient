@@ -2125,8 +2125,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             bool occupied = last && dist <= ArriveRadius && GoalOccupied(world, i, waypoint);
             reached = occupied || dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : pass)
                 && (last || dist <= CornerReach || CanCut(walk, p.Position, cold.Path[n.PathCursor + 1], 2 * pass))
-                // A corner the agent's velocity has carried past (it turns at its acceleration, not at once) is behind it, not circled.
+                // A corner the agent's velocity has carried past (it turns at its acceleration, not at once) is behind it, not circled, when the
+                // whole leg on to the next point can be cut from where it is (engine choice, #1671: a stair's foot and first step behind a walker
+                // that came at them the other way were passed, and it ran on along the ground under the stair toward the point below its top).
                 || !last && dist <= ArriveRadius && to.X * p.Velocity.X + to.Y * p.Velocity.Z < 0
+                    && CanCut(walk, p.Position, cold.Path[n.PathCursor + 1], float.PositiveInfinity)
                 || !last && AtFeet(p.Position, cold.Path[n.PathCursor + 1]);
 
             if (reached)
