@@ -543,6 +543,7 @@ sealed class GameLoop(GameHost host)
             IndoorShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.IndoorTargetsNeedSight = on),
             BenchFacingChanged = on => host.Session.World.BenchFacingFix = on,
             SeatBedsChanged = on => host.Session.World.SeatBedFix = on,
+            WokenCarryChanged = on => host.Session.World.WokenCarryFix = on,
             PrisonPoseChanged = on => host.Session.World.PrisonPoseFix = on,
             CagedAnimalsChanged = on => host.Session.World.CagedAnimalFix = on,
             BagSearchChanged = on => host.Session.World.BagSearchFix = on,

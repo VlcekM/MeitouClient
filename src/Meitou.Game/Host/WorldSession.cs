@@ -153,6 +153,7 @@ public sealed class WorldSession : IDisposable
         next.NearRadius = World.NearRadius;   // the host's: the character draw distance and its margin (GameHost.CreateSession)
         next.BenchFacingFix = World.BenchFacingFix;
         next.SeatBedFix = World.SeatBedFix;
+        next.WokenCarryFix = World.WokenCarryFix;
         next.PrisonPoseFix = World.PrisonPoseFix;
         next.CagedAnimalFix = World.CagedAnimalFix;
         next.BagSearchFix = World.BagSearchFix;

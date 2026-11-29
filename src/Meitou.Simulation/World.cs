@@ -501,6 +501,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SeatBedFix { get; set; } = true;
     /// <summary>
+    /// An NPC carrier puts down a member of its own squad that has come round on its shoulder and can walk, whatever its package lists (Fixes
+    /// settings, Meitou; <see cref="Carrying.PutDownGoals.OwnGoalOf"/>); off, only a package that lists goal 169 does, as the game does, so a raid
+    /// whose leader woke on a shoulder waits for good (docs/game/carry-loot.md "Goal 169", #1702).
+    /// </summary>
+    public bool WokenCarryFix { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose, no hurt-part hold over it (Fixes settings, Meitou); off, it holds its wounds
     /// there as the game does (docs/animation.md "Injury holds").
     /// </summary>

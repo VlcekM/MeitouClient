@@ -38,6 +38,31 @@ internal sealed class PutDownGoals(CarrySystem carry)
     }
 
     /// <summary>
+    /// Goal 169 as <see cref="OwnGoalOf"/> adds it to a carrier's own list: the data's priority (3) and weight 1, all hours.
+    /// </summary>
+    static readonly AiGoal OwnGoal = new(
+        new AiTask("", "PUT_DOWN_CARRIED_DUDE_IF_THEY_CAN_WALK", TaskType.PutDownCarriedDudeIfTheyCanWalk, TaskPriority.Urgent,
+            TaskTargetType.Specific, TaskEndEvent.Nothing),
+        0, 100, 1f);
+
+    /// <summary>
+    /// Meitou (<see cref="World.WokenCarryFix"/>, docs/game/carry-loot.md "Goal 169"): goal 169 as an entry of the own list of an NPC that carries
+    /// a member of its own squad, null otherwise and where its lists weigh a 169 of their own. The original weighs 169 only where a package lists
+    /// it, so a mate that came round under any other package rides on for good and, when it leads a raid, the raid never announces (#1702). The
+    /// desire is 169's own (<see cref="Desire"/>), so the body is put down only awake and able to walk. Only the own squad: a captive or a body
+    /// of another squad is carried on as the game does. A player-faction carrier is left to the player. A pure read: the carrier's own slot and
+    /// the body's cold state.
+    /// </summary>
+    internal static AiGoal? OwnGoalOf(World world, int slot, CharacterCold cold, AiMind mind)
+    {
+        if (!world.WokenCarryFix || mind.Player || mind.PlayerSide || cold.Carrying.IsNone) return null;
+        if (!world.Characters.TryResolveNext(cold.Carrying, out int b) || world.Characters.Cold(b) is not { } body) return null;
+        if (cold.SquadId < 0 || body.SquadId != cold.SquadId) return null;
+
+        return AiSystem.WeighsGoal(world, slot, TaskType.PutDownCarriedDudeIfTheyCanWalk) ? null : OwnGoal;
+    }
+
+    /// <summary>
     /// Goal 169's chooser side.
     /// </summary>
     sealed class PuttingDown(PutDownGoals owner) : IDutyGoal

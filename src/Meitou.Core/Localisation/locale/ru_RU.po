@@ -6110,3 +6110,11 @@ msgstr "Предупреждение о нехватке видеопамяти"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "Предупреждение в левом верхнем углу, когда видеопамять заканчивается. Если выключить, игра всё равно снижает дальность прорисовки, чтобы уложиться, но не сообщает об этом."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "Очнувшихся бойцов отряда опускают на землю"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Тот, кто несёт бойца своего отряда, опускает его на землю, как только тот приходит в себя и может идти. В игре большинство отрядов этого не делает, поэтому набег, чей командир очнулся на чужом плече, ждёт у вашей базы и так и не нападает."

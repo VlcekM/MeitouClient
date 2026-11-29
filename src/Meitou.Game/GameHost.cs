@@ -657,6 +657,7 @@ sealed partial class GameHost(
 
         Session.World.BenchFacingFix = Config.FixBenchFacing;
         Session.World.SeatBedFix = Config.FixSeatBeds;
+        Session.World.WokenCarryFix = Config.FixWokenCarry;
         Session.World.PrisonPoseFix = Config.FixPrisonPose;
         Session.World.CagedAnimalFix = Config.FixCagedAnimals;
         Session.World.BagSearchFix = Config.FixBagSearch;

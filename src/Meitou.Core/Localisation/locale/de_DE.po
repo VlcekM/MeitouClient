@@ -6107,3 +6107,11 @@ msgstr "Warnung bei wenig Grafikspeicher"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "Die Warnung oben links, wenn der Grafikspeicher knapp wird. Aus: Das Spiel senkt die Sichtweiten weiterhin, damit alles passt, nur ohne Hinweis."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "Getragene Truppmitglieder werden abgesetzt"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Wer ein Mitglied des eigenen Trupps trägt, setzt es ab, sobald es wieder bei Bewusstsein ist und laufen kann. Im Spiel tun das die meisten Trupps nie, sodass ein Überfall, dessen Anführer auf einer Schulter aufgewacht ist, vor deiner Basis wartet, ohne je anzugreifen."
