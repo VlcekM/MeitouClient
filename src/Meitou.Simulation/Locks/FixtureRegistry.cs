@@ -194,6 +194,21 @@ public sealed partial class FixtureRegistry
     public Items.ItemFactory? Items { get; set; }
 
     /// <summary>
+    /// Restores stolen marks on items read from a loaded save's furniture container (<see cref="ReadOriginalContents"/>); set by the loader.
+    /// </summary>
+    internal Action<Items.Inventory, int>? NoteContainerOwners { get; set; }
+
+    /// <summary>
+    /// Resolves a faction id to its index for <see cref="ContainerSave.Read"/>; set by the loader.
+    /// </summary>
+    internal Func<string, int>? FactionIndexOf { get; set; }
+
+    /// <summary>
+    /// The factions by index for <see cref="Saving.FurnitureInventorySave.Read"/> comparison snapshots; set by the loader.
+    /// </summary>
+    internal IReadOnlyList<Data.Gameplay.FactionData>? SavedFactions { get; set; }
+
+    /// <summary>
     /// The registered buildings, in registration order.
     /// </summary>
     public IReadOnlyList<string> Buildings => _buildings;
@@ -2614,7 +2629,7 @@ public sealed partial class FixtureRegistry
             f.Restored = !level || f.Kind == FixtureKind.Door && state.Ints.ContainsKey("state" + f.DoorIndex.ToString(CultureInfo.InvariantCulture));
             if (f.Contents is { } grid && Items is { } factory && ContainerSave.KeyOf(f, building) is { } contentsKey)
             {
-                if (state.Strings.TryGetValue(contentsKey, out var saved)) ContainerSave.Read(saved, grid, factory);
+                if (state.Strings.TryGetValue(contentsKey, out var saved)) ContainerSave.Read(saved, grid, factory, FactionIndexOf);
                 else if (!level) ReadOriginalContents(f, building, grid, factory, state);
             }
 
@@ -2662,7 +2677,8 @@ public sealed partial class FixtureRegistry
         if (_usableData is { } data && Saving.FurnitureInventorySave.MachineOwns(data.Db, f.RecordId)) return;
         if (SavedPieces?.Of(f.Id, f.RecordId, f.Position) is not { } entry) return;
 
-        f.LoadedContents = Saving.FurnitureInventorySave.Read(entry, grid, factory);
+        f.LoadedContents = Saving.FurnitureInventorySave.Read(entry, grid, factory,
+            NoteContainerOwners is { } note ? g => note(g, f.Owner) : null, SavedFactions);
     }
 
     /// <summary>

@@ -40,12 +40,15 @@ public static class FurnitureInventorySave
     /// original's loader) and returns them as a save would write them now, for <see cref="Write"/>; null when the entry lists no inventory or its
     /// zone loads fresh.
     /// </summary>
-    internal static List<SaveItem>? Read(SavedPiece entry, Inventory grid, ItemFactory factory)
+    internal static List<SaveItem>? Read(SavedPiece entry, Inventory grid, ItemFactory factory, Action<Inventory>? noteOwners = null,
+        IReadOnlyList<Data.Gameplay.FactionData>? factions = null)
     {
         if (entry.Fresh || MachineSave.ListedInventory(entry.Zone.File, entry.Instance) is not { } inventory) return null;
 
         MachineSave.PutInGrid(grid, SaveInventory.Read(entry.Zone.File, inventory), factory, furnace: false);
-        return [.. MachineSave.StorageItems(grid)];
+        noteOwners?.Invoke(grid);
+
+        return SavedKit.ComparisonSnapshot(() => [.. MachineSave.StorageItems(grid)], factions);
     }
 
     /// <summary>
@@ -98,9 +101,10 @@ public static class FurnitureInventorySave
     /// </summary>
     static void WriteInto(SavedPiece entry, Fixture f, Inventory grid)
     {
-        List<SaveItem> items = [.. MachineSave.StorageItems(grid)];
-        if (f.LoadedContents is { } loaded && SaveInventory.SameRecords(loaded, items)) return;
+        var now = SavedKit.ComparisonSnapshot(() => [.. MachineSave.StorageItems(grid)]);
+        if (f.LoadedContents is { } loaded && SaveInventory.SameRecords(loaded, now)) return;
 
+        List<SaveItem> items = [.. MachineSave.StorageItems(grid)];
         MachineSave.WriteInventory(entry.Zone.File, entry.Zone.Coordinate, entry.Instance, null, items);
     }
 

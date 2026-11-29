@@ -123,7 +123,7 @@ go only to the selected, inspected and pointed character (`PlayerState.Pointed`,
 character publishes again) and the player's (goal text);
 `CanStealthKo` tells the quick order and highlight for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
 `HealthPart.Version` moves. The research view refreshes at once when the finished, queued or paid lists or the bench level change, else at most once a
-second (progress, bench stock, the focus zone). Cages and shown doors are new lists only when one changed.
+second (progress, bench stock, the focus zone), and at once while paused. Cages and shown doors are new lists only when one changed.
 A system's `BeforeAct` runs right before its own `Act`, with a barrier between. Combat's body step runs there: the medical tick (`TickMedical`), the arms, getting up,
 and the fight's end on going down. Every fighter's body step therefore finishes before any fighter decides. Otherwise a decision that reads its target's knock-out
 or fight would depend on which partition ran first. A decision reads another fighter's fight as that fighter's body step left it, because a decision's own fight end
@@ -1552,7 +1552,7 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   [locks](game/locks.md#cages-and-beds)). Its new squad has no town: its package's go-home rows lead it to the town `AiSystem.HomelessTown` finds
   ([127](game/ai-tasks.md#town-goals)), and a save writes it as a homeless platoon with its contract and `change AI`
   ([save](formats/save.md#wild-and-nest-platoons-meitou-mapping)). DA 48 opens the same window for animals ([buying animals](game/animals.md#buying-animals)). A sold character obeys the slaver's squad (187, [below](#captives)) and is chained: `Character::setChainedMode` (`FUN_14032e590`,
-**Verified** by decompile) puts the ARMOUR `SHACKLES` (boots) on one wearing no locked shackles, `SHACKLES-BODY` when its boots section is disabled (Meitou: the race's `no shoes`),
+**Verified** by decompile) puts the ARMOUR `SHACKLES` (boots) on one wearing no shackles, locked or open (`FUN_1405c8a10`, `LockSystem.ShackleSlot`; the capture's cuff too), `SHACKLES-BODY` when its boots section is disabled (Meitou: the race's `no shoes`),
 what it wore there going into its inventory (engine choice; `DialogueSystem.Chain`). Its other callers (a dialogue action, `FUN_1405dbd80`, `FUN_1405dc310`, `FUN_140583a10`) are not traced.
 
 ## Kidnapping
@@ -1675,8 +1675,8 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   record is the first the store's inventory lists, food or not, **Verified** `FUN_140299990`). State 68 is state 66's evaluator (**Verified**,
   `FUN_140610250`): the looter carries the store's output item, never for a container.
 - **184 Ditching loot** (desire 2.0, list A `!121`, plan `[1, 93, 184]`; `FUN_14059b040`, [rules](game/ai-tasks.md#arrest-and-prison-rows)): carrying an item stolen for it (state
-  121: inventory or worn backpack; none for a lawless faction), the nearest storage (function 2 or 13) of its town within 6517 that takes one, where every stolen item that fits
-  goes in. A member with a home town standing in a TOWN-type town reads the home town's storages, any owner; else the current town's, owned by its faction or the town's.
+  121: inventory or worn backpack; none for a lawless faction), the nearest storage (function 2 or 13) of its town within 6517 that takes one (function 2 by its `itemtype limit` and list, function 13
+  anything a player could put in, so a town chest takes stolen armour, #1713), where every stolen item that fits goes in. A member with a home town standing in a TOWN-type town reads the home town's storages, any owner; else the current town's, owned by its faction or the town's.
   Engine choice: only the stolen items go in, and the stolen mark stays on them.
 - **212 Confiscating goods** (plan `[1, 3, 212]`; `AI::findPrisonerWithContraband`): in its own town, the first occupied cage (list order) whose prisoner's inventory holds an item
   stolen for it; at the cage it waits 0.8 s and confiscates as a police looter does ([NPC looting](#carrying-rescue-and-looting)).
@@ -1699,7 +1699,8 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   stops, at its height; a walk followed to its end out of it is a lost walk (the target ignored 20 s). Meitou `TownDutySystem.AtStore` (a player machine's
   `ProductionSystem.AtMachine`, a container's `FixtureRegistry.AtFixture`), `TownDutySystem.AtDisposal` (`ProductionSystem.AtDisposal`), `FixtureRegistry.AtCage`; the
   planner's state 1 reads the same tests on the last tick's place. The bed's put-in walk is `BedSystem.PutIn`'s own.
-- Not goals: the ditch the plan's step 93 asks for (rows 113, 114, 242; `AiMind.DitchRequest`) is held by that step (`AiSystem.RunsDitchStep`: the AI
+- Not goals: the ditch the plan's step 93 asks for (rows 113, 114, 242; `AiMind.DitchRequest`; its store `TownDutySystem.DitchStore`, a function 2 one only,
+  [ditching](game/ai-tasks.md#ditching)) is held by that step (`AiSystem.RunsDitchStep`: the AI
   holds its walk and may choose another goal over it, which ends it), and so is the fetch step 92 asks for at row 94's loose item or storage
   (`AiMind.FetchRequest`, `AiSystem.RunsFetchStep`, the `Fetch` errand). A fight interrupts their walk (`TownDutySystem.IsErrandRow`), an order on
   the body ends them.
@@ -1812,8 +1813,10 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   14 each tick, one plant per game second (`ProductionSystem.EatCrop`). NPC towns' farms are not machines in Meitou, so only the player's are eaten.
 - **Escapes** (`EscapeGoals`, [engine goals](#engine-goals), facts: [ai-tasks](game/ai-tasks.md)): 256 Get out of cage (`[256]`, only while its cage's lock is
   not effectively locked), 207 Escape cage (`[207]`) and 202 Escaping (tier 3), chosen by the chooser, in a cage too ([caged](#engine-goals)). 202's plan
-  is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, into the inventory, else the ground; engine
-  choice), then out of the cage (133, 207 or 256, `FixtureRegistry.GetOut` / `GetOutLegit`); a locked cage plans nothing (76 and 285 are not acted out). The act-out
+  is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, destroyed as the
+  original's), then out of the cage (133, 207 or 256, `FixtureRegistry.GetOut` / `GetOutLegit`), a locked one picked (76, skill 166) or cut with a tool (285) where it stands first
+  (the lock system's cage pick or forced lock; 70 `isObjectMine` of the cage as a warden reads it, so 78 Unlocking door opens no other's cage). **Observed** (probe, #1716's save): a
+  caged City Hero (lockpicking 45) whose shackles the probe opened takes them off, picks its level-27 cage lock, escapes, and is recaught and shackled again, leaving no shackles behind. The act-out
   works the plan's front row and is done when that work ends; 202 is planned afresh at each think and dropped once neither chained nor caged. A cage that stays
   shut refuses the start. Act-outs are hashed while any.
 - **Shout** (188): a worker with slaves of its squad's list up and uncaged says event 38 at a random one, walks to it and stands within 40, following it
@@ -2103,7 +2106,8 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   whose machine is operable, whatever its `world resource mining`; with a rock source, one of it must stand there), owned by no faction, so player-only lookups skip it. Its machine
   yields `ResourceField.NodeYield` (at least 0.1) and is kept in memory, not saved; a saved job keeps the id (`meitou pjob<i>`). The ore stays in
   the rock's output (5) until taken: a left click selects the rock and opens its machine window once it has been mined (**Observed** by the
-  owner: the base game's ore is picked up by hand), or a storage within the haulers' 4.246733e7 bound takes it as for any machine. Engine choices: the rock is picked by its mesh's triangles where the instance places them (the original picks its building's collision); its radius, the longest half-extent of the mesh's bounds box scaled by the instance and at least `NodeRadius` 25, sizes its resource richness (the original takes the mesh's bounds the same way); without the mesh file a rock is picked as a sphere of 25 round its origin; the pointer over a rock is `mine` for a mine, else `use` (with characters selected, after sites and doors, as the click order is); level-placed `is foliage`
+  owner: the base game's ore is picked up by hand); once mined, the held right-click menu adds Loot (26, [ui-input](game/ui-input.md#context-menu-verbs)),
+  which walks the selection to the miner's walk point (`RockGoal`) and opens that window beside the character's inventory; or a storage within the haulers' 4.246733e7 bound takes it as for any machine. Engine choices: the rock is picked by its mesh's triangles where the instance places them (the original picks its building's collision); its radius, the longest half-extent of the mesh's bounds box scaled by the instance and at least `NodeRadius` 25, sizes its resource richness (the original takes the mesh's bounds the same way); without the mesh file a rock is picked as a sphere of 25 round its origin; the pointer over a rock is `mine` for a mine, else `use` (with characters selected, after sites and doors, as the click order is); level-placed `is foliage`
   buildings (not drawn, not in `FoliageResourceNodes`) cannot be mined. An NPC town's farms and producers are machines of their own from its registration, saved in their buildings' zone states (`TownWork`, [NPC town machines](game/buildings-production.md#npc-town-machines)).
 - **Town training dummies** (`ProductionSystem.TownDummy`, fixtures `FixtureKind.Training`, UI `FurnitureUse`). A town building's BF_TRAINING
   furniture (its interior layout's, or the building itself) is a fixture `<building>@dummy<n>` (n in layout order) of the building's owner; like a rock it is no
@@ -2152,8 +2156,9 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   `FUN_14059acd0`, [material delivery](game/buildings-production.md#material-delivery); they measure from the character): the source from the
   machine, the output's target from where the operator stands (a large mine's work spot is some 180 from its origin), a job's look from afar
   from the machine (#963, #965, #1406). An operator's fetch takes the item it went for, up to the room this machine's inputs have for it (engine choice: the original's operator fetches nothing, [hauling](game/buildings-production.md#hauling)); an automatic machine's hauler takes what the town wants, the NPC fetch's take (`FillDemand`, [NPC town machines](game/buildings-production.md#npc-town-machines)), not what this machine's inputs have room for. Engine choices: ties by site id; the trip is not saved. A crafting bench's output is its finished items: an operator
-  takes those a storage accepts once the first craft's store is full, and a full bench whose items no storage takes is no work (the job passes
-  on); a "Hauling to" job fetches finished items as it does a producer's output, the instances themselves (quality and model kept) (#762). Carried output
+  takes the first once the first craft's store is full and a storage takes it, and a full bench whose first item no storage takes is no work (the
+  job passes on); a "Hauling to" job fetches the first entry of the bench's list its storage takes, the instances themselves (quality and model
+  kept) (#762). Each take moves at most the target's count ([NPC town machines](game/buildings-production.md#npc-town-machines)), 5 for a storage. Carried output
   goes only with a full output just taken, while the output stays full, or when an empty input needs fetching and the operator has no room for it: a stray unit otherwise sends no one on a trip (#388). Fetching an empty input (and a "Hauling to" source pick) requires room for a unit in the inventory or backpack, so a full-inventory worker unloads carried output first when a storage takes it and otherwise skips the job instead of looping empty-handed. A walker
   stopped within reach of a site whose height has no floor (furniture on an upper storey the navmesh lacks, the Hub's Storm House)
   counts as there (`ProductionSystem.OffFloor`). Leg beat (engine choice): a worker's walk stops where a leg ends (a pick-up, a fetch, a fill, a

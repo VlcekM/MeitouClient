@@ -119,7 +119,7 @@ internal static class NavMeshPipeline
     /// <summary>
     /// The settings an interior is built with: one tile over its box at <see cref="InteriorCellDivisor"/> times finer cells, monotone regions,
     /// edges of at most <see cref="InteriorEdgeCells"/> zone cells. Region areas, edge length and door inflation keep their size in units; the
-    /// simplification error stays in cells (finer).
+    /// simplification error stays in cells (finer). A piece cut by a zone border keeps its vertices on the border line (KeepBorderVertices).
     /// </summary>
     public static NavBuildSettings InteriorSettings(NavBuildSettings settings, ZoneGeometry interior)
     {
@@ -136,6 +136,7 @@ internal static class NavMeshPipeline
             MinRegionArea = settings.MinRegionArea * d * d,
             MergeRegionArea = settings.MergeRegionArea * d * d,
             DoorInflateCells = settings.DoorInflateCells * d,
+            KeepBorderVertices = interior.ClippedAtBorder,
         };
     }
 

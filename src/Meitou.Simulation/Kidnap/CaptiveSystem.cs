@@ -1798,7 +1798,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// Where one stripped item goes (<c>FUN_14035aa20</c>, <c>FUN_140343480</c>): the worker's worn backpack first (<b>Verified</b>), else its
     /// inventory (Meitou's main grid and bag, <see cref="Inventory.Add"/>; the original's <c>Inventory::addItem</c> tries its other accepting
     /// sections before the main grid, not modelled); what neither takes is dropped on the ground at the worker, <paramref name="at"/> (the add's
-    /// drop flag, the drop made by the inventory's owner, <b>Observed</b>).
+    /// drop flag, the drop made by the inventory's owner: <c>FUN_140745c80</c>, <b>Verified</b>).
     /// </summary>
     static void HandOver(World world, Vector3 at, ItemInstance item, CharacterCold wc)
     {

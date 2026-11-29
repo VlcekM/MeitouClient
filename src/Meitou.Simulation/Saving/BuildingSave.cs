@@ -261,17 +261,18 @@ public static class BuildingSave
     }
 
     /// <summary>
-    /// Imports one nonremoved player-owned town after collecting all its runtime states.
+    /// Imports one nonremoved player-owned town after collecting all its runtime states; <paramref name="name"/> is its name until a state names it
+    /// (a level town's own, the outpost default for one the player built).
     /// </summary>
     static void ReadTownInstance(FcsInstance instance, Dictionary<string, FcsRecord> byId, SaveGame save, World world,
-        GameDatabase db, string playerFactionId, int playerIndex, Dictionary<string, PlayerTown> byInstance)
+        GameDatabase db, string playerFactionId, int playerIndex, Dictionary<string, PlayerTown> byInstance, string name = PlayerTown.DefaultName)
     {
         if (instance.IsRemoved) return;
 
         var states = PlayerTownStates(save, instance, instance.Id, instance.Target, byId, db, playerFactionId);
         if (states is null) return;
 
-        var town = byInstance.GetValueOrDefault(instance.Id) ?? world.Buildings.AddTown(instance.Position, playerIndex);
+        var town = byInstance.GetValueOrDefault(instance.Id) ?? world.Buildings.AddTown(instance.Position, playerIndex, name);
         byInstance[instance.Id] = town;
         world.Buildings.ImportedTownInstances.Add(instance.Id);
         if (instance.Target != PlayerTown.Template) town.SaveTemplate = instance.Target;
@@ -363,7 +364,8 @@ public static class BuildingSave
             if (save.TownInstanceList?.Instances.FirstOrDefault(instance => instance.Id == instanceId) is { } entry)
             {
                 read.Add(instanceId);
-                ReadTownInstance(entry, byId, save, world, db, playerFactionId, playerIndex, byInstance);
+                ReadTownInstance(entry, byId, save, world, db, playerFactionId, playerIndex, byInstance, site.Town.ShownName());
+                if (byInstance.GetValueOrDefault(instanceId) is { } listed) listed.PlacedRadius = site.Town.Radius;
                 continue;
             }
 
@@ -372,10 +374,11 @@ public static class BuildingSave
             var states = PlayerTownStates(save, null, instanceId, site.Town.Id, byId, db, playerFactionId);
             if (states is null) continue;
 
-            var town = byInstance.GetValueOrDefault(instanceId) ?? world.Buildings.AddTown(site.Position, playerIndex);
+            var town = byInstance.GetValueOrDefault(instanceId) ?? world.Buildings.AddTown(site.Position, playerIndex, site.Town.ShownName());
             byInstance[instanceId] = town;
             world.Buildings.ImportedTownInstances.Add(instanceId);
             town.SaveTemplate = site.Record.Id;
+            town.PlacedRadius = site.Town.Radius;   // the overlap normalisation below measures a placed town by its own radius, as the original does
             ApplyTownStates(town, instanceId, site.Position, states);
         }
     }
@@ -387,11 +390,16 @@ public static class BuildingSave
     {
         town.SaveInstance = instanceId;
         town.Position = position;
+        bool named = false;
         foreach (var (state, player, templatePublic) in states)
         {
+            // A state's `name` always names it; an older Meitou state's record label only while no state has.
             string name = TownName(state);
-            if (name.Length > 0 && (state.Strings.GetValueOrDefault("name", "").Length > 0 || town.Name == PlayerTown.DefaultName))
+            if (name.Length > 0 && (state.Strings.GetValueOrDefault("name", "").Length > 0 || !named))
+            {
                 town.Name = name;
+                named = true;
+            }
 
             // FUN_1403715c0 (Verified): `public` is assigned by every application (a missing key is false) and for a foreign owner replaced by the
             // template's `is public`; `override` is read only for the player's own state and only when present.

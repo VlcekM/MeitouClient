@@ -391,11 +391,13 @@ public sealed partial class World
         float? steal = Characters.TryResolveNext(Player.ContainerOpener, out int thief)
             ? Crime.CrimeSystem.StealChanceOf(this, thief, Crime.StealSource.Of(f))
             : null;
-        var storage = new InventoryView(grid.Width, grid.Height, 0, 0,
-            Array.AsReadOnly(grid.Items
-                .Select((item, index) => InventoryItemView.Of(index, item) with { Section = "main", StealChance = steal })
-                .ToArray()));
+        var population = SystemOf<PopulationSystem>()?.Data;
+        var storage = new InventoryView(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(grid.Items.Select(ContainerItem).ToArray()));
         return new Production.MachineSnapshot(id, f.RecordId, [], null, storage, null, 0, 0, 0) { IsContainer = true };
+
+        // An item of the container, stolen for the container's owner faction as a storage's.
+        InventoryItemView ContainerItem(Items.ItemInstance item, int index) =>
+            WithStolenMark(InventoryItemView.Of(index, item), item, f.Owner, population) with { Section = "main", StealChance = steal };
     }
 
     /// <summary>
@@ -736,7 +738,8 @@ public sealed partial class World
         s.Conscious = cold is not null && CharacterFacts.Conscious(cold);
         s.Standing = cold is not null && CharacterFacts.Standing(cold);
         s.Animal = cold is not null && CharacterFacts.Animal(cold);
-        s.CanOpenInventory = cold is not null && Carrying.CarrySystem.Openable(table, i);
+        s.CanOpenInventory = cold is not null && Carrying.CarrySystem.Openable(this, i, CharacterId.None);
+        s.ModOpensInventory = s.CanOpenInventory && InventoryAccessFilters.Active && !Carrying.CarrySystem.Openable(table, i);
         s.KidnapChance = shown && leadSlot >= 0 && i != leadSlot && cold is { IsPlayer: false }
             ? Carrying.CarrySystem.KidnapChance(table.Cold(leadSlot)!, cold, Tick)
             : null;
@@ -959,20 +962,20 @@ public sealed partial class World
         Array.AsReadOnly(grid.Shown().Select(shown => ItemViewOf(shown.Index, shown.Item, faction, population, steal)).ToArray());
 
     /// <summary>
-    /// One item of <see cref="ItemsOf"/>: the stolen faction and the robbed character's name only when it counts as stolen for its holder's
-    /// <paramref name="faction"/>.
+    /// One item of <see cref="ItemsOf"/>, with its stolen mark for its holder's <paramref name="faction"/> (<see cref="WithStolenMark"/>).
     /// </summary>
-    InventoryItemView ItemViewOf(int index, Items.ItemInstance item, int faction, PopulationData? population, Func<Items.ItemInstance, float?>? steal)
-    {
-        bool stolen = item.IsStolenFor(faction, population);
+    InventoryItemView ItemViewOf(int index, Items.ItemInstance item, int faction, PopulationData? population, Func<Items.ItemInstance, float?>? steal) =>
+        WithStolenMark(InventoryItemView.Of(index, item), item, faction, population) with { StealChance = steal?.Invoke(item) };
 
-        return InventoryItemView.Of(index, item) with
-        {
-            StolenFrom = stolen ? item.StolenFrom : -1,
-            StolenOwner = stolen ? ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
-            StealChance = steal?.Invoke(item)
-        };
-    }
+    /// <summary>
+    /// <paramref name="view"/> of <paramref name="item"/> with the stolen faction and the robbed character's name, only when the item counts as
+    /// stolen for its holder's <paramref name="faction"/> (<see cref="Items.ItemInstance.IsStolenFor"/>): a character's, or a storage's or
+    /// container's owner faction, the building being the holder there (<c>FUN_14079e550</c>, <b>Verified</b> in the decompile).
+    /// </summary>
+    internal InventoryItemView WithStolenMark(InventoryItemView view, Items.ItemInstance item, int faction, PopulationData? population) =>
+        item.IsStolenFor(faction, population)
+            ? view with { StolenFrom = item.StolenFrom, StolenOwner = ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) }
+            : view;
 
     /// <summary>
     /// A code mod's bar (<see cref="CharacterCold.ModTaskBar"/>) as drawn: no caption shows as an empty one, and a fill that is not a number

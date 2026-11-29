@@ -366,7 +366,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         var town = AiSystem.TownAt(data, world, at);
         if (town.IsNone || cold.Inventory is not { } inv) return null;
-        return StoreFor(world, squad, cold, at, town, [.. Production.ProductionSystem.Ditchable(world, cold, inv)], register);
+        return StoreFor(world, squad, cold, at, town, [.. Production.ProductionSystem.Ditchable(world, cold, inv)], register, loot: false);
     }
 
     /// <summary>
@@ -379,7 +379,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (town.IsNone || cold.Inventory is not { } inv) return null;
 
         var ditchable = Production.ProductionSystem.Ditchable(world, cold, inv).Where(i => i.Record == record);
-        return StoreFor(world, squad, cold, at, town, [.. ditchable], register: false);
+        return StoreFor(world, squad, cold, at, town, [.. ditchable], register: false, loot: false);
     }
 
     /// <summary>
@@ -1080,12 +1080,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     #region Stores
 
     /// <summary>
-    /// The storage facts of a container's record, by record id: function 2 or 13 (BF_RESOURCE_STORAGE, BF_GENERAL_STORAGE), its itemtype limit and
-    /// its limit inventory list. Derived from the data. Filled on first ask from the planner's workers too (its storage finders' read-only look), so
-    /// concurrent.
+    /// The storage facts of a container's record, by record id (<see cref="StorageFacts"/>). Derived from the data. Filled on first ask from the
+    /// planner's workers too (its storage finders' read-only look), so concurrent.
     /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool Storage, Data.Fcs.FcsRecordType Type, string[] Limit)> _storageRecords =
-        new(StringComparer.Ordinal);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, StorageFacts> _storageRecords = new(StringComparer.Ordinal);
 
     /// <summary>
     /// State 149 gotAFoodItem (<c>FUN_140597e20</c>): a limb in the mouth, or live edible food among its items or in its worn bag.
@@ -1220,26 +1218,23 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// Whether a fixture is a store, with the item type and the items it is limited to (cached by record; any thread).
     /// </summary>
-    (bool Storage, Data.Fcs.FcsRecordType Type, string[] Limit) StorageOf(Fixture f) =>
-        _storageRecords.GetOrAdd(f.RecordId, static (id, self) => self.StorageFacts(id), this);
+    StorageFacts StorageOf(Fixture f) => _storageRecords.GetOrAdd(f.RecordId, static (id, self) => self.FactsOf(id), this);
 
     /// <summary>
     /// The storage facts of record <paramref name="id"/> (<see cref="_storageRecords"/>). Its functionality is looked up without the shared gate
     /// cache, which only the serial phases fill.
     /// </summary>
-    (bool Storage, Data.Fcs.FcsRecordType Type, string[] Limit) StorageFacts(string id)
+    StorageFacts FactsOf(string id)
     {
         var record = data.Db.Find(id);
         var functions = new Dictionary<string, Data.GameRecord?>(StringComparer.Ordinal);
+        int function = record is null ? -1 : Data.World.TownBuildings.FunctionOf(data.Db, record, functions)?.GetInt("function") ?? -1;
+        if (function is not (Data.World.TownBuildings.ResourceStorageFunction or Data.World.TownBuildings.GeneralStorageFunction))
+            return new StorageFacts(false, false, Data.Fcs.FcsRecordType.Item, []);
 
-        if (record is null || Data.World.TownBuildings.FunctionOf(data.Db, record, functions)?.GetInt("function")
-                is not (Data.World.TownBuildings.ResourceStorageFunction or Data.World.TownBuildings.GeneralStorageFunction))
-        {
-            return (false, Data.Fcs.FcsRecordType.Item, []);
-        }
-
-        return (true, (Data.Fcs.FcsRecordType)record.GetInt("itemtype limit", (int)Data.Fcs.FcsRecordType.Item),
-                [.. Data.Gameplay.Construction.MachineData.Limits(data.Db, record).Select(r => r.TargetStringId)]);
+        var type = (Data.Fcs.FcsRecordType)record!.GetInt("itemtype limit", (int)Data.Fcs.FcsRecordType.Item);
+        string[] limit = [.. Data.Gameplay.Construction.MachineData.Limits(data.Db, record).Select(r => r.TargetStringId)];
+        return new StorageFacts(true, function == Data.World.TownBuildings.GeneralStorageFunction, type, limit);
     }
 
     /// <summary>
@@ -1248,22 +1243,53 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     bool Accepts(Fixture f, ItemInstance item)
     {
-        var (storage, type, limit) = StorageOf(f);
-        if (!storage || f.Contents is null || item.Section is not ("main" or "backpack_content") || item.LockedOn || item.Contents is not null)
-            return false;
+        var facts = StorageOf(f);
+        if (!Loose(facts, f, item)) return false;
 
-        return item.Type == type && (limit.Length == 0 || Array.IndexOf(limit, item.Record) >= 0);
+        return item.Type == facts.Type && (facts.Limit.Length == 0 || Array.IndexOf(facts.Limit, item.Record) >= 0);
     }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> is one the fixture may take at all: it is a store with an inventory and the item lies loose in a carrier's
+    /// grid, neither locked on nor a bag.
+    /// </summary>
+    static bool Loose(StorageFacts facts, Fixture f, ItemInstance item) =>
+        facts.Storage && f.Contents is not null && item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null;
+
+    /// <summary>
+    /// Whether 184 Ditching loot's finder puts <paramref name="item"/> in the container (<c>FUN_14059b040</c> asks each candidate's slot
+    /// <c>0x4a0</c>, <b>Verified</b>): a function 2 store is a <c>StorageBuilding</c> (<see cref="Takes"/>); a function 13 one is a plain
+    /// <c>UseableStuff</c> (<c>FUN_140296ee0</c>), whose inventory takes any item it has room for as the player's hand does
+    /// (<see cref="Data.Gameplay.Construction.MachineData.InventoryTakes"/>), so a Secure Wooden Chest (ITEM) takes armour (#1713).
+    /// </summary>
+    bool TakesLoot(Fixture f, ItemInstance item)
+    {
+        var facts = StorageOf(f);
+        if (!facts.General) return Takes(f, item);
+        if (!Loose(facts, f, item) || !Data.Gameplay.Construction.MachineData.InventoryTakes(facts.Type, item.Type)) return false;
+
+        return f.Contents!.HasRoomIn("main", item);
+    }
+
+    /// <summary>
+    /// Whether a player town's storage machine takes the loose stack: 184's acceptance (<see cref="ProductionSystem.StoresLoot"/>) for
+    /// <paramref name="loot"/>, else the storage finder's (<see cref="ProductionSystem.Stores"/>), which reaches only a function 2 store
+    /// (<see cref="Data.Gameplay.Construction.MachineData.IsStorageBuilding"/>).
+    /// </summary>
+    static bool Stores(Machine m, ItemInstance item, bool loot) =>
+        loot ? ProductionSystem.StoresLoot(m, item) : m.Data.IsStorageBuilding && ProductionSystem.Stores(m, item);
 
     /// <summary>
     /// A container takes a loose stack (<c>StorageBuilding</c> slot 0x4a0, <c>FUN_1402988c0</c>, <b>Observed</b>): the item's type is the container's
     /// <c>itemtype limit</c> and, when it has a <c>limit inventory</c> list, the item is in it, and there is room (a stack of it with space, or a
     /// free cell). Same test as <see cref="Production.ProductionSystem.Stores"/> for a machine; a building shop's stock containers hold its goods, so
-    /// what goes into one is for sale.
+    /// what goes into one is for sale. Never a function 13 store: the finders that ask it (the storage pick <c>FUN_14059acd0</c>, the ditch finder
+    /// <c>FUN_1405a59a0</c>, the fetch count <c>FUN_140356db0</c>) cast each building through vfunc <c>0x2f8</c>, null for a plain
+    /// <c>UseableStuff</c> (<c>FUN_1402adb10</c>, <b>Verified</b>), so a Secure Wooden Chest or a barrel is no candidate.
     /// </summary>
     internal bool Takes(Fixture f, ItemInstance item)
     {
-        if (!Accepts(f, item)) return false;
+        if (StorageOf(f).General || !Accepts(f, item)) return false;
 
         // The stacking rule the put follows (Inventory.SameStack), so a container chosen for a stack always takes some of it.
         return f.Contents!.HasRoomIn("main", item);
@@ -1278,23 +1304,23 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// inventory, so only those two owners pass).
     /// </summary>
     internal (string Id, Vector2 Spot)? StashStore(World world, Squad squad, CharacterCold cold, Vector3 at, CampaignTown town)
-            => StoreFor(world, squad, cold, at, town, [.. LootOf(world, cold)], register: true);
+            => StoreFor(world, squad, cold, at, town, [.. LootOf(world, cold)], register: true, loot: true);
 
     /// <summary>
-    /// The storage <see cref="StashStore"/>'s search finds for <paramref name="loot"/> (any carried items), among those the storage filters let the
-    /// member put them in (<see cref="Items.IStorageFilter"/>); <paramref name="register"/> false is a read-only look (the planner's finder, run on a
-    /// worker).
+    /// The storage <see cref="StashStore"/>'s search finds for <paramref name="carried"/> (any carried items), among those the storage filters let
+    /// the member put them in (<see cref="Items.IStorageFilter"/>); <paramref name="register"/> false is a read-only look (the planner's finder, run
+    /// on a worker). <paramref name="loot"/>: 184's acceptance (<see cref="TakesLoot"/>), else the storage finder's (<see cref="Takes"/>).
     /// </summary>
-    (string Id, Vector2 Spot)? StoreFor(World world, Squad squad, CharacterCold cold, Vector3 at, CampaignTown town, List<ItemInstance> loot,
-            bool register)
+    (string Id, Vector2 Spot)? StoreFor(World world, Squad squad, CharacterCold cold, Vector3 at, CampaignTown town, List<ItemInstance> carried,
+            bool register, bool loot)
     {
-        if (loot.Count == 0) return null;
+        if (carried.Count == 0) return null;
         bool listed = squad.Town >= 0 && town.Site >= 0 && data.Sites[town.Site].Town.Type == Data.Gameplay.TownType.Town;
         var search = listed ? CampaignTown.OfSite(squad.Town) : town;
         if (register && search.Site >= 0) world.Fixtures.RegisterSite(world, data, search.Site);
         int townOwner = search.Owner(world, data);
         bool Usable(int owner) => listed || owner == cold.Faction || townOwner < 0 || owner == townOwner;
-        string? record = world.StorageFilters.Active || world.StoragePriorities.Active ? Items.StorageFilters.OneRecord(loot) : null;
+        string? record = world.StorageFilters.Active || world.StoragePriorities.Active ? Items.StorageFilters.OneRecord(carried) : null;
         (string, Vector2)? best = null;
         float bestD = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
@@ -1308,7 +1334,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
                 float d = Vector3.DistanceSquared(at, site.Position);
                 if (d > Production.ProductionSystem.JobRangeSq || d >= bestD && !world.StorageMayOutrank(bestRank)) continue;
-                if (!loot.Any(i => Production.ProductionSystem.Stores(m, i))) continue;
+                if (!carried.Any(i => Stores(m, i, loot))) continue;
 
                 var rank = world.StorageRank(cold, m.Site, StorageUse.Put, record);
                 if (Outranks(rank, d, bestD, bestRank) is { } better) (best, bestD, bestRank) = ((m.Site, Flat(site.Position)), d, better);
@@ -1320,7 +1346,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             if (f.Contents is null || !Usable(f.Owner)) continue;
             float d = Vector3.DistanceSquared(at, f.Position);
             if (d > Production.ProductionSystem.JobRangeSq || d >= bestD && !world.StorageMayOutrank(bestRank)) continue;
-            if (AiSystem.TownAt(data, world, f.Position) != search || !loot.Any(i => Takes(f, i))) continue;
+            if (AiSystem.TownAt(data, world, f.Position) != search || !carried.Any(i => loot ? TakesLoot(f, i) : Takes(f, i))) continue;
 
             var rank = world.StorageRank(cold, f.Id, StorageUse.Put, record);
             if (Outranks(rank, d, bestD, bestRank) is { } better) (best, bestD, bestRank) = ((f.Id, Flat(f.Position)), d, better);
@@ -1572,7 +1598,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     void StashHere(World world, bool ditch, CharacterCold gc, Inventory inv, Production.Machine? machine, Fixture? box, Inventory store, Vector3 at)
     {
         var carried = ditch ? Production.ProductionSystem.Ditchable(world, gc, inv) : LootOf(world, gc);
-        foreach (var item in carried.Where(i => machine is not null ? Production.ProductionSystem.Stores(machine, i) : Takes(box!, i)).ToList())
+        foreach (var item in carried.Where(i => PutsIn(machine, box, i, loot: !ditch)).ToList())
         {
             inv.Remove(item);
             if (store.Add(item)) continue;
@@ -1582,6 +1608,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         if (machine is not null) world.Machines.Touch();
     }
+
+    /// <summary>
+    /// Whether the errand's store takes the carried stack: 184's acceptance for a stash (<paramref name="loot"/>), the storage finder's for a ditch.
+    /// </summary>
+    bool PutsIn(Machine? machine, Fixture? box, ItemInstance item, bool loot) =>
+        machine is not null ? Stores(machine, item, loot)
+            : loot ? TakesLoot(box!, item)
+            : Takes(box!, item);
 
     /// <summary>
     /// One tick of the cage errand (112 / 281, then 108): the carrier walks onto the cage's floor (<see cref="WalkToCage"/>) and locks the body up
@@ -2143,3 +2177,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     #endregion
 }
+
+/// <summary>
+/// A container record's storage facts: whether it is a store (function 2 BF_RESOURCE_STORAGE or 13 BF_GENERAL_STORAGE), whether it is 13 (a plain
+/// <c>UseableStuff</c>, not a <c>StorageBuilding</c>), its <c>itemtype limit</c> and its <c>limit inventory</c> list.
+/// </summary>
+readonly record struct StorageFacts(bool Storage, bool General, Data.Fcs.FcsRecordType Type, string[] Limit);

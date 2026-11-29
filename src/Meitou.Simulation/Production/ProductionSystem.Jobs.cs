@@ -891,8 +891,11 @@ public sealed partial class ProductionSystem
         if (Array.Exists(m.Inputs, i => i.Invalid))
             return Settings.AutoHaul && cold.Inventory is { } inv && RidOf(m) is [var first, ..] && CanFit(inv, first.Item);
 
-        // A bench held by its first craft's store works again once its finished items can go to a storage (#762).
-        return !CraftFull(craft) || Settings.AutoHaul && craft.Done.Any(i => CanTake(cold, i) && StorageFor(world, site, i, cold) is not null);
+        // A bench held by its first craft's store works again once its first finished item, the one the take moves (TakeFullBench), can go to a
+        // storage (#762).
+        if (!CraftFull(craft)) return true;
+
+        return Settings.AutoHaul && craft.Done is [var done, ..] && CanTake(cold, done) && StorageFor(world, site, done, cold) is not null;
     }
 
     /// <summary>
@@ -1010,6 +1013,13 @@ public sealed partial class ProductionSystem
     /// </summary>
     internal static bool Stores(Machine store, Items.ItemInstance item) =>
         item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type)
+            && Fits(store.Storage!, item);
+
+    /// <summary>
+    /// A loose stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it.
+    /// </summary>
+    internal static bool StoresLoot(Machine store, Items.ItemInstance item) =>
+        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.TakesLoot(item.Record, item.Type)
             && Fits(store.Storage!, item);
 
     /// <summary>
@@ -1210,19 +1220,7 @@ public sealed partial class ProductionSystem
         if (!AtSite(world, n, atSite, there)) return;
         if (at != storeId)
         {
-            if (there.Output is { Count: > 0 } output && _items.Create(output.Recipe.Item, output.Count) is { } made
-                && store.Data.Accepts(made.Record, made.Type))
-            {
-                int moved = Placed(inv, made);
-                output.Count -= moved;
-                world.Machines.Touch();
-            }
-
-            // A bench offers its listed leftovers too while its output holds an item (BenchOffers).
-            bool offers = there.Craft is { Done.Count: > 0 };
-            if (there.Craft is { } craft && TakeDone(craft, inv, i => store.Data.Accepts(i.Record, i.Type)))
-                world.Machines.Touch();
-            if (offers) TakeLeftovers(world, there, inv, i => store.Data.Accepts(i.Record, i.Type));
+            TakeForHaul(world, inv, there, store);
 
             // The walk stops here, as at a loose item (PickUpLoose), so the leg to the storage starts after the beat.
             StopWalk(ref n, cold);
@@ -1244,6 +1242,32 @@ public sealed partial class ProductionSystem
         StopWalk(ref n, cold);
         cold.HaulSite = null;
     }
+
+    /// <summary>
+    /// A "Hauling to" job's take at its source (row 92, <c>Task_EmptyMachine</c> with flag 0, <see cref="FillDemand"/>): of what
+    /// <paramref name="store"/> accepts, a producer's output, or while a bench's output holds an item (<see cref="BenchOffers"/>) the entry of its
+    /// list the source pick offered (<see cref="HaulOffer"/>), up to <see cref="FillDemand.ElsewhereCount"/>: the original's count for a storage
+    /// that takes the item, which the job's storage is, so the hauler carries no more than the storage was asked for.
+    /// </summary>
+    void TakeForHaul(World world, Inventory inv, Machine there, Machine store)
+    {
+        if (there.Output is { Count: > 0 } output && Accepts(store, output.Recipe.Item))
+        {
+            int before = output.Count;
+            TakeOutput(there, output.Recipe.Item, FillDemand.ElsewhereCount, inv);
+            if (output.Count != before) world.Machines.Touch();
+        }
+
+        if (there.Craft is not { Done.Count: > 0 }) return;
+
+        var entry = HaulOffer(there, store, inv);
+        if (entry.Item is not null) TakeListed(world, inv, there, entry.Slot, entry.Item, FillDemand.ElsewhereCount);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="store"/> accepts items of record <paramref name="record"/> (<see cref="MachineData.Accepts"/>).
+    /// </summary>
+    bool Accepts(Machine store, string record) => _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type);
 
     /// <summary>
     /// A hauler standing at its storage after the drop-off (<see cref="HaulStep"/>): the trip has a storage but no leg or loose item left.

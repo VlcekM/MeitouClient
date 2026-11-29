@@ -175,6 +175,12 @@ public sealed record MachineData
     public bool IsStorage => HasInventory && Function is ResourceStorageFunction or GeneralStorageFunction;
 
     /// <summary>
+    /// A storage the AI's storage pick and the fetch count reach (<c>FUN_14059acd0</c>, <c>FUN_140356db0</c>, <b>Verified</b>): a function 2
+    /// <c>StorageBuilding</c>, which their vfunc <c>0x2f8</c> cast returns; a function 13 store is a plain <c>UseableStuff</c>, which it does not.
+    /// </summary>
+    public bool IsStorageBuilding => IsStorage && Function == ResourceStorageFunction;
+
+    /// <summary>
     /// Whether the storage takes an item of this record and type when the AI looks for a storage to fill or haul to (<c>FUN_1402988c0</c>,
     /// <b>Verified</b>): the record type is <see cref="ItemTypeLimit"/>, and the item is listed when there is a <see cref="StorageLimit"/>.
     /// </summary>
@@ -194,7 +200,21 @@ public sealed record MachineData
     public bool TakesByHand(string item, FcsRecordType type) =>
         StorageLimit.Count > 0
             ? StorageLimit.Contains(item)
-            : ItemTypeLimit != FcsRecordType.Weapon || type == FcsRecordType.Weapon;
+            : InventoryTakes(ItemTypeLimit, type);
+
+    /// <summary>
+    /// Whether a building's inventory section takes an item of <paramref name="type"/> (<c>FUN_14074ad80</c>, <b>Verified</b>): its section is type 7
+    /// "any" unless the building's <c>itemtype limit</c> is WEAPON (<c>FUN_140554530</c>; Meitou reads that as the item being a weapon).
+    /// </summary>
+    public static bool InventoryTakes(FcsRecordType itemTypeLimit, FcsRecordType type) =>
+        itemTypeLimit != FcsRecordType.Weapon || type == FcsRecordType.Weapon;
+
+    /// <summary>
+    /// Whether 184 Ditching loot puts an item of this record and type in the storage (<c>FUN_14059b040</c> asks the building's slot <c>0x4a0</c>,
+    /// <b>Verified</b>): a function 2 <c>StorageBuilding</c> as <see cref="Accepts"/>; any other storage is a plain <c>UseableStuff</c>
+    /// (<c>FUN_140296ee0</c>) whose inventory takes what the player's hand may put in (<see cref="TakesByHand"/>).
+    /// </summary>
+    public bool TakesLoot(string item, FcsRecordType type) => Function == ResourceStorageFunction ? Accepts(item, type) : TakesByHand(item, type);
 
     /// <summary>
     /// <c>power output</c>: a generator's output, a battery's discharge and charge rate, a consumer's draw when negative

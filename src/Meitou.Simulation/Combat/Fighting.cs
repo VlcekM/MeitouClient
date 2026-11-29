@@ -744,8 +744,19 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             DecisionSystem.Replan(tc);
         }
 
-        // With its fight off its conversation breaks off (FUN_1406855c0): under a melee attack even while it gets up, under a shot only when not.
-        if (!tc.InCombat && (melee || !gettingUp)) world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, t, a);
+        // With its fight off its conversation breaks off (FUN_1406855c0) and a campaign it marches in may start (FUN_140999c30): under a melee
+        // attack even while it gets up, under a shot only when not.
+        if (!tc.InCombat && (melee || !gettingUp)) FightOffAttacked(world, t, a);
+    }
+
+    /// <summary>
+    /// The end of both alerts for a target whose fight is off: its conversation breaks off (<c>FUN_1406855c0</c>) and a campaign it marches in starts
+    /// when its target town's people attack it (<c>FUN_140999c30</c>, <see cref="Population.PopulationSystem.MarcherAttacked"/>). Serial phases only.
+    /// </summary>
+    internal static void FightOffAttacked(World world, int target, int attacker)
+    {
+        world.SystemOf<Dialogue.DialogueSystem>()?.SpeechInterrupted(world, target, attacker);
+        world.SystemOf<Population.PopulationSystem>()?.MarcherAttacked(world, target, attacker);
     }
 
     /// <summary>

@@ -208,10 +208,24 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// Whether what the player takes from a character is marked stolen from it (<c>Item::notifyTheftFrom</c>, <b>Verified</b> call sites):
     /// <see cref="IsStealing(World, CharacterCold)"/> alone, the loot permission aside, so a bandit's gear is stolen from the bandits too. Right
-    /// click and drag mark only an item with no owner yet; a give overwrites.
+    /// click and drag mark only an item with no owner yet; a give overwrites. Nor from one an inventory access filter makes the player's own.
     /// </summary>
     public static bool MarksTheft(World world, CharacterCold taker, CharacterCold victim) =>
-        taker.IsPlayer && !victim.IsPlayer && IsStealing(world, victim);
+        taker.IsPlayer && !victim.IsPlayer && IsStealing(world, victim) && !FilteredOwn(world, taker, victim);
+
+    /// <summary>
+    /// Whether an inventory access filter makes <paramref name="victim"/>'s belongings the player's own for <paramref name="taker"/>
+    /// (<see cref="Carrying.IInventoryAccessFilter"/>), so taking from it marks nothing; false without a filter.
+    /// </summary>
+    static bool FilteredOwn(World world, CharacterCold taker, CharacterCold victim)
+    {
+        if (!world.InventoryAccessFilters.Active) return false;
+
+        var table = world.Characters;
+        return table.TryResolveNext(taker.Id, out int t)
+            && table.TryResolveNext(victim.Id, out int v)
+            && Carrying.CarrySystem.OwnInventory(world, t, v);
+    }
 
     /// <summary>
     /// <c>Character::isItOkForMeToLoot</c> (<c>FUN_140793940</c>, <b>Observed</b>) asked with no item: yes when the victim is a slave or escaped
@@ -969,11 +983,13 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// Adds the town alarms (town, code, faction, position, life; place and floor for one raised in a building) to the world hash, only while there
-    /// are any.
+    /// Adds the theft rolls drawn (once there are any) and the town alarms (town, code, faction, position, life; place and floor for one raised in a
+    /// building) to the world hash, only while there are any.
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
+        // only once a theft roll was drawn, so the others hash as before
+        if (_theftDraws > 0) hasher.Add(_theftDraws);
         if (_alarms.Count == 0) return;
         hasher.Add(_alarms.Count);
         foreach (var a in _alarms)

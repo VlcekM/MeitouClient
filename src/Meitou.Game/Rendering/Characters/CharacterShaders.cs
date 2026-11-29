@@ -854,7 +854,11 @@ static class CharacterShaders
             clothTint = sqrt(clamp(albedo, 0.0, 1.0));
             vec3 colour;
             giInterior = vInterior != 0u;
-            skinGeometric = smoothNormal; skinCurvature = curvature; skinThickness = vThickness; skinShare = skin; skinAlbedo = albedo;
+            skinGeometric = smoothNormal; skinCurvature = curvature; skinShare = skin; skinAlbedo = albedo;
+            // Held to the bake's range: a multisampled target (the water's reflection) shades a pixel at its centre, outside a thin triangle that covers
+            // only a sample of it, where the thickness extrapolates below 0 and the light through it (exp(-t / 0.05)) grows without bound: an ear or a
+            // finger of a few pixels flashed white and orange in the water at night (#1704).
+            skinThickness = clamp(vThickness, 0.0, {{F(CharacterContent.MaxThickness)}});
             atmoMetalness = metal;
             atmoReceiver = 3;
             if (view.fogDistance > 0.0 && uAtmoParams.x > 0.5)
