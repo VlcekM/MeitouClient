@@ -5997,6 +5997,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "Quien se ha ido a la cama duerme toda la noche, también después de cargar una partida, salvo que un peligro lo despierte. En el juego, un líder de ciudad con trono se levanta en mitad de la noche para sentarse en él, y nada más cargar una partida."
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "Reordenar la investigación libremente"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "Puedes arrastrar una investigación de la cola a otro lugar aunque algo en la cola necesite una investigación que no has puesto en cola. Una investigación sigue sin poder adelantarse a una investigación en cola que necesita. En el juego, una cola así no se puede reordenar en absoluto."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Juego base, modificado por: {1}"
 

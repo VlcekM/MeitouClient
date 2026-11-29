@@ -9,13 +9,7 @@ namespace Meitou.Tests.Characters;
 
 public class CharacterAppearanceTests
 {
-    static GameDatabase? s_cached;
-    static readonly Lock Gate = new();
-
-    static GameDatabase Database(GameInstall install)
-    {
-        lock (Gate) return s_cached ??= GameDatabase.Load(LoadOrder.BaseGame(install));
-    }
+    static GameDatabase Database(GameInstall _) => InstallData.BaseGame!;
 
     static string DataFile(GameInstall install, params string[] parts) => Path.Combine([install.DataDirectory, .. parts]);
 

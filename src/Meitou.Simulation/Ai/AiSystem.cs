@@ -1522,7 +1522,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     float WanderDesire(World world, Blackboard board, Vector3 at)
     {
-        bool any = Unlocked(world, _townPlaces.WanderIn(board.HomeTown, at)).Count > 0 || OccupiedBuildings(world, board) > 0;
+        bool any = Unlocked(world, _townPlaces.WanderIn(board.HomeTown, at)).Count > 0 || OccupiedBuildings(world, board).Any();
         return any ? 1 : 0;
     }
 
@@ -4724,11 +4724,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (squad.Ai.Replacement is not null && template is not null && faction is not null) squad.Ai.AddAtSlotZero(data.Ai.Fallback(faction));
         }
 
-        // An occupation it left the world in goes on in the player town it comes back in (the original keeps the occupier's platoon and package,
+        // An occupation it left the world in goes on in the town it comes back in (the original keeps the occupier's platoon and package,
         // docs/game/ai.md); the town is the one it was made in, as a squad made this tick has no positions yet.
+        var there = CurrentTown(world, squad.Position);
         if (squad.LeftPackage is { } left && data.Ai.Package(left) is { } package
             && PackageClasses.Of(package.Signal) == PackageClass.OccupyTown && squad.Ai.Contract is null
-            && CurrentTown(world, squad.Position) is { PlayerTown: > 0 } there && squad.Ai.Resume(package))
+            && OccupiablePlace(world, there) is not null && squad.Ai.Resume(package))
         {
             squad.Ai.InTown = there;
             OccupyResumed(world, squad, squad.Ai);

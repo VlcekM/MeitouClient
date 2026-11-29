@@ -5994,6 +5994,14 @@ msgid "Someone who went to bed sleeps through the night, also after you load a g
 msgstr "잠자리에 든 사람은 위험이 깨우지 않는 한, 게임을 불러온 뒤에도 밤새 잠을 잡니다. 게임에서는 왕좌가 있는 마을 지도자가 한밤중에 일어나 왕좌에 앉고, 불러온 직후에도 바로 일어납니다."
 
 #. machine-translated
+msgid "Reorder research freely"
+msgstr "연구 자유롭게 재정렬"
+
+#. machine-translated
+msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgstr "대기열에 있는 연구가 대기열에 넣지 않은 연구를 필요로 하더라도 대기열의 연구를 끌어서 다른 위치로 옮길 수 있습니다. 연구는 여전히 자신이 필요로 하는 대기열의 연구보다 앞으로 갈 수 없습니다. 게임에서는 이런 대기열을 전혀 재정렬할 수 없습니다."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "기본 게임, 변경한 모드: {1}"
 

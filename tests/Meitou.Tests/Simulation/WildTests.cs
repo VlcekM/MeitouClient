@@ -8,6 +8,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Saving;
 using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Simulation;
@@ -200,6 +201,79 @@ public class WildTests(ITestOutputHelper output)
         Assert.All(pop.WildSites, s => Assert.Empty(pop.KeptWildOf(s.Index)));
         // Rolled anew, they come out the same: squad ids and slots are new; site, template, place and members are the same.
         if (!keep) Assert.Equal(before, WildSquads(world, pop));
+    }
+
+    /// <summary>
+    /// An occupation holds a town of any faction, as the original's takes the town its leader is in (docs/game/ai.md "Package classes"): a squad
+    /// occupying Testville, an NPC town, keeps occupying it, makes it occupied for the campaigns (Town +0x128), and occupies it again when it comes
+    /// back into the world and after a save and a load. Catches occupations going back to the player's towns only (they ended at once elsewhere).
+    /// </summary>
+    [Fact]
+    public void An_occupation_holds_a_town_of_another_faction_and_occupies_it_again_after_its_area_reloads_and_after_a_load()
+    {
+        var roam = Rec("60-t", FcsRecordType.AiPackage, "Roam");
+        var occupy = Rec("61-t", FcsRecordType.AiPackage, "Occupy");
+        occupy.Ints["signal func"] = 30;
+        var data = WildData(OccupyingBeasts, extra: [roam, occupy]);
+        var (world, pop) = WildWorld(data, 1, StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Ai);
+        using var _ = world;
+        pop.KeepWild = false;
+        world.RunTicks(32);
+        var squad = pop.WildSites
+            .Where(s => s.Kind == WildKind.Sector)
+            .SelectMany(s => pop.WildSquadsOf(s.Index))
+            .Select(id => world.Squads.Find(id)!)
+            .First(s => s.TemplateId == "10-t");
+        var town = CampaignTown.OfSite(data.Sites.Single(s => s.InstanceId == "inst").Index);
+
+        // It stands in Testville and has taken it (an occupation only follows an assault; its state is set as the start would).
+        var members = squad.Members.Select(m => world.Characters.IdOf(m.Slot)).ToList();
+        world.Commands.Enqueue(new DebugTeleport(members, SyntheticTown.Centre) { Tick = world.Tick });
+        world.RunTicks(2);
+        var board = squad.Ai!;
+
+        Assert.True(board.Resume(board.Packages.First(p => p.Package.Id == "61-t").Package));
+
+        board.Destination = town;
+        world.Characters.Cold(squad.Members[0].Slot)!.Name = "Marked";
+        world.RunTicks(30);
+
+        Assert.Equal(PackageClass.OccupyTown, board.CurrentClass);
+        Assert.True(AiSystem.Occupied(world, town));
+
+        world.Commands.Enqueue(new FocusCommand(new Vector3(-90000, 0, -90000)) { Tick = world.Tick });
+        world.RunTicks(200);   // the block's 4 s, then the 2 s grace
+
+        Assert.Equal(0, world.Characters.Count);
+
+        world.Commands.Enqueue(new FocusCommand(Origin) { Tick = world.Tick });
+        world.RunTicks(32);
+        var back = world.Squads.All.Single(s => s.Members.Any(m => world.Characters.Cold(m.Slot)!.Name == "Marked"));
+
+        Assert.Equal(PackageClass.OccupyTown, back.Ai!.CurrentClass);
+        Assert.Equal(town, back.Ai.Destination);
+
+        // A save and a load keep it occupying there.
+        var game = SaveCapture.Capture(world, data, new SaveClock(1, 13, 0));
+        var (loaded, _) = WildWorld(data, 1, StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Ai);
+        using var __ = loaded;
+        SaveLoader.Load(loaded, game, data, new SaveLoadOptions { ApplyRelations = false });
+        loaded.Commands.Enqueue(new FocusCommand(Origin) { Tick = loaded.Tick });
+        loaded.RunTicks(200);   // the loaded platoons come into the world with their zones
+        var again = loaded.Squads.All.Single(s => s.Ai?.CurrentClass == PackageClass.OccupyTown);   // a save names wild characters afresh
+
+        Assert.Equal(("10-t", town), (again.TemplateId, again.Ai!.Destination));
+        Assert.True(AiSystem.Occupied(loaded, town));
+    }
+
+    /// <summary>
+    /// The patrols roam and may occupy, as Beasts: a faction other than Testville's, and one a save writes (Testville's resident patrol is Beasts too,
+    /// which nothing here reads).
+    /// </summary>
+    static void OccupyingBeasts(FcsRecord patrol)
+    {
+        patrol.References["AI packages"] = [new FcsReference("60-t", 0, 0, 0), new FcsReference("61-t", 1, 0, 0)];
+        patrol.References["faction"] = [new FcsReference("53-t", 0, 0, 0)];
     }
 
     [Fact]
