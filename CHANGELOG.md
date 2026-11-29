@@ -24,6 +24,15 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Nav cache no longer freezes zones when squads are far apart; interior furniture effects (Hive hut campfire) (#1639, #1646)
 - Night rain as bright as the game's; terrain material cache shades correctly mid-bake; a mod's looping music no longer stacks (#1586, #1591, #1614)
 - The previous run's native crash is logged at start (#1619)
+- Town farms on barren ground grow (Flotsam Village) and their farmers no longer stall; sparring no longer wears down nearby doors (#1649, #1650)
+- Console: relation reads or sets two factions' relation (#1608)
+- UI: selecting a building no longer opens a second storage window; building window clear of the extended info panel (#1544, #1590)
+- Base-game records a mod changes read "Base game, changed by"; editor limits XML found by bare name, MyGUI attributes need no spaces (#1552, #1583)
+- AI: raid leaders leave slope dead ends; town gate points and Remove Intruder carriers fixed; fight speed capped as the original (#1554, #1559, #1563, #1584)
+- Woken dogs take orders sooner; bodies work out of overlaps after a fight; travelled platoons appear at ground level (#1601)
+- Campaign columns no longer wait on a platoon with every member down; carrying a body while swimming works (#1617)
+- Ray-traced sun no longer aliased by later passes (#1615); wall tops joining over a sloped parapet is an optional fix
+- The title tornado easter egg is rarer: one landed blow in 10,000
 
 ## v0.24.1
 
