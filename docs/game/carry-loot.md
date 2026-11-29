@@ -353,7 +353,7 @@ leader package `Cannibal Raid Retreat` lists 112 and 130, so they walk home and 
 is row 241 "Looting resources", the effect 148 (`LOOTED_STORABLE_ITEMS`) of goal 238 Foraging animals ([ai-tasks](ai-tasks.md#perma-jobs)). It does not take everything:
 - **Start**: timer 0, plays `squat T`, `medic`; the target handle must be a character (type 1) or a squad (the 238 finder returns characters only), else the task fails.
 - **Update**: plays `medic`; past **3.0 s** (`DAT_14168a254`) it takes once and ends. The pick (`FUN_140998950`): the first item of the target's inventory list, then of its backpack's, for which a
-  storage of the looter's faction exists (`FUN_14059acd0`, the same test as the 238 finder). Then, one unit at a time (`FUN_14074ab30` splits a unit off the first stack of that item
+  storage of the looter's faction exists (`FUN_14059acd0`, the same test as the 238 finder: a function 2 one, never a function 13 store). Then, one unit at a time (`FUN_14074ab30` splits a unit off the first stack of that item
   kind in the target's **own** inventory list, not its backpack's; a death item leaving butchers the body), each goes to the looter's worn backpack if that inventory takes the kind
   (checked once, before the loop), else the looter's inventory; it stops when that place has no room for the kind or none is left. No crime, theft mark or money is touched in the update.
   Nothing storable: nothing moves and the task ends.

@@ -105,8 +105,8 @@ public sealed partial class CarrySystem
 
     /// <summary>
     /// The first item of <paramref name="animal"/> (its inventory, then its backpack's) that has somewhere to go (<c>FUN_140998950</c> over
-    /// <c>FUN_14059acd0</c>, <b>Verified</b> decompile): a complete storage building of the forager's faction within the AI's range
-    /// (<see cref="Construction.ConstructionSystem.SourceRangeSquared"/>, 3D) that takes it
+    /// <c>FUN_14059acd0</c>, <b>Verified</b> decompile): a complete function 2 storage building (its vfunc <c>0x2f8</c> cast) of the forager's
+    /// faction within the AI's range (<see cref="Construction.ConstructionSystem.SourceRangeSquared"/>, 3D) that takes it
     /// (<see cref="Meitou.Data.Gameplay.Construction.MachineData.Accepts"/>, engine stand-in for its <c>canHaveSomeOfThese</c>: free room is not
     /// tested) and the storage filters let the forager put it in (<see cref="IStorageFilter"/>); null: none.
     /// </summary>
@@ -115,7 +115,7 @@ public sealed partial class CarrySystem
         var inventory = animal.Inventory!;
         foreach (var item in inventory.Items.Concat(inventory.Backpack?.Contents?.Items ?? []))
             foreach (var m in world.Machines.All)
-                if (m.Data.IsStorage && m.Storage is not null && m.Data.Accepts(item.Record, item.Type)
+                if (m.Data.IsStorageBuilding && m.Storage is not null && m.Data.Accepts(item.Record, item.Type)
                     && Vector3.DistanceSquared(m.Position, at) <= Construction.ConstructionSystem.SourceRangeSquared
                     && world.Buildings.Find(m.Site) is { Complete: true } site && site.Owner == forager.Faction
                     && world.StorageAllows(forager, m.Site, StorageUse.Put, item.Record))

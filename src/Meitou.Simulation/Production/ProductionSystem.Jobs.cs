@@ -1041,10 +1041,11 @@ public sealed partial class ProductionSystem
     static bool IsMaker(Machine m) => !m.Data.IsStorage;
 
     /// <summary>
-    /// A storage machine that takes something 242 Ditch all resources carries off from <paramref name="cold"/>'s inventory.
+    /// A storage machine that takes something 242 Ditch all resources carries off from <paramref name="cold"/>'s inventory: a function 2 one
+    /// (<see cref="MachineData.IsStorageBuilding"/>), as the finder <c>FUN_1405a59a0</c>'s vfunc <c>0x2f8</c> cast keeps.
     /// </summary>
     static bool TakesDitched(World world, CharacterCold cold, Machine m) =>
-        m.Data.IsStorage && m.Storage is not null && Ditchable(world, cold, cold.Inventory!).Any(item => Stores(m, item));
+        m.Data.IsStorageBuilding && m.Storage is not null && Ditchable(world, cold, cold.Inventory!).Any(item => Stores(m, item));
 
     /// <summary>
     /// What 242 Ditch all resources carries off (finder <c>FUN_1405a59a0</c>, its item collection <c>FUN_140749490</c>, <b>Verified</b>): ITEMs with

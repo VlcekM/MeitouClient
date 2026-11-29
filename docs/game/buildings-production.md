@@ -1509,8 +1509,8 @@ inputs in list order as the finder does, takes storages before producers and ski
   fewer than its max (`+0x8` above 0; else the input section's room test); a crafting bench `FUN_140298a80` the same, only while its vfunc `0x5d8`
   holds (KenshiLib name `hasCraftingQueued`, **Observed**). So refineries, generators and benches whose input takes the item are candidates as
   storages are, and a miner's output goes to the nearest of a storage and, say, a stone processor with room. Meitou: `ProductionSystem.StorageFor`
-  (`TakesOutput`), the operator's haul and the 152 finder; a machine target gets the carried output in its inputs (#1406); the NPC finders
-  (`TownDutySystem.DitchStore`, `OutputStore`) and `FillDemand` take only function 2 stores (`TownDutySystem.Takes`, `MachineData.IsStorageBuilding`).
+  (`TakesOutput`), the operator's haul and the 152 finder; a machine target gets the carried output in its inputs (#1406); this finder, the player's 242 (`TakesDitched`), the forage pick (`CarrySystem.Storable`),
+  the NPC finders (`TownDutySystem.DitchStore`, `OutputStore`) and `FillDemand` take only function 2 stores (`TownDutySystem.Takes`, `MachineData.IsStorageBuilding`).
 - **Observed** (the original 1.0.68, no mods, 2026-11-23): an operator's job 87 at an empty machine fetches nothing. A Copper Alloy Bench with
   its Copper input emptied by hand and a General Storage Chest in the same room holding Iron Plates (listed first) and 11 Copper: the operator,
   with jobs on and nothing else to do, stayed Aimless beside the bench for two game hours and never went to the chest.

@@ -514,14 +514,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A candidate of the per-item storage finder that takes <paramref name="item"/> (slot <c>0x4a0</c>, <b>Verified</b>): a storage that accepts it
-    /// and has room (<c>StorageBuilding</c>, <c>FUN_1402988c0</c>), or a machine of the finder's mask (<see cref="FillSources.InMask"/>) not of the
+    /// A candidate of the per-item storage finder that takes <paramref name="item"/> (slot <c>0x4a0</c>, <b>Verified</b>): a function 2 storage that
+    /// accepts it and has room (<c>StorageBuilding</c>, <c>FUN_1402988c0</c>; a function 13 one fails the finder's vfunc <c>0x2f8</c> cast,
+    /// <see cref="MachineData.IsStorageBuilding"/>), or a machine of the finder's mask (<see cref="FillSources.InMask"/>) not of the
     /// served machine's record <paramref name="own"/> (the finder skips that record, vfunc <c>0x18</c>) whose input of it has room
     /// (<see cref="InputTakes"/>).
     /// </summary>
     static bool TakesOutput(Machine m, string? own, ItemInstance item)
     {
-        if (m.Data.IsStorage) return m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
+        if (m.Data.IsStorage)
+            return m.Data.IsStorageBuilding && m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
 
         return m.Data.Id != own && FillSources.InMask(m.Data.Function) && InputTakes(m, item.Record);
     }
