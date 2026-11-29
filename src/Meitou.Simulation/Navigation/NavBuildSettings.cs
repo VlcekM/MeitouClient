@@ -78,6 +78,12 @@ public sealed record NavBuildSettings
     /// How far (in cells) a door hull is grown before it paints cells, so a thin leaf closes its doorway.
     /// </summary>
     public float DoorInflateCells { get; init; } = 1f;
+
+    /// <summary>
+    /// Whether the polygons keep the contour vertices Recast drops on the tile's edge (<see cref="NavContourJoints.KeepBorderVertices"/>): set for
+    /// an interior cut by a zone border (<see cref="NavMeshPipeline.InteriorSettings"/>), whose edge on the border line has to meet the other piece's.
+    /// </summary>
+    internal bool KeepBorderVertices { get; init; }
 }
 
 /// <summary>

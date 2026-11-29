@@ -256,6 +256,7 @@ internal static class NavTileBuilder
 
         // A contour takes the corners its neighbours kept on the boundary they share, or the polygons leave a thin hole between them.
         NavContourJoints.Add(contours);
+        if (s.KeepBorderVertices) NavContourJoints.KeepBorderVertices(contours);
 
         long t2 = Stopwatch.GetTimestamp();
         try
