@@ -10,8 +10,8 @@ namespace Meitou.Simulation.Locks;
 /// <summary>
 /// The planner's view of an NPC attacker whose target is shut in a building (docs/game/locks.md "Bash door"): row 4 Attacking needs
 /// DESTINATION_IS_ACCESSIBLE, its provider 85 finds the building and wants DOOR_IS_OPEN, whose providers (72 Opening door, 81 and 287 Bashing door)
-/// the <see cref="TaskPlanner"/> weighs as the original does. Only the door states are evaluated; the rest of row 4's list B is held (the fight runs
-/// it). Serial phase only.
+/// the <see cref="TaskPlanner"/> weighs as the original does. Only the door states and the basher's own (<see cref="BasherHolds"/>) are evaluated;
+/// the rest of row 4's list B is held (the fight runs it). Serial phase only.
 /// </summary>
 sealed class DoorPlan : IPlanWorld
 {
@@ -194,7 +194,7 @@ sealed class DoorPlan : IPlanWorld
     int MatesOnDoor() => _world.Squads.Find(_cold.SquadId) is { } squad ? LockSystem.MatesBashing(_world, squad, _door.Id, _me) : 0;
 
     /// <summary>
-    /// A door state's value for a target (the door's open state, the character at the door or the foe, its weapon, the way not blocked by
+    /// A door state's value for a target (the door's open state, the character at the door or the foe, its weapon or fists, the way not blocked by
     /// fortifications); the rest of row 4's list B is held.
     /// </summary>
     public bool Holds(TaskCondition condition, in PlanTarget target)
@@ -215,8 +215,7 @@ sealed class DoorPlan : IPlanWorld
             StateType.IsObjectMine => _world.Fixtures.DoorOwner(_building) == _cold.Faction,
             StateType.IsAlly => _combat?.Relations is { } r && r.Contains(_cold.Faction) && r.Contains(_world.Fixtures.DoorOwner(_building))
                 && r.Get(_cold.Faction, _world.Fixtures.DoorOwner(_building)) >= FactionRelations.AllyThreshold,
-            // Task_BashDoor wants a weapon; an animal's natural one counts.
-            StateType.HasWeaponEquipped => _cold.Fighter is { } f && (f.IsAnimal || !f.Unarmed),
+            StateType.HasWeaponEquipped or StateType.HasOneWorkingArm or StateType.MeSwim => BasherHolds(condition.State, _cold),
             // 90 is evaluated for house doors as for gates (FUN_140597160, Verified): the walk to the door or the foe must not lie behind a gate that
             // is not open.
             StateType.DestinationNotBlockedByFortifications => _locks is null
@@ -226,6 +225,20 @@ sealed class DoorPlan : IPlanWorld
         };
         return value == condition.Holds;
     }
+
+    /// <summary>
+    /// The basher's own states the door and gate plans read (docs/game/locks.md "Bash door"): 5 a melee weapon in hand, read as one it holds or
+    /// will draw (an animal's natural one counts); a person without one draws its fists through row 6 Equipping weapon (Task_EquipBestWeapon
+    /// equips nothing, which the equip handler takes as the fists, <b>Verified</b>), so row 6's list B decides: 38 an arm that works, !139 not
+    /// swimming.
+    /// </summary>
+    internal static bool BasherHolds(StateType state, CharacterCold cold) => state switch
+    {
+        StateType.HasWeaponEquipped => cold.Fighter is { } f && (f.IsAnimal || !f.Unarmed),
+        StateType.HasOneWorkingArm => cold.Medical is not { } arms || arms.ArmWorks(left: true) || arms.ArmWorks(left: false),
+        StateType.MeSwim => cold.WaterState == 3 && cold.InSomething == HeldState.None,
+        _ => false,
+    };
 
     /// <summary>
     /// 85's finder (<c>AI::getDestinationBuilding</c>): the building the target is in. 216's (<c>FUN_1408cb510</c>): the building the caller drew, as

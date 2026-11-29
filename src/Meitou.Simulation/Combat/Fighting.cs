@@ -94,9 +94,25 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var st = combat.StateOf(new CharacterId(i, n.Generation));
         int t = st.TargetSlot;
         if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return;
+        if (BashesFirst(world, self, st, n.Position, next[t].Position)) return;
 
         Chase(world, table, i, ref n, st, t, dt);
     }
+
+    /// <summary>
+    /// Whether an NPC's melee fight waits for the lock system's bash check instead of chasing (docs/game/locks.md "Gates"): its row 4 needs 90
+    /// DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS, so with the route to the target locked the plan walks to the gate and bashes it (121, 123) before the
+    /// melee task starts (<b>Verified</b>, TaskData rows 4, 122, 123), and no chase path through the gate fails and marks the target unreachable. When
+    /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>).
+    /// </summary>
+    bool BashesFirst(World world, CharacterCold? self, in CombatSlot st, Vector3 from, Vector3 to) =>
+        self is not null && PlansThroughLocks(self, st) && combat.Locks is { } locks && locks.LockedBetween(world, from, to);
+
+    /// <summary>
+    /// Whether the fighter's melee plan reaches its target through a locked route only by bashing (<see cref="BashesFirst"/>): an NPC person's melee
+    /// row 4 carries 90; a player's character (row 5) and an animal (row 227) do not, and a ranged fight shoots.
+    /// </summary>
+    internal static bool PlansThroughLocks(CharacterCold cold, in CombatSlot st) => cold is { IsPlayer: false, Fighter.IsAnimal: false } && !st.Ranged;
 
     /// <summary>
     /// Fighter <paramref name="i"/> after its living target <paramref name="t"/>: runs or keeps to its footwork, faces the target, leads a fleeing

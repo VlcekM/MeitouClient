@@ -202,6 +202,17 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// Whether the route from <paramref name="from"/> to <paramref name="to"/> is locked (state 3: a locked gate, or walls no gate opens): an NPC's
+    /// melee row 4 gets there only through its 90 provider, the gate bash or the wall smash (<see cref="GatePlan"/>), never by walking.
+    /// </summary>
+    public bool LockedBetween(World world, Vector3 from, Vector3 to)
+    {
+        if (Regions is null) return false;
+        int a = Regions.CodeAt(from), b = Regions.CodeAt(to);
+        return a != b && a >= 0 && b >= 0 && RouteState(world, a, b, Flat(from), out _) == 3;
+    }
+
+    /// <summary>
     /// Whether a character at <paramref name="at"/> is shut in: it stands inside town walls (gate code above 0) and the state from its code to the
     /// open world (code 0) is locked (<c>FUN_1402eb070</c> = 3, <b>Verified</b>: <c>FUN_1405a34e0</c> and <c>FUN_1405a3710</c> give no desire then;
     /// the stand-in for the location test <c>FUN_1405a2710</c>'s gate half).

@@ -359,6 +359,7 @@ public sealed partial class LockSystem
             int t = st.TargetSlot;
             if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) continue;
             if (FindGateBasher(world, s, t, c)) continue;
+            if (PlanFails(world, s, t, c, st)) continue;
             shut ??= ShutBuildings(world);
             if (shut.Count == 0) continue;
             var target = Flat(next[t].Position);
@@ -375,6 +376,20 @@ public sealed partial class LockSystem
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the melee plan of the attacker in <paramref name="s"/> fails: the route to its target is locked and no bash or smash was planned
+    /// (row 4's 90 has no provider), so the target is given up and the fight looks for another (<see cref="PursuitSystem.BashesFirst"/>; engine
+    /// reading of the failed plan, as a walk that cannot get to its target reports it).
+    /// </summary>
+    bool PlanFails(World world, int s, int t, CharacterCold c, in CombatSlot st)
+    {
+        var next = world.Characters.Next;
+        if (!PursuitSystem.PlansThroughLocks(c, st) || !LockedBetween(world, next[s].Position, next[t].Position)) return false;
+
+        PursuitSystem.GiveUp(world, c, new CharacterId(t, next[t].Generation));
+        return true;
     }
 
     /// <summary>
