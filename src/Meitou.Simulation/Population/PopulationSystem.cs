@@ -105,6 +105,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly TownOverrides _overrides;
     /// <summary>
+    /// The levels of the placed towns of the player's faction (<see cref="TownLevels"/>).
+    /// </summary>
+    readonly TownLevels _levels;
+    /// <summary>
+    /// Build mode closed this tick (<see cref="Construction.BuildModeClosed"/>): the level is recalculated in <see cref="SlowWorld"/>, once this tick's
+    /// placements are in, as the original's close follows its commit.
+    /// </summary>
+    bool _buildModeClosed;
+    /// <summary>
     /// Whether a loaded save's pending overrides were read (<see cref="RestoreOverrides"/>).
     /// </summary>
     bool _overridesRestored;
@@ -180,6 +189,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         KeepDowned = this._settings.KeepDowned;
         OffscreenOverrides = this._settings.OffscreenOverrides;
         _overrides = new TownOverrides(_data.Db);
+        _levels = new TownLevels(_data);
         _live = new WorldStates(data.Db, data.Relations);
         if (!this._settings.Background) return;
         _work = [];
@@ -295,6 +305,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             if (c is FocusCommand f) _focus = f.Position;
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
+            else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
 
         var ready = new List<BuiltTown>();
@@ -368,11 +379,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// The population's slow-world step: factions met, nests topped up, the world states refreshed and towns discovered every tick; on every
+    /// The population's slow-world step: a closed build mode's level recalculated, factions met, nests topped up, the world states refreshed and towns discovered every tick; on every
     /// <see cref="PopulationSettings.CheckEveryTicks"/> the zones, towns (with their overrides off screen), squads and campaigns.
     /// </summary>
     public void SlowWorld(World world)
     {
+        if (_buildModeClosed) RecalculateLevelAtFocus(world);
+        _buildModeClosed = false;
         MeetFactions(world);
         TopUpNest(world);
 
