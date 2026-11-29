@@ -207,7 +207,7 @@ public sealed partial class ArrestSystem
         if (Towns is not { } data) return false;
         var town = Ai.AiSystem.TownAt(data, world, at);
         if (town.IsNone) return false;
-        bool open = town.Site >= 0 ? data.Sites[town.Site].Town.IsPublic : world.Buildings.FindTown(town.PlayerTown)?.Public ?? true;
+        bool open = Population.TownTwins.IsPublic(world, data, town) ?? true;
         if (open) return false;
         var regions = world.Systems.OfType<Locks.LockSystem>().FirstOrDefault()?.Regions;
         return regions?.CodeAt(at) is not { } code || code < 0 || code > 0;

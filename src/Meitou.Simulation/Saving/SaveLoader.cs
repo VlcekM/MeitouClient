@@ -98,6 +98,7 @@ public static class SaveLoader
         var assembly = new CharacterAssembly(data);
         var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
         LoadTowns(world, save, data, context);
+        TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
 
         // Stolen items name their owners once those are made (the rest as NPC platoons are).

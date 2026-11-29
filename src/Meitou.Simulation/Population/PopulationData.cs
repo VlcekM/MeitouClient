@@ -682,14 +682,15 @@ public sealed class PopulationData
                 continue;
 
             var centre = new Vector2(site.Position.X, site.Position.Z);
-            if (Eligible(centre, site.Index < SiteFactions.Count ? SiteFactions[site.Index] : -1, site.Town.IsPublic))
+            int owner = site.Index < SiteFactions.Count ? SiteFactions[site.Index] : -1;
+            if (Eligible(centre, owner, TownTwins.PublicOf(outposts, this, site)))
                 Offer(best, ref n, Vector2.DistanceSquared(at, centre), CampaignTown.OfSite(site.Index));
         }
 
         foreach (var town in outposts)
         {
             var centre = new Vector2(town.Position.X, town.Position.Z);
-            if (town.Number != exclude.PlayerTown && Eligible(centre, town.Owner, town.Public))
+            if (town.Number != exclude.PlayerTown && TownTwins.SiteOf(this, town) < 0 && Eligible(centre, town.Owner, town.Public))
                 Offer(best, ref n, Vector2.DistanceSquared(at, centre), CampaignTown.OfPlayer(town.Number));
         }
 

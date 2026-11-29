@@ -18,7 +18,7 @@ internal static class FillDemand
     /// What <c>FUN_140356db0</c> returns at once for a candidate that takes the item other than by its first input: a storage, or a machine whose
     /// input of the item is not its first.
     /// </summary>
-    const int ElsewhereCount = 5;
+    internal const int ElsewhereCount = 5;
 
     /// <summary>
     /// The take at a storage (<paramref name="source"/>, its id and its building record): the first record of its main grid, in item order, that

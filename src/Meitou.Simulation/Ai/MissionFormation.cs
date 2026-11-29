@@ -131,13 +131,15 @@ static class MissionFormation
     }
 
     /// <summary>
-    /// The slot of the campaign's leader character (the lead platoon's squad leader, slot 5 <c>FUN_140285820</c>); null without one in the world.
+    /// The slot of the campaign's leader character (slot 5 <c>FUN_140285820</c>, <b>Verified</b>): the effective leader of the lead platoon's
+    /// squad (<c>FUN_140792b90</c>, <see cref="PopulationSystem.ActingLeaderOf"/>), so the member standing in while its leader is down; null
+    /// without one in the world.
     /// </summary>
-    static int? LeaderOf(World world, CampaignInstance campaign)
+    internal static int? LeaderOf(World world, CampaignInstance campaign)
     {
         if (world.Platoons.Find(campaign.Leader) is not { SquadId: >= 0 } lead || world.Squads.Find(lead.SquadId) is not { } squad) return null;
 
-        return world.Characters.TryResolveNext(squad.Leader, out int s) ? s : null;
+        return world.Characters.TryResolveNext(PopulationSystem.ActingLeaderOf(world, squad), out int s) ? s : null;
     }
 
     /// <summary>
