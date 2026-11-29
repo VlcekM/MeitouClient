@@ -1939,6 +1939,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
+        Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
         Config.TickAhead = TickAheadMode.Always;
         Bindings.ResetToDefaults();
         Config.LookPreset = null;

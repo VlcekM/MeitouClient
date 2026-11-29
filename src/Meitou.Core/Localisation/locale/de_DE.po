@@ -6099,3 +6099,11 @@ msgstr "Ein Bauarbeiter behält die geholten Materialien, während er beim Bau h
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "Der Grafikspeicher wird knapp. Senke in den Einstellungen die Texturqualität oder die Sichtweiten."
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "Warnung bei wenig Grafikspeicher"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "Die Warnung oben links, wenn der Grafikspeicher knapp wird. Aus: Das Spiel senkt die Sichtweiten weiterhin, damit alles passt, nur ohne Hinweis."

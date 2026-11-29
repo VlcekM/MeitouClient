@@ -6102,3 +6102,11 @@ msgstr "Строитель держит принесённые материал�
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "Видеопамять заканчивается. Снизьте качество текстур или дальность прорисовки в настройках."
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "Предупреждение о нехватке видеопамяти"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "Предупреждение в левом верхнем углу, когда видеопамять заканчивается. Если выключить, игра всё равно снижает дальность прорисовки, чтобы уложиться, но не сообщает об этом."

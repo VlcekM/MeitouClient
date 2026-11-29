@@ -6099,3 +6099,11 @@ msgstr "Un constructor conserva los materiales que ha recogido mientras ayuda a 
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "Queda poca memoria de vídeo. Baja la calidad de texturas o las distancias de dibujado en Ajustes."
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "Aviso de poca memoria de vídeo"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "El aviso arriba a la izquierda cuando queda poca memoria de vídeo. Desactivado, el juego sigue bajando las distancias de dibujado para que todo quepa, sin avisarte."

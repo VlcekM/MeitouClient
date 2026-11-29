@@ -6096,3 +6096,11 @@ msgstr "建築者は、最後の資材を他の誰かが運んできても、建
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "ビデオメモリが不足しています。設定でテクスチャ品質か描画距離を下げてください。"
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "ビデオメモリ不足の警告"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "ビデオメモリが不足したときに左上に表示される警告。オフにしても、ゲームは収まるように描画距離を下げますが、通知はしません。"

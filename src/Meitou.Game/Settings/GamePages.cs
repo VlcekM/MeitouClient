@@ -477,6 +477,10 @@ sealed class GamePages(SettingsMenu menu)
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,
                 OnOff: true)));
+        result.Add(new("Low video memory warning",
+            "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you.",
+            Toggle: new("Low video memory warning", () => menu.Config.MemoryWarning,
+                v => menu.Player.MemoryWarning.Enabled = menu.Config.MemoryWarning = v, OnOff: true)));
         result.Add(new("Hardware mouse",
             "Use the Windows cursor instead of the game's drawn pointer (no hover pointers unless Enhanced hardware mouse is on).",
             Toggle: new("Hardware mouse", () => menu.Config.HardwareMouse, v => menu.Config.HardwareMouse = v)));

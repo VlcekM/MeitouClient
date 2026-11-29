@@ -339,6 +339,10 @@ sealed class UserConfig
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
     /// <summary>
+    /// The low video memory warning at the top left during play (Interface settings, default on); off, the memory guard still acts, unannounced.
+    /// </summary>
+    public bool MemoryWarning { get; set; } = true;
+    /// <summary>
     /// The Meitou load window's Hide Kenshi saves tick: the base game's saves are left out of the list (off by default).
     /// </summary>
     [BenchmarkNeutral]

@@ -6929,3 +6929,11 @@ msgstr "建造者在帮忙建造时会一直带着取来的材料，即使最后
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "显存即将不足。请在设置中降低贴图质量或绘制距离。"
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "显存不足警告"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "显存即将不足时左上角显示的警告。关闭后，游戏仍会降低绘制距离以适应显存，但不再提示。"

@@ -3198,6 +3198,10 @@ msgstr ""
 msgid "Low quality applied: {1} off until you keep them on."
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Low video memory warning"
+msgstr ""
+
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "Lower is cheaper and softer."
 msgstr ""
@@ -5947,6 +5951,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "The unit of the run speed in the character's information panel (the game: mph)."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs

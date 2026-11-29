@@ -6099,3 +6099,11 @@ msgstr "Un bâtisseur garde les matériaux qu’il est allé chercher tant qu’
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "La mémoire vidéo devient insuffisante. Baissez la qualité des textures ou les distances d'affichage dans les Paramètres."
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "Alerte de mémoire vidéo faible"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "L'alerte en haut à gauche quand la mémoire vidéo devient insuffisante. Désactivée, le jeu baisse toujours les distances d'affichage pour tenir, sans vous prévenir."

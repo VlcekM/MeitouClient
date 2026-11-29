@@ -25,6 +25,11 @@ sealed class MemoryWarning(PlayerInterface player)
     public Func<bool>? GuardActive { get; set; }
 
     /// <summary>
+    /// Whether the warning may show (<see cref="Host.UserConfig.MemoryWarning"/>); off, it never does.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
     /// <see cref="Environment.TickCount64"/> when the guard was last seen acting (0: never).
     /// </summary>
     long _lastActive;
@@ -78,7 +83,7 @@ sealed class MemoryWarning(PlayerInterface player)
     {
         long now = Environment.TickCount64;
         if (GuardActive?.Invoke() == true) _lastActive = now;
-        if (_lastActive == 0 || now - _lastActive > HoldMs) return false;
+        if (!Enabled || _lastActive == 0 || now - _lastActive > HoldMs) return false;
 
         return !player.TitleOpen && !player.CharacterEditor.EditorOpen;
     }

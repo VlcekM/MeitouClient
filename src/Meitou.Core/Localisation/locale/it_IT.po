@@ -6099,3 +6099,11 @@ msgstr "Un costruttore tiene i materiali che ha preso mentre aiuta a costruire, 
 #. machine-translated
 msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
 msgstr "La memoria video si sta esaurendo. Riduci la qualità delle texture o le distanze di visualizzazione nelle Impostazioni."
+
+#. machine-translated
+msgid "Low video memory warning"
+msgstr "Avviso di memoria video scarsa"
+
+#. machine-translated
+msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgstr "L'avviso in alto a sinistra quando la memoria video si sta esaurendo. Disattivato, il gioco riduce comunque le distanze di visualizzazione per starci, senza avvisarti."
