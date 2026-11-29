@@ -271,8 +271,8 @@ static class SsrShaders
     /// reflection of the sky (as <c>kenshiLight</c> read it: its normal, its gloss) times the kept share less one, all times this pixel's
     /// environment BRDF with its own specular colour (<c>ssrSpecular</c>: a metal's is many times a dielectric's 0.04).
     /// </summary>
-    public static readonly string Apply = "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct
-        + "uniform usampler2D uAlbedo;\n" + Common + $$"""
+    public static readonly string Apply = "#version 330 core\n#define ATMO_PUDDLE_FOG\n" + AtmosphereShaders.Functions + FogVolumeShaders.Functions
+        + GiResolveShaders.Reconstruct + "uniform usampler2D uAlbedo;\n" + Common + $$"""
 
         in vec2 vUv;
         out vec4 fragColour;

@@ -120,6 +120,11 @@ public sealed partial class CombatSystem
     internal bool TurretTakenByOther(string key, int slot) => _turretManning.TryGet(key, out var t) && t.Manned && t.Gunner != slot;
 
     /// <summary>
+    /// Every turret's gun state, in key order (the probes read whom each aims at).
+    /// </summary>
+    internal IEnumerable<TurretState> TurretStates => _turretManning.States;
+
+    /// <summary>
     /// The gun numbers of a turret building for its panel (<see cref="TurretManning.TurretPanelOf"/>).
     /// </summary>
     public TurretPanelView? TurretPanelOf(World world, string? instance) => _turretManning.TurretPanelOf(world, instance);
@@ -158,6 +163,8 @@ public sealed partial class CombatSystem
 
             if (t.Gunner < 0) continue;
 
+            // The turret task's end clears the controller (FUN_140437470), which takes the gunner off its target's list.
+            TurretAimMoved(world, t, -1, -1);
             t.Gunner = -1;
             t.Target = -1;
             t.Reloading = false;
@@ -182,6 +189,7 @@ public sealed partial class CombatSystem
         float dt = world.TickSeconds;
 
         int target = ChooseTurretTarget(world, t, g, cold);
+        TurretAimMoved(world, t, g, target);
         (t.Target, t.TargetGeneration) = target >= 0 ? (target, prev[target].Generation) : (-1, 0);
         (t.User, t.UserGeneration, t.UserSkill) = (g, prev[g].Generation, Eff(cold, StatsEnumerated.Turrets) * 0.01f);
 
@@ -660,8 +668,40 @@ public sealed partial class CombatSystem
             Mesh = gun.LiveAmmoMesh,
         });
         ShotAt(world, target, cold.Faction);
+        TurretShotAlert(world, t, g, target);
         var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
         Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound);
+    }
+
+    /// <summary>
+    /// The shot handler of a harpoon fired (<c>FUN_14043a730</c> → <c>FUN_140999d50</c>, <b>Verified</b>): the gunner goes on its target's
+    /// engaged list (<c>FUN_140666e20</c>), where row 13 and the protect finders' fight threat find it, and the target is alerted
+    /// (<see cref="RetaliationSystem.TurretShot"/>). A gunner has no fight target to stand for its entry, so the turret keeps it
+    /// (<see cref="TurretState.PushedOn"/>) until it aims elsewhere (<see cref="TurretAimMoved"/>). Serial.
+    /// </summary>
+    void TurretShotAlert(World world, TurretState t, int g, int target)
+    {
+        var table = world.Characters;
+        PushAlerted(world, target, g);
+        (t.PushedOn, t.PushedBy) = (table.IdOf(target), table.IdOf(g));
+        world.SystemOf<RetaliationSystem>()?.TurretShot(world, g, target);
+    }
+
+    /// <summary>
+    /// The ranged controller's target setter (<c>FUN_1404371f0</c>, <b>Verified</b>): a turret that aims at another than the one its last harpoon
+    /// alerted, or whose gunner changed or left (-1), takes that gunner off that target's engaged list (the shot handler with its flag clear,
+    /// <c>FUN_1406657d0</c>). Serial.
+    /// </summary>
+    void TurretAimMoved(World world, TurretState t, int g, int target)
+    {
+        if (t.PushedOn.IsNone) return;
+
+        var table = world.Characters;
+        bool same = target == t.PushedOn.Slot && table.IdOf(target) == t.PushedOn && g == t.PushedBy.Slot && table.IdOf(g) == t.PushedBy;
+        if (same) return;
+
+        _alerted.Remove(t.PushedOn.Slot, t.PushedBy);
+        (t.PushedOn, t.PushedBy) = (CharacterId.None, CharacterId.None);
     }
 
     /// <summary>

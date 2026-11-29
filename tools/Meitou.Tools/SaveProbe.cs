@@ -381,7 +381,29 @@ static class SaveProbe
                     + $"dy={p.Y - at.Y:F1} {FightLine(s)}");
             }
 
+            PrintTurretsAt(probe, combat, slot);
             probe.Tick(interval);
+        }
+    }
+
+    /// <summary>
+    /// The character's goal and fight threat, then each manned turret aiming at it: its gunner, gap, harpoons fired and whom its last shot alerted
+    /// (#1689: a campaign squad that stood under turret fire).
+    /// </summary>
+    static void PrintTurretsAt(ProbeWorld probe, CombatSystem combat, int slot)
+    {
+        var t = probe.Characters;
+        var at = t.Next[slot].Position;
+        var senses = probe.World.SystemOf<Meitou.Simulation.Aggro.AggroSystem>()?.SensesOf(slot);
+        float threat = combat.FightThreat(probe.World, slot, senses);
+        Console.WriteLine($"  goal={t.Cold(slot)?.Ai?.Goal?.Task.Type} threat={threat:F2}");
+        foreach (var turret in combat.TurretStates)
+        {
+            if (!turret.Manned || turret.Target != slot) continue;
+
+            float gap = Vector2.Distance(new(turret.Position.X, turret.Position.Z), new(at.X, at.Z));
+            string gunner = probe.Who(turret.Gunner);
+            Console.WriteLine($"  turret {turret.Key} gunner={gunner} gap={gap:F0} shots={turret.Shots} alerted={turret.PushedOn.Slot}");
         }
     }
 
@@ -1739,6 +1761,23 @@ static class SaveProbe
                 + $"powerOn={m.PowerOn} active={m.Active} mult={upgrade.ProductionMult} operators={m.LastOperators}");
             if (world.Buildings.Find(m.Site) is { } site) Grid(world, site.Town);
         }
+
+        ResearchOffer(world);
+    }
+
+    /// <summary>
+    /// The research on offer as the research tab lists it: category, name, hours, then what its description names as requirements and unlocks.
+    /// </summary>
+    static void ResearchOffer(World world)
+    {
+        if (world.SystemOf<Meitou.Simulation.Production.ProductionSystem>() is not { } production) return;
+
+        foreach (var r in production.ResearchView(world).Available.OrderBy(r => r.Category).ThenBy(r => r.Name))
+        {
+            var requires = string.Join(", ", r.Requirements.Select(q => q.Finished ? q.Name : q.Name + " (unfinished)"));
+            var unlocks = string.Join(", ", r.Unlocks.Select(u => u.Name));
+            Console.WriteLine($"offer [{r.Category}] {r.Name} {r.Hours:F1}h level {r.Level}; requires: {requires}; unlocks: {unlocks}");
+        }
     }
 
     /// <summary>
@@ -1884,7 +1923,8 @@ static class SaveProbe
     /// <summary>
     /// <c>path [x y z] x y z</c>: the path a human walker gets, as the game asks it, from the leader (or the first point when six numbers are given)
     /// to a point: whether one was found, where its provisional part starts, its points and how far its end is from the goal; one that stops short of
-    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by. Needs <c>--nav</c>.
+    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by; and the gate route between the
+    /// two points (<see cref="GateRoute"/>). Needs <c>--nav</c>.
     /// </summary>
     static void PathTo(ProbeWorld probe, List<string> a)
     {
@@ -1897,8 +1937,23 @@ static class SaveProbe
         foreach (var p in path.Points) Console.WriteLine($"  {p:F1}");
         if (path.Points.Count > 0) Console.WriteLine($"  end {Vector3.Distance(path.Points[^1], to):F1} from the goal");
 
+        GateRoute(probe, from, to);
+
         bool arrived = path.Points.Count > 0 && Vector3.Distance(path.Points[^1], to) <= 2;
         if (!arrived) NavmeshTool.DescribeNoPath(probe.Nav.Walkability.World, from, to, verbose: true);
+    }
+
+    /// <summary>
+    /// The gate codes of the two points (above 0: inside town walls), the gate route's state between them (1 open, 2 or more shut) and whether
+    /// state 90 DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS holds (<see cref="LockSystem.NotBlocked"/>).
+    /// </summary>
+    static void GateRoute(ProbeWorld probe, Vector3 from, Vector3 to)
+    {
+        if (probe.World.SystemOf<LockSystem>() is not { Regions: { } regions } locks) return;
+
+        int a = regions.CodeAt(from), b = regions.CodeAt(to);
+        int state = locks.RouteState(probe.World, a, b, new Vector2(from.X, from.Z), out var first);
+        Console.WriteLine($"gates {a} -> {b}: route state {state} via {first?.Building ?? "-"}, not blocked {locks.NotBlocked(probe.World, from, to)}");
     }
 
     /// <summary>
@@ -2294,7 +2349,8 @@ static class SaveProbe
               cost [rounds] [interval] [slow ms]  what a tick costs every interval (300) ticks: characters, mean and slowest tick, ms by phase,
                                        system and part; each tick over slow ms (20) with the paths it asked for
               crowd <radius> [rounds] [interval]  characters near the leader every interval (40) ticks: down, water state, goal, load, fight target
-              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed
+              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed;
+                                         its goal, fight threat and the turrets aiming at it
               crime <name> [rounds] [interval]  a character's saved squad memory, then its pending crime, bounties and who targets it with which tags
               meet <name> <near> [gap] [rounds] [interval] [forget] [dress]  heals <name>, puts it gap from <near> (forget: its squad drops TEMP_ENEMY; dress: wears its uniforms),
                                        then the lines said and how that squad senses, fights and remembers it
@@ -2351,7 +2407,7 @@ static class SaveProbe
               machines <radius>        town buildings' machines near the leader: status, output, inputs, farm growth and operators
               mine <building> <x> <y> <z> [rounds]  the leader ordered to mine that rock: its task and the rock's machine and yield
               platoons <radius>        the save's platoons near the leader: faction, template, file, characters, base and home town
-              research                 the research state and each bench's rate factors
+              research                 the research state, each bench's rate factors and the research on offer
               resave [folder]          re-write the buildings into the save and list ids held by two zones; with a folder, write the save there
               heights <x> <z>...       terrain and navmesh heights at each point (needs --nav)
               layout <building key> [buy [save folder]]  a town building (zone:instance id): layout names now, ruin state, its interior layout's

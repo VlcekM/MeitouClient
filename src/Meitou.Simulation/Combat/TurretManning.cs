@@ -487,6 +487,11 @@ internal sealed class TurretState(string key, TurretGun gun, Vector3 position, f
     public int Gunner = -1, GunnerGeneration, Target = -1, TargetGeneration;
 
     /// <summary>
+    /// The target whose engaged list the last harpoon put its gunner on (the shot handler's push), and that gunner; none once taken off.
+    /// </summary>
+    public CharacterId PushedOn = CharacterId.None, PushedBy = CharacterId.None;
+
+    /// <summary>
     /// This tick's gunner efficiency e (health x power grant) and research damage multiplier.
     /// </summary>
     public float Efficiency = 1, DamageMult = 1;
@@ -527,5 +532,7 @@ internal sealed class TurretState(string key, TurretGun gun, Vector3 position, f
         h.Add(GunnerGeneration);
         h.Add(Target);
         h.Add(TargetGeneration);
+        h.Add(PushedOn);
+        h.Add(PushedBy);
     }
 }
