@@ -338,7 +338,9 @@ Reset squad positions 0x1, Buildings 0x4, Research 0x8, Dead NPCs 0x10, Relation
    (`FUN_14092ae80`, also run by `loadGame`, **Verified** by decompile: in town-list order, each town owned by a player faction is set to the player faction, then the nearest
    other town (XZ) that is not a NEST_MARKER (type 8) and is owned by the player faction is found).
 4. Always (`FUN_140372560`): every non-nest town of the save gives its `discovered` and `explored` to the new town; player towns are set discovered and explored. **Dead NPCs**
-   also applies the save's `replacementTown`. No town at all logs "No towns loaded." Then the towns get their [artifacts](../game/economy.md#artifacts) as in a new game.
+   also applies the save's `replacementTown`. No town at all logs "No towns loaded." Then the towns get their [artifacts](../game/economy.md#artifacts) as in a new game: every town of the list, so one
+   the save has no state of too (the list is the level data's towns, **Verified**, decompile). Meitou gives each placed town the save lacks a fresh state with its level
+   state's handle first, as a new save's (`SaveImport.TownsLacking`, #1720).
 5. **Buildings**, zone files (`FUN_140377710`; a save whose version is below 0x245 uses `FUN_140377d10`, not read): each `zone/*.zone` keeps only the building instances that are removal entries
    (empty target) or whose state is owned by the player faction. A kept instance is moved with everything it reaches (`FUN_140385ab0`, recursive): each state record and
    its target record when the save's container has it, then the same for every instance of each record moved; the instance's state or target string is set to the

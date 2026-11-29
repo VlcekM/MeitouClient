@@ -449,7 +449,7 @@ sealed class GameSaves(GameHost host)
                 var save = SaveGame.Load(SaveFolder.Open(folder), ReadArrivalHour);
                 // A save older than 0.90.0 imports without the reset, buildings, research and dead-NPC ticks (the window's rule).
                 options = SaveImport.AllowedFor(options, save.Camera.Version);
-                var game = SaveImport.Filter(save, options, data);
+                var game = SaveImport.Filter(save, options, data, host.TownPlacements, host.SaveLevels);
                 settings.Write(game.Camera);
                 return game;
             })),

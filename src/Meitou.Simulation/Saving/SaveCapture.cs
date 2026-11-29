@@ -631,7 +631,16 @@ public static partial class SaveCapture
     {
         if (options.Placements is null) return;
 
-        foreach (var p in options.Placements)
+        AddFreshTowns(builder, data, options.Placements, options.Levels);
+    }
+
+    /// <summary>
+    /// Adds a fresh state of each town of <paramref name="placements"/> to the builder's save, with the handle of its level state in
+    /// <paramref name="levels"/> (a new save's towns, and those an imported save lacks).
+    /// </summary>
+    internal static void AddFreshTowns(SaveBuilder builder, PopulationData data, IEnumerable<TownPlacement> placements, WorldLevelData? levels)
+    {
+        foreach (var p in placements)
         {
             if (data.Db.Find(p.TownId) is not { Type: FcsRecordType.Town } record) continue;
 
@@ -639,7 +648,7 @@ public static partial class SaveCapture
 
             // The level state's handle, as the original keeps it (docs/formats/save.md "Object handles"): the buildings' and platoons' town handles
             // name it.
-            Hand? hand = p.StateId is not null && options.Levels?.Level.Find(p.StateId) is { } level && level.Ints.ContainsKey("handI")
+            Hand? hand = p.StateId is not null && levels?.Level.Find(p.StateId) is { } level && level.Ints.ContainsKey("handI")
                 ? new Hand(level.GetInt("handTYPE"), level.GetInt("handC"), level.GetInt("handCS"), level.GetInt("handI"), level.GetInt("handS"))
                 : null;
             builder.AddTown("Town state " + record.Name, p.InstanceId, town.Faction ?? "", isNest: false,

@@ -75,17 +75,26 @@ public static class SaveImport
     /// Everything else (other factions' platoons, nests, the weather, the war states, loose items, others' buildings) is left out, and the world
     /// makes it new.
     /// </summary>
-    public static SaveGame Filter(SaveGame game, ImportOptions options, PopulationData data)
+    public static SaveGame Filter(SaveGame game, ImportOptions options, PopulationData data) => Filter(game, options, data, [], null);
+
+    /// <summary>
+    /// <see cref="Filter(SaveGame, ImportOptions, PopulationData)"/>, the towns of <paramref name="placements"/> the save has no state of given a
+    /// fresh one (with the handle of their state in <paramref name="levels"/>), so they take their artifacts as every town of the original's does.
+    /// </summary>
+    public static SaveGame Filter(SaveGame game, ImportOptions options, PopulationData data, IReadOnlyList<TownPlacement> placements,
+        WorldLevelData? levels)
     {
         // Cut down in place; the views of a SaveGame (research, weather...) are only rebuilt by making a new one from the records, at the end.
         var player = game.PlayerFaction ?? throw new InvalidOperationException("The save has no player faction.");
         options = AllowedFor(options, game.Camera.Version);
         string playerId = player.Id;
         var keep = KeepSquads(game, playerId, options);
+        var lacking = TownsLacking(game, placements);
 
         FilterUniques(game, keep, options, data);
         FilterFactions(game, options);
         FilterTowns(game, playerId, options, data);
+        SaveCapture.AddFreshTowns(new SaveBuilder(game), data, lacking, levels);
         AddArtifacts(game, data);
         FilterZones(game, playerId, options);
 
@@ -401,8 +410,19 @@ public static class SaveImport
     static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
 
     /// <summary>
+    /// The placed towns the save has no state of (a town its mod list lacked when it was made). Taken before the towns are filtered, so a state the
+    /// import drops (a nest, a player's town too close to another) is not given again.
+    /// </summary>
+    static List<TownPlacement> TownsLacking(SaveGame game, IReadOnlyList<TownPlacement> placements)
+    {
+        var held = game.Towns.Select(t => t.Instance).Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
+        return [.. placements.Where(p => p.InstanceId.Length > 0 && held.Add(p.InstanceId))];
+    }
+
+    /// <summary>
     /// The towns get their artifacts as in a new game (docs/game/economy.md "Artifacts"): a town of the player's kept whole adds them to its saved
-    /// list, the others had theirs cut.
+    /// list, the others had theirs cut. The original's list builder goes over every town of its list (<c>FUN_1400b90a0</c> from
+    /// <c>FUN_140378a30</c>), so a town the imported save lacked has a fresh state by now (<see cref="TownsLacking"/>) and takes its share too.
     /// </summary>
     static void AddArtifacts(SaveGame game, PopulationData data)
     {
