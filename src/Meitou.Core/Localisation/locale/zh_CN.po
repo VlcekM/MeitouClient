@@ -6917,3 +6917,7 @@ msgstr "建造者保留取来的材料"
 #. machine-translated
 msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
 msgstr "建造者在帮忙建造时会一直带着取来的材料，即使最后的材料已由别人送到；建筑完工后，运送工作再把它们收好。没有空间装材料的建造者，若开启了“丢弃物品”，会先把资源送到仓库。否则，排在建造之前的运送工作会在建造者一拿起材料时就一次又一次把它们放回，背包已满的建造者则会去做其他工作，直到腾出空间。"
+
+#. machine-translated
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr "显存即将不足。请在设置中降低贴图质量或绘制距离。"

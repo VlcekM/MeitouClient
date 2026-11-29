@@ -6321,6 +6321,10 @@ msgstr ""
 msgid "Video memory for billboard images. Automatic follows the card's memory."
 msgstr ""
 
+#: src/Meitou.Game/Ui/MemoryWarning.cs
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr ""
+
 #: src/Meitou.Game/Settings/SettingHints.cs
 msgid "View the next higher building floor."
 msgstr ""

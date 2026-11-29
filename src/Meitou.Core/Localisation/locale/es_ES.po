@@ -6087,3 +6087,7 @@ msgstr "Los constructores conservan lo que recogen"
 #. machine-translated
 msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
 msgstr "Un constructor conserva los materiales que ha recogido mientras ayuda a construir, aunque otro haya traído los últimos, y un trabajo de acarreo los guarda cuando el edificio está terminado. Un constructor sin sitio para un material primero lleva recursos al almacén si «Deshacerse de objetos» está activado. Sin esto, un trabajo de acarreo por encima del de construcción devuelve los materiales una y otra vez en cuanto el constructor los lleva, y un constructor con el inventario lleno hace sus otros trabajos hasta que algo le deja sitio."
+
+#. machine-translated
+msgid "Video memory is running low. Lower Texture quality or the draw distances in Settings."
+msgstr "Queda poca memoria de vídeo. Baja la calidad de texturas o las distancias de dibujado en Ajustes."
