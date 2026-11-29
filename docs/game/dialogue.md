@@ -609,7 +609,8 @@ me, 5 captor, 6 friendly, 7 defeated my squad, 8 I beat his squad, 9 killed my f
   stay (Meitou: `SquadMemory.Age`). Besides that, the perception update (`SensoryData::add`, `FUN_1408580d0`) clears it (`FUN_1406788d0`, bit 4 of the looker's platoon memory) when slot 125
   calls the target an enemy and it is imprisoned (`+0x2f8` 2) or a slave in state 1 owned by the looker's faction (`FUN_14032e2a0`: owner hand set, chained
   flag `+0x320`, owner faction status `+0xe0` = the looker's), tagging it NEUTRAL instead (**Verified**, decompile). Meitou (`AggroSystem.EnemyUnlessOwnSlave`):
-  the slave arm, also for one fighting the looker, and a cached ENEMY on such a slave is worked out again at once (#904); the imprisoned arm is not taken. Meitou (`DialogueSystem.TagEnemy`): the alert in `RetaliationSystem`, the stealth-KO
+  the slave arm with its chained test (`LockSystem.Chained`), also for one fighting the looker, and a cached ENEMY on such a slave is worked out again at once (#904); the imprisoned arm is not taken.
+  So an own slave out of its shackles keeps a TEMP_ENEMY tag (DA 6 of `Slaver witness slave lockpicking`, the crime victim's) and stays ENEMY: the guards' fight finds it (#1660). Meitou (`DialogueSystem.TagEnemy`): the alert in `RetaliationSystem`, the stealth-KO
   miss, the crime victim (`CrimeSystem.Witnesses`: `AttackTarget`, threats list and tag, and the criminal tag 7), DA 56, the
   failed kidnap ([carry-loot](carry-loot.md#kidnapping)) and the alarm investigators ([economy](economy.md#town-alarms)).
 - **Readers**: DC 18 (`FUN_140673290`: hours since the time, **9999.99** when never noted), DC 20 (an entry exists), DC 23, DC 52

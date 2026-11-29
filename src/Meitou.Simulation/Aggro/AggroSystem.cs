@@ -1626,8 +1626,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (Fighting(ref s, slot)) return tags | EnemyUnlessOwnSlave(ref s, slot, c);
 
         // The rest (relations, disguise, squad memory, contracts, campaigns) is worked out again on the looker's full looks only (engine choice, for
-        // the look's cost; FullTags). An enemy since enslaved by the looker's faction is worked out at once (#904).
-        if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && c.SlaveState == 1 && c.SlaveOwner == s.Faction)
+        // the look's cost; FullTags). An enemy since enslaved and chained by the looker's faction is worked out at once (#904).
+        if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && OwnChained(ref s, c))
         {
             e.Base = Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
                 : c.Faction == s.Faction || s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Faction, c.Faction)
@@ -1639,18 +1639,25 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// The tag of a character the looker regards as an enemy (<c>FUN_1408580d0</c>, <b>Verified</b>): ENEMY, but NEUTRAL for a slave (state 1) its
-    /// faction owns (<c>FUN_14032e2a0</c>), whose TEMP_ENEMY tag the looker's squad then drops (<c>FUN_1406788d0</c>, <see cref="UntagEffect"/>), so
-    /// slavers no longer take the captives they enslaved after a fight for enemies (#904). The fight shortcut (<see cref="Fighting"/>) stands for
-    /// that tag. The original's other arm, an imprisoned enemy sensed NEUTRAL, is not taken: Meitou counts caged enemies (<c>CagedEnemies</c>).
+    /// The tag of a character the looker regards as an enemy (<c>FUN_1408580d0</c>, <b>Verified</b>): ENEMY, but NEUTRAL for a chained slave its
+    /// faction owns (<see cref="OwnChained"/>), whose TEMP_ENEMY tag the looker's squad then drops (<c>FUN_1406788d0</c>, <see cref="UntagEffect"/>),
+    /// so slavers no longer take the captives they enslaved after a fight for enemies (#904). A slave out of its shackles stays an enemy: guards
+    /// beat a slave whose escape their dialogue answers with an attack (#1660). The fight shortcut (<see cref="Fighting"/>) stands for that tag. The
+    /// original's other arm, an imprisoned enemy sensed NEUTRAL, is not taken: Meitou counts caged enemies (<c>CagedEnemies</c>).
     /// </summary>
     static SenseTag EnemyUnlessOwnSlave(ref Scan s, int slot, CharacterCold c)
     {
-        if (c.SlaveState != 1 || c.SlaveOwner != s.Faction) return SenseTag.Enemy;
+        if (!OwnChained(ref s, c)) return SenseTag.Enemy;
 
         if (s.Squad >= 0) s.Effects?.Emit(s.Self, slot, UntagEffect, Dialogue.MemoryTag.TempEnemy);
         return SenseTag.Neutral;
     }
+
+    /// <summary>
+    /// <c>FUN_14032e2a0</c> with the slave state test beside it (<b>Verified</b>, decompile): a slave (state 1) with the chained flag
+    /// (<see cref="Locks.LockSystem.Chained"/>: shackles worn, picked open or not) whose owner faction is the looker's.
+    /// </summary>
+    static bool OwnChained(ref Scan s, CharacterCold c) => c.SlaveState == 1 && c.SlaveOwner == s.Faction && Locks.LockSystem.Chained(c);
 
     /// <summary>
     /// The character in <paramref name="slot"/> fights the looker or is fought by it (last tick's fights).
