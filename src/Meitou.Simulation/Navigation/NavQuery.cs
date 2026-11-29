@@ -95,6 +95,10 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// choice).
     /// </summary>
     const float PartialStandStill = 1;
+    /// <summary>
+    /// How far (units, X/Z) off a closed door's polygon a walker may stand and still be in it for <see cref="StartDoorAt"/>: on it, up to float error.
+    /// </summary>
+    const float StandsInDoor = 0.01f;
 
     /// <summary>
     /// The navmesh the queries search.
@@ -112,12 +116,15 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         Doors is not null && mesh.DoorOf is { } of && of[polygon] is var d and >= 0 && Doors.IsClosed(mesh.DoorIds![d]);
 
     /// <summary>
-    /// The door polygon <paramref name="start"/> belongs to when that door is closed; null otherwise.
+    /// The closed door whose polygon <paramref name="start"/> is when the walker at <paramref name="from"/> stands in it; null otherwise. A start the
+    /// search snapped to or tried beside the walker gets none, so a walker by a closed gate does not path through it.
     /// </summary>
-    string? ClosedDoorOf(NavRef start)
+    string? StartDoorAt(NavRef start, Vector3 from)
     {
         var mesh = World.Mesh(start.Zone);
-        return IsDoorClosed(mesh, start.Polygon) ? mesh.DoorIds![mesh.DoorOf![start.Polygon]] : null;
+        if (!IsDoorClosed(mesh, start.Polygon) || mesh.DistanceXz(start.Polygon, from.X, from.Z) > StandsInDoor) return null;
+
+        return mesh.DoorIds![mesh.DoorOf![start.Polygon]];
     }
 
     /// <summary>
@@ -287,7 +294,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         }
         if (s_searchScratch is { } last) last.Exhaustive = false;
         if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return PathResult.NotFound;
-        var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent);
+        var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from));
         if (corridor is null) return PathResult.NotFound;
         return new PathResult(Pull(corridor, agent));
     }
@@ -329,7 +336,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (!World.TryFindPolygon(from, StartSnap, out var start, out var startPoint)) return PathResult.NotFound;
         if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint))
             (goal, goalPoint) = (new NavRef(-1, -1), to);
-        var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, partial: true);
+        var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, true, StartDoorAt(start, from));
         return corridor is null ? PathResult.NotFound : new PathResult(Pull(corridor, agent));
     }
 
@@ -337,7 +344,13 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// A* from the start polygon to the goal polygon; null when there is none (or the iteration limit ran out). <paramref name="partial"/>: then the
     /// corridor to the searched polygon nearest the goal point instead.
     /// </summary>
-    public Corridor? FindCorridor(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, bool partial = false)
+    public Corridor? FindCorridor(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, bool partial = false) =>
+        FindCorridor(start, startPoint, goal, goalPoint, agent, partial, null);
+
+    /// <summary>
+    /// As the public overload, with the closed door the walker stands in (<see cref="StartDoorAt"/>; null: none), whose polygons stay open to it.
+    /// </summary>
+    Corridor? FindCorridor(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, bool partial, string? startDoor)
     {
         // The search's table, queue and nodes are the thread's, kept between searches: a fresh set per search was a tenth of the game's garbage
         // (docs/bench.md "Play benchmark").
@@ -348,7 +361,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         var first = scratch.Take(start, startPoint, 0, Vector3.Distance(startPoint, goalPoint));
         nodes[start.Key] = first;
         open.Enqueue(first, first.F);
-        var search = new CorridorSearch(scratch, agent, first, goalPoint, ClosedDoorOf(start));
+        var search = new CorridorSearch(scratch, agent, first, goalPoint, startDoor);
         var (last, nearest, iterations) = Search(ref search, goal, partial);
 
         Interlocked.Increment(ref s_searches);
