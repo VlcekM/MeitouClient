@@ -612,6 +612,11 @@ PLATOON keys (**Verified**):
 - `homebuilding` (handle) is bound through the game's per-frame system-message queue (`FUN_1407b65b0`): only if the building resolves that frame, else the message is
   dropped. Meitou writes the handle of the building's state in the save's zone file (a Meitou save writes a file for
   every visited zone, [Zone files](#zone-files)), else its level-data handle ([handles](#object-handles-and-slot-lists)).
+- `slave count` and `slave<k>` (handles, `C` / `CS` / `I` / `S` / `TYPE`, 1 CHARACTER): the platoon's slave list, the Ownerships set the medic
+  finder's pass 3 walks ([medic jobs](../game/ai-tasks.md#medic-jobs)). The original writes it (**Observed**: a save the original wrote of a long game with many
+  towns visited: 77 entries over 538 platoon records) and does not rebuild it from the slaves' `slaver` handles at load: the character loader (`FUN_140627b30`, **Verified**) copies `slaver` into
+  the owner handle `+0x328` only, while the insert into the owner's set is done by the owner setters (`FUN_14032e430`, `setChainedMode`
+  `FUN_14032e590`, **Verified**).
 - A platoon moved out of a house the player bought: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
   `owned<k>` with that house's entry replaced by the new home, else dropped; `persistent` false when it got no home; `is resident`, `sqt` and
   `hometown` as they were (**Observed**: Squin's `Shek Kingdom_15`, the Longhouse's residents, has the Longhouse as `homebuilding` and `owned0`,
