@@ -36,7 +36,7 @@ sealed class OutpostViews
     /// The snapshot of town <paramref name="t"/>.
     /// </summary>
     static OutpostSnapshot SnapshotOf(PlayerTown t, Dictionary<int, TownPower> power) =>
-        new(t.Number, t.Name, t.Position, t.Radius, t.Owner, t.Public, power.GetValueOrDefault(t.Number));
+        new(t.Number, t.Name, t.Position, t.Radius, t.Owner, t.Public, power.GetValueOrDefault(t.Number)) { Twin = t.Twin };
 
     /// <summary>
     /// Whether <paramref name="published"/> holds exactly the snapshots <paramref name="towns"/> would give now.
@@ -56,5 +56,5 @@ sealed class OutpostViews
     /// </summary>
     static bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
-        && o.Power == power.GetValueOrDefault(t.Number);
+        && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number);
 }

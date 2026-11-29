@@ -644,7 +644,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return spot;
         }
 
-        if (_naturalBounds.ContainsKey(site.Id)) return RockGoal(world.Walkability, site, from);
+        if (_naturalBounds.ContainsKey(site.Id)) return RockGoal(world.Walkability, site.Position, from);
 
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
         if (UseNodeMarker(world, site, from, limit) is { } node) return node;
@@ -703,13 +703,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Where a rock's operator at <paramref name="from"/> walks to (<c>getPosWithinChoppingRange</c> <c>FUN_14059bf30</c>, the foliage branch,
-    /// <b>Verified</b>): <see cref="RockApproach"/> from the rock's position toward the walker, put on the navmesh (<see cref="RockSnap"/>), at the
-    /// height found there; the rock's position when no surface lies within reach. The rock's middle or position is no goal: a large rock's lies
-    /// inside its pile, off the mesh, and no path led there (#1391).
+    /// <b>Verified</b>): <see cref="RockApproach"/> from the rock's position <paramref name="origin"/> toward the walker, put on the navmesh
+    /// (<see cref="RockSnap"/>), at the height found there; the rock's position when no surface lies within reach. The rock's middle or position is
+    /// no goal: a large rock's lies inside its pile, off the mesh, and no path led there (#1391). The interface's Loot walks there too (#1715).
     /// </summary>
-    static Vector3 RockGoal(IWalkability walk, BuildSite site, Vector3 from)
+    public static Vector3 RockGoal(IWalkability walk, Vector3 origin, Vector3 from)
     {
-        var origin = site.Position;
         var toward = from - origin;
         var aim = toward.LengthSquared() > 1e-6f ? origin + Vector3.Normalize(toward) * RockApproach : origin;
         return RockSnap(walk, aim) ?? origin;
@@ -2135,11 +2134,27 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The research the player may queue now (<b>Observed</b>, <c>FUN_1408333b0</c>): not blueprint-only, not exhausted (every repetition done) or
-    /// queued, <c>level</c> within the tech level, requirements met.
+    /// queued, <c>level</c> within the tech level, requirements met, no unmet requirement blueprint-only.
     /// </summary>
     public bool Available(World world, ResearchData r) =>
         !r.BlueprintOnly && !world.Research.Exhausted(_db, r.Id) && !world.Research.IsQueued(r.Id)
-            && r.LevelAt(world.Research.Times(r.Id)) <= world.Research.TechLevel && Met(world, r.Requirements, lenient: true);
+            && r.LevelAt(world.Research.Times(r.Id)) <= world.Research.TechLevel && Met(world, r.Requirements, lenient: true)
+            && !AwaitsBlueprint(world, r.Requirements);
+
+    /// <summary>
+    /// Whether an unmet requirement is <c>blueprint only</c> (<b>Verified</b>, <c>FUN_140830490</c> with its flag set): the research list leaves
+    /// such research out until that blueprint is learned, though the lenient check passes it (Nodachi before Katanas).
+    /// </summary>
+    bool AwaitsBlueprint(World world, IEnumerable<string> requirements)
+    {
+        foreach (var req in requirements)
+        {
+            if (_db.Find(req) is not { } record || RequirementMet(world.Research, record)) continue;
+            if (record.GetBool("blueprint only")) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the research's requirements are all met.
@@ -2326,8 +2341,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_researchVersion == world.Research.Version && _machinesVersion == machines && _researchZone == zone) return _publishedResearch;
 
         // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing or paying at once.
-        bool recent = (ulong)(world.Tick - _researchBuilt) < ResearchRefreshTicks;
+        // queueing or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        ulong since = (ulong)(world.Tick - _researchBuilt);
+        bool recent = since is > 0 and < ResearchRefreshTicks;
         return _researchLists == lists && recent ? _publishedResearch : null;
     }
 

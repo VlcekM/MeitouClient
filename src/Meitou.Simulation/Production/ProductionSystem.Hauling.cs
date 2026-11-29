@@ -42,22 +42,9 @@ public sealed partial class ProductionSystem
         bool changed = Array.Exists(m.Inputs, i => i.Invalid) && TakeRidOf(world, cold, inv, at, m);
         changed |= PutCarried(inv, m);
 
-        // A full output is taken only when some storage takes it; without one the machine stays full.
-        bool took = false;
-        if (m.Output is { Count: > 0 } output && (output.Full || autoHaul) && _items.Create(output.Recipe.Item, output.Count) is { } made
-            && StorageFor(world, site, made, cold, at) is not null)
-        {
-            int moved = Placed(inv, made);
-            if (moved > 0) { output.Count -= moved; changed = took = true; }
-        }
-
-        // A bench full on its first craft: its finished items a storage takes (#762), and the leftovers of its unused sections with them.
-        if (m.Craft is { } craft && CraftFull(craft) && TakeDone(craft, inv, i => StorageFor(world, site, i, cold, at) is not null))
-        {
-            TakeRidOf(world, cold, inv, at, m);
-            changed = took = true;
-        }
-
+        bool took = TakeFullOutput(world, cold, inv, at, site, m, autoHaul);
+        took |= TakeFullBench(world, cold, inv, at, site, m);
+        changed |= took;
         if (changed) world.Machines.Touch();
 
         // The carried output goes to the storage once a full output was taken, or while the output stays full (no room to take it): not for a
@@ -69,6 +56,34 @@ public sealed partial class ProductionSystem
         if (autoHaul || m.Craft is { Queue.Count: 0 }) return false;
 
         return FetchInput(world, cold, inv, at, site, m, unload);
+    }
+
+    /// <summary>
+    /// An operator's take of its machine's output (row 92): a full one (with <paramref name="autoHaul"/> any) only when some storage or machine
+    /// takes it, and only as much as that target wants (<see cref="TakeCount"/>); without one the machine stays full. True when any moved.
+    /// </summary>
+    bool TakeFullOutput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool autoHaul)
+    {
+        if (m.Output is not { Count: > 0 } output || !(output.Full || autoHaul)) return false;
+        if (_items.Create(output.Recipe.Item, 1) is not { } unit || StorageFor(world, site, unit, cold, at) is not { } target) return false;
+
+        int before = output.Count;
+        TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target), inv);
+        return output.Count != before;
+    }
+
+    /// <summary>
+    /// An operator's take at a bench full on its first craft whose first finished item a storage takes (#762): that item up to the target's count
+    /// (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>). True when the finished item moved.
+    /// </summary>
+    bool TakeFullBench(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m)
+    {
+        if (m.Craft is not { Done: [var done, ..] } craft || !CraftFull(craft)) return false;
+        if (StorageFor(world, site, done, cold, at) is not { } target) return false;
+        if (TakeListed(world, inv, m, null, done.Record, TakeCount(world, cold, at, m, done, target)) == 0) return false;
+
+        TakeRidOf(world, cold, inv, at, m);
+        return true;
     }
 
     /// <summary>
@@ -268,6 +283,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// How many units of <paramref name="unit"/>'s record a player's row 92 takes out of <paramref name="source"/> for the storage or machine
+    /// <paramref name="target"/> it carries them to (<c>Task_EmptyMachine</c>'s slot 5, <see cref="FillDemand"/>): 5 for a storage, as the original's
+    /// count returns 5 at the first storage of its candidates that takes the item, and the target is one of them; for a machine its inputs' room for
+    /// the item, or what the town wants (<see cref="FillDemand.Count"/>) when that is more.
+    /// </summary>
+    int TakeCount(World world, CharacterCold cold, Vector3 at, Machine source, ItemInstance unit, string target)
+    {
+        if (world.Machines.Find(target) is not { } into) return 0;
+        if (into.Data.IsStorage) return FillDemand.ElsewhereCount;
+
+        int town = FillDemand.Count(world, _towns, cold, at, unit, source.Site, source.Data.Id);
+        return Math.Max(town, InputRoom(into, unit.Record));
+    }
+
+    /// <summary>
     /// Takes up to <paramref name="limit"/> units of <paramref name="want"/> out of a producer's output into <paramref name="inv"/>.
     /// </summary>
     void TakeOutput(Machine store, string want, int limit, Inventory inv)
@@ -351,35 +381,6 @@ public sealed partial class ProductionSystem
     /// Whether a bench's output takes no more of its first craft (<see cref="OutputFull"/>).
     /// </summary>
     static bool CraftFull(CraftState state) => state.Queue.Count > 0 && OutputFull(state, state.Queue[0].Option);
-
-    /// <summary>
-    /// Moves a bench's finished items that <paramref name="takes"/> into the inventory, the instances themselves so a crafted piece keeps its
-    /// quality and model; true when any moved. What finds no room stays in the bench.
-    /// </summary>
-    static bool TakeDone(CraftState state, Inventory inv, Func<ItemInstance, bool> takes)
-    {
-        bool moved = false;
-        for (int k = 0; k < state.Done.Count; k++)
-        {
-            var item = state.Done[k];
-            if (!takes(item)) continue;
-
-            int before = item.Quantity;
-            state.Done.RemoveAt(k);
-            if (inv.Add(item))
-            {
-                moved = true;
-                k--;
-                continue;
-            }
-
-            // Inventory.Add leaves the units it could not place on the item; keep going in case a smaller finished item fits.
-            moved |= item.Quantity < before;
-            state.Done.Insert(k, item);
-        }
-
-        return moved;
-    }
 
     /// <summary>
     /// A bench's <c>CraftingBuilding::getItemsWeWantRidOf</c> (<c>FUN_1402b5450</c>, <b>Verified</b>): its output's first finished item, then each
@@ -476,42 +477,29 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A storage hauler's take of a bench's leftovers at the bench (row 92 at a source the fill finder gave, <see cref="BenchOffers"/>): every
-    /// leftover unit <paramref name="takes"/> accepts that the inventory has room for. True when any moved.
-    /// </summary>
-    bool TakeLeftovers(World world, Machine m, Inventory inv, Func<ItemInstance, bool> takes)
-    {
-        bool moved = false;
-        foreach (var input in m.Inputs)
-        {
-            foreach (var stray in input.Strays.ToList())
-            {
-                if (_items.Create(stray.Item, 1) is not { } one || !takes(one)) continue;
-
-                moved |= TakeListed(world, inv, m, input, stray.Item, stray.Count) > 0;
-            }
-        }
-
-        return moved;
-    }
-
-    /// <summary>
     /// Whether <paramref name="from"/>'s output holds something <paramref name="store"/> takes and has room for and <paramref name="inv"/> has room
-    /// to carry: its output slot's item, or a bench's finished item or, while it holds one, a listed leftover (<see cref="BenchOffers"/>).
+    /// to carry: its output slot's item, or while a bench's output holds an item an entry of its list (<see cref="BenchOffers"/>), the take
+    /// <see cref="HaulOffer"/> picks.
     /// </summary>
     bool Offers(Machine from, Machine store, Inventory inv)
     {
-        if (from.Output is { Count: > 0 } output && _items.Create(output.Recipe.Item, 1) is { } one && store.Data.Accepts(one.Record, one.Type)
-            && Fits(store.Storage!, one) && inv.HasRoomFor(one))
-            return true;
+        if (from.Output is { Count: > 0 } output && HaulCarries(store, inv, output.Recipe.Item)) return true;
 
-        if (from.Craft is not { Done.Count: > 0 } craft) return false;
-        if (craft.Done.Any(i => store.Data.Accepts(i.Record, i.Type) && Fits(store.Storage!, i) && inv.HasRoomFor(i))) return true;
-
-        // A bench whose output holds an item also offers its listed leftovers (BenchOffers).
-        return RidOf(from).Exists(e => e.Slot is not null && _items.Create(e.Item, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type)
-            && Fits(store.Storage!, unit) && inv.HasRoomFor(unit));
+        return from.Craft is { Done.Count: > 0 } && HaulOffer(from, store, inv).Item is not null;
     }
+
+    /// <summary>
+    /// The entry of a bench's list (<see cref="RidOf"/>) a "Hauling to" job takes for <paramref name="store"/>: the first it can carry there
+    /// (<see cref="HaulCarries"/>); none (a null item) without one.
+    /// </summary>
+    (InputSlot? Slot, string Item) HaulOffer(Machine from, Machine store, Inventory inv) => RidOf(from).Find(e => HaulCarries(store, inv, e.Item));
+
+    /// <summary>
+    /// Whether a unit of <paramref name="record"/> is one <paramref name="store"/> accepts and has room for and <paramref name="inv"/> has room to
+    /// carry.
+    /// </summary>
+    bool HaulCarries(Machine store, Inventory inv, string record) =>
+        _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && Fits(store.Storage!, unit) && inv.HasRoomFor(unit);
 
     /// <summary>
     /// Where <paramref name="site"/>'s output <paramref name="item"/> goes (the per-item storage finder <c>FUN_14059acd0</c>, <b>Verified</b>): the

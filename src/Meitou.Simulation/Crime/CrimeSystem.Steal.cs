@@ -36,6 +36,18 @@ public sealed partial class CrimeSystem
     /// Trains the thief's thievery (null: no XP).
     /// </summary>
     public XpService? Xp { get; set; }
+    /// <summary>
+    /// The theft rolls drawn so far (steal and fence), which vary each draw within a tick (<see cref="DrawCounter"/>). Hashed, not saved: a loaded
+    /// world counts from 0 again (engine).
+    /// </summary>
+    ulong _theftDraws;
+
+    /// <summary>
+    /// The counter of a theft roll's draw (the steal roll, the fence roll): the tick's, varied by every such roll drawn before, so a retry in the
+    /// same tick draws anew. The paused interface's commands all run on the coming tick's number, so a tick-keyed draw gave every retry while paused
+    /// the same outcome (#1717); the original draws from its global generator each time (<c>FUN_1409b1c10</c>). Serial phases.
+    /// </summary>
+    internal ulong DrawCounter(World world) => Rng.Mix((ulong)world.Tick) ^ ++_theftDraws;
 
     /// <summary>
     /// The effective thievery: stat 10 times its body multiplier.
@@ -373,8 +385,9 @@ public sealed partial class CrimeSystem
     /// notices the thief unless a draw falls under <paramref name="chance"/> (0: always caught, 1 or more: never), with the game's outcome of
     /// <see cref="Steal(World, int, StealSource, TakeKind)"/>: a watcher in bed may only speak, else it gets up, says event 8 and remembers the
     /// thief, and the thief gets a Theft (timer 30) against <paramref name="faction"/> with <paramref name="victim"/> as its victim; thievery XP
-    /// as the game's roll. The draw is the world seed's, the thief's, the victim's (else the watcher's) and the tick's. No pending crime is set
-    /// before the roll (<see cref="SetPending"/> does that). True when caught. Serial phases.
+    /// as the game's roll. The draw is the world seed's, the thief's, the victim's (else the watcher's) and the tick's, varied by each theft roll
+    /// before it (<see cref="DrawCounter"/>). No pending crime is set before the roll (<see cref="SetPending"/> does that). True when caught. Serial
+    /// phases.
     /// </summary>
     public bool StealRoll(World world, CharacterId thief, CharacterId watcher, float chance, int faction, CharacterId victim)
     {
@@ -404,12 +417,13 @@ public sealed partial class CrimeSystem
     /// The chance the inventory window prints for a take of <paramref name="item"/> out of another faction's character (<c>FUN_140712920</c>
     /// "Stealing chance:", <b>Observed</b>): the roll's p with the item passed, so an equipped item shows the x0.75 even though the drag rolls without
     /// it. Null when the take is not a steal (<see cref="Pickpocket"/>'s gates) or the owner does not watch (engine choice: the original's gate for a
-    /// down owner is <b>Unknown</b>).
+    /// down owner is <b>Unknown</b>). Null too for one an inventory access filter makes the player's own.
     /// </summary>
     public static float? StealChanceOf(World world, int thief, int owner, Items.ItemInstance item)
     {
         var table = world.Characters;
-        if (table.Cold(thief) is not { } c || table.Cold(owner) is not { IsPlayer: false } o || o.Faction == c.Faction || !IsStealing(world, o))
+        if (table.Cold(thief) is not { } c || table.Cold(owner) is not { IsPlayer: false } o || o.Faction == c.Faction || !IsStealing(world, o)
+            || Carrying.CarrySystem.OwnInventory(world, thief, owner))
             return null;
 
         return PickpocketChance(c, o, item);
@@ -442,7 +456,7 @@ public sealed partial class CrimeSystem
         var table = world.Characters;
         var c = table.Cold(thief)!;
         var thiefId = table.IdOf(thief);
-        ulong key = Rng.Hash(world.Seed, Rng.Key(thiefId) ^ salt, RngPurpose.Steal, (ulong)world.Tick);
+        ulong key = Rng.Hash(world.Seed, Rng.Key(thiefId) ^ salt, RngPurpose.Steal, DrawCounter(world));
         bool caught = w >= 0 && Rng.Float(key) > p;
         if (caught)
         {
