@@ -62,6 +62,11 @@ requires visibility, read→write execution ordering; `GpuPass` applies the merg
 label immediately, no pass reordering). Repeated upload writes require transfer ordering;
 draw-buffer blits/mips/readback follow command order.
 
+A texture made while a frame is open gets its move from UNDEFINED to GENERAL on the frame's pre-frame buffer, submitted after any immediate
+buffer: a texture cleared or filled on an immediate buffer passes that buffer to `GpuContext.CreateTexture(desc, cmd)`, so the move comes
+first. **Verified** (validation layer, #1740's save, Extreme, 2026-11-30): `LampTiles` cleared its atlas in UNDEFINED that way (the move after
+it lets a driver drop the clear); with the buffer passed the error is gone.
+
 Own GLSL through bundled shaderc; GlslProgramCompiler legacy cache3/native4, stage interface
 locations and SPIR-V binding shifts. LegacyProgram set0 named blocks/samplers pushed, set1 dynamic
 loose uniforms; resolve handles ahead. Native program layouts come from reflection, not one

@@ -1090,7 +1090,8 @@ internal sealed unsafe class GiProbes : IDisposable
         images[9] = SampledImage(_nearest, frame.Surface);
         images[10] = SampledImage(_nearest, frame.Depth);
         var tiles = TileImage;
-        var before = SampledImage(_nearest, last ?? frame.Surface);
+        // Without a last frame the pooled target stands in (the shader reads neither then): a float image, as the sampler is; the surface is uint.
+        var before = SampledImage(_nearest, last ?? pooled);
         var beforePooled = SampledImage(_nearest, pooled);
 
         cmd.BeginLabel("gi character gather");

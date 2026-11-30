@@ -65,9 +65,11 @@ sealed unsafe class LampTiles : IDisposable
         ], GpuSetLayout.Bindless);
         _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "lamp tile fill"));
         var use = TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst;
-        _atlas = ctx.CreateTexture(new TextureDesc(InternalFormat.R16, AtlasSize, AtlasSize, Use: use, Name: "lamp tiles"));
 
+        // The atlas's move into the general layout goes on the clear's own buffer: made mid-frame (the first frame with tiled lamps), it went on the
+        // frame's pre-frame buffer, which runs after this one, and its move from the undefined layout let the driver drop the clear.
         var cmd = ctx.Device.BeginImmediate();
+        _atlas = ctx.CreateTexture(new TextureDesc(InternalFormat.R16, AtlasSize, AtlasSize, Use: use, Name: "lamp tiles"), cmd);
         var clear = new ClearColorValue(1f, 1f, 1f, 1f);
         var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1);
         ctx.Device.Vk.CmdClearColorImage(cmd, ctx.Device.NativeImage(_atlas), ImageLayout.General, &clear, 1, &range);
