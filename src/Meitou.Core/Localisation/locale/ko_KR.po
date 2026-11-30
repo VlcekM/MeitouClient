@@ -6219,3 +6219,34 @@ msgstr "건설자가 무료 업그레이드를 완료"
 #. machine-translated
 msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
 msgstr "건물에 이미 있는 것보다 더 많은 자재가 필요 없는 업그레이드(예: Hybrid Stone Mine II)를 건설자가 완료합니다. 게임에서는 이런 업그레이드가 오지 않는 자재를 기다리기 때문에 미완성으로 남습니다."
+
+msgid "Resolution"
+msgstr "해상도"
+
+#. machine-translated
+msgid "Exclusive"
+msgstr "전용"
+
+#. machine-translated
+msgid "Exclusive full screen"
+msgstr "전용 전체 화면"
+
+#. machine-translated
+msgid "{1} x {2}"
+msgstr "{1} x {2}"
+
+#. machine-translated
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgstr "테두리 없음은 모니터 고유 해상도로 화면을 채우고 다른 창으로 즉시 전환됩니다. 전용은 모니터를 아래 해상도로 바꿉니다. 테두리 없음이 제대로 동작하지 않을 때 사용하세요."
+
+#. machine-translated
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgstr "창의 크기, 그리고 전용 전체 화면에서의 모니터 모드. 자동: 최대화된 창, 모니터 고유 모드."
+
+#. machine-translated
+msgid "Fill the monitor with the game."
+msgstr "게임으로 모니터를 채웁니다."
+
+#. machine-translated
+msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgstr "테두리 없는 창 대신 모니터를 게임 자체 해상도(게임 내 디스플레이 설정)로 바꿉니다. 테두리 없음이 제대로 동작하지 않을 때 사용하세요."

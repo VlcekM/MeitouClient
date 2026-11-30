@@ -79,6 +79,62 @@ static class GlfwMonitors
     }
 
     /// <summary>
+    /// The sizes of the video modes of the monitor full screen goes to (<see cref="Target"/>), each once, by width then height; empty without
+    /// GLFW.
+    /// </summary>
+    public static unsafe IReadOnlyList<(int Width, int Height)> VideoModeSizes(IWindow window, int? monitorIndex)
+    {
+        try
+        {
+            var glfw = GlfwProvider.GLFW.Value;
+            var monitor = Target(glfw, window, monitorIndex, followWindow: true);
+            if (monitor == null) return [];
+
+            var modes = glfw.GetVideoModes(monitor, out int count);
+            var sizes = new SortedSet<(int Width, int Height)>();
+            for (int i = 0; i < count; i++) sizes.Add((modes[i].Width, modes[i].Height));
+            return [.. sizes];
+        }
+        catch (Exception e) when (e is NotSupportedException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// The video mode of <paramref name="monitor"/> with size <paramref name="size"/> and the highest refresh rate, or null when it has none of
+    /// that size.
+    /// </summary>
+    public static unsafe (int Width, int Height, int Refresh)? FastestMode(Glfw glfw, Silk.NET.GLFW.Monitor* monitor, Vector2D<int> size)
+    {
+        var modes = glfw.GetVideoModes(monitor, out int count);
+        (int Width, int Height, int Refresh)? best = null;
+        for (int i = 0; i < count; i++)
+        {
+            var mode = modes[i];
+            if (mode.Width != size.X || mode.Height != size.Y) continue;
+            if (best is { } b && b.Refresh >= mode.RefreshRate) continue;
+
+            best = (mode.Width, mode.Height, mode.RefreshRate);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The work area (corner and size) of the monitor <see cref="Target"/> picks, or null without GLFW.
+    /// </summary>
+    public static unsafe (Vector2D<int> Origin, Vector2D<int> Size)? WorkArea(IWindow window, int? monitorIndex)
+    {
+        var glfw = GlfwProvider.GLFW.Value;
+        var monitor = Target(glfw, window, monitorIndex, followWindow: true);
+        if (monitor == null) return null;
+
+        glfw.GetMonitorWorkarea(monitor, out int x, out int y, out int width, out int height);
+        return (new Vector2D<int>(x, y), new Vector2D<int>(width, height));
+    }
+
+    /// <summary>
     /// The 1-based requested GLFW monitor, or null when <paramref name="monitorIndex"/> is absent or outside the current monitor list.
     /// </summary>
     static unsafe Silk.NET.GLFW.Monitor* Requested(Glfw glfw, int? monitorIndex)

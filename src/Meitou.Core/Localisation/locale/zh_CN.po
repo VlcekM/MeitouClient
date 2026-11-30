@@ -7052,3 +7052,34 @@ msgstr "建造者完成无需额外材料的升级"
 #. machine-translated
 msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
 msgstr "建造者会完成所需材料不超过建筑已有材料的升级，例如 Hybrid Stone Mine II。在游戏中，这种升级会一直等待永远不会到来的材料，因此始终无法完工。"
+
+msgid "Resolution"
+msgstr "分辨率"
+
+#. machine-translated
+msgid "Exclusive"
+msgstr "独占"
+
+#. machine-translated
+msgid "Exclusive full screen"
+msgstr "独占全屏"
+
+#. machine-translated
+msgid "{1} x {2}"
+msgstr "{1} x {2}"
+
+#. machine-translated
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgstr "无边框以显示器自身的分辨率铺满屏幕，并可立即切换到其他窗口。独占会把显示器切换到下方的分辨率：如果无边框无法正常工作，请使用它。"
+
+#. machine-translated
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgstr "窗口的大小，以及独占全屏时显示器的模式。自动：最大化的窗口，显示器自身的模式。"
+
+#. machine-translated
+msgid "Fill the monitor with the game."
+msgstr "用游戏铺满显示器。"
+
+#. machine-translated
+msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgstr "将显示器切换为游戏自己的分辨率（游戏内的显示设置），而不是无边框窗口。如果无边框无法正常工作，请使用它。"

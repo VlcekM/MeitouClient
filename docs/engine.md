@@ -20,7 +20,7 @@ KenshiCamera follows pivot/boom/zoom/pitch/ground constraints from [camera](form
 Engine choices: pivot500*clamp(boom/600,0.1,1), keys1.5rad/s, mouse0.005rad/pixel; terrain-ground
 pivot rather than building support. Free-camera ; follows smoothed flight, exits at ground hit.
 InputState consumes events once per tick; commands apply at world boundaries, not UI callbacks.
-meitou.user.json persists fps/vsync/fullscreen/tickRate/simThreads/graphics/bindings (layout and versioning: [launcher](launcher.md#graphics)); renderer
+meitou.user.json persists fps/vsync/fullscreen/exclusiveFullScreen/resolution/tickRate/simThreads/graphics/bindings (layout and versioning: [launcher](launcher.md#graphics)); renderer
 settings and current key list belong in viewer. Quicksave F5/loadF9; cinematic F6/hideUI F7.
 
 ## Host and loading

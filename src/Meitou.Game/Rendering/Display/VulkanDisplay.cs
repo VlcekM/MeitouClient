@@ -416,6 +416,18 @@ public sealed unsafe class VulkanDisplay : IDisposable
     public bool VSync { get => _presenter?.VSync ?? false; set { if (_presenter is not null) _presenter.VSync = value; } }
 
     /// <summary>
+    /// Whether the driver may take the monitor for the window (<see cref="VulkanPresenter.ExclusiveAllowed"/>, the Exclusive screen mode).
+    /// </summary>
+    public bool ExclusiveAllowed
+    {
+        get => _presenter?.ExclusiveAllowed ?? false;
+        set
+        {
+            if (_presenter is not null) _presenter.ExclusiveAllowed = value;
+        }
+    }
+
+    /// <summary>
     /// True while the swapchain goes through AMD's frame-interpolation layer (the Frame generation setting, when it could be honoured; false after a
     /// fallback).
     /// </summary>

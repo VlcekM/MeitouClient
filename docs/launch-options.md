@@ -140,7 +140,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--yaw <deg>` / `--pitch <deg>` | degrees | `30` / `35` | Starting camera heading and pitch above the horizon. |
 | `--distance <u>` | units | matches radius | Camera boom distance. |
 | `--fly-to <x>,<z>` | world X,Z | | With `--screenshot`: moves the camera to `(x, z)` before capturing. |
-| `--windowed` | | off (fullscreen) | Opens a bordered window (maximized unless `--size` is given). |
+| `--windowed` | | off (fullscreen) | Opens a bordered window (at `--size`, else the Resolution setting, else maximized). |
 | `--hidden-window` | | off | Creates an invisible window (implies `--windowed`) for unattended runs like `--play-bench`. Renders and presents normally. |
 | `--headless` | | off | Runs without a window, swapchain, or audio, rendering offscreen at `--size` (default `1920x1080`, 30 FPS unless `--fps-limit` is set). Designed for the agent channel. Also enabled by `MEITOU_HEADLESS=1`. |
 | `--gpu <n or name>` | number in log.txt's `gpu` list, or a part of the name | the Graphics card setting | Draws on that Vulkan device for this run; a missing or unusable one falls back to the best ([native renderer](renderer-native.md#which-gpu)). |

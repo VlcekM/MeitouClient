@@ -6225,3 +6225,34 @@ msgstr "Строители завершают бесплатные улучше�
 #. machine-translated
 msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
 msgstr "Строители завершают улучшение, которому не нужно больше материалов, чем уже есть у здания, например Hybrid Stone Mine II. В игре такое улучшение ждёт материалов, которые никогда не придут, и остаётся недостроенным."
+
+msgid "Resolution"
+msgstr "Разрешение"
+
+#. machine-translated
+msgid "Exclusive"
+msgstr "Эксклюзивный"
+
+#. machine-translated
+msgid "Exclusive full screen"
+msgstr "Эксклюзивный полноэкранный режим"
+
+#. machine-translated
+msgid "{1} x {2}"
+msgstr "{1} x {2}"
+
+#. machine-translated
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgstr "Без рамки заполняет монитор в его собственном разрешении и мгновенно переключается на другие окна. Эксклюзивный переводит монитор в разрешение ниже: используйте его, если режим без рамки у вас не работает."
+
+#. machine-translated
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgstr "Размер окна и режим монитора в эксклюзивном полноэкранном режиме. Автоматически: развёрнутое окно, собственный режим монитора."
+
+#. machine-translated
+msgid "Fill the monitor with the game."
+msgstr "Заполнить монитор игрой."
+
+#. machine-translated
+msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgstr "Перевести монитор в собственное разрешение игры (настройки экрана в игре) вместо окна без рамки. Используйте его, если режим без рамки у вас не работает."

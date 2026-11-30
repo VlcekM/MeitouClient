@@ -6222,3 +6222,34 @@ msgstr "Bauarbeiter beenden kostenlose Ausbauten"
 #. machine-translated
 msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
 msgstr "Bauarbeiter beenden einen Ausbau, der nicht mehr Materialien braucht, als das Gebäude schon hat, etwa Hybrid Stone Mine II. Im Spiel wartet ein solcher Ausbau auf Materialien, die nie kommen, und bleibt deshalb unfertig."
+
+msgid "Resolution"
+msgstr "Auflösung"
+
+#. machine-translated
+msgid "Exclusive"
+msgstr "Exklusiv"
+
+#. machine-translated
+msgid "Exclusive full screen"
+msgstr "Exklusiver Vollbildmodus"
+
+#. machine-translated
+msgid "{1} x {2}"
+msgstr "{1} x {2}"
+
+#. machine-translated
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgstr "Randlos füllt den Monitor in seiner eigenen Auflösung und wechselt sofort weg. Exklusiv stellt den Monitor auf die Auflösung darunter um: nutze es, wenn randlos bei dir nicht funktioniert."
+
+#. machine-translated
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgstr "Die Größe des Fensters und der Modus des Monitors im exklusiven Vollbild. Automatisch: ein maximiertes Fenster, der eigene Modus des Monitors."
+
+#. machine-translated
+msgid "Fill the monitor with the game."
+msgstr "Den Monitor mit dem Spiel füllen."
+
+#. machine-translated
+msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgstr "Den Monitor auf die eigene Auflösung des Spiels umstellen (Anzeige-Einstellungen im Spiel) statt eines randlosen Fensters. Nutze es, wenn randlos bei dir nicht funktioniert."

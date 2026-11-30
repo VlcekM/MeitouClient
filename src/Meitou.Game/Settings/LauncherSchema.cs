@@ -28,6 +28,16 @@ static class LauncherSchema
     /// The names a setting's <see cref="SettingDescription.Renderer"/> takes.
     /// </summary>
     const string VulkanRenderer = "vulkan", MetalRenderer = "metal";
+    /// <summary>
+    /// The launcher's Full screen hint: borderless or, on Vulkan with <see cref="ExclusiveHint"/>'s switch, exclusive.
+    /// </summary>
+    const string FullScreenHint = "Fill the monitor with the game.";
+    /// <summary>
+    /// The launcher's Exclusive full screen hint (the game's Display page has the choice and the Resolution row).
+    /// </summary>
+    const string ExclusiveHint =
+        "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless "
+            + "does not work for you.";
 
     /// <summary>
     /// The switches that need tessellation shaders: Vulkan only (the Metal renderer has none, docs/metal-backend.md "Tessellation").
@@ -431,7 +441,14 @@ static class LauncherSchema
             new()
             {
                 Key = Key(nameof(UserConfig.FullScreen)), Kind = SettingKind.Toggle, Name = "Full screen",
-                Description = SettingHints.SliderHint("Full screen"), Default = defaults.FullScreen ? 1 : 0, On = "Borderless", Off = "Window",
+                Description = FullScreenHint, Default = defaults.FullScreen ? 1 : 0, Off = "Window",
+            },
+            new()
+            {
+                // The Resolution row is the game's alone: the launcher cannot list the monitor's modes.
+                Key = Key(nameof(UserConfig.ExclusiveFullScreen)), Kind = SettingKind.Toggle, Name = "Exclusive full screen",
+                Description = ExclusiveHint, Default = defaults.ExclusiveFullScreen ? 1 : 0,
+                ShownWhen = new() { Key = Key(nameof(UserConfig.FullScreen)), Value = 1 }, Renderer = VulkanRenderer,
             },
             new()
             {

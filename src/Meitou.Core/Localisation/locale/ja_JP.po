@@ -6219,3 +6219,34 @@ msgstr "建築者が追加資材不要のアップグレードを完了する"
 #. machine-translated
 msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
 msgstr "建物がすでに持っている以上の資材を必要としないアップグレード（Hybrid Stone Mine II など）を建築者が完了させます。ゲームでは、そのようなアップグレードは決して届かない資材を待ち続けるため、未完成のままになります。"
+
+msgid "Resolution"
+msgstr "解像度"
+
+#. machine-translated
+msgid "Exclusive"
+msgstr "排他"
+
+#. machine-translated
+msgid "Exclusive full screen"
+msgstr "排他フルスクリーン"
+
+#. machine-translated
+msgid "{1} x {2}"
+msgstr "{1} x {2}"
+
+#. machine-translated
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgstr "ボーダーレスはモニター本来の解像度で画面を埋め、すぐに他のウィンドウへ切り替えられます。排他はモニターを下の解像度に切り替えます。ボーダーレスがうまく動かない場合に使ってください。"
+
+#. machine-translated
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgstr "ウィンドウのサイズと、排他フルスクリーンでのモニターのモード。自動: 最大化したウィンドウ、モニター本来のモード。"
+
+#. machine-translated
+msgid "Fill the monitor with the game."
+msgstr "ゲームでモニターを埋めます。"
+
+#. machine-translated
+msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgstr "ボーダーレスウィンドウの代わりに、モニターをゲーム自身の解像度（ゲーム内のディスプレイ設定）に切り替えます。ボーダーレスがうまく動かない場合に使ってください。"

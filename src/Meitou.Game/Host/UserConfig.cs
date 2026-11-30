@@ -396,10 +396,23 @@ sealed class UserConfig
     /// </summary>
     public float CharacterFlightSeconds { get; set; } = DefaultFlightSeconds;
     /// <summary>
-    /// Borderless full screen (the Tab panel, Alt+Enter); <c>--windowed</c> starts in a window for one run.
+    /// Full screen (the Display page's Full screen row, Alt+Enter): borderless, or with <see cref="ExclusiveFullScreen"/> at a video mode of its
+    /// own; <c>--windowed</c> starts in a window for one run.
     /// </summary>
     [BenchmarkNeutral]
     public bool FullScreen { get; set; } = true;
+    /// <summary>
+    /// With <see cref="FullScreen"/>, the Exclusive screen mode (<see cref="Rendering.Display.ScreenMode.Exclusive"/>): the monitor switches to
+    /// <see cref="Resolution"/>'s video mode, as the original's Full screen option; off, borderless full screen at the monitor's own mode.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ExclusiveFullScreen { get; set; }
+    /// <summary>
+    /// The Resolution row's size, <c>1920x1080</c>: the Exclusive full screen's video mode (the monitor's own one when it has none of that size) and
+    /// the window's size, no larger than the work area (<c>--size</c> wins for its run); null is Automatic: the monitor's own mode, a maximized window.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? Resolution { get; set; }
     /// <summary>
     /// The monitor full screen goes to, 1-based in GLFW's order (as <c>--monitor</c>, which wins for its run), the window starts on too; 0 (or a
     /// monitor no longer there) is automatic: the one the window is on, else the primary (docs/viewer.md, Alt+Enter).

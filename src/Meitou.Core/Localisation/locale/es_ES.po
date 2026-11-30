@@ -6222,3 +6222,34 @@ msgstr "Los constructores terminan las mejoras gratuitas"
 #. machine-translated
 msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
 msgstr "Los constructores terminan una mejora que no necesita más materiales de los que ya tiene el edificio, como Hybrid Stone Mine II. En el juego, esa mejora espera materiales que nunca llegan, así que se queda sin terminar."
+
+msgid "Resolution"
+msgstr "Resolución"
+
+#. machine-translated
+msgid "Exclusive"
+msgstr "Exclusiva"
+
+#. machine-translated
+msgid "Exclusive full screen"
+msgstr "Pantalla completa exclusiva"
+
+#. machine-translated
+msgid "{1} x {2}"
+msgstr "{1} x {2}"
+
+#. machine-translated
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgstr "Sin bordes llena el monitor a su propia resolución y permite cambiar de ventana al instante. Exclusiva cambia el monitor a la resolución de abajo: úsala si sin bordes no te funciona."
+
+#. machine-translated
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgstr "El tamaño de la ventana y el modo del monitor en pantalla completa exclusiva. Automático: una ventana maximizada, el modo propio del monitor."
+
+#. machine-translated
+msgid "Fill the monitor with the game."
+msgstr "Llena el monitor con el juego."
+
+#. machine-translated
+msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgstr "Cambia el monitor a la resolución propia del juego (ajustes de Pantalla en el juego) en lugar de una ventana sin bordes. Úsala si sin bordes no te funciona."

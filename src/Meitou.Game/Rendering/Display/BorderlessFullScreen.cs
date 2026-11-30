@@ -30,12 +30,10 @@ public static class BorderlessFullScreen
         if (IsOn(window))
         {
             Leave(window);
-            Console.WriteLine("window    bordered");
             return;
         }
 
-        if (OperatingSystem.IsWindows()) EnterBorderless(window, monitorIndex, followWindow);
-        else WindowManagerFullScreen.Enter(window, monitorIndex, followWindow);
+        Enter(window, monitorIndex, followWindow);
     }
 
     /// <summary>
@@ -56,15 +54,26 @@ public static class BorderlessFullScreen
     {
         if (!IsOn(window)) return;
 
-        if (OperatingSystem.IsWindows()) PlaceBorderless(window, monitorIndex, followWindow: true);
-        else WindowManagerFullScreen.MoveTo(window, monitorIndex);
+        // By the window's mode, not the platform: on Windows the Exclusive screen mode is GLFW's full screen too.
+        if (WindowManagerFullScreen.IsOn(window)) WindowManagerFullScreen.MoveTo(window, monitorIndex);
+        else PlaceBorderless(window, monitorIndex, followWindow: true);
     }
 
     /// <summary>
-    /// Back to the bordered, maximized window.
+    /// Borderless full screen: on Windows a borderless window over the monitor, elsewhere the window manager's full screen.
     /// </summary>
-    static void Leave(IWindow window)
+    internal static void Enter(IWindow window, int? monitorIndex, bool followWindow)
     {
+        if (OperatingSystem.IsWindows()) EnterBorderless(window, monitorIndex, followWindow);
+        else WindowManagerFullScreen.Enter(window, monitorIndex, followWindow);
+    }
+
+    /// <summary>
+    /// Back to the bordered, maximized window, from either full screen.
+    /// </summary>
+    internal static void Leave(IWindow window)
+    {
+        Console.WriteLine("window    bordered");
         if (WindowManagerFullScreen.IsOn(window) && window.Native?.Glfw is { } glfwWindow)
         {
             WindowManagerFullScreen.Leave(window, glfwWindow);

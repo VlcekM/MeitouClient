@@ -74,6 +74,10 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// Vsync (FIFO), and whether the swapchain must be recreated at the next frame (true until the first).
     /// </summary>
     bool _vsync, _stale = true;
+    /// <summary>
+    /// Whether the driver may take the monitor for the window (<see cref="ExclusiveAllowed"/>).
+    /// </summary>
+    bool _exclusiveAllowed;
 
     #endregion
 
@@ -89,6 +93,21 @@ public sealed unsafe class VulkanPresenter : IDisposable
         {
             if (_vsync == value) return;
             _vsync = value;
+            _stale = true;
+        }
+    }
+
+    /// <summary>
+    /// Whether the driver may take the monitor for the window (the Exclusive screen mode, VK_EXT_full_screen_exclusive's default); off, it never
+    /// does. Changing it recreates the swapchain at the next frame.
+    /// </summary>
+    public bool ExclusiveAllowed
+    {
+        get => _exclusiveAllowed;
+        set
+        {
+            if (_exclusiveAllowed == value) return;
+            _exclusiveAllowed = value;
             _stale = true;
         }
     }
@@ -201,7 +220,8 @@ public sealed unsafe class VulkanPresenter : IDisposable
         }
         else r = _khr.AcquireNextImage(_device.Device, _swapchain, ulong.MaxValue, semaphore, default, ref _imageIndex);
         AcquireTicks += Stopwatch.GetTimestamp() - acquireStart;
-        if (r is Result.ErrorOutOfDateKhr)
+        // Exclusive mode lost (the Exclusive screen mode, Alt+Tab) is handled as out of date: the swapchain is made again.
+        if (r is Result.ErrorOutOfDateKhr or Result.ErrorFullScreenExclusiveModeLostExt)
         {
             _stale = true;
             _acquiredImage = false;
@@ -308,7 +328,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         }
         PresentTicks += Stopwatch.GetTimestamp() - presentStart;
         StageClock.Lap(StageClock.DriverWait, gpuTimestamp: false);
-        if (r is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr) _stale = true;
+        if (r is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr or Result.ErrorFullScreenExclusiveModeLostExt) _stale = true;
         else _device.Check(r, "vkQueuePresentKHR");
         _acquiredImage = false;
     }
@@ -358,12 +378,12 @@ public sealed unsafe class VulkanPresenter : IDisposable
         bool layer = FrameGeneration is not null || StreamlineHooks is not null;
         var info = SwapchainInfo(caps, chosen, mode, count, layer, old);
 
-        // Never exclusive: with the default the driver may take the monitor for a window that covers it (borderless full screen), and the
-        // desktop compositor's copy of the window, which screen captures such as Win+Shift+S read, then keeps an old frame.
+        // Exclusive only in the Exclusive screen mode: with the default the driver may take the monitor for a window that covers it (borderless
+        // full screen), and the desktop compositor's copy of the window, which screen captures such as Win+Shift+S read, then keeps an old frame.
         var exclusive = new SurfaceFullScreenExclusiveInfoEXT
         {
             SType = StructureType.SurfaceFullScreenExclusiveInfoExt,
-            FullScreenExclusive = FullScreenExclusiveEXT.DisallowedExt,
+            FullScreenExclusive = _exclusiveAllowed ? FullScreenExclusiveEXT.DefaultExt : FullScreenExclusiveEXT.DisallowedExt,
         };
         if (_device.HasFullScreenExclusive) info.PNext = &exclusive;
 
