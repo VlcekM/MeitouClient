@@ -92,5 +92,43 @@ internal sealed partial class ZoneGeometryGatherer
             g.Solids[k].Feature = true;
     }
 
+    /// <summary>
+    /// The collision triangles of the foliage objects with a collision file (rocks, trees; walkable foliage too) round <paramref name="zone"/> whose
+    /// triangles' centres lie in it, three points each, world space: what a mod's bodies may hit (<see cref="RagdollGeometry.Foliage"/>), each
+    /// triangle in one zone only, as the map features' are.
+    /// </summary>
+    public void FoliageTriangles(ZoneCoordinate zone, List<Vector3> output)
+    {
+        foreach (var objects in _foliage.Of(FoliageRing(zone)))
+        {
+            foreach (var o in objects)
+                AddFoliageTriangles(zone, o, output);
+        }
+    }
+
+    /// <summary>
+    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; none without a collision file.
+    /// </summary>
+    void AddFoliageTriangles(ZoneCoordinate zone, FoliageObstacles.FoliageObstacle o, List<Vector3> output)
+    {
+        if (o.Collision is null || _collision.Get(o.Collision) is not { } prepared) return;
+
+        foreach (var shape in prepared.Shapes)
+        {
+            for (int t = 0; t + 2 < shape.Indices.Length; t += 3)
+            {
+                Vector3 a = Vector3.Transform(shape.Vertices[shape.Indices[t]], o.Transform);
+                Vector3 b = Vector3.Transform(shape.Vertices[shape.Indices[t + 1]], o.Transform);
+                Vector3 c = Vector3.Transform(shape.Vertices[shape.Indices[t + 2]], o.Transform);
+                var centre = (a + b + c) / 3;
+                if (WorldLayout.ZoneOf(centre.X, centre.Z) != zone) continue;
+
+                output.Add(a);
+                output.Add(b);
+                output.Add(c);
+            }
+        }
+    }
+
     #endregion
 }

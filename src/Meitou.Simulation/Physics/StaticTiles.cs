@@ -31,6 +31,12 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     public const int BuildingUnits = 4;
 
     /// <summary>
+    /// Whether a tile's building mesh also holds the foliage collision (<see cref="IRagdollEnvironment.Foliage"/>: rocks and trees): a mod's bodies
+    /// (the vehicle framework's) set it; the ragdolls' tiles leave it out, as the original's ragdoll bodies meet no foliage.
+    /// </summary>
+    public bool IncludeFoliage { get; init; }
+
+    /// <summary>
     /// A static tile: its ground mesh, its building mesh and when it was last used.
     /// </summary>
     sealed class Tile
@@ -212,13 +218,15 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     }
 
     /// <summary>
-    /// The buildings' triangles of a tile, once they are all known (until then the tile has ground only and asks again); true when a mesh was built
+    /// The buildings' triangles of a tile (and the foliage's, <see cref="IncludeFoliage"/>), once they are all known (until then the tile has ground only and asks again); true when a mesh was built
     /// (the budget's charge).
     /// </summary>
     bool AddBuildings(Tile tile, Vector3 origin, IRagdollEnvironment environment)
     {
         _gathered.Clear();
-        tile.BuildingsPending = !environment.Buildings(origin, origin + new Vector3(TileSize, 0, TileSize), _gathered);
+        var far = origin + new Vector3(TileSize, 0, TileSize);
+        tile.BuildingsPending = !environment.Buildings(origin, far, _gathered);
+        if (IncludeFoliage && !environment.Foliage(origin, far, _gathered)) tile.BuildingsPending = true;
         if (tile.BuildingsPending) return false;
         if (_gathered.Count < 3)
         {

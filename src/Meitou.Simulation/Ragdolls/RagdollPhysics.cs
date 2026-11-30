@@ -519,6 +519,13 @@ public interface IRagdollEnvironment
     /// </summary>
     bool Roofs(Vector3 min, Vector3 max, List<Vector3> triangles) => Buildings(min, max, triangles);
     /// <summary>
+    /// Adds the triangles of the foliage collision (rocks and trees with a collision file, walkable or not) between <paramref name="min"/> and
+    /// <paramref name="max"/> (X and Z); the same meaning of the result. Ragdolls never ask: the original's ragdoll bodies collide with neither
+    /// foliage group (docs/game/ragdolls.md "Collision groups"); a mod's bodies may (<see cref="Physics.StaticTiles.IncludeFoliage"/>).
+    /// Environments without it add none.
+    /// </summary>
+    bool Foliage(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
+    /// <summary>
     /// Hands <paramref name="visitor"/> the triangles <see cref="Buildings"/> (<see cref="Roofs"/> for <paramref name="roofs"/>) would add, in the
     /// same order, a run at a time; the same meaning of the result. An environment that keeps them hands its own runs without copying them (the line
     /// tests' path, <see cref="Combat.SolidHits"/>); this default copies them into a list of the thread's. The visitor must not ask again.
