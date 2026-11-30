@@ -413,17 +413,18 @@ shows the first failing message in this order (**Verified** unless marked):
   update puts the origin at cursor point - (yaw-only turn x centre), then calls slot 21. A ramp, whose mesh lies in its wall's space
   ([snapping](#snapping-to-a-building)), thus sits under the cursor rather than 100 units beside it. Meitou: `BuildMode.GhostCentre`; walls
   (`PreviewBuilding_Wall`) keep their own placement.
-  The cursor ray (`FUN_1404e27e0`, **Verified**, decompile) uses mask `0x88c244` (groups 2, 6, 9, 14, 15, furniture 19 and passable 23)
-  OR one mask per viewed upper floor from `DAT_141dd7390` (floor 1 `0x01110400`: groups 10, 16, 20, 24; floor 2 `0x02220800`: 11, 17, 21,
-  25), so it meets furniture on the viewed floors and a ghost over a finished table stands on its top. Meitou: `BuildMode.FurnitureStand`
+  The cursor ray (`FUN_1404e27e0`, **Verified**, decompile) uses mask `0x88c244` (groups 2, 6, 9, 14, 15, 19, 23) OR one mask per viewed
+  upper floor from `DAT_141dd7390` (floor 1 `0x01110400`: groups 10, 16, 20, 24; floor 2 `0x02220800`: 11, 17, 21, 25). That 19-22 are the
+  furniture's groups is **Observed** (#1742: in the original a ghost over a finished table stands on its top). Meitou: `BuildMode.FurnitureStand`
   (the nearest finished site standing in a building whose collision the ray meets before the floor; the ghost keeps the floor under the hit).
 - **Slope** (slot 31 `FUN_1404daa20`): ground normal from four rays at the rotated bounding-box corners (outdoors) or
   one ray (indoors); slope = angle from vertical, compared with `max slope` in degrees. With `match slope` (forced for
   interior furniture and nodes) the ghost tilts to the ground and a slope over the limit fails; without it the tilt is
-  blended by the player tilt factor and clamped, never failing. Also fails (`FUN_1404d5420`, **Verified**) when the cursor's hit has an
-  object (any game object, a building's own floor too) and its face normal is more than 5 deg (`DAT_141685340`) off that object's up, for a
-  ghost with at least one footprint group (ghost `+0x38` is the count of its `lektor<PreviewBuilding::Footprint>` at `+0x30`, constructor
-  `FUN_1404debc0`); a hit without an object (the terrain) fails on normal.y < 0.2. Meitou: `PlacementCheck.LeansOffObject`, on furniture only.
+  blended by the player tilt factor and clamped, never failing. Also fails (`FUN_1404d5420`) when the cursor's hit has an object (any game
+  object, a building's own floor too) and the angle between a vector turned by that object's orientation and the hit's vector is more than 5
+  deg (`DAT_141685340`), for a ghost with at least one footprint group (ghost `+0x38` is the count of its `lektor<PreviewBuilding::Footprint>`
+  at `+0x30`, constructor `FUN_1404debc0`): **Verified**, decompile; that the two vectors are the object's up and the face normal is
+  **Observed** (the decompile drops their loads). A hit without an object (the terrain) fails on normal.y < 0.2. Meitou: `PlacementCheck.LeansOffObject`, on furniture only.
   The slope block is wrapped in a call to vtable slot 3, which returns false for `PreviewBuilding`, `_Wall`, `_Resource` and `_Ceiling` (`FUN_14042de80`; only `_Snapping` overrides it with `FUN_1404fe140`, which returns 1, so a snapping ghost, every turret included, is never tilted to the ground nor failed by a slope: **Verified**, decompile), so it runs for an indoor ghost too (**Verified**, `vtables.txt`): one ray from 10 above the origin straight down against the viewed floors' collision, its hit normal (up if none) against `max slope`; the indoor ghost's forced `match slope` makes an over-steep floor (a stair) fail it (NotLevel). Meitou: `FloorSurfaces.NormalBelow` (a ray 10 above the origin straight down on the floors up to the viewed one, the nearest triangle's upward normal) in `GhostFloor.Normal`, and `PlacementCheck` fails NotLevel when its angle from vertical exceeds `max slope` (> 0).
 - **Vertical margins** (**Verified**, `FUN_1404d9c00`, `FUN_1404d21e0`, `FUN_1404d23c0`, `FUN_1404d9530`, `FUN_1404d2080`, `FUN_1404d1680`
   and the frame update `FUN_1404dba40`; Meitou: `PlacementCheck.Margins`, `Settle`):
