@@ -28,14 +28,34 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     const float Reach = 600;
 
     /// <summary>
-    /// Gathers the zones' building and feature collision (foliage left out); used under <see cref="_gatherLock"/>.
+    /// What a zone's gather holds: the buildings' and map features' triangles, the roof groups', or the foliage collision's (asked for by a mod's
+    /// bodies only, <see cref="Foliage"/>).
+    /// </summary>
+    enum Kind
+    {
+        /// <summary>
+        /// <see cref="ZoneGeometryGatherer.RagdollTriangles"/>.
+        /// </summary>
+        Buildings,
+        /// <summary>
+        /// <see cref="ZoneGeometryGatherer.RoofTriangles"/>.
+        /// </summary>
+        Roofs,
+        /// <summary>
+        /// <see cref="ZoneGeometryGatherer.FoliageTriangles"/>.
+        /// </summary>
+        Foliage,
+    }
+
+    /// <summary>
+    /// Gathers the zones' building, feature and foliage collision (the navmesh's foliage left out); used under <see cref="_gatherLock"/>.
     /// </summary>
     readonly ZoneGeometryGatherer _gatherer;
     /// <summary>
-    /// Each zone's gathered triangles by 32-unit cell, buildings and roofs apart, as the task of a worker's gather; replaced once a run-time building
-    /// change is gathered again (<see cref="Regather"/>), dropped by <see cref="Evict"/>.
+    /// Each zone's gathered triangles by 32-unit cell, buildings, roofs and foliage apart, as the task of a worker's gather; replaced once a
+    /// run-time building change is gathered again (<see cref="Regather"/>), dropped by <see cref="Evict"/>.
     /// </summary>
-    readonly ConcurrentDictionary<(ZoneCoordinate Zone, bool Roofs), Task<Dictionary<(int, int), List<Vector3>>>> _zones = new();
+    readonly ConcurrentDictionary<(ZoneCoordinate Zone, Kind Kind), Task<Dictionary<(int, int), List<Vector3>>>> _zones = new();
     /// <summary>
     /// One gather at a time: the gatherer is not thread-safe.
     /// </summary>
@@ -43,7 +63,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <summary>
     /// When each gathered zone was last asked for (a tick of <see cref="_clock"/>), for <see cref="Evict"/>.
     /// </summary>
-    readonly ConcurrentDictionary<(ZoneCoordinate Zone, bool Roofs), long> _used = new();
+    readonly ConcurrentDictionary<(ZoneCoordinate Zone, Kind Kind), long> _used = new();
     /// <summary>
     /// Counts the asks; the newest has the highest number.
     /// </summary>
@@ -106,13 +126,14 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     public int Generation => Volatile.Read(ref _generation);
 
     /// <summary>
-    /// Gathers a changed zone again (both kinds), its old triangles answering until the new ones are in: a loaded zone never loses its collision,
-    /// as the original's scene keeps a loaded zone's shapes while a new building's are made.
+    /// Gathers a changed zone again (every kind: a player's town also clears foliage), its old triangles answering until the new ones are in: a
+    /// loaded zone never loses its collision, as the original's scene keeps a loaded zone's shapes while a new building's are made.
     /// </summary>
     void Changed(ZoneCoordinate zone)
     {
-        Regather((zone, false));
-        Regather((zone, true));
+        Regather((zone, Kind.Buildings));
+        Regather((zone, Kind.Roofs));
+        Regather((zone, Kind.Foliage));
     }
 
     /// <summary>
@@ -120,7 +141,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// asked for yet is left to its first gather. The swap is made under the gather lock, so after two quick changes the later gather, which saw
     /// both, is the one kept.
     /// </summary>
-    void Regather((ZoneCoordinate Zone, bool Roofs) key)
+    void Regather((ZoneCoordinate Zone, Kind Kind) key)
     {
         if (!_zones.ContainsKey(key)) return;
 
@@ -132,13 +153,13 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <summary>
     /// <see cref="Regather"/>'s gather: the new triangles in place of the old ones under the gather lock, then <see cref="Generation"/> bumped.
     /// </summary>
-    void GatherAgain((ZoneCoordinate Zone, bool Roofs) key)
+    void GatherAgain((ZoneCoordinate Zone, Kind Kind) key)
     {
         lock (_gatherLock)
         {
             if (_disposed || !_zones.ContainsKey(key)) return;
 
-            _zones[key] = Task.FromResult(Gather(key.Zone, key.Roofs));
+            _zones[key] = Task.FromResult(Gather(key.Zone, key.Kind));
         }
 
         Interlocked.Increment(ref _generation);
@@ -170,7 +191,17 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     public bool Buildings(Vector3 min, Vector3 max, List<Vector3> triangles)
     {
         var add = new Appender(triangles);
-        return Collect(min, max, roofs: false, ref add);
+        return Collect(min, max, Kind.Buildings, ref add);
+    }
+
+    /// <summary>
+    /// The foliage collision's triangles (<see cref="ZoneGeometryGatherer.FoliageTriangles"/>), gathered and kept per zone like
+    /// <see cref="Buildings"/>, the first time a mod's bodies ask.
+    /// </summary>
+    public bool Foliage(Vector3 min, Vector3 max, List<Vector3> triangles)
+    {
+        var add = new Appender(triangles);
+        return Collect(min, max, Kind.Foliage, ref add);
     }
 
     /// <summary>
@@ -179,7 +210,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     public bool Roofs(Vector3 min, Vector3 max, List<Vector3> triangles)
     {
         var add = new Appender(triangles);
-        return Collect(min, max, roofs: true, ref add);
+        return Collect(min, max, Kind.Roofs, ref add);
     }
 
     /// <summary>
@@ -187,10 +218,10 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// never changed, a gather again replaces the zone's cells whole.
     /// </summary>
     public bool VisitBuildings<TVisitor>(Vector3 min, Vector3 max, bool roofs, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
-        Collect(min, max, roofs, ref visitor);
+        Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
 
     /// <summary>
-    /// Adds each run of triangles to a list (<see cref="Buildings"/>, <see cref="Roofs"/>).
+    /// Adds each run of triangles to a list (<see cref="Buildings"/>, <see cref="Roofs"/>, <see cref="Foliage"/>).
     /// </summary>
     readonly struct Appender(List<Vector3> triangles) : ITriangleVisitor
     {
@@ -204,7 +235,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// Hands the visitor the gathered triangles of the cells between the corners, from every zone within <see cref="Reach"/> of them, starting a
     /// gather for a zone not asked for yet; false while one of those zones is still being gathered.
     /// </summary>
-    bool Collect<TVisitor>(Vector3 min, Vector3 max, bool roofs, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
+    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
     {
         bool ready = true;
         int cx0 = Cell(min.X);
@@ -219,7 +250,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                 var zone = new ZoneCoordinate(zx, zy);
                 if (!zone.IsInsideGrid) continue;
 
-                var task = Ask(zone, roofs);
+                var task = Ask(zone, kind);
                 if (!task.IsCompletedSuccessfully)
                 {
                     ready &= !task.IsFaulted && task.IsCompleted;
@@ -237,7 +268,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <summary>
     /// Whether the zone's building triangles are gathered (a failed gather counts, with none), starting the gather when it was not asked for yet.
     /// </summary>
-    public bool ZoneRead(ZoneCoordinate zone) => Ask(zone, roofs: false).IsCompleted;
+    public bool ZoneRead(ZoneCoordinate zone) => Ask(zone, Kind.Buildings).IsCompleted;
 
     /// <summary>
     /// Keeps the loaded zones' gathered triangles from <see cref="Evict"/>.
@@ -258,19 +289,19 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <summary>
     /// The zone's gather, started on a worker (done here when <see cref="Synchronous"/>) when it was not asked for yet, and marked as just used.
     /// </summary>
-    Task<Dictionary<(int, int), List<Vector3>>> Ask(ZoneCoordinate zone, bool roofs)
+    Task<Dictionary<(int, int), List<Vector3>>> Ask(ZoneCoordinate zone, Kind kind)
     {
-        _used[(zone, roofs)] = Interlocked.Increment(ref _clock);
-        return _zones.GetOrAdd((zone, roofs), Start);
+        _used[(zone, kind)] = Interlocked.Increment(ref _clock);
+        return _zones.GetOrAdd((zone, kind), Start);
     }
 
     /// <summary>
     /// A new zone's gather (on the calling thread when <see cref="Synchronous"/>); the zone count grew, so <see cref="Evict"/> looks again.
     /// </summary>
-    Task<Dictionary<(int, int), List<Vector3>>> Start((ZoneCoordinate Zone, bool Roofs) key)
+    Task<Dictionary<(int, int), List<Vector3>>> Start((ZoneCoordinate Zone, Kind Kind) key)
     {
         Volatile.Write(ref _evictDue, 1);
-        return Synchronous ? Task.FromResult(Gather(key.Zone, key.Roofs)) : Task.Run(() => Gather(key.Zone, key.Roofs));
+        return Synchronous ? Task.FromResult(Gather(key.Zone, key.Kind)) : Task.Run(() => Gather(key.Zone, key.Kind));
     }
 
     /// <summary>
@@ -295,15 +326,17 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     static int Cell(float v) => (int)MathF.Floor(v / RagdollSystem.TileSize);
 
     /// <summary>
-    /// Gathers one zone's ragdoll or roof triangles and files each under every cell its plan bounds cover.
+    /// Gathers one zone's triangles of <paramref name="kind"/> and files each under every cell its plan bounds cover.
     /// </summary>
-    Dictionary<(int, int), List<Vector3>> Gather(ZoneCoordinate zone, bool roofs)
+    Dictionary<(int, int), List<Vector3>> Gather(ZoneCoordinate zone, Kind kind)
     {
         var all = new List<Vector3>();
         lock (_gatherLock)
         {
-            if (roofs)
+            if (kind == Kind.Roofs)
                 _gatherer.RoofTriangles(zone, all);
+            else if (kind == Kind.Foliage)
+                _gatherer.FoliageTriangles(zone, all);
             else
                 _gatherer.RagdollTriangles(zone, all);
         }

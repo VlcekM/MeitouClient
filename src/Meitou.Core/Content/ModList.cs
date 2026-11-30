@@ -331,6 +331,11 @@ public sealed class ModInfo(string name, string path, ModSource source)
     public bool HasNativePlugin => ReKenshi is { HasPlugins: true };
 
     /// <summary>
+    /// Whether its <see cref="ReKenshi"/> file declares the mod compatible with Meitou (<see cref="ReKenshiFile.MeitouCompatibleMod"/>).
+    /// </summary>
+    public bool DeclaresMeitouCompatible => ReKenshi is { MeitouCompatibleMod: true };
+
+    /// <summary>
     /// The mod's <see cref="ModList.NativePluginFile"/>, read on first use; null when it has none or it cannot be read.
     /// </summary>
     public ReKenshiFile? ReKenshi

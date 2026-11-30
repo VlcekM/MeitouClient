@@ -270,6 +270,10 @@ public sealed record PlacementQuery(
     /// </summary>
     public float? Surface { get; init; }
     /// <summary>
+    /// The carrier whose open floor the ghost stands on (docs/modding.md "Carriers"), or null.
+    /// </summary>
+    public Simulation.Carriers.CarrierId? Carrier { get; init; }
+    /// <summary>
     /// The ghost took its <c>snaps to</c> target's place and turn: like a wall piece, it is judged by its own pitch, not by the ground's margins.
     /// </summary>
     public bool Snapped { get; init; }
@@ -406,7 +410,8 @@ public static class PlacementCheck
             || q.On is { } level && PlacementRules.MayBuildIn(b, level.Owned, level.Destroyed, level.OwnerNotReal)
             || q.SnappedOn is { IsLevel: false }
             || q.SnappedOn is { IsLevel: true } sn && PlacementRules.MayBuildIn(b, sn.Owned, sn.Destroyed, sn.OwnerNotReal);
-        var town = PlacementRules.TownBlock(b, at, q.Towns, q.PlayerFactionId, mayBuildIn);
+        // A carrier's floor is the player's own wherever it stands (Meitou): no town's ground.
+        var town = q.Carrier is null ? PlacementRules.TownBlock(b, at, q.Towns, q.PlayerFactionId, mayBuildIn) : PlacementFailure.None;
         if (Refused(q, town)) return town;
 
         var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, q.Yaw);
@@ -426,8 +431,9 @@ public static class PlacementCheck
         var centre = CentreBlock(q, at, hull, parent);
         if (Refused(q, centre)) return centre;
 
-        // Interior-only furniture must stand on a building's floor; what may also stand outside (exterior furniture or a node) goes either way.
-        if (parent is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
+        // Interior-only furniture must stand on a building's floor (or a carrier's); what may also stand outside (exterior furniture or a node)
+        // goes either way.
+        if (parent is null && q.Carrier is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
             return PlacementFailure.MustBeInside;
 
         // A rain collector may not stand on a building's floor; a roof or wall top (a raised surface outside the rooms) is outside.
@@ -877,8 +883,11 @@ public static class PlacementCheck
     /// <summary>
     /// The text of a failure (<see cref="PlacementRules.Message"/>); a mod's refusal shows its own <paramref name="refusal"/>.
     /// </summary>
-    public static string Message(PlacementFailure failure, string? refusal = null) =>
-        failure == PlacementFailure.RefusedByMod ? refusal ?? "" : PlacementRules.Message(failure);
+    public static string Message(PlacementFailure failure, string? refusal = null) => failure switch
+    {
+        PlacementFailure.RefusedByMod => refusal ?? "",
+        _ => PlacementRules.Message(failure),
+    };
 
     /// <summary>
     /// The signature before <c>refusal</c>, kept for code mods built against it (docs/modding.md "API compatibility").

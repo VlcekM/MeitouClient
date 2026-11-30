@@ -851,6 +851,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
     {
+        // Stowed in a carrier's closed space (Meitou, docs/modding.md "Carriers"): only a turret is used, manned from within its use range
+        // of where it stands now and on the deck's floor (a floor's height limit: with the open ground's, a gunner standing on the ground under
+        // the deck manned it); the other machines wait for the deck to open.
+        if (site.Stowed)
+        {
+            if (m.Data.Function != Meitou.Data.World.ObjectRanges.TurretFunction || TurretPostOf(site) is not { } carried) return false;
+
+            return SiteReach.Within(n, Gap(n.Position, site.Position), carried.UseRange)
+                && MathF.Abs(n.Position.Y - site.Position.Y) < SiteReach.HeightLimit(door: false, inBuilding: true);
+        }
+
         // A turret's gunner walks to its spot (once its walk has found it) and mans the turret from within its use range of the turret's marker (its
         // usage node), doubled when stopped, as any machine (AI::isWithinChoppingRange has no settle slack; a 150 slack let gunners man turrets from
         // 15 m off, #580). The height is the spot's, which may stand above the turret's origin.

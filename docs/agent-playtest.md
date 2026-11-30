@@ -64,7 +64,7 @@ c help                                # one usage line per command; `c help <nam
 |---|---|
 | `ask` | `ask <text>` |
 | `base-check` | `base-check` |
-| `build` | `build <type> <x> <z> [rotationDegrees] [--anyway]` |
+| `build` | `build <type> <x> <z> [rotationDegrees] [--anyway] [--top]` (`--top`: on the highest walkable surface there, a carrier's open floor) |
 | `build-list` | `build-list [text] [--all] [--limit n]` |
 | `building-info` | `building-info <building key>` |
 | `buildings` | `buildings [text]` |
@@ -117,7 +117,7 @@ c help                                # one usage line per command; `c help <nam
 | `mouse` | `mouse <x> <y>` |
 | `observe` | `observe [--radius <m>] [--full] \| observe --brief [--changed]` |
 | `operate` | `operate <building id>` |
-| `order` | `order move <x> <z> [--queue] [--wait <s> [--stuck <s>]] [--id <c:slot.gen>] \| order attack <id>` (`--id`: that one character, whatever its faction, an NPC or an animal, instead of the selection; not with `--wait`) |
+| `order` | `order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]] [--id <c:slot.gen>] \| order attack <id> \| order open <container> \| order turret <site>` (`--id`: that one character, whatever its faction, an NPC or an animal, instead of the selection; not with `--wait`; `--top`: to the highest walkable surface at x z, a carrier's open floor or a roof walk; open: the selected characters open a container, a fixture id or a mod container's key; turret: they man the turret site) |
 | `path-check` | `path-check <x1> <z1> <x2> <z2> \| path-check --id <c:slot.gen> <x> <z>` |
 | `pause` | `pause` |
 | `pickup` | `pickup <item id \| nearest>` |
@@ -165,7 +165,7 @@ c help                                # one usage line per command; `c help <nam
 | `wait-for` | `wait-for <key>=<value> [timeout=<s>]` |
 | `wake` | `wake [--id <c:slot.gen>]` |
 | `work` | `work <site id>` |
-| `world` | `world [--near <id\|x z>] [--radius <m>] [--kind character\|building\|all] [--limit n] \| world pick <x> <y> \| world pick --entity <id>` |
+| `world` | `world [--near <id\|x z>] [--radius <m>] [--kind character\|building\|all] [--limit n] \| world pick <x> <y> \| world pick --entity <id>` (pick: what a click there takes, a character, a code mod's object, a building or the ground) |
 
 ## 5. Observing (and what it costs)
 | Call | Size | Use |

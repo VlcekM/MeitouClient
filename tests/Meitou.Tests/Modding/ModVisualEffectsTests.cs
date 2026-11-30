@@ -76,6 +76,25 @@ public class ModVisualEffectsTests
     }
 
     /// <summary>
+    /// An anchor asked to be lit by the scene (dust, spray) reaches the renderer so; a plain one does not, and a mod without a world gets no
+    /// ground effect.
+    /// </summary>
+    [Fact]
+    public void A_lit_anchor_reaches_the_renderer_as_lit()
+    {
+        var registry = Registry([]);
+        var mod = Context(registry, "dust");
+        var sink = new Recorder();
+
+        Assert.True(mod.PlayEffect("spark", EffectAnchor.At(new Vector3(1, 0, 0)).Lit(), 1));
+        Assert.True(mod.PlayEffect("spark", EffectAnchor.At(new Vector3(2, 0, 0)), 1));
+        registry.Effects.Advance(0.016f, sink);
+
+        Assert.Equal([true, false], sink.Started.Select(r => r.Anchor.SceneLit));
+        Assert.Null(mod.GroundEffect(Vector3.Zero));
+    }
+
+    /// <summary>
     /// Queued effects start oldest first with their system, tint and lifetime, no more than the per-frame and alive caps, attached ones follow
     /// their character each later frame, and an effect stops playing when its lifetime runs out.
     /// </summary>

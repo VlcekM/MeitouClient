@@ -124,6 +124,11 @@ public sealed class WorldSession : IDisposable
     /// </summary>
     public IReadOnlySet<string>? ShownInteriors { get; set; }
     /// <summary>
+    /// Whether the storages' own put and take levels count (<see cref="World.StorageLevelsApply"/>, taken at each tick's start): the host sets it
+    /// from the UI mode each frame.
+    /// </summary>
+    public bool StorageLevelsApply { get; set; } = true;
+    /// <summary>
     /// Where the frame is between the previous and the current control tick (camera interpolation).
     /// </summary>
     public float Alpha => (float)Ticks.Alpha;
@@ -333,6 +338,7 @@ public sealed class WorldSession : IDisposable
         World.PhysicsSpeed = (float)(Simulation.Speed > 0 ? Simulation.Speed : Simulation.LastNonZeroSpeed);
         World.ViewPosition = ViewEye ?? Camera.Current.Eye;
         World.ShownInteriors = ShownInteriors;
+        World.StorageLevelsApply = StorageLevelsApply;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         World.RunTick(publish, views);
         Measure(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
@@ -444,6 +450,7 @@ public sealed class WorldSession : IDisposable
         World.PhysicsSpeed = (float)Simulation.Speed;   // the ragdoll physics steps in real time
         World.ViewPosition = ViewEye ?? Camera.Current.Eye;
         World.ShownInteriors = ShownInteriors;
+        World.StorageLevelsApply = StorageLevelsApply;
         _runner ??= new TickRunner();
         _runner.Start(World, starts);
         _running = true;

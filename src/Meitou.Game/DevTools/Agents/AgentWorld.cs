@@ -240,7 +240,10 @@ sealed class AgentWorld(GameHost host)
         Add("select", "select <id...> | select --squad | select --none  [--add]", "select characters through the game's select command (the world "
             + "applies it on its next tick)", ControlSelect);
 
-        Add("order", "order move <x> <z> [--queue] [--wait <s> [--stuck <s>]] [--id <c:slot.gen>] | order attack <id>", "--id: orders that one "
+        Add("order", "order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]] [--id <c:slot.gen>] | order attack <id> | order open "
+            + "<container> | order turret <site>", "open: the selected characters open the container (a fixture id, or a mod container's key), as its "
+            + "Inventory row does; turret: the selected characters man the turret site, as a right click on it does; --top: to the highest walkable "
+            + "surface at x z (a carrier's open floor, a roof walk) instead of the terrain; --id: orders that one "
             + "character (any faction, an NPC or an animal) instead of the selection, without --wait; give the selected characters a move or attack "
             + "order through the game's own order commands (what a right click gives); move --wait <s> replies once, "
             + "when the first ordered character arrives (within 4 m), is stuck (distance fell by less than 1 m for --stuck game seconds, default 10) "
@@ -793,7 +796,24 @@ sealed class AgentWorld(GameHost host)
             if (!host.Player.AgentOrders.ControlAttack(target, out string message)) con.Error("order: " + message);
             else con.Print(message);
         }
-        else con.Error("usage: order move <x> <z> [--queue] [--wait <s> [--stuck <s>]] | order attack <id>");
+        else if (sub == "turret" && args.Count == 2)
+            Say(con, new Simulation.Production.UseTurretOrder([], args[1]) { Tick = host.Session.World.Tick }, "turret issued");
+        else if (sub == "open" && args.Count == 2)
+            Say(con, new Simulation.Items.OpenContainerOrder([], args[1]) { Tick = host.Session.World.Tick }, "open issued");
+        else
+        {
+            con.Error("usage: order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]] | order attack <id> | order open <container> | order "
+                + "turret <site>");
+        }
+    }
+
+    /// <summary>
+    /// Queues an order command and prints <paramref name="text"/>.
+    /// </summary>
+    void Say(DevConsole con, Simulation.SimCommand command, string text)
+    {
+        host.Session.World.Commands.Enqueue(command);
+        con.Print(text);
     }
 
     /// <summary>
@@ -801,7 +821,7 @@ sealed class AgentWorld(GameHost host)
     /// </summary>
     void ControlOrderMove(IReadOnlyList<string> args, DevConsole con)
     {
-        bool queue = false;
+        bool queue = false, top = false;
         float waitS = 0, stuckS = AgentPlay.MoveWaitStuckSeconds;
         bool waited = false, stuckGiven = false;
         var nums = new List<string>();
@@ -809,6 +829,7 @@ sealed class AgentWorld(GameHost host)
         for (int i = 1; i < args.Count; i++)
         {
             if (args[i].Equals("--queue", StringComparison.OrdinalIgnoreCase)) queue = true;
+            else if (args[i].Equals("--top", StringComparison.OrdinalIgnoreCase)) top = true;
             else if (args[i].Equals("--id", StringComparison.OrdinalIgnoreCase))
             {
                 if (i + 1 >= args.Count || !AgentOrders.TryParseCharacter(args[++i], out var who))
@@ -844,17 +865,17 @@ sealed class AgentWorld(GameHost host)
 
         if (nums.Count != 2 || !Num(nums[0], out float x) || !Num(nums[1], out float z) || (stuckGiven && !waited))
         {
-            con.Error("usage: order move <x> <z> [--queue] [--wait <s> [--stuck <s>]]");
+            con.Error("usage: order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]]");
             return;
         }
 
         if (only is { } one)
         {
-            OrderOne(one, x, z, queue, waited, con);
+            OrderOne(one, x, z, queue, top, waited, con);
             return;
         }
 
-        if (!host.Player.AgentOrders.ControlMove(x, z, queue, out string message))
+        if (!host.Player.AgentOrders.ControlMove(x, z, queue, out string message, top))
         {
             con.Error("order: " + message);
             return;
@@ -867,7 +888,7 @@ sealed class AgentWorld(GameHost host)
     /// <summary>
     /// <c>order move --id</c>: moves that one character, any faction's; not with <c>--wait</c>.
     /// </summary>
-    void OrderOne(CharacterId one, float x, float z, bool queue, bool waited, DevConsole con)
+    void OrderOne(CharacterId one, float x, float z, bool queue, bool top, bool waited, DevConsole con)
     {
         if (waited)
         {
@@ -875,7 +896,7 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        if (!host.Player.AgentOrders.ControlMoveCharacter(one, x, z, queue, out string oneMessage))
+        if (!host.Player.AgentOrders.ControlMoveCharacter(one, x, z, queue, out string oneMessage, top))
         {
             con.Error("order: " + oneMessage);
             return;

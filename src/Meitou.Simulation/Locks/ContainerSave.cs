@@ -13,7 +13,7 @@ namespace Meitou.Simulation.Locks;
 /// and a bag's own contents. Present only while the container holds something. A shackle's lock and a prosthetic's wear are not kept (they are not
 /// stored in chests).
 /// </summary>
-static class ContainerSave
+public static class ContainerSave
 {
     /// <summary>
     /// The key prefix of a container's contents (followed by its layout index).

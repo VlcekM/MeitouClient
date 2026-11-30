@@ -1653,6 +1653,7 @@ sealed class GameLoop(GameHost host)
         if (_tour.Active && !_tour.Advance(dt, host.Camera, TourPosition)) EndTour();
         host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.LoadAhead;   // the streaming loads the landing view during the flight or the load
         host.Session.ViewEye = _cinemaHolds ? host.Camera.Eye : null;   // the simulation's far cadence follows the flying camera, not the rig it left
+        host.Session.StorageLevelsApply = host.Player.UiMode == Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
         host.Gpu.CameraFlying = _tour.Moving;   // the far shadow cascades wait for the landing (docs/render-shadows.md "Flights")
         host.Gpu.Kept = !host.Config.KeepTexturesAtCharacters ? []
             : host.Config.KeepTexturesAtAllSquads

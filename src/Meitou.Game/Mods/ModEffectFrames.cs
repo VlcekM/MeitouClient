@@ -49,7 +49,7 @@ internal static class EffectFrames
         var turn = anchor.Turn is { } t ? Quaternion.Normalize(t) : Quaternion.Identity;
         EffectFrame? frame = anchor.Kind switch
         {
-            EffectAnchorKind.Point => new EffectFrame(anchor.Offset, turn, 1),
+            EffectAnchorKind.Point or EffectAnchorKind.Tracked => new EffectFrame(anchor.Offset, turn, 1),
             EffectAnchorKind.Bone => source.Bone(anchor.Character, anchor.Name!, anchor.Offset, turn),
             EffectAnchorKind.Weapon => OnBlade(source.Weapon(anchor.Character), anchor),
             EffectAnchorKind.Building => Within(source.Building(anchor.Name!), anchor.Offset, turn),

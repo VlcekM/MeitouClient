@@ -532,6 +532,7 @@ sealed class BuildMode(PlayerInterface player)
             On = on,
             Surface = surface,
             StoodOn = stoodOn,
+            Carrier = FloorUnder(snapshot, position),
             Lift = _ghostLift,
             PassThrough = surface is null ? null : IsWall,
             // An unsnapped wall ghost outside a line passes queued connectors and wedges, not placed ones (Verified, FUN_1404283e0,
@@ -539,6 +540,7 @@ sealed class BuildMode(PlayerInterface player)
             QueuedPassThrough = building.LinksTogether ? IsConnectorOrWedge : null,
         };
         query = SnapToWall(query) ?? SnapToTarget(host, query, hit, ray) ?? Settled(query);
+        if (query.Snapped) query = query with { Carrier = FloorUnder(snapshot, query.Position) };   // a carrier's node: its floor
         _ghostSnappedOn = query.SnappedOn;
 
         string? refusal = null;
@@ -547,6 +549,22 @@ sealed class BuildMode(PlayerInterface player)
             : PlacementCheck.Evaluate(query, out refusal);
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
         Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal);
+    }
+
+    /// <summary>
+    /// How far above or below a floor's height a ghost counts as standing on it (units).
+    /// </summary>
+    const float FloorReach = 8;
+
+    /// <summary>
+    /// The carrier whose open floor <paramref name="at"/> stands on (docs/modding.md "Carriers"), or null; none without a mod's floors.
+    /// </summary>
+    internal static Simulation.Carriers.CarrierId? FloorUnder(WorldSnapshot snapshot, Vector3 at)
+    {
+        foreach (var floor in snapshot.CarrierFloors)
+            if (!floor.Closed && floor.Holds(at, FloorReach)) return floor.Carrier;
+
+        return null;
     }
 
     /// <summary>
@@ -641,7 +659,8 @@ sealed class BuildMode(PlayerInterface player)
         var nodeType = SnapNodeType(host, building);
         if (nodeType is null && building.SnapsTo.Count == 0) return null;
 
-        bool needsSnap = nodeType is not null && !building.HasGunTurret;
+        // On a carrier's floor with turret nodes a turret goes on one of them (Meitou, docs/modding.md "Carriers").
+        bool needsSnap = nodeType is not null && (!building.HasGunTurret || OnNodedFloor(q.Carrier, nodeType.Value));
         var candidates = nodeType is null ? StandaloneSnapTargets(host, building, cursor) : _nodeTargets;
         if (GhostSnap.Find(building, cursor, candidates, ray) is not { } target)
             return needsSnap ? q with { NeedsSnap = true } : null;
@@ -764,6 +783,7 @@ sealed class BuildMode(PlayerInterface player)
             AddMatchingNodes(nodes, s.Position, s.Rotation, snapHost);
         }
 
+        AddFloorNodes(nodeType, centre, radius);
         foreach (var b in host.Placement.SnapHostsAround(centre, radius, OfType))
         {
             if (_snapHostSeen.Contains(b.Key) || b.Host.Destroyed || !levelBuild && !b.Host.Owned) continue;
@@ -790,6 +810,32 @@ sealed class BuildMode(PlayerInterface player)
 
         bool OfType(string record) => host.Placement.NodeTypeOf(record) == nodeType;
     }
+
+    /// <summary>
+    /// The mount nodes of <paramref name="nodeType"/> on the carriers' open floors within <paramref name="radius"/> of <paramref name="centre"/>
+    /// (docs/modding.md "Carriers"), as standalone snap targets: a building snapped there takes the node's place and its yaw as it is.
+    /// </summary>
+    void AddFloorNodes(int nodeType, Vector2 centre, float radius)
+    {
+        foreach (var floor in player.Session.CurrentSnapshot.CarrierFloors)
+        {
+            if (floor.Closed || Vector2.Distance(new Vector2(floor.Position.X, floor.Position.Z), centre) > radius + floor.Radius) continue;
+
+            foreach (var node in floor.Nodes)
+            {
+                if (node.NodeType != nodeType) continue;
+
+                var turn = Quaternion.Normalize(floor.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, node.Yaw));
+                _nodeTargets.Add(new SnapTarget(GhostSnap.CarrierNode, floor.Position + Vector3.Transform(node.Position, floor.Rotation), turn));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="carrier"/>'s floor has mount nodes of <paramref name="nodeType"/>.
+    /// </summary>
+    bool OnNodedFloor(Simulation.Carriers.CarrierId? carrier, int nodeType) =>
+        carrier is { } id && player.Session.CurrentSnapshot.CarrierFloors.Any(f => f.Carrier == id && f.Nodes.Any(n => n.NodeType == nodeType));
 
     /// <summary>
     /// Unit quaternion, falling back to identity for a degenerate zero length.
@@ -1993,7 +2039,10 @@ sealed class BuildMode(PlayerInterface player)
             return;
         }
 
-        var at = new Vector2(pending.Position.X, pending.Position.Z);
+        // A storage a carrier carries is where the carrier has it now (docs/modding.md "Carriers").
+        var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(b => b.Id == pending.Id);
+        var now = site?.Position ?? pending.Position;
+        var at = new Vector2(now.X, now.Z);
         if (selected.FirstOrDefault(c => Vector2.Distance(new(c.Position.X, c.Position.Z), at) <= StorageArrive) is { } arrived)
         {
             _storageOpening = null;
@@ -2007,8 +2056,8 @@ sealed class BuildMode(PlayerInterface player)
             StorageWithInventory = pending.Id;
             player.BuildingSelection.SetBuilding(pending.Selection);
         }
-        // they stopped short: another order was given
-        else if (waited > 2 && selected.All(c => c.Task != Simulation.Movement.CharacterTask.GoTo)) _storageOpening = null;
+        // they stopped short: another order was given (one on a carrier's floor walks without a GoTo task: it has the time limit only)
+        else if (waited > 2 && site?.Carrier is null && selected.All(c => c.Task != Simulation.Movement.CharacterTask.GoTo)) _storageOpening = null;
     }
 
     /// <summary>

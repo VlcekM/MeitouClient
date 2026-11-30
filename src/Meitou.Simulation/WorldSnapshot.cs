@@ -618,11 +618,16 @@ public sealed class CharacterSnapshot
     /// </summary>
     public CharacterId CarriedBy { get; internal set; } = CharacterId.None;
     /// <summary>
+    /// The carrier whose mod holds the character in place (none: not held; <see cref="Carriers.CharacterHold"/>).
+    /// </summary>
+    public Carriers.CarrierId HeldBy { get; internal set; }
+    /// <summary>
     /// Where a carried body hangs, in its carrier's frame (on the carrier's <c>Bip01 L UpperArm</c>); null when not carried.
     /// </summary>
     public Carrying.CarryAttach? Carry { get; internal set; }
     /// <summary>
-    /// The lean of the bed it lies in, applied after its yaw (<see cref="Locks.FixtureRegistry.LeanOf"/>: a bed on a slope); null: none.
+    /// The lean of the bed it lies in, applied after its yaw (<see cref="Locks.FixtureRegistry.LeanOf"/>: a bed on a slope), or of the carrier it
+    /// is held by (<see cref="Carriers.CharacterHold.Lean"/>); null: none.
     /// </summary>
     public Quaternion? Lean { get; internal set; }
     /// <summary>
@@ -1004,6 +1009,20 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public IReadOnlyList<ProjectileSnapshot> Projectiles { get; init; } = [];
     /// <summary>
+    /// What the mods' systems published with this tick (<see cref="ISnapshotSource"/>, in the systems' order; empty without one).
+    /// </summary>
+    public IReadOnlyList<object> Extras { get; init; } = [];
+    /// <summary>
+    /// The first of <see cref="Extras"/> of type <typeparamref name="T"/>, or null.
+    /// </summary>
+    public T? Extra<T>() where T : class
+    {
+        foreach (var extra in Extras)
+            if (extra is T found) return found;
+
+        return null;
+    }
+    /// <summary>
     /// The open trade (null: none).
     /// </summary>
     public Trading.TradeView? Trade { get; init; }
@@ -1096,6 +1115,10 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// Player-built buildings and construction sites, in creation order (docs/simulation.md "Buildings").
     /// </summary>
     public IReadOnlyList<Construction.BuildingSnapshot> Buildings { get; init; } = [];
+    /// <summary>
+    /// The floors of the mods' carriers as last published (<see cref="Carriers.CarrierSpaces"/>; Meitou's): build mode places on the open ones.
+    /// </summary>
+    public IReadOnlyList<Carriers.CarrierFloor> CarrierFloors { get; init; } = [];
     /// <summary>
     /// Bumped when a building is added, completed, destroyed or removed (not on progress): the host diffs <see cref="Buildings"/> by id when it
     /// changes.

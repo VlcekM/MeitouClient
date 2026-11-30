@@ -16,6 +16,10 @@ internal sealed class PlacedTurrets
     /// The registry's revision the list was built for (-1: never).
     /// </summary>
     long _revision = -1;
+    /// <summary>
+    /// The registry's <see cref="Construction.BuildingRegistry.Moves"/> the list was built at (a carried turret moved).
+    /// </summary>
+    int _moves = -1;
 
     /// <summary>
     /// The turret sites in the registry's order.
@@ -33,14 +37,14 @@ internal sealed class PlacedTurrets
     public IReadOnlyList<Entry> All => _all;
 
     /// <summary>
-    /// Builds the list again when the registry changed. Serial.
+    /// Builds the list again when the registry changed or a carried site moved. Serial.
     /// </summary>
     public void Refresh(World world, GameDatabase db)
     {
         var reg = world.Buildings;
-        if (reg.Revision == _revision) return;
+        if (reg.Revision == _revision && reg.Moves == _moves) return;
 
-        _revision = reg.Revision;
+        (_revision, _moves) = (reg.Revision, reg.Moves);
         var found = new List<Entry>();
         foreach (var site in reg.All)
             if (PostOf(db, site) is { } post) found.Add(new Entry(site, post, TownOf(reg, site)));

@@ -96,6 +96,11 @@ public sealed class ModContext
     public RngPurpose RngPurpose { get; }
 
     /// <summary>
+    /// The id of this mod's carrier <paramref name="number"/> (docs/modding.md "Carriers"): the mod's own numbers never meet another mod's.
+    /// </summary>
+    public Meitou.Simulation.Carriers.CarrierId Carrier(int number) => Meitou.Simulation.Carriers.CarrierId.Of(Id, number);
+
+    /// <summary>
     /// The mod's Harmony instance (id: the manifest id) on the game's one copy of Harmony.
     /// </summary>
     public Harmony Harmony => _harmony ??= new Harmony(Id);
@@ -259,7 +264,7 @@ public sealed class ModContext
     {
         switch (at.Kind)
         {
-            case EffectAnchorKind.Point:
+            case EffectAnchorKind.Point or EffectAnchorKind.Tracked:
                 return float.IsFinite(at.Offset.X + at.Offset.Y + at.Offset.Z) ? (CharacterId.None, at.Offset) : null;
             case EffectAnchorKind.Bone or EffectAnchorKind.Weapon:
                 return at.Character.IsNone ? null : (at.Character, default);
@@ -844,6 +849,96 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A dev console command (docs/modding.md "Console commands"): typed as <paramref name="name"/> (letters, digits and dashes) with its words after
+    /// it; <paramref name="usage"/> and <paramref name="help"/> are what <c>help</c> shows. <paramref name="run"/> runs on the host's thread while a
+    /// tick may be in flight: it must not touch the world, only read the context and queue commands; its return is printed. A name another mod
+    /// already has refuses the mod; one the game has is left out with a log line.
+    /// </summary>
+    public void AddConsoleCommand(string name, string usage, string help, Func<ConsoleCommandContext, string> run)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(usage);
+        ArgumentNullException.ThrowIfNull(help);
+        ArgumentNullException.ThrowIfNull(run);
+        if (string.IsNullOrEmpty(name) || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            throw new ArgumentException("A console command's name is letters, digits and dashes.", nameof(name));
+        _registry.CheckConsoleCommandFree(name, Pending, Id);
+        Pending.ConsoleCommands.Add(new ModConsoleCommand(Id, name, usage, help, run));
+    }
+
+    /// <summary>
+    /// The mod's meshes that move every frame (docs/modding.md "Moving meshes"), drawn from its frame.
+    /// </summary>
+    public ModMeshes Meshes => field ??= new ModMeshes(_registry.Meshes, Id);
+
+    /// <summary>
+    /// The mod's generated sounds (docs/modding.md "Generated sounds"), played from its frame.
+    /// </summary>
+    public ModStreams Streams => field ??= new ModStreams(_registry.Streams);
+
+    /// <summary>
+    /// The mod's shapes in the navmesh (docs/modding.md "Navmesh shapes"), set from its frame.
+    /// </summary>
+    public ModNavigation Navigation => field ??= new ModNavigation(_registry.Navigation, Id);
+
+    /// <summary>
+    /// The mod's objects in the world under the pointer (docs/modding.md "World objects"): <paramref name="pick"/> answers the nearest of them along
+    /// the context's ray (null: none) for a right click's target and the pointer, and for a left click's selection; the nearest of every mod's and
+    /// the game's own targets takes the click. Host thread.
+    /// </summary>
+    public void AddWorldObjects(Func<UiPickContext, UiWorldObject?> pick)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(pick);
+        Pending.Objects.AddPick(Id, pick);
+    }
+
+    /// <summary>
+    /// A right press on the ground with characters selected that nothing else took (docs/modding.md "World objects"): <paramref name="press"/>
+    /// returns true when it took it (a walk onto a carrier's closed floor), before the game's move order. Host thread.
+    /// </summary>
+    public void AddWorldPress(Func<UiPickContext, bool> press)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(press);
+        Pending.Objects.AddPress(Id, press);
+    }
+
+    /// <summary>
+    /// The panels of the mod's selected objects (docs/modding.md "World objects"): <paramref name="panel"/> gets an object's id and returns what the
+    /// building panels show for it, null once it is gone (the selection is dropped). Host thread, every frame it is selected.
+    /// </summary>
+    public void AddObjectPanels(Func<string, UiObjectPanel?> panel)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(panel);
+        Pending.Objects.AddPanel(Id, panel);
+    }
+
+    /// <summary>
+    /// A window of the mod's from a MyGUI <paramref name="layout"/> (docs/modding.md "Mod windows"), opened with
+    /// <see cref="ModInterface.OpenWindow"/>: <paramref name="bind"/> fills its bindings each time it is drawn, <paramref name="action"/> gets its
+    /// widgets' events (a combo box's choice). An id the mod has already refuses the mod. Host thread.
+    /// </summary>
+    public void AddWindow(string id, Data.Ui.MyGuiLayout layout, Action<UiWindowBind> bind, Action<Game.Ui.MyGuiEvent>? action = null)
+    {
+        CheckOpen();
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(bind);
+        if (!Pending.Objects.AddWindow(Id, id, new ModObjects.Window(Id, layout, bind, action)))
+            throw new InvalidOperationException($"The window '{id}' is registered twice by mod '{Id}'.");
+    }
+
+    /// <summary>
+    /// The particle system of the ground's own dust at <paramref name="at"/> (docs/modding.md "Ground effects"), what a footstep there kicks up,
+    /// to play as any effect (<see cref="PlayEffect(string, EffectAnchor, float, System.Numerics.Vector3?)"/>, its anchor
+    /// <see cref="EffectAnchor.Lit"/>). Null under water, on a building's floor, where the ground has none, or with the Dry ground effect off.
+    /// Host thread.
+    /// </summary>
+    public string? GroundEffect(System.Numerics.Vector3 at) => _registry.Meshes.Host?.GroundEffectAt(at);
+
+    /// <summary>
     /// Claims the WORLD_EVENT_STATE <paramref name="record"/> (docs/modding.md "World states"): while the mod has set a value on it in a world
     /// (<see cref="Simulation.Factions.ModWorldState.Set"/>, in a serial phase), every data record that tests the state reads that value; until then,
     /// and without the mod, its own conditions answer. The values are saved in the mod's save data. A record that is no WORLD_EVENT_STATE, or one
@@ -984,6 +1079,19 @@ public sealed class ModContext
 /// </summary>
 public sealed record DebugCommandContext(
     string Field, IReadOnlyList<CharacterId> Selected, System.Numerics.Vector3 Target, long Tick, Action<SimCommand> Enqueue);
+
+/// <summary>
+/// What a mod's console command gets: the words typed after its name, the selected characters, the camera target, the last published snapshot, the
+/// tick and the command queue.
+/// </summary>
+public sealed record ConsoleCommandContext(
+    IReadOnlyList<string> Arguments, IReadOnlyList<CharacterId> Selected, System.Numerics.Vector3 Target, WorldSnapshot Snapshot, long Tick,
+    Action<SimCommand> Enqueue);
+
+/// <summary>
+/// A dev console command a mod added.
+/// </summary>
+public sealed record ModConsoleCommand(string Owner, string Name, string Usage, string Help, Func<ConsoleCommandContext, string> Run);
 
 /// <summary>
 /// A debug menu row a mod added.

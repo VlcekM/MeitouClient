@@ -2,7 +2,8 @@
 
 Meitou handles compatibility per mod. Ordinary mod data and assets load through the
 normal readers. Meitou supports [file rebinds and sound banks](rekenshi-data.md) from
-`RE_Kenshi.json`. RE_Kenshi plugin DLLs are ignored.
+`RE_Kenshi.json`. RE_Kenshi plugin DLLs are ignored; a mod that works fully in Meitou anyway says so there
+([data entries](rekenshi-data.md#mods-compatible-with-meitou)).
 
 - **Built in.** Implement features that fit the engine as Meitou settings or fixes.
   When a supported mod is enabled, Meitou applies its settings once and shows a notice.

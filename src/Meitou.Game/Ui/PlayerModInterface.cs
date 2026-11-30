@@ -84,6 +84,35 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
     /// <inheritdoc/>
     public bool ChooseBuild(string building) => player.Build.ModChoose(building);
 
+    /// <summary>
+    /// Opens a mod's window.
+    /// </summary>
+    public bool OpenWindow(string screen) => player.ModWindows.Open(screen);
+
+    /// <summary>
+    /// Sends the selection to open a container.
+    /// </summary>
+    public void OpenContainer(string id) => player.ContextMenuWindow.OpenContainer(id, true);
+
+    /// <summary>
+    /// Moves the selection as a right click on the ground does.
+    /// </summary>
+    public void MoveSelection(System.Numerics.Vector3 at, bool queued)
+    {
+        player.Move(at, queued);
+        player.MoveMarker.PlaceMarker(at);
+    }
+
+    /// <summary>
+    /// Closes a mod's window.
+    /// </summary>
+    public void CloseWindow(string screen) => player.ModWindows.Close(screen);
+
+    /// <summary>
+    /// Whether a mod's window shows.
+    /// </summary>
+    public bool IsWindowOpen(string screen) => player.ModWindows.IsOpen(screen);
+
     /// <inheritdoc/>
     public Simulation.Session.SimulationClock Clock => player.Session.Simulation;
 }

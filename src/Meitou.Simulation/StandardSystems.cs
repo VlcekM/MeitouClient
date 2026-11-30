@@ -217,6 +217,10 @@ public sealed class StandardSystemOptions
     /// </summary>
     public Ragdolls.IRagdollEnvironment? RagdollEnvironment { get; init; }
     /// <summary>
+    /// What the ground is made of at a point (null: none given; docs/modding.md "Ground types"), for the mods' systems.
+    /// </summary>
+    public Ground.IGroundTypes? GroundTypes { get; init; }
+    /// <summary>
     /// What code mods add (docs/modding.md): extra systems spliced in at their anchors, dialogue codes. Null: the standard wiring alone.
     /// </summary>
     public SimulationExtensions? Extensions { get; init; }
@@ -501,7 +505,7 @@ public static class StandardSystems
 
             return new StandardSystemSet
             {
-                Systems = Splice(_systems, _o.Extensions, _data),
+                Systems = Splice(_systems, _o.Extensions, _data, _o),
                 Population = _population,
                 Movement = _movement,
                 Combat = _combat,
@@ -800,11 +804,11 @@ public static class StandardSystems
     /// after the last system of its part, at the end when the part is not built; systems at the same place in registration order. Without extensions
     /// the list is the standard one.
     /// </summary>
-    static List<ITickSystem> Splice(Wiring wiring, SimulationExtensions? extensions, PopulationData data)
+    static List<ITickSystem> Splice(Wiring wiring, SimulationExtensions? extensions, PopulationData data, StandardSystemOptions options)
     {
         if (extensions is not { Systems.Count: > 0 }) return wiring.Systems;
 
-        var context = new SystemBuildContext(data, wiring.Systems.ToArray());
+        var context = new SystemBuildContext(data, wiring.Systems.ToArray(), options);
         var placed = new List<(int Position, int Order, ITickSystem System)>();
 
         for (int k = 0; k < extensions.Systems.Count; k++)

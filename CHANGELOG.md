@@ -3,6 +3,23 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.24.5
+
+- Squads and sight: a player squad shares sightings as the original's GroupSense, aged by its living members; NPC squads no longer share foes; gunners on towers see the ground below (#1771)
+- Combat and orders: a quick right click with only animals selected attacks a standing hostile; a squad leader joins its guards' fight, not a far chaser's victim (#1744, #1772)
+- Campaigns and caravans: Talk to a campaign member opens as with any NPC; a player town's unfinished gate gives the announcement point outside it; trader caravans head home after a delivered announcement (#1735)
+- Saves: a squad marked to be remade loads with its saved characters; regeneration waits only behind the loading screen (#1744)
+- Craft and research: the Craft tab lists a weapon type's best unlocked model and the craft-list-fixed ones, best first; ITEMS and research blueprints scroll when they overflow (#1773)
+- Trade: a trade opens with the talker's window and stays with them until the player selects again; a held trade customer yields the inventory window to a looter (#1760)
+- Building: ghosts stand on finished furniture under the cursor (refused past a 5 deg lean); farms without collision keep ghosts off their plants; dismantle refunds lie on the ground on slopes; sites over a hole in their floor keep it; builders reach sites hung on a wall indoors (#1732, #1739, #1742, #1761)
+- Jobs and AI: relaxers stand at outdoor tables instead of re-sitting every few seconds; a full inventory no longer freezes Getting food; freed slaves no longer climb back into a slaver shop's cage (#1758, #1759, #1767)
+- Navigation and picking: road routes walk round the player's walls; End Poem's Hub tower can be entered; characters on a closed building's open roof can be selected (#1750, #1755, #1763)
+- Characters: a character with two prosthetic legs gets no boots; worn meshes with no bone assignments are no longer drawn (#1741, #1749)
+- Meitou settings: Dying shows for blood loss only while bleeding; hungry player animals eat severed limbs lying near them (#1756)
+- Graphics: three Vulkan validation errors fixed (terrain resolve, lamp tiles, character gather) (#1740)
+- Feedback: the thank-you message is translated (#1733)
+- Code mods: tooltips on overlay and screen nodes, and a mod's own speech bubble (#1762)
+
 ## v0.24.4
 
 - Raids and campaigns: announcements cut the camera to the speaker once per speaker and day; attacking gathering marchers starts the assault early; unarmed raiders draw their fists to ransack; stand-in leaders finish gathering and carriers put down revived mates (Fixes option) (#1682, #1689, #1692, #1702)

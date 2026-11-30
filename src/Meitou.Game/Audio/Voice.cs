@@ -105,7 +105,8 @@ sealed class Voice : IDisposable
         _limit = limitFrames;
         _position = startPhase;
         this._pcm = pcm ??= clip.Pcm;
-        if (pcm is not null) _framesPerPlay = pcm.Length / clip.Channels;
+        if (clip.Stream is not null) _framesPerPlay = clip.Frames;
+        else if (pcm is not null) _framesPerPlay = pcm.Length / clip.Channels;
         else
         {
             _reader = Open();
@@ -133,6 +134,12 @@ sealed class Voice : IDisposable
     /// </summary>
     int ReadSamples(float[] buffer, int offset, int count)
     {
+        if (_clip.Stream is { } stream)
+        {
+            stream.Read(buffer.AsSpan(offset, count));
+            return count;
+        }
+
         if (_pcm is null) return _reader!.ReadSamples(buffer, offset, count);
         int n = (int)Math.Min(count, _pcm.Length - _pcmRead);
         Array.Copy(_pcm, _pcmRead, buffer, offset, n);
@@ -145,6 +152,7 @@ sealed class Voice : IDisposable
     /// </summary>
     void Rewind()
     {
+        if (_clip.Stream is not null) return;
         if (_pcm is not null)
         {
             _pcmRead = 0;
@@ -349,9 +357,10 @@ sealed class Voice : IDisposable
 readonly record struct VoiceSend(float[] Buffer, float Left, float Right);
 
 /// <summary>
-/// A WEM ready to play: converted to Ogg Vorbis, or, for a PCM WEM (a mod's bank), its samples in <paramref name="Pcm"/> and no Ogg.
+/// A WEM ready to play: converted to Ogg Vorbis, or, for a PCM WEM (a mod's bank), its samples in <paramref name="Pcm"/> and no Ogg; or samples
+/// made as they play (<paramref name="Stream"/>, <see cref="ISampleStream"/>), <paramref name="Frames"/> then a play's nominal length.
 /// </summary>
-sealed record MediaClip(uint Id, byte[] Ogg, int Channels, int SampleRate, int Frames, float[]? Pcm = null);
+sealed record MediaClip(uint Id, byte[] Ogg, int Channels, int SampleRate, int Frames, float[]? Pcm = null, ISampleStream? Stream = null);
 
 /// <summary>
 /// Short clips decoded once, their samples shared by every voice that plays them (docs/audio.md "Voice cap"): opening a Vorbis stream (its codebooks)
@@ -382,6 +391,7 @@ sealed class PcmCache
     /// </summary>
     public float[]? Get(MediaClip clip)
     {
+        if (clip.Stream is not null) return null;
         if (clip.Pcm is not null) return clip.Pcm;
         if (_clips.TryGetValue(clip.Id, out var known)) return known;
         float[]? pcm = null;

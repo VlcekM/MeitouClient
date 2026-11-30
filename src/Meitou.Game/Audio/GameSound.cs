@@ -145,6 +145,7 @@ sealed class GameSound(GameHost host)
         World.Update(Audio, ears == eye ? target : ears, ears);
         Characters.Update(Audio, ears);
         Turrets.Update(Audio, ears, realSeconds);
+        host.Modding.Mods?.Streams.Update(Audio, ears, realSeconds);
     }
 
     /// <summary>
@@ -171,6 +172,7 @@ sealed class GameSound(GameHost host)
         World.Reset();
         Characters.Reset();
         Turrets.Reset();
+        host.Modding.Mods?.Streams.Reset();
         Audio.Music.StartMainTheme();
     }
 

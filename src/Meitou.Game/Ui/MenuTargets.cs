@@ -44,6 +44,12 @@ public enum UiMenuTargetKind
     /// <see cref="UiMenuTarget.Record"/> its BUILDING). More furniture menus may follow.
     /// </summary>
     Furniture,
+
+    /// <summary>
+    /// A code mod's object in the world (<see cref="Modding.ModContext.AddWorldObjects"/>): <see cref="UiMenuTarget.Id"/> is the mod's own id of it,
+    /// <see cref="UiMenuTarget.Record"/> the mod's id.
+    /// </summary>
+    ModObject,
 }
 
 /// <summary>

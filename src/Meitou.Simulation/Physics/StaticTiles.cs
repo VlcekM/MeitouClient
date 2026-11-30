@@ -1,0 +1,276 @@
+using System.Numerics;
+using BepuPhysics;
+using BepuPhysics.Collidables;
+using BepuUtilities.Memory;
+using Meitou.Simulation.Ragdolls;
+
+namespace Meitou.Simulation.Physics;
+
+/// <summary>
+/// The static ground and building tiles of a Bepu scene, made around the moving bodies and dropped when no body needed them for a while: a tile's
+/// ground is a mesh of the environment's heights, its buildings one mesh of the environment's collision triangles. The ragdolls' scene and the
+/// mods' scenes each keep their own (their scenes step on different clocks).
+/// </summary>
+public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool pool)
+{
+    /// <summary>
+    /// Tile edge and ground cell spacing in world units. A tile's ground is a mesh of <see cref="Cell"/>-unit cells (the heightmap's samples are 18
+    /// units apart: finer cells only tessellate the same bilinear patches). Engine choice: the Bepu mesh build is nearly all of a tile's cost,
+    /// 0.45 ms at 2-unit cells (512 triangles), and a zone's downed characters arriving together asked for 80-100 tiles in one tick.
+    /// </summary>
+    public const float TileSize = RagdollSystem.TileSize, Cell = 4;
+    /// <summary>
+    /// Ticks a tile outlives its last use: a tile no moving body has needed for this many ticks is removed (engine choice: a minute, so a camera
+    /// flight back to a zone finds the tiles its bodies used; a tile is a few KB).
+    /// </summary>
+    public const int TileLife = 1800;
+    /// <summary>
+    /// A tile's building mesh counts this many tile units of the budget: a town tile's is 2 ms against a ground mesh's 0.12 (**Observed**, headless
+    /// flight probe).
+    /// </summary>
+    public const int BuildingUnits = 4;
+
+    /// <summary>
+    /// Whether a tile's building mesh also holds the foliage collision (<see cref="IRagdollEnvironment.Foliage"/>: rocks and trees), for a mod's
+    /// own bodies; the ragdolls' tiles leave it out, as the original's ragdoll bodies meet no foliage.
+    /// </summary>
+    public bool IncludeFoliage { get; init; }
+
+    /// <summary>
+    /// A static tile: its ground mesh, its building mesh and when it was last used.
+    /// </summary>
+    sealed class Tile
+    {
+        /// <summary>
+        /// The tile's ground static and its building static.
+        /// </summary>
+        public StaticHandle Ground, Buildings;
+        /// <summary>
+        /// The shapes of the ground and of the buildings.
+        /// </summary>
+        public TypedIndex GroundShape, BuildingShape;
+        /// <summary>
+        /// Whether the tile has a building mesh, and whether its buildings are still to be asked for.
+        /// </summary>
+        public bool HasBuildings, BuildingsPending;
+        /// <summary>
+        /// The environment's <see cref="IRagdollEnvironment.Generation"/> the buildings were asked at.
+        /// </summary>
+        public int Generation;
+        /// <summary>
+        /// The tick the tile was last used at.
+        /// </summary>
+        public long Used;
+    }
+
+    /// <summary>
+    /// The tiles by tile coordinates.
+    /// </summary>
+    readonly Dictionary<(int X, int Z), Tile> _tiles = [];
+    /// <summary>
+    /// The building statics of the tiles (a ray's hit on one is a building's floor, not the terrain).
+    /// </summary>
+    readonly HashSet<int> _buildingStatics = [];
+    /// <summary>
+    /// A scratch list of the tiles a sweep removes.
+    /// </summary>
+    readonly List<(int X, int Z)> _stale = [];
+    /// <summary>
+    /// A scratch list of a tile's building triangles.
+    /// </summary>
+    readonly List<Vector3> _gathered = [];
+
+    /// <summary>
+    /// The number of tiles.
+    /// </summary>
+    public int Count => _tiles.Count;
+
+    /// <summary>
+    /// Whether <paramref name="handle"/> is a tile's building mesh (false: its ground, or no tile's).
+    /// </summary>
+    public bool IsBuilding(StaticHandle handle) => _buildingStatics.Contains(handle.Value);
+
+    /// <summary>
+    /// Makes sure the tiles round <paramref name="centre"/> within <paramref name="reach"/> exist (ground from <paramref name="environment"/>),
+    /// marked used at <paramref name="tick"/>, within <paramref name="budget"/> tile units (a ground mesh 1, a building mesh
+    /// <see cref="BuildingUnits"/>; spent as it goes): a tile the budget does not reach stays missing or without its buildings until a later call, so
+    /// a zone's tiles arriving together cost a few ticks, not one.
+    /// </summary>
+    public void Cover(Vector3 centre, float reach, IRagdollEnvironment environment, long tick, ref int budget)
+    {
+        var (x0, x1, z0, z1) = Span(centre, reach);
+        for (int x = x0; x <= x1; x++)
+        {
+            for (int z = z0; z <= z1; z++)
+            {
+                if (!_tiles.TryGetValue((x, z), out var tile))
+                {
+                    if (budget <= 0) continue;
+                    budget--;
+                    _tiles[(x, z)] = tile = MakeTile(x, z, centre.Y, environment, ref budget);
+                }
+                else
+                {
+                    // Collision that changed since the tile's buildings were built (a building placed or ruined): asked again, the old mesh standing
+                    // until the new one is ready.
+                    if (tile.Generation != environment.Generation) (tile.Generation, tile.BuildingsPending) = (environment.Generation, true);
+                    if (tile.BuildingsPending && budget > 0 && AddBuildings(tile, new Vector3(x * TileSize, 0, z * TileSize), environment))
+                        budget -= BuildingUnits;
+                }
+
+                tile.Used = tick;
+            }
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="Cover(Vector3, float, IRagdollEnvironment, long, ref int)"/> without a budget (the warm-up, tests).
+    /// </summary>
+    public void Cover(Vector3 centre, float reach, IRagdollEnvironment environment, long tick)
+    {
+        int budget = int.MaxValue;
+        Cover(centre, reach, environment, tick, ref budget);
+    }
+
+    /// <summary>
+    /// Whether every tile round <paramref name="centre"/> within <paramref name="reach"/> exists with its buildings known (not
+    /// <see cref="Tile.BuildingsPending"/>): a body that starts on a tile whose floors are not there yet falls through them to the ground below
+    /// (Observed: a knocked-out character on a town gate's walkway, the zone's collision still being read).
+    /// </summary>
+    public bool Covered(Vector3 centre, float reach)
+    {
+        var (x0, x1, z0, z1) = Span(centre, reach);
+        for (int x = x0; x <= x1; x++)
+        {
+            for (int z = z0; z <= z1; z++)
+                if (!_tiles.TryGetValue((x, z), out var tile) || tile.BuildingsPending) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Removes the tiles not used for a while.
+    /// </summary>
+    public void Sweep(long tick)
+    {
+        _stale.Clear();
+        foreach (var (key, tile) in _tiles) if (tick - tile.Used > TileLife) _stale.Add(key);
+        _stale.Sort();
+        foreach (var key in _stale)
+        {
+            RemoveTile(_tiles[key]);
+            _tiles.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// The tile coordinates round <paramref name="centre"/> within <paramref name="reach"/>.
+    /// </summary>
+    static (int X0, int X1, int Z0, int Z1) Span(Vector3 centre, float reach) =>
+        ((int)MathF.Floor((centre.X - reach) / TileSize), (int)MathF.Floor((centre.X + reach) / TileSize),
+            (int)MathF.Floor((centre.Z - reach) / TileSize), (int)MathF.Floor((centre.Z + reach) / TileSize));
+
+    /// <summary>
+    /// Makes a tile: its ground mesh from the environment's heights, and its buildings when the budget allows.
+    /// </summary>
+    Tile MakeTile(int tx, int tz, float nearY, IRagdollEnvironment environment, ref int budget)
+    {
+        var origin = new Vector3(tx * TileSize, 0, tz * TileSize);
+        var tile = new Tile { Generation = environment.Generation };
+        tile.GroundShape = simulation.Shapes.Add(new Mesh(GroundTriangles(origin, nearY, environment), Vector3.One, pool));
+        tile.Ground = simulation.Statics.Add(new StaticDescription(origin, Quaternion.Identity, tile.GroundShape));
+
+        // Its buildings when the budget allows, else on a later cover (the tile asks again while BuildingsPending).
+        tile.BuildingsPending = true;
+        if (budget > 0 && AddBuildings(tile, origin, environment)) budget -= BuildingUnits;
+        return tile;
+    }
+
+    /// <summary>
+    /// A tile's ground triangles from the environment's heights, in the tile's own space.
+    /// </summary>
+    Buffer<Triangle> GroundTriangles(Vector3 origin, float nearY, IRagdollEnvironment environment)
+    {
+        const int n = (int)(TileSize / Cell);
+        var heights = new float[(n + 1) * (n + 1)];
+        for (int i = 0; i <= n; i++)
+        {
+            for (int k = 0; k <= n; k++)
+                heights[i * (n + 1) + k] = environment.GroundHeight(origin.X + i * Cell, origin.Z + k * Cell, nearY);
+        }
+
+        pool.Take<Triangle>(n * n * 2, out var triangles);
+        int t = 0;
+        for (int i = 0; i < n; i++)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 P(int a, int b) => new(a * Cell, heights[a * (n + 1) + b], b * Cell);
+
+                // Wound so the face looks up (Bepu's triangles collide on one side).
+                triangles[t++] = new Triangle(P(i, k), P(i + 1, k), P(i, k + 1));
+                triangles[t++] = new Triangle(P(i + 1, k), P(i + 1, k + 1), P(i, k + 1));
+            }
+        }
+
+        return triangles;
+    }
+
+    /// <summary>
+    /// The buildings' triangles of a tile (and the foliage's, <see cref="IncludeFoliage"/>), once they are all known (until then the tile has ground
+    /// only and asks again); true when a mesh was built (the budget's charge).
+    /// </summary>
+    bool AddBuildings(Tile tile, Vector3 origin, IRagdollEnvironment environment)
+    {
+        _gathered.Clear();
+        var far = origin + new Vector3(TileSize, 0, TileSize);
+        tile.BuildingsPending = !environment.Buildings(origin, far, _gathered);
+        if (IncludeFoliage && !environment.Foliage(origin, far, _gathered)) tile.BuildingsPending = true;
+        if (tile.BuildingsPending) return false;
+        if (_gathered.Count < 3)
+        {
+            if (!tile.HasBuildings) return false;
+            RemoveBuildings(tile);
+            return true;
+        }
+
+        // Both faces of every triangle: the files' windings are not trusted, and a body may meet a wall or floor from either side.
+        int count = _gathered.Count / 3;
+        pool.Take<Triangle>(count * 2, out var building);
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 a = _gathered[3 * i] - origin, b = _gathered[3 * i + 1] - origin, c = _gathered[3 * i + 2] - origin;
+            building[2 * i] = new Triangle(a, b, c);
+            building[2 * i + 1] = new Triangle(a, c, b);
+        }
+
+        if (tile.HasBuildings) RemoveBuildings(tile);
+        tile.BuildingShape = simulation.Shapes.Add(new Mesh(building, Vector3.One, pool));
+        tile.Buildings = simulation.Statics.Add(new StaticDescription(origin, Quaternion.Identity, tile.BuildingShape));
+        _buildingStatics.Add(tile.Buildings.Value);
+        tile.HasBuildings = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Removes a tile's building mesh.
+    /// </summary>
+    void RemoveBuildings(Tile tile)
+    {
+        _buildingStatics.Remove(tile.Buildings.Value);
+        simulation.Statics.Remove(tile.Buildings);
+        simulation.Shapes.RemoveAndDispose(tile.BuildingShape, pool);
+        tile.HasBuildings = false;
+    }
+
+    /// <summary>
+    /// Removes a tile's ground and building meshes.
+    /// </summary>
+    void RemoveTile(Tile tile)
+    {
+        simulation.Statics.Remove(tile.Ground);
+        simulation.Shapes.RemoveAndDispose(tile.GroundShape, pool);
+        if (tile.HasBuildings) RemoveBuildings(tile);
+    }
+}

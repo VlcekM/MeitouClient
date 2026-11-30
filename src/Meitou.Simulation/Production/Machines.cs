@@ -285,9 +285,23 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public required MachineData Data { get; init; }
     /// <summary>
-    /// Where the building stands (its items drop here when it goes).
+    /// Where the building stands (its items drop here when it goes); it moves with a carrier that carries the building (docs/modding.md
+    /// "Carriers").
     /// </summary>
-    public System.Numerics.Vector3 Position { get; init; }
+    public System.Numerics.Vector3 Position
+    {
+        get => _position;
+        init => _position = value;
+    }
+    /// <summary>
+    /// <see cref="Position"/>'s value.
+    /// </summary>
+    System.Numerics.Vector3 _position;
+
+    /// <summary>
+    /// Moves it with the carrier carrying its building (serial phases).
+    /// </summary>
+    public void MoveTo(System.Numerics.Vector3 position) => _position = position;
     /// <summary>
     /// The items the machine held as saved once its saved inventory was read (null: none read); a save that finds them unchanged leaves that
     /// record as it was (<c>Saving/MachineSave</c>).

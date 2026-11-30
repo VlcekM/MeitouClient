@@ -43,6 +43,11 @@ public sealed class GroundSurfaces
     /// </summary>
     readonly Dictionary<uint, string?[]> _textures = [];
     /// <summary>
+    /// Each BIOMES record's steepness (1 − the terrain normal's up) at which its slope layer is half blended in: <c>slope min 1</c> plus half
+    /// <c>slope fade 1</c>, each × 0.01 (docs/formats/terrain.md "BIOMES fields and shader parameters"), by its 24-bit <c>index</c>.
+    /// </summary>
+    readonly Dictionary<uint, float> _slopeFrom = [];
+    /// <summary>
     /// Guards <see cref="_tiles"/> and <see cref="_clock"/> (<see cref="At"/> may run on more than one thread).
     /// </summary>
     readonly object _gate = new();
@@ -93,6 +98,7 @@ public sealed class GroundSurfaces
             _biomes.TryAdd((uint)r.GetInt("index") & 0xFFFFFF, types);
 
             string? Texture(string field) => r.Filenames.TryGetValue(field, out var file) && file.Length > 0 ? file : null;
+            _slopeFrom.TryAdd((uint)r.GetInt("index") & 0xFFFFFF, (r.GetInt("slope min 1", 100) + r.GetInt("slope fade 1", 0) * 0.5f) * 0.01f);
             _textures.TryAdd(
                 (uint)r.GetInt("index") & 0xFFFFFF,
                 [Texture("texture base"), Texture("texture slope"), Texture("texture grass"), Texture("texture dirt"), Texture("texture road")]);
@@ -103,6 +109,22 @@ public sealed class GroundSurfaces
     /// The GroundType at a world point, or -1 while the map it needs is still loading (the caller keeps what it had).
     /// </summary>
     public int At(float x, float z) => LayerAt(x, z).Type;
+
+    /// <summary>
+    /// The GroundType a wheel stands on at a world point where the terrain is <paramref name="steepness"/> steep (1 − its normal's up): where the
+    /// overlay leaves the biome's base layer and the slope layer is drawn at least half (from <see cref="_slopeFrom"/>), the biome's slope type,
+    /// else <see cref="At(float, float)"/>'s (Meitou's, for the mods' ground types; the footsteps keep the original's base type); -1 while the map loads.
+    /// </summary>
+    public int At(float x, float z, float steepness)
+    {
+        int channel = ChannelAt(x, z);
+        if (channel != 0) return At(x, z);
+
+        uint biome = _biomeMap!.Result!.At(x, z);
+        if (!_biomes.TryGetValue(biome, out var types)) return Sand;
+
+        return _slopeFrom.TryGetValue(biome, out float from) && steepness >= from ? types[1] : types[0];
+    }
 
     /// <summary>
     /// The GroundType at a world point with the diffuse texture of the biome layer that gives it (the record's <c>texture base</c>, <c>grass</c>,

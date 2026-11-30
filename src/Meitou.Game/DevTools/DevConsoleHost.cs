@@ -352,9 +352,27 @@ sealed class DevConsoleHost(GameHost host)
         RegisterConsoleGeneralCommands();
         RegisterConsoleDebugCommands();
         host.AgentChannel.RegisterControlCommands();
+        RegisterModConsoleCommands();
         RegisterConsoleCompletions();
 
         DevConsole.Print("Dev console (Meitou only). help lists the commands, Tab completes, Up/Down is the history, Esc closes.");
+    }
+
+    /// <summary>
+    /// The code mods' console commands (docs/modding.md "Console commands"), after the game's: a name the game has is left out with a log line.
+    /// </summary>
+    void RegisterModConsoleCommands()
+    {
+        foreach (var command in host.Modding.ModConsoleCommands)
+        {
+            if (DevConsole.Has(command.Name))
+            {
+                Console.Error.WriteLine($"mod       {command.Owner}: console command '{command.Name}' is the game's: left out");
+                continue;
+            }
+
+            Add(command.Name, command.Usage, $"{command.Help} [{command.Owner}]", (words, con) => host.Modding.ModConsoleRun(command, words, con));
+        }
     }
 
     /// <summary>

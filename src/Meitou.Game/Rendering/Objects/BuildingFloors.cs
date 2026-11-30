@@ -65,8 +65,9 @@ sealed class BuildingFloor
 /// <summary>
 /// The building floors near a point: for <c>Surface_Material</c> (docs/audio.md "Surface"; the game casts a ray down from 20 units above the
 /// character and, when the closest hit is a building, takes that building's <c>exterior material</c> or, with the character inside a building, its
-/// <c>interior material</c>) and for the strategy camera's ground (docs/formats/camera.md "Height"). Display only: the floors are read from the
-/// placements and their collision files, nothing of it reaches the simulation. A zone's buildings are listed on a worker on first need, a building's
+/// <c>interior material</c>), for the strategy camera's ground (docs/formats/camera.md "Height") and for the ground type a mod asks for
+/// (docs/modding.md "Ground types", asked from the simulation's thread: the lookups take <see cref="_gate"/>). The floors are read from the placements and
+/// their collision files. A zone's buildings are listed on a worker on first need, a building's
 /// floor collision when a point first comes within the building's own reach (<see cref="BuildingFloor.Reach"/>); until it is there the answer is "no building" and the caller keeps to the
 /// terrain. A runtime placement added or removed (a dropped item too) lists the zone again, while the listing before it still answers, and an
 /// unchanged building keeps its collision: dropping the known floors for a few frames dipped the camera's pivot to the terrain (#204).
@@ -100,6 +101,10 @@ sealed class BuildingFloors(WorldObjects objects)
     /// The scratch list of the floors near the point asked about, with their collision (cleared at each call).
     /// </summary>
     readonly List<(BuildingFloor Floor, FloorSurfaces Surfaces)> _near = [];
+    /// <summary>
+    /// Guards <see cref="_zones"/> and <see cref="_near"/>: the host's frame and the simulation's mods both ask.
+    /// </summary>
+    readonly Lock _gate = new();
 
     /// <summary>
     /// The GroundType of the building floor under <paramref name="feet"/> (the closest of the buildings' floors within the tolerance), or -1 for
@@ -107,6 +112,7 @@ sealed class BuildingFloors(WorldObjects objects)
     /// </summary>
     public int MaterialUnder(Vector3 feet, bool inside)
     {
+        using var held = _gate.EnterScope();
         BuildingFloor? hit = null;
         float best = float.NegativeInfinity;
         foreach (var (floor, surfaces) in Near(feet.X, feet.Z))
@@ -124,6 +130,7 @@ sealed class BuildingFloors(WorldObjects objects)
     /// </summary>
     public float? HighestFloorAt(float x, float z, Func<string, int> floorOf)
     {
+        using var held = _gate.EnterScope();
         float? best = null;
         foreach (var (floor, surfaces) in Near(x, z))
             if (surfaces.HighestUpTo(x, z, floorOf(floor.Key)) is { } h && (best is null || h > best)) best = h;

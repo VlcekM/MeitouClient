@@ -56,7 +56,7 @@ body is left out of the movement avoidance list, so it blocks no walker
 Meitou's building floors: **Observed** (a knocked-out character on The Hub's gate walkway, root 1636 over terrain 1511, per-part heights against the collision triangles at freeze):
 with the zone's building collision gathered the 13 parts end 0 below the floor (none by more than 0.3), so the group set, the shapes and the transforms are fine. When the body started while its tile
 still had ground only (the zone is gathered on a worker the first time a ragdoll moves near it, 10 ticks here), 2 parts ended up to 3.7 units under the floor. A whole body now starts only
-when every tile near it has its buildings (`RagdollPhysics.Covered`); the character animates until then.
+when every tile near it has its buildings (`StaticTiles.Covered`); the character animates until then.
 
 Interior parts: the building collision (`ZoneGeometryGatherer.RagdollTriangles`, also the bolts' and sight lines' `SolidHits`) takes a standing building's `interior` list too, where some buildings keep their
 upper floors and inner stairs (Watchtower, Snailhouse, Ancient Citadel, Outpost Prison, Outposts s-I to s-V; inner stairs only for the other storm houses). **Observed** (`meitou-tools navmesh --zone 22,19 --ragdoll
@@ -317,6 +317,8 @@ Meitou ("Advanced ragdolls", Advanced settings, on; Faithful off; `BodyOptions.A
 `CharacterCold.Blow` that a downing melee hit or bolt left (`CombatSystem.Knockdown`: the victim's last-tick velocity plus a push along the blow of
 0.5 x (cut + blunt + pierce) units/s, at least 12.5, uncapped, with 0.2 of it upward; executions set it too; also kept as `CharacterCold.Knockdown` for a cut-off head), else the character's last-tick velocity (a bleed-out while running). A blow's push
 is focused on the struck part (below). Bodies kept from a partial ragdoll keep their own speed; a ragdoll restored from a save starts as saved.
+A moving box's hit (`CharacterCold.Strike`, any setting) gives each body its own speed from the striking box instead; a mod's moving obstacles
+are kinematic boxes in the ragdoll scene ([carriers](../modding.md#carriers)).
 
 ### Advanced ragdolls (Meitou)
 

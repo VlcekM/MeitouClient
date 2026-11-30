@@ -231,7 +231,40 @@ public sealed partial class World
     /// projectiles of the tick, every other view the last snapshot's.
     /// </summary>
     WorldSnapshot MotionOf(List<CharacterSnapshot> list) =>
-        Snapshot with { Tick = Tick, Characters = list, Projectiles = _projectiles?.PublishProjectiles() ?? [] };
+        Snapshot with
+        {
+            Tick = Tick,
+            Characters = list,
+            Projectiles = _projectiles?.PublishProjectiles() ?? [],
+            Extras = PublishExtras(),
+        };
+
+    /// <summary>
+    /// What each <see cref="ISnapshotSource"/> publishes with this tick, in the systems' order (a mod's that throws is stopped and left out).
+    /// </summary>
+    IReadOnlyList<object> PublishExtras()
+    {
+        var sources = SystemsOf<ISnapshotSource>();
+        if (sources.Length == 0) return [];
+
+        var list = new List<object>(sources.Length);
+        foreach (var source in sources)
+        {
+            int index = _systems.IndexOf(source);
+            if (ModFaults.IsStopped(index)) continue;
+
+            try
+            {
+                if (source.Publish(this) is { } view) list.Add(view);
+            }
+            catch (Exception e) when (ModFaults.IsMod(index))
+            {
+                ModFaults.Fault(index, "publishing", e);
+            }
+        }
+
+        return list;
+    }
 
     /// <summary>
     /// The selection's slots the context figures are against: its first member that could knock someone out from behind (the stealth KO
@@ -297,6 +330,7 @@ public sealed partial class World
         {
             TutorialFacts = PublishTutorialFacts(population),
             Projectiles = _projectiles?.PublishProjectiles() ?? [],
+            Extras = PublishExtras(),
             Trade = _trades?.PublishTrade(),
             Conversation = _dialogues?.PublishConversation(),
             CharacterTrade = _dialogues?.PublishCharacterTrade(),
@@ -319,6 +353,7 @@ public sealed partial class World
             HeldSerial = Player.HeldSerial,
             InventoriesClosed = Player.InventoriesClosed,
             Buildings = Buildings.Published(),
+            CarrierFloors = CarrierSpaces.Floors,
             BuildingsRevision = Buildings.Revision,
             NestBuildings = NestBuildings.Published(),
             NestMeshes = NestBuildings.Meshes(),
@@ -487,7 +522,7 @@ public sealed partial class World
         s.Appearance = cold?.Appearance;
         s.Lean = cold is { InSomething: Locks.HeldState.Bed, InWhat: { } lainIn } && Fixtures.Find(lainIn) is { } bed
             ? Locks.FixtureRegistry.LeanOf(bed)
-            : null;
+            : cold?.ModHold?.Lean;
         s.Position = DrawnPosition(cold, state[i].Position);
         s.Yaw = state[i].Yaw;
         s.Animations = cold?.Animation is { } anim && _animations is not null
@@ -607,6 +642,7 @@ public sealed partial class World
         s.Path = pathed ? cold!.Path.Skip(state[i].PathCursor).ToArray() : [];
         s.PathExact = pathed && cold!.PathExact != int.MaxValue ? Math.Max(cold.PathExact - state[i].PathCursor, 0) : int.MaxValue;
         s.CarriedBy = cold?.CarriedBy ?? CharacterId.None;
+        s.HeldBy = cold?.ModHold?.By ?? default;
         s.Carry = cold is { CarriedBy.IsNone: false } ? cold.CarryAttach ?? Carrying.CarryPose.Fallback : null;
         s.Anchor = cold?.DrawAnchor;
         s.BoneMeshes = cold?.BoneMeshes ?? [];
@@ -764,12 +800,13 @@ public sealed partial class World
     /// Where a character is drawn: a character on the water, which the simulation keeps on the navmesh's flat surface, is lowered to what it stands
     /// on (<see cref="IWalkability.WaterBed"/>: a sunken floor, else the seabed) or, swimming, to <see cref="Bodies.Speed.WadingHeight"/> (the same
     /// surface test as <see cref="MovementSystem"/>'s water state: within <see cref="Bodies.Speed.WaterSlack"/> of the water level). Not a downed
-    /// body, nor one lying in a bed: it lies at its lie spot as the original draws it (docs/game/locks.md "Lie spot"). A carried body is lowered as
-    /// its carrier is, so it hangs on the shoulder of a carrier drawn swimming (#1617).
+    /// body, nor one lying in a bed: it lies at its lie spot as the original draws it (docs/game/locks.md "Lie spot"); nor one in a carrier's
+    /// seat, which sits where its mod puts it. A carried body is lowered as its carrier is, so it hangs on the shoulder of a carrier drawn swimming
+    /// (#1617).
     /// </summary>
     Vector3 DrawnPosition(CharacterCold? cold, Vector3 at)
     {
-        if (cold?.InSomething == Locks.HeldState.Bed) return at;
+        if (cold?.InSomething == Locks.HeldState.Bed || cold?.ModHold is not null) return at;
         if (cold is { CarriedBy.IsNone: false }) return at with { Y = at.Y + CarrierDrop(cold.CarriedBy) };
 
         return Lowered(cold, at);

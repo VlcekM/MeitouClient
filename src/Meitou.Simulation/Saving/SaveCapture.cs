@@ -1578,10 +1578,9 @@ public static partial class SaveCapture
             var sc = platoon.Characters.FirstOrDefault(c => c.Handle.I == m.Slot);
             if (sc is null) continue;
 
-            // A body that left the world since it was made (a corpse that decayed or was unloaded) leaves its platoon's list, as the original's
-            // destroyed character does and as Store marks it gone. The loaded record is not asked: a member knocked out in it who died since would
-            // keep that record and come back knocked out at the next load (#1783).
-            if (m.Gone || !m.Live.IsNone && !table.IsAlive(m.Live))
+            // A corpse that decayed or was unloaded since it was made leaves its platoon's list, as the original's destroyed character does, whatever
+            // the loaded record said: one knocked out in it and killed since came back as it was (#1783). Tested as SavedPopulation.Store does.
+            if (m.Gone || !m.Live.IsNone && !table.TryResolveNext(m.Live, out _))
             {
                 builder.RemoveCharacter(platoon, sc);
                 continue;

@@ -3356,6 +3356,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Modding.UpdateModHits();
         host.Modding.UpdateModFrames();
         host.Modding.UpdateModProjectiles();
+        host.Modding.UpdateModEffects();
         host.Modding.UpdateModFaults();
         if (_characters is not null)
         {

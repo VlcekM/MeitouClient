@@ -57,4 +57,37 @@ public sealed class PlacementCheckTests
 
         Assert.Equal(PlacementFailure.None, PlacementCheck.Evaluate(query));
     }
+
+    /// <summary>
+    /// Interior furniture.
+    /// </summary>
+    static BuildingBuildData Furniture() => new() { Id = "f", Name = "f", IsInteriorFurniture = true };
+
+    [Fact]
+    public void Interior_furniture_may_stand_on_a_carriers_open_floor_but_not_on_bare_ground()
+    {
+        var carrier = Meitou.Simulation.Carriers.CarrierId.Of("test-carriers", 1);
+
+        Assert.Equal(PlacementFailure.MustBeInside, PlacementCheck.Evaluate(Ghost(Furniture())));
+        Assert.Equal(PlacementFailure.None, PlacementCheck.Evaluate(Ghost(Furniture()) with { Carrier = carrier }));
+    }
+
+    [Fact]
+    public void A_mods_rule_says_what_a_carriers_floor_takes_with_its_own_text()
+    {
+        var carrier = Meitou.Simulation.Carriers.CarrierId.Of("test-carriers", 1);
+        var services = new PlacementServices
+        {
+            Ground = (_, _) => 0,
+            Footprint = _ => null,
+            StaticAround = (_, _) => [],
+            Refuse = q => q.Carrier == carrier && !q.Building.IsInteriorFurniture ? "not on my carrier" : null,
+        };
+        PlacementQuery On(BuildingBuildData building) =>
+            new(building, Vector3.Zero, Quaternion.Identity, 0, 0, [], [], [], [], [], "player", services) { Carrier = carrier };
+
+        Assert.Equal(PlacementFailure.RefusedByMod, PlacementCheck.Evaluate(On(Building(rain: false)), out string? refusal));
+        Assert.Equal("not on my carrier", refusal);
+        Assert.Equal(PlacementFailure.None, PlacementCheck.Evaluate(On(Furniture()), out _));
+    }
 }

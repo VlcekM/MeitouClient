@@ -135,6 +135,17 @@ public sealed partial class CombatSystem
     public void WriteTurretShots(World world, IReadOnlyDictionary<string, Data.Fcs.FcsRecord> buildings) =>
         _turretManning.WriteTurretShots(world, buildings);
 
+    /// <summary>
+    /// Meitou: the turret <paramref name="key"/> moved with the carrier carrying it (docs/modding.md "Carriers"): it aims and fires from
+    /// there; its mount's collision is read again.
+    /// </summary>
+    public void MoveTurret(string key, Vector3 position, float yaw)
+    {
+        if (!_turretManning.TryGet(key, out var t)) return;
+
+        (t.Position, t.Yaw, t.MountTriangles) = (position, yaw, null);
+    }
+
     #endregion
 
     #region Turret fire
@@ -205,8 +216,8 @@ public sealed partial class CombatSystem
             : -99;
 
         // Meitou fix: the gunner faces along the barrel as it turns (after the production and AI steps, which face it toward the turret as the
-        // game does).
-        if (GunnerFacesBarrel)
+        // game does); one a mod holds keeps facing the way the mod has it (CharacterCold.ModHold).
+        if (GunnerFacesBarrel && cold.ModHold is null)
         {
             var (_, heading) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
             if (heading.X * heading.X + heading.Z * heading.Z > 1e-6f) table.Next[g].Yaw = MathF.Atan2(heading.X, heading.Z);

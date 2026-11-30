@@ -403,6 +403,8 @@ sealed partial class GameHost
         SendView();
         Session.World.GameHours = Session.Clock.TotalHours;
         Session.World.Daytime = Session.Clock.IsDaytime;
+        Session.StorageLevelsApply = Player.UiMode == Data.Ui.UiMode.Meitou;
+        Session.World.StorageLevelsApply = Session.StorageLevelsApply;
         Session.World.RunTick();
         IndexedFor = null;
         PreviousById.Clear();

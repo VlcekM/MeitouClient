@@ -62,6 +62,7 @@ internal sealed partial class ZoneGeometryGatherer
             if (b.WithoutInterior) hash = Combine(hash, 0x1e7e1u);   // only then, so the other zones' keys stay as they were
             if (b.PlayerOwned) hash = Combine(hash, 0x9a7e2u);   // its wall top is seeded (AddLinkedWallSeeds)
         }
+        hash = CombineShapes(hash, zone);
         return IncludeFoliage ? CombineTowns(hash, zone) : hash;
     }
 
@@ -102,8 +103,57 @@ internal sealed partial class ZoneGeometryGatherer
                 AddBuilding(g, item.Building, $"{b.Key}/{item.InstanceId}", at, rotation, destroyed: false, floor: item.Floor, open: open,
                         upper: upper);
         }
+        foreach (var shape in NearShapes(g.Zone))
+            AddRuntimeShape(g, shape);
         g.BuildingLastTriangle = g.TriangleCount;
         g.BuildingHash = knownHash ?? BuildingHash(g.Zone, g.Margin);
+    }
+
+    /// <summary>
+    /// The runtime shapes (<see cref="NavRuntimeShapes"/>) placed in the zone and its neighbours, which may reach it.
+    /// </summary>
+    IEnumerable<NavRuntimeShape> NearShapes(ZoneCoordinate zone)
+    {
+        if (_runtime is null) yield break;
+
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                foreach (var shape in _runtime.Shapes.In(new ZoneCoordinate(zone.X + dx, zone.Y + dz)))
+                    yield return shape;
+    }
+
+    /// <summary>
+    /// Adds a runtime shape's boxes: a walkable one's faces up to <see cref="BuildingSlopeDegrees"/> are ground, an obstacle's cut; each is a solid
+    /// that removes the floor inside it.
+    /// </summary>
+    void AddRuntimeShape(ZoneGeometry g, NavRuntimeShape shape)
+    {
+        g.Stats.Buildings++;
+        foreach (var box in shape.Boxes)
+        {
+            g.Stats.Shapes++;
+            AddPlaced(g, box.Corners(), NavBox.Indices, convex: true, box.Walkable ? BuildingSlopeDegrees : 0, carve: true, meshSolid: false);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="hash"/> with the runtime shapes near the zone (key, and each box's place, turn and size); unchanged when there is none, so the
+    /// keys of every other zone stay as they were.
+    /// </summary>
+    uint CombineShapes(uint hash, ZoneCoordinate zone)
+    {
+        foreach (var shape in NearShapes(zone))
+        {
+            hash = Combine(hash, (uint)Stable(shape.Key) ^ 0x5a4e5e5u);
+            foreach (var box in shape.Boxes)
+            {
+                foreach (float f in (ReadOnlySpan<float>)[box.Centre.X, box.Centre.Y, box.Centre.Z, box.Rotation.X, box.Rotation.Y, box.Rotation.Z,
+                             box.Rotation.W, box.Half.X, box.Half.Y, box.Half.Z])
+                    hash = Combine(hash, (uint)BitConverter.SingleToInt32Bits(f));
+                hash = Combine(hash, box.Walkable ? 1u : 0u);
+            }
+        }
+        return hash;
     }
 
     /// <summary>
@@ -361,25 +411,35 @@ internal sealed partial class ZoneGeometryGatherer
     void AddShape(ZoneGeometry g, PreparedShape shape, Matrix4x4 node, float walkableSlope, bool carve, bool meshSolid = false)
     {
         var pts = new Vector3[shape.Vertices.Length];
+        for (int i = 0; i < pts.Length; i++) pts[i] = Vector3.Transform(shape.Vertices[i], node);
+
+        AddPlaced(g, pts, shape.Indices, shape.IsConvex, walkableSlope, carve, meshSolid);
+    }
+
+    /// <summary>
+    /// Adds a shape placed in the world (<paramref name="pts"/>, <paramref name="idx"/>) as <see cref="AddShape"/> does, when it reaches the zone
+    /// box grown by the margin.
+    /// </summary>
+    void AddPlaced(ZoneGeometry g, Vector3[] pts, int[] idx, bool convex, float walkableSlope, bool carve, bool meshSolid)
+    {
         var lo = new Vector3(float.MaxValue);
         var hi = new Vector3(float.MinValue);
-        for (int i = 0; i < pts.Length; i++)
+        foreach (var p in pts)
         {
-            pts[i] = Vector3.Transform(shape.Vertices[i], node);
-            lo = Vector3.Min(lo, pts[i]);
-            hi = Vector3.Max(hi, pts[i]);
+            lo = Vector3.Min(lo, p);
+            hi = Vector3.Max(hi, p);
         }
         if (hi.X < g.ZoneMin.X - g.Margin || lo.X > g.ZoneMax.X + g.Margin || hi.Z < g.ZoneMin.Y - g.Margin || lo.Z > g.ZoneMax.Y + g.Margin)
             return;
-        EmitTriangles(g, pts, shape.Indices, walkableSlope);
+        EmitTriangles(g, pts, idx, walkableSlope);
         // A convex obstacle is a solid too, not a prism over its footprint: a prism cut the ground under a leaning shape whose volume is in the air
         // (docs/game/pathfinding.md, "Solids"; Observed: Shark's Giant_BigWood, a tilted 2,000-unit box over a hemp farm, issue #155).
-        if ((walkableSlope > 0 || carve) && shape.IsConvex && Solid(pts, shape.Indices, lo, hi) is { } solid)
+        if ((walkableSlope > 0 || carve) && convex && Solid(pts, idx, lo, hi) is { } solid)
         {
             g.Solids.Add(solid);
             g.Stats.Solids++;
         }
-        if (meshSolid && !shape.IsConvex && MeshSolid(pts, shape.Indices, lo, hi) is { } mesh)
+        if (meshSolid && !convex && MeshSolid(pts, idx, lo, hi) is { } mesh)
         {
             g.MeshSolids.Add(mesh);
             g.Stats.Solids++;

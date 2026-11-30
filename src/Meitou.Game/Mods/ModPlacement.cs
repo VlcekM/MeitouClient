@@ -12,7 +12,14 @@ namespace Meitou.Modding;
 /// <param name="Parent">The building it stands in or on (a site's id or a level building's instance id); null outdoors.</param>
 /// <param name="Floor">The floor it stands on inside its parent (0 outdoors).</param>
 /// <param name="WallPiece">A piece of a wall line being laid.</param>
-public readonly record struct PlacementAsk(BuildingBuildData Building, Vector3 Position, float Yaw, string? Parent, int Floor, bool WallPiece);
+public readonly record struct PlacementAsk(BuildingBuildData Building, Vector3 Position, float Yaw, string? Parent, int Floor, bool WallPiece)
+{
+    /// <summary>
+    /// The carrier whose open floor it stands on (docs/modding.md "Carriers"), or null: what may be built there is its mod's to say
+    /// (<see cref="PlacementRule.Refuse"/>).
+    /// </summary>
+    public Meitou.Simulation.Carriers.CarrierId? Carrier { get; init; }
+}
 
 /// <summary>
 /// A code mod's placement rule (<see cref="ModContext.AddPlacementRule"/>). Both parts are optional.

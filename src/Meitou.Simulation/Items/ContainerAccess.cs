@@ -111,7 +111,7 @@ public static class ContainerAccess
                 Detail = order.Detail };
         var at = world.Characters.Next[slot].Position;
         bool walk = order.Row != Meitou.Data.Gameplay.Ai.TaskType.LootTarget
-            || Vector2.Distance(Flat(at), Flat(order.Point)) > ContainerReach || !SameFloor(at, order.Point);
+            || !InReach(world, slot, order.Site, at, order.Point);
         TaskStart.Start(world, slot, walk ? request : request with { Task = CharacterTask.Idle });
 
         // In reach the window opens at once, so also while paused (the order applies between ticks), as the original's loot task start opens it.
@@ -136,7 +136,7 @@ public static class ContainerAccess
             else
             {
                 var at = Flat(fixture.Position);
-                if (Vector2.Distance(Flat(table.Next[s].Position), at) <= ContainerReach && SameFloor(table.Next[s].Position, fixture.Position))
+                if (InReach(world, s, wanted, table.Next[s].Position, fixture.Position))
                 {
                     if (table.Next[s].Task == (byte)CharacterTask.GoTo) Arrive(table, s, wanted);
                     Open(world, s, wanted);
@@ -158,6 +158,14 @@ public static class ContainerAccess
             else if (Holds(world, o, open) && InventoryPause.CombatEnds(world, o, table.Cold(o)!)) TaskStart.End(world, o, TaskEnd.Done);
         }
     }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> at <paramref name="at"/> reaches container <paramref name="site"/> at <paramref name="point"/>:
+    /// within <see cref="ContainerReach"/> on its floor, or where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>).
+    /// </summary>
+    static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point) =>
+        site is not null && ContainerSources.Reaches(world, slot, site)
+        || Vector2.Distance(Flat(at), Flat(point)) <= ContainerReach && SameFloor(at, point);
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> still stands at the open container <paramref name="id"/> on the order that opened it (row 26

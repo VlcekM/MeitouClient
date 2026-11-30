@@ -58,13 +58,14 @@ public static class OrderGiver
         Construction.DismantleOrder o => o.Characters,
         Production.ProspectOrder o => [o.Character],
         Production.DisposeCorpseOrder o => o.Characters,
+        ICharacterOrder o => o.Characters,
         _ => null,
     };
 
     /// <summary>
     /// The order with only <paramref name="keep"/> as its characters; null for an order that names one character, which the skip drops.
     /// </summary>
-    static SimCommand? With(SimCommand command, IReadOnlyList<CharacterId> keep) => command switch
+    public static SimCommand? With(SimCommand command, IReadOnlyList<CharacterId> keep) => command switch
     {
         MoveOrder o => o with { Characters = keep },
         FollowOrder o => o with { Characters = keep },
@@ -98,6 +99,7 @@ public static class OrderGiver
         Construction.DismantleOrder o => o with { Characters = keep },
         Production.UseTurretOrder o => o with { Characters = keep },
         Production.DisposeCorpseOrder o => o with { Characters = keep },
+        ICharacterOrder o => o.WithCharacters(keep),
         _ => null,
     };
 
