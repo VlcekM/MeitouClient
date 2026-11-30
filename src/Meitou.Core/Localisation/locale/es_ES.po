@@ -3259,6 +3259,9 @@ msgstr "Calidad de texturas 0-4 (juego)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "Resolución de las texturas; los cambios del terreno requieren reiniciar."
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "¡Gracias por tus comentarios! Ahora es la incidencia #{1} en GitHub."
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Esa tecla está reservada. Elige otra tecla, o Esc para cancelar."
 

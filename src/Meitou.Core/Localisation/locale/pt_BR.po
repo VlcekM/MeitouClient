@@ -1380,6 +1380,9 @@ msgstr "Atacantes por alvo"
 msgid "Default settings restored."
 msgstr "Configurações padrão restauradas."
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "Obrigado pelo feedback! Agora é a issue #{1} no GitHub."
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Essa tecla é reservada. Escolha outra tecla ou pressione Esc para cancelar."
 

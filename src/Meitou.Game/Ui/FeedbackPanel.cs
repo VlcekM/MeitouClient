@@ -327,7 +327,7 @@ sealed class FeedbackPanel(PlayerInterface player)
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackBodyBox, "");
         (_feedbackStatus, _feedbackStatusError) = ("", false);
         player.FaithfulScreens.Close(FeedbackScreen);
-        string thanks = $"Thanks for the feedback! It is now issue #{number} on GitHub.";
+        string thanks = Loc.Tr("Thanks for the feedback! It is now issue #{1} on GitHub.", number);
         player.Confirm("THANK YOU", thanks, () => player.ClipboardWrite?.Invoke(url), "COPY LINK", cancel: "OK");
         player.UpdateMenuPause();
     }

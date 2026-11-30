@@ -3259,6 +3259,9 @@ msgstr "텍스처 품질 0-4(게임)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "텍스처 해상도. 지형 변경은 재시작이 필요합니다."
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "피드백 감사합니다! 이제 GitHub 이슈 #{1}입니다."
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세요."
 

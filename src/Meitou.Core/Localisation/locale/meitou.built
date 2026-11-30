@@ -68,7 +68,6 @@ Saving picture, {pictureWidth} x {pictureHeight} ...
 Screen / {d}
 Subscribing could not be started: {e.Message}
 Subscribing ended unexpectedly (exit code {child.ExitCode}).
-Thanks for the feedback! It is now issue #{number} on GitHub.
 The Workshop sync could not be started: {e.Message}
 The Workshop sync ended unexpectedly (exit code {child.ExitCode}).
 The mod named '{path}' is out of date. Re-save it in the construction set.\n

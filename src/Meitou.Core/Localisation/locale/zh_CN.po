@@ -1385,6 +1385,9 @@ msgstr "每个目标的攻击人数"
 msgid "Default settings restored."
 msgstr "已恢复默认设置。"
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "感谢反馈！它现在是 GitHub 上的 issue #{1}。"
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "该按键已被占用。请另选一个键，或按 Esc 取消。"
 

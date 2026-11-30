@@ -5661,6 +5661,10 @@ msgstr ""
 msgid "Texture resolution; terrain changes need a restart."
 msgstr ""
 
+#: src/Meitou.Game/Ui/FeedbackPanel.cs
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr ""
+
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr ""
