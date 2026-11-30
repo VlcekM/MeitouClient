@@ -51,6 +51,9 @@ static class TreatProbe
         Console.WriteLine($"tick {world.Tick} task={(CharacterTask)table.Next[m].Task} kneels={medic.TreatKneels} running={medic.Running?.Row} "
             + $"combat={medic.InCombat} crawling={med.Crawling} prone={med.Prone} lowered={med.StayingLow} out={med.Incapacitated} "
             + $"gettingUp={cold.GettingUpUntil - world.Tick} staggered={cold.StaggeredUntil - world.Tick} ko={med.LegKoPoint:F1}");
+        var v = table.Previous[p].Velocity;
+        Console.WriteLine($"  patient task={(CharacterTask)table.Next[p].Task} running={cold.Running?.Row}/{cold.Running?.Source} "
+            + $"speed={MathF.Sqrt(v.X * v.X + v.Z * v.Z):F1} medic at {table.Next[m].Position} patient at {table.Next[p].Position}");
         foreach (var part in med.Parts)
         {
             if (!part.IsLeg) continue;

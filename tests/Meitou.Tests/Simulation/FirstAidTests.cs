@@ -253,6 +253,31 @@ public class FirstAidTests
     }
 
     /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs", Reach: the treatment's arrival on a character counts from the patient's radius (7 x 3 beyond it while
+    /// walking), so a big animal whose body holds the medic off past the flat 14 is still treated.
+    /// </summary>
+    [Fact]
+    public void A_medic_treats_a_big_patient_from_the_edge_of_its_body()
+    {
+        using var rig = new Rig(settings: new FirstAidSettings { AutoNpcs = false });
+        var medic = rig.Add(1000, 2000, medic: 50, kits: "72-t");
+        var patient = rig.Add(1030, 2000, squad: 1);
+        rig.Cold(patient).Race = new RaceData
+        {
+            StringId = "17-big", Name = "Big beast", StatMultipliers = Human.StatMultipliers, Anatomy = Human.Anatomy, PathfindFootprintRadius = 20,
+        };
+        rig.Hurt(patient, RLeg, 0.3f);
+        rig.World.RunTicks(2);
+        float startX = rig.Where(medic).X;
+        rig.Say(new TreatOrder([medic], patient) { Tick = rig.World.Tick });
+        rig.World.RunTicks(10);
+
+        Assert.Equal(CharacterTask.Treat, rig.Task(medic));
+        Assert.True(Bandage(rig.Body(patient)) > 0, "30 from the centre is within the radius 20 + 21");
+        Assert.True(rig.Where(medic).X < startX + 5, "the medic treats from where it stands, not from the centre's 14");
+    }
+
+    /// <summary>
     /// Whether the patient's squad blackboard holds a live 62 Standing still request for it.
     /// </summary>
     static bool AskedToStandStill(Rig rig, CharacterId patient)
