@@ -7,7 +7,7 @@ using Meitou.Data.Textures;
 namespace Meitou.Game.Rendering.Characters;
 
 /// <summary>
-/// Optional load-time armour clipping fixes (Fixes page, off by default): fits female-worn male armour meshes (<c>mesh female == mesh</c>) clear of
+/// Optional load-time armour clipping fixes (Fixes page, on by default): fits female-worn male armour meshes (<c>mesh female == mesh</c>) clear of
 /// the female body (leaving out the skin the worn items hide), and tucks bulky leg armour under long coats when no <c>overlap mesh</c> is supplied.
 /// </summary>
 public static class ArmourClipFix
@@ -25,7 +25,7 @@ public static class ArmourClipFix
     static readonly ConcurrentDictionary<string, RgbaImage?> PartMaps = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Whether load-time armour clipping fixes are active (read from <see cref="Host.UserConfig.FixArmourClipping"/>; off by default).
+    /// Whether load-time armour clipping fixes are active (read from <see cref="Host.UserConfig.FixArmourClipping"/>; on by default).
     /// </summary>
     public static bool Enabled { get; set; }
 

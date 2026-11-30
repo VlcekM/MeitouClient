@@ -1916,7 +1916,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.FixResearchOrder = true;
         ResearchOrderChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
-        Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = false;
+        Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
         Player.FixDyingLabel = Config.FixDyingLabel = true;

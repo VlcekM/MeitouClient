@@ -104,7 +104,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -723,9 +723,9 @@ sealed class UserConfig
     public bool FixHeadTurnBack { get; set; }
     /// <summary>
     /// Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is
-    /// supplied (Fixes settings; off by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
+    /// supplied (Fixes settings; on by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
     /// </summary>
-    public bool FixArmourClipping { get; set; }
+    public bool FixArmourClipping { get; set; } = true;
     /// <summary>
     /// The game's own heightmap has its holes filled and its needles lowered (Fixes settings; off: read as the file holds it, as the game does;
     /// read at start; <c>HeightmapRepair</c>, docs/formats/terrain.md "Holes and needles").
@@ -1237,6 +1237,15 @@ sealed class UserConfig
         if (from < 5) MigrateTickAhead(json);
         if (from < 6) MigrateMetalDisplayDefaults(json);
         if (from < 7) MigrateMetalSwitchNames(json);
+        if (from < 8) MigrateArmourClipping(json);
+    }
+
+    /// <summary>
+    /// Layout 8 turns the armour clipping fix on by default: a file's off (the earlier default, which every file wrote) becomes on.
+    /// </summary>
+    static void MigrateArmourClipping(JsonObject json)
+    {
+        if (json["fixArmourClipping"] is JsonValue value && value.TryGetValue(out bool on) && !on) json["fixArmourClipping"] = true;
     }
 
     /// <summary>
