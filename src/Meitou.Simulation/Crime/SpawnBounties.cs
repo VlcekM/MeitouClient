@@ -4,7 +4,7 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Crime;
 
 /// <summary>
-/// The bounties a new NPC is made with (docs/game/economy.md 11.2 "Spawn bounties", the game's <c>FUN_14062b210</c>, <b>Observed</b>): CHARACTER
+/// The bounties a new character (the player's included) is made with (docs/game/economy.md 11.2 "Spawn bounties", the game's <c>FUN_14062b210</c>, <b>Observed</b>): CHARACTER
 /// <c>bounty chance</c> against an inclusive roll 0..100 (a bounty when the roll is below it); the amount <c>trunc(bounty amount + 0.5 k)</c>, k an
 /// integer in [0, 2 x <c>bounty amount fuzz</c>], added for every <c>bounty factions</c> entry without a crime bit, also when it is 0 or less
 /// (<c>FUN_140853e20</c> books it regardless: a 0 entry is kept, the expiry sweep and "has a bounty" only look at amounts above 0, <b>Verified</b> in
