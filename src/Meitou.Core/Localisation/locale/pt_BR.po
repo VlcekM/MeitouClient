@@ -6605,3 +6605,39 @@ msgstr "Obter os ports que faltam"
 #. machine-translated
 msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
 msgstr "Assinar os ports para o Meitou de cada mod RE_Kenshi da lista que ainda não tem o seu, ou abrir as páginas deles"
+
+#. machine-translated
+msgid "Meitou's settings, saves and caches: {1}"
+msgstr "Configurações, jogos salvos e caches do Meitou: {1}"
+
+#. machine-translated
+msgid "Close the game first."
+msgstr "Feche o jogo primeiro."
+
+#. machine-translated
+msgid "Move Meitou's settings, saves, caches and installed versions from {1} to {2}? Kept, they stay where they are and the new folder starts with only what it holds."
+msgstr "Mover as configurações, jogos salvos, caches e versões instaladas do Meitou de {1} para {2}? Mantidos, eles ficam onde estão e a nova pasta começa só com o que já contém."
+
+#. machine-translated
+msgid "Move, delete caches ({1})"
+msgstr "Mover, apagar caches ({1})"
+
+#. machine-translated
+msgid "Moving Meitou's data…"
+msgstr "Movendo os dados do Meitou…"
+
+#. machine-translated
+msgid "Could not move Meitou's data to {1}: {2}"
+msgstr "Não foi possível mover os dados do Meitou para {1}: {2}"
+
+#. machine-translated
+msgid "Meitou can keep its settings, saves and caches in the install folder, {1}, instead of {2}. Move them there?"
+msgstr "O Meitou pode guardar suas configurações, jogos salvos e caches na pasta de instalação, {1}, em vez de {2}. Movê-los para lá?"
+
+#. machine-translated
+msgid "Later"
+msgstr "Mais tarde"
+
+#. machine-translated
+msgid "Moved to {1}; some files stayed in {2}: {3}"
+msgstr "Movido para {1}; alguns arquivos ficaram em {2}: {3}"

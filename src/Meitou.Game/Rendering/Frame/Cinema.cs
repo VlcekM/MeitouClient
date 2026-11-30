@@ -160,14 +160,12 @@ sealed class Cinema(Func<WorldCamera> camera, Func<float> getHour, Action<float>
     /// <summary>
     /// The viewer's keys file.
     /// </summary>
-    public static string ViewerFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meitou",
-        "viewer-shots.json");
+    public static string ViewerFile => Meitou.Content.DataFolder.Folder("viewer-shots.json");
 
     /// <summary>
     /// The game's keys file (its own: a world position means the same in both, so the viewer's file can be copied over it).
     /// </summary>
-    public static string GameFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meitou",
-        "game-shots.json");
+    public static string GameFile => Meitou.Content.DataFolder.Folder("game-shots.json");
 
     /// <summary>
     /// The most keys the timeline holds, and the frame rate a recorded flight's PNG frames are taken at.

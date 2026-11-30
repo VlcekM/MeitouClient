@@ -102,13 +102,13 @@ static class MacSupport
 
     /// <summary>
     /// The loader is looked up by name from DYLD_LIBRARY_PATH; the ICD JSON still points MoltenVK at its absolute Homebrew path. Links the loader
-    /// (and MoltenVK when found) into the data folder's <c>vulkan</c> folder and returns it; null when that fails.
+    /// (and MoltenVK when found) into the home folder's <c>vulkan</c> folder and returns it; null when that fails.
     /// </summary>
     static string? LinkLibraries(string source, string? molten)
     {
         try
         {
-            var directory = Path.GetFullPath(Path.Combine(LauncherConfig.DataDirectory, "vulkan"));
+            var directory = Path.GetFullPath(Path.Combine(LauncherConfig.HomeDirectory, "vulkan"));
             if (Path.GetFullPath(source) == directory) return directory;
             Directory.CreateDirectory(directory);
             Link(Path.Combine(directory, "libvulkan.1.dylib"), Path.Combine(source, "libvulkan.1.dylib"));

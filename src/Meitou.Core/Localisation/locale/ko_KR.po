@@ -6175,3 +6175,39 @@ msgstr "없는 이식판 받기"
 #. machine-translated
 msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
 msgstr "목록에서 이식판이 없는 모든 RE_Kenshi 모드의 Meitou 이식판을 구독하거나 해당 페이지를 엽니다"
+
+#. machine-translated
+msgid "Meitou's settings, saves and caches: {1}"
+msgstr "Meitou 설정, 저장 파일, 캐시: {1}"
+
+#. machine-translated
+msgid "Close the game first."
+msgstr "먼저 게임을 닫으세요."
+
+#. machine-translated
+msgid "Move Meitou's settings, saves, caches and installed versions from {1} to {2}? Kept, they stay where they are and the new folder starts with only what it holds."
+msgstr "Meitou의 설정, 저장 파일, 캐시, 설치된 버전을 {1}에서 {2}(으)로 옮길까요? 그대로 두면 지금 위치에 남고, 새 폴더는 이미 들어 있는 것만으로 시작합니다."
+
+#. machine-translated
+msgid "Move, delete caches ({1})"
+msgstr "옮기고 캐시 삭제 ({1})"
+
+#. machine-translated
+msgid "Moving Meitou's data…"
+msgstr "Meitou 데이터를 옮기는 중…"
+
+#. machine-translated
+msgid "Could not move Meitou's data to {1}: {2}"
+msgstr "Meitou 데이터를 {1}(으)로 옮길 수 없습니다: {2}"
+
+#. machine-translated
+msgid "Meitou can keep its settings, saves and caches in the install folder, {1}, instead of {2}. Move them there?"
+msgstr "Meitou는 설정, 저장 파일, 캐시를 {2} 대신 설치 폴더 {1}에 둘 수 있습니다. 그곳으로 옮길까요?"
+
+#. machine-translated
+msgid "Later"
+msgstr "나중에"
+
+#. machine-translated
+msgid "Moved to {1}; some files stayed in {2}: {3}"
+msgstr "{1}(으)로 옮겼습니다. 일부 파일은 {2}에 남아 있습니다: {3}"

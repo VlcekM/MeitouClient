@@ -4,35 +4,49 @@ using Meitou.Content;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// The launcher's settings and mod presets, in <c>launcher.json</c> in <see cref="DataDirectory"/>.
+/// The launcher's settings and mod presets, in <c>launcher.json</c> in <see cref="HomeDirectory"/>.
 /// </summary>
 public sealed class LauncherConfig
 {
-    /// <summary>
-    /// The launcher's own folder: <c>%LocalAppData%/Meitou</c> on Windows, <c>~/.local/share/Meitou</c> on Linux,
-    /// <c>~/Library/Application Support/Meitou</c> on macOS. Holds <c>launcher.json</c> and is the game's working directory, so its
-    /// <c>meitou.user.json</c> is shared by every version.
-    /// </summary>
-    public static string DataDirectory { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Meitou");
+    #region Folders
 
     /// <summary>
-    /// The launcher's settings file, <c>launcher.json</c> in the data folder.
+    /// The launcher's own folder and the default data and install folder (<see cref="DataFolder.Default"/>): <c>%LocalAppData%/Meitou</c> on
+    /// Windows, <c>~/.local/share/Meitou</c> on Linux, <c>~/Library/Application Support/Meitou</c> on macOS. Always holds <c>launcher.json</c> (which
+    /// names the install folder) and the launcher's <c>native/</c> and <c>vulkan/</c> libraries.
     /// </summary>
-    static string FilePath => Path.Combine(DataDirectory, "launcher.json");
+    public static string HomeDirectory { get; } = DataFolder.Default;
 
     /// <summary>
-    /// Where <c>versions/</c> and <c>downloads/</c> go: <see cref="InstallFolder"/>, else <see cref="DataDirectory"/>.
+    /// The launcher's settings file, <c>launcher.json</c> in <see cref="HomeDirectory"/>.
     /// </summary>
-    public static string InstallDirectory { get; private set; } = DataDirectory;
+    static string FilePath => Path.Combine(HomeDirectory, "launcher.json");
 
     /// <summary>
-    /// The install folder the user chose; null for the data folder.
+    /// Where <c>versions/</c> and <c>downloads/</c> go: <see cref="InstallFolder"/>, else <see cref="HomeDirectory"/>.
+    /// </summary>
+    public static string InstallDirectory { get; private set; } = HomeDirectory;
+
+    /// <summary>
+    /// Meitou's data folder (docs/launcher.md "Data folder"): the game's working directory, so its <c>meitou.user.json</c> is shared by every
+    /// version, and <see cref="DataFolder"/> for the game (its saves and caches) and the launcher's own news, release and benchmark files. The
+    /// install folder once <see cref="DataInInstallFolder"/>, else <see cref="HomeDirectory"/>.
+    /// </summary>
+    public static string DataDirectory { get; private set; } = HomeDirectory;
+
+    /// <summary>
+    /// The install folder the user chose; null for the home folder.
     /// </summary>
     string? _installFolder;
 
     /// <summary>
-    /// The folder the user chose for the installed versions; null (or blank) for the data folder. Setting it moves <see cref="InstallDirectory"/>.
+    /// The stored <see cref="DataInInstallFolder"/>.
+    /// </summary>
+    bool _dataInInstallFolder;
+
+    /// <summary>
+    /// The folder the user chose for the installed versions and Meitou's data; null (or blank) for the home folder. Setting it moves
+    /// <see cref="InstallDirectory"/>.
     /// </summary>
     public string? InstallFolder
     {
@@ -40,9 +54,48 @@ public sealed class LauncherConfig
         set
         {
             _installFolder = string.IsNullOrWhiteSpace(value) ? null : value;
-            InstallDirectory = _installFolder ?? DataDirectory;
+            InstallDirectory = _installFolder ?? HomeDirectory;
+            UseDataDirectory();
         }
     }
+
+    /// <summary>
+    /// Meitou's data lives in the install folder: set once it was moved there. A launcher.json from before keeps it in the home folder until the
+    /// player answers the question at start (<see cref="DataMove"/>).
+    /// </summary>
+    public bool DataInInstallFolder
+    {
+        get => _dataInInstallFolder;
+        set
+        {
+            _dataInInstallFolder = value;
+            UseDataDirectory();
+        }
+    }
+
+    /// <summary>
+    /// Whether the data waits in the home folder for the question at start: the install folder is another one and the data was not moved there.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool DataLeftAtHome => _installFolder is not null && !_dataInInstallFolder;
+
+    /// <summary>
+    /// Sets <see cref="DataDirectory"/> from the install folder and <see cref="DataInInstallFolder"/>, and gives it to the games the launcher starts.
+    /// </summary>
+    void UseDataDirectory()
+    {
+        DataDirectory = _dataInInstallFolder ? InstallDirectory : HomeDirectory;
+        DataFolder.Use(DataDirectory);
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> as the stored install folder: null when it is the home folder.
+    /// </summary>
+    public static string? StoredInstallFolder(string path) => Path.GetFullPath(path) == Path.GetFullPath(HomeDirectory) ? null : path;
+
+    #endregion
+
+    #region Settings
 
     /// <summary>
     /// The user confirmed the install and Kenshi folders in the first-start dialog.
@@ -175,29 +228,40 @@ public sealed class LauncherConfig
     public Benchmarks.BenchmarkSettings Benchmark { get; set; } = new();
 
     /// <summary>
-    /// Reads <c>launcher.json</c>; defaults when it is missing or cannot be read.
+    /// Reads <c>launcher.json</c>, defaults when it is missing or cannot be read, and uses its data folder.
     /// </summary>
     public static LauncherConfig Load()
     {
+        var config = Read() ?? new();
+        config.UseDataDirectory();
+        return config;
+    }
+
+    /// <summary>
+    /// <c>launcher.json</c>'s settings; null when it is missing or cannot be read.
+    /// </summary>
+    static LauncherConfig? Read()
+    {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize(File.ReadAllText(FilePath), LauncherJson.Default.LauncherConfig) ?? new();
+            if (File.Exists(FilePath)) return JsonSerializer.Deserialize(File.ReadAllText(FilePath), LauncherJson.Default.LauncherConfig);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
         }
-        return new();
+        return null;
     }
 
     /// <summary>
-    /// Writes <c>launcher.json</c> (the data folder made when missing).
+    /// Writes <c>launcher.json</c> (the home folder made when missing).
     /// </summary>
     public void Save()
     {
-        Directory.CreateDirectory(DataDirectory);
+        Directory.CreateDirectory(HomeDirectory);
         AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, LauncherJson.Default.LauncherConfig));
     }
+
+    #endregion
 }
 
 /// <summary>

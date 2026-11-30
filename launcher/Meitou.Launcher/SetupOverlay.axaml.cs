@@ -167,13 +167,14 @@ public sealed partial class SetupOverlay : UserControl
             Problem.Text = LauncherText.Translate("Choose a full path for the install folder.");
             return;
         }
-        var previous = LauncherConfig.InstallDirectory;
+        string data = LauncherConfig.DataDirectory;
+        string install = LauncherConfig.InstallDirectory;
         IsEnabled = false;
         try
         {
             Directory.CreateDirectory(folder);
-            Problem.Text = LauncherText.Translate("Moving installed versions…");
-            await Task.Run(() => Releases.MoveInstalled(previous, folder));
+            Problem.Text = LauncherText.Translate("Moving Meitou's data…");
+            await Task.Run(() => DataMove.Move(data, install, folder, DataMoveChoice.Move));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -181,7 +182,8 @@ public sealed partial class SetupOverlay : UserControl
             IsEnabled = true;
             return;
         }
-        _config.InstallFolder = Path.GetFullPath(folder) == Path.GetFullPath(LauncherConfig.DataDirectory) ? null : folder;
+        _config.InstallFolder = LauncherConfig.StoredInstallFolder(folder);
+        _config.DataInInstallFolder = true;
         if (_install is not null) _config.KenshiPath = _install.Root;
         if (RendererBox.SelectedItem is ComboBoxItem { Tag: string renderer } && renderer is "auto" or "metal" or "vulkan")
             _config.Renderer = renderer;

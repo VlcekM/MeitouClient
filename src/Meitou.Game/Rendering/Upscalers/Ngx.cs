@@ -398,8 +398,8 @@ public sealed unsafe class Ngx : IDisposable
     /// </summary>
     FeatureCommonInfo CreateInitInfo(out byte* project, out byte* version, out byte* dataPath)
     {
-        // NGX's data folder, per user (XDG_DATA_HOME or ~/.local/share); its log comes through OnLog, its own log file is off.
-        var logs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "meitou", "ngx");
+        // NGX's data folder, in Meitou's (DataFolder); its log comes through OnLog, its own log file is off.
+        var logs = Meitou.Content.DataFolder.Folder("ngx");
         Directory.CreateDirectory(logs);
         string[] paths = ModelPath is null ? [AppContext.BaseDirectory] : [ModelPath, AppContext.BaseDirectory];
         var pathPointers = (byte**)Keep((byte*)NativeMemory.Alloc((nuint)(paths.Length * sizeof(nint))));

@@ -49,8 +49,8 @@ against 19.94, 2026-11-24). `MEITOU_NGX_LOG=1` prints NGX's whole log (its verbo
 NGX is loaded only when the model and the client library are in one of those folders and `MEITOU_DLSS` is not `0`, and
 handed only a device on NVIDIA's own driver (not NVK); without DLSS (other GPU, no NVIDIA driver, no libffi) it is shut
 down at once and the game runs on. Builds copy both to the output folder, never into a publish; the Linux release zip
-carries them with NVIDIA's licence (`package-release.ps1`). NGX's data folder is `~/.local/share/meitou/ngx`
-(`XDG_DATA_HOME`); its log goes to the game's log, its own log file is off.
+carries them with NVIDIA's licence (`package-release.ps1`). NGX's data folder is the [data folder](launcher.md#data-folder)'s `ngx`;
+its log goes to the game's log, its own log file is off.
 **Observed** (driver 615.78.08, DLSS SDK 310.9.16, RTX 4080 SUPER, headless `--screenshot --upscaler dlss`): called straight
 from managed code, `NVSDK_NGX_VULKAN_Init_with_ProjectID` aborts (`std::logic_error`, "basic_string::_M_construct null not
 valid"), and the same call through libffi (as from Python's ctypes) succeeds, so it goes through libffi; the other calls work directly. `NVSDK_NGX_VULKAN_RequiredExtensions`

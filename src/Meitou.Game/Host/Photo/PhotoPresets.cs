@@ -44,8 +44,7 @@ sealed class PhotoPresets
     /// <summary>
     /// The file's path.
     /// </summary>
-    public static string File =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meitou", "photo-mode.json");
+    public static string File => Meitou.Content.DataFolder.Folder("photo-mode.json");
 
     /// <summary>
     /// The settings the mode was last left with, by their <c>photo set</c> names.

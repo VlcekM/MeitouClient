@@ -28,8 +28,7 @@ public static class SaveModList
     /// </summary>
     public static IReadOnlyList<(string Folder, string Label)> Roots(GameInstall install)
     {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return [(Path.Combine(local, "Meitou", "save"), "Meitou"), (install.SaveDirectory, "Kenshi"),
+        return [(DataFolder.Folder("save"), "Meitou"), (install.SaveDirectory, "Kenshi"),
             .. install.UserSaveDirectories.Select(folder => (folder, "Kenshi user"))];
     }
 

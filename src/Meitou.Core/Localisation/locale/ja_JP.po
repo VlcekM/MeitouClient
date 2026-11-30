@@ -6175,3 +6175,39 @@ msgstr "不足している移植版を入手"
 #. machine-translated
 msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
 msgstr "一覧で移植版が入っていない RE_Kenshi MOD すべての Meitou 移植版をサブスクライブするか、そのページを開きます"
+
+#. machine-translated
+msgid "Meitou's settings, saves and caches: {1}"
+msgstr "Meitou の設定・セーブ・キャッシュ：{1}"
+
+#. machine-translated
+msgid "Close the game first."
+msgstr "先にゲームを閉じてください。"
+
+#. machine-translated
+msgid "Move Meitou's settings, saves, caches and installed versions from {1} to {2}? Kept, they stay where they are and the new folder starts with only what it holds."
+msgstr "Meitou の設定・セーブ・キャッシュ・インストール済みのバージョンを {1} から {2} に移動しますか？そのままにすると元の場所に残り、新しいフォルダーには既にある内容だけが入ります。"
+
+#. machine-translated
+msgid "Move, delete caches ({1})"
+msgstr "移動してキャッシュを削除（{1}）"
+
+#. machine-translated
+msgid "Moving Meitou's data…"
+msgstr "Meitou のデータを移動中…"
+
+#. machine-translated
+msgid "Could not move Meitou's data to {1}: {2}"
+msgstr "Meitou のデータを {1} に移動できませんでした：{2}"
+
+#. machine-translated
+msgid "Meitou can keep its settings, saves and caches in the install folder, {1}, instead of {2}. Move them there?"
+msgstr "Meitou は設定・セーブ・キャッシュを {2} ではなくインストールフォルダー {1} に置けます。そこへ移動しますか？"
+
+#. machine-translated
+msgid "Later"
+msgstr "後で"
+
+#. machine-translated
+msgid "Moved to {1}; some files stayed in {2}: {3}"
+msgstr "{1} に移動しました。一部のファイルは {2} に残っています：{3}"

@@ -23,12 +23,12 @@ public static class LoadCaches
     public static bool Disabled { get; set; }
 
     /// <summary>
-    /// The folder every derived-data cache lives under (<c>--cache-root</c>; default <c>%LOCALAPPDATA%\Meitou</c>). A cache's own environment
-    /// override (<c>MEITOU_OBJECT_LOD_CACHE</c> and the like) still wins over it.
+    /// The folder every derived-data cache lives under (<c>--cache-root</c>; default the data folder, <see cref="DataFolder.Root"/>). A cache's own
+    /// environment override (<c>MEITOU_OBJECT_LOD_CACHE</c> and the like) still wins over it.
     /// </summary>
     public static string Root
     {
-        get => s_root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meitou");
+        get => s_root ?? DataFolder.Root;
         set => s_root = Path.GetFullPath(value);
     }
 

@@ -16,8 +16,8 @@
 # Environment (all optional):
 #   MEITOU_REPO         the checkout (default: the one this script is in, following a symlink to it)
 #   MEITOU_DEV_VERSION  the dev version's name (default 99.0.0-dev)
-#   MEITOU_DATA_DIR     the launcher's data folder (default ~/Library/Application Support/Meitou)
-#   MEITOU_INSTALL_DIR  the folder holding versions/ (default: the launcher's install folder from launcher.json, else the data folder)
+#   MEITOU_LAUNCHER_HOME the launcher's home folder, holding launcher.json (default ~/Library/Application Support/Meitou)
+#   MEITOU_INSTALL_DIR  the folder holding versions/ (default: the launcher's install folder from launcher.json, else the home folder)
 #   MEITOU_GAME_CONFIG  the game's build configuration (default Release; Debug is far too slow to judge speed by)
 #   DOTNET_ROOT         a .NET install to use (default ~/.dotnet when it has one, else the dotnet on PATH); the repo's global.json picks the SDK
 #   HOMEBREW_PREFIX     where Homebrew's GLFW is (default /opt/homebrew); the direct run puts its lib/ on DYLD_LIBRARY_PATH
@@ -53,14 +53,14 @@ REPO=${MEITOU_REPO:-$(cd "$(dirname "$here")/../.." && pwd)}
 
 VERSION=${MEITOU_DEV_VERSION:-99.0.0-dev}
 CONFIG=${MEITOU_GAME_CONFIG:-Release}
-DATA=${MEITOU_DATA_DIR:-"$HOME/Library/Application Support/Meitou"}
+DATA=${MEITOU_LAUNCHER_HOME:-"$HOME/Library/Application Support/Meitou"}
 BUILD="$REPO/src/Meitou.Game/bin/$CONFIG/net11.0"
 GAME_APP="$REPO/src/Meitou.Game/bin/$CONFIG/MeitouClient.app"
 GAME="$GAME_APP/Contents/MacOS/MeitouClient"
 LAUNCHER_BUILD="$REPO/launcher/Meitou.Launcher/bin/Debug/net11.0"
 LAUNCHER_APP="$REPO/launcher/Meitou.Launcher/bin/Debug/meitou-launcher.app"
 
-# The folder the launcher keeps versions/ in: its install folder setting, else the data folder.
+# The folder the launcher keeps versions/ in: its install folder setting, else the home folder.
 install_dir() {
     if [ -n "${MEITOU_INSTALL_DIR:-}" ]; then printf '%s\n' "$MEITOU_INSTALL_DIR"; return; fi
     folder=$(plutil -extract InstallFolder raw -o - "$DATA/launcher.json" 2>/dev/null || true)

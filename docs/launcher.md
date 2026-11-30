@@ -140,11 +140,21 @@ Native dependencies off Windows:
 
 ## Files
 
-The launcher's data folder (its program, once installed, is Velopack's, e.g. `%LocalAppData%/MeitouLauncher`) is `%LocalAppData%/Meitou`, `~/.local/share/Meitou` or `~/Library/Application Support/Meitou`, the same
-folder as the game's caches (shader cache, LODs, navmesh). Beside them it holds
-`launcher.json` (Kenshi folder, install folder, channel, chosen version, launch arguments, renderer, Metal memory budget, presets, language, `ModDetailsShown`, the window's normal size and whether it was maximised or full screen, restored within the primary screen) and is the game's working directory.
-The game runs from that folder, so its `meitou.user.json` (and anything else it writes to the working directory) is shared by all
-versions. The game gets the Kenshi folder through `KENSHI_PATH`. On macOS, **Vulkan** gets `DYLD_LIBRARY_PATH` pointing at the
+The launcher's home folder (its program, once installed, is Velopack's, e.g. `%LocalAppData%/MeitouLauncher`) is `%LocalAppData%/Meitou`,
+`~/.local/share/Meitou` or `~/Library/Application Support/Meitou`. It always holds `launcher.json` (Kenshi folder, install folder, channel, chosen
+version, launch arguments, renderer, Metal memory budget, presets, language, `ModDetailsShown`, the window's normal size and whether it was
+maximised or full screen, restored within the primary screen) and the launcher's `native/` and `vulkan/` libraries.
+
+### Data folder
+
+Meitou's data folder (`LauncherConfig.DataDirectory`) is the install folder (below), the home folder by default. It holds the game's
+`meitou.user.json` and tutorial state, its saves (`save/`), photo presets, camera shots, NGX folder and every derived-data cache (shaders,
+`pipeline-cache.bin`, LODs, impostors, terrain, foliage, navmesh, icons), and the launcher's news, release and benchmark files. The game runs
+from that folder, so its `meitou.user.json` (and anything else it writes to the working directory) is shared by all versions, and gets it in
+`MEITOU_DATA_DIR` (`DataFolder`, Meitou.Core), which the launcher sets for every process it starts; an unset variable, or one that is not a
+fully qualified path (a Linux path under Proton), means the home folder. Versions from before the variable keep their saves and caches in the
+home folder. `--cache-root` and the `MEITOU_*_CACHE` variables still override the caches' place. The game gets the Kenshi folder through
+`KENSHI_PATH`. On macOS, **Vulkan** gets `DYLD_LIBRARY_PATH` pointing at the
 launcher's `vulkan/` folder (symlinks to `libvulkan.1.dylib` and `libMoltenVK.dylib`, with the sources found under Homebrew) plus the
 MoltenVK setting ([macos-port](macos-port.md#running)); Play refuses with a `brew install` hint when no loader is found. Keeping the
 loader in its own folder avoids putting all of Homebrew's `libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither and is
@@ -186,11 +196,21 @@ folder containing `data/gamedata.base`. DepotDownloader is not bundled or automa
 - On, on Windows Kenshi installs that include `steam_api64.dll`, Play writes `steam_appid.txt` (`233860`) in the working directory and beside the Meitou executable and sets `SteamAppId`/`SteamGameId` for the game, then removes the files when Meitou exits (or on the next Play, if the launcher closed first). If either place already holds another ID, it writes nothing and sets no variables. The game (not for `--screenshot` or a start listing) loads the install's Steamworks DLL and calls `SteamAPI_InitFlat` when exported, else `SteamAPI_Init`, before creating its graphics device, and `SteamAPI_Shutdown` on exit; Meitou ships no Steamworks binaries. Other platforms and installs without the DLL skip it.
 - **Unknown** (from the [Steamworks API](https://partner.steamgames.com/doc/sdk/api) and [overlay](https://partner.steamgames.com/doc/features/overlay) docs, not yet checked against a Steam run): a direct launch with `steam_appid.txt` counts as Kenshi play time, needs a Kenshi licence and a running Steam client, and gets the overlay on Vulkan, whose FPS counter is under Steam Settings → In Game.
 
-The version folders and `downloads/` live in the install folder, by default the data folder. On first start (until `FoldersConfirmed`
-is saved) an overlay asks for the install folder, the Kenshi folder and the renderer, prefilled with the current and the
-detected ones. Changing the install folder there moves the installed versions (copied, then deleted, across drives). In
-Settings, when the old folder holds versions, a question asks to move them or keep them; kept versions stay in the old folder
-and the list shows only the new folder's versions as installed.
+The version folders, `downloads/` and the [data folder](#data-folder) live in the install folder, by default the home folder. On first start
+(until `FoldersConfirmed` is saved) an overlay asks for the install folder, the Kenshi folder and the renderer, prefilled with the current and
+the detected ones. Changing the install folder there moves the data and the installed versions (copied, then deleted, across drives). In
+Settings (refused during a download or while the game runs), when the old folders hold data or versions, a question offers **Keep them**,
+**Move, delete caches (size)** (shown when there are caches; the game builds them again) and **Move them**. Kept, they stay in the old
+folder, the new one starts with only what it holds and the list shows only its versions as installed; Escape cancels the change. A move
+takes settings and saves first (a failure there keeps the old folder), then the versions, then the caches (`DataMove`); a failure in those
+still switches and the status names what stayed behind. A folder already in the target gets what it lacks, a file already there wins, links
+are made again rather than followed (`FolderMove`; the benchmark's Proton prefix links to `/`), and an entry holding the new folder stays.
+From the home folder everything but `launcher.json`, `native/` and `vulkan/` moves; from a chosen folder (perhaps a shared one) only the
+names Meitou writes.
+
+A `launcher.json` with an install folder from before the data followed it (`DataInInstallFolder` unset) keeps the data in the home folder
+until the player answers the same question at a start (**Later** asks again next start); with nothing in the home folder the install folder
+is used at once.
 
 ## Graphics
 

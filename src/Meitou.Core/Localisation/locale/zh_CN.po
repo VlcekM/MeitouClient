@@ -7008,3 +7008,39 @@ msgstr "获取缺少的移植版"
 #. machine-translated
 msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
 msgstr "订阅列表中每个缺少移植版的 RE_Kenshi 模组的 Meitou 移植版，或打开它们的页面"
+
+#. machine-translated
+msgid "Meitou's settings, saves and caches: {1}"
+msgstr "Meitou 的设置、存档与缓存：{1}"
+
+#. machine-translated
+msgid "Close the game first."
+msgstr "请先关闭游戏。"
+
+#. machine-translated
+msgid "Move Meitou's settings, saves, caches and installed versions from {1} to {2}? Kept, they stay where they are and the new folder starts with only what it holds."
+msgstr "把 Meitou 的设置、存档、缓存和已安装的版本从 {1} 移动到 {2}？保留的话它们留在原处，新文件夹只有它已有的内容。"
+
+#. machine-translated
+msgid "Move, delete caches ({1})"
+msgstr "移动并删除缓存（{1}）"
+
+#. machine-translated
+msgid "Moving Meitou's data…"
+msgstr "正在移动 Meitou 的数据…"
+
+#. machine-translated
+msgid "Could not move Meitou's data to {1}: {2}"
+msgstr "无法把 Meitou 的数据移动到 {1}：{2}"
+
+#. machine-translated
+msgid "Meitou can keep its settings, saves and caches in the install folder, {1}, instead of {2}. Move them there?"
+msgstr "Meitou 可以把设置、存档和缓存放在安装文件夹 {1}，而不是 {2}。要移动过去吗？"
+
+#. machine-translated
+msgid "Later"
+msgstr "稍后"
+
+#. machine-translated
+msgid "Moved to {1}; some files stayed in {2}: {3}"
+msgstr "已移动到 {1}；部分文件留在 {2}：{3}"

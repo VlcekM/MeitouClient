@@ -1,3 +1,5 @@
+using Meitou.Content;
+
 namespace Meitou.Simulation.Saving;
 
 /// <summary>
@@ -14,10 +16,9 @@ public static class QuickSave
     public const string Name = "quicksave";
 
     /// <summary>
-    /// The root of Meitou's saves, <c>%LOCALAPPDATA%\Meitou\save</c> (a test passes its own).
+    /// The root of Meitou's saves, the data folder's <c>save</c> (<see cref="DataFolder"/>; a test passes its own).
     /// </summary>
-    public static string DefaultRoot =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meitou", "save");
+    public static string DefaultRoot => DataFolder.Folder("save");
 
     /// <summary>
     /// The folder of the quicksave under <paramref name="root"/> (default <see cref="DefaultRoot"/>).

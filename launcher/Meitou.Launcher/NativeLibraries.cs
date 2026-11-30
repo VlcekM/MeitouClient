@@ -8,7 +8,7 @@ namespace Meitou.Launcher;
 /// The published launcher is one Native AOT executable, but Avalonia's native libraries (Skia, HarfBuzz, ANGLE on Windows,
 /// AvaloniaNative on macOS) cannot be
 /// linked in statically. The csproj embeds them as <c>native/&lt;file&gt;</c> resources; this writes them once to
-/// <c>native/&lt;content hash&gt;/</c> in <see cref="LauncherConfig.DataDirectory"/> and loads them from there (docs/launcher.md).
+/// <c>native/&lt;content hash&gt;/</c> in <see cref="LauncherConfig.HomeDirectory"/> and loads them from there (docs/launcher.md).
 /// Debug builds embed nothing and load them from next to the executable as usual.
 /// </summary>
 static class NativeLibraries
@@ -92,7 +92,7 @@ static class NativeLibraries
         var contents = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "NativeLibraries")?.Value
             ?? string.Join(";", names.Select(n => NameAndSize(assembly, n)));
         string hash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(contents)))[..16];
-        return Path.Combine(LauncherConfig.DataDirectory, "native", hash);
+        return Path.Combine(LauncherConfig.HomeDirectory, "native", hash);
     }
 
     /// <summary>
