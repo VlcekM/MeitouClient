@@ -987,13 +987,15 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// An NPC that keeps spot meters without picking fights: awake, not fighting, not held (carried, caged, in bed or asleep), not attacking or
-    /// treating.
+    /// An NPC that keeps spot meters without picking fights: awake, not held (carried, caged, in bed or asleep), not treating. A fighter keeps
+    /// them too: the sight test puts a sneaking enemy through the meter whatever the looker's own fight (<c>FUN_140857b10</c> →
+    /// <c>FUN_140856cb0</c>, <b>Verified</b>), so a failed stealth knock-out's target that fights the attacker spots it when the stagger restarts
+    /// the order, and the task ends (#1792).
     /// </summary>
     static bool Watches(CharacterCold c, byte task) =>
-        c is { IsPlayer: false, InCombat: false, IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
+        c is { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
             && c.InSomething != Locks.HeldState.Bed
-        && c.Ai is not { Behaviour: AiBehaviour.Sleep } && task is not ((byte)CharacterTask.Attack or (byte)CharacterTask.Treat);
+        && c.Ai is not { Behaviour: AiBehaviour.Sleep } && task != (byte)CharacterTask.Treat;
 
     /// <summary>
     /// A downed character the original's sense gate lets look (<c>FUN_1405d00b0</c>: the AI update runs once the medical get-up test passes): one

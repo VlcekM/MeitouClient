@@ -126,7 +126,7 @@ and stealth x 5). Each looker keeps a meter per target (`SensoryData::SpottingPe
 - Stealth XP: see [character-stats](character-stats.md#levelling-xp).
 
 Meitou: `AggroSystem` keeps one meter per looker and sneaker for every awake NPC of another faction (one that picks no fights
-looks for sneakers only, when one is in range; not in bed, asleep, carried, caged or fighting), f its running step's alertness,
+looks for sneakers only, when one is in range; not in bed, asleep, carried, caged or treating; a fighter too, as the sight test puts a sneaking enemy through the meter whatever the looker's own fight, `FUN_140857b10`), f its running step's alertness,
 dt = the scan interval; a meter decays also when the target is out of range. Crime
 witnesses and the stealth knock-out read the same meters. Line of sight (`SightRay.Clear`, #588, #655): the meter's ray `FUN_1408533a0` (**Verified** literals) runs from 18 over the
 looker's feet to 9 over the target's (half the start offset) and blocks when it hits more than 2 short of the target; its mask is `0x87f9e04` (terrain 2, building parts 9..12, stairs 15..18,
