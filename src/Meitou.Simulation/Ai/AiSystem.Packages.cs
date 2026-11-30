@@ -1354,8 +1354,8 @@ public sealed partial class AiSystem
 
             mind.AnnounceAsk = false;
 
-            // Engine stand-in for the original's pace (Observed, #1735): its leader never announced again once delivered, before the war manager
-            // ended the wait and the next package took over, where Meitou's think takes 129 up anew within ticks.
+            // The original's leader did not announce again once delivered, before the war manager ended the wait and the next package took over
+            // (Observed, #1735; why is not worked out), where Meitou's think takes 129 up anew within ticks.
             if (population?.AnnouncementOver(world, table.IdOf(s)) == true) continue;
 
             bool arrival = !mind.ArrivalSaid;

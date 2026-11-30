@@ -1175,18 +1175,20 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_140671c60`); then with `FUN_140673830(dialogue, 2)` true the run is finished (slot 4 `FUN_140333f60`) and the plan step ends it, else +0x78
   is cleared and it announces again. A fresh 129 never passes the scorer's done test (slot 4 false), so it can be planned again.
   **Observed** (Kenshi harness, 1.0.65, issue #1735's save: a Western Hive materials caravan at the player's outpost, camera on its leader; three
-  talks ending in the trade reply, one run left alone): once delivered the leader never announced again nor reposted "has arrived"; its goal
-  turned 128 Retreating (phase 2, the retreat package) 9 to 44 frames after the reply, and left alone during the chain's last lines ("Why are you
-  ignoring us, no-hives?", "How sad..."), which went on while it retreated; the war manager's cursor lapped 103 factions there (one a frame).
-  Meitou (engine stand-in for that pace, as its think takes 129 up anew within ticks): an announcement asked while the campaign has left phase 0
+  talks ending in the trade reply, one run left alone): once delivered the leader did not announce again; its goal turned 128 Retreating
+  (phase 2, the retreat package) 9 to 44 frames after the reply, and left alone after "Why are you ignoring us, no-hives?", the chain's last
+  lines ("We hope you don't starve...", none with an effect) going on while it retreated; the war manager's cursor lapped 103 factions there (one
+  a frame). What keeps a fresh 129 from announcing first is not worked out. Meitou, whose think takes 129 up anew within ticks, keeps that
+  outcome: an announcement asked while the campaign has left phase 0
   for a phase with a package of its own, or waits in phase 0 with its lead platoon arrived and the leader's message delivered, is not said, so
   the war manager's next turn ends the wait (`PopulationSystem.AnnouncementOver`).
 - **The phase-0 wait** (`FUN_1409c70f0`, **Verified**): with a `dialog announcement` (`FUN_1409c6fc0`) the campaign stays in phase 0 until the lead
   platoon's effective leader (`FUN_14079aea0`) exists and `FUN_140673830(its dialogue, 2)` is true, with no time limit and no "has arrived" line of its
   own; an unloaded leader platoon resolves no leader character (**Observed**), so it waits. So a talk with the leader holds phase 0 until it ends.
   Platoon slot 25 (`FUN_1409c4570`) sets a phase-0 campaign of the platoon to phase 2, its phase start now; the conversation end's call
-  (`FUN_140674830`, events 1 and 2) reaches it through Platoon slot 22 (`FUN_1407f22f0`), which returns null, so that call does nothing
-  (**Verified**, decompile; the object is a `Platoon`, RTTI read with `kh peek`).
+  (`FUN_140674830`, events 1 and 2) goes through slot 22 of the object at the speaker's ActivePlatoon `+0x78`, which is `FUN_1407f22f0`
+  (returns null) in 1.0.68's `Platoon` vtable (**Observed**: that object is a `Platoon` by RTTI in 1.0.65 with `kh peek`; `FUN_140791b10`'s
+  return is not in the decompile).
   Without an announcement the war manager posts the line itself and moves on, unless `FUN_140672a30(the leader's dialogue, 2)` (its +0x1a0 entry
   for event 2) is set. Meitou: `AiSystem.ActAnnounce` / `SendAnnouncements` -> `PopulationSystem.Announce`, `TaskFinished.AnnouncementOver`,
   `PopulationSystem.LeaderDelivered`; the no-announcement branch's +0x1a0 test is not built. Talking to a campaign member (event 1) is refused without a pending `interrupt`.
