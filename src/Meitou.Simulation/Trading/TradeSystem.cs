@@ -495,11 +495,18 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Whether the select names one of the player's characters, which ends the hold on the customer (a click on its portrait too, though it was
-    /// selected already).
+    /// Whether the select names a character it can select (a living player character of a squad that is not independent, as
+    /// <see cref="PlayerSystem"/>'s), which ends the hold on the customer (a click on its portrait too, though it was selected already).
     /// </summary>
-    static bool SelectsPlayerCharacter(World world, SelectCommand select) =>
-        select.Characters.Any(id => world.Characters.TryResolveNext(id, out int c) && world.Characters.Cold(c) is { IsPlayer: true });
+    static bool SelectsPlayerCharacter(World world, SelectCommand select) => select.Characters.Any(id => Selectable(world, id));
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is a living player character of a squad that is not independent.
+    /// </summary>
+    static bool Selectable(World world, CharacterId id) =>
+        world.Characters.TryResolveNext(id, out int c)
+        && world.Characters.Cold(c) is { IsPlayer: true, Medical: not { Dead: true } } cold
+        && !world.Squads.IsIndependent(cold.SquadId);
 
     /// <summary>
     /// The open trade passes to another selected character of the player's within <see cref="TradeSettings.PassRange"/> of the trader when its
