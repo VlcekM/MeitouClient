@@ -674,6 +674,14 @@ public sealed class CharacterCold
     public string? Gunning { get; set; }
 
     /// <summary>
+    /// The key of the turret the character last manned: the original's turret hand (Character <c>+0x258</c>), written by the operator slot 150
+    /// (<c>FUN_140434d20</c>) on every manning update and cleared only once the character's mover runs faster than 6 (the character update
+    /// <c>FUN_1405ccd90</c>, <b>Verified</b>), so a gunner whose manning ended keeps it until it walks off. Its sight ray starts in front of it
+    /// (<see cref="Perception.SightRay"/>). Not saved (null after a load), not hashed.
+    /// </summary>
+    public string? TurretHand { get; set; }
+
+    /// <summary>
     /// A fighter running at its target out of the combat stance (set by the <see cref="PursuitSystem"/>, docs/game/combat.md "Combat stance").
     /// </summary>
     public bool CombatRunning { get; set; }

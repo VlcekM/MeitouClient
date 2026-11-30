@@ -861,7 +861,7 @@ values; trajectory, aim timing and obstruction uncertainties remain labelled.
   operator place (slot 159); the gunner faces it and holds clip `combatstance`; unless broken (`+0x3b6`) the controller gets the building and stat 11 Turrets
   (`FUN_140434570`, also sets it active), the controller ticks, and slot 150 `FUN_140434d20` registers the operator and sets the turning speed `+0x464` = e × `aim speed` × (1 + 0.01 D).
   Broken, the update calls `AITaskSytem::taskImpossible` (`FUN_14050c890`) and the task ends (Meitou: `Machine.Broken` ends a player gunner's manning of its own turret, a town turret's saved `broken` any gunner's; [what damages a building](buildings-production.md#power)).
-  Start/end (slots 1/3) set the building's in-use flag; the end clears the controller (`FUN_140437470`). Crossbows use the same controller with stat 35 (`Task_RangedAttack` `FUN_14033bfb0`).
+  Start/end (slots 1/3) set the building's in-use flag; the end clears the controller (`FUN_140437470`), not the turret hand `+0x258`, which slot 150 writes and only a run faster than 6 clears: the gunner's sight ray starts 40 in front of it while it holds one ([sight](perception.md#sight)). Crossbows use the same controller with stat 35 (`Task_RangedAttack` `FUN_14033bfb0`).
 - **Gunner's place** (**Observed**, KenshiHarness: a player outpost with two Mounted Crossbows on a two-storey house's roof terrace, their gunners
   walking up from the ground floor): the walk heads for the turret's position marker, its usage node, and ends once within `use range` (10) of it
   ([work distance](buildings-production.md#work-distance)): the gunners stood 9.8 and 10.2 from their nodes, on the node's back (-Z) side, 14.2

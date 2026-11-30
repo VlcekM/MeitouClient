@@ -1467,7 +1467,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer))
         {
             float v = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth);
-            if (v > 0 && !SightRay.Clear(s.World.Walkability, s.Fights?.Buildings, s.Eye, other.Position)) v = 0;
+            if (v > 0 && !SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position)) v = 0;
 
             // A looker whose task has no alertness (in bed, asleep on the floor) fills no meter and sees no sneaker (FUN_140856cb0).
             float alertness = s.Cold is { } looker ? Orders.Alertness(looker) : Orders.SpotAlertness;
@@ -1495,7 +1495,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
             // can-see ends with the sight ray for a pair with one side the player's, a sneaking target or one on screen (FUN_140857b10)
             if (seen && s.Cold is { } me && SightRay.Applies(s.World, me, c, other.Position))
-                seen = SightRay.Clear(s.World.Walkability, s.Fights?.Buildings, s.Eye, other.Position);
+                seen = SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position);
         }
 
         if (!seen && s.Effects is { } fx)

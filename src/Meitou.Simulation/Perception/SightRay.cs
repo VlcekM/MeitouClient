@@ -28,6 +28,16 @@ static class SightRay
     const float Slack = 2;
 
     /// <summary>
+    /// A gunner sees nobody nearer than this, feet to feet (40, <c>DAT_141685344</c>, <c>FUN_1408533a0</c>, <b>Verified</b> by disassembly).
+    /// </summary>
+    const float GunnerNear = 40;
+
+    /// <summary>
+    /// How far along its heading a gunner's ray starts (40, the same constant; the target's end takes half, <b>Verified</b> by disassembly).
+    /// </summary>
+    const float GunnerReach = 40;
+
+    /// <summary>
     /// Whether can-see ends with the ray for this pair (<c>FUN_140857b10</c>, <b>Observed</b>): not when both are the player's; else when the target is
     /// the player's, the looker is, the target sneaks, or the target at <paramref name="targetAt"/> is on screen (<c>+0x1a9</c>,
     /// <see cref="MedicalClock.OnScreen"/>; never in a world never told a camera). So an NPC on a roof, which sees into every building, does not see
@@ -53,7 +63,7 @@ static class SightRay
         var table = world.Characters;
         if (table.Cold(looker) is not { } l || table.Cold(target) is not { } t || !Applies(world, l, t, at)) return v;
 
-        return Clear(world.Walkability, world.SystemOf<CombatSystem>()?.Buildings, eye, at) ? v : 0;
+        return Clear(world, world.SystemOf<CombatSystem>()?.Buildings, looker, eye, at) ? v : 0;
     }
 
     /// <summary>
@@ -62,10 +72,42 @@ static class SightRay
     /// (walls, floors, stairs, furniture and roofs; not doors or passable parts, <see cref="SolidHits"/>). Blocked while the collision on the way is
     /// still being read.
     /// </summary>
-    public static bool Clear(IWalkability walk, IRagdollEnvironment? buildings, Vector3 eye, Vector3 target)
+    public static bool Clear(IWalkability walk, IRagdollEnvironment? buildings, Vector3 eye, Vector3 target) =>
+        Clear(walk, buildings, eye, target, Vector3.Zero);
+
+    /// <summary>
+    /// <see cref="Clear(IWalkability, IRagdollEnvironment?, Vector3, Vector3)"/> for the character in <paramref name="looker"/>, with its gunner's
+    /// start (<see cref="GunnerShift"/>) while it holds a turret hand.
+    /// </summary>
+    public static bool Clear(World world, IRagdollEnvironment? buildings, int looker, Vector3 eye, Vector3 target)
     {
-        var from = eye + new Vector3(0, From, 0);
-        var seg = target + new Vector3(0, To, 0) - from;
+        if (GunnerShift(world, looker) is not { } shift) return Clear(world.Walkability, buildings, eye, target);
+        if (Vector3.Distance(eye, target) < GunnerNear) return false;
+
+        return Clear(world.Walkability, buildings, eye, target, shift);
+    }
+
+    /// <summary>
+    /// The original's gunner branch of the ray (<c>FUN_1408533a0</c>, <b>Verified</b> by disassembly): a looker whose turret hand names a turret
+    /// (<see cref="CharacterCold.TurretHand"/>) offsets both ends by its mover's heading (Character <c>+0x640</c> <c>+0xd0</c>, the yaw here):
+    /// <see cref="GunnerReach"/> at its own, half that at the target's. So a gunner on a tower looks from beyond its parapet; null for any other.
+    /// </summary>
+    static Vector3? GunnerShift(World world, int looker)
+    {
+        if (world.Characters.Cold(looker) is not { TurretHand: not null }) return null;
+
+        float yaw = world.Characters.Previous[looker].Yaw;
+        return new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)) * GunnerReach;
+    }
+
+    /// <summary>
+    /// The ray with both ends moved: <paramref name="shift"/> at the looker's, half of it at the target's (<c>FUN_1408533a0</c> halves the whole
+    /// offset); the slack is still measured from the feet.
+    /// </summary>
+    static bool Clear(IWalkability walk, IRagdollEnvironment? buildings, Vector3 eye, Vector3 target, Vector3 shift)
+    {
+        var from = eye + new Vector3(0, From, 0) + shift;
+        var seg = target + new Vector3(0, To, 0) + shift / 2 - from;
         float hit = SolidHits.Hit(walk, buildings, from, seg, RangedTuning.TerrainStep, out _, out bool ready);
         if (!ready) return false;
 

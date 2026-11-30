@@ -34,6 +34,12 @@ relations: [factions](factions-squads-towns.md). Simulation senses/leash remain 
   Meitou (`SightRay.Applies`) casts it for the player's side, a sneaker and a target on screen (`MedicalClock.OnScreen`), not for the other
   states: without the on-screen case a guard on a roof (on top) saw an escaped prisoner shut in a house on screen and came for it (#1262's
   save, headless probe with the report's camera: the ray from the roof meets building collision).
+  A looker whose turret hand (Character `+0x258`, type `+0x260` not 0xb) names a turret casts it from in front of itself (**Verified**, disassembly
+  of `FUN_1408533a0`): a target within 40 (`DAT_141685344`, feet to feet) is not seen, and both ends move by the mover's heading (`+0x640` `+0xd0`)
+  x 40, the target's end by half that (the whole offset is halved there); the 2 slack is still measured from the feet. The hand is written on every
+  manning update ([turrets](combat.md#turrets)) and cleared only by the character update (`FUN_1405ccd90`) once the mover runs faster than 6
+  (`DAT_141693f2c`), so a gunner that stopped manning but stands at its post keeps it. So a gunner on a tower looks from beyond its parapet (#1771's save,
+  headless probe: from the gunner's feet the ray to the ground in front meets the tower's rim, from 40 ahead it clears). Meitou: `SightRay` (`CharacterCold.TurretHand`; the heading is the yaw).
 - **Light level** (`+0xd8`, `FUN_140a0af10`, `FUN_140a08da0`, **Verified** literals): set each update to the daylight factor;
   when requested by a sight test (`+0xdc`) and the character is the player's or daylight < 0.75, it is resampled: 1 above
   daylight 0.5, else 2 x daylight + per light within 500 of the zone search: 1.5 x power scale x (1 - d^2 / r^2) (x the spot

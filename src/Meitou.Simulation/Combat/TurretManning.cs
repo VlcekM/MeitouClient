@@ -143,6 +143,12 @@ sealed class TurretManning
     #region Manning
 
     /// <summary>
+    /// A character keeps its <see cref="CharacterCold.TurretHand"/> while its mover runs no faster than this (6, <c>DAT_141693f2c</c>, the
+    /// character update <c>FUN_1405ccd90</c>, <b>Verified</b>).
+    /// </summary>
+    const float HandKeptBelow = 6;
+
+    /// <summary>
     /// The towns' turret buildings by key with their site index, for a player gunner at a town turret (null: build it again).
     /// </summary>
     Dictionary<string, (int Site, TownBuilding Building)>? _townTurrets;
@@ -368,6 +374,7 @@ sealed class TurretManning
         if (cold is null) return;
 
         cold.Gunning = null;
+        if (table.Previous[i].Velocity.Length() > HandKeptBelow) cold.TurretHand = null;
         if (!table.Next[i].Alive || Manning(world, i, cold) is not { } post) return;
 
         if (!_turrets.TryGetValue(post.Key, out var t))
@@ -386,6 +393,7 @@ sealed class TurretManning
         t.Efficiency = post.Efficiency;
         t.DamageMult = post.DamageMult;
         cold.Gunning = post.Key;
+        cold.TurretHand = post.Key;
 
         // Manning sets Character +0x198 to Turrets (11) every update (Task_UseTurret FUN_1403474f0), an NPC gunner's too: the HUD's Current
         // Skill line.
