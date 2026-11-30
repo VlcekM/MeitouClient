@@ -399,9 +399,12 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 continue;
 
             var at = table.Next[s].Position;
+            // No storage takes what is left (the plan's look found one before the items it took went in): the step fails, and a failed task
+            // asks the original's replan, which drops the plan (AskReplan). A plain think would keep the plan and run this step again every tick,
+            // the character standing on its goal (243 Getting food with a full inventory).
             if (DitchStore(world, mind.Squad, c, at, register: true) is not var (storeId, spot))
             {
-                mind.Replan = true;
+                mind.AskReplan();
                 continue;
             }
 

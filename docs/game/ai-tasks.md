@@ -1111,7 +1111,8 @@ the plan is `93 Filling machine -> 114` (93 is the only row listing `!62` in lis
   only the three Shop Counters are 9); a function 13 one is never a candidate, so when a shop's function 2 container (`Storage: Ore`) is one, a worker's ditched output joins that shop's stock.
 Meitou: `PlanContext.Find` gives rows 113 / 114 / 242 a `Targets.Store` target (`TownDutySystem.DitchStore`: the nearest function 2 container fixture or player storage of its faction or the town's, in its town, that takes an item
 of `ProductionSystem.Ditchable`), state 67 is true for it while the character carries such an item, and a plan whose first step is 93 or the walk to a
-Store target sets `AiMind.DitchRequest`; `TownDutySystem` runs a `Ditch` errand (walk, put in, `Replan`). A building shop's stock container is tested and filled as any
+Store target sets `AiMind.DitchRequest`; `TownDutySystem` runs a `Ditch` errand (walk, put in, `Replan`); when the finder no longer finds a store (what the plan's look
+found went in, the rest goes nowhere) the step fails and asks the original's replan (`AskReplan`), which drops the plan, so a full inventory starts no food run. A building shop's stock container is tested and filled as any
 other; it holds the shop's goods, so the put-in items are for sale until the next restock clears them. So a worker of goal 189 whose inventory is full ditches before it empties the machine (92's B 82), and a
 town food run (244) that finds no room ditches first (a2-039). Row 94's finder `FUN_14059d9b0` (loose items, then storages, then producers, per input; `FUN_14059d000`) is `FillSources.Find` with the `Fetch` errand, see [NPC town machines](buildings-production.md#npc-town-machines).
 
