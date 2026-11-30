@@ -77,6 +77,9 @@ Meitou: `atmoMetalness` in `kenshiLight` / `stageLight`, set from a worn item's 
 (objects' `metal_map` is not read; **Verified** by byte scan of the `metalness map` / `metalness map 2` values: `gamedata.base` sets none of its 298, `rebirth.mod` 5 and `Newwworld.mod` 7). Objects now read `metalness map` where set (`WorldObjectRenderer`, the game's value), and the optional `objmetal` switch treats 12 named sheet-metal textures (`MetalTextures`) as metal, at 0.3 at most, where they have no colour of their own, the reflections added over the texture's own light (`atmoMetalDiffuse`; **Observed** on 6 buildings at noon and dusk: replacing that light as the game's metalness does darkened them by 13 to 35 %; `metalness map 2` is not read).
 Skin tone, body normals/muscle/starvation, hair/beard overlays, dye/cloth/cutout and wet/dust inputs
 have separate parameters. Material runtime facts: [runtime-materials](formats/runtime-materials.md).
+**Verified** (`character.hlsl`: diffuse × (1 − `skintone` × body mask red); `human_male`/`human_female_body_mask_HI.dds` red: 1 on skin, 0 on the
+underwear, 0.75 on the feet islands, palms and hand outlines): a dark skin tone darkens the feet less, so they show lighter, with a sharp line at
+the ankle's UV seam. The original shows it too (#1774: a Scorchlander in the harness, the reporter's save); not a Meitou fault.
 Bone/positional sizes and face morph deltas apply before skinning; meshes with their own LOD or
 manual linked LOD need compatible remaps/bone weights. Skin/head/hair colour-space assumptions
 remain scoped to tested shader/screenshots, not every asset.
