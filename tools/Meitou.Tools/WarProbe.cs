@@ -219,7 +219,7 @@ static class WarProbe
     /// <summary>
     /// The save clock of the world's game hours.
     /// </summary>
-    static SaveClock Clock(World world)
+    internal static SaveClock Clock(World world)
     {
         double hours = world.GameHours;
         return new SaveClock((int)(hours / 24), (int)(hours % 24), (int)(hours % 1 * 60));
@@ -228,7 +228,7 @@ static class WarProbe
     /// <summary>
     /// The capture options the game's save uses that a headless world has: data files, town placements, levels.
     /// </summary>
-    static SaveCaptureOptions Options(ProbeWorld probe, LoadOrder order) => new()
+    internal static SaveCaptureOptions Options(ProbeWorld probe, LoadOrder order) => new()
     {
         DataFiles = [.. order.Entries.Select(e => e.Name)],
         Placements = [.. probe.Levels.Towns()],

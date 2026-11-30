@@ -61,6 +61,13 @@ static class SaveProbe
             return 0;
         }
 
+        if (rest[1] == "carry" && rest.Count >= 4)
+        {
+            Vector2? moveTo = rest.Count >= 6 ? new(float.Parse(rest[4]), float.Parse(rest[5])) : null;
+            CarryProbe.Run(probe, install, order, ticks, rest[2], rest[3], moveTo);
+            return 0;
+        }
+
         if (rest[1] == "health")
         {
             int rounds = rest.Count > 3 ? int.Parse(rest[3]) : 20;
@@ -2419,6 +2426,8 @@ static class SaveProbe
               force <name> <tools|strength> [fixture id] [rounds]  a character cuts or breaks a fixture's lock (a prisoner its own cage's); rounds (6) of 20 ticks
               free <name> [rounds] [unlocked]  the squad's Set Free (110) on a caged character, its lock opened first or not: its hold and who frees it
               cage [cage id]           the carrying player character puts its load in a cage; 600 ticks of it
+              carry <name> <folder> [x z]  the leader picks up a character named so (knocked out beside it), its squad moves to x z, the
+                                       world is saved into the folder and loaded: the carry links before and after (#1748)
               kill <cage id> [rounds] [interval] [unarm]  the leader is caged and every kill timer held due: the cage owner's people on 135 Kill
                                        random prisoner (step, weapon, fists) and the Kill jobs on the leader; unarm takes their weapons first
               escape <cage id> [rounds] [interval] [x z]  the leader is caged, sneaks out and walks to x z: who sees, has spotted or fights it (#776)
