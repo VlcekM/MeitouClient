@@ -465,6 +465,11 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show names",
             "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay.",
             Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
+        result.Add(new("Machine work bars",
+            "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the "
+            + "machine's window fills. The game shows none.",
+            Toggle: new("Machine work bars", () => menu.Config.MachineBars, v => menu.Player.MachineBars = menu.Config.MachineBars = v,
+                Remaster: true, OnOff: true)));
         result.Add(new("Show movement marker", "The green marker where a move order sends your characters (the game: on).",
             Toggle: new("Show movement marker", () => menu.Config.MovementMarker != false,
                 v => menu.Player.MovementMarker = (menu.Config.MovementMarker = v) == true, OnOff: true)));

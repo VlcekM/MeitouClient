@@ -410,6 +410,12 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public bool ShowNames { get; set; } = true;
 
     /// <summary>
+    /// The bar over a player character working a machine (<see cref="Meitou.Simulation.CharacterSnapshot.WorkBar"/>, <see cref="UserConfig.MachineBars"/>);
+    /// the game draws none.
+    /// </summary>
+    public bool MachineBars { get; set; } = true;
+
+    /// <summary>
     /// The <c>font size2</c> option: points added to every GUI font's default height (applied to the painter once it exists).
     /// </summary>
     public float FontSize

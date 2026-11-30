@@ -271,6 +271,10 @@ msgstr ""
 msgid "A new game, flying round Shark"
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
+msgstr ""
+
 #: src/Meitou.Game/Building/BuildingDescriptions.cs
 msgid "A proper defensive wall, taller than a makeshift one."
 msgstr ""
@@ -3236,6 +3240,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkResultsPanel.cs
 msgid "Machine"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Machine work bars"
 msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs

@@ -2313,6 +2313,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
+    /// The research being worked (the queue's first) as the host shows it: its name and the share done; null with an empty queue.
+    /// </summary>
+    internal (string Name, float Progress)? CurrentResearch(World world)
+    {
+        if (world.Research.Queue is not [var first, ..]) return null;
+
+        var (_, name, progress, _) = QueueEntry(world.Research, first.Id, first.Seconds);
+        return (name, progress);
+    }
+
+    /// <summary>
     /// The research state for the host (rebuilt when it or the machines changed).
     /// </summary>
     public ResearchSnapshot ResearchView(World world)

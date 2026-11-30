@@ -6107,3 +6107,11 @@ msgstr "Aviso de poca memoria de vídeo"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "El aviso arriba a la izquierda cuando queda poca memoria de vídeo. Desactivado, el juego sigue bajando las distancias de dibujado para que todo quepa, sin avisarte."
+
+#. machine-translated
+msgid "Machine work bars"
+msgstr "Barras de trabajo en máquinas"
+
+#. machine-translated
+msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
+msgstr "Una barra de progreso sobre tu personaje mientras trabaja en una máquina, como una cocina, un banco de fabricación o un banco de investigación, llena como la de la ventana de la máquina. El juego no muestra ninguna."

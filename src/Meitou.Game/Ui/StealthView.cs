@@ -265,7 +265,8 @@ sealed class StealthView(PlayerInterface player)
     /// <summary>
     /// The floating progress bar over a player character at work, or a code mod's over any character (<c>FloatingProgressBar::ProgressBarWidget</c>,
     /// the <c>Kenshi_ProgressBarPanel</c> layout, <b>Verified</b>): the bar's fill and the centred caption of <see cref="CharacterSnapshot.Bar"/>. It
-    /// stands just above the name tag. Another character's bar shows only while that character is drawn.
+    /// stands just above the name tag. Another character's bar shows only while that character is drawn. Without one, a player character working a
+    /// machine shows <see cref="CharacterSnapshot.WorkBar"/> while <see cref="PlayerInterface.MachineBars"/> is on.
     /// </summary>
     internal void AddTaskBars(List<UiControl> controls)
     {
@@ -278,7 +279,7 @@ sealed class StealthView(PlayerInterface player)
         for (int i = 0; i < all.Count; i++)
         {
             var c = all[i];
-            if (c.Bar is not { } bar || c.CarriedBy != CharacterId.None) continue;
+            if ((c.Bar ?? (player.MachineBars ? c.WorkBar : null)) is not { } bar || c.CarriedBy != CharacterId.None) continue;
             if (!c.IsPlayer && !IsDrawn(c.Id)) continue;
 
             var feet = player.Where(c);

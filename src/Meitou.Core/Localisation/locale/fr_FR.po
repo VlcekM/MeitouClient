@@ -6107,3 +6107,11 @@ msgstr "Alerte de mémoire vidéo faible"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "L'alerte en haut à gauche quand la mémoire vidéo devient insuffisante. Désactivée, le jeu baisse toujours les distances d'affichage pour tenir, sans vous prévenir."
+
+#. machine-translated
+msgid "Machine work bars"
+msgstr "Barres de travail des machines"
+
+#. machine-translated
+msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
+msgstr "Une barre de progression au-dessus de votre personnage pendant qu'il travaille sur une machine, comme un fourneau, un établi ou un banc de recherche, remplie comme dans la fenêtre de la machine. Le jeu n'en affiche aucune."

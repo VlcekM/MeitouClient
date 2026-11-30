@@ -6104,3 +6104,11 @@ msgstr "비디오 메모리 부족 경고"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "비디오 메모리가 부족할 때 왼쪽 위에 표시되는 경고입니다. 끄면 게임은 여전히 맞추기 위해 그리기 거리를 낮추지만 알려 주지 않습니다."
+
+#. machine-translated
+msgid "Machine work bars"
+msgstr "기계 작업 바"
+
+#. machine-translated
+msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
+msgstr "캐릭터가 스토브, 제작대, 연구대 같은 기계를 다루는 동안 머리 위에 진행 바를 표시합니다. 기계 창의 바와 같이 채워집니다. 원래 게임에는 없습니다."

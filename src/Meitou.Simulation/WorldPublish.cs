@@ -717,6 +717,7 @@ public sealed partial class World
                 ?? ProspectBar(cold, state[i].Task) ?? TrainBar(cold)
             : null;
         s.Bar = ModBar(cold) ?? gameBar;
+        s.WorkBar = s.Bar is null && cold is { IsPlayer: true } ? WorkBar(cold) : null;
         s.Prison = cold is { IsImprisoned: true }
             ? new PrisonView(!(cold.InWhat is { } cageId && Fixtures.Find(cageId) is { } cage && cage.Lock is not { EffectivelyLocked: true }),
                 cold.SentenceLength, cold.SentenceStart + cold.SentenceLength - GameHours)
@@ -1054,6 +1055,17 @@ public sealed partial class World
 
         float stat = stats[(StatsEnumerated)m.Data.Stat];
         return new TaskBar(Loc.Tr("Training"), stat - MathF.Floor(stat));
+    }
+
+    /// <summary>
+    /// The bar of a player character working a machine (<see cref="Production.MachineWorkBar"/>): while it did work this tick, not at a training
+    /// dummy (<see cref="TrainBar"/>).
+    /// </summary>
+    TaskBar? WorkBar(CharacterCold c)
+    {
+        if (!c.Operating || c.OperateSite is not { } site || _production is null || Machines.Find(site) is not { } m) return null;
+
+        return Production.MachineWorkBar.Of(this, _production, m);
     }
 
     /// <summary>

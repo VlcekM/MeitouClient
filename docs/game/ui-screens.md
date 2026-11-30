@@ -990,6 +990,10 @@ each `InputNProgressBar` is input N's level, `OutputProgressBar` the current out
 the plant being harvested: its progress is the harvest progress `FUN_1400e59e0` adds to, reset to 0 per plant and at replanting (`FUN_1400e48e0`),
 kept while the output is full; the farm tick does not touch it, so the bar is empty while the crop grows and fills once per plant. Operating
 a machine draws no floating bar over the worker (`Task_OperateMachine` is not a `ProgressBarTask`). Meitou: `FarmView.HarvestProgress` (#981).
+Meitou addition (Interface setting `Machine work bars`, on by default; `UserConfig.MachineBars`): a player character that worked a machine this tick
+shows the floating task bar (`CharacterSnapshot.WorkBar`, `MachineWorkBar`) where it has no game or mod bar: a crafting bench's first craft and
+its progress, a research bench's current research, a farm's crop and its harvest progress, any other machine's output item and its output
+progress; none at a training dummy (its own Training bar) or a machine with nothing of these.
 
 Inventory opening geometry (**Verified**, `FUN_1406e4960`; constants `DAT_141696c74` = 0.05 and `DAT_14167e8d8` = 0.5): independent character
 windows start at the integer margin `0.05 × min(screen width, screen height)`, after other inventory windows on that row. A full row advances by

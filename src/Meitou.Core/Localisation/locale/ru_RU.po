@@ -6110,3 +6110,11 @@ msgstr "Предупреждение о нехватке видеопамяти"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "Предупреждение в левом верхнем углу, когда видеопамять заканчивается. Если выключить, игра всё равно снижает дальность прорисовки, чтобы уложиться, но не сообщает об этом."
+
+#. machine-translated
+msgid "Machine work bars"
+msgstr "Полосы работы на машинах"
+
+#. machine-translated
+msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
+msgstr "Полоса прогресса над персонажем, пока он работает на машине, например на плите, верстаке или исследовательском столе, заполненная как в окне машины. В игре её нет."

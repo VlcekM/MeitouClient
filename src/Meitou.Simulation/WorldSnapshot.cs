@@ -805,6 +805,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     public TaskBar? Bar { get; internal set; }
     /// <summary>
+    /// The floating bar over a player character working a machine (<see cref="Production.MachineWorkBar"/>), which the game does not draw: the host
+    /// shows it in place of a missing <see cref="Bar"/> when its setting is on. Null when it works none, or with a <see cref="Bar"/>.
+    /// </summary>
+    public TaskBar? WorkBar { get; internal set; }
+    /// <summary>
     /// The chance in per cent that the selection's first sneaking member knocks this character out from behind
     /// (<see cref="Carrying.CarrySystem.StealthKoChance"/>); null when no selected character is sneaking or this one cannot be knocked out (a player
     /// character, or already down), and for anyone not selected, inspected or pointed (<see cref="PlayerState.Pointed"/>): <see cref="CanStealthKo"/>

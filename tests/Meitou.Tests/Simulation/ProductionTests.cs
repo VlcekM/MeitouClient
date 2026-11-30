@@ -1098,6 +1098,90 @@ public class ProductionTests
         Assert.True(rig.World.Research.Rate > 0);
     }
 
+    // ------------------------------------------------------------------ work bars
+
+    /// <summary>
+    /// A player character working a producer shows a bar over it (<see cref="CharacterSnapshot.WorkBar"/>, Meitou's addition): the output item's
+    /// name, filled as the output section's progress; an idle character and an NPC at the same machine show none.
+    /// </summary>
+    [Fact]
+    public void A_player_working_a_producer_shows_its_output_and_progress_as_a_bar()
+    {
+        using var rig = new Rig(Database(), Constants, [Well], snapshots: true);
+        var worker = rig.Add(0, StatsEnumerated.Labouring, Unit);
+        var idle = rig.Add(0, new Vector3(5, 0, 0), StatsEnumerated.Labouring, Unit);
+        rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
+        WorkUntil(rig, worker, () => rig.Machine(0).Output!.Progress > 0.1f);
+
+        var bar = BarOf(rig, worker);
+
+        Assert.Equal("Water", bar?.Text);
+        Assert.Equal(rig.Machine(0).Output!.Progress, bar!.Value.Progress, 0.001f);
+        Assert.Null(BarOf(rig, idle));
+
+        rig.World.Characters.Cold(worker.Slot)!.IsPlayer = false;
+        rig.World.RunTick();
+
+        Assert.Null(BarOf(rig, worker));
+    }
+
+    /// <summary>
+    /// A crafting bench's bar is its first queued craft and that craft's progress.
+    /// </summary>
+    [Fact]
+    public void A_crafting_bench_bar_shows_the_craft_being_worked()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var smith = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget, 2) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        rig.Put(smith, Crop, 0, 0);
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new OperateOrder([smith], rig.Sites[0]) { Tick = rig.World.Tick });
+        var craft = rig.Machine(0).Craft!;
+        WorkUntil(rig, smith, () => craft.Queue is [{ Progress: > 0.05f }, ..]);
+
+        var bar = BarOf(rig, smith);
+
+        Assert.Equal(craft.Queue[0].Recipe.ShownName(rig.Items.Db), bar?.Text);
+        Assert.Equal(craft.Queue[0].Progress, bar!.Value.Progress, 0.001f);
+    }
+
+    /// <summary>
+    /// A research bench's bar is the research being worked and its share done.
+    /// </summary>
+    [Fact]
+    public void A_research_bench_bar_shows_the_research_being_worked()
+    {
+        using var rig = new Rig(Database(), Constants, [Bench], snapshots: true, town: 0);
+        var scholar = rig.Add(0, StatsEnumerated.Science, Unit);
+        rig.World.Research.Enqueue(Study);
+        rig.World.Commands.Enqueue(new OperateOrder([scholar], rig.Sites[0]) { Tick = rig.World.Tick });
+        WorkUntil(rig, scholar, () => rig.World.Research.Queue is [{ Seconds: > 0 }, ..]);
+
+        var bar = BarOf(rig, scholar);
+
+        Assert.Equal("Test Study", bar?.Text);
+        Assert.InRange(bar!.Value.Progress, 0.0001f, 1);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="rig"/> until <paramref name="done"/> holds while <paramref name="worker"/> works, within 4000 ticks.
+    /// </summary>
+    static void WorkUntil(Rig rig, CharacterId worker, Func<bool> done)
+    {
+        for (int t = 0; t < 4000 && !(rig.World.Characters.Cold(worker.Slot)!.Operating && done()); t++) rig.World.RunTick();
+
+        Assert.True(done(), "the work did not get that far");
+        Assert.True(rig.World.Characters.Cold(worker.Slot)!.Operating, "the worker is not working");
+    }
+
+    /// <summary>
+    /// The work bar <paramref name="who"/> shows in the snapshot of the last tick.
+    /// </summary>
+    static TaskBar? BarOf(Rig rig, CharacterId who) => rig.World.Snapshot.Characters.Single(c => c.Id == who).WorkBar;
+
     // ------------------------------------------------------------------ ore
 
     sealed class Rocks(params ResourceNode[] nodes) : IResourceNodes

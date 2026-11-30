@@ -334,6 +334,11 @@ sealed class UserConfig
     /// </summary>
     public bool ShowNames { get; set; } = true;
     /// <summary>
+    /// The floating bar over a player character working a machine, as over one picking a lock (Interface settings, default on; off: none, as the
+    /// game; docs/game/ui-screens.md "Production window bars").
+    /// </summary>
+    public bool MachineBars { get; set; } = true;
+    /// <summary>
     /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.
     /// </summary>

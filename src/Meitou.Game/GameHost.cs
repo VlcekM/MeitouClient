@@ -868,6 +868,7 @@ sealed partial class GameHost(
         Player.MeitouMainMenu = GameOptions.MeitouMainMenu ?? Config.MeitouMainMenu;
         Player.SpeedUnit = Config.SpeedUnit;
         Player.ShowNames = Config.ShowNames;
+        Player.MachineBars = Config.MachineBars;
         Player.Floaters = Config.Floaters;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs;
         Player.FixLockpickLabel = Config.FixLockpickLabel;

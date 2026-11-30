@@ -6937,3 +6937,11 @@ msgstr "显存不足警告"
 #. machine-translated
 msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
 msgstr "显存即将不足时左上角显示的警告。关闭后，游戏仍会降低绘制距离以适应显存，但不再提示。"
+
+#. machine-translated
+msgid "Machine work bars"
+msgstr "机器工作进度条"
+
+#. machine-translated
+msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
+msgstr "角色操作机器（如炉灶、制作台或研究台）时，在其头顶显示进度条，填充程度与机器窗口一致。原版游戏不显示。"
