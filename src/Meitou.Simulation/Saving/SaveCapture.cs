@@ -1578,8 +1578,10 @@ public static partial class SaveCapture
             var sc = platoon.Characters.FirstOrDefault(c => c.Handle.I == m.Slot);
             if (sc is null) continue;
 
-            // A corpse that decayed or was unloaded since it was made leaves its platoon's list, as the original's destroyed character does.
-            if (m.Gone || !m.Live.IsNone && !table.IsAlive(m.Live) && sc.Medical?.Bools.GetValueOrDefault("dead") == true)
+            // A body that left the world since it was made (a corpse that decayed or was unloaded) leaves its platoon's list, as the original's
+            // destroyed character does and as Store marks it gone. The loaded record is not asked: a member knocked out in it who died since would
+            // keep that record and come back knocked out at the next load (#1783).
+            if (m.Gone || !m.Live.IsNone && !table.IsAlive(m.Live))
             {
                 builder.RemoveCharacter(platoon, sc);
                 continue;
