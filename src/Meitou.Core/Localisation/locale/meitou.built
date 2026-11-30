@@ -1,5 +1,6 @@
-# Texts the code builds with $"..." (or hands to Loc.Tr built) in player-facing places, which no catalog can match. The check
-# fails on any built text not listed here: give new text to Loc.Tr with {1}, {2} placeholders instead. --write only removes lines.
+# Texts the code builds with $"..." (or hands to Loc.Tr built) in player-facing places, which no catalog can match. The build
+# fails on any built text not listed here (MEI0001): give new text to Loc.Tr with {1}, {2} placeholders instead. Never add a line; remove a text's
+# line when it is converted.
  [c{cascade.Index}: texel {cascade.Texel:0.0}, 
  rendered, x{FramesShownPerRendered(generator)} shown
  strength {HeatHazeScale:0.##}

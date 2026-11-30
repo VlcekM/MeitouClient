@@ -6,9 +6,9 @@ using Microsoft.CodeAnalysis.Text;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// The rules of Meitou's own texts (docs/formats/localisation.md "Keeping Meitou's catalogs complete"), as .github/scripts/loc-strings.mjs
-/// checks them, so the build fails before a push does. MEI0001: a text a player reads built with $"...", which no catalog can match, unless
-/// meitou.built lists it. MEI0002: a message some built-in catalog has no usable translation of, unless meitou.ignore lists it.
+/// The rules of Meitou's own texts (docs/formats/localisation.md "Keeping Meitou's catalogs complete"); the build is their only check.
+/// MEI0001: a text a player reads built with $"...", which no catalog can match, unless meitou.built lists it. MEI0002: a message some built-in
+/// catalog has no usable translation of, unless meitou.ignore lists it. MEI0003: a catalog entry that repeats an earlier one.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class LocalisationAnalyzer : DiagnosticAnalyzer
@@ -30,15 +30,31 @@ public sealed class LocalisationAnalyzer : DiagnosticAnalyzer
     static readonly DiagnosticDescriptor MissingRule = new(
         "MEI0002",
         "Text without a translation",
-        "\"{0}\" has no usable translation in {1}; translate it (node .github/scripts/loc-fill.mjs) or list it in meitou.ignore",
+        "\"{0}\" has no usable translation in {1}; add one to each catalog named, or list the text in meitou.ignore",
         "Localisation",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     /// <summary>
-    /// The rules this analyzer reports: MEI0001 and MEI0002.
+    /// MEI0003: an entry entered twice.
     /// </summary>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [BuiltRule, MissingRule];
+    static readonly DiagnosticDescriptor DuplicateRule = new(
+        "MEI0003",
+        "Catalog entry entered twice",
+        "{0}.po enters \"{1}\" twice; keep one entry",
+        "Localisation",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// The project whose build reports the catalogs' own findings (MEI0003): the one that holds the locale folder, so each is reported once.
+    /// </summary>
+    const string CatalogOwner = "Meitou.Core";
+
+    /// <summary>
+    /// The rules this analyzer reports: MEI0001, MEI0002 and MEI0003.
+    /// </summary>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [BuiltRule, MissingRule, DuplicateRule];
 
     /// <summary>
     /// Checks each compilation's files, generated code skipped.
@@ -51,7 +67,8 @@ public sealed class LocalisationAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    /// Reads the locale files and checks each C# file under src/ or launcher/ and each launcher .axaml file; nothing without the locale files.
+    /// Reads the locale files and checks each C# file under src/ or launcher/, each launcher .axaml file and, in <see cref="CatalogOwner"/>, each
+    /// catalog; nothing without the locale files.
     /// </summary>
     static void Start(CompilationStartAnalysisContext context)
     {
@@ -60,6 +77,7 @@ public sealed class LocalisationAnalyzer : DiagnosticAnalyzer
 
         context.RegisterSyntaxTreeAction(tree => CheckCSharp(tree, locale));
         context.RegisterAdditionalFileAction(file => CheckAxaml(file, locale));
+        if (context.Compilation.AssemblyName == CatalogOwner) context.RegisterAdditionalFileAction(file => CheckCatalog(file, locale));
     }
 
     /// <summary>
@@ -99,6 +117,22 @@ public sealed class LocalisationAnalyzer : DiagnosticAnalyzer
             TextSpan span = Span(message.Start, message.End, text.Length);
             Location at = Location.Create(context.AdditionalFile.Path, span, text.Lines.GetLinePositionSpan(span));
             context.ReportDiagnostic(Diagnostic.Create(MissingRule, at, message.Id, lacking));
+        }
+    }
+
+    /// <summary>
+    /// Reports the entries of a built-in catalog that repeat an earlier one's context and id, at the repeat's msgid.
+    /// </summary>
+    static void CheckCatalog(AdditionalFileAnalysisContext context, LocaleFiles locale)
+    {
+        if (locale.CatalogAt(context.AdditionalFile.Path) is not { } catalog) return;
+        if (context.AdditionalFile.GetText(context.CancellationToken) is not { } text) return;
+
+        foreach (PoEntry entry in catalog.Duplicates)
+        {
+            TextLine line = text.Lines[Math.Min(entry.Line, text.Lines.Count - 1)];
+            Location at = Location.Create(context.AdditionalFile.Path, line.Span, text.Lines.GetLinePositionSpan(line.Span));
+            context.ReportDiagnostic(Diagnostic.Create(DuplicateRule, at, catalog.Code, entry.Id));
         }
     }
 

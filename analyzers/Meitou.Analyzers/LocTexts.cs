@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// The texts of Meitou's own that one file holds, as .github/scripts/loc-strings.mjs collects them: the literals translating calls take anywhere,
+/// The texts of Meitou's own that one file holds: the literals translating calls take anywhere,
 /// prose literals in player-facing files on lines that show them, and the captions of launcher .axaml files. Interpolated ones are built text,
 /// which no catalog can match; the rest are messages every built-in catalog translates.
 /// </summary>

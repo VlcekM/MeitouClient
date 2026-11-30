@@ -26,6 +26,11 @@ sealed class PoEntry
     public List<string?> Forms { get; } = [];
 
     /// <summary>
+    /// The 0-based line of the file its msgid is on.
+    /// </summary>
+    public int Line { get; set; }
+
+    /// <summary>
     /// The comment lines, flags included.
     /// </summary>
     public List<string> Comments { get; } = [];

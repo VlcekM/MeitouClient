@@ -1,7 +1,8 @@
 <Project>
 
-  <!-- Meitou's analyzers (analyzers/Meitou.Analyzers) check the projects whose texts .github/scripts/loc-strings.mjs reads: MEI0001 fails the
-       build on a player-facing $"..." text that locale/meitou.built does not list, MEI0002 on a text a built-in catalog cannot translate.
+  <!-- Meitou's analyzers (analyzers/Meitou.Analyzers) check the projects that hold Meitou's texts: MEI0001 fails the build on a player-facing
+       $"..." text that locale/meitou.built does not list, MEI0002 on a text a built-in catalog cannot translate, MEI0003 (Meitou.Core only) on a
+       catalog entry entered twice.
        Built for the host, whatever the project's runtime. -->
   <PropertyGroup>
     <MeitouTextChecked>false</MeitouTextChecked>

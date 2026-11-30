@@ -72,7 +72,7 @@ sealed class LocaleFiles
     }
 
     /// <summary>
-    /// The path of a file from the repository root when the script reads it (under src/ or launcher/, not in bin or obj), else null.
+    /// The path of a file from the repository root when the rules check it (under src/ or launcher/, not in bin or obj), else null.
     /// </summary>
     public string? RelativePath(string filePath)
     {
@@ -84,6 +84,19 @@ sealed class LocaleFiles
         if (relative.Split('/').Any(part => part is "bin" or "obj")) return null;
 
         return relative;
+    }
+
+    /// <summary>
+    /// The built-in catalog read from <paramref name="filePath"/>, or null when it is not one.
+    /// </summary>
+    public PoCatalog? CatalogAt(string filePath)
+    {
+        string path = Normalise(filePath);
+        string folder = Root + LocaleDir;
+        if (!path.StartsWith(folder, StringComparison.Ordinal) || !path.EndsWith(".po", StringComparison.Ordinal)) return null;
+
+        string code = path.Substring(folder.Length, path.Length - folder.Length - 3);
+        return Catalogs.FirstOrDefault(c => c.Code == code);
     }
 
     /// <summary>

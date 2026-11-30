@@ -3,8 +3,7 @@ using System.Text.RegularExpressions;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// One built-in catalog (src/Meitou.Core/Localisation/locale/&lt;code&gt;.po) and why it cannot translate a message, as
-/// .github/scripts/loc-strings.mjs audits it (audit, problem; parsePo of po.mjs).
+/// One built-in catalog (src/Meitou.Core/Localisation/locale/&lt;code&gt;.po): why it cannot translate a message, and the entries it repeats.
 /// </summary>
 sealed class PoCatalog
 {
@@ -39,6 +38,11 @@ sealed class PoCatalog
     readonly Dictionary<(string Context, string Id), PoEntry> _entries = [];
 
     /// <summary>
+    /// The entries that repeat an earlier entry's context and id, in file order.
+    /// </summary>
+    public List<PoEntry> Duplicates { get; } = [];
+
+    /// <summary>
     /// The language code: the file name without .po.
     /// </summary>
     public string Code { get; }
@@ -57,7 +61,11 @@ sealed class PoCatalog
         Match count = PluralCount.Match(text);
         PluralForms = count.Success ? int.Parse(count.Groups[1].Value) : 2;
         foreach (PoEntry entry in Parse(text))
-            _entries[(entry.Context ?? "", entry.Id!)] = entry;
+        {
+            (string, string) key = (entry.Context ?? "", entry.Id!);
+            if (_entries.ContainsKey(key)) Duplicates.Add(entry);
+            _entries[key] = entry;
+        }
     }
 
     /// <summary>
@@ -125,8 +133,9 @@ sealed class PoCatalog
     static List<PoEntry> Parse(string text)
     {
         var parser = new PoParser();
-        foreach (string line in text.Split('\n'))
-            parser.Read(line.TrimEnd());
+        string[] lines = text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+            parser.Read(lines[i].TrimEnd(), i);
 
         parser.Flush();
         return parser.Entries;
@@ -153,9 +162,9 @@ sealed class PoCatalog
         string? _field;
 
         /// <summary>
-        /// Reads one line, its trailing whitespace trimmed.
+        /// Reads line <paramref name="number"/> (0-based), its trailing whitespace trimmed.
         /// </summary>
-        public void Read(string line)
+        public void Read(string line, int number)
         {
             if (line.Length == 0)
             {
@@ -170,7 +179,7 @@ sealed class PoCatalog
                 return;
             }
 
-            ReadField(line);
+            ReadField(line, number);
         }
 
         /// <summary>
@@ -185,9 +194,9 @@ sealed class PoCatalog
         }
 
         /// <summary>
-        /// Reads a field line or a continuation of the current field.
+        /// Reads a field line or a continuation of the current field; a msgid line's number becomes the entry's <see cref="PoEntry.Line"/>.
         /// </summary>
-        void ReadField(string line)
+        void ReadField(string line, int number)
         {
             Match m = FieldLine.Match(line);
             if (!m.Success)
@@ -201,6 +210,7 @@ sealed class PoCatalog
             if (keyword is "msgctxt" or "msgid" && _entry.Id is not null) Flush();
 
             _field = keyword;
+            if (keyword == "msgid") _entry.Line = number;
             Set(_entry, keyword, m.Groups[2].Success ? m.Groups[2].Value : null, Unquote(m.Groups[3].Value), append: false);
         }
     }

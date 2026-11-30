@@ -3,8 +3,7 @@ using System.Text.RegularExpressions;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// The literals that translating calls take, as .github/scripts/loc-strings.mjs finds them in masked code (calls, argumentSpans, addCall,
-/// isValue): every literal of the first argument (two for TrIn and Plural) that is a value the argument can be, not a key.
+/// The literals that translating calls take, found in masked code: every literal of the first argument (two for TrIn and Plural) that is a value the argument can be, not a key.
 /// </summary>
 sealed class TranslatingCalls
 {

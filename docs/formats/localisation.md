@@ -75,19 +75,17 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   Where the game's sense is wrong, the code asks under a `msgctxt` (`Loc.TrIn`; without a context entry it falls back to `Tr`): the load notice
   "Loaded" is `msgctxt "save notice"`, since the game's "Loaded" is the ranged-weapon label (`getGUIData.cpp`, zh "已装载"; **Verified** in
   en_GB `main.pot`, zh_CN `main.po`).
-- **Keeping Meitou's catalogs complete**: `.github/scripts/loc-strings.mjs` finds Meitou's texts in the code (literal arguments of `Loc.Tr`,
-  `Loc.TrIn` (with its context), `Loc.Plural` (as a pair), `Loc.Mark`, `Loc.TrCaption`, `LauncherText.Translate`, `UpperTr` and the launcher's
-  `Tr` anywhere, inside ternaries and interpolation holes too, but not a literal used as a key, switch pattern or comparison; prose literals in
-  the player-facing files its `SCOPE` lists; captions of the launcher's `.axaml` files) and writes them to `locale/meitou.pot` (`--write`).
-  Without arguments it fails when the template is stale, when a built-in `.po` lacks a usable translation (no entry, fuzzy, empty or wrong
-  number of plural forms, placeholders or leading and trailing whitespace that differ from the English), on duplicate entries, and on interpolated prose (`$"..."`, which no catalog can match)
-  not in `locale/meitou.built`, the baseline of built texts still to convert (`--write` only removes lines from it). The build fails on the
-  same findings, at the text: `analyzers/Meitou.Analyzers` ports the rules, MEI0001 for built texts and MEI0002 for a message a catalog
-  cannot translate (the stale template and duplicate entries stay the script's). `locale/meitou.ignore`
-  lists prose that is not Meitou's to translate in two sections: texts Kenshi's own catalog translates (a Meitou entry cannot override a game
-  msgid), which still need an entry when the launcher shows them, since it reads no game catalog; and widget, skin, icon, font, brand and
-  record names. `loc-fill.mjs` translates the gaps with Claude (a failed batch is split and retried, an unusable entry replaced) and marks each
-  entry `#. machine-translated`; run it locally (`npm ci` in `.github/scripts`, `ANTHROPIC_API_KEY` set) when MEI0002 fails the build.
+- **Keeping Meitou's catalogs complete**: the build checks it (`analyzers/Meitou.Analyzers`, on Core, Data, Simulation, Game and the
+  launcher). Meitou's texts are the literal arguments of `Loc.Tr`, `Loc.TrIn` (with its context), `Loc.Plural` (as a pair), `Loc.Mark`,
+  `Loc.TrCaption`, `LauncherText.Translate`, `UpperTr` and the launcher's `Tr` anywhere, inside ternaries and interpolation holes too, but not a
+  literal used as a key, switch pattern or comparison; prose literals in the player-facing files (`ProseRules.Scope`); and captions of the
+  launcher's `.axaml` files. MEI0001 fails on interpolated prose (`$"..."`, which no catalog can match) not in `locale/meitou.built`, the
+  baseline of built texts still to convert (a converted text's line is removed by hand). MEI0002 fails when a built-in `.po` lacks a usable
+  translation: no entry, fuzzy, empty or wrong number of plural forms, placeholders or leading and trailing whitespace that differ from the
+  English. MEI0003 (reported by Meitou.Core's build) fails on an entry a catalog enters twice. Translations are written by hand into every
+  built-in catalog, no machine translation; a new language starts from a copy of an existing `.po`. `locale/meitou.ignore` lists prose that is
+  not Meitou's to translate in two sections: texts Kenshi's own catalog translates (a Meitou entry cannot override a game msgid), which still
+  need an entry when the launcher shows them, since it reads no game catalog; and widget, skin, icon, font, brand and record names.
 - **Fonts, tips, names**: through the overlay folder (`OgreScriptResources.ForInstall`) and `Loc.FindTextFile`.
 - **New-game option help**: `NewGameHelpCatalog` reads the installed English `main.pot` source references and passes the exact msgid through `Loc.Tr`; no paraphrases or translated paragraphs are embedded. Missing translations fall back to the original English; a missing template leaves help empty. Font resources use the active locale overlay.
 - All text files are read and written as UTF-8, except `settings.cfg`: without a byte order mark it is edited as Latin-1, so its bytes are kept.

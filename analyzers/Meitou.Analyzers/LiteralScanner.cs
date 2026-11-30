@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// The string literals of C# source and the source with comments and literal text blanked (line breaks and an interpolation's holes kept), as
-/// .github/scripts/loc-strings.mjs scans it: literals inside interpolation holes included, regular literals joined by '+' merged.
+/// The string literals of C# source and the source with comments and literal text blanked (line breaks and an interpolation's holes kept):
+/// literals inside interpolation holes included, regular literals joined by '+' merged.
 /// </summary>
 sealed class LiteralScanner
 {

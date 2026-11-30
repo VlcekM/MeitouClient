@@ -1,4 +1,4 @@
-# Texts loc-strings.mjs finds that are not Meitou's to translate. One per line, \n for a line break.
+# Texts the localisation rules (analyzers/Meitou.Analyzers) find that are not Meitou's to translate. One per line, \n for a line break.
 
 # Shown as text, but Kenshi's own catalog (locale/<code>/LC_MESSAGES/main.mo) translates them; Meitou's catalog cannot override it.
  (No XP)

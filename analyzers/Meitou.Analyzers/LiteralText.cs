@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// Reads one C# string literal's extent and text, as .github/scripts/loc-strings.mjs does (readLiteral and its helpers).
+/// Reads one C# string literal's extent and text.
 /// </summary>
 static class LiteralText
 {

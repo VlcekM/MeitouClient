@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// Which files a player reads and which literals read as words a player sees: the rules of .github/scripts/loc-strings.mjs (SCOPE, NOT_SHOWN,
-/// hasWords, isProse, isDictionaryKey). JavaScript's \w, \b and \d are ASCII, so these patterns run in ECMAScript mode.
+/// Which files a player reads and which literals read as words a player sees. The patterns run in ECMAScript mode, so \w, \b and \d match ASCII
+/// only.
 /// </summary>
 static class ProseRules
 {

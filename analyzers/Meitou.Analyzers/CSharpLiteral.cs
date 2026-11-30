@@ -1,7 +1,7 @@
 namespace Meitou.Analyzers;
 
 /// <summary>
-/// A string literal of C# source as .github/scripts/loc-strings.mjs reads it (regular, verbatim, interpolated or raw).
+/// A string literal of C# source as the localisation rules read it (regular, verbatim, interpolated or raw).
 /// </summary>
 sealed class CSharpLiteral
 {
