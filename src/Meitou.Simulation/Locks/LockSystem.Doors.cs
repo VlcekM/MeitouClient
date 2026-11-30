@@ -168,11 +168,11 @@ public sealed partial class LockSystem
     /// <summary>
     /// Whether the character <paramref name="n"/> is at its work on <paramref name="f"/>: within the reach of its <see cref="WorkSpot"/>
     /// (<paramref name="at"/>, <paramref name="reach"/>; while it walks, the side its walk aims at, as a walk up a ramp round a building passes nearer
-    /// the door's inner side, #1405), at a cage on its floor and at a door within <see cref="DoorPlan.DoorHeight"/> of the leaf's foot. The rows
-    /// reach it through <c>isAtLocation</c>, <c>AI::isWithinChoppingRange</c> (<c>FUN_14059c6d0</c>, <b>Verified</b>: the flat distance and the
-    /// same floor, <see cref="FixtureRegistry.OnCageFloor"/> for a cage, 130 for a door), so one standing under an upper-storey cage (#1397) or under
-    /// a door up a ramp (#1405) is not at it. Containers keep the flat test: a container's walk floor lies up to 17 off its origin
-    /// (docs/game/locks.md, #292).
+    /// the door's inner side, #1405), at a cage or a container on its floor and at a door within <see cref="DoorPlan.DoorHeight"/> of the leaf's
+    /// foot. The rows reach it through <c>isAtLocation</c>, <c>AI::isWithinChoppingRange</c> (<c>FUN_14059c6d0</c>, <b>Verified</b>: the flat
+    /// distance and the same floor, <see cref="FixtureRegistry.OnCageFloor"/> for a cage, the opening's <see cref="Items.ContainerAccess.SameFloor"/>
+    /// for a container, whose walk floor lies up to 17 off its origin (#292), 130 for a door), so one standing under an upper-storey cage (#1397),
+    /// container (#1729) or a door up a ramp (#1405) is not at it.
     /// </summary>
     static bool AtWorkSpot(World world, Fixture f, in CharacterHot n, out Vector2 at, out float reach)
     {
@@ -182,6 +182,7 @@ public sealed partial class LockSystem
         {
             FixtureKind.Cage => world.Fixtures.OnCageFloor(f, position, world.Walkability),
             FixtureKind.Door => world.Fixtures.DoorSpotOf(f) is not { } spot || MathF.Abs(position.Y - spot.Foot) <= DoorPlan.DoorHeight,
+            FixtureKind.Container => Items.ContainerAccess.SameFloor(position, f.Position),
             _ => true,
         };
 

@@ -109,6 +109,11 @@ Save sample (one of the owner's games, 51 zone files): `lock lvl` values span 0.
   `LockSystem.WorkSpot` aims at the leaf's foot, not the door's position (its host building's origin: 210 under the ramp door of `40579-Newwworld.mod`,
   **Observed** #1405), `AtWorkSpot` holds the 130 against that foot, and keeps a walker's work spot on the side its walk aims at (a ramp round the
   building passes nearer the inner side).
+- **At a container** (picking, cutting, breaking; **Verified**, `AI::isWithinChoppingRange` `FUN_14059c6d0`: the flat reach and the same floor,
+  else less than 15 apart inside a building): Meitou stands in for the floor number with the opening's test (`ContainerAccess.SameFloor`, within 20
+  of the container's origin, its walk floor lying up to 17 under it, #292), so no container is worked from the storey under it. **Observed** (#1729,
+  Ancient Lab `28.43:2-rebirth-INGAME`, `probe force --nav`): a walker sent from floor 0 climbs to floor 2 and works a Metal Box there at height
+  1195 (its origin 1198.6).
 - **Target** (`Task_PickLock` slot 5): a building handle (a door resolves to its lock-owning object) or a **character**, meaning
   that character's cage (only when they are in a building prison). Shackles: the item handle, or a character, meaning their
   worn shackles. Self-targets are allowed: the caged character picks its own cage, a shackled one its own shackles (both

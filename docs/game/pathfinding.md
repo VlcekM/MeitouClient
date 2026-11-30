@@ -791,7 +791,8 @@ where two regions met on the border line, the dropped vertex ran the neighbourin
 touched at one point, which neither the closure's border seeds nor the border links take. **Observed** (#1720, Ancient Lab `28.43:2-rebirth-INGAME`
 over 28.43/28.42, `meitou-tools navmesh --compare-interiors 28,43 --around 1`): its stair rises in 28.42 and its top met floor 1 in 28.43 at a
 vertex only, so floors 1 and 2 were pruned: 248 of the original's 524 faces covered (47.3 %) before, 523 (99.8 %) after; on a save with the squad
-on floor 2 of that lab, `probe path --nav` from floor 0 to the Ancient Safe on floor 2 and from floor 2 out to the ground both arrive.
+on floor 2 of that lab, `probe path --nav` from floor 0 to the Ancient Safe on floor 2 and from floor 2 out to the ground both arrive;
+on #1729's save (the squad on floor 1) the paths from floors 0 and 1 to floor 2 do too.
 **Shared boundaries** (engine choice): Recast runs the boundary two regions of a tile share straight between the points where a contour's
 neighbour changes, per contour. An obstacle touching that boundary with a corner only (a tree's cutter cell) is a change for the region it lies
 in and none for the other, so one contour bends at the corner and the other passes it: the triangle between belongs to no polygon, a hole a few
