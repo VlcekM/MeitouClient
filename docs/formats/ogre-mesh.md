@@ -90,6 +90,12 @@ index map listing the bones its assignments use, ascending by handle. A vertex w
 other slots), so it follows the lowest used bone fully. Hair is the common case: `FemaleHaircutsSamuraiPony.mesh` leaves 1161 of 2015 vertices
 unassigned and uses only the head bone, so they move with the head. Implemented in `Model.Build`.
 
+A worn mesh that links a skeleton but has no bone assignments at all is not drawn: not on the character, its portrait or its inventory icon
+(**Observed**, original 1.0.65 under the Kenshi harness: a workshop mask whose male mesh links `male_skeleton.skeleton` with zero assignments,
+worn by a man in the head slot, standing and running; its female mesh, all on one bone, is the one that works). No base-game mesh is like this
+(scan of all 3277 for a skeleton link with an unassigned vertex data: none). `Model.Build` leaves such a submesh out of a skinned build
+(the icon, built unskinned, still shows it).
+
 ### Vertex sharing
 
 **Verified** (all 3277 base-game `.mesh` files decoded through `Model.Build`, 2026-10-31): 22.7M vertices for 7.68M triangles

@@ -190,6 +190,7 @@ public sealed class Model
             var vd = sub.UseSharedVertices ? mesh.SharedVertexData : sub.VertexData;
             if (vd is null || vd.VertexCount == 0) continue;
             var assignments = sub.UseSharedVertices ? mesh.BoneAssignments : sub.BoneAssignments;
+            if (UnweightedSkin(mesh, boneCount, assignments, model.Warnings, s)) continue;
             var indices = Triangulate(sub, model.Warnings, s);
             if (indices is null) continue;
 
@@ -211,6 +212,18 @@ public sealed class Model
         model.Min = min;
         model.Max = max;
         return model;
+    }
+
+    /// <summary>
+    /// Whether submesh <paramref name="s"/> is left out of a skinned build (with a warning): its mesh links a skeleton but its vertex data has
+    /// no bone assignments, and the original draws nothing of such a worn mesh (docs/formats/ogre-mesh.md "Bone assignments").
+    /// </summary>
+    static bool UnweightedSkin(OgreMesh mesh, int? boneCount, List<OgreBoneAssignment> assignments, List<string> warnings, int s)
+    {
+        if (boneCount is null || mesh.SkeletonName is null || assignments.Count > 0) return false;
+
+        warnings.Add($"submesh {s}: links {mesh.SkeletonName} but has no bone assignments; not drawn, as in the original");
+        return true;
     }
 
     /// <summary>
