@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Meitou.Data.Fcs;
+using Meitou.Data.World;
 using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
@@ -397,6 +398,7 @@ sealed class DebugMenu(GameHost host)
         new("Tools", "Level editor...", "Shift+F12", () => "", host.LevelEditorHost.OpenLevelEditor),
         new("Tools", "Action log (log_actions.txt)", "", () => host.ActionLogs.Scope.ToString().ToLowerInvariant(), host.ActionLogs.Cycle),
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
+        new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),
         new("Overlays", "Navmesh view", "Shift+F11", () => host.DebugOverlays.NavViewMode.ToString().ToLowerInvariant(),
             host.DebugOverlays.ToggleNavOverlay),
         new("Overlays", "Frame statistics", "F11", () => OnOff(StatsVisible),
@@ -522,6 +524,41 @@ sealed class DebugMenu(GameHost host)
     {
         var view = host.Session.Camera.Current;
         host.Session.Camera.Place(new Vector2(x, z), view.Yaw, view.Pitch, view.Distance);
+    }
+
+    // ---- Navmesh zone rebuild ----
+
+    /// <summary>
+    /// The "Rebuild navmesh zone" row: builds the navmesh zone under the camera's target again from scratch, not from its cache file
+    /// (<see cref="Simulation.Navigation.NavSystem.RebuildZoneFresh"/>); the status line says when it is live, how long it took and its polygons.
+    /// </summary>
+    void RebuildNavZone()
+    {
+        if (host.Nav is not { } nav)
+        {
+            _debugStatus = "no navmesh loaded";
+            return;
+        }
+
+        var target = host.Session.Camera.Current.Target;
+        var zone = WorldLayout.ZoneOf(target.X, target.Z);
+        _debugStatus = $"navmesh zone {zone.X}.{zone.Y}: rebuilding...";
+        nav.RebuildZoneFresh(zone).ContinueWith(ReportNavRebuild, zone, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Puts a zone rebuild's result on the status line (on the navmesh worker's thread; only the string is set).
+    /// </summary>
+    void ReportNavRebuild(Task<Simulation.Navigation.NavZoneReady> rebuild, object? state)
+    {
+        var zone = (ZoneCoordinate)state!;
+        _debugStatus = rebuild.Status switch
+        {
+            TaskStatus.RanToCompletion => $"navmesh zone {zone.X}.{zone.Y} rebuilt ({rebuild.Result.Origin.ToString().ToLowerInvariant()}): "
+                + $"{rebuild.Result.Milliseconds:0} ms, {rebuild.Result.Polygons} polygons",
+            TaskStatus.Canceled => $"navmesh zone {zone.X}.{zone.Y} is not loaded",
+            _ => $"navmesh zone {zone.X}.{zone.Y} failed to build: {rebuild.Exception?.GetBaseException().Message}",
+        };
     }
 
     // ---- Explode on click ----

@@ -144,6 +144,12 @@ public sealed class NavSystem : IDisposable
     public void RebuildZone(ZoneCoordinate zone) => _ = _service.Rebuild(zone);
 
     /// <summary>
+    /// Builds a loaded (or pending) zone again from scratch, bypassing its cache file; the task completes when the new mesh is live and is cancelled
+    /// for a zone that is neither.
+    /// </summary>
+    public Task<NavZoneReady> RebuildZoneFresh(ZoneCoordinate zone) => _service.RebuildFresh(zone);
+
+    /// <summary>
     /// The long-range grid's terrain: the heightmap downsampled by 2, read once, falling back to <paramref name="terrainHeight"/> off its window.
     /// </summary>
     static Func<float, float, float> ReadRouteTerrain(GameInstall install, Func<float, float, float> terrainHeight)

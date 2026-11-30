@@ -873,7 +873,9 @@ areas. A* checks portal clearance (radius per wall end, default radius 4), water
 Cache key: the zone's building hash (id, position with height, full rotation, destroyed, layout names of the buildings near it), the build settings and a content hash (`NavContentHash`, by name, size and write time: the data
 files in load order, a fingerprint of each code mod's record changes in the [data phase](modding.md#data-phase), `seeds.def`, the height, blend, biome, map feature and overlay maps, every zone, level and interiors file of every
 level layer, every collision file a record names (collision and boundary fields, any `.xml`) as the install resolves it (missing ones too), and the DotRecast version), so a mod
-update that changes any of them builds the meshes again. The cache holds the zone's own pruning; the kept set of every loaded
+update that changes any of them builds the meshes again. The F10 menu's Tools "Rebuild navmesh zone" (`NavSystem.RebuildZoneFresh`) builds the loaded zone
+under the camera's target from scratch, skipping (and then overwriting) its cache file. A rebuilt mesh is always published again, also when its kept
+set equals the old mesh's. The cache holds the zone's own pruning; the kept set of every loaded
 zone is resolved again whenever one is published or unloaded (the border rule toward unloaded sides, the neighbours' kept edges, `KeepAt` points;
 [zone borders](game/pathfinding.md#own-builder)); the flood, the interiors' carry and the fallback region never pass an exterior edge under 9 units
 ([narrow portals](game/pathfinding.md#own-builder)). Unloading a zone skips its queued build;

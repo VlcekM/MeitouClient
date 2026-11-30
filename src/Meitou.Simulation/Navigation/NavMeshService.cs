@@ -62,6 +62,10 @@ internal sealed class NavMeshService : IDisposable
     /// </summary>
     readonly ConcurrentDictionary<ZoneCoordinate, int> _rebuilds = new();
     /// <summary>
+    /// The zones <see cref="RebuildFresh"/> marked: the worker's next build of each skips the cache (and saves over it).
+    /// </summary>
+    readonly ConcurrentDictionary<ZoneCoordinate, byte> _fresh = new();
+    /// <summary>
     /// The zones waiting for the worker; a zone is added once while it is pending.
     /// </summary>
     readonly NavBuildQueue _queue = new();
@@ -206,6 +210,19 @@ internal sealed class NavMeshService : IDisposable
     }
 
     /// <summary>
+    /// <see cref="Rebuild"/> that gathers and builds the zone from scratch, not from its cache file (the debug menu's "Rebuild navmesh zone"); the
+    /// task is cancelled when the zone is neither loaded nor pending.
+    /// </summary>
+    public Task<NavZoneReady> RebuildFresh(ZoneCoordinate zone)
+    {
+        if (Walkability.World.Find(zone) is null && !_pending.ContainsKey(zone))
+            return Task.FromCanceled<NavZoneReady>(new CancellationToken(true));
+
+        _fresh[zone] = 0;
+        return Rebuild(zone);
+    }
+
+    /// <summary>
     /// Keeps the region of a loaded zone's pruned polygons that <paramref name="at"/> stands on, and what it reaches across the loaded borders, and
     /// publishes it: a walker on ground its zone's own seeds do not reach, whose way to a seed leads through a zone that is not loaded (a save loaded
     /// in the middle of a zone, docs/game/pathfinding.md "Zone borders"). Not cached: the cache holds the zone's own pruning. True when the kept set
@@ -269,6 +286,7 @@ internal sealed class NavMeshService : IDisposable
                 published |= _full.Remove(zone);
                 _live.Remove(zone);
                 _standing.Remove(zone);
+                _fresh.TryRemove(zone, out _);
                 if (_pending.TryRemove(zone, out var tcs)) cancelled.Add(tcs);
             }
 
@@ -281,7 +299,8 @@ internal sealed class NavMeshService : IDisposable
     }
 
     /// <summary>
-    /// The worker loop: for each queued zone still pending, the cached mesh or a gathered and built one (saved to the cache), published under
+    /// The worker loop: for each queued zone still pending, the cached mesh (not for a <see cref="RebuildFresh"/>) or a gathered and built one
+    /// (saved to the cache), published under
     /// <see cref="_publishLock"/> with its neighbours' kept regions resolved again; queued again when a <see cref="Rebuild"/> came while it
     /// was built.
     /// </summary>
@@ -301,7 +320,8 @@ internal sealed class NavMeshService : IDisposable
             {
                 int rebuildVersion = _rebuilds.GetValueOrDefault(zone);
                 uint hash = gatherer.BuildingHash(zone);
-                var mesh = Cache.TryLoad(zone.X, zone.Y, hash, settingsHash);
+                bool fresh = _fresh.TryRemove(zone, out _);
+                var mesh = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, settingsHash);
                 var origin = NavMeshOrigin.Cache;
                 if (mesh is null)
                 {
@@ -329,7 +349,9 @@ internal sealed class NavMeshService : IDisposable
                     // Unloaded while it was built: only the cache keeps it (in `full` it would spread kept regions into its neighbours).
                     if (!_pending.TryRemove(zone, out tcs)) continue;
 
+                    // A new mesh is published even when its kept set equals the old one's (Publish skips an unchanged set).
                     _full[zone] = mesh;
+                    _live.Remove(zone);
 
                     // Neighbours whose kept regions changed with this zone (grown from its border, or no longer kept toward it) are published again.
                     var world = Publish(Walkability.World);
