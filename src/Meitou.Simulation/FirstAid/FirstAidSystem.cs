@@ -1264,9 +1264,8 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
     /// <summary>
     /// Whether the Medic goal's treatment (an NPC's, not Fixing Legs') ends: its patient needs nothing of this medic any more (a fighting patient's
-    /// need is 0, <c>FUN_140998200</c>) and the goal's finder (<see cref="AiMind.MedicPatient"/>) picks another or none. The original scores the
-    /// running goal again on each AI update; this is <see cref="MedicJobs.CanRun"/>'s rule for a job's treatment (#1788: three medics walked to a
-    /// squad mate in a crossbow fight).
+    /// need is 0, <c>FUN_140998200</c>) and the goal's finder (<see cref="AiMind.MedicPatient"/>) picks another or none. Engine choice: the rule
+    /// <see cref="MedicJobs.CanRun"/> applies to a job's treatment (#1788: three medics walked to a squad mate in a crossbow fight).
     /// </summary>
     bool GoalPatientLost(World world, int i, CharacterCold cold)
     {
