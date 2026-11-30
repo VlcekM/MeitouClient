@@ -45,18 +45,15 @@ public static class OgreMeshArmourFit
     /// position so UV/tangent seams never tear and smoothed outward across adjacent rings. Returns the number of vertices moved.
     /// </summary>
     public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, float tol = 0.05f, float reach = 1.0f, float margin = 0.06f,
-        float maxPush = 0.90f, int smoothRings = 2, int passes = 3)
-    {
-        var surface = ReadSurface(body);
-        if (surface.Positions.Length == 0) return 0;
+        float maxPush = 0.90f, int smoothRings = 2, int passes = 3) =>
+        PushOutFromSurface(mesh, ReadSurface(body), tol, reach, margin, maxPush, smoothRings, passes);
 
-        var grid = new SpatialGrid(surface.Positions, GridCell);
-        int moved = 0;
-        foreach (var (data, tris) in GeometryBlocks(mesh))
-            moved += PushBlockOut(data, tris, surface, grid, tol, reach, margin, maxPush, smoothRings, passes);
-
-        return moved;
-    }
+    /// <summary>
+    /// <see cref="PushOutFromBody(OgreMesh, OgreMesh, float, float, float, float, int, int)"/>, except that a vertex whose nearest body vertex is
+    /// hidden (<paramref name="hiddenAt"/> of its texture coordinate) stays: skin a worn item hides is not drawn, so nothing need clear it.
+    /// </summary>
+    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<Vector2, bool> hiddenAt) =>
+        PushOutFromSurface(mesh, ReadSurface(body, hiddenAt), 0.05f, 1.0f, 0.06f, 0.90f, 2, 3);
 
     /// <summary>
     /// Adapts <paramref name="legs"/> to sit under <paramref name="coat"/> without poking through it or clipping into <paramref name="body"/>:
@@ -88,6 +85,22 @@ public static class OgreMeshArmourFit
     #region Push-out step
 
     /// <summary>
+    /// Pushes every geometry block of <paramref name="mesh"/> clear of <paramref name="surface"/>; returns the number of vertices moved.
+    /// </summary>
+    static int PushOutFromSurface(OgreMesh mesh, BodySurface surface, float tol, float reach, float margin, float maxPush, int smoothRings,
+        int passes)
+    {
+        if (surface.Positions.Length == 0) return 0;
+
+        var grid = new SpatialGrid(surface.Positions, GridCell);
+        int moved = 0;
+        foreach (var (data, tris) in GeometryBlocks(mesh))
+            moved += PushBlockOut(data, tris, surface, grid, tol, reach, margin, maxPush, smoothRings, passes);
+
+        return moved;
+    }
+
+    /// <summary>
     /// Pushes one geometry block's vertices outward from <paramref name="surface"/> and writes changed positions back into its vertex buffer.
     /// </summary>
     static int PushBlockOut(OgreVertexData data, uint[] tris, BodySurface surface, SpatialGrid grid, float tol, float reach, float margin,
@@ -114,7 +127,7 @@ public static class OgreMeshArmourFit
                 nearestIdx[i] = j;
                 float s = Vector3.Dot(w[i] - surface.Positions[j], surface.Normals[j]);
                 signedDepth[i] = s;
-                inside[i] = dist < reach && s < -tol;
+                inside[i] = dist < reach && s < -tol && surface.Hidden?[j] != true;
                 if (inside[i]) anyInside = true;
             }
 
@@ -378,9 +391,9 @@ public static class OgreMeshArmourFit
     #region Mesh helpers
 
     /// <summary>
-    /// A body mesh's surface points and unit normals, flattened across its drawable submeshes.
+    /// A body mesh's surface points and unit normals, flattened across its drawable submeshes, and which points are hidden (null: none).
     /// </summary>
-    readonly record struct BodySurface(Vector3[] Positions, Vector3[] Normals);
+    readonly record struct BodySurface(Vector3[] Positions, Vector3[] Normals, bool[]? Hidden = null);
 
     /// <summary>
     /// Welded unique positions, per-original-vertex weld index and welded triangle adjacency.
@@ -644,12 +657,14 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
-    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes.
+    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes, with the vertices for which
+    /// <paramref name="hiddenAt"/> (their texture coordinate) is true marked hidden.
     /// </summary>
-    static BodySurface ReadSurface(OgreMesh mesh)
+    static BodySurface ReadSurface(OgreMesh mesh, Func<Vector2, bool>? hiddenAt = null)
     {
         var pts = new List<Vector3>();
         var nrms = new List<Vector3>();
+        var hidden = new List<bool>();
         foreach (var (data, _) in GeometryBlocks(mesh))
         {
             var p = data.ReadPositions();
@@ -657,10 +672,14 @@ public static class OgreMeshArmourFit
             var nEl = data.Find(OgreVertexSemantic.Normal);
             float[]? nf = nEl is null ? null : data.ReadFloats(nEl);
             int nc = nEl?.Type.ComponentCount() ?? 0;
+            var uvEl = hiddenAt is null ? null : data.Find(OgreVertexSemantic.TextureCoordinates);
+            float[]? uv = uvEl is null ? null : data.ReadFloats(uvEl);
+            int uc = uvEl?.Type.ComponentCount() ?? 0;
 
             for (int i = 0; i < p.Length; i++)
             {
                 pts.Add(p[i]);
+                hidden.Add(uv is not null && uc >= 2 && hiddenAt!(new Vector2(uv[i * uc], uv[i * uc + 1])));
                 if (nf is not null && nc >= 3)
                 {
                     var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);
@@ -674,7 +693,7 @@ public static class OgreMeshArmourFit
             }
         }
 
-        return new BodySurface(pts.ToArray(), nrms.ToArray());
+        return new BodySurface(pts.ToArray(), nrms.ToArray(), hiddenAt is null ? null : hidden.ToArray());
     }
 
     /// <summary>

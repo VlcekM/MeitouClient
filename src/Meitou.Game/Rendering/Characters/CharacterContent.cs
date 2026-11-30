@@ -1147,9 +1147,15 @@ internal sealed class CharacterContent : IDisposable
     /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already.
     /// </summary>
     bool AllPrepared(CharacterAppearance c, bool close) =>
-        FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close)
-        && c.Parts.All(p => FindMesh(p.Mesh) is not { } path
-            || (ArmourClipFix.ForPart(c, p, FindMesh) is { } fit ? IsFittedPrepared(path, close, fit) : IsPrepared(path, close)));
+        FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+
+    /// <summary>
+    /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
+    /// a mesh.
+    /// </summary>
+    bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
+        FindMesh(p.Mesh) is not { } path
+        || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c)) is { } fit ? IsFittedPrepared(path, close, fit) : IsPrepared(path, close));
 
     /// <summary>
     /// Whether a mesh file has been prepared (for any skeleton), as a close-up or with its levels.
@@ -1178,9 +1184,9 @@ internal sealed class CharacterContent : IDisposable
     {
         var bodyPath = FindMesh(c.BodyMesh);
         if (bodyPath is null) return null;
-        var parts = c.Parts.Select(p => (Path: FindMesh(p.Mesh), Shared: p.Mode == AttachMode.SharedSkeleton, Scale: PartLodScale(c,
-            p), Pack: PackSways(c, p), Fit: ArmourClipFix.ForPart(c, p, FindMesh))).Where(p => p.Path is not null).ToList();
         var partMap = PartMapPath(c);
+        var parts = c.Parts.Select(p => (Path: FindMesh(p.Mesh), Shared: p.Mode == AttachMode.SharedSkeleton, Scale: PartLodScale(c,
+            p), Pack: PackSways(c, p), Fit: ArmourClipFix.ForPart(c, p, FindMesh, partMap))).Where(p => p.Path is not null).ToList();
         float pixels = LodPixelsPerRadian;
         Interlocked.Increment(ref _fetchesRunning);
         bool Fetch()
@@ -1336,7 +1342,7 @@ internal sealed class CharacterContent : IDisposable
     /// The part map's pixels (<c>FUN_140075600</c>, docs/characters.md "Hidden body parts"): null when it cannot be read, and for a DXT1 to DXT5
     /// file, which the original refuses ("is a dxt format. Convert this to png instead.").
     /// </summary>
-    static RgbaImage? PartMapImage(string path, List<string> messages)
+    internal static RgbaImage? PartMapImage(string path, List<string> messages)
     {
         try
         {
@@ -1398,13 +1404,7 @@ internal sealed class CharacterContent : IDisposable
                     int hand = (uint)bone < (uint)hide.HandOfBone.Length ? hide.HandOfBone[bone] : -1;
                     if (hand >= 0) bits |= 1 << (HandShift + hand);
                 }
-                if (partMap is not null)
-                {
-                    int x = Math.Clamp((int)(partMap.Width * v.Uv.X), 0, partMap.Width - 1), y = Math.Clamp((int)(partMap.Height * v.Uv.Y), 0,
-                        partMap.Height - 1);
-                    var (r, g, b, a) = partMap[x, y];
-                    if (a > 0) bits |= PartBit(r << 16 | g << 8 | b) << 4;
-                }
+                if (partMap is not null) bits |= PartBitAt(partMap, v.Uv) << 4;
                 v.Colour.Y = bits | BodyMark;
             }
         }
@@ -1443,6 +1443,17 @@ internal sealed class CharacterContent : IDisposable
                 v.Colour.Y = bits;
             }
         }
+    }
+
+    /// <summary>
+    /// The part-map bit of the texel under <paramref name="uv"/> (<c>FUN_140071f90</c>: texel floor(size × uv), clamped; 0 where its alpha is 0).
+    /// </summary>
+    internal static int PartBitAt(RgbaImage partMap, Vector2 uv)
+    {
+        int x = Math.Clamp((int)(partMap.Width * uv.X), 0, partMap.Width - 1);
+        int y = Math.Clamp((int)(partMap.Height * uv.Y), 0, partMap.Height - 1);
+        var (r, g, b, a) = partMap[x, y];
+        return a > 0 ? PartBit(r << 16 | g << 8 | b) : 0;
     }
 
     /// <summary>
@@ -2013,7 +2024,7 @@ internal sealed class CharacterContent : IDisposable
             // An animal's fur is a shell over the whole body (5.5k triangles on the bonedog, more than its body), not a few hair cards: it takes the
             // rule's own distances.
             var sway = PackSways(c, part) ? PackBake(rig) : null;
-            var fit = ArmourClipFix.ForPart(c, part, FindMesh);
+            var fit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c));
             var loaded = fit is not null
                 ? FittedMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, sway, fit)
                 : Mesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs: limbs, close: close, worn: shared, sway: sway);

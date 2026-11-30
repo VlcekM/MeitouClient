@@ -2,12 +2,13 @@ using System.Collections.Concurrent;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Data.Ogre;
+using Meitou.Data.Textures;
 
 namespace Meitou.Game.Rendering.Characters;
 
 /// <summary>
 /// Optional load-time armour clipping fixes (Fixes page, off by default): fits female-worn male armour meshes (<c>mesh female == mesh</c>) clear of
-/// the female body, and tucks bulky leg armour under long coats when no <c>overlap mesh</c> is supplied.
+/// the female body (leaving out the skin the worn items hide), and tucks bulky leg armour under long coats when no <c>overlap mesh</c> is supplied.
 /// </summary>
 public static class ArmourClipFix
 {
@@ -19,6 +20,11 @@ public static class ArmourClipFix
     static readonly ConcurrentDictionary<string, OgreMesh?> Refs = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Cached race part maps (<see cref="CharacterContent.PartMapImage"/>; null: unreadable or refused), read once per file.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, RgbaImage?> PartMaps = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Whether load-time armour clipping fixes are active (read from <see cref="Host.UserConfig.FixArmourClipping"/>; off by default).
     /// </summary>
     public static bool Enabled { get; set; }
@@ -28,16 +34,18 @@ public static class ArmourClipFix
     #region Spec and matching
 
     /// <summary>
-    /// One procedural fit to run on an armour mesh: <see cref="PushOut"/> pushes a female-worn male mesh clear of <see cref="BodyPath"/>;
-    /// <see cref="CoatPath"/> tucks leg armour under the outer coat while keeping clearance from <see cref="BodyPath"/>.
+    /// One procedural fit to run on an armour mesh: <see cref="PushOut"/> pushes a female-worn male mesh clear of <see cref="BodyPath"/>, but
+    /// not of its skin in the <see cref="HiddenParts"/> of the race's <see cref="PartMap"/>; <see cref="CoatPath"/> tucks leg armour under the outer
+    /// coat while keeping clearance from <see cref="BodyPath"/>.
     /// </summary>
-    internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath);
+    internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0);
 
     /// <summary>
     /// Returns the procedural fit to apply to <paramref name="part"/> on <paramref name="c"/>, or null when <see cref="Enabled"/> is off, the
     /// character is an animal, or the part needs no fix (e.g. a mod already supplied a distinct female mesh or overlap mesh).
+    /// <paramref name="partMap"/> is the file of the race's part map (null without one).
     /// </summary>
-    internal static Spec? ForPart(CharacterAppearance c, CharacterPart part, Func<string, string?> findMesh)
+    internal static Spec? ForPart(CharacterAppearance c, CharacterPart part, Func<string, string?> findMesh, string? partMap)
     {
         if (!Enabled || c.Animal is not null || part.Mode != AttachMode.SharedSkeleton || part.Record.Type != FcsRecordType.Armour)
             return null;
@@ -71,7 +79,11 @@ public static class ArmourClipFix
             }
         }
 
-        return pushOut || coatPath is not null ? new Spec(bodyPath.ToLowerInvariant(), pushOut, coatPath) : null;
+        if (!pushOut && coatPath is null) return null;
+
+        // The skin the worn items hide is not drawn: nothing need clear it (a heel's tiptoe foot sat inside the hidden flat foot, #1777).
+        bool hides = pushOut && c.HiddenParts != 0 && partMap is not null;
+        return new Spec(bodyPath.ToLowerInvariant(), pushOut, coatPath, hides ? partMap!.ToLowerInvariant() : null, hides ? c.HiddenParts : 0);
     }
 
     /// <summary>
@@ -82,7 +94,7 @@ public static class ArmourClipFix
         var body = ReferenceMesh(spec.BodyPath);
         if (body is null) return;
 
-        if (spec.PushOut) OgreMeshArmourFit.PushOutFromBody(mesh, body);
+        if (spec.PushOut) PushOut(mesh, body, spec);
 
         if (spec.CoatPath is not null && ReferenceMesh(spec.CoatPath) is { } coat)
             OgreMeshArmourFit.TuckUnderCoat(mesh, coat, body);
@@ -91,6 +103,26 @@ public static class ArmourClipFix
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// Pushes <paramref name="mesh"/> clear of <paramref name="body"/>, but not where the nearest body vertex's part-map bit
+    /// (<see cref="CharacterContent.PartBitAt"/>) is among <paramref name="spec"/>'s hidden parts.
+    /// </summary>
+    static void PushOut(OgreMesh mesh, OgreMesh body, Spec spec)
+    {
+        if (spec.PartMap is null || PartMapOf(spec.PartMap) is not { } map)
+        {
+            OgreMeshArmourFit.PushOutFromBody(mesh, body);
+            return;
+        }
+
+        OgreMeshArmourFit.PushOutFromBody(mesh, body, uv => (CharacterContent.PartBitAt(map, uv) & spec.HiddenParts) != 0);
+    }
+
+    /// <summary>
+    /// Reads and caches a race part map; null if unreadable or refused (a DXT file, as the original refuses it).
+    /// </summary>
+    static RgbaImage? PartMapOf(string path) => PartMaps.GetOrAdd(path, static p => CharacterContent.PartMapImage(p, []));
 
     /// <summary>
     /// Bare file name of a stored FCS mesh path (Kenshi resolves meshes by file name).

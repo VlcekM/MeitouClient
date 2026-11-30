@@ -1,3 +1,4 @@
+using System.Text;
 using Meitou.Content;
 
 namespace Meitou.Data.Ogre;
@@ -60,8 +61,8 @@ public sealed class OgreScriptResources
     public List<OgreResourceLocation> Locations { get; } = [];
 
     /// <summary>
-    /// Locations Kenshi registers that are not indexed here: folders missing on disk (empty for Ogre too) and non-FileSystem locations
-    /// (<c>Zip=./data/meshes/OgreCore.zip</c>, Ogre's own overlay media).
+    /// Locations Kenshi registers that are not indexed here: folders missing on disk (empty for Ogre too), mod folders named outside ASCII (empty
+    /// for Ogre, <see cref="AddModFolder"/>) and non-FileSystem locations (<c>Zip=./data/meshes/OgreCore.zip</c>, Ogre's own overlay media).
     /// </summary>
     public List<OgreResourceLocation> Skipped { get; } = [];
 
@@ -128,8 +129,8 @@ public sealed class OgreScriptResources
     /// <summary>
     /// Registers a mod folder like Kenshi: every sub-folder (any depth, sorted) that directly holds a file becomes a location in the group of the
     /// matching <c>resources.cfg</c> folder (or its nearest listed parent; else <c>General</c>), skipping <c>leveldata</c>, <c>newland/leveldata</c>,
-    /// <c>locale</c> and <c>LC_MESSAGES</c>; the mod folder itself joins <c>General</c> if it directly holds a file other than <c>_*</c>,
-    /// <c>*.mod</c> and <c>*.translation</c>.
+    /// <c>locale</c> and <c>LC_MESSAGES</c>, and leaving one whose path below the mod folder is not ASCII in <see cref="Skipped"/>; the mod folder
+    /// itself joins <c>General</c> if it directly holds a file other than <c>_*</c>, <c>*.mod</c> and <c>*.translation</c>.
     /// </summary>
     public void AddModFolder(string modRoot)
     {
@@ -148,7 +149,11 @@ public sealed class OgreScriptResources
                 || relative.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase)))
                 continue;
             if (!Directory.EnumerateFiles(folder).Any()) continue;
-            Add(new OgreResourceLocation(GroupOf(relative), "FileSystem", folder));
+
+            // Kenshi registers a folder named outside ASCII by its UTF-8 bytes, under which Ogre finds no file (docs/formats/overview.md).
+            var location = new OgreResourceLocation(GroupOf(relative), "FileSystem", folder);
+            if (Ascii.IsValid(relative)) Add(location);
+            else Skipped.Add(location);
         }
     }
 
