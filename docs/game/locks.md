@@ -112,8 +112,8 @@ Save sample (one of the owner's games, 51 zone files): `lock lvl` values span 0.
 - **At a container** (picking, cutting, breaking; **Verified**, `AI::isWithinChoppingRange` `FUN_14059c6d0`: the flat reach and the same floor,
   else less than 15 apart inside a building): Meitou stands in for the floor number with the opening's test (`ContainerAccess.SameFloor`, within 20
   of the container's origin, its walk floor lying up to 17 under it, #292), so no container is worked from the storey under it. **Observed** (#1729,
-  Ancient Lab `28.43:2-rebirth-INGAME`, `probe force --nav`): a walker sent from floor 0 climbs to floor 2 and works a Metal Box there at height
-  1195 (its origin 1198.6).
+  Ancient Lab `28.43:2-rebirth-INGAME`, `probe force <name> strength 28.43:2-rebirth-INGAME/176 250 --nav`): a walker sent from floor 0 climbs
+  to floor 2 and is at a Metal Box there at height 1195 (its origin 1198.6), where the strength test answers.
 - **Target** (`Task_PickLock` slot 5): a building handle (a door resolves to its lock-owning object) or a **character**, meaning
   that character's cage (only when they are in a building prison). Shackles: the item handle, or a character, meaning their
   worn shackles. Self-targets are allowed: the caged character picks its own cage, a shackled one its own shackles (both

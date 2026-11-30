@@ -133,7 +133,8 @@ static class SaveProbe
             case ("interiors", _): InteriorProbe.Run(probe, a.Count > 0 ? a[0] : null); return true;
             case ("sleeper", >= 1): Sleeper(probe, a[0]); return true;
             case ("force", >= 2):
-                Force(probe, a[0], a[1] == "tools" ? LockForce.Tools : LockForce.Strength, a.Count > 2 ? a[2] : null);
+                Force(probe, a[0], a[1] == "tools" ? LockForce.Tools : LockForce.Strength, a.Count > 2 ? a[2] : null,
+                    a.Count > 3 ? int.Parse(a[3]) : 6);
                 return true;
             case ("release", >= 1): Release(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 40); return true;
             case ("free", >= 1): Free(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 10, a.Count > 2 && a[2] == "unlocked"); return true;
@@ -1228,9 +1229,9 @@ static class SaveProbe
 
     /// <summary>
     /// Orders the first character named like <paramref name="name"/> to cut or break the lock of <paramref name="fixture"/> (by id; none: its own
-    /// cage's, for a prisoner) and follows it for 120 ticks.
+    /// cage's, for a prisoner) and follows it for <paramref name="rounds"/> rounds of 20 ticks.
     /// </summary>
-    static void Force(ProbeWorld probe, string name, LockForce force, string? fixture = null)
+    static void Force(ProbeWorld probe, string name, LockForce force, string? fixture = null, int rounds = 6)
     {
         int who = probe.Named(name)[0];
         var c = probe.Characters.Cold(who)!;
@@ -1239,7 +1240,7 @@ static class SaveProbe
             + $"tool={Lockpicking.BestTool(c)?.Name}");
         probe.World.Commands.Enqueue(new ForceLockOrder([probe.Characters.IdOf(who)], cage.Id, force) { Tick = probe.World.Tick });
 
-        for (int round = 0; round < 6; round++)
+        for (int round = 0; round < rounds; round++)
         {
             probe.Tick(20);
             Console.WriteLine($"tick {probe.World.Tick} {probe.Who(who)} forcing={c.ForcingLock} locked={cage.Lock?.EffectivelyLocked} "
@@ -2396,7 +2397,7 @@ static class SaveProbe
               home                     the player's home building, then its faction's town houses and placed buildings: whether each can be it, what it stands in or is mounted on, whether it is a turret
               owners                   town buildings whose saved owner is not the housing rule's (the residents' faction, else the town's), and the counts
               sleeper <name>           the bed a character lies in: record, yaw, use node yaws, lie spot and the sleeper's own yaw
-              force <name> <tools|strength> [fixture id]  a character cuts or breaks a fixture's lock (a prisoner its own cage's); 120 ticks of it
+              force <name> <tools|strength> [fixture id] [rounds]  a character cuts or breaks a fixture's lock (a prisoner its own cage's); rounds (6) of 20 ticks
               free <name> [rounds] [unlocked]  the squad's Set Free (110) on a caged character, its lock opened first or not: its hold and who frees it
               cage [cage id]           the carrying player character puts its load in a cage; 600 ticks of it
               kill <cage id> [rounds] [interval] [unarm]  the leader is caged and every kill timer held due: the cage owner's people on 135 Kill
