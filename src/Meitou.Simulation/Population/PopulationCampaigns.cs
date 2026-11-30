@@ -1505,9 +1505,7 @@ public sealed partial class PopulationSystem : IStateHashed
             return false;
         }
 
-        // Strictly inside 0.8 x the radius (FUN_140926d50); a nest marker, whose radius is 0, is never inside.
-        float arrival = 0.8f * RadiusOf(world, inst.Target);
-        if (Vector2.DistanceSquared(leader.Position, CentreOf(world, inst.Target)) >= arrival * arrival) return false;
+        if (!Arrived(world, inst, leader)) return false;
 
         if (inst.ArrivedAt < 0) inst.ArrivedAt = now;
 
@@ -1538,6 +1536,16 @@ public sealed partial class PopulationSystem : IStateHashed
 
         var lead = EffectiveLeader(world, squad);
         return world.Characters.TryResolveNext(lead, out _) && talk.MessageDelivered(world, lead);
+    }
+
+    /// <summary>
+    /// The phase-0 arrival (<c>FUN_1409c70f0</c>): the lead platoon strictly inside 0.8 × the target's radius (<c>FUN_140926d50</c>); a nest marker,
+    /// whose radius is 0, is never inside.
+    /// </summary>
+    bool Arrived(World world, CampaignInstance inst, Platoon leader)
+    {
+        float arrival = 0.8f * RadiusOf(world, inst.Target);
+        return Vector2.DistanceSquared(leader.Position, CentreOf(world, inst.Target)) < arrival * arrival;
     }
 
     /// <summary>
@@ -2034,6 +2042,25 @@ public sealed partial class PopulationSystem : IStateHashed
             world.Post(Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
         return TryAnnounce(world, inst, c, speaker, table.Next[s].Position);
+    }
+
+    /// <summary>
+    /// Whether the announcement of the campaign of <paramref name="speaker"/>'s platoon is over: the campaign has left phase 0 for a phase with a
+    /// package of its own (the platoons' next package update drops the pt1 package), or ends its phase-0 wait at its war manager's next turn (it
+    /// waits on its announcement, its lead platoon has arrived and that platoon's leader has delivered the announcement and says nothing,
+    /// <see cref="LeaderDelivered"/>). A 129 taken up anew then does not announce again (<see cref="Ai.AiSystem"/>'s announcements;
+    /// docs/game/factions-squads-towns.md "Campaigns", announcement). Serial.
+    /// </summary>
+    internal bool AnnouncementOver(World world, CharacterId speaker)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(speaker, out int s) || table.Cold(s)?.Ai?.Squad is not { PlatoonId: >= 0 } squad) return false;
+        if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } inst }) return false;
+        if (CampaignOf(inst.CampaignId) is not { DialogAnnouncement: not null } c) return false;
+        if (inst.Phase != 0) return c.PackageOf(inst.Phase, leader: true) != c.PackageOf(0, leader: true);
+        if (inst.Leader < 0 || world.Platoons.Find(inst.Leader) is not { } leader) return false;
+
+        return Arrived(world, inst, leader) && LeaderDelivered(world, leader);
     }
 
     /// <summary>
