@@ -2313,8 +2313,9 @@ static class SaveProbe
             string on = camp.TryGetValue(p.Id, out var piece) && piece.OnHome ? "on the house" : "on the ground";
             float tilt = piece is null ? 0 : MathF.Acos(Math.Clamp(Vector3.Transform(Vector3.UnitY, piece.Rotation).Y, -1, 1)) * 180 / MathF.PI;
             float terrain = probe.World.Walkability.TerrainHeight(p.Position.X, p.Position.Z);
+            string floor = probe.World.Sight.HasRoom(b.Key) ? $"{probe.World.Sight.FloorAt(b.Key, p.Position)}" : "(no room)";
             Console.WriteLine($"    {p.Id} '{probe.Data.Db.Find(p.Record)?.Name}' at {p.Position:F0} ground {ground:F0} terrain {terrain:F0}, {on}, "
-                + $"tilt {tilt:F1}");
+                + $"tilt {tilt:F1}, floor {floor}, parent {p.Parent ?? "none"}{(p.Outside ? " (outside)" : "")}");
         }
 
         var at = new Vector2(b.Position.X, b.Position.Z);

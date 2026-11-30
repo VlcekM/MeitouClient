@@ -21,12 +21,24 @@ public sealed record NestPiece(string Id, string Record, Vector3 Position, Quate
     /// home's interior objects (<c>FUN_140930120</c>, <c>FUN_14054f3d0</c>); buying the home destroys it.
     /// </summary>
     public bool OnHome { get; init; }
+
+    /// <summary>
+    /// Whether a piece on <see cref="Home"/> is outside it: the original's factory gets the outside flag only when the home is destroyed
+    /// (<c>FUN_140930120</c>, the home's slot <c>0x330</c>); else the piece is drawn only while the home's interior is open.
+    /// </summary>
+    public bool Outside { get; init; }
 }
 
 /// <summary>
 /// The building surface the original's placement ray meets first over a resident nest's piece, and whether it is the nest's home.
 /// </summary>
-public readonly record struct PlacementHit(GroundHit Hit, bool OnHome);
+public readonly record struct PlacementHit(GroundHit Hit, bool OnHome)
+{
+    /// <summary>
+    /// Whether the home it meets is destroyed (<see cref="NestPiece.Outside"/>).
+    /// </summary>
+    public bool HomeDestroyed { get; init; }
+}
 
 /// <summary>
 /// What the original's placement ray (<c>FUN_140930120</c>: straight down from 10000 over a piece's spot, mask <c>0x204</c>; a debris mesh's from
@@ -190,7 +202,11 @@ public static partial class NestFurniture
         }
 
         var onBuilding = position with { Y = first.Hit.Y };
-        return new NestPiece(id, record.StringId, onBuilding, Tilt(first.Hit.Normal, yaw, maxSlope)) { OnHome = first.OnHome };
+        return new NestPiece(id, record.StringId, onBuilding, Tilt(first.Hit.Normal, yaw, maxSlope))
+        {
+            OnHome = first.OnHome,
+            Outside = first.OnHome && first.HomeDestroyed,
+        };
     }
 
     /// <summary>
@@ -454,11 +470,15 @@ public sealed class NestBuildings
 
     /// <summary>
     /// A camp piece as a complete building snapshot of its owner, in the town of its camp (<paramref name="camp"/>: a wild site, else
-    /// <see cref="TownCamp"/>).
+    /// <see cref="TownCamp"/>). One standing on its home has the home as its parent: the original makes it one of the home's interior objects.
     /// </summary>
-    static BuildingSnapshot Snapshot(NestPiece p, int owner, int camp) => new(p.Id, p.Record, p.Position, p.Rotation, 0, null, owner, 0, 0, [], true,
-        false)
+    static BuildingSnapshot Snapshot(NestPiece p, int owner, int camp)
     {
-        CampTown = camp >= 0 ? new Locks.FixtureTown(-1, camp) : new Locks.FixtureTown(-1 - camp, -1),
-    };
+        string? parent = p.OnHome ? p.Home : null;
+        return new(p.Id, p.Record, p.Position, p.Rotation, 0, parent, owner, 0, 0, [], true, false)
+        {
+            Outside = p.Outside,
+            CampTown = camp >= 0 ? new Locks.FixtureTown(-1, camp) : new Locks.FixtureTown(-1 - camp, -1),
+        };
+    }
 }

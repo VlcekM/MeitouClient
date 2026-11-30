@@ -151,13 +151,14 @@ public sealed partial class PopulationSystem
     /// </summary>
     PlacementHit? FirstHit(World world, ISightSource sight, TownBuilding home, Vector2 spot, IEnumerable<NestPiece> pieces, float from)
     {
-        var own = sight.TopAt(home, world.Fixtures.IsDestroyed(home), spot, from);
+        bool destroyed = world.Fixtures.IsDestroyed(home);
+        var own = sight.TopAt(home, destroyed, spot, from);
         var buildings = Higher(TownTop(world, sight, home, spot, from), SitesTop(world, sight, spot, from));
         var other = Higher(buildings, PiecesTop(sight, spot, pieces, from));
         var first = Higher(own, other);
         if (first is not { } hit || hit.Y < world.Walkability.TerrainHeight(spot.X, spot.Y)) return null;
 
-        return new PlacementHit(hit, OnHome: hit == own);
+        return new PlacementHit(hit, OnHome: hit == own) { HomeDestroyed = destroyed };
     }
 
     /// <summary>

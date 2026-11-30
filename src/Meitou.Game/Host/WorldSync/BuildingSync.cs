@@ -274,7 +274,10 @@ sealed class BuildingSync(GameHost host)
         }
         var placed = new List<PlacedLight>();
         WorldObjectLayout.Building(db, record, site.Id, site.Position, site.Rotation, new BuildingState { Identity = site.Id }, placed);
-        bool indoors = WorldLights.IsIndoors(record, site.Parent is not null && !site.Outside);
+
+        // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one.
+        bool inBuilding = site.Parent is not null && !site.Outside && site.CampTown == FixtureTown.None;
+        bool indoors = WorldLights.IsIndoors(record, inBuilding);
         lamps.SetRuntime(site.Id, placed.Select(p => WorldLights.FromPlaced(p, interior: false, indoors: indoors)));
     }
 
@@ -298,7 +301,9 @@ sealed class BuildingSync(GameHost host)
     /// <summary>
     /// The render and navigation overlay type of a site (<c>StateId</c> null, <c>WorldY</c> the absolute height, the zone of its position). Its key
     /// is its own id: a player building's id is unique in the world (the simulation's registry reserves every saved id), and the overlays remove it
-    /// by that id. <c>PlayerOwned</c>: the site's owner is the player's faction (a nest's pieces are their camp's).
+    /// by that id. <c>PlayerOwned</c>: the site's owner is the player's faction (a nest's pieces are their camp's). A camp piece on its home is
+    /// contained in it as a player's site in a building is, but has no outside test of its own (the original sets its flag only for a destroyed
+    /// home) and no stored floor: the floor view takes the floor under it.
     /// </summary>
     BuildingPlacement Placement(BuildingSnapshot site)
     {
@@ -306,13 +311,15 @@ sealed class BuildingSync(GameHost host)
         if (site.LevelPlacement is { } level)
             return level with { Key = site.Id, WorldY = site.Position.Y, DestroyedOverride = site.Destroyed, PlayerOwned = mine };
 
+        bool contained = site.Parent is not null && !site.Outside;
+        bool camp = site.CampTown != FixtureTown.None;
         return new(WorldLayout.ZoneOf(site.Position.X, site.Position.Z), site.Id, site.Record, site.Position, site.Rotation, null, site.Position.Y)
         {
             Key = site.Id,
-            Contained = site.Parent is not null && !site.Outside,
-            OutsideWhenUncovered = site.Parent is not null && !site.Outside,
+            Contained = contained,
+            OutsideWhenUncovered = contained && !camp,
             ContainerId = site.Parent,
-            OwnFloor = site.Parent is not null ? site.Floor : null,
+            OwnFloor = site.Parent is not null && !camp ? site.Floor : null,
             PlayerOwned = mine,
         };
     }
