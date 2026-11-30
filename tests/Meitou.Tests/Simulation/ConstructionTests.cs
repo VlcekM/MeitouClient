@@ -407,6 +407,29 @@ public class ConstructionTests
         Assert.DoesNotContain(rig.World.Snapshot.Buildings, b => b.Id == site.Id);
     }
 
+    /// <summary>
+    /// A site inside a building hung on a wall's face, 36 over the floor (more than the 15 an indoor arrival allows), is measured from the floor
+    /// under it: its builder delivers and builds from the floor. Catches builders that walked up with the materials and never arrived.
+    /// </summary>
+    [Fact]
+    public void A_builder_builds_a_site_hung_on_a_wall_inside_a_building_from_the_floor_under_it()
+    {
+        using var rig = new Rig();
+        float floor = rig.World.Walkability.GroundHeight(HutAt.X, HutAt.Z, HutAt.Y + 100);
+        var builder = rig.Add(1000, 2000, Unit, (BuildingBuildData.BuildingMaterialsItem, 4));
+        var hung = HutAt with { Y = floor + 36 };
+        rig.Say(new PlaceBuildings([new PlannedBuilding(Shed, hung, Quaternion.Identity, Parent: "house-1")]) { Tick = 0 });
+        rig.World.RunTick();
+        var site = Assert.Single(rig.World.Buildings.All);
+
+        rig.Say(new BuildOrder([builder], site.Id) { Tick = rig.World.Tick });
+        for (int t = 0; t < 4000 && !site.Complete; t++) rig.World.RunTick();
+
+        Assert.Equal(hung.Y, site.Position.Y);
+        Assert.True(site.Complete);
+        Assert.Equal(0, rig.Carried(builder, BuildingBuildData.BuildingMaterialsItem));
+    }
+
     // ------------------------------------------------------------------ outposts
 
     /// <summary>

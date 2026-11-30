@@ -89,6 +89,25 @@ public static class SiteReach
     const float SpotMargin = 40;
 
     /// <summary>
+    /// How far over a site's own height the surface found at its position may lie and still be its floor (engine choice: the navmesh follows a
+    /// floor within a few units either way).
+    /// </summary>
+    public const float FloorAbove = 10;
+
+    /// <summary>
+    /// The floor under a site placed at <paramref name="at"/> as the navmesh shows it: the surface at its position nearest its height, unless that
+    /// lies more than <see cref="FloorAbove"/> over it; then the site's own height. Furniture against a wall can stand where the floor's mesh is cut
+    /// (the wall's collision takes the floor round it), so the only surface at its position is the storey above: taken as the floor, the builders'
+    /// work spot went upstairs and they walked past the piece to stand over it. Observed (a player save, a Bughouse's storage ghost 14 from a metal
+    /// interior wall: navmesh only at 335 over its 191).
+    /// </summary>
+    public static float FloorAt(IWalkability walk, Vector3 at)
+    {
+        float ground = walk.GroundHeight(at.X, at.Z, at.Y);
+        return ground <= at.Y + FloorAbove ? ground : at.Y;
+    }
+
+    /// <summary>
     /// The point a worker walks to for a site it works from <paramref name="reach"/> (the original walks to the site's position marker,
     /// docs/game/buildings-production.md "Where the walk to a building goes"): the site's own position on its floor (<paramref name="floorY"/>) when a
     /// worker can stand there within <paramref name="heightLimit"/> of the floor; else, of the points on rings round it out to the reach plus
