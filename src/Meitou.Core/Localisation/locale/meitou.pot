@@ -2853,12 +2853,20 @@ msgstr ""
 msgid "Item rotation"
 msgstr ""
 
+#: launcher/Meitou.Launcher/PortPairs.cs
+msgid "Its Meitou port {1} is disabled: enable both"
+msgstr ""
+
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Japanese"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SkillXp.cs
 msgid "KATANAS"
+msgstr ""
+
+#: launcher/Meitou.Launcher/MainWindow.axaml.cs
+msgid "Keep each mod and its port both enabled."
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingHints.cs
@@ -3424,6 +3432,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Meitou port"
+msgstr ""
+
+#: launcher/Meitou.Launcher/PortPairs.cs
+msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Rows.cs

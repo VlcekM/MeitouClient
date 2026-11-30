@@ -471,8 +471,14 @@ public static class CoveredMods
     /// Whether <paramref name="mods"/> hold the port <paramref name="port"/> names: a workshop mod by its item, a local mod (a copy in Kenshi's
     /// mods folder) by its <c>.mod</c> name and its code (several ports keep the original's <c>.mod</c> name, so a local original is no port).
     /// </summary>
-    public static bool HasPort(EndorsedPort port, IEnumerable<ModInfo> mods) =>
-        mods.Any(m => WorkshopId(m) is { } id ? id == port.PortWorkshopId : m.HasCode && m.Name == port.PortModName);
+    public static bool HasPort(EndorsedPort port, IEnumerable<ModInfo> mods) => mods.Any(m => IsPort(port, m));
+
+    /// <summary>
+    /// Whether <paramref name="mod"/> is the port <paramref name="port"/> names: a workshop mod by its item, a local mod by its <c>.mod</c> name
+    /// and its code (<see cref="HasPort"/>).
+    /// </summary>
+    public static bool IsPort(EndorsedPort port, ModInfo mod) =>
+        WorkshopId(mod) is { } id ? id == port.PortWorkshopId : mod.HasCode && mod.Name == port.PortModName;
 
     /// <summary>
     /// The workshop item of <paramref name="mod"/>: a workshop mod's folder is named by its published file id. Null for a local mod.

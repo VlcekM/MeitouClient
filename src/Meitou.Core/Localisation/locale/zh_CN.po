@@ -6988,3 +6988,15 @@ msgstr "输出设备"
 #. machine-translated
 msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
 msgstr "播放声音的扬声器或耳机。自动：系统的默认输出，变化时随之切换。"
+
+#. machine-translated
+msgid "Keep each mod and its port both enabled."
+msgstr "请同时启用每个模组及其移植版。"
+
+#. machine-translated
+msgid "Its Meitou port {1} is disabled: enable both"
+msgstr "其 Meitou 移植版 {1} 已禁用：请同时启用两者"
+
+#. machine-translated
+msgid "Meitou port of {1}, which is disabled: enable both"
+msgstr "{1} 的 Meitou 移植版，但 {1} 已禁用：请同时启用两者"

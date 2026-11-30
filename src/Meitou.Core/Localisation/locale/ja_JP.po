@@ -6155,3 +6155,15 @@ msgstr "出力デバイス"
 #. machine-translated
 msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
 msgstr "音を再生するスピーカーまたはヘッドホン。自動：システムの既定の出力で、変更されると追従します。"
+
+#. machine-translated
+msgid "Keep each mod and its port both enabled."
+msgstr "各MODとその移植版は両方とも有効にしておいてください。"
+
+#. machine-translated
+msgid "Its Meitou port {1} is disabled: enable both"
+msgstr "Meitou 移植版 {1} が無効です：両方を有効にしてください"
+
+#. machine-translated
+msgid "Meitou port of {1}, which is disabled: enable both"
+msgstr "{1} の Meitou 移植版ですが、{1} が無効です：両方を有効にしてください"

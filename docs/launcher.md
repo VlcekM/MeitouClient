@@ -368,7 +368,9 @@ interpolated string, which no translation could match.
   mod is enabled and its port is not installed (one question for all of them), shows a table of each RE_Kenshi mod beside its port and
   maintainer and asks whether to subscribe now: **Subscribe** ([Workshop subscribe](#workshop-subscribe); offered only where Steam can
   be asked), **Open its page** (the ports' workshop pages) or No thanks. Each mod asked about on a listing is kept in `launcher.json`
-  (`OfferedPorts`) and not asked again. Not asked while another question or the first-start dialog is open.
+  (`OfferedPorts`) and not asked again. Not asked while another question or the first-start dialog is open. The question says to keep
+  each mod and its port both enabled; while they are not (`PortPairs`), the enabled one's row warns that its port, or the mod it ports,
+  is disabled (red in the details pane). Both disabled, or a partner not in the list, gives no warning.
 - A covered workshop item can record the Steam update it was checked against. When the installed copy is newer (its workshop publish time, `timeupdated` in
   `steamapps/workshop/appworkshop_233860.acf`, `WorkshopUpdates`), the row adds that it has updated since, with the date, and that some new
   features may be missing. A local copy has no date and gets no such note.

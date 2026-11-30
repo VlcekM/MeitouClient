@@ -6155,3 +6155,15 @@ msgstr "출력 장치"
 #. machine-translated
 msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
 msgstr "소리가 재생되는 스피커 또는 헤드폰입니다. 자동: 시스템의 기본 출력이며, 바뀌면 따라갑니다."
+
+#. machine-translated
+msgid "Keep each mod and its port both enabled."
+msgstr "각 모드와 그 이식판을 모두 활성화해 두세요."
+
+#. machine-translated
+msgid "Its Meitou port {1} is disabled: enable both"
+msgstr "Meitou 이식판 {1}이(가) 비활성화되어 있습니다: 둘 다 활성화하세요"
+
+#. machine-translated
+msgid "Meitou port of {1}, which is disabled: enable both"
+msgstr "{1}의 Meitou 이식판이지만 {1}이(가) 비활성화되어 있습니다: 둘 다 활성화하세요"

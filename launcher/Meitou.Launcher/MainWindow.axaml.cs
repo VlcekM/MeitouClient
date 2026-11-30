@@ -426,6 +426,7 @@ public sealed partial class MainWindow : Window
         ShowBuiltTexts();
         foreach (var row in _mods) row.LanguageChanged();
         if (_modsReady) ShowDependencyProblems();
+        if (_modsReady) ShowPortPairs();
         ShowModDetails();
         ShowModsSummary();
         ShowReleases();
@@ -1059,6 +1060,7 @@ public sealed partial class MainWindow : Window
         ShowDependencyProblems();
         QueueBlankingCheck();
         MarkPorts();
+        ShowPortPairs();
         ApplyModFilters();
         ShowModSort();
         OfferPorts();
@@ -1219,8 +1221,9 @@ public sealed partial class MainWindow : Window
         string? library = _subscribing ? null : SteamLibrary.Locate(_install);
         string intro = Tr("The plugins of these RE_Kenshi mods do not run in Meitou.") + " "
             + Tr("Each has a port for Meitou on the Steam workshop, kept up by its maintainer and endorsed by Meitou:");
+        string both = Tr("Keep each mod and its port both enabled.");
         string question = library is null ? Tr("Want to look at them on Steam?") : Tr("Do you want to subscribe now?");
-        Control[] body = [Wrapped(intro), PortTable(rows), Wrapped(question)];
+        Control[] body = [Wrapped(intro), PortTable(rows), Wrapped(both), Wrapped(question)];
 
         var choice = await ChooseAsync(Tr("Meitou ports of your mods"), body, PortChoices(ports.Count, library is not null), PortChoice.None);
         if (choice == PortChoice.Pages) await OpenPortPages(ports);
@@ -1370,6 +1373,16 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Warns on each RE_Kenshi mod and endorsed port that are not both enabled (<see cref="PortPairs"/>), as the list changes.
+    /// </summary>
+    void ShowPortPairs()
+    {
+        if (_checksSuspended) return;
+
+        foreach (var row in _mods) row.PairWarning = PortPairs.Warning(row, _mods);
+    }
+
+    /// <summary>
     /// Posts one check for mods that blank earlier ones (<see cref="ShowBlanking"/>) for the changes of this turn of the UI thread.
     /// </summary>
     void QueueBlankingCheck()
@@ -1497,6 +1510,7 @@ public sealed partial class MainWindow : Window
     void ModListChanged()
     {
         ShowDependencyProblems();
+        ShowPortPairs();
         QueueBlankingCheck();
         ShowModDetails();
         ShowModsSummary();
@@ -1834,6 +1848,7 @@ public sealed partial class MainWindow : Window
         }
         ShowModSort();
         ShowDependencyProblems();
+        ShowPortPairs();
         SaveMods();
         return missing;
     }

@@ -6158,3 +6158,15 @@ msgstr "Dispositivo di uscita"
 #. machine-translated
 msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
 msgstr "Gli altoparlanti o le cuffie su cui viene riprodotto il suono. Automatico: l'uscita predefinita del sistema, seguita quando cambia."
+
+#. machine-translated
+msgid "Keep each mod and its port both enabled."
+msgstr "Tieni attivi sia ogni mod sia il suo porting."
+
+#. machine-translated
+msgid "Its Meitou port {1} is disabled: enable both"
+msgstr "Il suo porting Meitou {1} è disattivato: attivali entrambi"
+
+#. machine-translated
+msgid "Meitou port of {1}, which is disabled: enable both"
+msgstr "Porting Meitou di {1}, che è disattivato: attivali entrambi"

@@ -71,6 +71,27 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
     } = [];
 
     /// <summary>
+    /// The warning that this mod and its endorsed port are not both enabled (<see cref="PortPairs.Warning"/>); null when none.
+    /// </summary>
+    public string? PairWarning
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed(nameof(OtherNotes));
+            Changed(nameof(HasOtherNotes));
+            Changed(nameof(HasWarning));
+        }
+    }
+
+    /// <summary>
+    /// Whether the details pane shows the notes as a warning: the game would refuse the mod, or it and its port are not both enabled.
+    /// </summary>
+    public bool HasWarning => DependencyProblems.Count > 0 || PairWarning is not null;
+
+    /// <summary>
     /// The mod's name.
     /// </summary>
     public string Name => Mod.Name;
@@ -186,6 +207,7 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
         Mod.ReKenshi is { FileRebinds.Count: > 0 } ? LauncherText.Translate("RE_Kenshi file rebinds: applied to the map files") : null,
         Mod.ReKenshi is { SoundBanks.Count: > 0 } ? LauncherText.Translate("RE_Kenshi sound banks: loaded before the game's") : null,
         PortNote,
+        PairWarning,
         UpdatedNote,
         Manifest is { DependsOn.Count: > 0 } m ? Loc.Format(LauncherText.Translate("Requires {1}"), string.Join(", ", m.DependsOn)) : null,
         Manifest is { LoadAfter.Count: > 0 } a ? Loc.Format(LauncherText.Translate("Loads after {1}"), string.Join(", ", a.LoadAfter)) : null,
@@ -275,6 +297,7 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
         || DeclaredCompatible
         || BuiltIn is not null
         || Port is not null
+        || PairWarning is not null
         || Manifest is { DependsOn.Count: > 0 } or { LoadAfter.Count: > 0 } or { Incompatible.Count: > 0 } or { GameVersion: not null }
         || DependencyProblems.Count > 0
         || Blanks.Count > 0;

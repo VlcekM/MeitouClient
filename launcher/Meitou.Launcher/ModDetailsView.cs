@@ -21,7 +21,7 @@ static class ModDetailsView
         pane.Children.Add(Line(row.Name, 18, "PaperLight"));
         pane.Children.Add(Line(row.Detail, 12, "Quiet"));
         if (!row.Enabled) pane.Children.Add(Line(LauncherText.Translate("Not enabled: the game does not load it"), 12, "Quiet"));
-        if (row.HasNotes) pane.Children.Add(Line(row.Notes, 12, row.DependencyProblems.Count > 0 ? "BadBright" : "BrassLight"));
+        if (row.HasNotes) pane.Children.Add(Line(row.Notes, 12, row.HasWarning ? "BadBright" : "BrassLight"));
 
         if (row.Mod.Header is { Dependencies.Count: > 0 } header) pane.Children.Add(Dependencies(header.Dependencies, isMet));
 

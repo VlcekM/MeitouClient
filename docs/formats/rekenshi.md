@@ -11,5 +11,5 @@ normal readers. Meitou supports [file rebinds and sound banks](rekenshi-data.md)
 - **Ported.** Use the RE_Kenshi wishlist to prioritize ports to the [code-mod API](../modding.md).
   Maintainers distribute and update ports separately on Steam Workshop. Record endorsements
   in `CoveredMods.Endorsed`. Record the original Workshop version when compatibility was checked.
-  The [launcher](../launcher.md) offers to subscribe to endorsed ports. Enable a port below
-  the original mod when it needs the original's data.
+  The [launcher](../launcher.md) offers to subscribe to endorsed ports. Keep the original and
+  its port both enabled, the port below the original; the launcher warns while one is disabled.

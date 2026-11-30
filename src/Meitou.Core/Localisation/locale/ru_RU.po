@@ -6161,3 +6161,15 @@ msgstr "Устройство вывода"
 #. machine-translated
 msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
 msgstr "Динамики или наушники, на которых воспроизводится звук. Автоматически: устройство вывода системы по умолчанию, за которым игра следует при его смене."
+
+#. machine-translated
+msgid "Keep each mod and its port both enabled."
+msgstr "Держите включёнными и каждый мод, и его порт."
+
+#. machine-translated
+msgid "Its Meitou port {1} is disabled: enable both"
+msgstr "Его порт для Meitou {1} отключён: включите оба"
+
+#. machine-translated
+msgid "Meitou port of {1}, which is disabled: enable both"
+msgstr "Порт для Meitou мода {1}, который отключён: включите оба"
