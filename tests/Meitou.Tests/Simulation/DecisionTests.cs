@@ -309,6 +309,40 @@ public class DecisionTests
     }
 
     /// <summary>
+    /// A plan's step into the ditch store (93 after 114, the room 243 Getting food makes with a full inventory) whose storage finder now finds none
+    /// for what is carried drops the plan: the failed step asks the original's replan (<see cref="AiMind.AskReplan"/>). Catches the kept plan that
+    /// asked the step again every tick, its character standing on Getting food for good (a tea server carrying Building Materials no storage took).
+    /// </summary>
+    [Fact]
+    public void A_ditch_step_with_no_storage_for_what_is_carried_drops_the_plan()
+    {
+        using var rig = Quiet();
+        var f = rig.Fighter;
+        var cold = rig.Cold(f);
+
+        // A full one-row inventory: water and a beam, both plain materials; the store holds a ration and has one free cell; hungry with an empty
+        // stomach.
+        cold.Inventory = new Inventory(Inventory.MainWidth, 1);
+        Assert.True(cold.Inventory.Add(new ItemInstance { Record = "50-t", Name = "Water", Type = Data.Fcs.FcsRecordType.Item, Quantity = 1 }));
+        Assert.True(cold.Inventory.Add(new ItemInstance { Record = "52-t", Name = "Beam", Type = Data.Fcs.FcsRecordType.Item, Quantity = 1,
+                Width = Inventory.MainWidth - 1, Height = 1 }));
+        var store = rig.World.Machines.All.Single(m => m.Site == rig.StoreSite);
+        Assert.True(store.Storage!.Add(new ItemInstance { Record = "51-t", Name = "Ration", Type = Data.Fcs.FcsRecordType.Item, Quantity = 1,
+                ItemFunction = 3, IsFood = true, Charges = 50, MaxCharges = 50 }));
+        Assert.True(store.Storage.Add(new ItemInstance { Record = "53-t", Name = "Filler", Type = Data.Fcs.FcsRecordType.Item, Quantity = 1,
+                Width = store.Storage.Width, Height = store.Storage.Height - 1 }));
+        Assert.True(store.Storage.Add(new ItemInstance { Record = "53-t", Name = "Filler", Type = Data.Fcs.FcsRecordType.Item, Quantity = 1,
+                Width = store.Storage.Width - 2, Height = 1 }));
+        (cold.Medical!.Hunger, cold.Medical.Fed) = (2.0f, 0);
+
+        // The plan makes room first (93 into the store, 114), then grabs the ration (244): the water takes the free cell, the beam then fits nowhere.
+        RunUntil(rig, () => AiSystem.RunsDitchStep(rig.Cold(f)), 600, "the make-room step");
+        RunUntil(rig, () => rig.Cold(f).Medical!.Fed > 0, 1200, "eating the ration");
+
+        Assert.False(AiSystem.RunsDitchStep(rig.Cold(f)));
+    }
+
+    /// <summary>
     /// The urgent job pass (step 3, before Self preservation): a gunner on the Turret guard job (234) that senses an enemy keeps manning its turret
     /// while that enemy closes in to attack it, and fights it only once it is within 40 (146 needs !158). Catches a turret job that gives way to Self
     /// preservation as a plain job, or that never does.
