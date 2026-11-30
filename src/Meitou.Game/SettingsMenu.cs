@@ -1894,6 +1894,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = false;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
+        Player.FixDyingLabel = Config.FixDyingLabel = true;
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear = true;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow = true;
         Config.FixRaidClocks = true;

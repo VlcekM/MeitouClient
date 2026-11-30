@@ -6112,3 +6112,11 @@ msgstr "担がれた部隊の仲間を降ろす"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"
+
+#. machine-translated
+msgid "Dying only while bleeding"
+msgstr "出血中のみ「瀕死」"
+
+#. machine-translated
+msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgstr "手足を失って血液がゼロを下回り気絶しているキャラクターは、まだ出血している間だけ「瀕死」と表示されます。出血が止まれば血液は自然に戻るため、代わりに気絶の残り時間を表示します。ゲームでは血液がゼロを上回るまで「瀕死」と表示されます。"

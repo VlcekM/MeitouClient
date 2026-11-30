@@ -797,7 +797,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             var (_, _, _, status, _, _) = player.BuildingSelection.BuildingLines(focus);
             if (BuildingStatusTip(status, player.BuildingSelection.PanelMachine(focus)) is { } tip) Add("HealthText", tip);
         }
-        else if (player.Lead() is { Body: not null } lead) Add("HealthText", HudPanels.HealthWord(lead).Tip);
+        else if (player.Lead() is { Body: not null } lead) Add("HealthText", HudPanels.HealthWord(lead, player.FixDyingLabel).Tip);
     }
 
     /// <summary>

@@ -6115,3 +6115,11 @@ msgstr "Getragene Truppmitglieder werden abgesetzt"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Wer ein Mitglied des eigenen Trupps trägt, setzt es ab, sobald es wieder bei Bewusstsein ist und laufen kann. Im Spiel tun das die meisten Trupps nie, sodass ein Überfall, dessen Anführer auf einer Schulter aufgewacht ist, vor deiner Basis wartet, ohne je anzugreifen."
+
+#. machine-translated
+msgid "Dying only while bleeding"
+msgstr "Sterbend nur bei Blutung"
+
+#. machine-translated
+msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgstr "Eine bewusstlose Figur, die eine Gliedmaße verloren hat und deren Blut unter null liegt, wird nur als Sterbend angezeigt, solange sie noch blutet. Hat die Blutung aufgehört, kommt das Blut von selbst zurück, daher zeigt die Kopfzeile stattdessen die Dauer der Bewusstlosigkeit. Das Spiel zeigt Sterbend, bis das Blut wieder über null liegt."

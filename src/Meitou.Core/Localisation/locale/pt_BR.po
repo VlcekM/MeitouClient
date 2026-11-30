@@ -6542,3 +6542,11 @@ msgstr "Companheiros de esquadrão carregados são colocados no chão"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Quem carrega um membro do próprio esquadrão o coloca no chão assim que ele recobra a consciência e consegue andar. No jogo, a maioria dos esquadrões nunca faz isso, então uma incursão cujo líder acordou em um ombro fica esperando fora da sua base sem nunca atacar."
+
+#. machine-translated
+msgid "Dying only while bleeding"
+msgstr "Morrendo só enquanto sangra"
+
+#. machine-translated
+msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgstr "Um personagem inconsciente que perdeu um membro e cujo sangue está abaixo de zero só aparece como Morrendo enquanto ainda sangra. Quando o sangramento para, o sangue volta sozinho, então o cabeçalho mostra o tempo de inconsciência no lugar. O jogo mostra Morrendo até o sangue voltar a ficar acima de zero."

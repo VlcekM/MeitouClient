@@ -499,27 +499,28 @@ sealed class HudPanels(PlayerInterface player)
     /// <summary>
     /// The medical header's word, its colour and its tooltip, the original's first match (<c>FUN_14088a8f0</c>, docs/game/ui-screens.md "Health word
     /// choice"), and alive in a bed that heals faster, "\nRecovery rate: {1}x" after the tooltip. Not built: the <c>+0xf0</c> status texts and the
-    /// disguise words (Meitou models neither).
+    /// disguise words (Meitou models neither). With <paramref name="fixDying"/> (<see cref="PlayerInterface.FixDyingLabel"/>) the blood-loss "Dying"
+    /// needs bleeding.
     /// </summary>
-    internal static (string Text, string? Colour, string Tip) HealthWord(CharacterSnapshot lead)
+    internal static (string Text, string? Colour, string Tip) HealthWord(CharacterSnapshot lead, bool fixDying = false)
     {
-        var (text, colour, tip) = HealthWord(lead.Body!.Value, lead.Hud, lead.HealthParts, lead.Disguise, lead.Slave?.State ?? 0);
+        var (text, colour, tip) = HealthWord(lead.Body!.Value, lead.Hud, lead.HealthParts, lead.Disguise, lead.Slave?.State ?? 0, fixDying);
         return lead.BedRecoveryRate is { } rate && !lead.Body.Value.Dead
             ? (text, colour, tip + "\n" + Loc.Tr("Recovery rate: {1}x", rate))
             : (text, colour, tip);
     }
 
     /// <summary>
-    /// <see cref="HealthWord(CharacterSnapshot)"/> from the body, the HUD view (bleeding, stomach, robot race, KO point) and the part rows.
+    /// <see cref="HealthWord(CharacterSnapshot, bool)"/> from the body, the HUD view (bleeding, stomach, robot race, KO point) and the part rows.
     /// </summary>
     internal static (string Text, string? Colour, string Tip) HealthWord(BodyStatus body, HudView? hud = null,
-        IReadOnlyList<HealthPartView>? parts = null, DisguiseView? disguise = null, int slaveState = 0)
+        IReadOnlyList<HealthPartView>? parts = null, DisguiseView? disguise = null, int slaveState = 0, bool fixDying = false)
     {
         bool robot = hud?.Robot ?? false;
         int w = WoundSeverity(parts ?? [], hud?.KoPoint ?? hud?.Extended?.KoPoint);
         float bleeding = hud?.Bleeding ?? 0;
 
-        return DownWord(body, w, robot, bleeding)
+        return DownWord(body, w, robot, bleeding, fixDying && hud is not null)
             ?? InjuryWord(body, w, bleeding)
             ?? DisguiseWord(disguise, slaveState)
             ?? WellWord(body, hud);
@@ -531,15 +532,18 @@ sealed class HudPanels(PlayerInterface player)
     static (string, string?, string) Word(string word, string? colour, string tip) => (Loc.Tr(word), colour, Loc.Tr(tip));
 
     /// <summary>
-    /// <see cref="HealthWord(BodyStatus, HudView?, IReadOnlyList{HealthPartView}?, DisguiseView?, int)"/>'s first matches: dead, being eaten,
-    /// dying, knocked out, coma, playing dead, blood loss; null when none holds. <paramref name="w"/> is <see cref="WoundSeverity"/>.
+    /// <see cref="HealthWord(BodyStatus, HudView?, IReadOnlyList{HealthPartView}?, DisguiseView?, int, bool)"/>'s first matches: dead, being
+    /// eaten, dying, knocked out, coma, playing dead, blood loss; null when none holds. <paramref name="w"/> is <see cref="WoundSeverity"/>. The
+    /// original's blood-loss "Dying" (blood at or below 0 with a destroyed limb) holds also once the bleeding has stopped, when the blood recovers
+    /// on its own and the character wakes on its KO timer; <paramref name="fixDying"/> (Meitou) asks for bleeding too, so such a character shows
+    /// the matches below it (its KO time, or Blood loss KO).
     /// </summary>
-    static (string Text, string? Colour, string Tip)? DownWord(BodyStatus body, int w, bool robot, float bleeding)
+    static (string Text, string? Colour, string Tip)? DownWord(BodyStatus body, int w, bool robot, float bleeding, bool fixDying = false)
     {
         if (body.Dead) return Word("Dead", PlayerInterface.BadColour, "Gone forever. RIP.");
         if (body.BeingEaten)
             return Word("BEING EATEN ALIVE!!", PlayerInterface.BadColour, "Something is eating you alive! AAAAAAHHHHHHHHHH!!");
-        if (body.Blood <= 0 && w == 1)
+        if (body.Blood <= 0 && w == 1 && (!fixDying || bleeding > 0))
         {
             return Word("Dying", PlayerInterface.BadColour,
                 "Severe limb damage has now led to critical blood loss. You will die without medical attention.");
@@ -792,7 +796,7 @@ sealed class HudPanels(PlayerInterface player)
 
         if (buildingRows is null && lead?.Body is not null)
         {
-            var (word, colour, _) = HealthWord(lead);
+            var (word, colour, _) = HealthWord(lead, player.FixDyingLabel);
             b.Text["HealthText"] = word;
             b.Properties["HealthText"] = new Dictionary<string, string>
             {
