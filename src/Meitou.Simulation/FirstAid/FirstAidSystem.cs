@@ -167,7 +167,8 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
     /// <summary>
     /// The Medic button (<c>FUN_1407fac20</c>, <b>Verified</b>; docs/game/ui-input.md): Medic 58 for the characters, and Robotics 57 too when the
-    /// active squad has a robot (<see cref="SquadNeedsRobotics"/>). With Shift each becomes a job (58 first); else one order that looks for a
+    /// active squad has a robot (<see cref="SquadNeedsRobotics"/>). With Shift each becomes a job (58 first), and Meitou adds Splint Rigging 250 after
+    /// them (the original adds no 250; it runs only for a medic holding a splint kit); else one order that looks for a
     /// patient after each treatment (<see cref="IOrderOwner.Repeats"/>), with the Robotics finder when 57 was given (its finder takes everyone the
     /// Medic's does, robots too).
     /// </summary>
@@ -188,6 +189,9 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             Production.PermaJobs.Give(cold, TaskType.JobMedic, Production.PermaJob.Untargeted(TaskType.JobMedic));
             if (robotics)
                 Production.PermaJobs.Give(cold, TaskType.JobRepairRobot, Production.PermaJob.Untargeted(TaskType.JobRepairRobot));
+
+            // engine addition (not in the original): Splint Rigging 250 last, so bandaging comes first and the splint follows
+            Production.PermaJobs.Give(cold, TaskType.SplintJob, Production.PermaJob.Untargeted(TaskType.SplintJob));
         }
     }
 

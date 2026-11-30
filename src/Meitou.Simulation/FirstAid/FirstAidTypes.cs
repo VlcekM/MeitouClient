@@ -24,7 +24,8 @@ public sealed record RestOrder(IReadOnlyList<CharacterId> Characters) : OrderCom
 /// <summary>
 /// The Medic button for the characters (the selection when the list is empty), the original's order 58 <c>JOB_MEDIC</c>, plus 57
 /// <c>JOB_REPAIR_ROBOT</c> when the active squad has a robot (docs/game/ui-input.md, "Perma-jobs" in ai-tasks.md): with <see cref="Job"/> (Shift)
-/// they are added to their job lists, where an idle character with a kit treats hurt squad mates by itself; else each looks for a patient once.
+/// they are added to their job lists with Meitou's Splint Rigging 250 after them, where an idle character with a kit treats hurt squad mates by
+/// itself; else each looks for a patient once.
 /// </summary>
 public sealed record MedicJobCommand(IReadOnlyList<CharacterId> Characters, bool Job = true) : OrderCommand;
 

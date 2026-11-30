@@ -243,7 +243,7 @@ public class DecisionTests
         var f = rig.Fighter;
         rig.Say(new AddJob([f], TaskType.OperateMachinery, rig.WellSite) { Tick = rig.World.Tick });
         rig.Say(new MedicJobCommand([f]) { Tick = rig.World.Tick + 1 });
-        RunUntil(rig, () => rig.Task(f) == CharacterTask.Operate && rig.Cold(f).Jobs.Count == 2, 600, "operating the well (the higher job)");
+        RunUntil(rig, () => rig.Task(f) == CharacterTask.Operate && rig.Cold(f).Jobs.Count == 3, 600, "operating the well (the higher job)");
         rig.Say(new OrdersCommand([f], CharacterOrders.Jobs, On: false) { Tick = rig.World.Tick });
         RunUntil(rig, () => rig.Task(f) == CharacterTask.Treat, 2 * ProductionSystem.JobCheckTicks + 2, "the medic job running with the switch off");
 

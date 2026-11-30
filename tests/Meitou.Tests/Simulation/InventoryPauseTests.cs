@@ -121,7 +121,7 @@ public class InventoryPauseTests
         var f = rig.Fighter;
         rig.Say(new AddJob([f], TaskType.OperateMachinery, rig.WellSite) { Tick = rig.World.Tick });
         rig.Say(new MedicJobCommand([f]) { Tick = rig.World.Tick + 1 });
-        RunUntil(rig, () => rig.Cold(f).Jobs.Count == 2 && rig.Cold(f).Running is { Source: TaskSource.Job }, 600, "a job running");
+        RunUntil(rig, () => rig.Cold(f).Jobs.Count == 3 && rig.Cold(f).Running is { Source: TaskSource.Job }, 600, "a job running");
 
         OpenLoot(rig);
         rig.World.RunTicks(4 * ProductionSystem.JobCheckTicks);

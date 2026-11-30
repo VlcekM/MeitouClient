@@ -2244,7 +2244,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     squad leader while it follows, so it gets up when the leader walks off. Sitters are put on the seat's origin facing its way;
     the medic job counts them as idle.
   - The list is reordered by dragging a row (`MoveJob`).
-  - Jobs on characters: the Medic and Rescue buttons (H, J) start one look for a patient or body, with Shift they add 58 / 148 (+ 106); Shift with
+  - Jobs on characters: the Medic and Rescue buttons (H, J) start one look for a patient or body, with Shift they add 58 (+ 57, then 250, an engine addition) / 148 (+ 106); Shift with
     the First Aid, Splint Injuries, attack or Loot verb (context menu or quick order) adds the job the order becomes (`AddOrderJob`: 58, or 57 on a
     robot, 250, 16, 238). An NPC of a robot race (a person, not of the player's faction) is made with 57 in its list (`CharacterAssembly.GiveRoboticsJob`,
     [order givers](game/ai-tasks.md#order-givers): CharacterHuman's slot 111 `FUN_14062ef70`), new or loaded. Each is the decision step's (switch on unless
