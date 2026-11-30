@@ -11,11 +11,11 @@ namespace Meitou.Game.DevTools;
 
 /// <summary>
 /// The debug menu's "Edit characters" window (docs/game/ui-input.md "Edit characters window"): a modal window in the middle of the screen, drawn over
-/// the interface, with the player's characters by squad on the left and the picked one's stats on the right, each with a slider (0 to 100) and a
-/// number box (attributes up to 1000), and buttons for its appearance, max attributes and max skills. It is a screen of the game's own window system
-/// (<see cref="MyGuiScreenHost"/>), so the mouse, the keyboard, the clipboard and the scroll bars work as they do in the other windows; the picked
-/// character is the window's own, not the game's selection. A slider's value is sent when the button is released, a number as it is typed. Layout:
-/// <see cref="DebugCharactersLayout"/>.
+/// the interface, with the inspected character of another faction and the player's characters by squad on the left and the picked one's stats on
+/// the right, each with a slider (0 to 100) and a number box (attributes up to 1000), and buttons for its appearance, max attributes and max skills.
+/// It is a screen of the game's own window system (<see cref="MyGuiScreenHost"/>), so the mouse, the keyboard, the clipboard and the scroll bars
+/// work as they do in the other windows; the picked character is the window's own, not the game's selection. A slider's value is sent when the
+/// button is released, a number as it is typed. Layout: <see cref="DebugCharactersLayout"/>.
 /// </summary>
 sealed class DebugCharactersWindow(PlayerInterface player)
 {
@@ -98,6 +98,15 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     (float[] Stats, float[] ModSkills)? _copied;
 
     /// <summary>
+    /// The heading of the inspected character's group, above the squads.
+    /// </summary>
+    const string InspectedHeading = "Inspected";
+
+    /// <summary>
+    /// The other faction's character the HUD showed when the debug menu opened the window (none when it showed none): listed above the squads while
+    /// the world has it and it is not the player's.
+    /// </summary>
+    CharacterId _inspected = CharacterId.None;
 
     /// <summary>
     /// The window is open.
@@ -114,6 +123,15 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     /// </summary>
     internal void Open()
     {
+        _inspected = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Inspected && !c.IsPlayer)?.Id ?? CharacterId.None;
+        Show();
+    }
+
+    /// <summary>
+    /// Shows the window, for the character it was opened with (again after the appearance editor it opened).
+    /// </summary>
+    void Show()
+    {
         Refresh();
         player.FaithfulScreens.Open(DebugCharactersLayout.Screen);
         player.UpdateMenuPause();
@@ -128,7 +146,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         if (_returnFromEditor && !player.CharacterEditor.EditorOpen)
         {
             _returnFromEditor = false;
-            Open();
+            Show();
         }
 
         if (!Shown)
@@ -159,8 +177,8 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Makes the layout for the player's squads and the stat sections when they differ from the ones it was made for; the screen's state (its
-    /// scrolls and texts) stays.
+    /// Makes the layout for the inspected character, the player's squads and the stat sections when they differ from the ones it was made for; the
+    /// screen's state (its scrolls and texts) stays.
     /// </summary>
     void Refresh()
     {
@@ -182,13 +200,17 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The player's squads in the game's order with the characters of each that the world shows; a squad without any is left out.
+    /// The inspected character while the world has it and it is not the player's, then the player's squads in the game's order with the characters
+    /// of each that the world shows; a squad without any is left out.
     /// </summary>
     List<RosterSquad> RosterNow()
     {
         var snapshot = player.Session.CurrentSnapshot;
         var present = snapshot.Characters.Where(c => c.IsPlayer).Select(c => c.Id).ToHashSet();
         var roster = new List<RosterSquad>();
+        if (!_inspected.IsNone && snapshot.Characters.Any(c => c.Id == _inspected && !c.IsPlayer))
+            roster.Add(new(InspectedHeading, [_inspected]));
+
         foreach (var squad in snapshot.PlayerSquads)
         {
             var members = squad.Members.Where(present.Contains).ToArray();
@@ -223,7 +245,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     /// </summary>
     void BindCharacters(UiBindings b, DebugCharactersLayout.Built built)
     {
-        var names = player.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id, c => c.Name);
+        var names = player.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer || c.Id == _inspected).ToDictionary(c => c.Id, c => c.Name);
         foreach (var row in built.Characters.Where(r => r.Name.Length > 0))
         {
             if (row.Heading)
@@ -419,28 +441,41 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The characters' portraits over their buttons: the portrait atlas's cell of each, as the squads screen draws them.
+    /// The characters' portraits over their buttons: the portrait atlas's cell of each, as the squads screen draws them; the inspected character's
+    /// is a live portrait (<see cref="RecordPortraits.LiveProperty"/>), which gets a cell of its own.
     /// </summary>
     void AddPortraits(List<UiControl> controls, DebugCharactersLayout.Built built)
     {
-
         var cells = player.PortraitBar.PortraitMembers().Select((c, i) => (c.Id, Cell: i)).ToDictionary(p => p.Id, p => p.Cell);
         foreach (var row in built.Characters.Where(r => !r.Heading))
         {
-            if (!cells.TryGetValue(_characters[row.Index], out int cell)) continue;
+            var id = _characters[row.Index];
+            if (PortraitImage(cells, id) is not { } texture) continue;
             if (controls.LastOrDefault(c => c.Name == row.Name) is not { } button || button.Bounds.Height <= 0)
                 continue;
 
             float size = button.Bounds.Height - 6 * player.UiScale;
             var at = new UiRect(button.Bounds.X + 5 * player.UiScale, button.Bounds.Y + 3 * player.UiScale, size, size);
-            var texture = new Dictionary<string, string>
+            controls.Add(new($"{row.Name}-portrait", "ImageBox", at, "", "", "", true, texture, Vector4.Zero, Pickable: false, Clip: button.Clip));
+        }
+    }
+
+    /// <summary>
+    /// The image properties of <paramref name="id"/>'s portrait: its squad cell's picture, the inspected character's live portrait, else none.
+    /// </summary>
+    Dictionary<string, string>? PortraitImage(Dictionary<CharacterId, int> cells, CharacterId id)
+    {
+        if (cells.TryGetValue(id, out int cell))
+        {
+            return new()
             {
                 ["ImageTexture"] = PortraitBar.PortraitTexture,
                 ["ImageFlipV"] = "true",
                 ["ImageRect"] = player.PortraitBar.PortraitRect(cell),
             };
-            controls.Add(new($"{row.Name}-portrait", "ImageBox", at, "", "", "", true, texture, Vector4.Zero, Pickable: false, Clip: button.Clip));
         }
+
+        return id == _inspected ? new() { [RecordPortraits.LiveProperty] = id.ToString() } : null;
     }
 
     #endregion
@@ -676,14 +711,14 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Closes the window and opens the character editor on the character being edited, as a recruit's opens; the window opens again when the editor
-    /// closes.
+    /// Closes the window and opens the character editor on the character being edited, as a recruit's opens, its edits allowed on any faction's
+    /// character; the window opens again when the editor closes.
     /// </summary>
     void OpenAppearance()
     {
         if (_character.IsNone) return;
 
-        if (!player.CharacterEditor.OpenEditor(EditKind.Recruit, [_character]))
+        if (!player.CharacterEditor.OpenEditor(EditKind.Recruit, [_character], anyCharacter: true))
         {
             player.Notice("The character editor did not open", true);
             return;

@@ -31,10 +31,11 @@ public enum EditKind : byte
 
 /// <summary>
 /// The character editor's result for one character: its new look (a CHARACTER_APPEARANCE, normally a <see cref="CharacterDraft"/> of its current one)
-/// and name. Validated when applied (<see cref="CharacterEditing.Apply"/>): a player character; at creation only while the new game's editor is open
-/// (<see cref="PlayerState.InCreation"/>), in surgery only beside the <see cref="Surgeon"/> and with the race and gender unchanged. A null look
-/// renames only: an animal's page in the editor offers its name and nothing else (docs/characters.md "Character editor"). Allowed in every kind: a
-/// bought animal is named through the in-play (Recruit) editor; only a creation rename needs the creation to be open.
+/// and name. Validated when applied (<see cref="CharacterEditing.Apply"/>): a player character (any with <see cref="AnyCharacter"/>); at creation
+/// only while the new game's editor is open (<see cref="PlayerState.InCreation"/>), in surgery only beside the <see cref="Surgeon"/> and with the
+/// race and gender unchanged. A null look renames only: an animal's page in the editor offers its name and nothing else (docs/characters.md
+/// "Character editor"). Allowed in every kind: a bought animal is named through the in-play (Recruit) editor; only a creation rename needs the
+/// creation to be open.
 /// </summary>
 public sealed record EditCharacter(CharacterId Character, FcsRecord? Appearance, string Name, EditKind Kind) : SimCommand
 {
@@ -47,6 +48,11 @@ public sealed record EditCharacter(CharacterId Character, FcsRecord? Appearance,
     /// The surgery was paid already (a surgeon's dialogue line takes the money, DA_TAKE_MONEY, before it opens the editor).
     /// </summary>
     public bool Paid { get; init; }
+
+    /// <summary>
+    /// The debug menu's Edit characters window's edit (Meitou only): any character, not only the player's.
+    /// </summary>
+    public bool AnyCharacter { get; init; }
 }
 
 /// <summary>
@@ -91,7 +97,8 @@ public static class CharacterEditing
     {
         var table = world.Characters;
         if (!table.TryResolveNext(edit.Character, out int slot)
-            || table.Cold(slot) is not { IsPlayer: true, Appearance: { } look } cold)
+            || table.Cold(slot) is not { Appearance: { } look } cold
+            || !(cold.IsPlayer || edit.AnyCharacter))
         {
             world.Post("That character cannot be edited.");
             return;
