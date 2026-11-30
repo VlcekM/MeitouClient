@@ -12,15 +12,10 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether the population is being prepared behind the loading screen (<see cref="PrepareLoading"/>), where the original's <c>Loading...</c>
     /// panel shows throughout: <c>SaveManager::loadGame</c> shows it, and the zone cycle's end that hides it waits for the load queues while the
-    /// loading screen is up (docs/game/game-loop.md "Loading pause").
+    /// loading screen is up (docs/game/game-loop.md "Loading pause"). A platoon marked to be made afresh comes in as it is then
+    /// (<see cref="Activate"/>).
     /// </summary>
     bool _preparingLoad;
-
-    /// <summary>
-    /// Whether the original's <c>Loading...</c> panel would show now: behind the loading screen, or while the camera's load is under way
-    /// (<see cref="CameraLoading"/>). A platoon marked to be made afresh comes in as it is then (<see cref="Activate"/>).
-    /// </summary>
-    bool LoadingPanelShown => _preparingLoad || CameraLoading;
 
     /// <summary>
     /// Queues nearby population and applies completed builds during loading, without moving squads or advancing their timers.
