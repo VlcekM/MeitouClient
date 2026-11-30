@@ -648,6 +648,10 @@ msgstr "Configurações"
 msgid "Display"
 msgstr "Exibição"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "Compatível com RE_Kenshi e MeitouClient"
+
 msgid "Controls"
 msgstr "Controles"
 

@@ -139,9 +139,21 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
     public string? PageTip => WorkshopPage is null ? null : LauncherText.Translate("Open its Steam workshop page");
 
     /// <summary>
+    /// Whether the row is marked as an incompatible plugin: Meitou ignores the plugin (<see cref="IgnoredPlugin"/>) and the mod is not
+    /// <see cref="DeclaredCompatible"/>.
+    /// </summary>
+    public bool HasIncompatiblePlugin => IgnoredPlugin && !DeclaredCompatible;
+
+    /// <summary>
+    /// Whether the mod's author declares it compatible with Meitou though Meitou ignores its plugin (<see cref="ModInfo.DeclaresMeitouCompatible"/>)
+    /// and Meitou endorses no port of it, whose entry outweighs the author's word: the row is neither marked incompatible nor hidden by the filter.
+    /// </summary>
+    public bool DeclaredCompatible => IgnoredPlugin && Mod.DeclaresMeitouCompatible && Port is null;
+
+    /// <summary>
     /// Whether Meitou ignores the native plugin and the mod provides neither Meitou code nor a built-in equivalent.
     /// </summary>
-    public bool HasIncompatiblePlugin => Mod.HasNativePlugin && !Mod.HasCode && BuiltIn is null;
+    bool IgnoredPlugin => Mod.HasNativePlugin && !Mod.HasCode && BuiltIn is null;
 
     /// <summary>
     /// Whether the row shows a Meitou code mod subtitle.
@@ -170,6 +182,7 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
     public string OtherNotes => string.Join(" · ", new[]
     {
         CoveredNote,
+        DeclaredCompatible ? LauncherText.Translate("Compatible with RE_Kenshi and MeitouClient") : null,
         Mod.ReKenshi is { FileRebinds.Count: > 0 } ? LauncherText.Translate("RE_Kenshi file rebinds: applied to the map files") : null,
         Mod.ReKenshi is { SoundBanks.Count: > 0 } ? LauncherText.Translate("RE_Kenshi sound banks: loaded before the game's") : null,
         PortNote,
@@ -259,6 +272,7 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
     /// </summary>
     public bool HasOtherNotes =>
         Mod.ReKenshi is { FileRebinds.Count: > 0 } or { SoundBanks.Count: > 0 }
+        || DeclaredCompatible
         || BuiltIn is not null
         || Port is not null
         || Manifest is { DependsOn.Count: > 0 } or { LoadAfter.Count: > 0 } or { Incompatible.Count: > 0 } or { GameVersion: not null }

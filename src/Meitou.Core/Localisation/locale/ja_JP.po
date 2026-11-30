@@ -713,6 +713,10 @@ msgstr "すべて折りたたむ"
 msgid "Colour grading"
 msgstr "カラーグレーディング"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "RE_Kenshi と MeitouClient の両方に対応"
+
 msgid "Composition"
 msgstr "構図"
 

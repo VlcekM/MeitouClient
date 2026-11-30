@@ -30,3 +30,14 @@ index), and a cooked collision file, since Meitou reads the XML beside it. The n
 and foliage caches stamp the file read. **Observed:** Heightmap Fix (workshop 3426253797) rebinds `data\newland/land\fullmap.tif` to
 `$(modroot "Heightmap Fix")/fullmap.tif`; enabled, Meitou reads that file (the ground at x -97830, z 85590 stands at about 504 instead of
 2463). `SoundBanks` load before the game's banks ([audio](../audio.md#mod-sound-banks)); the launcher notes both entries.
+
+## Mods compatible with Meitou
+
+A mod that works fully in Meitou and also ships an RE_Kenshi plugin (for instance one that carries to the original game what Meitou already
+does) declares it in its `RE_Kenshi.json`: `"MeitouCompatibleMod": true`. **Observed** in RE_Kenshi's source (`Plugins.cpp`, `Settings.cpp`
+`LoadModOverrides`, `mod-config.schema.json`): it looks up only the members it knows (`Plugins`, `PreloadPlugins`, `FileRebinds`,
+`SoundBanks`) by name, and its schema does not forbid others, so it loads the plugin as before. Meitou (`ReKenshiFile.MeitouCompatibleMod`,
+Meitou.Core) takes the declaration only when the member is the JSON `true`; it still loads none of the DLLs. The launcher then neither marks
+the mod as an incompatible plugin nor hides it with **Hide incompatible RE_Kenshi plugins**, offers no wishlist request, and notes
+"Compatible with RE_Kenshi and MeitouClient" ([launcher](../launcher.md)). It is the mod author's word: a mod whose plugin carries features
+Meitou lacks leaves it out. An endorsed port (`CoveredMods`) outweighs it: such a mod keeps the plugin note and the port offer.

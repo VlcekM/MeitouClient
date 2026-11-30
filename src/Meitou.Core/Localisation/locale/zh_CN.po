@@ -653,6 +653,10 @@ msgstr "设置"
 msgid "Display"
 msgstr "显示"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "兼容 RE_Kenshi 和 MeitouClient"
+
 msgid "Controls"
 msgstr "操作"
 

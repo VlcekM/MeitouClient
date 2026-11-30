@@ -1305,6 +1305,10 @@ msgstr ""
 msgid "Colour grading"
 msgstr ""
 
+#: launcher/Meitou.Launcher/Rows.cs
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr ""
+
 #: src/Meitou.Game/Host/Photo/PhotoMode.cs
 msgid "Composition"
 msgstr ""

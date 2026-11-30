@@ -713,6 +713,10 @@ msgstr "모두 접기"
 msgid "Colour grading"
 msgstr "색 보정"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "RE_Kenshi 및 MeitouClient와 호환"
+
 msgid "Composition"
 msgstr "구도"
 

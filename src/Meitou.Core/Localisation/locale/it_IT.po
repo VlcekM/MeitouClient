@@ -713,6 +713,10 @@ msgstr "Comprimi tutto"
 msgid "Colour grading"
 msgstr "Color grading"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "Compatibile con RE_Kenshi e MeitouClient"
+
 msgid "Composition"
 msgstr "Composizione"
 

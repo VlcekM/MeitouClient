@@ -713,6 +713,10 @@ msgstr "Contraer todo"
 msgid "Colour grading"
 msgstr "Gradación de color"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "Compatible con RE_Kenshi y MeitouClient"
+
 msgid "Composition"
 msgstr "Composición"
 
