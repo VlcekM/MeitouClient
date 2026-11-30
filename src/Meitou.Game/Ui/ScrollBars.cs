@@ -35,14 +35,27 @@ sealed class ScrollBars(PlayerInterface player)
     internal (string Screen, float Grab)? ScrollDrag;
 
     /// <summary>
+    /// The view each scrollbar with a prefix of its own scrolls, by the prefix (its parts' names and actions start with it): a window can hold more
+    /// than one scrolled list, and each list's bar has its own.
+    /// </summary>
+    readonly Dictionary<string, string> _prefixViews = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The prefix of the inventory windows' bars, one per screen: their view is the screen's.
+    /// </summary>
+    const string ScreenPrefix = "inventory-scroll";
+
+    /// <summary>
     /// A vertical scrollbar as the original's <c>Kenshi_ScrollBarV</c> template draws it in <paramref name="bar"/>: arrows at both ends, the track
     /// between them and a thumb <c>MinTrackSize</c> (10) or more tall, sized to the visible share of the canvas. The arrows scroll by steps, a click
     /// on the track beside the thumb by a page, the thumb drags.
     /// </summary>
     internal void AddScrollBar(string id, List<UiControl> controls, UiRect bar, float visible, float canvas, float scroll, float maximum,
-        UiRect? clip, string prefix = "inventory-scroll")
+        UiRect? clip, string prefix = ScreenPrefix)
     {
         float scale = player.UiScale;
+        if (prefix != ScreenPrefix) _prefixViews[prefix] = id;
+
         void Part(string name, UiRect bounds, string skin, string action = "", bool pickable = false)
         {
             bool clickable = action.Length > 0 || pickable;
@@ -68,9 +81,51 @@ sealed class ScrollBars(PlayerInterface player)
     /// </summary>
     internal bool ScrollThumbDown(string screen, UiControl picked, Vector2 p)
     {
-        if (!picked.Name.EndsWith("-thumb", StringComparison.Ordinal) || !InventoryTracks.ContainsKey(screen)) return false;
-        ScrollDrag = (screen, p.Y - picked.Bounds.Y);
+        if (!picked.Name.EndsWith("-thumb", StringComparison.Ordinal)) return false;
+
+        // A list's own bar scrolls its list, not the window's view.
+        string id = _prefixViews.GetValueOrDefault(picked.Name[..^"-thumb".Length], screen);
+        if (!InventoryTracks.ContainsKey(id)) return false;
+
+        ScrollDrag = (id, p.Y - picked.Bounds.Y);
         return true;
+    }
+
+    /// <summary>
+    /// An arrow (<c>prefix:direction</c>, a step) or track click (<c>prefix-page:direction</c>, a page) of a list's own bar (<see cref="AddScrollBar"/>
+    /// with a prefix of its own) scrolls that list; false for any other action.
+    /// </summary>
+    internal bool ListScrollAction(string action)
+    {
+        if (ListOfAction(action, out bool page, out float direction) is not { } id) return false;
+
+        if (page) ScrollInventoryPage(id, direction);
+        else ScrollInventory(id, direction);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether an action is a scrollbar part's (no click sound).
+    /// </summary>
+    internal bool IsScrollAction(string action) =>
+        action.StartsWith(ScreenPrefix, StringComparison.Ordinal) || ListOfAction(action, out _, out _) is not null;
+
+    /// <summary>
+    /// The view a list's own bar part scrolls by its action, whether the part is the track (a page) and the direction; null for another action.
+    /// </summary>
+    string? ListOfAction(string action, out bool page, out float direction)
+    {
+        page = false;
+        int colon = action.LastIndexOf(':');
+        if (colon < 0 || !float.TryParse(action.AsSpan(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out direction))
+        {
+            direction = 0;
+            return null;
+        }
+
+        string head = action[..colon];
+        page = head.EndsWith("-page", StringComparison.Ordinal);
+        return _prefixViews.GetValueOrDefault(page ? head[..^"-page".Length] : head);
     }
 
     /// <summary>

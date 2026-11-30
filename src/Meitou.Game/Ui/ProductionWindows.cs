@@ -1394,9 +1394,14 @@ sealed class ProductionWindows(PlayerInterface player)
     };
 
     /// <summary>
-    /// How far the blueprint rows are scrolled, their pitch and the panel they scroll in (the DatapanelGUI's own ScrollView in the original).
+    /// The scroll view of the blueprint rows (the DatapanelGUI's own ScrollView in the original, <see cref="DatapanelScroll"/>).
     /// </summary>
-    float _researchScroll, _researchStep;
+    const string ResearchRowsView = "overview-research-blueprints";
+
+    /// <summary>
+    /// The prefix of the blueprint rows' scroll bar's parts and actions.
+    /// </summary>
+    const string ResearchRowsBar = "research-blueprints-scroll";
 
     /// <summary>
     /// The panel the blueprint rows scroll in.
@@ -1493,7 +1498,7 @@ sealed class ProductionWindows(PlayerInterface player)
     {
         if (e.Widget == "ResearchTypeList" && e.Action == "select")
         {
-            if (e.Text != ResearchCategory) _researchScroll = 0;
+            if (e.Text != ResearchCategory) player.ScrollBars.InventoryScroll.Remove(ResearchRowsView);
 
             ResearchCategory = e.Text;
         }
@@ -1578,18 +1583,20 @@ sealed class ProductionWindows(PlayerInterface player)
         if (controls.FirstOrDefault(c => c.Name == "BlueprintsAvailablePanel") is { } blueprints)
         {
             // The row unit U as the base game draws it at 1080 lines (Observed): a 29 px frame 0.15 U down a 35 px pitch.
-            float unit = 30.5f * player.UiScale, pitch = 1.15f * unit, w = blueprints.Bounds.Width;
+            float unit = 30.5f * player.UiScale, pitch = 1.15f * unit;
             var area = blueprints.Bounds;
-            var clip = area.Intersect(blueprints.Clip ?? area);
+            var panelClip = area.Intersect(blueprints.Clip ?? area);
             var rows = research.Available.Where(r => r.Category == ResearchCategory).OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
-            _researchArea = clip;
-            _researchScroll = Math.Clamp(_researchScroll, 0, Math.Max(0, rows.Count * pitch + 0.15f * unit - area.Height));
-            _researchStep = pitch;
+            _researchArea = panelClip;
+            float scroll = DatapanelScroll(controls, ResearchRowsView, ResearchRowsBar, ref area, rows.Count * pitch + 0.15f * unit, pitch,
+                panelClip);
+            var clip = area.Intersect(panelClip);
+            float w = area.Width;
 
             for (int i = 0; i < rows.Count; i++)
             {
                 var r = rows[i];
-                float top = area.Y + i * pitch + 0.15f * unit - _researchScroll, height = 0.97f * unit;
+                float top = area.Y + i * pitch + 0.15f * unit - scroll, height = 0.97f * unit;
                 var colour = MyGuiColours.Parse(r.BenchTooLow || !r.Affordable ? PlayerInterface.BadColour : PlayerInterface.MainColour, ink);
                 controls.Add(new($"research-row-{i}", "Button", new(area.X + 0.01f * w, top, 0.98f * w, height), "", "research-queue:" + r.Id,
                     "Kenshi_Button1Skin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: clip));
@@ -1654,17 +1661,17 @@ sealed class ProductionWindows(PlayerInterface player)
         && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y) && c.Clip?.Contains(player.Mouse.X, player.Mouse.Y) != false;
 
     /// <summary>
-    /// The wheel over the blueprint rows scrolls them a row per notch; clamped when the rows are laid out.
+    /// The wheel over the blueprint rows scrolls them a row per notch.
     /// </summary>
     internal bool ResearchWheel(Vector2 p, float steps)
     {
         if (!player.FaithfulScreens.IsOpen("overview") || player.FaithfulScreens.GetTab("overview", "TabsMain") != TutorialPanel.ResearchTab
-            || _researchStep <= 0 || !_researchArea.Contains(p.X, p.Y))
+            || !_researchArea.Contains(p.X, p.Y))
         {
             return false;
         }
 
-        _researchScroll -= MathF.Sign(steps) * _researchStep;
+        player.ScrollBars.ScrollInventory(ResearchRowsView, MathF.Sign(steps));
         return true;
     }
 
@@ -1739,9 +1746,14 @@ sealed class ProductionWindows(PlayerInterface player)
     string? _craftStation, _craftFocus;
 
     /// <summary>
-    /// How far the item rows are scrolled and their pitch (0 until they are laid out).
+    /// The scroll view of the item rows (the DatapanelGUI's own ScrollView in the original, <see cref="DatapanelScroll"/>).
     /// </summary>
-    float _craftScroll, _craftStep;
+    const string CraftItemsView = "overview-craft-items";
+
+    /// <summary>
+    /// The prefix of the item rows' scroll bar's parts and actions.
+    /// </summary>
+    const string CraftItemsBar = "craft-items-scroll";
 
     /// <summary>
     /// The panel the item rows scroll in.
@@ -1749,17 +1761,17 @@ sealed class ProductionWindows(PlayerInterface player)
     UiRect _craftArea;
 
     /// <summary>
-    /// The wheel over the item rows scrolls them a row per notch; clamped when the rows are laid out.
+    /// The wheel over the item rows scrolls them a row per notch.
     /// </summary>
     internal bool CraftWheel(Vector2 p, float steps)
     {
         if (!player.FaithfulScreens.IsOpen("overview") || player.FaithfulScreens.GetTab("overview", "TabsMain") != CraftTab
-            || _craftStep <= 0 || !_craftArea.Contains(p.X, p.Y))
+            || !_craftArea.Contains(p.X, p.Y))
         {
             return false;
         }
 
-        _craftScroll -= MathF.Sign(steps) * _craftStep;
+        player.ScrollBars.ScrollInventory(CraftItemsView, MathF.Sign(steps));
         return true;
     }
 
@@ -1827,7 +1839,7 @@ sealed class ProductionWindows(PlayerInterface player)
             _craftStation = stations.FirstOrDefault(s => s.Site == e.Text)?.Site
                 ?? stations.FirstOrDefault(s => StationName(s) == e.Text)?.Site
                 ?? _craftStation;
-            _craftScroll = 0;
+            player.ScrollBars.InventoryScroll.Remove(CraftItemsView);
             ClearQueueScroll();
         }
         else if (e.Widget == "QueueRepeat" && _craftStation is not null && Machine(_craftStation)?.Craft is { } craft)
@@ -1873,13 +1885,12 @@ sealed class ProductionWindows(PlayerInterface player)
                 .ToList();
             var area = panel.Bounds;
             _craftArea = area;
-            _craftStep = line;
-            _craftScroll = Math.Clamp(_craftScroll, 0, Math.Max(0, rows.Count * line - area.Height));
+            float scroll = DatapanelScroll(controls, CraftItemsView, CraftItemsBar, ref area, rows.Count * line, line, panel.Bounds);
 
             for (int i = 0; i < rows.Count; i++)
             {
                 // A row outside the panel is left out: the clip only cuts its drawing, and it would take clicks over the description below.
-                float top = area.Y + i * line - _craftScroll, middle = top + line / 2;
+                float top = area.Y + i * line - scroll, middle = top + line / 2;
                 if (middle < area.Y || middle > area.Y + area.Height) continue;
 
                 var o = rows[i];
@@ -2073,6 +2084,48 @@ sealed class ProductionWindows(PlayerInterface player)
         player.ScrollBars.InventoryTracks.Remove(OverviewScreen);
         player.ScrollBars.ViewSteps.Remove(OverviewScreen);
         _queueOwner = default;
+    }
+
+    /// <summary>
+    /// The scrolling of a DatapanelGUI list (the Craft tab's ITEMS, <c>FUN_1402be110</c>, and the research blueprints): the panel's ScrollView
+    /// (<c>Kenshi_ScrollViewEmpty</c>, made by <c>FUN_1406fb740</c>; its <c>VScroll</c> 20 wide at the right) shows its vertical bar when a line
+    /// passes the bottom (<c>FUN_1406fd4e0</c>, <b>Verified</b>, decompile), and the bar's arrows, track and thumb and the wheel scroll it
+    /// (<see cref="ScrollBars"/> view <paramref name="id"/>, the bar's parts named and acting by <paramref name="prefix"/>: the overview's queue holds
+    /// the screen's own view). Returns the scroll offset and narrows <paramref name="area"/> by the bar while it shows; the arrows and the wheel
+    /// move it <paramref name="step"/>.
+    /// </summary>
+    float DatapanelScroll(List<UiControl> controls, string id, string prefix, ref UiRect area, float canvas, float step, UiRect clip)
+    {
+        var bars = player.ScrollBars;
+        float maximum = MathF.Max(0, canvas - area.Height);
+
+        if (maximum <= 0)
+        {
+            ClearListScroll(id);
+            return 0;
+        }
+
+        bars.ViewSteps[id] = step;
+        bars.InventoryViews[id] = (area, maximum);
+        float scroll = bars.InventoryScroll[id] = Math.Clamp(bars.InventoryScroll.GetValueOrDefault(id), 0, maximum);
+
+        float barWidth = 20 * player.UiScale;
+        var bar = new UiRect(area.X + area.Width - barWidth, area.Y, barWidth, area.Height);
+        bars.AddScrollBar(id, controls, bar, area.Height, canvas, scroll, maximum, clip, prefix);
+
+        area = area with { Width = MathF.Max(0, area.Width - barWidth) };
+        return scroll;
+    }
+
+    /// <summary>
+    /// A DatapanelGUI list that fits its panel: no bar, no offset.
+    /// </summary>
+    void ClearListScroll(string id)
+    {
+        player.ScrollBars.InventoryScroll.Remove(id);
+        player.ScrollBars.InventoryViews.Remove(id);
+        player.ScrollBars.InventoryTracks.Remove(id);
+        player.ScrollBars.ViewSteps.Remove(id);
     }
 
     /// <summary>

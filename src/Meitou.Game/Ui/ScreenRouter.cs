@@ -11,7 +11,7 @@ namespace Meitou.Game.Ui;
 sealed class ScreenRouter(PlayerInterface player)
 {
     /// <summary>
-    /// A faithful screen's event: its click sound, the inventory scroll bars, then the feature that owns the screen.
+    /// A faithful screen's event: its click sound, the inventory scroll bars and the lists' own, then the feature that owns the screen.
     /// </summary>
     internal void FaithfulAction(MyGuiEvent e)
     {
@@ -31,6 +31,8 @@ sealed class ScreenRouter(PlayerInterface player)
             player.ScrollBars.ScrollInventoryPage(e.Screen, float.Parse(e.Action[22..], CultureInfo.InvariantCulture));
             return;
         }
+
+        if (player.ScrollBars.ListScrollAction(e.Action)) return;
 
         if (e.Screen == "editor") player.CharacterEditor.EditorAction(e);
         else if (e.Screen == "file") player.CharacterEditor.Files.FileDialogAction(e);

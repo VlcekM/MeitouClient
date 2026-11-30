@@ -291,7 +291,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     /// </summary>
     internal void SoundForScreen(MyGuiEvent e)
     {
-        if (UiSound is null || e.Action.StartsWith("inventory-scroll", StringComparison.Ordinal)) return;
+        if (UiSound is null || player.ScrollBars.IsScrollAction(e.Action)) return;
 
         if (e.Screen is "new-game" or "import" && SoundForAdvancedSlider(e)) return;
         if (e.Screen == "message" && SoundForSplitSlider(e)) return;
