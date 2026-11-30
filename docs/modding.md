@@ -915,7 +915,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   game's hat 3 and belt 14 too, several secondaries per slot allowed): it takes them only by an explicit move (drag, loot window) and the game
   never puts an item there itself (equipping, picking up, an NPC's kit go to the slot's own section). `RollFromClothing = true`: a generated
   character rolls one more ARMOUR of `fcsSlot` from its CHARACTER `clothing` list after the game's slots (mod slots in registration order),
-  as the game rolls a clothing slot, worn in this section; without such a slot the rolls are the game's. Engine API, not in the original.
+  as the game rolls a clothing slot, worn in this section; without such a slot the rolls are the game's. `Label` (text, translated as the
+  game's) draws a caption over the slot as the game's own slots have ("BELT"): a copy of the belt's caption (`lbBelt`), as far above the
+  slot as the belt's is above the belt and centred on it; none without a label or in a layout without `lbBelt`. Engine API, not in the original.
 - **Layout replacements:** `AddLayoutReplacement(layout, file)` on `ModContext` (`ModLayouts`, `src/Meitou.Game/Ui`) makes the interface read
   its MyGUI layout `layout` (a file name such as `Kenshi_InventoryCharacterWindow.layout`; `.layout` may be left out) from `file` (an existing
   `.layout`, relative to the mod's folder or full) wherever it loads it (screens, HUD, row layouts), for the process. One mod per layout, the
@@ -2258,7 +2260,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   serially in slot order after the slow world (and when a character leaves the table, before `ICharacterRemovedObserver.Removed` fires while the
   character is still readable). Each runs with zero overhead when unregistered; the first observation of a character captures its baseline
   without emitting spurious events. Observers may read world state and update their own hashed state, and must not mutate characters or other
-  world state (use commands); a throwing observer is disabled for that world and its fault enters the state hash. Engine API, not in the original.
+  world state (use commands); a throwing observer is disabled for that world and its fault enters the state hash. A lost limb's `LimbChange`
+  says how the engine cut it off (`Cause`, `LimbCause`): `Blow` (a landed blow, bolt or execution; `By` is the attacker), `Wound` (a wound
+  worsening, at the Frequent dismemberment setting), `Eaten` (an animal eating a downed character), `Rack` (a torture rack); anything else (a
+  mod or script setting the state or calling `MedicalState.Sever`, a prosthetic taken off, a loaded save) is `Other`. Not saved. **Verified** by
+  `CharacterObserverTests` (a blow, the rack and a mod's change). Engine API, not in the original.
 - **Dialogue choices** (`IDialogueChoiceFilter`, `IDialogueChoiceObserver`): any `ITickSystem` implementing `IDialogueChoiceFilter` is asked
   serially before `DialogueSystem.Choose` runs a player's reply; returning `true` claims the choice (ending the conversation without running
   vanilla effects or advancing). `IDialogueChoiceObserver.ChoicePicked` runs serially for every non-bail choice. Faulting hooks are disabled for

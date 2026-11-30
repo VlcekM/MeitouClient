@@ -43,6 +43,11 @@ public sealed record ModSlot(string Section, int FcsSlot, int Width, int Height,
     /// registration order), as the game rolls a clothing slot, and wear it here.
     /// </summary>
     public bool RollFromClothing { get; init; }
+
+    /// <summary>
+    /// The slot's caption in the inventory window, drawn above it as the game's own slots' ("BELT", "BOOTS"); null or blank: none.
+    /// </summary>
+    public string? Label { get; init; }
 }
 
 /// <summary>

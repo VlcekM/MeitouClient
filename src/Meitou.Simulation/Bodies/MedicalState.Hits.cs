@@ -164,7 +164,7 @@ public sealed partial class MedicalState
         // Opened whatever the race's bleed rate; a bloodless race's wounds drain nothing but still need first aid.
         if (MathF.Max(hit.Cut, hit.Pierce) > 0) _wounds.Add(MathF.Max(hit.Cut, hit.Pierce) * c.BleedRate * hit.Scale);
 
-        CheckPart(part, ctx, events, inHitPath: true);
+        CheckPart(part, ctx, events, inHitPath: true, LimbCause.Blow);
         CheckBlood(ctx, events);
         LegCollapse(events);
     }
@@ -173,7 +173,7 @@ public sealed partial class MedicalState
     /// The checks after a part's damage: the part-down event, a blow leaving a vital part down restarts the KO timer, and a destroyed part kills
     /// (vital) or is cut off by the dismemberment rule (a blow needs Rare and an original or crushed limb, a tick Frequent and an original one).
     /// </summary>
-    void CheckPart(int index, in MedicalContext ctx, List<MedicalEvent>? events, bool inHitPath)
+    void CheckPart(int index, in MedicalContext ctx, List<MedicalEvent>? events, bool inHitPath, LimbCause cause)
     {
         if (Dead) return;
         var p = Parts[index];
@@ -203,7 +203,7 @@ public sealed partial class MedicalState
             return;
         }
         bool severs = inHitPath ? blowSevers : setting >= Dismemberment.Frequent && p.Limb == LimbState.Original && p.Template.Severance;
-        if (severs) Sever(index, ctx, events);
+        if (severs) Sever(index, cause, ctx, events);
     }
 
     /// <summary>
@@ -228,9 +228,17 @@ public sealed partial class MedicalState
     /// <see cref="LegCollapse"/>, which the caller runs after its checks. The event's <see cref="MedicalEvent.Conscious"/> is the state before
     /// that collapse. The rest of the original's sever (toughness XP, the look, the lost-limb line) is the event handler's, <see cref="LimbCut"/>.
     /// </summary>
-    public void Sever(int part, in MedicalContext ctx, List<MedicalEvent>? events = null)
+    public void Sever(int part, in MedicalContext ctx, List<MedicalEvent>? events = null) => Sever(part, LimbCause.Other, ctx, events);
+
+    /// <summary>
+    /// <see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>, noting <paramref name="cause"/> for the limb notice
+    /// (<see cref="LimbChange.Cause"/>).
+    /// </summary>
+    internal void Sever(int part, LimbCause cause, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
         var p = Parts[part];
+        p.LossCause = cause;
+        p.LossBy = CharacterId.None;
         p.Limb = LimbState.Stump;
         p.Replacement = null;
         Blood -= 5 + 25 * NextRoll(ctx);
