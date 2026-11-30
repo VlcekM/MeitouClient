@@ -981,6 +981,9 @@ static partial class WorldFrame
         else gpu.Sky.PrepareClouds(skyProjection, f.RenderWidth, f.RenderHeight, gpu.Sky.Eye, fogVolumes: gpu.FogVolumes is { UsedData: > 0 });
 
         RecordInteriorMask(ref f);
+
+        // The terrain's resolved colour's targets (DrawSceneTerrain) are made outside the scene's pass, as the gate there asks for them.
+        if (TerrainLateColour.Enabled) post.MakeTerrainResolveTargets(gpu.Terrain.ReliefPassWanted);
         post.Context.BeginTransientPhase(TransientPhase.OpaqueScene);
 
         // Alpha 0: no character (the SSAO mask).

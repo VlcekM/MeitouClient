@@ -39,9 +39,30 @@ public sealed partial class PostProcess
     public static bool TerrainResolve { get; set; } = Environment.GetEnvironmentVariable("MEITOU_TERRAIN_RESOLVE") != "0";
 
     /// <summary>
-    /// This frame's targets for the resolved colour (after <see cref="BeginScene"/>): the prepass's (its own colour target, the scene's depth), the
-    /// colour pass's (the scene's colour targets, no depth), the relief pass's when <paramref name="relief"/> (else null) and the bindless indices of
-    /// what the colour pass reads (the relief's 0 without it). False: the terrain draws its colour over its patches.
+    /// Makes this frame's targets for the resolved colour before the scene's pass opens (and before the opaque scene's aliasing phase begins): a
+    /// target made in <see cref="Sized"/> records its aliasing barrier on the frame's commands, which may not go inside a rendering;
+    /// <see cref="IWorldPostChain.TerrainResolveTargets"/> then finds them made.
+    /// </summary>
+    void IWorldPostChain.MakeTerrainResolveTargets(bool relief)
+    {
+        if (!TerrainResolve || _sceneColour is null || _sceneDepth is null) return;
+
+        Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
+        if (!relief)
+        {
+            ReleaseReliefTargets();
+            return;
+        }
+
+        Sized(ref _terrainReliefA, InternalFormat.Rgba16F, "post terrain relief a");
+        Sized(ref _terrainReliefB, InternalFormat.Rgba16F, "post terrain relief b");
+    }
+
+    /// <summary>
+    /// This frame's targets for the resolved colour (after <see cref="BeginScene"/>; made by <see cref="IWorldPostChain.MakeTerrainResolveTargets"/>):
+    /// the prepass's (its own colour target, the scene's depth), the colour pass's (the scene's colour targets, no depth), the relief pass's when
+    /// <paramref name="relief"/> (else null) and the bindless indices of what the colour pass reads (the relief's 0 without it). False: the terrain
+    /// draws its colour over its patches.
     /// </summary>
     bool IWorldPostChain.TerrainResolveTargets(bool relief, out PassTargets prepass, out PassTargets colour, out PassTargets? reliefTargets,
         out TerrainResolveIndices inputs)

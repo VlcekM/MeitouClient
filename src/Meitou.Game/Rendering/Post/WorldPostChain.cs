@@ -56,6 +56,12 @@ interface IWorldPostChain
     GpuTexture SceneDepth { get; }
 
     /// <summary>
+    /// Makes this frame's targets for the terrain's resolved colour (the relief pass's when <paramref name="relief"/>, else frees them) before the
+    /// scene's pass opens: a target made anew records its aliasing barrier on the frame's commands, which may not go inside a rendering.
+    /// </summary>
+    void MakeTerrainResolveTargets(bool relief);
+
+    /// <summary>
     /// This frame's targets for the terrain's resolved colour (docs/render-terrain.md "Resolved colour", "Relief pass"): the prepass's, the colour
     /// pass's, the relief pass's when <paramref name="relief"/> (else null) and the bindless indices the colour pass reads. False: the terrain draws its
     /// colour over its patches.

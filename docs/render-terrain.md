@@ -209,6 +209,8 @@ is named at the top left with its tile size and depth. In the game's sandbox Esc
 
 Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `PostProcess`'s, `MetalTerrainResolve`; `WorldFrame.DrawSceneTerrain` /
 `DrawSceneLate`; `MEITOU_TERRAIN_RESOLVE=0` goes back to the patches' second pass, for comparing). In the main view the patches' colour is not drawn over their triangles: it is one triangle over the picture.
+- **Targets**: made before the scene's pass opens (`MakeTerrainResolveTargets` in `DrawSky`): a transient made anew records its Vulkan aliasing
+  barrier, which may not go inside a rendering.
 - **Prepass**: the patches' depth pass runs in a pass of its own, into the scene's depth and an RGBA32F target that keeps, per pixel, the undisplaced point less the drawn
   one (the material's coordinates are read at the undisplaced point) and the fragment's depth; 0 where no patch drew. The interior cut discards there as before.
 - **Resolve**: after the objects and the foliage, outside the scene's pass, `Fragment` runs for each pixel whose depth is still the prepass's (anything drawn nearer since

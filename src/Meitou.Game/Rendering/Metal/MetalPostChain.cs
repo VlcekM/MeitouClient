@@ -186,6 +186,13 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     MetalTerrainResolve? _terrainResolve;
 
     /// <summary>
+    /// Nothing: Metal records no aliasing barrier for a target it makes, so <see cref="TerrainResolveTargets"/> makes them inside the scene's pass.
+    /// </summary>
+    public void MakeTerrainResolveTargets(bool relief)
+    {
+    }
+
+    /// <summary>
     /// The terrain's resolved colour's targets (docs/render-terrain.md "Resolved colour"): the prepass's own and the relief pass's, the scene's colour
     /// targets for the colour pass. Off with <c>MEITOU_TERRAIN_RESOLVE=0</c> (<see cref="Post.PostProcess.TerrainResolve"/>), or outside a frame.
     /// </summary>
