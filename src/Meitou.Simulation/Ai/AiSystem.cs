@@ -3196,8 +3196,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         if (pretended) PretendOperate(world, slot, mind, claimed);
-        Become(world, slot, pretended ? CharacterTask.Idle : CharacterTask.Rest);
+        Become(world, slot, pretended || StandsAtTable(board, type) ? CharacterTask.Idle : CharacterTask.Rest);
     }
+
+    /// <summary>
+    /// Whether relaxing stands at its spot: at an outdoor table, which has no seats. Row 214 operates the piece (row 87), and its functionality
+    /// stands (a table has no clip, a corpse disposal plays "stand 1"), so the relaxer does not sit down there. Sitting cleared the finished
+    /// walk's arrival short of the piece, so it walked and sat again every 15 ticks (#1758).
+    /// </summary>
+    static bool StandsAtTable(Blackboard board, TaskType type) => type == TaskType.RelaxInTownPackage && board.Home is { IsOutdoorTable: true };
 
     /// <summary>
     /// Walks to a claimed seat or node; true once there: on its chair already (moved onto it by <see cref="ActSeated"/>, off the floor point the
