@@ -1879,7 +1879,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   town, [player-faction towns](game/factions-squads-towns.md#player-faction-towns)) for a stay of N hours, counted from its first step there after the command (on the way it
   stops at no other town; it leaves a town that is not public at once, as any trader); `BedSystem.PlayerBedRent` prices the player's indoor beds for
   other factions: set, an NPC must afford it from its squad purse and
-  pays the player once it lies in the bed, and a visitor in a town of the player's faction picks the nearest bed it can afford before the NPC bed search (null
+  pays the player once it lies in the bed, and a visitor in any town (the player's or another faction's, so a building the player took over there
+  rents out too) picks the nearest such bed it can afford before the NPC bed search (null
   keeps the original: NPCs never pay). Non-finite delays, hours, points and radii are refused. **Verified** by `ModHookTests` (synthetic
   world): the spawn ring, purse and refusals, a never-loaded spawn kept and reloaded with its tag, and the campaign queue.
 - **Placing characters** (engine API, not in the original; serial phases and `IWorldReady`, once per event): `CharacterPlacement.Place(world,

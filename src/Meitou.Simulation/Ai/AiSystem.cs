@@ -3467,12 +3467,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// occupier's bed of the town it holds, else the NPC bed search (a free bed of its home building, else of its town). A squad without a town takes
     /// only its own or an ally's beds within <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED
     /// buildings in the zones around it (engine choice for the range). Null for a home with such beds (their list is the search's only candidates,
-    /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in a player town takes a bed it can rent there first
-    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds), a placed town of the player's faction as an outpost.
+    /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in any town takes a bed of the player's it can rent there first
+    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds), so a building the player owns in another faction's
+    /// town rents out too.
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (InPlayerFactionTown(world, board) && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
+        if (!board.InTown.IsNone && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
         if (HomeBedClaims.HasBeds(world, board, mind)) return null;
         if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind) is { } own) return own;
         if (board.Home is null && !mind.HomeUnreachable && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;

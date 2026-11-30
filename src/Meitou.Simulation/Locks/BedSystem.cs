@@ -134,6 +134,12 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     readonly SortedDictionary<string, double> _paid = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The player's faction's BF_BED beds in <see cref="FixtureRegistry.All"/> order, the only candidates of <see cref="RentableBed"/>: listed each
+    /// tick before the AI thinks while <see cref="PlayerBedRent"/> is set (<see cref="Schedule"/>), empty without it. Derived, so not hashed.
+    /// </summary>
+    readonly List<Fixture> _playerBeds = [];
+
+    /// <summary>
     /// The bed trips under way.
     /// </summary>
     public IReadOnlyList<BedTrip> Trips => _trips;
@@ -724,23 +730,40 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     bool ChargesNpc(World world, Fixture bed) => PlayerBedRent is not null && bed.Owner >= 0 && bed.Owner == world.Player.Faction;
 
     /// <summary>
-    /// The bed a visiting NPC rents for the night (engine API with <see cref="PlayerBedRent"/>; the AI's sleep goal asks it first): with the hook set,
-    /// the nearest free, reachable BF_BED bed of the player's faction within <see cref="FixtureRegistry.BedSearchRange"/> whose rent for the
-    /// character's faction is above 0 and within its squad's purse. Null without the hook, for the player's characters, or when none is found.
+    /// Lists the player's faction's BF_BED beds for <see cref="RentableBed"/> before the AI thinks (serial, so the parallel thinks only read the
+    /// list); nothing while <see cref="PlayerBedRent"/> is unset.
+    /// </summary>
+    public void Schedule(World world)
+    {
+        _playerBeds.Clear();
+        int player = world.Player.Faction;
+        if (PlayerBedRent is null || player < 0) return;
+
+        foreach (var f in world.Fixtures.All)
+        {
+            if (f.Kind == FixtureKind.Bed && f.Bed.Function == Data.World.TownBuildings.BedFunction && f.Owner == player) _playerBeds.Add(f);
+        }
+    }
+
+    /// <summary>
+    /// The bed a visiting NPC rents for the night (engine API with <see cref="PlayerBedRent"/>; the AI's sleep goal asks it first in any town): with
+    /// the hook set, the nearest free, reachable BF_BED bed of the player's faction within <see cref="FixtureRegistry.BedSearchRange"/> whose rent for
+    /// the character's faction is above 0 and within its squad's purse. Null without the hook, for the player's characters, or when none is found.
+    /// It walks only the beds <see cref="Schedule"/> listed this tick.
     /// </summary>
     public Fixture? RentableBed(World world, int slot)
     {
         var table = world.Characters;
         int player = world.Player.Faction;
-        if (PlayerBedRent is null || player < 0 || table.Cold(slot) is not { IsPlayer: false } c || c.Faction == player) return null;
-        if (world.Squads.Find(c.SquadId) is not { } squad) return null;
+        if (PlayerBedRent is null || player < 0 || _playerBeds.Count == 0) return null;
+        if (table.Cold(slot) is not { IsPlayer: false } c || c.Faction == player || world.Squads.Find(c.SquadId) is not { } squad) return null;
 
         var at = table.Next[slot].Position;
         Fixture? best = null;
         float bestD = FixtureRegistry.BedSearchRange * FixtureRegistry.BedSearchRange;
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in _playerBeds)
         {
-            if (f.Kind != FixtureKind.Bed || f.Bed.Function != Data.World.TownBuildings.BedFunction || f.Owner != player) continue;
+            if (f.Owner != player) continue;
 
             float d2 = Vector3.DistanceSquared(at, f.Position);
             if (d2 > bestD || !FixtureRegistry.IsFree(table, f) || !world.Fixtures.Reachable(world, f, c.Faction)) continue;
