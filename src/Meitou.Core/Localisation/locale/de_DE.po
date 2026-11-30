@@ -6123,3 +6123,11 @@ msgstr "Sterbend nur bei Blutung"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "Eine bewusstlose Figur, die eine Gliedmaße verloren hat und deren Blut unter null liegt, wird nur als Sterbend angezeigt, solange sie noch blutet. Hat die Blutung aufgehört, kommt das Blut von selbst zurück, daher zeigt die Kopfzeile stattdessen die Dauer der Bewusstlosigkeit. Das Spiel zeigt Sterbend, bis das Blut wieder über null liegt."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Tiere fressen abgetrennte Gliedmaßen"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "Deine hungrigen Tiere fressen eine abgetrennte Gliedmaße, die in ihrer Nähe liegt, wenn kein anderes Essen da ist, so wie sie rohes Fleisch fressen. Im Spiel heben nur Knochenhunde und Knochenhofwölfe Gliedmaßen auf, und deine anderen Tiere lassen sie liegen."

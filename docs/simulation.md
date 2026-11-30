@@ -1808,7 +1808,8 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   charge more than 32 away is near 0 (its distance weighing, [precedence](game/ai-tasks.md#precedence)); only an attack on the dog itself (32 Self preservation, 0.7 to 1) beats it
   (**Observed**, headless probe of a feedback report's save: the dog sprinted off with a limb while its charge was knocked out 220 away, #1593).
 - **Food on the ground** (259, a player-faction animal's own goal, [eating](game/character-stats.md#eating)): AI slot 25's desire, the nearest free food within 100, then 277's
-  pick-up of it, marked fetched to eat (`CharacterCold.FetchingFood`), done once it ends.
+  pick-up of it, marked fetched to eat (`CharacterCold.FetchingFood`), done once it ends. Meitou also offers a player animal a severed limb when no food lies near
+  (`World.AnimalsEatLimbs`, [eating](game/character-stats.md#eating)).
 - **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction is its enemy (engine reading of the coexist test), a random farm with food; at it, `eat`, crime
   14 each tick, one plant per game second (`ProductionSystem.EatCrop`). NPC towns' farms are not machines in Meitou, so only the player's are eaten.
 - **Escapes** (`EscapeGoals`, [engine goals](#engine-goals), facts: [ai-tasks](game/ai-tasks.md)): 256 Get out of cage (`[256]`, only while its cage's lock is

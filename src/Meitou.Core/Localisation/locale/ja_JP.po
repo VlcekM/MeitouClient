@@ -6120,3 +6120,11 @@ msgstr "出血中のみ「瀕死」"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "手足を失って血液がゼロを下回り気絶しているキャラクターは、まだ出血している間だけ「瀕死」と表示されます。出血が止まれば血液は自然に戻るため、代わりに気絶の残り時間を表示します。ゲームでは血液がゼロを上回るまで「瀕死」と表示されます。"
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "動物が切断された手足を食べる"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"

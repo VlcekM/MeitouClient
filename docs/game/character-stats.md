@@ -563,6 +563,9 @@ eat task, animation or player command (a right click on food does nothing, [ui-s
   row 3 on that body is `Task_Loot_AI` ([NPC looting](carry-loot.md#33-npc-looting)). Meitou: 259 is a [captive goal](../simulation.md#captives) on the chooser's rung (`CaptiveGoals`:
   desire `FeedSystem.EatDesire`, finder `FeedSystem.GroundFood` then `FoodBody` over the sense entries in slot order; act-out row 3's pick-up, or the NPC loot of the body,
   `CaptiveJobKind.LootFood`, a goal's loot taking the NPC loot's path for a player-side looter too).
+  Meitou (Gameplay setting "Animals eat severed limbs", `World.AnimalsEatLimbs`; off in the Faithful look): with no food found by pass 1, a player-side animal with an empty mouth
+  and Feed Animals on is also given the nearest loose limb (function 17) by the same tests (`FeedSystem.EatsLimbs`); one with a `mouth` point holds it as above, any other eats it
+  where it lies on arrival, whole for 30 (`FeedSystem.EatOffGround`). The original's 259 takes no limb, so only the two mouth races (goal 277) ever take one.
   The player's bonedog with no bag picks up Raw Meat dropped beside it and eats it (**Observed** in the original, 2026-11-14). Meitou: fetched food (`CharacterCold.FetchingFood`), and the food 259's body loot takes (`CarrySystem.LootsToEat`), may go into the animal's
   [shut](animals.md#pack-animals) grid and is eaten from there (engine choice); with Feed Animals off it still fetches (slot 25 reads no option) but does not eat, so
   the carried food ends the want. It checks the food again on arrival (`FeedSystem.FreeFood`): after a load a shop slot claims its loose items only once its building is set up, so food that looked free

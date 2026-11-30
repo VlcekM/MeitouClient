@@ -6953,3 +6953,11 @@ msgstr "仅在流血时显示“垂死”"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "失去肢体、血量低于零而昏迷的角色只在仍在流血时显示“垂死”。流血停止后血量会自行恢复，因此标题改为显示昏迷时间。游戏会一直显示“垂死”，直到血量回到零以上。"
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "动物吃断肢"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "没有其他食物时，你饥饿的动物会像吃生肉一样吃掉附近地上的断肢。在游戏中只有骨犬和骨场狼会捡起断肢，你的其他动物会把它们留在原地。"

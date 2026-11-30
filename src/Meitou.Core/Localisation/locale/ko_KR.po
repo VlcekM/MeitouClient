@@ -6120,3 +6120,11 @@ msgstr "출혈 중일 때만 '죽어감'"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "팔다리를 잃고 혈액이 0 아래로 떨어져 기절한 캐릭터는 아직 출혈 중일 때만 '죽어감'으로 표시됩니다. 출혈이 멈추면 혈액이 저절로 회복되므로 대신 기절 시간을 표시합니다. 게임에서는 혈액이 다시 0을 넘을 때까지 '죽어감'으로 표시됩니다."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "동물이 잘린 팔다리를 먹음"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "배고픈 동물은 다른 음식이 없을 때 근처에 떨어진 잘린 팔다리를 날고기처럼 먹습니다. 게임에서는 본독과 본야드 울프만 팔다리를 줍고, 다른 동물은 그대로 둡니다."

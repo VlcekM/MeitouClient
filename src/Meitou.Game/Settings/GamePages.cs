@@ -1051,6 +1051,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Meitou: only people pick items up, and an animal only a limb to carry in its mouth.",
             Toggle: new("Animals pick up items", () => !menu.Config.AnimalsPickUp,
                 v => { menu.Config.AnimalsPickUp = !v; menu.AnimalsPickUpChanged?.Invoke(!v); }, Remaster: true)));
+        result.Add(new("Animals eat severed limbs",
+            "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. "
+            + "In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie.",
+            Toggle: new("Animals eat severed limbs", () => menu.Config.AnimalsEatLimbs,
+                v => { menu.Config.AnimalsEatLimbs = v; menu.AnimalsEatLimbsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",

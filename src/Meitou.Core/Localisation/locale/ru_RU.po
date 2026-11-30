@@ -6126,3 +6126,11 @@ msgstr "«При смерти» только при кровотечении"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "Персонаж без сознания, потерявший конечность и с кровью ниже нуля, показывается «При смерти» только пока ещё истекает кровью. Когда кровотечение остановилось, кровь восстанавливается сама, поэтому вместо этого в заголовке показывается время без сознания. Игра показывает «При смерти», пока кровь не поднимется выше нуля."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Животные едят отрубленные конечности"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "Ваши голодные животные съедают отрубленную конечность, лежащую рядом, когда другой еды нет, как они едят сырое мясо. В игре конечности подбирают только костяные псы и волки костяных полей, а остальные ваши животные оставляют их лежать."

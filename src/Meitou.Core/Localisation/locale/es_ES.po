@@ -6123,3 +6123,11 @@ msgstr "Muriendo solo mientras sangra"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "Un personaje inconsciente que ha perdido una extremidad y cuya sangre está por debajo de cero solo aparece como Muriendo mientras sigue sangrando. Cuando la hemorragia se detiene, la sangre se recupera sola, así que el encabezado muestra en su lugar el tiempo de inconsciencia. El juego muestra Muriendo hasta que la sangre vuelve a estar por encima de cero."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Los animales comen miembros cortados"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "Tus animales hambrientos se comen un miembro cortado que esté cerca cuando no hay otra comida, igual que comen carne cruda. En el juego solo los perros óseos y los lobos del osario recogen miembros, y tus demás animales los dejan donde están."

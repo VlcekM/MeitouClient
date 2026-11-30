@@ -692,6 +692,11 @@ sealed class UserConfig
     /// </summary>
     public bool CounterTalk { get; set; } = true;
     /// <summary>
+    /// The player's hungry animals eat severed limbs lying near them (Gameplay settings, Meitou; off: only bonedogs and boneyard wolves take limbs, as
+    /// the game does; <c>World.AnimalsEatLimbs</c>).
+    /// </summary>
+    public bool AnimalsEatLimbs { get; set; } = true;
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>

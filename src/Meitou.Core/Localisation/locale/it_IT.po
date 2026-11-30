@@ -6123,3 +6123,11 @@ msgstr "Morente solo se sanguina"
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "Un personaggio privo di sensi che ha perso un arto e il cui sangue è sotto zero appare Morente solo finché sanguina ancora. Quando l'emorragia si è fermata il sangue torna da solo, quindi l'intestazione mostra invece il tempo di incoscienza. Il gioco mostra Morente finché il sangue non torna sopra zero."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Gli animali mangiano gli arti mozzati"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "I tuoi animali affamati mangiano un arto mozzato che giace vicino a loro quando non c'è altro cibo, come mangiano la carne cruda. Nel gioco solo i cani d'osso e i lupi dell'ossario raccolgono gli arti, e gli altri tuoi animali li lasciano dove sono."
