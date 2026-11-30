@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Game.Building;
 using Meitou.Simulation;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Navigation;
 
 namespace Meitou.Game.Ui;
@@ -199,22 +200,46 @@ sealed class WorldPicking(PlayerInterface player)
     IEnumerable<StaticHit> SiteHits(BuildServices host, Vector3 origin, Vector3 direction, float limit)
     {
         foreach (var site in player.Session.CurrentSnapshot.Buildings)
+            if (SiteHit(host, site, origin, direction, limit) is { } hit) yield return hit;
+    }
+
+    /// <summary>
+    /// The nearest finished site standing in a building (a piece of furniture) whose collision the ray meets within <paramref name="limit"/>, with
+    /// the distance and the face's normal (<see cref="SiteHit"/>); null for none.
+    /// </summary>
+    internal (BuildingSnapshot Site, float T, Vector3 Normal)? FurnitureHit(BuildServices host, Vector3 origin, Vector3 direction, float limit)
+    {
+        (BuildingSnapshot Site, float T, Vector3 Normal)? best = null;
+        foreach (var site in player.Session.CurrentSnapshot.Buildings)
         {
-            // Not drawn above the viewed floor of an opened house: no face there.
-            if (HasRooms?.Invoke(site.Id) == true || player.Furniture.SiteAboveViewedFloor(site)) continue;
-            if (host.Placement.Footprint(site.Record) is not { } footprint) continue;
-
-            var mesh = ClosedMeshOf(site.Record, site.Id, site.Destroyed);
-            var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
-            var hull = footprint.Place(site.Position, yaw);
-            float y = site.Position.Y;
-            bool tilted = Tilted(site.Rotation);
-            if (mesh.Count == 0 || !tilted && BuildMode.RayPrism(origin, direction, hull, y + footprint.YMin, y + footprint.YMax) is null) continue;
-
-            // A tilted site's collision stands with its whole turn (the original's shapes hang on the building's node).
-            if (RayMeshHit((origin, direction), mesh, site.Position, tilted ? site.Rotation : yaw) is { } hit && hit.T < limit)
-                yield return new StaticHit(hit.T, hit.Normal, footprint, site.Position, yaw);
+            if (!site.Complete || site.Parent is null) continue;
+            if (SiteHit(host, site, origin, direction, best?.T ?? limit) is { } hit) best = (site, hit.T, hit.Normal);
         }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The first hit of the ray within <paramref name="limit"/> on a site's collision when it has no rooms and is drawn (not above the viewed floor
+    /// of an opened house); null for none.
+    /// </summary>
+    StaticHit? SiteHit(BuildServices host, BuildingSnapshot site, Vector3 origin, Vector3 direction, float limit)
+    {
+        // Not drawn above the viewed floor of an opened house: no face there.
+        if (HasRooms?.Invoke(site.Id) == true || player.Furniture.SiteAboveViewedFloor(site)) return null;
+        if (host.Placement.Footprint(site.Record) is not { } footprint) return null;
+
+        var mesh = ClosedMeshOf(site.Record, site.Id, site.Destroyed);
+        var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
+        var hull = footprint.Place(site.Position, yaw);
+        float y = site.Position.Y;
+        bool tilted = Tilted(site.Rotation);
+        if (mesh.Count == 0 || !tilted && BuildMode.RayPrism(origin, direction, hull, y + footprint.YMin, y + footprint.YMax) is null) return null;
+
+        // A tilted site's collision stands with its whole turn (the original's shapes hang on the building's node).
+        if (RayMeshHit((origin, direction), mesh, site.Position, tilted ? site.Rotation : yaw) is not { } hit || hit.T >= limit) return null;
+
+        return new StaticHit(hit.T, hit.Normal, footprint, site.Position, yaw);
     }
 
     /// <summary>

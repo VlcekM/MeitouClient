@@ -93,6 +93,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
 }
 
 /// <summary>
+/// The face of an object the cursor's ray met and a ghost stands on: the face's <paramref name="Normal"/> (towards the ray's origin) and the object's
+/// <paramref name="Up"/>, both unit vectors in the world.
+/// </summary>
+public readonly record struct ObjectSurface(Vector3 Normal, Vector3 Up);
+
+/// <summary>
 /// What the geometric checks read from the world: the terrain, the water, the footprints (<see cref="BuildingFootprints"/>) and the parts of a
 /// building.
 /// </summary>
@@ -245,6 +251,11 @@ public sealed record PlacementQuery(
     /// </summary>
     public GhostFloor? On { get; init; }
     /// <summary>
+    /// The face of the object the ghost stands on (a finished piece of furniture the cursor's ray met before the floor); null on a floor, the
+    /// terrain or a raised surface.
+    /// </summary>
+    public ObjectSurface? StoodOn { get; init; }
+    /// <summary>
     /// The height of the raised walkable surface outside the rooms that the ghost stands on (a wall top): its ground, level, instead of the terrain;
     /// null on the terrain or a floor.
     /// </summary>
@@ -334,6 +345,10 @@ public static class PlacementCheck
     /// The slope the original refuses outright (the ground's normal Y below 0.2).
     /// </summary>
     const float SteepestNormalY = 0.2f;
+    /// <summary>
+    /// The most an object's face under the cursor may lean from the object's up, degrees (<b>Verified</b>, <c>FUN_1404d5420</c>, <c>DAT_141685340</c>).
+    /// </summary>
+    const float MaxObjectLean = 5;
 
     /// <summary>
     /// The first reason the ghost cannot stand (<see cref="GameVerdict"/>); None when it can. The code mods' placement rules (docs/modding.md
@@ -726,11 +741,11 @@ public static class PlacementCheck
         }
 
         // On a building's floor the slope block takes one ray at the origin (FUN_1404daa20, Verified; the indoor ghost matches the slope, so a normal
-        // further from the vertical than `max slope` fails it). Its 5 degree surface test is not read.
+        // further from the vertical than `max slope` fails it).
         if (parent is not null)
         {
             bool steep = b.MaxSlope > 0 && q.On?.Normal is { } floorNormal && AngleFromUp(floorNormal) > b.MaxSlope;
-            return steep ? PlacementFailure.NotLevel : PlacementFailure.None;
+            return steep || LeansOffObject(q) ? PlacementFailure.NotLevel : PlacementFailure.None;
         }
         // The vertical margins, after the nudge the original gives the ghost each frame (Settle); a margin left below 0 fails.
         if (Settle(q) is { After: { Down: < -MarginEpsilon } or { Up: < -MarginEpsilon } }) return PlacementFailure.NotLevel;
@@ -743,9 +758,25 @@ public static class PlacementCheck
     }
 
     /// <summary>
+    /// Whether the object face the ghost stands on leans more than <see cref="MaxObjectLean"/> from the object's up (<b>Verified</b>,
+    /// <c>FUN_1404d5420</c>): only a ghost with a footprint group (a part with <c>affects footprint</c>: the original's footprint list at ghost
+    /// <c>+0x30</c> is not empty) is refused.
+    /// </summary>
+    static bool LeansOffObject(PlacementQuery q) =>
+        q.StoodOn is { } face
+        && q.Parts.Any(p => p.Source.GetBool("affects footprint"))
+        && AngleBetween(face.Normal, face.Up) > MaxObjectLean;
+
+    /// <summary>
     /// The angle between a normal and straight up, in degrees.
     /// </summary>
-    static float AngleFromUp(Vector3 normal) => MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(normal), Vector3.UnitY), -1, 1)) * 180 / MathF.PI;
+    static float AngleFromUp(Vector3 normal) => AngleBetween(normal, Vector3.UnitY);
+
+    /// <summary>
+    /// The angle between two directions, in degrees.
+    /// </summary>
+    static float AngleBetween(Vector3 a, Vector3 b) =>
+        MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1, 1)) * 180 / MathF.PI;
 
     /// <summary>
     /// The ground's slope under the footprint's box (engine reading of the original's four rays at the rotated bounding-box corners): the angle from
