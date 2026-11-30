@@ -78,11 +78,14 @@ public sealed partial class CaptiveSystem
     /// The finder of 172 Getting in my cage (<c>FUN_1408caaf0</c>, <b>Verified</b>): for a character with an owner, whatever its slave state (the
     /// finder tests the owner handle only, so an escaped or ex-slave that keeps its owner finds a cage too), not held in anything, the nearest free
     /// cage of the owner's faction in the 3x3 zone cells round it, whatever the town (the finder's town argument is 0), that no squad mate works on
-    /// and it does not ignore (<see cref="SquadClaimed"/>); null: none.
+    /// and it does not ignore (<see cref="SquadClaimed"/>); null: none. With <see cref="World.FreedSlaveFix"/> (Meitou fix) a slave the player let out
+    /// (<see cref="CharacterCold.Freed"/>, its obedience ended by <see cref="Locks.LockSystem.FreeBy"/>) finds none: the slave squads of a slaver
+    /// shop list 172 in their own package (<c>Slave only squad</c>, 5344-gamedata.base, Leader and Slave lists), not only their master's (#1575).
     /// </summary>
     internal Fixture? OwnCage(World world, int slot, CharacterCold cold)
     {
         if (cold.SlaveState == 0 || cold.SlaveOwner < 0 || cold.InSomething != HeldState.None) return null;
+        if (FreedStaysOut(world, cold)) return null;
 
         var table = world.Characters;
         var at = table.Next[slot].Position;
@@ -98,6 +101,13 @@ public sealed partial class CaptiveSystem
 
         return best;
     }
+
+    /// <summary>
+    /// Whether a slave the player set free stays out of cages (<see cref="World.FreedSlaveFix"/>): it was let out (<see cref="CharacterCold.Freed"/>)
+    /// and its obedience ended (<see cref="CharacterCold.ObedienceLost"/>), as <see cref="Locks.LockSystem.FreeBy"/> leaves it with the fix on.
+    /// </summary>
+    internal static bool FreedStaysOut(World world, CharacterCold cold) =>
+        world.FreedSlaveFix && cold is { Freed: true, ObedienceLost: true, SlaveState: 1 };
 
     /// <summary>
     /// The cage filter of 172 and 245 (<c>FUN_1408db510</c> with the finder limit 0, <b>Verified</b>): a cage is out when a squad mate of the asker

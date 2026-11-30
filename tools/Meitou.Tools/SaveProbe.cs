@@ -1294,7 +1294,8 @@ static class SaveProbe
 
     /// <summary>
     /// The caged character <paramref name="name"/> (a name, or <c>#slot</c>) is let out at once as the player's leader's Set Free lets it out
-    /// (<see cref="LockSystem.FreeBy"/>), then every 5 ticks, <paramref name="rounds"/> times, its task, hold, slave state and obedience (#1575).
+    /// (<see cref="LockSystem.FreeBy"/>), then every 5 ticks, <paramref name="rounds"/> times, its task, hold, slave state and obedience, its squad's package, mission
+    /// target and its goal (#1575).
     /// </summary>
     static void Release(ProbeWorld probe, string name, int rounds)
     {
@@ -1308,7 +1309,8 @@ static class SaveProbe
         for (int round = 0; round <= rounds; round++)
         {
             Console.WriteLine($"tick {probe.World.Tick} {probe.Who(who)} in={c.InSomething} inWhat={c.InWhat} slave={c.SlaveState} "
-                + $"lost={c.ObedienceLost} squad={c.SquadId} row={c.Running?.Row}");
+                + $"lost={c.ObedienceLost} freed={c.Freed} squad={c.SquadId} role={c.Role} master={c.SlaveMaster} "
+                + $"package={c.Ai?.Squad.Ai?.Current?.Name} mission={c.Ai?.Squad.Ai?.MissionTarget} goal={c.Ai?.Goal?.Task.Type} row={c.Running?.Row}");
             probe.PrintMessages();
             probe.Tick(5);
         }

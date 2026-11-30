@@ -196,4 +196,37 @@ public class SlaveMasterLoadTests
 
         Assert.Contains(captive.Log, e => e.Worker == obeying && e.Kind == CaptiveEventKind.Started && e.Job == CaptiveJobKind.CageSelf);
     }
+
+    /// <summary>
+    /// A slave the player set free whose own squad's package lists 172 Slave get in Cage all day (a slaver shop's <c>Slave only squad</c>,
+    /// 5344-gamedata.base) stays out of the cage with <see cref="SimWorld.FreedSlaveFix"/> on, and walks back in with it off, as the original does
+    /// (docs/optional-fixes.md #1575). Catches the fix dropping only its master's Slave list, which left a freed Slave Traders' slave to climb back
+    /// into its cage from its own package before its "I'm free" line changed its AI.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_slave_set_free_stays_out_of_cages_its_own_package_sends_it_to(bool fix)
+    {
+        var data = ArrestTests.Town();
+        int city = data.FactionIndex("50-a");
+        var captive = new CaptiveSystem(data, null, new CaptiveSettings { RecordLog = true });
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        using var world = new SimWorld(new WorldSettings { PublishSnapshots = false, StartHours = 24 + 12 }, walk, [new AiSystem(data), captive]);
+        world.FreedSlaveFix = fix;
+        world.Fixtures.RegisterSite(world, data, 0);
+        var cage = world.Fixtures.Find("0.0:cageA")!;
+
+        var master = NewSquad(world, city);
+        master.Ai = Board([[], [], [], [], []]);
+        var freed = Slave(world, city, Board([[CageGoal(0, 24)], [CageGoal(0, 24)], [CageGoal(0, 24)], [], [CageGoal(0, 24)]]), cage, master.Id);
+        Assert.True(world.Characters.TryResolveNext(freed, out int slot));
+        var cold = world.Characters.Cold(slot)!;
+        cold.Freed = true;
+        if (fix) ObedientSlave.Disobey(world, cold);   // what LockSystem.FreeBy does with the fix on
+        world.RunTicks(61);
+
+        bool caged = captive.Log.Any(e => e.Worker == freed && e.Kind == CaptiveEventKind.Started && e.Job == CaptiveJobKind.CageSelf);
+        Assert.Equal(!fix, caged);
+    }
 }
