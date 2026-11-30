@@ -8,9 +8,10 @@ namespace Meitou.Game.Building;
 
 /// <summary>
 /// The box a farm without collision has round its plants, what a ghost's footprint boxes are too close to (docs/game/buildings-production.md
-/// "Placement", "Too close to another building"; <b>Verified</b>, <c>FarmBuilding</c> slot 64 <c>FUN_1400e8ef0</c>, <c>FUN_1400f66e0</c>,
-/// <c>FUN_1400dfb80</c>): the farm's plants (<see cref="FarmLayout.Plant"/>, seeded by the building's id as its crops are drawn) bounded in the
-/// farm's own frame, grown by <see cref="Margin"/> on both sides and above. A farm one of whose parts has an <c>xml collision</c> has none.
+/// "Placement", "Too close to another building"; <b>Verified</b> that it blocks, <c>FarmBuilding</c> slot 64 <c>FUN_1400e8ef0</c>,
+/// <c>FUN_1400f66e0</c>; its extents <b>Observed</b>, <c>FUN_1400dfb80</c>): the farm's plants (<see cref="FarmLayout.Plant"/>, seeded by the
+/// building's id as its crops are drawn) bounded in the farm's own frame, grown by <see cref="Margin"/> on both sides and above. A farm one of whose
+/// parts has an <c>xml collision</c> has none.
 /// </summary>
 public sealed class FarmPlantBoxes(GameDatabase db, Func<float, float, float> ground)
 {
@@ -54,8 +55,11 @@ public sealed class FarmPlantBoxes(GameDatabase db, Func<float, float, float> gr
     {
         if (_farms.TryGetValue(record, out var known)) return known;
 
-        var building = db.Find(record) is { Type: FcsRecordType.Building } r ? r : null;
-        var farm = building is null || HasCollision(building) ? null : MachineData.From(db, building)?.Farm;
+        if (db.Find(record) is not { Type: FcsRecordType.Building } building) return _farms[record] = null;
+
+        var farm = MachineData.From(db, building)?.Farm;
+        if (farm is not null && HasCollision(building)) farm = null;
+
         return _farms[record] = farm;
     }
 
