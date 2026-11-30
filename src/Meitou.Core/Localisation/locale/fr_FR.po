@@ -6115,3 +6115,11 @@ msgstr "Les membres d'escouade portés sont déposés"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Quiconque porte un membre de sa propre escouade le dépose dès qu'il a repris connaissance et peut marcher. Dans le jeu, la plupart des escouades ne le font jamais, si bien qu'un raid dont le chef s'est réveillé sur une épaule attend devant votre base sans jamais attaquer."
+
+#. machine-translated
+msgid "Dying only while bleeding"
+msgstr "Mourant seulement en cas de saignement"
+
+#. machine-translated
+msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgstr "Un personnage inconscient qui a perdu un membre et dont le sang est sous zéro n'est affiché Mourant que tant qu'il saigne encore. Une fois le saignement arrêté, le sang revient de lui-même, donc l'en-tête affiche plutôt la durée de l'inconscience. Le jeu affiche Mourant jusqu'à ce que le sang repasse au-dessus de zéro."

@@ -6118,3 +6118,11 @@ msgstr "Очнувшихся бойцов отряда опускают на з�
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Тот, кто несёт бойца своего отряда, опускает его на землю, как только тот приходит в себя и может идти. В игре большинство отрядов этого не делает, поэтому набег, чей командир очнулся на чужом плече, ждёт у вашей базы и так и не нападает."
+
+#. machine-translated
+msgid "Dying only while bleeding"
+msgstr "«При смерти» только при кровотечении"
+
+#. machine-translated
+msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgstr "Персонаж без сознания, потерявший конечность и с кровью ниже нуля, показывается «При смерти» только пока ещё истекает кровью. Когда кровотечение остановилось, кровь восстанавливается сама, поэтому вместо этого в заголовке показывается время без сознания. Игра показывает «При смерти», пока кровь не поднимется выше нуля."

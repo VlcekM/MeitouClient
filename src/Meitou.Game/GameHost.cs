@@ -872,6 +872,7 @@ sealed partial class GameHost(
         Player.Floaters = Config.Floaters;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs;
         Player.FixLockpickLabel = Config.FixLockpickLabel;
+        Player.FixDyingLabel = Config.FixDyingLabel;
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow;
         Player.FeedbackButtonInPlay = Config.FeedbackButton;
