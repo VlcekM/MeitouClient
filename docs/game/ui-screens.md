@@ -237,6 +237,13 @@ and rounded down to even. Cells fill rows left to right and wrap; the ItemBox sc
 observation of frames at ~72% of the page at 1080p (the 128 px cap). Meitou scales the px limits by height / 1080 and scrolls one
 row per wheel notch.
 
+**Danger pulse** (**Verified**, `FUN_140415410` each HUD frame from `FUN_140415630`; constants read from the exe): each tab button's template
+`Kenshi_SquadTabButton` has an `Image` ImageBox (`Kenshi_SquadButtonCombatImage`, 2 px in from each side, hidden at alpha 0). A tab whose page
+is not shown (`FUN_140415880` shows only the active squad's page) and whose squad has a member that passes the portrait danger test (flag 2 under
+[Portrait cells](#portrait-cells), `FUN_1404123a0`) shows it, its alpha from 0 up by 10 per second to 1, held 0.5 s, down by 1 per second to
+0, and again, on unscaled frame time (it pulses while paused). When the test fails or the page is shown it hides at once and the next pulse
+starts from 0. Meitou: `SquadTabAlerts`.
+
 ### Portrait cells
 
 **Camera** (**Verified** by decompiling the portrait render `FUN_14084b890`). The character sits alone at the origin of a separate scene,
@@ -268,7 +275,7 @@ Meitou draws squad-bar names in front of the frame, inset from its edges, and el
 | Flag | Set when | Shown as |
 | --- | --- | --- |
 | 1 | the character is selected | the `BorderPanel` button's selected state |
-| 2 | the character is ≥ 1000 units from the camera and ≥ ~316 from the camera's focus, and either (a) it is not down (slot 6), the float at its AI `+0xb0` is > 0 and it is not imprisoned, or (b) `+0x279 & 7` (being eaten, [Health word choice](#tooltips)) | `Background` `Hurt` (red) instead of `Normal`, flashing |
+| 2 | the character is ≥ 1000 units from the camera and ≥ ~316 from the camera's focus, and either (a) it is not down (slot 6), the float at its AI `+0xb0` (below) is > 0 and it is not imprisoned, or (b) `+0x279 & 7` (being eaten, [Health word choice](#tooltips)) | `Background` `Hurt` (red) instead of `Normal`, flashing |
 | 4 | dead or unconscious (slot 107: `+0x5bc` / `+0x5b9`), carried (`+0x3d4`), or in a bed (`+0x2f8 == 1`) | `PortraitImage` alpha 0.25 (faded); this also stops the flash |
 | 8 | in combat mode (`FUN_140436610(c, 1, 1)`, **Verified** disassembly `1404150bc`: a melee fight, or shooting or manning a turret at a target that is up; [Combat mode](#4-hud-mainbargui)) | `BackOverlay` `Combat` |
 | 0x80 | hunger (`+0x4b8`) < 1.25 | `BackOverlay` `Hunger`, only when not in combat |
@@ -279,8 +286,9 @@ Meitou draws squad-bar names in front of the frame, inset from its edges, and el
 - **Flash** (PortraitData `+0x28`, a direction of ±1). When flag 2 turns on, the direction starts at −1. Each frame the background's alpha
   changes by direction × frame time × 2. At 0 the direction flips to +1, and at 1 it flips back to −1. That is a full 0 → 1 → 0 cycle
   every second. Without flag 2, or with flag 4, the alpha stays at 1.
-- **Unknown:** what the AI `+0xb0` float means. AI slot 25 (the eat desire, [eating](character-stats.md#eating)) also suppresses itself while it is > 0, so it reads as
-  "danger seen". Sections 9 and 5 are the ARMOUR `slot` values of the shackle records (`Prisoner Shackles` 9, `Hive Prisoner Shackles` 5; **Observed**).
+- The AI `+0xb0` float is SensoryData `+0x88` (slot 13's object), the summed aggression of the sensed characters whose fight targets this one
+  ([perception](perception.md), `FUN_140854370`): someone is attacking it. Meitou: `CharacterSnapshot.Threatened` (`SenseBlock.ThreatToMe` > 0,
+  one per such attacker). Sections 9 and 5 are the ARMOUR `slot` values of the shackle records (`Prisoner Shackles` 9, `Hive Prisoner Shackles` 5; **Observed**).
 - A portrait is re-rendered when its flags change, when its character changes, or when PortraitData `+0x30` / `+0x58` is set.
 - A cell wider than 94 px switches `NameText` to a larger font.
 

@@ -102,7 +102,7 @@ sealed class SquadPanel(PlayerInterface player)
     /// <summary>
     /// The squads the HUD has a tab for: those with members (an empty squad has none, even when active, <c>FUN_140416140</c>).
     /// </summary>
-    List<SquadView> SquadTabSquads() => [.. player.Session.CurrentSnapshot.PlayerSquads.Where(s => s.Members.Count > 0)];
+    internal List<SquadView> SquadTabSquads() => [.. player.Session.CurrentSnapshot.PlayerSquads.Where(s => s.Members.Count > 0)];
 
     /// <summary>
     /// A squad tab pressed: the squad bar shows that squad.

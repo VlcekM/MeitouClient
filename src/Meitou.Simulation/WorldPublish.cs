@@ -140,7 +140,7 @@ public sealed partial class World
     /// <param name="KoSlot">The selection's first member that could knock someone out from behind (-1: none).</param>
     /// <param name="LeadSlot">The selection's lead (-1: none).</param>
     /// <param name="Pointed">The character under the pointer.</param>
-    /// <param name="Aggro">The senses, for the stealth KO's spotted test (only with a knock-out candidate).</param>
+    /// <param name="Aggro">The senses: the threat to each character and the stealth KO's spotted test.</param>
     /// <param name="Talk">The dialogue system, for the trader flag.</param>
     /// <param name="Combat">The fights.</param>
     /// <param name="BodyConstants">The body system's constants.</param>
@@ -168,7 +168,7 @@ public sealed partial class World
 
         var pointed = _publishedPointed = Player.Pointed;
         bool allGrids = _publishedAllGrids = Player.AllSelectedGrids;
-        var aggro = koSlot >= 0 ? SystemOf<AggroSystem>() : null;
+        var aggro = SystemOf<AggroSystem>();
         var talk = SystemOf<Dialogue.DialogueSystem>();
         var combat = SystemOf<Combat.CombatSystem>();
         var beds = SystemOf<Locks.BedSystem>();
@@ -679,6 +679,7 @@ public sealed partial class World
         var population = f.Population;
 
         s.InCombat = cold?.InCombat ?? false;
+        s.Threatened = f.Aggro?.SensesOf(i) is { ThreatToMe: > 0 };
         s.Attacking = combat?.Playing(id, Tick) is { IsAttack: true };
         s.CombatMode = cold is not null && combat is not null && CharacterFacts.InCombatMode(combat, table, id, cold, true, true);
         s.FightsPlayer = fightsPlayer;

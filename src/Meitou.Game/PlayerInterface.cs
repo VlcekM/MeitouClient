@@ -138,6 +138,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal SquadPanel SquadWindows => field ??= new(this);
     /// <summary>
+    /// The HUD squad tabs' danger pulse (docs/game/ui-screens.md "Squad bar").
+    /// </summary>
+    internal SquadTabAlerts SquadTabAlerts => field ??= new(this);
+    /// <summary>
     /// The Overview's faction tab (FactionsScreen, docs/game/ui-screens.md "Faction tab").
     /// </summary>
     internal FactionWindow FactionWindow => field ??= new(this);

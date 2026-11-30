@@ -395,30 +395,38 @@ sealed class PortraitBar(PlayerInterface player)
     }
 
     /// <summary>
-    /// The original's flags (<c>FUN_140414dc0</c>). Its danger test reads a float of the character's AI that is not decoded (eating also waits while
-    /// it is above 0); Meitou takes "in a fight" for it. Being eaten (<c>+0x279 &amp; 7</c>, <see cref="BodyStatus.BeingEaten"/>) also flashes, and
-    /// sets <c>Eaten</c>.
+    /// The original's flags (<c>FUN_140414dc0</c>); being eaten (<c>+0x279 &amp; 7</c>, <see cref="BodyStatus.BeingEaten"/>) also sets <c>Eaten</c>.
     /// </summary>
     PortraitState PortraitStateOf(CharacterSnapshot m, Vector3 eye, Vector3 focus)
     {
         var s = PortraitState.None;
         if (m.Selected) s |= PortraitState.Selected;
+        if (InDangerAway(m, eye, focus)) s |= PortraitState.Hurt;
 
         bool dead = m.Body is { Dead: true } or { Unconscious: true };
         bool carried = !m.CarriedBy.IsNone;
-        bool eaten = m.Body is { BeingEaten: true };
-        bool down = dead || carried;
-        bool farAway = Vector3.DistanceSquared(m.Position, eye) >= 1e6f && Vector3.DistanceSquared(m.Position, focus) >= 1e5f;
-        bool inDanger = !down && m.InCombat && m.Prison is null || eaten;
-        if (farAway && inDanger) s |= PortraitState.Hurt;
-
-        if (eaten) s |= PortraitState.Eaten;
         if (dead || carried || m.InBed) s |= PortraitState.Faded;
+
+        if (m.Body is { BeingEaten: true }) s |= PortraitState.Eaten;
         if (m.CombatMode) s |= PortraitState.Combat;
         if (m.Body is { Hunger: < 1.25f }) s |= PortraitState.Hunger;
         if (m.Shackled) s |= PortraitState.Slave;
         if (m.Prison is not null) s |= PortraitState.Prison;
         return s;
+    }
+
+    /// <summary>
+    /// The squad bar's and squad tabs' danger test (<c>FUN_1404123a0</c>, docs/game/ui-screens.md "Portrait cells" flag 2): at least 1000 from the
+    /// camera and ~316 from its focus, and either up, not imprisoned and fought by someone it senses (<see cref="CharacterSnapshot.Threatened"/>), or
+    /// being eaten.
+    /// </summary>
+    internal static bool InDangerAway(CharacterSnapshot m, Vector3 eye, Vector3 focus)
+    {
+        bool farAway = Vector3.DistanceSquared(m.Position, eye) >= 1e6f && Vector3.DistanceSquared(m.Position, focus) >= 1e5f;
+        if (!farAway) return false;
+
+        bool down = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone;
+        return !down && m.Threatened && m.Prison is null || m.Body is { BeingEaten: true };
     }
 
     /// <summary>

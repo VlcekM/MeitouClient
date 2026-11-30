@@ -715,6 +715,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     public bool InCombat { get; internal set; }
     /// <summary>
+    /// Someone sensed at its last look fights it (<see cref="Perception.SenseBlock.ThreatToMe"/> above 0, the original's SensoryData +0x88): the squad
+    /// portraits' and squad tabs' danger flash.
+    /// </summary>
+    public bool Threatened { get; internal set; }
+    /// <summary>
     /// A melee swing of its own is in progress (the combat system's attack technique playing, as the animation shows it), for a mod's weapon
     /// effects (docs/modding.md "Trails"). Display only.
     /// </summary>
