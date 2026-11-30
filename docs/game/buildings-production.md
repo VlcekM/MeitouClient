@@ -981,7 +981,7 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   Stick (a PLAYER_WEAPONS type no research enables) are never made to order. Of the models it then keeps only the highest-scored one
   (`FUN_1402b82a0`: the model's `PLAYER_WEAPONS` `weapon models` v0 plus that maker's `overall level`, the same for every model) and those whose
   `craft list fixed` is set (Refitted Blade, Catun No.3, Mk III and Edge Type 3 in the base data), and lists each unlocked type with those models,
-  best first (**Verified**, decompile; a model scored the same as the lowest kept so far is dropped). So once Mk II (55) is the best unlocked model, the
+  best first (**Verified**, decompile; a model scored the same as the lowest kept so far is dropped, which Meitou does not model: no base-game models tie). So once Mk II (55) is the best unlocked model, the
   Old Refitted Blade, Catun No.1 / No.2 and Mk I rows are gone and Refitted Blade and Catun No.3 stay. Meitou: `ProductionSystem.CanCraft` needs the
   type and model both enabled by a finished research, `CraftOptions` leaves out a weapon option no research could enable (#1227), and
   `ProductionSystem.ListedModels` marks the rows of other models unlisted (`CraftOptionView.Listed`; still published, so a queued craft keeps its
