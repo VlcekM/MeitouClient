@@ -87,6 +87,10 @@ public sealed class CoarseRoute
     /// The player's buildings' crossings (same layout as <see cref="_crossings"/>), replaced whole by <see cref="SetPlayerObstacles"/>.
     /// </summary>
     volatile byte[] _playerCrossings = [];
+    /// <summary>
+    /// The player's buildings' footprints the last <see cref="SetPlayerObstacles"/> gave, for <see cref="CrossesPlayerBuildings"/>.
+    /// </summary>
+    volatile Vector2[][] _playerHulls = [];
 
     /// <summary>
     /// Serialises the searches: there is one search buffer.
@@ -131,7 +135,46 @@ public sealed class CoarseRoute
     /// <summary>
     /// Sets the player's buildings (footprints as for the constructor's obstacles), replacing the last set; the next search sees them.
     /// </summary>
-    public void SetPlayerObstacles(IReadOnlyList<Vector2[]> hulls) => _playerCrossings = hulls.Count == 0 ? [] : Crossings(hulls);
+    public void SetPlayerObstacles(IReadOnlyList<Vector2[]> hulls)
+    {
+        _playerCrossings = hulls.Count == 0 ? [] : Crossings(hulls);
+        _playerHulls = [.. hulls.Where(h => h.Length >= 3)];
+    }
+
+    /// <summary>
+    /// Whether the straight line from <paramref name="a"/> to <paramref name="b"/> (X/Z) meets one of the player's buildings' footprints: a road the
+    /// player walled across (the level data's roads are laid through its own towns' gates, so only the player's buildings are tested).
+    /// </summary>
+    public bool CrossesPlayerBuildings(Vector3 a, Vector3 b)
+    {
+        var hulls = _playerHulls;
+        if (hulls.Length == 0) return false;
+
+        var from = new Vector2(a.X, a.Z);
+        var to = new Vector2(b.X, b.Z);
+        var min = Vector2.Min(from, to);
+        var max = Vector2.Max(from, to);
+        foreach (var hull in hulls)
+            if (Overlaps(hull, min, max) && Meets(from, to, hull)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the hull's bounding box overlaps the box from <paramref name="min"/> to <paramref name="max"/>.
+    /// </summary>
+    static bool Overlaps(Vector2[] hull, Vector2 min, Vector2 max)
+    {
+        var lo = hull[0];
+        var hi = hull[0];
+        foreach (var p in hull)
+        {
+            lo = Vector2.Min(lo, p);
+            hi = Vector2.Max(hi, p);
+        }
+
+        return lo.X <= max.X && hi.X >= min.X && lo.Y <= max.Y && hi.Y >= min.Y;
+    }
 
     /// <summary>
     /// World X or Z of the grid's first cell edge (the world's -X/-Z edge).
