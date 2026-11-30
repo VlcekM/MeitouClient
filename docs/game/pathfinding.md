@@ -690,7 +690,7 @@ built with one of them. The survey therefore builds each interior with the layou
 interior group whether the original connects it (mesh connections in its streaming set) and whether ours, the interior whose hull holds most of its
 faces, is reached from the street (over kept polygons, joins and links from the exterior's kept polygons once the zone's kept set is resolved alone or,
 with `--around n`, with its neighbours; a polygon its own pruning kept must be reached; in its zone or a neighbour's); SEALED marks connected
-in the original but not reached in ours. **Observed** (`towns`, 282 zones, 1073 groups, 1049 connected): 5 sealed: 4 ruins and the intact `24.18:8-` below (cut in plan instead of under the mask's underside, Carvers, L-House `14.56:12-`,
+in the original but not reached in ours. **Observed** (`towns`, 282 zones, 1073 groups, 1049 connected): 5 sealed: 4 ruins and the intact `24.18:8-` below (cut in plan instead of under the mask's underside, Carvers, L-House `14.56:12-` (Drifter's Last's shop; #1776's save, `probe path`: no path in or out before, both found after),
 Watchtower `35.2:2-` and Snailhouse `47.32:2-` are sealed too), 3 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
 `--compare` 20.32, 18.35, 21.42 unchanged by the rules below. The ruins' original groups mostly hold the intact interior (14.5 Outposts: our ruins covered
 13 % of their faces), so those tiles were built with the building standing; the original rebuilds them as ruins at load ("Ruin joins" above; coverage
