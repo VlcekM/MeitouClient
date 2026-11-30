@@ -1466,6 +1466,11 @@ public sealed partial class UiHost
         bool textBox = node.Kind == UiNodeKind.TextBox;
         if (textBox) AddTextBoxProperties(node, properties);
         AddLooks(node, opacity, properties);
+        if (node.Tooltip.Length > 0)
+        {
+            properties[UiTooltips.Type] = "0";
+            properties[UiTooltips.Text] = ModText(owner, node.Tooltip);
+        }
 
         string skin = textBox && style.Skin.Length == 0 ? TextBoxSkin : style.Skin;
         string text = textBox ? node.Text : ModText(owner, node.Text);
