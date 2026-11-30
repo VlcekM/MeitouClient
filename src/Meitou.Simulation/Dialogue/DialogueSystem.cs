@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -575,6 +576,15 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         _population?.Focus is { } focus && table.TryResolveNext(talker, out int p) && Vector3.Distance(table.Next[p].Position, focus) > CameraReach;
 
     /// <summary>
+    /// Event 1 without a pending interrupt is refused when its target, the talker, is in a campaign of its faction (<c>FUN_140684990</c> asks
+    /// <c>FUN_1409c4b90</c> of the talker, not of the NPC; docs/game/dialogue.md "Firing an event").
+    /// </summary>
+    bool TalkerInCampaign(World world, CharacterId npc, CharacterId talker, int ev) =>
+        ev == DialogueEvents.PlayerTalkToMe && !_interrupts.ContainsKey(npc)
+        && world.Characters.TryResolveNext(talker, out int t) && world.Characters.Cold(t) is { } tc
+        && CharacterFacts.Campaign(world, tc) is not null;
+
+    /// <summary>
     /// Fires <paramref name="ev"/> at <paramref name="npc"/> with <paramref name="player"/> as its target and opens the conversation
     /// (docs/game/dialogue.md "Player conversation"); <paramref name="playerStarted"/>: a player character's talk order opens it.
     /// </summary>
@@ -596,6 +606,11 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (StarterRefuses(npc, ev))
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: not opened, the starter of its last conversation still talks");
+            return;
+        }
+        if (TalkerInCampaign(world, npc, player, ev))
+        {
+            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, the talker is in a campaign");
             return;
         }
 

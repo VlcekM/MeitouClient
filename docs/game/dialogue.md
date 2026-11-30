@@ -153,7 +153,11 @@ does not lift this, only event 1 or the force does) and an owner in a building w
 in no building: its location, vfunc `0x1d8`, must be a building with `myInterior` (`+0x1f0`) whose `+0x10` is set, which it is only while the
 interior is shown). **Verified** in the Kenshi harness (#930's save, Hub bar): with the roof on, the barman greets no NPC customer; with Yosuke
 inside, he does, and for about 10 game seconds after Yosuke leaves (the interior's keep-open time). Meitou: `World.ShownInteriors`, which the host
-sets from its interior view; null (headless, tests) lifts the test. After a successful 3, 4,
+sets from its interior view; null (headless, tests) lifts the test. Event 1 without a pending interrupt is refused when its **target** (the
+talker) is in a campaign (`FUN_1409c4b90` of the target, any phase; **Verified** by disassembly, the target in `rcx`); the owner's campaign is
+not tested, so a campaign member without one talks as any NPC. The owner's campaign has two other readers, neither refusing: `FUN_14067aa50`
+reads it only after it has returned for a pending interrupt (**Verified** by disassembly), and `FUN_140672920`'s answer only gates fetching the
+event-1 root set (`FUN_1406726c0`), whose result its callers drop (**Verified**, decompile). Meitou: `DialogueSystem.TalkerInCampaign`. After a successful 3, 4,
 27, 66 or 67 that event has a 1.0 cooldown: the timer (Dialogue `+0xd0`, one per event) is set to 1.0 there and the dialogue update
 `FUN_140685090` takes its time step off every timer above 0, the step the bubble timers lose (**Verified**). It is the speaker's own, keyed by
 event alone: no squad, target or time of day is remembered for these events (the per-event counter and last target written at the end,

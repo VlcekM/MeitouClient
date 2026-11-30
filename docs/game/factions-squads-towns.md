@@ -1191,7 +1191,8 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   return is not in the decompile).
   Without an announcement the war manager posts the line itself and moves on, unless `FUN_140672a30(the leader's dialogue, 2)` (its +0x1a0 entry
   for event 2) is set. Meitou: `AiSystem.ActAnnounce` / `SendAnnouncements` -> `PopulationSystem.Announce`, `TaskFinished.AnnouncementOver`,
-  `PopulationSystem.LeaderDelivered`; the no-announcement branch's +0x1a0 test is not built. Talking to a campaign member (event 1) is refused without a pending `interrupt`.
+  `PopulationSystem.LeaderDelivered`; the no-announcement branch's +0x1a0 test is not built. A campaign member is talked to
+  (event 1) like any NPC; without a pending `interrupt` only a talker in a campaign is refused ([firing an event](dialogue.md#firing-an-event)).
   "Invasion with demands" (data): the announcement sets the negotiation as `interrupt`; paying 2000 (DA 8 + DA 38) retreats and requests it
   again in 42-56 h; refusing is DA 37 (attack); stabbing the speaker is DA 21 + DA 38 and the "EXTRA ANGRY" campaign in 20-50 h.
 

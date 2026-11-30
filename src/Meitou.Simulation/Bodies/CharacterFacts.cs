@@ -58,11 +58,16 @@ public static class CharacterFacts
 
     /// <summary>
     /// The campaign its faction's war manager holds the character's platoon in (<c>FUN_1409c4b90</c>, <b>Verified</b> by disassembly: none without a
-    /// platoon) is still in phase 0, marching to its target (the record's <c>+0xc0</c>). Read by the attack-on-sight finder and the leave-alone test.
+    /// platoon), in any phase.
     /// </summary>
-    public static bool MarchingToCampaign(World world, CharacterCold cold) =>
-        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { PlatoonId: >= 0 } squad
-        && world.Platoons.Find(squad.PlatoonId)?.Campaign is { Phase: 0 };
+    public static Population.CampaignInstance? Campaign(World world, CharacterCold cold) =>
+        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { PlatoonId: >= 0 } squad ? world.Platoons.Find(squad.PlatoonId)?.Campaign : null;
+
+    /// <summary>
+    /// The character's <see cref="Campaign"/> is still in phase 0, marching to its target (the record's <c>+0xc0</c>). Read by the attack-on-sight
+    /// finder and the leave-alone test.
+    /// </summary>
+    public static bool MarchingToCampaign(World world, CharacterCold cold) => Campaign(world, cold) is { Phase: 0 };
 
     /// <summary>
     /// The character's platoon is a <c>UniquePlatoon</c> (<c>Platoon</c> vfunc <c>0xb0</c> returns the platoon itself only for that class,
