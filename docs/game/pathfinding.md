@@ -894,7 +894,12 @@ units when no road path is active, with w from the character's faction `road pre
 after over 16 navmesh failures it falls back to the road route ("trying road network"). Nameless has 0.3, so player squads take roads too.
 Ours: the long route asks `RoadNetwork.Route` first (`NavAgent.RoadPreference`, `CharacterCold.RoadPreference`, kept on recruit/dismiss);
 when taken, the legs to and from the road are terrain-grid routes (engine choice) and the navmesh part reaches at most `RoadHandover`
-(1500) along it, so bends are not cut. Not built: the road try for a trip over 1000 within one loaded block (Meitou: navmesh only) and the road fallback after 16 navmesh
+(1500) along it, so bends are not cut. A road stretch that meets one of the player's buildings (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road)
+is no way through: the stretch from the last road point before it up to the point past it becomes one terrain-grid leg, round by the gate, and the
+road up to the wall is dropped with it (engine choice; the original walks its roads on the navmesh, which has the walls; the level data's roads run
+through its towns' gates, so only the player's buildings are tested). **Observed** (a player save with a walled town over the road in zone 53.40, its
+one gate in the south, caravan guards bound for Black Scratch): from inside the town the navmesh part followed the road to 150 short of the north
+wall, then turned back to the gate; now it heads for the gate at once (`RoadRouteTests`). Not built: the road try for a trip over 1000 within one loaded block (Meitou: navmesh only) and the road fallback after 16 navmesh
 failures (Meitou: no path, [unreachable goals](#unreachable-goals)). Both would send every such walker's request through `RoadNetwork.Route` on the path threads; left out until a
 measurement shows the cost, since most in-town trips exceed 1000 units.
 **Observed** (`HubNavigationTests`, road points in number order): Hub→Stack walks 23748 for 16898 straight at 0.3, 92 % within 400 of a road; at 0 it

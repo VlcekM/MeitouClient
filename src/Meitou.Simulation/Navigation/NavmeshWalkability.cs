@@ -917,20 +917,51 @@ public sealed partial class NavmeshWalkability : IWalkability
     {
         if (agent.RoadPreference <= 0 || Roads?.Route(new(from.X, from.Z), new(to.X, to.Z), agent.RoadPreference) is not { } via)
             return (Coarse.Find(from, to, agent.Water), false);
+
         // via: the join, the road's points, the leave, then the goal.
         var route = new List<Vector3> { from };
-        void Leg(Vector3 a, Vector3 b)
-        {
-            var leg = Coarse.Find(a, b, agent.Water);
-            if (leg.Count > 1) route.AddRange(leg.Skip(1));
-            else
-                route.Add(b);
-        }
-        Vector3 At(Vector2 p) => new(p.X, MathF.Max(_ground(p.X, p.Y), WorldWater.Height), p.Y);
-        Leg(from, At(via[0]));
-        for (int i = 1; i < via.Count - 1; i++) route.Add(At(via[i]));
-        Leg(route[^1], to);
+        Leg(route, from, At(via[0]), agent);
+        int kept = 0;
+        for (int i = 1; i < via.Count - 1; i++) kept = RoadPoint(route, kept, At(via[i]), agent);
+        Leg(route, route[^1], to, agent);
         return (route, true);
+
+        Vector3 At(Vector2 p) => new(p.X, MathF.Max(_ground(p.X, p.Y), WorldWater.Height), p.Y);
+    }
+
+    /// <summary>
+    /// Adds a road point to a road route and returns the index of the route's last point that a later blocked stretch keeps. A road the player
+    /// walled across (the walls of a town built over it) is no way through: the stretch from the last kept point up to the point past the wall
+    /// becomes one terrain-grid leg, which goes round by the gate, and the road walked up to the wall is dropped with it, so a walker in the town
+    /// does not follow the road to the wall first and turn back there (engine choice; the original walks its roads on the navmesh, which has the
+    /// walls; docs/game/pathfinding.md "Roads").
+    /// </summary>
+    int RoadPoint(List<Vector3> route, int kept, Vector3 point, NavAgent agent)
+    {
+        if (!Coarse.CrossesPlayerBuildings(route[^1], point))
+        {
+            route.Add(point);
+            return route.Count - 2;
+        }
+
+        // Blocked stretches in a row (the town's own houses on the road, then its wall) make one leg from before the first: a leg ending at a
+        // road point inside the town would walk there first.
+        var start = route[kept];
+        route.RemoveRange(kept + 1, route.Count - kept - 1);
+        Leg(route, start, point, agent);
+        return kept;
+    }
+
+    /// <summary>
+    /// Adds the terrain grid's leg from <paramref name="a"/> to <paramref name="b"/> to the route (its first point is the route's last), or
+    /// <paramref name="b"/> alone when the grid has none.
+    /// </summary>
+    void Leg(List<Vector3> route, Vector3 a, Vector3 b, NavAgent agent)
+    {
+        var leg = Coarse.Find(a, b, agent.Water);
+        if (leg.Count > 1) route.AddRange(leg.Skip(1));
+        else
+            route.Add(b);
     }
 
     /// <summary>
