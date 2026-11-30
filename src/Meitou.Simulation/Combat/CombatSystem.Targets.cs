@@ -455,11 +455,12 @@ public sealed partial class CombatSystem
     /// The fight threat of a character (<c>FUN_14099a190</c> on its <c>CombatClassAI</c>, <b>Verified</b>; docs/game/ai-tasks.md "Combat goals"), the
     /// value the protect finders give an ally or squad mate (143, 15, 288): 0 when it is down; 0.01 when exactly one attacker fights it and someone
     /// else already fights that attacker; else 0.25 n - 0.2 for n attackers (at most 5; none: 0), raised to 0.1 x the threat sum of its senses
-    /// (<see cref="SenseBlock.ThreatToMe"/>, <paramref name="senses"/>, its own); and 0.01 at least while it is in a fight. Engine reading: n is
-    /// every standing fighter whose target it is (<see cref="AttackerCount"/>) and the alerts' entries that do not fight it
-    /// (<see cref="AlertedNotFighting"/>; the original counts its engaged list, askers and pushes, at most 5), and
-    /// "someone else fights the attacker" is that attacker's own count above 1 (the original adds its refused askers, an approximation); Meitou's
-    /// threat sum adds 1 per threat where the original adds its aggression. As of the last tick; any thread after Schedule.
+    /// (<see cref="SenseBlock.ThreatToMe"/>, <paramref name="senses"/>, its own); and 0.01 at least while it is in a fight. n is its engaged list
+    /// (the original's count <c>+0x200</c>, at most 5): the standing fighters whose target it is that are on it (<see cref="OnEngagedList"/>) and
+    /// the alerts' entries that do not fight it (<see cref="AlertedNotFighting"/>), so a fighter still walking a path to it counts only once an
+    /// alert pushed it (#1744). Engine reading: "someone else fights the attacker" is that attacker's own count above 1 (the original adds its
+    /// refused askers, an approximation); Meitou's threat sum adds 1 per threat where the original adds its aggression. As of the last tick; any
+    /// thread after Schedule.
     /// </summary>
     public float FightThreat(World world, int slot, SenseBlock? senses)
     {
@@ -470,7 +471,7 @@ public sealed partial class CombatSystem
 
         int n = 0, only = -1, generation = prev[slot].Generation;
         foreach (var (_, _, _, a) in _index.AttackersOf(slot))
-            if (_read[a].TargetGeneration == generation && !_read[a].Down)
+            if (_read[a].TargetGeneration == generation && !_read[a].Down && OnEngagedList(world, slot, a))
             {
                 n++;
                 only = a;
@@ -483,6 +484,21 @@ public sealed partial class CombatSystem
         if (senses is not null) v = MathF.Max(v, 0.1f * senses.ThreatToMe);
 
         return v <= 0 && c.InCombat ? 0.01f : v;
+    }
+
+    /// <summary>
+    /// Whether fighter <paramref name="a"/>, whose target <paramref name="slot"/> is, is on that one's engaged list: it asked and joined
+    /// (<see cref="Listed"/>; a path chaser does not ask), it shoots (a shooter stands on the list while it targets, <see cref="CombatSlot.Ranged"/>),
+    /// or an alert pushed it (<see cref="AlertedAttackers"/>). As of the last tick.
+    /// </summary>
+    bool OnEngagedList(World world, int slot, int a)
+    {
+        if (Listed(in _read[a], in _read[slot]) || _read[a].Ranged) return true;
+
+        for (int k = 0; k < _alerted.Count(slot); k++)
+            if (AlertedAt(world, slot, k) == a) return true;
+
+        return false;
     }
 
     /// <summary>
