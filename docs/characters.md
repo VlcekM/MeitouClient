@@ -313,6 +313,8 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
 - **Modes**: 0 new game (`FUN_140872e00`: every player character after the start's `squad` spawns, with the start's `force race`), 1 in play
   (dialogue `DA_CHARACTER_EDITOR` on the talking player character; `DA_JOIN_SQUAD_WITH_EDIT` and slave purchases on the recruits). Mode 1
   hides the race, subrace and gender arrows; they are also hidden when there is no choice. Everything else works in both modes.
+- **Whose look** (Meitou): an edit applies to a player character only, except one from the F10 Edit characters window
+  ([ui-input](game/ui-input.md#edit-characters-window)), which opens mode 1 with `anyCharacter` and sends `EditCharacter.AnyCharacter`: any faction's.
 - **Race missing from the data** (Meitou, engine choice; #1344): a saved look whose `race` names a record no loaded mod has (a race mod removed
   since the save) is drawn with the race the world falls back to (`CharacterAppearance.Race`: its CHARACTER's race), and the editor's draft
   takes that race too (`CharacterDraft`'s `shown` race, written into the draft's `race`), not the data's first RACE (Garru, `3998-gamedata.base`).

@@ -32,6 +32,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// </summary>
         public bool Paid { get; } = paid;
         /// <summary>
+        /// The debug menu's Edit characters window opened it: the edits apply to any character (<see cref="EditCharacter.AnyCharacter"/>).
+        /// </summary>
+        public bool AnyCharacter { get; init; }
+        /// <summary>
         /// Whether the editor makes the start's characters or a plastic surgeon edits one.
         /// </summary>
         public EditKind Kind { get; } = kind;
@@ -150,9 +154,11 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// <summary>
     /// Opens the editor for <paramref name="characters"/> (the start's squad at creation; one character at a surgeon). Animals are listed too, as the
     /// original's window takes every character it is given (<c>FUN_1405f4dd0</c>): the Guy with a Dog start's dog is its second character. Characters
-    /// without a look are left out; nothing opens when none is left.
+    /// without a look are left out; nothing opens when none is left. With <paramref name="anyCharacter"/> (the debug menu's Edit characters window)
+    /// the edits apply to characters of any faction.
     /// </summary>
-    public bool OpenEditor(EditKind kind, IReadOnlyList<CharacterId> characters, CharacterId surgeon = default, bool paid = false)
+    public bool OpenEditor(EditKind kind, IReadOnlyList<CharacterId> characters, CharacterId surgeon = default, bool paid = false,
+        bool anyCharacter = false)
     {
         if (EditorData is null) return false;
         var listed = new List<CharacterId>();
@@ -168,7 +174,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         // Opened in play (the original's mode 1), the editor grows back the listed humans' shaven hair (FUN_1405f4dd0).
         if (kind != EditKind.Creation) player.Say(new InPlayEditorOpened(listed) { Tick = player.Session.World.Tick });
-        Editor = new EditorSession(kind, listed, animals, surgeon, paid);
+        Editor = new EditorSession(kind, listed, animals, surgeon, paid) { AnyCharacter = anyCharacter };
         Previews.Clear();
         player.FaithfulScreens.Open("editor");
         ShowEditorCharacter();
@@ -525,16 +531,20 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         long tick = player.Session.World.Tick;
         foreach (var (id, draft) in s.Drafts)
             if (s.Kind == EditKind.Surgery || draft.Version > 0 || draft.Name != s.StartNames[id])
-                player.Say(new EditCharacter(id, CharacterDraft.Copy(draft.Record), draft.Name, s.Kind) { Tick = tick,
-                    Surgeon = s.Surgeon, Paid = s.Paid });
+                player.Say(EditOf(s, id, CharacterDraft.Copy(draft.Record), draft.Name, tick));
         // An animal's page changes its name only (FUN_1405e9410 renames whichever character is shown).
         foreach (var (id, name) in s.AnimalNames)
-            if (name != s.StartNames.GetValueOrDefault(id))
-                player.Say(new EditCharacter(id, null, name, s.Kind) { Tick = tick, Surgeon = s.Surgeon, Paid = s.Paid });
+            if (name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
         if (s.Kind == EditKind.Creation) player.Say(new FinishCreation { Tick = tick });
         CloseEditor();
         player.Session.Simulation.SetSpeed(1);   // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40)
     }
+
+    /// <summary>
+    /// The session's edit of character <paramref name="id"/>: its new look (null: the name only) and name.
+    /// </summary>
+    static EditCharacter EditOf(EditorSession s, CharacterId id, Data.Fcs.FcsRecord? look, string name, long tick) =>
+        new(id, look, name, s.Kind) { Tick = tick, Surgeon = s.Surgeon, Paid = s.Paid, AnyCharacter = s.AnyCharacter };
 
     /// <summary>
     /// For the screenshot showcase: the open editor's character gets a new random look and name, and CONFIRM is pressed (the creation path end to
