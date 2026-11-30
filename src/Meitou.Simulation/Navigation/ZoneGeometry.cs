@@ -75,6 +75,52 @@ internal sealed class NavVolume(Vector2[] polygon, float yMin, float yMax)
     /// The prism's top height.
     /// </summary>
     public float YMax { get; } = yMax;
+
+    /// <summary>
+    /// For an interior mask carver or hull of a convex mask shape: the surface its exterior and interior meshes meet at (<see cref="NavHullCut"/>);
+    /// null for a carver cut straight down from <see cref="YMin"/>.
+    /// </summary>
+    public NavHullCut? Cut { get; set; }
+}
+
+/// <summary>
+/// Where a convex interior mask shape divides the exterior mesh from the interior one: the shape's underside, lowered by the carver drop. The
+/// original builds the mask as a 3D convex volume, both the exterior's carver and the interior's inverted clip (docs/game/pathfinding.md,
+/// "Carvers"), so what stands under a flared shape's underside beside its walls, a tower's door stair, is the exterior's. Over a point of the
+/// shape's plan, the exterior keeps what lies below <see cref="At"/> and the interior what lies at or above it.
+/// </summary>
+internal sealed class NavHullCut(Vector4[] undersides, float bottom, float top, float drop)
+{
+    /// <summary>
+    /// The shape's downward-facing planes, (unit normal outward with a negative Y, d) each.
+    /// </summary>
+    public Vector4[] Undersides { get; } = undersides;
+
+    /// <summary>
+    /// The height of the shape's lowest point, under which its underside does not reach.
+    /// </summary>
+    public float Bottom { get; } = bottom;
+
+    /// <summary>
+    /// The height of the shape's highest point, over which its underside does not reach.
+    /// </summary>
+    public float Top { get; } = top;
+
+    /// <summary>
+    /// How far under the underside the exterior is cut (the carver drop).
+    /// </summary>
+    public float Drop { get; } = drop;
+
+    /// <summary>
+    /// The height of the cut over (<paramref name="x"/>, <paramref name="z"/>): the underside there, the highest of its planes, less <see cref="Drop"/>.
+    /// </summary>
+    public float At(float x, float z)
+    {
+        float y = Bottom;
+        foreach (var p in Undersides) y = MathF.Max(y, -(p.X * x + p.Z * z + p.W) / p.Y);
+
+        return MathF.Min(y, Top) - Drop;
+    }
 }
 
 /// <summary>
@@ -287,6 +333,11 @@ internal sealed class ZoneGeometry
     /// of their merged convex hull. Empty for a single-shape mask (clipped by <see cref="InteriorHull"/>'s carvers).
     /// </summary>
     public IReadOnlyList<Vector2[]> InteriorPieces { get; init; } = [];
+
+    /// <summary>
+    /// The cut of each of <see cref="InteriorPieces"/>, null for a shape that is not convex (clipped in plan only).
+    /// </summary>
+    public IReadOnlyList<NavHullCut?> InteriorPieceCuts { get; init; } = [];
 
     /// <summary>
     /// For an interior mesh: the <see cref="Meitou.Data.World.BuildingKey"/> of the building it belongs to.

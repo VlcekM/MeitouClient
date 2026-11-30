@@ -125,30 +125,31 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The world-space vertices of a building's interior mask shapes, and each shape's plan polygon.
+    /// The world-space vertices of a building's interior mask shapes, and each shape's plan polygon with its cut (<see cref="HullCut"/>).
     /// </summary>
-    (List<Vector3> Points, List<Vector2[]> Pieces) MaskShapes(GameRecord building, Vector3 position, Quaternion rotation)
+    (List<Vector3> Points, List<Vector2[]> Pieces, List<NavHullCut?> Cuts) MaskShapes(GameRecord building, Vector3 position, Quaternion rotation)
     {
         var node = NodeMatrix(building, position, rotation);
         var points = new List<Vector3>();
         var pieces = new List<Vector2[]>();
+        var cuts = new List<NavHullCut?>();
         foreach (var (_, path) in MaskParts(building))
         {
             if (_collision.Get(path) is not { } prepared) continue;
             foreach (var shape in prepared.Shapes)
             {
-                var shapePoints = new List<Vector3>(shape.Vertices.Length);
-                foreach (var v in shape.Vertices)
-                {
-                    var w = Vector3.Transform(v, node);
-                    points.Add(w);
-                    shapePoints.Add(w);
-                }
+                var shapePoints = new Vector3[shape.Vertices.Length];
+                for (int i = 0; i < shapePoints.Length; i++)
+                    shapePoints[i] = Vector3.Transform(shape.Vertices[i], node);
+                points.AddRange(shapePoints);
+
                 var poly = NavGeometry.Footprint(shapePoints, 0, 0, 0).Polygon;
-                if (poly.Length >= 3) pieces.Add(poly);
+                if (poly.Length < 3) continue;
+                pieces.Add(poly);
+                cuts.Add(HullCut(shapePoints, shape));
             }
         }
-        return (points, pieces);
+        return (points, pieces, cuts);
     }
 
     /// <summary>
@@ -190,11 +191,12 @@ internal sealed partial class ZoneGeometryGatherer
             bool trackParts = false)
     {
         var node = NodeMatrix(site.Record, site.Position, site.Placement.Rotation);
-        var (points, pieces) = MaskShapes(site.Record, site.Position, site.Placement.Rotation);
+        var (points, pieces, cuts) = MaskShapes(site.Record, site.Position, site.Placement.Rotation);
         if (points.Count < 4) return null;
         float yMin = points.Min(p => p.Y), yMax = points.Max(p => p.Y);
         var hull = NavGeometry.Footprint(points, yMin, yMax, 0);
         if (hull.Polygon.Length < 3) return null;
+        if (pieces.Count == 1) hull.Cut = cuts[0];
         if (InteriorBox(site, hull.Polygon, tileWorld, pad) is not { } box) return null;
         var (boxMin, side, clipped) = box;
 
@@ -212,6 +214,7 @@ internal sealed partial class ZoneGeometryGatherer
             Margin = 8,
             InteriorHull = hull,
             InteriorPieces = pieces.Count > 1 ? pieces : [],
+            InteriorPieceCuts = pieces.Count > 1 ? cuts : [],
             InteriorOf = site.Placement.Key,
             TrackParts = ownOnly || trackParts,
             ClippedAtBorder = clipped,

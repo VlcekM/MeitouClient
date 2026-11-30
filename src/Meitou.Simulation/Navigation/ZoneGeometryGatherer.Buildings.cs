@@ -346,6 +346,12 @@ internal sealed partial class ZoneGeometryGatherer
     const float CarverDrop = 60;
 
     /// <summary>
+    /// The least downward Y of a convex mask shape's plane's unit normal for it to count as part of the underside: a vertical wall's plane gives no
+    /// height over the plan.
+    /// </summary>
+    const float UndersideMinY = 1e-4f;
+
+    /// <summary>
     /// Places a prepared shape. <paramref name="walkableSlope"/> 0: a cutting obstacle (all its triangles are <see cref="NavArea.Null"/>); otherwise
     /// a triangle is walkable up to that slope. <paramref name="carve"/>: a convex obstacle also removes the floor inside its volume
     /// (<see cref="NavSolid"/>).
@@ -453,9 +459,34 @@ internal sealed partial class ZoneGeometryGatherer
             yMax = Math.Max(yMax, pts[i].Y);
         }
         // A door painter needs some thickness to catch cells; a door's hull is only a few units deep (engine choice).
-        target.Add(NavGeometry.Footprint(pts, yMin - (carver ? CarverDrop : DoorPainterDrop), yMax, carver ? 0 : DoorPainterGrow));
+        var volume = NavGeometry.Footprint(pts, yMin - (carver ? CarverDrop : DoorPainterDrop), yMax, carver ? 0 : DoorPainterGrow);
+        if (carver) volume.Cut = HullCut(pts, shape);
+        target.Add(volume);
+
         if (carver) stats.Carvers++;
         else stats.Painters++;
+    }
+
+    /// <summary>
+    /// The cut between the exterior and the interior under a convex interior mask shape placed at <paramref name="pts"/>: its underside lowered by
+    /// <see cref="CarverDrop"/> (<see cref="NavHullCut"/>); null for a shape that is not convex, which is cut straight down.
+    /// </summary>
+    static NavHullCut? HullCut(Vector3[] pts, PreparedShape shape)
+    {
+        if (!shape.IsConvex || pts.Length < 4) return null;
+
+        var lo = new Vector3(float.MaxValue);
+        var hi = new Vector3(float.MinValue);
+        foreach (var p in pts)
+        {
+            lo = Vector3.Min(lo, p);
+            hi = Vector3.Max(hi, p);
+        }
+        if (Solid(pts, shape.Indices, lo, hi) is not { } solid) return null;
+
+        // A wall leaning a hair outward gives heights far off the shape near its foot; Bottom and Top bound them.
+        var undersides = solid.Planes.Where(p => p.Y < -UndersideMinY).ToArray();
+        return undersides.Length == 0 ? null : new NavHullCut(undersides, lo.Y, hi.Y, CarverDrop);
     }
 }
 

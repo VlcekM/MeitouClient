@@ -630,9 +630,9 @@ a closed door). A door painter that stops short of the hull leaves such a strip 
 over only 2.2 and 5.1, so no walker got in or out; now paths from all four floors reach the street, and none with the doors closed. In 9 zones this
 doc names (13.23, 14.23, 18.35, 18.39, 19.29, 20.32, 21.42, 38.29, 47.16) that is the only new link; `--compare-interiors towns` is unchanged.
 When neither joins, the interior polygons connected to the door polygons within 32 units of them join the exterior polygons their open
-edges face: a raised sill reached by steps (~47..52°) that cross the hull, whose lower part is the exterior's (cut at the hull: Y351 for
-`29-rebirth-INGAME`, door Y365..380; Y418 for `27-`, door Y430..441) and upper part the interior's, meeting on the hull's edge.
-**Observed** (zone 18.35, scratch probe): both rooms reached from the street; no other door in 18.35, 19.29, 20.29, 20.32, 21.32, 21.42 needs it.
+edges face: a raised sill reached by steps that cross the hull, the lower part the exterior's and the upper part the interior's. A
+Watchtower's door stair (18.35 `27-`/`29-`, 47.16 `2425-`) lies under its mask's underside, so it is the exterior's up to the doorway
+(Carvers) and the door joins door polygons directly, as every door in 18.35 and 47.16 does (**Observed**, `navmesh --verbose`).
 A step ends the search only when it links one of the door's polygons that the interior's own seed pruning kept (any of them when it kept none of that
 door's, for example in an interior no seed reaches); links from the others are still made. An obstacle across a doorway can cut a piece of the door's
 polygons off the rest: that piece is pruned, can face the ground while the kept door polygons face only the obstacle's cut, and its link alone left
@@ -690,7 +690,8 @@ built with one of them. The survey therefore builds each interior with the layou
 interior group whether the original connects it (mesh connections in its streaming set) and whether ours, the interior whose hull holds most of its
 faces, is reached from the street (over kept polygons, joins and links from the exterior's kept polygons once the zone's kept set is resolved alone or,
 with `--around n`, with its neighbours; a polygon its own pruning kept must be reached; in its zone or a neighbour's); SEALED marks connected
-in the original but not reached in ours. **Observed** (`towns`, 282 zones, 1073 groups, 1049 connected): 32 sealed (28 ruins; intact `24.18:8-` below, `14.56:12-`, `35.2:2-`, `47.32:2-`), 3 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
+in the original but not reached in ours. **Observed** (`towns`, 282 zones, 1073 groups, 1049 connected): 5 sealed: 4 ruins and the intact `24.18:8-` below (cut in plan instead of under the mask's underside, Carvers, L-House `14.56:12-`,
+Watchtower `35.2:2-` and Snailhouse `47.32:2-` are sealed too), 3 reached in ours only; **Verified** (`InteriorJoinSweepTests`): none intact sealed in the interior coverage zones, 28.43, 37.35 and 54.59 (87 connected intact matched);
 `--compare` 20.32, 18.35, 21.42 unchanged by the rules below. The ruins' original groups mostly hold the intact interior (14.5 Outposts: our ruins covered
 13 % of their faces), so those tiles were built with the building standing; the original rebuilds them as ruins at load ("Ruin joins" above; coverage
 rises in 14.5 13→40 %, 16.3 8→23 %, 18.45 0→89 %, 19.41 74→78 %, 53.26 62→74 %). The intact ones, by cause (**Observed**, `--interior`, `--probe`, the original's connection edges): unseeded doorless
@@ -987,8 +988,25 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     with flags 0, i.e. without CARVER_ERODE_EDGES, the only flag). A carver removes the navmesh inside it, so the exterior navmesh has a hole where a house's interior is; the interior is built separately.
     **Observed** (original tiles 23.22, 24.22, point-in-polygon on a 5-unit grid within 40 of the origin): no exterior polygon under Old Storm
     House `407-`, Stephouse `560-`, Storm House `403-`/`671-`, Bughouse `433-` (0 of 289 points each), although their terrain lies 14..26 below
-    the hull's floor. Meitou: a shell is a building `IsShellWithInterior` ("Own builder", shells); its interior mask carver reaches `CarverDrop` (60) below its hull (engine choice); from the hull's bottom only, the
-    ground under raised floors stayed as a crawlspace joined to the street and Blister Hill's residents walked under its houses.
+    the hull's floor. The volume is the shape points' 3D convex hull, not a plan prism (**Observed**, decompile: `FUN_1403c1ae0`, the door
+    painters and the interior job below all pass the points to `FUN_140d35440`, which fills the volume's planes (+0x10) and geometry (+0x20)
+    through `FUN_140fb5260`, a hull build in Havok's convex-hull utility's call shape, then its box from that geometry; the tiles below agree). **Observed** (original tiles, `--survey-interiors`, 119 intact
+    interiors in 11 town zones): no interior face lies under its hull's lowest point (lowest +0.3). The Watchtower's mask flares out: in 18.35
+    `29-rebirth-INGAME` its underside over the door stair lies at 446..647 (lowest point 351, floor 375), and the original's exterior holds that stair inside the
+    hull's plan from the ground up to ~370, where its interior begins (Watchtowers' lowest interior faces: +18.7..19.8). Meitou: a shell is a
+    building `IsShellWithInterior` ("Own builder", shells). Under a convex mask shape the exterior and interior meshes divide at one surface,
+    the shape's underside lowered by `CarverDrop` (60, engine choice; `NavHullCut`): the carver removes what lies over it up to the shape's top
+    (`NavHullCarving.RemoveOver`), the interior what lies under it (`RemoveUnder`; per piece for a multi-shape mask), so no strip is left to
+    neither; a shape that is not convex is cut straight down from its lowest point less `CarverDrop`. Cut from the hull's bottom only, the
+    ground under raised floors stayed as a crawlspace joined to the street and Blister Hill's residents walked under its houses. **Observed**
+    (#1755, End Poem's Watchtower at the Hub, `20.32:146641-End Poem-INGAME`, scratch install with the mod, `navmesh --path`): placed low, its
+    stair runs ~30 under the terrain at the edge of the hull's plan; carved in plan, the terrain over it was gone and the interior held the
+    buried stair, so the door joined nothing and a walker on it stood 14 under the ground. With the cut, terrain and stair are the exterior's
+    up to the doorway, and paths reach the ground floor from the street and back (with the doors closed, none). **Observed** (18.35 `29-`,
+    72 points 80..105 from the hull's centre): the terrain under the flare is the original's exterior exactly where Meitou keeps it, at all
+    but one point. At Ancient Citadel `14.48:2-` the cut keeps a ring of ground under the overhanging rim, which the original's tile lacks;
+    it also lacks most of the ground round that Citadel that Meitou keeps (`--probe -82613,76950,280,8`, samples within 12 of the terrain:
+    both 292, ours only 2811).
   - **Door painters** (FUN_1403c4520): door shapes (group 5) of door buildings, searched in the AABB grown by 20 units on
     every side (the 20 is a search margin, not a painter size); the door shape's hull, its pose shifted by 5 units along
     one local axis, becomes a convex painter volume with material 4 (open door), so faces under a door get face data 4.
@@ -1052,8 +1070,9 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     27) or 0x82600 (groups 9, 10, 13, 19) when the building is destroyed. The building's own shapes: the points of
     its group-13 shapes (the `interior mask` hull) become one convex volume with `isInverted` set (hkaiConvexVolume
     +0x50, **Verified** against the reflection table), added as a carver, so everything **outside** the hull is
-    removed (Meitou clips a multi-shape mask to the union of its shapes' plan polygons instead, matching the per-shape
-    exterior carvers so non-convex buildings' interiors and exteriors meet at doorways); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it (furniture: its children or buildings inside it) give material
+    removed, under it too (Carvers above: the same 3D hull builder). Meitou clips a multi-shape mask to the union of its shapes' plan polygons
+    instead, matching the per-shape exterior carvers so non-convex buildings' interiors and exteriors meet at doorways, and drops what lies
+    under each shape's cut (Carvers above); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it (furniture: its children or buildings inside it) give material
     1 for WALKABLE and 0 otherwise; IGNORE ones are skipped. Vertices closer than 0.05 (squared, Havok) are merged. A
     destroyed building (virtual slot 0x330, below) adds the triangle meshes of its `destroyed boundary` XML to the geometry (fcs.def calls it the
     "Navmesh cutter for destroyed interior") with material 0, cutting (**Verified**: the triangle adder FUN_1403c0e80 writes its fifth argument
