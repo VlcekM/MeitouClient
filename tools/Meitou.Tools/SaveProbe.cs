@@ -1456,7 +1456,7 @@ static class SaveProbe
     /// The player character nearest a character named like <paramref name="name"/> is ordered to talk to it; up to 60 s for the conversation
     /// to open, then each line said with its choices, clicking <paramref name="choices"/> in turn (#737: a caged prisoner's talk).
     /// </summary>
-    static void Converse(ProbeWorld probe, string name, List<int> choices)
+    internal static void Converse(ProbeWorld probe, string name, List<int> choices)
     {
         var t = probe.Characters;
         var players = Enumerable.Range(0, t.HighWater).Where(j => t.Next[j].Alive && t.Cold(j) is { IsPlayer: true }).ToList();
@@ -1492,7 +1492,7 @@ static class SaveProbe
     /// The talk lines and bubbles said since the last call, and the dialogue log's talk, say and bubble entries (a Talk that ends at once shows no
     /// window, only its bubble).
     /// </summary>
-    static void PrintTalk(World world)
+    internal static void PrintTalk(World world)
     {
         foreach (var line in world.TakeSaid()) Console.WriteLine($"  SAID {line.Owner}: {line.Text}");
         foreach (string line in world.DialogueLines.Take()) Console.WriteLine($"  LOG {line}");
@@ -2431,8 +2431,10 @@ static class SaveProbe
               kill <cage id> [rounds] [interval] [unarm]  the leader is caged and every kill timer held due: the cage owner's people on 135 Kill
                                        random prisoner (step, weapon, fists) and the Kill jobs on the leader; unarm takes their weapons first
               escape <cage id> [rounds] [interval] [x z]  the leader is caged, sneaks out and walks to x z: who sees, has spotted or fights it (#776)
-              wars [start <campaign> | arrive | resave <folder>]...  campaigns and Upcoming Events after each step: start one against the
-                                       nearest player town, its raiders at it, or a save and load through the folder (#861)
+              wars [start <campaign> | arrive | resave <folder> | follow <rounds> <interval> | converse <name> [choice...]]...
+                                       campaigns and Upcoming Events after each step: start one against the nearest player town, its
+                                       raiders at it, a save and load through the folder (#861), the campaigns and lines said over time,
+                                       or a talk with a character clicking the choices (#1735)
               uniques [name]           the unique-character table (claimed, state, handle) and every character made from each record
               recruit <name>           a character joins the player, its save platoon unloads: the members it would make again
               hire <name|-|#platoon> <jump|walk> <dx> [rounds] [interval] [save folder]

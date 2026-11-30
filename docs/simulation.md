@@ -726,7 +726,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
 - **Data** (`Meitou.Data`, `CampaignData` from FACTION_CAMPAIGN, cached per inheritance mode): ranges × 10, `repeat limit` × 24, weighted
   trigger lists, phase packages. Fourth switch, **Raids as written** (`CampaignAncestorsOnce`): Meitou applies each ancestor's list entries
   once; Faithful twice, as the original (doubled weights and trigger chances).
-- **War manager** (serial, in faction order at the population look; every rule reads the game clock, so the cadence does not matter): the
+- **War manager** (serial, one faction a tick; every rule reads the game clock, so the cadence does not matter, but for the phase-0 wait on an
+  announcement, [campaigns](game/factions-squads-towns.md#campaigns)): the
   6 h roll, the chance with the linear falloff and `raidFrequencyMult`, targets among `World.Buildings.Towns` (biome groups, no-go zones; only a player town
   with a player character within 1250, slot 70; none with occupiers for a non-hostile campaign; the town level from its finished buildings), requests with due times, redirects (a running campaign too: `Redirect`) and retries, the
   `trigger player ally` help, and DIALOGUE_LINE `trigger campaign` (`TriggerFromDialogue`, keyed off the speaker and tick). Rolls

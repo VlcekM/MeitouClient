@@ -1341,7 +1341,8 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The announcements the thinks asked for (serial, slot order): each asker's arrival line on its run's first update, then its campaign's
-    /// <c>dialog announcement</c> when its rules let it (<see cref="PopulationSystem.Announce"/>), which marks the run's line said.
+    /// <c>dialog announcement</c> when its rules let it (<see cref="PopulationSystem.Announce"/>), which marks the run's line said. An asker whose
+    /// campaign's announcement is over (<see cref="PopulationSystem.AnnouncementOver"/>) says neither.
     /// </summary>
     void SendAnnouncements(World world)
     {
@@ -1352,6 +1353,11 @@ public sealed partial class AiSystem
             if (table.Cold(s) is not { Ai: { AnnounceAsk: true } mind }) continue;
 
             mind.AnnounceAsk = false;
+
+            // The original's leader did not announce again once delivered, before the war manager ended the wait and the next package took over
+            // (Observed, #1735; why is not worked out), where Meitou's think takes 129 up anew within ticks.
+            if (population?.AnnouncementOver(world, table.IdOf(s)) == true) continue;
+
             bool arrival = !mind.ArrivalSaid;
             mind.ArrivalSaid = true;
             if (population?.Announce(world, table.IdOf(s), arrival) == true) mind.Announced = true;

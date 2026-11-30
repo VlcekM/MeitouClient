@@ -1173,11 +1173,22 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   leader within 2500 of the camera and a target-faction member within 2500 of it (`FUN_140354990`), `dialog announcement` fires as event 2
   ANNOUNCEMENT with no target (`FUN_140685750`; its start cuts the camera to the leader, [dialogue](dialogue.md#ambient-conversations)) and sets +0x78. While +0x78 is set the update waits for the conversation's end (+0x79,
   `FUN_140671c60`); then with `FUN_140673830(dialogue, 2)` true the run is finished (slot 4 `FUN_140333f60`) and the plan step ends it, else +0x78
-  is cleared and it announces again. A fresh 129 never passes the scorer's done test (slot 4 false), so it is planned again and repeats while the
-  leader stands at the target and the conditions hold.
+  is cleared and it announces again. A fresh 129 never passes the scorer's done test (slot 4 false), so it can be planned again.
+  **Observed** (Kenshi harness, 1.0.65, issue #1735's save: a Western Hive materials caravan at the player's outpost, camera on its leader; three
+  talks ending in the trade reply, one run left alone): once delivered the leader did not announce again; its goal turned 128 Retreating
+  (phase 2, the retreat package) 9 to 44 frames after the reply, and left alone after "Why are you ignoring us, no-hives?", the chain's last
+  lines ("We hope you don't starve...", none with an effect) going on while it retreated; the war manager's cursor lapped 103 factions there (one
+  a frame). What keeps a fresh 129 from announcing first is not worked out. Meitou, whose think takes 129 up anew within ticks, keeps that
+  outcome: an announcement asked while the campaign has left phase 0
+  for a phase with a package of its own, or waits in phase 0 with its lead platoon arrived and the leader's message delivered, is not said, so
+  the war manager's next turn ends the wait (`PopulationSystem.AnnouncementOver`).
 - **The phase-0 wait** (`FUN_1409c70f0`, **Verified**): with a `dialog announcement` (`FUN_1409c6fc0`) the campaign stays in phase 0 until the lead
   platoon's effective leader (`FUN_14079aea0`) exists and `FUN_140673830(its dialogue, 2)` is true, with no time limit and no "has arrived" line of its
   own; an unloaded leader platoon resolves no leader character (**Observed**), so it waits. So a talk with the leader holds phase 0 until it ends.
+  Platoon slot 25 (`FUN_1409c4570`) sets a phase-0 campaign of the platoon to phase 2, its phase start now; the conversation end's call
+  (`FUN_140674830`, events 1 and 2) goes through slot 22 of the object at the speaker's ActivePlatoon `+0x78`, which is `FUN_1407f22f0`
+  (returns null) in 1.0.68's `Platoon` vtable (**Observed**: that object is a `Platoon` by RTTI in 1.0.65 with `kh peek`; `FUN_140791b10`'s
+  return is not in the decompile).
   Without an announcement the war manager posts the line itself and moves on, unless `FUN_140672a30(the leader's dialogue, 2)` (its +0x1a0 entry
   for event 2) is set. Meitou: `AiSystem.ActAnnounce` / `SendAnnouncements` -> `PopulationSystem.Announce`, `TaskFinished.AnnouncementOver`,
   `PopulationSystem.LeaderDelivered`; the no-announcement branch's +0x1a0 test is not built. Talking to a campaign member (event 1) is refused without a pending `interrupt`.
@@ -1209,7 +1220,7 @@ every message {1} is the campaign's name and {2} the target town's (the cancel m
 - Nest respawn delay after "wiped out", the default of `DAT_142133588` (the Number of nests multiplier option; **Unknown**, the exe image holds zeros there), the rule that makes `TownPopulationManager::vfunc_4`
   declare a town wiped out (**Observed** gates: roaming pool cap <= 3 and <= 25 roaming members).
 - Campaigns: TownBase slots 92 / 96, the disabled-town flag, what besides the two calls recomputes the town level,
-  the "fought a player squad" test, the A* road cost, `Platoon::vfunc_25` (sends phase 0 to 2), whether spawned campaign squads are `persistent`.
+  the "fought a player squad" test, the A* road cost, whether spawned campaign squads are `persistent`.
 - Unique characters: the `Character +0x279 & 7` gate and the 0.1 roll against a town list at platoon unload, platoon +0xac, the unit of
   `replacement time` (constant 2618.18 from `FUN_14066cd50`), UNIQUE_SQUAD_TEMPLATE `persistent` use,
   the polarity of the import handle test; other readers of `unique` (`FUN_14067b070` dialogue conditions, `FUN_1407609e0` / `FUN_140761550`) not opened.

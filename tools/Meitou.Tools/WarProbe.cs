@@ -22,7 +22,8 @@ using Meitou.Simulation.Saving;
 /// <c>arrive</c> puts the platoons of every campaign travelling to that town at it and runs until they are there and loaded, with the last
 /// announcement camera cut (#1692); <c>resave &lt;folder&gt;</c> saves the world into the folder as the game saves it, loads it again and
 /// settles it as long (#861: raids lost on a reload); <c>follow &lt;rounds&gt; &lt;interval&gt;</c> prints each loaded campaign's phase and
-/// leaders every interval ticks (<see cref="Follow"/>, #1702).
+/// leaders every interval ticks with the lines said (<see cref="Follow"/>, #1702); <c>converse &lt;name&gt; [choice...]</c> has the nearest player
+/// character talk to a character and clicks the choices (<see cref="SaveProbe.Converse"/>, #1735: a trade with a campaign's leader).
 /// </summary>
 static class WarProbe
 {
@@ -49,6 +50,7 @@ static class WarProbe
                 "arrive" => Arrive(current),
                 "resave" when i + 1 < args.Count => Resave(ref current, install, order, ticks, args[++i]),
                 "follow" when i + 2 < args.Count => Follow(current, int.Parse(args[++i]), int.Parse(args[++i])),
+                "converse" when i + 1 < args.Count => Converse(current, args, ref i),
                 _ => Failed("unknown step " + step),
             };
             if (!done) break;
@@ -73,9 +75,28 @@ static class WarProbe
         {
             foreach (var inst in population.Wars.SelectMany(w => w.Actives)) FollowLine(probe, population, inst);
             probe.PrintMessages();
+            SaveProbe.PrintTalk(world);
             probe.Tick(interval);
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// The <c>converse</c> step: the character named at <paramref name="i"/> + 1 and the choice numbers after it, up to the next word that is no
+    /// number; <paramref name="i"/> is left on the last argument taken.
+    /// </summary>
+    static bool Converse(ProbeWorld probe, List<string> args, ref int i)
+    {
+        string name = args[++i];
+        var choices = new List<int>();
+        while (i + 1 < args.Count && int.TryParse(args[i + 1], out int choice))
+        {
+            choices.Add(choice);
+            i++;
+        }
+
+        SaveProbe.Converse(probe, name, choices);
         return true;
     }
 
