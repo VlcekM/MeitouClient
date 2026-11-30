@@ -46,6 +46,11 @@ public sealed record PlacedMesh(
     public GameRecord? Material { get; init; }
 
     /// <summary>
+    /// A mesh the host moves every frame (a code mod's moving mesh): the renderer writes its motion for the temporal upscalers.
+    /// </summary>
+    public bool Moving { get; init; }
+
+    /// <summary>
     /// For building parts: the part's <c>building floor</c>, clamped to the building's floor range (at least 0..3; wider when standable collision
     /// reaches below 0 or above 3); in the interior view a part above the viewed floor is hidden (docs/formats/zones.md, "Interior view").
     /// </summary>

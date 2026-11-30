@@ -473,7 +473,7 @@ public static class PlayerOrders
     /// What the original's stop key does to a player character (<c>FUN_1407f6470</c>, which gives no order): its order queue, second list and
     /// goal go (<see cref="Wipe"/>), its task ends, and it no longer follows anyone (serial phases).
     /// </summary>
-    internal static void Stop(World world, int slot, CharacterCold cold)
+    public static void Stop(World world, int slot, CharacterCold cold)
     {
         Wipe(cold);
         TaskStart.End(world, slot, TaskEnd.Stopped);

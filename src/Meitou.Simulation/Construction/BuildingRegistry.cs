@@ -54,13 +54,43 @@ public sealed class BuildSite
     /// </summary>
     public string Name { get; set; } = "";
     /// <summary>
-    /// Where it stands.
+    /// Where it stands (it moves only with the carrier it is carried by, <see cref="Carried"/>).
     /// </summary>
-    public Vector3 Position { get; init; }
+    public Vector3 Position
+    {
+        get => _position;
+        init => _position = value;
+    }
     /// <summary>
     /// Its rotation.
     /// </summary>
-    public Quaternion Rotation { get; init; } = Quaternion.Identity;
+    public Quaternion Rotation
+    {
+        get => _rotation;
+        init => _rotation = value;
+    }
+    /// <summary>
+    /// <see cref="Position"/>'s value.
+    /// </summary>
+    Vector3 _position;
+    /// <summary>
+    /// <see cref="Rotation"/>'s value.
+    /// </summary>
+    Quaternion _rotation = Quaternion.Identity;
+    /// <summary>
+    /// Meitou: the carrier that carries it and where it stands there (docs/modding.md "Carriers"); null: none. Set by the carrier's mod.
+    /// </summary>
+    public Carriers.CarriedSite? Carried { get; set; }
+    /// <summary>
+    /// Meitou: carried in a carrier's closed space (<see cref="Carried"/>): out of the static world (the renderer, the navmesh, the fixtures),
+    /// drawn with its carrier; only a storage's inventory and a turret are used meanwhile. Set by the carrier's mod.
+    /// </summary>
+    public bool Stowed { get; set; }
+
+    /// <summary>
+    /// Moves it with the carrier that carries it (<see cref="BuildingRegistry.Move"/>).
+    /// </summary>
+    internal void MoveTo(Vector3 position, Quaternion rotation) => (_position, _rotation) = (position, rotation);
     /// <summary>
     /// Its floor.
     /// </summary>
@@ -213,6 +243,13 @@ public sealed class BuildSite
         h.Add(Floor);
         h.Add(Parent is null ? 0UL : Rng.StableHash(Parent));
         if (Outside) h.Add(0x4f757473);
+        if (Carried is { } mount)
+        {
+            h.Add(mount.Carrier.Owner);
+            h.Add(mount.Carrier.Number);
+            h.Add(mount.Local);
+            if (Stowed) h.Add(0x53746f77);
+        }
         if (MountedOn is not null) { h.Add(0x4d6f756e); h.Add(Rng.StableHash(MountedOn)); }
         h.Add(Owner);
         h.Add(Progress);
@@ -562,6 +599,21 @@ public sealed partial class BuildingRegistry
     public void Touch() => Version++;
 
     /// <summary>
+    /// The count of moves of carried sites (<see cref="Move"/>): what caches a site's place by <see cref="Revision"/> also reads.
+    /// </summary>
+    public int Moves { get; private set; }
+
+    /// <summary>
+    /// Moves a site a carrier carries (docs/modding.md "Carriers"); the next snapshot has it there. Serial phases.
+    /// </summary>
+    public void Move(BuildSite site, Vector3 position, Quaternion rotation)
+    {
+        site.MoveTo(position, rotation);
+        Moves++;
+        Version++;
+    }
+
+    /// <summary>
     /// Notes a change the host must act on (completed, turned back into a site, destroyed).
     /// </summary>
     public void Changed()
@@ -586,7 +638,9 @@ public sealed partial class BuildingRegistry
             list.Add(new BuildingSnapshot(s.Id, s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, materials,
                 s.Complete, s.Paused) { Dismantling = s.Dismantling, WallParent = s.WallParent, Public = s.Public, Outside = s.Outside,
                 TownName = s.LevelTown?.Name ?? FindTown(s.Town)?.Name, TownRecord = s.LevelTown?.Id, LevelPlacement = s.LevelPlacement,
-                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName });
+                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName,
+                Carrier = s.Carried?.Carrier, CarriedAt = s.Carried?.Local ?? default, CarriedTurn = s.Carried?.Turn ?? Quaternion.Identity,
+                Stowed = s.Stowed });
         }
 
         _publishedVersion = Version;

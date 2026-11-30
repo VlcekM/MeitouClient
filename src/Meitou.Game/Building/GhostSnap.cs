@@ -87,10 +87,16 @@ public static class GhostSnap
     const float NodeRayPickRadius = 14;
 
     /// <summary>
+    /// The record a carrier floor's mount node goes by as a snap target (docs/modding.md "Carriers"): a snap node of no host building, found as
+    /// a building's node is.
+    /// </summary>
+    public const string CarrierNode = "meitou:carrier-mount";
+
+    /// <summary>
     /// The target of <paramref name="candidates"/> that the ghost of <paramref name="building"/> takes for the cursor at <paramref name="cursor"/>:
     /// of the buildings of its <c>snaps to</c> records, the one whose bounding box is nearest the cursor within <see cref="Reach"/> (its origin
-    /// without a box); of snap nodes (collected for its node type), the nearest within <see cref="NodeReach"/> (<see cref="TurretNodeReach"/> for a
-    /// turret) in 3D, direct ray hover preferred when <paramref name="ray"/> is given; null when none does.
+    /// without a box); of snap nodes (collected for its node type, carrier floors' mount nodes among them), the nearest within <see cref="NodeReach"/>
+    /// (<see cref="TurretNodeReach"/> for a turret) in 3D, direct ray hover preferred when <paramref name="ray"/> is given; null when none does.
     /// </summary>
     public static SnapTarget? Find(BuildingBuildData building, Vector3 cursor, IEnumerable<SnapTarget> candidates,
         (Vector3 Origin, Vector3 Direction)? ray = null)
@@ -105,9 +111,10 @@ public static class GhostSnap
         float nodeReach = building.HasGunTurret ? TurretNodeReach : NodeReach;
         foreach (var target in candidates)
         {
-            if (target.Host is null && !building.SnapsTo.Contains(target.Record)) continue;
+            bool node = target.Host is not null || target.Record == CarrierNode;
+            if (!node && !building.SnapsTo.Contains(target.Record)) continue;
 
-            if (target.Host is not null)
+            if (node)
             {
                 if (ray is { } r)
                 {

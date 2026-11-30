@@ -150,7 +150,7 @@ static void UseVisitors(ModContext c) => c.Dependency<VisitorsMod>("settlement.v
 
 ## Compatibility
 
-- `ModApi.Version` is 3 and `ModApi.MinimumVersion` 1. API 1 and 2 manifests load as before; a mod naming a newer API than the game's is
+- `ModApi.Version` is 4 and `ModApi.MinimumVersion` 1. API 1 and 2 manifests load as before; a mod naming a newer API than the game's is
   refused.
 - `CodeModManifest` keeps its API 1 four-parameter constructor and four-part `Deconstruct` beside the six-part ones. `ModApi.Version` is a
   `const`, so an API 1 DLL keeps the 1 it was compiled with.

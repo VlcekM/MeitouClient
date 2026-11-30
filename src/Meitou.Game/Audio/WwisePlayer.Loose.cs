@@ -41,6 +41,11 @@ public sealed partial class WwisePlayer
         [new WwiseAttenuationCurve(2, [new WwiseCurvePoint(0, 0, 4), new WwiseCurvePoint(LooseReach, -1, 4)])], []);
 
     /// <summary>
+    /// The attenuations of the generated sounds by their reach (the audio thread's).
+    /// </summary>
+    readonly Dictionary<float, WwiseAttenuation> _streamAttenuations = [];
+
+    /// <summary>
     /// The next object id a loose sound's node takes.
     /// </summary>
     uint _nextLoose = FirstLooseId + 1;
@@ -105,13 +110,71 @@ public sealed partial class WwisePlayer
     }
 
     /// <summary>
-    /// A loose sound's node: its volume, the SFX bus and the loose attenuation when placed, else 2D on the master bus.
+    /// Plays <paramref name="stream"/> (mono at <paramref name="sampleRate"/>, made as it plays) on <paramref name="gameObject"/> until it is
+    /// stopped by <paramref name="playing"/> (<see cref="NewPlaying"/>, <see cref="StopPlaying"/>), <paramref name="volumeDb"/> louder or softer,
+    /// placed at the object and heard to <paramref name="reach"/> units (full at the object, falling linearly to silence there, times the Sound
+    /// range setting), through the SFX bus (docs/audio.md "Generated sounds"). Any thread; run at the next block.
     /// </summary>
-    static WwiseNodeBase LooseNode(float volumeDb, bool placed)
+    public void PostStream(ISampleStream stream, int sampleRate, ulong gameObject, float volumeDb, uint playing, float reach = LooseReach)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ObjectState(gameObject);
+        _commands.Enqueue(() => PlayStream(stream, sampleRate, gameObject, volumeDb, playing, reach));
+    }
+
+    /// <summary>
+    /// On the audio thread: a clip of its own for the stream, played on the object as a looping sound node; the clip is dropped from the media
+    /// once its voice holds it.
+    /// </summary>
+    void PlayStream(ISampleStream stream, int sampleRate, ulong gameObject, float volumeDb, uint playing, float reach)
+    {
+        uint media = _nextLoose++;
+        _media[media] = new MediaClip(media, [], 1, sampleRate, sampleRate, null, stream);
+        var attenuation = StreamAttenuation(reach);
+        var node = new WwiseSound(_nextLoose++, new WwiseSource(0x00010001, 0, media, 0, 0, 0, 0, []),
+            LooseNode(volumeDb, true, loop: true, attenuation.Id));
+        _postingObject = gameObject;
+        _postingPlay = playing;
+        try
+        {
+            if (Create(node, null) is not { } instance) return;
+
+            _roots.Add(instance);
+            instance.Start();
+        }
+        finally
+        {
+            _postingObject = 0;
+            _postingPlay = 0;
+            _media.Remove(media);
+        }
+    }
+
+    /// <summary>
+    /// The attenuation of a generated sound heard to <paramref name="reach"/> units, made once and filed with the objects.
+    /// </summary>
+    WwiseAttenuation StreamAttenuation(float reach)
+    {
+        if (_streamAttenuations.TryGetValue(reach, out var known)) return known;
+
+        var made = new WwiseAttenuation(_nextLoose++, null, [0, -1, 0, -1],
+            [new WwiseAttenuationCurve(2, [new WwiseCurvePoint(0, 0, 4), new WwiseCurvePoint(reach, -1, 4)])], []);
+        _objects.TryAdd(made.Id, made);
+        _streamAttenuations[reach] = made;
+        return made;
+    }
+
+    /// <summary>
+    /// A loose sound's node: its volume, the SFX bus and the loose attenuation when placed, else 2D on the master bus; with
+    /// <paramref name="loop"/>, it plays until stopped; <paramref name="attenuation"/> another attenuation than the loose sounds' (0: theirs).
+    /// </summary>
+    static WwiseNodeBase LooseNode(float volumeDb, bool placed, bool loop = false, uint attenuation = 0)
     {
         var values = new Dictionary<byte, uint> { [WwisePropertyId.Volume] = BitConverter.SingleToUInt32Bits(volumeDb) };
+        if (loop) values[WwisePropertyId.Loop] = 0;
         var properties = new WwiseProperties(values, new Dictionary<byte, (float, float)>());
-        var positioning = new WwisePositioning(placed ? (byte)9 : (byte)1, 0, placed ? LooseAttenuation.Id : 0, 0, 0, [], [], []);
+        uint shape = attenuation != 0 ? attenuation : LooseAttenuation.Id;
+        var positioning = new WwisePositioning(placed ? (byte)9 : (byte)1, 0, placed ? shape : 0, 0, 0, [], [], []);
         return new WwiseNodeBase(false, [], 0, 0, placed ? SfxBus : 0, 0, 0, properties, positioning, 0, [], 0, 0, 0, 0, 0, [], []);
     }
 }

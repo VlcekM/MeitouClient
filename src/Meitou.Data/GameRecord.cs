@@ -25,6 +25,17 @@ public sealed class GameRecord
     string? _baseName;
 
     /// <summary>
+    /// A record no data file holds, with no fields (each read gives its fallback): the source and owner of a mesh the engine places itself (a code
+    /// mod's moving mesh, docs/modding.md "Moving meshes"). Its definer is empty.
+    /// </summary>
+    public static GameRecord Synthetic(string stringId, FcsRecordType type, string name)
+    {
+        ArgumentNullException.ThrowIfNull(stringId);
+        ArgumentNullException.ThrowIfNull(name);
+        return new GameRecord(stringId, type, name, "");
+    }
+
+    /// <summary>
     /// A record created by <see cref="GameDatabase"/> from the first file that names <paramref name="stringId"/>.
     /// </summary>
     internal GameRecord(string stringId, FcsRecordType type, string name, string definedBy)

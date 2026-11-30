@@ -97,7 +97,7 @@ public sealed partial class CombatSystem
     /// turret manning (<c>Task_UseTurret</c>, which ends on a broken turret), cleared when either task ends:
     /// <see cref="CharacterCold.RangedCombatMode"/> (set by each shooting tick) or manning a turret this tick.
     /// </summary>
-    internal static bool RangedCombatMode(CharacterCold cold) => cold.Gunning is not null || cold.RangedCombatMode;
+    public static bool RangedCombatMode(CharacterCold cold) => cold.Gunning is not null || cold.RangedCombatMode;
 
     /// <summary>
     /// <c>CharStats::getGUIStatsDisplayMode</c> (<c>FUN_1408840d0</c>): the weapon in hand, else the back section's, else the hip's; none is 1

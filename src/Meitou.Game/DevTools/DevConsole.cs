@@ -125,6 +125,11 @@ public sealed class DevConsole
     public Action<string, Kind>? Tap { get; set; }
 
     /// <summary>
+    /// Whether a command named <paramref name="name"/> is registered.
+    /// </summary>
+    public bool Has(string name) => _commands.ContainsKey(name);
+
+    /// <summary>
     /// Adds <paramref name="command"/>, replacing one of its name.
     /// </summary>
     public void Register(ConsoleCommand command) => _commands[command.Name] = command;

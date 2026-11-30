@@ -797,6 +797,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public void Schedule(World world)
     {
         Fights ??= world.Systems.OfType<CombatSystem>().FirstOrDefault();
+        _carriers = world.CarrierSpaces;
         var table = world.Characters;
         var next = table.Next;
         _groupSpeeds.Gather(world);
@@ -808,7 +809,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             if (!next[i].Alive || (next[i].Flags & (ushort)MoveFlags.NeedPath) == 0) continue;
 
             var cold = table.Cold(i)!;
+            if (cold.Aboard is not null) continue;   // one on a carrier's closed floor walks where its mod has it, not a path
             if (WaitsAfterGivingUp(world, next[i], cold)) continue;
+            if (_carriers.Floors.Count > 0 && _carriers.ClosedAt(next[i].Goal))
+            {
+                // Nothing outside a carrier's closed floor reaches it (Carriers.CarrierSpaces.ClosedAt): no way there.
+                FailWalk(world, i);
+                continue;
+            }
 
             // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
             // follow goal on its level).
@@ -1566,6 +1574,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The fights the steering reads (null: no fight steering, as in worlds without combat; the world's combat system unless set).
     /// </summary>
     public CombatSystem? Fights { get; set; }
+    /// <summary>
+    /// The spaces the mods' carriers make (<see cref="World.CarrierSpaces"/>; set at <see cref="Schedule"/>).
+    /// </summary>
+    Carriers.CarrierSpaces? _carriers;
 
     /// <summary>
     /// Speed gained per second in combat steering (docs/game/pathfinding.md).
@@ -1963,7 +1975,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     void MoveCharacter(World world, int i, float dt, in CharacterHot p, ref CharacterHot n, CharacterCold cold)
     {
-        if (HeldStill(world, p, ref n, cold)) return;
+        if (HeldStill(world, p, ref n, cold) || OnDeck(p, ref n, cold, dt)) return;
 
         TrackOrderPoints(ref n, cold);
         var s = new StepState { Dt = dt, Speed = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z) };
@@ -2000,6 +2012,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else Drive(world.Characters.Previous, p, ref n, cold, ref s);
         }
 
+        Dodge(p, ref n, cold, ref s);
         StepBody(world, i, p, ref n, cold, ref s);
         if (s.Steering && cold.Steer is { LeadSeconds: > 0 }) FacePursuitStep(in p, ref n);
 
@@ -2018,11 +2031,51 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether the character takes no step this tick (its velocity zeroed): lying down, placed this tick, staggered, getting up or held still by a
-    /// clip, held in its cage or bed, or asked to stand still by a medic.
+    /// A character in a moving carrier's way steps out of it sideways at its top speed, facing that way, whatever it was doing
+    /// (<see cref="Carriers.CarrierSpaces.Away"/>; engine choice). Its path is kept.
+    /// </summary>
+    void Dodge(in CharacterHot p, ref CharacterHot n, CharacterCold cold, ref StepState s)
+    {
+        if (_carriers?.Away(p.Position, CombatSteering.Radius(cold)) is not { } away) return;
+
+        (s.Dir, s.Speed, s.Closing) = (away, MathF.Max(s.Speed, p.MaxSpeed), false);
+        n.Yaw = MathF.Atan2(away.X, away.Y);
+    }
+
+    /// <summary>
+    /// Whether the character stands on a carrier's closed floor (<see cref="Carriers.CarrierPlace"/>): its mod carries it and walks it after this
+    /// step, so the step only shows the walk it gave (its speed, clip and facing) for the animation's speed (the distance moved).
+    /// </summary>
+    static bool OnDeck(in CharacterHot p, ref CharacterHot n, CharacterCold cold, float dt)
+    {
+        if (cold.Aboard is not { } place) return false;
+
+        var walk = place.Walk;
+        float speed = walk.Length();
+        n.Velocity = walk;
+        n.Position = p.Position + walk * dt;
+        if (speed > 1e-3f) n.Yaw = MathF.Atan2(walk.X, walk.Z);
+        n.Animation = (ushort)(speed < 1 ? 0 : speed <= n.WalkSpeed + 1 ? 1 : 2);
+        n.AnimationTime = n.Animation == p.Animation ? p.AnimationTime + dt : 0;
+        cold.AgentSpeed = speed;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the character takes no step this tick (its velocity zeroed): held by a mod, lying down, placed this tick, staggered, getting up
+    /// or held still by a clip, held in its cage or bed, or asked to stand still by a medic.
     /// </summary>
     static bool HeldStill(World world, in CharacterHot p, ref CharacterHot n, CharacterCold cold)
     {
+        if (cold.ModHold is not null)
+        {
+            // Held by a mod: the mod puts it there every tick (Carriers.CharacterHold).
+            n.Velocity = Vector3.Zero;
+            n.Animation = 0;
+            cold.AgentSpeed = 0;
+            return true;
+        }
+
         if (cold.Medical is { Incapacitated: true })
         {
             // Lying down (knocked out or dead): no steering, no pushing; the body system has already dropped the orders.
@@ -2299,6 +2352,29 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             n.Yaw = MathF.Atan2(swingAim.X, swingAim.Y);   // a swing turns at once to its target (FUN_140666400, FUN_14060a590)
         else if (!steering && n.Task == (byte)CharacterTask.Attack && Fights is not null && Fights.DefenceAim(world, i, out var defenceAim))
             n.Yaw = MathF.Atan2(defenceAim.X, defenceAim.Y);   // a defence turns at once to the swing it follows (FUN_140609c70)
+    }
+
+    /// <summary>
+    /// A walk that cannot reach its goal (across a carrier's closed floor's edge, docs/modding.md "Carriers"): failed as one with no path found is
+    /// (dropped, the walker waits before asking again, a move order ends). Serial phases.
+    /// </summary>
+    public static void FailWalk(World world, int i)
+    {
+        ref var n = ref world.Characters.Next[i];
+        n.Flags = (ushort)(n.Flags & ~(ushort)(MoveFlags.NeedPath | MoveFlags.Pending));
+        NoPathFound(world, i, ref n, world.Characters.Cold(i)!, unreachable: true);
+    }
+
+    /// <summary>
+    /// A walk a mod gave (over a carrier's closed floor, docs/modding.md "Carriers") reached its goal: ended as a path's end is, its path flags
+    /// cleared. Serial phases.
+    /// </summary>
+    public static void FinishWalk(World world, int i)
+    {
+        ref var n = ref world.Characters.Next[i];
+        n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.AnyPath);
+        var s = new StepState();
+        FinishPath(world, i, ref n, world.Characters.Cold(i)!, ref s);
     }
 
     /// <summary>
@@ -2909,7 +2985,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static Vector2 Contact(World world, int self, CharacterCold cold, ref SeparationState near, Vector2 at, bool walker)
     {
-        if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None) return Vector2.Zero;
+        if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None || cold.ModHold is not null || cold.Aboard is not null)
+            return Vector2.Zero;
 
         var table = world.Characters;
         var all = table.Previous;
@@ -2945,7 +3022,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static Vector2 Blocked(World world, CharacterCold cold, ref SeparationState near, Vector2 at, Vector2 drive, bool walker)
     {
-        if (drive == Vector2.Zero || !cold.CarriedBy.IsNone) return drive;
+        if (drive == Vector2.Zero || !cold.CarriedBy.IsNone || cold.ModHold is not null || cold.Aboard is not null) return drive;
 
         var table = world.Characters;
         var all = table.Previous;

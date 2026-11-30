@@ -777,6 +777,11 @@ public sealed partial class World : IDisposable
     /// The player-built buildings and construction sites, in creation order (docs/simulation.md "Buildings").
     /// </summary>
     public Construction.BuildingRegistry Buildings { get; } = new();
+
+    /// <summary>
+    /// The spaces the mods' carriers make (Meitou's, docs/modding.md "Carriers"): their floors and the lanes they sweep.
+    /// </summary>
+    public Carriers.CarrierSpaces CarrierSpaces { get; } = new();
     /// <summary>
     /// The buildings the loaded nests stood up round themselves (docs/game/factions-squads-towns.md "Nest furniture"); not saved.
     /// </summary>
@@ -1436,6 +1441,32 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// The commands after each <see cref="Player.IOrderTaker"/> took those it carries out itself (none: as they are); the table is in its inputs
+    /// phase.
+    /// </summary>
+    IReadOnlyList<SimCommand> TakenOrders(IReadOnlyList<SimCommand> due)
+    {
+        if (due.Count == 0) return due;
+
+        foreach (var taker in SystemsOf<Player.IOrderTaker>())
+        {
+            int index = _systems.IndexOf((ITickSystem)taker);
+            if (ModFaults.IsStopped(index)) continue;
+
+            try
+            {
+                due = taker.Take(this, due);
+            }
+            catch (Exception e) when (ModFaults.IsMod(index))
+            {
+                ModFaults.Fault(index, "order taking", e);
+            }
+        }
+
+        return due;
+    }
+
+    /// <summary>
     /// The commands deferred for later ticks (for tests).
     /// </summary>
     public int DeferredCount => _deferred.Count;
@@ -1445,7 +1476,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     IReadOnlyList<SimCommand> TakeDue()
     {
-        var external = Simulation.Player.OrderGiver.SkipGettingUp(this, Commands.TakeDue(Tick));
+        var external = TakenOrders(Simulation.Player.OrderGiver.SkipGettingUp(this, Commands.TakeDue(Tick)));
         if (_deferred.Count == 0) return external;
 
         var due = new List<SimCommand>(_deferred.Count + external.Count);

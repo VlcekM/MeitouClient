@@ -250,6 +250,31 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
+    /// A shape that is no game building (a parked carrier's open floor, <see cref="NavRuntimeShape"/>) takes part in the navmesh, replacing the one of its
+    /// key: the zones it reaches (and those the replaced one reached) are built again. The long-range grid does not see it.
+    /// </summary>
+    public void AddRuntimeShape(NavRuntimeShape shape)
+    {
+        var old = Runtime.Shapes.Add(shape);
+        var zones = NavRuntimeBuildings.ZonesReached(shape.Position);
+        if (old is not null) zones = zones.Union(NavRuntimeBuildings.ZonesReached(old.Position));
+
+        foreach (var zone in zones.ToList())
+            RebuildZone(zone);
+    }
+
+    /// <summary>
+    /// The shape of <paramref name="key"/> is gone: the zones it shaped are built again without it.
+    /// </summary>
+    public void RemoveRuntimeShape(string key)
+    {
+        if (Runtime.Shapes.Remove(key) is not { } removed) return;
+
+        foreach (var zone in NavRuntimeBuildings.ZonesReached(removed.Position))
+            RebuildZone(zone);
+    }
+
+    /// <summary>
     /// Gives the long-range grid the player's buildings now, on the pool (their footprints may need reading). Runs one at a time, each from the
     /// overlay as it is then, so the last one leaves the newest set.
     /// </summary>

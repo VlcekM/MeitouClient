@@ -28,13 +28,17 @@ public enum EffectAnchorKind
     /// A bolt in flight or stuck in the ground (<c>WorldSnapshot.Projectiles</c>), as drawn.
     /// </summary>
     Projectile,
+    /// <summary>
+    /// A world point the mod moves, known by its name: a renewal at another point moves the effect there (a burning wreck carried along).
+    /// </summary>
+    Tracked,
 }
 
 /// <summary>
-/// Where a code mod's display-only effect plays and how it is turned and scaled (docs/modding.md "Visual effects"): the particle system's origin
-/// at the anchor's point, its axes turned to the anchor's frame and its emitters' places scaled by <see cref="Stretch"/>. Made with
-/// <see cref="At"/>, <see cref="Bone"/>, <see cref="Weapon"/>, <see cref="Building"/> or <see cref="Projectile"/>; two anchors made alike but for
-/// their scale (<see cref="Scaled"/>, <see cref="Sized"/>, <see cref="Pulsing"/>) are the same key of <see cref="ModContext.KeepEffect"/> and
+/// Where a code mod's display-only effect plays and how it is turned and scaled (docs/modding.md "Visual effects"): the particle system's origin at
+/// the anchor's point, its axes turned to the anchor's frame and its emitters' places scaled by <see cref="Stretch"/>. Made with <see cref="At"/>,
+/// <see cref="Bone"/>, <see cref="Weapon"/>, <see cref="Building"/>, <see cref="Projectile"/> or <see cref="Tracked"/>; two anchors made alike but
+/// for their scale (<see cref="Scaled"/>, <see cref="Sized"/>, <see cref="Pulsing"/>) are the same key of <see cref="ModContext.KeepEffect"/> and
 /// <see cref="ModContext.KeepTrail"/>, so a renewal changes the scale in place.
 /// </summary>
 public readonly record struct EffectAnchor
@@ -95,10 +99,22 @@ public readonly record struct EffectAnchor
     public float PulseSeconds { get; init; }
 
     /// <summary>
+    /// Whether the particles are lit by the scene's light (<see cref="Lit"/>).
+    /// </summary>
+    public bool SceneLit { get; init; }
+
+    /// <summary>
     /// A fixed world point, turned by <paramref name="turn"/>.
     /// </summary>
     public static EffectAnchor At(Vector3 point, Quaternion? turn = null) =>
         new() { Kind = EffectAnchorKind.Point, Offset = point, Turn = turn };
+
+    /// <summary>
+    /// A world point the mod moves, named <paramref name="name"/> (unique among the mod's): kept effects and trails on it are keyed by the name
+    /// alone, so renewing one at another <paramref name="point"/> or <paramref name="turn"/> moves it there.
+    /// </summary>
+    public static EffectAnchor Tracked(string name, Vector3 point, Quaternion? turn = null) =>
+        new() { Kind = EffectAnchorKind.Tracked, Name = name, Offset = point, Turn = turn };
 
     /// <summary>
     /// The character's <paramref name="bone"/> (e.g. <c>Bip01 Head</c>), position and turn, moved by <paramref name="offset"/> and turned by
@@ -150,9 +166,17 @@ public readonly record struct EffectAnchor
     public EffectAnchor Pulsing(float amount, float seconds) => this with { PulseAmount = amount, PulseSeconds = seconds };
 
     /// <summary>
-    /// The anchor without its scale: what a kept effect or trail is keyed by.
+    /// The anchor with its particles lit by the scene's light as dust or spray is (the sun through them, darker in shade), not by their own
+    /// colour alone: for the ground's dust (<see cref="ModContext.GroundEffect"/>), smoke and spray; not for fire or sparks.
     /// </summary>
-    internal EffectAnchor Key => this with { Stretch = null, Size = null, PulseAmount = 0, PulseSeconds = 0 };
+    public EffectAnchor Lit() => this with { SceneLit = true };
+
+    /// <summary>
+    /// The anchor without its scale (and a tracked point's without its place): what a kept effect or trail is keyed by.
+    /// </summary>
+    internal EffectAnchor Key => Kind == EffectAnchorKind.Tracked
+        ? this with { Offset = default, Turn = null, Stretch = null, Size = null, PulseAmount = 0, PulseSeconds = 0 }
+        : this with { Stretch = null, Size = null, PulseAmount = 0, PulseSeconds = 0 };
 
     /// <summary>
     /// The size factor at <paramref name="seconds"/> since the start: <see cref="Size"/> times the pulse.

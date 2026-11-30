@@ -83,8 +83,8 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var self = table.Cold(i);
         if (self is not null) self.FaceSlot = -1;
 
-        // a basher walks to its door (Locks.LockSystem)
-        if (!n.Alive || n.Task != (byte)CharacterTask.Attack || self?.Bashing is not null)
+        // a basher walks to its door (Locks.LockSystem), one a mod steers where the mod has it (CharacterCold.PursuitPaused)
+        if (!n.Alive || n.Task != (byte)CharacterTask.Attack || self?.Bashing is not null || self?.PursuitPaused == true)
         {
             // a path chase ends with the fight
             if (self?.Steer is { ChaseTarget: >= 0 } over) over.ChaseTarget = -1;
@@ -707,6 +707,30 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     {
         Alert(world, gunner, target, melee: false);
         AskProtectors(world, world.Characters, gunner, target);
+    }
+
+    /// <summary>
+    /// Meitou (<see cref="CombatSystem.ModBlow"/>): a mod's blow in <paramref name="attacker"/>'s name landed on <paramref name="target"/>: its
+    /// melee alert (<see cref="Alert"/>: its squad tags the attacker TEMP_ENEMY), the protectors of both asked to think, and, the blow being loud,
+    /// each of the target's squad mates within twice its sight range of it has its hearing of the attacker alarmed
+    /// (<see cref="AggroSystem.Alarm"/>), so they sense who did it though the target lies out cold. Serial phases only.
+    /// </summary>
+    internal void ModBlow(World world, int attacker, int target)
+    {
+        var table = world.Characters;
+        Alert(world, attacker, target, melee: true);
+        AskProtectors(world, table, attacker, target);
+        var aggro = world.SystemOf<AggroSystem>();
+        if (aggro is null || table.Cold(target) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+
+        var at = table.Next[target].Position;
+        foreach (var m in squad.Members)
+        {
+            if (!table.TryResolveNext(m, out int s) || s == target || table.Cold(s) is not { } cold) continue;
+
+            float reach = 2 * AggroSystem.RangeOf(cold, aggro.Settings.SightRange);
+            if (Vector3.DistanceSquared(table.Next[s].Position, at) <= reach * reach) aggro.Alarm(world, m, table.IdOf(attacker));
+        }
     }
 
     /// <summary>

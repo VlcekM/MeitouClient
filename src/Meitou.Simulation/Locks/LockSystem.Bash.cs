@@ -50,7 +50,7 @@ public sealed partial class LockSystem
     /// phase crosses <see cref="BashBlowProgress"/>. An animal swings its own attack technique's clip (<see cref="CombatSystem.AnimalBashSeconds"/>,
     /// <c>FUN_140887420</c>) and restarts it at <see cref="AnimalRestartProgress"/>.
     /// </summary>
-    bool BashBlowLands(CharacterCold c, long tick, float dt)
+    public bool BashBlowLands(CharacterCold c, long tick, float dt)
     {
         c.BashSwing = tick;
         float own = Combat?.AnimalBashSeconds(c) ?? 0;
@@ -295,7 +295,7 @@ public sealed partial class LockSystem
     /// The cut and blunt damage of a basher's blow (its weapon's or fists' packet) and whether it is an animal's; null without the combat constants
     /// (every swing then does the minimum).
     /// </summary>
-    (float Cut, float Blunt, bool Animal)? Packet(CharacterCold c)
+    public (float Cut, float Blunt, bool Animal)? Packet(CharacterCold c)
     {
         if (CombatConstants is not { } k || c.Fighter is not { } f || c.Stats is not { } stats || c.Medical is not { } med)
             return null;

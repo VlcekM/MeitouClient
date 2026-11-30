@@ -232,9 +232,9 @@ sealed class PointerView(PlayerInterface player)
                 return (player.Furniture.DoorPointer(door), null);
             case WorldPicking.Picked.Cage when player.Furniture.PickCageAt(player.Mouse)?.Cage is { } cage:
                 return (player.Furniture.CagePointer(cage, occupantFirst: false), null);
-            // a bed's slot 130 pointer (UseableStuff, no inventory); a town turret's (TurretBuilding, as Storage)
+            // a bed's slot 130 pointer (UseableStuff, no inventory); a town turret's (TurretBuilding, as Storage); a mod object's (Meitou's)
             case WorldPicking.Picked.Bed or WorldPicking.Picked.Dummy or WorldPicking.Picked.Seat
-                or WorldPicking.Picked.TownTurret:
+                or WorldPicking.Picked.TownTurret or WorldPicking.Picked.ModObject:
                 return ("use", null);
             // a rock a right click would operate: the machine classes' `mine` for function 1 or 27, else `use`
             case WorldPicking.Picked.Rock:

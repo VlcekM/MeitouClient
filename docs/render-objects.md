@@ -244,6 +244,15 @@ a `plantData` shader array; Meitou instances each plant (batched by mesh). Its b
 [farm plants](game/buildings-production.md#farm-plants)) multiplies its albedo, packed into a negative spare `M44`
 (`FarmPlants.PackTint`: 8 bits per channel over [0, 1.275]). A plant's material is cut out by its normal map's alpha (threshold `alpha threshold`, 128 when absent) and two-sided whatever its `material type` (`PlacedMesh.FarmPlant`, `BuildingMaterial.FromSpec`): **Verified** against the installed `foliage.material` `FarmPlants` (cull none, `Object_DoubleSided_Coloured_FP` = `TRANSPARENCY,COLOURING,DOUBLESIDED2`, `objects.hlsl` `clip(normalTex.a - threshold)`); with the spec's own type the Wheat's cards drew as solid quads (**Observed**, the scene of the Bughouse's interior). The loose instances are in the traced scene (`WorldObjectRenderer.RayInstances`), so the crops cast traced sun and lamp shadows.
 
+## Moving meshes
+
+`MovingMeshes` (`WorldObjectRenderer.Moving`): sets of meshes the host moves every frame (the code mods' moving meshes,
+[modding](modding.md#moving-meshes)), keyed by owner; one loose instance per mesh (`ObjectStreamer.MakeLoose`), drawn as real objects
+in the colour and depth passes (`DrawMoving`, beside the farm plants), in the traced scene through `RayInstances` at the transform set
+before the frame, with motion vectors (`PlacedMesh.Moving`).
+A set whose owner is gone is removed, not hidden. Each mesh's source and owner is a record no file holds (`GameRecord.Synthetic`, kind `Item`),
+so its material is its sub-mesh's script material.
+
 ## Doors
 
 Door parts carry `PlacedMesh.DoorIndex` (their entry in the building's `doors` list) and take the parent building's `scale`, not
@@ -278,7 +287,7 @@ paused), the scheduled wind (`WeatherWorld.WindAt`, a forced weather does not co
 hears the weather when the wind at it differs from the last frame (the original's notifications come while it interpolates). Joint meshes under a rotor are posed
 every frame: angle less the start roll (functions 1 to 3 stay at the roll until they first move).
 
-Motion vectors (temporal upscalers): an instance with a door, turret joint or rotor (`PlacedMesh.DoorIndex`, `Joints`) that is drawn in the scene view notes its transform of the last frame it was drawn (`Instance.LastDrawn`); when it differs from this frame's its meshes (the LOD level the colour draw picks, `PlainMesh`) go into `MotionMeshes` with both transforms, relative to the eye, in the post chain's object-motion pass (`WorldObjectRenderer.DrawMotion`, after the characters', with the debris). One not drawn the frame before has no motion from before. Cut-out holes are not tested (the pass writes only where the depth buffer shows the part's own surface). **Observed** in live DLSS captures of a wind generator and a door; no shadow or reflection pass writes motion. Movers left without their own vectors: none known in the objects; the scene's other movers are the characters, grass sway, loose pieces ([birds](game/birds.md)), clouds and water (own paths, [render-post](render-post.md)); the foliage docs describe sway for grass only.
+Motion vectors (temporal upscalers): an instance with a door, turret joint or rotor, or a moving mesh (`PlacedMesh.DoorIndex`, `Joints`, `Moving`) that is drawn in the scene view notes its transform of the last frame it was drawn (`Instance.LastDrawn`); when it differs from this frame's its meshes (the LOD level the colour draw picks, `PlainMesh`) go into `MotionMeshes` with both transforms, relative to the eye, in the post chain's object-motion pass (`WorldObjectRenderer.DrawMotion`, after the characters', with the debris). One not drawn the frame before has no motion from before. Cut-out holes are not tested (the pass writes only where the depth buffer shows the part's own surface). **Observed** in live DLSS captures of a wind generator and a door; no shadow or reflection pass writes motion. Movers left without their own vectors: none known in the objects; the scene's other movers are the characters, grass sway, loose pieces ([birds](game/birds.md)), clouds and water (own paths, [render-post](render-post.md)); the foliage docs describe sway for grass only.
 
 ## Closed interiors
 

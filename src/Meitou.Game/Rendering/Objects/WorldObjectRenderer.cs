@@ -136,6 +136,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         Doors = new DoorPoses(this);
         Joints = new JointPoses(Rotors);
         Farms = new FarmPlants(_streamer);
+        Moving = new MovingMeshes(_streamer);
         if (landmarks)
         {
             _landmarkClass = new LandmarkClass(assets);
@@ -184,6 +185,11 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// The crops of the player's farms.
     /// </summary>
     internal FarmPlants Farms { get; }
+
+    /// <summary>
+    /// The meshes the host moves every frame (the code mods' moving meshes).
+    /// </summary>
+    internal MovingMeshes Moving { get; }
 
     /// <summary>
     /// Logs the generated LOD levels' counts and frees the programs, the streamer, the caches and the placements.
@@ -1319,7 +1325,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                 if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre,
                         eye) - inst.Radius <= range && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst)) yield return inst;
 
-        // The loose instances (the farms' plants, FarmPlants): left out, the crops cast no shadow where the sun's shadows are traced.
+        // The loose instances: the farms' plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
         foreach (var inst in _streamer.Loose.Real)
             if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
                 && !LeftOutOfRays(inst.Placed)) yield return inst;
@@ -2045,6 +2051,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         // The crops of the player's farms: drawn as real objects, in the shadow passes too.
         if (Farms.Count > 0 && !_landmarksOnly) DrawFarms(real, eye, frustum, options, now);
 
+        // The meshes the host moves (the code mods'): real objects too, in the shadow passes as well.
+        if (Moving.Count > 0 && !_landmarksOnly) DrawMoving(real, eye, frustum, options, now);
+
         // The placement ghost (Build mode): its parts at the cursor, dithered and tinted green or red; not in a shadow or the landmarks-only pass.
         if (_ghostsDrawn && !_depthPass && !_landmarksOnly) DrawGhosts(eye, frustum, now);
         if (!NoDistant && !_landmarksOnly) DrawTowns(eye, frustum, now);
@@ -2221,7 +2230,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                 : value;
         inst.Mesh.LastUsed = now;
         DrawnInstances++;
-        if (Motion && !_depthPass && eye == _motionEye && (inst.Placed.DoorIndex >= 0 || inst.Placed.Joints is not null))
+        if (Motion && !_depthPass && eye == _motionEye && (inst.Placed.DoorIndex >= 0 || inst.Placed.Joints is not null || inst.Placed.Moving))
             NoteMotion(inst, gpu, lodValue);
 
         if (inst.TerrainMode && options.Textures)
@@ -2254,6 +2263,15 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         foreach (var slot in Farms.Slots)
             for (int i = 0; i < slot.Instances.Count; i++)
                 if (slot.Shown[i]) DrawReal(_streamer.Loose, slot.Instances[i], range, eye, frustum, options, now);
+    }
+
+    /// <summary>
+    /// The moved meshes, as real instances of <see cref="Draw"/>.
+    /// </summary>
+    void DrawMoving(float range, Vector3 eye, Vector4[] frustum, WorldRenderOptions options, long now)
+    {
+        foreach (var slot in Moving.Slots)
+            foreach (var inst in slot.Instances) DrawReal(_streamer.Loose, inst, range, eye, frustum, options, now);
     }
 
     /// <summary>

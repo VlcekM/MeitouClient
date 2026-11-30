@@ -539,6 +539,9 @@ public sealed class MaterialResolver
             AlphaThreshold = pass.AlphaRejection.Function != OgreCompareFunction.AlwaysPass ? Math.Max(pass.AlphaRejection.Value,
                     (byte)1) / 255f : !blend.IsOpaque ? 0.5f : 0,
             DoubleSided = pass.CullHardware == OgreCullHardware.None,
+
+            // `diffuse vertexcolour`: the mesh's vertex colours multiply the diffuse (Ogre's colour tracking; a mod's baked shading).
+            VertexColours = (pass.VertexColourTracking & OgreTrackVertexColour.Diffuse) != 0,
         };
     }
 

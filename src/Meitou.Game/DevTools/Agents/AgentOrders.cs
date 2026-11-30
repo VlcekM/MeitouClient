@@ -289,7 +289,7 @@ sealed class AgentOrders(PlayerInterface player)
 
     /// <summary>
     /// What a click at the pixel would hit: a character first (the nearest the pointer would take, one hidden behind a closed building excepted),
-    /// else a building, else the ground or floor; JSON object.
+    /// else a code mod's object, else a building, else the ground or floor; JSON object.
     /// </summary>
     public string ControlPickJson(Vector2 pixel)
     {
@@ -310,6 +310,14 @@ sealed class AgentOrders(PlayerInterface player)
                 w.WriteString("name", c.Name);
                 WritePosition(w, "position", player.Where(c));
                 w.WriteNumber("distance", Math.Round(hit.T, 1));
+            }
+            else if (player.ModPicks.PickAt(pixel, Modding.UiPickPurpose.Select) is var (owner, modObject))
+            {
+                w.WriteString("kind", "mod");
+                w.WriteString("owner", owner);
+                w.WriteString("id", modObject.Id);
+                w.WriteString("name", modObject.Name);
+                WritePosition(w, "position", modObject.Position);
             }
             else if (player.BuildingSelection.PickBuilding(pixel) is { } building)
             {
@@ -569,10 +577,17 @@ sealed class AgentOrders(PlayerInterface player)
     }
 
     /// <summary>
-    /// A move order for one character of any faction (an NPC, an animal), given straight to the world; false with the reason when it does not
-    /// exist.
+    /// The height a move order to (x, z) aims at: the terrain's, or with <paramref name="top"/> the highest walkable surface's there (a deck, a roof
+    /// walk), the terrain's when there is none.
     /// </summary>
-    public bool ControlMoveCharacter(CharacterId id, float x, float z, bool queued, out string message)
+    float TargetHeight(float x, float z, bool top) =>
+        top && player.Picking.SurfaceBelow?.Invoke(new Vector3(x, float.MaxValue, z)) is { } surface ? surface : player.Ground(x, z);
+
+    /// <summary>
+    /// A move order for one character of any faction (an NPC, an animal), given straight to the world; false with the reason when it does not
+    /// exist. With <paramref name="top"/> the target is on the highest walkable surface at (x, z), not the terrain.
+    /// </summary>
+    public bool ControlMoveCharacter(CharacterId id, float x, float z, bool queued, out string message, bool top = false)
     {
         if (ControlCharacter(id) is null)
         {
@@ -580,7 +595,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        var target = new Vector3(x, player.Ground(x, z), z);
+        var target = new Vector3(x, TargetHeight(x, z, top), z);
         player.Session.World.Commands.Enqueue(new MoveOrder([id], target) { Tick = player.Session.World.Tick, Queued = queued });
         message = $"move issued to {CharacterKey(id)} at {x:0.#} {z:0.#}{(queued ? " (queued)" : "")}";
         return true;
@@ -642,10 +657,10 @@ sealed class AgentOrders(PlayerInterface player)
     }
 
     /// <summary>
-    /// A move order to the selection at (x, z) on the terrain (the same <see cref="MoveOrder"/> a right click gives); false with the reason when
-    /// nothing is selected.
+    /// A move order to the selection at (x, z) on the terrain, or with <paramref name="top"/> on the highest walkable surface there (the same
+    /// <see cref="MoveOrder"/> a right click gives); false with the reason when nothing is selected.
     /// </summary>
-    public bool ControlMove(float x, float z, bool queued, out string message)
+    public bool ControlMove(float x, float z, bool queued, out string message, bool top = false)
     {
         var who = ControlOrderers();
         if (who.Count == 0)
@@ -654,7 +669,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        var target = new Vector3(x, player.Ground(x, z), z);
+        var target = new Vector3(x, TargetHeight(x, z, top), z);
         player.Move(target, queued);
         message = $"move issued to {who.Count} at {x:0.#} {z:0.#}{(queued ? " (queued)" : "")}";
         return true;
@@ -1067,9 +1082,10 @@ sealed class AgentOrders(PlayerInterface player)
     /// Build mode's confirm without the pointer: the ghost is judged by the same <see cref="PlacementCheck"/> the build ghost uses, then
     /// <see cref="PlaceBuildings"/> goes out (which also sends the selection to build it). Refused with the reason when the type is unknown or
     /// locked, the spot fails the placement rules, or the selection does not hold the materials (unless <paramref name="anyway"/>: a base store may
-    /// supply them). <paramref name="json"/> is the structured reply.
+    /// supply them). <paramref name="json"/> is the structured reply. With <paramref name="top"/> the site stands on the highest walkable surface at
+    /// x z (a carrier's open floor), as the ghost does on a raised surface.
     /// </summary>
-    public bool ControlBuild(string type, float x, float z, float yawDegrees, bool anyway, out string message, out string json)
+    public bool ControlBuild(string type, float x, float z, float yawDegrees, bool anyway, out string message, out string json, bool top = false)
     {
         json = "";
         if (player.Build.Services is not { } host)
@@ -1090,7 +1106,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        var query = ControlBuildQuery(host, data, x, z, yawDegrees, out var position, out var rotation);
+        var query = ControlBuildQuery(host, data, x, z, yawDegrees, top, out var position, out var rotation);
 
         var failure = PlacementCheck.Evaluate(query, out var refusal);
         if (failure != PlacementFailure.None)
@@ -1130,11 +1146,22 @@ sealed class AgentOrders(PlayerInterface player)
 
     /// <summary>
     /// The site's pose at x z as build mode places it (tilted to the ground as far as the building allows, a snapping ghost upright, settled onto
-    /// a step) and the placement query that judges it.
+    /// a step; on the highest walkable surface level with <paramref name="top"/>) and the placement query that judges it.
     /// </summary>
-    PlacementQuery ControlBuildQuery(BuildServices host, BuildingBuildData data, float x, float z, float yawDegrees, out Vector3 position,
-        out Quaternion rotation)
+    PlacementQuery ControlBuildQuery(BuildServices host, BuildingBuildData data, float x, float z, float yawDegrees, bool top,
+        out Vector3 position, out Quaternion rotation)
     {
+        if (top && player.Picking.SurfaceBelow?.Invoke(new Vector3(x, float.MaxValue, z)) is { } surface
+            && surface > player.Ground(x, z) + 1)
+        {
+            rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawDegrees * MathF.PI / 180);
+            position = new Vector3(x, surface, z);
+            var shot = player.Session.CurrentSnapshot;
+            var floor = BuildMode.FloorUnder(shot, position);
+            return new PlacementQuery(data, position, rotation, yawDegrees * MathF.PI / 180, 0, host.Parts(data.Id), [], shot.Characters,
+                shot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement) { Surface = surface, Carrier = floor };
+        }
+
         float yaw = yawDegrees * MathF.PI / 180;
         var footprint = host.Placement.Footprint(data.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));

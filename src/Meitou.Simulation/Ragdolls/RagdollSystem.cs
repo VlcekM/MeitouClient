@@ -62,7 +62,14 @@ public enum RagdollPart
 /// that push alone, and the struck part's bone (null: none), whose body takes more of the push (<see cref="RagdollSystem"/>, docs/game/ragdolls.md
 /// "Advanced ragdolls").
 /// </summary>
-public readonly record struct RagdollBlow(Vector3 Velocity, Vector3 Push, string? Bone);
+public readonly record struct RagdollBlow(Vector3 Velocity, Vector3 Push, string? Bone)
+{
+    /// <summary>
+    /// The moving box that struck it (a carrier's body, <see cref="CharacterCold.Strike"/>): each body's start speed is then the box's on it
+    /// (<see cref="RagdollStrike.Hit"/>); null: none.
+    /// </summary>
+    public RagdollStrike? Strike { get; init; }
+}
 
 /// <summary>
 /// What the animation system asks about ragdolls (in its parallel phase: answers are the last tick's state or fixed data).
@@ -115,7 +122,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     const float TileReach = 12;
     /// <summary>
     /// Ground tile units made in one tick (<see cref="RagdollPhysics.Cover"/>: a ground mesh 1, a building mesh
-    /// <see cref="RagdollPhysics.BuildingUnits"/>), the starting ragdolls' first; a ragdoll whose tiles the budget does not reach starts on a later
+    /// <see cref="Physics.StaticTiles.BuildingUnits"/>), the starting ragdolls' first; a ragdoll whose tiles the budget does not reach starts on a later
     /// tick, the character animating meanwhile (engine choice: a zone's downed characters arriving together asked for 80-100 tiles in one tick, 45-60
     /// ms, and a town's building meshes came to its pending tiles in one tick when the zone was gathered; docs/simulation.md "Ragdolls").
     /// </summary>
@@ -202,6 +209,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     readonly RagdollPhysics _physics = new();
     /// <summary>
+    /// The other simulations' boxes in the scene (a carrier's body, <see cref="MovingObstacles"/>); made at the first.
+    /// </summary>
+    MovingObstacles? _obstacles;
+    /// <summary>
     /// The ragdolls by character.
     /// </summary>
     readonly Dictionary<CharacterId, Ragdoll> _ragdolls = [];
@@ -279,7 +290,12 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <summary>
     /// The physics scene's static tiles.
     /// </summary>
-    public int Tiles => _physics.TileCount;
+    public int Tiles => _physics.Tiles.Count;
+
+    /// <summary>
+    /// The boxes of other simulations the ragdolls meet (<see cref="MovingObstacles"/>).
+    /// </summary>
+    public MovingObstacles Obstacles => _obstacles ??= new MovingObstacles(_physics);
 
     /// <summary>
     /// Bodies the physics steps (its awake set, ground tiles included).
@@ -366,10 +382,42 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         /// Whether it is frozen.
         /// </summary>
         public bool Frozen;
+
         /// <summary>
         /// Whether it was frozen only because its zone left <see cref="World.ActiveZones"/>, and should thaw once that zone loads.
         /// </summary>
         public bool Unloaded;
+
+        /// <summary>
+        /// What its bodies touched in the last step: a moving obstacle (its owner; 0: none) and the ground or a building
+        /// (<see cref="BodyTag.TouchedObstacle"/>, <see cref="BodyTag.TouchedGround"/>).
+        /// </summary>
+        public int Support;
+        /// <summary>
+        /// Whether its bodies touched the ground or a building in the last step.
+        /// </summary>
+        public bool Grounded;
+        /// <summary>
+        /// The moving obstacle it is frozen onto (its owner; 0: none; <see cref="Ride"/>), whether it also lay on the ground then, and each
+        /// body's pose in the obstacle's space.
+        /// </summary>
+        public int Carrier;
+        /// <summary>
+        /// Whether, frozen onto an obstacle, it also lay on the ground (it wakes once the obstacle moves).
+        /// </summary>
+        public bool Mixed;
+        /// <summary>
+        /// Each body's pose in its carrier's space while frozen onto it.
+        /// </summary>
+        public RigidTransform[] Local = [];
+        /// <summary>
+        /// The moving obstacle that struck its character, which it passes through until <see cref="PassUntil"/> (a tick; 0: none).
+        /// </summary>
+        public int PassObstacle;
+        /// <summary>
+        /// The tick until which it passes through <see cref="PassObstacle"/>.
+        /// </summary>
+        public long PassUntil;
         /// <summary>
         /// The seconds since the whole-body ragdoll started (see <see cref="FreezeEarliest"/>).
         /// </summary>
@@ -422,7 +470,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"mask {r.Mask} tone {r.Tone} frozen {r.Frozen} age {r.Age:0.00}"));
+            $"mask {r.Mask} tone {r.Tone} frozen {r.Frozen} carrier {r.Carrier} age {r.Age:0.00}"));
         var d = r.Definition;
         for (int b = 0; b < d.Bodies.Length; b++) sb.AppendLine(DescribeBody(r, b));
 
@@ -617,7 +665,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         PosesBack(world, env, dt);
         _order.RemoveAll(id => !_ragdolls.ContainsKey(id));
         world.Profile.Part("rag back");
-        _physics.Sweep(tick);
+        _physics.Tiles.Sweep(tick);
         world.Profile.Part("rag sweep");
     }
 
@@ -687,6 +735,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         {
             if (cold.Save is not null) cold.Save.Ragdoll = null;
             cold.Blow = null;
+            if (cold.Strike is { } strike) cold.Launch ??= strike.Hit(next[i].Position + new Vector3(0, StruckHeight, 0), Vector3.Zero, 0);
+            cold.Strike = null;
             Slide(ref next[i], cold, env, dt);
             return;
         }
@@ -708,11 +758,15 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // Meitou (BodyOptions.AdvancedRagdolls): a new whole-body ragdoll goes on as the character moved, pushed by the blow that put it down
         // (CombatSystem.Knockdown), else as it moved last tick.
         bool advanced = _options is { AdvancedRagdolls: true };
-        var blow = !advanced ? default : cold.Blow ?? new RagdollBlow(table.Previous[i].Velocity, Vector3.Zero, null);
+        var blow = BlowOf(cold, table.Previous[i].Velocity, advanced);
         cold.Blow = null;
+        cold.Strike = null;
         var restore = TakeSaved(cold, r, wanted);
         r ??= NewRagdoll(id, cold, scale);
         if (r is null) return;
+
+        // Struck by a moving obstacle: its bodies start inside it, and pass through it a moment so that they keep their throw.
+        if (blow.Strike is { Obstacle.IsNone: false } struck) (r.PassObstacle, r.PassUntil) = (_obstacles?.HandleOf(struck.Obstacle) ?? 0, tick + PassTicks);
 
         var placement = Placement(r, cold, next[i]);
         var animated = wanted != r.Mask
@@ -724,6 +778,22 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, advanced, world.Seed);
 
         Settle(world, r, cold, placement, animated, advanced, env, dt, tick, ref tilesLeft);
+    }
+
+    /// <summary>
+    /// The height above the feet a character without a ragdoll is met at by a strike (world units: its hips).
+    /// </summary>
+    const float StruckHeight = 9;
+
+    /// <summary>
+    /// The start of a new whole-body ragdoll: a strike's (<see cref="CharacterCold.Strike"/>, whatever the options) on the character's motion of the
+    /// last tick, <paramref name="motion"/>; else, with advanced ragdolls, the blow that put it down or that motion; else at rest.
+    /// </summary>
+    static RagdollBlow BlowOf(CharacterCold cold, Vector3 motion, bool advanced)
+    {
+        if (cold.Strike is { } strike) return new RagdollBlow(motion, Vector3.Zero, null) { Strike = strike };
+
+        return !advanced ? default : cold.Blow ?? new RagdollBlow(motion, Vector3.Zero, null);
     }
 
     /// <summary>
@@ -742,7 +812,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         if (!r.Frozen && ToneOf(cold, r.Mask, advanced) is var tone && tone != r.Tone) SetTone(r, tone);
         if (!r.Frozen && r.Dynamic.Any(d => !d)) Pin(r, animated ?? Animated(r, cold, placement), dt);
-        if (!r.Frozen) _physics.Cover(r.Definition.RootAt(r.Pose), TileReach * r.Scale, env, tick, ref tilesLeft);
+        if (!r.Frozen) _physics.Tiles.Cover(r.Definition.RootAt(r.Pose), TileReach * r.Scale, env, tick, ref tilesLeft);
     }
 
     /// <summary>
@@ -790,11 +860,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         {
             if (!ZoneLoaded(world, at)) return false;
             if (startsLeft <= 0) return false;
-            if (!_physics.Covered(at, TileReach * scale))
+            if (!_physics.Tiles.Covered(at, TileReach * scale))
             {
                 if (tilesLeft <= 0) return false;
-                _physics.Cover(at, TileReach * scale, env, tick, ref tilesLeft);
-                if (!_physics.Covered(at, TileReach * scale)) return false;
+                _physics.Tiles.Cover(at, TileReach * scale, env, tick, ref tilesLeft);
+                if (!_physics.Tiles.Covered(at, TileReach * scale)) return false;
             }
 
             startsLeft--;
@@ -896,6 +966,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         if (Moving > 0 && _physicsDue >= RagdollPhysics.StepOf(dt, 1) - 1e-5f)
         {
             foreach (var id in _order) if (_ragdolls[id] is { Frozen: false, Mask: not RagdollPart.None } floating) Buoy(world, floating, _physicsDue);
+            _obstacles?.Drive(_physicsDue);   // the moving obstacles swept to where they are now over the step, not put there
+            ClearTouches(world.Tick);
             _physics.Step(_physicsDue, _physics.Simulation.Bodies.ActiveSet.Count >= ThreadedBodies ? _threads : null);
             _physicsDue = 0;
         }
@@ -913,10 +985,12 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (!table.TryResolveNext(id, out int slot)) continue;
             ref var hot = ref table.Next[slot];
             var cold = table.Cold(slot)!;
+            FrozenByObstacles(world, r, ref hot);
             if (r.Mask != RagdollPart.None && !r.Frozen)
             {
                 Surface(r, env);
                 ReadBack(r);
+                ReadTouches(r);
 
                 // In water the freeze timer runs at half speed (with the buoyancy, Buoy).
                 r.Age += Afloat(world, r) ? dt * 0.5f : dt;
@@ -1162,6 +1236,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         r.Mask = mask;
         r.Frozen = false;
         r.Unloaded = false;
+        r.Carrier = 0;
         r.Soft = soft;
         if (mask == RagdollPart.None) return;
         if ((mask & RagdollPart.Whole) != 0 && !r.InScene) (r.Age, r.WindowStart) = (0, FreezeEarliest);
@@ -1188,6 +1263,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             bool keep = had[b] && dynamic[b] && (mask & RagdollPart.CarryMode) == 0;
             var pose = keep ? r.Pose[b] : lift > 0 ? animated[b] with { Position = animated[b].Position + new Vector3(0, lift, 0) } : animated[b];
             var velocity = keep ? velocities[b] : StartVelocity(r, b, start, struck, seed);
+            if (!keep && start.Strike is { } strike) velocity.Linear = strike.Hit(pose.Position, velocity.Linear, Thickness(bodies[b]));
             if (!needed[b]) { r.Pose[b] = pose; continue; }
             r.Pose[b] = pose;
             var rigid = new RigidPose(pose.Position, pose.Rotation);
@@ -1594,17 +1670,22 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// The share of the ragdoll's bodies in the scene that are still (1 for none).
+    /// The share of the ragdoll's bodies in the scene that are still (1 for none); with <paramref name="owner"/>, still against that obstacle's
+    /// body under them (a body lying on a moving deck moves with it).
     /// </summary>
-    float StillShare(Ragdoll r)
+    float StillShare(Ragdoll r, int owner = 0)
     {
         int still = 0, count = 0;
+        var spin = owner != 0 ? _obstacles!.SpinOf(owner) : Vector3.Zero;
         for (int b = 0; b < r.Bodies.Length; b++)
         {
             if (r.Bodies[b] is not { } handle) continue;
             count++;
-            var v = _physics.Simulation.Bodies.GetBodyReference(handle).Velocity;
-            if (v.Linear.LengthSquared() < StillLinear && v.Angular.LengthSquared() < StillAngular) still++;
+            var body = _physics.Simulation.Bodies.GetBodyReference(handle);
+            var deck = owner != 0 ? _obstacles!.VelocityAt(owner, body.Pose.Position) : Vector3.Zero;
+            var linear = body.Velocity.Linear - deck;
+            var angular = body.Velocity.Angular - spin;
+            if (linear.LengthSquared() < StillLinear && angular.LengthSquared() < StillAngular) still++;
         }
 
         return count == 0 ? 1 : still / (float)count;
@@ -1685,11 +1766,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <see cref="FreezeEarliest"/>; within <see cref="FreezeWindow"/> after its window began once <see cref="FreezeShare"/> of its bodies are still;
     /// past it when the ray from <see cref="FreezeRayRise"/> above the root down meets the terrain or a building within
     /// <see cref="FreezeGroundReach"/>, else the window starts again (a body falling from a cliff falls on). Buildings on the way still being read
-    /// ask again shortly, as the original's pending ray does.
+    /// ask again shortly, as the original's pending ray does. Meitou: one that touched a moving obstacle in the last step settles by the obstacle's rule
+    /// (<see cref="SettlesOnObstacle"/>) and freezes onto it (the original has no moving ground: frozen in place, it hung where the obstacle was).
     /// </summary>
     bool Settles(Ragdoll r, IRagdollEnvironment env, Vector3 root)
     {
         if (r.Age < FreezeEarliest) return false;
+        if (r.Support != 0) return SettlesOnObstacle(r);
         if (_options is { AdvancedRagdolls: true } && r.Age < MidAirLimit && !Rests(env, r.Pose, r.Definition, buildings: true))
         {
             r.WindowStart = r.Age;
@@ -1747,11 +1830,23 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     };
 
     /// <summary>
+    /// How thick a body's shape is round its centre: a sphere's or a capsule's radius, half a box's least side, the reach of others; what a strike
+    /// tests (<see cref="RagdollStrike.Hit"/>), so a long bone above a low box is not taken for met by it.
+    /// </summary>
+    static float Thickness(RagdollBody body) => body.Type switch
+    {
+        PhysicsShapeType.Sphere or PhysicsShapeType.Capsule => body.Size.X,
+        PhysicsShapeType.Box => MathF.Min(body.Size.X, MathF.Min(body.Size.Y, body.Size.Z)) / 2,
+        _ => Reach(body),
+    };
+
+    /// <summary>
     /// Freezes a settled ragdoll: the joints go and the bodies stay as still kinematic ones, which others still land on.
     /// </summary>
     void Freeze(Ragdoll r)
     {
         ReadBack(r);
+
         foreach (var joint in r.Joints) _physics.Simulation.Solver.Remove(joint);
         r.Joints.Clear();
         SetTone(r, Tone.None);
@@ -1766,7 +1861,174 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         }
 
         r.Frozen = true;
+        if (r.Support != 0 && (r.Mask & RagdollPart.Whole) != 0 && _obstacles?.PoseOf(r.Support) is { } carrier) Mount(r, carrier);
     }
+
+    #region Bodies on moving obstacles
+
+    /// <summary>
+    /// The jolt (g) and the tilt (degrees) under which a moving obstacle is calm for the bodies on it, and the seconds it must stay calm before one
+    /// freezes onto it (Meitou, docs/modding.md "Carriers").
+    /// </summary>
+    const float CalmJolt = 1, CalmSeconds = 1.5f;
+    /// <summary>
+    /// The jolt (g) and the tilt (degrees) past which a body frozen onto an obstacle wakes: a bump, a crash, a slope it would slide down.
+    /// </summary>
+    const float WakeJolt = 1.5f, SlideDegrees = 20;
+    /// <summary>
+    /// The ticks a ragdoll passes through the obstacle that struck its character (0.4 s; engine choice): the thrown body clears it.
+    /// </summary>
+    const int PassTicks = 12;
+
+    /// <summary>
+    /// After the step: what <paramref name="r"/>'s bodies touched (<see cref="Ragdoll.Support"/>, <see cref="Ragdoll.Grounded"/>).
+    /// </summary>
+    void ReadTouches(Ragdoll r)
+    {
+        (r.Support, r.Grounded) = (0, false);
+        foreach (var handle in r.Bodies)
+        {
+            if (handle is not { } h) continue;
+
+            ref var tag = ref _physics.Tag(h);
+            if (tag.TouchedObstacle != 0) r.Support = tag.TouchedObstacle;
+            r.Grounded |= tag.TouchedGround;
+        }
+    }
+
+    /// <summary>
+    /// Before a step: the touches of the simulated ragdolls' bodies cleared, and the obstacle each passes through (<see cref="BodyTag.Passes"/>)
+    /// until <see cref="Ragdoll.PassUntil"/>.
+    /// </summary>
+    void ClearTouches(long tick)
+    {
+        foreach (var id in _order)
+        {
+            if (_ragdolls[id] is not { Frozen: false } r) continue;
+
+            int passes = tick <= r.PassUntil ? r.PassObstacle : 0;
+            foreach (var handle in r.Bodies)
+            {
+                if (handle is not { } h) continue;
+
+                ref var tag = ref _physics.Tag(h);
+                (tag.TouchedObstacle, tag.TouchedGround, tag.Passes) = (0, false, passes);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a ragdoll lying on a moving obstacle settles: the obstacle calm (<see cref="Calm"/>) for <see cref="CalmSeconds"/>, and not moving when the
+    /// body also touches the ground, then <see cref="FreezeShare"/> of its bodies still against the deck under them; else its window starts again.
+    /// It freezes onto the obstacle (<see cref="Mount"/>).
+    /// </summary>
+    bool SettlesOnObstacle(Ragdoll r)
+    {
+        if (_obstacles?.UnrestOf(r.Support) is not { } unrest || !Calm(unrest) || r.Grounded && unrest.Moving)
+        {
+            r.WindowStart = r.Age;
+            return false;
+        }
+
+        return r.Age - r.WindowStart >= CalmSeconds && StillShare(r, r.Support) >= FreezeShare;
+    }
+
+    /// <summary>
+    /// Whether a moving obstacle is calm for those lying on it: under <see cref="CalmJolt"/>, tilted under <see cref="SlideDegrees"/>, no part
+    /// of it shifting.
+    /// </summary>
+    static bool Calm(MovingObstacles.Unrest unrest) =>
+        unrest.Jolt < CalmJolt && unrest.UpY >= MathF.Cos(SlideDegrees * MathF.PI / 180) && !unrest.Shifting;
+
+    /// <summary>
+    /// Freezes <paramref name="r"/> onto the obstacle it lies on, now at <paramref name="carrier"/>: each body's pose kept in the obstacle's space.
+    /// </summary>
+    void Mount(Ragdoll r, BepuPhysics.RigidPose carrier)
+    {
+        var back = Quaternion.Conjugate(carrier.Orientation);
+        r.Local = new RigidTransform[r.Pose.Length];
+        for (int b = 0; b < r.Pose.Length; b++)
+        {
+            var p = r.Pose[b];
+            r.Local[b] = new RigidTransform(Vector3.Transform(p.Position - carrier.Position, back), Quaternion.Normalize(back * p.Rotation));
+        }
+
+        (r.Carrier, r.Mixed) = (r.Support, r.Grounded);
+    }
+
+    /// <summary>
+    /// A frozen whole-body ragdoll and the moving obstacles (Meitou: the original has no moving ground): one frozen onto one rides it
+    /// (<see cref="Ride"/>); one frozen elsewhere wakes when a moving or shifting obstacle presses into it.
+    /// </summary>
+    void FrozenByObstacles(World world, Ragdoll r, ref CharacterHot hot)
+    {
+        if (r is not { Frozen: true, Unloaded: false } || (r.Mask & RagdollPart.Whole) == 0 || _obstacles is null) return;
+
+        if (r.Carrier != 0)
+        {
+            Ride(world, r, ref hot);
+            return;
+        }
+
+        if (_obstacles.Count > 0 && _obstacles.Touches(r.Definition.RootAt(r.Pose), movingOnly: true)) Wake(world, r, Vector3.Zero);
+    }
+
+    /// <summary>
+    /// A ragdoll frozen onto an obstacle put where the obstacle has it now; woken (with the obstacle's motion there) when the obstacle is gone, jolts
+    /// past <see cref="WakeJolt"/>, tilts past <see cref="SlideDegrees"/>, moves its ramp under it, or moves off while the body also lies on the
+    /// ground.
+    /// </summary>
+    void Ride(World world, Ragdoll r, ref CharacterHot hot)
+    {
+        var obstacles = _obstacles!;
+        var root = r.Definition.RootAt(r.Pose);
+        if (obstacles.PoseOf(r.Carrier) is not { } pose || obstacles.UnrestOf(r.Carrier) is not { } unrest || Shaken(r, unrest, root))
+        {
+            Wake(world, r, obstacles.VelocityAt(r.Carrier, root));
+            return;
+        }
+
+        var frame = new RigidTransform(pose.Position, pose.Orientation);
+        for (int b = 0; b < r.Bodies.Length; b++)
+        {
+            r.Pose[b] = r.Local[b].Then(frame);
+            if (r.Bodies[b] is not { } handle) continue;
+
+            var body = _physics.Simulation.Bodies.GetBodyReference(handle);
+            body.Pose = new BepuPhysics.RigidPose(r.Pose[b].Position, r.Pose[b].Rotation);
+        }
+
+        hot.Position = r.Definition.RootAt(r.Pose);
+        hot.Velocity = Vector3.Zero;
+    }
+
+    /// <summary>
+    /// Whether the obstacle shakes a body frozen on it loose: a jolt past <see cref="WakeJolt"/>, a tilt past <see cref="SlideDegrees"/>, its ramp
+    /// moving under the body, or moving off while the body also lies on the ground.
+    /// </summary>
+    bool Shaken(Ragdoll r, MovingObstacles.Unrest unrest, Vector3 root)
+    {
+        if (unrest.Jolt > WakeJolt || unrest.UpY < MathF.Cos(SlideDegrees * MathF.PI / 180)) return true;
+        if (r.Mixed && unrest.Moving) return true;
+
+        return unrest.Shifting && _obstacles!.Touches(-r.Carrier, root);
+    }
+
+    /// <summary>
+    /// Wakes a frozen ragdoll where it lies (built again, to fall, slide or ride on), its bodies moving at <paramref name="velocity"/>.
+    /// </summary>
+    void Wake(World world, Ragdoll r, Vector3 velocity)
+    {
+        Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, _options is { AdvancedRagdolls: true }, world.Seed);
+        for (int b = 0; b < r.Bodies.Length; b++)
+        {
+            if (r.Bodies[b] is not { } handle || !r.Dynamic[b]) continue;
+
+            _physics.Simulation.Bodies.GetBodyReference(handle).Velocity.Linear = velocity;
+        }
+    }
+
+    #endregion
 
     /// <summary>
     /// Moves every body by <paramref name="by"/> and stops it.
@@ -1787,8 +2049,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// Starts getting up: the character turns to face from the root to the head along the ground and stands where the root lies; the bones blend
-    /// back.
+    /// Starts getting up: the character turns to face from the root to the head along the ground and stands where the root lies (on the ground
+    /// under it when it lies against a moving obstacle off a carrier's floor); the bones blend back.
     /// </summary>
     void StartGetUp(World world, Ragdoll r, ref CharacterHot hot)
     {
@@ -1802,6 +2064,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         var walk = world.Walkability;
         if (walk.IsWalkable(root.X, root.Z, root.Y)) hot.Position = new Vector3(root.X, walk.GroundHeight(root.X, root.Z, root.Y), root.Z);
+        // Meitou: against a moving obstacle but not over a carrier's floor (which takes it aboard), it stands on the ground under it, not in the air.
+        else if (_obstacles?.Touches(root) == true && !world.CarrierSpaces.Over(root))
+            hot.Position = new Vector3(root.X, walk.GroundHeight(root.X, root.Z, root.Y), root.Z);
         r.BlendLeft = GetUpBlend;
     }
 

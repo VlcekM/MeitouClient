@@ -268,7 +268,7 @@ sealed class HudPanels(PlayerInterface player)
     /// <summary>
     /// A speed in km/h or mph (truncated).
     /// </summary>
-    static string SpeedText(float unitsPerSecond, SpeedUnit unit) =>
+    internal static string SpeedText(float unitsPerSecond, SpeedUnit unit) =>
         $"{(int)(unitsPerSecond * (unit == SpeedUnit.Kmh ? 0.36f : 0.22369362f))} {(unit == SpeedUnit.Kmh ? "km/h" : "mph")}";
 
     /// <summary>
