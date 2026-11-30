@@ -94,3 +94,15 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Reorder research freely", `World.ResearchOrderFix`, on by default): the drop check passes over an unmet requirement that is not
   queued, which no order can satisfy; a research still cannot move ahead of a queued requirement. **Observed** (the same probe with the fix): the move
   puts Electrical Crafting first.
+
+## Upgrades that owe nothing (#1786)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` and the base data): an upgrade keeps each delivered amount and caps progress at 50
+  ([upgrades](game/buildings-production.md#upgrades)), and a builder works only while `sum(min(delivered, required)) > progress`
+  ([construction tick](game/buildings-production.md#construction-tick)). When the new record needs no more of any item than was delivered, progress is
+  already at the new target, so the site stays unfinished and no builder ever works on it. Base pairs (Building Materials unless named): Hybrid
+  Stone Mine -> II (35 -> 35), Defensive Gate IV -> V (20 -> 10), Double-Barrel Harpoon Turret -> [light] (the same three items), Defensive Wall Ramp IV -> V
+  (3 -> 3), Swamp Fence -> Makeshift Wall (1 -> 1). [DOWNGRADE] gets such a site back.
+- **Fix** (Fixes setting "Builders finish free upgrades", `World.CoveredUpgradeFix`, on by default): an unfinished site whose materials are all delivered
+  is not stalled (`ConstructionSystem.Stalled`), so the engineer job takes it and its first build step completes it; a save with such a site stuck
+  is finished the same way.

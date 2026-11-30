@@ -665,6 +665,7 @@ sealed partial class GameHost(
         Session.World.MissingMaterialsFix = Config.FixMissingMaterials;
         Session.World.FetchAllFix = Config.FixFetchAll;
         Session.World.KeepMaterialsFix = Config.FixKeepMaterials;
+        Session.World.CoveredUpgradeFix = Config.FixCoveredUpgrade;
         Session.World.FreedSlaveFix = Config.FixFreedSlaves;
         Session.World.SleepersStayFix = Config.FixSleepersStay;
         Session.World.ResearchOrderFix = Config.FixResearchOrder;

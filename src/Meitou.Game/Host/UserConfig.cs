@@ -670,6 +670,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixKeepMaterials { get; set; } = true;
     /// <summary>
+    /// Builders finish an upgrade whose materials are all delivered already (Fixes settings, <see cref="Simulation.World.CoveredUpgradeFix"/>; off:
+    /// it stays unfinished, as in the game; docs/optional-fixes.md "Upgrades that owe nothing").
+    /// </summary>
+    public bool FixCoveredUpgrade { get; set; } = true;
+    /// <summary>
     /// A slave the player sets free stops obeying its owner, so it stays out of its cage (Fixes settings; off: it walks back in, as the game does;
     /// docs/optional-fixes.md "Freed slaves walk back into a cage").
     /// </summary>

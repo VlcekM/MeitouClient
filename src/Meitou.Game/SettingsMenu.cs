@@ -559,6 +559,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? KeepMaterialsChanged { get; init; }
 
     /// <summary>
+    /// Applies the covered-upgrade fix (<see cref="UserConfig.FixCoveredUpgrade"/>).
+    /// </summary>
+    public Action<bool>? CoveredUpgradeChanged { get; init; }
+
+    /// <summary>
     /// Applies the freed-slave fix (<see cref="UserConfig.FixFreedSlaves"/>).
     /// </summary>
     public Action<bool>? FreedSlavesChanged { get; init; }
@@ -1902,6 +1907,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         FetchAllChanged?.Invoke(true);
         Config.FixKeepMaterials = true;
         KeepMaterialsChanged?.Invoke(true);
+        Config.FixCoveredUpgrade = true;
+        CoveredUpgradeChanged?.Invoke(true);
         Config.FixFreedSlaves = true;
         FreedSlavesChanged?.Invoke(true);
         Config.FixSleepersStay = true;

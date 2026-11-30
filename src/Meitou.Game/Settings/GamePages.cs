@@ -848,6 +848,11 @@ sealed class GamePages(SettingsMenu menu)
             + "and a builder with a full inventory does its other jobs until something makes room.",
             Toggle: new("Builders keep what they fetch", () => menu.Config.FixKeepMaterials,
                 v => { menu.Config.FixKeepMaterials = v; menu.KeepMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Builders finish free upgrades",
+            "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. "
+            + "In the game such an upgrade waits for materials that never come, so it stays unfinished.",
+            Toggle: new("Builders finish free upgrades", () => menu.Config.FixCoveredUpgrade,
+                v => { menu.Config.FixCoveredUpgrade = v; menu.CoveredUpgradeChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Freed slaves stay free",
             "A slave you set free from a cage stops obeying its owner, so it can run off. "
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",

@@ -166,6 +166,7 @@ public sealed class WorldSession : IDisposable
         next.MissingMaterialsFix = World.MissingMaterialsFix;
         next.FetchAllFix = World.FetchAllFix;
         next.KeepMaterialsFix = World.KeepMaterialsFix;
+        next.CoveredUpgradeFix = World.CoveredUpgradeFix;
         next.FreedSlaveFix = World.FreedSlaveFix;
         next.SleepersStayFix = World.SleepersStayFix;
         next.ResearchOrderFix = World.ResearchOrderFix;

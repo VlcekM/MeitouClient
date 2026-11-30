@@ -6211,3 +6211,11 @@ msgstr "後で"
 #. machine-translated
 msgid "Moved to {1}; some files stayed in {2}: {3}"
 msgstr "{1} に移動しました。一部のファイルは {2} に残っています：{3}"
+
+#. machine-translated
+msgid "Builders finish free upgrades"
+msgstr "建築者が追加資材不要のアップグレードを完了する"
+
+#. machine-translated
+msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
+msgstr "建物がすでに持っている以上の資材を必要としないアップグレード（Hybrid Stone Mine II など）を建築者が完了させます。ゲームでは、そのようなアップグレードは決して届かない資材を待ち続けるため、未完成のままになります。"

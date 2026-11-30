@@ -6211,3 +6211,11 @@ msgstr "나중에"
 #. machine-translated
 msgid "Moved to {1}; some files stayed in {2}: {3}"
 msgstr "{1}(으)로 옮겼습니다. 일부 파일은 {2}에 남아 있습니다: {3}"
+
+#. machine-translated
+msgid "Builders finish free upgrades"
+msgstr "건설자가 무료 업그레이드를 완료"
+
+#. machine-translated
+msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
+msgstr "건물에 이미 있는 것보다 더 많은 자재가 필요 없는 업그레이드(예: Hybrid Stone Mine II)를 건설자가 완료합니다. 게임에서는 이런 업그레이드가 오지 않는 자재를 기다리기 때문에 미완성으로 남습니다."

@@ -835,6 +835,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.MissingMaterialsFix = host.Config.FixMissingMaterials;
         host.Session.World.FetchAllFix = host.Config.FixFetchAll;
         host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
+        host.Session.World.CoveredUpgradeFix = host.Config.FixCoveredUpgrade;
         host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
         host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
         host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
@@ -1416,6 +1417,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             MissingMaterialsChanged = on => host.Session.World.MissingMaterialsFix = on,
             FetchAllChanged = on => host.Session.World.FetchAllFix = on,
             KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
+            CoveredUpgradeChanged = on => host.Session.World.CoveredUpgradeFix = on,
             FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
             SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
             ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,

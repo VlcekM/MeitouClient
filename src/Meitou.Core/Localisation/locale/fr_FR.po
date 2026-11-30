@@ -6214,3 +6214,11 @@ msgstr "Plus tard"
 #. machine-translated
 msgid "Moved to {1}; some files stayed in {2}: {3}"
 msgstr "Déplacé vers {1} ; certains fichiers sont restés dans {2} : {3}"
+
+#. machine-translated
+msgid "Builders finish free upgrades"
+msgstr "Les bâtisseurs terminent les améliorations gratuites"
+
+#. machine-translated
+msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
+msgstr "Les bâtisseurs terminent une amélioration qui ne demande pas plus de matériaux que le bâtiment n'en a déjà, comme Hybrid Stone Mine II. Dans le jeu, une telle amélioration attend des matériaux qui n'arrivent jamais et reste donc inachevée."

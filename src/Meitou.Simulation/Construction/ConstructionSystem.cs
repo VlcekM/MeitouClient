@@ -350,7 +350,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var site = world.Buildings.Find(order.Site!)!;
         var cold = world.Characters.Cold(slot)!;
         if (site.LevelPlacement is not null) Touch(world, site);
-        if (site.Stalled && !Carries(cold, site) && Source(world, slot, cold, site) is null)
+        if (Stalled(world, site) && !Carries(cold, site) && Source(world, slot, cold, site) is null)
             world.Bark(world.Characters.IdOf(slot), MissingLine(world, site));
 
         Start(world, slot, new TaskRequest(CharacterTask.Build, TaskType.Build, TaskSource.Order) { Site = site.Id });
@@ -1381,8 +1381,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     bool FetchFirst(World world, int slot, CharacterCold cold, BuildSite site)
     {
-        if (Root(world.Buildings, site) is not { Stalled: true } root || Carries(cold, root) || Source(world, slot, cold, root) is not { } source)
-            return false;
+        var root = Root(world.Buildings, site);
+        if (root is null || !Stalled(world, root) || Carries(cold, root) || Source(world, slot, cold, root) is not { } source) return false;
 
         FetchOrMakeRoom(world, slot, cold, source);
         return true;
@@ -1703,7 +1703,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return;
         }
 
-        if (site.Stalled)
+        if (Stalled(world, site))
         {
             // Everything given is built: hand over what is carried, else fetch a missing material (the planner's 115 -> 247), else the work ends.
             if (Carries(cold, site))
@@ -1735,6 +1735,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (site.Progress >= site.Target && !site.Complete) Finish(world, site);
         else SyncChildren(world, site);
     }
+
+    /// <summary>
+    /// Whether a builder at the site waits for materials (<see cref="BuildSite.Stalled"/>). With <see cref="World.CoveredUpgradeFix"/> (Meitou fix,
+    /// #1786) an unfinished site with every material delivered is not: an upgrade to a record that needs no more than was delivered keeps its
+    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing").
+    /// </summary>
+    static bool Stalled(World world, BuildSite site) => site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target);
 
     /// <summary>
     /// Completes the site: whole, standing, its attached pieces and machine following; the player is told of an own one.
@@ -2113,7 +2120,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     void FetchFailed(World world, int slot, CharacterCold cold, BuildSite site)
     {
         ClearFetch(cold);
-        if (!site.Stalled || Carries(cold, site)) BackToSite(world.Characters, slot, cold);
+        if (!Stalled(world, site) || Carries(cold, site)) BackToSite(world.Characters, slot, cold);
         else if (Source(world, slot, cold, site) is { } source) FetchOrMakeRoom(world, slot, cold, source);
         else End(world, slot);
     }
@@ -2167,7 +2174,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// failure, <see cref="WeighSite"/>).
     /// </summary>
     internal bool NoRoomToFetch(World world, int slot, CharacterCold cold, BuildSite site) =>
-        Root(world.Buildings, site) is { Stalled: true } root && !Carries(cold, root) && Source(world, slot, cold, root) is { } source
+        Root(world.Buildings, site) is { } root && Stalled(world, root) && !Carries(cold, root) && Source(world, slot, cold, root) is { } source
             && !HasRoom(cold, source.Record);
 
     /// <summary>
@@ -2518,7 +2525,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void WeighSite(World world, int slot, CharacterCold cold, BuildSite site, ref EngineerTarget? best, ref float bestScore)
     {
-        if (site.Stalled && !Carries(cold, site) && Source(world, slot, cold, site) is null) return;
+        if (Stalled(world, site) && !Carries(cold, site) && Source(world, slot, cold, site) is null) return;
 
         Weigh(world, slot, new EngineerTarget(site.Id, site.Position, site), ref best, ref bestScore);
     }

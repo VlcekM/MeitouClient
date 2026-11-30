@@ -584,9 +584,12 @@ dispatch to slots 75 / 76 through `FUN_140313d50` / `FUN_140313d90`).
   and an owner, and the target is in the research manager's set at +0x130 (`FUN_14082ea60`; taken to be the unlocked
   buildings, **Observed**). **Downgrade target** (slot 78): the first BUILDING whose `upgrades to` names this record.
 - **Upgrade** (slot 75): record := target, the name-dirty byte +0x19f set, complete and paused cleared (+0x160/+0x161),
-  progress capped at 50 material units, the new record's construction state applied (`FUN_14054a450`), then each material
-  still owed is taken from the building's own inventory, int(required - delivered) units each, one item destroyed per unit, doors given the new record's `doors` record,
-  mesh, physics and window rebuilt, an outdoor building's navmesh area rebuilt.
+  progress capped at 50 material units (`FUN_1402a49e0`), the new record's construction state applied, then each material
+  still owed (`FUN_14054a450` lists the entries with required - delivered > 0) is taken from the building's own inventory, int(required - delivered)
+  units each, one item destroyed per unit, doors given the new record's `doors` record,
+  mesh, physics and window rebuilt, an outdoor building's navmesh area rebuilt. Nothing completes it there (slot 64 `FUN_1405609e0` completes only a
+  target of 0): when nothing is owed, progress already covers the target and the site stalls unfinished
+  ([optional fix](../optional-fixes.md#upgrades-that-owe-nothing-1786)).
 - **Downgrade** (slot 76): record := the downgrade target, +0x19f set, progress capped at **80**; when the state's materials
   already cover it (+0x188 minus `FUN_140549260` <= 0, **Observed** reading) the building is completed at once (slot 0x230
   with FLT_MAX). Otherwise as the upgrade.

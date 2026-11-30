@@ -545,6 +545,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool KeepMaterialsFix { get; set; } = true;
     /// <summary>
+    /// An unfinished site with every material delivered is not stalled, so a builder's work finishes it, as after an upgrade to a record that needs
+    /// no more than was delivered (Hybrid Stone Mine II; Fixes settings, Meitou, #1786); off, it stalls at its target and is never finished, as in
+    /// the game (docs/optional-fixes.md "Upgrades that owe nothing").
+    /// </summary>
+    public bool CoveredUpgradeFix { get; set; } = true;
+    /// <summary>
     /// A slave a player-faction character sets free stops obeying its owner (job 187 ended, as DA 28's split does), so it stays out of its cage
     /// until its thanks line runs (Fixes settings, Meitou); off, it stays obedient and its master's 172 walks it back in, as the game does
     /// (docs/optional-fixes.md "Freed slaves walk back into a cage").

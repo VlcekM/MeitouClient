@@ -7044,3 +7044,11 @@ msgstr "稍后"
 #. machine-translated
 msgid "Moved to {1}; some files stayed in {2}: {3}"
 msgstr "已移动到 {1}；部分文件留在 {2}：{3}"
+
+#. machine-translated
+msgid "Builders finish free upgrades"
+msgstr "建造者完成无需额外材料的升级"
+
+#. machine-translated
+msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
+msgstr "建造者会完成所需材料不超过建筑已有材料的升级，例如 Hybrid Stone Mine II。在游戏中，这种升级会一直等待永远不会到来的材料，因此始终无法完工。"
