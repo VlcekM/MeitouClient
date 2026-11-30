@@ -6112,3 +6112,11 @@ msgstr "担がれた部隊の仲間を降ろす"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "動物が切断された手足を食べる"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"

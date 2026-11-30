@@ -6542,3 +6542,11 @@ msgstr "Companheiros de esquadrão carregados são colocados no chão"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Quem carrega um membro do próprio esquadrão o coloca no chão assim que ele recobra a consciência e consegue andar. No jogo, a maioria dos esquadrões nunca faz isso, então uma incursão cujo líder acordou em um ombro fica esperando fora da sua base sem nunca atacar."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Animais comem membros decepados"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "Seus animais famintos comem um membro decepado caído perto deles quando não há outra comida, como comem carne crua. No jogo, só cães de osso e lobos do ossuário pegam membros, e seus outros animais os deixam onde estão."

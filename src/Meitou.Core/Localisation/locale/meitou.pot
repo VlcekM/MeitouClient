@@ -566,6 +566,10 @@ msgid "An item dragged out of a knocked-out or dead character's inventory onto t
 msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
+msgid "Animals eat severed limbs"
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
 msgid "Animals pick up items"
 msgstr ""
 
@@ -6623,6 +6627,10 @@ msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs
 msgid "Your display's brightest level, in nits."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr ""
 
 #: src/Meitou.Game/Settings/PresetNamingDialog.cs

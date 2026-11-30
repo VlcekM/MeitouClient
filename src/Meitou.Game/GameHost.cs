@@ -669,6 +669,7 @@ sealed partial class GameHost(
         Session.World.SleepersStayFix = Config.FixSleepersStay;
         Session.World.ResearchOrderFix = Config.FixResearchOrder;
         Session.World.CounterTalk = Config.CounterTalk;
+        Session.World.AnimalsEatLimbs = Config.AnimalsEatLimbs;
         Session.World.TakeIntoBackpack = Config.TakeIntoBackpack;
         Session.World.DropFromLoot = Config.DropFromLoot;
         Session.World.ActionLog = ActionLogs.Log;

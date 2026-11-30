@@ -570,6 +570,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CounterTalk { get; set; } = true;
     /// <summary>
+    /// A hungry animal of the player's side with Feed Animals on eats a severed limb lying near it when no food is (Gameplay settings, Meitou;
+    /// <see cref="Items.FeedSystem.GroundFood"/>): one with a <c>mouth</c> point takes it in its mouth, any other eats it where it lies. Off, only the
+    /// limb goal 277 of the Bonedog and Boneyard Wolf races takes limbs, as the game does (docs/game/character-stats.md "Eating").
+    /// </summary>
+    public bool AnimalsEatLimbs { get; set; } = true;
+    /// <summary>
     /// The player's pick-ups and right-click takes out of loot, containers and storage go into the character's backpack first, then its slots and
     /// grid (Controls settings, off by default as in the game, where only an open bag window does that).
     /// </summary>

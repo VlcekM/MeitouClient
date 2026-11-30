@@ -555,6 +555,7 @@ sealed class GameLoop(GameHost host)
             SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
             ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
+            AnimalsEatLimbsChanged = on => host.Session.World.AnimalsEatLimbs = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,
             DropFromLootChanged = on => host.Session.World.DropFromLoot = on,
             TimeSpeedsChanged = () => host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed),

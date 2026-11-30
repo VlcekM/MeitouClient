@@ -6112,3 +6112,11 @@ msgstr "업힌 분대원 내려놓기"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "같은 분대의 일원을 업고 있는 캐릭터는 그 일원이 의식을 되찾고 걸을 수 있게 되면 내려놓습니다. 게임에서는 대부분의 분대가 내려놓지 않아서, 지휘관이 어깨 위에서 깨어난 습격대는 공격하지 않고 기지 밖에서 계속 기다립니다."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "동물이 잘린 팔다리를 먹음"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "배고픈 동물은 다른 음식이 없을 때 근처에 떨어진 잘린 팔다리를 날고기처럼 먹습니다. 게임에서는 본독과 본야드 울프만 팔다리를 줍고, 다른 동물은 그대로 둡니다."

@@ -6115,3 +6115,11 @@ msgstr "Les membres d'escouade portés sont déposés"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Quiconque porte un membre de sa propre escouade le dépose dès qu'il a repris connaissance et peut marcher. Dans le jeu, la plupart des escouades ne le font jamais, si bien qu'un raid dont le chef s'est réveillé sur une épaule attend devant votre base sans jamais attaquer."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Les animaux mangent les membres tranchés"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "Vos animaux affamés mangent un membre tranché qui traîne près d'eux quand il n'y a pas d'autre nourriture, comme ils mangent de la viande crue. Dans le jeu, seuls les chiens d'os et les loups des ossuaires ramassent les membres, et vos autres animaux les laissent où ils sont."

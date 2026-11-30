@@ -227,13 +227,13 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
 
             // Fetched food is checked again on arrival: after a load a shop slot claims its loose items only once its building is set up, so the food
             // can turn out to be the shop's, and the animal leaves it rather than steal it.
-            if (fetch && !Items.FeedSystem.FreeFood(item, c)) continue;
+            if (fetch && !Items.FeedSystem.FreeMeal(world, item, c)) continue;
 
             // An animal takes a limb in its mouth and eats it later; one with no mouth point leaves it on the ground
-            // (docs/game/character-stats.md "Eating", "Mouth").
+            // (docs/game/character-stats.md "Eating", "Mouth"), or with Animals eat severed limbs eats one it fetched to eat where it lies.
             if (Items.FeedSystem.IsMouthPickUp(c, item.Item))
             {
-                TakeInMouth(world, s, c, item);
+                TakeInMouth(world, s, c, item, fetch);
                 continue;
             }
 
@@ -308,11 +308,17 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     }
 
     /// <summary>
-    /// An animal's pick-up of a limb: into its mouth when it has the point, else nothing (no sound or message, the limb stays where it lies).
+    /// An animal's pick-up of a limb: into its mouth when it has the point, else nothing (no sound or message, the limb stays where it lies); a limb
+    /// 259 <paramref name="fetch"/>ed for an animal that <see cref="Items.FeedSystem.EatsLimbs"/> is eaten there (Meitou).
     /// </summary>
-    static void TakeInMouth(World world, int slot, CharacterCold cold, Items.GroundItem item)
+    static void TakeInMouth(World world, int slot, CharacterCold cold, Items.GroundItem item, bool fetch)
     {
-        if (!Items.FeedSystem.HasMouth(cold)) return;
+        if (!Items.FeedSystem.HasMouth(cold))
+        {
+            if (fetch && Items.FeedSystem.EatsLimbs(world, cold)) Items.FeedSystem.EatOffGround(world, slot, cold, item);
+            return;
+        }
+
         world.GroundItems.Take(item.Id);
         Items.FeedSystem.HoldInMouth(world, slot, cold, item.Item, item.Fall?.SkinTone ?? default);
         world.EmitSound(SoundKind.PickedUp, slot, world.Characters.Next[slot].Position);

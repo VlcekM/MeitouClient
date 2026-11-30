@@ -6115,3 +6115,11 @@ msgstr "Getragene Truppmitglieder werden abgesetzt"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "Wer ein Mitglied des eigenen Trupps trägt, setzt es ab, sobald es wieder bei Bewusstsein ist und laufen kann. Im Spiel tun das die meisten Trupps nie, sodass ein Überfall, dessen Anführer auf einer Schulter aufgewacht ist, vor deiner Basis wartet, ohne je anzugreifen."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Tiere fressen abgetrennte Gliedmaßen"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "Deine hungrigen Tiere fressen eine abgetrennte Gliedmaße, die in ihrer Nähe liegt, wenn kein anderes Essen da ist, so wie sie rohes Fleisch fressen. Im Spiel heben nur Knochenhunde und Knochenhofwölfe Gliedmaßen auf, und deine anderen Tiere lassen sie liegen."

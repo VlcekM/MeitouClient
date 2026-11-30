@@ -579,6 +579,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? CounterTalkChanged { get; init; }
 
     /// <summary>
+    /// Applies the animals' limb eating (<see cref="UserConfig.AnimalsEatLimbs"/>).
+    /// </summary>
+    public Action<bool>? AnimalsEatLimbsChanged { get; init; }
+
+    /// <summary>
     /// Applies the drop out of loot windows (<see cref="UserConfig.DropFromLoot"/>).
     /// </summary>
     public Action<bool>? DropFromLootChanged { get; init; }
@@ -1849,6 +1854,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         AnimalsPickUpChanged?.Invoke(false);
         Config.CounterTalk = true;
         CounterTalkChanged?.Invoke(true);
+        Config.AnimalsEatLimbs = true;
+        AnimalsEatLimbsChanged?.Invoke(true);
         Config.DropFromLoot = true;
         DropFromLootChanged?.Invoke(true);
         Config.CagesSpareOwn = false;

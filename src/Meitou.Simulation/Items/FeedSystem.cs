@@ -156,9 +156,18 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// 259's finder, pass 1 (<c>FUN_14099a930</c>, <b>Verified</b>; the goal's look and act-out are <see cref="Kidnap.CaptiveGoals"/>): the nearest food
     /// item on the ground strictly within <see cref="FoodOnGroundRange"/> (3D) it may eat (function 3, or 15 for an animal), lying where the character
     /// stands (the same building, or both outdoors), not behind a closed gate (<c>FUN_140597160</c>), and passing the ownership test
-    /// (<see cref="ItemOwnership.MayTake"/>); null when none. Pass 2 is <see cref="FoodBody"/>. Serial (the captive look).
+    /// (<see cref="ItemOwnership.MayTake"/>); with none, for an animal that <see cref="EatsLimbs"/> (Meitou), the nearest severed limb by the same
+    /// tests; null when none. Pass 2 is <see cref="FoodBody"/>. Serial (the captive look).
     /// </summary>
-    internal static GroundItem? GroundFood(World world, PopulationData data, int slot, CharacterCold cold)
+    internal static GroundItem? GroundFood(World world, PopulationData data, int slot, CharacterCold cold) =>
+        NearestOnGround(world, data, slot, cold, limbs: false)
+        ?? (EatsLimbs(world, cold) ? NearestOnGround(world, data, slot, cold, limbs: true) : null);
+
+    /// <summary>
+    /// The nearest loose item within <see cref="FoodOnGroundRange"/> that passes 259's tests (<see cref="GroundFood"/>): food the character may eat,
+    /// or with <paramref name="limbs"/> a severed limb (<see cref="FreeLimb"/>).
+    /// </summary>
+    static GroundItem? NearestOnGround(World world, PopulationData data, int slot, CharacterCold cold, bool limbs)
     {
         var at = world.Characters.Next[slot].Position;
         int place = world.Sight.PlaceOf(slot);
@@ -167,7 +176,8 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         float d2Best = FoodOnGroundRange * FoodOnGroundRange;
         foreach (var g in world.GroundItems.All)
         {
-            if (!FreeFood(g, cold) || world.Sight.PlaceAt(g.Position) != place) continue;
+            bool wanted = limbs ? FreeLimb(g) : FreeFood(g, cold);
+            if (!wanted || world.Sight.PlaceAt(g.Position) != place) continue;
 
             float d2 = Vector3.DistanceSquared(at, g.Position);
             if (d2 >= d2Best || locks is not null && !locks.NotBlocked(world, at, g.Position) || !ItemOwnership.MayTake(world, data, cold, at, g)) continue;
@@ -176,6 +186,36 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Whether 259 also looks for severed limbs for the character (<see cref="World.AnimalsEatLimbs"/>, a Meitou choice; the game's finder takes
+    /// only food, and only goal 277 of the races with a <c>mouth</c> point takes limbs): an animal of the player's side with an empty mouth whose
+    /// squad feeds its animals (Feed Animals).
+    /// </summary>
+    internal static bool EatsLimbs(World world, CharacterCold cold) => world.AnimalsEatLimbs && cold.Medical is { HasStatsObject: false }
+            && cold.Mouth is null && PlayerSide(world, cold) && (SquadAiRules.For(world, cold) & SquadAi.Feed) != 0;
+
+    /// <summary>
+    /// A loose severed limb (<c>item function</c> <see cref="LimbFunction"/>) in no shop slot.
+    /// </summary>
+    internal static bool FreeLimb(GroundItem g) => g.Item.ItemFunction == LimbFunction && g.Slot is null;
+
+    /// <summary>
+    /// What 259 may still take on arrival: free food (<see cref="FreeFood"/>), or a free limb for a character that <see cref="EatsLimbs"/>.
+    /// </summary>
+    internal static bool FreeMeal(World world, GroundItem g, CharacterCold cold) => FreeFood(g, cold) || FreeLimb(g) && EatsLimbs(world, cold);
+
+    /// <summary>
+    /// A limb 259 fetched for an animal with no <c>mouth</c> point (<see cref="World.AnimalsEatLimbs"/>, Meitou) is eaten where it lies: taken off the
+    /// ground and bitten whole for 30, as a limb from the mouth is.
+    /// </summary>
+    public static void EatOffGround(World world, int slot, CharacterCold cold, GroundItem limb)
+    {
+        if (cold.Medical is not { } med) return;
+
+        world.GroundItems.Take(limb.Id);
+        Eat(world, slot, med, null, limb.Item);
     }
 
     /// <summary>
