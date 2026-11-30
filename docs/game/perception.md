@@ -94,7 +94,7 @@ and stealth x 5). Each looker keeps a meter per target (`SensoryData::SpottingPe
   146 Use turret, 176 Hunting bloodsmell; 0.8 for 36 Patrol town; 0.75 for 22 Patrol; 0.5 for 260 New slave processing; 0.25 for 181 and 182
   (stripping a captive); 0.2 for 25, 60, 249 and 269 (first aid, splint, heal my legs); 0.1 for 97 Use training dummy; 0 for 98 / 258 Use bed
   and 175 / 261 Sleep on floor; every other task 0.4. So the spot time is x1 for a guard on its post, x2.8 for one walking, x2.5 for one
-  with no task. Meitou: `TaskDataTable.Alertness` of the plan's running step (`Orders.Alertness`), for the sneak and the disguise meters.
+  with no task. Meitou: `TaskDataTable.Alertness` of the plan's running step (`Orders.Alertness`; a fighter's body task is row 4, 0.4), for the sneak and the disguise meters.
 - Seen (result 1) when the meter was above 1 before this check; else result 2 (noticing). No line of sight: result 0.
 - Not in view: the meter empties by dt / 260 (`FUN_140853aa0`) and is dropped at 0.
 - The target keeps a watcher list (+0x1f0, `FUN_140855f30`): level and time per looker; level 0 removes it. Its only two writers are the spot

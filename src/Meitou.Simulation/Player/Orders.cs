@@ -268,11 +268,15 @@ public static class Orders
 
     /// <summary>
     /// The looker's alertness f in the spot time (<c>FUN_1408529c0</c>, Verified): the alertness of the task it runs
-    /// (<see cref="TaskDataTable.Alertness"/>, its plan's running step), <see cref="SpotAlertness"/> with none. At 0 or less an awake looker fills
-    /// no meter and sees no sneaker.
+    /// (<see cref="TaskDataTable.Alertness"/>, its plan's running step; a fighter's body task is <c>Task_MeleeAttack</c>, row 4),
+    /// <see cref="SpotAlertness"/> with none. At 0 or less an awake looker fills no meter and sees no sneaker.
     /// </summary>
-    public static float Alertness(CharacterCold looker) =>
-        looker.Ai is { Step: not TaskType.None } mind ? TaskDataTable.Alertness(mind.Step) : SpotAlertness;
+    public static float Alertness(CharacterCold looker)
+    {
+        if (looker.InCombat) return TaskDataTable.Alertness(TaskType.MeleeAttack);
+
+        return looker.Ai is { Step: not TaskType.None } mind ? TaskDataTable.Alertness(mind.Step) : SpotAlertness;
+    }
 
     /// <summary>
     /// The seconds a looker's spot meter takes to fill on a sneaking target it sees with view factor <paramref name="v"/> (docs/game/perception.md

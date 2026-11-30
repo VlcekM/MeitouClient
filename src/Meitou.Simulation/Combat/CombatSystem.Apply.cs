@@ -405,7 +405,14 @@ public sealed partial class CombatSystem
             // the victim senses its attacker, with the alarm flag (FUN_140999f00)
             world.SystemOf<AggroSystem>()?.Alarm(world, table.IdOf(d), table.IdOf(a));
             HitReplan(dc, world.Tick);
-            if (!dc.InCombat) RetaliationSystem.FightOffAttacked(world, d, a);
+
+            // With its fight off the call also ends the victim's sneaking (FUN_140999f00 from FUN_1404394f0, Verified): a staggered knock-out's
+            // attacker stands up, until the order's restart sneaks again (#1792).
+            if (!dc.InCombat)
+            {
+                dc.Orders &= ~Player.CharacterOrders.Sneak;
+                RetaliationSystem.FightOffAttacked(world, d, a);
+            }
         }
 
         Deeds?.Blow(world, a, d, medical.Incapacitated, death);
