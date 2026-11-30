@@ -3,6 +3,21 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.24.4
+
+- Raids and campaigns: announcements cut the camera to the speaker once per speaker and day; attacking gathering marchers starts the assault early; unarmed raiders draw their fists to ransack; stand-in leaders finish gathering and carriers put down revived mates (Fixes option) (#1682, #1689, #1692, #1702)
+- Squads and combat: Protect allies helps mates fighting past 400; chasers reset cleanly on give-up; bar packages run only in home or friendly bar towns; travelling squads no longer slow for crippled mates (#1697, #1699, #1709)
+- Caged prisoners and locks: caged NPCs destroy removed shackles and pick or cut their own cage locks; unarmed captors kill caged prisoners with their fists; container locks can only be picked or forced from their own floor (#1716, #1729)
+- Lift, loot and first aid: reach counts from the target's radius for big animals and doubles once the walker stops so bodies in beds can be reached; mined rocks offer Loot on right-click (#1706, #1715, #1726)
+- Hauling and storage: haulers and operators cap machine takes at what their target wants, skip non-storage machines and general chests, and jailers ditch stolen kit in town chests (#1708, #1713, #1731)
+- Research: list hides entries with unmet blueprint-only prerequisites, updates bench stock while paused, and Reorder research freely (Fixes option) lets queued items drag past unqueued prerequisites (#1703, #1707, #1722)
+- Towns, shops and saves: import gives unsaved towns their artifacts; shops restock at load with a player inside; player starts roll spawn bounties; dialogue cooldowns save and reset on import; Sleepers stay in bed (Fixes option) (#1670, #1695, #1719, #1720, #1728)
+- Navmesh: interiors cut by a zone border join across the line (Ancient Lab); walkers in a closed door's polygon path out through its others, while attacks through a closed door face are blocked (#1691, #1720)
+- UI and items: armour tooltips show Faction Uniform and stolen marks persist in storages across saves; steal and fence rolls redraw on retry while paused; duplicate notices no longer pile up (#1714, #1717)
+- Graphics and VRAM: low video memory warning with an Interface toggle; character textures coarsen farthest first; sun shadows combine traced near with cascades far; dusk/powered character lighting, construction outlines, night water reflections, and missing mod mesh crash fixed (#1698, #1704, #1710, #1712, #1723)
+- Ragdolls: world-pinned joints hold their start anchor so downed skimmers' tails no longer sink, and scaled animals' bodies turn with their bones (#1705)
+- Code mods: inventory access and map marker filter hooks, town changes can keep residents, player-faction placed towns join campaigns and support traders and bed rent in any town, and custom job names use the owning mod's translations (#1687, #1694, #1700, #1711, #1721, #1730)
+
 ## v0.24.3
 
 - Builders keep what they fetch while the site needs work (Fixes option, on). A builder with no room ditches to a storage within 1200 when Ditch items is on, or drops the plan and takes its next job (#1675)
