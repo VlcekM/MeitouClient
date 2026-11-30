@@ -546,7 +546,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             }
 
             if (ArmsOut(world, i, cold)) continue;
-            if (OwnLegsStepEnds(world, cold, i, t))
+            if (OwnLegsStepEnds(world, cold, i, t) || GoalPatientLost(world, i, cold))
             {
                 End(world, i);
                 continue;
@@ -1260,6 +1260,20 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         if (cold is { WaterState: 3, InSomething: HeldState.None } || cold.DrawnWeapon != WeaponKinds.None) return true;
 
         return RowStates.Holds(world, i, StateType.IsAggressionTowardsMe, default) == true;
+    }
+
+    /// <summary>
+    /// Whether the Medic goal's treatment (an NPC's, not Fixing Legs') ends: its patient needs nothing of this medic any more (a fighting patient's
+    /// need is 0, <c>FUN_140998200</c>) and the goal's finder (<see cref="AiMind.MedicPatient"/>) picks another or none. The original scores the
+    /// running goal again on each AI update; this is <see cref="MedicJobs.CanRun"/>'s rule for a job's treatment (#1788: three medics walked to a
+    /// squad mate in a crossbow fight).
+    /// </summary>
+    bool GoalPatientLost(World world, int i, CharacterCold cold)
+    {
+        if (cold.Running is not { Source: TaskSource.Npc, Task: CharacterTask.Treat } run || run.Row == TaskType.HealMyLegs) return false;
+
+        var pick = cold.Ai?.MedicPatient ?? CharacterId.None;
+        return !StillTreats(world, i, cold, world.Characters.TryResolveNext(pick, out int p) ? p : -1);
     }
 
     /// <summary>
