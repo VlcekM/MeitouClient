@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Ui;
@@ -33,7 +34,8 @@ sealed class SquadTabAlerts(PlayerInterface player)
     internal bool Animating => _starts.Count > 0;
 
     /// <summary>
-    /// Adds each alerting tab's image over its button (<c>SquadPanel@tabN</c>) and drops the alerts that ended.
+    /// Adds each alerting tab's image over its button (<c>SquadPanel@tabN</c>), its name over the image (MyGUI draws the layer's text after its
+    /// images), and drops the alerts that ended.
     /// </summary>
     internal void AddTabImages(List<UiControl> controls)
     {
@@ -47,7 +49,9 @@ sealed class SquadTabAlerts(PlayerInterface player)
 
             float alpha = PulseAlpha(Stopwatch.GetElapsedTime(start, now).TotalSeconds);
             int button = controls.FindIndex(c => c.Name == "SquadPanel@tab" + tab.ToString(CultureInfo.InvariantCulture));
-            if (button >= 0 && alpha > 0) controls.Insert(button + 1, TabImage(controls[button], alpha));
+            if (button < 0 || alpha <= 0) continue;
+
+            controls.InsertRange(button + 1, [TabImage(controls[button], alpha), TabCaption(controls[button])]);
         }
     }
 
@@ -105,5 +109,14 @@ sealed class SquadTabAlerts(PlayerInterface player)
             ["Alpha"] = alpha.ToString(CultureInfo.InvariantCulture),
         };
         return new(button.Name + "-alert", "ImageBox", bounds, "", "", "", true, properties, Vector4.Zero, Pickable: false, Clip: button.Clip);
+    }
+
+    /// <summary>
+    /// The button's caption alone (<see cref="UiPainter.CaptionOnlyProperty"/>), in the same state and colours as the button under it.
+    /// </summary>
+    static UiControl TabCaption(UiControl button)
+    {
+        var properties = new Dictionary<string, string>(button.Properties) { [UiPainter.CaptionOnlyProperty] = "true" };
+        return button with { Name = button.Name + "-caption", Properties = properties, Pickable = false };
     }
 }

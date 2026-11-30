@@ -21,6 +21,12 @@ public sealed partial class UiPainter : IDisposable
     internal const string StandardFontFile = "Exo2-SemiBold.ttf";
 
     /// <summary>
+    /// A control property ("true"): only its caption is painted, still laid out and coloured by its skin. A copy of a widget drawn over its child
+    /// controls takes it, as MyGUI draws a layer's text after its images.
+    /// </summary>
+    internal const string CaptionOnlyProperty = "CaptionOnly";
+
+    /// <summary>
     /// The overlay everything is drawn with: its device, its batches and its text when no font of the painter's is made.
     /// </summary>
     readonly DebugOverlay _overlay;
@@ -662,6 +668,12 @@ public sealed partial class UiPainter : IDisposable
         var clip = (c.Clip ?? new(0, 0, width, height)).Intersect(new(0, 0, width, height));
         if (b.Intersect(clip).Width <= 0 || b.Intersect(clip).Height <= 0) return;
         if (b.Width <= 0 || b.Height <= 0) return;
+
+        if (c.Properties.GetValueOrDefault(CaptionOnlyProperty) == "true")
+        {
+            PaintCaption(c, b, clip, widgetState, width, height, minimumTextPixels, pass);
+            return;
+        }
 
         PaintBackground(c, b, clip, mouse, active, width, height, pass);
         PaintImage(c, b, clip, width, height, pass);
