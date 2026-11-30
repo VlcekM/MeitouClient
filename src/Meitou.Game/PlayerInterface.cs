@@ -383,6 +383,12 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public bool FixLockpickLabel { get; set; } = true;
 
     /// <summary>
+    /// The health word shows the blood-loss "Dying" only while the character bleeds (<see cref="UserConfig.FixDyingLabel"/>); off, also once the
+    /// bleeding has stopped and the blood recovers, as in the original (<see cref="Ui.HudPanels.HealthWord(CharacterSnapshot, bool)"/>).
+    /// </summary>
+    public bool FixDyingLabel { get; set; } = true;
+
+    /// <summary>
     /// A selected building's own window opens above the information panel extended, and follows its ^ button, instead of over its state lines
     /// (<see cref="UserConfig.FixBuildingWindowClear"/>); off, it sits above the collapsed panel as in the original.
     /// </summary>

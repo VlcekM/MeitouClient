@@ -6945,3 +6945,11 @@ msgstr "放下被扛着的队友"
 #. machine-translated
 msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
 msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"
+
+#. machine-translated
+msgid "Dying only while bleeding"
+msgstr "仅在流血时显示“垂死”"
+
+#. machine-translated
+msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgstr "失去肢体、血量低于零而昏迷的角色只在仍在流血时显示“垂死”。流血停止后血量会自行恢复，因此标题改为显示昏迷时间。游戏会一直显示“垂死”，直到血量回到零以上。"

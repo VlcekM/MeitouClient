@@ -732,6 +732,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixLockpickLabel { get; set; } = true;
     /// <summary>
+    /// The health word shows "Dying" for blood loss with a lost limb only while the character still bleeds (Fixes settings; off: also once the blood
+    /// recovers on its own, as the game does; docs/game/ui-screens.md "Health word choice").
+    /// </summary>
+    public bool FixDyingLabel { get; set; } = true;
+    /// <summary>
     /// A selected building's own window sits above the information panel while it is extended and follows its ^ button (Fixes settings; off: above
     /// the collapsed panel, over the extended panel's state lines, as the game does; docs/optional-fixes.md).
     /// </summary>
