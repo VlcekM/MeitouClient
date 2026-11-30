@@ -6138,3 +6138,15 @@ msgstr "Tiere fressen abgetrennte Gliedmaßen"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "Deine hungrigen Tiere fressen eine abgetrennte Gliedmaße, die in ihrer Nähe liegt, wenn kein anderes Essen da ist, so wie sie rohes Fleisch fressen. Im Spiel heben nur Knochenhunde und Knochenhofwölfe Gliedmaßen auf, und deine anderen Tiere lassen sie liegen."
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "Heruntergeladen am {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "Zuletzt geändert am {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "Im Workshop aktualisiert am {1}"

@@ -320,8 +320,12 @@ interpolated string, which no translation could match.
 - Search matches names and authors, ignoring case. **Hide incompatible RE_Kenshi plugins** hides DLL plugins without Meitou code,
   a built-in equivalent or their author's word that the mod is compatible with Meitou. An endorsed port is a separate mod. Hidden rows
   retain their enabled state and load order. Select all / Select none act on visible rows.
-- The list can show load order, alphabetical order, date added (installed `.mod` file creation time) or last modified (its last write).
-  Date sorts show newest first. Manual reordering is available in **Load order**.
+- The list can show load order, alphabetical order, date added (installed `.mod` file creation time) or last modified (the newest write of
+  any file in the mod's folder). Date sorts show newest first. Manual reordering is available in **Load order**.
+- Each row has a dates line: a workshop item's download (that newest write) and when its installed version was published on the workshop
+  (`timeupdated`, `WorkshopUpdates`), a local mod's last change. **Observed** (Windows Steam library, 42 Kenshi items, a day after
+  re-downloading them all): every item's files were written then while `timeupdated` ranged 2018 to 2026, so it is the workshop's publish
+  time, not the download; an item updated later had only its changed files rewritten, its `.mod` keeping the earlier write time.
 - Every change to the list (a tick, a drag, a preset, Arrange, From save) and Play write `mods.cfg` (enabled `<name>.mod`, list
   order, CRLF) and `__mods.list` (every listed name, plus old names not on disk). These are the files the original game reads, so the mod list applies to it too.
 - Discovery and the header reads run off the UI thread while the window opens; until they finish (or when they fail) Play and the
@@ -365,7 +369,7 @@ interpolated string, which no translation could match.
   maintainer and asks whether to subscribe now: **Subscribe** ([Workshop subscribe](#workshop-subscribe); offered only where Steam can
   be asked), **Open its page** (the ports' workshop pages) or No thanks. Each mod asked about on a listing is kept in `launcher.json`
   (`OfferedPorts`) and not asked again. Not asked while another question or the first-start dialog is open.
-- A covered workshop item can record the Steam update it was checked against. When the installed copy is newer (its `timeupdated` in
+- A covered workshop item can record the Steam update it was checked against. When the installed copy is newer (its workshop publish time, `timeupdated` in
   `steamapps/workshop/appworkshop_233860.acf`, `WorkshopUpdates`), the row adds that it has updated since, with the date, and that some new
   features may be missing. A local copy has no date and gets no such note.
 - Any other RE_Kenshi plugin (not built in, no endorsed port, not declared compatible with Meitou) keeps the ignored-DLLs note and has a

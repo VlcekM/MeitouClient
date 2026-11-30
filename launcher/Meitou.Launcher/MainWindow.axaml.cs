@@ -1074,19 +1074,23 @@ public sealed partial class MainWindow : Window
         _ = mod.ReKenshi;
         var code = CodeModDependencies.ReadEntry(mod, entry.Enabled);
 
-        return new ModRow(mod, entry.Enabled, code) { Dates = ReadModDates(mod.Path) };
+        return new ModRow(mod, entry.Enabled, code) { Dates = ReadModDates(mod) };
     }
 
     /// <summary>
-    /// Reads both timestamps from the installed file. An inaccessible or missing file sorts last by date.
+    /// Reads when the installed <c>.mod</c> file was created and when any file in the mod's folder was last written: Steam rewrites only the files
+    /// an update changed, so the <c>.mod</c> alone can predate the download. An inaccessible or missing file sorts last by date.
     /// </summary>
-    static (DateTime Added, DateTime Modified) ReadModDates(string path)
+    static (DateTime Added, DateTime Modified) ReadModDates(ModInfo mod)
     {
         try
         {
-            var file = new FileInfo(path);
+            var file = new FileInfo(mod.Path);
+            if (!file.Exists) return default;
 
-            return file.Exists ? (file.CreationTimeUtc, file.LastWriteTimeUtc) : default;
+            var written = new DirectoryInfo(mod.Folder).EnumerateFiles("*", SearchOption.AllDirectories)
+                .Max(f => f.LastWriteTimeUtc);
+            return (file.CreationTimeUtc, written);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -4,7 +4,8 @@ using Meitou.Steam;
 namespace Meitou.Content;
 
 /// <summary>
-/// When Steam last updated each installed Kenshi workshop item: the <c>timeupdated</c> of its entry in <c>appworkshop_233860.acf</c>
+/// When the installed version of each Kenshi workshop item was published on the workshop (not when it was downloaded, docs/launcher.md): the
+/// <c>timeupdated</c> of its entry in <c>appworkshop_233860.acf</c>
 /// (<c>steamapps/workshop</c>, beside <c>content/233860/&lt;item&gt;</c>; a Valve key-value text file, <b>Observed</b> on a Windows Steam
 /// library with 43 items: each item has a block under <c>WorkshopItemsInstalled</c> holding <c>size</c>, <c>timeupdated</c> (Unix seconds)
 /// and <c>manifest</c>, and another under <c>WorkshopItemDetails</c>; only the installed section is read). Each file is read once per change
@@ -18,8 +19,8 @@ public static partial class WorkshopUpdates
     static readonly Dictionary<string, (DateTime Written, Dictionary<ulong, long> Updated)> ReadFiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// When Steam last updated workshop item <paramref name="item"/>, whose folder is <paramref name="folder"/> (Unix seconds); null when the
-    /// record file cannot be read or has no entry for the item.
+    /// When the installed version of workshop item <paramref name="item"/>, whose folder is <paramref name="folder"/>, was published (Unix
+    /// seconds); null when the record file cannot be read or has no entry for the item.
     /// </summary>
     public static long? TimeUpdated(string folder, ulong item)
     {

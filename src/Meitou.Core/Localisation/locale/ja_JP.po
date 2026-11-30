@@ -6135,3 +6135,15 @@ msgstr "動物が切断された手足を食べる"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "ダウンロード: {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "最終変更: {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "ワークショップ更新: {1}"

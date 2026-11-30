@@ -1661,6 +1661,10 @@ msgstr ""
 msgid "Download the new launcher and restart into it"
 msgstr ""
 
+#: launcher/Meitou.Launcher/Rows.cs
+msgid "Downloaded {1}"
+msgstr ""
+
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Downloading {1}"
 msgstr ""
@@ -2979,6 +2983,10 @@ msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/FeatureGrouping.cs src/Meitou.Game/Settings/LookPresets.cs
 msgid "Large impostor distance (F7 Meitou)"
+msgstr ""
+
+#: launcher/Meitou.Launcher/Rows.cs
+msgid "Last changed {1}"
 msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml
@@ -6267,6 +6275,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Rows.cs
 msgid "Updated on the workshop on {1}, after Meitou last checked it: some new features may be missing"
+msgstr ""
+
+#: launcher/Meitou.Launcher/Rows.cs
+msgid "Updated on the workshop {1}"
 msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs

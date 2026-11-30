@@ -285,6 +285,53 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
     public (DateTime Added, DateTime Modified) Dates { get; init; }
 
     /// <summary>
+    /// The dates line: when the mod's files were last written (a workshop item's download, a local mod's last change) and, for a workshop item,
+    /// when the installed version was published on the workshop; null when neither is known.
+    /// </summary>
+    public string? DatesNote
+    {
+        get
+        {
+            string note = string.Join(" · ", new[] { WrittenNote, PublishedNote }.OfType<string>());
+
+            return note.Length > 0 ? note : null;
+        }
+    }
+
+    /// <summary>
+    /// When the mod's files were last written: a workshop item's download, a local mod's last change; null when unknown.
+    /// </summary>
+    string? WrittenNote
+    {
+        get
+        {
+            if (Dates.Modified == default) return null;
+
+            string text = Mod.Source == ModSource.Workshop ? LauncherText.Translate("Downloaded {1}") : LauncherText.Translate("Last changed {1}");
+            return Loc.Format(text, Day(Dates.Modified));
+        }
+    }
+
+    /// <summary>
+    /// When the installed version of a workshop item was published (<see cref="WorkshopUpdates"/>); null for a local mod or an unknown time.
+    /// </summary>
+    string? PublishedNote
+    {
+        get
+        {
+            if (CoveredMods.WorkshopId(Mod) is not { } id || WorkshopUpdates.TimeUpdated(Mod.Folder, id) is not { } time) return null;
+
+            var published = DateTimeOffset.FromUnixTimeSeconds(time).UtcDateTime;
+            return Loc.Format(LauncherText.Translate("Updated on the workshop {1}"), Day(published));
+        }
+    }
+
+    /// <summary>
+    /// The local day of UTC time <paramref name="utc"/>, as <c>yyyy-MM-dd</c>.
+    /// </summary>
+    static string Day(DateTime utc) => utc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// Whether the page is showing the load order and the row can be moved.
     /// </summary>
     public bool CanReorder

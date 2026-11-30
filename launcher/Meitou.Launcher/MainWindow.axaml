@@ -346,6 +346,9 @@
                       <TextBlock Classes="desc" Text="{Binding Detail}" Margin="10,0,0,0" VerticalAlignment="Center"
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
+                    <!-- When its files were downloaded or changed, and a workshop item's publish date -->
+                    <TextBlock Classes="desc" Text="{Binding DatesNote}"
+                               IsVisible="{Binding DatesNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <TextBlock Classes="warn" Foreground="#93c9bf" Text="{Binding CodeNote}" IsVisible="{Binding HasCodeNote}" />
                     <TextBlock Classes="warn" Foreground="#e59d84" Text="{Binding PluginNote}" IsVisible="{Binding HasIncompatiblePlugin}" />
                     <TextBlock Classes="warn" Text="{Binding OtherNotes}" IsVisible="{Binding HasOtherNotes}" />

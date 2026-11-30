@@ -6135,3 +6135,15 @@ msgstr "동물이 잘린 팔다리를 먹음"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "배고픈 동물은 다른 음식이 없을 때 근처에 떨어진 잘린 팔다리를 날고기처럼 먹습니다. 게임에서는 본독과 본야드 울프만 팔다리를 줍고, 다른 동물은 그대로 둡니다."
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "다운로드: {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "마지막 변경: {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "창작마당 업데이트: {1}"

@@ -6138,3 +6138,15 @@ msgstr "Les animaux mangent les membres tranchés"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "Vos animaux affamés mangent un membre tranché qui traîne près d'eux quand il n'y a pas d'autre nourriture, comme ils mangent de la viande crue. Dans le jeu, seuls les chiens d'os et les loups des ossuaires ramassent les membres, et vos autres animaux les laissent où ils sont."
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "Téléchargé le {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "Modifié le {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "Mis à jour sur le workshop le {1}"

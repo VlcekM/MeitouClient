@@ -6138,3 +6138,15 @@ msgstr "Gli animali mangiano gli arti mozzati"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "I tuoi animali affamati mangiano un arto mozzato che giace vicino a loro quando non c'è altro cibo, come mangiano la carne cruda. Nel gioco solo i cani d'osso e i lupi dell'ossario raccolgono gli arti, e gli altri tuoi animali li lasciano dove sono."
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "Scaricato il {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "Ultima modifica il {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "Aggiornato sul workshop il {1}"

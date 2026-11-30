@@ -6565,3 +6565,15 @@ msgstr "Animais comem membros decepados"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "Seus animais famintos comem um membro decepado caído perto deles quando não há outra comida, como comem carne crua. No jogo, só cães de osso e lobos do ossuário pegam membros, e seus outros animais os deixam onde estão."
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "Baixado em {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "Alterado pela última vez em {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "Atualizado no workshop em {1}"

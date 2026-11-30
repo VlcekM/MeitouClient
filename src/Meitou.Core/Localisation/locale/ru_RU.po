@@ -6141,3 +6141,15 @@ msgstr "Животные едят отрубленные конечности"
 #. machine-translated
 msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
 msgstr "Ваши голодные животные съедают отрубленную конечность, лежащую рядом, когда другой еды нет, как они едят сырое мясо. В игре конечности подбирают только костяные псы и волки костяных полей, а остальные ваши животные оставляют их лежать."
+
+#. machine-translated
+msgid "Downloaded {1}"
+msgstr "Загружен {1}"
+
+#. machine-translated
+msgid "Last changed {1}"
+msgstr "Последнее изменение {1}"
+
+#. machine-translated
+msgid "Updated on the workshop {1}"
+msgstr "Обновлён в мастерской {1}"
