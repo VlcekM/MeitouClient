@@ -93,6 +93,12 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     #region Orders
 
     /// <summary>
+    /// The step of the arrival reach on a character (<c>DAT_141e3c5d0</c> 7.0, <b>Verified</b>, <c>AI::isWithinChoppingRange</c>), see
+    /// <see cref="ReachOf"/>.
+    /// </summary>
+    const float ReachStep = 7;
+
+    /// <summary>
     /// The <see cref="OrderEntry.Detail"/> of the Medic button's one-shot order: the job's finder looked at after each treatment, then a First aid 25
     /// on its pick (<see cref="IOrderOwner.Repeats"/>). <see cref="Robotics"/>: Robotics 57 was given too, so the look takes robots as well.
     /// </summary>
@@ -429,14 +435,31 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             : at.Position;
 
     /// <summary>
-    /// In reach of the treatment spot: within <see cref="FirstAidSettings.Reach"/> on X/Z, doubled once the medic stops (<see cref="StoppedReach"/>),
-    /// and <see cref="FirstAidSettings.ReachHeight"/> in height (on its floor).
+    /// In reach of the treatment spot: within <see cref="ReachOf"/> of a patient treated where it is, else (a cage's spot)
+    /// <see cref="FirstAidSettings.Reach"/>, doubled once the medic stops (<see cref="StoppedReach"/>); and <see cref="FirstAidSettings.ReachHeight"/>
+    /// in height (on its floor).
     /// </summary>
-    bool InReach(in CharacterHot medic, Vector3 spot)
+    bool InReach(in CharacterHot medic, CharacterCold patient, Vector3 spot, Vector3 patientAt)
     {
         float dx = medic.Position.X - spot.X, dz = medic.Position.Z - spot.Z;
-        float reach = (medic.Flags & (ushort)MoveFlags.AnyPath) == 0 ? StoppedReach : Settings.Reach;
+        bool stopped = (medic.Flags & (ushort)MoveFlags.AnyPath) == 0;
+        float reach = spot == patientAt ? ReachOf(patient, stopped) : stopped ? StoppedReach : Settings.Reach;
+
         return dx * dx + dz * dz <= reach * reach && MathF.Abs(medic.Position.Y - spot.Y) <= Settings.ReachHeight;
+    }
+
+    /// <summary>
+    /// The reach to a patient treated where it is: the treatment rows' <c>isAtLocation</c> on a character (<c>AI::isWithinChoppingRange</c>
+    /// <c>FUN_14059c6d0</c>, <b>Verified</b>, docs/game/buildings-production.md) is the target's radius (<see cref="CombatSteering.Radius"/>) + 7 x 3,
+    /// 7 x 2 for a patient down or carried, doubled once the medic stops; at least <see cref="FirstAidSettings.Reach"/>. A flat reach left a medic
+    /// that a big animal's body held off just out of reach, never treating.
+    /// </summary>
+    float ReachOf(CharacterCold patient, bool stopped)
+    {
+        bool down = patient.Medical is { Incapacitated: true } or { PlayingDead: true } || !patient.CarriedBy.IsNone;
+        float stride = (down ? ReachStep * 2 : ReachStep * 3) * (stopped ? 2 : 1);
+
+        return MathF.Max(Settings.Reach, CombatSteering.Radius(patient) + stride);
     }
 
     /// <summary>
@@ -527,7 +550,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
             const ushort path = (ushort)MoveFlags.AnyPath;
             var spot = TreatSpot(world, table.Cold(t)!, next[t]);
-            if (t == i || InReach(next[i], spot))
+            if (t == i || InReach(next[i], table.Cold(t)!, spot, next[t].Position))
             {
                 // In reach (or treating itself): stand still and let the Act step work, and ask the patient to stand still too. The medic kneels only
                 // while the patient keeps still (the original plays the clip in the first aid task's update, which runs once the target stands still,
@@ -666,11 +689,11 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             var target = cold.TreatTarget;
             if (!table.IsAlive(target)) continue;
             int t = target.Slot;
-            if (table.Cold(t) is not { Medical: { Dead: false } patient }) continue;
+            if (table.Cold(t) is not { Medical: { Dead: false } patient } patientCold) continue;
             if (Speed2(prev[i].Velocity) > still2) continue;
             if (t != i)
             {
-                if (!InReach(prev[i], TreatSpot(world, table.Cold(t)!, prev[t]))) continue;
+                if (!InReach(prev[i], patientCold, TreatSpot(world, patientCold, prev[t]), prev[t].Position)) continue;
                 if (!patient.Incapacitated && Speed2(prev[t].Velocity) > still2) continue;
             }
 
