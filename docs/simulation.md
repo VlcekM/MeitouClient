@@ -2483,9 +2483,9 @@ Meitou only (the original's AI plans for no player squad; asked for as the RE_Ke
     player locks on its way draws again, so it does not walk on to the locked door.
   - **Gate guard** (180): with no gate home, the outpost's complete player-built wall gate (`is wall gate`) nearest the squad
     (`TownPlaceIndex.OutpostGates`); the guard stands 15 from its first door leaf on the outpost's side, facing out (`GatePost.Inside`), so it
-    never passes through the player's gate, where a placed town's guard stands outside. The lock rounds never open or lock a building the
-    player owns. A player-built home is never the squad's gate home (its stand-in is no gate), so a squad living in the player's gate guards
-    the nearest gate this way and its other members do not flank it.
+    never passes through the player's gate, where a placed town's guard stands on its door's outer side. The lock rounds never open or lock a
+    building the player owns. A player-built home is never the squad's gate home (its stand-in is no gate), so a squad living in the player's
+    gate guards the nearest gate this way and its other members take none of its posts.
   - **Sitting** (275) and **reigning** (255), while the member stands within the outpost's radius (an outpost inside a placed town's radius
     offers none: the placed town is taken first): the complete chairs and thrones the player built there in a public building whose doors are
     not all locked, or standing on their own (`OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the
@@ -2613,11 +2613,14 @@ node of its kind, a guard post a general node next (as the original), then any n
 instead (`AiMind.TownPost`, `TownPlaceClaims.ClaimTownPosts`, on the package cadence): the one it holds while its goal stays 157,
 else one drawn uniformly among the town's guard posts no other 157 member holds (the posts of 38 and 268 are not counted: engine
 choice), as the original ([ai-tasks](game/ai-tasks.md#town-goals)); none free, it stands where the home node goals do (engine choice). The post is
-not saved: a load draws again. Gates have no nodes in their layouts (the original's have 3 or 4 guard posts at run time): the gate guard
-(180, the home gate, else the town's gate nearest the squad) stands 15 out from the gate's first door
-leaf, on the side away from the town centre (the side is an engine choice), facing out; a member whose
-guard or general node goal finds nothing in its home gate flanks the opening on that side, beyond the
-leaf's edges (half width + 6, steps of 7), alternately left and right in two rows 8 apart (engine).
+not saved: a load draws again. Gates have no nodes in their layouts; the original makes four guard posts per gate door at run time
+([gate posts](game/ai-tasks.md#town-goals)). The gate guard (180, the home gate, else the town's gate nearest the squad) stands 15 out from
+the gate's first door leaf on its outer marker's side (`DoorSpot.Outward`; away from the town centre when the door's box is not known),
+facing out. A member living in the gate whose goal is 38 or 268 (or 157 holding no town post) holds one of the four posts
+(`AiMind.GatePost`, claimed on the package cadence: kept while the goal stays, else drawn among the free ones) and stands there watching as
+at any guard post; with all four held its goal finds nothing and another goal takes over (mostly 157, which walks to a post of the town).
+**Observed** (headless, a player report's save, 12,000 ticks): of the eight guards of each Sho-Battai gate squad 1 to 4 stand at its posts
+at a time, the rest on 157. General node goals (47) find nothing at a gate.
 A gate's residents are made at the gate guard's spot (engine choice), not the gate building's origin, which on
 Defensive Gates is inside the wall about 110 along it from the opening; headless (no door gate, no leaf) they
 are made at the origin and keep that post. Seats are the home's

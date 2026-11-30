@@ -8,20 +8,21 @@ namespace Meitou.Simulation.Towns;
 /// <summary>
 /// The town node map the original's bar squads are put at (<c>FUN_1409fcd20</c> via <c>FUN_14038b000</c>): per door of a building two "Node
 /// Guardpost" nodes (<c>FUN_14038b650</c>, called from the door's point update <c>FUN_14029cc90</c>, <b>Verified</b>). The door's outer point is
-/// pushed out by 1.1 times the distance between its two points (<see cref="DoorPoints"/>), the node's Y lies 10 under the point's before it is
-/// dropped to the ground (a ray from 100 above), and it is shifted 19 along the door's side axis (the way through x up) and, as a second node, 19 to
-/// the other side. Nothing is made when a node of the list lies within 1 of the first position. The order of the original's list is the order its
-/// doors were first updated, which is not reproducible; here buildings in the town's order, doors by index (<b>engine choice</b>).
+/// pushed out by 1.1 times the distance between its two points (<see cref="DoorPoints"/>) and shifted 19 along the door's side axis (the way
+/// through x up) and, as a second node, 19 to the other side, each on the ground there (a ray from far above). Nothing is made when a node of the
+/// list lies within 1 of the first position. A gate's door puts its posts in the gate's own list instead (<c>AiSystem.GatePosts</c>). The order of
+/// the original's list is the order its doors were first updated, which is not reproducible; here buildings in the town's order, doors by index
+/// (<b>engine choice</b>).
 /// </summary>
 public static class TownGuardNodes
 {
     /// <summary>
-    /// The side shift of a node, how far under the door's point its Y lies, and the distance within which a node counts as there already.
+    /// The side shift of a node and the distance within which a node counts as there already.
     /// </summary>
-    const float Shift = 19, DropY = 10, Same = 1;
+    const float Shift = 19, Same = 1;
 
     /// <summary>
-    /// The nodes of the town's doors, in order. Empty when the gate knows no door.
+    /// The nodes of the town's doors but its gates', in order. Empty when the gate knows no door.
     /// </summary>
     public static List<Vector3> Of(GameDatabase db, IEnumerable<TownBuilding> buildings, IWalkability walk)
     {
@@ -30,7 +31,7 @@ public static class TownGuardNodes
 
         foreach (var b in buildings)
         {
-            if (b.Destroyed || db.Find(b.BuildingId) is not { } record) continue;
+            if (b.Destroyed || b.IsGate || db.Find(b.BuildingId) is not { } record) continue;
 
             int doors = record.GetReferences("doors").Count;
             for (int i = 0; i < doors; i++)
@@ -66,11 +67,15 @@ public static class TownGuardNodes
         // cross(way, up), the way through taken on the ground plane.
         var side = new Vector2(-way.Y, way.X) * Shift;
 
-        // The point's own ray down (FUN_14029cc90) finds the ground; the node keeps the point's Y less 10.
-        float y = walk.GroundHeight(outer.X, outer.Y, spot.Centre.Y) - DropY;
-        var at = new Vector3(outer.X + side.X, y, outer.Y + side.Y);
+        var at = Grounded(outer + side, spot, walk);
         if (nodes.Exists(n => Vector3.Distance(n, at) < Same)) return;
         nodes.Add(at);
-        nodes.Add(at - new Vector3(2 * side.X, 0, 2 * side.Y));
+        nodes.Add(Grounded(outer - side, spot, walk));
     }
+
+    /// <summary>
+    /// A node at <paramref name="at"/> on the ground by the door: each node's own ray down from far above (<c>FUN_1409b3e10</c>, terrain and
+    /// floor-0 building parts) gives its Y, not the door point's.
+    /// </summary>
+    static Vector3 Grounded(Vector2 at, DoorSpot spot, IWalkability walk) => new(at.X, walk.GroundHeight(at.X, at.Y, spot.Centre.Y), at.Y);
 }

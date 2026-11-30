@@ -114,6 +114,7 @@ static class SaveProbe
                 return true;
             case ("bait", >= 1): Bait(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("squads", >= 1): Squads(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 10); return true;
+            case ("gates", >= 1): GateProbe.Run(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 3, a.Count > 2 ? int.Parse(a[2]) : 300); return true;
             case ("watch", >= 1): Watch(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("medic", >= 1): MedicProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 30, a.Count > 2 ? int.Parse(a[2]) : 20); return true;
             case ("treat", >= 1):
@@ -2420,6 +2421,8 @@ static class SaveProbe
                                        nests within it of the leader and where each stands as a town
               bait <radius> [rounds]   send the player's squad after the nearest other squad each round, listing squads as squads does
               squads <radius> [rounds]  the other squads near the leader: leader state, goal, members' spread every 40 ticks
+              gates <radius> [rounds] [interval]  the gate squads near the leader every interval (300) ticks: the gate's side, posts,
+                                       each member's place, facing, goal and held post (#1775)
               watch <name> [rounds]    a character's task, AI, fight target, hunger, walk mode, speed, running plan, follow, race and decision trace every 40 ticks (default 10 rounds)
               medic <name> [rounds] [interval]  a medic's treatment and decision every interval (20) ticks; each downed character in sight: need, senses, sight test, ray (#843)
               health [name|-] [rounds] [interval] [gains]  every health loss of the player's characters (or those named) with its cause (hit, body,

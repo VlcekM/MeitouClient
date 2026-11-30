@@ -43,7 +43,7 @@ public enum SquadConduct
     None = 0,
 
     /// <summary>
-    /// Its gate guard (180 Man the gate) and the guards flanking the gate stand on the town's side of the gate (the side the game keeps for a gate
+    /// Its gate guard (180 Man the gate) and the guards at the gate's posts stand on the town's side of the gate (the side the game keeps for a gate
     /// the player built).
     /// </summary>
     GateInside = 1,

@@ -9,7 +9,7 @@ namespace Meitou.Simulation.Ai;
 
 /// <summary>
 /// The town places the AI's squads' members claim on the package cadence (serial): the turrets they man, the seats they relax or stay home on, the
-/// pieces they sit around on and the town guard posts they hold. Every pass starts with <see cref="Reserve"/>; then each squad claims in squad order.
+/// pieces they sit around on and the town and gate guard posts they hold. Every pass starts with <see cref="Reserve"/>; then each squad claims in squad order.
 /// Derived, not hashed.
 /// </summary>
 sealed class TownPlaceClaims(PopulationData data)
@@ -24,8 +24,10 @@ sealed class TownPlaceClaims(PopulationData data)
         _turretTaken.Clear();
         _seatTaken.Clear();
         _postTaken.Clear();
+        _gatePostTaken.Clear();
         ReserveSeats(world);
         ReservePosts(world);
+        ReserveGatePosts(world);
     }
 
     /// <summary>
@@ -531,6 +533,7 @@ sealed class TownPlaceClaims(PopulationData data)
     /// </summary>
     HashSet<int> PostsTakenOf(TownBuilding building) => _postTaken.TryGetValue(building, out var taken) ? taken : _postTaken[building] = [];
 
+
     /// <summary>
     /// The guard posts of a building (its spots of kind <see cref="HomeSpotKind.Guard"/>), numbered as its spots.
     /// </summary>
@@ -674,6 +677,94 @@ sealed class TownPlaceClaims(PopulationData data)
 
         return best;
     }
+
+    #endregion
+
+    #region Gate posts
+
+    /// <summary>
+    /// The posts of each gate held in the current cadence pass (derived, not hashed).
+    /// </summary>
+    readonly Dictionary<TownBuilding, HashSet<int>> _gatePostTaken = [];
+
+    /// <summary>
+    /// Gives the members guarding their squad's gate a post of it (<see cref="AiMind.GatePost"/>, <see cref="AiSystem.GuardsGatePost"/>): the post
+    /// a member holds while its goal stays such a guard goal, else one drawn uniformly among the posts no one holds; none when all are held (the home
+    /// search <c>FUN_14099e920</c> takes a node held by no one or by the character, <b>Verified</b>). Then notes how many stay free.
+    /// </summary>
+    public void ClaimGatePosts(World world, Blackboard board, Squad squad)
+    {
+        var gate = board.Gate;
+        var taken = gate is { } g ? GatePostsTakenOf(g.Building) : null;
+        for (int k = 0; k < squad.Members.Count; k++)
+        {
+            if (!world.Characters.TryResolveNext(squad.Members[k], out int s) || world.Characters.Cold(s)?.Ai is not { } mind) continue;
+
+            bool guards = taken is not null && GuardsGate(mind, board);
+            if (mind.GatePost is { } held && (!guards || held.Gate != gate!.Value.Building))
+            {
+                GatePostsTakenOf(held.Gate).Remove(held.Index);
+                mind.GatePost = null;
+            }
+
+            if (!guards || mind.GatePost is not null) continue;
+            if (DrawGatePost(world, squad.Members[k], gate!.Value.Posts.Count, taken!) is int got)
+            {
+                mind.GatePost = (gate.Value.Building, got);
+                taken!.Add(got);
+            }
+        }
+
+        board.GatePostsFree = gate is { } open ? open.Posts.Count - taken!.Count : 0;
+    }
+
+    /// <summary>
+    /// Whether the member's goal stands it at a post of its squad's gate (<see cref="AiSystem.GuardsGatePost"/>): not while its home is out of reach,
+    /// nor on 157 while it holds a town post.
+    /// </summary>
+    static bool GuardsGate(AiMind mind, Blackboard board)
+    {
+        var type = mind.Goal?.Task.Type ?? TaskType.None;
+        if (mind.HomeUnreachable || !AiSystem.GuardsGatePost(board, type)) return false;
+
+        return !(type == TaskType.StandAtGuardNodeHometownOutside && mind.TownPost is not null);
+    }
+
+    /// <summary>
+    /// One of <paramref name="count"/> posts not in <paramref name="taken"/>, drawn uniformly by the character's roll of this tick; null when all
+    /// are held.
+    /// </summary>
+    static int? DrawGatePost(World world, CharacterId self, int count, HashSet<int> taken)
+    {
+        int free = count - taken.Count;
+        if (free <= 0) return null;
+
+        ulong salt = SeedSalts.AiTarget ^ (ulong)world.Tick << 8 ^ (ulong)TaskType.StandAtGuardNodeHomebuilding;
+        int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, salt), free);
+        for (int i = 0; i < count; i++)
+            if (!taken.Contains(i) && pick-- == 0) return i;
+        return null;
+    }
+
+    /// <summary>
+    /// The gate posts the members hold, reserved for every squad before any draws (as <see cref="ReservePosts"/>).
+    /// </summary>
+    void ReserveGatePosts(World world)
+    {
+        foreach (var squad in world.Squads.All)
+        {
+            foreach (var id in squad.Members)
+            {
+                if (world.Characters.TryResolveNext(id, out int s) && world.Characters.Cold(s)?.Ai?.GatePost is { } post)
+                    GatePostsTakenOf(post.Gate).Add(post.Index);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The posts of <paramref name="gate"/> held in this cadence pass.
+    /// </summary>
+    HashSet<int> GatePostsTakenOf(TownBuilding gate) => _gatePostTaken.TryGetValue(gate, out var taken) ? taken : _gatePostTaken[gate] = [];
 
     #endregion
 }

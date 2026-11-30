@@ -713,6 +713,12 @@ public readonly record struct DoorSpot(Vector3 Centre, Vector3 Normal, float Hal
     public Vector3 Slide { get; init; }
 
     /// <summary>
+    /// The horizontal unit way from the door's inner marker (<c>+0x3c8</c>) to its outer one (<c>+0x3bc</c>), in the same frame: the side the
+    /// original's door code calls out (docs/game/pathfinding.md "Gate codes"); zero when not known. <see cref="Normal"/> is this way or its reverse.
+    /// </summary>
+    public Vector3 Outward { get; init; }
+
+    /// <summary>
     /// The height of the leaf's foot, where a walker through it stands (its centre when the height is not known).
     /// </summary>
     public float Foot => Centre.Y - HalfHeight;

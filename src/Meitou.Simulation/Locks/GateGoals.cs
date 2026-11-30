@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Locks;
 /// <b>Verified</b>), no finder, its target the squad's HOME_GATE. Its list B 52 DOOR_IS_OPEN on that gate is met by 72 Opening door, after 78
 /// Unlocking door when it is locked (78 needs 70 isObjectMine: the gate's faction is the guard's), so the act-out first unlocks and opens a shut
 /// gate (a <see cref="Round"/> of the gate's doors), then walks to the gate guard's place (<c>Task_ManTheGate</c>: 15 out from the leaf,
-/// <see cref="AiSystem.FrontOf"/>; its post without a gate) and stands there. 180 has no list A, so the goal holds its guard until another goal wins;
+/// <see cref="AiSystem.FrontOf"/>; its post without a gate) and stands there facing out. 180 has no list A, so the goal holds its guard until another goal wins;
 /// a gate shut again meanwhile is opened again.
 /// </summary>
 internal sealed class GateGoals(LockSystem locks)
@@ -168,8 +168,8 @@ internal sealed class GateGoals(LockSystem locks)
     }
 
     /// <summary>
-    /// The guard walks to its place (the post's slack, <see cref="AiSettings.PostSlack"/>) and stands there. True when its last walk there ended
-    /// short.
+    /// The guard walks to its place (the post's slack, <see cref="AiSettings.PostSlack"/>) and stands there, facing out of its gate (<c>Task_ManTheGate</c>
+    /// turns along the door's outer marker less its inner, <see cref="GatePost.Out"/>). True when its last walk there ended short.
     /// </summary>
     static bool ToPlace(World world, int slot, ActOut act)
     {
@@ -180,6 +180,7 @@ internal sealed class GateGoals(LockSystem locks)
         if (Vector2.DistanceSquared(new Vector2(n.Position.X, n.Position.Z), new Vector2(place.X, place.Z)) <= slack * slack)
         {
             act.Walked = false;
+            if (world.Characters.Cold(slot)?.Ai?.Squad.Ai?.Gate is { } gate) n.Yaw = MathF.Atan2(gate.Out.X, gate.Out.Y);
             return false;
         }
 

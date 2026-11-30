@@ -75,19 +75,15 @@ public sealed class NavDoorGeometry(GameInstall install, GameDatabase db)
         float scale = building.GetFloat("scale", 1);
         var node = Matrix4x4.CreateScale(scale <= 0 ? 1 : scale);
         var points = new List<Vector3>();
-        Vector3? slide = null;
+        Vector3? slide = null, outward = null;
         foreach (var mesh in WorldObjectLayout.Building(db, building, "", Vector3.Zero, Quaternion.Identity))
         {
             if (mesh.DoorIndex != key.Door || _collision.Get(mesh.Source.GetPath("xml collision")) is not { } prepared)
                 continue;
 
             // As the renderer moves the leaf: its full-open offset along the part's unit axes, in world units.
-            if (slide is null)
-            {
-                var local = DoorLeaf.Of(mesh.Owner).LocalOffset(1, prepared.Door);
-                var m = mesh.Transform;
-                slide = Unit(m.M11, m.M12, m.M13) * local.X + Unit(m.M21, m.M22, m.M23) * local.Y + Unit(m.M31, m.M32, m.M33) * local.Z;
-            }
+            slide ??= InPart(mesh.Transform, DoorLeaf.Of(mesh.Owner).LocalOffset(1, prepared.Door));
+            if (outward is null && prepared.Door.HalfExtents != Vector3.Zero) outward = Outward(mesh, prepared.Door);
 
             foreach (var shape in prepared.Shapes)
                 points.AddRange(shape.Vertices.Select(v => Vector3.Transform(v, node)));
@@ -95,11 +91,31 @@ public sealed class NavDoorGeometry(GameInstall install, GameDatabase db)
 
         if (points.Count == 0) return null;
 
-        return Fit(points) with { Slide = slide ?? Vector3.Zero };
-
-        static Vector3 Unit(float x, float y, float z) =>
-            new Vector3(x, y, z) is var v && v.LengthSquared() > 1e-12f ? Vector3.Normalize(v) : Vector3.Zero;
+        return Fit(points) with { Slide = slide ?? Vector3.Zero, Outward = outward ?? Vector3.Zero };
     }
+
+    /// <summary>
+    /// The way from the door's inner marker to its outer one (<c>FUN_14029cc90</c>, <b>Verified</b>, docs/game/pathfinding.md "Gate codes"): its first
+    /// box's axis <c>door navmesh axis</c> (the door record's) in the building's frame, crossed with up; zero when that axis stands upright.
+    /// </summary>
+    static Vector3 Outward(PlacedMesh mesh, DoorFrame frame)
+    {
+        int axis = Math.Clamp(mesh.Owner.GetInt("door navmesh axis"), 0, 2);
+        var across = Vector3.Cross(InPart(mesh.Transform, frame.Axis(axis)), Vector3.UnitY);
+        return across.LengthSquared() > 1e-6f ? Vector3.Normalize(across) : Vector3.Zero;
+    }
+
+    /// <summary>
+    /// <paramref name="local"/>, a vector in the part's frame, along the part's unit axes in the building's frame (its scale left out).
+    /// </summary>
+    static Vector3 InPart(Matrix4x4 m, Vector3 local) =>
+        Unit(m.M11, m.M12, m.M13) * local.X + Unit(m.M21, m.M22, m.M23) * local.Y + Unit(m.M31, m.M32, m.M33) * local.Z;
+
+    /// <summary>
+    /// The unit vector along (x, y, z); zero for a vector of no length.
+    /// </summary>
+    static Vector3 Unit(float x, float y, float z) =>
+        new Vector3(x, y, z) is var v && v.LengthSquared() > 1e-12f ? Vector3.Normalize(v) : Vector3.Zero;
 
     /// <summary>
     /// The leaf's box from its collision points: the normal is the thinnest horizontal direction of their footprint, so a leaf turned in its building

@@ -17,7 +17,7 @@ public class TownGuardNodesTests
         var door = new DoorSpot(new Vector3(0, 5, 0), Vector3.UnitZ, 20, 10);
         var nodes = new List<Vector3>();
         TownGuardNodes.Add(nodes, door, new Vector3(0, 0, -100), walk);   // the building lies behind -Z: out is +Z, 15 + 33 from the leaf
-        Assert.Equal([new Vector3(-19, -3, 48), new Vector3(19, -3, 48)], nodes);
+        Assert.Equal([new Vector3(-19, 7, 48), new Vector3(19, 7, 48)], nodes);
         TownGuardNodes.Add(nodes, door with { Centre = new Vector3(0.5f, 5, 0) }, new Vector3(0, 0, -100), walk);
         Assert.Equal(2, nodes.Count);
     }

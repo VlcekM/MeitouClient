@@ -178,11 +178,17 @@ public interface IPackageRules
 }
 
 /// <summary>
-/// A guarded gate: its door leaf's centre at the leaf's foot, the unit X/Z way through it pointing away from the town, and half the leaf's width.
-/// <paramref name="Inside"/>: its guards stand on the town's side of the leaf (a gate the player built, so they never pass through it).
+/// A guarded gate: its door leaf's centre at the leaf's foot, the unit X/Z way through it towards the side its guards stand on, and half the leaf's
+/// width. <paramref name="Inside"/>: its guards stand on the town's side of the leaf (a gate the player built, so they never pass through it).
 /// </summary>
 public readonly record struct GatePost(TownBuilding Building, Vector3 Door, Vector2 Out, float HalfWidth, bool Inside = false)
 {
+    /// <summary>
+    /// The gate's guard posts, which the door setup makes at run time (<c>FUN_14038b650</c>, docs/game/ai-tasks.md "Gate posts"), facing out; empty
+    /// headless (no leaf known).
+    /// </summary>
+    public IReadOnlyList<HomeSpot> Posts { get; init; } = [];
+
     /// <summary>
     /// The signature before <c>Inside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
@@ -415,6 +421,12 @@ public sealed class Blackboard
     /// step found it (derived, not hashed); null: none, or its door's place not known.
     /// </summary>
     public GatePost? Gate { get; set; }
+
+    /// <summary>
+    /// How many of <see cref="Gate"/>'s posts no member held after the last serial step's claims (<see cref="TownPlaceClaims.ClaimGatePosts"/>;
+    /// derived, not hashed).
+    /// </summary>
+    public int GatePostsFree { get; set; }
 
     /// <summary>
     /// The home the gate guard post was first resolved to (the blackboard's HOME_GATE hand, <c>FUN_14026b410</c>): taken from <see cref="OwnHome"/>
@@ -1281,6 +1293,13 @@ public sealed class AiMind
     /// cadence); null on another goal or when no post was free. Not saved: a load draws again (derived, not hashed).
     /// </summary>
     public SeatClaim? TownPost { get; set; }
+
+    /// <summary>
+    /// The post of its squad's gate it holds (an index of <see cref="GatePost.Posts"/>) for a guard post goal of a gate it lives in (the serial step
+    /// draws it on the package cadence, <see cref="TownPlaceClaims.ClaimGatePosts"/>); null on another goal or when none was free. Not saved: a load
+    /// draws again (derived, not hashed).
+    /// </summary>
+    public (TownBuilding Gate, int Index)? GatePost { get; set; }
 
     /// <summary>
     /// The sitting clip of the chair it sits on (<see cref="HomeSpot.SitClip"/>), for <see cref="AnimationSystem"/>; null when not seated. Follows

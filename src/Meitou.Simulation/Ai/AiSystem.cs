@@ -2917,10 +2917,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             Interlocked.Exchange(ref _bedding, 1);
         }
 
-        // looking out
-        if (home && board.Gate is { } gate && GateSpot(board, mind, type) is not null)
-            table.Next[slot].Yaw = MathF.Atan2(gate.Out.X, gate.Out.Y);
-        else if (watch && mind.Step == TaskType.StandAtNode) Watch(world, slot, facing);
+        if (watch && mind.Step == TaskType.StandAtNode) Watch(world, slot, facing);
         else if (facing is { } yaw) table.Next[slot].Yaw = yaw;   // at a node, facing its way
     }
 
@@ -3298,7 +3295,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (type == TaskType.StandAtGuardNodeHometownOutside && !mind.HomeUnreachable && mind.TownPost is { Spot: var post })
             return (Flat(post.Position), true, post.Position.Y, post.Yaw, true);
 
-        if (!mind.HomeUnreachable && GateSpot(board, mind, type) is { } guard) return (Flat(guard), true, guard.Y, null, false);
+        if (!mind.HomeUnreachable && GateSpot(board, mind, type) is { } guard)
+            return (Flat(guard.Position), true, guard.Position.Y, guard.Yaw, Watches(guard));
 
         // Staying home is in the squad's own home, whatever building a bar package made its home (FUN_1408cbc00 lists the home building's furniture).
         var at = type == TaskType.StayInHome ? board.OwnHome : board.Home;
@@ -3420,7 +3418,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         if (!IsNodeGoal(type) || type == TaskType.StandAtGuardNodeHometownOutside || mind.HomeUnreachable) return false;
         if (board.Home is not { } home) return true;
-        if (GateSpot(board, mind, type) is not null) return false;
+        if (GuardsGatePost(board, type)) return mind.GatePost is null && board.GatePostsFree <= 0;
 
         var kind = type switch
         {
@@ -4135,6 +4133,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         ClaimWork(world, squad);
         _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         FindGate(world, board, squad);
+        _claims.ClaimGatePosts(world, board, squad);
     }
 
     /// <summary>
@@ -4312,6 +4311,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     const float GateGuardOut = 15;
 
     /// <summary>
+    /// The side shifts of a gateway door's guard posts along cross(way out, up), in the order they are made (<c>FUN_14038b650</c>: +19, then -38,
+    /// -15 and +68 from the one before).
+    /// </summary>
+    static readonly float[] GatePostShifts = [19, -19, -34, 34];
+
+    /// <summary>
     /// Sets <see cref="Blackboard.Gate"/>: the cached home (<see cref="Blackboard.GateHome"/>) when it is a gate, else, for a squad with a gate
     /// guard, the town's gate nearest the squad (the original's <c>HOME_GATE</c> chain, docs/game/ai-tasks.md "Town goals"); its first door's leaf,
     /// from the door gate (none headless). Kept while the gate stays the same.
@@ -4368,11 +4373,66 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         foreach (var f in world.Fixtures.OfBuilding(gate.Key))
             if (f.Kind == Locks.FixtureKind.Door && (door is null || f.DoorIndex < door.DoorIndex)) door = f;
         if (door is null || world.Fixtures.DoorSpotOf(door) is not { } leaf) return null;
-        var way = Vector2.Normalize(new Vector2(leaf.Normal.X, leaf.Normal.Z));
 
-        // Out of the town: the original's side is not decoded (engine choice).
-        if (Vector2.Dot(way, Flat(leaf.Centre) - town) < 0) way = -way;
-        return new GatePost(gate, leaf.Centre with { Y = leaf.Foot }, way, leaf.HalfWidth, inside);
+        var post = new GatePost(gate, leaf.Centre with { Y = leaf.Foot }, GuardSide(leaf, town, inside), leaf.HalfWidth, inside);
+        return post with { Posts = GatePosts(world.Walkability, post) };
+    }
+
+    /// <summary>
+    /// The unit X/Z way through <paramref name="leaf"/> its guards face: towards the door's outer marker (<see cref="Locks.DoorSpot.Outward"/>, as
+    /// the original's gate guard and gate posts take it); for a guard posted <paramref name="inside"/>, and for a leaf whose markers are not known,
+    /// away from <paramref name="town"/>, the town's centre (<b>engine choice</b>).
+    /// </summary>
+    static Vector2 GuardSide(Locks.DoorSpot leaf, Vector2 town, bool inside)
+    {
+        var outward = new Vector2(leaf.Outward.X, leaf.Outward.Z);
+        if (!inside && outward.LengthSquared() > 1e-6f) return Vector2.Normalize(outward);
+
+        var way = Vector2.Normalize(new Vector2(leaf.Normal.X, leaf.Normal.Z));
+        return Vector2.Dot(way, Flat(leaf.Centre) - town) < 0 ? -way : way;
+    }
+
+    /// <summary>
+    /// A gate door's guard posts (<c>FUN_14038b650</c>, <b>Verified</b>, docs/game/ai-tasks.md "Gate posts"): the outer point pushed out by 1.1
+    /// times the distance between the door's points (48 from the leaf), shifted along cross(way out, up) by each of <see cref="GatePostShifts"/>,
+    /// on the ground there and facing out. A guard posted inside gets them on the town's side.
+    /// </summary>
+    static HomeSpot[] GatePosts(IWalkability walk, GatePost gate)
+    {
+        float reach = Locks.DoorPoints.Offset + 2 * Locks.DoorPoints.Offset * Locks.DoorPoints.OuterFactor;
+        var way = gate.Inside ? -gate.Out : gate.Out;
+        var centre = Flat(gate.Door) + way * reach;
+        var side = new Vector2(-way.Y, way.X);
+        float yaw = MathF.Atan2(gate.Out.X, gate.Out.Y);
+        var posts = new HomeSpot[GatePostShifts.Length];
+        for (int i = 0; i < posts.Length; i++)
+        {
+            var at = centre + side * GatePostShifts[i];
+            var spot = new Vector3(at.X, walk.GroundHeight(at.X, at.Y, gate.Door.Y), at.Y);
+            posts[i] = new HomeSpot(HomeSpotKind.Guard, spot, yaw) { NodeType = 2 };
+        }
+
+        return posts;
+    }
+
+    /// <summary>
+    /// Whether a member of <paramref name="board"/>'s squad stands at a post of the gate it guards for goal <paramref name="type"/>: its home is
+    /// that gate and the goal is a home guard post goal (38, 268: a gateway's posts are in the gate's own node list, which the home search reads,
+    /// <c>FUN_14038b650</c>), or 157 Static town guard while it holds no town post (<b>engine choice</b>: it stands where the home's guard goals do).
+    /// A gate whose layout has nodes of its own (none in the base data) is a home like any other (<b>engine choice</b>).
+    /// </summary>
+    internal static bool GuardsGatePost(Blackboard board, TaskType type) =>
+        board.Gate is { Posts.Count: > 0 } gate && board.Home == gate.Building && !HasNodes(gate.Building)
+        && type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+            or TaskType.StandAtGuardNodeHometownOutside;
+
+    /// <summary>
+    /// Whether <paramref name="building"/>'s layout puts a node a goal may stand at in it.
+    /// </summary>
+    static bool HasNodes(TownBuilding building)
+    {
+        foreach (var s in building.Spots) if (s.IsNode) return true;
+        return false;
     }
 
     /// <summary>
@@ -4386,24 +4446,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Where a gate's other guards stand (the gate guard stands at <see cref="FrontOf"/>, <see cref="Locks.GateGoals"/>): a member whose node goal
-    /// finds no node in a gate it lives in flanks the opening on that side, beyond the leaf's edges, alternately left and right in two rows (engine
-    /// choice: it stands in for the original's gate posts, which no layout holds). Null for other goals, and for 157 while it holds a town post.
+    /// Where a guard of a gate it lives in stands (the gate guard stands at <see cref="FrontOf"/>, <see cref="Locks.GateGoals"/>): the gate post it
+    /// holds (<see cref="AiMind.GatePost"/>). Null for other goals, without a post, and for 157 while it holds a town post.
     /// </summary>
-    static Vector3? GateSpot(Blackboard board, AiMind mind, TaskType type)
+    static HomeSpot? GateSpot(Blackboard board, AiMind mind, TaskType type)
     {
-        if (board.Gate is not { } gate) return null;
+        if (!GuardsGatePost(board, type) || board.Gate is not { } gate) return null;
         if (type == TaskType.StandAtGuardNodeHometownOutside && mind.TownPost is not null) return null;
-        var front = FrontOf(gate);
-        if (type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
-            or TaskType.StandAtGuardNodeHometownOutside or TaskType.StandAtGeneralNode) || board.Home != gate.Building)
-            return null;
+        if (mind.GatePost is not { } held || held.Gate != gate.Building || held.Index >= gate.Posts.Count) return null;
 
-        foreach (var s in gate.Building.Spots) if (s.IsNode) return null;
-        int step = mind.MemberIndex / 2;
-        float side = (mind.MemberIndex & 1) == 0 ? 1 : -1;
-        var along = new Vector3(-gate.Out.Y, 0, gate.Out.X) * side * (gate.HalfWidth + 6 + 7 * (step / 2));
-        return front + new Vector3(gate.Out.X, 0, gate.Out.Y) * (8 * (step % 2)) + along;
+        return gate.Posts[held.Index];
     }
 
     #endregion

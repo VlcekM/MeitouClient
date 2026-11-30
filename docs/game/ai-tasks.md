@@ -1712,15 +1712,21 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   - **`AI::findNode`** (`FUN_14099e920`): keeps the character's current node of the type while it is free or the character's (home
     only: still in the home). Home only: a random node of the type in the home held by no one or by the character (`FUN_14038c2f0`, the
     same holder test as the town draw below, **Verified**); for a guard post, outside indoorsOnly and when it found fewer than two,
-    also the town list's nodes whose building (`+0xd0`) is the home: the gate posts below. Then a general node (guard posts only); nothing more. Not home only (157): a uniform draw (`FUN_14038b000`) over the node manager's list for the character's town (+0x50), of the nodes held
+    also the town list's nodes whose building (`+0xd0`) is the home: its doors' node pairs ([bar squads](factions-squads-towns.md)). Then a general node (guard posts only); nothing more. Not home only (157): a uniform draw (`FUN_14038b000`) over the node manager's list for the character's town (+0x50), of the nodes held
     by no one (holder type 11, null) or by the character; no type test. The home's list is the node manager's map entry for the home's hand (`FUN_140398910`), where each node is filed under its building (`FUN_14038a2e0`, the parent the object factory `FUN_14057c860` gives it); with no home it is the null hand's entry, which no level node fills (none is placed outside a building: 0 of the merged load order's 11708 level buildings is a node record, **Verified** by a survey), so a character with no home building finds nothing (**Verified**). A found node is registered with the node manager
     (`FUN_14038a5a0`). None found: a null target, with which the plan cannot run ([planner](#planner), Can run, **Observed**).
   - **Observed** (a local probe's state 0.5 live check, Rebirth Gate Guards, N = 1): the 38 holders of each Defensive Gate II stand on
     3 or 4 guard posts of that gate, 60 to 120 from its centre, often two members on one post (or two close ones: the home search
     above holds a post for one character); no layout in the data has such nodes.
-  - **Gate posts** (**Verified**, `FUN_14038b650`, called only by the door setup `FUN_14029cc90`): a gate's guard posts are made at run
-    time, `n-guardpost` nodes (`1186-gamedata.base`) off its door points ([180 Man the gate](#town-goals)), put in the town list with
-    the gate as their building; none is made where a node already stands near the point. The door setup fails until the door's physics
+  - **Gate posts** (**Verified**, `FUN_14038b650` disassembly and constants, called only by the door setup `FUN_14029cc90`): a gate's
+    guard posts are made at run time, `n-guardpost` nodes (`1186-gamedata.base`) off its door's points A (`+0x3bc`, outer) and B (`+0x3c8`)
+    ([door markers](pathfinding.md#gate-codes)): from A + (A − B) × 1.1 (48 from the leaf) shifted along cross(B → A, up) by +19, then
+    −38, then, for a door whose vfunc `0x3d8` answers a building (`DoorStuff` forwards it to its building `+0x368`; `GatewayBuilding`
+    answers itself, other buildings null), −15 and +68: four posts at ±19 and ±34, two for any other door. Each stands on the first hit
+    of a ray down from 10,100 above (`FUN_1409b3e10`, mask `0x204`) and faces B → A (the node's −X turned onto that way). A gateway's posts
+    go into the gate's own list (the node manager's building map, `FUN_140398910`), the others' into the town list (`+0x50`); none is made
+    when a node of that list lies within 1.0 of the first. So the home search of a gate's residents reads them and 157's town draw and the
+    bar squads' do not. The door setup fails until the door's physics
     body exists, and a per-frame world update (`FUN_1404cdad0`) retries the pending gates, so a gate has no posts until its area has
     loaded. A gate member that thinks before then finds no post: 38 cannot run and 157 wins, then holds through its commitment
     (**Observed**: after a save load in the original, three of the five Rebirth gate squads start on 157; the original's snapshots
@@ -1728,7 +1734,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     start depends on the original's loading, not on a rule.
     The 157 holders walk to posts across the town, up to about 1400 away.
   - Meitou: 157 holds a guard post of its town ([simulation](../simulation.md#ai)); 38 and 268 take the home's posts, a gate
-    member a flank spot, a member with no home building none (`AiSystem.NodeGoalFindsNothing`, also for 20 and 47); nearestPlayer and its factors are `AiSystem.GuardFactor`.
+    member one of its gate's four (`AiSystem.GatePosts`, held as the home search holds them, `TownPlaceClaims.ClaimGatePosts`), a member
+    with no home building none (`AiSystem.NodeGoalFindsNothing`, also for 20 and 47); nearestPlayer and its factors are `AiSystem.GuardFactor`.
 - **118 Shopping** (`FUN_1409997f0`, **Verified**): a shop of the town selling an item on the character's shopping list (`FUN_1409fc070`), else, only when the faction of the
   shopper's town has no player flag (`+0x250` clear; the list loop runs first and a hit skips this test), a random building (`FUN_1409fc1b0`): a town of the player's faction gets
   no random shopping, only list hits; none found: 0. Factor 1 for a BF_SHOP building, 0.4 otherwise. Then 119 (`Task_Shopping`) at it. The town is the AI status town (`+0x88`), and with none the finder returns 0 (**Verified**, disassembly: the null test at `0x140999868` jumps to the zero return), so a shopper shops only in the town it stands in: one standing in an outpost shops there, and one away from every town does not want to shop. Both finders scan every loaded zone's
@@ -1893,9 +1900,11 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
 - **180 Man the gate** (`Task_ManTheGate` slot 2 `FUN_140342c50`, target `FUN_140338690`; **Observed**, disassembly): the gate is the
   task's target, else the Blackboard's home (`HOME_GATE`, cached on its first resolve from the platoon's home, `FUN_14026b410` **Verified**: it never follows a later change of the home; Meitou `Blackboard.GateHome`), else the town's gate nearest the character (town vfunc `0x308`), each only when it
   is a GatewayBuilding (vfunc `0x3d8`). The guard walks to its first door's point `+0x3bc` and turns along `+0x3bc - +0x3c8`. A door's
-  two points (`FUN_14029cc90`) are its leaf's centre ± 15 (constant `0x14168a258`) along the leaf's thin axis, dropped to the ground;
+  two points (`FUN_14029cc90`) are its leaf's centre ± 15 (constant `0x14168a258`) along the leaf's thin axis, dropped to the ground
+  ([door markers](pathfinding.md#gate-codes): the door box's `door navmesh axis` crossed with up gives the `+0x3bc` side);
   Meitou takes the fallback gate nearest the squad (one `Blackboard.Gate` per squad), not nearest each guard (engine choice, one guard per gate squad in practice).
-  which side `+0x3bc` is depends on a door body offset. Its list B needs the gate open (52), so the guard unlocks and opens it first
+  Meitou stands it 15 out on the `+0x3bc` side (`DoorSpot.Outward`) facing out (`AiSystem.FrontOf`, `GateGoals`); **Observed** (headless, a
+  player report's save): at the Sho-Battai and Squin gates that side is the one away from the town's centre. Its list B needs the gate open (52), so the guard unlocks and opens it first
   ([locks](locks.md#doors) "Gate guards open their gate"). Gate BUILDING records have no nodes (**Verified**, the merged
   load order's Defensive Gates II-V), the door setup makes the gate's guard posts at run time (Gate posts above).
 
