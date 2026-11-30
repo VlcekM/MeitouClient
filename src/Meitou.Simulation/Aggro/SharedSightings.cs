@@ -46,37 +46,42 @@ sealed class SharedSightings
 
     /// <summary>
     /// Whether <paramref name="target"/> is in the squad's seen set at a member's look: in it and not dropped by the ageing that look runs first
-    /// (<see cref="Pass"/>). A pure read.
+    /// (<paramref name="ages"/>, <see cref="Ages"/>). A pure read.
     /// </summary>
-    public bool Holds(Squad squad, CharacterId target) =>
-        _groups.TryGetValue(squad.Id, out var g) && g.Seen.TryGetValue(target, out int left) && left - Ageing(g, squad) >= 1;
+    public bool Holds(Squad squad, CharacterId target, bool ages) =>
+        _groups.TryGetValue(squad.Id, out var g) && g.Seen.TryGetValue(target, out int left) && left - (ages ? 1 : 0) >= 1;
+
+    /// <summary>
+    /// Whether a member's look ages the squad's set (<see cref="Pass"/>): it exists and its passed set's size equals the squad's living members. A
+    /// pure read.
+    /// </summary>
+    public bool Ages(World world, Squad squad) => _groups.TryGetValue(squad.Id, out var g) && Ages(world, g, squad);
 
     /// <summary>
     /// The characters of the squad's seen set at a member's look (<see cref="Holds"/>), in slot order: the original adds them all to the look's
     /// gather (<c>FUN_140860900</c>). A pure read.
     /// </summary>
-    public void Gather(Squad squad, List<CharacterId> into)
+    public void Gather(Squad squad, bool ages, List<CharacterId> into)
     {
         into.Clear();
         if (!_groups.TryGetValue(squad.Id, out var g)) return;
 
-        int ageing = Ageing(g, squad);
         foreach (var (id, left) in g.Seen)
-            if (left - ageing >= 1) into.Add(id);
+            if (left - (ages ? 1 : 0) >= 1) into.Add(id);
 
         into.Sort((a, b) => a.Slot.CompareTo(b.Slot));
     }
 
     /// <summary>
-    /// A member's look (<c>FUN_14085a070</c> calls slot 4 <c>FUN_140853c90</c> before it senses, <b>Verified</b>): once every member is in the
-    /// passed set (its size equals the squad's member count), every count drops by one and a character left with none leaves the set; the member
+    /// A member's look (<c>FUN_14085a070</c> calls slot 4 <c>FUN_140853c90</c> before it senses, <b>Verified</b>): once the passed set's size
+    /// equals the squad's member count (<see cref="Ages"/>), every count drops by one and a character left with none leaves the set; the member
     /// joins the passed set. Then each character the look saw is set to <see cref="Fresh"/> (<c>FUN_1408593d0</c>, slot 2). Serial phases only.
     /// </summary>
-    public void Pass(Squad squad, CharacterId looker, IReadOnlyList<CharacterId> seen)
+    public void Pass(World world, Squad squad, CharacterId looker, IReadOnlyList<CharacterId> seen)
     {
         if (!_groups.TryGetValue(squad.Id, out var g)) _groups[squad.Id] = g = new Group();
 
-        if (Ageing(g, squad) > 0) Age(g);
+        if (Ages(world, g, squad)) Age(g);
         g.Passed.Add(looker);
         foreach (var id in seen) g.Seen[id] = Fresh;
     }
@@ -124,10 +129,19 @@ sealed class SharedSightings
     }
 
     /// <summary>
-    /// 1 when a member's look ages the group (slot 4 compares the passed set's size, before the member joins it, with the
-    /// squad's member count, <c>ActivePlatoon +0x58</c>), else 0.
+    /// Slot 4's test: the passed set's size, before the member joins it, equals the squad's member count (<c>ActivePlatoon +0x58</c>). A death
+    /// takes the corpse out of the original's squad (<b>Verified</b> in the running original, harness: a 12-member player squad counted 11 once
+    /// one was killed, the corpse in a platoon of its own, and its seen set stopped ageing); Meitou keeps the corpse among the members, so the
+    /// dead are not counted.
     /// </summary>
-    static int Ageing(Group g, Squad squad) => g.Passed.Count == squad.Members.Count ? 1 : 0;
+    static bool Ages(World world, Group g, Squad squad)
+    {
+        int living = 0;
+        foreach (var m in squad.Members)
+            if (world.Characters.Cold(m.Slot)?.Medical?.Dead != true) living++;
+
+        return g.Passed.Count == living;
+    }
 
     /// <summary>
     /// Every count drops by one; a character left with none leaves the seen set.

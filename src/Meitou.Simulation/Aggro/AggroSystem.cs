@@ -831,6 +831,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public float SharedReach;
         /// <summary>
+        /// Whether this look ages the squad's set first (<see cref="SharedSightings.Ages"/>): a count of 1 is gone for it.
+        /// </summary>
+        public bool SharedAges;
+        /// <summary>
         /// The characters this look saw, for the squad's set (null: a look that does not feed it, as a finder's read).
         /// </summary>
         public List<CharacterId>? SharedSeen;
@@ -1012,7 +1016,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         FoeFinder finder = FoeFinder.Enemies)
     {
         var prev = world.Characters.Previous;
-        return new Scan
+        var scan = new Scan
         {
             Table = world.Characters,
             Relations = Relations,
@@ -1061,6 +1065,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Shared = _shared,
             SharedReach = 2 * world.Sight.SightRange(i, outdoor),
         };
+        scan.SharedAges = scan.SharedSquad is { } squad && _shared.Ages(world, squad);
+
+        return scan;
     }
 
     /// <summary>
@@ -1422,7 +1429,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.SharedSquad is not { } squad) return;
 
         var list = s_shared ??= [];
-        s.Shared.Gather(squad, list);
+        s.Shared.Gather(squad, s.SharedAges, list);
         foreach (var id in list) VisitKin(ref s, id.Slot, id.Generation, out _, kin: false);
     }
 
@@ -1529,7 +1536,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // A character in the squad's shared sightings is seen within twice the range, and not at all beyond it: can-see's first test, before the
         // place test, the cone, the spot meter and the ray (FUN_140857b10, Verified).
-        if (s.SharedSquad is { } squad && s.Shared.Holds(squad, new CharacterId(slot, other.Generation)))
+        if (s.SharedSquad is { } squad && s.Shared.Holds(squad, new CharacterId(slot, other.Generation), s.SharedAges))
             seen = Vector3.Distance(s.Eye, other.Position) < s.SharedReach;
         else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer))
         {
@@ -2691,7 +2698,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (world.Characters.Cold(slot) is not { } cold || SharedSquadOf(world, cold) is not { } squad) return;
 
-        _shared.Pass(squad, world.Characters.IdOf(slot), _slots[slot].SharedSeen ?? []);
+        _shared.Pass(world, squad, world.Characters.IdOf(slot), _slots[slot].SharedSeen ?? []);
     }
 
     /// <summary>
