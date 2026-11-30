@@ -190,6 +190,12 @@ public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, in
     /// An armour row's <c>-Fabrics Cost:</c>: <see cref="MaterialCost"/> x the record's <c>fabrics amount</c>; -1 for the other kinds.
     /// </summary>
     public float FabricsCost { get; init; } = -1;
+
+    /// <summary>
+    /// Whether the ITEMS list shows the row: false for a weapon of a model the original's list leaves out (<c>FUN_1402bbd20</c>, see
+    /// <c>ProductionSystem.ListedModels</c>). Such an option is still published, so a queued craft of it keeps its description.
+    /// </summary>
+    public bool Listed { get; init; } = true;
 }
 
 /// <summary>

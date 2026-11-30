@@ -1327,11 +1327,14 @@ sealed class AgentOrders(PlayerInterface player)
     {
         json = "";
         string id = site.StartsWith("b:", StringComparison.OrdinalIgnoreCase) ? site[2..] : site;
-        if (!player.Session.CurrentSnapshot.Crafts.TryGetValue(id, out var options))
+        if (!player.Session.CurrentSnapshot.Crafts.TryGetValue(id, out var published))
         {
             message = $"refused: '{site}' is not one of your crafting benches";
             return false;
         }
+
+        // The rows the ITEMS list shows, the ones the player can click.
+        var options = published.Where(o => o.Listed).ToList();
 
         if (recipe is null)
         {

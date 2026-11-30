@@ -1864,7 +1864,13 @@ sealed class ProductionWindows(PlayerInterface player)
 
         if (controls.FirstOrDefault(c => c.Name == "QueueItemsPanel") is { } panel)
         {
-            var rows = options.OrderBy(o => o.Kind).ThenBy(o => o.Level).ThenBy(o => o.Name, StringComparer.Ordinal).ToList();
+            // The original lists a type's models best first (FUN_1402bbd20); Meitou sorts every row by kind, then level down, then name.
+            var rows = options
+                .Where(o => o.Listed)
+                .OrderBy(o => o.Kind)
+                .ThenByDescending(o => o.Level)
+                .ThenBy(o => o.Name, StringComparer.Ordinal)
+                .ToList();
             var area = panel.Bounds;
             _craftArea = area;
             _craftStep = line;

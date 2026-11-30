@@ -1713,8 +1713,27 @@ static class SaveProbe
         {
             Console.WriteLine($"site {site.Id} '{site.Name}' at {site.Position:F1} floor={site.Floor} parent={site.Parent} complete={site.Complete} "
                 + $"level={site.LevelPlacement is not null} town={site.Town}");
-            if (probe.World.Machines.Find(site.Id) is { } m) Console.WriteLine($"  {MachineLine(m)}");
+            var m = probe.World.Machines.Find(site.Id);
+            if (m is not null) Console.WriteLine($"  {MachineLine(m)}");
+            if (m?.Craft is not null) CraftRows(probe, site.Id);
         }
+    }
+
+    /// <summary>
+    /// A crafting bench's ITEMS rows as the Craft tab lists them (listed, best level first), with how many options the bench publishes.
+    /// </summary>
+    static void CraftRows(ProbeWorld probe, string site)
+    {
+        if (probe.World.SystemOf<Meitou.Simulation.Production.ProductionSystem>() is not { } production) return;
+
+        var options = production.CraftOptions(probe.World, site);
+        var rows = options
+            .Where(o => o.Listed)
+            .OrderBy(o => o.Kind)
+            .ThenByDescending(o => o.Level)
+            .ThenBy(o => o.Name, StringComparer.Ordinal)
+            .Select(o => o.Unlocked ? o.Name : o.Name + " (locked)");
+        Console.WriteLine($"  items {options.Count(o => o.Listed)} of {options.Count}: {string.Join(", ", rows)}");
     }
 
     /// <summary>
@@ -2455,7 +2474,7 @@ static class SaveProbe
               containers <radius> [ticks]  containers near the leader: their items, lock (own and published), building shop stock in each and its
                                        restock, again after ticks more; homes with vendor lists and trader window
               shopgrid <squad>         a building shop's trader window as a trade builds it: items, cells, the grid as text
-              sites <radius>           the player's buildings near the leader with floor and parent, and each machine's state and craft queue
+              sites <radius>           the player's buildings near the leader with floor and parent, each machine's state and craft queue, a bench's items
               machines <radius>        town buildings' machines near the leader: status, output, inputs, farm growth and operators
               mine <building> <x> <y> <z> [rounds]  the leader ordered to mine that rock: its task and the rock's machine and yield
               platoons <radius>        the save's platoons near the leader: faction, template, file, characters, base and home town

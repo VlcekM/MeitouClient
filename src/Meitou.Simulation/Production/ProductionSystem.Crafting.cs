@@ -459,10 +459,39 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Every option of a crafting machine's bench with its recipe and whether it can be queued now (<see cref="CraftOptionsCache"/> keeps them).
+    /// Every option of a crafting machine's bench with its recipe, whether it can be queued now and whether the ITEMS list shows it
+    /// (<see cref="ListedModels"/>; <see cref="CraftOptionsCache"/> keeps them).
     /// </summary>
-    IReadOnlyList<CraftOptionView> BuildCraftOptions(World world, Machine m) =>
-        m.Data.Craft is { } bench ? [.. bench.Options.Where(EverOffered).Select(o => OptionView(world, m, bench, o))] : [];
+    IReadOnlyList<CraftOptionView> BuildCraftOptions(World world, Machine m)
+    {
+        if (m.Data.Craft is not { } bench) return [];
+
+        var listed = ListedModels(world, bench);
+        return [.. bench.Options
+            .Where(EverOffered)
+            .Select(o => OptionView(world, m, bench, o) with { Listed = o.Model is null || listed.Contains(o.Model) })];
+    }
+
+    /// <summary>
+    /// The weapon models a bench's ITEMS list shows (<c>FUN_1402bbd20</c>, <b>Verified</b>, decompile): of the models its <c>weapon crafts</c> hold
+    /// that research has unlocked, the one scored highest (<c>FUN_1402b82a0</c>: its <c>PLAYER_WEAPONS</c> <c>weapon models</c> val0 plus that
+    /// maker's <c>overall level</c>, the same for every model) and every one whose record has <c>craft list fixed</c>. Meitou takes the first in the
+    /// maker's list of models tied for the highest.
+    /// </summary>
+    HashSet<string> ListedModels(World world, CraftBench bench)
+    {
+        var unlocked = bench.Options
+            .Where(o => o.Kind == CraftKind.Weapon && o.Model is not null && Researched(world, o.Model))
+            .DistinctBy(o => o.Model)
+            .ToList();
+        var listed = unlocked
+            .Where(o => _db.Find(o.Model!)?.GetBool("craft list fixed") == true)
+            .Select(o => o.Model!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (unlocked.MaxBy(o => o.Level) is { Model: { } best }) listed.Add(best);
+        return listed;
+    }
 
     /// <summary>
     /// One option of a bench as its Craft tab shows it.

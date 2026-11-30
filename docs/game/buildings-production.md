@@ -979,10 +979,13 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   over the research's unlocked map) the bench's `weapon crafts` holds, each with the research-unlocked WEAPON types (type 2). A weapon type or model
   no research enables is never listed, so in the base data Edge Type 2 and 3 (enabled by no research; Edge Type 1 by rebirth.mod's) and the Iron
   Stick (a PLAYER_WEAPONS type no research enables) are never made to order. Of the models it then keeps only the highest-scored one
-  (`FUN_1402b82a0`) and those whose `craft list fixed` is set (Refitted Blade, Catun No.3,
-  Mk III and Edge Type 3 in the base data) (**Observed**, decompile). Meitou: `ProductionSystem.CanCraft` needs the type and model both enabled
-  by a finished research, and `CraftOptions` leaves out a weapon option no research could enable (#1227); it lists every unlocked model, not the
-  original's narrower set (not modelled). The other lists are filtered the same way (**Verified**, disassembly of `FUN_1402ca390`, called from
+  (`FUN_1402b82a0`: the model's `PLAYER_WEAPONS` `weapon models` v0 plus that maker's `overall level`, the same for every model) and those whose
+  `craft list fixed` is set (Refitted Blade, Catun No.3, Mk III and Edge Type 3 in the base data), and lists each unlocked type with those models,
+  best first (**Verified**, decompile; a model scored the same as the lowest kept so far is dropped). So once Mk II (55) is the best unlocked model, the
+  Old Refitted Blade, Catun No.1 / No.2 and Mk I rows are gone and Refitted Blade and Catun No.3 stay. Meitou: `ProductionSystem.CanCraft` needs the
+  type and model both enabled by a finished research, `CraftOptions` leaves out a weapon option no research could enable (#1227), and
+  `ProductionSystem.ListedModels` marks the rows of other models unlisted (`CraftOptionView.Listed`; still published, so a queued craft keeps its
+  description), the first in the maker's list of models tied for the highest (#1773). The other lists are filtered the same way (**Verified**, disassembly of `FUN_1402ca390`, called from
   `FUN_1402bbd20` for `item crafts` type 4, `armour crafts` 3, `crossbow crafts` 0x6b, `backpack crafts` 0x2e, `robotics crafts` 0x6f): the research
   manager's unlocked records of that type (`FUN_14082f1b0`), each kept when its string id is one of the list's. So a record no research enables is never
   made, such as the base data's Thief Arm and Stable Arm (#1338). Meitou: `CanCraft` needs every kind enabled by a finished research, `CraftOptions`
