@@ -4,8 +4,9 @@ using System.Text.Json;
 namespace Meitou.Content;
 
 /// <summary>
-/// A mod's <c>RE_Kenshi.json</c> (docs/formats/rekenshi.md "Data entries"): the plugin DLLs it names, which Meitou never loads, and its data
-/// entries, the file rebinds (<see cref="ReKenshiRebinds"/>) and the sound banks, as written.
+/// A mod's <c>RE_Kenshi.json</c> (docs/formats/rekenshi.md "Data entries"): the plugin DLLs it names, which Meitou never loads, whether its
+/// author declares the mod compatible with Meitou, and its data entries, the file rebinds (<see cref="ReKenshiRebinds"/>) and the sound banks, as
+/// written.
 /// </summary>
 public sealed class ReKenshiFile
 {
@@ -13,6 +14,12 @@ public sealed class ReKenshiFile
     /// Whether <c>Plugins</c> or <c>PreloadPlugins</c> names a DLL.
     /// </summary>
     public bool HasPlugins { get; private init; }
+
+    /// <summary>
+    /// Whether <c>MeitouCompatibleMod</c> is <c>true</c>: the mod's author declares that it works fully in Meitou as well as with RE_Kenshi, its
+    /// plugins carrying to the original game what Meitou already does. RE_Kenshi reads no such member.
+    /// </summary>
+    public bool MeitouCompatibleMod { get; private init; }
 
     /// <summary>
     /// <c>FileRebinds</c>: the path the original opens to the path it opens instead (or <c>HIDE</c>), in file order, unparsed.
@@ -147,6 +154,7 @@ public sealed class ReKenshiFile
         return new ReKenshiFile
         {
             HasPlugins = NamesAny(root, "Plugins") || NamesAny(root, "PreloadPlugins"),
+            MeitouCompatibleMod = root.TryGetProperty("MeitouCompatibleMod", out var compatible) && compatible.ValueKind == JsonValueKind.True,
             FileRebinds = rebinds,
             SoundBanks = Strings(root, "SoundBanks"),
         };

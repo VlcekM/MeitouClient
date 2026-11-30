@@ -317,8 +317,8 @@ interpolated string, which no translation could match.
   Mods in a dependency cycle are kept at the end, where the original drops them. Mods not in `__mods.list` are new and start enabled.
 - Ctrl+click and Shift+click select several mods; dragging a selected row's handle or Alt+Up / Alt+Down moves them all together,
   keeping their gaps, and stops at the list's ends.
-- Search matches names and authors, ignoring case. **Hide incompatible RE_Kenshi plugins** hides DLL plugins without Meitou code or
-  a built-in equivalent. An endorsed port is a separate mod. Hidden rows retain their enabled state and load order. Select all / Select
+- Search matches names and authors, ignoring case. **Hide incompatible RE_Kenshi plugins** hides DLL plugins without Meitou code,
+  a built-in equivalent or their author's word that the mod is compatible with Meitou. An endorsed port is a separate mod. Hidden rows retain their enabled state and load order. Select all / Select
   none act on visible rows.
 - The list can show load order, alphabetical order, date added (installed `.mod` file creation time) or last modified (its last write).
   Date sorts show newest first. Manual reordering is available in **Load order**.
@@ -351,12 +351,14 @@ interpolated string, which no translation could match.
   363 workshop files). The data files are scanned once per list load, off the UI thread (363 files, 131 MB: 0.14 s from a warm file
   cache; a cold start with a long list is not measured), and the list is walked again on every change.
 - A mod whose `RE_Kenshi.json` names DLLs (`Plugins`, `PreloadPlugins`) is marked as a plugin mod whose DLLs Meitou ignores
-  ([RE_Kenshi](formats/rekenshi.md)), unless it also has `meitou.json`: then only the code-mod note shows. One with `FileRebinds` says
+  ([RE_Kenshi](formats/rekenshi.md)), unless it also has `meitou.json`: then only the code-mod note shows. One whose `RE_Kenshi.json`
+  declares `"MeitouCompatibleMod": true` instead reads "Compatible with RE_Kenshi and MeitouClient"
+  ([data entries](formats/rekenshi-data.md#mods-compatible-with-meitou)). One with `FileRebinds` says
   they are applied to the map files, one with `SoundBanks` that they load before the game's ([data entries](formats/rekenshi-data.md)).
   The ignored plugin and code mod subtitles use distinct colours.
 - A mod Meitou has built in (`CoveredMods`, Meitou.Core, the table the game uses: [RE_Kenshi](formats/rekenshi.md)) says so and names
   the setting it became and that the mod is not run, instead of the plugin or code-mod note.
-- An RE_Kenshi plugin (no `meitou.json`) with an endorsed port on the Steam workshop (see [RE_Kenshi compatibility](formats/rekenshi.md),
+- An RE_Kenshi plugin (no `meitou.json`, not declared compatible with Meitou) with an endorsed port on the Steam workshop (see [RE_Kenshi compatibility](formats/rekenshi.md),
   matched by workshop item or known `.mod` name) names the port and its maintainer. If a mod has multiple endorsed ports, the row shows
   the first installed one or offers the default. The list identifies installed ports by workshop item or known local `.mod` name. When
   none is installed, the row has a **Get the port** button. The button, and once per mod the first listing in which such a
@@ -367,7 +369,7 @@ interpolated string, which no translation could match.
 - A covered workshop item can record the Steam update it was checked against. When the installed copy is newer (its `timeupdated` in
   `steamapps/workshop/appworkshop_233860.acf`, `WorkshopUpdates`), the row adds that it has updated since, with the date, and that some new
   features may be missing. A local copy has no date and gets no such note.
-- Any other RE_Kenshi plugin (not built in, no endorsed port) keeps the ignored-DLLs note and has a Request button opening the public wishlist
+- Any other RE_Kenshi plugin (not built in, no endorsed port, not declared compatible with Meitou) keeps the ignored-DLLs note and has a Request button opening the public wishlist
   of RE_Kenshi mods (`CoveredMods.Wishlist`), where players ask for one to be covered.
 - A mod folder with `meitou.json` is marked as a code mod ([modding](modding.md)); enabled, its code runs, with no question
   ([Trust](modding.md#trust)).

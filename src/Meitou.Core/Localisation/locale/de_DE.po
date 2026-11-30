@@ -713,6 +713,10 @@ msgstr "Alle einklappen"
 msgid "Colour grading"
 msgstr "Farbkorrektur"
 
+#. machine-translated
+msgid "Compatible with RE_Kenshi and MeitouClient"
+msgstr "Kompatibel mit RE_Kenshi und MeitouClient"
+
 msgid "Composition"
 msgstr "Bildaufbau"
 

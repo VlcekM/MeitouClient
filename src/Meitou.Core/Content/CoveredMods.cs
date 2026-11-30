@@ -442,11 +442,12 @@ public static class CoveredMods
     public static EndorsedPort? PortOf(ModInfo mod) => PortsOf(mod).FirstOrDefault();
 
     /// <summary>
-    /// The endorsed ports of an original mod, in preference order.
+    /// The endorsed ports of an original mod, in preference order; none for a code mod or one whose author declares it compatible with
+    /// Meitou (<see cref="ReKenshiFile.MeitouCompatibleMod"/>).
     /// </summary>
     public static IEnumerable<EndorsedPort> PortsOf(ModInfo mod)
     {
-        if (mod.HasCode) return [];
+        if (mod.HasCode || mod.ReKenshi is { MeitouCompatibleMod: true }) return [];
 
         ulong? item = WorkshopId(mod);
         return Endorsed.Where(port => item is { } id && port.Items.Any(original => original.Id == id)
