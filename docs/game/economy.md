@@ -91,7 +91,8 @@ needs a conscious one, and a dead one does not trade.
 
 Opening a trade from dialogue (**Observed**, read): the Trade effect (`FUN_1409524f0`, the speaker's squad must have stock) only queues a pending open (kind 1, both
 characters) on the player interface (`FUN_140791830`; kind 3 is loot/inspect, `FUN_140354dc0`); its per-frame update (`FUN_1406ea070`) opens both inventory windows
-(`FUN_1407918a0`) with no distance test and no walk, so the trade opens where the conversation stands. Only item moves are range-checked (above).
+(`FUN_1407918a0`) with no distance test and no walk, so the trade opens where the conversation stands. The two queued characters are the conversation's
+target (the player's talker, whose own character window opens) and the speaker (the trader's window), not the selection's. Only item moves are range-checked (above).
 
 Closing a trade (**Observed**, decompile: every caller of the window close `FUN_1406e53d0`, the close-all `FUN_1406e5740`, the deferred trade close `FUN_140791890`
 and every poster of GameWorld's system messages, list `+0x5c8`): no caller closes the trade's windows for distance, either party moving, a fight or a knock-out

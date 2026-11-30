@@ -142,13 +142,18 @@ sealed class InventoryWindows(PlayerInterface player)
     static readonly string[] ItemScreens = ["inventory", "bag", "limbs", "loot", "loot-bag", "trader", .. ProductionWindows.MachineScreens];
 
     /// <summary>
-    /// The character the inventory window (and its bag and limbs) shows: the looter of the open loot or container window while selected, else the
-    /// lead selected character, also while trading (a trade passes to the window's character,
+    /// The character the inventory window (and its bag and limbs) shows: the customer of a trade the player has selected no one since
+    /// (<see cref="Meitou.Simulation.Trading.TradeView.HoldsCustomer"/>: the original opens the talker's window, #1760), the looter of the open loot
+    /// or container window while selected, else the lead selected character, also while trading (a trade passes to the window's character,
     /// <see cref="Meitou.Simulation.Trading.TradeSystem.TradeWith"/>; a pinned window is its own screen, <see cref="SyncPinnedInventories"/>).
     /// The original always shows the lead selected character, even when another selected one looted (engine choice, issue #389).
     /// </summary>
     internal CharacterSnapshot? InventoryOwner()
     {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (snapshot.Trade is { HoldsCustomer: true } trade && snapshot.Characters.FirstOrDefault(c => c.Id == trade.Customer) is { } customer)
+            return customer;
+
         var selected = player.Selected();
         var opener = LootingCharacter();
         return selected.FirstOrDefault(c => c.Id == opener) ?? selected.FirstOrDefault();

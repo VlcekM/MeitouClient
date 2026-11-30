@@ -231,6 +231,11 @@ public sealed record TradeView(CharacterId Customer, CharacterId Trader, string 
     /// </summary>
     public IReadOnlyDictionary<CharacterId, IReadOnlyList<TradeItemView>> GoodsOf { get; init; } =
         new Dictionary<CharacterId, IReadOnlyList<TradeItemView>>();
+    /// <summary>
+    /// The player has selected no character since the trade opened: the inventory window shows the customer, not the selection
+    /// (<see cref="TradeSystem"/>'s hold on the customer, #1760).
+    /// </summary>
+    public bool HoldsCustomer { get; init; }
 }
 
 /// <summary>
@@ -309,6 +314,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     bool _open;
     /// <summary>
+    /// The trade stays with its customer until the player selects one of their characters after it opened (<see cref="FollowSelection"/>): the
+    /// original opens the talker's own window beside the trader's, whoever is selected (<c>FUN_1407918a0</c>, #1760).
+    /// </summary>
+    bool _holdsCustomer;
+    /// <summary>
     /// The open trade's session (its buy-back receipts); closed and replaced when the trade closes.
     /// </summary>
     TradeSession _session = new();
@@ -365,6 +375,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                     break;
                 case CloseTrade:
                     Close(world);
+                    break;
+                case SelectCommand select when _open:
+                    if (SelectsPlayerCharacter(world, select)) _holdsCustomer = false;
                     break;
                 case BuyItem buy when _open:
                     if (CustomerTrades(world, buy.Into)) Buy(world, buy);
@@ -478,15 +491,26 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         TaskStart.Stand(world.Characters, c);
         BuildView(world);
         _open = true;
+        _holdsCustomer = true;
     }
+
+    /// <summary>
+    /// Whether the select names one of the player's characters, which ends the hold on the customer (a click on its portrait too, though it was
+    /// selected already).
+    /// </summary>
+    static bool SelectsPlayerCharacter(World world, SelectCommand select) =>
+        select.Characters.Any(id => world.Characters.TryResolveNext(id, out int c) && world.Characters.Cold(c) is { IsPlayer: true });
 
     /// <summary>
     /// The open trade passes to another selected character of the player's within <see cref="TradeSettings.PassRange"/> of the trader when its
     /// customer is no longer selected (the original buys into the window the stock is dropped on, <c>FUN_140712490</c>, <b>Observed</b>); farther the
-    /// customer stays. False when it stays while not selected.
+    /// customer stays. A selection made before the trade opened does not count (<see cref="_holdsCustomer"/>). False when it stays while not
+    /// selected.
     /// </summary>
     bool FollowSelection(World world)
     {
+        if (_holdsCustomer) return true;
+
         var selection = world.Player.Selection;
         if (selection.Count == 0 || selection.Contains(_customer) || !world.Characters.TryResolveNext(_trader, out int t))
             return true;
@@ -579,6 +603,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         _customer = _trader = CharacterId.None;
         _open = false;
+        _holdsCustomer = false;
         _view = null;
     }
 
@@ -2068,6 +2093,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         {
             Held = held,
             GoodsOf = goodsOf,
+            HoldsCustomer = _holdsCustomer,
         };
     }
 
