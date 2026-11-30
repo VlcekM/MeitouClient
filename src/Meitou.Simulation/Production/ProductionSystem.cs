@@ -446,7 +446,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         var table = world.Characters;
 
                         // On a storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no job.
-                        if (machine.Data.IsStorage && !machine.Data.Operable)
+                        if (machine.Data.IsStorage && machine.Storage is not null && !machine.Data.Operable)
                         {
                             foreach (var id in Who(world, order.Characters))
                             {
@@ -575,7 +575,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (order.Row == TaskType.Prospecting) return Able(cold) && cold.WaterState != 3 ? OrderCheck.Run : OrderCheck.Blocked();
         if (order.Site is not { } id || Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
-        if (order.Row == TaskType.OperateStorage) return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateStorage)
+            return !m.Data.IsStorage || m.Storage is null ? OrderCheck.Gone : Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
         if (cold.OperateSite == id) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();

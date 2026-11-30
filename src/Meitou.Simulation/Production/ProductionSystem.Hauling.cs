@@ -499,7 +499,8 @@ public sealed partial class ProductionSystem
     /// carry.
     /// </summary>
     bool HaulCarries(Machine store, Inventory inv, string record) =>
-        _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && Fits(store.Storage!, unit) && inv.HasRoomFor(unit);
+        _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && store.Storage is { } grid && Fits(grid, unit)
+            && inv.HasRoomFor(unit);
 
     /// <summary>
     /// Where <paramref name="site"/>'s output <paramref name="item"/> goes (the per-item storage finder <c>FUN_14059acd0</c>, <b>Verified</b>): the
