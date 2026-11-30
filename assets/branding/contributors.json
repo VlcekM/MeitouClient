@@ -36,8 +36,8 @@
     "areas": "Benchmark results, Animal hunger"
   },
   "dxseba": {
-    "commits": 86,
-    "areas": "Code mod hooks, Blood prints"
+    "commits": 88,
+    "areas": "Mod hooks, effects, blood prints"
   },
   "dfdffish": {
     "commits": 17,
@@ -48,8 +48,8 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 337,
-    "areas": "Shown text, Navmesh, Hauling"
+    "commits": 342,
+    "areas": "Storage, navmesh, shown text"
   },
   "robgreen490": {
     "commits": 4,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 11,
-    "areas": "Turrets, construction, trade orders, locks"
+    "commits": 23,
+    "areas": "Medics, builders, turrets, locks, trade"
   },
   "leviathanu158": {
     "commits": 1,
@@ -88,7 +88,11 @@
     "areas": "2D skybox clouds"
   },
   "g4rd3ng0bl1n": {
+    "commits": 2,
+    "areas": "Jobs HUD, phase barriers"
+  },
+  "maybe1026": {
     "commits": 1,
-    "areas": "Render phase barriers"
+    "areas": ""
   }
 }
