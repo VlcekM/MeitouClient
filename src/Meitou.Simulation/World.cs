@@ -873,7 +873,7 @@ public sealed partial class World : IDisposable
     {
         if (StorageFilters.Active && !StorageFilters.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
 
-        var own = Machines.AnyStoragePriority && Machines.Find(storage) is { } m ? m.PriorityFor(use) : Items.StoragePriority.Normal;
+        var own = OwnStorageLevels && Machines.Find(storage) is { } m ? m.PriorityFor(use) : Items.StoragePriority.Normal;
         if (own == Items.StoragePriority.Forbidden) return own;
 
         var modded = StoragePriorities.Of(this, who, storage, use, record);
@@ -892,7 +892,19 @@ public sealed partial class World : IDisposable
     /// nearest-first shortcuts.
     /// </summary>
     internal bool StorageMayOutrank(Items.StoragePriority best) =>
-        (StoragePriorities.Active || Machines.AnyStoragePriority) && best < Items.StoragePriority.Critical;
+        (StoragePriorities.Active || OwnStorageLevels) && best < Items.StoragePriority.Critical;
+
+    /// <summary>
+    /// Whether the storages' own put and take levels rank the searches: the host allows them and some storage has one.
+    /// </summary>
+    bool OwnStorageLevels => StorageLevelsApply && Machines.AnyStoragePriority;
+
+    /// <summary>
+    /// Meitou: whether the storages' own put and take levels (<see cref="Production.Machine.PutPriority"/>, <see cref="Production.Machine.TakePriority"/>)
+    /// count; the game sets it from the UI mode (Meitou: yes, Faithful: no, the levels kept but ignored), true headless. Mods' priority systems
+    /// count either way. An input like <see cref="Daytime"/>: not hashed, not saved.
+    /// </summary>
+    public bool StorageLevelsApply { get; set; } = true;
 
     /// <summary>
     /// Game seconds per game hour (docs/game/game-loop.md "The clock", Verified; the engine's <c>GameClock</c> has the same).

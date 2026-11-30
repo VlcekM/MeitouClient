@@ -443,7 +443,7 @@ sealed class BuildingSelection(PlayerInterface player)
         }
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
-        if (playerSite && site is { Complete: true }) AddPriorityLines(focus, stats);
+        if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
         var header = HeaderLine(focus, site, detail, rock, mine, inspected);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
     }
@@ -602,7 +602,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
     /// <summary>
     /// A complete storage of the player's: its Put priority and Take priority buttons (<see cref="Simulation.Items.StoragePriority"/>), a click
-    /// raising the level, Shift+click lowering it (each wraps). Meitou's setting, not in the original.
+    /// raising the level, Shift+click lowering it (each wraps). Meitou's setting, not in the original: the Meitou UI only.
     /// </summary>
     void AddPriorityLines(SelectedBuilding focus, List<PlayerInterface.HudLine> stats)
     {
