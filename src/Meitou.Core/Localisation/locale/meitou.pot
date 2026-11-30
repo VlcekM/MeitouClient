@@ -725,7 +725,7 @@ msgstr ""
 msgid "Auto: {1}."
 msgstr ""
 
-#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/SettingsMenu.cs
+#: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/GamePages.cs src/Meitou.Game/Settings/LauncherSchema.cs src/Meitou.Game/SettingsMenu.cs
 msgid "Automatic"
 msgstr ""
 
@@ -4129,6 +4129,10 @@ msgstr ""
 msgid "Outpost:"
 msgstr ""
 
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "Output device"
+msgstr ""
+
 #: src/Meitou.Game/Ui/ProductionWindows.cs
 msgid "Output:"
 msgstr ""
@@ -5979,6 +5983,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/FeatureGrouping.cs
 msgid "The sky's light in shade, at night and indoors."
+msgstr ""
+
+#: src/Meitou.Game/Settings/GamePages.cs
+msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
 msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs

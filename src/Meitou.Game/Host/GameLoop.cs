@@ -526,6 +526,8 @@ sealed class GameLoop(GameHost host)
             ModSettings = () => host.Modding.Mods?.Settings ?? [],
             ModFolders = host.Modding.EnabledModFolders,
             AudioChanged = host.Sound.AudioSettingsChanged,
+            AudioDevices = host.Sound.AudioDevices,
+            AudioDeviceChanged = host.Sound.AudioDeviceChanged,
             GameplayChanged = host.Saves.ApplyGameplay,
             SkinRaceList = host.Scene.Database is { } raceDb ? CharacterRenderer.PersonRaces(raceDb) : [],
             SkinRacesChanged = () => { if (host.Gpu.Characters is { } chars) chars.SkinRaces = host.Config.SkinRaces; },

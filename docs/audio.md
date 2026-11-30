@@ -478,8 +478,8 @@ host running without sound.
     pans them left/right by direction (equal power). The ambience has no attenuation and no sends, so these get neither distance gain nor reverb.
   - **Positions, attenuation, reverb**: [below](#game-objects-3d-and-attenuation).
 - `AudioOutput` keeps four blocks of 1024 frames (23 ms each at 44100 Hz) queued on one OpenAL Soft streaming source, refilled by a thread. Every 0.5 s it checks
-  `ALC_CONNECTED`; a lost device, or a changed system default output, is reopened on the current default with `alcReopenDeviceSOFT`,
-  since OpenAL otherwise stays silent until restart (issues #309, #1525).
+  `ALC_CONNECTED` and the output list; it reopens the device with `alcReopenDeviceSOFT` when it is lost or another output is due
+  ([Output device](#output-device)), since OpenAL otherwise stays silent until restart (issues #309, #1525).
 - `AmbienceDirector` is the game's rules above: biome under the pivot, day/night, `Camera_Zoom`, `Time_in_Game`, rain and wind. Two
   fixes of the game's bugs, each a switch on the Fixes settings page (off plays as the game): the delayed-load suffix bug is not copied (the right event always plays; `Ambience after loading`), and the wind is stopped with
   `Weather_Wind_End` (`Wind stops`; off posts the game's `Weather_Wind_Stop`).
@@ -614,6 +614,17 @@ also uses). `WwisePlayer.Reach` divides every distance before it is read: the at
 (`WwisePlayer.HeardDistanceSquared`: character tracking and event limits, door and turret ranges, the AMBIENT_SOUND ranges). The pan uses the true
 distance. More reach means more objects and sounds at once, which the [voice cap](#voice-cap) bounds.
 
+### Output device
+
+The Audio page's Output device row (`UserConfig.AudioDevice`, `audioDevice` in `meitou.user.json`; not in the launcher): Automatic, the system default, or
+one output by OpenAL Soft's name for it, shown without the `OpenAL Soft on ` prefix. A change moves the sound at once. Automatic follows the default when
+it changes; a chosen output that disappears plays on the default until it is listed again, then moves back. The list is read every 0.5 s on the
+audio thread (`AudioOutput.Devices`).
+
+- **Names** (Verified, OpenAL Soft 1.23.1 on Windows, `alcGetString` printed for each enum): only `ALC_ALL_DEVICES_SPECIFIER` (0x1013, the list with
+  no device, the output it plays on with the open one) and `ALC_DEFAULT_ALL_DEVICES_SPECIFIER` (0x1012) carry real names (`OpenAL Soft on
+  Speakers (...)`); `ALC_DEVICE_SPECIFIER` and `ALC_DEFAULT_DEVICE_SPECIFIER` give `OpenAL Soft` for every output.
+
 ### API for event sources
 
 For a host that posts its own events (footsteps, combat, UI, voices, emitters), through `AudioSystem.Player` (a `WwisePlayer`):
@@ -674,7 +685,7 @@ main theme or the remembered biome music, seconds until the timer next posts it,
   (paused or speed 0): `Pause_Game` / `Resume_Game` post on object 100. `SFX_General_Bank` loads with the ambience banks.
   - **Audio sliders.** The settings menu's Audio page has the original's seven (`Music volume`, `Ambient volume`, `Footstep volume`, `Sfx volume`, `UI volume`, `VO volume`, `Music frequency`;
     [settings.md](formats/settings.md)), kept in `meitou.user.json` (`audio`); the first run takes them from the install's `settings.cfg`. They apply at once (`AudioSystem.Apply`),
-    where the original applies them when its options close. Meitou adds Sound voices ([Voice cap](#voice-cap)), Sound range ([Hearing range](#hearing-range)) and Hear from (Listener, above).
+    where the original applies them when its options close. Meitou adds Output device ([Output device](#output-device)), Sound voices ([Voice cap](#voice-cap)), Sound range ([Hearing range](#hearing-range)) and Hear from (Listener, above).
     The viewer still reads `settings.cfg` once at start.
   - **Title screen.** `StartMainTheme` when the world is up and the title is open (either UI mode: the faithful title or the Meitou game menu).
     While the title is open the host does not update the ambience or the music (if it did, its first biome call would unload the theme's bank), so no `Enter_` event or

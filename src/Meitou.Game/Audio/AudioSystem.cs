@@ -101,6 +101,16 @@ public sealed class AudioSystem : IDisposable
     public string DeviceName => _output.DeviceName;
 
     /// <summary>
+    /// The outputs there are, by the names <see cref="UseOutputDevice"/> takes (refreshed twice a second); empty when OpenAL cannot list them.
+    /// </summary>
+    public IReadOnlyList<string> OutputDevices => _output.Devices;
+
+    /// <summary>
+    /// Plays on the output <paramref name="device"/> from <see cref="OutputDevices"/>; null: the system default, followed when it changes.
+    /// </summary>
+    public void UseOutputDevice(string? device) => _output.UseDevice(device);
+
+    /// <summary>
     /// The options last applied (<see cref="Apply"/>).
     /// </summary>
     public AudioSettings Settings { get; private set; }
@@ -129,7 +139,14 @@ public sealed class AudioSystem : IDisposable
     /// <paramref name="settings"/>: the volumes and the music frequency to start with. The game sends the volumes as the game parameters
     /// <c>User_Volume_*</c> and <c>Footstep_Volume</c> (× 100), which the buses in <c>Init.bnk</c> turn into their gains (docs/audio.md#volumes).
     /// </summary>
-    public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, out string? error)
+    public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, out string? error) =>
+        TryCreate(install, settings, null, out error);
+
+    /// <summary>
+    /// As <see cref="TryCreate(GameInstall, AudioSettings, out string?)"/>, playing on the output <paramref name="device"/>
+    /// (<see cref="OutputDevices"/>' names; null or one not there: the system default).
+    /// </summary>
+    public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, string? device, out string? error)
     {
         var exe = install.Executable;
         var library = WwiseCodebookLibrary.Load(exe);
@@ -140,7 +157,7 @@ public sealed class AudioSystem : IDisposable
         }
         var player = new WwisePlayer(library, Path.Combine(install.DataDirectory, "audio"), SampleRate, ReKenshiFile.ModSoundBanks(install));
         var music = new MusicDirector(player, settings.MusicFrequency, settings.Music);
-        var output = AudioOutput.TryOpen(SampleRate, player.Mix, out error);
+        var output = AudioOutput.TryOpen(SampleRate, player.Mix, device, out error);
         if (output is null)
         {
             player.Dispose();

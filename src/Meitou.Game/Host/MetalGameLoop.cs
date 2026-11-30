@@ -1441,6 +1441,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             CameraRotateSpeedChanged = ApplyCameraRotateSpeed,
             CameraChanged = () => host.Config.ApplyCamera(host.Session.Camera.Settings),
             AudioChanged = host.Sound.AudioSettingsChanged,
+            AudioDevices = host.Sound.AudioDevices,
+            AudioDeviceChanged = host.Sound.AudioDeviceChanged,
             NoDiskWrites = host.GameOptions.Benchmark is not null,   // nor the look presets beside meitou.user.json
         };
         ApplySavedSettings(_settingsValues, _settings);

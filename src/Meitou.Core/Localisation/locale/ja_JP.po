@@ -6147,3 +6147,11 @@ msgstr "最終変更: {1}"
 #. machine-translated
 msgid "Updated on the workshop {1}"
 msgstr "ワークショップ更新: {1}"
+
+#. machine-translated
+msgid "Output device"
+msgstr "出力デバイス"
+
+#. machine-translated
+msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
+msgstr "音を再生するスピーカーまたはヘッドホン。自動：システムの既定の出力で、変更されると追従します。"

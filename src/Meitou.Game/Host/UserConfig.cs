@@ -939,6 +939,11 @@ sealed class UserConfig
     /// </summary>
     public Audio.AudioSettings? Audio { get; set; }
     /// <summary>
+    /// The sound output, by OpenAL's name for it (Audio settings, docs/audio.md "Output device"); null, or one no longer there, is the system default.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? AudioDevice { get; set; }
+    /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>
     public GameplaySettings? Gameplay { get; set; }

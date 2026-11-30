@@ -6153,3 +6153,11 @@ msgstr "Последнее изменение {1}"
 #. machine-translated
 msgid "Updated on the workshop {1}"
 msgstr "Обновлён в мастерской {1}"
+
+#. machine-translated
+msgid "Output device"
+msgstr "Устройство вывода"
+
+#. machine-translated
+msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
+msgstr "Динамики или наушники, на которых воспроизводится звук. Автоматически: устройство вывода системы по умолчанию, за которым игра следует при его смене."

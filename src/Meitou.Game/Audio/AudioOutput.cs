@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using Silk.NET.OpenAL;
 
 namespace Meitou.Game.Audio;
@@ -65,14 +67,10 @@ public sealed unsafe class AudioOutput : IDisposable
     /// </summary>
     public int SampleRate { get; }
     /// <summary>
-    /// The device's name as OpenAL reports it; "default" when it reports none.
+    /// Starts the source's buffers and the feeding thread on an opened device and context, moved first to <paramref name="deviceName"/> while it
+    /// is listed (null: the system default).
     /// </summary>
-    public string DeviceName { get; }
-
-    /// <summary>
-    /// Starts the source's buffers and the feeding thread on an opened device and context.
-    /// </summary>
-    AudioOutput(ALContext alc, AL al, Device* device, Context* context, int sampleRate, Action<float[], int> fill)
+    AudioOutput(ALContext alc, AL al, Device* device, Context* context, int sampleRate, Action<float[], int> fill, string? deviceName)
     {
         this._alc = alc;
         this._al = al;
@@ -80,8 +78,12 @@ public sealed unsafe class AudioOutput : IDisposable
         this._context = context;
         this._fill = fill;
         SampleRate = sampleRate;
-        DeviceName = alc.GetContextProperty(device, GetContextString.DeviceSpecifier) ?? "default";
-        _defaultName = DefaultOutputName();
+
+        _getString = (delegate* unmanaged[Cdecl]<Device*, int, byte*>)alc.GetProcAddress(null, "alcGetString");
+        _enumerates = _getString != null && alc.IsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT");
+        _wantedDevice = deviceName;
+        FollowDevice(atStart: true);
+
         _source = al.GenSource();
         _buffers = al.GenBuffers(Blocks);
         _thread = new Thread(Run) { Name = "Meitou audio", IsBackground = true, Priority = ThreadPriority.AboveNormal };
@@ -91,7 +93,13 @@ public sealed unsafe class AudioOutput : IDisposable
     /// <summary>
     /// Opens the default output device; null (with the reason) when there is none or OpenAL cannot start.
     /// </summary>
-    public static AudioOutput? TryOpen(int sampleRate, Action<float[], int> fill, out string? error)
+    public static AudioOutput? TryOpen(int sampleRate, Action<float[], int> fill, out string? error) => TryOpen(sampleRate, fill, null, out error);
+
+    /// <summary>
+    /// Opens the output <paramref name="deviceName"/> as <see cref="Devices"/> names it, the system default when it is null or not there; null
+    /// (with the reason) when there is no device or OpenAL cannot start.
+    /// </summary>
+    public static AudioOutput? TryOpen(int sampleRate, Action<float[], int> fill, string? deviceName, out string? error)
     {
         error = null;
         try
@@ -111,7 +119,7 @@ public sealed unsafe class AudioOutput : IDisposable
                 error = "OpenAL could not create a context";
                 return null;
             }
-            return new AudioOutput(alc, al, device, context, sampleRate, fill);
+            return new AudioOutput(alc, al, device, context, sampleRate, fill, deviceName);
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or FileNotFoundException or InvalidOperationException)
         {
@@ -222,20 +230,46 @@ public sealed unsafe class AudioOutput : IDisposable
 
     #endregion
 
-    #region Device reconnect
+    #region Device choice and reconnect
 
     /// <summary>
     /// ALC_CONNECTED (ALC_EXT_disconnect): 0 once the device is gone (unplugged headset, switched or disabled output).
     /// </summary>
     const int AlcConnected = 0x313;
     /// <summary>
-    /// ALC_DEFAULT_DEVICE_SPECIFIER: the name of the system's current default output.
+    /// ALC_DEFAULT_ALL_DEVICES_SPECIFIER and ALC_ALL_DEVICES_SPECIFIER (ALC_ENUMERATE_ALL_EXT): the system default output's name and, asked of no
+    /// device, every output's name; asked of an open device, the output it plays on. The plain ALC_DEFAULT_DEVICE_SPECIFIER and ALC_DEVICE_SPECIFIER
+    /// name every output "OpenAL Soft" (docs/audio.md "Output device").
     /// </summary>
-    const int AlcDefaultDeviceSpecifier = 0x1004;
+    const int AlcDefaultAllDevicesSpecifier = 0x1012, AlcAllDevicesSpecifier = 0x1013;
     /// <summary>
     /// Milliseconds between two device checks.
     /// </summary>
     const int ReconnectCheckMs = 500;
+    /// <summary>
+    /// <c>alcGetString</c>, called directly: Silk's wrapper reads only the first name of a list.
+    /// </summary>
+    readonly delegate* unmanaged[Cdecl]<Device*, int, byte*> _getString;
+    /// <summary>
+    /// Whether OpenAL names the outputs (ALC_ENUMERATE_ALL_EXT); without it there is no list and the device stays on the default.
+    /// </summary>
+    readonly bool _enumerates;
+    /// <summary>
+    /// The output asked for by name (<see cref="UseDevice"/>); null: the system default.
+    /// </summary>
+    volatile string? _wantedDevice;
+    /// <summary>
+    /// Set by <see cref="UseDevice"/> so the feeding thread's next pass checks the device at once instead of after <see cref="ReconnectCheckMs"/>.
+    /// </summary>
+    volatile bool _deviceRequested;
+    /// <summary>
+    /// The output names as of the last check.
+    /// </summary>
+    volatile IReadOnlyList<string> _devices = [];
+    /// <summary>
+    /// The chosen output the device was last moved to; null when it plays on the system default.
+    /// </summary>
+    string? _openedOn;
     /// <summary>
     /// The <see cref="Environment.TickCount64"/> of the next device check.
     /// </summary>
@@ -250,46 +284,124 @@ public sealed unsafe class AudioOutput : IDisposable
     string? _defaultName;
 
     /// <summary>
-    /// A lost device stays silent forever in OpenAL, and a device that merely stops being the default (a powered-off speaker still listed)
-    /// keeps playing into nothing, so every <see cref="ReconnectCheckMs"/> the device is checked and, when it is gone or the system default
-    /// has changed, reopened on the current default output (ALC_SOFT_reopen_device); the context, source and queue survive the reopen.
+    /// The output's name as OpenAL reports it ("OpenAL Soft on Speakers (...)"); "default" when it reports none.
+    /// </summary>
+    public string DeviceName { get; private set; } = "default";
+
+    /// <summary>
+    /// The outputs there are, by the names <see cref="UseDevice"/> takes, as of the last check (every <see cref="ReconnectCheckMs"/>); empty when
+    /// OpenAL cannot list them.
+    /// </summary>
+    public IReadOnlyList<string> Devices => _devices;
+
+    /// <summary>
+    /// Plays on the output <paramref name="deviceName"/> from <see cref="Devices"/> (null: the system default, followed when it changes); the feeding
+    /// thread moves the device on its next pass.
+    /// </summary>
+    public void UseDevice(string? deviceName)
+    {
+        _wantedDevice = deviceName;
+        _deviceRequested = true;
+    }
+
+    /// <summary>
+    /// A lost device stays silent forever in OpenAL, and a device that merely stops being the default (a powered-off speaker still listed) keeps
+    /// playing into nothing, so every <see cref="ReconnectCheckMs"/>, and at once after <see cref="UseDevice"/>, the device is checked.
     /// </summary>
     void KeepConnected()
     {
         long now = Environment.TickCount64;
-        if (now < _nextReconnectCheck) return;
+        if (!_deviceRequested && now < _nextReconnectCheck) return;
+
         _nextReconnectCheck = now + ReconnectCheckMs;
+        _deviceRequested = false;
+        FollowDevice(atStart: false);
+    }
+
+    /// <summary>
+    /// Moves the device (ALC_SOFT_reopen_device; the context, source and queue survive it) to the chosen output while it is listed, else to the
+    /// system default: when it is lost, when that target differs from where it plays (a chosen output unplugged or back), or when the default it
+    /// follows has changed. <paramref name="atStart"/>: the first check, made before the feeding thread starts.
+    /// </summary>
+    void FollowDevice(bool atStart)
+    {
+        _devices = ListDevices();
+        string? wanted = _wantedDevice;
+        string? target = wanted is not null && _devices.Contains(wanted) ? wanted : null;
+        string? defaultName = ReadString(null, AlcDefaultAllDevicesSpecifier);
+        if (atStart) RecordOutput(null, defaultName);
 
         int connected = 1;
         _alc.GetContextProperty(_device, (GetContextInteger)AlcConnected, 1, &connected);
-        string? defaultName = DefaultOutputName();
-        bool defaultChanged = defaultName != null && defaultName != _defaultName;
-        if (connected != 0 && !defaultChanged) return;
+        bool defaultChanged = target is null && defaultName is not null && defaultName != _defaultName;
+        if (connected != 0 && !defaultChanged && target == _openedOn) return;
 
-        bool reopened = Reopen();
-        if (reopened) _defaultName = defaultName;
-        if (reopened || !_reportedDisconnect)
-        {
-            Console.Error.WriteLine(reopened ? "audio     output device changed; reopened on the default device" : "audio     output device lost");
-        }
+        bool reopened = Reopen(target);
+        if (reopened) RecordOutput(target, defaultName);
+        ReportReopen(reopened);
+    }
+
+    /// <summary>
+    /// Where the device plays now (<paramref name="chosen"/>, null for the default) and the default as of now.
+    /// </summary>
+    void RecordOutput(string? chosen, string? defaultName)
+    {
+        _openedOn = chosen;
+        _defaultName = defaultName;
+        DeviceName = ReadString(_device, AlcAllDevicesSpecifier) ?? "default";
+    }
+
+    /// <summary>
+    /// Logs a reopen, or a lost device once until it is reopened.
+    /// </summary>
+    void ReportReopen(bool reopened)
+    {
+        if (reopened || !_reportedDisconnect) Console.Error.WriteLine(reopened ? $"audio     output on {DeviceName}" : "audio     output device lost");
         _reportedDisconnect = !reopened;
     }
 
     /// <summary>
-    /// The name of the system's current default output; null when OpenAL reports none.
+    /// The names of every output (UTF-8 strings one after another, ended by an empty one); empty without ALC_ENUMERATE_ALL_EXT.
     /// </summary>
-    string? DefaultOutputName()
+    IReadOnlyList<string> ListDevices()
     {
-        return _alc.GetContextProperty(null, (GetContextString)AlcDefaultDeviceSpecifier);
+        if (!_enumerates) return [];
+
+        var names = new List<string>();
+        byte* p = _getString(null, AlcAllDevicesSpecifier);
+        while (p != null && *p != 0)
+        {
+            int length = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p).Length;
+            names.Add(Encoding.UTF8.GetString(p, length));
+            p += length + 1;
+        }
+
+        return names;
     }
 
     /// <summary>
-    /// Reopens the device on the current default output (<c>alcReopenDeviceSOFT</c>); false when the extension is missing or the reopen fails.
+    /// One string of <c>alcGetString</c>; null when OpenAL reports none or cannot name the outputs.
     /// </summary>
-    bool Reopen()
+    string? ReadString(Device* device, int name)
+    {
+        if (!_enumerates) return null;
+
+        byte* p = _getString(device, name);
+        return p == null ? null : Marshal.PtrToStringUTF8((nint)p);
+    }
+
+    /// <summary>
+    /// Reopens the device on the output <paramref name="name"/>, null for the system default (<c>alcReopenDeviceSOFT</c>); false when the extension
+    /// is missing or the reopen fails (the device then stays where it was).
+    /// </summary>
+    bool Reopen(string? name)
     {
         var reopen = (delegate* unmanaged[Cdecl]<Device*, byte*, int*, byte>)_alc.GetProcAddress(_device, "alcReopenDeviceSOFT");
-        return reopen != null && reopen(_device, null, null) != 0;
+        if (reopen == null) return false;
+        if (name is null) return reopen(_device, null, null) != 0;
+
+        var utf8 = Encoding.UTF8.GetBytes(name + "\0");
+        fixed (byte* p = utf8) return reopen(_device, p, null) != 0;
     }
 
     #endregion

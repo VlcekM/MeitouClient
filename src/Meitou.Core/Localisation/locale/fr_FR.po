@@ -6150,3 +6150,11 @@ msgstr "Modifié le {1}"
 #. machine-translated
 msgid "Updated on the workshop {1}"
 msgstr "Mis à jour sur le workshop le {1}"
+
+#. machine-translated
+msgid "Output device"
+msgstr "Périphérique de sortie"
+
+#. machine-translated
+msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
+msgstr "Les haut-parleurs ou le casque sur lesquels le son est joué. Automatique : la sortie par défaut du système, suivie quand elle change."

@@ -78,7 +78,7 @@ sealed class GameSound(GameHost host)
         {
             try
             {
-                var made = AudioSystem.TryCreate(host.Install, settings, out var error);
+                var made = AudioSystem.TryCreate(host.Install, settings, host.Config.AudioDevice, out var error);
                 if (made is not null) made.Player.Gain = MathF.Pow(10, host.WorldOptions.AudioGainDb / 20);
                 return (made, error);
             }
@@ -155,6 +155,16 @@ sealed class GameSound(GameHost host)
     {
         if (Audio is not null && host.Config.Audio is { } settings) Audio.Apply(settings);
     }
+
+    /// <summary>
+    /// The Output device row changed in the settings menu: the sound moves there at once.
+    /// </summary>
+    internal void AudioDeviceChanged() => Audio?.UseOutputDevice(host.Config.AudioDevice);
+
+    /// <summary>
+    /// The outputs the Output device row offers; empty without sound.
+    /// </summary>
+    internal IReadOnlyList<string> AudioDevices() => Audio?.OutputDevices ?? [];
 
     /// <summary>
     /// A new game, load or import starts: the game posts <c>Create_or_Load_Game</c>, which fades the main theme out.

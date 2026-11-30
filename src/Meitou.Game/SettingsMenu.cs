@@ -649,6 +649,17 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action? AudioChanged { get; init; }
 
     /// <summary>
+    /// The Output device row's choices: the outputs the sound can play on (<see cref="Audio.AudioSystem.OutputDevices"/>); null or empty hides
+    /// the row (a host without sound).
+    /// </summary>
+    public Func<IReadOnlyList<string>>? AudioDevices { get; init; }
+
+    /// <summary>
+    /// Moves the sound to the newly chosen output (<see cref="UserConfig.AudioDevice"/>).
+    /// </summary>
+    public Action? AudioDeviceChanged { get; init; }
+
+    /// <summary>
     /// The registered settings; read each time the page is drawn, since mods load after the menu may be made.
     /// </summary>
     public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; init; } = () => [];

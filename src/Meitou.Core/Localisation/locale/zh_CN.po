@@ -6980,3 +6980,11 @@ msgstr "最后更改于 {1}"
 #. machine-translated
 msgid "Updated on the workshop {1}"
 msgstr "创意工坊更新于 {1}"
+
+#. machine-translated
+msgid "Output device"
+msgstr "输出设备"
+
+#. machine-translated
+msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
+msgstr "播放声音的扬声器或耳机。自动：系统的默认输出，变化时随之切换。"
