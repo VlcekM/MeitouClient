@@ -687,6 +687,23 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
+    /// A code mod's line in a speech bubble over <paramref name="who"/>, shown as an ambient line is (the normal font, not interrupting) for
+    /// <paramref name="seconds"/>, or 2 + 0.12 x its length when that is 0 or less, the bubble lines' time. It replaces the character's line on
+    /// show and runs no event. Not hashed or saved; like any line on show it keeps the character from starting another until it ends. Call it
+    /// from a system's serial step. Engine API, not in the original.
+    /// </summary>
+    public void Say(World world, CharacterId who, string text, float seconds = 0)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (string.IsNullOrEmpty(text) || !world.Characters.TryResolveNext(who, out _)) return;
+
+        if (seconds <= 0) seconds = 2 + 0.12f * text.Length;
+        long until = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
+        _shown[who] = (text, until, false, false, 0);
+        _speechChanged = true;
+    }
+
+    /// <summary>
     /// Drops the lines whose time is up or whose speaker is gone (serial, each tick).
     /// </summary>
     void ExpireSpeech(World world)
