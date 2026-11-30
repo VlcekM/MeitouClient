@@ -1163,8 +1163,12 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         bool carried = !c.CarriedBy.IsNone;
         if (carried && characters.FirstOrDefault(o => o.Id == c.CarriedBy) is not { IsPlayer: true }) return null;
         bool dead = c.Body is { Dead: true }, down = c.Down;
-        var loot = Do(() => Say(new Simulation.Carrying.OpenLootOrder([], c.Id) { Tick = tick }));
         var id = c.Id;
+
+        // Every loot row with Shift goes to the order dispatcher (FUN_1407fb410 / FUN_1407fae70 pass 26 to FUN_1407fa650, Verified), which makes it
+        // the Foraging animals job on a character.
+        var loot = Do(() => SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id,
+            () => Say(new Simulation.Carrying.OpenLootOrder([], id) { Tick = tick })));
         if (!c.IsPlayer && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
         if (animalsOnly) return null;
         if (c.IsPlayer)
