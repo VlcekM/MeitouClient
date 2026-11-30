@@ -90,7 +90,7 @@ use every rendered triangle as collision or infer PhysX actor dynamics from appe
 
 - Farms (**Verified**, probe of the loaded BUILDING records named "Farm"): every outdoor farm (all crops, S to XL) has one
   part, `farm posts` (`farm_poles1.mesh`, bounds about 103 x 150, the same for every size), with no `xml collision`; the indoor
-  farms (`indoor_farm1_part`) have collision.
+  farms (`indoor_farm1_part`) have collision. An outdoor farm has a static box round its plants instead ([placement](../game/buildings-production.md), "Too close to another building").
 
 ### Collision groups (Observed, FUN_14055f6e0 and the loaders)
 
