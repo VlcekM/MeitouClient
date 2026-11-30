@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Data.Gameplay.Economy;
@@ -173,12 +174,31 @@ public sealed partial class DialogueSystem
             case 46:
                 return Cold(world, s.Carrying) is not { } carried ? !b
                 : b && carried is { Medical.Dead: false,
-                    NpcClass: FundamentalType.Adventurer or FundamentalType.Bandit or FundamentalType.Slave or FundamentalType.Civilian };
+                    NpcClass: FundamentalType.Adventurer or FundamentalType.Bandit or FundamentalType.Slave or FundamentalType.Civilian }
+                    && !HandedTo(world, me, s.Carrying);
             case 47: return Num2(dc, s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0);
             case 63: return Bool(dc, s.IsImprisoned && s.InWhat is { } cage && world.Fixtures.Find(cage)?.Lock is { EffectivelyLocked: true });
             case 66: return Bool(dc, s.IsPlayer && world.Player.Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
             default: return Bool(dc, false);
         }
+    }
+
+    /// <summary>
+    /// Engine choice (#1784; the original has no such test): the body was handed to <paramref name="me"/> already, which holds the order to lift
+    /// or cage it (DA 10 / 30 / 40, <see cref="Crime.ArrestSystem.TakeOver"/>), so DC 46 does not offer the same body to it again before its lift
+    /// snatches it.
+    /// </summary>
+    static bool HandedTo(World world, CharacterId me, CharacterId body)
+    {
+        if (Cold(world, me) is not { } mc) return false;
+
+        foreach (var order in mc.OrderQueue)
+        {
+            bool takes = order.Row is TaskType.LiftPersonSnatchingAllowed or TaskType.FindCageAndPutIn;
+            if (takes && order.Target == body) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
