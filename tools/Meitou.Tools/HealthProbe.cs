@@ -1,13 +1,14 @@
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Combat;
 
 /// <summary>
 /// The <c>health</c> mode of <c>meitou-tools probe</c>: every health change of the player's characters (or those named like a filter) over a run,
-/// with what made it (<see cref="HealthChangeKind"/>), and each round a summary per character: the changes by kind and value, its task, hunger,
+/// with what made it (<see cref="HealthChangeKind"/>) and, for a hit, who struck it, and each round a summary per character: the changes by kind and value, its task, hunger,
 /// blood and bleeding, and any part whose max HP moved. For "my characters lose a little health with nobody attacking them". The world's weather
 /// and the renderer's effect zones are not in a probe (<see cref="World.Weather"/> is null), so weather damage does not show.
 /// </summary>
-sealed class HealthProbe : IHealthChangeObserver
+sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
 {
     /// <summary>
     /// The probe <see cref="ProbeWorld.Load"/> registers with the world it makes (systems are added before the first tick); set before loading.
@@ -50,6 +51,20 @@ sealed class HealthProbe : IHealthChangeObserver
         string part = change.Part >= 0 && cold.Medical is { } med && change.Part < med.Parts.Count ? med.Parts[change.Part].Template.Name : "blood";
         Console.WriteLine($"  t{change.Tick} {who} {change.Kind} {change.Value} {part}: {change.Before:F3} -> {change.After:F3} "
             + $"({change.Delta:+0.000;-0.000})");
+    }
+
+    /// <summary>
+    /// Prints who struck a watched character: the attacker, its faction, the hit's source and whether the victim was the one aimed at.
+    /// </summary>
+    public void HitResolved(World world, in CombatHit hit)
+    {
+        var table = world.Characters;
+        if (!_recording || !table.TryResolveNext(hit.Victim, out int slot) || table.Cold(slot) is not { } victim || !Watches(world, victim)) return;
+
+        string attacker = table.TryResolveNext(hit.Attacker, out int a) && table.Cold(a) is { } cold
+            ? $"{cold.Name}#{a} [faction {cold.Faction}]"
+            : "nobody";
+        Console.WriteLine($"  t{hit.Tick} {victim.Name}#{slot} hit by {attacker} ({hit.Source}, intended={hit.Intended})");
     }
 
     /// <summary>
