@@ -222,6 +222,7 @@ public sealed partial class LockSystem
     {
         if (world.Characters.TryResolveNext(prisoner, out int p) && world.Characters.Cold(p) is { } pc) pc.Freed = true;
         if (!world.Fixtures.Release(world, prisoner, faction, crimes, jailer: true)) return false;
+        world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
         if (faction == world.Player.Faction && world.FreedSlaveFix && world.Characters.Cold(p) is { SlaveState: 1 } slave)
             Kidnap.ObedientSlave.Disobey(world, slave);

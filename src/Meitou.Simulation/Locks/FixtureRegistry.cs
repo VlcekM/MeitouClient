@@ -2134,6 +2134,7 @@ public sealed partial class FixtureRegistry
         bool kidnapped = c.Kidnapped;   // a kidnap victim lifted out is no escapee (the lifter's crime stays)
         if (stepOut && cage is not null) StepOut(table, s, cage);   // the cage's middle is a pocket no path leaves
         Clear(c);
+        NoteHeld(world, prisoner, HeldCause.Lifted, table.IdOf(lifter));
         c.Escaped = foreign && !kidnapped;
         return true;
     }
@@ -2276,6 +2277,7 @@ public sealed partial class FixtureRegistry
         if (c.InWhat is { } id && Find(id)?.Lock is { EffectivelyLocked: true }) return false;
 
         LeaveCage(world, s, c, true, crimes);
+        NoteHeld(world, prisoner, HeldCause.GotOut, CharacterId.None);
         return true;
     }
 
@@ -2292,6 +2294,7 @@ public sealed partial class FixtureRegistry
         if (!table.TryResolveNext(prisoner, out int s) || table.Cold(s) is not { IsImprisoned: true } c) return false;
 
         LeaveCage(world, s, c, false, crimes);
+        NoteHeld(world, prisoner, HeldCause.Bailed, CharacterId.None);
         return true;
     }
 
@@ -2589,6 +2592,40 @@ public sealed partial class FixtureRegistry
         3 => (int)(ExSlaveHours - (world.GameHours - c.SlaveSince)),
         _ => 0,
     };
+
+    /// <summary>
+    /// How the latest holds changed, by character, until the held-state notice reads them (<see cref="TakeHeld"/>): the cause, who, and the tick.
+    /// Not saved or hashed.
+    /// </summary>
+    readonly Dictionary<CharacterId, (HeldCause Cause, CharacterId By, long Tick)> _heldHow = [];
+
+    /// <summary>
+    /// Notes how <paramref name="who"/>'s hold ended this tick, for its held-state notice (<see cref="HeldStateChange.Cause"/>).
+    /// </summary>
+    internal void NoteHeld(World world, CharacterId who, HeldCause cause, CharacterId by) => _heldHow[who] = (cause, by, world.Tick);
+
+    /// <summary>
+    /// How <paramref name="who"/>'s hold ended, noted this tick or the one before (<paramref name="tick"/>), and forgets it; other entries that old
+    /// are dropped. <see cref="HeldCause.Other"/> and none when nothing was noted.
+    /// </summary>
+    internal (HeldCause Cause, CharacterId By) TakeHeld(CharacterId who, long tick)
+    {
+        bool found = _heldHow.Remove(who, out var f) && f.Tick >= tick - 1;
+        if (_heldHow.Count > 0) PruneHeld(tick);
+
+        return found ? (f.Cause, f.By) : (HeldCause.Other, CharacterId.None);
+    }
+
+    /// <summary>
+    /// Drops noted ends older than the tick before <paramref name="tick"/> (characters no notice read).
+    /// </summary>
+    void PruneHeld(long tick)
+    {
+        foreach (var (id, f) in _heldHow.ToArray())
+        {
+            if (f.Tick < tick - 1) _heldHow.Remove(id);
+        }
+    }
 
     /// <summary>
     /// Clears a character's hold: in nothing, no sentence, not kidnapped.

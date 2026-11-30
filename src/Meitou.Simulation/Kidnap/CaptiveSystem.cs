@@ -1280,7 +1280,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             case CaptiveJobKind.Liberate:
                 {
                     // At once: Task_ReleasePrisoner frees the prisoner in its start and its update ends it (FUN_1403570a0 / FUN_140337c90, Verified).
-                    world.Fixtures.Release(world, j.Captive);
+                    if (world.Fixtures.Release(world, j.Captive)) world.Fixtures.NoteHeld(world, j.Captive, Locks.HeldCause.Released, j.Worker);
                     Note(world, CaptiveEventKind.Liberated, j);
                     return End(world, j, null);
                 }

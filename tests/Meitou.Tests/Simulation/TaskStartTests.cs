@@ -394,6 +394,51 @@ public class TaskStartTests
     }
 
     /// <summary>
+    /// How a prisoner left its cage is noted for its held-state notice (<see cref="HeldStateChange.Cause"/>, <see cref="HeldStateChange.By"/>): set
+    /// free by another, out of an unlocked cage by itself, lifted out by another. The notice takes it once.
+    /// </summary>
+    [Fact]
+    public void A_prisoner_leaving_a_cage_is_noted_with_how_and_who_freed_it()
+    {
+        using (var rig = new Rig(carrying: false))
+        {
+            Assert.True(LockSystem.FreeBy(rig.World, rig.Fighter, 1, rig.Prisoner, null));
+            Assert.Equal((HeldCause.Released, rig.Fighter), rig.World.Fixtures.TakeHeld(rig.Prisoner, rig.World.Tick));
+            Assert.Equal((HeldCause.Other, CharacterId.None), rig.World.Fixtures.TakeHeld(rig.Prisoner, rig.World.Tick));
+        }
+
+        using (var rig = new Rig(carrying: false))
+        {
+            rig.World.Fixtures.Find(rig.LockedCage)!.Lock!.Locked = false;
+            Assert.True(rig.World.Fixtures.GetOut(rig.World, rig.Prisoner));
+            Assert.Equal((HeldCause.GotOut, CharacterId.None), rig.World.Fixtures.TakeHeld(rig.Prisoner, rig.World.Tick));
+        }
+
+        using (var rig = new Rig(carrying: false))
+        {
+            rig.World.Fixtures.Find(rig.LockedCage)!.Lock!.Locked = false;
+            Assert.True(rig.World.Fixtures.LiftOut(rig.World, rig.Prisoner, rig.Fighter.Slot, stepOut: true));
+            Assert.Equal((HeldCause.Lifted, rig.Fighter), rig.World.Fixtures.TakeHeld(rig.Prisoner, rig.World.Tick));
+        }
+    }
+
+    /// <summary>
+    /// A body carried to a bed and laid in it is noted as <see cref="HeldCause.LaidIn"/> by its carrier, for its held-state notice.
+    /// </summary>
+    [Fact]
+    public void A_body_carried_to_a_bed_is_noted_as_laid_in_by_its_carrier()
+    {
+        using var rig = new Rig(carrying: true);
+        rig.World.RunTicks(2);
+        rig.Say(new PutInBedOrder([rig.Fighter], rig.BedFixture) { Tick = rig.World.Tick });
+
+        for (int i = 0; i < 3000 && rig.Cold(rig.Carried).InSomething != HeldState.Bed; i++) rig.World.RunTick();
+
+        Assert.Equal(HeldState.Bed, rig.Cold(rig.Carried).InSomething);
+        Assert.Equal((HeldCause.LaidIn, rig.Fighter), rig.World.Fixtures.TakeHeld(rig.Carried, rig.World.Tick));
+    }
+
+    /// <summary>
     /// A slave the player sets free stays its owner's obedient slave (<c>FUN_1403570a0</c> never sets the slave state, docs/optional-fixes.md
     /// #1575; the game's rule, <see cref="World.FreedSlaveFix"/> off), so its master's Slave goals, 172 Getting in my cage among them, still apply out of the cage.
     /// </summary>

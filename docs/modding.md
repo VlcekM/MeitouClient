@@ -2260,7 +2260,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   serially in slot order after the slow world (and when a character leaves the table, before `ICharacterRemovedObserver.Removed` fires while the
   character is still readable). Each runs with zero overhead when unregistered; the first observation of a character captures its baseline
   without emitting spurious events. Observers may read world state and update their own hashed state, and must not mutate characters or other
-  world state (use commands); a throwing observer is disabled for that world and its fault enters the state hash. A lost limb's `LimbChange`
+  world state (use commands); a throwing observer is disabled for that world and its fault enters the state hash. A `HeldStateChange` says how
+  the hold changed (`Cause`, `HeldCause`) and who did it (`By`): leaving a cage or restraint `Released` (someone set the prisoner free: a
+  jailer, the player's order, a liberator), `Bought` (bought free; `By` is the player's character who paid), `Lifted` (carried out of an
+  unlocked cage), `GotOut` (out of an unlocked cage by itself) or `Bailed`; a body another carried to a bed and laid in it, `LaidIn` (`By` the
+  carrier); anything else (into or out of bed by oneself, a cage entry, a mod or script changing the hold, a restored save's carry link) is
+  `Other`. Not saved. **Verified** by `TaskStartTests` (set free, got out, lifted out, laid in a bed) and `CharacterObserverTests` (the
+  notice, and a hold a mod clears). A lost limb's `LimbChange`
   says how the engine cut it off (`Cause`, `LimbCause`): `Blow` (a landed blow, bolt or execution; `By` is the attacker), `Wound` (a wound
   worsening, at the Frequent dismemberment setting), `Eaten` (an animal eating a downed character), `Rack` (a torture rack); anything else (a
   mod or script setting the state or calling `MedicalState.Sever`, a prosthetic taken off, a loaded save) is `Other`. Not saved. **Verified** by
