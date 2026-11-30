@@ -1177,7 +1177,8 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Tells each row of an RE_Kenshi mod with an endorsed port whether the list holds it (<see cref="CoveredMods.Endorsed"/>).
+    /// Tells each row of an RE_Kenshi mod with an endorsed port whether the list holds it (<see cref="CoveredMods.Endorsed"/>), and shows Get
+    /// missing ports while one lacks it.
     /// </summary>
     void MarkPorts()
     {
@@ -1186,6 +1187,21 @@ public sealed partial class MainWindow : Window
             .ToList();
 
         foreach (var row in _mods) row.RefreshPort(mods);
+        GetMissingPorts.IsVisible = _mods.Any(r => r.PortPage is not null);
+    }
+
+    /// <summary>
+    /// A click on Get missing ports offers, in one question, the endorsed port of every listed RE_Kenshi mod whose port is not installed,
+    /// enabled or not.
+    /// </summary>
+    async void GetMissingPorts_Click(object? sender, RoutedEventArgs e)
+    {
+        if (SetupHost.IsVisible) return;
+
+        var rows = _mods
+            .Where(r => r.PortPage is not null)
+            .ToList();
+        if (rows.Count > 0) await OfferPortsAsync(rows);
     }
 
     /// <summary>
@@ -1223,7 +1239,9 @@ public sealed partial class MainWindow : Window
             + Tr("Each has a port for Meitou on the Steam workshop, kept up by its maintainer and endorsed by Meitou:");
         string both = Tr("Keep each mod and its port both enabled.");
         string question = library is null ? Tr("Want to look at them on Steam?") : Tr("Do you want to subscribe now?");
-        Control[] body = [Wrapped(intro), PortTable(rows), Wrapped(both), Wrapped(question)];
+        // Capped: a long list (Get missing ports) would push the buttons out of the window.
+        var table = new ScrollViewer { MaxHeight = 320, Content = PortTable(rows) };
+        Control[] body = [Wrapped(intro), table, Wrapped(both), Wrapped(question)];
 
         var choice = await ChooseAsync(Tr("Meitou ports of your mods"), body, PortChoices(ports.Count, library is not null), PortChoice.None);
         if (choice == PortChoice.Pages) await OpenPortPages(ports);

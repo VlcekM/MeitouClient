@@ -6597,3 +6597,11 @@ msgstr "O port para o Meitou {1} está desativado: ative os dois"
 #. machine-translated
 msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr "Port para o Meitou de {1}, que está desativado: ative os dois"
+
+#. machine-translated
+msgid "Get missing ports"
+msgstr "Obter os ports que faltam"
+
+#. machine-translated
+msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
+msgstr "Assinar os ports para o Meitou de cada mod RE_Kenshi da lista que ainda não tem o seu, ou abrir as páginas deles"

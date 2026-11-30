@@ -6170,3 +6170,11 @@ msgstr "Su adaptación a Meitou {1} está desactivada: activa ambos"
 #. machine-translated
 msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr "Adaptación a Meitou de {1}, que está desactivado: activa ambos"
+
+#. machine-translated
+msgid "Get missing ports"
+msgstr "Obtener las adaptaciones que faltan"
+
+#. machine-translated
+msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
+msgstr "Suscribirse a las adaptaciones a Meitou de cada mod de RE_Kenshi de la lista que no la tenga, o abrir sus páginas"

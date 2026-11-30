@@ -7000,3 +7000,11 @@ msgstr "其 Meitou 移植版 {1} 已禁用：请同时启用两者"
 #. machine-translated
 msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr "{1} 的 Meitou 移植版，但 {1} 已禁用：请同时启用两者"
+
+#. machine-translated
+msgid "Get missing ports"
+msgstr "获取缺少的移植版"
+
+#. machine-translated
+msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
+msgstr "订阅列表中每个缺少移植版的 RE_Kenshi 模组的 Meitou 移植版，或打开它们的页面"

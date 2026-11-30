@@ -6167,3 +6167,11 @@ msgstr "Meitou 移植版 {1} が無効です：両方を有効にしてくださ
 #. machine-translated
 msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr "{1} の Meitou 移植版ですが、{1} が無効です：両方を有効にしてください"
+
+#. machine-translated
+msgid "Get missing ports"
+msgstr "不足している移植版を入手"
+
+#. machine-translated
+msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
+msgstr "一覧で移植版が入っていない RE_Kenshi MOD すべての Meitou 移植版をサブスクライブするか、そのページを開きます"

@@ -371,6 +371,8 @@ interpolated string, which no translation could match.
   (`OfferedPorts`) and not asked again. Not asked while another question or the first-start dialog is open. The question says to keep
   each mod and its port both enabled; while they are not (`PortPairs`), the enabled one's row warns that its port, or the mod it ports,
   is disabled (red in the details pane). Both disabled, or a partner not in the list, gives no warning.
+- **Get missing ports** (the header, shown while a listed RE_Kenshi mod lacks its endorsed port) asks the same question for every such mod,
+  enabled or not; the table scrolls past 320 px.
 - A covered workshop item can record the Steam update it was checked against. When the installed copy is newer (its workshop publish time, `timeupdated` in
   `steamapps/workshop/appworkshop_233860.acf`, `WorkshopUpdates`), the row adds that it has updated since, with the date, and that some new
   features may be missing. A local copy has no date and gets no such note.

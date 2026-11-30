@@ -6167,3 +6167,11 @@ msgstr "Meitou 이식판 {1}이(가) 비활성화되어 있습니다: 둘 다 �
 #. machine-translated
 msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr "{1}의 Meitou 이식판이지만 {1}이(가) 비활성화되어 있습니다: 둘 다 활성화하세요"
+
+#. machine-translated
+msgid "Get missing ports"
+msgstr "없는 이식판 받기"
+
+#. machine-translated
+msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
+msgstr "목록에서 이식판이 없는 모든 RE_Kenshi 모드의 Meitou 이식판을 구독하거나 해당 페이지를 엽니다"

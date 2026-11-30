@@ -6173,3 +6173,11 @@ msgstr "Его порт для Meitou {1} отключён: включите о�
 #. machine-translated
 msgid "Meitou port of {1}, which is disabled: enable both"
 msgstr "Порт для Meitou мода {1}, который отключён: включите оба"
+
+#. machine-translated
+msgid "Get missing ports"
+msgstr "Получить недостающие порты"
+
+#. machine-translated
+msgid "Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages"
+msgstr "Подписаться на порты для Meitou всех модов RE_Kenshi в списке, у которых их нет, или открыть их страницы"
