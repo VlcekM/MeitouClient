@@ -17,7 +17,10 @@ Animal faction/hostility/run-away ratio applies ordinary relations; smell/egg be
 ([below](#breeding-and-eggs)). Race carriable gate governs lifting (Leviathan excluded in
 survey), not an invented mass threshold. The Skimmers faction (`56098-rebirth.mod`, not real) lists no relations and default 0, so it is
 neutral to every town; its solo hunters (package `animal patrol aggressive`) attack through ATTACK_ENEMIES_AND_NEUTRALS, and
-guards answer only through their protect goals ([combat goals](ai-tasks.md#combat-goals); **Verified** by probe of the merged base data). Death items ([below](#death-items)), backpack and natural weapon are record inputs.
+guards answer only through their protect goals ([combat goals](ai-tasks.md#combat-goals); **Verified** by probe of the merged base data).
+Wild bonedog packs are the same: `Wolf Pack Den`, `Wolf Pack nocturnal` and `Wolf pack patrol day` are of faction Wolves (`56128-rebirth.mod`,
+not real, default 0, no relations), and their Blood Hunter leaders attack through ATTACK_ENEMIES_AND_NEUTRALS, so a pack walks through a town
+unopposed until it attacks someone (**Verified**, merged base data, #1754). Death items ([below](#death-items)), backpack and natural weapon are record inputs.
 Appearance uses animal mesh/fur/body scale; race-specific animation names and bounds matter.
 Pose/LOD distances can scale by animal size in engine, not original scheduler proof.
 
