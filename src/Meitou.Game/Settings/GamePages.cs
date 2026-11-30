@@ -858,6 +858,12 @@ sealed class GamePages(SettingsMenu menu)
             + "The game shows the chance before that limit there, such as 3% for a lock the menu gives 0%.",
             Toggle: new("Lockpick chance on the pointer", () => menu.Config.FixLockpickLabel,
                 v => menu.Player.FixLockpickLabel = menu.Config.FixLockpickLabel = v, Remaster: true, OnOff: true)));
+        result.Add(new("Dying only while bleeding",
+            "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding "
+            + "has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is "
+            + "back above zero.",
+            Toggle: new("Dying only while bleeding", () => menu.Config.FixDyingLabel,
+                v => menu.Player.FixDyingLabel = menu.Config.FixDyingLabel = v, Remaster: true, OnOff: true)));
         result.Add(GroundRow());
         result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
     }
