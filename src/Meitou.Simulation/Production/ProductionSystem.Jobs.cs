@@ -1006,21 +1006,21 @@ public sealed partial class ProductionSystem
     /// section), and picking it up puts it in <c>main</c>.
     /// </summary>
     static bool StoresLoose(Machine store, Items.ItemInstance item) =>
-        !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type) && Fits(store.Storage!, item);
+        !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type) && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
     /// A loose stack (not the character's own kit) the storage takes and has room for.
     /// </summary>
     internal static bool Stores(Machine store, Items.ItemInstance item) =>
         item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type)
-            && Fits(store.Storage!, item);
+            && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
     /// A loose stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it.
     /// </summary>
     internal static bool StoresLoot(Machine store, Items.ItemInstance item) =>
         item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.TakesLoot(item.Record, item.Type)
-            && Fits(store.Storage!, item);
+            && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
     /// The record the storage filters are asked about for a ditch trip: the one every ditchable item shares, else null; none without a filter.
@@ -1139,7 +1139,7 @@ public sealed partial class ProductionSystem
         var m = Ensure(world, site)!;
         var request = new TaskRequest(CharacterTask.Haul, job.Type, TaskSource.Job) { Job = k, Site = site.Id };
         if (job.Type is TaskType.OperateMachinery or TaskType.ManATurretPlayerJob or TaskType.UseTrainingDummy or TaskType.OperateAutomaticMachinery
-            || !m.Data.IsStorage)
+            || !m.Data.IsStorage || m.Storage is null)
         {
             if (cold.OperateSite != site.Id) TaskStart.Start(world, slot, request with { Task = CharacterTask.Operate });
             else if (cold.Running is { } running && running.Runs(CharacterTask.Operate))
@@ -1155,6 +1155,13 @@ public sealed partial class ProductionSystem
     void StartHaulTrip(World world, int slot, BuildSite storage, Machine store, bool ditch = false)
     {
         var table = world.Characters;
+        if (!store.Data.IsStorage || store.Storage is null)
+        {
+            TaskStart.Stand(table, slot);
+            TaskStart.End(world, slot, TaskEnd.Done);
+            return;
+        }
+
         var cold = table.Cold(slot)!;
         cold.OperateSite = null;
         cold.HaulFetch = null;
@@ -1204,7 +1211,7 @@ public sealed partial class ProductionSystem
         }
 
         if (cold.HaulTo is not { } storeId || cold.HaulSite is not { } at
-            || Site(world, storeId) is not { Complete: true } || world.Machines.Find(storeId) is not { Storage: not null } store
+            || Site(world, storeId) is not { Complete: true } || world.Machines.Find(storeId) is not { Data.IsStorage: true, Storage: not null } store
             || Site(world, at) is not { Complete: true } atSite || world.Machines.Find(at) is not { } there || !Able(cold)
             || cold.Inventory is not { } inv)
         {
