@@ -500,7 +500,8 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// The hand-over of DA 30 <c>DA_ARREST_TARGETS_CARRIED_PERSON</c>, 40 <c>DA_ENSLAVE_TARGETS_CARRIED_PERSON</c> and 10 <c>DA_PAY_BOUNTY</c>
     /// (<c>FUN_140680560</c>, <b>Verified</b>): <paramref name="guard"/> is ordered 213 Lifting/Snatching on the body <paramref name="carrier"/>
     /// carries, his queue cleared, then 112 Find and put in cage queued behind it, so he carries it to a free cage. The carrier keeps the body
-    /// until the guard's lift snatches it (no unlink in the hand-over, <b>Verified</b>), so it is never on the ground to be picked up again (#1784).
+    /// until the guard's lift snatches it (no unlink in the hand-over, <b>Verified</b>), so it never lies on the ground to be picked up again (#1784);
+    /// a code mod's carrier of the guard's own squad lets go of it (engine choice).
     /// The order check <c>FUN_1405d1940</c> refuses 213 to a guard whose left arm cannot carry ("I can't carry anyone with this arm."), and 112 is
     /// given all the same. DA 40 gives the same orders: the caged body is enslaved only by the town's slavers' processing (183).
     /// <paramref name="enslave"/> (code mods' call, docs/modding.md; no dialogue action sets it) makes the caging enslave the body to the guard's
@@ -514,6 +515,10 @@ public sealed partial class ArrestSystem : IOrderOwner
             return false;
 
         var body = cc.Carrying;
+
+        // A code mod's hand-over within one squad: the lift refuses a body its own squad carries (LiftDesire), so it is let go first.
+        if (cc.SquadId == gc.SquadId) Carry.LetGo(world, c);
+
         if (CanLift(gc))
             PlayerOrders.Give(world, g, new OrderEntry(TaskType.LiftPersonSnatchingAllowed, this) { Target = body }, queued: false);
         else
