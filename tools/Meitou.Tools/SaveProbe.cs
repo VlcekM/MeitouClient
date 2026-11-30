@@ -44,6 +44,9 @@ static class SaveProbe
         var order = ProbeLoadOrder.Take(install, rest);
         if (rest.Count < 2) return Usage();
 
+        // The health probe watches from the world's first tick, so it is made before the load.
+        if (rest[1] == "health")
+            HealthProbe.Pending = new HealthProbe { Filter = rest.Count > 2 && rest[2] != "-" ? rest[2] : null, Gains = rest.Contains("gains") };
         if (ProbeWorld.Load(install, order, rest[0], nav, at, seed, stream) is not { } loaded) return 1;
         using var probe = loaded;
         probe.World.PhysicsSpeed = speed;
@@ -51,6 +54,12 @@ static class SaveProbe
         if (rest[1] == "wars")
         {
             WarProbe.Run(probe, install, order, ticks, rest[2..]);
+            return 0;
+        }
+
+        if (rest[1] == "health")
+        {
+            HealthProbe.Pending!.Run(probe, rest.Count > 3 ? int.Parse(rest[3]) : 20, rest.Count > 4 ? int.Parse(rest[4]) : 100);
             return 0;
         }
 
@@ -2379,6 +2388,8 @@ static class SaveProbe
               squads <radius> [rounds]  the other squads near the leader: leader state, goal, members' spread every 40 ticks
               watch <name> [rounds]    a character's task, AI, fight target, hunger, walk mode, speed, running plan, follow, race and decision trace every 40 ticks (default 10 rounds)
               medic <name> [rounds] [interval]  a medic's treatment and decision every interval (20) ticks; each downed character in sight: need, senses, sight test, ray (#843)
+              health [name|-] [rounds] [interval] [gains]  every health loss of the player's characters (or those named) with its cause (hit, body,
+                                       first aid, environment...), and every interval (100) ticks the sums, hunger, blood and max HP moves; no weather
               treat <medic> [patient|-] [rounds] [interval]  order a treatment (- or none: itself); task, posture and each leg every interval (20) ticks (#898)
               turrets <character> <count> <x> <z> [rounds] [interval]  spawn hostiles there; the turret squads near: goals, claims, enemies, gunners; the player's characters that sense an enemy or hold a turret
               stage <x> <z> <faction:template> <faction:template> [rounds] [interval]  two squads spawned there; each: size, KO, slaves, carried, centre
