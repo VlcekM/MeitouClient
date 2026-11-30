@@ -283,6 +283,7 @@ sealed class ProbeWorld : IDisposable
             RagdollEnvironment = buildings,
         };
         var world = new World(new WorldSettings { Seed = seed, Threads = 1, PublishSnapshots = false }, walk, StandardSystems.Build(data, walk, options).Systems);
+        if (HealthProbe.Pending is { } health) world.AddSystem(health);
         if (walk is Meitou.Simulation.Locks.IDoorGate doors) world.Fixtures.Doors = doors;
         streamer?.Attach(world);
 
