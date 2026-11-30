@@ -915,7 +915,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   +0x3bc − +0x3c8 (outer minus inner marker, [door markers](pathfinding.md#gate-codes)), so through the gate whatever the town's position, or another
   building that is a wall (`isAWall`) whose BUILDING record has `interior` references (`myInterior` +0x1f0, created only then by `Building::setup`
   `FUN_140551b20`), whose position is moved 200 along its position minus the town's (**Verified**, disassembly of `FUN_140929560`); the point's height
-  is the ground's (`FUN_1409b3710`); a gateway inside the walls or without a door (a ruin, [locks](locks.md#doors)) is passed over, never taken as a wall; neither: the town position. A town without gates: a door point of the object under the town position
+  is the ground's (`FUN_1409b3710`); a gateway inside the walls or without a door (a ruin, [locks](locks.md#doors)) is passed over, never taken as a wall; the pass has no completion test, and an unfinished building has its doors ([locks](locks.md#save-keys)), so a gate still being built gives the point; neither: the town position. A town without gates: a door point of the object under the town position
   (`FUN_1409b2ab0`, a ray from 1000 above), else the position. So the Hub, whose gate set holds only its two `Defensive Gate IV`, gets a point beyond one of
   them while it has a door, else its town position, and Skinhouse HQ, which has no gateway building (its first wall with an interior, a `Defensive Wall IV` 3700 from its centre, is none), takes the gateless branch
   (**Verified**, the data).
@@ -924,7 +924,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   #1399 with the Hub's two gates stood up by The Hub Re-Established's residents, `gatecode0` 1 on both): they label [1, 0] with both origins in region 1, so the
   point is beyond the first, not the town position inside the walls (where 273 would lift the intruders 274 drops).
   Meitou: `TownExit` (Town +0x38 and +0x290 alike: the patrols, the intruder errand 274, the travel rows 53 / 130, the war point and the homeward walks; placed towns by
-  their level buildings in list order, a player town by its complete sites; a gate's own code and door markers from the last labelling that listed it (`IGateRegions.SidesOf`), unknown counting as outside; engine
+  their level buildings in list order, a player town by its sites built or not, ruins left out (one being rebuilt too: engine choice); a gate's own code and door markers from the last labelling that listed it (`IGateRegions.SidesOf`), unknown counting as outside; engine
   readings: list order for the set's, the town position for the door point of a town without gates, and an unlisted gate's point 200 beyond its origin away from the town position).
   The move: `CharMovement::setPatrolInput` (`FUN_14065eaa0`, vtable +0xa0) in mode 3 (a `PatrolInfo` with a biome group) draws the point
   above and sends the character to it exactly; it redraws (up to 10 times) only a point whose ground is present and below 95 when the
@@ -1150,7 +1150,10 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   The campaign leader's package target is the campaign's town, so it walks to the town's waypoint point (Town vfunc 0x38, `FUN_140927120`, cached
   on a timer, [the town waypoint](#off-screen-world)): for a town with gates 200 outward through the first entry of its gate set that is a gate outside the walls or a
   wall with an interior (vfunc 0x290 with 200, `TownExit`), else 3 × (A − B) beyond the first door of the building `FUN_1409b2ab0` finds at the town's position,
-  else the town's position. A follower platoon's mission target is
+  else the town's position. 131 reads the same point and holds within 250 of it, so coming from inside the town the leader stops at the gate and announces there.
+  **Verified** in the original 1.0.65 with the [Kenshi harness](../../tools/KenshiHarness/README.md) on #1735's feedback save (a Western Hive "Merchant Hive visit
+  (materials)" at the player's outpost, its only gateway an unfinished Defensive Gate II at about -41610,54947, the caravan in the town south of it): the Hive
+  Caravan Boss walked under goal 129 with act 215 to about -41601,54932 and announced there; Meitou headless, -41606,54928. A follower platoon's mission target is
   the leader platoon's own hand with a zero point (`FUN_1409d5020`), which the war class's mission-target slot pairs with its trail point
   (`FUN_14028fb10`); the hand resolver (`FUN_140284510`) finds a kind-0x22 hand through the platoon list and refuses a platoon for kind 1
   (**Verified**). The war start copies that hand once, and the platoon is not saved with it: a load runs the start again (`FUN_140272c20` installs the

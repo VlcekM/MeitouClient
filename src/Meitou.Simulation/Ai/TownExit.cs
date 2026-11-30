@@ -76,9 +76,9 @@ public static class TownExit
     }
 
     /// <summary>
-    /// A town's point by its handle: a placed town's (destroyed buildings left out), a player town's over its complete sites (a gate outside the
-    /// walls, or a building that links together with an interior). <paramref name="cache"/> is the caller's functionality cache (not shared
-    /// between threads).
+    /// A town's point by its handle: a placed town's (destroyed buildings left out), a player town's over its sites built or not, ruins left out
+    /// (a gate outside the walls, or a building that links together with an interior). <paramref name="cache"/> is the caller's functionality
+    /// cache (not shared between threads).
     /// </summary>
     public static Vector2 Of(World world, PopulationData data, IGateRegions? regions, CampaignTown town, Dictionary<string, GameRecord?> cache)
     {
@@ -131,15 +131,18 @@ public static class TownExit
     }
 
     /// <summary>
-    /// A player town's point over its complete buildings of its gate set (<c>is gateway</c>) in list order: the first gate outside the walls
-    /// (<see cref="GatePoint"/>) or other linking building with an interior (<see cref="Away"/>); the town's centre with neither.
+    /// A player town's point over the buildings of its gate set (<c>is gateway</c>) in list order: the first gate outside the walls
+    /// (<see cref="GatePoint"/>) or other linking building with an interior (<see cref="Away"/>); the town's centre with neither. A building still
+    /// under construction counts (<c>FUN_140929560</c> has no completion test, and an unfinished building has its doors); a ruin has no doors, and
+    /// one being rebuilt is left out too (engine choice).
     /// </summary>
     static Vector2 PlayerPoint(World world, PopulationData data, IGateRegions? regions, CampaignTown town, Dictionary<string, GameRecord?> cache)
     {
         var centre = Centre(world, data, town);
         foreach (var site in world.Buildings.All)
         {
-            if (site.Town != town.PlayerTown || !site.Complete || data.Db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
+            if (site.Town != town.PlayerTown || site.Destroyed || site.Ruined) continue;
+            if (data.Db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
 
             var at = Flat(site.Position);
             bool gate = TownBuildings.IsGate(data.Db, r, cache);

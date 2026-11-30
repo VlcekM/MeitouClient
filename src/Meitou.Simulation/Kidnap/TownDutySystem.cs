@@ -1069,8 +1069,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// Where an intruder is put down: the town's point outside its gates (<see cref="TownExit"/>, <c>Town::getPositionOutsideTownGates(200)</c>,
-    /// <b>Verified</b>), the same for every carrier. A player town's is found over its complete sites: a gate outside the walls, or a wall with an
-    /// interior.
+    /// <b>Verified</b>), the same for every carrier. A player town's is found over its sites built or not, ruins left out: a gate outside the
+    /// walls, or a wall with an interior.
     /// </summary>
     Vector2 Outside(World world, CampaignTown town)
     {
