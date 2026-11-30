@@ -911,7 +911,7 @@ sealed partial class GameHost(
         Player.Picking.InteriorFaceHit = (origin, direction, distance) => Gpu.Objects?.FaceHit(origin, direction, Interiors.ViewedFloorValue, distance);
         Player.Picking.HasRooms = key => Gpu.Objects?.InteriorFor(key) is not null;
         Player.Picking.SurfaceBelow = Interiors.SurfaceBelow;
-        Player.Picking.ClosedBuildingHit = (origin, direction, distance) => Gpu.Objects?.ClosedBuildingHit(origin, direction, distance);
+        Player.Picking.ClosedBuildingHit = (origin, direction, distance, drawn) => Gpu.Objects?.ClosedBuildingHit(origin, direction, distance, drawn);
         Player.Picking.ShownInteriorHit = (origin, direction, distance) => Gpu.Objects?.ShownInteriorHit(origin, direction, distance);
 
         Player.Floor = (() => Interiors.ViewedFloorValue, Interiors.StepFloor);

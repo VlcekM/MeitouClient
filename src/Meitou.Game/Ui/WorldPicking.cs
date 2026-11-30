@@ -59,8 +59,9 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// The host's test for where a ray enters a building seen from outside (its interior not shown), within a distance; null when none is in the way.
+    /// The flag says the target at that distance is drawn wherever it stands (a character), so one in the open on the building is not hidden.
     /// </summary>
-    public Func<Vector3, Vector3, float, float?>? ClosedBuildingHit { get; set; }
+    public Func<Vector3, Vector3, float, bool, float?>? ClosedBuildingHit { get; set; }
 
     /// <summary>
     /// The host's test for where a ray meets a shown floor or wall of a building in the interior view, within a distance; null when none is in the
@@ -446,7 +447,8 @@ sealed class WorldPicking(PlayerInterface player)
             }
         }
 
-        (CharacterId Id, float T)? picked = best is not { } found || player.Obscured(ray, bestT) ? null : (found, bestT);
+        // A character on a closed building's open roof is drawn, so the building's mask over the roof does not hide it (#1750).
+        (CharacterId Id, float T)? picked = best is not { } found || player.Obscured(ray, bestT, drawn: true) ? null : (found, bestT);
         if (CageOccupant(pixel, accept, picked) is { } occupant) return occupant;
 
         return picked;

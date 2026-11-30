@@ -332,9 +332,11 @@ a carried squad member and any other character in front of one of the player's w
 A building seen from outside (its interior not shown, [interior masks](../formats/zones.md#interior-masks)) hides what is inside or behind it from these picks and from
 ground-item picks: the ray stops where it meets the building's `interior mask` collision (engine choice, standing in for the original's building hits in the same ray).
 A point inside the mask with none of the building's floors or roofs over it and none of its collision met more than a unit before it on the ray
-(`InteriorVolume.InTheOpen`) is not hidden when the bounds of an object of that building drawn while it is closed hold it (`WorldObjectRenderer.DrawnFurnitureAt`: a
-layout object with the outside flag, or a building placed in it and left drawn, [closed interiors](../render-objects.md#closed-interiors)): furniture on an open roof,
+(`InteriorVolume.InTheOpen`) is not hidden for a character (characters stay drawn in a closed building), nor for an object when the bounds of an object of that building drawn while it is closed hold it (`WorldObjectRenderer.DrawnFurnitureAt`: a
+layout object with the outside flag, or a building placed in it and left drawn, [closed interiors](../render-objects.md#closed-interiors)): a character or furniture on an open roof,
 which the original's ray meets before the building. Layout furniture without the flag (the install's rooftop camp beds in Stack) stays hidden, as it is not drawn.
+**Observed** (#1750 save, headless probe `pick` from the report's eye): the guards on the roofs of closed `Metal Wallhouse`s (floor 2) are in the open with the
+mask met 20 to 40 units before their middles, and were not clickable before; those under the roofs and one behind a wall are not in the open and stay hidden.
 **Observed** (#1376 save, headless `world pick`, the modded `Bar` `4014-TwoStorey.mod` closed): its mask hull holds the space over its roof, met at 342.4 along the
 ray to a camp bed on the roof at 375.5, the roof's collision at 377.5; the bed was not clickable before. In the same save the beds under a roof of closed houses
 (zone 18.35, Stack) are not drawn and stay hidden.

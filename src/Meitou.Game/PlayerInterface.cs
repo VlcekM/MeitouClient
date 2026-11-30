@@ -298,17 +298,19 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
 
     /// <summary>
     /// Whether a building seen from outside, or a shown floor or wall of one in the interior view, stands on the ray before
-    /// <paramref name="distance"/>: what lies inside, behind or below it is not pointed at.
+    /// <paramref name="distance"/>: what lies inside, behind or below it is not pointed at. <paramref name="drawn"/>: the target is drawn wherever it
+    /// stands (a character), so one in the open on a closed building's roof is not hidden (<see cref="WorldPicking.ClosedBuildingHit"/>).
     /// </summary>
-    internal bool Hidden((Vector3 Origin, Vector3 Direction) ray, float distance) =>
-        Picking.ClosedBuildingHit?.Invoke(ray.Origin, ray.Direction, distance) is not null
+    internal bool Hidden((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false) =>
+        Picking.ClosedBuildingHit?.Invoke(ray.Origin, ray.Direction, distance, drawn) is not null
             || Picking.ShownInteriorHit?.Invoke(ray.Origin, ray.Direction, distance) is not null;
 
     /// <summary>
-    /// Whether a character or an object the ray meets at <paramref name="distance"/> is out of the pointer's reach: <see cref="Hidden"/>, or the
-    /// terrain or a building without rooms stands before it (<see cref="WorldPicking.Blocked"/>).
+    /// Whether a character or an object the ray meets at <paramref name="distance"/> is out of the pointer's reach: <see cref="Hidden"/> (with
+    /// <paramref name="drawn"/>), or the terrain or a building without rooms stands before it (<see cref="WorldPicking.Blocked"/>).
     /// </summary>
-    internal bool Obscured((Vector3 Origin, Vector3 Direction) ray, float distance) => Hidden(ray, distance) || Picking.Blocked(ray, distance);
+    internal bool Obscured((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false) =>
+        Hidden(ray, distance, drawn) || Picking.Blocked(ray, distance);
 
     /// <summary>
     /// The HUD's height at the bottom of the screen, pixels.

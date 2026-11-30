@@ -46,6 +46,61 @@ static class PickProbe
             if (footprints.Wait(house.Record) is { } hull)
                 Console.WriteLine($"    site's gap to the house's footprint {hull.Gap(house.Position, house.Rotation, new(site.Position.X, site.Position.Z)):F1}");
         }
+
+        PrintCharacters(probe, collisions, eye, radius);
+    }
+
+    /// <summary>
+    /// Each character within <paramref name="radius"/> of <paramref name="eye"/> as the ray to its middle meets the buildings with rooms near it: where
+    /// the ray enters each one's interior mask before it, and whether the middle lies in the open on that building (<see cref="InteriorVolume.InTheOpen"/>,
+    /// a roof walk) or under its cover, which is what hides a character from the pointer while the building is closed (#1750).
+    /// </summary>
+    static void PrintCharacters(ProbeWorld probe, InteriorCollisions collisions, Vector3 eye, float radius)
+    {
+        var rooms = Rooms(probe, collisions, eye, radius);
+        foreach (int i in probe.Near(eye, radius))
+        {
+            var middle = probe.Characters.Next[i].Position + new Vector3(0, 9, 0);
+            float distance = Vector3.Distance(eye, middle);
+            var direction = (middle - eye) / distance;
+            Console.WriteLine($"character {probe.Who(i)} middle {middle:F1} T={distance:F1}");
+            foreach (var (name, room) in rooms)
+            {
+                if (room.MaskHit(eye, direction, distance) is not { } t) continue;
+
+                Console.WriteLine($"  {name}: mask T={t:F1} holds={room.Contains(middle)} covered={room.Covered(middle)} "
+                    + $"in the open={room.InTheOpen(eye, direction, distance)} floor={room.FloorAt(middle - new Vector3(0, 9, 0))}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The level's and the player's buildings with rooms within <paramref name="radius"/> of <paramref name="eye"/> (in the plan), by id and name; a
+    /// level building stands at its absolute height, else the terrain's plus its own, as the renderer places it.
+    /// </summary>
+    static List<(string Name, InteriorVolume Room)> Rooms(ProbeWorld probe, InteriorCollisions collisions, Vector3 eye, float radius)
+    {
+        var rooms = new List<(string, InteriorVolume)>();
+        var at = new Vector2(eye.X, eye.Z);
+        foreach (var b in probe.Levels.BuildingListEntries().Where(b => Vector2.Distance(new(b.Position.X, b.Position.Z), at) < radius))
+        {
+            if (probe.Db.Find(b.BuildingId) is not { } record) continue;
+
+            float ground = probe.Nav!.Walkability.TerrainHeight(b.Position.X, b.Position.Z);
+            var position = new Vector3(b.Position.X, b.WorldY ?? ground + b.Position.Y, b.Position.Z);
+            var room = InteriorVolume.For(probe.Db, record, b.Key, position, b.Rotation, collisions, gateways: false, ground: ground);
+            if (room is not null) rooms.Add(($"{b.InstanceId} '{record.Name}'", room));
+        }
+
+        foreach (var site in probe.World.Buildings.All.Where(s => Vector2.Distance(new(s.Position.X, s.Position.Z), at) < radius))
+        {
+            if (probe.Db.Find(site.Record) is not { } record) continue;
+            if (InteriorVolume.For(probe.Db, record, site.Id, site.Position, site.Rotation, collisions) is not { } room) continue;
+
+            rooms.Add(($"{site.Id} '{site.Name}'", room));
+        }
+
+        return rooms;
     }
 
     /// <summary>

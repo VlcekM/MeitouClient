@@ -1466,12 +1466,18 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     }
 
     /// <summary>
+    /// <see cref="ClosedBuildingHit(Vector3, Vector3, float, bool)"/> for a target that is not drawn wherever it stands (an item, furniture).
+    /// </summary>
+    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance) => ClosedBuildingHit(origin, direction, maxDistance, false);
+
+    /// <summary>
     /// The nearest distance along the ray at which it enters a loaded building seen from outside (not in <see cref="InteriorView"/>), within
-    /// <paramref name="maxDistance"/>: characters and items beyond it are hidden from the pointer. One does not hide a drawn object of its own in the
-    /// open at <paramref name="maxDistance"/> (<see cref="InteriorVolume.InTheOpen"/>, <see cref="DrawnFurnitureAt"/>: a bed on its roof, #1376).
+    /// <paramref name="maxDistance"/>: characters and items beyond it are hidden from the pointer. One does not hide what is drawn in the open on it
+    /// at <paramref name="maxDistance"/> (<see cref="InteriorVolume.InTheOpen"/>): a character on its roof when <paramref name="drawn"/> (the caller
+    /// picks only drawn ones, #1750), else an object of its own drawn while it is closed (<see cref="DrawnFurnitureAt"/>: a bed on its roof, #1376).
     /// Null when none is in the way.
     /// </summary>
-    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance)
+    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn)
     {
         float? best = null;
         foreach (var zone in _streamer.AllZones)
@@ -1479,7 +1485,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
             foreach (var room in zone.Interiors)
             {
                 if (InteriorView.ContainsKey(room.PlacementId) || room.MaskHit(origin, direction, best ?? maxDistance) is not { } t) continue;
-                if (room.InTheOpen(origin, direction, maxDistance) && DrawnFurnitureAt(room, origin + direction * maxDistance)) continue;
+                if (room.InTheOpen(origin, direction, maxDistance) && (drawn || DrawnFurnitureAt(room, origin + direction * maxDistance))) continue;
 
                 best = t;
             }
