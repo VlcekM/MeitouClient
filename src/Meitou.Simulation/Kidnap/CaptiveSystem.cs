@@ -1796,19 +1796,29 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
 
     /// <summary>
     /// Where one stripped item goes (<c>FUN_14035aa20</c>, <c>FUN_140343480</c>): the worker's worn backpack first (<b>Verified</b>), else its
-    /// inventory (Meitou's main grid and bag, <see cref="Inventory.Add"/>; the original's <c>Inventory::addItem</c> tries its other accepting
-    /// sections before the main grid, not modelled); what neither takes is dropped on the ground at the worker, <paramref name="at"/> (the add's
-    /// drop flag, the drop made by the inventory's owner: <c>FUN_140745c80</c>, <b>Verified</b>).
+    /// inventory (<see cref="AddToInventory"/>); what neither takes is dropped on the ground at the worker, <paramref name="at"/> (the add's drop
+    /// flag, the drop made by the inventory's owner: <c>FUN_140745c80</c>, <b>Verified</b>).
     /// </summary>
     static void HandOver(World world, Vector3 at, ItemInstance item, CharacterCold wc)
     {
         var into = wc.Inventory;
         if (InventoryCommands.FitsInBag(item) && into?.Backpack?.Contents is { } bag && bag.AddTo("backpack_content", item))
             return;
-        if (into is not null && into.Add(item)) return;
+        if (into is not null && AddToInventory(into, item, wc)) return;
 
         world.GroundItems.Drop(item, at, 0);
     }
+
+    /// <summary>
+    /// The original's <c>Inventory::addItem</c> into the worker's inventory (<c>FUN_14074bd20</c>, <b>Verified</b>): the sections that are not the
+    /// main grid and accept the item come first, so a free equipment slot of its type is filled (<see cref="InventoryCommands.TryEquip"/>; a bag
+    /// the free bag slot, <see cref="InventoryCommands.TryWearBag"/>), then the main grid and bag (<see cref="Inventory.Add"/>). A worker with a
+    /// full grid so wears the captive's backpack instead of dropping it (#1791).
+    /// </summary>
+    static bool AddToInventory(Inventory into, ItemInstance item, CharacterCold wc) =>
+        InventoryCommands.TryEquip(into, item, wc)
+        || InventoryCommands.TryWearBag(into, item, wc)
+        || into.Add(item);
 
     /// <summary>
     /// An ARMOUR piece the strip leaves on: a slave garment (<c>stigma</c> 6) or one of the worker's faction's <c>slave clothing</c>.
