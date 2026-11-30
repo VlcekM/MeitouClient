@@ -2399,8 +2399,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The refund (<b>Verified</b>, <c>FUN_14029dc10</c>): each entry with something delivered gives <c>max(1, trunc(U[m, 1) x delivered))</c> units,
     /// m = CONSTANTS <c>min dismantle materials percentage</c> / 100, each a ground item of its own at a random point of the building's bounds.
-    /// Engine choice: the bounds are the square of the footprint radius (at least <see cref="RefundSpread"/>) about the building's position, at its
-    /// height (the host lays dropped items on the ground).
+    /// Engine choice: the bounds are the square of the footprint radius (at least <see cref="RefundSpread"/>) about the building's position; each
+    /// item lies at the navmesh's or terrain's height at its point (<b>Observed</b>; at the building's height a slope's items hung in the air, #1761).
     /// </summary>
     void Refund(World world, BuildSite site)
     {
@@ -2419,7 +2419,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 ulong stream = 2000 + ((ulong)i << 16) + 2 * (ulong)k;
                 float x = (2 * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, stream)) - 1) * r;
                 float z = (2 * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, stream + 1)) - 1) * r;
-                world.GroundItems.Drop(item, site.Position + new Vector3(x, 0, z), 0);
+                var spot = site.Position + new Vector3(x, 0, z);
+                spot.Y = world.Walkability.GroundHeight(spot.X, spot.Z, site.Position.Y);
+                world.GroundItems.Drop(item, spot, 0);
             }
         }
     }
