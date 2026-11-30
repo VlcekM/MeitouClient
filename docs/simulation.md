@@ -1169,11 +1169,13 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   centre lies in, as features reach past a building's 600; outdoor bodies hit group 14, the features' group (**Verified**,
   [pathfinding](game/pathfinding.md#own-builder) "Map features"). **Observed** (`meitou-tools navmesh --ragdoll`): map
   features add 8,475 triangles to 21.19's 9,617 (Rebirth), 2,702 to 20.32's 12,926, 4,355 to 23.22's 19,844, 792 to 34.46, 304 to 18.39;
-  a zone gathers in 70..200 ms. A tile has ground only until its zones are gathered. Foliage collision (rocks, trees with a `collision` file,
-  walkable or not) is left out, as the original's ragdoll bodies collide with neither foliage group; a mod's bodies take it with
-  `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`, `ZoneGeometryGatherer.FoliageTriangles`: each triangle in the zone of its centre,
-  gathered per zone apart, the first time one is asked for; the vehicle framework's tiles). Tiles unused for a minute (1,800 ticks) go, so a camera flight back to a zone
-  finds them. **Budgets** (engine choice; `RagdollSystem.TileBudget`, `StartBudget`, `RagdollPhysics.BuildingUnits`): a tick spends at most 8 tile units (a
+  a zone gathers in 70..200 ms. A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll
+  bodies collide with neither foliage group; a mod's own bodies take it with `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`,
+  `ZoneGeometryGatherer.FoliageTriangles`, gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
+  file (rocks, some trunks, walkable foliage), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most
+  trees) an upright eight-sided post as tall as the cutter's carver and 0.3 of its width across (engine choice: the cutter's square spans the
+  crown's low branches, the trunk is far thinner). Tiles unused for a minute (1,800 ticks) go, so a camera flight
+  back to a zone finds them. **Budgets** (engine choice; `RagdollSystem.TileBudget`, `StartBudget`, `RagdollPhysics.BuildingUnits`): a tick spends at most 8 tile units (a
   ground mesh 1, a tile's building mesh 4: a town tile's is 2 ms against the ground's 0.12, and a zone's pending tiles all got theirs in the tick its buildings
   were gathered; a tile asking for buildings not yet gathered costs nothing) and starts at most 4 whole bodies falling (a knockdown, a put-down, a stored
   squad's downed member coming back); one whose tiles the budget did not reach, or whose tiles still lack their buildings (`StaticTiles.Covered`), starts on a later tick, the character animating meanwhile; a save's frozen

@@ -31,8 +31,8 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     public const int BuildingUnits = 4;
 
     /// <summary>
-    /// Whether a tile's building mesh also holds the foliage collision (<see cref="IRagdollEnvironment.Foliage"/>: rocks and trees): a mod's bodies
-    /// (the vehicle framework's) set it; the ragdolls' tiles leave it out, as the original's ragdoll bodies meet no foliage.
+    /// Whether a tile's building mesh also holds the foliage collision (<see cref="IRagdollEnvironment.Foliage"/>: rocks and trees), for a mod's
+    /// own bodies; the ragdolls' tiles leave it out, as the original's ragdoll bodies meet no foliage.
     /// </summary>
     public bool IncludeFoliage { get; init; }
 

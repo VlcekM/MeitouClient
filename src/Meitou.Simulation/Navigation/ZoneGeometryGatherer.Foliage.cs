@@ -16,6 +16,15 @@ internal sealed partial class ZoneGeometryGatherer
     /// How far (units) past the margin a foliage object may stand and still be used (engine choice; its collision reaches into the margin).
     /// </summary>
     const float FoliageReach = 200;
+    /// <summary>
+    /// The share of a foliage cutter's width its solid post takes (engine choice): the cutter's square spans the crown's low branches, the trunk
+    /// is far thinner.
+    /// </summary>
+    const float PostShare = 0.3f;
+    /// <summary>
+    /// The sides of a cutter's post.
+    /// </summary>
+    const int PostSides = 8;
 
     /// <summary>
     /// The zone and its eight neighbours inside the grid: objects across the border reach into the margin.
@@ -93,9 +102,9 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The collision triangles of the foliage objects with a collision file (rocks, trees; walkable foliage too) round <paramref name="zone"/> whose
-    /// triangles' centres lie in it, three points each, world space: what a mod's bodies may hit (<see cref="RagdollGeometry.Foliage"/>), each
-    /// triangle in one zone only, as the map features' are.
+    /// The solid foliage round <paramref name="zone"/> for a mod's bodies (<see cref="RagdollGeometry.Foliage"/>), three points per triangle, world
+    /// space, each in one zone only: the collision of the objects with a collision file (rocks, some trunks; walkable foliage too) whose triangles'
+    /// centres lie in it, as the map features' are, and a post for each object with only a navmesh cutter (most trees) standing in it.
     /// </summary>
     public void FoliageTriangles(ZoneCoordinate zone, List<Vector3> output)
     {
@@ -107,11 +116,18 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; none without a collision file.
+    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; a cutter's post instead
+    /// (<see cref="AddCutterPost"/>).
     /// </summary>
     void AddFoliageTriangles(ZoneCoordinate zone, FoliageObstacles.FoliageObstacle o, List<Vector3> output)
     {
-        if (o.Collision is null || _collision.Get(o.Collision) is not { } prepared) return;
+        if (o.Collision is null)
+        {
+            if (o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone) AddCutterPost(o.Position, o.Cutter, output);
+            return;
+        }
+
+        if (_collision.Get(o.Collision) is not { } prepared) return;
 
         foreach (var shape in prepared.Shapes)
         {
@@ -127,6 +143,24 @@ internal sealed partial class ZoneGeometryGatherer
                 output.Add(b);
                 output.Add(c);
             }
+        }
+    }
+
+    /// <summary>
+    /// A foliage cutter as a solid: an upright eight-sided post round <paramref name="at"/>, <see cref="PostShare"/> of the cutter's width across
+    /// (<paramref name="half"/> its half width) and as tall as its carver (<see cref="CutterHalfHeight"/> up and down), so a mod's body stops at
+    /// the trunk.
+    /// </summary>
+    static void AddCutterPost(Vector3 at, float half, List<Vector3> output)
+    {
+        float radius = half * PostShare;
+        Vector3 down = at - new Vector3(0, CutterHalfHeight, 0), up = at + new Vector3(0, CutterHalfHeight, 0);
+        for (int k = 0; k < PostSides; k++)
+        {
+            float a0 = MathF.Tau * k / PostSides, a1 = MathF.Tau * (k + 1) / PostSides;
+            var r0 = new Vector3(MathF.Cos(a0), 0, MathF.Sin(a0)) * radius;
+            var r1 = new Vector3(MathF.Cos(a1), 0, MathF.Sin(a1)) * radius;
+            output.AddRange([down + r0, down + r1, up + r1, down + r0, up + r1, up + r0, up, up + r0, up + r1, down, down + r1, down + r0]);
         }
     }
 
