@@ -785,6 +785,9 @@ replaced, 3 crushed) and the fitted item (holder `FUN_1400cd3f0`; **Verified** b
   passes. Each limb with options picks one by weight (one option: no roll); a pick with v0 >= 0 is made by the item factory with level
   override v0 and fitted (`setRobotLimbItem`, `FUN_140645690`); **Verified** in the disassembly: the call at `14062d87d` loads v0 (`14062d855`, tested for its sign) into the factory's level argument, so the item is not made at its default level. No base CHARACTER uses the list (**Verified** by probe). Meitou: rolled in
   `CharacterGenerator.RollRobotLimbs`, fitted in `CharacterAssembly.Attach` after `starting health`, so the prosthetic wins.
+  With both legs fitted the boots slot is not rolled: the `clothing` list builder (`FUN_1405815a0`, its fifth argument set at `14062d8ef` when
+  both leg parts' fitted-item pointer, part `+0x28`, is set; **Verified** by decompile and disassembly) skips slot 9 then, so no boots are made,
+  worn or carried, and no roll is drawn for them; a leg stump does not count. Meitou: `CharacterGenerator.RollClothing` (#1749).
 - A stump shows the RACE `limb replacement` record whose `slot` is 50 + k (`uses_limb_replacement`); a crushed
   limb attaches no mesh. Hidden body vertices: [characters.md](../characters.md#hidden-body-parts-verified--140075600--140071f90--140531cc0-hlsl-skinhlsl).
 - More than one part in a slot (Meitou, a mod's race; none in the base game): the slot's prosthetic, `severed limbs` item and

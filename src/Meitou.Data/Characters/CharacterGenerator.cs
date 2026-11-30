@@ -408,15 +408,16 @@ public static class CharacterGenerator
     }
 
     /// <summary>
-    /// Clothing, one item per slot in the game's order; race flags drop hats, shirts and shoes. The armour's grade may go up by a chance roll. Then
-    /// one item for each code mod slot that asks (<see cref="ClothingRolls"/>), in registration order, worn in its section.
+    /// Clothing, one item per slot in the game's order; race flags drop hats, shirts and shoes, and two rolled prosthetic legs drop shoes too
+    /// (<see cref="BothLegsFitted"/>). The armour's grade may go up by a chance roll. Then one item for each code mod slot that asks
+    /// (<see cref="ClothingRolls"/>), in registration order, worn in its section.
     /// </summary>
     static void RollClothing(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout)
     {
         var slots = new List<AttachSlot>();
         if (!race.GetBool("no shirts")) slots.Add(AttachSlot.Shirt);
         if (!race.GetBool("no hats")) slots.Add(AttachSlot.Hat);
-        if (!race.GetBool("no shoes")) slots.Add(AttachSlot.Boots);
+        if (!race.GetBool("no shoes") && !BothLegsFitted(loadout)) slots.Add(AttachSlot.Boots);
         slots.AddRange([AttachSlot.Body, AttachSlot.Legs, AttachSlot.Belt]);
 
         foreach (var slot in slots)
@@ -425,6 +426,18 @@ public static class CharacterGenerator
         foreach (var (slot, section) in ClothingRolls.All)
             RollClothingSlot(db, character, race, rng, loadout, slot, section);
     }
+
+    /// <summary>
+    /// Whether both legs got a prosthetic from <see cref="RollRobotLimbs"/>. The original's clothing list (<c>FUN_1405815a0</c>, called by
+    /// <c>CharacterHuman::setupInventorySections</c> after it fits the robot limbs, <b>Verified</b> by decompile and disassembly) is passed a flag
+    /// set when both leg parts hold a fitted item, and skips the boots slot with it, rolling nothing for it: a stump does not count.
+    /// </summary>
+    static bool BothLegsFitted(Loadout loadout) => Fitted(loadout.Limbs[2]) && Fitted(loadout.Limbs[3]);
+
+    /// <summary>
+    /// Whether <paramref name="limb"/> is a rolled prosthetic.
+    /// </summary>
+    static bool Fitted(LoadoutLimb? limb) => limb is { State: 2, Prosthetic: not null };
 
     /// <summary>
     /// One clothing slot's roll (<see cref="RollClothing"/>): an ARMOUR of FCS <c>slot</c> <paramref name="slot"/> from the <c>clothing</c> list,
