@@ -251,7 +251,7 @@ public sealed partial class CombatSystem
         // towards +X).
         var toAttacker = new Vector2(prev[a].Position.X - prev[d].Position.X, prev[a].Position.Z - prev[d].Position.Z);
         dSlot.HitBehind = toAttacker.X * MathF.Sin(prev[d].Yaw) + toAttacker.Y * MathF.Cos(prev[d].Yaw) < 0;
-        var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, events);
+        var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, events, table.IdOf(a));
         if (ShackledKnockOut(world, a, seq, blow, d, dc, medical, ctx)) knockout = true;
 
         BlowReaction(world, ref dSlot, d, dc, medical, damage, toughness, now, table.IdOf(a), seq, blow);
@@ -299,10 +299,21 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
+    /// Names <paramref name="by"/> as the attacker of a part a hit cut off, for the limb notice (<see cref="LimbChange.By"/>).
+    /// </summary>
+    static void NoteSeveredBy(MedicalState medical, int part, CharacterId by)
+    {
+        if (part < 0 || part >= medical.Parts.Count) return;
+
+        medical.Parts[part].LossBy = by;
+    }
+
+    /// <summary>
     /// The medical events of a landed blow or bolt: knock-out and limb-loss toughness XP, the look's lost head or limb and the victim's lost-limb
     /// line. Returns whether it was knocked out and whether it died.
     /// </summary>
-    (bool Knockout, bool Death) HitEvents(World world, int v, CharacterCold dc, MedicalState medical, RaceData race, List<MedicalEvent> events)
+    (bool Knockout, bool Death) HitEvents(World world, int v, CharacterCold dc, MedicalState medical, RaceData race, List<MedicalEvent> events,
+        CharacterId by)
     {
         var table = world.Characters;
         bool knockout = false, death = false;
@@ -322,6 +333,7 @@ public sealed partial class CombatSystem
                     table.LimbsChanged.Enqueue((v, -1, false));
                     break;
                 case MedicalEventKind.PartSevered:
+                    NoteSeveredBy(medical, ev.Part, by);
                     LimbCut.Apply(world, v, dc, medical, ev, _xp, limbDrops: true);
                     break;
             }

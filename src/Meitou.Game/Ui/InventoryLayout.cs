@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
 
@@ -336,7 +337,8 @@ sealed class InventoryLayout(PlayerInterface player)
     /// <summary>
     /// Adds the mods' equipment slots (<see cref="ModSlots"/>, docs/modding.md "Equipment slots") to a character window that has the belt slot: each
     /// a copy of the belt slot's widget, named by its section, sized in cells and placed at its offset from the window's top-left corner (or at the
-    /// layout's own widget of that name, which it replaces), clipped to the window.
+    /// layout's own widget of that name, which it replaces), clipped to the window. A slot with a <see cref="ModSlot.Label"/> also gets a copy of
+    /// the belt's caption (<c>lbBelt</c>) with that text, as far above the slot as the belt's is above the belt and centred on it.
     /// </summary>
     internal void AddModSlots(List<UiControl> controls)
     {
@@ -345,6 +347,7 @@ sealed class InventoryLayout(PlayerInterface player)
         if (belt < 0 || controls.FirstOrDefault(c => c.Type == "Window") is not { } window) return;
 
         var template = controls[belt];
+        var caption = controls.FirstOrDefault(c => c.Name == "lbBelt");
         float cell = player.InventoryCell;
         string tile = FormattableString.Invariant($"{cell} {player.InventoryCellHeight}");
 
@@ -357,7 +360,22 @@ sealed class InventoryLayout(PlayerInterface player)
             var bounds = new UiRect(at.X, at.Y, slot.Width * cell, slot.Height * player.InventoryCellHeight);
             var properties = new Dictionary<string, string>(template.Properties) { ["TileSize"] = tile, ["State"] = "normal" };
             controls.Insert(++belt, template with { Name = slot.Section, Bounds = bounds, Clip = clip, Properties = properties });
+            if (caption is not null && !string.IsNullOrWhiteSpace(slot.Label))
+                controls.Insert(++belt, SlotLabel(caption, template.Bounds, bounds, slot, clip));
         }
+    }
+
+    /// <summary>
+    /// A mod slot's caption: a copy of the belt's (<paramref name="caption"/>), named <c>&lt;section&gt;Label</c>, showing the slot's label
+    /// (translated as the game's texts), centred over <paramref name="slot"/> at the belt caption's height above <paramref name="belt"/>.
+    /// </summary>
+    static UiControl SlotLabel(UiControl caption, UiRect belt, UiRect slot, ModSlot mod, UiRect clip)
+    {
+        float above = belt.Y - caption.Bounds.Y;
+        float width = caption.Bounds.Width;
+        var bounds = new UiRect(slot.X + (slot.Width - width) / 2, slot.Y - above, width, caption.Bounds.Height);
+
+        return caption with { Name = mod.Section + "Label", Bounds = bounds, Caption = Loc.Tr(mod.Label!), Clip = clip };
     }
 
     /// <summary>

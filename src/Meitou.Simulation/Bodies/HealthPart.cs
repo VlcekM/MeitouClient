@@ -98,6 +98,17 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public LimbState Limb { get; set { if (field != value) { field = value; Version++; } } }
 
     /// <summary>
+    /// How the engine last cut this limb off, for the next limb notice (<see cref="LimbChange.Cause"/>), which clears it. Not saved or hashed.
+    /// </summary>
+    public LimbCause LossCause { get; set; }
+
+    /// <summary>
+    /// The attacker of a <see cref="LimbCause.Blow"/> loss, for the next limb notice (<see cref="LimbChange.By"/>), which clears it. Not saved or
+    /// hashed.
+    /// </summary>
+    public CharacterId LossBy { get; set; } = CharacterId.None;
+
+    /// <summary>
     /// The fitted prosthetic when <see cref="Limb"/> is <see cref="LimbState.Replaced"/>.
     /// </summary>
     public LimbReplacement? Replacement { get; set { if (field != value) { field = value; Version++; } } }

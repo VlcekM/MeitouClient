@@ -257,6 +257,32 @@ public class CharacterObserverTests
         Assert.Equal(("head", "helmet-1", false), (rec.Equips[1].Section, rec.Equips[1].ItemRecord, rec.Equips[1].Equipped));
     }
 
+    [Fact]
+    public void A_limb_notice_says_how_the_engine_cut_the_limb_off()
+    {
+        var rec = new Recorder();
+        var (world, _, cold) = MakeWorld(rec);
+        using var scope = world;
+        world.RunTick();
+
+        // A blow severs the right arm (the combat systems then name the attacker, as here); the rack takes the right leg; a mod sets the left arm.
+        var medical = cold.Medical!;
+        var attacker = new CharacterId(42, 3);
+        medical.ApplyHit(BodyFixtures.RArm, new HitDamage(250, 0, 0), BodyFixtures.Context());
+        medical.Parts[BodyFixtures.RArm].LossBy = attacker;
+        medical.Sever(BodyFixtures.RLeg, LimbCause.Rack, BodyFixtures.Context());
+        medical.Parts[BodyFixtures.LArm].Limb = LimbState.Stump;
+        world.RunTick();
+
+        var byPart = rec.Limbs.ToDictionary(l => l.Part);
+        Assert.Equal((LimbCause.Blow, attacker), (byPart[BodyFixtures.RArm].Cause, byPart[BodyFixtures.RArm].By));
+        Assert.Equal((LimbCause.Rack, CharacterId.None), (byPart[BodyFixtures.RLeg].Cause, byPart[BodyFixtures.RLeg].By));
+        Assert.Equal((LimbCause.Other, CharacterId.None), (byPart[BodyFixtures.LArm].Cause, byPart[BodyFixtures.LArm].By));
+
+        // Told once: the notice clears what it reported.
+        Assert.Equal((LimbCause.Other, CharacterId.None), (medical.Parts[BodyFixtures.RArm].LossCause, medical.Parts[BodyFixtures.RArm].LossBy));
+    }
+
     /// <summary>
     /// Removing a character flushes pending state transitions first and fires <see cref="ICharacterRemovedObserver"/> while the character is still
     /// readable in the table.

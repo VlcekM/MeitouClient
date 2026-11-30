@@ -55,7 +55,7 @@ public sealed partial class CombatSystem
         dSlot.Taken++;
         dSlot.HitTick = (int)world.Tick;
         dSlot.HitPart = part;
-        bool death = ApplyExecutionEvents(world, d, dc, events);
+        bool death = ApplyExecutionEvents(world, d, dc, events, table.IdOf(a));
         if (medical.Incapacitated)
         {
             dSlot.Down = true;
@@ -72,7 +72,7 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Applies the execution's medical events: a decapitation or a severed part changes the look and queues its dialogue. True when the target died.
     /// </summary>
-    bool ApplyExecutionEvents(World world, int d, CharacterCold dc, List<MedicalEvent> events)
+    bool ApplyExecutionEvents(World world, int d, CharacterCold dc, List<MedicalEvent> events, CharacterId by)
     {
         var table = world.Characters;
         bool death = false;
@@ -88,6 +88,7 @@ public sealed partial class CombatSystem
                     table.LimbsChanged.Enqueue((d, -1, false));
                     break;
                 case MedicalEventKind.PartSevered:
+                    NoteSeveredBy(dc.Medical!, ev.Part, by);
                     LimbCut.Apply(world, d, dc, dc.Medical!, ev, _xp, limbDrops: true);
                     break;
             }

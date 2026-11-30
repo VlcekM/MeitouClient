@@ -891,7 +891,7 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // From behind: the bolt flies the way the victim faces.
         d.HitBehind = p.Direction.X * MathF.Sin(prev[v].Yaw) + p.Direction.Z * MathF.Cos(prev[v].Yaw) > 0;
-        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, events);
+        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, events, shooter);
         if (knockout || death) Knockdown(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce, part);
 
         BoltReaction(world, ref d, v, dc, dc.Medical, p, damage, toughness, death, now);

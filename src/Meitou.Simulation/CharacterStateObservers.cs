@@ -269,11 +269,13 @@ sealed class CharacterStateObservers
             if (before == now) continue;
 
             watch.Limbs[p] = now;
-            if (_limb.Active)
-            {
-                var change = new LimbChange(world.Tick, id, p, parts[p].Template.Name, before, now);
-                Notify(_limb, (obs, w) => obs.LimbChanged(w, change), world);
-            }
+            var part = parts[p];
+            var change = new LimbChange(world.Tick, id, p, part.Template.Name, before, now);
+            if (change.Lost) change = change with { Cause = part.LossCause, By = part.LossBy };
+
+            part.LossCause = LimbCause.Other;
+            part.LossBy = CharacterId.None;
+            if (_limb.Active) Notify(_limb, (obs, w) => obs.LimbChanged(w, change), world);
         }
     }
 

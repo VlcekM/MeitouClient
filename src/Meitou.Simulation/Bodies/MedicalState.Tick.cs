@@ -372,7 +372,7 @@ public sealed partial class MedicalState
         if (p.Rig > 0) p.Rig = MathF.Max(0, MathF.Min(p.Rig, 50 - (p.Flesh - p.Stun)));
         if (p.Stun > 0) p.Stun = MathF.Max(0, p.Stun - dtb * 0.05f * c.StunRecoveryRate * c.HealRateMult * r);
 
-        CheckPart(i, ctx, events, inHitPath: false);
+        CheckPart(i, ctx, events, inHitPath: false, LimbCause.Wound);
     }
 
     /// <summary>
