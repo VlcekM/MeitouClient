@@ -224,20 +224,29 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         cold is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id)?.Lock is { EffectivelyLocked: true };
 
     /// <summary>
-    /// How near a carrier must come to lift a body: <see cref="CarrySettings.Reach"/>, or for a caged one the cage's <c>use range</c> +
-    /// <see cref="Locks.LockSystem.Reach"/> (the cage is in the way).
+    /// How near a carrier or looter must come to a body, the lift and loot rows' <c>isAtLocation</c> on a character (AI slot 11
+    /// <c>FUN_1405a2450</c> over <c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, <b>Verified</b>, docs/game/buildings-production.md "Work
+    /// distance"): the body's radius (<see cref="CombatSteering.Radius"/>) + <see cref="CarrySettings.Reach"/> (7 x 2) for one down or carried,
+    /// else + <see cref="Dialogue.DialogueSystem.TalkReach"/> (7 x 3), that step doubled once the walker stops (<paramref name="stopped"/>). A big
+    /// animal's body held the walker off past a flat reach from its centre. A caged one: the cage's <c>use range</c> +
+    /// <see cref="Locks.LockSystem.Reach"/> (the cage is in the way), doubled once stopped.
     /// </summary>
-    float ReachOf(World world, CharacterCold body) =>
-        body.IsImprisoned && body.InWhat is { } id && world.Fixtures.Find(id) is { } cage
-            ? MathF.Max(Settings.Reach, cage.UseRange + Locks.LockSystem.Reach)
-            : Settings.Reach;
+    float ReachOf(World world, CharacterCold body, bool stopped)
+    {
+        float factor = stopped ? 2 : 1;
+        if (body.IsImprisoned && body.InWhat is { } id && world.Fixtures.Find(id) is { } cage)
+            return MathF.Max(Settings.Reach, cage.UseRange + Locks.LockSystem.Reach) * factor;
+
+        float step = CharacterFacts.Down(body) ? Settings.Reach : Dialogue.DialogueSystem.TalkReach;
+
+        return CombatSteering.Radius(body) + step * factor;
+    }
 
     /// <summary>
-    /// <see cref="ReachOf"/> for a lifter or looter at <paramref name="walker"/>: doubled once it stops, as the original's arrival at a character
-    /// (<c>AI::isWithinChoppingRange</c>, <c>FUN_14059c6d0</c>, <b>Verified</b>, docs/game/buildings-production.md "Work distance"). A body in a bed
-    /// lies over the hole the bed cuts in the floor, so the walk ends beside the bed, out of the moving reach (#1706).
+    /// <see cref="ReachOf"/> for a lifter or looter at <paramref name="walker"/>, by whether it has stopped. A body in a bed lies over the hole the
+    /// bed cuts in the floor, so the walk ends beside the bed, out of the moving reach (#1706).
     /// </summary>
-    float ArrivalReach(World world, in CharacterHot walker, CharacterCold body) => ReachOf(world, body) * (Stopped(walker) ? 2 : 1);
+    float ArrivalReach(World world, in CharacterHot walker, CharacterCold body) => ReachOf(world, body, Stopped(walker));
 
     /// <summary>
     /// Whether the walker at <paramref name="walker"/> follows no path (the original's not moving of its arrival tests).
@@ -245,11 +254,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     static bool Stopped(in CharacterHot walker) => (walker.Flags & (ushort)MoveFlags.AnyPath) == 0;
 
     /// <summary>
-    /// How near a looter must come to the character it loots or opens: <see cref="ArrivalReach"/> for a down or carried one or a pickpocket target;
-    /// for one of the player's own standing, at least the original's arrival test on a character, row 26's <c>isAtLocation</c> (<c>FUN_1405a2450</c>
-    /// over <c>FUN_14059c6d0</c>, <b>Observed</b>): the target's radius + <see cref="Dialogue.DialogueSystem.TalkReach"/>, doubled once the
-    /// looter stops. With the flat reach, a follower backing off from its approaching leader and body contact with a big animal kept the looter
-    /// walking after its bag for seconds (#1247).
+    /// How near a looter must come to the character it loots or opens: <see cref="ArrivalReach"/>; for one of the player's own standing in a cage, at
+    /// least its radius + <see cref="Dialogue.DialogueSystem.TalkReach"/>, doubled once the looter stops. With a flat reach, a follower backing off
+    /// from its approaching leader and body contact with a big animal kept the looter walking after its bag for seconds (#1247).
     /// </summary>
     float LootReach(World world, int looter, int target) => LootReach(world, looter, target, Stopped(world.Characters.Next[looter]));
 
@@ -259,7 +266,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     float LootReach(World world, int looter, int target, bool stopped)
     {
         var body = world.Characters.Cold(target)!;
-        float reach = ReachOf(world, body) * (stopped ? 2 : 1);
+        float reach = ReachOf(world, body, stopped);
         if (!OwnInventory(world, looter, target) || CanBeLooted(body)) return reach;
 
         float stride = stopped ? Dialogue.DialogueSystem.TalkReach * 2 : Dialogue.DialogueSystem.TalkReach;
@@ -753,7 +760,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (!walks || !table.TryResolveNext(table.Cold(slot)!.CarryTarget, out int t)) return false;
 
         // The walk ends stopped, where the reach is doubled (ArrivalReach).
-        return WalkFails(world, slot, 2 * ReachOf(world, table.Cold(t)!));
+        return WalkFails(world, slot, ReachOf(world, table.Cold(t)!, stopped: true));
     }
 
     /// <summary>
