@@ -122,6 +122,18 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal TownMachineUse TownMachines => field ??= new(this);
     /// <summary>
+    /// The code mods' objects under the pointer (docs/modding.md "World objects").
+    /// </summary>
+    internal ModObjectPicks ModPicks => field ??= new(this);
+    /// <summary>
+    /// The code mods' world objects, panels and windows (null: no mod registered any).
+    /// </summary>
+    internal Modding.ModObjects? ModObjects { get; set; }
+    /// <summary>
+    /// The code mods' windows (docs/modding.md "Mod windows").
+    /// </summary>
+    internal ModWindows ModWindows => field ??= new(this);
+    /// <summary>
     /// Squad management (docs/game/ui-screens.md "Squads tab", the original's SquadManagementScreen).
     /// </summary>
     internal SquadPanel SquadWindows => field ??= new(this);
@@ -1059,6 +1071,8 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (kind == WorldPicking.Picked.Dummy && Furniture.DummyPress(p)) return;
         if (kind == WorldPicking.Picked.TownTurret && Furniture.TownTurretPress(p)) return;
         if (kind == WorldPicking.Picked.TownMachine && TownMachines.Press(p)) return;
+        if (kind == WorldPicking.Picked.ModObject && ModPicks.Press(p)) return;
+        if (kind is WorldPicking.Picked.None && ModPicks.GroundPress(p, shift)) return;
         if (kind == WorldPicking.Picked.Rock && Furniture.RockPress(p)) return;
         if (kind is WorldPicking.Picked.Site or WorldPicking.Picked.None && Build.SitePress(p)) return;
         if (Ray(p) is { } ray && Picking.MoveHit(ray.Origin, ray.Direction) is { } hit)
@@ -1339,6 +1353,14 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
 
             // A building under the cursor (and no character) is selected and the characters keep their selection (docs/game/ui-input.md "Building
             // picking and selection").
+            // A code mod's object under the cursor is selected as a building is (docs/modding.md "World objects").
+            if (hit is null && nearest is null && ModPicks.SelectAt(p) is { } modObject)
+            {
+                BuildingSelection.SetBuilding(modObject);
+                Inspect(CharacterId.None);
+                return;
+            }
+
             if (hit is null && nearest is null && BuildingSelection.PickBuilding(p) is { } building)
             {
                 BuildingSelection.SetBuilding(building);

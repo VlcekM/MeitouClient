@@ -437,7 +437,8 @@ public sealed partial class LockSystem
             if (fixtures.OfBuilding(b) is [{ Site: -1 } first, ..] list)
             {
                 var site = reg.Find(b);
-                if (site is { Destroyed: false } && Standing(site) && first.HostRecordId == site.Record) continue;
+                // A building a carrier carries has none meanwhile, and gets them again where it stands once it is let go.
+                if (site is { Destroyed: false, Stowed: false, Carried: null } && Standing(site) && first.HostRecordId == site.Record) continue;
                 if (site is { Destroyed: false, Upgrading: true } or { Destroyed: false, Complete: true })
                     carried[b] = [.. list];
 
@@ -448,7 +449,7 @@ public sealed partial class LockSystem
         if (reg.Count == 0 || world.Systems.OfType<PopulationSystem>().FirstOrDefault()?.Data is not { } data) return;
         foreach (var site in reg.All)
         {
-            if (Standing(site) && !site.Destroyed)
+            if (Standing(site) && !site.Destroyed && !site.Stowed)
             {
                 fixtures.RegisterPlayerBuilding(world, data, site);
                 if (carried.Remove(site.Id, out var old)) fixtures.CarryDoors(site.Id, old);

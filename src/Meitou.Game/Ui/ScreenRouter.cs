@@ -39,6 +39,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == FeedbackPanel.FeedbackScreen) player.FeedbackPanel.FeedbackFormAction(e);
         else if (e.Screen == DebugCharactersLayout.Screen) player.CharactersWindow.Action(e);
         else if (e.Screen == DebugItemsLayout.Screen) player.ItemsWindow.Action(e);
+        else if (player.ModWindows.Action(e)) { }
         else if (e.Screen == Modding.LuaHudOverlay.ScreenId) player.LuaHudEvent?.Invoke(e);
         else if (player.Frontend.HandleFrontendAction(e)) player.UpdateMenuPause();
         else if (e.Screen == "stats" && e.Action == "select") player.StatsWindow.SelectedStat = e.Text;
@@ -117,6 +118,8 @@ sealed class ScreenRouter(PlayerInterface player)
             player.ItemsWindow.Bind(b);
             return b;
         }
+
+        if (player.ModWindows.Bind(id, b)) return b;
 
         if (id == Modding.LuaHudOverlay.ScreenId && player.LuaHudBind is { } bindLua)
         {

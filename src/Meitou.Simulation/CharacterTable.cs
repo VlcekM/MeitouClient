@@ -552,6 +552,13 @@ public sealed class CharacterCold
     public Ragdolls.RagdollBlow? Blow { get; set; }
 
     /// <summary>
+    /// Meitou: the moving box that knocked it down (a mod's carrier, docs/modding.md "Carriers"), whatever the ragdoll options: its new ragdoll's
+    /// bodies start at the speeds the box gives them (<see cref="Ragdolls.RagdollStrike.Hit"/>), or one without a ragdoll slides off at the speed it
+    /// gives the hips. <see cref="Ragdolls.RagdollSystem"/> takes it and clears it. Not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollStrike? Strike { get; set; }
+
+    /// <summary>
     /// Meitou: a throw given to a downed character (the debug explosion, <c>CombatSystem.Blast</c>): world units/s.
     /// <see cref="Ragdolls.RagdollSystem"/> adds it to the ragdoll's bodies (waking a frozen one) or, without a ragdoll, turns it into
     /// <see cref="Slide"/>, and clears it. Not hashed, not saved.
@@ -875,6 +882,49 @@ public sealed class CharacterCold
     /// The character carrying this one (none: not carried); the original's <c>isBeingCarried</c> with the partner handle.
     /// </summary>
     public CharacterId CarriedBy { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The mod's hold on the character (null: none; Meitou's, docs/modding.md "Carriers"): the mod keeps it where it belongs, and its own
+    /// movement stops, as on a carrier's shoulder or in a bed.
+    /// </summary>
+    public Carriers.CharacterHold? ModHold { get; set; }
+
+    /// <summary>
+    /// The clip a mod has the character play (null: none; Meitou's, docs/modding.md "Carriers"), while its tick is current. Not hashed: it follows
+    /// from the mod's state.
+    /// </summary>
+    public Carriers.ModClip? ModClip { get; set; }
+
+    /// <summary>
+    /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
+    /// </summary>
+    public Carriers.CarriedTurret? CarriedTurret { get; set; }
+
+    /// <summary>
+    /// The mods' own state of this character by its type (null: none kept): <see cref="Mod{T}"/>.
+    /// </summary>
+    Dictionary<Type, object>? _modState;
+
+    /// <summary>
+    /// A mod's own state of this character (Meitou's, docs/modding.md "Carriers"): the <typeparamref name="T"/> last set, or null. It lives and
+    /// dies with the character; the mod hashes and saves it. Serial phases.
+    /// </summary>
+    public T? Mod<T>() where T : class => _modState is not null && _modState.TryGetValue(typeof(T), out object? state) ? (T)state : null;
+
+    /// <summary>
+    /// Sets a mod's own state of this character (<see cref="Mod{T}"/>); null drops it.
+    /// </summary>
+    public void SetMod<T>(T? state) where T : class
+    {
+        if (state is null) _modState?.Remove(typeof(T));
+        else (_modState ??= [])[typeof(T)] = state;
+    }
+
+    /// <summary>
+    /// Where on a carrier's closed floor the character stands (null: on none; Meitou's, docs/modding.md "Carriers"): the carrier's mod carries it
+    /// and walks it there, and its own movement only shows the walk.
+    /// </summary>
+    public Carriers.CarrierPlace? Aboard { get; set; }
 
     /// <summary>
     /// The partner of a carry this character was in when its squad left the world (null: none): the original writes the link into the unloading
@@ -1376,6 +1426,12 @@ public sealed class CharacterCold
     public long BashSwing { get; set; } = -1;
 
     /// <summary>
+    /// Meitou: a mod steers the attacker meanwhile (docs/modding.md "Carriers"), as a basher's door does: while set, the pursuit does not steer
+    /// it, and the mod walks it and swings (<see cref="BashSwing"/> plays the clip). The mod hashes its reason. Not saved.
+    /// </summary>
+    public bool PursuitPaused { get; set; }
+
+    /// <summary>
     /// The tick of this character's last update working a door's lock (Task_LockDoor / Task_UnlockDoor, docs/game/locks.md "Lock and unlock"), the
     /// bar's fill and whether it locks: the bar the original's <c>ProgressBarTask</c> draws over a player's character. Not hashed: it follows from
     /// the work.
@@ -1771,10 +1827,10 @@ public sealed class CharacterTable
     /// <summary>
     /// Where in a tick the table is: spawns and removals in the wrong phase throw.
     /// </summary>
-    internal TablePhase Phase
+    public TablePhase Phase
     {
         get => _phase;
-        set => _phase = value;
+        internal set => _phase = value;
     }
 
     /// <summary>

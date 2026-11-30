@@ -82,7 +82,7 @@ public class RagdollGroundTests
         float lowest = float.MaxValue;
         for (int tick = 0; tick < 150; tick++)
         {
-            physics.Cover(new Vector3(5, 100, 5), 12, ground, tick);
+            physics.Tiles.Cover(new Vector3(5, 100, 5), 12, ground, tick);
             physics.Step(1f / 30);
             lowest = MathF.Min(lowest, physics.Simulation.Bodies.GetBodyReference(body).Pose.Position.Y);
         }

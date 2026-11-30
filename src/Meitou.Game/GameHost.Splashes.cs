@@ -503,4 +503,17 @@ sealed partial class GameHost
 
         return systems;
     }
+
+    /// <summary>
+    /// The particle system of the dry ground's dust at <paramref name="at"/> (a code mod's lookup, <see cref="Modding.ModContext.GroundEffect"/>):
+    /// the ground type's there, as a footstep on it kicks up. Null under water, on a building's floor, where the ground has none, with the Dry
+    /// ground effect off or before the ground maps load.
+    /// </summary>
+    internal string? GroundEffectAt(Vector3 at)
+    {
+        if (Gpu.Particles is null || Sound.Ground is not { } ground || !DryGround.Enabled) return null;
+        if (at.Y < Data.World.WorldWater.Height || Sound.Characters.FloorSurface(at) >= 0) return null;
+
+        return DryGround.SlotAt(ground, at.X, at.Z)?.System;
+    }
 }

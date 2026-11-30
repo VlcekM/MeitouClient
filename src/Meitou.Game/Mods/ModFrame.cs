@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Numerics;
 using Meitou.Game.Host.Input;
 using Meitou.Simulation;
@@ -17,6 +18,19 @@ public sealed class ModFrame
     /// The host the reads come from.
     /// </summary>
     readonly Game.GameHost _host;
+    /// <summary>
+    /// The numbers handed to worlds (<see cref="WorldNumber"/>).
+    /// </summary>
+    static readonly ConditionalWeakTable<World, StrongBox<int>> Worlds = new();
+    /// <summary>
+    /// The last world number handed out.
+    /// </summary>
+    static int s_lastWorld;
+    /// <summary>
+    /// The clock of the last frame (<see cref="Seconds"/>).
+    /// </summary>
+    long _lastStamp;
+
 
     /// <summary>
     /// A frame of <paramref name="host"/>'s interface.
@@ -32,6 +46,46 @@ public sealed class ModFrame
     /// The world snapshot on screen.
     /// </summary>
     public WorldSnapshot Snapshot => _host.Session.CurrentSnapshot;
+
+    /// <summary>
+    /// The snapshot before <see cref="Snapshot"/>, for drawing between the two by <see cref="Alpha"/> (the same while paused).
+    /// </summary>
+    public WorldSnapshot PreviousSnapshot => _host.Session.PreviousSnapshot;
+
+    /// <summary>
+    /// How far the frame is from <see cref="PreviousSnapshot"/> to <see cref="Snapshot"/> (0 to 1), as the characters are drawn.
+    /// </summary>
+    public float Alpha => _host.Session.SimulationAlpha;
+
+    /// <summary>
+    /// The real seconds since the last frame the mods got (0 at the first).
+    /// </summary>
+    public double Seconds { get; private set; }
+
+    /// <summary>
+    /// The number of the world on screen: another once a save is loaded or a new game starts (a mod forgets what it drew of the old one).
+    /// </summary>
+    public int WorldNumber => Worlds.GetValue(_host.Session.World, _ => new StrongBox<int>(Interlocked.Increment(ref s_lastWorld))).Value;
+
+    /// <summary>
+    /// A new frame: <see cref="Seconds"/> since the last one.
+    /// </summary>
+    internal void Advance()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        Seconds = _lastStamp == 0 ? 0 : (now - _lastStamp) / (double)System.Diagnostics.Stopwatch.Frequency;
+        _lastStamp = now;
+    }
+
+    /// <summary>
+    /// The ray from the camera through <paramref name="pixel"/> (null when there is no camera to cast from).
+    /// </summary>
+    public (Vector3 Origin, Vector3 Direction)? Ray(Vector2 pixel) => Ui.Ray(pixel);
+
+    /// <summary>
+    /// A speed (world units a second) as the interface shows speeds, in the player's Speed unit setting.
+    /// </summary>
+    public string SpeedText(float unitsPerSecond) => Game.Ui.HudPanels.SpeedText(unitsPerSecond, Ui.SpeedUnit);
 
     /// <summary>
     /// The tick the next command is due at.

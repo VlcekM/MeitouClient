@@ -157,6 +157,11 @@ public sealed class ModHost
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public IReadOnlyList<ModDebugCommand> DebugCommands => _registry.DebugCommands;
+
+    /// <summary>
+    /// Every mod's dev console commands, in load order.
+    /// </summary>
+    public IReadOnlyList<ModConsoleCommand> ConsoleCommands => _registry.ConsoleCommands;
     /// <summary>
     /// Every mod's key actions, in load order.
     /// </summary>
@@ -248,6 +253,26 @@ public sealed class ModHost
     /// The mods' display-only effects (docs/modding.md "Visual effects"), played by the host once a frame.
     /// </summary>
     internal ModEffects Effects => _registry.Effects;
+
+    /// <summary>
+    /// The mods' moving meshes (docs/modding.md "Moving meshes"), drawn from their frames.
+    /// </summary>
+    internal ModMeshHost Meshes => _registry.Meshes;
+
+    /// <summary>
+    /// The mods' generated sounds (docs/modding.md "Generated sounds"), updated with the game's sounds.
+    /// </summary>
+    internal ModStreamHost Streams => _registry.Streams;
+
+    /// <summary>
+    /// The mods' navmesh shapes (docs/modding.md "Navmesh shapes").
+    /// </summary>
+    internal ModNavigationHost Navigation => _registry.Navigation;
+
+    /// <summary>
+    /// The mods' world objects, ground presses, object panels and windows.
+    /// </summary>
+    internal ModObjects Objects => _registry.Objects;
 
     /// <summary>
     /// The mods' display-only glows (docs/modding.md "Glow"), handed to the renderer by the host once a frame.

@@ -51,10 +51,23 @@ public readonly record struct SystemAnchor
 }
 
 /// <summary>
-/// What a system factory gets each time a world's systems are built: the data and the standard systems already made, in tick order.
+/// What a system factory gets each time a world's systems are built: the data, the standard systems already made, in tick order, and the options
+/// they were built with.
 /// </summary>
 public sealed class SystemBuildContext(PopulationData data, IReadOnlyList<ITickSystem> standard)
 {
+    /// <summary>
+    /// The context with the world's build options (<see cref="Options"/>).
+    /// </summary>
+    public SystemBuildContext(PopulationData data, IReadOnlyList<ITickSystem> standard, StandardSystemOptions options) : this(data, standard) =>
+        Options = options;
+
+    /// <summary>
+    /// The options the world's systems are built with (the host's ragdoll geometry and ground types, synchronous paths; the defaults when the
+    /// caller gave none).
+    /// </summary>
+    public StandardSystemOptions Options { get; } = new();
+
     /// <summary>
     /// The population data.
     /// </summary>

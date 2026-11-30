@@ -63,6 +63,7 @@ public sealed partial class World
         Characters.Phase = TablePhase.Inputs;
         try
         {
+            due = TakenOrders(due);
             RunPausedInputs(due);
             Decisions.Run(this, paused: true);   // addOrder replans at once: the order queues' fronts
         }
@@ -146,8 +147,14 @@ public sealed partial class World
     /// The first system of type <typeparamref name="T"/> this world runs, or null. Remembered per type (the finders ask once per candidate pair; any
     /// thread).
     /// </summary>
-    internal T? SystemOf<T>() where T : class =>
+    public T? SystemOf<T>() where T : class =>
         (T?)_systemsByType.GetOrAdd(typeof(T), static (_, list) => list.OfType<T>().FirstOrDefault(), _systems);
+
+    /// <summary>
+    /// Every system of type <typeparamref name="T"/> this world runs, in the systems' order (empty: none). Remembered per type; any thread.
+    /// </summary>
+    public T[] SystemsOf<T>() where T : class =>
+        (T[])_systemsByType.GetOrAdd(typeof(T[]), static (_, list) => list.OfType<T>().ToArray(), _systems)!;
 
     /// <summary>
     /// Closes every inventory window, as the original's close-all (<c>FUN_1406e5740</c>, after a town alarm against the player's or an item move

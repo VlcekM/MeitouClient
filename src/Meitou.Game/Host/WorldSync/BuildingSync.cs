@@ -177,8 +177,13 @@ sealed class BuildingSync(GameHost host)
     {
         var current = new Dictionary<string, BuildingSnapshot>(StringComparer.Ordinal);
         foreach (var site in snapshot.Buildings)
+        {
+            // One stowed in a carrier's closed space is drawn by the carrier's mod (docs/modding.md "Carriers").
+            if (site.Stowed) continue;
+
             if (site.LevelPlacement is not { } level || !site.Destroyed || !host.TownChanges.LevelDestroyed(level))
                 current[site.Id] = site;   // a ruin the level already draws as one needs no overlay
+        }
         foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
         foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray())
         {
@@ -342,6 +347,7 @@ sealed class BuildingSync(GameHost host)
         host.FarmCrops.ForgetFarms();
         foreach (string id in _navBuildings) host.Nav?.RemoveRuntimeBuilding(id);
         _navBuildings.Clear();
+        host.Modding.Mods?.Navigation.Forget();
         ShownBuildings.Clear();
         _constructionLook.Clear();
         _buildingsRevision = -1;
@@ -547,7 +553,7 @@ sealed class BuildingSync(GameHost host)
     /// What the mods' placement rules are asked about a ghost (docs/modding.md "Placement rules").
     /// </summary>
     static Modding.PlacementAsk Ask(Building.PlacementQuery q) =>
-        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece);
+        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece) { Carrier = q.Carrier };
 
     /// <summary>
     /// The movement pick's floors up to the viewed one: the build window's floor arrows choose the floor the ghost stands on.

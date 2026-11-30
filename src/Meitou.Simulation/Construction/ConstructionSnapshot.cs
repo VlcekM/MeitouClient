@@ -50,6 +50,22 @@ public sealed record BuildingSnapshot(
     /// Whether a parented building sits outside its parent (such as an exterior wall light snapped to a building's light node).
     /// </summary>
     public bool Outside { get; init; }
+    /// <summary>
+    /// Meitou: the carrier carrying it (<see cref="Carriers.CarriedSite"/>), or null.
+    /// </summary>
+    public Carriers.CarrierId? Carrier { get; init; }
+    /// <summary>
+    /// Where it stands on <see cref="Carrier"/>, in the carrier's space.
+    /// </summary>
+    public Vector3 CarriedAt { get; init; }
+    /// <summary>
+    /// Its turn in the carrier's space.
+    /// </summary>
+    public Quaternion CarriedTurn { get; init; } = Quaternion.Identity;
+    /// <summary>
+    /// Carried in a carrier's closed space: out of the static world, drawn with its carrier.
+    /// </summary>
+    public bool Stowed { get; init; }
 
     /// <summary>
     /// A camp building's town (<see cref="Population.NestBuildings"/>: the nest or town that stood it up), for the owner its name bar shows; none

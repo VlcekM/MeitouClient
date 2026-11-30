@@ -72,6 +72,9 @@ sealed class BuildingSelection(PlayerInterface player)
     /// </summary>
     internal SelectedBuilding? BuildingFocus()
     {
+        // A selected mod object (Ui.ModObjectPicks) that is gone drops the selection.
+        if (Selected is { } modObject && Ui.ModObjectPicks.IsModObject(modObject) && player.ModPicks.Panel(modObject) is null) SetBuilding(null);
+
         if (Selected is { SiteId: { } id } && !Simulation.Production.ProductionSystem.IsNatural(id)
             && !Simulation.Production.ProductionSystem.IsTownWork(id)
             && !player.Session.CurrentSnapshot.Buildings.Any(s => s.Id == id))
@@ -413,6 +416,8 @@ sealed class BuildingSelection(PlayerInterface player)
     internal (PlayerInterface.HudLine Name, PlayerInterface.HudLine[] State, PlayerInterface.HudLine[] Stats, string Status, bool Bad,
         PlayerInterface.HudLine[] Extended) BuildingLines(SelectedBuilding focus)
     {
+        if (player.ModPicks.Panel(focus) is { } panel) return Ui.ModObjectPicks.Lines(panel);
+
         var state = new List<PlayerInterface.HudLine>();
         var stats = new List<PlayerInterface.HudLine>();
         var extended = new List<PlayerInterface.HudLine>();
@@ -925,6 +930,8 @@ sealed class BuildingSelection(PlayerInterface player)
     /// </summary>
     internal List<PlayerInterface.MedicalRow> BuildingRows(SelectedBuilding focus)
     {
+        if (player.ModPicks.Panel(focus) is { } panel) return Ui.ModObjectPicks.Rows(panel);
+
         var rows = new List<PlayerInterface.MedicalRow>();
         // A rock has no site in the registry: its Condition is its record's target, complete (an Iron Resource's build materials 2).
         var door = FirstDoor(focus);

@@ -491,10 +491,12 @@ public sealed class AnimationSystem(
     /// <summary>
     /// The held clip of a task (-1: none). Building, delivering materials and prospecting play the medic clip (Verified, Task_Build,
     /// Task_AddMaterialsToBuilding and Task_Prospecting). Resting on a chair plays the clip its functionality names ("sitting chair"), else sitting
-    /// on the floor.
+    /// on the floor. A mod's clip comes first (<see cref="Carriers.ModClip"/>).
     /// </summary>
     int HeldClip(CharacterTask task, CharacterCold cold, long tick) => task switch
     {
+        // A mod's clip (Meitou, Carriers.ModClip) while its tick is current, whatever the task: a seat's, a mod's handiwork.
+        _ when cold.ModClip is { } mod && mod.Until >= tick - 1 && SitClipOf(mod.Name) is >= 0 and var held => held,
         // Standing up from staying low plays the crouch clip backwards
         // (Task_UnCrouch, FUN_140345fb0 / FUN_140346090: squat T at rate -1; see FinishStandUp).
         _ when cold.StandingUp && SquatClip >= 0 => SquatClip,
@@ -659,7 +661,8 @@ public sealed class AnimationSystem(
             var root = Update(a, cold, speed, dt, world.Seed, Rng.Key(id), world.Tick, wantedLower, wantedUpper, view, task, ragdoll, approaching);
             if (root != Vector2.Zero) Relocate(world, i, ref next[i], root);
             bool drawTurns = cold.InCombat && !approaching && cold.CarriedBy.IsNone;
-            bool free = cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && cold.Medical is not { Incapacitated: true };
+            bool free = cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && cold.ModHold is null
+                && cold.Medical is not { Incapacitated: true };
             FollowFacing(a, next[i].Yaw, drawTurns, free, dt);
         }
     }

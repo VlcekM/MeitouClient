@@ -25,11 +25,13 @@ public static class GroundBags
         site is not null && site.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// The container <paramref name="site"/> names: a fixture with contents, or the ground bag of its key while it lies there; else null.
+    /// The container <paramref name="site"/> names: a mod's (<see cref="IContainerSource"/>), a fixture with contents, or the ground bag of its key
+    /// while it lies there; else null.
     /// </summary>
     internal static Locks.Fixture? Find(World world, string? site)
     {
         if (site is null) return null;
+        if (ContainerSources.Find(world, site) is { } owned) return owned;
         if (!IsKey(site)) return world.Fixtures.Find(site) is { Contents: not null } fixture ? fixture : null;
 
         return Lying(world, site) is { } bag ? AsFixture(site, bag) : null;

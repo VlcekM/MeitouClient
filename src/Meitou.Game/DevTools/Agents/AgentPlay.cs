@@ -74,9 +74,10 @@ sealed class AgentPlay(GameHost host)
         add("build-list", "build-list [text] [--all] [--limit n]", "the building types the player may place now (those research unlocked) "
             + "with their material costs, as JSON; text filters id, name and category; --all adds the locked ones", ControlBuildList);
 
-        add("build", "build <type> <x> <z> [rotationDegrees] [--anyway]", "real build mode: judge the spot by the placement rules, "
+        add("build", "build <type> <x> <z> [rotationDegrees] [--anyway] [--top]", "real build mode: judge the spot by the placement rules, "
             + "then confirm a construction site (PlaceBuildings) and send the selected characters to build it; refused with the reason for a locked "
-            + "type, a bad spot or missing materials (--anyway places the site regardless, for a base store to supply). Types: "
+            + "type, a bad spot or missing materials (--anyway places the site regardless, for a base store to supply; --top stands it on the "
+            + "highest walkable surface there, a carrier's open floor). Types: "
             + "build-list", ControlBuild);
 
         add("operate", "operate <building id>", "the selected characters work a machine of yours (a well, a farm, a research bench, "
@@ -256,13 +257,14 @@ sealed class AgentPlay(GameHost host)
     void ControlBuild(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Loaded(con)) return;
-        bool anyway = args.Contains("--anyway", StringComparer.OrdinalIgnoreCase);
-        var words = args.Where(a => !a.Equals("--anyway", StringComparison.OrdinalIgnoreCase)).ToList();
+        bool anyway = args.Contains("--anyway", StringComparer.OrdinalIgnoreCase), top = args.Contains("--top", StringComparer.OrdinalIgnoreCase);
+        var words = args.Where(a => !a.Equals("--anyway", StringComparison.OrdinalIgnoreCase) && !a.Equals("--top", StringComparison.OrdinalIgnoreCase))
+            .ToList();
         float yaw = 0;
         if (words.Count is < 3 or > 4 || !AgentWorld.Num(words[1], out float x) || !AgentWorld.Num(words[2], out float z)
             || (words.Count == 4 && !AgentWorld.Num(words[3], out yaw)))
-        { con.Error("usage: build <type> <x> <z> [rotationDegrees] [--anyway]"); return; }
-        bool ok = host.Player.AgentOrders.ControlBuild(words[0], x, z, yaw, anyway, out string m, out string json);
+        { con.Error("usage: build <type> <x> <z> [rotationDegrees] [--anyway] [--top]"); return; }
+        bool ok = host.Player.AgentOrders.ControlBuild(words[0], x, z, yaw, anyway, out string m, out string json, top);
         if (json.Length > 0) host.AgentChannel.ControlData = json;
         Result(con, ok, m);
     }

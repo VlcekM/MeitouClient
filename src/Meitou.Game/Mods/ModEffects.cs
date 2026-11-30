@@ -331,11 +331,11 @@ internal sealed class ModEffects
     /// </summary>
     internal static Problem? AnchorProblem(in EffectAnchor a)
     {
-        if (a.Kind is < EffectAnchorKind.Point or > EffectAnchorKind.Projectile || !Finite(a.Offset) || a.Turn is { } t && !Usable(t))
+        if (a.Kind is < EffectAnchorKind.Point or > EffectAnchorKind.Tracked || !Finite(a.Offset) || a.Turn is { } t && !Usable(t))
             return Problem.BadPoint;
         if (a.Kind is EffectAnchorKind.Bone or EffectAnchorKind.Weapon && a.Character.Slot < 0) return Problem.BadCharacter;
         if (a.Kind == EffectAnchorKind.Bone && string.IsNullOrEmpty(a.Name)) return Problem.BadCharacter;
-        if (a.Kind == EffectAnchorKind.Building && string.IsNullOrEmpty(a.Name)) return Problem.BadBuilding;
+        if (a.Kind is EffectAnchorKind.Building or EffectAnchorKind.Tracked && string.IsNullOrEmpty(a.Name)) return Problem.BadBuilding;
         if (a.Kind == EffectAnchorKind.Projectile && a.ProjectileId < 0) return Problem.BadProjectile;
         if (a.Stretch is { } s && !(s > 0 && s <= MaxStretch)) return Problem.BadStretch;
         if (a.Size is { } z && !(z > 0 && z <= MaxStretch)) return Problem.BadStretch;

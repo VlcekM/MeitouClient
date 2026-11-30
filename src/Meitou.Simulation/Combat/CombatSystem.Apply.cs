@@ -407,6 +407,23 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
+    /// Meitou (docs/modding.md "Carriers"): a blow a mod dealt in <paramref name="attacker"/>'s name landed on <paramref name="victim"/> (it was
+    /// up; a carrier its driver ran into it), the mod having dealt the damage. An engine choice, as the original has no such blow: it is the
+    /// attacker's unprovoked attack and landed blow, so the victim's crime, relation, defeat and alarm rules all run as for a punch
+    /// (<see cref="BlowConsequences"/>; a player's attacker gets the Assault an attack order's start gives), and it is the victim's melee alert
+    /// (<see cref="RetaliationSystem.ModBlow"/>: its squad takes the attacker for an enemy). Slots of the character table; serial phases.
+    /// </summary>
+    public void ModBlow(World world, int attacker, int victim, bool death)
+    {
+        var table = world.Characters;
+        if (table.Cold(attacker) is not { } ac || table.Cold(victim) is not { Medical: { } medical } dc) return;
+
+        if (ac.IsPlayer) Crimes?.Assault(world, attacker, victim);
+        BlowConsequences(world, attacker, victim, ac, dc, medical, death, defenderWasDown: false);
+        world.SystemOf<RetaliationSystem>()?.ModBlow(world, attacker, victim);
+    }
+
+    /// <summary>
     /// The martial artist's own limb takes its blow (<c>MedicalSystem::punchSomething</c> <c>FUN_140666780</c>, <b>Verified</b>, docs/game/combat.md
     /// "Punch self-damage"), at the end of every take-hit: <paramref name="material"/> is the hit material, 5 blocked, 0 dodged, a hit's from what it
     /// struck (<see cref="PunchMaterial"/>), and 1 (metal) against a robot race. Only a person fighting with fists whose race is not a robot, on the

@@ -40,6 +40,11 @@ public sealed class NavRuntimeBuildings
     public PlayerFoliageTowns FoliageTowns => _foliageTowns;
 
     /// <summary>
+    /// The shapes that are no game buildings (a parked carrier's open floor), gathered with the placements.
+    /// </summary>
+    public NavRuntimeShapes Shapes { get; } = new();
+
+    /// <summary>
     /// Replaces the player's towns. The caller builds the zones they reach again (<see cref="NavSystem.SetPlayerTowns"/>).
     /// </summary>
     public void SetFoliageTowns(PlayerFoliageTowns towns) => _foliageTowns = towns;

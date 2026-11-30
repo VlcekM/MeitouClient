@@ -731,6 +731,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     PlacementFailure Blocked(World world, BuildingBuildData data, PlannedBuilding plan)
     {
+        // A carrier's open floor may be the player's own wherever it stands (Meitou, Carriers.CarrierSpaces.OpenAt): no town's ground.
+        if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
+
         var at = new Vector2(plan.Position.X, plan.Position.Z);
         return PlacementRules.TownBlock(data, at, TownsWithOutposts(world), _playerFactionId, plan.Parent is not null);
     }

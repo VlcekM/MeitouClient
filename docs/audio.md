@@ -648,6 +648,14 @@ event by name with `PostSound` ([modding](modding.md), "Sounds").
 ids of the game's), so it replaces the ambience beds with four looping music containers on the master bus `E2B7BC37`, which has no RTPC: the
 `Music volume` slider (`User_Volume_Music`, on the music bus `BA70EAC8`) cannot turn that music down, in the original as in Meitou.
 
+### Generated sounds
+
+Meitou's own: a clip may carry an `ISampleStream` instead of recorded samples (`MediaClip.Stream`); its voice asks the stream for each block's
+frames as it plays (no shared decode, no rewind; a silent voice's skipped frames are not made). `WwisePlayer.PostStream(stream, rate, object,
+volumeDb, playing, reach)` plays one as a looping loose sound on the object until `StopPlaying`, through the SFX bus, full at the object and
+falling linearly to silence at `reach` units (1000 by default; one attenuation made per reach); its clip leaves the media once its voice
+holds it. Code mods play streams through `ModContext.Streams` ([generated sounds](modding.md#generated-sounds)).
+
 ### Not done
 
 The callers that post effects, the game's `STMG` voice limits (Meitou has its own [cap](#voice-cap)), the playback limits not applied ([above](#playback-limits)), obstruction and occlusion (the game uses none), serial effect slots and the cone as Wwise draws it.

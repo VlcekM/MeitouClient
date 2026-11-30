@@ -78,6 +78,31 @@ interface IModInterfaceHost
     bool ChooseBuild(string building);
 
     /// <summary>
+    /// Opens a mod's window (<see cref="ModContext.AddWindow"/>) by its screen id, its combo boxes' choices cleared; false when no mod has it.
+    /// </summary>
+    bool OpenWindow(string screen);
+
+    /// <summary>
+    /// Sends the selection to open container <paramref name="id"/> as its Inventory row does.
+    /// </summary>
+    void OpenContainer(string id);
+
+    /// <summary>
+    /// Moves the selection to <paramref name="at"/> as a right click on the ground does, its marker placed.
+    /// </summary>
+    void MoveSelection(System.Numerics.Vector3 at, bool queued);
+
+    /// <summary>
+    /// Closes a mod's window by its screen id.
+    /// </summary>
+    void CloseWindow(string screen);
+
+    /// <summary>
+    /// Whether a mod's window shows, by its screen id.
+    /// </summary>
+    bool IsWindowOpen(string screen);
+
+    /// <summary>
     /// The game clock the speed buttons and keys set (the session's).
     /// </summary>
     Simulation.Session.SimulationClock Clock { get; }
@@ -178,6 +203,38 @@ public sealed class ModInterface
     /// Whether <paramref name="kind"/> shows now.
     /// </summary>
     public bool IsOpen(ModScreen kind) => _hub.Host(_mod)?.IsOpen(kind) ?? false;
+
+    /// <summary>
+    /// Opens the mod's window <paramref name="id"/> (<see cref="ModContext.AddWindow"/>), centred, its combo boxes' choices cleared; false when
+    /// the mod registered none of that id.
+    /// </summary>
+    public bool OpenWindow(string id) => _hub.Host(_mod)?.OpenWindow(ModObjects.WindowScreen(_mod, id)) ?? false;
+
+    /// <summary>
+    /// Sends the selected characters to open container <paramref name="id"/> (a fixture's id, or a mod container's key, docs/modding.md "Mod
+    /// containers"), as a container's Inventory row does: the window opens once one stands in reach.
+    /// </summary>
+    public void OpenContainer(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        _hub.Host(_mod)?.OpenContainer(id);
+    }
+
+    /// <summary>
+    /// Moves the selected characters to <paramref name="at"/> as a right click on the ground there does (queued after their orders with
+    /// <paramref name="queued"/>), its marker placed: a mod's ground press (<see cref="ModContext.AddWorldPress"/>) that walks them somewhere.
+    /// </summary>
+    public void MoveSelection(System.Numerics.Vector3 at, bool queued = false) => _hub.Host(_mod)?.MoveSelection(at, queued);
+
+    /// <summary>
+    /// Closes the mod's window <paramref name="id"/>.
+    /// </summary>
+    public void CloseWindow(string id) => _hub.Host(_mod)?.CloseWindow(ModObjects.WindowScreen(_mod, id));
+
+    /// <summary>
+    /// Whether the mod's window <paramref name="id"/> shows.
+    /// </summary>
+    public bool IsWindowOpen(string id) => _hub.Host(_mod)?.IsWindowOpen(ModObjects.WindowScreen(_mod, id)) ?? false;
 
     /// <summary>
     /// Where <paramref name="kind"/>'s window shows, in screen pixels as last placed (a mod's window placed beside it); null while it does not show.
