@@ -1088,8 +1088,9 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        // A town's or nest's squad that lost too many: made afresh (its characters are gone).
-        if (p.Regenerate)
+        // A town's or nest's squad that lost too many: made afresh (its characters are gone). Not while the Loading... panel shows: the original then
+        // brings it in as it is and keeps the mark for its next activation (FUN_1404ffad0), so a save's squad loads with its saved characters (#1744).
+        if (p.Regenerate && !LoadingPanelShown)
         {
             p.Regenerate = false;
             var remade = p.Origin < 0 ? RegenerateWild(world, p)
