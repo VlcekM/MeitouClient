@@ -1776,12 +1776,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// garments); a backpack goes with its content. The ARMOUR pass also leaves on the worker's faction's <c>slave clothing</c>
     /// (<c>FUN_140343480</c>'s list argument), so a slave processed again keeps its kit and is not dressed anew (#356). Each item taken that has no
     /// owner yet becomes stolen from the captive, <paramref name="from"/> (<c>Item::notifyTheftFrom</c>, slot 106, <b>Verified</b>), so a worker
-    /// whose package lists 184 Ditching loot takes the kit to a storage (#977).
+    /// whose package lists 184 Ditching loot takes the kit to a storage (#977). A worker whose faction has <c>allow slaves weapons</c> (faction
+    /// byte <c>+0x30</c>, <b>Verified</b>) skips the WEAPON and ITEM passes: the slave keeps its weapons and goods.
     /// </summary>
     void Strip(World world, Vector3 at, Inventory inv, CharacterCold wc, StolenMark from, string[] clothing)
     {
+        bool armed = AllowsSlavesWeapons(wc.Faction);
         foreach (var type in Stripped)
         {
+            if (armed && type is FcsRecordType.Weapon or FcsRecordType.Item) continue;
+
             foreach (var item in inv.Items.ToList())
             {
                 if (item.Type != type || item.LockedOn || type == FcsRecordType.Armour && Kept(item, clothing)) continue;
@@ -1793,6 +1797,11 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             }
         }
     }
+
+    /// <summary>
+    /// Whether a faction has <c>allow slaves weapons</c> (false for no faction).
+    /// </summary>
+    bool AllowsSlavesWeapons(int faction) => (uint)faction < (uint)data.Factions.Count && data.Factions[faction].AllowSlavesWeapons;
 
     /// <summary>
     /// Where one stripped item goes (<c>FUN_14035aa20</c>, <c>FUN_140343480</c>): the worker's worn backpack first (<b>Verified</b>), else its
