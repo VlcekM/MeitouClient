@@ -54,8 +54,8 @@ public readonly record struct AggroEntry(long Tick, CharacterId Attacker, Charac
 /// <see cref="Visibility"/>) or hears, and keeps the entries, tags, counts and threats. An NPC with a mind that senses a new enemy emits one effect
 /// at it (a replan trigger); a player character with the attacking-enemies job or on Hold picks the best enemy by the target score
 /// (<see cref="Pick"/>).</item>
-/// <item><b>Decide</b> (<c>Apply</c>, serial commit order): an NPC with a mind, and its squad mates within twice their own range R of the target (the
-/// original's squad-shared sightings, <c>GroupSense</c>), are asked to think at the next tick (<see cref="Ai.AiMind.Replan"/>): their combat goals
+/// <item><b>Decide</b> (<c>Apply</c>, serial commit order): an NPC with a mind, and its squad mates within twice their own range R of the target, are
+/// asked to think at the next tick (<see cref="Ai.AiMind.Replan"/>): their combat goals
 /// decide in the chooser (<see cref="FindFoe"/>). An NPC without a mind starts no fight on sight. The player's characters look the same way,
 /// with the attacking-enemies job (<see cref="HuntsEnemies"/>) or on Hold each look that finds an enemy asks again: Hold's goal 16 and the job
 /// (<see cref="AttackJob"/>) take it; they have no leash, and after a job's fight go back to following or stand idle.</item>
@@ -105,6 +105,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// <see cref="Alarm"/> in a serial phase.
         /// </summary>
         public List<HeardPair>? Heard;
+        /// <summary>
+        /// The characters its last look saw, for its squad's shared sightings (<see cref="SharedSightings.Pass"/>; null: none yet); written by its
+        /// own partition only.
+        /// </summary>
+        public List<CharacterId>? SharedSeen;
     }
 
     /// <summary>
@@ -126,6 +131,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// The tick's census for the looks (<see cref="Sync"/>): the player's characters, the fighters, the sneakers and the factions with an enemy about.
     /// </summary>
     readonly LookCensus _census = new();
+
+    /// <summary>
+    /// The player's squads' shared sightings (the original's <c>GroupSense</c>).
+    /// </summary>
+    readonly SharedSightings _shared = new();
 
     /// <summary>
     /// The settings (the defaults when none were given).
@@ -165,9 +175,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public Dialogue.SquadMemory? Memory { get; set; }
 
     /// <summary>
-    /// Brings the slots and the census up to the table before the looks (<see cref="Sync"/>).
+    /// Brings the slots and the census up to the table before the looks (<see cref="Sync"/>), and drops the shared sightings of squads gone.
     /// </summary>
-    public void Schedule(World world) => Sync(world.Characters);
+    public void Schedule(World world)
+    {
+        Sync(world.Characters);
+        _shared.Prune(world);
+    }
 
     /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
@@ -805,6 +819,22 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public SenseBlock Block;
         /// <summary>
+        /// The looker's squad when it shares its sightings (<see cref="SharedSightings.Shares"/>; null: it shares none).
+        /// </summary>
+        public Squad? SharedSquad;
+        /// <summary>
+        /// The shared sightings (<see cref="AggroSystem._shared"/>), read only during the look.
+        /// </summary>
+        public SharedSightings Shared;
+        /// <summary>
+        /// Twice the looker's sight range R (<see cref="SightMap.SightRange"/>): a shared sighting farther than this is not seen.
+        /// </summary>
+        public float SharedReach;
+        /// <summary>
+        /// The characters this look saw, for the squad's set (null: a look that does not feed it, as a finder's read).
+        /// </summary>
+        public List<CharacterId>? SharedSeen;
+        /// <summary>
         /// The looker's own fight target (-1: none).
         /// </summary>
         public int FightTarget;
@@ -929,8 +959,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         scan.Sightings!.Clear();
         scan.FullTags = (world.Tick / every + i) % FarLooks == 0;
         scan.Far = picks || cold.InCombat || scan.FullTags;
+        if (scan.SharedSquad is not null) (scan.SharedSeen = _slots[i].SharedSeen ??= []).Clear();
         Look(ref scan);
         _slots[i].Heard = scan.Heard;
+
+        // The look ages the squad's shared sightings and adds what it saw (FUN_14085a070, FUN_1408593d0), committed serially.
+        if (scan.SharedSquad is not null) effects.Emit(i, i, SharedPassEffect, 0);
         if (cold.Medical.Incapacitated) return;   // lying: senses only, no fight to pick
 
         if (targets)
@@ -1023,8 +1057,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Block = keepSenses ? _slots[i].Senses ??= new SenseBlock() : _slots[i].Senses ?? new SenseBlock(),
             FightTarget = cold.InCombat && (Combat ?? world.SystemOf<CombatSystem>()) is { } combat
                 ? combat.StateOf(new CharacterId(i, prev[i].Generation)).TargetSlot : -1,
+            SharedSquad = SharedSquadOf(world, cold),
+            Shared = _shared,
+            SharedReach = 2 * world.Sight.SightRange(i, outdoor),
         };
     }
+
+    /// <summary>
+    /// The squad of <paramref name="cold"/> when it shares its sightings (<see cref="SharedSightings.Shares"/>), else null.
+    /// </summary>
+    static Squad? SharedSquadOf(World world, CharacterCold cold) =>
+        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { } squad && SharedSightings.Shares(world, squad) ? squad : null;
 
     /// <summary>
     /// The faction <paramref name="cold"/>'s squad is contracted to (<see cref="Scan.Employer"/>): the mission employer's (the hirer) for signal 12,
@@ -1113,6 +1156,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (b.Witnessed.Count > 0) Rewitness(b, s.World);
         VisitKin(ref s);
         VisitFighters(ref s);
+        VisitShared(ref s);
         s.Gathered = 0;
         s.FarPass = false;
         s.World.Grid.Query(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
@@ -1174,6 +1218,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         var b = _slots[looker].Senses ??= new SenseBlock();
         int gen = prev[target].Generation, k = b.IndexOf(target, gen);
+        if (SharedSquadOf(world, cold) is { } squad) _shared.Saw(squad, new CharacterId(target, gen));
 
         if (k >= 0)
         {
@@ -1338,10 +1383,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Senses a kin or fighter; true when the full block had no room for it (<see cref="Insert"/>), <paramref name="enemy"/> when it is tagged an
-    /// enemy.
+    /// Senses a kin or fighter, or with <paramref name="kin"/> false a shared sighting (an ordinary entry); true when the full block had no room
+    /// for it (<see cref="Insert"/>), <paramref name="enemy"/> when it is tagged an enemy.
     /// </summary>
-    static bool VisitKin(ref Scan s, int slot, int generation, out bool enemy)
+    static bool VisitKin(ref Scan s, int slot, int generation, out bool enemy, bool kin = true)
     {
         enemy = false;
         var prev = s.Table.Previous;
@@ -1356,11 +1401,29 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        bool kept = Insert(s.Block, at, e, (long)s.Tick, kin: true);
+        bool kept = Insert(s.Block, at, e, (long)s.Tick, kin);
         enemy = IsEnemy(e);
         if (s.NewEnemy < 0 && enemy) s.NewEnemy = slot;
 
         return !kept;
+    }
+
+    /// <summary>
+    /// The worker thread's list of a squad's shared sightings a look gathers (made on its first use).
+    /// </summary>
+    [ThreadStatic] static List<CharacterId>? s_shared;
+
+    /// <summary>
+    /// The shared sightings of a look: every character in the looker's squad's seen set is gathered (<c>FUN_140860900</c> adds them to the pass's
+    /// list, <b>Verified</b>) and sensed outside the quota as an ordinary entry; one with an entry was sensed again with the entries.
+    /// </summary>
+    static void VisitShared(ref Scan s)
+    {
+        if (s.SharedSquad is not { } squad) return;
+
+        var list = s_shared ??= [];
+        s.Shared.Gather(squad, list);
+        foreach (var id in list) VisitKin(ref s, id.Slot, id.Generation, out _, kin: false);
     }
 
     /// <summary>
@@ -1464,7 +1527,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         float stealth = sneaking ? Orders.Stealth(c) : -1;
         heard = false;
 
-        if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer))
+        // A character in the squad's shared sightings is seen within twice the range, and not at all beyond it: can-see's first test, before the
+        // place test, the cone, the spot meter and the ray (FUN_140857b10, Verified).
+        if (s.SharedSquad is { } squad && s.Shared.Holds(squad, new CharacterId(slot, other.Generation)))
+            seen = Vector3.Distance(s.Eye, other.Position) < s.SharedReach;
+        else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer))
         {
             float v = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth);
             if (v > 0 && !SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position)) v = 0;
@@ -1510,6 +1577,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                     (heard ? 1 : 0) | (Fighting(ref s, slot) || Regards(ref s, slot, c, other.Position, out _) ? 2 : 0));
             }
         }
+
+        if (seen) s.SharedSeen?.Add(new CharacterId(slot, other.Generation));
 
         return seen || heard;
     }
@@ -1913,12 +1982,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The finder of an attack goal of an NPC the AI runs (16, 21, 144, 34; docs/game/ai-tasks.md "Combat goals"), for its chooser
-    /// (<see cref="Ai.AiSystem"/>): of the characters its last look saw or heard, and those a squad mate's last look saw or heard (tagged an enemy,
-    /// or a neutral for 21) within twice the looker's range R (the squad's shared sightings, <c>GroupSense</c>, docs/game/perception.md: no view cone
-    /// or light test), the best by the target score that the goal's own test takes (<see cref="Candidate"/> with the goal's stance: relations, tags,
-    /// the post and path tests; 144 its home circle, 34 an attacker of an ally in its town). <see cref="CharacterId.None"/> (the factor 0) when there
-    /// is none, when the look picks no fights (<see cref="AggroSettings.AttackOnSight"/> off) or the looker cannot pick one (a slave, no relations,
-    /// no fighter). A pure read of the last looks and fights: any thread in the think.
+    /// (<see cref="Ai.AiSystem"/>): of the characters its last look saw or heard (a player squad's shared sightings among them,
+    /// <see cref="SharedSightings"/>), the best by the target score that the goal's own test takes (<see cref="Candidate"/> with the goal's stance:
+    /// relations, tags, the post and path tests; 144 its home circle, 34 an attacker of an ally in its town). <see cref="CharacterId.None"/> (the
+    /// factor 0) when there is none, when the look picks no fights (<see cref="AggroSettings.AttackOnSight"/> off) or the looker cannot pick one (a
+    /// slave, no relations, no fighter). A pure read of the last looks and fights: any thread in the think.
     /// </summary>
     public CharacterId FindFoe(World world, int slot, FoeFinder finder, IReadOnlyDictionary<int, int>? pending = null)
     {
@@ -1948,46 +2016,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         scan.Pending = pending;
         Pick(ref scan);
 
-        if (cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { Members.Count: > 1 } squad)
-            PickShared(world, slot, squad, own, 2 * range, neutrals, ref scan);
-
         return scan.Best >= 0 ? new CharacterId(scan.Best, table.Previous[scan.Best].Generation) : CharacterId.None;
-    }
-
-    /// <summary>
-    /// The squad's shared sightings of <see cref="FindFoe"/> (<c>GroupSense</c>): what the mates' last looks sensed (tagged an enemy, or a neutral
-    /// for 21), not down, unknown to the looker's own last look and within <paramref name="reach"/> of it, is weighed as a candidate.
-    /// </summary>
-    void PickShared(World world, int slot, Squad squad, SenseBlock own, float reach, bool neutrals, ref Scan scan)
-    {
-        var table = world.Characters;
-        var prev = table.Previous;
-        var eye = prev[slot].Position;
-        var wanted = SenseTag.Enemy | (neutrals ? SenseTag.Neutral : SenseTag.None);
-
-        foreach (var m in squad.Members)
-        {
-            if (m.Slot == slot || (uint)m.Slot >= (uint)_slots.Length || _slots[m.Slot].Generation != m.Generation
-                || _slots[m.Slot].Senses is not { } mate || mate.Enemies + (neutrals ? mate.Neutrals : 0) == 0)
-            {
-                continue;
-            }
-
-            foreach (var e in mate.EntryList)
-            {
-                int t = e.Target;
-
-                if (!e.Now || t == slot || (e.Tags & wanted) == 0 || (e.Tags & SenseTag.Ko) != 0 || (uint)t >= (uint)table.HighWater
-                    || !prev[t].Alive || prev[t].Generation != e.Generation
-                    || own.Knows(new CharacterId(t, e.Generation), now: true) || Vector3.DistanceSquared(prev[t].Position, eye) > reach * reach
-                    || table.Cold(t) is not { } c)
-                {
-                    continue;
-                }
-
-                Candidate(ref scan, t, c);
-            }
-        }
     }
 
     /// <summary>
@@ -2567,6 +2596,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public const int UntagEffect = 7;
 
     /// <summary>
+    /// The <see cref="Effect.Kind"/> of a look of a squad that shares its sightings: <c>Source</c> and <c>Target</c> the looker, its sightings in
+    /// its slot (<see cref="Slot.SharedSeen"/>).
+    /// </summary>
+    public const int SharedPassEffect = 8;
+
+    /// <summary>
     /// The dialogue event a sleeper says when it nearly wakes at a sneaking player (ALMOST_WOKE_UP, docs/game/dialogue.md).
     /// </summary>
     public const int AlmostWokeUpEvent = 47;
@@ -2627,6 +2662,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             case SightEffect:
                 TakeSighting(world, e);
                 break;
+            case SharedPassEffect:
+                SharePass(world, e.Source);
+                break;
         }
     }
 
@@ -2644,6 +2682,16 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         sneaker.StealthExposureTick = world.Tick;
         if (level >= StealthExposure.Noticed) Watch(world, sneaker, world.Characters.IdOf(e.Source), level);
+    }
+
+    /// <summary>
+    /// A <see cref="SharedPassEffect"/>: the look ages its squad's shared sightings and adds what it saw (<see cref="SharedSightings.Pass"/>).
+    /// </summary>
+    void SharePass(World world, int slot)
+    {
+        if (world.Characters.Cold(slot) is not { } cold || SharedSquadOf(world, cold) is not { } squad) return;
+
+        _shared.Pass(squad, world.Characters.IdOf(slot), _slots[slot].SharedSeen ?? []);
     }
 
     /// <summary>
@@ -2746,10 +2794,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// The looker's squad mates share its sighting, not its attack: the original shares a squad's sightings (<c>GroupSense</c>: a member counts a
-    /// character a mate saw or heard as seen within 2 R, with no view cone or light test, <c>FUN_140857b10</c>, Observed), and each member attacks
-    /// only by its own goals. A mate within twice its own range R of the target that has a mind and is not fighting is asked to think at the next
-    /// tick (its attack goals read the mates' sightings, <see cref="FindFoe"/>).
+    /// The looker's squad mates are asked to think, not to attack: a mate within twice its own range R of the target that has a mind and is not
+    /// fighting thinks at the next tick (engine replan trigger); its attack goals read its own senses (<see cref="FindFoe"/>), which hold a player
+    /// squad's shared sightings (<see cref="SharedSightings"/>).
     /// </summary>
     void AskMates(World world, CharacterTable table, int slot, int target)
     {
@@ -2986,6 +3033,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         for (int i = 0; i < _size; i++) HashSlot(ref hasher, _slots[i]);
 
         hasher.Add(Started);
+        _shared.Hash(ref hasher);
     }
 
     /// <summary>

@@ -975,6 +975,11 @@ public sealed class SightMap
     float BareRange(int looker, float outdoor) => (Inside(looker) ? IndoorSight : outdoor) * (0.5f + 0.5f * Daylight);
 
     /// <summary>
+    /// The looker's sight range R (<see cref="BareRange"/>): twice it bounds a squad's shared sightings (<c>FUN_140857b10</c>).
+    /// </summary>
+    public float SightRange(int looker, float outdoor) => BareRange(looker, outdoor);
+
+    /// <summary>
     /// The sight test of a looker of the player's faction (<c>FUN_140857b10</c>, <b>Verified</b> in the running original: the view-cone test
     /// <c>FUN_140852f70</c> runs only for a looker whose faction has no player flag, <c>+0x250</c>): seen (1) when they share a place
     /// (<see cref="SharePlace"/>) and the target is within R (<see cref="BareRange"/>, 3D); no cone, light, posture, on-top or stealth factor. A

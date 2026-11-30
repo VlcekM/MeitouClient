@@ -770,7 +770,8 @@ public class AggroTests
         using var a = Make(17, 1, TownRelations(), ai: true);
         a.Aggro.Combat = a.Combat;
         var o = new Vector2(2000, 2000);
-        var squad = a.SquadOf(Town, o, true, (o, 0f), (o + new Vector2(10, 0), 0f));
+        // The leader stands between the member and the bandit, so the member following it faces the bandit (an NPC squad shares no sightings).
+        var squad = a.SquadOf(Town, o, true, (o + new Vector2(0, 10), 0f), (o, 0f));
         CharacterId member = squad.Members[1];
         var follow = Goal(TaskType.FollowSquadleader, 1f, target: TaskTargetType.Leader);
         Lists(squad, [], [follow, Goal(TaskType.AttackEnemies)]);

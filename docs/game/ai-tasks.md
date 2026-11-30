@@ -1597,7 +1597,7 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
 - **Meitou, NPCs** (`AiSystem.Fights.cs`, [AI](../simulation.md#ai)): 16, 21, 144, 34, 143, 15 and 288 are priority-3 goals of the chooser (`TierRungs`), scored like every goal (desire x finder
   factor x weight x crowding, x1.25 for the current one; in their hours). Desires: 16 1 (0 Passive, sneaking outside a fight, prone), 21 / 34 1, 144 0.5, 15 / 288 as above, 143 the same as 15's (its registration's
   desire is AI slot 14 `FUN_140599b90`, which asks 15's finder `FUN_14099ca10` whatever the row, **Verified**; 143's own finder then multiplies); the factor is 1
-  with a pick for the attack goals (`AggroSystem.FindFoe`: the looker's sensed entries and its squad mates' within 2 R, the shared sightings) and the capped fight threat for the protect
+  with a pick for the attack goals (`AggroSystem.FindFoe`: the looker's sensed entries, a player squad's shared sightings among them) and the capped fight threat for the protect
   goals, whose pick is row 13's attacker (none: the goal fails). Engine gates: a character that cannot fight, crawls, runs away under Self preservation or mans a turret wants none. One whose
   lists hold no combat goal starts no fight and joins none: it only fights back when attacked (32 in the same chooser). Nothing else starts an NPC's fight on sight or pulls a mate in.
   - **Minds** (**Observed**, by reading `AiSystem.MindAndCrowd`): every non-player squad has a blackboard and full minds, a platoon a code mod holds (`HoldPlatoon`, off screen only) and one whose template
