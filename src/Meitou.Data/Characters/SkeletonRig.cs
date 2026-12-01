@@ -631,7 +631,10 @@ public sealed class PoseScratch
         foreach (int h in _rig.Order)
         {
             int parent = _rig.Parent[h];
-            var size = boneSize is null ? Vector3.One : boneSize[h];
+
+            // A shape made for a smaller rig (a code mod's rig with bones added after the body's) has no entry for the added handles: they
+            // take the neutral size, as bones no slider sets do.
+            var size = boneSize is null || h >= boneSize.Length ? Vector3.One : boneSize[h];
             if (parent < 0)
             {
                 DerivedPosition[h] = _pos[h];
@@ -642,7 +645,7 @@ public sealed class PoseScratch
             {
                 // Kenshi's modified Ogre: derived scale = bone size × own scale (not inherited); the child's offset × its positional size
                 // is scaled by the Y component of the parent's derived scale on all axes.
-                var positional = positionalSize is null ? Vector3.One : positionalSize[h];
+                var positional = positionalSize is null || h >= positionalSize.Length ? Vector3.One : positionalSize[h];
                 DerivedRotation[h] = DerivedRotation[parent] * _rot[h];
                 DerivedScale[h] = size * _scale[h];
                 DerivedPosition[h] = Vector3.Transform(_pos[h] * positional * DerivedScale[parent].Y,
