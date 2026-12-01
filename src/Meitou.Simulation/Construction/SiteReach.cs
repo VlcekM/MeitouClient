@@ -95,14 +95,26 @@ public static class SiteReach
     public const float FloorAbove = 10;
 
     /// <summary>
+    /// Allow for rounding between a saved furniture position and the room's floor collision (#1811: 0.0023 units at a Longhouse table).
+    /// </summary>
+    const float RoomFloorTolerance = 0.01f;
+
+    /// <summary>
     /// The floor under a site placed at <paramref name="at"/> as the navmesh shows it: the surface at its position nearest its height, unless that
     /// lies more than <see cref="FloorAbove"/> over it; then the site's own height. Furniture against a wall can stand where the floor's mesh is cut
     /// (the wall's collision takes the floor round it), so the only surface at its position is the storey above: taken as the floor, the builders'
     /// work spot went upstairs and they walked past the piece to stand over it. Observed (a player save, a Bughouse's storage ghost 14 from a metal
     /// interior wall: navmesh only at 335 over its 191).
     /// </summary>
-    public static float FloorAt(IWalkability walk, Vector3 at)
+    public static float FloorAt(IWalkability walk, Vector3 at) => FloorAt(walk, at, null);
+
+    /// <summary>
+    /// The room's floor at the site when the site rests on it or hangs above it, otherwise the navigation surface under the site.
+    /// </summary>
+    internal static float FloorAt(IWalkability walk, Vector3 at, float? roomFloor)
     {
+        if (roomFloor is { } floor && floor <= at.Y + RoomFloorTolerance) return floor;
+
         float ground = walk.GroundHeight(at.X, at.Z, at.Y);
         return ground <= at.Y + FloorAbove ? ground : at.Y;
     }

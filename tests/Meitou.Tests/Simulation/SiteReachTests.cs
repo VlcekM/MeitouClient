@@ -46,6 +46,21 @@ public class SiteReachTests
     }
 
     /// <summary>
+    /// A table's saved origin can sit just below its room floor where the navmesh sees only terrain under the house (#1811).
+    /// A wall fixture below an overhead slab still uses the floor beneath it.
+    /// </summary>
+    [Theory]
+    [InlineData(549.4342f, 549.4342f)]
+    [InlineData(585, 532.34485f)]
+    public void A_site_uses_its_room_floor_even_with_roundoff_but_skips_an_overhead_slab(float roomFloor, float expected)
+    {
+        var site = new Vector3(100, 549.4319f, 100);
+        var walk = new Storeys(lowerFloorCut: false, lower: 532.34485f);
+
+        Assert.Equal(expected, SiteReach.FloorAt(walk, site, roomFloor));
+    }
+
+    /// <summary>
     /// A two-storey building's navmesh: the lower floor at <c>lower</c> (missing where <c>lowerFloorCut</c>) and the upper at 335.
     /// </summary>
     sealed class Storeys(bool lowerFloorCut, float lower = 191) : IWalkability
