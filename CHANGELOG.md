@@ -3,6 +3,21 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.25.0
+
+- Stealth: a staggered failed KO no longer restarts, so the target fights back; a landed blow on a sneaking victim ends its sneaking (#1792)
+- Slavers and slaves: slavers and guards take a handed-over body from its carrier, so it can't be picked up and sold again, and don't offer to buy a body already sold; slave processing fills the worker's free slots first and leaves weapons where the faction allows armed slaves (#1784, #1791)
+- First aid: NPC medics stop treating a patient who fights or no longer needs them; Shift+Medic also adds Splint Rigging (#1788)
+- Saves: a killed NPC whose body left the world leaves its platoon and no longer comes back knocked out (#1783)
+- Towns and camps: gate guards stand on the original's four gate posts, facing out; a residents' camp piece on its home is drawn with the home's open interior (#1775, #1790)
+- Building and jobs: an upgrade that owes no materials finishes (Fixes option, Hybrid Stone Mine II); Shift on a quick right-click loot adds the Foraging animals job (#1778, #1786)
+- Squad tabs pulse when a member away from the camera is attacked, with the name still readable; portrait danger reads the threat to that character (#1779)
+- Characters: the armour clipping fix is on by default (a saved off is turned on) and no longer pushes clear of hidden skin; heels mods' non-ASCII subfolders are skipped, as the original does (#1777)
+- Settings: Full screen offers Window, Borderless and Exclusive, Resolution lists the monitor's modes; new audio Output device row, and a change of the system's default device is now followed; storage put/take priorities only in the Meitou UI
+- F10 tools: Edit characters lists the inspected NPC; Rebuild navmesh zone rebuilds the zone under the camera, and a rebuilt mesh is always republished
+- Data folder: the game keeps its settings, saves and caches where the launcher points MEITOU_DATA_DIR, so they follow a moved install
+- Code mods (API v4): carriers, moving meshes, generated sounds, world objects, windows, navmesh shapes, ground types, order takers and foliage collision; equipment slot labels; a lost limb's notice says how it was lost; a mod's carrier of the guard's own squad still lets go of a handed-over body; RE_Kenshi mods can declare "MeitouCompatibleMod": true (#1784, #1789)
+
 ## v0.24.5
 
 - Squads and sight: a player squad shares sightings as the original's GroupSense, aged by its living members; NPC squads no longer share foes; gunners on towers see the ground below (#1771)
