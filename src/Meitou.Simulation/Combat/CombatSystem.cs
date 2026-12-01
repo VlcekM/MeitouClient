@@ -570,7 +570,8 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                 ? (TaskType.AttackAttackersOf, TaskSource.Reaction)
                 : (TaskType.AttackEnemies, TaskSource.Goal);
         var request = new TaskRequest(CharacterTask.Attack, order.Row ?? row, order.Source ?? source) { Target = target, Job = order.Job };
-        bool again = table.Next[a].Task == (byte)CharacterTask.Attack && cold.Running?.Target == target;   // a fight re-ordered: not news
+        // a fight re-ordered, or its goal's asked again after an end without a choice: not news
+        bool again = order.Resumes || table.Next[a].Task == (byte)CharacterTask.Attack && cold.Running?.Target == target;
 
         if (TaskStart.Start(world, a, request) != StartResult.Started) return false;
         if (!again) world.Events.Fight(world, a, t, order.Cause ?? DefaultCause(order));

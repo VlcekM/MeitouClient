@@ -226,12 +226,13 @@ internal sealed class TownTravel(PopulationData data)
     }
 
     /// <summary>
-    /// The walk's run under threat (the tail of <c>FUN_1405c68a0</c>, <b>Verified</b>): the mover keeps the start's mode, but runs (mode 2,
-    /// <see cref="SpeedMode.Free"/>) while the sensed others' aggression (<see cref="Perception.SenseBlock.Aggression"/>, AI <c>+0xb8</c>), its
-    /// own goal's (<see cref="TaskAggression.OfGoal"/>, status <c>+0xac</c>) or the threat to its faction
-    /// (<see cref="Perception.SenseBlock.ThreatToAllies"/>, AI <c>+0xb4</c>) is above 0. The pace cap stays the functor's.
+    /// A walk's run under threat (the tail of the move helper <c>FUN_1405c68a0</c>, run by this walk's update and by every <c>Task_Move</c>
+    /// update, <b>Verified</b>): the mover keeps the start's mode, but runs (mode 2, <see cref="SpeedMode.Free"/>) while the sensed others'
+    /// aggression (<see cref="Perception.SenseBlock.Aggression"/>, AI <c>+0xb8</c>), its own goal's (<see cref="TaskAggression.OfGoal"/>,
+    /// status <c>+0xac</c>) or the threat to its faction (<see cref="Perception.SenseBlock.ThreatToAllies"/>, AI <c>+0xb4</c>) is above 0. The
+    /// pace cap stays the functor's.
     /// </summary>
-    static byte UnderThreat(World world, int slot, CharacterCold cold, byte mode)
+    internal static byte UnderThreat(World world, int slot, CharacterCold cold, byte mode)
     {
         var senses = Bodies.CharacterFacts.Senses(world, slot);
         bool threat = senses is { Aggression: > 0 } or { ThreatToAllies: > 0 } || TaskAggression.OfGoal(cold) > 0;

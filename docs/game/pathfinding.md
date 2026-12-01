@@ -74,11 +74,20 @@ The carry-out tasks 224 / 274 go through neither reader: their start (`FUN_14033
 
 ### Running after a moving target
 
-Task_Move's update (`FUN_140354600`, Task_Move vtable `0x10`, **Verified**) runs every frame. It re-aims at its target (`FUN_1405c68a0`, which applies the mover's own mode),
+Task_Move's update (`FUN_140354600`, Task_Move vtable `0x10`, **Verified**) runs every frame. It re-aims at its target (the move helper `FUN_1405c68a0`, which applies the mover's own mode
+and then sets mode 2 while the mover's AI senses aggression, AI `+0xb8`, its own goal intends some, status `+0xac`, or its faction is threatened, AI `+0xb4`:
+[senses](perception.md#senses); for every faction, the player's too),
 then, when the target is a character (vfunc `0x20` = 1) whose current speed (Character vfunc `0x48` `FUN_1405c83d0`: the mover's `+0xb8`) is above 20 (`DAT_141683188`),
 sets the mover to mode 2, run. The mode setter (`FUN_140665150`, CharMovement vfunc `0xa8`) gives `+0xbc` the race walk speed for 0, 55 for 1, 999 for 2 and 3.
 **Observed** (Frida on 1.0.65, Rebirth): workmasters run after a jogging slave and walk again once it stops. Meitou: `SpeedMode.Chasing`, used by the Shout job's
 walk to its slave (188, `move_on_free_will` toward it). Meitou's other walks aim at positions.
+
+The mover's own mode (`+0x20`) is 0, walk, from its constructor (`FUN_140664ec0`), then whatever wrote it last, among them the save's `speed mode`, a speed order, a
+recruit's and dialogue action 23's 2, the move-task start above and the carry-out's 0. The task factory `FUN_14032ebd0` builds `Task_Move` with no mode of its own (4) for rows 1, 29 and 40
+and with 2 for row 67 (**Verified**, decompile). So the Moving step a goal's plan puts in front of a fight on a target beyond 50 m ([leaving a fight](combat.md#leaving-a-fight))
+starts an NPC at its package's speed mode, else its squad's force speed, a carrier's walk raised to a jog, else in the mover's own mode, and a player character in its own; either
+runs while the helper's threat test holds (an attack goal 16, 21 or 144 intends aggression, so its mover always runs) or the target moves faster than 20. Meitou:
+`AiSystem.MoveMode`, `NpcMoveStart`, `TownTravel.UnderThreat`; the mover's own mode is `CharacterCold.RunSpeed`, which Meitou starts at 2 for every character (engine).
 
 ### Bodies in the way
 

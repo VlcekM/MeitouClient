@@ -370,6 +370,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             bool down = DecisionSystem.Down(cold);
             bool replan = mind.ReplanAsked && !down;
             mind.Replan = false;
+            mind.Replanned = replan;
             if (!down) mind.ReplanAsked = false;
             if (row is not null) row.Thought = true;
             ThinkOne(world, i, cold, mind, squad, board, row, hour, replan);
@@ -747,7 +748,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     void FightOver(World world, int slot, AiMind mind, AiGoal goal)
     {
         AskFightOver(world, slot, goal.Task.Type, mind, goal.Task.Target);
-        if (!BeyondAttackRow(world, slot, mind, mind.FightTarget, out _)) return;
+        if (!BeyondAttackRow(world, slot, mind.FightTarget, out _)) return;
 
         mind.FightTarget = CharacterId.None;
         mind.FightOver = false;
@@ -843,7 +844,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             CharacterTask.GoTo => mind.Behaviour is AiBehaviour.Post or AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.GoHome
                 or AiBehaviour.Patrol or AiBehaviour.Turret or AiBehaviour.TownNode or AiBehaviour.Shop or AiBehaviour.Relax
                 or AiBehaviour.ToTown or AiBehaviour.Travel or AiBehaviour.Work or AiBehaviour.Investigate
-                or AiBehaviour.PatrolTown || RunsDitchStep(cold) || RunsOwnFlight(cold, mind),
+                or AiBehaviour.PatrolTown || RunsDitchStep(cold) || RunsOwnFlight(cold, mind) || ClosingIn(cold, mind),
             CharacterTask.Rest => mind.Behaviour is AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.Relax,
             // In the bed it went to (or lying in one when loaded, before its first think, or laid in by a carrier while it was down: no task of
             // its own keeps it there, and its goal of before then is stale), its think lets it lie on or gets it out (Act).
@@ -851,6 +852,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 && (mind.Behaviour == AiBehaviour.Sleep || mind.Goal is null || cold.Running?.Runs(CharacterTask.Sleep) != true),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Whether the character walks the Moving step in front of its goal's fight (<see cref="ClosesIn"/>): its goal's walk under a combat goal, or
+    /// under Self preservation on its fight step.
+    /// </summary>
+    static bool ClosingIn(CharacterCold cold, AiMind mind)
+    {
+        bool fights = mind.Behaviour == AiBehaviour.Fight
+            || mind.Behaviour == AiBehaviour.SelfPreserve && mind.Step is not (TaskType.RunAway or TaskType.UseTurret);
+
+        return fights && cold.Running is { Task: CharacterTask.GoTo, Source: TaskSource.Goal } run && run.Row == mind.Goal?.Task.Type;
     }
 
     /// <summary>
