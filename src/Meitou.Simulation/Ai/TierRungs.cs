@@ -152,6 +152,7 @@ internal sealed class TierRungs : ITierRungs
     {
         if (!AiSystem.TaskCommitOver(_world, _mind)) return;
 
+        if (_mind.Goal?.Task.Type == TaskType.StayInHome) _mind.RedrawStaySeat = true;
         _replan = true;
         _mind.CommitEnded = true;
     }

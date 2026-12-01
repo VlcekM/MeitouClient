@@ -124,9 +124,11 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// How near a home's position counts as at home (units; engine stand-in for the original's inside-the-building test).
+    /// How near a home's position counts as at home (units; engine stand-in for the original's inside-the-building test), and the wider reach
+    /// (<see cref="CampHomeRadius"/>) when the home has nest-camp furniture stood round it (a ruin has no interior, and <c>nest housecamp</c>
+    /// places furniture within 60 of it).
     /// </summary>
-    const float HomeRadius = 20;
+    const float HomeRadius = 20, CampHomeRadius = 60;
 
     /// <summary>
     /// The steps the engine carries out besides a goal's own (docs/simulation.md "Planner"): moving and running (the goal's walk), travelling to the
@@ -605,6 +607,13 @@ public sealed partial class AiSystem
             var mind = _world.Characters.Cold(_slot)?.Ai;
             if (mind is not null && mind.ArrivedThere(Flat(t.Position), p)) return true;   // its walk there ended on its own (isAtLocation)
             if (t.Kind == Targets.Work) return AtWorkTarget(t.Position, mind?.WorkRange ?? WorkReach);
+            if (t.Kind == Targets.Seat && PretendedSeat(t.Position) is { } piece)
+            {
+                var marker = _system._work.PieceMarkerOf(piece, p, _world.Walkability);
+                float reach = _system._work.PieceRangeOf(piece);
+                return MathF.Abs(p.Y - marker.Y) < Construction.SiteReach.HeightLimit(false, piece.Piece is not null)
+                    && AtWork(in Me, marker, reach);
+            }
             float slack = t.Kind switch
             {
                 Targets.Store or Targets.Supply => StoreSlack,
@@ -813,8 +822,12 @@ public sealed partial class AiSystem
             StateType.AmInsideTargetBuilding => _board.Home is not { } inHome
                 || (inHome.RuntimeKey is null ? _world.Sight.BuildingOf(_slot) == inHome.Key
                     : Vector2.DistanceSquared(Flat(Me.Position), Flat(inHome.Position)) <= HomeRadius * HomeRadius),
-            StateType.IsAtHome => _board.Home is not { } home || _mind.HomeUnreachable
-                || Vector2.DistanceSquared(Flat(Me.Position), Flat(home.Position)) <= HomeRadius * HomeRadius,
+            // AI::isAtHome (FUN_1409996a0, Verified): inside a building of Ownerships +0x58, or outdoors in a town of it. Meitou checks Home and
+            // OwnHome (bar packages set Home to the bar while StayInHome uses OwnHome): inside the building, or within HomeRadius (CampHomeRadius
+            // when a ruined home has nest-camp furniture around it).
+            StateType.IsAtHome => (_board.Home is null && _board.OwnHome is null) || _mind.HomeUnreachable
+                || (_board.Home is { } home && AtHomeBuilding(home))
+                || (_board.OwnHome is { } ownHome && !ReferenceEquals(ownHome, _board.Home) && AtHomeBuilding(ownHome)),
             // Without a town it is never at its home town; its destination town (patrolling in town) is wherever it is.
             StateType.IsAtHomeTown => !_board.HomeTown.IsNone && _system.AtHomeTown(_world, _mind.Squad, _board, _world.Characters.IdOf(_slot)),
             // 36 and 94 (FUN_140507610): the squad's town with the home fallback against the status town; 32 (FUN_1405075d0) the town without it.
@@ -966,6 +979,28 @@ public sealed partial class AiSystem
             }
 
             return default;
+        }
+
+        /// <summary>
+        /// The claimed workstation or training dummy at <paramref name="at"/> that the character pretend-operates (staying home or sitting around);
+        /// null for a chair or any other target.
+        /// </summary>
+        Data.World.HomeSpot? PretendedSeat(Vector3 at)
+        {
+            if (_board.SeatClaims.TryGetValue(_slot, out var stay) && Pretended(stay.Kind) && stay.Position == at) return stay;
+            if (_board.SitClaims.TryGetValue(_slot, out var sit) && Pretended(sit.Spot.Kind) && sit.Spot.Position == at) return sit.Spot;
+            return null;
+        }
+
+        /// <summary>
+        /// Whether the bound character is at <paramref name="home"/> for <see cref="StateType.IsAtHome"/>: inside the town building, or within
+        /// <see cref="HomeRadius"/> (<see cref="CampHomeRadius"/> when nest-camp furniture stands around it).
+        /// </summary>
+        bool AtHomeBuilding(Data.World.TownBuilding home)
+        {
+            if (home.RuntimeKey is null && _world.Sight.BuildingOf(_slot) == home.Key) return true;
+            float radius = _world.NestBuildings.FurnitureOf(home.Key).Count > 0 ? CampHomeRadius : HomeRadius;
+            return Vector2.DistanceSquared(Flat(Me.Position), Flat(home.Position)) <= radius * radius;
         }
 
         /// <summary>
