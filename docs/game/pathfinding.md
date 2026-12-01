@@ -731,6 +731,7 @@ limited to kept ones, else a door joined to a pruned landing satisfied the door 
 Metal Wallhouse `51.43:1281-Dialogue-INGAME`).
 **Doorless interiors** (engine choice): an intact building with an interior mask and no `doors` (an open doorway) links its interior's open edges
 to the exterior's that run along them within `NavInteriors.HullJoinDistance` (2.5; both are cut on the hull's line); ruins likewise ("Ruin joins").
+A building with doors also hull-joins any walkable interior component unreachable from its door polygons over edges at least `SeedPruner.MinPortalWidth` (9) wide (engine choice: supports buildings that combine a doored room with a separate doorless room or open porch inside one trigger hull while leaving doored components and narrow pockets untouched; `--compare-interiors` across 20.32, 14.5, 47.16, 50.24, 21.42, 38.29, 7.30 and 33.29 unchanged).
 **Observed** (zone 7.30, Hive Village, `meitou-tools navmesh`, issue #71): the Hive Commune Huts had no door join, so no path from the street
 reached their floors; with it all five in 7.30 (and `48-` with 7.31 loaded) are reached and left through the hut's doorway; no join in 20.32, 21.32,
 18.35, 19.29, 24.27, 9 in 10.31 (Hive Commune Huts). Joined edges may lie up to 6 apart (`NavInteriors.JoinDistance`), so an A* portal across a link takes the overlap with that gap. **Observed** (zone 21.31,
