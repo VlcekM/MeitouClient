@@ -1047,7 +1047,6 @@ public class AggroTests
         Assert.InRange(Vector3.Distance(at, a.World.Characters.Next[victim.Slot].Position), 0, 0.5f);
     }
 
-
     /// <summary>
     /// A player character's protect fight without a target (row 13 from its goal) ends while an enemy fights one of its allies beyond its pick range
     /// (docs/game/combat.md "Leaving a fight", <see cref="TargetScore.PlayerRange"/>), and goes on within it, where the enemy is a target it can
@@ -1086,8 +1085,16 @@ public class AggroTests
 
         a.World.RunTicks(150);
 
+        // Within the pick range it goes for the ally's raider (who may turn on it); beyond it, the raider is still on the ally and it stops.
+        if (fights)
+        {
+            Assert.True(a.Fighting(me), "joins its ally's fight");
+            Assert.Equal(raider.Slot, a.Combat.TargetOf(me.Slot, me.Generation).Slot);
+            return;
+        }
+
         Assert.Equal(ally.Slot, a.Combat.TargetOf(raider.Slot, raider.Generation).Slot);
-        Assert.Equal(fights, a.Fighting(me));
+        Assert.False(a.Fighting(me), "leaves the fight");
     }
 
     #endregion
