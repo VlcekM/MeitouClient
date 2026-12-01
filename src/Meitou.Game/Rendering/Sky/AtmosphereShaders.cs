@@ -584,12 +584,13 @@ static class AtmosphereShaders
             return normalize(mix(atmoSurfaceNormal, n, smoothstep(0.1, 0.4, dot(atmoSurfaceNormal, uAtmoLight.xyz))));
         }
         float atmoTranslucency = 0.0;   // how much sun a cut-out surface lets through from behind (objects.hlsl TRANSPARENCY)
-        // The character editor's stage (a fog distance of -2): the game's rtt.hlsl (docs/characters.md "Character editor"): one punctual light of colour 0.6 (CalcPunctualLight: diffuse
-        // pi * N.L * (1 - 0.04), GGX specular for roughness 1 - 0.99 * gloss, specular colour 0.04) plus the environment light of the irradiance and specular cubes
-        // (CalcEnvironmentLight), times the exposure 0.5, stored as it is in an 8-bit target (UNORM, as the icons). l: towards the light, v: towards the eye.
-        // hdr (Meitou's stage and portraits, a fog distance of -3, CharacterRenderer.Look): unclamped, for the preview resolve's tone map.
+        // The character editor's stage and the portraits: the game's rtt.hlsl (docs/characters.md "Character editor"): one punctual light of colour key, 0.6 on
+        // the stage and 0.7 for portraits (CalcPunctualLight: diffuse pi * N.L * (1 - 0.04), GGX specular for roughness 1 - 0.99 * gloss, specular colour 0.04)
+        // plus the environment light of the irradiance and specular cubes (CalcEnvironmentLight), times the exposure 0.5, stored as it is in an 8-bit target
+        // (UNORM, as the icons). l: towards the light, v: towards the eye.
+        // hdr (Meitou's stage and the portraits, CharacterRenderer.Look and PortraitKeyView): unclamped, for the preview resolve's tone map.
         // diffuseNl: the sun's diffuse term in place of the clamped N.L (the Meitou skin, CharacterShaders.skinDiffuse).
-        vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr, vec3 diffuseNl)
+        vec3 rttLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr, vec3 diffuseNl, float key)
         {
             const float PI = 3.14159265;
             vec3 specColour = mix(vec3(0.04), albedo, atmoMetalness);   // metalness as in kenshiLight (rtt.hlsl)
@@ -602,8 +603,8 @@ static class AtmosphereShaders
             float D = alphaSqr / (PI * denom * denom);
             float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
             float k = alpha * 0.5, k2 = k * k, vis = 1.0 / (lh * lh * (1.0 - k2) + k2);
-            vec3 sunSpecular = 0.6 * nl * D * (specColour + (1.0 - specColour) * fresnel) * vis / PI;
-            vec3 sunDiffuse = PI * diffuseNl * 0.6 * fresnelDiffuse;
+            vec3 sunSpecular = key * nl * D * (specColour + (1.0 - specColour) * fresnel) * vis / PI;
+            vec3 sunDiffuse = PI * diffuseNl * key * fresnelDiffuse;
             vec3 envDiffuse = atmoIrradiance(n) * fresnelDiffuse;
             vec3 envSpecular = vec3(0.0);
             if (uAtmoMaps.y > 0.5)
@@ -615,7 +616,7 @@ static class AtmosphereShaders
             vec3 lit = (albedo * (sunDiffuse + envDiffuse) + sunSpecular + envSpecular) * 0.5;
             return hdr ? lit : clamp(lit, 0.0, 1.0);
         }
-        vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr) { return stageLight(albedo, n, v, l, gloss, hdr, vec3(clamp(dot(n, l), 0.0, 1.0))); }
+        vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr) { return rttLight(albedo, n, v, l, gloss, hdr, vec3(clamp(dot(n, l), 0.0, 1.0)), 0.6); }
         // What a lit fragment writes to the GI resolve's surface target (GiResolveShaders.WithAlbedo; RGBA32UI, 0: no probes here), set by kenshiLight:
         // x, y the shading normal's octahedral position (16 bits each), z sqrt(albedo) red | green << 8, w blue | takes the probes << 8 | interior << 9 | gloss << 10
         // (with the reflections on: 1 + gloss * 62, else 0) | traced << 16 | receiver << 17 (with the traced sun, docs/render-shadows.md "Traced sun": also from the

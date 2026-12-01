@@ -763,7 +763,7 @@ static class CharacterShaders
             if (!overlay) surfaceAlpha = 1.0;   // only an overlay is blended
             else if (surfaceAlpha <= 0.002) DISCARD;
             if (cut) DISCARD;
-            if (view.fogDistance < -4.5) { fragColour = vec4(0.0); return; }   // a studio depth draw (CharacterRenderer.Studio): the cut-outs only
+            if (view.fogDistance == -5.0) { fragColour = vec4(0.0); return; }   // a studio depth draw (CharacterRenderer.Studio): the cut-outs only
             // The game writes character albedo darkened: 0.7 for bodies, heads and hair (character.hlsl DARKEN), 0.8 for worn items (skin.hlsl); not its icons (rtticons.hlsl,
             // a fog distance of -1).
             // An item attached with its own mesh (StaticObject, not Worn) is not darkened.
@@ -878,7 +878,7 @@ static class CharacterShaders
             }
             // The studio (Meitou, the previewsun switch; the editor's stage and the portraits, a fog distance of -4): a fixed warm sun and a sky over a sunlit
             // ground, so the still shows form without depending on the hour it was drawn (docs/character-renderer.md "Meitou stage and portraits").
-            else if (view.fogDistance < -3.5)
+            else if (view.fogDistance == -4.0)
             {
                 vec3 l = normalize(view.lightDir);
                 const vec3 studioSun = vec3(1.0, 0.92, 0.80) * 1.9;
@@ -895,13 +895,14 @@ static class CharacterShaders
                 if (surfaceOn) colour += surfaceSpecular(l) * studioSun * shade + surfaceAmbient(studioAmbient(n, skyOpen));
                 {{(Environment.GetEnvironmentVariable("MEITOU_STUDIO_DEBUG") == "1" ? "colour = vec3(shade, studioSky(vWorld, n), studioOcclusion());" : "")}}
             }
-            // The editor's stage (CharacterRenderer.DrawStage, a fog distance of -2): the game's rtt.hlsl (AtmosphereShaders.stageLight); -3 the same unclamped (Meitou's stage and
-            // portraits, which also take the Meitou skin; the game's stage keeps its plain N.L).
+            // The game's rtt.hlsl: the portrait key (-6) and the character editor's override (-2, or -3 for the enhanced stage).
             else if (view.fogDistance < -1.5)
             {
                 vec3 l = normalize(view.lightDir);
-                colour = stageLight(albedo, n, v, l, gloss, view.fogDistance < -2.5, skinDiffuse(n, smoothNormal, l, curvature, view.fogDistance < -2.5 ? skin : 0.0, albedo));
-                if (surfaceOn) colour += surfaceSpecular(l) * 0.3;   // the stage light's 0.6, its exposure 0.5
+                bool hdr = view.fogDistance < -2.5;
+                float key = view.fogDistance == {{F(CharacterRenderer.PortraitKeyView)}} ? 0.7 : 0.6;
+                colour = rttLight(albedo, n, v, l, gloss, hdr, skinDiffuse(n, smoothNormal, l, curvature, hdr ? skin : 0.0, albedo), key);
+                if (surfaceOn) colour += surfaceSpecular(l) * key * 0.5;
             }
             else if (view.fogDistance < 0.0)
             {
@@ -930,7 +931,6 @@ static class CharacterShaders
             {
                 vec3 l = normalize(view.lightDir);
                 float diff = max(dot(n, l), 0.0);
-                // The portraits' plain model takes the Meitou skin too (the switch, per race).
                 vec3 diffSkin = skinDiffuse(n, smoothNormal, l, curvature, skin, albedo);
                 vec3 ambient = mix(vec3(0.22, 0.20, 0.18), vec3(0.42, 0.45, 0.50), 0.5 + 0.5 * n.y);
                 vec3 h = normalize(l + v);

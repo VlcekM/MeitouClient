@@ -13,11 +13,15 @@ public readonly record struct PortraitRequest(long Key, int Cell, uint Serial);
 
 /// <summary>
 /// The squad portraits (docs/character-renderer.md "Portraits"): each requested character drawn into its cell of one atlas, from the camera the
-/// original places by the race's <c>portrait distance</c> and <c>portrait offset</c> round the head bone, lit by the shader's plain model (no fog,
-/// sky or shadows).
+/// original places by the race's <c>portrait distance</c> and <c>portrait offset</c> round the head bone, lit by its portrait key or the studio.
 /// </summary>
 internal sealed unsafe partial class CharacterRenderer
 {
+    /// <summary>
+    /// The fog distance that marks a view lit by the original portrait key (<see cref="PortraitPose.KeyLight"/>) in <see cref="CharacterShaders"/>.
+    /// </summary>
+    internal const float PortraitKeyView = -6;
+
     /// <summary>
     /// A cell's pitch in pixels and the atlas's cells across and down. A portrait fills <see cref="PortraitSizeFor"/> of its cell from the corner:
     /// the original's 128 px faithfully, the whole 256 px enhanced (the squad bar shows them 120 to 230 px wide from 1080 to 4K lines, so a 128 px
@@ -281,10 +285,11 @@ internal sealed unsafe partial class CharacterRenderer
         foreach (var request in PortraitRequests)
         {
             if (!DueNow(request, out int index)) continue;
-            var pose = BeginPortraitPose(request, index);
+            bool studio = StudioOn && StudioMapsReady();
+            var pose = BeginPortraitPose(request, index, studio);
             try
             {
-                DrawPortraitHdr(index, in pose);
+                DrawPortraitHdr(index, in pose, studio);
             }
             finally
             {
@@ -299,13 +304,10 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// <paramref name="index"/>'s posed character into the whole half-float square, through the studio when it is on.
     /// </summary>
-    void DrawPortraitHdr(int index, in PortraitPose pose)
+    void DrawPortraitHdr(int index, in PortraitPose pose, bool studio)
     {
         int size = _portraitHdr!.Desc.Width;
-        var constants = new ViewConstants { ViewProjection = pose.View * pose.Projection, Eye = pose.Eye, LightDir = pose.Light };
-
-        // The studio (previewsun): its sun from the front on the camera's right, 35 degrees up, its shadow and occlusion drawn first.
-        if (StudioOn && StudioMapsReady()) constants = PortraitStudioView(index, in pose, constants.ViewProjection, size);
+        var constants = studio ? PortraitStudioView(index, in pose, pose.View * pose.Projection, size) : pose.KeyLight;
 
         var cmd = Gpu.BeginNative("portrait");
         var target = PassTargets.Of(_portraitHdr, _portraitHdrDepth);
@@ -360,11 +362,10 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     void DrawPortraitCell(IGpuCommandList cmd, PortraitRequest request, int index, PixelViewport viewport, PixelRect rect)
     {
-        var pose = BeginPortraitPose(request, index);
+        var pose = BeginPortraitPose(request, index, studio: false);
         try
         {
-            var constants = new ViewConstants { ViewProjection = pose.View * pose.Projection, Eye = pose.Eye, LightDir = pose.Light };
-            DrawPortraitView(cmd, index, viewport, rect, constants, pose.Eye);
+            DrawPortraitView(cmd, index, viewport, rect, pose.KeyLight, pose.Eye);
         }
         finally
         {
@@ -375,30 +376,40 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// The still pose and camera of a portrait being drawn, and what <see cref="EndPortraitPose"/> puts back.
     /// </summary>
-    readonly record struct PortraitPose(Vector3 Eye, Matrix4x4 View, Matrix4x4 Projection, Vector3 Light,
-        Transient Bones, Transient PreviousBones, int BoneBase, int AttachBase, bool Weapon, bool Ranged);
+    readonly record struct PortraitPose(Vector3 Eye, Matrix4x4 View, Matrix4x4 Projection, Matrix4x4 World,
+        Transient Bones, Transient PreviousBones, int BoneBase, int AttachBase, bool Weapon, bool Ranged)
+    {
+        /// <summary>
+        /// The original portrait workspace's key (<c>Deferred_RTT</c> in deferred.material: towards the light (1, 1, 2)), in its unrotated scene.
+        /// </summary>
+        public ViewConstants KeyLight => new()
+        {
+            ViewProjection = View * Projection,
+            Eye = Eye,
+            LightDir = new(1, 1, 2),
+            FogDistance = PortraitKeyView,
+        };
+    }
 
     /// <summary>
     /// Poses <paramref name="index"/>'s character still for <paramref name="request"/>'s portrait (this view's own bone memory and attachments past
     /// the frame's, weapon sheathed) and places its camera; <see cref="EndPortraitPose"/> restores the live pose.
     /// </summary>
-    PortraitPose BeginPortraitPose(PortraitRequest request, int index)
+    PortraitPose BeginPortraitPose(PortraitRequest request, int index, bool studio)
     {
         ref var l = ref _live[index];
         var head = PosePortrait(in l);
         _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, l.Asset, l.Radius,
             l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
-        var (eye, target) = PortraitCamera(in l, head, request.Serial);
+
+        // Kenshi draws the character unrotated at the origin. Its key and environment maps stay fixed as the portrait camera turns.
+        var portraitWorld = studio ? l.World : Matrix4x4.CreateScale(l.World.ScaleLength());
+        var (eye, target) = PortraitCamera(in l, portraitWorld, head, request.Serial);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(PortraitFieldOfView, 1, 0.5f, 400);
 
-        // The key light from the camera's side, above and a little to the left.
-        var toEye = Vector3.Normalize(eye - target);
-        var left = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, toEye));
-        var light = Vector3.Normalize(toEye + 0.7f * Vector3.UnitY + 0.4f * left);
-
         // The still pose's palette in place of the live one, the live one kept in the pose for EndPortraitPose.
-        var pose = new PortraitPose(eye, view, projection, light, _bones, _previousBones, l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn);
+        var pose = new PortraitPose(eye, view, projection, l.World, _bones, _previousBones, l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn);
         int bonesCount = l.Asset.PaletteCount;
         _bones = _previousBones = AllocateConstants((ulong)Math.Max(bonesCount, 1) * 64, 256);
         _portraitBones.AsSpan(0, bonesCount).CopyTo(new Span<Matrix4x4>(_bones.Pointer, bonesCount));
@@ -406,7 +417,8 @@ internal sealed unsafe partial class CharacterRenderer
             Array.Resize(ref _attach, _attachCount + l.Asset.AttachCount);
         _portraitAttach.AsSpan(0, l.Asset.AttachCount).CopyTo(_attach.AsSpan(_attachCount));
 
-        // Stowed: the parts ShowsInPortrait names, whose records the update kept.
+        // The portrait's world in place of the live one; stowed: the parts ShowsInPortrait names, whose records the update kept.
+        l.World = portraitWorld;
         (l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn) = (0, _attachCount, false, false);
 
         return pose;
@@ -419,6 +431,7 @@ internal sealed unsafe partial class CharacterRenderer
     {
         ref var l = ref _live[index];
         (_bones, _previousBones) = (pose.Bones, pose.PreviousBones);
+        l.World = pose.World;
         (l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn) = (pose.BoneBase, pose.AttachBase, pose.Weapon, pose.Ranged);
     }
 
@@ -437,8 +450,7 @@ internal sealed unsafe partial class CharacterRenderer
         cmd.Clear(true, default, true, 1, rect);
         Gpu.SetPassViewport(viewport, rect);
 
-        // The shader's plain model or the studio (fixed lights: a portrait is a still and does not follow the sky), unclamped either way; enhanced,
-        // the resolve finishes it.
+        // Both the portrait key and the studio are independent of the world sky. The enhanced resolve finishes the HDR view.
         _portraitLive = index;
         try
         {
@@ -556,16 +568,16 @@ internal sealed unsafe partial class CharacterRenderer
     /// (in the model's axes, times the character's size) from <c>portrait distance</c> along the model's front, turned about the vertical by up to 45
     /// degrees either way and about the side axis by a few degrees, both by the character's serial.
     /// </summary>
-    static (Vector3 Eye, Vector3 Target) PortraitCamera(in Live l, Vector3 head, uint serial)
+    static (Vector3 Eye, Vector3 Target) PortraitCamera(in Live l, Matrix4x4 world, Vector3 head, uint serial)
     {
         var race = l.Asset.Appearance.Race;
-        float scale = l.World.ScaleLength();
+        float scale = world.ScaleLength();
         var offset = new Vector3(race.GetFloat("portrait offset x"), race.GetFloat("portrait offset y"), race.GetFloat("portrait offset z"));
-        var target = Vector3.Transform(head, l.World) + Vector3.TransformNormal(offset, l.World);
+        var target = Vector3.Transform(head, world) + Vector3.TransformNormal(offset, world);
         float yaw = (serial % 500 / 1000f - 0.25f) * MathF.PI, pitch = (serial % 252 / 1000f - 0.083f) * MathF.PI;
         var local = Vector3.Transform(new Vector3(0, 0, race.GetFloat("portrait distance", 10)), Quaternion.CreateFromAxisAngle(Vector3.UnitY,
             yaw) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch));
-        var direction = Vector3.TransformNormal(local, l.World) / Math.Max(scale, 1e-3f);
+        var direction = Vector3.TransformNormal(local, world) / Math.Max(scale, 1e-3f);
         return (target + direction, target);
     }
 
