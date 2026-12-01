@@ -1068,8 +1068,8 @@ flies on into the stop point within 0.15 s. Needs the particle renderer: nothing
 **Observed** (decompile and disassembly). Origin: the fire gate (`FUN_14043aee0`) refreshes the gun (slot 2 `FUN_1404351f0`) from the crossbow's scene
 node in the shooter's `hands` (`Bip01 Prop2` with the attach offset; without built meshes the character's position + (0, 10, 0)); the muzzle (slot 9
 `FUN_140434fc0`) is that node's world position + its orientation x (`barrel pos Y`, `barrel pos Z`, 0), the place of loaded bolt 0 (base game: (-1, 5.9, 0),
-Spring Bat (-1, 1.75, 0)). The direction is normalise(aim point - muzzle) (slot 12), the aim point the target's `Bip01 Spine2` (`Spine1` for some targets)
-plus a lead of target velocity x distance / `shot speed` (first order, **Verified**; Meitou: `RangedTuning.AimHeight` 13 above the feet, a lying target's lying-hull middle), tilted by `randomDeviant(random x deviation)`. Flight: each frame a ray from the bolt along its z on the physics
+Spring Bat (-1, 1.75, 0)). The direction is normalise(aim point - muzzle) (slot 12), the aim point the target's `Bip01 Spine2` (`Bip01 Spine1` for animals, **Verified** `FUN_140436d10`)
+plus a lead of target velocity x distance / `shot speed` (first order, **Verified**; Meitou: `RangedTuning.AimHeight` 13 scaled by hull height relative to a 17-unit human hull for upright people, and the click hull's vertical middle for animals and lying bodies), tilted by `randomDeviant(random x deviation)`. Flight: each frame a ray from the bolt along its z on the physics
 thread (raycastClosestShape, group mask `0x087fde47`, read one frame late); a hit counts within 2 x the step. Groups tested: 0 and 1 (0: the characters' click hulls, below),
 2 terrain, 6 and 14 foliage, 9-12 building floors, 15-18 stairs, 19-22 furniture, 27 unwalkable roofs; not ragdolls, items, doors, interior hulls or
 passable parts. The shooter is skipped (`FUN_1400cd0b0`). The flight tests only what the physics scene holds: `FUN_1404380e0` has no case for

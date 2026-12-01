@@ -166,11 +166,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     public static bool CanBeLifted(World world, CharacterCold cold) => CanBeLifted(cold) || InOpenCage(world, cold) is not null || AwakeMate(cold);
 
     /// <summary>
-    /// A down body of a <c>carriable</c> race that someone else carries: what a snatching lift (<see cref="CharacterCold.Snatching"/>) may take from
-    /// its carrier.
+    /// A body of a <c>carriable</c> race that someone else carries (down or conscious: being carried satisfies state 7 <c>isTargetDown</c>,
+    /// <see cref="Bodies.CharacterFacts.TargetDown"/>): what a snatching lift (<see cref="CharacterCold.Snatching"/>) may take from its carrier.
     /// </summary>
     static bool Snatchable(CharacterCold cold) =>
-        cold is { Medical.Incapacitated: true, Race.Carriable: true, IsImprisoned: false } && !cold.CarriedBy.IsNone;
+        cold is { Race.Carriable: true, IsImprisoned: false } && !cold.CarriedBy.IsNone;
 
     /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
