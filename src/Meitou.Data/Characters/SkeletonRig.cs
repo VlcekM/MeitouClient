@@ -299,6 +299,45 @@ public sealed class SkeletonRig
     }
 
     /// <summary>
+    /// A rig of this skeleton with <paramref name="extra"/> bones after its own, for a code mod that drives bones of its own (a cape, a tail): the
+    /// skeleton's bones keep their handles and binding pose, and the new rig takes this one's animations, linked sources and link reader, so it
+    /// plays the same clips. This rig is not changed; an empty list gives this rig back. Built once per rig, not per pose: each added bone costs
+    /// its share of every later pose. Engine API, not in the original.
+    /// </summary>
+    /// <param name="extra">The bones to add, at handles <see cref="BoneCount"/> onwards in list order; each one's parent is a bone of this
+    /// skeleton or an earlier added bone.</param>
+    /// <exception cref="ArgumentException">A handle out of order, a name that is empty or already used, or a parent that is missing or not
+    /// before the bone.</exception>
+    public SkeletonRig WithExtraBones(IReadOnlyList<OgreBone> extra)
+    {
+        ArgumentNullException.ThrowIfNull(extra);
+        if (extra.Count == 0) return this;
+
+        var names = new HashSet<string>(_handles.Keys, StringComparer.Ordinal);
+        for (int i = 0; i < extra.Count; i++)
+        {
+            var bone = extra[i] ?? throw new ArgumentException($"added bone {i} is null", nameof(extra));
+            int handle = BoneCount + i;
+            if (bone.Handle != handle)
+                throw new ArgumentException($"added bone '{bone.Name}' has handle {bone.Handle}, expected {handle}", nameof(extra));
+            if (string.IsNullOrEmpty(bone.Name) || !names.Add(bone.Name))
+                throw new ArgumentException($"added bone {handle} has an empty or already used name '{bone.Name}'", nameof(extra));
+
+            // A parent among the skeleton's own bones or the bones added before it: no forward reference, so no cycle.
+            bool parentOk = bone.Parent is { } p && (p < BoneCount ? ByHandle[p] is not null : p < handle);
+            if (!parentOk)
+                throw new ArgumentException($"added bone '{bone.Name}' has parent {bone.Parent?.ToString() ?? "none"}, not a bone before it", nameof(extra));
+        }
+
+        var skeleton = new OgreSkeleton { Version = Skeleton.Version, StoredBlendMode = Skeleton.StoredBlendMode };
+        skeleton.Bones.AddRange(Skeleton.Bones);
+        skeleton.Bones.AddRange(extra);
+        skeleton.Animations.AddRange(Skeleton.Animations);
+        skeleton.AnimationLinks.AddRange(Skeleton.AnimationLinks);
+        return new SkeletonRig(skeleton, _linked, _linkSource);
+    }
+
+    /// <summary>
     /// A working set for posing on the calling thread; give it back with <see cref="Return"/>.
     /// </summary>
     public PoseScratch Rent()
