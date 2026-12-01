@@ -225,13 +225,13 @@ public static class SaveRotation
     public static float YawOf(Quaternion q)
     {
         var forward = Vector3.Transform(Vector3.UnitZ, q);
-        return MathF.Atan2(forward.X, forward.Z);
+        return StrictMathF.Atan2(forward.X, forward.Z);
     }
 
     /// <summary>
     /// The rotation of a yaw, about +Y.
     /// </summary>
-    public static Quaternion OfYaw(float yaw) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+    public static Quaternion OfYaw(float yaw) => SimRotation.AroundAxis(Vector3.UnitY, yaw);
 
     /// <summary>
     /// The smaller angle between two yaws.

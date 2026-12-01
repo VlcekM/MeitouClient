@@ -664,7 +664,7 @@ public sealed class SightMap
             var to = at - l.Position;
             float len = to.Length();
             float cos = len > 1e-4f ? Vector3.Dot(to / len, l.Direction) : 1;
-            float cosOuter = MathF.Cos(l.OuterAngle * 0.5f), cosInner = MathF.Cos(l.InnerAngle * 0.5f);
+            float cosOuter = StrictMathF.Cos(l.OuterAngle * 0.5f), cosInner = StrictMathF.Cos(l.InnerAngle * 0.5f);
             f *= Math.Clamp(cosInner != cosOuter ? (cos - cosOuter) / (cosInner - cosOuter) : cos >= cosOuter ? 1 : 0, 0, 1);
         }
         return LampGain * l.Intensity * PowerFactor(lamp) * f;

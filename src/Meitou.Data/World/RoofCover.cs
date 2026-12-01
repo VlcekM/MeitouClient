@@ -68,7 +68,7 @@ public sealed class RoofCover
     /// </summary>
     static Part? Level(Vector3[] corners, Matrix4x4 transform)
     {
-        float steepest = MathF.Cos(SteepestDegrees * MathF.PI / 180);
+        float steepest = StrictMathF.Cos(SteepestDegrees * MathF.PI / 180);
         var kept = new List<Vector3>();
         for (int i = 0; i + 2 < corners.Length; i += 3)
         {

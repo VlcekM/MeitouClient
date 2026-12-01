@@ -35,7 +35,7 @@ sealed class SeatBeds(GameDatabase db)
         if (!IsBedClip(clip) || NodesOf(site.Record) is not { Length: > 0 } nodes) return null;
 
         float yaw = TownBuildings.YawOf(site.Rotation);
-        var turn = Matrix4x4.CreateRotationY(yaw);
+        var turn = SimRotation.AroundY(yaw);
         (Vector3 At, float Yaw)? best = null;
         float bestDistance = float.MaxValue;
         foreach (var node in nodes)

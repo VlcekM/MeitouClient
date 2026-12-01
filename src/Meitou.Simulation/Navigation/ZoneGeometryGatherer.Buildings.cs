@@ -490,7 +490,7 @@ internal sealed partial class ZoneGeometryGatherer
     {
         int baseIndex = g.Vertices.Count / 3;
         foreach (var p in pts) g.AddVertex(p);
-        float cos = MathF.Cos(walkableSlope * MathF.PI / 180);
+        float cos = StrictMathF.Cos(walkableSlope * MathF.PI / 180);
         for (int t = 0; t < idx.Length; t += 3)
         {
             var a = pts[idx[t]];

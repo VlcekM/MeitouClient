@@ -170,7 +170,7 @@ public sealed partial class LockSystem
         }
 
         var face = new Vector2(spot.Centre.X, spot.Centre.Z) - Flat(next[s].Position);
-        if (face.LengthSquared() > 1e-4f) next[s].Yaw = MathF.Atan2(face.X, face.Y);
+        if (face.LengthSquared() > 1e-4f) next[s].Yaw = StrictMathF.Atan2(face.X, face.Y);
 
         if (UnlocksOwn(door, c, TargetOf(world, s)))
         {
@@ -764,7 +764,7 @@ public sealed partial class LockSystem
         if (c.BashTime < 0) c.BashTime = 0;
 
         var face = new Vector2(spot.Centre.X, spot.Centre.Z) - Flat(n.Position);
-        if (face.LengthSquared() > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Y);
+        if (face.LengthSquared() > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Y);
         return true;
     }
 

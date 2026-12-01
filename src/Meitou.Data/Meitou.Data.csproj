@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Meitou.Localisation" />
+    <Using Include="CoreMathSharp" />
   </ItemGroup>
 
   <ItemGroup>
@@ -16,6 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
+    <PackageReference Include="AndanteSoft.CoreMathSharp" Version="1.0.0" />
     <PackageReference Include="NVorbis" Version="0.10.5" />
   </ItemGroup>
 </Project>

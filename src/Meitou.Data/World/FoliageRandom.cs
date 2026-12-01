@@ -234,7 +234,7 @@ public static class FoliageNoise
         uint bits = BitConverter.SingleToUInt32Bits(f);
         int slot = (int)((bits ^ (bits >> 12)) & (WeightSlots - 1));
         if (cache.Fractions[slot] == bits) return cache.Weights[slot];
-        double w = (1.0 - Math.Cos(f * Pi)) * 0.5;
+        double w = (1.0 - StrictMath.Cos(f * Pi)) * 0.5;
         (cache.Fractions[slot], cache.Weights[slot]) = (bits, w);
         return w;
     }
@@ -266,8 +266,8 @@ public static class FoliageNoise
         }
         else
         {
-            wx = (1.0 - Math.Cos((x - fx0) * Pi)) * 0.5;
-            wz = (1.0 - Math.Cos((z - fz0) * Pi)) * 0.5;
+            wx = (1.0 - StrictMath.Cos((x - fx0) * Pi)) * 0.5;
+            wz = (1.0 - StrictMath.Cos((z - fz0) * Pi)) * 0.5;
             float fx1 = fx0 + 1, fz1 = fz0 + 1;
             (n00, n10, n01, n11) = (Smooth(fx0, fz0), Smooth(fx1, fz0), Smooth(fx0, fz1), Smooth(fx1, fz1));
         }

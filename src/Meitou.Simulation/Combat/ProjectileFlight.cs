@@ -288,11 +288,11 @@ sealed class ProjectileFlight
     static Vector3 Dropped(Vector3 direction, float dt)
     {
         var flat = new Vector2(direction.X, direction.Z);
-        float pitch = MathF.Asin(Math.Clamp(direction.Y, -1, 1)) - RangedFormulas.DropDegreesPerSecond * dt * (MathF.PI / 180);
+        float pitch = StrictMathF.Asin(Math.Clamp(direction.Y, -1, 1)) - RangedFormulas.DropDegreesPerSecond * dt * (MathF.PI / 180);
         pitch = MathF.Max(pitch, -MathF.PI / 2 + 1e-3f);
         flat = flat.LengthSquared() > 1e-8f ? Vector2.Normalize(flat) : Vector2.UnitY;
 
-        return new Vector3(flat.X * MathF.Cos(pitch), MathF.Sin(pitch), flat.Y * MathF.Cos(pitch));
+        return new Vector3(flat.X * StrictMathF.Cos(pitch), StrictMathF.Sin(pitch), flat.Y * StrictMathF.Cos(pitch));
     }
 
     /// <summary>

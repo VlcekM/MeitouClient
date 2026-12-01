@@ -912,7 +912,7 @@ sealed class HeldItems(PopulationData? data)
     static Vector3 AheadOf(World world, int slot)
     {
         ref var hot = ref world.Characters.Next[slot];
-        var ahead = new Vector3(MathF.Sin(hot.Yaw), 0, MathF.Cos(hot.Yaw));
+        var ahead = new Vector3(StrictMathF.Sin(hot.Yaw), 0, StrictMathF.Cos(hot.Yaw));
         for (float reach = DropReach; reach > 0; reach -= 0.5f)
         {
             var at = hot.Position + ahead * reach;

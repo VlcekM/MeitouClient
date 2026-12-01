@@ -192,7 +192,7 @@ public static class KenshiCamera
     {
         // Ry(yaw + pi) * Rx(pitch): the pivot's +Z is the view direction, the camera sits at -distance on it.
         float a = (yaw + MathF.PI) * 0.5f, b = pitch * 0.5f;
-        float aw = MathF.Cos(a), ay = MathF.Sin(a), bw = MathF.Cos(b), bx = MathF.Sin(b);
+        float aw = StrictMathF.Cos(a), ay = StrictMathF.Sin(a), bw = StrictMathF.Cos(b), bx = StrictMathF.Sin(b);
         var q = new System.Numerics.Vector4(aw * bw, aw * bx, ay * bw, -ay * bx);
         return (q.X < 0 ? -q : q, -distance);
     }
@@ -206,7 +206,7 @@ public static class KenshiCamera
         // The pivot's +Z in world space; a camera on the +Z side (zoom > 0) looks the other way.
         var forward = new System.Numerics.Vector3(2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y));
         if (zoom > 0) forward = -forward;
-        float yaw = MathF.Atan2(-forward.X, -forward.Z);
+        float yaw = StrictMathF.Atan2(-forward.X, -forward.Z);
         float pitch = MathF.Asin(Math.Clamp(-forward.Y, -1, 1));
         return (yaw, pitch, MathF.Abs(zoom));
     }

@@ -120,7 +120,7 @@ public static class ItemValue
     /// The weapon quality curve: 1 / (1 + e^(-(2s - 1) x 5 x 0.8)), 0.018 at quality 0, 0.5 at 50, 0.982 at 100 (constants read from the exe,
     /// <b>Verified</b>).
     /// </summary>
-    public static float Logistic(float s) => 1f / (1f + MathF.Exp(-((s * 2f - 1f) * 5f * 0.8f)));
+    public static float Logistic(float s) => 1f / (1f + StrictMathF.Exp(-((s * 2f - 1f) * 5f * 0.8f)));
 
     /// <summary>
     /// The game's <c>lerp(t, a, b)</c> = a + (b - a) x t.

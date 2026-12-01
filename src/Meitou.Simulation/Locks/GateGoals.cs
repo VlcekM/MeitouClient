@@ -180,7 +180,7 @@ internal sealed class GateGoals(LockSystem locks)
         if (Vector2.DistanceSquared(new Vector2(n.Position.X, n.Position.Z), new Vector2(place.X, place.Z)) <= slack * slack)
         {
             act.Walked = false;
-            if (world.Characters.Cold(slot)?.Ai?.Squad.Ai?.Gate is { } gate) n.Yaw = MathF.Atan2(gate.Out.X, gate.Out.Y);
+            if (world.Characters.Cold(slot)?.Ai?.Squad.Ai?.Gate is { } gate) n.Yaw = StrictMathF.Atan2(gate.Out.X, gate.Out.Y);
             return false;
         }
 

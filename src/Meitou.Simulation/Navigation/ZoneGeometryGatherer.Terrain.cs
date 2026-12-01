@@ -64,7 +64,7 @@ internal sealed partial class ZoneGeometryGatherer
             }
         }
 
-        float cosTerrain = MathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
+        float cosTerrain = StrictMathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
         var v = g.Vertices;
         for (int j = 0; j < rows - 1; j++)
         {

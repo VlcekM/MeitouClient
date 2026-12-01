@@ -100,7 +100,7 @@ public sealed partial class CaptiveSystem
 
         if (n.Task == (byte)CharacterTask.GoTo) TaskStart.Stand(table, w);
         var face = cage.Position - n.Position;
-        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Z);
+        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Z);
         wc.ActionClip = BowClip;
         if (j.Time >= j.NextBark)
         {

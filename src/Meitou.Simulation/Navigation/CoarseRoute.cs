@@ -198,7 +198,7 @@ public sealed class CoarseRoute
         var height = _slopeTerrain?.Invoke() ?? _terrain;
         _slopeTerrain = null;
         var result = new ushort[Side * Side];
-        float rise = MathF.Tan(MaxSlopeDegrees * MathF.PI / 180) * SlopeStep;
+        float rise = StrictMathF.Tan(MaxSlopeDegrees * MathF.PI / 180) * SlopeStep;
         Parallel.For(0, Side, z =>
         {
             for (int x = 0; x < Side; x++)

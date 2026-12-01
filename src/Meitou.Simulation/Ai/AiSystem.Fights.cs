@@ -1001,7 +1001,7 @@ public sealed partial class AiSystem
     /// </summary>
     static float TurretWeight(World world, GuardTurret t, int foe, Vector3 foeAt)
     {
-        var forward = new Vector3(MathF.Sin(t.Post.Yaw), 0, MathF.Cos(t.Post.Yaw));
+        var forward = new Vector3(StrictMathF.Sin(t.Post.Yaw), 0, StrictMathF.Cos(t.Post.Yaw));
         if (Vector3.Dot(forward, foeAt - t.Position) > 0) return 1;
         if (!world.Sight.Inside(foe)) return TurretBehind;
 

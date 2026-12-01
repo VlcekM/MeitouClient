@@ -5,6 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.25.0
 
+- Simulation math (trigonometry, powers, logarithms, rotations) is correctly rounded, so the scripted replays hash the same on Windows and Linux (#1656)
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
 - Lights: player-built indoor lamps no longer light the ground outside their building's walls when lamp shadows are off (#1799)
 - Vulkan: on integrated GPUs with a small video memory share (512 MB or less), characters and the world keep their textures (#1805)

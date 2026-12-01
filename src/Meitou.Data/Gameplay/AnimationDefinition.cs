@@ -375,7 +375,7 @@ public sealed record AnimationDefinition
         if (v < -40 && min < -40) return 1;
 
         float r = Ramp(v, min, MoveSpeed * scale, max, min < 1, max < 0.5f);
-        return r > 0 ? 1 / (1 + MathF.Exp(-10 * (2 * r - 1))) : 0;
+        return r > 0 ? 1 / (1 + StrictMathF.Exp(-10 * (2 * r - 1))) : 0;
     }
 
     /// <summary>

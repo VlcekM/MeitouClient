@@ -931,7 +931,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     float FacingTo(in CharacterHot n, BuildSite site)
     {
         var at = _naturalBounds.TryGetValue(site.Id, out var rock) ? rock.Flat : new Vector2(site.Position.X, site.Position.Z);
-        return MathF.Atan2(at.X - n.Position.X, at.Y - n.Position.Z);
+        return StrictMathF.Atan2(at.X - n.Position.X, at.Y - n.Position.Z);
     }
 
     /// <summary>

@@ -445,7 +445,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     void Train(ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
-        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = MathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
+        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
         HoldForTraining(cold, m.Data.Stat);
         m.Operators++;
         cold.Operating = true;

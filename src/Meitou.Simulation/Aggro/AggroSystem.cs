@@ -283,7 +283,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (dist < 1e-3f) return 1;
         if (dist > range) return 0;
 
-        float cos = (MathF.Sin(yaw) * d.X + MathF.Cos(yaw) * d.Z) / dist;
+        float cos = (StrictMathF.Sin(yaw) * d.X + StrictMathF.Cos(yaw) * d.Z) / dist;
         float v = (cos - ConeEdge) / (1 - ConeEdge) * posture;
         return v > MinVisibility && dist <= range * v ? v : 0;
     }
@@ -300,7 +300,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (dist < 1e-3f) return 1;
         if (dist > range) return 0;
 
-        float v = Orders.SneakView(((MathF.Sin(yaw) * d.X + MathF.Cos(yaw) * d.Z) / dist - ConeEdge) / (1 - ConeEdge) * posture, stealth);
+        float v = Orders.SneakView(((StrictMathF.Sin(yaw) * d.X + StrictMathF.Cos(yaw) * d.Z) / dist - ConeEdge) / (1 - ConeEdge) * posture, stealth);
         return v > MinVisibility && dist <= range * v ? v : 0;
     }
 

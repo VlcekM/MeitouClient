@@ -426,7 +426,9 @@ internal sealed class RagdollPhysics : IDisposable
             {
                 var (shape, inertia) = shapes[(b + r) % shapes.Length];
                 var pose = new RigidPose(new Vector3(8 + 3 * r + 1.6f * b, 2 + 2.5f * r, 10 + 0.5f * b),
-                    Quaternion.CreateFromYawPitchRoll(r, 0.3f * b, 0.2f));
+                    SimRotation.AroundAxis(Vector3.UnitY, r)
+                    * SimRotation.AroundAxis(Vector3.UnitX, 0.3f * b)
+                    * SimRotation.AroundAxis(Vector3.UnitZ, 0.2f));
                 var activity = new BodyActivityDescription(0.01f);
                 var description = r == 0 && b == 0
                     ? BodyDescription.CreateKinematic(pose, new BodyVelocity(new Vector3(6, 0, 0)), Collidable(shape), activity)
@@ -464,7 +466,7 @@ internal sealed class RagdollPhysics : IDisposable
         /// <summary>
         /// A gently waved ground.
         /// </summary>
-        public float GroundHeight(float x, float z, float nearY) => 0.3f * MathF.Sin(0.4f * x) * MathF.Cos(0.3f * z);
+        public float GroundHeight(float x, float z, float nearY) => 0.3f * StrictMathF.Sin(0.4f * x) * StrictMathF.Cos(0.3f * z);
 
         /// <summary>
         /// A box standing on the ground at (14, 14), 6 by 4 by 6.

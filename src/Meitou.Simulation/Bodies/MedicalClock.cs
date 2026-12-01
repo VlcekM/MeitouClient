@@ -34,7 +34,7 @@ public static class MedicalClock
         right = Vector3.Normalize(right);
         var up = Vector3.Cross(right, forward);
         float z = Vector3.Dot(v, forward);
-        float tanY = MathF.Tan(view.FovY / 2), tanX = tanY * view.Aspect;
+        float tanY = StrictMathF.Tan(view.FovY / 2), tanX = tanY * view.Aspect;
         float slackY = BodyRadius * MathF.Sqrt(1 + tanY * tanY), slackX = BodyRadius * MathF.Sqrt(1 + tanX * tanX);
         return z > -BodyRadius && MathF.Abs(Vector3.Dot(v, up)) <= z * tanY + slackY && MathF.Abs(Vector3.Dot(v, right)) <= z * tanX + slackX;
     }

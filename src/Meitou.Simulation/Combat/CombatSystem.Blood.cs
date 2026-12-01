@@ -20,13 +20,13 @@ public sealed partial class CombatSystem
         var id = world.Characters.IdOf(victim);
         var prev = world.Characters.Previous;
         if (direction.LengthSquared() < 1e-6f)
-            direction = new Vector2(MathF.Sin(prev[victim].Yaw), MathF.Cos(prev[victim].Yaw));
+            direction = new Vector2(StrictMathF.Sin(prev[victim].Yaw), StrictMathF.Cos(prev[victim].Yaw));
 
         direction = Vector2.Normalize(direction);
         ulong counter = ~(ulong)world.Tick * 2;
         float turn = (Rng.Float(Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.BloodTrail, counter)) * 2 - 1) * (50 * MathF.PI / 180);
         float far = Rng.Float(Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.BloodTrail, counter + 1)) * 20;
-        var (s, c) = MathF.SinCos(turn);
+        var (s, c) = StrictMathF.SinCos(turn);
         direction = new Vector2(direction.X * c + direction.Y * s, direction.Y * c - direction.X * s);
 
         var at = prev[victim].Position + new Vector3(direction.X, 0, direction.Y) * far;

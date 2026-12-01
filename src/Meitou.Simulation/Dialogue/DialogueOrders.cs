@@ -196,7 +196,7 @@ sealed class DialogueOrders(PlayerTalks talks, ApproachQueue approaches, TalkFol
     {
         ref var n = ref table.Next[slot];
         float dx = at.X - n.Position.X, dz = at.Z - n.Position.Z;
-        if (dx * dx + dz * dz > 1e-4f) n.Yaw = MathF.Atan2(dx, dz);
+        if (dx * dx + dz * dz > 1e-4f) n.Yaw = StrictMathF.Atan2(dx, dz);
     }
 
     #endregion

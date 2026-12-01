@@ -154,7 +154,7 @@ public static class SiteReach
             for (int k = 0; k < SpotDirections; k++)
             {
                 float angle = k * 2 * MathF.PI / SpotDirections;
-                float x = at.X + r * MathF.Cos(angle), z = at.Z + r * MathF.Sin(angle);
+                float x = at.X + r * StrictMathF.Cos(angle), z = at.Z + r * StrictMathF.Sin(angle);
                 if (!OnFloor(walk, x, z, floorY, heightLimit, out float y)) continue;
                 var spot = new Vector3(x, y, z);
                 if (Gap(edge, site, spot) >= reach) continue;

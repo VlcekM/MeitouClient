@@ -403,7 +403,7 @@ public sealed partial class CaptiveSystem
 
         // Capture at the captive: facing it, strip, then cuff.
         var face = table.Next[c].Position - table.Next[w].Position;
-        if (face.X * face.X + face.Z * face.Z > 1e-4f) table.Next[w].Yaw = MathF.Atan2(face.X, face.Z);
+        if (face.X * face.X + face.Z * face.Z > 1e-4f) table.Next[w].Yaw = StrictMathF.Atan2(face.X, face.Z);
         if (!Down(cc))
         {
             // Beating it down: one blow per chop clip at 0.55 of it, as the kill; the KO ends it, a death ends the job.

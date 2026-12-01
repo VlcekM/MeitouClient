@@ -434,7 +434,7 @@ public static class CombatSteering
         else vel = Snap(vel, face, strafing);
 
         vel = Cap(vel, face, s, cold, maxSpeed, world.TickSeconds);
-        vel = new Vector2(Filter(s.HistX, vel.X, world.TickSeconds), Filter(s.HistZ, vel.Y, world.TickSeconds));
+        vel = new Vector2(Filter(s.HistX, vel.X, world.SteeringFilter), Filter(s.HistZ, vel.Y, world.SteeringFilter));
         return vel * mult;
     }
 
@@ -587,21 +587,28 @@ public static class CombatSteering
     }
 
     /// <summary>
-    /// The smoothing of one axis (<c>MotionFilter::Apply</c>): the newest sample first, the weighted mean with weights decaying 0.8 per 60 fps frame,
-    /// over the samples of <see cref="FilterLength"/> frames (engine reading for ticks longer than a frame: fewer samples, each weight ratio 0.8^(60
-    /// dt)).
+    /// The smoothing window for ticks of <paramref name="dt"/> seconds: the samples covering <see cref="FilterLength"/> frames at 60 fps, the weights
+    /// decaying 0.8 per 60 fps frame (engine reading for ticks longer than a frame: fewer samples, each weight ratio 0.8^(60 dt)).
     /// </summary>
-    internal static float Filter(float[] history, float sample, float dt)
+    internal static (int Count, float Ratio) FilterWeights(float dt)
     {
-        int n = Math.Clamp((int)MathF.Round(FilterLength / (60 * dt)), 1, FilterLength);
-        Array.Copy(history, 0, history, 1, n - 1);
+        float frames = 60 * dt;
+        return (Math.Clamp((int)MathF.Round(FilterLength / frames), 1, FilterLength), StrictMathF.Pow(FilterDecay, frames));
+    }
+
+    /// <summary>
+    /// The smoothing of one axis (<c>MotionFilter::Apply</c>), a weighted mean with the newest sample first.
+    /// </summary>
+    internal static float Filter(float[] history, float sample, (int Count, float Ratio) filter)
+    {
+        Array.Copy(history, 0, history, 1, filter.Count - 1);
         history[0] = sample;
-        float ratio = MathF.Pow(FilterDecay, 60 * dt), w = 1, sum = 0, weights = 0;
-        for (int k = 0; k < n; k++)
+        float w = 1, sum = 0, weights = 0;
+        for (int k = 0; k < filter.Count; k++)
         {
             sum += history[k] * w;
             weights += w;
-            w *= ratio;
+            w *= filter.Ratio;
         }
         return sum / weights;
     }

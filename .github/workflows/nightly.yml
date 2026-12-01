@@ -58,7 +58,7 @@ jobs:
           path: ${{ runner.temp }}/changes.md
           if-no-files-found: error
 
-  # The quick tests on Linux (tests.yml); nothing is built if they fail.
+  # The quick tests on Linux and the replay hashes on Windows and macOS (tests.yml); nothing is built if they fail.
   tests:
     needs: version
     if: needs.version.outputs.skip != 'true'

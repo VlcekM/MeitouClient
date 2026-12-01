@@ -158,7 +158,7 @@ public sealed partial class CarrySystem
     /// The point behind the target the attacker creeps to.
     /// </summary>
     static Vector2 Behind(in CharacterHot target) =>
-        new(target.Position.X - MathF.Sin(target.Yaw) * KnockoutBehind, target.Position.Z - MathF.Cos(target.Yaw) * KnockoutBehind);
+        new(target.Position.X - StrictMathF.Sin(target.Yaw) * KnockoutBehind, target.Position.Z - StrictMathF.Cos(target.Yaw) * KnockoutBehind);
 
     /// <summary>
     /// Where the attacker walks (<c>Task_StealthKO</c> <c>FUN_14034cd80</c>, <b>Verified</b>): the point behind the target, or, for a target in a bed
@@ -272,7 +272,7 @@ public sealed partial class CarrySystem
     static void Face(ref CharacterHot n, in CharacterHot target)
     {
         float dx = target.Position.X - n.Position.X, dz = target.Position.Z - n.Position.Z;
-        if (dx * dx + dz * dz > 1e-4f) n.Yaw = MathF.Atan2(dx, dz);
+        if (dx * dx + dz * dz > 1e-4f) n.Yaw = StrictMathF.Atan2(dx, dz);
     }
 
     /// <summary>

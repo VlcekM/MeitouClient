@@ -164,7 +164,7 @@ public interface IWalkability
         {
             for (int k = 0; k < (r == 0 ? 1 : 8); k++)
             {
-                float px = x + r * MathF.Cos(k * MathF.PI / 4), pz = z + r * MathF.Sin(k * MathF.PI / 4);
+                float px = x + r * StrictMathF.Cos(k * MathF.PI / 4), pz = z + r * StrictMathF.Sin(k * MathF.PI / 4);
                 if (!walk.TryStand(px, pz, y, out float g)) continue;
                 if (MathF.Abs(g - y) <= slack) return new Vector3(px, g, pz);
             }
@@ -280,7 +280,7 @@ public static class WalkableSpots
     /// The eight directions of each ring.
     /// </summary>
     static readonly Vector2[] Directions =
-        [.. Enumerable.Range(0, 8).Select(k => new Vector2(MathF.Cos(k * MathF.PI / 4), MathF.Sin(k * MathF.PI / 4)))];
+        [.. Enumerable.Range(0, 8).Select(k => new Vector2(StrictMathF.Cos(k * MathF.PI / 4), StrictMathF.Sin(k * MathF.PI / 4)))];
 
     /// <summary>
     /// How far round a moved character's spot a walkable point is looked for (<see cref="Moved"/>; engine choice).
@@ -353,7 +353,7 @@ public static class WalkableSpots
             int count = Math.Max(8, (int)MathF.Ceiling(MathF.Tau * r / ClosestStep));
             for (int k = 0; k < count; k++)
             {
-                var p = at + new Vector2(MathF.Cos(k * MathF.Tau / count), MathF.Sin(k * MathF.Tau / count)) * r;
+                var p = at + new Vector2(StrictMathF.Cos(k * MathF.Tau / count), StrictMathF.Sin(k * MathF.Tau / count)) * r;
                 if (MathF.Abs(p.X - at.X) > reach || MathF.Abs(p.Y - at.Y) > reach || !walk.IsWalkable(p.X, p.Y)) continue;
 
                 spot = p;

@@ -349,8 +349,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (item is null) return;
         ref readonly var hot = ref world.Characters.Next[slot];
         float side = limb is 0 or 2 ? -1 : 1, forward = limb < 2 ? 0.5f : -1.5f;
-        var right = new Vector3(MathF.Cos(hot.Yaw), 0, -MathF.Sin(hot.Yaw));
-        var ahead = new Vector3(MathF.Sin(hot.Yaw), 0, MathF.Cos(hot.Yaw));
+        var right = new Vector3(StrictMathF.Cos(hot.Yaw), 0, -StrictMathF.Sin(hot.Yaw));
+        var ahead = new Vector3(StrictMathF.Sin(hot.Yaw), 0, StrictMathF.Cos(hot.Yaw));
         float yaw = Rng.Float(Rng.Hash(world.Seed, (ulong)slot, RngPurpose.Loot, (ulong)world.Tick)) * MathF.Tau;
 
         var at = LimbSpot(world, hot.Position, right * (5 * side) + ahead * forward);

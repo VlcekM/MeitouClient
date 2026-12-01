@@ -733,7 +733,7 @@ public sealed partial class FixtureRegistry
             return;
 
         var placement = b.Resolved?.Placement ?? new BuildingPlacement(b.Zone, b.InstanceId, b.BuildingId, b.Position,
-            Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Yaw), b.LevelState?.StringId, b.Position.Y);
+            SimRotation.AroundAxis(Vector3.UnitY, b.Yaw), b.LevelState?.StringId, b.Position.Y);
         placement = placement with { WithoutInterior = p.Purchased };   // a bought house's furniture is gone (EmptyInterior)
         var site = new BuildSite
         {

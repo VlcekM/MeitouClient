@@ -606,6 +606,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
 public sealed partial class FloorSurfaces
 {
     /// <summary>
+    /// The normal's minimum vertical fraction for a face within 40 degrees of horizontal.
+    /// </summary>
+    static readonly float FloorNormalY = StrictMathF.Cos(40 * MathF.PI / 180);
+
+    /// <summary>
     /// One part's triangles (three corners each) with its floor, whether it is stairs, its height range, its X/Z box and its triangles binned by X/Z
     /// (<see cref="TriangleGrid"/>).
     /// </summary>
@@ -748,7 +753,7 @@ public sealed partial class FloorSurfaces
             var b = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 1]], node);
             var c = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 2]], node);
             var normal = Vector3.Cross(b - a, c - a);
-            bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * MathF.Cos(40 * MathF.PI / 180);
+            bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * FloorNormalY;
             var list = underside ? under : kept;
             list.Add(a);
             list.Add(b);

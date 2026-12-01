@@ -333,7 +333,7 @@ public static class Orders
     {
         if (!targetFighting) return 80;
         var to = looker - target;
-        return MathF.Sin(targetYaw) * to.X + MathF.Cos(targetYaw) * to.Z > 0 ? 140 : 80;
+        return StrictMathF.Sin(targetYaw) * to.X + StrictMathF.Cos(targetYaw) * to.Z > 0 ? 140 : 80;
     }
 
     /// <summary>

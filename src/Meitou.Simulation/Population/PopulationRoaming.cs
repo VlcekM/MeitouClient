@@ -1824,7 +1824,7 @@ public sealed partial class PopulationSystem
             ulong distanceKey = Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.ModPlatoonPlace + (ulong)(2 * k + 1));
             float angle = Rng.Float(angleKey) * MathF.Tau;
             float distance = inner + Rng.Float(distanceKey) * (outer - inner);
-            var spot = around + distance * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+            var spot = around + distance * new Vector2(StrictMathF.Cos(angle), StrictMathF.Sin(angle));
             if (world.Walkability.IsWalkable(spot.X, spot.Y)) return spot;
         }
 

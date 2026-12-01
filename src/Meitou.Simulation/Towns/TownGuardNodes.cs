@@ -48,7 +48,7 @@ public static class TownGuardNodes
     /// </summary>
     static DoorSpot Place(DoorSpot local, TownBuilding b)
     {
-        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Yaw);
+        var turn = SimRotation.AroundAxis(Vector3.UnitY, b.Yaw);
         return local with
         {
             Centre = b.Position + Vector3.Transform(local.Centre, turn), Normal = Vector3.Transform(local.Normal, turn),

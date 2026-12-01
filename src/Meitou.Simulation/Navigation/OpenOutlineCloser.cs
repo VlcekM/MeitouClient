@@ -49,12 +49,12 @@ static class OpenOutlineCloser
         /// <summary>
         /// The angle of <paramref name="p"/> round the centre.
         /// </summary>
-        public float Angle(Vector2 p) => MathF.Atan2(p.Y - Centre.Y, p.X - Centre.X);
+        public float Angle(Vector2 p) => StrictMathF.Atan2(p.Y - Centre.Y, p.X - Centre.X);
 
         /// <summary>
         /// The circle's point at <paramref name="angle"/>.
         /// </summary>
-        public Vector2 At(float angle) => Centre + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Radius;
+        public Vector2 At(float angle) => Centre + new Vector2(StrictMathF.Cos(angle), StrictMathF.Sin(angle)) * Radius;
     }
 
     /// <summary>

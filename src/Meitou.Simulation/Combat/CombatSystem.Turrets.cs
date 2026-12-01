@@ -225,7 +225,7 @@ public sealed partial class CombatSystem
         if (GunnerFacesBarrel && cold.ModHold is null)
         {
             var (_, heading) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
-            if (heading.X * heading.X + heading.Z * heading.Z > 1e-6f) table.Next[g].Yaw = MathF.Atan2(heading.X, heading.Z);
+            if (heading.X * heading.X + heading.Z * heading.Z > 1e-6f) table.Next[g].Yaw = StrictMathF.Atan2(heading.X, heading.Z);
         }
 
         if (target < 0 || !loaded || HidesIndoorTarget(world, g, target)) return;
@@ -401,7 +401,7 @@ public sealed partial class CombatSystem
         if (kept >= 0) return kept;
 
         var found = TurretCandidates(world, at, range);
-        var facing = new Vector3(MathF.Sin(t.Yaw), 0, MathF.Cos(t.Yaw));
+        var facing = new Vector3(StrictMathF.Sin(t.Yaw), 0, StrictMathF.Cos(t.Yaw));
         int generation = prev[g].Generation;
         var look = world.SystemOf<AggroSystem>();
         var senses = new TurretSenses(look, look?.SensesOf(g), this);

@@ -617,8 +617,7 @@ Vulkan at default settings, the remaining scope is:
 4. **GI.** The probes run on Metal ray tracing from the M3 ([render-gi](render-gi.md#metal), which lists what Vulkan's GI has that
    Metal's lacks); the other traced effects are not ported.
 5. **Performance and robustness.** GPU culls and grass kernels, VRAM/texture budgets, Metal timestamps, the
-   intermittent `encoding in progress` validation assertion at the inland water view, and the known arm64
-   `GoldenHashTests` failure.
+   intermittent `encoding in progress` validation assertion at the inland water view.
 6. **Parity and the default.** Window comparisons, tone/timing, resize/HDR, memory, then make `--renderer metal`
    the macOS default and remove the duplicate host.
 

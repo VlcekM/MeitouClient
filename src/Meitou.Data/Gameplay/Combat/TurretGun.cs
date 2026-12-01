@@ -140,7 +140,8 @@ public static class TurretRig
         {
             var (at, orientation) = Derived(parts, angles, position, yaw, scale, k);
             var local = Vector3.Transform(aim - at, Quaternion.Inverse(orientation));
-            float error = parts[k].Yaw ? MathF.Atan2(local.X, local.Z) : MathF.Atan2(-local.Y, MathF.Sqrt(local.X * local.X + local.Z * local.Z));
+            float flat = MathF.Sqrt(local.X * local.X + local.Z * local.Z);
+            float error = parts[k].Yaw ? StrictMathF.Atan2(local.X, local.Z) : StrictMathF.Atan2(-local.Y, flat);
             worst = MathF.Max(worst, MathF.Abs(error) * (180 / MathF.PI));
             angles[k] += Math.Clamp(error, -step, step);
         }
@@ -157,9 +158,9 @@ public static class TurretRig
     {
         var part = parts[k];
         var (at, orientation) = part.Parent < 0
-            ? (position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw))
+            ? (position, SimRotation.AroundAxis(Vector3.UnitY, yaw))
             : Derived(parts, angles, position, yaw, scale, part.Parent);
-        var turn = Quaternion.CreateFromAxisAngle(part.Yaw ? Vector3.UnitY : Vector3.UnitX, angles[k]);
+        var turn = SimRotation.AroundAxis(part.Yaw ? Vector3.UnitY : Vector3.UnitX, angles[k]);
         return (at + Vector3.Transform(part.Offset * scale, orientation), orientation * turn);
     }
 
@@ -195,7 +196,7 @@ public static class TurretRig
     static (Vector3 Position, Quaternion Orientation) Node(TurretGun turret, float[] angles, Vector3 position, float yaw) =>
         turret.Parts.Count > 0
             ? Derived(turret.Parts, angles, position, yaw, turret.Scale, turret.Parts.Count - 1)
-            : (position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+            : (position, SimRotation.AroundAxis(Vector3.UnitY, yaw));
 }
 
 /// <summary>

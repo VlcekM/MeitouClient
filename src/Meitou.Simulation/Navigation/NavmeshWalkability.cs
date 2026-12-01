@@ -399,7 +399,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         {
             float angle = k * MathF.PI / 4;
             around.Clear();
-            w.HeightsAt(x + MeshEndReach * MathF.Cos(angle), z + MeshEndReach * MathF.Sin(angle), around);
+            w.HeightsAt(x + MeshEndReach * StrictMathF.Cos(angle), z + MeshEndReach * StrictMathF.Sin(angle), around);
             if (!around.Exists(a => MathF.Abs(a - h) <= StandRise)) return true;
         }
 

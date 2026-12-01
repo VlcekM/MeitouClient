@@ -671,7 +671,8 @@ static class DebugCheats
             for (int k = 0; k < 8; k++)
             {
                 float a = k * MathF.PI / 4;
-                marks.Enqueue(new BloodMark(BloodMarkKind.Splash, default, centre, new Vector2(MathF.Cos(a), MathF.Sin(a)) * 3, 1, 0x8A0303));
+                var splash = new Vector2(StrictMathF.Cos(a), StrictMathF.Sin(a)) * 3;
+                marks.Enqueue(new BloodMark(BloodMarkKind.Splash, default, centre, splash, 1, 0x8A0303));
             }
         }
     }
