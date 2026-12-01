@@ -1175,6 +1175,13 @@ public sealed class AiMind
     public bool CommitEnded { get; set; }
 
     /// <summary>
+    /// Its staying-home (<c>43</c>) task commitment ended (<see cref="TierRungs"/>): the next seat-claim pass
+    /// (<see cref="TownPlaceClaims.ClaimSeats"/>) draws a fresh piece of furniture instead of keeping the one it just finished, even if staying home
+    /// won again in the same think. Cleared by the next seat-claim pass; hashed while set.
+    /// </summary>
+    internal bool RedrawStaySeat { get; set; }
+
+    /// <summary>
     /// The tick its current goal was taken up (<see cref="AiSystem"/>'s act-out): an engine task started before it does not displace that goal's plan.
     /// Runtime only: not saved or hashed.
     /// </summary>
@@ -1734,6 +1741,7 @@ public sealed class AiMind
         hasher.Add(CommitUntil);
         if (TaskCommitUntil != 0) hasher.Add(TaskCommitUntil);
         if (CommitEnded) hasher.Add(0x436D4564);   // "CmEd": only between the think that ended an +0x21 commitment and the next
+        if (RedrawStaySeat) hasher.Add(0x52645374);   // "RdSt": only between a staying-home commitment end and the next seat-claim pass
         hasher.Add(Target ?? new Vector3(float.NaN));
         if (WorkActive || WorkEpoch != 0)
         {

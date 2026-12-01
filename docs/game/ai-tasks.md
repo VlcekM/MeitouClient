@@ -429,7 +429,7 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 | 15 | `isItemLootable` |
 | 16 | `isAggressionTowards` |
 | 17 | `AM_IDLE` |
-| 18 | `isAtHome` |
+| 18 | `isAtHome` (`FUN_1409996a0`, **Verified**): takes the building the character is inside (Character vfunc `0x1d8`), else outdoors its town (vfunc `0x330`), and checks whether that handle appears in `Ownerships +0x58` (false when neither handle is set). Meitou (`PlanContext.AtHomeBuilding`): inside `Home` or `OwnHome` (`Sight.BuildingOf`), or within 20 units (60 when nest-camp furniture stands around the home, as for a ruin's `nest housecamp`) |
 | 20 | `noneR` |
 | 22 | `needsFirstAid` |
 | 23 | `haveFirstAidKit`: the items or the worn backpack hold a kit of class 1 (`FUN_140598860`, **Verified**; charges not tested) |
@@ -1817,7 +1817,7 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   **Verified** (decompile 2026-11-03): with no target set the finder lists the home interior's buildings that pass the mask (`FUN_1408cbad0`), returns the factor 0 (goal not wanted) when none
   passes and otherwise draws one at random (`FUN_1409fb020`; no claim test in this finder); a target already set gives 1.0. The scorer clears the
   target of every candidate that is not the current goal (`FUN_14050df10`, **Verified**), so a resident not on 43 draws again each time it thinks;
-  Meitou draws again at each package cadence while 43 is not the member's current goal (`TownPlaceClaims.ClaimSeat`, the roll keyed by the tick).
+  Meitou draws again at each package cadence while 43 is not the member's current goal or after its task commitment ends (`TownPlaceClaims.ClaimSeat`, `AiMind.RedrawStaySeat`, the roll keyed by the tick).
   The home is the squad's own building, also under a bar package (**Observed**, 1.0.65, three runs of one Hub save, 10:20 to 13:20: the `hub squatters`, package
   `Squatters` of signal 17, stay at their ruins' campfires and stools, within 120 of where they started), and the furniture its residents' nest stood round it counts
   ([zones](../formats/zones.md#nest-debris-and-loot); a ruin has no interior of its own). Meitou: `HomeSpotKind.Chair` (spots), `Training` and `Workstation`
@@ -1825,7 +1825,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   are the candidates; `TownPlaceClaims.HasStayingFurniture` is the desire (0 without any), members draw a free
   piece at random (`FreeFurniture`; distinct pieces per member is the engine's claim, **Observed**), sit on a chair, stand at a dummy, or stand at a workstation facing it at the machine's work clip and
   hunger rate (`PretendOperate`: 221's look). At a dummy or workstation it stands as 87's town workers do ([work
-  distance](buildings-production.md#work-distance), `AiSystem.AtPiece`): within the piece's `use range` of its nearest use node, else its origin, not on
+  distance](buildings-production.md#work-distance), `AiSystem.AtPiece`, and `PlanContext.At` uses the same reach for a claimed pretended piece so
+  the walk step ends when `AtPiece` stops): within the piece's `use range` of its nearest use node, else its origin, not on
   the origin (#1151: a camp's residents cooked standing in the campfire); one back from its town's time unloaded is put that far from it.
   **Observed** (headless, #1151 save, Rebel Base): a Holy Nation Outlaws resident at the camp's Campfire (`use range` 15, no use node) stands 14.8 from it, 1.7 before. 221 runs `Task_OperateMachine`'s update there (**Verified**, `FUN_14035bc90`: `tryOperate`, then
   the operating XP `FUN_1408c7250` for any function but 7, then the building's work step, slot `0x4b0`), so the resident gains the piece's operating

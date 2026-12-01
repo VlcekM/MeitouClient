@@ -171,8 +171,9 @@ sealed class TownPlaceClaims(PopulationData data)
     /// "Town goals", Observed; the node fallbacks are an engine choice); staying home a chair, dummy or workstation of the home, its nest's pieces
     /// round it included (<see cref="SeatsOf"/>). Sitting around (275) claims in <see cref="ClaimSitting"/>. A member keeps the seat it had while it
     /// still relaxes (engine choice: reassigning every pass in member order moved every later sitter to another chair whenever one came or went), and
-    /// its piece while staying home is its current goal (<see cref="ClaimSeat"/>); the seats kept, and those a character sits on by an order (the player's Use), are reserved for every squad first
-    /// (<see cref="ReserveSeats"/>).
+    /// its piece while staying home is its current goal until that stay's task commitment ends (<see cref="ClaimSeat"/>,
+    /// <see cref="AiMind.RedrawStaySeat"/>); the seats kept, and those a character sits on by an order (the player's Use), are reserved for every
+    /// squad first (<see cref="ReserveSeats"/>).
     /// </summary>
     public void ClaimSeats(World world, Blackboard board, Squad squad)
     {
@@ -210,12 +211,15 @@ sealed class TownPlaceClaims(PopulationData data)
 
     /// <summary>
     /// One member's seat of <see cref="ClaimSeats"/>: the one it kept, else a free one of the building its goal names; one that relaxes and stays
-    /// no longer, or gave its seat up, leaves it to the next member. Staying home keeps its piece only while 43 is the member's current goal: the
-    /// finder keeps a target already set, but a candidate that is not the current goal has its target cleared and draws again
-    /// (<c>FUN_14050df10</c>), so a member not on it draws anew at each pass.
+    /// no longer, or gave its seat up, leaves it to the next member. Staying home keeps its piece while 43 is the member's current goal and its
+    /// task commitment has not ended (<see cref="AiMind.RedrawStaySeat"/>): the finder keeps a target already set, but a candidate that is not the
+    /// current goal has its target cleared and draws again (<c>FUN_14050df10</c>), so a member not on it (or starting a new stay) draws anew.
     /// </summary>
     void ClaimSeat(World world, Blackboard board, int slot, CharacterId id, bool relaxes, bool sits, AiMind mind)
     {
+        bool redraw = mind.RedrawStaySeat;
+        mind.RedrawStaySeat = false;
+
         var building = relaxes ? board.Home : board.OwnHome;
         bool kept = _kept.TryGetValue(slot, out var old);
         if (!relaxes && !sits || mind.SeatUnreachable || building is null)
@@ -228,7 +232,7 @@ sealed class TownPlaceClaims(PopulationData data)
         var taken = TakenOf(building);
         int had = kept ? seats.IndexOf(old) : -1;
         if (had >= 0 && (Operated(world, seats.At(had).Position) || DummyUsed(seats.At(had)))) had = -1;
-        bool staying = StaysAt(old.Kind) && mind.Goal?.Task.Type == TaskType.StayInHome;
+        bool staying = StaysAt(old.Kind) && mind.Goal?.Task.Type == TaskType.StayInHome && !redraw;
         if (had >= 0 && (relaxes || staying))
         {
             taken.Add(had);

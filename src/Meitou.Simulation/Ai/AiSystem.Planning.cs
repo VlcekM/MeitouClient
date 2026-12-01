@@ -129,6 +129,12 @@ public sealed partial class AiSystem
     const float HomeRadius = 20;
 
     /// <summary>
+    /// The wider reach (units) when the home has nest-camp furniture stood round it: a ruin has no interior, and <c>nest housecamp</c>
+    /// places furniture within 60 of it.
+    /// </summary>
+    const float CampHomeRadius = 60;
+
+    /// <summary>
     /// The steps the engine carries out besides a goal's own (docs/simulation.md "Planner"): moving and running (the goal's walk), travelling to the
     /// mission town (the travel goal's walk), standing at a node, shopping, sleeping, manning a turret, operating or pretending to (sitting at the
     /// seat), sheathing and getting out of bed, drawing a weapon, going home and getting near a target (walks of their own before the goal's
@@ -596,7 +602,7 @@ public sealed partial class AiSystem
 
         /// <summary>
         /// Whether the bound character is at a target: none counts as there, as does a walk there that ended on its own; a work target by its work
-        /// range, else within the target kind's slack and on the target's floor.
+        /// range, a pretended piece by its reach (<see cref="AtPretendedSeat"/>), else within the target kind's slack and on the target's floor.
         /// </summary>
         bool At(in PlanTarget t)
         {
@@ -605,6 +611,8 @@ public sealed partial class AiSystem
             var mind = _world.Characters.Cold(_slot)?.Ai;
             if (mind is not null && mind.ArrivedThere(Flat(t.Position), p)) return true;   // its walk there ended on its own (isAtLocation)
             if (t.Kind == Targets.Work) return AtWorkTarget(t.Position, mind?.WorkRange ?? WorkReach);
+            if (t.Kind == Targets.Seat && PretendedSeat(t.Position) is { } piece) return AtPretendedSeat(piece);
+
             float slack = t.Kind switch
             {
                 Targets.Store or Targets.Supply => StoreSlack,
@@ -813,8 +821,7 @@ public sealed partial class AiSystem
             StateType.AmInsideTargetBuilding => _board.Home is not { } inHome
                 || (inHome.RuntimeKey is null ? _world.Sight.BuildingOf(_slot) == inHome.Key
                     : Vector2.DistanceSquared(Flat(Me.Position), Flat(inHome.Position)) <= HomeRadius * HomeRadius),
-            StateType.IsAtHome => _board.Home is not { } home || _mind.HomeUnreachable
-                || Vector2.DistanceSquared(Flat(Me.Position), Flat(home.Position)) <= HomeRadius * HomeRadius,
+            StateType.IsAtHome => AtHome(),
             // Without a town it is never at its home town; its destination town (patrolling in town) is wherever it is.
             StateType.IsAtHomeTown => !_board.HomeTown.IsNone && _system.AtHomeTown(_world, _mind.Squad, _board, _world.Characters.IdOf(_slot)),
             // 36 and 94 (FUN_140507610): the squad's town with the home fallback against the status town; 32 (FUN_1405075d0) the town without it.
@@ -966,6 +973,55 @@ public sealed partial class AiSystem
             }
 
             return default;
+        }
+
+        /// <summary>
+        /// The claimed workstation or training dummy at <paramref name="at"/> that the character pretend-operates (staying home or sitting around);
+        /// null for a chair or any other target.
+        /// </summary>
+        Data.World.HomeSpot? PretendedSeat(Vector3 at)
+        {
+            if (_board.SeatClaims.TryGetValue(_slot, out var stay) && Pretended(stay.Kind) && stay.Position == at) return stay;
+            if (_board.SitClaims.TryGetValue(_slot, out var sit) && Pretended(sit.Spot.Kind) && sit.Spot.Position == at) return sit.Spot;
+            return null;
+        }
+
+        /// <summary>
+        /// <see cref="StateType.IsAtHome"/> (AI::isAtHome, FUN_1409996a0, <b>Verified</b>): inside a building of Ownerships +0x58, or outdoors in a
+        /// town of it. Meitou checks Home and OwnHome (bar packages set Home to the bar while StayInHome uses OwnHome), each by
+        /// <see cref="AtHomeBuilding"/>.
+        /// </summary>
+        bool AtHome()
+        {
+            if ((_board.Home is null && _board.OwnHome is null) || _mind.HomeUnreachable) return true;
+
+            return (_board.Home is { } home && AtHomeBuilding(home))
+                || (_board.OwnHome is { } ownHome && !ReferenceEquals(ownHome, _board.Home) && AtHomeBuilding(ownHome));
+        }
+
+        /// <summary>
+        /// Whether the bound character is at <paramref name="home"/>: inside the town building, or within <see cref="HomeRadius"/>
+        /// (<see cref="CampHomeRadius"/> when nest-camp furniture stands around it). A player-built home has no indoor volume in the sight map.
+        /// </summary>
+        bool AtHomeBuilding(Data.World.TownBuilding home)
+        {
+            if (home.RuntimeKey is null && _world.Sight.BuildingOf(_slot) == home.Key) return true;
+
+            float radius = _world.NestBuildings.FurnitureOf(home.Key).Count > 0 ? CampHomeRadius : HomeRadius;
+            return Vector2.DistanceSquared(Flat(Me.Position), Flat(home.Position)) <= radius * radius;
+        }
+
+        /// <summary>
+        /// Whether the bound character is at its claimed pretended piece (a workstation or training dummy): within the piece's reach of its marker,
+        /// on the marker's floor, the reach <c>AiSystem.AtPiece</c> uses (docs/game/ai-tasks.md "Town goals").
+        /// </summary>
+        bool AtPretendedSeat(Data.World.HomeSpot piece)
+        {
+            var p = Me.Position;
+            var marker = _system._work.PieceMarkerOf(piece, p, _world.Walkability);
+            float reach = _system._work.PieceRangeOf(piece);
+            return MathF.Abs(p.Y - marker.Y) < Construction.SiteReach.HeightLimit(false, piece.Piece is not null)
+                && AtWork(in Me, marker, reach);
         }
 
         /// <summary>

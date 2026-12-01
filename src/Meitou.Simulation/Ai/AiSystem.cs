@@ -2515,7 +2515,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 Interlocked.Exchange(ref _puttingDown, 1);
                 return false;
             case TaskType.GoHomebuilding:
-                // 19 Going home before the goal (43 Staying home and the like away from home): the walk home of the GoHome act-out.
+            case TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast when mind.Plan.Count > 1 && mind.Plan[1].Type == TaskType.GoHomebuilding:
+                // 19 Going home before the goal (43 Staying home and the like away from home): 19 does not act, so its walk step (1) runs first.
+                if (mind.WorkActive) StopWork(table.Cold(slot), mind);
                 behaviour = AiBehaviour.GoHome;
                 break;
             case TaskType.TravelToTargetTown or TaskType.TravelToTargetTownFast:
@@ -3286,7 +3288,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (type is TaskType.RetreatHometown or TaskType.RunAwayHometown && RetreatPoint(world, slot, mind.Squad, board) is { } waypoint)
                 return (waypoint, true, null, null, false);
 
-            if (board.Home is { } h && !mind.HomeUnreachable) return (Flat(h.Position), true, EnterFloor(mind, h), null, false);
+            var goHome = type == TaskType.StayInHome ? board.OwnHome ?? board.Home : board.Home;
+            if (goHome is { } h && !mind.HomeUnreachable) return (Flat(h.Position), true, EnterFloor(mind, h), null, false);
             if (HomePlace(world, board) is { } town) return (town.Centre, true, null, null, false);
             return (mind.Squad.HomeCentre, true, null, null, false);
         }
