@@ -8,7 +8,8 @@ public readonly record struct BedAsk(long Tick, CharacterId Sleeper, string Bed,
 
 /// <summary>
 /// A system asked about the beds the bed search (<see cref="FixtureRegistry.FindBed"/>) weighs (docs/modding.md "Bed search"): it answers whether
-/// the bed may be taken, so a mod refuses a bed the game takes or admits one it refuses (a rented inn bed for an autonomous squad). Filters run in
+/// the bed may be taken, so a mod refuses a bed the game takes or admits one it refuses (a rented inn bed for an autonomous squad, a bed of the
+/// player's for a visiting squad). Every free, reachable bed in reach is asked, for the player's characters and for anyone else. Filters run in
 /// system order, each seeing the one before's answer, on any thread and concurrently (the AI's think searches too): quick, thread-safe, a pure read
 /// of the ask and of world state the tick has settled. A throw keeps the answer as it came; the filter is still asked for the rest of that tick,
 /// not from the next, and the fault enters the state hash. Engine API, not in the original.

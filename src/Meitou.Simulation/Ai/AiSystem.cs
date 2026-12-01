@@ -3472,13 +3472,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// occupier's bed of the town it holds, else the NPC bed search (a free bed of its home building, else of its town). A squad without a town takes
     /// only its own or an ally's beds within <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED
     /// buildings in the zones around it (engine choice for the range). Null for a home with such beds (their list is the search's only candidates,
-    /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in any town takes a bed of the player's it can rent there first
-    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds), so a building the player owns in another faction's
-    /// town rents out too.
+    /// <see cref="HomeBedClaims"/>) or when no bed is found. The townless limit is the search's verdict, so a bed filter
+    /// (<see cref="Locks.IBedFilter"/>) may admit a bed beyond it.
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (!board.InTown.IsNone && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
         if (HomeBedClaims.HasBeds(world, board, mind)) return null;
         if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind) is { } own) return own;
         if (board.Home is null && !mind.HomeUnreachable && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;
@@ -3486,7 +3484,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (mind.Squad.Town >= 0) return world.Fixtures.FindBed(world, slot, data.Relations);
         var at = Flat(world.Characters.Next[slot].Position);
         var relations = data.Relations;
-        return world.Fixtures.FindBed(world, slot, relations, f => Locks.FixtureRegistry.OutOfTownlessReach(at, self.Faction, relations, f));
+        bool Beyond(Locks.Fixture f) => Locks.FixtureRegistry.OutOfTownlessReach(at, self.Faction, relations, f);
+        return world.Fixtures.FindBed(world, slot, relations, refuse: Beyond);
     }
 
     /// <summary>
@@ -3830,22 +3829,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 bed = best;
             }
 
-            if (cold.InSomething == Locks.HeldState.None) EnterRentedBed(world, s, cold, bed);
+            if (cold.InSomething == Locks.HeldState.None) world.Fixtures.EnterBed(world, table.IdOf(s), bed);
         }
-    }
-
-    /// <summary>
-    /// Lies an NPC in a bed for its rent: free unless a code mod set <see cref="Locks.BedSystem.PlayerBedRent"/> and the bed is the player's; then
-    /// it must afford the rent (<see cref="Locks.BedSystem.Pay"/>) and pays only once it lies there (<see cref="Locks.BedSystem.SettleNpcRent"/>).
-    /// </summary>
-    static void EnterRentedBed(World world, int slot, CharacterCold cold, Locks.Fixture bed)
-    {
-        var beds = world.SystemOf<Locks.BedSystem>();
-        int cost = beds?.Cost(world, bed, cold.Faction) ?? 0;
-        if (beds is not null && !beds.Pay(world, slot, bed, cost)) return;
-        if (!world.Fixtures.EnterBed(world, world.Characters.IdOf(slot), bed)) return;
-
-        beds?.SettleNpcRent(world, slot, bed, cost);
     }
 
     #endregion

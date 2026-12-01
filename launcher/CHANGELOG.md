@@ -2,6 +2,15 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
+## v1.24.0
+
+- Meitou's data (settings, saves, caches) follows the install folder; moving the install offers to delete the caches
+- Mods page: Get missing ports asks once for the ports of every listed RE_Kenshi mod that lacks one; the port table scrolls
+- Mods page: the port offer says to keep a mod and its port both enabled, and a row warns while one of them is disabled
+- Mods page: each mod row shows when it was downloaded and when its installed version was updated on the workshop
+- A mod declaring "MeitouCompatibleMod": true in its RE_Kenshi.json is no longer marked, hidden or offered a port as incompatible; an endorsed port still wins (#1780)
+- Settings: Exclusive full screen (Vulkan, game v0.25.0); Sun shadows drop the pure ray-traced choice, as in game v0.24.4
+
 ## v1.23.0
 
 - Look presets on Faithful too: Save as, Share and Paste under Faithful, one look list for both sides
