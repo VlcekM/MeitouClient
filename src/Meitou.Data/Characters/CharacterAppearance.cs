@@ -1196,7 +1196,7 @@ public sealed class CharacterAppearance
         string bolt = bow.GetPath("live ammo");
 
         // A loaded bolt sits at the barrel (barrel pos Y, barrel pos Z, 0 in the crossbow's frame), turned -90 degrees about x, then about z.
-        var boltAt = Matrix4x4.CreateRotationZ(-MathF.PI / 2) * Matrix4x4.CreateRotationX(-MathF.PI / 2)
+        var boltAt = SimRotation.AroundZ(-MathF.PI / 2) * SimRotation.AroundX(-MathF.PI / 2)
             * Matrix4x4.CreateTranslation(bow.GetFloat("barrel pos Y", 0), bow.GetFloat("barrel pos Z", 0), 0);
         int shots = Math.Max(bow.GetInt("num shots", 1), 1);
         foreach (bool hands in drawable ? new[] { false, true } : [false])

@@ -89,7 +89,7 @@ sealed class WorkFunctionality(PopulationData data)
         var nodes = _useNodes.GetOrAdd(id, LocalNodes);
         if (nodes.Length == 0) return position;
 
-        var turn = Matrix4x4.CreateRotationY(yaw);
+        var turn = SimRotation.AroundY(yaw);
         if (nodes.Length == 1) return position + Vector3.Transform(nodes[0], turn);
 
         Span<bool> refused = stackalloc bool[nodes.Length];

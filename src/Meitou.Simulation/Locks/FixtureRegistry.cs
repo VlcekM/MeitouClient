@@ -683,7 +683,7 @@ public sealed partial class FixtureRegistry
         if (bed != 0 || b.HasInterior || IsDestroyed(b) || db.Find(b.BuildingId) is not { } record || BedDataOf(db, record) is not { } outdoorBed)
             return;
 
-        var rotation = b.Resolved?.Placement.Rotation ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Yaw);
+        var rotation = b.Resolved?.Placement.Rotation ?? SimRotation.AroundAxis(Vector3.UnitY, b.Yaw);
         list.Add(BedOf(db, b.Key, record, site, owner, b.Position, rotation, outdoorBed));
     }
 
@@ -936,7 +936,7 @@ public sealed partial class FixtureRegistry
     {
         if (bed.Rotation is not { } whole || Vector3.Transform(Vector3.UnitY, whole).Y >= LevelUp) return null;
 
-        return whole * Quaternion.CreateFromAxisAngle(Vector3.UnitY, -bed.Yaw);
+        return whole * SimRotation.AroundAxis(Vector3.UnitY, -bed.Yaw);
     }
 
     /// <summary>
@@ -1098,7 +1098,7 @@ public sealed partial class FixtureRegistry
     /// How the fixture's use nodes are turned into the world: by its whole rotation where it is known (a bed in a tilted building has its nodes
     /// tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
     /// </summary>
-    static Matrix4x4 NodeTurn(Fixture f) => f.Rotation is { } whole ? Matrix4x4.CreateFromQuaternion(whole) : Matrix4x4.CreateRotationY(f.Yaw);
+    static Matrix4x4 NodeTurn(Fixture f) => f.Rotation is { } whole ? Matrix4x4.CreateFromQuaternion(whole) : SimRotation.AroundY(f.Yaw);
 
     /// <summary>
     /// The use node of <paramref name="f"/> nearest <paramref name="from"/> in the world (squared 3D distance), with its facing; null with no nodes.
@@ -1511,7 +1511,7 @@ public sealed partial class FixtureRegistry
         {
             // The whole placement turn: a gate's leaf high on a tilted building (an Ancient Lab Ramp Gate, 231 up, placed 8-10° off level) landed
             // 30-40 units off its leaf with the yaw alone (#560). The normal stays horizontal.
-            var turn = door.Rotation ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, door.Yaw);
+            var turn = door.Rotation ?? SimRotation.AroundAxis(Vector3.UnitY, door.Yaw);
             door.Spot = local with
             {
                 Centre = door.Position + Vector3.Transform(local.Centre, turn),

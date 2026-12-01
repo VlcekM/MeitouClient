@@ -58,7 +58,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     /// <c>p = 0.9</c> when <paramref name="skill"/> &gt;= <paramref name="level"/>, else <c>0.9 / 2^((level - skill) / 10)</c> (<c>FUN_140297dc0</c>,
     /// <b>Verified</b>).
     /// </summary>
-    public static float Chance(int level, float skill) => skill >= level ? MaxChance : MaxChance / MathF.Pow(2, (level - skill) / 10f);
+    public static float Chance(int level, float skill) => skill >= level ? MaxChance : MaxChance / StrictMathF.Pow(2, (level - skill) / 10f);
 
     /// <summary>
     /// The effective lockpicking skill: stat 37 times its body multiplier.

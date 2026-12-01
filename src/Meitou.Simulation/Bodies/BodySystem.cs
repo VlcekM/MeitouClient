@@ -905,7 +905,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                 float far = MathF.Sqrt(Rng.Float(Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.Luckyren, n++))) * BurstSpread;
                 float yaw = Rng.Float(Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.Luckyren, n++)) * MathF.Tau;
                 item.Section = "main";
-                var spot = at + new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * far;
+                var spot = at + new Vector3(StrictMathF.Sin(angle), 0, StrictMathF.Cos(angle)) * far;
                 spot.Y = world.Walkability.GroundHeight(spot.X, spot.Z, at.Y);
                 world.GroundItems.Drop(item, spot, yaw);
             }

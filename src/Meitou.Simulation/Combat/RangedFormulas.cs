@@ -174,9 +174,9 @@ public static class RangedFormulas
         // Any vector perpendicular to dir, turned round dir by the spin, is the axis of the tilt.
         var helper = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
         var axis = Vector3.Normalize(Vector3.Cross(dir, helper));
-        axis = Vector3.Transform(axis, Quaternion.CreateFromAxisAngle(dir, spin * MathF.Tau));
+        axis = Vector3.Transform(axis, SimRotation.AroundAxis(dir, spin * MathF.Tau));
 
-        return Vector3.Normalize(Vector3.Transform(dir, Quaternion.CreateFromAxisAngle(axis, degrees * (MathF.PI / 180))));
+        return Vector3.Normalize(Vector3.Transform(dir, SimRotation.AroundAxis(axis, degrees * (MathF.PI / 180))));
     }
 
     /// <summary>

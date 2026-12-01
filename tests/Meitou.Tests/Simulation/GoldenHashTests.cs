@@ -11,8 +11,8 @@ public class GoldenHashTests(ITestOutputHelper output)
 {
     static readonly Dictionary<string, ulong[]> Golden = new()
     {
-        ["wander"] = [0x6AD6961C00FE8A1AUL, 0xC2340E8F70A18BFEUL, 0x289B7669A3D154C9UL, 0x1537C653489DD087UL, 0xDC4DEADFE4F4F75BUL,
-                0x3EC13465127FB82AUL],
+        ["wander"] = [0xD1500034628C41D4UL, 0xC2340E8F70A18BFEUL, 0x05A0C7ACA5260166UL, 0x8209D5B9D41F970AUL, 0xAB6267B04ABC2401UL,
+                0x5092A26B6C689C4BUL],
         ["player"] = [0xA00EB3136EEF0C30UL, 0xE101DCCBD2BDE6E3UL, 0x9649F6F586013E68UL, 0xC110B55BD04BC56DUL, 0x0434BB4509C7514EUL,
                 0x81CB56579D24CE52UL],
         ["roaming"] = [0xBE006392205D15A7UL, 0x61244A90A2BB8986UL, 0x90EC1401362E1A67UL, 0x426A931A7E033EAFUL, 0xCFC3FFE443E45B86UL,
@@ -22,7 +22,7 @@ public class GoldenHashTests(ITestOutputHelper output)
         ["fight"] = [0xAF44BCA99BC24154UL, 0x17ACF5726C7CAC46UL, 0xA1499FE34633362EUL, 0x432A6E36E964F618UL, 0x264F23F65F7C817AUL],
         ["duels"] = [0x24C90E8A8C0F5977UL, 0x29D3404ABCA353BBUL, 0x942125CC896006DEUL, 0xDDABE40000B6080AUL, 0x8475C99B8F078442UL,
                 0xC867FADD1FD9FBA4UL],
-        ["wander-parts"] = [0x207C09DDD8D8C79DUL, 0x8D6469D95162CA89UL, 0xA3E81B54AD69C987UL, 0xB68C351BE6B4CBE1UL],
+        ["wander-parts"] = [0x207C09DDD8D8C79DUL, 0x9832D91DBB098BC9UL, 0x05843FDBC84BCB1CUL, 0x93618B2A03EE44FDUL],
         ["town-parts"] = [0xC8B31EFDCBB8BD69UL, 0xC67EFC27524C90F6UL, 0x944581B4C795BBDEUL, 0xF3337E5EA8047016UL],
         ["first-aid"] = [0xD7B3BEED483A520CUL, 0x36FD633860774E86UL, 0xC3E5B5EF856B3D45UL, 0x6CFB51D21E26323DUL, 0xF52028FC5D65ECF5UL,
                 0x400FBFD8234D33B0UL],
@@ -41,7 +41,7 @@ public class GoldenHashTests(ITestOutputHelper output)
         ["arrest"] = [0x12D9758289442879UL, 0xD53016A7E4DA004CUL, 0x2B62BBD8FBAA0CFCUL, 0x0714EEC38E107655UL, 0xC73CA89A34F904D2UL],
         ["kidnap"] = [0x54F274A4B581F635UL, 0xB772018422DB7A5BUL, 0xAD3FE969FBBC606EUL, 0xCD06ABD94FFA3B66UL, 0x0B1C34890ADD4EFCUL],
         ["production"] = [0xF46D7DE37FEF7B21UL, 0x80C58E38D58BFDE8UL, 0xE5F9765265F8B205UL, 0x03EA1FA7E86D9C97UL, 0x77A20FAD6EB520B2UL,
-                0x22AF5B0CDEBBB8FAUL],
+                0xC21809E4E05740EFUL],
         ["wild"] = [0x4ABF1FFA0657AAB8UL, 0xB8F9B5328680A45AUL, 0x4AE83ADD9C7248D9UL, 0x52A344DE033963B5UL],
         ["luckyren"] = [0x262751CC33877C3BUL],
     };
@@ -101,10 +101,6 @@ public class GoldenHashTests(ITestOutputHelper output)
     [Fact]
     public void Scripted_scenarios_hash_as_pinned()
     {
-        // The pins were made on Linux with glibc 2.41 or newer, as tests.yml runs them; the wandering scenarios use MathF.Sin/Cos/Atan2, which come
-        // from the platform's C library and can differ in the last bit elsewhere (an older glibc's atan2f, Windows, macOS).
-        Assert.SkipWhen(!OperatingSystem.IsLinux(), "hashes are pinned on Linux");
-
         var failures = new List<string>();
         foreach (var (name, run) in Scenarios)
         {

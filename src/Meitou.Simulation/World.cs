@@ -226,6 +226,7 @@ public sealed partial class World : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(walkability);
         Settings = settings;
+        SteeringFilter = CombatSteering.FilterWeights(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
         LastingIds = new LastingIds(this);
@@ -1021,6 +1022,10 @@ public sealed partial class World : IDisposable
     /// The game seconds of one tick.
     /// </summary>
     public float TickSeconds => Settings.TickSeconds;
+    /// <summary>
+    /// The combat smoothing window and decay for this world's fixed tick length, shared by both axes and all fighters.
+    /// </summary>
+    internal (int Count, float Ratio) SteeringFilter { get; }
     /// <summary>
     /// The snapshot the last tick published, and the one before it (for interpolating); <see cref="WorldSnapshot.Empty"/> before.
     /// </summary>

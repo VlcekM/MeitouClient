@@ -208,7 +208,7 @@ public readonly record struct CarryAttach(System.Numerics.Vector3 Offset, System
     /// </summary>
     public (System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation) World(System.Numerics.Vector3 position, float yaw)
     {
-        var turn = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, yaw);
+        var turn = SimRotation.AroundAxis(System.Numerics.Vector3.UnitY, yaw);
         return (position + System.Numerics.Vector3.Transform(Offset, turn), System.Numerics.Quaternion.Normalize(turn * Rotation));
     }
 }

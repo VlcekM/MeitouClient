@@ -688,7 +688,7 @@ public sealed class AnimationSystem(
     /// </summary>
     static float StrafeAlongFacing(World world, int slot, CharacterAnimation a, Vector3 v, float yaw, float dt)
     {
-        float sin = MathF.Sin(yaw), cos = MathF.Cos(yaw);
+        float sin = StrictMathF.Sin(yaw), cos = StrictMathF.Cos(yaw);
         float forward = v.X * sin + v.Z * cos;
         ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Animation, 0x5354524146UL);
         Strafe(a, forward, v.Z * sin - v.X * cos, StrafeOnRatio(roll), StrafeOffRatio(roll), dt);
@@ -918,7 +918,7 @@ public sealed class AnimationSystem(
     /// </summary>
     internal static void Relocate(World world, int self, ref CharacterHot c, Vector2 root)
     {
-        float sin = MathF.Sin(c.Yaw), cos = MathF.Cos(c.Yaw);
+        float sin = StrictMathF.Sin(c.Yaw), cos = StrictMathF.Cos(c.Yaw);
         var step = new Vector2(root.X * cos + root.Y * sin, -root.X * sin + root.Y * cos);
         var block = new BodyBlock { Step = step, Radius = CombatSteering.Radius(world.Characters.Cold(self)) };
 
@@ -1012,7 +1012,7 @@ public sealed class AnimationSystem(
     /// </summary>
     static string ProbeHeading(IWalkability walk, Vector3 pos, float radius, float a, float length)
     {
-        var step = new Vector2(MathF.Cos(a), MathF.Sin(a)) * length;
+        var step = new Vector2(StrictMathF.Cos(a), StrictMathF.Sin(a)) * length;
         var moved = walk.Slide(pos, step, radius);
         float x = pos.X + moved.X, z = pos.Z + moved.Y;
         bool unwalkable = !walk.IsWalkable(x, z, pos.Y) && !GroundNear(walk, x, z, pos.Y);
@@ -1073,7 +1073,7 @@ public sealed class AnimationSystem(
         for (int k = 0; k < 8; k++)
         {
             float a = k * MathF.Tau / 8;
-            var step = new Vector2(MathF.Cos(a), MathF.Sin(a)) * length;
+            var step = new Vector2(StrictMathF.Cos(a), StrictMathF.Sin(a)) * length;
             var moved = walk.Slide(pos, step, footprint);
             bool bad = !walk.IsWalkable(x + moved.X, z + moved.Y, y) && !GroundNear(walk, x + moved.X, z + moved.Y, y);
             if (bad)

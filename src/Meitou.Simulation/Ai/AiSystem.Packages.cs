@@ -796,7 +796,7 @@ public sealed partial class AiSystem
     static Vector2 PostRound(Vector2 centre, int index)
     {
         float angle = index * 2.39996f, r = 20 + 6 * index;
-        return centre + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * r;
+        return centre + new Vector2(StrictMathF.Sin(angle), StrictMathF.Cos(angle)) * r;
     }
 
     /// <summary>

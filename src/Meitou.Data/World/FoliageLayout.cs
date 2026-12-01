@@ -349,7 +349,7 @@ public static class FoliageLayout
     /// </summary>
     public static Quaternion Orientation(FoliageMesh mesh, FoliageGround ground, Vector3 position, float yawDegrees)
     {
-        var q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawDegrees * MathF.PI / 180);
+        var q = SimRotation.AroundAxis(Vector3.UnitY, yawDegrees * MathF.PI / 180);
         if (mesh.SlopeAlign)
         {
             var up = Vector3.Transform(Vector3.UnitY, q);
@@ -361,7 +361,7 @@ public static class FoliageLayout
         var rand = new BuildingRandom((uint)(long)(noise * 1000000f));
         int r1 = rand.Next(), r2 = rand.Next(), r3 = rand.Next();
         var axis = Vector3.Normalize(new Vector3(r3, r2, r1) + new Vector3(1e-9f));
-        return Quaternion.CreateFromAxisAngle(axis, noise * 360 * MathF.PI / 180);
+        return SimRotation.AroundAxis(axis, noise * 360 * MathF.PI / 180);
     }
 
     /// <summary>
@@ -373,7 +373,7 @@ public static class FoliageLayout
         to = Vector3.Normalize(to);
         float d = Vector3.Dot(from, to);
         if (d >= 1 - 1e-6f) return Quaternion.Identity;
-        if (d < 1e-6f - 1) return Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI);
+        if (d < 1e-6f - 1) return SimRotation.AroundAxis(Vector3.UnitX, MathF.PI);
         float s = MathF.Sqrt((1 + d) * 2);
         var axis = Vector3.Cross(from, to) / s;
         return Quaternion.Normalize(new Quaternion(axis, s * 0.5f));

@@ -60,7 +60,7 @@ commitment, not a proven single leak.
 - **Also:** the large per-frame foliage/object/terrain matrix arrays are written directly into the frame constants
   (`IGpuFrame.AllocateConstants`) instead of being allocated and copied twice; the GLFW API lookup for edge scrolling
   is cached; the trace prints terrain/object/foliage streaming pending work.
-- **Gate:** build 0/0; tests 424/425 (the known arm64 `GoldenHashTests.Scripted_scenarios_hash_as_pinned` pin).
+- **Gate at the time of measurement:** build 0/0, tests 424/425.
 - **Still open:** the same-window vsync >40 fps gate, GPU culls/indirect draws/grass, remaining shadow recording
   (~2 ms per frame in the steady profile), and a longer 60 s-per-idle/multi-direction soak.
 
@@ -445,5 +445,4 @@ MTL_DEBUG_LAYER=1 dotnet run --project src/Meitou.Game -c Release -- \
 ~/.dotnet/tools/dotnet-gcdump collect -p <pid> -o /tmp/meitou.gcdump
 ```
 
-Tests: `dotnet test -c Release --filter "Category!=Slow&Category!=Bench"` is 424/425; the single failure is the known
-arm64 `GoldenHashTests.Scripted_scenarios_hash_as_pinned` pin.
+Run `dotnet test -c Release --filter "Category!=Slow&Category!=Bench"` for the current quick suite.

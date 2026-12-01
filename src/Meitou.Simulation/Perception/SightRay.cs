@@ -97,7 +97,7 @@ static class SightRay
         if (world.Characters.Cold(looker) is not { TurretHand: not null }) return null;
 
         float yaw = world.Characters.Previous[looker].Yaw;
-        return new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)) * GunnerReach;
+        return new Vector3(StrictMathF.Sin(yaw), 0, StrictMathF.Cos(yaw)) * GunnerReach;
     }
 
     /// <summary>

@@ -115,7 +115,7 @@ public sealed partial class ProductionSystem
             Record = f.RecordId,
             Name = building.Name,
             Position = f.Position,
-            Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, f.Yaw),
+            Rotation = SimRotation.AroundAxis(Vector3.UnitY, f.Yaw),
             Owner = f.Owner,
             Materials = [],
             Complete = true,

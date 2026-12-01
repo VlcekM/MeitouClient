@@ -107,7 +107,7 @@ public static class CollisionTriangulator
             {
                 float a = MathF.Tau * i / CapsuleSides;
                 // Axis is local Y; rings at -half and +half.
-                vertices.Add(pose.Apply(new Vector3(MathF.Cos(a) * r, ring == 0 ? -half : half, MathF.Sin(a) * r)));
+                vertices.Add(pose.Apply(new Vector3(StrictMathF.Cos(a) * r, ring == 0 ? -half : half, StrictMathF.Sin(a) * r)));
             }
         for (int i = 0; i < CapsuleSides; i++)
         {

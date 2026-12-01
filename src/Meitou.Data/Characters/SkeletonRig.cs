@@ -706,7 +706,7 @@ public sealed class PoseScratch
 
             // A pitch (radians, positive looks up) turns the bone about the sides' axis in model space; the head, below the neck, follows the neck's.
             float angle = h == _rig.NeckBone ? pitch.Neck : h == _rig.HeadBone ? pitch.Head : 0;
-            if (angle != 0) DerivedRotation[h] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(_rig.SideAxis, angle) * DerivedRotation[h]);
+            if (angle != 0) DerivedRotation[h] = Quaternion.Normalize(SimRotation.AroundAxis(_rig.SideAxis, angle) * DerivedRotation[h]);
         }
     }
 

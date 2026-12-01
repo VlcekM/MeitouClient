@@ -209,7 +209,7 @@ public sealed partial class FloorSurfaces
     static bool Walkable(Vector3 a, Vector3 b, Vector3 c)
     {
         var normal = Vector3.Cross(b - a, c - a);
-        return normal.LengthSquared() > 1e-12f && MathF.Abs(normal.Y) >= normal.Length() * MathF.Cos(40 * MathF.PI / 180);
+        return normal.LengthSquared() > 1e-12f && MathF.Abs(normal.Y) >= normal.Length() * FloorNormalY;
     }
 
     /// <summary>

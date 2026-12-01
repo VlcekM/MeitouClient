@@ -1336,7 +1336,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static Vector2 PlainAim(Vector2 here, Vector2 target, float yaw, float distance)
     {
         var offset = here - target;
-        var direction = offset.LengthSquared() > 1e-6f ? Vector2.Normalize(offset) : -new Vector2(MathF.Sin(yaw), MathF.Cos(yaw));
+        var direction = offset.LengthSquared() > 1e-6f ? Vector2.Normalize(offset) : -new Vector2(StrictMathF.Sin(yaw), StrictMathF.Cos(yaw));
         return target + direction * distance;
     }
 
@@ -1692,7 +1692,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The rise per unit of the navmesh's terrain slope limit (<see cref="Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees"/>), for
     /// <see cref="OnSteepTerrain"/>.
     /// </summary>
-    static readonly float SteepRise = MathF.Tan(Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees * MathF.PI / 180);
+    static readonly float SteepRise = StrictMathF.Tan(Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees * MathF.PI / 180);
 
     /// <summary>
     /// How near the last point of a path counts as arrived (<b>Verified</b>, the nav agent's <c>FUN_140144440</c>: 0.01 squared Havok units, 1 unit);
@@ -1962,12 +1962,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     public static (Vector2 Dir, float Speed) Turn(float yaw, Vector2 wanted, float speed, float dt, float rate = TurnRate)
     {
-        float target = MathF.Atan2(wanted.X, wanted.Y);
+        float target = StrictMathF.Atan2(wanted.X, wanted.Y);
         float delta = MathF.IEEERemainder(target - yaw, MathF.Tau);
         float max = rate * dt;
         float heading = MathF.Abs(delta) <= max ? target : yaw + MathF.CopySign(max, delta);
         float left = MathF.IEEERemainder(target - heading, MathF.Tau);
-        return (new Vector2(MathF.Sin(heading), MathF.Cos(heading)), speed * MathF.Max(0, MathF.Cos(left)));
+        var (sin, cos) = StrictMathF.SinCos(heading);
+        return (new Vector2(sin, cos), speed * MathF.Max(0, StrictMathF.Cos(left)));
     }
 
     /// <summary>
@@ -2027,7 +2028,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static void FacePursuitStep(in CharacterHot previous, ref CharacterHot next)
     {
         var step = new Vector2(next.Position.X - previous.Position.X, next.Position.Z - previous.Position.Z);
-        next.Yaw = step.LengthSquared() > 1e-6f ? MathF.Atan2(step.X, step.Y) : previous.Yaw;
+        next.Yaw = step.LengthSquared() > 1e-6f ? StrictMathF.Atan2(step.X, step.Y) : previous.Yaw;
     }
 
     /// <summary>
@@ -2039,7 +2040,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (_carriers?.Away(p.Position, CombatSteering.Radius(cold)) is not { } away) return;
 
         (s.Dir, s.Speed, s.Closing) = (away, MathF.Max(s.Speed, p.MaxSpeed), false);
-        n.Yaw = MathF.Atan2(away.X, away.Y);
+        n.Yaw = StrictMathF.Atan2(away.X, away.Y);
     }
 
     /// <summary>
@@ -2054,7 +2055,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         float speed = walk.Length();
         n.Velocity = walk;
         n.Position = p.Position + walk * dt;
-        if (speed > 1e-3f) n.Yaw = MathF.Atan2(walk.X, walk.Z);
+        if (speed > 1e-3f) n.Yaw = StrictMathF.Atan2(walk.X, walk.Z);
         n.Animation = (ushort)(speed < 1 ? 0 : speed <= n.WalkSpeed + 1 ? 1 : 2);
         n.AnimationTime = n.Animation == p.Animation ? p.AnimationTime + dt : 0;
         cold.AgentSpeed = speed;
@@ -2159,7 +2160,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             // target into the movement's heading +0xd0 every tick, docs/game/combat.md "Fight steering"); only the drawn body turns at a rate
             // (AnimationSystem.FollowFacing).
             s.Facing = true;
-            n.Yaw = MathF.Atan2(face.X, face.Y);
+            n.Yaw = StrictMathF.Atan2(face.X, face.Y);
         }
     }
 
@@ -2263,7 +2264,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         var leg = new Vector2(b.X - a.X, b.Z - a.Z);
         float length = leg.Length();
-        return MathF.Abs(b.Y - a.Y) > CorridorSlack && length > 1e-3f && Vector2.Dot(heading, leg / length) < MathF.Cos(MathF.PI / 6);
+        return MathF.Abs(b.Y - a.Y) > CorridorSlack && length > 1e-3f && Vector2.Dot(heading, leg / length) < StrictMathF.Cos(MathF.PI / 6);
     }
 
     /// <summary>
@@ -2349,9 +2350,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     void FaceAttack(World world, int i, ref CharacterHot n, bool steering)
     {
         if (!steering && n.Task == (byte)CharacterTask.Attack && Fights is not null && Fights.SwingAim(world, i, out var swingAim))
-            n.Yaw = MathF.Atan2(swingAim.X, swingAim.Y);   // a swing turns at once to its target (FUN_140666400, FUN_14060a590)
+            n.Yaw = StrictMathF.Atan2(swingAim.X, swingAim.Y);   // a swing turns at once to its target (FUN_140666400, FUN_14060a590)
         else if (!steering && n.Task == (byte)CharacterTask.Attack && Fights is not null && Fights.DefenceAim(world, i, out var defenceAim))
-            n.Yaw = MathF.Atan2(defenceAim.X, defenceAim.Y);   // a defence turns at once to the swing it follows (FUN_140609c70)
+            n.Yaw = StrictMathF.Atan2(defenceAim.X, defenceAim.Y);   // a defence turns at once to the swing it follows (FUN_140609c70)
     }
 
     /// <summary>
@@ -2462,7 +2463,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             if (along != Vector2.Zero)
             {
                 s.Facing = true;
-                n.Yaw = MathF.Atan2(along.X, along.Y);
+                n.Yaw = StrictMathF.Atan2(along.X, along.Y);
             }
         }
         else if (s.Dir != Vector2.Zero && FaceOf(prev, n, cold) is { } face)
@@ -2470,12 +2471,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             // In its footwork a fighter walks its path whichever way it lies and turns to face its target (the side steps, docs/animation.md
             // "Side steps").
             s.Facing = true;
-            n.Yaw = MathF.Atan2(face.X, face.Y);
+            n.Yaw = StrictMathF.Atan2(face.X, face.Y);
         }
         else if (s.Dir != Vector2.Zero)
         {
             (s.Dir, s.Speed) = Turn(p.Yaw, s.Dir, s.Speed, s.Dt);
-            n.Yaw = MathF.Atan2(s.Dir.X, s.Dir.Y);   // also while it turns on the spot
+            n.Yaw = StrictMathF.Atan2(s.Dir.X, s.Dir.Y);   // also while it turns on the spot
         }
     }
 
@@ -2616,7 +2617,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         foreach (float turn in SlideTurns)
         {
             float angle = turn * (MathF.PI / 180);
-            float cos = MathF.Cos(angle), sin = MathF.Sin(angle);
+            float cos = StrictMathF.Cos(angle), sin = StrictMathF.Sin(angle);
             var left = new Vector2(step.X * cos - step.Y * sin, step.X * sin + step.Y * cos) * cos;
             if (walk.TryStand(from.X + left.X, from.Z + left.Y, from.Y, out _)) return left;
 
@@ -2740,7 +2741,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (stands || offSurface && walk.IsWalkable(x, z) || escaping || descending)
         {
             n.Position = new Vector3(x, y, z);
-            if (s.Speed > 0.1f && !s.Facing) n.Yaw = MathF.Atan2(s.Dir.X, s.Dir.Y);
+            if (s.Speed > 0.1f && !s.Facing) n.Yaw = StrictMathF.Atan2(s.Dir.X, s.Dir.Y);
         }
         else
         {

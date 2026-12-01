@@ -54,7 +54,7 @@ public static class HitOutcomes
     /// than 90 degrees off its heading).
     /// </summary>
     public static bool Behind(System.Numerics.Vector3 attacker, System.Numerics.Vector3 defender, float yaw) =>
-        (attacker.X - defender.X) * MathF.Sin(yaw) + (attacker.Z - defender.Z) * MathF.Cos(yaw) < 0;
+        (attacker.X - defender.X) * StrictMathF.Sin(yaw) + (attacker.Z - defender.Z) * StrictMathF.Cos(yaw) < 0;
 
     /// <summary>
     /// Blocked (code 5) if the defender's technique is a block, its direction equals the blow's and its animation is past 50 per cent; dodged (code

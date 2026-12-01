@@ -250,7 +250,7 @@ public sealed partial class CombatSystem
         // From behind (docs/animation.md "Hit reactions"): the attacker is more than 90 degrees off the defender's heading (yaw 0 along +Z,
         // towards +X).
         var toAttacker = new Vector2(prev[a].Position.X - prev[d].Position.X, prev[a].Position.Z - prev[d].Position.Z);
-        dSlot.HitBehind = toAttacker.X * MathF.Sin(prev[d].Yaw) + toAttacker.Y * MathF.Cos(prev[d].Yaw) < 0;
+        dSlot.HitBehind = toAttacker.X * StrictMathF.Sin(prev[d].Yaw) + toAttacker.Y * StrictMathF.Cos(prev[d].Yaw) < 0;
         var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, events, table.IdOf(a));
         if (ShackledKnockOut(world, a, seq, blow, d, dc, medical, ctx)) knockout = true;
 

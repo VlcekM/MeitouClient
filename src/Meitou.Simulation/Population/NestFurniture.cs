@@ -266,13 +266,12 @@ public static partial class NestFurniture
     /// </summary>
     static Quaternion Tilt(Vector3 normal, float yaw, float maxSlope)
     {
-        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
-        float tilt = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (180 / MathF.PI);
+        var turn = SimRotation.AroundAxis(Vector3.UnitY, yaw);
+        float tilt = StrictMathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (180 / MathF.PI);
         if (tilt < 1e-3f) return turn;
 
         var axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, normal));
-        var tilted = Quaternion.CreateFromAxisAngle(axis, tilt * (MathF.PI / 180)) * turn;
-        return tilt > maxSlope ? Quaternion.Slerp(turn, tilted, maxSlope / tilt) : tilted;
+        return SimRotation.AroundAxis(axis, MathF.Min(tilt, maxSlope) * (MathF.PI / 180)) * turn;
     }
 
     /// <summary>

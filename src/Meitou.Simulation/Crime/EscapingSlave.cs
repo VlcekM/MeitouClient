@@ -74,7 +74,7 @@ public static class EscapingSlave
         if (pointToOwner <= OwnerReach * OwnerReach || slaveToOwner >= pointToOwner) return false;
 
         var toOwner = owner - n.Position;
-        if (MathF.Sin(n.Yaw) * toOwner.X + MathF.Cos(n.Yaw) * toOwner.Z > 0) return false;
+        if (StrictMathF.Sin(n.Yaw) * toOwner.X + StrictMathF.Cos(n.Yaw) * toOwner.Z > 0) return false;
 
         bool looksLikeSlave = captives?.LooksLikeASlave(world.Characters.Cold(looker)!, c) ?? true;
         return world.Sight.Outdoors(slave) || slaveToOwner > FarFromOwnerSquared || !looksLikeSlave;

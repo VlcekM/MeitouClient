@@ -1289,7 +1289,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (!drop)
         {
             // Beside the carrier, on its left (engine choice), when that ground is walkable.
-            var side = new Vector2(MathF.Cos(cn.Yaw), -MathF.Sin(cn.Yaw)) * Settings.PutDownSide;
+            var side = new Vector2(StrictMathF.Cos(cn.Yaw), -StrictMathF.Sin(cn.Yaw)) * Settings.PutDownSide;
             float x = cn.Position.X + side.X, z = cn.Position.Z + side.Y;
             if (world.Walkability.IsWalkable(x, z, cn.Position.Y))
                 bn.Position = new Vector3(x, world.Walkability.GroundHeight(x, z, cn.Position.Y), z);

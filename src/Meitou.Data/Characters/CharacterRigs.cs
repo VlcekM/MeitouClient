@@ -237,7 +237,7 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     /// </summary>
     public static Matrix4x4 Placement(CharacterPoseSetup setup, Vector3 position, float yaw, float scale)
     {
-        var world = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(position - new Vector3(0, setup.GroundOffset, 0));
+        var world = SimRotation.AroundY(yaw) * Matrix4x4.CreateTranslation(position - new Vector3(0, setup.GroundOffset, 0));
         return scale != 1 && scale > 0 ? Matrix4x4.CreateScale(scale) * world : world;
     }
 

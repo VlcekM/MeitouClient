@@ -240,7 +240,7 @@ public sealed partial class ProductionSystem
             Record = seat.Record,
             Name = _db.Find(seat.Record)?.Name ?? seat.Record,
             Position = seat.Position,
-            Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, seat.Yaw),
+            Rotation = SimRotation.AroundAxis(Vector3.UnitY, seat.Yaw),
             Owner = seat.Owner,
             Complete = true,
             Materials = [],

@@ -232,7 +232,7 @@ public sealed partial class CombatSystem
         float scale = WeaponStats.Lerp(k, 0.45f, 1);
         float r = CombatTuning.Footprint(cold);
         float length = cold.Fighter!.WeaponLength;
-        var forward = new Vector2(MathF.Sin(prev[i].Yaw), MathF.Cos(prev[i].Yaw));
+        var forward = new Vector2(StrictMathF.Sin(prev[i].Yaw), StrictMathF.Cos(prev[i].Yaw));
         float moved = Vector3.Distance(p, s.AttackFrom);
         float ahead = (length * 0.25f + r + MathF.Max(-1, tech.AttackDistance - moved)) * scale;
         bool sweep = tech.DirectionOf(blow) is 2 or 3;   // CUT_LEFT, CUT_RIGHT

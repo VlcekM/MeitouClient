@@ -147,7 +147,7 @@ public sealed class GroundItems
     /// </summary>
     public void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall = null)
     {
-        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+        var rotation = SimRotation.AroundAxis(Vector3.UnitY, yaw);
         _items.Add(new GroundItem(_nextId++, item, position, rotation) { Dropped = true, Fall = fall, OwnedBy = item.Mark.Faction });
         for (int extra = _items.Count(Capped) - _limit; extra > 0; extra--) _items.RemoveAt(_items.FindIndex(Capped));
         Revision++;
@@ -165,7 +165,7 @@ public sealed class GroundItems
     /// </summary>
     public int Place(ItemInstance item, Vector3 position, float yaw, string? slot, int owner, int? camp = null)
     {
-        _items.Add(new GroundItem(_nextId, item, position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)) { Dropped = true, Slot = slot,
+        _items.Add(new GroundItem(_nextId, item, position, SimRotation.AroundAxis(Vector3.UnitY, yaw)) { Dropped = true, Slot = slot,
                 OwnedBy = owner, Camp = camp });
         Revision++;
         return _nextId++;

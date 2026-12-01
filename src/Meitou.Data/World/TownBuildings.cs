@@ -142,7 +142,7 @@ public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseR
         if (UseNodeMarkerLayout.FirstUseNode(db, building, position, rotation) is not { } node) return this;
 
         var back = Vector3.Transform(-Vector3.UnitZ, node.Rotation);
-        return this with { UseNode = node.Position, NodeBackYaw = MathF.Atan2(back.X, back.Z) };
+        return this with { UseNode = node.Position, NodeBackYaw = StrictMathF.Atan2(back.X, back.Z) };
     }
 }
 
@@ -693,13 +693,13 @@ public static class TownBuildings
         }
         var to = new Vector2(nearest.X - position.X, nearest.Z - position.Z);
         if (to.LengthSquared() < 1e-6f) return yaw;
-        if (flags == 1) return MathF.Atan2(to.X, to.Y);
-        var forward = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw));
+        if (flags == 1) return StrictMathF.Atan2(to.X, to.Y);
+        var forward = new Vector3(StrictMathF.Sin(yaw), 0, StrictMathF.Cos(yaw));
         if (Vector2.Dot(new Vector2(forward.X, forward.Z), to) >= 0) return yaw;
         if (!faithful) return MathF.IEEERemainder(yaw + MathF.PI, MathF.Tau);
         // The game negates the world-space look point, not the forward vector (docs/game/ai-tasks.md "Seat facing").
         var reflected = -(position + forward) - position;
-        return MathF.Atan2(reflected.X, reflected.Z);
+        return StrictMathF.Atan2(reflected.X, reflected.Z);
     }
 
     /// <summary>
@@ -709,6 +709,6 @@ public static class TownBuildings
     {
         var q = rotation.LengthSquared() < 1e-12f ? Quaternion.Identity : Quaternion.Normalize(rotation);
         var forward = Vector3.Transform(Vector3.UnitZ, q);
-        return MathF.Atan2(forward.X, forward.Z);
+        return StrictMathF.Atan2(forward.X, forward.Z);
     }
 }

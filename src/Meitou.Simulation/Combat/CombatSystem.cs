@@ -944,7 +944,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             if (!Settings.SelfApproach && ((n.Flags & (ushort)MoveFlags.HasPath) != 0 || cold.Steer is { Active: true, LeadSeconds: > 0 }))
                 continue;
 
-            n.Yaw = MathF.Atan2(dir.X, dir.Y);
+            n.Yaw = StrictMathF.Atan2(dir.X, dir.Y);
             if (!Settings.SelfApproach) continue;
 
             // A crossbowman stands while it aims or reloads and walks up only while closing in.

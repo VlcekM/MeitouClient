@@ -158,8 +158,8 @@ internal sealed partial class ZoneGeometryGatherer
         for (int k = 0; k < PostSides; k++)
         {
             float a0 = MathF.Tau * k / PostSides, a1 = MathF.Tau * (k + 1) / PostSides;
-            var r0 = new Vector3(MathF.Cos(a0), 0, MathF.Sin(a0)) * radius;
-            var r1 = new Vector3(MathF.Cos(a1), 0, MathF.Sin(a1)) * radius;
+            var r0 = new Vector3(StrictMathF.Cos(a0), 0, StrictMathF.Sin(a0)) * radius;
+            var r1 = new Vector3(StrictMathF.Cos(a1), 0, StrictMathF.Sin(a1)) * radius;
             output.AddRange([down + r0, down + r1, up + r1, down + r0, up + r1, up + r0, up, up + r0, up + r1, down, down + r1, down + r0]);
         }
     }

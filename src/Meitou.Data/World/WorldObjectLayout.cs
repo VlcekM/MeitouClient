@@ -810,7 +810,13 @@ public static class WorldObjectLayout
             2 => Vector3.UnitZ,
             _ => Vector3.Zero,
         };
-        if (function != 5 && rotorAxis != Vector3.Zero) local *= Matrix4x4.CreateFromAxisAngle(rotorAxis, angle);
+        if (function != 5 && rotorAxis != Vector3.Zero)
+        {
+            var rotation = rotorAxis.X != 0 ? SimRotation.AroundX(angle)
+                : rotorAxis.Y != 0 ? SimRotation.AroundY(angle)
+                : SimRotation.AroundZ(angle);
+            local *= rotation;
+        }
         if (function is >= RotorSpec.Constant and <= RotorSpec.WindDirection && rotorAxis != Vector3.Zero)
         {
             var spinAxis = Vector3.Normalize(new Vector3(parentNode.M11, parentNode.M12, parentNode.M13));

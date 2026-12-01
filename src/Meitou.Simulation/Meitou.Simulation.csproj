@@ -3,6 +3,8 @@
        audio or UI code, so it runs in tests, tools and a future server without the game (docs/engine.md). -->
   <ItemGroup>
     <Using Include="Meitou.Localisation" />
+    <Using Include="CoreMathSharp" />
+    <Using Include="Meitou.Data.SimRotation" Alias="SimRotation" />
   </ItemGroup>
 
   <ItemGroup>

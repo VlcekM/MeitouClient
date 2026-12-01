@@ -507,8 +507,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var rel = Quaternion.Conjugate(qa) * qb;
         if (rel.W < 0) rel = new Quaternion(-rel.X, -rel.Y, -rel.Z, -rel.W);
 
-        float twist = 2 * MathF.Atan2(rel.Z, rel.W) * deg;
-        float swing = 2 * MathF.Asin(Math.Clamp(MathF.Sqrt(rel.X * rel.X + rel.Y * rel.Y), 0, 1)) * deg;
+        float twist = 2 * StrictMathF.Atan2(rel.Z, rel.W) * deg;
+        float swing = 2 * StrictMathF.Asin(Math.Clamp(MathF.Sqrt(rel.X * rel.X + rel.Y * rel.Y), 0, 1)) * deg;
         string bodies = $"{d.Bodies[j.A].Name} -> {d.Bodies[j.B].Name}";
 
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -1713,7 +1713,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             var body = _physics.Simulation.Bodies[handle];
             float y = body.Pose.Position.Y;
             if (y > level) continue;
-            body.Velocity.Linear.Y += dt * (RagdollPhysics.Gravity + MathF.Log(level - y + 1));
+            body.Velocity.Linear.Y += dt * (RagdollPhysics.Gravity + StrictMathF.Log(level - y + 1));
             body.Awake = true;
         }
     }
@@ -1736,7 +1736,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var at = hot.Position + v * dt;
         hot.Position = new Vector3(at.X, env.GroundHeight(at.X, at.Z, hot.Position.Y), at.Z);
         hot.Velocity = Vector3.Zero;
-        v *= MathF.Exp(-SlideDrag * dt);
+        v *= StrictMathF.Exp(-SlideDrag * dt);
         cold.Slide = v.Length() < SlideStop ? default : v;
     }
 
@@ -1938,7 +1938,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// of it shifting.
     /// </summary>
     static bool Calm(MovingObstacles.Unrest unrest) =>
-        unrest.Jolt < CalmJolt && unrest.UpY >= MathF.Cos(SlideDegrees * MathF.PI / 180) && !unrest.Shifting;
+        unrest.Jolt < CalmJolt && unrest.UpY >= StrictMathF.Cos(SlideDegrees * MathF.PI / 180) && !unrest.Shifting;
 
     /// <summary>
     /// Freezes <paramref name="r"/> onto the obstacle it lies on, now at <paramref name="carrier"/>: each body's pose kept in the obstacle's space.
@@ -2008,7 +2008,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     bool Shaken(Ragdoll r, MovingObstacles.Unrest unrest, Vector3 root)
     {
-        if (unrest.Jolt > WakeJolt || unrest.UpY < MathF.Cos(SlideDegrees * MathF.PI / 180)) return true;
+        if (unrest.Jolt > WakeJolt || unrest.UpY < StrictMathF.Cos(SlideDegrees * MathF.PI / 180)) return true;
         if (r.Mixed && unrest.Moving) return true;
 
         return unrest.Shifting && _obstacles!.Touches(-r.Carrier, root);
@@ -2059,7 +2059,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         if (rig.Handle("Bip01 Head") is int head && r.Definition.BodyOfBone[head] is int hb and >= 0)
         {
             var toward = r.Pose[hb].Position - root;
-            if (toward.X * toward.X + toward.Z * toward.Z > 1e-4f) hot.Yaw = MathF.Atan2(toward.X, toward.Z);
+            if (toward.X * toward.X + toward.Z * toward.Z > 1e-4f) hot.Yaw = StrictMathF.Atan2(toward.X, toward.Z);
         }
 
         var walk = world.Walkability;

@@ -30,7 +30,7 @@ internal static class NavSolidCarving
     /// The eight horizontal directions of the enclosure rays.
     /// </summary>
     static readonly Vector3[] EncloseDirections =
-        [.. Enumerable.Range(0, 8).Select(k => new Vector3(MathF.Cos(k * MathF.PI / 4), 0, MathF.Sin(k * MathF.PI / 4)))];
+        [.. Enumerable.Range(0, 8).Select(k => new Vector3(StrictMathF.Cos(k * MathF.PI / 4), 0, StrictMathF.Sin(k * MathF.PI / 4)))];
 
     /// <summary>
     /// Removes the walkable spans whose floor, at the middle of their cell, lies inside the solid (docs/game/pathfinding.md, "Solids").

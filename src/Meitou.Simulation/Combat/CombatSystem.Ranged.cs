@@ -167,8 +167,8 @@ public sealed partial class CombatSystem : IProjectileSource
     /// at <see cref="RangedTuning.BarrelHeight"/>.
     /// </summary>
     static Vector3 Barrel(in CharacterHot c) =>
-        c.Position + new Vector3(MathF.Sin(c.Yaw) * RangedTuning.BarrelForward, RangedTuning.BarrelHeight,
-            MathF.Cos(c.Yaw) * RangedTuning.BarrelForward);
+        c.Position + new Vector3(StrictMathF.Sin(c.Yaw) * RangedTuning.BarrelForward, RangedTuning.BarrelHeight,
+            StrictMathF.Cos(c.Yaw) * RangedTuning.BarrelForward);
 
     /// <summary>
     /// The aim point (<c>FUN_140436d10</c>): the target's spine (here <see cref="RangedTuning.AimHeight"/> above its feet) plus its velocity times
@@ -840,7 +840,7 @@ public sealed partial class CombatSystem : IProjectileSource
         bool second = template.BoneName2.Length > 0 && Rng.Float(Rng.Hash(world.Seed, (ulong)(uint)p.Id, RngPurpose.Ranged, 0x426F6E65)) < 0.5f;
         string bone = second ? template.BoneName2 : template.BoneName;
         float yaw = world.Characters.Previous[v].Yaw;
-        var local = Vector3.TransformNormal(p.Direction, Matrix4x4.CreateRotationY(-yaw));
+        var local = Vector3.TransformNormal(p.Direction, SimRotation.AroundY(-yaw));
         (dc.StuckBolts ??= []).Add(new StuckBolt(p.Id, p.Mesh, bone, local));
     }
 
@@ -890,7 +890,7 @@ public sealed partial class CombatSystem : IProjectileSource
         d.HitHeavy = false;
 
         // From behind: the bolt flies the way the victim faces.
-        d.HitBehind = p.Direction.X * MathF.Sin(prev[v].Yaw) + p.Direction.Z * MathF.Cos(prev[v].Yaw) > 0;
+        d.HitBehind = p.Direction.X * StrictMathF.Sin(prev[v].Yaw) + p.Direction.Z * StrictMathF.Cos(prev[v].Yaw) > 0;
         var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, events, shooter);
         if (knockout || death) Knockdown(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce, part);
 

@@ -88,7 +88,7 @@ internal sealed class PlacedTurrets
         var forward = Vector3.Transform(Vector3.UnitZ, site.Rotation);
         string gun = record.GetReferences("gun turret").Select(r => r.TargetStringId).FirstOrDefault() ?? "";
 
-        var post = new TurretPost(site.Position, MathF.Atan2(forward.X, forward.Z), fn.GetFloat("use range", 10), gun, null);
+        var post = new TurretPost(site.Position, StrictMathF.Atan2(forward.X, forward.Z), fn.GetFloat("use range", 10), gun, null);
         return post.WithUseNode(db, record, site.Position, site.Rotation);
     }
 }

@@ -172,7 +172,7 @@ public sealed class MovingObstacles
             var turn = Quaternion.Normalize(placed.Pose.Orientation * Quaternion.Conjugate(body.Pose.Orientation));
             if (turn.W < 0) turn = -turn;
 
-            float half = MathF.Acos(Math.Clamp(turn.W, -1, 1)), sin = MathF.Sin(half);
+            float half = StrictMathF.Acos(Math.Clamp(turn.W, -1, 1)), sin = StrictMathF.Sin(half);
             var spin = sin > 1e-5f ? new Vector3(turn.X, turn.Y, turn.Z) / sin * (2 * half / dt) : Vector3.Zero;
             body.Velocity = new BodyVelocity((placed.Pose.Position - body.Pose.Position) / dt, spin);
             body.Awake = true;

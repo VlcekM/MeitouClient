@@ -266,7 +266,7 @@ public sealed partial class ProductionSystem
                 Owner = _towns?.LevelOwnerOf(building, owner) ?? owner,
                 Materials = [],
                 Complete = true,
-                Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, building.Yaw),
+                Rotation = SimRotation.AroundAxis(Vector3.UnitY, building.Yaw),
             };
         }
 

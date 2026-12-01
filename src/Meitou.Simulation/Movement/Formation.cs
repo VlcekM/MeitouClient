@@ -235,7 +235,7 @@ public static class Formation
         {
             float u = draw();
             float angle = draw() * MathF.Tau;
-            return new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (u * radius);
+            return new Vector2(StrictMathF.Cos(angle), StrictMathF.Sin(angle)) * (u * radius);
         }
 
         float front = 0;
@@ -342,7 +342,7 @@ public static class Formation
 
             float r = Next() * reach + ScatterMin;
             float a = Next() * 2 * MathF.PI;
-            result[i] = target + new Vector2(MathF.Sin(a), MathF.Cos(a)) * r;
+            result[i] = target + new Vector2(StrictMathF.Sin(a), StrictMathF.Cos(a)) * r;
         }
 
         return result;

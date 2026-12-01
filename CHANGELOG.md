@@ -3,6 +3,10 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## Unreleased
+
+- Headless simulation replays use the same trigonometry and state-hash checkpoints across platforms (#1656)
+
 ## v0.25.0
 
 - Town turrets show their gun stats, loaded shots and power when selected. Guards at their posts use the turret stance (#1827).

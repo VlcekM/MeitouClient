@@ -107,7 +107,7 @@ public sealed partial class PopulationSystem
         {
             for (int k = 0; k < (r == 0 ? 1 : 8); k++)
             {
-                float px = x + r * MathF.Cos(k * MathF.PI / 4), pz = z + r * MathF.Sin(k * MathF.PI / 4);
+                float px = x + r * StrictMathF.Cos(k * MathF.PI / 4), pz = z + r * StrictMathF.Sin(k * MathF.PI / 4);
                 if (walk.TryStand(px, pz, h, out float g) && MathF.Abs(g - h) <= FloorScanStep / 2 && g > walk.TerrainHeight(px, pz) + RaisedFloor)
                     return new Vector3(px, g, pz);
             }

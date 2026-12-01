@@ -1027,7 +1027,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         int crowd = profile.Crowd == 1 ? 0
             : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
                 CrowdTarget(g.Task.Target, squad, board, id), id);
-        float score = desire * g.Weight * (crowd > 0 ? MathF.Pow(profile.Crowd, crowd) : 1);
+        float score = desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
 
         if (IsCurrent(world, g, mind, id.Slot))
         {
@@ -2612,7 +2612,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // On a ring round the spot by member (engine choice): members sharing a bed or node are not put on one point, where separation would
         // throw them off it.
         float angle = mind.MemberIndex * 2.39996f;
-        end += new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * ring;
+        end += new Vector3(StrictMathF.Sin(angle), 0, StrictMathF.Cos(angle)) * ring;
         var walk = world.Walkability;
         var at = !float.IsNaN(end.Y) && walk.FloorNear(end.X, end.Z, end.Y, FloorSlack) is { } floor ? floor
             : new Vector3(end.X, float.IsNaN(end.Y) ? walk.GroundHeight(end.X, end.Z) : end.Y, end.Z);
@@ -2949,7 +2949,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var gap = at - self.Position;
         if (gap.X * gap.X + gap.Z * gap.Z < 1e-4f) return;
 
-        float toward = MathF.Atan2(gap.X, gap.Z);
+        float toward = StrictMathF.Atan2(gap.X, gap.Z);
         if (MathF.Abs(Session.Interp.WrapAngle(toward - self.Yaw)) > MathF.PI / 2) self.Yaw = toward;
     }
 
@@ -3052,7 +3052,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // At the building: facing it, at its work clip.
         Become(world, slot, CharacterTask.Idle);
         var face = workAt - n.Position;
-        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Z);
+        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Z);
 
         bool farmIdle = stepAt is not null && mind.Step is TaskType.OperateMachinery or TaskType.PretendToOperateMachinery
             && !FarmNeedsWork(world, stepAt);
@@ -3118,7 +3118,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (mind.Walking || n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
 
             mind.Walking = false;
-            if (gap.X * gap.X + gap.Z * gap.Z > 1e-4f) n.Yaw = MathF.Atan2(-gap.X, -gap.Z);
+            if (gap.X * gap.X + gap.Z * gap.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(-gap.X, -gap.Z);
 
             return;
         }
@@ -3236,7 +3236,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.Walking = false;
         mind.FailedWalks = 0;
         var face = piece.Position - n.Position;
-        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Z);
+        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Z);
         return true;
     }
 
@@ -4388,7 +4388,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var way = gate.Inside ? -gate.Out : gate.Out;
         var centre = Flat(gate.Door) + way * reach;
         var side = new Vector2(-way.Y, way.X);
-        float yaw = MathF.Atan2(gate.Out.X, gate.Out.Y);
+        float yaw = StrictMathF.Atan2(gate.Out.X, gate.Out.Y);
         var posts = new HomeSpot[GatePostShifts.Length];
         for (int i = 0; i < posts.Length; i++)
         {
@@ -4594,7 +4594,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             // 0, +1, -1, +2, -2 ... steps from the heading
             int step = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
             float angle = heading + step * MathF.Tau / NodeStandDirections;
-            var p = at + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * d;
+            var p = at + new Vector2(StrictMathF.Sin(angle), StrictMathF.Cos(angle)) * d;
             if (Stand(walk, p, nearY) is { } spot && MathF.Abs(spot.Y - nearY) <= MovementSystem.FloorSlack) return spot;
         }
 
@@ -4608,7 +4608,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static Vector3? TurretStand(IWalkability walk, in TurretPost turret)
     {
         var at = Flat(turret.Position);
-        var forward = new Vector2(MathF.Sin(turret.Yaw), MathF.Cos(turret.Yaw));
+        var forward = new Vector2(StrictMathF.Sin(turret.Yaw), StrictMathF.Cos(turret.Yaw));
         var side = new Vector2(forward.Y, -forward.X);
         float nearY = turret.Position.Y;
         float reach = TurretReach(turret);
@@ -4630,7 +4630,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static Vector3? TurretFloor(IWalkability walk, in TurretPost turret)
     {
         var at = Flat(turret.Position);
-        var forward = new Vector2(MathF.Sin(turret.Yaw), MathF.Cos(turret.Yaw));
+        var forward = new Vector2(StrictMathF.Sin(turret.Yaw), StrictMathF.Cos(turret.Yaw));
         var back = at - forward * (TurretReach(turret) * 0.6f);
         float nearY = turret.Position.Y;
         float useRangeSq = turret.UseRange * turret.UseRange;

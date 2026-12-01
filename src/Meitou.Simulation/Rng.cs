@@ -210,7 +210,7 @@ public static class Rng
     public static System.Numerics.Vector2 PointInDisc(ulong roll, System.Numerics.Vector2 centre, float radius, float divisor = 1)
     {
         float angle = Float(roll) * MathF.Tau, r = MathF.Sqrt(Float(Mix(roll))) * radius / divisor;
-        return centre + new System.Numerics.Vector2(MathF.Sin(angle), MathF.Cos(angle)) * r;
+        return centre + new System.Numerics.Vector2(StrictMathF.Sin(angle), StrictMathF.Cos(angle)) * r;
     }
 }
 
