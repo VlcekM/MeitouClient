@@ -869,6 +869,26 @@ public sealed class SightMap
     }
 
     /// <summary>
+    /// The height of the highest floor of the building holding <paramref name="site"/> at its X/Z position, on floors up to
+    /// <see cref="Construction.BuildSite.Floor"/>, that lies no higher than <paramref name="maxY"/>; null when the map holds no room or no such floor
+    /// there. A piece hung high on a wall can carry the number of the floor above it, whose slab is over the piece: the floor below then counts.
+    /// </summary>
+    public float? FloorHeightUnder(Construction.BuildSite site, float maxY)
+    {
+        if (site.Parent is not { } parent) return null;
+        if (!_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return null;
+
+        var volume = _rooms[room].Volume;
+        for (int floor = site.Floor; floor >= volume.BottomFloor; floor--)
+        {
+            if (volume.HighestFloorUpTo(site.Position.X, site.Position.Z, floor) is not { } y) return null;
+            if (y <= maxY) return y;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Whether the ground point (<paramref name="x"/>, <paramref name="z"/>) lies under or in <paramref name="building"/>'s indoor volume; false for
     /// a building the map does not hold.
     /// </summary>

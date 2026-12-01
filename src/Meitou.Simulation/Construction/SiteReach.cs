@@ -95,14 +95,28 @@ public static class SiteReach
     public const float FloorAbove = 10;
 
     /// <summary>
+    /// How far over a site's saved origin the room map's floor may lie and still be the floor it stands on (engine choice: a saved origin can sit
+    /// just under its floor's collision, #1811: 0.0023 under a Longhouse table; a fixture hung from a slab lies far further under it).
+    /// </summary>
+    internal const float RoomFloorTolerance = 1;
+
+    /// <summary>
     /// The floor under a site placed at <paramref name="at"/> as the navmesh shows it: the surface at its position nearest its height, unless that
     /// lies more than <see cref="FloorAbove"/> over it; then the site's own height. Furniture against a wall can stand where the floor's mesh is cut
     /// (the wall's collision takes the floor round it), so the only surface at its position is the storey above: taken as the floor, the builders'
     /// work spot went upstairs and they walked past the piece to stand over it. Observed (a player save, a Bughouse's storage ghost 14 from a metal
     /// interior wall: navmesh only at 335 over its 191).
     /// </summary>
-    public static float FloorAt(IWalkability walk, Vector3 at)
+    public static float FloorAt(IWalkability walk, Vector3 at) => FloorAt(walk, at, null);
+
+    /// <summary>
+    /// The room map's floor at the site (<paramref name="roomFloor"/>) when it lies at most <see cref="RoomFloorTolerance"/> over the site, else
+    /// <see cref="FloorAt(IWalkability, Vector3)"/>: the navmesh can show only the terrain under a house where furniture cuts the floor's mesh (#1811).
+    /// </summary>
+    internal static float FloorAt(IWalkability walk, Vector3 at, float? roomFloor)
     {
+        if (roomFloor is { } floor && floor <= at.Y + RoomFloorTolerance) return floor;
+
         float ground = walk.GroundHeight(at.X, at.Z, at.Y);
         return ground <= at.Y + FloorAbove ? ground : at.Y;
     }
