@@ -571,6 +571,10 @@ public sealed class ReflectionPass : IDisposable
         _timer.End();
         if (_hasImage) _lastDrawnMs = Environment.TickCount64;
         else ReleaseIfIdle();
+
+        // The warm-up drew without testing for water. The first ordinary frame needs its own visibility verdict and crop.
+        if (Warm) _hasImage = false;
+
         CpuMs = watch.Elapsed.TotalMilliseconds;
         _cpuSamples.Add(CpuMs);
     }
@@ -591,10 +595,10 @@ public sealed class ReflectionPass : IDisposable
         rect = new Vector4(-1, -1, 1, 1);
         NearestWater = float.NaN;
         _noWater = false;
-        if (!CropToWater) return true;
+        if (Warm || !CropToWater) return true;
         if (WaterRect(camera, (float)fullWidth / fullHeight, out float nearestWater) is { } wet)
         {
-            rect = Warm ? new Vector4(-1, -1, 1, 1) : wet;
+            rect = wet;
             NearestWater = nearestWater;
             return true;
         }

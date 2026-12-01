@@ -1533,10 +1533,10 @@ sealed class GameLoop(GameHost host)
         KeepEyeAboveGround();
         host.SendView();
         var size = FramebufferSizeNow();
-        // Until the warm-up's frames run smoothly the water reflection draws everything and the sky its cloud volume, so their pipelines are made
-        // under the cover (ReflectionPass.Warm, SkyClouds.Warm).
+        // Prepare view-dependent reflection, terrain and cloud pipelines while the loading screen covers the world.
         bool warmPasses = host.Warming && host.SmoothSeconds == 0;
         if (host.Gpu.Reflection is { } reflection) reflection.Warm = warmPasses;
+        host.Gpu.Terrain.WarmResolve = warmPasses;
         host.Gpu.Sky.Clouds.Warm = warmPasses;
         host.UpdateView(size.X, size.Y);
         FollowFrameGeneration();

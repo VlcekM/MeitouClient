@@ -951,6 +951,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     Vector4? _lateNear;
 
     /// <summary>
+    /// During the loading warm-up, prepare the terrain resolve pipelines that a change of camera angle could select.
+    /// </summary>
+    internal bool WarmResolve { get; set; }
+
+    /// <summary>
     /// The terrain colour of a deferred <see cref="Draw"/> that wrote the resolve's inputs (<see cref="ResolveInputs"/>), over the picture: one
     /// triangle into <paramref name="targets"/> (the scene's colour targets, no depth), outside any pass. Each pixel that still shows a patch (its
     /// depth is the prepass's) is shaded once: the patches' triangles are not drawn again, and no pixel is shaded for a neighbour's derivatives
@@ -989,6 +994,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _gpu.MarkStep(cmd, "terrain resolve, shading");
         cmd.BeginRendering(targets.Rendering);
         var state = DrawState.SceneDepth(targets.Formats, DrawState.Rgb) with { DepthTest = false, DepthWrite = false, Cull = CullMode.None };
+        if (WarmResolve && TerrainResolveSplit.Enabled && _programs.ColourKey.March) WarmResolveParts(state, targets.Formats);
+
         state.Record(cmd, targets);
         cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));
         foreach (var part in parts)
@@ -1053,15 +1060,35 @@ public sealed unsafe class TerrainRenderer : IDisposable
     void DrawOverPicture(IGpuCommandList cmd, TerrainProgram p, DrawState state, AttachmentFormats formats, in FrameBinding binding,
         (GpuSet Set, uint Offset) constants, string name)
     {
-        if (!_resolvePipelines.TryGetValue((p.P, formats), out var pipeline))
-        {
-            var desc = state.Pipeline(p.P, new VertexLayout(), PrimitiveType.Triangles, formats, name);
-            _resolvePipelines[(p.P, formats)] = pipeline = _gpu.Pipelines.Get(desc);
-        }
-        cmd.BindPipeline(pipeline);
+        cmd.BindPipeline(PicturePipeline(p, state, formats, name));
         NativeFrame.Record(cmd, p.P, in binding);
         cmd.BindSets(p.P, TerrainShaders.ConstantsSet, new ReadOnlySpan<GpuSet>(in constants.Set), new ReadOnlySpan<uint>(in constants.Offset));
         cmd.Draw(3, 1);
+    }
+
+    /// <summary>
+    /// An orbit can switch between whole-picture shading and either half of the split with the same settings and targets.
+    /// </summary>
+    void WarmResolveParts(DrawState state, AttachmentFormats formats)
+    {
+        ReadOnlySpan<TerrainShaders.ResolvePart> parts =
+            [TerrainShaders.ResolvePart.Whole, TerrainShaders.ResolvePart.Far, TerrainShaders.ResolvePart.Near];
+        foreach (var part in parts)
+        {
+            var program = _programs.ResolveProgram(NormalMapsOn, part, reliefRead: ReliefTargets is not null && part != TerrainShaders.ResolvePart.Far);
+            PicturePipeline(program, state, formats, "terrain resolve");
+        }
+    }
+
+    /// <summary>
+    /// The fullscreen triangle pipeline shared by loading and drawing for this program and set of target formats.
+    /// </summary>
+    GpuPipeline PicturePipeline(TerrainProgram program, DrawState state, AttachmentFormats formats, string name)
+    {
+        if (_resolvePipelines.TryGetValue((program.P, formats), out var pipeline)) return pipeline;
+
+        var desc = state.Pipeline(program.P, VertexLayout.Empty, PrimitiveType.Triangles, formats, name);
+        return _resolvePipelines[(program.P, formats)] = _gpu.Pipelines.Get(desc);
     }
 
     /// <summary>

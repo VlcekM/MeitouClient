@@ -3,6 +3,10 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## Unreleased
+
+- Camera: prepare water reflections and terrain shading during loading to avoid freezes on the first turn toward water (#1857).
+
 ## v0.25.0
 
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
