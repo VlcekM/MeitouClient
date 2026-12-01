@@ -2047,15 +2047,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (!positions.TryGetValue(move.Research, out int from) || !positions.TryGetValue(move.Target, out int to) || from == to) return;
         if (!CanMoveResearch(state, positions, from, to, world.ResearchOrderFix)) return;
 
+        // A move preserves the queue length. Publish its new order even if the progress refresh is waiting for another tick.
         state.Move(from, to);
+        _publishedResearch = null;
     }
 
     /// <summary>
-    /// The original drop check (<c>FUN_14049f320</c>): look up prerequisites with the endpoints swapped and compare against each dependent's
-    /// original index. An unmet prerequisite not in the queue refuses every drop there; <paramref name="skipUnqueued"/> (the Fixes setting,
-    /// <see cref="World.ResearchOrderFix"/>) passes over it instead.
+    /// Checks a queue drop. The original compares swapped prerequisite positions against the dependents' original indices (<c>FUN_14049f320</c>).
+    /// With <paramref name="allowRepair"/>, a drop may repair an existing order as long as it introduces no new prerequisite violation.
     /// </summary>
-    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to, bool skipUnqueued)
+    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to, bool allowRepair)
     {
         var queue = state.Queue;
         for (int i = 0; i < queue.Count; i++)
@@ -2068,9 +2069,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
                 if (!positions.TryGetValue(id, out int index))
                 {
-                    if (skipUnqueued) continue;
+                    if (allowRepair) continue;
 
                     return false;
+                }
+
+                if (allowRepair)
+                {
+                    // Removing and reinserting one row can only reverse its order with a row it crosses.
+                    if (index < i && (from == i && to <= index || from == index && to >= i)) return false;
+
+                    continue;
                 }
 
                 int swapped = index == from ? to

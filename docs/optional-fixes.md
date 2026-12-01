@@ -92,7 +92,8 @@ original's behaviour), or is to get one.
   and moving Electrical Crafting from last to first is refused.
 - **Fix** (Fixes setting "Reorder research freely", `World.ResearchOrderFix`, on by default): the drop check passes over an unmet requirement that is not
   queued, which no order can satisfy; a research still cannot move ahead of a queued requirement. **Observed** (the same probe with the fix): the move
-  puts Electrical Crafting first.
+  puts Electrical Crafting first. A drop can also repair prerequisites already queued out of order. In #1861's save, Small House can move from seventh
+  to first, ahead of Tech Level 2 which requires it.
 
 ## Upgrades that owe nothing (#1786)
 

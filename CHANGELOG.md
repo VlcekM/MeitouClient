@@ -3,6 +3,10 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## Unreleased
+
+- Research: with "Reorder research freely" on, a prerequisite can be dragged ahead of a project that needs it. Queue moves show immediately while paused (#1861).
+
 ## v0.25.0
 
 - Character editor: standing bar patrons leave room for seated characters' legs (#1856)

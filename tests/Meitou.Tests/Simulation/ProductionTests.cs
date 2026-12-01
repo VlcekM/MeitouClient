@@ -675,6 +675,38 @@ public class ProductionTests
     }
 
     /// <summary>
+    /// A paused drag can repair a saved queue with the prerequisite after its dependent and the window shows the change on the same tick (#1861).
+    /// </summary>
+    [Fact]
+    public void Moving_paused_research_publishes_the_new_order_without_a_tick()
+    {
+        var db = Database();
+        var study = StudyResearch();
+        study.References["requirements"] = [new FcsReference(Tinkering, 0, 0, 0)];
+        var file = new FcsFile();
+        file.Records.Add(study);
+        db.Apply(file, "requirements.mod");
+
+        using var rig = new Rig(db, Constants, [Bench], snapshots: true);
+        var world = rig.World;
+        world.Research.Set(db, [], [(Study, 0f), (Tinkering, 0f)], [Study, Tinkering], []);
+        world.RunTicks(3);
+        Assert.Equal([Study, Tinkering], world.Snapshot.Research.Queue.Select(q => q.Id));
+
+        long tick = world.Tick;
+        world.Commands.Enqueue(new MoveResearch(Tinkering, Study) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(tick, world.Tick);
+        Assert.Equal([Tinkering, Study], world.Research.Queue.Select(q => q.Id));
+        Assert.Equal([Tinkering, Study], world.Snapshot.Research.Queue.Select(q => q.Id));
+
+        world.Commands.Enqueue(new MoveResearch(Study, Tinkering) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Equal([Tinkering, Study], world.Research.Queue.Select(q => q.Id));
+    }
+
+    /// <summary>
     /// The Craft window's ITEMS list gains the workshop's gadget when its research is learned (#1828).
     /// </summary>
     [Fact]
