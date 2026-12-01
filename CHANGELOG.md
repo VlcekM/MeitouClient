@@ -3,6 +3,10 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## Unreleased
+
+- Player-built indoor lamps keep their light inside the building when lamp shadows are off (#1799).
+
 ## v0.25.0
 
 - Stealth: a staggered failed KO no longer restarts, so the target fights back; a landed blow on a sneaking victim ends its sneaking (#1792)
