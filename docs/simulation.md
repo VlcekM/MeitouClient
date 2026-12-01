@@ -2572,7 +2572,7 @@ the looker's entries seen or heard at its last look, a player squad's shared sig
 mind's request (`AiMind.FightGoal`, `FightTarget`) and stands, and `SendFights` (serial, slot order) defers the fight for the next tick (`AttackOrder`, the goal's provenance; a defence for
 the protect goals and 32), logs it with the aggro system's fights (not 32's) and asks the starter's squad mates to think; a later starter of the same pass picks again with the fights started so far counted
 as attackers (the original's choosers run one after another). That fight is the AI's own (`AiMind.FightFrom`): `Holds` keeps its fighter, which thinks in it but acts nothing out
-(`InFight`): a combat goal or 32's fight keeps the fight, Self preservation's run or a goal 35 asks the flee step, any other goal makes `LeaveFights` (serial) end the fight, and the next tick acts it out.
+(`InFight`): the current combat goal or 32's fight keeps the fight, another of them chosen starts its plan's first task over the AI's own (`FightOver`: its fight, or a player character's move to a pick beyond 50 m), Self preservation's run or a goal 35 asks the flee step, any other goal makes `LeaveFights` (serial) end the fight, and the next tick acts it out.
 Every NPC with a mind runs the full ladder on whatever task (`AiSystem.ThinkNpc`): whatever it is on competes at its own rung (a duty or Medic goal
 at its tier with its continuity, a job at its rung, the fight's 32). Over a task an engine system runs (`ActOverEngineTask`; the AI does not hold it): in a fight it did not
 start (a dialogue's, an assault's, a duty's, aggro's) a combat goal or 32 becomes the fight's goal (`InFight`), any other winner leaves it to its starter; elsewhere a combat

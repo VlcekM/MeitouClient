@@ -134,7 +134,9 @@ so the `!` on an effect and the `*` marker rest on the disassembly alone and are
 two unnamed types 289 and 290 are registered; 37 named types are not: 9, 10, 11, 18, 23, 27, 33, 46, 48, 49, 50, 54, 56, 63, 66, 70, 109, 111, 117,
 120, 126, 145, 151, 154, 160, 178, 179, 191, 193, 205, 206, 229, 251, 252, 265, 267, 271.
 Columns: display text (field +0x138), registration flag bits, condition list A (TaskData +0x4c; names prefixed `!` are required
-false; `*` marks an entry whose second flag byte (+5) is set), condition list B (+0xa8, at most 11) and the
+false; `*` marks an entry whose second flag byte (+5) is set; the tests of lists A and B do not read it: their evaluator, AI vfunc 0 `FUN_14060f380`,
+compares the state's answer with byte +4 alone, **Verified**, and no instruction of the AI code loads the byte, **Observed**, a search of the disassembly),
+condition list B (+0xa8, at most 11) and the
 single effect (+0x128). **List A is what a row achieves, list B what it needs, the effect the state a goal row wants another row
 to achieve** (**Observed**, [planner](#planner)). The `ALWAYS_IMPOSSIBLE_TASK` row's text is the string "null". Two states (33 and 85)
 are registered with an empty name.
@@ -1174,7 +1176,9 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   skipped while `FUN_14060f0c0` holds, all of list A and a list A or an effect, else a replan is asked), else asks a replan and clears the goal unless it commits and has not
   expired. The pick (`FUN_140510650`) keeps a candidate that is the current goal (`FUN_140506c00`: same type, both hands) while a task runs, without planning it again; any other
   it plans (`FUN_14050fe10`): a plan installs its queue (`FUN_14050d2e0`) and the goal, a failed one resets that candidate's finder hand and the next is tried, and with none
-  planned it returns 0 and the caller clears the map; it starts no task itself (**Verified**, decompile). The
+  planned it returns 0 and the caller clears the map. The plan search starts the plan's first task itself (`FUN_14050d540`; a front that cannot start fails the plan): the driver's
+  start (CharBody slot 3 `FUN_1405c6ec0`) keeps a running task of the same row on the same target (`FUN_140506b10`; a point task's place too) and deletes any other (slot 12), so
+  a newly chosen goal takes over at once, a fight too (**Verified**, decompile). The
   scorer (`FUN_14050df10`) gives the current goal x1.25, the commitment floor 0.4 or cap 0.05 and, below 1 while the running task's slot 4 says not finished, x1.25 again, and
   drops a candidate that is not current (its finder hand reset first, [commitment](#desire-and-commitment)) when its fresh slot 4 and list A hold, or when it can run but neither acts nor has an effect. After the
   chooser the update clears `currentGoal` when no task runs. So a walk ends as it arrives (its list A, `isAtLocation`) and the next task or a new plan follows at once; an
@@ -1605,7 +1609,7 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     recruitment, capture or storage is made again at the next schedule step (`AiSystem.NewMinds`, for a squad with a board); meanwhile, and for an NPC with no squad (scripted worlds only), there is no mind.
   - **In the fight** (`AiSystem.InFight`): the fight a goal started is the AI's own (`AiMind.FightFrom`), and its fighter thinks in it as anyone does. The current combat goal is kept while it is not
     done (the plan step above): an attack goal while its senses count an enemy (`numEnemies`, 16's effect; the same taken for 21, 144 and 34) or its finder picks one, a protect goal while
-    its finder values someone above 0 (143 counts its own fight, the 0.01 floor), row 13 not asked again; another combat goal chosen keeps the fight too (the fight re-targets by itself).
+    its finder values someone above 0 (143 counts its own fight, the 0.01 floor), row 13 not asked again; another combat goal chosen in the AI's own fight starts its plan's first task over it: the fight on its finder's pick unless that is the fight's task target, or a player character's move to a pick beyond 50 m (`FightOver`, [leaving a fight](combat.md#leaving-a-fight)); in a fight the AI did not start it only becomes the fight's goal.
     No fight goal commits, so a goal of a higher score takes the fighter out: the serial step ends the fight (`AiSystem.LeaveFights`) and the next tick acts the goal out. Engine choice: a
     fighter also thinks on the 15-tick cadence, where the original only replans on triggers and lets the plan step end the goal.
   - **Over the engine's tasks** (`AiSystem.ActOverEngineTask`, [AI](../simulation.md#ai)): an NPC on a task an engine system runs still runs the full ladder (the original's chooser

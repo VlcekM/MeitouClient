@@ -710,8 +710,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         Holds(n, cold) || CagedMind(cold) && (cold.Ai!.Duty is null || OnDuty(cold, cold.Ai));
 
     /// <summary>
-    /// The choice of a character in its own fight (<see cref="OwnsFight"/>): a combat goal or Self preservation's fight (row 13) keeps the fight
-    /// running (the fight is its plan's task, already queued: no new start, whichever of them is current now; the combat system re-targets); Self
+    /// The choice of a character in its own fight (<see cref="OwnsFight"/>): the current combat goal or Self preservation's fight (row 13) keeps
+    /// the fight running (the fight is its plan's task: no new start; the combat system re-targets); another of them chosen over the AI's own fight
+    /// is planned, and its plan's first task starts over the running one (<see cref="FightOver"/>); Self
     /// preservation's run (35) or a goal 35 asks the flee step, which stops the fight (a new goal 35 rolls its commitment); any other goal, Self
     /// preservation's turret (146) among them, ends the fight in the serial step, and the character thinks again at the next tick to act it out (docs/game/ai-tasks.md "Combat goals"). Writes only
     /// its own mind.
@@ -727,12 +728,31 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return;
         }
 
+        bool taken = mind.Goal?.Task.Type != goal.Task.Type;
         CommitInFight(world, slot, mind, goal);
         mind.Goal = goal;
         mind.Behaviour = behaviour;
         mind.Version = board.Version;
         if (AsksRun(mind, behaviour))
             mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
+        else if (taken && world.Characters.Cold(slot) is { } cold && OwnsFight(cold, mind))
+            FightOver(world, slot, mind, goal);
+    }
+
+    /// <summary>
+    /// A combat goal chosen over the AI's own fight starts its plan's first task over it: the fight on its pick (<see cref="AskFightOver"/>), or,
+    /// its pick beyond the melee row's reach (<see cref="BeyondAttackRow"/>), the Moving step, for which the serial step ends the fight
+    /// (<see cref="LeaveFights"/>) and the next tick's think walks (<see cref="ClosesIn"/>).
+    /// </summary>
+    void FightOver(World world, int slot, AiMind mind, AiGoal goal)
+    {
+        AskFightOver(world, slot, goal.Task.Type, mind, goal.Task.Target);
+        if (!BeyondAttackRow(world, slot, mind, mind.FightTarget, out _)) return;
+
+        mind.FightTarget = CharacterId.None;
+        mind.FightOver = false;
+        mind.LeaveFight = true;
+        Interlocked.Exchange(ref _leaving, 1);
     }
 
     /// <summary>
@@ -2693,10 +2713,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 break;
             case AiBehaviour.Fight:
             case AiBehaviour.SelfPreserve when mind.Step != TaskType.RunAway:
-                // Stands while the serial step starts the fight on the finder's pick (Self preservation's: row 13's attacker of itself; the combat
-                // system walks it there and fights); the request is its own mind's.
-                Become(world, slot, CharacterTask.Idle);
-                AskFight(world, slot, type, mind, goal.Task.Target);
+                ActFight(world, slot, mind, type, goal.Task.Target);
                 break;
             case AiBehaviour.SelfPreserve:
             case AiBehaviour.Flee:

@@ -719,12 +719,30 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   [threats](#fight-lifecycle-and-orders)), nobody is engaged on the character (engaged list + overflow 0),
   the fight has no target (`+0x2a0` none), and the task's own target is gone or down (its vfunc `0x30` true; **Verified** decompile of `FUN_14034ca40`).
   The immediate end above is `CombatClassAI` update `FUN_14060d6a0` (**Verified**: the dropped target equals the stored focused hand and refocus `+0x2e8` is clear, i.e. a picked attack).
-  Meitou (`CombatSystem.NothingLeft`): a fighter that loses another target, or whose periodic choice finds nobody, fights on without a target (state 9), choosing again every pick
-  interval and still defending, until the test passes over its senses ([perception](perception.md#senses): `Enemies`, `ThreatToAllies`), `AttackerCount` and the task target (gone, dead,
+  **No choice**: a fight whose choice finds no one ends its task. The deciding step `FUN_14060c8b0` and the approach step `FUN_14060d0b0` take state 9 on a null
+  choice; `FUN_14060ce30`, run by every update, then sets the AI task system's task-ended flag `+0x26c` (`FUN_14060cd80`: state 9 with no attack animation `+0x150`, or
+  its time past 0.99 `DAT_141696c78`; the setter `FUN_14050c730` on `CombatClassAI +0x178` → `+0x20`), which drops the task and clears the goal (`FUN_14050d7d0`), so the
+  next choice plans afresh (**Verified**, decompile; the 1.0.65 exe has the same instructions).
+  An ally's attacker beyond a player character's choice: the senses sum `+0x8c` at the whole sight range, while the in-fight chooser returns no one beyond 400 for a
+  player-faction fighter (the clamp at the end of `FUN_140666ee0`, **Verified**). The fight ends by the no-choice rule and 15 Protect allies is planned again on its own
+  pick, which has no clamp: row 4 needs its target within 50 m (list B state 41) and row 1 Moving gives 41 (list A), so the plan is Moving, then the fight (**Verified**, the
+  rows' lists). A fight keeps its start target as its choice while the chooser's timer `+0x2f0`, zeroed at the start (`FUN_1406681e0`), is under 1 s (the double
+  `DAT_14167bd00`, **Verified**), so one started inside 500 keeps that target for its first second and, by the clamp, ends again if it is still beyond 400 then (the two rules together; in the runs below
+  the approach from 500 was a path chase, states 10/11, in which no choice is made). A fighter whose goal
+  scores 0 (32 with no threat left) has 15 planned at once, and the plan's first task starts over the running fight ([lifecycle](ai-tasks.md#precedence), **Verified**).
+  **Observed** (original 1.0.65, harness: a player squad of two on open ground, day 22 around noon, hostile squads of the Starving Bandits' aggressive mob spawned
+  with the dev tools): an idle character 900 from its attacked mate took goal 15, Equipping weapon, then Moving at its run speed, and Attacking on the frame its target
+  came within 500 on the ground (502.8, then 492.9), still running; with water on the way Attacking began as it left the water (row 4's swim states). A character
+  fighting its own attackers under 32 while its mate was attacked 777 away took 15 with Moving within 15 frames of its last threat going, and Attacking about 526 from
+  the mate. Meitou, for player characters: a row 13 fight of their goals (32, 15) without a choice ends (`CombatSystem.GoalFight`) and the AI chooses at the next tick; the act-out
+  of a combat goal moves to a pick 500 or more away on the ground instead of asking the fight (`AiSystem.ClosesIn`, `BeyondAttackRow`: persons that would not shoot; at
+  the character's own speed mode, running while the pick moves faster than 20, as Task_Move), and a goal chosen over the AI's own fight starts its fight over it, or ends
+  the fight for that move (`AiSystem.FightOver`; `SendFights` starts the fight unless its pick is the running fight's task target).
+  Meitou (`CombatSystem.NothingLeft`), for every other fight (engine choice: the no-choice end is not modelled for them): a fighter that loses another target, or whose
+  periodic choice finds nobody, fights on without a target, choosing again every pick interval and still defending, until the test passes over its senses ([perception](perception.md#senses): `Enemies`, `ThreatToAllies`), `AttackerCount` and the task target (gone, dead,
   knocked out; carried too, engine reading). Engine choice: a task target with no sense entry counts as gone, so the entry's decay (30 / 60 / 120 units of 2 s) ends the wait on a live
-  target the fighter lost; a world without senses ends the fight at once. A player character's fight that its own goal started (32 Self preservation or
-  15 Protect allies, row 13) also ends without a target once nobody attacks it and no threat is sensed on it or its allies, whatever `Enemies` holds
-  (`CombatSystem.GoalSpent`): the original ends it through the goal, whose desire falls to 0 and whose replacement takes over. **Observed** (original 1.0.65,
+  target the fighter lost; a world without senses ends the fight at once. A player character's fight that its own goal started ends without a target at once, whatever its senses hold
+  (`CombatSystem.GoalFight`, the no-choice end above). **Observed** (original 1.0.65,
   harness, #695): after a fight with a spawned Dust Bandit squad the character went Aimless with a crawling, conscious bandit 45 away, which
   `numEnemies` counts (`FUN_1408593d0` skips only down, dead `+0x5bc` or carried). The fight a follow job or order runs as its step (31 / 45 / 289,
   [precedence](ai-tasks.md#precedence)) skips `Enemies` the same way: without a target it ends on its task target alone (down, gone or no longer sensed),

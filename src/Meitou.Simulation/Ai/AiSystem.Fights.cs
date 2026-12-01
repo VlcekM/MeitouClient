@@ -334,6 +334,67 @@ public sealed partial class AiSystem
         if (!mind.FightTarget.IsNone) Interlocked.Exchange(ref _fighting, 1);
     }
 
+    /// <summary>
+    /// Asks for the fight of a combat goal or of Self preservation chosen over the AI's own running fight of another goal (<see cref="AskFight"/>,
+    /// <see cref="AiMind.FightOver"/>). The original plans a chosen goal that is not the current one, and the plan search starts the plan's first
+    /// task at once, which replaces the running task unless it is the same row on the same target (<c>FUN_140510650</c> →
+    /// <c>FUN_14050fe10</c> → <c>FUN_14050d540</c> → the driver's <c>FUN_1405c6ec0</c>, same task <c>FUN_140506b10</c>; <b>Verified</b>,
+    /// docs/game/combat.md "Leaving a fight"): a fighter whose Self preservation has nothing left takes up 15 Protect allies on the attacker of
+    /// an ally its fight's own choice cannot reach. Writes only its own mind.
+    /// </summary>
+    void AskFightOver(World world, int slot, TaskType type, AiMind mind, TaskTargetType targeting)
+    {
+        AskFight(world, slot, type, mind, targeting);
+        mind.FightOver = !mind.FightTarget.IsNone;
+    }
+
+    /// <summary>
+    /// The act-out of a combat goal or of Self preservation's fight by a character that is not fighting: the Moving step toward a pick beyond the
+    /// melee row's reach (<see cref="ClosesIn"/>), else it stands while the serial step starts the fight on the finder's pick (Self preservation's:
+    /// row 13's attacker of itself; the combat system walks it there and fights). The request is its own mind's.
+    /// </summary>
+    void ActFight(World world, int slot, AiMind mind, TaskType type, TaskTargetType targeting)
+    {
+        AskFight(world, slot, type, mind, targeting);
+        if (ClosesIn(world, slot, mind)) return;
+
+        Become(world, slot, CharacterTask.Idle);
+    }
+
+    /// <summary>
+    /// The Moving step in front of a goal's fight (row 1, whose list A gives state 41; the melee row 4 needs it in list B, docs/game/ai-tasks.md):
+    /// with its pick beyond the row's reach (<see cref="BeyondAttackRow"/>) the character asks no fight and moves to the pick, at its own speed
+    /// mode, running while the pick moves faster than 20 (<c>Task_Move</c>, <see cref="SpeedMode.Chasing"/>); the think that finds the pick in
+    /// reach starts the fight. <b>Observed</b> (original 1.0.65, harness; docs/game/combat.md "Leaving a fight"). True while the step runs.
+    /// </summary>
+    bool ClosesIn(World world, int slot, AiMind mind)
+    {
+        if (!BeyondAttackRow(world, slot, mind, mind.FightTarget, out int foe)) return false;
+
+        var table = world.Characters;
+        mind.FightTarget = CharacterId.None;
+        byte mode = SpeedMode.Chasing(table, foe, table.Cold(slot)!.RunSpeed);
+        GoToSpot(world, slot, mind, Flat(table.Previous[foe].Position), GiveUp.Target, mode, slack: Within50Meters);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the melee row of a player-side person's fight on <paramref name="pick"/> lacks state 41 (<c>isWithin50Meters</c>: the ground-plane
+    /// distance under 500): the plan then has the Moving step in front. A character that would shoot (its crossbow with the Ranged order,
+    /// rows 262 / 263, which do not need 41) and an animal (row 227, <see cref="AttackRowBlocked"/>) are left out. Reads the last tick's positions.
+    /// </summary>
+    static bool BeyondAttackRow(World world, int slot, AiMind mind, CharacterId pick, out int foe)
+    {
+        foe = -1;
+        var table = world.Characters;
+        if (!mind.PlayerSide || pick.IsNone || !table.TryResolveNext(pick, out foe) || table.Cold(slot) is not { } me) return false;
+        if (me.Fighter is { IsAnimal: true } || me.Fighter?.Crossbow is not null && Orders.RangedMode(me)) return false;
+
+        var mine = Flat(table.Previous[slot].Position);
+        var theirs = Flat(table.Previous[foe].Position);
+        return System.Numerics.Vector2.Distance(mine, theirs) >= Within50Meters;
+    }
+
     #endregion
 
     #region States
@@ -706,7 +767,8 @@ public sealed partial class AiSystem
     /// <summary>
     /// Starts the fights the thinks asked for (serial, slot order; docs/game/ai-tasks.md "Combat goals"): an attack goal's as a goal's attack (row
     /// 16), a protect goal's and Self preservation's as a defence (row 13; a self-defence is not in the aggro log), both of the goal's provenance,
-    /// for the next tick; the fight is the AI's own (<see cref="AiMind.FightFrom"/>), so the character thinks in it. A character fighting by then, or
+    /// for the next tick; the fight is the AI's own (<see cref="AiMind.FightFrom"/>), so the character thinks in it. A character fighting by then
+    /// (but for a goal chosen over its own fight, <see cref="AskFightOver"/>, whose pick is not that fight's task target), or
     /// whose pick is gone or down, starts none (it thinks again). Each character asks for one fight at most, so none joins two in a tick. The squad
     /// mates of one that starts are asked to think at the next tick, when its fight holds a target, so 143 finds it at once. The original's choosers
     /// run one character after another, and a fight's start puts the fighter on its target's engaged list at once (<c>setAttackTarget</c>), which the
@@ -723,8 +785,10 @@ public sealed partial class AiSystem
             if (table.Cold(s) is not { Ai: { } mind } cold || mind.FightTarget.IsNone) continue;
             var foe = mind.FightTarget;
             var goal = mind.FightGoal;
+            bool over = mind.FightOver;
             mind.FightTarget = CharacterId.None;
-            if (!table.Next[s].Alive || cold.InCombat) continue;
+            mind.FightOver = false;
+            if (!table.Next[s].Alive || cold.InCombat && !over) continue;
             var board = BoardOf(mind, mind.Squad);
             var again = _pendingFights.Count > 0
                 ? FightPick(world, s, goal, mind.Squad, board, mind.FightTargeting, _pendingFights).Target
@@ -732,6 +796,10 @@ public sealed partial class AiSystem
             if (!again.IsNone) foe = again;
 
             if (!table.TryResolveNext(foe, out int f) || table.Cold(f) is not { Medical.Incapacitated: false }) continue;
+
+            // Over a running fight: the same row on the same target is the running task, kept.
+            if (over && cold.Running is { Task: CharacterTask.Attack } run && run.Target == foe) continue;
+
             bool self = goal == TaskType.SelfPreservation, protects = self || Protects(goal);
             world.Defer(new AttackOrder([table.IdOf(s)], foe)
             {

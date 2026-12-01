@@ -210,18 +210,17 @@ public sealed partial class CombatSystem
     /// after it was last sensed); a world without senses never holds it. Engine choice: an enemy in a cage is not counted and a task target in a cage
     /// counts as gone. The original ends such a fight through its goal (an arrest's effect 129 holds once the target is imprisoned), which the
     /// engine's own fights (an arrest's, a joiner's) do not have: left in it, guards stood in combat mode at the cage and turned on the prisoner
-    /// once it was let out (#629). A player character's fight that its own goal started ends sooner (<see cref="GoalSpent"/>), and a follow row's
+    /// once it was let out (#629). A player character's fight that its own goal started ends at once (<see cref="GoalFight"/>), and a follow row's
     /// fight skips the enemy count (<see cref="FollowStep"/>). Reads the last tick's fights and the senses of the last look.
     /// </summary>
     bool NothingLeft(World world, int i, in CombatSlot s)
     {
+        var cold = world.Characters.Cold(i)!;
+        if (GoalFight(cold)) return true;
         if (AttackerCount(world, i) > 0) return false;
 
         var senses = CharacterFacts.Senses(world, i);
         if (senses is { ThreatToAllies: > 0 }) return false;
-
-        var cold = world.Characters.Cold(i)!;
-        if (GoalSpent(cold, senses)) return true;
         if (senses is not null && senses.Enemies > senses.CagedEnemies && !FollowStep(cold)) return false;
 
         var table = world.Characters;
@@ -235,15 +234,15 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether a player character's targetless fight is one its own goal started (32 Self preservation or 15 Protect allies, row 13) and that goal has
-    /// nothing left: no threat on it (<see cref="SenseBlock.ThreatToMe"/>; the caller has checked its attackers and the allies' threat). The original
-    /// ends it there through the goal: its desire falls to 0 and the AI's next choice replaces the fight, while enemies it only knows of (an entry not
-    /// yet decayed, a crawler) still count in <c>numEnemies</c> (<b>Observed</b>, original 1.0.65 via the harness, #695: a player character left a
-    /// fight for Aimless with a crawling, conscious bandit 45 away).
+    /// Whether the fight is the task of a player character's own goal (32 Self preservation or 15 Protect allies, row 13). Such a fight ends as
+    /// soon as its target choice finds no one, whatever its senses hold: the original's fight without a choice (<c>CombatClassAI</c> state 9) sets
+    /// the task system's task-ended flag once no attack animation runs (<c>FUN_14060ce30</c> -> <c>FUN_14060cd80</c> -> <c>FUN_14050c730</c>,
+    /// <b>Verified</b>, the same code in 1.0.65), the goal is cleared and the next choice plans afresh: the goal's own pick again, which the
+    /// in-fight choice's 400 clamp does not bound, with the Moving step in front of a target beyond 50 m
+    /// (<c>AiSystem.ClosesIn</c>; docs/game/combat.md "Leaving a fight").
     /// </summary>
-    static bool GoalSpent(CharacterCold cold, SenseBlock? senses) =>
-        cold.IsPlayer && cold.Running is { Source: Ai.TaskSource.Goal, Row: Data.Gameplay.Ai.TaskType.AttackAttackersOf }
-        && senses is not { ThreatToMe: > 0 };
+    static bool GoalFight(CharacterCold cold) =>
+        cold.IsPlayer && cold.Running is { Source: Ai.TaskSource.Goal, Row: Data.Gameplay.Ai.TaskType.AttackAttackersOf };
 
     /// <summary>
     /// Whether the fight is a step of a follow row (45 Bodyguard, 31 Staying close, 289) for its job or order (<see cref="Ai.FollowDefence"/>). Such a

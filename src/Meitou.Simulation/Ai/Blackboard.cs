@@ -1612,6 +1612,12 @@ public sealed class AiMind
     public CharacterId FightTarget { get; set; } = CharacterId.None;
 
     /// <summary>
+    /// <see cref="FightTarget"/> is asked over the AI's own running fight, for a combat goal chosen in it that was not the current one: the serial
+    /// step starts it though the character fights. Set and cleared with <see cref="FightTarget"/> (never set between ticks; not hashed).
+    /// </summary>
+    public bool FightOver { get; set; }
+
+    /// <summary>
     /// The turret 234's finder took for Self preservation's plan [146, 234, 32] at this tick's think (<see cref="AiSystem"/>'s
     /// <c>GuardTurretPick</c>), for the serial claim of the same tick (<c>ClaimGuards</c>), which clears it; never set between ticks (not hashed).
     /// </summary>
