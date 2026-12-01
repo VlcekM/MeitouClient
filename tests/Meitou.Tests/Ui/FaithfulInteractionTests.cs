@@ -32,6 +32,48 @@ public class FaithfulInteractionTests(ITestOutputHelper output)
     static void Click(PlayerInterface ui, string name) => ui.MouseDown(MouseButton.Left, Centre(ui.UiFrame.Last(c => c.Name == name)), false);
 
     [Fact, Slow]
+    public void Reselecting_a_character_reuses_their_pinned_inventory()
+    {
+        using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: [new PlayerSystem()]);
+        var world = session.World;
+        var first = world.Characters.Spawn(new() { Health = 100 }, new() { Name = "Kumo", IsPlayer = true }, 0);
+        var second = world.Characters.Spawn(new() { Health = 100 }, new() { Name = "Aramid", IsPlayer = true }, 0);
+        world.Player.Selection.Add(first);
+        world.RunTick();
+        var ui = Ui(session);
+        try
+        {
+            void Select(CharacterId character)
+            {
+                ui.Select([character], false);
+                world.RunTick();
+                ui.InventoryWindows.SyncPinnedInventories();
+            }
+
+            var screens = ui.FaithfulScreens;
+            ui.ExecuteUiAction("inventory", "");
+            screens.SetPinned("inventory", true);
+            ui.InventoryWindows.SyncPinnedInventories();
+            string pinned = Assert.Single(ui.InventoryWindows.PinnedInventories).Key;
+
+            Select(second);
+            Assert.True(screens.IsOpen("inventory"));
+            Assert.Equal(second, ui.InventoryWindows.WindowCharacter("inventory")?.Id);
+            Select(first);
+            Assert.False(screens.IsOpen("inventory"));
+            Assert.True(screens.IsPinned(pinned));
+            Assert.Equal(first, ui.InventoryWindows.WindowCharacter(pinned)?.Id);
+            Select(second);
+            Assert.True(screens.IsOpen("inventory"));
+            Assert.Equal(second, ui.InventoryWindows.WindowCharacter("inventory")?.Id);
+        }
+        finally
+        {
+            ui.DisposeUi();
+        }
+    }
+
+    [Fact, Slow]
     public void AdvancedOptionsShareTheNewGameScreenAndRemainOperable()
     {
         using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0);

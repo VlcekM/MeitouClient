@@ -1442,7 +1442,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     **Observed**; Meitou refreshes live).
   The pin button (`Kenshi_PinButtonSkin` in the `Kenshi_WindowCXP` caption, drawn "O"; the skin's `*_checked` states while pinned) keeps the inventory window on the character shown
   when it was pressed, and another squad member's inventory opens in a second window, so several show at once (**Observed** by the owner in the original). Opening uses the next free inventory position (the original manager's rule): selecting
-  someone else after pinning opens their inventory after the existing windows; I on a pinned character raises their window; unpinning gives the window back to the selection (closes it when
+  someone else after pinning opens their inventory after the existing windows. Reselecting a character with a pinned inventory focuses that window and closes the previous unpinned inventory
+  (**Verified**, Kenshi 1.0.68 `ForgottenGUI::inventoriesSelectedObjectUpdate` calls `showInventory` on the existing window and `closeInventory` on the previous handle, #1867).
+  I on a pinned character raises their window; unpinning gives the window back to the selection (closes it when
   the inventory is already open); a pinned window has its own bag window (OPEN BAG; a bag open when pinning stays open beside it) but no limbs window. A pinned window can still be dragged (**Observed** by the owner). A right click moves the item to the other character's window as below; with several open, Meitou picks the one on top (engine choice). The snapshot carries every pinned character's grid (`ShowInventoryCommand`).
   Esc while trading closes the trader and the character's windows in one press, whichever was clicked last (engine choice, as for loot).
   With a loot or container window open, the inventory window shows its looter while that one is selected, else the lead selected character. The original shows the lead even when another selected member looted (**Observed** by a player, #389); Meitou's choice keeps the looter's items beside the loot (`InventoryWindows.InventoryOwner`).

@@ -223,8 +223,7 @@ sealed class InventoryWindows(PlayerInterface player)
         }
 
         if (PinnedInventories.Count == 0) _pinnedFrom = CharacterId.None;
-        else if (lead is not null && lead.Id != _pinnedFrom && !PinnedInventories.ContainsValue(lead.Id) && !player.FaithfulScreens.IsOpen("inventory"))
-            OpenBesidePinned();
+        else if (lead is not null) SyncSelectedInventory(lead.Id);
 
         var shown = PinnedInventories.Values.ToArray();
         if (!shown.SequenceEqual(_pinnedSent))
@@ -280,13 +279,28 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// Opens the inventory for the character selected after pinning in the next free inventory position.
+    /// Reuses the selected character's pinned window if they have one, closing the previous character's unpinned inventory and its bag.
+    /// Otherwise opens the selection's inventory beside the pinned windows.
     /// </summary>
-    void OpenBesidePinned()
+    void SyncSelectedInventory(CharacterId selected)
     {
-        player.FaithfulScreens.Open("inventory");
-        player.InventoryLayout.PlaceCharacterWindow(newCharacter: true);
+        var screens = player.FaithfulScreens;
+        bool open = screens.IsOpen("inventory");
+        foreach (var (slot, owner) in PinnedInventories)
+        {
+            if (owner != selected) continue;
+            if (open)
+            {
+                screens.Close("inventory");
+                screens.Open(slot);
+            }
 
+            return;
+        }
+
+        if (open || selected == _pinnedFrom) return;
+        screens.Open("inventory");
+        player.InventoryLayout.PlaceCharacterWindow(newCharacter: true);
         _pinnedFrom = CharacterId.None;
     }
 
