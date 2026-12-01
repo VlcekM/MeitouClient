@@ -204,9 +204,9 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether a fighter without a target leaves its fight (<c>Task_MeleeAttack</c> update <c>FUN_14034ca40</c>, <b>Verified</b>; docs/game/combat.md
     /// "Leaving a fight"): its senses count no enemy (<see cref="SenseBlock.Enemies"/>) and no threat to its allies
-    /// (<see cref="SenseBlock.ThreatToAllies"/>), nobody fights it (<see cref="AttackerCount"/>, the engaged list), and its task target
-    /// (<see cref="CombatSlot.TaskSlot"/>) is gone or down (dead or knocked out; carried too, engine reading). Engine choice: a task target its
-    /// senses hold no entry of counts as gone, so a fighter does not wait for ever on a live target it lost (the entry decays 30 to 120 sense units
+    /// (<see cref="SenseBlock.ThreatToAllies"/>; a player character's only within its pick range, <see cref="ThreatToAlliesHolds"/>), nobody fights
+    /// it (<see cref="AttackerCount"/>, the engaged list), and its task target (<see cref="CombatSlot.TaskSlot"/>) is gone or down (dead or knocked
+    /// out; carried too, engine reading). Engine choice: a task target its senses hold no entry of counts as gone, so a fighter does not wait for ever on a live target it lost (the entry decays 30 to 120 sense units
     /// after it was last sensed); a world without senses never holds it. Engine choice: an enemy in a cage is not counted and a task target in a cage
     /// counts as gone. The original ends such a fight through its goal (an arrest's effect 129 holds once the target is imprisoned), which the
     /// engine's own fights (an arrest's, a joiner's) do not have: left in it, guards stood in combat mode at the cage and turned on the prisoner
@@ -218,9 +218,9 @@ public sealed partial class CombatSystem
         if (AttackerCount(world, i) > 0) return false;
 
         var senses = CharacterFacts.Senses(world, i);
-        if (senses is { ThreatToAllies: > 0 }) return false;
-
         var cold = world.Characters.Cold(i)!;
+        if (senses is not null && ThreatToAlliesHolds(world, i, cold, senses)) return false;
+
         if (GoalSpent(cold, senses)) return true;
         if (senses is not null && senses.Enemies > senses.CagedEnemies && !FollowStep(cold)) return false;
 
@@ -233,6 +233,53 @@ public sealed partial class CombatSystem
 
         return senses is null || !senses.Knows(new CharacterId(t, s.TaskGeneration));
     }
+
+    /// <summary>
+    /// Whether the threat to the fighter's allies (<see cref="SenseBlock.ThreatToAllies"/>) holds its targetless fight: any for an NPC, whose
+    /// in-fight choice has no range clamp; for a player character only a sensed fighter on one of its faction within
+    /// <see cref="TargetScore.PlayerRange"/> of it, the reach of its in-fight choice. Engine choice: the original counts the threat to allies at
+    /// the whole sight range (1500) while a player's chooser drops every candidate beyond 400, so a fight on an ally seen beyond 400 kept the
+    /// player's characters in combat mode with nobody they could pick (docs/game/combat.md "Leaving a fight").
+    /// </summary>
+    bool ThreatToAlliesHolds(World world, int i, CharacterCold cold, SenseBlock senses)
+    {
+        if (senses.ThreatToAllies <= 0) return false;
+        if (!cold.IsPlayer) return true;
+
+        var prev = world.Characters.Previous;
+        var at = prev[i].Position;
+        foreach (var e in senses.Entries)
+        {
+            int t = e.Target;
+            if (!e.Now || (uint)t >= (uint)prev.Length || !prev[t].Alive || prev[t].Generation != e.Generation) continue;
+            if (FightsAllyOf(world, t, i, cold) && FlatDistance(at, prev[t].Position) <= TargetScore.PlayerRange) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether character <paramref name="t"/> counts as a threat to the allies of <paramref name="i"/> (<paramref name="cold"/>), as the senses
+    /// count <see cref="SenseBlock.ThreatToAllies"/> (<c>addToThreatsAndFlockingList</c>): of another faction, not ragdolled or carried, up and
+    /// fighting someone of <paramref name="i"/>'s faction other than <paramref name="i"/> itself.
+    /// </summary>
+    bool FightsAllyOf(World world, int t, int i, CharacterCold cold)
+    {
+        var table = world.Characters;
+        var prev = table.Previous;
+        if (table.Cold(t) is not { InCombat: true, Medical.Incapacitated: false } tc || tc.Faction == cold.Faction) return false;
+        if (Ragdolls.RagdollSystem.IsRagdoll(tc)) return false;
+
+        var (ft, fg) = TargetOf(t, prev[t].Generation);
+        if (ft < 0 || ft == i || ft >= table.HighWater || prev[ft].Generation != fg) return false;
+
+        return table.Cold(ft) is { } victim && victim.Faction == cold.Faction;
+    }
+
+    /// <summary>
+    /// The distance on the ground between two places, as the target score measures it.
+    /// </summary>
+    static float FlatDistance(Vector3 a, Vector3 b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
     /// <summary>
     /// Whether a player character's targetless fight is one its own goal started (32 Self preservation or 15 Protect allies, row 13) and that goal has

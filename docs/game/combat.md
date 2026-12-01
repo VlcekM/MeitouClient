@@ -721,7 +721,10 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   The immediate end above is `CombatClassAI` update `FUN_14060d6a0` (**Verified**: the dropped target equals the stored focused hand and refocus `+0x2e8` is clear, i.e. a picked attack).
   Meitou (`CombatSystem.NothingLeft`): a fighter that loses another target, or whose periodic choice finds nobody, fights on without a target (state 9), choosing again every pick
   interval and still defending, until the test passes over its senses ([perception](perception.md#senses): `Enemies`, `ThreatToAllies`), `AttackerCount` and the task target (gone, dead,
-  knocked out; carried too, engine reading). Engine choice: a task target with no sense entry counts as gone, so the entry's decay (30 / 60 / 120 units of 2 s) ends the wait on a live
+  knocked out; carried too, engine reading). Engine choice: for a player character the threat to allies counts only a sensed fighter on one of its faction within 400 on the ground
+  (`TargetScore.PlayerRange`, the in-fight chooser's clamp; `CombatSystem.ThreatToAlliesHolds`), since the senses count it at the whole sight range (1500) while that chooser picks
+  no one beyond 400. **Observed** (Meitou, a player save on open ground, day 20 midday): after the squad downed a bandit group, one bandit fought the squad's pack animal 89 m
+  off; the 13 near the downed group stood in combat mode without a target for half an hour of game time. Engine choice: a task target with no sense entry counts as gone, so the entry's decay (30 / 60 / 120 units of 2 s) ends the wait on a live
   target the fighter lost; a world without senses ends the fight at once. A player character's fight that its own goal started (32 Self preservation or
   15 Protect allies, row 13) also ends without a target once nobody attacks it and no threat is sensed on it or its allies, whatever `Enemies` holds
   (`CombatSystem.GoalSpent`): the original ends it through the goal, whose desire falls to 0 and whose replacement takes over. **Observed** (original 1.0.65,

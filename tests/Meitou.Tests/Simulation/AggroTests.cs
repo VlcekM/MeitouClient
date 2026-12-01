@@ -1047,6 +1047,49 @@ public class AggroTests
         Assert.InRange(Vector3.Distance(at, a.World.Characters.Next[victim.Slot].Position), 0, 0.5f);
     }
 
+
+    /// <summary>
+    /// A player character's protect fight without a target (row 13 from its goal) ends while an enemy fights one of its allies beyond its pick range
+    /// (docs/game/combat.md "Leaving a fight", <see cref="TargetScore.PlayerRange"/>), and goes on within it, where the enemy is a target it can
+    /// pick. Catches the threat to allies counted at the whole sight range keeping the player's characters in combat mode with nobody to pick.
+    /// </summary>
+    [Theory]
+    [InlineData(890f, false)]
+    [InlineData(300f, true)]
+    public void A_player_fight_ends_on_a_threat_to_an_ally_beyond_its_pick_range(float allyDistance, bool fights)
+    {
+        using var a = Make(41, 1, settings: new AggroSettings { AttackOnSight = false });
+        var o = new Vector2(2000, 2000);
+        var far = o + new Vector2(allyDistance, 0);
+        var squad = a.SquadOf(Player, o, true, (o, MathF.PI / 2), (far, -MathF.PI / 2));
+        var (me, ally) = (squad.Members[0], squad.Members[1]);
+        foreach (var m in squad.Members) a.World.Characters.Cold(m.Slot)!.IsPlayer = true;
+        var near = a.SquadOf(Raiders, o, true, (o + new Vector2(12, 0), -MathF.PI / 2)).Members[0];
+        var raider = a.SquadOf(Raiders, far, true, (far + new Vector2(15, 0), -MathF.PI / 2)).Members[0];
+
+        a.World.Commands.Enqueue(new AttackOrder([raider], ally) { Tick = a.World.Tick });
+        a.World.Commands.Enqueue(new AttackOrder([me], near)
+        {
+            Tick = a.World.Tick, Row = TaskType.AttackAttackersOf, Source = TaskSource.Goal,
+        });
+        a.World.RunTicks(60);
+
+        Assert.True(a.Fighting(me), "fights the raider beside it");
+        Assert.True(a.Aggro.SensesOf(me.Slot)!.ThreatToAllies > 0, "senses the raider fighting its ally");
+
+        var medical = a.World.Characters.Cold(near.Slot)!.Medical!;
+        var vital = medical.Parts.First(p => p.IsVital);
+        vital.Stun = vital.Flesh + 60;
+        for (int t = 0; t < 200 && !medical.Incapacitated; t++) a.World.RunTick();
+
+        Assert.True(medical.Incapacitated, "the raider beside it is down");
+
+        a.World.RunTicks(150);
+
+        Assert.Equal(ally.Slot, a.Combat.TargetOf(raider.Slot, raider.Generation).Slot);
+        Assert.Equal(fights, a.Fighting(me));
+    }
+
     #endregion
 
     #region Roaming squads
