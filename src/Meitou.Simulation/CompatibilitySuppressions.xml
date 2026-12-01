@@ -1,3 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
-<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" />
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.Locks.BedSystem.get_PlayerBedRent</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.Locks.BedSystem.RentableBed(Meitou.Simulation.World,System.Int32)</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.Locks.BedSystem.set_PlayerBedRent(System.Func{Meitou.Simulation.World,Meitou.Simulation.Locks.Fixture,System.Int32,System.Int32})</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.Locks.BedSystem.SettleNpcRent(Meitou.Simulation.World,System.Int32,Meitou.Simulation.Locks.Fixture,System.Int32)</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.Locks.BedSystem.Schedule(Meitou.Simulation.World)</Target>
+  </Suppression>
+</Suppressions>

@@ -815,7 +815,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`FixtureRegistry.FindBed`: the go-to-bed goals, rescue, the bed orders' spare bed): the tick, sleeper, bed fixture id, its building and owner
   faction and `Allowed`, the game's verdict; it answers whether the bed may be taken. For a player character every free, reachable bed in reach
   is asked, so a filter admits one the game refuses (a rented inn bed, another faction's), weighed as an ally's (0.01 before the material,
-  indoor and walls factors); for anyone else only the beds the game takes, which a filter may refuse. Filters run in system order, each seeing
+  indoor and walls factors). For anyone else the beds the game takes are asked and, of those it refuses (another town's, an owner that does not
+  let the sleeper in, beyond a townless squad's own and allied beds), the free, reachable ones within 3952.85 units; an admitted one is a
+  candidate as the town's are (the nearest wins, after a free bed of the squad's home building). Not asked: an AI sleeper whose home has beds
+  (it takes only those), and the player's beds for a townless NPC squad's carrier. So a mod that rents out the player's beds admits them for
+  visitors here and charges on its own tick (`Fixture.Occupants`, `Squad.Money`, `world.Player.Money`). Filters run in system order, each seeing
   the earlier answer, on any thread (the think searches too): quick, thread-safe, a pure read. A throw keeps the answer; the filter is still
   asked for the rest of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked. Engine API.
 - **Sleep clock:** `CharacterCold.BedUsedHours` is the game hours of the last update of a bed the character lay in (status `+0xc0`, stamped by
@@ -1963,11 +1967,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change; the `VisitTown` command sends a squad
   running a wandering trader package to a player town (an outpost, or the twin of a placed town of the player's faction, which sends it to that
   town, [player-faction towns](game/factions-squads-towns.md#player-faction-towns)) for a stay of N hours, counted from its first step there after the command (on the way it
-  stops at no other town; it leaves a town that is not public at once, as any trader); `BedSystem.PlayerBedRent` prices the player's indoor beds for
-  other factions: set, an NPC must afford it from its squad purse and
-  pays the player once it lies in the bed, and a visitor in any town (the player's or another faction's, so a building the player took over there
-  rents out too) picks the nearest such bed it can afford before the NPC bed search (null
-  keeps the original: NPCs never pay). Non-finite delays, hours, points and radii are refused. **Verified** by `ModHookTests` (synthetic
+  stops at no other town; it leaves a town that is not public at once, as any trader). Non-finite delays, hours, points and radii are refused.
+  **Verified** by `ModHookTests` (synthetic
   world): the spawn ring, purse and refusals, a never-loaded spawn kept and reloaded with its tag, and the campaign queue.
 - **Placing characters** (engine API, not in the original; serial phases and `IWorldReady`, once per event): `CharacterPlacement.Place(world,
   characters, at)` (`Meitou.Simulation.Movement`) puts living characters at a point at once (a start squad at its own place, a scene change, fast

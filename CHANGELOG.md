@@ -17,6 +17,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - F10 tools: Edit characters lists the inspected NPC; Rebuild navmesh zone rebuilds the zone under the camera, and a rebuilt mesh is always republished
 - Data folder: the game keeps its settings, saves and caches where the launcher points MEITOU_DATA_DIR, so they follow a moved install
 - Code mods (API v4): carriers, moving meshes, generated sounds, world objects, windows, navmesh shapes, ground types, order takers and foliage collision; equipment slot labels; a lost limb's notice says how it was lost; a mod's carrier of the guard's own squad still lets go of a handed-over body; RE_Kenshi mods can declare "MeitouCompatibleMod": true (#1784, #1789)
+- Code mods: bed filters (`IBedFilter`) admit beds for NPCs too; `BedSystem.PlayerBedRent` is removed, a mod that rents out the player's beds admits and charges them itself (#1798)
 
 ## v0.24.5
 

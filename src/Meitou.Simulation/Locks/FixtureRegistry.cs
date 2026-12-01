@@ -1871,15 +1871,17 @@ public sealed partial class FixtureRegistry
     /// an ally (<paramref name="relations"/>, ally(bed's faction, character's)) 0.01, any other none; x3 when the bed needs more than one
     /// construction material, x2 indoors, x4 inside town walls (<see cref="InsideWallsBedFactor"/>). The heaviest wins, the first registered on a
     /// tie. The candidates are the beds within <see cref="BedSearchRange"/> (engine, for the town); <paramref name="skip"/> leaves out beds others
-    /// are on their way to. Null when none.
+    /// are on their way to, and no filter is asked about them; <paramref name="refuse"/> names beds a rule of the caller refuses, which a bed filter
+    /// (<see cref="IBedFilter"/>) may admit as any bed the search refuses. Null when none.
     /// </summary>
-    public Fixture? FindBed(World world, int slot, FactionRelations? relations, Func<Fixture, bool>? skip = null)
+    public Fixture? FindBed(World world, int slot, FactionRelations? relations, Func<Fixture, bool>? skip = null,
+        Func<Fixture, bool>? refuse = null)
     {
         var table = world.Characters;
         if (table.Cold(slot) is not { } c) return null;
         if (c is { InSomething: HeldState.Bed, InWhat: { } inBed } && Find(inBed) is { } own) return own;
         var at = table.Next[slot].Position;
-        if (!c.IsPlayer) return FindBedNpc(world, slot, c, skip);
+        if (!c.IsPlayer) return FindBedNpc(world, slot, c, skip, refuse);
         Fixture? best = null;
         float bestWeight = 0, r2 = BedSearchRange * BedSearchRange;
         var regions = world.SystemOf<LockSystem>()?.Regions;
@@ -1893,6 +1895,7 @@ public sealed partial class FixtureRegistry
                 continue;
 
             if (!IsFree(table, f) || !Reachable(world, f, c.Faction) || skip?.Invoke(f) == true) continue;
+            if (refuse?.Invoke(f) == true) weight = 0;
             if (filtered) weight = AdmittedWeight(world, slot, f, weight);
             if (weight <= 0) continue;
             if (f.Bed.Materials > 1) weight *= 3;
@@ -1903,6 +1906,13 @@ public sealed partial class FixtureRegistry
 
         return best;
     }
+
+    /// <summary>
+    /// <see cref="FindBed(World, int, FactionRelations?, Func{Fixture, bool}?, Func{Fixture, bool}?)"/> without a caller's rule: the signature
+    /// code mods built before it took one call.
+    /// </summary>
+    public Fixture? FindBed(World world, int slot, FactionRelations? relations, Func<Fixture, bool>? skip) =>
+        FindBed(world, slot, relations, skip, null);
 
     /// <summary>
     /// A player-side bed's base weight after the bed filters (<see cref="IBedFilter"/>): <paramref name="weight"/> when they keep the game's verdict,
@@ -1951,9 +1961,11 @@ public sealed partial class FixtureRegistry
     /// above 1 (<b>Unknown</b> field); Meitou has no designated buildings, takes the nearest free bed of its town for the last two steps, and has no
     /// cost test (engine choices). Those finders pass only an ally's building (<c>FUN_1408ca5d0</c>, <b>Verified</b>): the character's faction's or
     /// one <see cref="CanUse(World, CharacterCold, Fixture)"/> accepts, so a homeless vagrant takes a bar's bed and never one in a private house,
-    /// where the residents would call it a trespasser (#618).
+    /// where the residents would call it a trespasser (#618). With a bed filter registered (<see cref="IBedFilter"/>, engine API) a free, reachable
+    /// bed within <see cref="BedSearchRange"/> that these rules or <paramref name="refuse"/> refuse is asked too and, admitted, is a candidate as
+    /// the town's beds are (the nearest wins, after the home's).
     /// </summary>
-    Fixture? FindBedNpc(World world, int slot, CharacterCold c, Func<Fixture, bool>? skip)
+    Fixture? FindBedNpc(World world, int slot, CharacterCold c, Func<Fixture, bool>? skip, Func<Fixture, bool>? refuse)
     {
         var table = world.Characters;
         var squad = world.Squads.Find(c.SquadId);
@@ -1963,23 +1975,32 @@ public sealed partial class FixtureRegistry
         if (squad?.HomeBuilding is { } home)
         {
             foreach (var f in OfBuilding(home.Key))
-                if (Usable(f) && world.BedFilters.Pass(world, slot, f, true)) return f;
+                if (Usable(f) && world.BedFilters.Pass(world, slot, f, refuse?.Invoke(f) != true)) return f;
         }
 
         Fixture? best = null;
-        float bestD = float.MaxValue;
+        float bestD = float.MaxValue, r2 = BedSearchRange * BedSearchRange;
+        bool filtered = world.BedFilters.Active;
         foreach (var f in _all)
         {
-            if (!Usable(f) || squad is { Town: >= 0 } && f.Site != squad.Town) continue;
-            if (f.Owner >= 0 && !CanUse(world, c, f)) continue;
-            if (!world.BedFilters.Pass(world, slot, f, true)) continue;
+            if (!Usable(f)) continue;
 
             float d = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z));
+            bool taken = TakenByNpc(world, c, squad, f) && refuse?.Invoke(f) != true;
+            if (!taken && (!filtered || d > r2)) continue;
+            if (!world.BedFilters.Pass(world, slot, f, taken)) continue;
             if (d < bestD) (best, bestD) = (f, d);
         }
 
         return best;
     }
+
+    /// <summary>
+    /// Whether the NPC bed search takes <paramref name="f"/> by its own rules: a bed of the squad's town when it has one, of no faction or one
+    /// <see cref="CanUse(World, CharacterCold, Fixture)"/> accepts.
+    /// </summary>
+    bool TakenByNpc(World world, CharacterCold c, Factions.Squad? squad, Fixture f) =>
+        !(squad is { Town: >= 0 } && f.Site != squad.Town) && (f.Owner < 0 || CanUse(world, c, f));
 
     /// <summary>
     /// The sentence in game hours a bounty earns (economy.md 11.5, <b>Observed</b>): trunc(bounty x 0.02 x <c>prison time</c>), 999999 above 25000.
