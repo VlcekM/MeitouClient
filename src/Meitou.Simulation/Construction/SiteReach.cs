@@ -95,9 +95,10 @@ public static class SiteReach
     public const float FloorAbove = 10;
 
     /// <summary>
-    /// Allow for rounding between a saved furniture position and the room's floor collision (#1811: 0.0023 units at a Longhouse table).
+    /// How far over a site's saved origin the room map's floor may lie and still be the floor it stands on (engine choice: a saved origin can sit
+    /// just under its floor's collision, #1811: 0.0023 under a Longhouse table; a fixture hung from a slab lies far further under it).
     /// </summary>
-    const float RoomFloorTolerance = 0.01f;
+    internal const float RoomFloorTolerance = 1;
 
     /// <summary>
     /// The floor under a site placed at <paramref name="at"/> as the navmesh shows it: the surface at its position nearest its height, unless that
@@ -109,7 +110,8 @@ public static class SiteReach
     public static float FloorAt(IWalkability walk, Vector3 at) => FloorAt(walk, at, null);
 
     /// <summary>
-    /// The room's floor at the site when the site rests on it or hangs above it, otherwise the navigation surface under the site.
+    /// The room map's floor at the site (<paramref name="roomFloor"/>) when it lies at most <see cref="RoomFloorTolerance"/> over the site, else
+    /// <see cref="FloorAt(IWalkability, Vector3)"/>: the navmesh can show only the terrain under a house where furniture cuts the floor's mesh (#1811).
     /// </summary>
     internal static float FloorAt(IWalkability walk, Vector3 at, float? roomFloor)
     {
