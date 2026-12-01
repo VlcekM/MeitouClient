@@ -545,8 +545,9 @@ msgstr "选择原版 Kenshi 皮肤或 Meitou 材质。"
 msgid "Speed units"
 msgstr "速度单位"
 
-msgid "The unit of the run speed in the character's information panel (the game: mph)."
-msgstr "角色信息面板中奔跑速度的单位（游戏为 mph）。"
+#. machine-translated
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
+msgstr "角色信息面板中奔跑速度的单位，武器射程的单位也随之而定：mph 时为码，km/h 时为米（游戏为 mph，射程为米）。"
 
 msgid "Damage floaters"
 msgstr "伤害飘字"
@@ -7083,3 +7084,11 @@ msgstr "用游戏铺满显示器。"
 #. machine-translated
 msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
 msgstr "将显示器切换为游戏自己的分辨率（游戏内的显示设置），而不是无边框窗口。如果无边框无法正常工作，请使用它。"
+
+#. machine-translated
+msgid "{1}yd"
+msgstr "{1}码"
+
+#. machine-translated
+msgid "{1,num} yd"
+msgstr "{1,num} 码"

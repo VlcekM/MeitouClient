@@ -1452,7 +1452,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         lines.Add(Row("Damage:", I(gun.PierceMin) + "-" + I(gun.PierceMax), TooltipTone.Main));
         lines.Add(Row("Accuracy deviation:", Fixed2(gun.AccuracyDeviation) + " degrees", TooltipTone.Main));
         lines.Add(Row("Reload time:", Fixed2(gun.ReloadMin) + "-" + Fixed2(gun.ReloadMax) + "s", TooltipTone.Main));
-        lines.Add(Row("Range:", I(gun.Range * 0.1f) + "m", TooltipTone.Main));
+        lines.Add(Row("Range:", RangeUnits.Compact((int)RangeUnits.Of(gun.Range, player.SpeedUnit), player.SpeedUnit), TooltipTone.Main));
         lines.Add(Row("Velocity:", I(gun.ShotSpeed * 0.23f) + "m/s", TooltipTone.Main));
         lines.Add(Row("Blood loss:", Fixed2(bow.BleedMult) + "x", TooltipTone.Main));
         lines.Add(Row("Required skill:", bow.AccuracyPerfectSkill.ToString(CultureInfo.InvariantCulture), TooltipTone.Main));

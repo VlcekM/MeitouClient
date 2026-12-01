@@ -3418,8 +3418,9 @@ msgstr "La luz del cielo a la sombra, de noche y en interiores."
 msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
 msgstr "Las sombras del sol: desactivadas, las cascadas del juego, o las de Meitou, suaves y hasta el horizonte o con trazado de rayos cerca de la cámara. Las sombras de las lámparas están en Interior."
 
-msgid "The unit of the run speed in the character's information panel (the game: mph)."
-msgstr "La unidad de la velocidad de carrera en el panel de información del personaje (el juego: mph)."
+#. machine-translated
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
+msgstr "La unidad de la velocidad de carrera en el panel de información del personaje y, con ella, del alcance de las armas: yardas con mph, metros con km/h (el juego: mph, alcances en metros)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "El sonido del viento termina cuando el viento amaina. El juego pide un sonido de parada que no existe, así que una vez que el viento ha soplado nunca se calla."
@@ -6253,3 +6254,11 @@ msgstr "Llena el monitor con el juego."
 #. machine-translated
 msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
 msgstr "Cambia el monitor a la resolución propia del juego (ajustes de Pantalla en el juego) en lugar de una ventana sin bordes. Úsala si sin bordes no te funciona."
+
+#. machine-translated
+msgid "{1}yd"
+msgstr "{1}yd"
+
+#. machine-translated
+msgid "{1,num} yd"
+msgstr "{1,num} yd"

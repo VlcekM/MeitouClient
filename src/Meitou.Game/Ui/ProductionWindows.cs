@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Building;
+using Meitou.Game.Host;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Tutorials;
 using Meitou.Simulation;
@@ -1075,7 +1076,8 @@ sealed class ProductionWindows(PlayerInterface player)
     /// int((M - 0.99) x 100), so +1% with no wall (kept); the deviation's skill term is 50 x the Turrets level x 0.01 + 50 x perception, so any
     /// gunner with perception shows 0 (kept); "Total speed" leaves out M while the line has it (kept).
     /// </summary>
-    static void AddGunLines(MachineSnapshot m, EfficiencyView e, Simulation.Combat.TurretPanelView g, List<PlayerInterface.HudLine> stats)
+    static void AddGunLines(MachineSnapshot m, EfficiencyView e, Simulation.Combat.TurretPanelView g, List<PlayerInterface.HudLine> stats,
+        SpeedUnit unit)
     {
         static string I(float v) => ((int)v).ToString(CultureInfo.InvariantCulture);
 
@@ -1098,7 +1100,7 @@ sealed class ProductionWindows(PlayerInterface player)
         var wall = (Loc.Tr("Wall bonus:"), (mount > 1 ? GoodTag : BadTag) + "+" + Pc((int)((mount - 0.99f) * 100)));
         var height = (Loc.Tr("Height advantage:"), "+" + Pc((int)((h - 1) * 100)));
 
-        static string Metres(int v) => Loc.Tr("{1,num} m", v);
+        string Range(int v) => RangeUnits.Spaced(v, unit);
 
         stats.Add(new("Damage:", I(damage), PlayerInterface.MainColour,
             TooltipRows: [(Loc.Tr("Default damage:"), I(d)), .. shared, wall, height, (Loc.Tr("Total damage:"), I(damage))]));
@@ -1107,9 +1109,9 @@ sealed class ProductionWindows(PlayerInterface player)
                 (Loc.Tr("User Skill:"), I(g.UserSkill * 100)),
                 (Loc.Tr("User Accuracy Deviation:"), deviation.ToString("F1", CultureInfo.InvariantCulture) + "*"),
                 (Loc.Tr("The amount of accuracy error, in degrees. Higher numbers are poor, 0 is perfect accuracy."), "")]));
-        stats.Add(new("Range:", Metres(Round(range * 0.1f)), PlayerInterface.MainColour,
-            TooltipRows: [(Loc.Tr("Default range:"), Metres((int)(g.Range * 0.1f))), .. shared, wall, height,
-                (Loc.Tr("Total range:"), Metres((int)(range * 0.1f)))]));
+        stats.Add(new("Range:", Range(Round(RangeUnits.Of(range, unit))), PlayerInterface.MainColour,
+            TooltipRows: [(Loc.Tr("Default range:"), Range((int)RangeUnits.Of(g.Range, unit))), .. shared, wall, height,
+                (Loc.Tr("Total range:"), Range((int)RangeUnits.Of(range, unit)))]));
         stats.Add(new("Aim speed:", R(p * g.AimSpeed * mount) + "x", PlayerInterface.MainColour,
             TooltipRows: [(Loc.Tr("Default aim speed:"), I(g.AimSpeed) + "x"), .. shared, wall,
                 (Loc.Tr("Total speed:"), (p * g.AimSpeed).ToString("F2", CultureInfo.InvariantCulture) + "x")]));
@@ -1120,7 +1122,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <paramref name="stats"/>, Stats 2 (section 7, only a turret's) in <paramref name="extended"/>. <paramref name="active"/> is slot 164.
     /// </summary>
     static void AddClassLines(MachineSnapshot m, EfficiencyView e, int resource, List<PlayerInterface.HudLine> stats,
-        List<PlayerInterface.HudLine> extended, bool active, Simulation.Combat.TurretPanelView? gun = null)
+        List<PlayerInterface.HudLine> extended, bool active, Simulation.Combat.TurretPanelView? gun = null, SpeedUnit unit = SpeedUnit.Mph)
     {
         switch (m.Panel)
         {
@@ -1142,7 +1144,7 @@ sealed class ProductionWindows(PlayerInterface player)
                 break;
             case MachinePanel.Turret:
                 // TurretBuilding slot 40 (FUN_14030c2a0): section 6 the gun's lines and Efficiency, section 7 Workers and Efficiency.
-                if (gun is { } g) AddGunLines(m, e, g, stats);
+                if (gun is { } g) AddGunLines(m, e, g, stats, unit);
 
                 AddEfficiencyLines(e, resource, stats, active);
                 extended.Add(WorkersLine(e.Operators, e.MaxOperators));
@@ -1170,7 +1172,7 @@ sealed class ProductionWindows(PlayerInterface player)
         // RainCollectorBuilding slot 114 (FUN_140301410): unless the output is full, Collecting while it rains, else Not Raining.
         if (m.Efficiency is { Rain: { } rain } && m.Status != 1)
             (status, bad) = rain > 0 ? ("Collecting", false) : ("Not Raining", true);
-        if (m.Efficiency is { } e) AddClassLines(m, e, rich?.Resource ?? 0, stats, extended, e.Active, gun);
+        if (m.Efficiency is { } e) AddClassLines(m, e, rich?.Resource ?? 0, stats, extended, e.Active, gun, player.SpeedUnit);
 
         // Power, in the original's words where it has them (GeneratorBuilding vfunc_114, vfunc_153); "No power" and "Low power" are Meitou's.
         if (m.Power is { } pw) AddPowerLines(m, pw, stats, ref status, ref bad);

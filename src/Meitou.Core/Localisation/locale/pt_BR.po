@@ -540,8 +540,9 @@ msgstr "Escolha as aparências originais do Kenshi ou os materiais do Meitou."
 msgid "Speed units"
 msgstr "Unidades de velocidade"
 
-msgid "The unit of the run speed in the character's information panel (the game: mph)."
-msgstr "Unidade de velocidade de corrida exibida no painel de informações do personagem (no jogo: milhas por hora)."
+#. machine-translated
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
+msgstr "Unidade de velocidade de corrida exibida no painel de informações do personagem e, com ela, do alcance das armas: jardas com mph, metros com km/h (no jogo: milhas por hora, alcances em metros)."
 
 msgid "Damage floaters"
 msgstr "Indicadores flutuantes de dano"
@@ -6680,3 +6681,11 @@ msgstr "Preenche o monitor com o jogo."
 #. machine-translated
 msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
 msgstr "Muda o monitor para a resolução do próprio jogo (configurações de Exibição no jogo) em vez de uma janela sem borda. Use se sem borda não funcionar para você."
+
+#. machine-translated
+msgid "{1}yd"
+msgstr "{1}jd"
+
+#. machine-translated
+msgid "{1,num} yd"
+msgstr "{1,num} jd"

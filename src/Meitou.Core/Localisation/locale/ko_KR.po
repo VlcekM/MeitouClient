@@ -3418,8 +3418,9 @@ msgstr "그늘, 밤, 실내에서의 하늘빛."
 msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
 msgstr "태양 그림자: 끔, 게임의 캐스케이드, 또는 Meitou의 그림자(지평선까지 닿는 부드러운 그림자나 카메라 근처의 레이 트레이싱). 램프 그림자는 실내에 있습니다."
 
-msgid "The unit of the run speed in the character's information panel (the game: mph)."
-msgstr "캐릭터 정보 패널의 달리기 속도 단위(게임: mph)."
+#. machine-translated
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
+msgstr "캐릭터 정보 패널의 달리기 속도 단위이며, 무기 사거리 단위도 이를 따릅니다: mph는 야드, km/h는 미터(게임: mph, 사거리는 미터)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "바람이 잦아들면 바람 소리도 끝납니다. 게임은 존재하지 않는 정지 소리를 요청하므로, 한 번 바람이 불면 결코 조용해지지 않습니다."
@@ -6250,3 +6251,11 @@ msgstr "게임으로 모니터를 채웁니다."
 #. machine-translated
 msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
 msgstr "테두리 없는 창 대신 모니터를 게임 자체 해상도(게임 내 디스플레이 설정)로 바꿉니다. 테두리 없음이 제대로 동작하지 않을 때 사용하세요."
+
+#. machine-translated
+msgid "{1}yd"
+msgstr "{1}야드"
+
+#. machine-translated
+msgid "{1,num} yd"
+msgstr "{1,num} 야드"

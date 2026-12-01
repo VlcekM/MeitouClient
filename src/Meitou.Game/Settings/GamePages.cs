@@ -448,7 +448,8 @@ sealed class GamePages(SettingsMenu menu)
             Choice: new(() => ["Faithful", "Meitou"], () => (int)menu.Player.UiMode, i => menu.Player.SetUiMode((UiMode)i))));
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
-        result.Add(new("Speed units", "The unit of the run speed in the character's information panel (the game: mph).",
+        result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, "
+            + "metres with km/h (the game: mph, ranges in metres).",
             Choice: new(() => ["mph", "km/h"], () => (int)menu.Config.SpeedUnit, i => menu.Player.SpeedUnit = menu.Config.SpeedUnit = (SpeedUnit)i)));
         result.Add(new("Damage floaters", "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. "
             + "Simple shows the total, Full one number per damage type and the part hit.",
