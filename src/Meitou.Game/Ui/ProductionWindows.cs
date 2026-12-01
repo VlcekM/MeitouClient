@@ -591,6 +591,7 @@ sealed class ProductionWindows(PlayerInterface player)
         b.Text["Input1Text"] = "";
         b.Text["Input1StatusText"] = "";
         b.Hidden.Add("Input1ProgressBar");
+        b.Properties["OutputDataPanel"] = new Dictionary<string, string> { ["Visible"] = "true" };
     }
 
     /// <summary>
@@ -705,7 +706,14 @@ sealed class ProductionWindows(PlayerInterface player)
 
         for (int k = 0; k < Math.Min(2, m.Inputs.Count); k++) AddSlot(controls, m, $"in{k + 1}", m.Inputs[k], 10 + k);
 
-        if (FurnaceSize(m) is { } size && m.Furnace is { } burn) AddFurnaceGrid(controls, m, size, burn);
+        if (FurnaceSize(m) is { } size && m.Furnace is { } burn)
+        {
+            AddFurnaceGrid(controls, m, size, burn);
+            var rows = new List<PlayerInterface.HudLine>(2);
+            bool own = player.Session.CurrentSnapshot.Buildings.Any(b => b.Id == m.Site && b.Owner == player.Session.World.Player.Faction);
+            AddFurnaceLines(burn, rows, own);
+            DatapanelLines(controls, "OutputDataPanel", rows);
+        }
 
         AddOutputSlot(controls, m);
     }
@@ -891,6 +899,18 @@ sealed class ProductionWindows(PlayerInterface player)
             player.Say(new ArrangeMachine(site) { Tick = player.Session.World.Tick });
         else if (kind == "building" && e.Widget == "QueueButton" && site is not null)
             OpenCraftTab(site);
+        else if (e.Action == "meitou:machine-incinerate" && site is not null) Incinerate(site);
+    }
+
+    /// <summary>
+    /// Toggles the furnace belonging to the window or selected-building panel that received the click.
+    /// </summary>
+    internal void Incinerate(string site)
+    {
+        if (Machine(site) is not { Furnace: not null }) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new IncinerateFurnace(site) { Tick = player.Session.World.Tick });
     }
 
     /// <summary>
