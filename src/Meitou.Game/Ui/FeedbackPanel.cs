@@ -249,8 +249,16 @@ sealed class FeedbackPanel(PlayerInterface player)
         float scale = player.UiScale;
         float w = 150 * scale;
         float h = 36 * scale;
+        float right = player.Width;
+        if (player.CharacterEditor.EditorOpen
+            && controls.FirstOrDefault(c => c.Name == "TabsPanel") is { Bounds.X: var tabsLeft }
+            && tabsLeft > w + 16 * scale)
+        {
+            right = tabsLeft;
+        }
+
         var b = new UiBindings();
-        b.Positions[FeedbackButton] = _feedbackButtonBounds = new(player.Width - w - 8 * scale, 8 * scale, w, h);
+        b.Positions[FeedbackButton] = _feedbackButtonBounds = new(right - w - 8 * scale, 8 * scale, w, h);
         b.Text[FeedbackButton] = FrontendScreens.UpperCaption("Feedback");
         b.Actions[FeedbackButton] = "feedback-open";
         controls.AddRange(MyGuiPresentation.Arrange(ButtonLayout, player.Width, player.Height, b, player.UiResources.Layers));
