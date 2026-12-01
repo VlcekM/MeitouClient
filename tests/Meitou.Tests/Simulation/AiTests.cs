@@ -565,6 +565,41 @@ public class AiTests(ITestOutputHelper output)
     #region Guards and posts
 
     /// <summary>
+    /// On switching to town guard duty a guard keeps the node it already holds at its home gate, even with a free town post (#1820).
+    /// A guard whose gate is gone draws from the town again.
+    /// </summary>
+    [Fact]
+    public void A_town_guard_keeps_its_gate_post_while_the_node_exists()
+    {
+        using var world = Town(1, out var data, WithPosts(8, 0, out _), null);
+        world.RunTicks(600);
+        var (_, mind) = TownGuards(world).First(g => g.Mind.TownPost is not null);
+        var board = mind.Squad.Ai!;
+        var places = new TownPlaceIndex(data);
+        places.Refresh(world, world.SystemOf<AiSystem>()!);
+        var claims = new TownPlaceClaims(data);
+
+        // The previous building-guard goal held the gate's node when the town-guard finder starts.
+        var gate = new TownBuilding("gate", "b-gate", "Gate", Centre, 0, false, false, []) { IsGate = true };
+        board.Home = gate;
+        board.Gate = new GatePost(gate, Centre, Vector2.UnitX, 20) { Posts = [new HomeSpot(HomeSpotKind.Guard, Centre, 0) { NodeType = 2 }] };
+        mind.TownPost = null;
+        mind.GatePost = (gate, 0);
+        claims.Reserve(world);
+        claims.ClaimTownPosts(world, board, mind.Squad, places);
+        claims.ClaimGatePosts(world, board, mind.Squad);
+
+        Assert.Equal((gate, 0), mind.GatePost);
+        Assert.Null(mind.TownPost);
+
+        board.Gate = null;
+        claims.ClaimTownPosts(world, board, mind.Squad, places);
+        claims.ClaimGatePosts(world, board, mind.Squad);
+        Assert.Null(mind.GatePost);
+        Assert.NotNull(mind.TownPost);
+    }
+
+    /// <summary>
     /// The synthetic town for 157 Static town guard: one resident squad whose package gives every member 157 from 6 to 22, a house with beds, and two
     /// towers north of it with <paramref name="west"/> and <paramref name="east"/> guard posts, 30 apart.
     /// </summary>

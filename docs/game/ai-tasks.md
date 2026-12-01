@@ -1733,7 +1733,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     hold 54 characters for the first 132 s, 128 from 198 s). Meitou has every building at load, so its gate members start on 38: the
     start depends on the original's loading, not on a rule.
     The 157 holders walk to posts across the town, up to about 1400 away.
-  - Meitou: 157 holds a guard post of its town ([simulation](../simulation.md#ai)); 38 and 268 take the home's posts, a gate
+  - Meitou: 157 keeps its town post or a still-valid post of its home gate before drawing a free town post
+    ([simulation](../simulation.md#ai)); 38 and 268 take the home's posts, a gate
     member one of its gate's four (`AiSystem.GatePosts`, held as the home search holds them, `TownPlaceClaims.ClaimGatePosts`), a member
     with no home building none (`AiSystem.NodeGoalFindsNothing`, also for 20 and 47); nearestPlayer and its factors are `AiSystem.GuardFactor`.
 - **118 Shopping** (`FUN_1409997f0`, **Verified**): a shop of the town selling an item on the character's shopping list (`FUN_1409fc070`), else, only when the faction of the
