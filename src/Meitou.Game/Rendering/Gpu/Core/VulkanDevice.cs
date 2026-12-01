@@ -825,7 +825,8 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// Every memory heap: its flags, size, and this process's usage and budget (VK_EXT_memory_budget; 0 without it). For the VRAM dump.
+    /// Every memory heap: its flags, size, and this process's usage and budget (VK_EXT_memory_budget; 0 without it). For the VRAM dump and the
+    /// allocator's shared-memory choice (<c>GpuAllocator.SharedMemoryTypes</c>).
     /// </summary>
     public List<(MemoryHeapFlags Flags, ulong Size, ulong Usage, ulong Budget)> Heaps()
     {

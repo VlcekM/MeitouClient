@@ -60,6 +60,27 @@ public unsafe class CoreTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Shared_memory_requires_a_compatible_system_heap_with_room_for_the_block()
+    {
+        const ulong mb = 1UL << 20;
+        var props = new PhysicalDeviceMemoryProperties { MemoryTypeCount = 4 };
+        props.MemoryTypes[0] = new MemoryType(MemoryPropertyFlags.DeviceLocalBit, 0);
+        props.MemoryTypes[1] = new MemoryType(MemoryPropertyFlags.HostVisibleBit, 1);
+        props.MemoryTypes[2] = new MemoryType(MemoryPropertyFlags.HostVisibleBit, 0);
+        props.MemoryTypes[3] = new MemoryType(MemoryPropertyFlags.ProtectedBit, 1);
+        (MemoryHeapFlags Flags, ulong Size, ulong Usage, ulong Budget)[] heaps =
+            [(MemoryHeapFlags.DeviceLocalBit, 512 * mb, 0, 486 * mb), (0, 4096 * mb, 1000 * mb, 2048 * mb)];
+
+
+        Assert.Equal(0b0010u, GpuAllocator.SharedMemoryTypes(in props, heaps, 0b1111, 24 * mb));
+        Assert.Equal(0u, GpuAllocator.SharedMemoryTypes(in props, heaps, 0b1101, 24 * mb));
+        Assert.Equal(0u, GpuAllocator.SharedMemoryTypes(in props, heaps, 0b1111, 25 * mb));
+
+        heaps[1].Usage = heaps[1].Budget + mb;
+        Assert.Equal(0u, GpuAllocator.SharedMemoryTypes(in props, heaps, 0b1111, mb));
+    }
+
+    [Fact]
     [Slow]
     public void Allocator_mixed_sizes_coalesce_on_free()
     {
@@ -68,6 +89,7 @@ public unsafe class CoreTests(ITestOutputHelper output)
         var rng = new Random(1234);
         var buffers = new List<BufferAllocation>();
         var images = new List<ImageAllocation>();
+        d!.Vk.GetPhysicalDeviceMemoryProperties(d.PhysicalDevice, out var memory);
         const BufferUsageFlags usage = BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit | BufferUsageFlags.UniformBufferBit;
 
         for (int i = 0; i < 300; i++)
@@ -79,7 +101,10 @@ public unsafe class CoreTests(ITestOutputHelper output)
             };
             var kind = (i % 5) switch { 0 => MemoryKind.Upload, 1 => MemoryKind.Readback, _ => MemoryKind.DeviceLocal };
             var b = d!.Allocator.CreateBuffer(size, usage, kind, "test buffer " + i);
-            Assert.Equal(kind != MemoryKind.DeviceLocal, b.Mapped != null || b.Allocation.MappedPointer != 0);
+            var type = memory.MemoryTypes[(int)b.Allocation.MemoryTypeIndex];
+            bool visible = (type.PropertyFlags & MemoryPropertyFlags.HostVisibleBit) != 0;
+            if (kind != MemoryKind.DeviceLocal) Assert.True(visible);
+            Assert.Equal(visible, b.Mapped != null);
             buffers.Add(b);
 
             if (i % 3 == 0)
