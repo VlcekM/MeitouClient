@@ -667,7 +667,7 @@ Talk menu's dry run is picking.
 | 1 RELATIONS | Me's faction's relation to S's faction (−100..100) | Num2 |
 | 2 PLAYERMONEY | the player faction's money, any `who` | Num2 |
 | 3 REPUTATION | S's faction's global trust (FactionRelations `+0x18`), as an int (`FUN_140671530`: the faction object `+0x78`, then `+0x18`). **Verified** by reading both functions: DA 5 adds to the **speaker's** faction, DC 3 reads the **subject's**, so they meet only for `who` 0 | Num2 |
-| 4 / 5 CARRYING_BOUNTY_ALIVE / DEAD | S carries a living / dead body with a bounty for Me's faction (or a diplomat of a hostile faction) | Bool |
+| 4 / 5 CARRYING_BOUNTY_ALIVE / DEAD | S carries a living / dead body with a bounty for Me's faction (or a diplomat of a hostile faction). The original checks the booked amount even after payment (**Verified**, `FUN_140676950`, `FUN_140854080`). Meitou excludes a body Me already has orders to take, as for DC 46 (#1866). | Bool |
 | 6, 15, 34, 51 | not evaluated, always pass | - |
 | 7 / 8 IMPRISONED_BY_TARGET / OTHER | S caged (in-something state 2) by Me's faction (7) or another (8); when S is Me, by the target's faction; no target: !B | Bool |
 | 9 IS_A_TRADER | S's SQUAD_TEMPLATE has `is trader`, whatever the squad stocks (`FUN_1405cff70`, [who trades](economy.md#who-trades)) | Bool |

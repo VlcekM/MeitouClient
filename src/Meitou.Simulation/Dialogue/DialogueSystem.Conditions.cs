@@ -166,7 +166,7 @@ public sealed partial class DialogueSystem
             case 4 or 5:
                 return Bool(dc,
                     Cold(world, s.Carrying) is { } body && (body.Medical?.Dead ?? false) == (dc.Condition == 5)
-                    && (body.Bounties?.BookedAmount(_data.Relations, meF) ?? 0) > 0);
+                    && (body.Bounties?.BookedAmount(_data.Relations, meF) ?? 0) > 0 && !HandedTo(world, me, s.Carrying));
             case 14: return Bool(dc, s.IsImprisoned);
             case 33: return Bool(dc, CopsAround(world, me));
             case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0 : 0);
@@ -184,9 +184,8 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Engine choice (#1784; the original has no such test): the body was handed to <paramref name="me"/> already, which holds the order to lift
-    /// or cage it (DA 10 / 30 / 40, <see cref="Crime.ArrestSystem.TakeOver"/>), so DC 46 does not offer the same body to it again before its lift
-    /// snatches it.
+    /// Whether the speaker already holds an order to lift or cage this body (DA 10 / 30 / 40, <see cref="Crime.ArrestSystem.TakeOver"/>).
+    /// Meitou suppresses another bounty or sale offer to that speaker until the handover completes (#1784, #1866).
     /// </summary>
     static bool HandedTo(World world, CharacterId me, CharacterId body)
     {

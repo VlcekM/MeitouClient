@@ -4,6 +4,7 @@ using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Simulation;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Ai;
@@ -11,6 +12,7 @@ using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Crime;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
@@ -54,12 +56,12 @@ public class JailTests
         /// </summary>
         public const string HunterRecord = "hunter-c";
 
-        public Jail(bool locks = false, bool ai = false, bool talk = false, bool liftFix = true)
+        public Jail(bool locks = false, bool ai = false, bool talk = false, bool liftFix = true, FcsRecord[]? dialogueRecords = null)
         {
             var hunters = SyntheticTown.Rec("56-a", FcsRecordType.Faction, "hunters");
             hunters.Ints["fundamental type"] = (int)FundamentalType.Adventurer;
             hunters.References["legal system"] = [SyntheticTown.Ref("50-a")];
-            var data = ArrestTests.Town([hunters, .. talk ? HunterLines() : []]);
+            var data = ArrestTests.Town([hunters, .. talk ? HunterLines() : [], .. dialogueRecords ?? []]);
             _relations = data.Relations;
             City = data.FactionIndex("50-a");
             Hunters = data.FactionIndex("56-a");
@@ -79,9 +81,9 @@ public class JailTests
             };
             if (locks) systems.Add(Locks = new LockSystem(BaseGame, BodyOptions.Default) { Crimes = crime });
             if (ai) systems.Add(new AiSystem(data));
-            if (talk)
+            if (talk || dialogueRecords is not null)
             {
-                var dialogue = new Meitou.Simulation.Dialogue.DialogueSystem(data, new Meitou.Simulation.Dialogue.DialogueSettings { AmbientEvents = true });
+                var dialogue = new DialogueSystem(data, new DialogueSettings { AmbientEvents = true }) { Arrests = Arrest };
                 systems.Add(dialogue);
                 Arrest.Talk = dialogue;
             }
@@ -305,6 +307,55 @@ public class JailTests
     }
 
     // ------------------------------------------------------------------ the claim and the bail
+
+    /// <summary>
+    /// A bounty dialogue with a fixed bonus in addition to DA_PAY_BOUNTY, as a mod may attach to the handover (#1866).
+    /// </summary>
+    static FcsRecord[] BountyDesk(bool dead)
+    {
+        var guard = SyntheticTown.Rec("desk-c", FcsRecordType.Character, "Guard");
+        guard.References["dialogue"] = [SyntheticTown.Ref("desk-d")];
+        var root = SyntheticTown.Rec("desk-d", FcsRecordType.Dialogue, "Bounty");
+        root.References["conditions"] = [SyntheticTown.Ref("wanted", 1)];
+        root.References["lines"] = [SyntheticTown.Ref("desk-l")];
+        var wanted = SyntheticTown.Rec("wanted", FcsRecordType.DialogAction, "Carrying bounty");
+        wanted.Ints["condition name"] = dead ? 5 : 4;
+        wanted.Ints["who"] = (int)Talker.Target;
+        var line = SyntheticTown.Rec("desk-l", FcsRecordType.DialogueLine, "Receipt");
+        line.Strings["text0"] = "Here is your reward.";
+        line.References["effects"] = [SyntheticTown.Ref("claim"), SyntheticTown.Ref("bonus", 200)];
+        var claim = SyntheticTown.Rec("claim", FcsRecordType.DialogAction, "Pay bounty");
+        claim.Ints["action name"] = DialogueActions.PayBounty;
+        var bonus = SyntheticTown.Rec("bonus", FcsRecordType.DialogAction, "Bonus");
+        bonus.Ints["action name"] = DialogueActions.GiveMoney;
+        return [guard, root, wanted, line, claim, bonus];
+    }
+
+    [Theory]
+    [InlineData(false, 1200)]
+    [InlineData(true, 700)]
+    public void A_guard_cannot_award_the_dialogue_bonus_again_while_taking_the_same_bounty(bool dead, int reward)
+    {
+        using var j = new Jail(ai: true, dialogueRecords: BountyDesk(dead));
+        var hero = j.Hero(Vector2.Zero, "hunter", Weak);
+        var captive = j.Npc(Vector2.Zero, j.Hunters, FundamentalType.Bandit, new Combatant(), bounty: 1000);
+        if (dead) j.Cold(captive).Medical!.Kill();
+        else j.Cold(captive).Medical!.KnockOut(100000);
+        j.Say(new PickUpOrder([hero], captive) { Tick = j.World.Tick });
+        j.RunUntil(() => j.Cold(hero).Carrying == captive, 300, "the hunter's lift");
+
+        var guard = j.Npc(new Vector2(20, 0), j.City, FundamentalType.LawEnforcement, Strong, mind: true);
+        j.Cold(guard).RecordId = "desk-c";
+        j.World.Player.Money = 0;
+        j.Say(new TalkOrder(hero, guard) { Tick = j.World.Tick });
+        j.RunUntil(() => j.World.Player.Money == reward, 30, "the bounty and the bonus");
+        Assert.Contains(j.Cold(guard).OrderQueue, order => order.Row == TaskType.LiftPersonSnatchingAllowed && order.Target == captive);
+
+        j.Say(new TalkOrder(hero, guard) { Tick = j.World.Tick });
+        j.World.RunTicks(3);
+        Assert.Equal(captive, j.Cold(hero).Carrying);
+        Assert.Equal(reward, j.World.Player.Money);
+    }
 
     [Fact]
     public void A_wanted_captive_put_in_a_lawful_cage_pays_its_bounty_once_and_its_bail_is_twice_the_bounty_and_frees_it_without_a_crime()
