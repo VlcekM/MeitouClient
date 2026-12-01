@@ -9,7 +9,7 @@ namespace Meitou.Game.Rendering.Gpu.Core;
 public enum MemoryKind
 {
     /// <summary>
-    /// Device-local memory (not host visible when a type without that exists).
+    /// GPU resources, normally device-local. A small integrated GPU can keep buffers and fixed textures in compatible shared memory.
     /// </summary>
     DeviceLocal,
     /// <summary>
@@ -268,6 +268,10 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// </summary>
     readonly ulong _blockSize;
     /// <summary>
+    /// A small integrated device-local heap with a separate system heap available to fixed resources.
+    /// </summary>
+    readonly bool _smallIntegratedHeap;
+    /// <summary>
     /// Guards the pools, the totals and the live sets.
     /// </summary>
     readonly object _gate = new();
@@ -347,8 +351,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     {
         this._dev = dev;
         _vk = dev.Vk;
-        this._blockSize = blockSize;
         _vk.GetPhysicalDeviceMemoryProperties(dev.PhysicalDevice, out _memProps);
+        const ulong smallBudget = 512UL << 20;
+        _smallIntegratedHeap = dev.IsIntegrated && dev.HasMemoryBudget && dev.VideoMemory().Budget is > 0 and <= smallBudget
+            && SharedMemoryTypes(in _memProps, dev.Heaps(), uint.MaxValue, smallBudget) != 0;
+        _blockSize = _smallIntegratedHeap ? Math.Min(blockSize, 8UL << 20) : blockSize;
         Transient = new TransientImagePool(dev, this);
     }
 
@@ -639,12 +646,37 @@ public sealed unsafe class GpuAllocator : IDisposable
     internal List<uint> SelectMemoryTypes(uint typeBits, MemoryKind kind, ulong size) => Candidates(typeBits, kind, size);
 
     /// <summary>
-    /// The memory types of <paramref name="typeBits"/> that suit the kind, best first: device-local prefers types not host visible; uploads prefer
-    /// device-local coherent memory (resizable BAR for small requests); readbacks prefer cached, then coherent, then system memory.
+    /// Compatible types backed by a separate system heap. Leave half its current driver budget for the OS and other system-memory allocations.
     /// </summary>
-    List<uint> Candidates(uint typeBits, MemoryKind kind, ulong size, bool systemUpload = false)
+    internal static uint SharedMemoryTypes(in PhysicalDeviceMemoryProperties props, IReadOnlyList<(MemoryHeapFlags Flags, ulong Size, ulong Usage,
+        ulong Budget)> heaps, uint typeBits, ulong bytes)
+    {
+        const MemoryPropertyFlags ordinary = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit | MemoryPropertyFlags.HostCachedBit;
+        uint mask = 0;
+
+        for (int i = 0; i < props.MemoryTypeCount; i++)
+        {
+            uint bit = 1u << i;
+            var type = props.MemoryTypes[i];
+            if ((typeBits & bit) == 0 || (type.PropertyFlags & ~ordinary) != 0) continue;
+
+            var heap = heaps[(int)type.HeapIndex];
+            ulong limit = heap.Budget / 2;
+            if ((heap.Flags & MemoryHeapFlags.DeviceLocalBit) == 0 && heap.Usage <= limit && bytes <= limit - heap.Usage) mask |= bit;
+        }
+
+        return mask;
+    }
+
+    /// <summary>
+    /// Compatible memory types, best first. GPU resources normally prefer local memory, uploads prefer coherent memory and readbacks cached memory.
+    /// </summary>
+    List<uint> Candidates(uint typeBits, MemoryKind kind, ulong size, bool preferSystem = false)
     {
         var scored = new List<(int Score, uint Index)>();
+        uint shared = kind == MemoryKind.DeviceLocal && preferSystem
+            ? SharedMemoryTypes(in _memProps, _dev.Heaps(), typeBits, Math.Max(size, _blockSize))
+            : 0;
 
         for (uint i = 0; i < _memProps.MemoryTypeCount; i++)
         {
@@ -669,15 +701,15 @@ public sealed unsafe class GpuAllocator : IDisposable
             switch (kind)
             {
                 case MemoryKind.DeviceLocal:
-                    if (!local) continue;
-
                     score = visible ? 1 : 10;
+                    if ((shared & (1u << (int)i)) != 0) score = 20;
+                    else if (!local) continue;
                     break;
                 case MemoryKind.Upload:
                     if (!visible || !coherent) continue;
 
                     score = local ? 1 : 10;
-                    if (!systemUpload && local && size <= RebarMaxRequest && IsRebarType(i)) score = 20;
+                    if (!preferSystem && !_smallIntegratedHeap && local && size <= RebarMaxRequest && IsRebarType(i)) score = 20;
                     break;
                 default:
                     if (!visible) continue;
@@ -722,11 +754,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     }
 
     /// <summary>
-    /// Prefers coherent system memory for staging uploads when requested.
+    /// Prefers compatible system memory for staging or for resources sharing an integrated GPU's small device-local heap.
     /// </summary>
-    Allocation Allocate(in MemoryRequirements req, MemoryKind kind, bool optimal, bool streamed, bool ownMemory, bool systemUpload)
+    Allocation Allocate(in MemoryRequirements req, MemoryKind kind, bool optimal, bool streamed, bool ownMemory, bool preferSystem)
     {
-        var candidates = Candidates(req.MemoryTypeBits, kind, req.Size, systemUpload);
+        var candidates = Candidates(req.MemoryTypeBits, kind, req.Size, preferSystem);
 
         if (candidates.Count == 0)
         {
@@ -853,7 +885,8 @@ public sealed unsafe class GpuAllocator : IDisposable
             }
 
             // No room: a new block, made outside the lock so a slow vkAllocateMemory does not hold up the other threads' allocations.
-            ulong blockSize = dedicated ? size : slot > 0 ? slot * Math.Max(SlotBlockBytes / slot, 1) : _blockSize;
+            ulong slotBlock = _smallIntegratedHeap ? 2UL << 20 : SlotBlockBytes;
+            ulong blockSize = dedicated ? size : slot > 0 ? slot * Math.Max(slotBlock / slot, 1) : _blockSize;
             fresh = dedicated
                 ? CreateBlock(type, optimal, blockSize, true, slot, streamed)
                 : CreateBlockOrSmaller(type, optimal, blockSize, size, slot, streamed);
@@ -1365,7 +1398,8 @@ public sealed unsafe class GpuAllocator : IDisposable
             bool staging = kind == MemoryKind.Upload && usage == BufferUsageFlags.TransferSrcBit;
             ulong budget = staging && !Lean ? _dev.VideoMemory().Budget : 0;
             bool systemUpload = staging && (Lean || budget is > 0 and <= (8ul << 30));
-            alloc = Allocate(in req, kind, false, false, false, systemUpload);
+            bool largeBuffer = kind == MemoryKind.DeviceLocal && _smallIntegratedHeap && size >= (1UL << 20);
+            alloc = Allocate(in req, kind, false, false, false, systemUpload || largeBuffer);
         }
         catch
         {
@@ -1428,7 +1462,10 @@ public sealed unsafe class GpuAllocator : IDisposable
 
         try
         {
-            alloc = Allocate(in req, kind, info.Tiling != ImageTiling.Linear, streamed, ownMemory);
+            const ImageUsageFlags texture = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
+            bool fixedTexture = _smallIntegratedHeap && kind == MemoryKind.DeviceLocal && !streamed
+                && (info.Usage & ImageUsageFlags.SampledBit) != 0 && (info.Usage & ~texture) == 0;
+            alloc = Allocate(in req, kind, info.Tiling != ImageTiling.Linear, streamed, ownMemory, fixedTexture);
         }
         catch
         {

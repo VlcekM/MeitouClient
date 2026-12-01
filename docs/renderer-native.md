@@ -23,6 +23,10 @@ caches' decode, `ImpostorTextures.MakeOffThread`), so new memory costs no frame;
 (rounded to 64 KB, blocks of about 16 MB, filled fullest first, given back once empty), so a freed slot fits the next texture of its size.
 Texture sizes cluster (2026-11-01 town: 541 world textures in 15 sizes, 216 atlas maps in 8). **Observed** (VRAM dump, 2026-11-01, ~40 min
 of play): with variable-size carving in shared 64 MB blocks, 1286 MB was free but scattered over 64 blocks that long-lived images pinned.
+On integrated GPUs with a device-local budget of 512 MB or less and a separate system heap with room, fixed sampled textures and GPU buffers of
+at least 1 MB prefer compatible system memory while the allocation fits in half of that heap's reported budget. Regular blocks are 8 MB and
+streamed slot blocks 2 MB. Attachments and streamed textures stay local. **Observed** in #1805's save on Low with integrated mode forced on an
+RTX 4090 Laptop and a 455 MB effective budget. The character editor used 433 MB locally with 13 character textures, versus 889 MB and zero before.
 PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection and cloud passes forced on ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
 
