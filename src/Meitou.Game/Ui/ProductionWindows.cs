@@ -1759,7 +1759,7 @@ sealed class ProductionWindows(PlayerInterface player)
     #endregion
 
     // The overview's Craft tab (docs/game/ui-screens.md "Selected building", docs/game/buildings-production.md "Crafting"): STATIONS lists the
-    // player's crafting benches, ITEMS what the selected one can craft (a click queues one; locked or too advanced rows are red and do nothing),
+    // player's crafting benches, ITEMS its researched crafts (a click queues one; a row above the bench's tech level is red),
     // QUEUE its queue (the original's list items, QueueRow: the X takes one off), Repeat Queue its repeat toggle, DESCRIPTION the hovered or last
     // clicked craft's product (OptionDescription).
     /// <summary>

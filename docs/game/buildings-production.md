@@ -992,7 +992,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   `FUN_1402bbd20` for `item crafts` type 4, `armour crafts` 3, `crossbow crafts` 0x6b, `backpack crafts` 0x2e, `robotics crafts` 0x6f): the research
   manager's unlocked records of that type (`FUN_14082f1b0`), each kept when its string id is one of the list's. So a record no research enables is never
   made, such as the base data's Thief Arm and Stable Arm (#1338). Meitou: `CanCraft` needs every kind enabled by a finished research, `CraftOptions`
-  leaves out what no research could enable.
+  leaves out what no research could enable. The ITEMS list shows a recipe once its item is researched, including the type of a weapon whose model is
+  already unlocked. Hidden options still supply the descriptions of saved queue entries. **Observed** (#1828): Workbench II listed Building Material,
+  Gears and Iron Plates in Kenshi while Meitou also showed six unresearched items.
 - **Save** (GAMESTATE_BUILDING, `vfunc_17`/`18` `FUN_1402b8440` / `FUN_1402b8ab0`): float `num crafts`, bool `repeat`,
   per queued k strings `current<k>` (item) and `currentExtraData<k>` (weapon model), float `current prog<k>`, int
   `crit<k>`; partly drawn items as strings `craft partial item sid <k>` (item id), floats `craft partial item val <k>` and int `craft partial item size`

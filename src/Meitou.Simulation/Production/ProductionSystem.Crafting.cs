@@ -469,7 +469,10 @@ public sealed partial class ProductionSystem
         var listed = ListedModels(world, bench);
         return [.. bench.Options
             .Where(EverOffered)
-            .Select(o => OptionView(world, m, bench, o) with { Listed = o.Model is null || listed.Contains(o.Model) })];
+            .Select(o => OptionView(world, m, bench, o) with
+            {
+                Listed = Unlocked(world, o.Kind, o.Item) && (o.Model is null || listed.Contains(o.Model)),
+            })];
     }
 
     /// <summary>

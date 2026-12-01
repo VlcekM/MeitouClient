@@ -675,6 +675,28 @@ public class ProductionTests
     }
 
     /// <summary>
+    /// The Craft window's ITEMS list gains the workshop's gadget when its research is learned (#1828).
+    /// </summary>
+    [Fact]
+    public void A_workshop_lists_its_recipe_only_after_its_research_is_learned()
+    {
+        var db = Database();
+        using var rig = new Rig(db, Constants, [Workshop], snapshots: true);
+        string site = rig.Sites[0];
+        rig.World.Research.Set(db, []);
+        rig.World.RunTick();
+
+        Assert.DoesNotContain(rig.World.Snapshot.Crafts[site], o => o.Key == Gadget && o.Listed);
+
+        rig.World.Research.Set(db, [Tinkering]);
+        rig.World.RunTick();
+
+        var recipe = Assert.Single(rig.World.Snapshot.Crafts[site], o => o.Listed);
+        Assert.Equal(Gadget, recipe.Key);
+        Assert.True(recipe.Unlocked);
+    }
+
+    /// <summary>
     /// Queueing a gadget rebinds the workshop's water section to crops (the water stays as a leftover the operator takes); two gadgets draw 2 crops
     /// and wait in the output until taken; a half-made third and the rebound section survive a save round-trip (docs/game/buildings-production.md "Crafting").
     /// </summary>
