@@ -1303,6 +1303,7 @@ sealed class AgentOrders(PlayerInterface player)
             w.WriteNumber("hours", R1(o.Hours));
             w.WriteBoolean("affordable", o.Affordable);
             w.WriteBoolean("benchTooLow", o.BenchTooLow);
+            w.WriteBoolean("requirementsUnmet", o.RequirementsUnmet);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -1332,6 +1333,12 @@ sealed class AgentOrders(PlayerInterface player)
         if (o.BenchTooLow)
         {
             message = $"refused: {o.Name} needs a higher research bench level";
+            return false;
+        }
+
+        if (o.RequirementsUnmet)
+        {
+            message = $"refused: {o.Name} has unmet requirements";
             return false;
         }
 

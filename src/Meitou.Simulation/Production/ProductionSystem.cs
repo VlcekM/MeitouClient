@@ -490,7 +490,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case FocusCommand look: _focus = look.Position; break;
                 case QueueResearch queue: Queue(world, queue.Research); break;
-                case CancelResearch cancel: world.Research.Dequeue(cancel.Research); break;
+                case CancelResearch cancel: CancelQueuedResearch(world, cancel.Research); break;
                 case MoveResearch move: MoveResearchTo(world, move); break;
                 case QueueCraft craft: QueueCraft(world, craft); break;
                 case CancelCraft cancel: CancelCraft(world, cancel); break;
@@ -2102,7 +2102,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         item.Seconds += c * dt;
         if (Research(item.Id) is not { } data)
         {
-            research.Dequeue(item.Id);
+            CancelQueuedResearch(world, item.Id);
             return false;
         }
 
@@ -2176,6 +2176,59 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Whether the research's requirements are all met.
     /// </summary>
     bool Met(World world, ResearchData r) => Met(world, r.Requirements, lenient: false);
+
+    /// <summary>
+    /// Whether every requirement of <paramref name="r"/> is finished/unlocked or currently in the research queue (<c>FUN_1408359e0</c>,
+    /// <b>Verified</b>): the research list shows an entry one step ahead, but it cannot be queued (and stays red) until its prerequisites are
+    /// finished or queued.
+    /// </summary>
+    bool MetForQueue(World world, ResearchData r)
+    {
+        foreach (var req in r.Requirements)
+        {
+            var record = _db.Find(req);
+            if (record is null) continue;
+            if (RequirementMet(world.Research, record)) continue;
+            if (record.Type == FcsRecordType.Research && world.Research.IsQueued(record.StringId)) continue;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Cancels a queued research and drops any queued dependents whose requirements are no longer finished or queued (<c>FUN_14049a560</c>,
+    /// <b>Verified</b>).
+    /// </summary>
+    void CancelQueuedResearch(World world, string id)
+    {
+        if (!world.Research.Dequeue(id)) return;
+        PruneUnmetQueue(world);
+    }
+
+    /// <summary>
+    /// Drops any queued research whose requirements are neither finished/unlocked nor currently in the queue (<c>FUN_14049a560</c>,
+    /// <b>Verified</b>), repeating until no queued entry has an unmet prerequisite.
+    /// </summary>
+    void PruneUnmetQueue(World world)
+    {
+        bool removed;
+        do
+        {
+            removed = false;
+            for (int i = 0; i < world.Research.Queue.Count; i++)
+            {
+                var queuedId = world.Research.Queue[i].Id;
+                if (Research(queuedId) is { } r && !MetForQueue(world, r))
+                {
+                    world.Research.Dequeue(queuedId);
+                    removed = true;
+                    break;
+                }
+            }
+        }
+        while (removed);
+    }
 
     /// <summary>
     /// The requirement check (<b>Verified</b>, <c>FUN_140832fa0</c>): a RESEARCH must be finished, any other record unlocked.
@@ -2276,6 +2329,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        if (!MetForQueue(world, r))
+        {
+            world.Post(Loc.Tr("Cannot research '{1}'. Requirements not met.", ShownResearchName(r, times)));
+            return;
+        }
+
         if (!world.Research.Paid.Contains(id, StringComparer.Ordinal))
         {
             foreach (var (item, count) in r.CostAt(times))
@@ -2300,6 +2359,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         world.Research.Enqueue(id);
+        PruneUnmetQueue(world);
         world.Machines.Touch();
     }
 
@@ -2402,6 +2462,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Paid = paid,
             Cost = paid ? [] : ResearchCost(world, r, times),
             Requirements = ResearchRequirements(state, r, times),
+            RequirementsUnmet = !MetForQueue(world, r),
             Unlocks = [.. r.UnlocksAt(times).Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
                 .Where(u => u.Name is not null)
                 .Select(u => (u.Field, u.Name!))],

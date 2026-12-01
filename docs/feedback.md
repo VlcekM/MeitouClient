@@ -43,7 +43,7 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
 
 ## Feedback
 
-The game's FEEDBACK button (top right in both UI modes, title included; the Interface setting "Feedback button" (`UserConfig.FeedbackButton`,
+The game's FEEDBACK button (top right in both UI modes, title included; shifted left of the character editor's right-hand panel while the editor is open so it stays clear of the Hair tab button; the Interface setting "Feedback button" (`UserConfig.FeedbackButton`,
 default on) hides it during play except with the Esc menu open; `FeedbackPanel`, `FeedbackCapture`,
 `FeedbackSender.cs`) opens a modal form: title (required, 100 chars), text (5000), and ticks for a screenshot, a navmesh screenshot, a save, log.txt (it
 shows folder names; off by default), the action and dialogue logs (log_actions.txt and log_dialogue.txt, [simulation](simulation.md#action-log);

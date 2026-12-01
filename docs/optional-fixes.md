@@ -85,12 +85,11 @@ original's behaviour), or is to get one.
 
 ## Research queue stuck by a missing prerequisite (#1703)
 
-- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`; a headless probe of #1703's save): the queue click (`FUN_1404976c0`) checks
-  requirements leniently, so a research whose requirement is unfinished but itself available queues alone (`FUN_1408348a0` queues only the one;
-  [research](game/buildings-production.md#research)). The drop check (`FUN_14049f320`, [queue drag](game/ui-screens.md#research-tab)) refuses a drop
-  when a queued research's unmet requirement is not found earlier in the queue, so one queued research with an unqueued unfinished requirement
-  refuses every drop. In #1703's save Rain Collector (needs Wells II) and Crossbow Turret Spotlight Fitting (needs Mounted Crossbows II) are queued
-  without their requirements, and moving Electrical Crafting from last to first is refused.
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`; a headless probe of #1703's save): the drop check (`FUN_14049f320`,
+  [queue drag](game/ui-screens.md#research-tab)) refuses a drop when a queued research's unmet requirement is not found earlier in the queue, so
+  one queued research with an unqueued unfinished requirement (such as in a loaded save before the queue is pruned) refuses every drop. In #1703's
+  save Rain Collector (needs Wells II) and Crossbow Turret Spotlight Fitting (needs Mounted Crossbows II) are queued without their requirements,
+  and moving Electrical Crafting from last to first is refused.
 - **Fix** (Fixes setting "Reorder research freely", `World.ResearchOrderFix`, on by default): the drop check passes over an unmet requirement that is not
   queued, which no order can satisfy; a research still cannot move ahead of a queued requirement. **Observed** (the same probe with the fix): the move
   puts Electrical Crafting first.

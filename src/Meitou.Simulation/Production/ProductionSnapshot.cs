@@ -593,6 +593,10 @@ public readonly record struct ResearchOption(string Id, string Name, string Cate
     /// </summary>
     public IReadOnlyList<(string Name, bool Finished, bool Queued)> Requirements { get; init; } = [];
     /// <summary>
+    /// At least one requirement is neither finished nor in the queue (<c>FUN_1408359e0</c>, <b>Verified</b>): the row is red and cannot be queued.
+    /// </summary>
+    public bool RequirementsUnmet { get; init; }
+    /// <summary>
     /// The records it unlocks by name, with their <see cref="Meitou.Data.Gameplay.Construction.ResearchData.UnlockFields"/> field.
     /// </summary>
     public IReadOnlyList<(string Field, string Name)> Unlocks { get; init; } = [];

@@ -1597,7 +1597,7 @@ sealed class ProductionWindows(PlayerInterface player)
             {
                 var r = rows[i];
                 float top = area.Y + i * pitch + 0.15f * unit - scroll, height = 0.97f * unit;
-                var colour = MyGuiColours.Parse(r.BenchTooLow || !r.Affordable ? PlayerInterface.BadColour : PlayerInterface.MainColour, ink);
+                var colour = MyGuiColours.Parse(r.BenchTooLow || !r.Affordable || r.RequirementsUnmet ? PlayerInterface.BadColour : PlayerInterface.MainColour, ink);
                 controls.Add(new($"research-row-{i}", "Button", new(area.X + 0.01f * w, top, 0.98f * w, height), "", "research-queue:" + r.Id,
                     "Kenshi_Button1Skin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: clip));
 
