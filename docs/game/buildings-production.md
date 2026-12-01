@@ -860,7 +860,7 @@ Melting), functionality Furnace: `max operators` 0 (so automatic: `ProductionBui
 - **Save**: no override of the producer's keys, so `active` is not saved (a loaded furnace is off); the level is `consumption amount-0`, the progress `production amount`.
 
 Meitou (`ProductionSystem.Furnace.cs`): the grid is the machine's `Storage` (saved as section `in1`), `Machine.Burning` / `BurnLevel`, the `IncinerateFurnace` command and the panel rows
-on the player's furnace; its window draws the grid in the `in1` slot (disabled while on); engine choices: the window grows to fit the grid, the input label and bar are left empty, a weapon's weight is its inventory unit weight, a burning furnace whose output cannot take the load's iron holds with status 1 (output full) until there is room (the original's `operate` has no such test), the status returns to 0 when it stops, the button plays `General_Click`.
+on the player's furnace. Its inventory window shows the metal total and the Active control below the output bar (`OutputDataPanel`, #1797; the button where the selected-building panel has it, `ProductionWindows.ButtonsAct`) and draws the grid in the `in1` slot (disabled while on). Engine choices: the window grows to fit the grid, the input label and bar are left empty, a weapon's weight is its inventory unit weight, a burning furnace whose output cannot take the load's iron holds with status 1 (output full) until there is room (the original's `operate` has no such test), the status returns to 0 when it stops, the button plays `General_Click`.
 
 ### Resources
 

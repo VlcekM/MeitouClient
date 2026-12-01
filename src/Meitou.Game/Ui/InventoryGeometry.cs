@@ -63,6 +63,11 @@ sealed class InventoryGeometry
     readonly Dictionary<string, Node> _named = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The viewport's height in lines, which sets a data panel's row height (<see cref="ProductionWindows.DataRowsPerScreen"/>).
+    /// </summary>
+    readonly int _lines;
+
+    /// <summary>
     /// The window whose frame encloses the contents.
     /// </summary>
     internal Node Root { get; }
@@ -72,6 +77,7 @@ sealed class InventoryGeometry
     /// </summary>
     internal InventoryGeometry(MyGuiLayout layout, int width, int height, float scale, float templateScale)
     {
+        _lines = height;
         var root = layout.Roots.First(w => w.Type == "Window");
         var initial = root.Position.RelativeTo(new(0, 0, width, height), root.RealPosition);
         Root = Resolve(root, new(0, 0, initial.Width * scale, initial.Height * scale), templateScale);
@@ -180,19 +186,7 @@ sealed class InventoryGeometry
         var result = this["OutputColumn"];
         float inputWidth = FitInputs(inputs);
         float inputHeight = inputs.Count == 0 ? 0 : input.Bounds.Height;
-        if (output is { } size)
-        {
-            FitPanel("OutputPanel", "out", size);
-            var panel = this["OutputPanel"].Bounds;
-            result.Move(inputs.Count > 0 ? input.Bounds.X + inputWidth : input.Bounds.X, result.Bounds.Y);
-            result.Resize(panel.Width, Math.Max(panel.Height, inputHeight));
-            if (furnace)
-            {
-                var data = this["OutputDataPanel"];
-                data.Move(0, panel.Y + panel.Height);
-                data.Resize(panel.Width, Math.Max(0, result.Bounds.Height - panel.Height));
-            }
-        }
+        if (output is { } size) FitOutput(size, inputs.Count > 0 ? input.Bounds.X + inputWidth : input.Bounds.X, inputHeight, furnace);
 
         float outputWidth = output.HasValue ? result.Bounds.Width : 0;
         float height = Math.Max(inputHeight, output.HasValue ? result.Bounds.Height : 0);
@@ -204,6 +198,26 @@ sealed class InventoryGeometry
         SetTitle("InputTitleText", 0, inputWidth);
         SetTitle("OutputTitleText", inputWidth, outputWidth);
         CentreSection("out", "OutputProgressBar");
+    }
+
+    /// <summary>
+    /// Fits the output panel and puts its column at <paramref name="x"/>, as tall as the inputs or the output, whichever is taller. A furnace's data
+    /// panel fills the column below the output panel (FUN_140151a30); Meitou keeps it at least two rows high, growing the column, so its Active row
+    /// is not cut off when the output is about as tall as the grid (the original then cuts it).
+    /// </summary>
+    void FitOutput(Vector2 size, float x, float inputHeight, bool furnace)
+    {
+        FitPanel("OutputPanel", "out", size);
+        var panel = this["OutputPanel"].Bounds;
+        var result = this["OutputColumn"];
+        float dataHeight = furnace ? MathF.Ceiling(2f * _lines / ProductionWindows.DataRowsPerScreen) : 0;
+        result.Move(x, result.Bounds.Y);
+        result.Resize(panel.Width, Math.Max(panel.Height + dataHeight, inputHeight));
+        if (!furnace) return;
+
+        var data = this["OutputDataPanel"];
+        data.Move(0, panel.Y + panel.Height);
+        data.Resize(panel.Width, result.Bounds.Height - panel.Height);
     }
 
     /// <summary>
