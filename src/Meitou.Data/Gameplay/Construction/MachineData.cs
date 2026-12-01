@@ -76,8 +76,8 @@ public sealed record MachineData
 
     /// <summary>
     /// The work per second of one operator at skill factor 1, before P: BUILDING <c>output rate</c> x functionality <c>production mult</c>, / (2G)
-    /// when <c>output per day</c> (not for research), / the raw <c>max operators</c> when above 1, so a full crew makes one rate (<b>Verified</b>,
-    /// loaders <c>FUN_14029e460</c>, <c>FUN_14029e7b0</c>).
+    /// when <c>output per day</c> (except research and crafting), / the raw <c>max operators</c> when above 1, so a full crew makes one rate
+    /// (<b>Verified</b>, loaders <c>FUN_14029e460</c>, <c>FUN_14029e7b0</c>, <c>FUN_1402b9aa0</c>).
     /// </summary>
     public float Rate { get; init; }
 
@@ -393,7 +393,7 @@ public sealed record MachineData
         if (function is not null)
         {
             rate *= function.GetFloat("production mult", 1);
-            if (fn != ResearchFunction && function.GetBool("output per day")) rate /= 2 * DaySeconds;
+            if (fn is not (ResearchFunction or CraftBench.CraftingFunction) && function.GetBool("output per day")) rate /= 2 * DaySeconds;
         }
         var inputs = new List<RecipeInput>();
         RecipeOutput? output = function is null ? null : ReadRecipe(db, function, farm, inputs);

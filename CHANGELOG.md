@@ -8,6 +8,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Stealth: a staggered failed KO no longer restarts, so the target fights back; a landed blow on a sneaking victim ends its sneaking (#1792)
 - Slavers and slaves: slavers and guards take a handed-over body from its carrier, so it can't be picked up and sold again, and don't offer to buy a body already sold; slave processing fills the worker's free slots first and leaves weapons where the faction allows armed slaves (#1784, #1791)
 - First aid: NPC medics stop treating a patient who fights or no longer needs them; Shift+Medic also adds Splint Rigging (#1788)
+- Crafting: workbenches with `output per day` set finish recipes at their intended speed (#1829)
 - Saves: a killed NPC whose body left the world leaves its platoon and no longer comes back knocked out (#1783)
 - Towns and camps: gate guards stand on the original's four gate posts, facing out; a residents' camp piece on its home is drawn with the home's open interior (#1775, #1790)
 - Building and jobs: an upgrade that owes no materials finishes (Fixes option, Hybrid Stone Mine II); Shift on a quick right-click loot adds the Foraging animals job (#1778, #1786)

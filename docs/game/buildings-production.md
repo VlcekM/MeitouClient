@@ -767,7 +767,7 @@ rock) makes output only while someone operates it.
   helper `FUN_140015b63` is `a + (b - a) t`). **Verified**: no clamp, so a stat above 100 lifts s past 1.4 (`FUN_14035bc90` passes it
   unchanged to the work slot 0x4b0). A farm's own efficiency roll keeps its clamp to 0..1.
 - outputRate = BUILDING `output rate` x functionality `production mult` (research benches too), with `output per day` / (2G)
-  (production buildings only, `FUN_14029e7b0`), then / the raw `max operators` (+0x3ac) when above 1, for every function
+  (production buildings only, `FUN_14029e7b0`; the crafting bench rebuilds the rate in `FUN_1402b9aa0` without it), then / the raw `max operators` (+0x3ac) when above 1, for every function
   (**Verified**, `FUN_14029e460`, `FUN_14029e7b0`, `FUN_1402b9aa0`). Each operator adds its share, so a full crew makes
   `output rate x production mult x P/2 x s` cycles per game day; a building whose own `max operators` is 0 is never divided.
 - yield (slot 120 via offset `0x46c`): 1 without `world resource mining`; else the resource at the position
@@ -921,9 +921,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   lists; a bench with `weapon crafts` adds every WEAPON record of the database. Meitou: `CraftBench.OutputWidth` / `OutputHeight`.
 - **Queue item** (`FUN_1402b5ca0`): seconds = hours x G/24, progress, critical state (2 not rolled, 1 critical, 0 none).
 - **Tick** (`CraftingBuilding::vfunc_150` `FUN_1402b5a40`), state 2 with a queue: amount = `output rate x production
-  mult` (/ `max operators` when above 1, `FUN_1402b9aa0`) `x health x s x option x P x dt / seconds`. The critical is
-  rolled at the item's first work: random < chance. Inputs drawn `amount x per-item` as for [recipes](#production);
-  progress 0.999 makes the item (`FUN_1402bcac0`).
+  mult` (/ `max operators` when above 1, `FUN_1402b9aa0`) `x health x s x option x P x dt / seconds`, with no `output per day`
+  division ([outputRate](#production), **Verified**; #1829). The critical is rolled at the item's first work: random < chance.
+  Inputs drawn `amount x per-item` as for [recipes](#production); progress 0.999 makes the item (`FUN_1402bcac0`).
 - **Inputs** (`vfunc_182`): section k takes ingredient k at `ingredients` v0/100 x material cost; with `overrides
   ingredients` or no ingredients, the bench's `consumes` at v1/100. Material cost (item vfunc 102): a weapon's
   `material cost`, else 1. Armour: each section at `total coverage`/100; Fabrics (`584-gamedata.base`, hard-coded,
