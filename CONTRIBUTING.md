@@ -53,7 +53,7 @@ Not accepted at the moment:
 
 ## Sending a pull request
 
-- Bundle related bugfixes/changes into one larger PR, sensibly
+- Bundle bugfixes/related changes into one larger PR, sensibly
 - Build, run the full test suite and follow [AGENTS.md](AGENTS.md).
 - Explain *why* in the description, not only what.
 - If applicable, compare to base game Kenshi behavior so we can compare faithfulness (and bugfixes of original behavior should be kept behind a "fixes" settings page toggle)
