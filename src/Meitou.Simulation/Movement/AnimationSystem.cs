@@ -517,6 +517,7 @@ public sealed class AnimationSystem(
         CharacterTask.Loot when (!cold.IsPlayer || cold.Foraging) && cold.LiftTime >= 0 => TreatingClip,
         CharacterTask.Rest => cold.Ai?.SitClip is { } sit && SitClipOf(sit) is >= 0 and var chair ? chair : RestingClip,
         CharacterTask.Dismantle => DismantlingClip,
+        CharacterTask.Idle when cold.Gunning is not null => SitClipOf(Production.ProductionSystem.TurretClip),
         // An operator at work plays its functionality's clip (Observed, Task_OperateMachine; stonemine without one).
         CharacterTask.Operate
             => cold.Operating ? cold.OperateClip is { } clip && SitClipOf(clip) is >= 0 and var used ? used : DismantlingClip : -1,

@@ -4,10 +4,12 @@ using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
@@ -16,6 +18,7 @@ using Meitou.Simulation.Population;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Towns;
+using Meitou.Tests.Combat;
 using static Meitou.Tests.Bodies.BodyFixtures;
 using SimWorld = Meitou.Simulation.World;
 
@@ -1948,6 +1951,45 @@ public class ProductionTests
 
         Assert.Equal(granted, rig.Machine(0).Granted, 0.01f);
         Assert.Equal(granted / 40, rig.Machine(0).Power, 0.001f);
+    }
+
+    /// <summary>
+    /// Inspecting a town's Double-Barrel Harpoon Turret reads its saved shots and gun stats before a worker arrives.
+    /// </summary>
+    [Fact, Slow]
+    public void Inspecting_a_town_turret_shows_its_gun_and_saved_ammunition()
+    {
+        var db = InstallData.BaseGame;
+        Assert.SkipWhen(db is null, "Kenshi install not found");
+
+        const string turret = "2869-gamedata.base";
+        var catalog = new TurretCatalog(db!);
+        var gun = Assert.IsType<TurretGun>(catalog.Get(turret));
+        var zone = new ZoneCoordinate(32, 32);
+        var building = new TownBuilding("turret", turret, "Double-Barrel Harpoon Turret", At, 0, false, false, [])
+        {
+            Zone = zone,
+            Turret = new TurretPost(At, 0, 10, gun.Gun.StringId, null),
+        };
+        var town = new TownSite(0, new TownData { Id = "npc", Name = "Town", Type = TownType.Town }, At, zone) { Buildings = [building] };
+        var population = new PopulationData { Db = db!, Sites = [town], Factions = [] };
+        var combat = new CombatSystem([], CombatFixtures.Constants, BaseGame, BodyOptions.Default, DuelFixture.Lengths)
+        {
+            TurretGuns = catalog,
+            Towns = population,
+        };
+        using var rig = new Rig(db!, Constants, [], snapshots: true, population: population, extra: [combat]);
+        var state = Rec("turret-state", FcsRecordType.GamestateBuilding, "Turret state");
+        state.Ints["current shots"] = 1;
+        rig.World.Fixtures.Saved = new Dictionary<string, FcsRecord> { [building.Key] = state };
+        rig.World.Player.InspectedBuilding = building.Key;
+        rig.World.RunTick();
+
+        var panel = Assert.IsType<TurretPanelView>(rig.World.Snapshot.InspectedTurret);
+        Assert.Equal(building.Key, panel.Instance);
+        Assert.Equal((1, 2, gun.Gun.Range), (panel.Loaded, panel.Shots, panel.Range));
+        Assert.Equal(MachinePanel.Turret, rig.World.Snapshot.InspectedTownMachine?.Panel);
+        Assert.Null(rig.World.Machines.Find(ProductionSystem.TownWorkPrefix + building.Key));
     }
 
     /// <summary>

@@ -68,17 +68,27 @@ sealed class TurretManning
     /// </summary>
     public TurretPanelView? TurretPanelOf(World world, string? instance)
     {
-        if (instance is null || TurretGuns is not { } catalog || world.Buildings.Find(instance) is not { } site) return null;
-        if (catalog.Get(site.Record) is not { } gun) return null;
+        if (instance is null || TurretGuns is not { } catalog) return null;
+        var site = world.Buildings.Find(instance);
+        var town = site is null ? FindTownTurret(instance) : null;
+        if ((site?.Record ?? town?.Building.BuildingId) is not { } record || catalog.Get(record) is not { } gun) return null;
 
         var g = gun.Gun;
+        var at = site?.Position ?? town!.Value.Building.Position;
+        float ground = world.Walkability.TerrainHeight(at.X, at.Z);
         if (!_turrets.TryGetValue(instance, out var t))
-            return new(instance, g.Range, g.AimSpeed, g.AccuracyDeviationAtZeroSkill, PlacedMount(world, catalog, site.Container), 1, 0, null)
+        {
+            float mount = town is { } found
+                ? TownMount(catalog, found.Site, found.Building.Turret?.MountedOn) : PlacedMount(world, catalog, site?.Container);
+            return new(instance, g.Range, g.AimSpeed, g.AccuracyDeviationAtZeroSkill, mount, 1, 0, null)
             {
+                HeightMetres = (int)((at.Y - ground) * 0.1f),
+                Loaded = SavedShots(world, instance, gun),
                 Shots = g.NumShots,
                 ReloadMin = g.ReloadTimeMin,
                 ReloadMax = g.ReloadTimeMax,
             };
+        }
 
         float? perception = null, crossbows = null;
         if (t.User >= 0 && t.User < world.Characters.HighWater && world.Characters.Previous[t.User].Generation == t.UserGeneration
@@ -91,7 +101,8 @@ sealed class TurretManning
         float height = t.Aim is { } aim ? RangedFormulas.HeightFactor(t.Position.Y, aim.Y) : 1;
         return new(instance, g.Range, g.AimSpeed, g.AccuracyDeviationAtZeroSkill, t.Mount, height, t.UserSkill, perception)
         {
-            HeightMetres = t.Aim is { } at ? (int)((site.Position.Y - at.Y) * 0.1f) : null,
+            HeightMetres = (int)((at.Y - (t.Aim?.Y ?? ground)) * 0.1f),
+            Manned = t.Manned,
             Loaded = t.Loaded,
             Shots = g.NumShots,
             ReloadLeft = t.Reloading && t.ReloadTime > 0 ? t.ReloadLeft / t.ReloadTime : 0,
@@ -226,7 +237,11 @@ sealed class TurretManning
     Post? PlayerPost(World world, TurretCatalog catalog, int i, CharacterCold cold)
     {
         if (world.Characters.Next[i].Task != (byte)CharacterTask.Operate || !cold.Operating || cold.OperateSite is not { } id) return null;
-        if (Production.ProductionSystem.IsTownWork(id)) return TownTurretPost(world, id);
+        if (Production.ProductionSystem.IsTownWork(id))
+        {
+            var town = FindTownTurret(id[Production.ProductionSystem.TownWorkPrefix.Length..]);
+            return town is { } found && found.Building.Turret is { } post ? TownPost(world, found.Site, found.Building, post) : null;
+        }
 
         return OwnPost(world, catalog, id);
     }
@@ -305,10 +320,9 @@ sealed class TurretManning
     }
 
     /// <summary>
-    /// The post of a player character operating a town's turret (its <see cref="Production.ProductionSystem.TownWorkId"/> site): the turret
-    /// building of that key, null when no town has it.
+    /// The town and turret building of a level instance key, for manning and inspection.
     /// </summary>
-    Post? TownTurretPost(World world, string id)
+    (int Site, TownBuilding Building)? FindTownTurret(string key)
     {
         if (Towns is not { } towns) return null;
         if (_townTurrets is null || _townTurretsRevision != towns.BuildingsRevision)
@@ -319,10 +333,7 @@ sealed class TurretManning
                 foreach (var b in towns.Turrets(s)) _townTurrets[b.Key] = (s, b);
         }
 
-        string key = id[Production.ProductionSystem.TownWorkPrefix.Length..];
-        if (!_townTurrets.TryGetValue(key, out var found) || found.Building.Turret is not { } post) return null;
-
-        return TownPost(world, found.Site, found.Building, post);
+        return _townTurrets.TryGetValue(key, out var found) ? found : null;
     }
 
     /// <summary>
@@ -350,9 +361,17 @@ sealed class TurretManning
     {
         if (post.MountedOn is not { } on) return 1;
         if (post.Site < 0) return PlacedMount(world, catalog, on);
-        if (Towns is not { } towns || post.Site >= towns.Sites.Count) return 1;
+        return TownMount(catalog, post.Site, on);
+    }
 
-        foreach (var b in towns.Sites[post.Site].Buildings)
+    /// <summary>
+    /// The bonus of a town turret's supporting building, or 1 for an unmounted turret.
+    /// </summary>
+    float TownMount(TurretCatalog catalog, int site, string? on)
+    {
+        if (on is null || Towns is not { } towns || site >= towns.Sites.Count) return 1;
+
+        foreach (var b in towns.Sites[site].Buildings)
             if (b.Key == on) return TurretFormulas.MountFactor(catalog.OutputOf(b.BuildingId));
 
         return 1;

@@ -1235,7 +1235,7 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public Production.LevelPowerView? InspectedLevelPower { get; init; }
     /// <summary>
-    /// The machine whose lines the HUD shows when the building is a town's generator, research bench or crafting bench (its <c>townwork:</c>
+    /// The machine whose lines the HUD shows when the building is a town's turret, generator, research bench or crafting bench (its <c>townwork:</c>
     /// machine, or a view of one where none is made yet, <see cref="Production.ProductionSystem.TownMachineOf"/>); null for others.
     /// </summary>
     public Production.MachineSnapshot? InspectedTownMachine { get; init; }

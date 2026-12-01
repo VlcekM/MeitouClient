@@ -845,7 +845,7 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     by the probe of the merged data). Turret `FUN_14030c2a0`: section 6 the gun's slot 14 lines then 154, section 7 (`ExtendedStatsText`) 155 then 154; Furnace
     `FUN_14030b750` draws its own section 0xf (`Total Metals:`, the `Active:` toggle) and hands every other section to `FUN_1402ffeb0`, so 155, 154, 153 as a
     production building.
-    Meitou: a town's generator, research bench or crafting bench (a level building or a layout object) has a machine only once a worker or the player's
+    Meitou: a town's turret, generator, research bench or crafting bench (a level building or a layout object) has a machine only once a worker or the player's
     order comes, so its lines come from a machine made for the inspected building alone that never joins the world, with its save's inputs and state and its
     town frame's output, load and grant (`ProductionSystem.TownMachineOf`, published as `WorldSnapshot.InspectedTownMachine`); once its own machine is made,
     that one's workers and inputs with the same power and wind figures.
@@ -894,9 +894,13 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     int((h - 1) x 100)% with "The additional bonus to range, speed and power that resulted from having a height difference of {1} above the last target." ({1} the height text
     between the Title and ink tags; the "penalty ... below" text only when h < 0, which h never is). Section 4 (base `GunClass` `FUN_14030ce20`, **Observed**): `Loaded` bar
     `{1,num}/{2,num}` (gun `+0x20` loaded, `+0x1c` num shots), filled (loaded + 1 - `+0xe0`) / shots; rows `Base Reload Speed:` `{min}-{max} seconds` (`+0x24`, `+0x28`, 2 decimals),
-    `User Skill:`, and with a user `User Reload Speed:` from its stat 0x23 (Crossbows) through `FUN_140436010`. Meitou: `AddHeightLines` (Height once the turret has aimed),
+    `User Skill:`, and with a user `User Reload Speed:` from its stat 0x23 (Crossbows) through `FUN_140436010`. Meitou: `AddHeightLines` reads terrain height until the first aim,
     `LoadedRow` (1 - `+0xe0` as the share of the running reload still to go, 0 while none runs; User Skill as the Crossbows level). `+0xe0` is the done share
     (State line above), so the bar drains from (loaded + 1) / shots to loaded / shots while a reload runs, then shows the new loaded / shots.
+    **Verified** (1.0.68 Steam, TurretBuilding slots 40, 114 and 119): a turret's max efficiency is the research production multiplier. Its output rate
+    supplies gun damage. Section 4 shows Condition, Loaded, then the consumer's Power bar (granted power, filled by granted/demand).
+    After Broken and Under construction, the header is Reloading... for an empty gun with positive reload progress, Unused with no operator,
+    Tracking with a positive turning speed, else Ready. Tracking can therefore show while the gunner has no target.
   - Slot 114 (`FUN_140300090`), first match, all but Working in Bad with a tooltip: Broken, Under construction, Switched off (off with demand), No power, Production
     queue empty (status 3), Out of resource (status 0 and slot 149), Output full (status 1), No power (demand > 0, granted <= 0), No workers (raw max > 0,
     nobody), Working with the tooltip of slot 168 (`FUN_1403094b0`, every class; **Verified**): P = `power output` + research increase (`FUN_1402976a0`);
