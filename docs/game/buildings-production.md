@@ -921,7 +921,8 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   lists; a bench with `weapon crafts` adds every WEAPON record of the database. Meitou: `CraftBench.OutputWidth` / `OutputHeight`.
 - **Queue item** (`FUN_1402b5ca0`): seconds = hours x G/24, progress, critical state (2 not rolled, 1 critical, 0 none).
 - **Tick** (`CraftingBuilding::vfunc_150` `FUN_1402b5a40`), state 2 with a queue: amount = `output rate x production
-  mult` (/ `max operators` when above 1, `FUN_1402b9aa0`) `x health x s x option x P x dt / seconds`. The critical is
+  mult` (/ `max operators` when above 1, `FUN_1402b9aa0`) `x health x s x option x P x dt / seconds`. The crafting bench uses this rate even with
+  `output per day` set: its recipe already supplies the duration (#1829, Workbench II in Complex Crafting). The critical is
   rolled at the item's first work: random < chance. Inputs drawn `amount x per-item` as for [recipes](#production);
   progress 0.999 makes the item (`FUN_1402bcac0`).
 - **Inputs** (`vfunc_182`): section k takes ingredient k at `ingredients` v0/100 x material cost; with `overrides

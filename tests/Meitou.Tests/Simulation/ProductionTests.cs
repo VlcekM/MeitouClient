@@ -639,6 +639,39 @@ public class ProductionTests
     // ------------------------------------------------------------------ crafting
 
     /// <summary>
+    /// A crafting bench with output per day set still works in recipe hours (#1829). At output rate 0.2 and production mult 48 the operator
+    /// consumes a crop and finishes the gadget within its normal craft time.
+    /// </summary>
+    [Fact]
+    public void A_crafting_bench_with_output_per_day_uses_the_recipe_time()
+    {
+        var db = Database();
+        var function = WorkshopFunction();
+        function.Bools["output per day"] = true;
+        function.Floats["production mult"] = 48;
+        var workshop = Building(Workshop, "Test Workshop", function.StringId);
+        workshop.Floats["output rate"] = 0.2f;
+        var file = new FcsFile();
+        file.Records.AddRange([function, workshop]);
+        db.Apply(file, "workshop.mod");
+
+        using var rig = new Rig(db, Constants, [Workshop]);
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 1));
+        rig.World.RunTick();
+        string site = rig.Sites[0];
+        rig.World.Commands.Enqueue(new QueueCraft(site, Gadget) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        rig.Put(worker, Crop, 0, 0);
+        rig.World.Commands.Enqueue(new OperateOrder([worker], site) { Tick = rig.World.Tick });
+        rig.World.RunTicks(300);
+
+        var machine = rig.Machine(0);
+        Assert.Equal(Gadget, Assert.Single(machine.Craft!.Done).Record);
+        Assert.Empty(machine.Craft.Queue);
+        Assert.Equal(0, machine.Inputs[0].Count);
+    }
+
+    /// <summary>
     /// Queueing a gadget rebinds the workshop's water section to crops (the water stays as a leftover the operator takes); two gadgets draw 2 crops
     /// and wait in the output until taken; a half-made third and the rebound section survive a save round-trip (docs/game/buildings-production.md "Crafting").
     /// </summary>
