@@ -5,6 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.25.0
 
+- Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
 - Town turrets show their gun stats, loaded shots and power when selected. Guards at their posts use the turret stance (#1827).
 - Stealth: a staggered failed KO no longer restarts, so the target fights back; a landed blow on a sneaking victim ends its sneaking (#1792)
 - Slavers and slaves: slavers and guards take a handed-over body from its carrier, so it can't be picked up and sold again, and don't offer to buy a body already sold; slave processing fills the worker's free slots first and leaves weapons where the faction allows armed slaves (#1784, #1791)

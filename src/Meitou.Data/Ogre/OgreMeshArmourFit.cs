@@ -260,7 +260,8 @@ public static class OgreMeshArmourFit
 
     /// <summary>
     /// Marks welded vertices belonging to detached outer plate/chain islands (smaller than 25% of the mesh and smaller than the largest island)
-    /// that overlap the coat's Y band and either poke within <paramref name="islandMargin"/> of the coat shell or sit far off the body.
+    /// whose full height lies in the coat's Y band and which either poke within <paramref name="islandMargin"/> of the coat shell or sit far off
+    /// the body. An island reaching above or below the band (a trouser waistband) is left to the tuck.
     /// </summary>
     static bool[] FindCollapsedIslands(Vector3[] w, int[][] adj, CoatProfile profile, float[] r, int[] yb, int[] ab, float[] sBody,
         float islandMargin)
@@ -321,7 +322,7 @@ public static class OgreMeshArmourFit
                 }
             }
 
-            if (yMax < profile.YMin || yMin > bandTop || inBand == 0) continue;
+            if (yMin < profile.YMin || yMax > bandTop || inBand == 0) continue;
 
             Array.Sort(heights);
             float sP90 = heights[(int)((heights.Length - 1) * 0.9f)];
