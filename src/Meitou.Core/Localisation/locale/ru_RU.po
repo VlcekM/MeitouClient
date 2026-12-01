@@ -3419,8 +3419,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "Тени от солнца: выкл, каскады игры или Meitou — мягкие до горизонта или трассированные вблизи камеры. Тени ламп — на вкладке помещений."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
-msgstr "Единица скорости бега в информационной панели персонажа, а с ней и дальности оружия: ярды при mph, метры при км/ч (в игре: mph, дальность в метрах)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
+msgstr "Единица скорости бега в информационной панели персонажа, а с ней и дальности оружия и скорости болтов: ярды и фут/с при mph, метры и м/с при км/ч (в игре: mph, оружие в метрической системе)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Звук ветра стихает, когда ветер утихает. Оригинальная игра запрашивает несуществующий звук остановки, поэтому однажды подувший ветер никогда не затихает."
@@ -6265,3 +6265,7 @@ msgstr "{1} ярд."
 #. machine-translated
 msgid "{1,num} yd"
 msgstr "{1,num} ярд."
+
+#. machine-translated
+msgid "{1}ft/s"
+msgstr "{1} фут/с"

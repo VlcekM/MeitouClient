@@ -1448,12 +1448,14 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         string I(float v) => ((int)v).ToString(CultureInfo.InvariantCulture);
 
+        var unit = player.SpeedUnit;
+
         lines.Add(new("Crossbow class", "", TooltipTone.Main));
         lines.Add(Row("Damage:", I(gun.PierceMin) + "-" + I(gun.PierceMax), TooltipTone.Main));
         lines.Add(Row("Accuracy deviation:", Fixed2(gun.AccuracyDeviation) + " degrees", TooltipTone.Main));
         lines.Add(Row("Reload time:", Fixed2(gun.ReloadMin) + "-" + Fixed2(gun.ReloadMax) + "s", TooltipTone.Main));
-        lines.Add(Row("Range:", RangeUnits.Compact((int)RangeUnits.Of(gun.Range, player.SpeedUnit), player.SpeedUnit), TooltipTone.Main));
-        lines.Add(Row("Velocity:", I(gun.ShotSpeed * 0.23f) + "m/s", TooltipTone.Main));
+        lines.Add(Row("Range:", WeaponUnits.Compact((int)WeaponUnits.Of(gun.Range, unit), unit), TooltipTone.Main));
+        lines.Add(Row("Velocity:", WeaponUnits.VelocityText((int)WeaponUnits.Velocity(gun.ShotSpeed * 0.23f, unit), unit), TooltipTone.Main));
         lines.Add(Row("Blood loss:", Fixed2(bow.BleedMult) + "x", TooltipTone.Main));
         lines.Add(Row("Required skill:", bow.AccuracyPerfectSkill.ToString(CultureInfo.InvariantCulture), TooltipTone.Main));
         lines.Add(new("---------------", "", TooltipTone.Grey));

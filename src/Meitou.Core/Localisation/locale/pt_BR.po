@@ -541,8 +541,8 @@ msgid "Speed units"
 msgstr "Unidades de velocidade"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
-msgstr "Unidade de velocidade de corrida exibida no painel de informações do personagem e, com ela, do alcance das armas: jardas com mph, metros com km/h (no jogo: milhas por hora, alcances em metros)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
+msgstr "Unidade de velocidade de corrida exibida no painel de informações do personagem e, com ela, do alcance das armas e da velocidade dos virotes: jardas e pés/s com mph, metros e m/s com km/h (no jogo: milhas por hora, armas no sistema métrico)."
 
 msgid "Damage floaters"
 msgstr "Indicadores flutuantes de dano"
@@ -6689,3 +6689,7 @@ msgstr "{1}jd"
 #. machine-translated
 msgid "{1,num} yd"
 msgstr "{1,num} jd"
+
+#. machine-translated
+msgid "{1}ft/s"
+msgstr "{1}pés/s"

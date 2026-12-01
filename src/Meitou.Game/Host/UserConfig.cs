@@ -300,8 +300,8 @@ sealed class UserConfig
     /// </summary>
     public Meitou.Data.Ui.UiMode UiMode { get; set; } = Data.Ui.UiMode.Meitou;
     /// <summary>
-    /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges follow it (yards with mph,
-    /// metres with km/h, <see cref="Ui.RangeUnits"/>).
+    /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
+    /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
     /// </summary>
     public SpeedUnit SpeedUnit { get; set; } = SpeedUnit.Mph;
     /// <summary>

@@ -1100,7 +1100,7 @@ sealed class ProductionWindows(PlayerInterface player)
         var wall = (Loc.Tr("Wall bonus:"), (mount > 1 ? GoodTag : BadTag) + "+" + Pc((int)((mount - 0.99f) * 100)));
         var height = (Loc.Tr("Height advantage:"), "+" + Pc((int)((h - 1) * 100)));
 
-        string Range(int v) => RangeUnits.Spaced(v, unit);
+        string Range(int v) => WeaponUnits.Spaced(v, unit);
 
         stats.Add(new("Damage:", I(damage), PlayerInterface.MainColour,
             TooltipRows: [(Loc.Tr("Default damage:"), I(d)), .. shared, wall, height, (Loc.Tr("Total damage:"), I(damage))]));
@@ -1109,9 +1109,9 @@ sealed class ProductionWindows(PlayerInterface player)
                 (Loc.Tr("User Skill:"), I(g.UserSkill * 100)),
                 (Loc.Tr("User Accuracy Deviation:"), deviation.ToString("F1", CultureInfo.InvariantCulture) + "*"),
                 (Loc.Tr("The amount of accuracy error, in degrees. Higher numbers are poor, 0 is perfect accuracy."), "")]));
-        stats.Add(new("Range:", Range(Round(RangeUnits.Of(range, unit))), PlayerInterface.MainColour,
-            TooltipRows: [(Loc.Tr("Default range:"), Range((int)RangeUnits.Of(g.Range, unit))), .. shared, wall, height,
-                (Loc.Tr("Total range:"), Range((int)RangeUnits.Of(range, unit)))]));
+        stats.Add(new("Range:", Range(Round(WeaponUnits.Of(range, unit))), PlayerInterface.MainColour,
+            TooltipRows: [(Loc.Tr("Default range:"), Range((int)WeaponUnits.Of(g.Range, unit))), .. shared, wall, height,
+                (Loc.Tr("Total range:"), Range((int)WeaponUnits.Of(range, unit)))]));
         stats.Add(new("Aim speed:", R(p * g.AimSpeed * mount) + "x", PlayerInterface.MainColour,
             TooltipRows: [(Loc.Tr("Default aim speed:"), I(g.AimSpeed) + "x"), .. shared, wall,
                 (Loc.Tr("Total speed:"), (p * g.AimSpeed).ToString("F2", CultureInfo.InvariantCulture) + "x")]));

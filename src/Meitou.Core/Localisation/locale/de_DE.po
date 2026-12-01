@@ -3419,8 +3419,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "Die Sonnenschatten: aus, die Kaskaden des Spiels oder die von Meitou, weich bis zum Horizont oder per Raytracing nahe der Kamera. Die Lampenschatten sind darin enthalten."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
-msgstr "Die Einheit der Laufgeschwindigkeit im Infofenster der Figur und damit der Reichweite von Waffen: Yards bei mph, Meter bei km/h (im Spiel: mph, Reichweiten in Metern)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
+msgstr "Die Einheit der Laufgeschwindigkeit im Infofenster der Figur und damit der Reichweite von Waffen und der Geschwindigkeit von Bolzen: Yards und ft/s bei mph, Meter und m/s bei km/h (im Spiel: mph, Waffen metrisch)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Das Windgeräusch endet, wenn der Wind abflaut. Das Spiel verlangt ein Stoppgeräusch, das es nicht gibt, sodass es nach dem ersten Wehen nie still wird."
@@ -6262,3 +6262,7 @@ msgstr "{1}yd"
 #. machine-translated
 msgid "{1,num} yd"
 msgstr "{1,num} yd"
+
+#. machine-translated
+msgid "{1}ft/s"
+msgstr "{1}Fuß/s"

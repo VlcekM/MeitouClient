@@ -546,8 +546,8 @@ msgid "Speed units"
 msgstr "速度单位"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges: yards with mph, metres with km/h (the game: mph, ranges in metres)."
-msgstr "角色信息面板中奔跑速度的单位，武器射程的单位也随之而定：mph 时为码，km/h 时为米（游戏为 mph，射程为米）。"
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
+msgstr "角色信息面板中奔跑速度的单位，武器射程和弩箭速度的单位也随之而定：mph 时为码和英尺/秒，km/h 时为米和米/秒（游戏为 mph，武器为公制）。"
 
 msgid "Damage floaters"
 msgstr "伤害飘字"
@@ -7092,3 +7092,7 @@ msgstr "{1}码"
 #. machine-translated
 msgid "{1,num} yd"
 msgstr "{1,num} 码"
+
+#. machine-translated
+msgid "{1}ft/s"
+msgstr "{1}英尺/秒"
