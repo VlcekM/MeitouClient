@@ -983,18 +983,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   so a mod clears only its own (`if (cold.ModTaskBar == mine) cold.ModTaskBar = null;`). Set it in the tick from the mod's own system (the
   character's own partition in a parallel phase). Display only: not saved, not hashed, read by no system, so the mod keeps its progress and sets
   the bar again after a load. A carried character shows no bar.
-- **Skills:** `AddSkill(new ModSkill(id, label, column) { Description, Affects, Training, Start })` (`ModSkills`, `src/Meitou.Simulation/Bodies`)
+- **Skills:** `AddSkill(new ModSkill(id, label, column) { Description, Affects, Training, Start, Group })` (`ModSkills`, `src/Meitou.Simulation/Bodies`)
   lists the skill at the foot of a stats-window column (`SkillColumn`: Weapons, Combat, Thievery, Sciences, under that column's last heading)
-  with its whole level, and a click shows the description pane with the mod's lines and the next-level bar. The mod's systems read
-  `skill.Level(stats)` (`Start`, default 1, until set), `Set` it, or `Gain(stats, amount)` on the game's curve (`CharacterStats.CoreGain`, no
-  race multiplier) in the tick: a character's own in its partition of a parallel phase, another's only outside the parallel phases; the
+  with its whole level. A `Group` (at most 32 characters) lists it under a heading of its own, `-Group-`, after the column's ungrouped skills,
+  with the column's other skills of that group from any mod (case-insensitive); the heading takes a line (`ModSkills.Listed`, `Lines`).
+  A click on a skill shows the description pane with the mod's lines and the next-level bar. The mod's systems read `skill.Level(stats)`
+  (`Start`, default 1, until set), `Set` it, or `Gain(stats, amount)` on the game's curve (`CharacterStats.CoreGain`, no race multiplier) in
+  the tick: a character's own in its partition of a parallel phase, another's only outside the parallel phases; the
   game's own actions train it only through a weapon that names it (Weapon types, below). Once added it has a stat number
   (`skill.Stat`, `ModSkills.FirstStat` 1000 up in registration order, so it follows the load order: keep the id, never the number), under which
   `CharacterStats`' indexer, `Stored` and `Gain` read, set and train it; stat modifiers do not apply to it. Levels live in
   `CharacterStats.ModSkills`, enter the state hash once one is set, and are saved in the character's STATS record
   ([save](formats/save.md#compatibility-exceptions)). A column holds 18 lines; past its 14 the rows share its height (room for 11, 8, 10 and 5
-  mod skills). A bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another skill has (case-insensitive), a label over 32 characters or a
-  full column refuses the mod. Not shown in the HUD's stat lines.
+  mod skills, one fewer per group heading). A bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another skill has (case-insensitive), a
+  label or group over 32 characters or a full column refuses the mod. Not shown in the HUD's stat lines.
 - **Weapon types:** data alone already makes a new weapon that borrows a class's behaviour: WEAPON `skill category` picks the skill it trains and
   uses and its attacks, blocks and dodges, and `skill category animation override` the class whose stance, guard and idle clips it plays (a rapier
   training Sabres and standing like a katana; nine base weapons do this); `length` sets its reach (a technique strikes from `attack distance` + half

@@ -60,6 +60,13 @@ public sealed record ModSkill(string Id, string Label, SkillColumn Column)
     public IReadOnlyList<string> Training { get; init; } = [];
 
     /// <summary>
+    /// The heading the skill is listed under on the stats window: empty for the column's last heading; a name (at most 32 characters) lists it
+    /// under a heading of its own, <c>-Name-</c>, after the column's ungrouped skills, with every skill of the column that names the same group
+    /// (case-insensitive), whichever mod added it.
+    /// </summary>
+    public string Group { get; init; } = "";
+
+    /// <summary>
     /// The level of a character that was never given one.
     /// </summary>
     public float Start { get; init; } = 1;
@@ -138,6 +145,7 @@ public static class ModSkills
         if (Skills.Concat(pending).Any(s => string.Equals(s.Id, skill.Id, StringComparison.OrdinalIgnoreCase)))
             return $"Skill id '{skill.Id}' is taken.";
         if (!float.IsFinite(skill.Start)) return "A skill's start level is a number.";
+        if (skill.Group is null || skill.Group.Length > 32) return "A skill's group is at most 32 characters.";
         return null;
     }
 
@@ -202,6 +210,43 @@ public static class ModSkills
             Console.WriteLine($"warning   weapon skill '{id}' (meitou skill): no running code mod adds it, so {weapons} category's skill");
         }
     }
+
+    /// <summary>
+    /// The skills of <paramref name="skills"/> in <paramref name="column"/>, in the order the stats window lists them: the ungrouped ones first, under
+    /// the column's last heading, then each group (<see cref="ModSkill.Group"/>, case-insensitive) under its own heading, in the order its first
+    /// skill came; within a heading, in the order they came. Each entry is the skill's index in <paramref name="skills"/> and the heading it opens
+    /// (the group as its first skill names it), or null when it opens none.
+    /// </summary>
+    public static IReadOnlyList<(int Index, string? Heading)> Listed(IReadOnlyList<ModSkill> skills, SkillColumn column)
+    {
+        var groups = new List<List<int>>();
+        var ungrouped = new List<int>();
+        for (int i = 0; i < skills.Count; i++)
+        {
+            if (skills[i].Column != column) continue;
+            if (skills[i].Group.Length == 0)
+            {
+                ungrouped.Add(i);
+                continue;
+            }
+
+            var group = groups.Find(g => string.Equals(skills[g[0]].Group, skills[i].Group, StringComparison.OrdinalIgnoreCase));
+            if (group is null) groups.Add([i]);
+            else group.Add(i);
+        }
+
+        var listed = new List<(int Index, string? Heading)>();
+        listed.AddRange(ungrouped.Select(i => (i, (string?)null)));
+        foreach (var group in groups)
+            listed.AddRange(group.Select((index, n) => (index, n == 0 ? skills[index].Group : null)));
+        return listed;
+    }
+
+    /// <summary>
+    /// The stats window lines <paramref name="skills"/>' skills of <paramref name="column"/> take: one each, and one for each group's heading.
+    /// </summary>
+    public static int Lines(IReadOnlyList<ModSkill> skills, SkillColumn column) =>
+        Listed(skills, column).Sum(entry => entry.Heading is null ? 1 : 2);
 
     /// <summary>
     /// <paramref name="stats"/>' levels in every skill, in registration order.

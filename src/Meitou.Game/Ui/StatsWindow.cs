@@ -108,11 +108,14 @@ sealed class StatsWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// How many more code mods' skills <paramref name="column"/> takes besides <paramref name="pending"/> unregistered ones: the column's lines up
-    /// to <see cref="MaxColumnLines"/>.
+    /// Whether <paramref name="skill"/>'s column has room for it after the added skills and <paramref name="pending"/> unregistered ones: the
+    /// column's lines, its group headings counted, stay within <see cref="MaxColumnLines"/>.
     /// </summary>
-    internal static int ModRoom(SkillColumn column, int pending) =>
-        MaxColumnLines - VanillaLines((int)column) - ModSkills.All.Count(s => s.Column == column) - pending;
+    internal static bool HasModRoom(ModSkill skill, IEnumerable<ModSkill> pending)
+    {
+        ModSkill[] skills = [.. ModSkills.All, .. pending, skill];
+        return VanillaLines((int)skill.Column) + ModSkills.Lines(skills, skill.Column) <= MaxColumnLines;
+    }
 
     /// <summary>
     /// Once a frame: the description shows the stat whose row is under the pointer and keeps the last one once the pointer leaves the rows; the
@@ -161,7 +164,7 @@ sealed class StatsWindow(PlayerInterface player)
     float RowHeight(int column, UiControl panel)
     {
         float full = 20 * player.UiScale;
-        int lines = VanillaLines(column) + ModSkills.All.Count(s => (int)s.Column == column);
+        int lines = VanillaLines(column) + ModSkills.Lines(ModSkills.All, (SkillColumn)column);
         return lines <= ColumnLines ? full : Math.Min(full, panel.Bounds.Height / lines);
     }
 
@@ -177,7 +180,7 @@ sealed class StatsWindow(PlayerInterface player)
 
     /// <summary>
     /// One column's rows as they are laid down from the panel's top: the game's stats under their headings, then the code mods' skills of the
-    /// column. <paramref name="attributeInk"/> colours the attributes column's game stats.
+    /// column, grouped ones under their own headings (<see cref="ModSkills.Listed"/>). <paramref name="attributeInk"/> colours the attributes column's game stats.
     /// </summary>
     sealed class StatColumn(List<UiControl> controls, UiControl panel, string name, float scale, float rowHeight, string attributeInk)
     {
@@ -202,8 +205,11 @@ sealed class StatsWindow(PlayerInterface player)
                 AddStat(column, i, lead, statInk);
             }
 
-            for (int i = 0; i < ModSkills.All.Count; i++)
-                if ((int)ModSkills.All[i].Column == column) AddModSkill(i, lead, statInk);
+            foreach (var (index, heading) in ModSkills.Listed(ModSkills.All, (SkillColumn)column))
+            {
+                if (heading is not null) AddHeading($"{name}-mod-heading-{index}", heading);
+                AddModSkill(index, lead, statInk);
+            }
         }
 
         /// <summary>
