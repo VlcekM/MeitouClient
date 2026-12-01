@@ -306,6 +306,7 @@ Green
 Ground Fertility:
 Growing
 Growth Rate
+Gunner is tracking a target, about to take a shot.
 HOLD POSITION means that the selected character won't run off to fight enemies, even to protect his allies.  He will hold his position and only attack any enemy that comes into close range.  He will still use a crossbow normally, but won't move around obstacles to get a shot.  Use this setting to tactically position fighters, or just to keep non-combatants away from the fighting.
 Hacker class
 Hackers
@@ -359,6 +360,7 @@ In defensive combat mode the character will not even try to attack, focusing ent
 In non-combat mode a character will never initiate combat, even if his allies are fighting or need help. He will only fight when directly attacked, and is less likely to be targeted by enemies.
 In production...
 In secure location:
+Inactive
 Indoors bonus
 Indoors bonus:
 Indoors penalty
@@ -473,6 +475,7 @@ No power
 No problem!
 No workers
 No workers required until the crop is ready to harvest.
+Nobody is manning this turret.
 Nobody is working at this farm at the present moment, you need to hurry up and harvest them before they die.
 Nobody is working at this machine at the present moment, so nothing is getting done.
 None
@@ -564,6 +567,7 @@ Random
 Range:
 Ranged
 Rare
+Ready
 Rebooting
 Received
 Received c.{1} reward.
@@ -661,6 +665,7 @@ Strength XP:
 Strength:
 Swap mouse buttons
 Swimming
+Switched Off
 Switched off
 Switching on will incinerate the entire inventory!
 TUTORIALS
@@ -765,10 +770,13 @@ Town attacks frequency
 Town raid events: frequency
 Town raid events: size
 Town:
+Tracking
 Trade
 Trades
 Training
 Training:
+Turret is currently reloading.
+Turret is ready to fire.
 Turrets
 Tutorials
 Type:
@@ -784,6 +792,7 @@ Unlock
 Unlock Shackles
 Unlocked
 Unlocking
+Unused
 Upgrade
 Upgrade required
 Upgradeable to:

@@ -1144,8 +1144,14 @@ sealed class ProductionWindows(PlayerInterface player)
                 break;
             case MachinePanel.Turret:
                 // TurretBuilding slot 40 (FUN_14030c2a0): section 6 the gun's lines and Efficiency, section 7 Workers and Efficiency.
-                if (gun is { } g) AddGunLines(m, e, g, stats, unit);
+                if (gun is { } g)
+                {
+                    AddGunLines(m, e, g, stats, unit);
+                    e = e with { Operators = g.Manned ? 1 : 0 };
+                }
 
+                // Slot 119 of a turret is its research production multiplier. Its output rate is the gun's damage.
+                e = e with { Rate = m.Research };
                 AddEfficiencyLines(e, resource, stats, active);
                 extended.Add(WorkersLine(e.Operators, e.MaxOperators));
                 AddEfficiencyLines(e, resource, extended, active);
@@ -1175,7 +1181,11 @@ sealed class ProductionWindows(PlayerInterface player)
         if (m.Efficiency is { } e) AddClassLines(m, e, rich?.Resource ?? 0, stats, extended, e.Active, gun, player.SpeedUnit);
 
         // Power, in the original's words where it has them (GeneratorBuilding vfunc_114, vfunc_153); "No power" and "Low power" are Meitou's.
-        if (m.Power is { } pw) AddPowerLines(m, pw, stats, ref status, ref bad);
+        if (m.Panel == MachinePanel.Turret)
+        {
+            if (status == "Normal") (status, bad) = TurretStatus(m, gun);
+        }
+        else if (m.Power is { } pw) AddPowerLines(m, pw, stats, ref status, ref bad);
 
         // getGUIPower section 6 on the player's machine with a power figure: a consumer's Battery toggle, then Power (FUN_140307bf0).
         if (own && m.Power is { } toggled) AddPowerToggles(m, toggled, stats);
@@ -1184,6 +1194,21 @@ sealed class ProductionWindows(PlayerInterface player)
 
         // FurnaceBuilding::getGUIData section 0xf (FUN_14030b750): Total Metals (one decimal, Good from 1), then the Active button with its warning.
         if (m.Furnace is { } furnace) AddFurnaceLines(furnace, stats, own);
+    }
+
+    /// <summary>
+    /// A complete turret's status (TurretBuilding slot 114). An empty gun reloading takes precedence over its operator and turning speed; it stays Normal until the simulation publishes the gun.
+    /// </summary>
+    static (string, bool) TurretStatus(MachineSnapshot m, Simulation.Combat.TurretPanelView? gun)
+    {
+        if (m.Broken) return ("Broken", true);
+        if (gun is not { } g) return ("Normal", false);
+        if (g.Loaded == 0 && g.ReloadLeft is > 0 and < 1) return ("Reloading...", false);
+        if (!g.Manned) return ("Unused", false);
+
+        var e = m.Efficiency;
+        float rate = Simulation.Combat.TurretFormulas.TurnRate((e?.Health ?? 1) * (e?.Power ?? 1), g.AimSpeed, m.OutputValue * m.Research);
+        return (rate > 0 ? "Tracking" : "Ready", false);
     }
 
     /// <summary>

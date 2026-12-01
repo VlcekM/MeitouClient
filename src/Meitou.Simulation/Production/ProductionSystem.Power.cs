@@ -502,7 +502,7 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The machine the panel shows for the level building or layout object <paramref name="key"/> when it is a town's generator, research bench or
+    /// The machine the panel shows for the level building or layout object <paramref name="key"/> when it is a town's turret, generator, research bench or
     /// crafting bench: the original makes every town building and layout object as its class at load and draws their Workers, Efficiency and power
     /// lines with no owner test (docs/game/ui-screens.md "Who shows it"), but here such a building gets its machine only when a worker or the
     /// player's order comes (<see cref="IsTownMachine"/>). <see cref="LevelMachine"/>, a machine that never joins the world; once its own machine is
@@ -529,9 +529,10 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The machine data of <paramref name="record"/> when its class draws the production panel's lines and a town's has no machine until a worker
-    /// comes: a generator, research bench or crafting bench; null for any other.
+    /// comes: a turret, generator, research bench or crafting bench; null for any other.
     /// </summary>
-    MachineData? PanelData(string record) => Data(record) is { } data && (data.IsGenerator || data.IsResearch || data.IsCrafting) ? data : null;
+    MachineData? PanelData(string record) => Data(record) is { } data
+        && (data.IsGenerator || data.IsResearch || data.IsCrafting || data.Function == ObjectRanges.TurretFunction) ? data : null;
 
     /// <summary>
     /// The standing level building of a town or object of its layout named by <paramref name="key"/> (as <see cref="LevelObject"/> reads it), with

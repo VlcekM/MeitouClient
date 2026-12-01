@@ -24,7 +24,7 @@ public readonly record struct TurretView(string BuildingId, string GunId, Vector
 /// building"): the GUN_DATA <c>range</c>, <c>aim speed</c> and <c>accuracy deviation at 0 skill</c>, the mount factor M (gun slot 18), the height
 /// factor h from the building to its last aim point (gun <c>+0x118</c>, 1 before any), the last gunner's Turrets level x 0.01 (gun <c>+0x2c</c>, 0
 /// for a turret never manned) and that gunner's perception level while it exists (null: none). For the Height rows (<c>FUN_14030c2a0</c> section 3)
-/// the height above the last aim point in metres (null before any aim); for the Loaded bar (<c>GunClass</c> slot 14 <c>FUN_14030ce20</c> section 4)
+/// the height above the last aim point, or the terrain before any aim, in metres; for the Loaded bar (<c>GunClass</c> slot 14 <c>FUN_14030ce20</c> section 4)
 /// the loaded and full shots, the share of the running reload still to go (0 while none runs), the GUN_DATA reload times and the gunner's Crossbows
 /// level (null: none).
 /// </summary>
@@ -32,9 +32,14 @@ public readonly record struct TurretPanelView(string Instance, float Range, floa
     float UserSkill, float? Perception)
 {
     /// <summary>
-    /// The height above the last aim point in metres; null before any aim.
+    /// The height above the last aim point, or the terrain before any aim, in metres.
     /// </summary>
     public int? HeightMetres { get; init; }
+
+    /// <summary>
+    /// Whether a gunner currently holds this turret, including one assigned by the town's AI.
+    /// </summary>
+    public bool Manned { get; init; }
 
     /// <summary>
     /// The shots loaded.

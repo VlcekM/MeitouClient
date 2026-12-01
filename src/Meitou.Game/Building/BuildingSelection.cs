@@ -432,7 +432,7 @@ sealed class BuildingSelection(PlayerInterface player)
         // (the original's slot 79: the owner is the player's faction).
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         bool mine = playerSite || detail is { Owned: true };
-        var inspected = AddStateLines(focus, site, detail, own, playerSite, state, stats);
+        var inspected = AddStateLines(focus, site, detail, playerSite, state, stats);
 
         // Slot 114 asks slot 97 (broken, +0x3b6) before completion: a machine being dismantled reads Broken, not Under construction.
         // A generator's own word still comes after.
@@ -458,7 +458,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// bed's healing line; returns the inspected richness of the building, if any.
     /// </summary>
     Simulation.Production.RichnessView? AddStateLines(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site,
-        Simulation.Locks.BuildingDetail? detail, bool own, bool playerSite, List<PlayerInterface.HudLine> state, List<PlayerInterface.HudLine> stats)
+        Simulation.Locks.BuildingDetail? detail, bool playerSite, List<PlayerInterface.HudLine> state, List<PlayerInterface.HudLine> stats)
     {
         if (focus.Type is { Length: > 0 } type) state.Add(new("Type:", type));
         var inspected = player.Session.CurrentSnapshot.InspectedRichness is { } ir && ir.Instance == focus.Instance
@@ -467,8 +467,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if ((focus.Town ?? SiteTown(site) ?? detail?.Bed?.Town ?? inspected?.TownName) is { Length: > 0 } town) state.Add(new("Town:", town));
         Useable.AddEmptyLine(focus, site?.Record ?? focus.Record, detail, state);
         Useable.AddStateLine(site?.Record ?? focus.Record, state);
-        if (own && player.Session.CurrentSnapshot.InspectedTurret is { } turret && turret.Instance == focus.Instance)
-            AddHeightLines(turret, state);
+        if (InspectedTurret(focus) is { } turret) AddHeightLines(turret, state);
 
         if (detail?.Bed is { } bed)
         {
@@ -551,11 +550,9 @@ sealed class BuildingSelection(PlayerInterface player)
         bool bedLines = detail?.Bed is not null && !Useable.IsSkeletonBed(focus.Record ?? panelMachine?.Record);
         if (!bedLines && panelMachine is { } machine)
         {
-            Simulation.Combat.TurretPanelView? turretPanel =
-                player.Session.CurrentSnapshot.InspectedTurret is { } tp && tp.Instance == focus.Instance ? tp : null;
             // The buttons act on the selection's site (SiteAction): a town machine selected without one shows its lines alone.
             bool buttons = mine && focus.SiteId is not null;
-            player.Production.AddMachineLines(machine, stats, extended, ref status, ref bad, rich, turretPanel, buttons);
+            player.Production.AddMachineLines(machine, stats, extended, ref status, ref bad, rich, InspectedTurret(focus), buttons);
         }
         else if (rich is { Efficiency: { } e } unmined)
         {
@@ -589,7 +586,7 @@ sealed class BuildingSelection(PlayerInterface player)
             stats.Add(new("Open to public:", open ? "Public" : "Private", PlayerInterface.MainColour,
                 open ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour, Action: "meitou:building-public", ButtonWidth: 0.3f));
         }
-        else if (!mine && (PublicDayOf(focus, detail) || HasInterior(focus)))
+        else if (!mine && !IsTurret(focus) && (PublicDayOf(focus, detail) || HasInterior(focus)))
         {
             // Another faction's building reads slot 82 at any hour (FUN_140301840; `public night` is never read): a private home says Private.
             // Meitou keeps the line off a private building without an interior (a bed, a rock, a wall).
@@ -848,7 +845,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// A turret's section 3 rows (<c>FUN_14030c2a0</c>, <b>Observed</b> by disassembly): <c>Height:</c> int((building y - last aim y) x 0.1) m, "The
     /// turrets height above the last target we aimed at."; <c>Height bonus:</c> "+" int((h - 1) x 100)% with the bonus text naming the height in the
     /// Title tag (the penalty text only for a negative h, which h never is). The original leaves out Height for some buildings (slots 0x268 / 0x270 /
-    /// 0x228, not decoded) and reads the ground under the building before any aim; Meitou shows it once the turret has aimed.
+    /// 0x228, not decoded) and reads the ground under the building before any aim.
     /// </summary>
     static void AddHeightLines(Simulation.Combat.TurretPanelView turret, List<PlayerInterface.HudLine> state)
     {
@@ -884,9 +881,39 @@ sealed class BuildingSelection(PlayerInterface player)
         return new(Loc.Tr("Loaded"), 0, fill, 0, $"{g.Loaded}/{g.Shots}", "", false, string.Join("\n", tip));
     }
 
+    /// <summary>
+    /// The turret's section 4 power bar (slot 153), with its granted power and the reason a consumer draws none.
+    /// </summary>
+    static PlayerInterface.MedicalRow TurretPowerRow(Simulation.Production.PowerView draw)
+    {
+        string value = ((int)draw.Granted).ToString(CultureInfo.InvariantCulture);
+        string detail = value;
+        if (draw.Granted <= 0)
+            detail = Loc.Tr(PowerlessReason(draw));
+
+        float fill = draw.Demand > 0 ? Math.Clamp(draw.Granted / draw.Demand, 0, 1) : 0;
+        return new(Loc.Tr("Power"), 0, fill, 0, value, detail, false);
+    }
+
+    /// <summary>
+    /// Why a turret draws no power: it wants some (No Power!), it is on but wants none (Inactive), or it is switched off, which zeroes its demand.
+    /// </summary>
+    static string PowerlessReason(Simulation.Production.PowerView draw)
+    {
+        if (draw.Demand > 0) return "No Power!";
+
+        return draw.PowerOn ? "Inactive" : "Switched Off";
+    }
+
     #endregion
 
     #region Rows and actions
+
+    /// <summary>
+    /// The gun of the selected turret once the simulation has published that building's inspection.
+    /// </summary>
+    Simulation.Combat.TurretPanelView? InspectedTurret(SelectedBuilding focus) =>
+        player.Session.CurrentSnapshot.InspectedTurret is { } gun && gun.Instance == focus.Instance ? gun : null;
 
     /// <summary>
     /// The selected building's first door as the simulation publishes it, or null.
@@ -906,7 +933,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
     /// <summary>
     /// The machine of a town building or layout object selected without a site: its own when it is a farm or has an output (a well, a mine, a
-    /// refinery), else for a generator, research bench or crafting bench the one the simulation publishes for the selection (its own or a view
+    /// refinery), else for a turret, generator, research bench or crafting bench the one the simulation publishes for the selection (its own or a view
     /// of one, <c>WorldSnapshot.InspectedTownMachine</c>); null for any other, whose lines stay the UseableStuff ones
     /// (<see cref="UseableLines.AddStatsLines"/>).
     /// </summary>
@@ -973,8 +1000,11 @@ sealed class BuildingSelection(PlayerInterface player)
             rows.Add(Bar(Loc.Tr("Power Output"), output / wind.Rated, ((int)output).ToString(CultureInfo.InvariantCulture), outputTip));
         }
 
-        if (site is { Complete: true } && player.Session.CurrentSnapshot.InspectedTurret is { } gun && gun.Instance == focus.Instance)
+        if (complete && InspectedTurret(focus) is { } gun)
+        {
             rows.Add(LoadedRow(gun));
+            if (PanelMachine(focus)?.Power is { Kind: Simulation.Production.PowerKind.Consumer } draw) rows.Add(TurretPowerRow(draw));
+        }
 
         if (site is { Complete: false })
         {
@@ -1029,6 +1059,11 @@ sealed class BuildingSelection(PlayerInterface player)
     /// Whether the selected building's record has an interior (a house, not a piece of furniture, a rock or a wall).
     /// </summary>
     bool HasInterior(SelectedBuilding focus) => focus.Record is { } record && DataOf(record) is { HasInterior: true };
+
+    /// <summary>
+    /// Whether the selected building's record carries a gun turret, known from the record before the simulation publishes the gun.
+    /// </summary>
+    bool IsTurret(SelectedBuilding focus) => focus.Record is { } record && DataOf(record) is { HasGunTurret: true };
 
     /// <summary>
     /// The panel's own buttons on a selected building of the player's: Dismantle (after the original's "Are you sure?"), pause, upgrade, downgrade,
