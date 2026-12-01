@@ -30,6 +30,11 @@ namespace Meitou.Game.Ui;
 sealed class ProductionWindows(PlayerInterface player)
 {
     /// <summary>
+    /// A DatapanelGUI's rows per screen height: a panel of height h fits (int)(55 x h / the screen's) rows (FUN_1406fce20's default).
+    /// </summary>
+    internal const int DataRowsPerScreen = 55;
+
+    /// <summary>
     /// The site whose machine window is shown (null: none), and a site whose window the player closed (not reopened until the selection changes).
     /// </summary>
     internal string? ShownMachine, ClosedMachine;
@@ -710,14 +715,36 @@ sealed class ProductionWindows(PlayerInterface player)
         if (FurnaceSize(m) is { } size && m.Furnace is { } burn)
         {
             AddFurnaceGrid(controls, m, size, burn);
-            var rows = new List<PlayerInterface.HudLine>(2);
-            bool own = player.Session.CurrentSnapshot.Buildings.Any(b => b.Id == m.Site && b.Owner == player.Session.World.Player.Faction);
-            AddFurnaceLines(burn, rows, own);
-            DatapanelLines(controls, "OutputDataPanel", rows);
+            AddFurnaceData(controls, m, burn);
         }
 
         AddOutputSlot(controls, m);
     }
+
+    /// <summary>
+    /// A furnace window's Total Metals and Active rows in its <c>OutputDataPanel</c>; the button only where the selected-building panel shows it
+    /// (<see cref="ButtonsAct"/>).
+    /// </summary>
+    void AddFurnaceData(List<UiControl> controls, MachineSnapshot m, FurnaceView burn)
+    {
+        var detail = player.Session.CurrentSnapshot.InspectedBuilding;
+        bool inspected = detail is not null && m.Site == ProductionSystem.TownWorkPrefix + detail.Instance;
+        var rows = new List<PlayerInterface.HudLine>(2);
+
+        AddFurnaceLines(burn, rows, ButtonsAct(m.Site, inspected ? detail : null));
+        DatapanelLines(controls, "OutputDataPanel", rows);
+    }
+
+    /// <summary>
+    /// Whether a machine's panel and window buttons act on its site: the player's own site (not a rock's natural site nor a town machine's), or
+    /// one of a town building the player owns (<paramref name="detail"/> the inspected building; the original's slot 79: the owner is the player's faction).
+    /// </summary>
+    internal static bool ButtonsAct(string site, Simulation.Locks.BuildingDetail? detail) => IsPlayerSite(site) || detail is { Owned: true };
+
+    /// <summary>
+    /// Whether a machine site is one of the player's own building sites: not a rock's natural site nor a town machine's (<c>townwork:</c>).
+    /// </summary>
+    internal static bool IsPlayerSite(string site) => !ProductionSystem.IsNatural(site) && !ProductionSystem.IsTownWork(site);
 
     /// <summary>
     /// A bench's or storage's grid and its items, placed in the window's <c>backpack_content</c>; the items once the snapshot carries them (the
@@ -1731,7 +1758,7 @@ sealed class ProductionWindows(PlayerInterface player)
         if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
 
         float view = host.Bounds.Height;
-        player.AddLines(controls, panel, lines, 0.94f / Math.Max(1, (int)(55 * view / Math.Max(1, player.Height))) * view, top: 0.03f * view);
+        player.AddLines(controls, panel, lines, 0.94f / Math.Max(1, (int)(DataRowsPerScreen * view / Math.Max(1, player.Height))) * view, top: 0.03f * view);
     }
 
     /// <summary>

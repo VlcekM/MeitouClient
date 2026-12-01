@@ -425,7 +425,7 @@ sealed class BuildingSelection(PlayerInterface player)
         bool rock = focus.SiteId is { } siteId && Simulation.Production.ProductionSystem.IsNatural(siteId);
 
         // A town machine's site (townwork:, its Loot window's) is its town's, not the player's.
-        bool playerSite = own && !rock && !Simulation.Production.ProductionSystem.IsTownWork(focus.SiteId!);
+        bool playerSite = own && ProductionWindows.IsPlayerSite(focus.SiteId!);
 
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == focus.Instance);
         // A town building the player owns (bought, or the player's in the save) gets the buttons of a building of the player's
@@ -551,7 +551,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (!bedLines && panelMachine is { } machine)
         {
             // The buttons act on the selection's site (SiteAction): a town machine selected without one shows its lines alone.
-            bool buttons = mine && focus.SiteId is not null;
+            bool buttons = focus.SiteId is { } site && ProductionWindows.ButtonsAct(site, detail);
             player.Production.AddMachineLines(machine, stats, extended, ref status, ref bad, rich, InspectedTurret(focus), buttons);
         }
         else if (rich is { Efficiency: { } e } unmined)

@@ -982,6 +982,8 @@ sections are the recipe item's `inventory footprint width` × `inventory footpri
 - `FUN_140150e20` (production), `FUN_1401524f0` (crafting) and `FUN_140151a30` (furnace) size each section to its cell dimensions, grow its panel by
   the positive difference from the layout slot, stack inputs vertically, and put the output column immediately beside them. The outer frame
   changes by the difference between the initial and final content dimensions; crafting/furnace width never shrinks below the initial frame.
+- `FUN_140151a30` sets the furnace's `OutputDataPanel` to fill the output column below `OutputPanel` (its height the column's less the panel's).
+  Meitou keeps it at least two data rows high, growing the column, so the Active row is not cut off when the output is about as tall as the grid.
 - Grids and bars centre independently in their content panels. A panel's growth moves its bottom-aligned bar with it, retaining the layout gap.
   Output-only production retains one panel column, with its header aligned over it. No previous frame participates in sizing.
 
