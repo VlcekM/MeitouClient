@@ -1705,7 +1705,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   - **nearestPlayer**: when the home building (`StateBroadcastData` +0x48) has designation (`Building` +0xc4) BD_SHOP, BD_BAR or
     BD_HQ, is public (vfunc 0x290 `isPublic`) and the character's faction is real (`notARealFaction` +0x1d0 clear), it draws one
     of the characters it senses that stand inside the home (vfunc 0x1d8, the building hand, equal to the home's: **Verified**, see
-    above) and takes the home's guard post nearest them (`FUN_14038ab50`): factor 1, 0 with none.
+    above) and takes the home's guard post nearest them (`FUN_14038ab50`, **Verified**, 1.0.68 disassembly: skips any node whose holder handle
+    at `+0xf8`/`+0x100` is non-null `!= 0xb` and not equal to the caller's handle): factor 1, 0 with none.
     Otherwise, or with nobody drawn: `AI::findNode(NODE_GUARD_POST, home only, indoorsOnly)`, factor 0.5 whatever it finds.
   - **findGuardNodeForTown**: keeps a current target that is still a node, else `findNode(NODE_GUARD_POST, false, false)`; factor
     1 whatever it finds.
@@ -1734,7 +1735,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     start depends on the original's loading, not on a rule.
     The 157 holders walk to posts across the town, up to about 1400 away.
   - Meitou: 157 holds a guard post of its town, or keeps the gate post a gate member held on 38, as findGuardNodeForTown keeps a current
-    node ([simulation](../simulation.md#ai)); 38 and 268 take the home's posts, a gate
+    node ([simulation](../simulation.md#ai)); 38 and 268 hold an unheld guard post of their home (`TownPlaceClaims.ClaimHomeGuardPosts`,
+    falling back to a free general node when every guard post is taken, and to the standard pick as an engine choice when all are held), a gate
     member one of its gate's four (`AiSystem.GatePosts`, held as the home search holds them, `TownPlaceClaims.ClaimGatePosts`), a member
     with no home building none (`AiSystem.NodeGoalFindsNothing`, also for 20 and 47); nearestPlayer and its factors are `AiSystem.GuardFactor`.
 - **118 Shopping** (`FUN_1409997f0`, **Verified**): a shop of the town selling an item on the character's shopping list (`FUN_1409fc070`), else, only when the faction of the

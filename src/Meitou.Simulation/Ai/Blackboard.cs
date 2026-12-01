@@ -1302,6 +1302,13 @@ public sealed class AiMind
     public SeatClaim? TownPost { get; set; }
 
     /// <summary>
+    /// The guard (or fallback general) post of its home building it holds for 38 / 268 Static guard
+    /// (<see cref="TownPlaceClaims.ClaimHomeGuardPosts"/>); null on another goal or when none was free. Not saved: a load draws again
+    /// (derived, not hashed).
+    /// </summary>
+    public SeatClaim? HomeGuardPost { get; set; }
+
+    /// <summary>
     /// The post of its squad's gate it holds (an index of <see cref="GatePost.Posts"/>) for a guard post goal of a gate it lives in (the serial step
     /// draws it on the package cadence, <see cref="TownPlaceClaims.ClaimGatePosts"/>); null on another goal or when none was free. Not saved: a load
     /// draws again (derived, not hashed).

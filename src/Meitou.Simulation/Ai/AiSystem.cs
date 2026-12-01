@@ -3322,6 +3322,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             _ => HomeSpotKind.General,
         };
         ulong roll = kind == HomeSpotKind.Bed ? 0 : mind.NodeRoll;   // a floor sleeper's bed spot stays round robin
+
+        if (type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+            && mind.HomeGuardPost is { } claimed && claimed.Building == home)
+            return (Flat(claimed.Spot.Position), true, claimed.Spot.Position.Y, claimed.Spot.Yaw, Watches(claimed.Spot));
+
         if (kind == HomeSpotKind.Guard && mind.GuardVisitorHeld is { } visitor && Nearest(home, kind, visitor) is { } beside)
             return (Flat(beside.Position), true, beside.Position.Y, beside.Yaw, true);
 
@@ -4081,7 +4086,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// One squad's turn on the package cadence: its board's state and package (a campaign's phase package), the contract end talk, the
-    /// minds and crowd of its members, and the claims (turrets, seats, home beds, sitting, work, town posts) and gate.
+    /// minds and crowd of its members, and the claims (turrets, seats, home beds, sitting, work, town, gate and home guard posts) and gate.
     /// </summary>
     void UpdateSquad(World world, Squad squad)
     {
@@ -4122,6 +4127,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         FindGate(world, board, squad);
         _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         _claims.ClaimGatePosts(world, board, squad);
+        _claims.ClaimHomeGuardPosts(world, board, squad);
     }
 
     /// <summary>
