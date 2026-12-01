@@ -311,6 +311,9 @@ public sealed partial class PopulationSystem
             // A town coming into the world has neither its squads nor its platoons for a moment: not judged then.
             if (s < _states.Length && (_states[s].Status == SiteStatus.Loading || _states[s].Pending)) continue;
 
+            // A resident platoon the save names but the data cannot make (a removed mod's) keeps the town, as the original's unresolved handle.
+            if (world.Saved?.UnplacedResidents.Contains(s) == true) continue;
+
             // Judged only while the zone at the town's position is loaded (zone byte +0xb1, FUN_1408f6760).
             var zone = Meitou.Data.World.WorldLayout.ZoneOf(_data.Sites[s].Position.X, _data.Sites[s].Position.Z);
             if (world.LoadedZones is { } loaded && !loaded.Contains(zone)) continue;
