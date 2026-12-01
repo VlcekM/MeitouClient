@@ -54,6 +54,10 @@ sealed class EditorBar
     /// </summary>
     const int SeatedPatrons = 3, StandingPatrons = 3;
     /// <summary>
+    /// Horizontal room for a standing figure beside another person, including a sitter's outstretched legs (world units).
+    /// </summary>
+    const float StandingClearance = 12;
+    /// <summary>
     /// The idle stances the standing patrons hold (docs/characters.md "Idle stance").
     /// </summary>
     static readonly string[] Stances = ["idle_stand_relax", "idle_stand_normal", "idle_stand_confident", "idle_stand_timid", "idle_stand_stiff"];
@@ -154,7 +158,7 @@ sealed class EditorBar
         var seats = Spots(s => s.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && s.SitClip is not null).ToList();
         Seats = [.. seats.Take(MaxSeated).Select(s => (s.Position, s.Yaw, s.SitClip!))];
         SeatClips = seats.Select(s => s.SitClip!).ToHashSet(StringComparer.Ordinal);
-        Crowd = MakeCrowd(db, seats.Skip(MaxSeated), Spots(s => s.Kind == HomeSpotKind.Shopkeeper), Spots(s => s.Kind == HomeSpotKind.Guard),
+        Crowd = MakeCrowd(db, seats, Spots(s => s.Kind == HomeSpotKind.Shopkeeper), Spots(s => s.Kind == HomeSpotKind.Guard),
             Spots(s => s.Kind == HomeSpotKind.General));
         Ground = MakeGround(world.Install, db, origin);
     }
@@ -187,26 +191,44 @@ sealed class EditorBar
         GameDatabase db, IEnumerable<HomeSpot> seats, IEnumerable<HomeSpot> counter, IEnumerable<HomeSpot> posts, IEnumerable<HomeSpot> nodes)
     {
         var crowd = new List<(string, string?, Vector3, float, string, int)>();
-        AddResidents(db, crowd, counter, posts);
         var patrons = BarPatrons(db);
+        var seatCount = MaxSeated + (patrons.Count > 0 ? SeatedPatrons : 0);
+        var reservedSeats = seats.Take(seatCount).ToList();
+        var occupied = reservedSeats.Select(s => new Vector2(s.Position.X, s.Position.Z)).ToList();
+        AddResidents(db, crowd, ClaimStandingSpots(counter, occupied), ClaimStandingSpots(posts, occupied));
         if (patrons.Count == 0) return crowd;
 
         var random = new Random(173);
         int next = 0;
         (string Id, string? Faction) Patron() => patrons[(next++ * 7 + random.Next(patrons.Count)) % patrons.Count];
-        foreach (var seat in seats.Take(SeatedPatrons))
+        foreach (var seat in reservedSeats.Skip(MaxSeated))
         {
             var (id, faction) = Patron();
             crowd.Add((id, faction, seat.Position, seat.Yaw, seat.SitClip!, 20 + next));
         }
 
-        foreach (var node in nodes.Take(StandingPatrons))
+        foreach (var node in ClaimStandingSpots(nodes, occupied).Take(StandingPatrons))
         {
             var (id, faction) = Patron();
             crowd.Add((id, faction, node.Position, node.Yaw, Stances[random.Next(Stances.Length)], 40 + next));
         }
 
         return crowd;
+    }
+
+    /// <summary>
+    /// Takes standing nodes in layout preference order, reserving each one used by a resident or patron alongside the occupied seats.
+    /// </summary>
+    static IEnumerable<HomeSpot> ClaimStandingSpots(IEnumerable<HomeSpot> candidates, List<Vector2> occupied)
+    {
+        foreach (var spot in candidates)
+        {
+            var at = new Vector2(spot.Position.X, spot.Position.Z);
+            if (occupied.Any(p => Vector2.DistanceSquared(p, at) < StandingClearance * StandingClearance)) continue;
+
+            occupied.Add(at);
+            yield return spot;
+        }
     }
 
     /// <summary>
