@@ -147,11 +147,12 @@ public sealed partial class World
     /// <param name="Population">The population data.</param>
     /// <param name="ExtraBloodLoss">The body parts' extra blood loss factor (1 without a body system).</param>
     /// <param name="OwnerSlot">The inventory window's default character (<see cref="InventoryOwnerSlot"/>; -1: none).</param>
+    /// <param name="Trade">The trade shown by this snapshot, for the inventory of its held customer.</param>
     /// <param name="AllSelectedGrids">Every selected character gets its grid (<see cref="PlayerState.AllSelectedGrids"/>).</param>
     /// <param name="ModJobs">The code mods' job types and their names (<see cref="SimulationExtensions.JobTypes"/>; null: none), for the Goal line.</param>
     readonly record struct PublishFacts(int KoSlot, int LeadSlot, CharacterId Pointed, AggroSystem? Aggro, Dialogue.DialogueSystem? Talk,
         Combat.CombatSystem? Combat, GameConstants? BodyConstants, PopulationData? Population, float ExtraBloodLoss, int OwnerSlot,
-        bool AllSelectedGrids, IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs);
+        Trading.TradeView? Trade, bool AllSelectedGrids, IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs);
 
     /// <summary>
     /// Builds the <see cref="WorldSnapshot"/> of the tick that just ended from the state it left in <see cref="CharacterTable.Previous"/>.
@@ -188,8 +189,9 @@ public sealed partial class World
         var slots = buffer.Slots;
         _publishedJobs.Reserve(state.Length);
         _publishedBolts.Reserve(state.Length);
+        var trade = views ? _trades?.PublishTrade() : Snapshot.Trade;
         var facts = new PublishFacts(koSlot, leadSlot, pointed, aggro, talk, combat, bodyConstants, population, extraBloodLoss,
-            InventoryOwnerSlot(), allGrids, Extensions()?.JobTypes);
+            InventoryOwnerSlot(), trade, allGrids, Extensions()?.JobTypes);
         Movement.LookTargets.Gather(this, _looks);
 
         // A character the far cadence skipped this tick has not changed: the last publish's object stands for it again (docs/simulation.md "Far
@@ -222,7 +224,7 @@ public sealed partial class World
 
         (_olderBuffer, _previousBuffer, _shownBuffer) = (_previousBuffer, _shownBuffer, buffer);
         PreviousSnapshot = Snapshot;
-        Snapshot = views ? SnapshotOf(list, population, beds, combat) : MotionOf(list);
+        Snapshot = views ? SnapshotOf(list, population, beds, combat, trade) : MotionOf(list);
         prof?.Part("publish views");
     }
 
@@ -324,14 +326,15 @@ public sealed partial class World
     /// <summary>
     /// The world's snapshot of the tick over the published <paramref name="list"/>: the characters and every view of the world and the panels.
     /// </summary>
-    WorldSnapshot SnapshotOf(List<CharacterSnapshot> list, PopulationData? population, Locks.BedSystem? beds, Combat.CombatSystem? combat)
+    WorldSnapshot SnapshotOf(List<CharacterSnapshot> list, PopulationData? population, Locks.BedSystem? beds, Combat.CombatSystem? combat,
+        Trading.TradeView? trade)
     {
         return new WorldSnapshot(Tick, list)
         {
             TutorialFacts = PublishTutorialFacts(population),
             Projectiles = _projectiles?.PublishProjectiles() ?? [],
             Extras = PublishExtras(),
-            Trade = _trades?.PublishTrade(),
+            Trade = trade,
             Conversation = _dialogues?.PublishConversation(),
             CharacterTrade = _dialogues?.PublishCharacterTrade(),
             Speech = PublishSpeech(),
@@ -611,13 +614,13 @@ public sealed partial class World
 
     /// <summary>
     /// Whether a window can show the character's inventory, so the publish builds its grid (<see cref="CharacterSnapshot.ItemGrid"/>): the open
-    /// loot's body, a pinned window's own character, and of the selection the inventory window's character: its first by slot, the selected
-    /// opener of the open loot or container window, and the lead (the agent's orders); every selected one with
-    /// <see cref="PublishFacts.AllSelectedGrids"/>.
+    /// loot's body, a pinned window's own character and the trade's held customer each get a grid. Of the selection, the first by slot, the selected
+    /// loot or container opener and the lead get grids. <see cref="PublishFacts.AllSelectedGrids"/> includes every selected character.
     /// </summary>
     bool GridShown(int i, in PublishedCharacter v, in PublishFacts f)
     {
         var id = v.Id;
+        if (f.Trade is { HoldsCustomer: true } trade && trade.Customer == id) return true;
         if (id == Player.OpenLoot || v.Cold is { IsPlayer: true } && Player.InventoryShown.Contains(id)) return true;
         if (!v.Selected) return false;
 
