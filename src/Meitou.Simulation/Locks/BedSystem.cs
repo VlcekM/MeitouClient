@@ -542,8 +542,8 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (cost != 0 && Cost(world, bed, bc.Faction) is var own and >= 0 && own < cost) cost = own;
         if (!Pay(world, s, bed, cost)) return Refused(world, c, bed);
         Carry!.LetGo(world, s);
-        if (!world.Fixtures.EnterBed(world, body, bed) && c.IsPlayer)
-            world.Post($"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
+        if (world.Fixtures.EnterBed(world, body, bed)) world.Fixtures.NoteHeld(world, body, HeldCause.LaidIn, table.IdOf(s));
+        else if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
 
         return false;
     }

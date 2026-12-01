@@ -382,7 +382,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
         var table = world.Characters;
         var id = table.IdOf(slot);
         system.Separate(world, id);
-        if (c.IsImprisoned) world.Fixtures.Release(world, id);
+        if (c.IsImprisoned && world.Fixtures.Release(world, id)) world.Fixtures.NoteHeld(world, id, Locks.HeldCause.Bought, player);
         Locks.FixtureRegistry.ClearSlave(world, c);
         c.Freed = true;   // status +0xea = 1 (FUN_1406add20, Verified)
         c.Ai = null;

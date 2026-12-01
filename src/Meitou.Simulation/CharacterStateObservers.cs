@@ -317,9 +317,11 @@ sealed class CharacterStateObservers
 
         watch.InSomething = after;
         watch.InWhat = fixtureAfter;
+        bool named = after == HeldState.None ? before != HeldState.None : after == HeldState.Bed && before == HeldState.None;
+        var (cause, by) = named ? world.Fixtures.TakeHeld(id, world.Tick) : (HeldCause.Other, CharacterId.None);
         if (!_held.Active) return;
 
-        var change = new HeldStateChange(world.Tick, id, before, after, fixtureAfter ?? fixtureBefore);
+        var change = new HeldStateChange(world.Tick, id, before, after, fixtureAfter ?? fixtureBefore) { Cause = cause, By = by };
         Notify(_held, (obs, w) => obs.HeldStateChanged(w, change), world);
     }
 

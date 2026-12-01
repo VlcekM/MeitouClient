@@ -258,6 +258,37 @@ public class CharacterObserverTests
     }
 
     [Fact]
+    public void A_held_state_notice_carries_how_the_hold_ended_and_a_hold_a_mod_clears_is_other()
+    {
+        var rec = new Recorder();
+        var (world, id, cold) = MakeWorld(rec);
+        using var scope = world;
+        cold.InSomething = HeldState.Imprisoned;
+        cold.InWhat = "cage-1";
+        world.RunTick();
+
+        // The engine's release notes its cause as it clears the hold; the notice reports it.
+        var freer = new CharacterId(42, 3);
+        cold.InSomething = HeldState.None;
+        cold.InWhat = null;
+        world.Fixtures.NoteHeld(world, id, HeldCause.Released, freer);
+        world.RunTick();
+
+        // A mod clearing a hold itself: no cause noted.
+        cold.InSomething = HeldState.Imprisoned;
+        cold.InWhat = "cage-1";
+        world.RunTick();
+        cold.InSomething = HeldState.None;
+        cold.InWhat = null;
+        world.RunTick();
+
+        var left = rec.Held.Where(h => h.After == HeldState.None).ToList();
+        Assert.Equal(2, left.Count);
+        Assert.Equal((HeldCause.Released, freer), (left[0].Cause, left[0].By));
+        Assert.Equal((HeldCause.Other, CharacterId.None), (left[1].Cause, left[1].By));
+    }
+
+    [Fact]
     public void A_limb_notice_says_how_the_engine_cut_the_limb_off()
     {
         var rec = new Recorder();
