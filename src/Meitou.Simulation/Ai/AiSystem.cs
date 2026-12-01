@@ -4116,8 +4116,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         _beds.Claim(world, board, squad);
         _claims.ClaimSitting(world, board, squad, _townPlaces);
         ClaimWork(world, squad);
-        _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         FindGate(world, board, squad);
+        _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         _claims.ClaimGatePosts(world, board, squad);
     }
 
@@ -4434,7 +4434,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Where a guard of a gate it lives in stands (the gate guard stands at <see cref="FrontOf"/>, <see cref="Locks.GateGoals"/>): the gate post it
     /// holds (<see cref="AiMind.GatePost"/>). Null for other goals, without a post, and for 157 while it holds a town post.
     /// </summary>
-    static HomeSpot? GateSpot(Blackboard board, AiMind mind, TaskType type)
+    internal static HomeSpot? GateSpot(Blackboard board, AiMind mind, TaskType type)
     {
         if (!GuardsGatePost(board, type) || board.Gate is not { } gate) return null;
         if (type == TaskType.StandAtGuardNodeHometownOutside && mind.TownPost is not null) return null;
