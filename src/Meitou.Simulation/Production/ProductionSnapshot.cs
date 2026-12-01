@@ -192,8 +192,8 @@ public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, in
     public float FabricsCost { get; init; } = -1;
 
     /// <summary>
-    /// Whether the ITEMS list shows the row: false for a weapon of a model the original's list leaves out (<c>FUN_1402bbd20</c>, see
-    /// <c>ProductionSystem.ListedModels</c>). Such an option is still published, so a queued craft of it keeps its description.
+    /// Whether the ITEMS list shows the row. The item must be researched and a weapon's model must be one the bench lists
+    /// (<c>FUN_1402bbd20</c>, see <c>ProductionSystem.ListedModels</c>). A hidden option still supplies its queued craft's description.
     /// </summary>
     public bool Listed { get; init; } = true;
 }
