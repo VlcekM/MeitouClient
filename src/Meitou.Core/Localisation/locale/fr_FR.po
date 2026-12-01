@@ -2163,6 +2163,9 @@ msgstr "AUCUN"
 msgid "Near tree fade"
 msgstr "Estompage des arbres proches"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "Nécessite un établi de niveau technologique {1,num}"
+
 msgid "Needs first aid"
 msgstr "A besoin de premiers soins"
 

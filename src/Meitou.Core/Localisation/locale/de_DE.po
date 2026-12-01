@@ -2163,6 +2163,9 @@ msgstr "KEINE"
 msgid "Near tree fade"
 msgstr "Nahe Bäume ausblenden"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "Benötigt eine Werkbank der Techstufe {1,num}"
+
 msgid "Needs first aid"
 msgstr "Braucht Erste Hilfe"
 

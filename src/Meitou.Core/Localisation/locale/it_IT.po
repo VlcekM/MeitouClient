@@ -2163,6 +2163,9 @@ msgstr "NESSUNO"
 msgid "Near tree fade"
 msgstr "Dissolvenza degli alberi vicini"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "Richiede un banco di livello tecnologico {1,num}"
+
 msgid "Needs first aid"
 msgstr "Ha bisogno di primo soccorso"
 

@@ -1953,7 +1953,9 @@ sealed class ProductionWindows(PlayerInterface player)
 
         string? hovered = controls.LastOrDefault(IsHoveredCraftRow)?.Action;
         string? focus = hovered is { } h ? h[(h.IndexOf(':') + 1)..] : _craftFocus;
-        if (focus is null || options.FirstOrDefault(o => o.Key == focus) is not { } option) return;
+
+        // A row clicked earlier may since have been hidden (another save, another bench's options): only a listed row has a description.
+        if (focus is null || options.FirstOrDefault(o => o.Key == focus && o.Listed) is not { } option) return;
 
         OptionDescription(controls, _craftStation, option);
     }
@@ -1965,7 +1967,8 @@ sealed class ProductionWindows(PlayerInterface player)
     /// writes the item's first tooltip rows and the ingredients to Panel 1 and, for all but weapons, its second tooltip rows to Panel 2. Meitou:
     /// Panel 1 takes the item tooltip's rows to the weight, then the recipe's inputs; Panel 2 the rest of the tooltip without its paragraphs.
     /// Meitou's additions: while the bench has a smith, armour, crossbows and robotic limbs show at the quality he makes (his <c>-Predicted Result:</c>, as a
-    /// queued craft's) and <c>-Critical Success Chance:</c> for the row's level; "Needs research" in Bad for a locked row.
+    /// queued craft's) and <c>-Critical Success Chance:</c> for the row's level; "Needs a bench of tech level {1,num}" in Bad for a row above the
+    /// bench's tech level (only researched rows are listed).
     /// </summary>
     void OptionDescription(List<UiControl> controls, string site, CraftOptionView option)
     {
@@ -1980,7 +1983,7 @@ sealed class ProductionWindows(PlayerInterface player)
         first.Add(new(Loc.Tr("Ingredients"), ""));
         foreach (var (item, per) in option.Inputs)
             first.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture), PlayerInterface.MainColour));
-        if (!option.Unlocked) first.Add(new("Needs research", "", PlayerInterface.BadColour));
+        if (!option.Unlocked) first.Add(new(Loc.Tr("Needs a bench of tech level {1,num}", option.Level), "", PlayerInterface.BadColour));
         DatapanelLines(controls, "QueueDescriptionPanel1", first);
 
         var second = CraftCostLines(option);

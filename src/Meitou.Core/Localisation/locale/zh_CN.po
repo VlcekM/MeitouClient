@@ -3570,6 +3570,9 @@ msgstr "模组：已加载 {1}/{2} 个"
 msgid "No character selected"
 msgstr "未选择角色"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "需要科技等级{1,num}的工作台"
+
 msgid "Needs first aid"
 msgstr "需要急救"
 

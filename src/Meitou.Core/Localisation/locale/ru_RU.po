@@ -2163,6 +2163,9 @@ msgstr "НЕТ"
 msgid "Near tree fade"
 msgstr "Растворение близких деревьев"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "Нужен верстак тех. уровня {1,num}"
+
 msgid "Needs first aid"
 msgstr "Нужна первая помощь"
 

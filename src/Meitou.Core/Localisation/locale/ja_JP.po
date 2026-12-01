@@ -2163,6 +2163,9 @@ msgstr "なし"
 msgid "Near tree fade"
 msgstr "近くの木のフェード"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "技術レベル{1,num}の作業台が必要"
+
 msgid "Needs first aid"
 msgstr "応急手当が必要"
 

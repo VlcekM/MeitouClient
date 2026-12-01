@@ -2680,6 +2680,9 @@ msgstr "Mods: {1} de {2} carregados"
 msgid "No character selected"
 msgstr "Nenhum personagem selecionado"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "Requer uma bancada de nível tecnológico {1,num}"
+
 msgid "Needs first aid"
 msgstr "Precisa de primeiros socorros"
 
