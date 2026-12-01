@@ -609,7 +609,7 @@ public sealed class CharacterSnapshot
     /// <summary>
     /// The inventory of a character a window can show (null for the others): of the selection, the first by slot, the lead and the selected
     /// opener of the open loot or container window (every selected one with <see cref="Player.PlayerState.AllSelectedGrids"/>); the open loot's
-    /// body; a player character whose pinned inventory is shown.
+    /// body; the open trade's held customer; a player character whose pinned inventory is shown.
     /// </summary>
     public InventoryView? ItemGrid { get; internal set; }
     /// <summary>
