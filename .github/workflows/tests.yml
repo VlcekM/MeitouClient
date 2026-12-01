@@ -20,6 +20,9 @@ jobs:
 
       - uses: actions/checkout@v5
 
+      - name: Verify AGENTS.md matches CLAUDE.md
+        run: cmp CLAUDE.md AGENTS.md
+
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 11.0.x
