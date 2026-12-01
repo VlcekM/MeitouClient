@@ -468,9 +468,10 @@ sealed class TownPlaceClaims(PopulationData data)
 
     /// <summary>
     /// The guard posts of 157 Static town guard (<c>AI::findGuardNodeForTown</c>, docs/game/ai-tasks.md "Town goals"): a member whose goal
-    /// is 157 keeps its current node, including a post of its home gate, else draws uniformly among the town's guard posts no one holds.
-    /// A member on another goal, or whose home spots kept failing, lets its post go. None free: it holds
-    /// none and stands where the home node goals stand (engine choice: the original's goal then finds nothing).
+    /// is 157 keeps the post it holds, a town post or one of its home gate's (the original keeps a current target that is still a node, so a member
+    /// switching from 38 keeps its gate post: <see cref="KeepsGatePost"/>), else draws one uniformly among its town's guard posts no one holds (as
+    /// the original's draw over the town's nodes held by no one else). A member on another goal, or whose home spots kept failing, lets its post
+    /// go. None free: it holds none and stands where the home node goals stand (engine choice: the original's goal then finds nothing).
     /// </summary>
     public void ClaimTownPosts(World world, Blackboard board, Squad squad, TownPlaceIndex places)
     {
@@ -487,11 +488,22 @@ sealed class TownPlaceClaims(PopulationData data)
             }
 
             if (!guards || mind.TownPost is not null) continue;
-            if (AiSystem.GateSpot(board, mind, TaskType.StandAtGuardNodeHometownOutside) is not null) continue;
+            if (KeepsGatePost(world, board, mind)) continue;
 
             mind.TownPost = DrawPost(world, id, posts);
             if (mind.TownPost is { } got) PostsTakenOf(got.Building).Add(got.Index);
         }
+    }
+
+    /// <summary>
+    /// Whether a 157 member holding no town post keeps the post of its home gate it holds (<see cref="AiSystem.GateSpot"/>): not at a ruined gate,
+    /// whose posts count as gone as a ruined building's town posts do (<see cref="ClaimTownPosts"/>).
+    /// </summary>
+    static bool KeepsGatePost(World world, Blackboard board, AiMind mind)
+    {
+        if (AiSystem.GateSpot(board, mind, TaskType.StandAtGuardNodeHometownOutside) is null) return false;
+
+        return !world.Fixtures.IsDestroyed(board.Gate!.Value.Building);
     }
 
     /// <summary>
