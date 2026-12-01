@@ -75,7 +75,7 @@ public sealed partial class PopulationSystem
         foreach (var list in _fightCells.Values) list.Clear();
         foreach (var p in world.Platoons.All)
         {
-            if (p.State != PlatoonState.Unloaded || p.Pinned || p.Faction < 0 || p.Faction == _data.PlayerFaction || p.Faction == world.Player.Faction)
+            if (p.State != PlatoonState.Unloaded || p.Dead || p.Pinned || p.Faction < 0 || p.Faction == _data.PlayerFaction || p.Faction == world.Player.Faction)
                 continue;
 
             // A captive's stand-in does not travel (Platoon.Captive), so it meets nobody: prisoners in neighbouring cages do not fight.

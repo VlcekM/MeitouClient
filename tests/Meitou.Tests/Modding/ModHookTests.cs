@@ -500,6 +500,27 @@ public class ModHookTests
     }
 
     /// <summary>
+    /// A declared-dead platoon can still have a corpse on the player's shoulder. An off-screen encounter must leave it available to load (#1813).
+    /// </summary>
+    [Fact]
+    public void A_declared_dead_platoon_is_excluded_from_offscreen_fights()
+    {
+        var at = new Vector2(20000, 20000);
+        var judge = new FightJudge((_, _) => OffscreenFightVerdict.FirstWins);
+        var (w, population) = Start(Hostile(), more: [judge]);
+        using var world = w;
+        int living = Camp(w, population, population.Data.FactionIndex(Faction), at);
+        int dead = Camp(w, population, population.Data.FactionIndex(Raiders), at);
+        w.Platoons.Find(dead)!.Dead = true;
+
+        w.RunTicks(600);
+
+        Assert.Equal(0, judge.Asked);
+        Assert.NotNull(w.Platoons.Find(dead));
+        Assert.NotNull(w.Platoons.Find(living));
+    }
+
+    /// <summary>
     /// The road map lists the level's junctions and roads with their ids, lengths and points, finds the nearest road point and the roads near a
     /// place, even with a huge distance, and refuses input that is not finite; a road of one point is left out. Catches a junction or road a mod
     /// cannot reach, a share or distance measured from the wrong end, a search that throws on bad input, or one that walks every grid cell a huge
