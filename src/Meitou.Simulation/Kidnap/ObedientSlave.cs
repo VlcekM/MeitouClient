@@ -43,13 +43,19 @@ public static class ObedientSlave
     /// <summary>
     /// The slave state changed to <paramref name="state"/> (<c>FUN_1405a4940</c>, only when it differs): becoming a slave destroys the orders and the
     /// perma-jobs and adds the job toward the owner; leaving slavery removes the job only, or, with none in the list, destroys the orders and the
-    /// perma-jobs (<c>FUN_14032e0d0</c>, <b>Verified</b>). A player character's list only; an NPC slave obeys again
-    /// (<see cref="CharacterCold.ObedienceLost"/>).
+    /// perma-jobs (<c>FUN_14032e0d0</c>, <b>Verified</b>). A player character's list holds the job; an NPC slave holds it in effect (engine choice:
+    /// entering state 1 turns the jobs switch on and requests a replan, matching <see cref="PermaJobs.Add"/>, since spawned NPCs start with it off,
+    /// #1826).
     /// </summary>
     internal static void StateChanged(World world, CharacterCold cold, byte state)
     {
         cold.ObedienceLost = false;
-        if (!cold.IsPlayer) return;
+        if (!cold.IsPlayer)
+        {
+            if (state == 1) ObeyAgain(cold);
+            return;
+        }
+
         if (state == 1)
         {
             Reset(world, cold);
@@ -70,16 +76,32 @@ public static class ObedientSlave
     /// <summary>
     /// The owner's orders object reset that processing (<c>FUN_14035aa20</c>), chaining (<c>FUN_14032e590</c>) and the state setter share: the
     /// one-shot orders and the perma-jobs are destroyed and the job is added toward the owner (a character the master squad's leader stands in for).
-    /// A player character's only; an NPC slave obeys again (<see cref="CharacterCold.ObedienceLost"/>).
+    /// A player character's list holds the job; an NPC slave obeys again (<see cref="CharacterCold.ObedienceLost"/>), with its jobs switch turned on
+    /// and a replan requested (engine choice, #1826).
     /// </summary>
     internal static void Reset(World world, CharacterCold cold)
     {
         cold.ObedienceLost = false;
-        if (!cold.IsPlayer) return;
+        if (!cold.IsPlayer)
+        {
+            ObeyAgain(cold);
+            return;
+        }
+
         Destroy(world, cold);
         var owner = OwnerOf(world, cold);
         PermaJobs.Add(cold, TaskType.SlaveObedience, owner is { } o ? PermaJob.OfCharacter(TaskType.SlaveObedience, o)
                 : PermaJob.Untargeted(TaskType.SlaveObedience));
+    }
+
+    /// <summary>
+    /// An NPC slave obeys its master's Slave goals: its jobs switch, off on a spawned NPC and checked by <see cref="AiSystem.ObeyedRoles"/>, is
+    /// turned on and a replan requested, as <see cref="PermaJobs.Add"/> does (engine choice, #1826).
+    /// </summary>
+    static void ObeyAgain(CharacterCold cold)
+    {
+        cold.Orders |= CharacterOrders.Jobs;
+        DecisionSystem.Replan(cold);
     }
 
     /// <summary>

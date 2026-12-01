@@ -42,16 +42,25 @@ public sealed partial class ProductionSystem
         bool changed = Array.Exists(m.Inputs, i => i.Invalid) && TakeRidOf(world, cold, inv, at, m);
         changed |= PutCarried(inv, m);
 
+        // When the worker already carries output that a storage or machine takes (152, or a full machine/bench), deliver what is already carried
+        // before taking more from the machine: otherwise, delivering to a machine with less room than TakeCount takes more on every trip until the
+        // worker's inventory fills (#1812). A non-full manual machine still skips stray carried output (#388).
+        bool full = m.Output is { Full: true } || m.Craft is { } c && CraftFull(c);
+        if ((full || autoHaul) && OutputStorage(world, site, m, cold, at) is { } carriedInto)
+        {
+            if (changed) world.Machines.Touch();
+            return Go(cold, carriedInto, null);
+        }
+
         bool took = TakeFullOutput(world, cold, inv, at, site, m, autoHaul);
         took |= TakeFullBench(world, cold, inv, at, site, m);
         changed |= took;
         if (changed) world.Machines.Touch();
 
-        // The carried output goes to the storage once a full output was taken, or while the output stays full (no room to take it): not for a
-        // stray unit, which sent a miner on a trip for every piece of ore it carried (#388). The 152 order takes any carried output there.
-        bool full = m.Output is { Full: true } || m.Craft is { } c && CraftFull(c);
+        // The carried output goes to the storage once a full output was taken: if nothing was taken and full/autoHaul held, OutputStorage already
+        // returned null above; a non-full manual machine skips stray carried output (#388).
         bool unload = took || full || autoHaul;
-        if (unload && OutputStorage(world, site, m, cold, at) is { } into) return Go(cold, into, null);
+        if (took && OutputStorage(world, site, m, cold, at) is { } into) return Go(cold, into, null);
 
         if (autoHaul || m.Craft is { Queue.Count: 0 }) return false;
 
