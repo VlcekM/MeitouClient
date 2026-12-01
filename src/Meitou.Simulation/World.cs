@@ -565,8 +565,9 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SleepersStayFix { get; set; } = true;
     /// <summary>
-    /// A research queue drop ignores a queued research's unmet requirement that is not in the queue, which no order can satisfy (Fixes settings,
-    /// Meitou, #1703; <see cref="Production.ProductionSystem"/>); off, such a requirement refuses every drop, as the game does
+    /// A research queue drop is refused only when it puts a research ahead of a queued prerequisite that stood ahead of it, so an unqueued
+    /// prerequisite or a queue already out of order no longer blocks every drop (Fixes settings, Meitou, #1703, #1861;
+    /// <see cref="Production.ProductionSystem"/>); off, such a queue refuses every drop, as the game does
     /// (docs/optional-fixes.md "Research queue stuck by a missing prerequisite").
     /// </summary>
     public bool ResearchOrderFix { get; set; } = true;

@@ -90,9 +90,16 @@ original's behaviour), or is to get one.
   one queued research with an unqueued unfinished requirement (such as in a loaded save before the queue is pruned) refuses every drop. In #1703's
   save Rain Collector (needs Wells II) and Crossbow Turret Spotlight Fitting (needs Mounted Crossbows II) are queued without their requirements,
   and moving Electrical Crafting from last to first is refused.
-- **Fix** (Fixes setting "Reorder research freely", `World.ResearchOrderFix`, on by default): the drop check passes over an unmet requirement that is not
-  queued, which no order can satisfy; a research still cannot move ahead of a queued requirement. **Observed** (the same probe with the fix): the move
-  puts Electrical Crafting first.
+- **Also stuck** (#1861, **Verified**: the same decompile; a headless probe of the report's save with the fix off): the check tests the swap of the
+  drop's two endpoints, but the drop removes and reinserts, so it accepts dragging a research ahead of a queued prerequisite. In the report's queue
+  (Tech Level 2 first, its prerequisite Small House seventh) every drop is refused. From a queue with Small House second and Tech Level 2 third,
+  dropping Tech Level 2 onto the first entry is accepted and puts it ahead of Small House; the next drop is then refused.
+- **Fix** (Fixes setting "Reorder research freely", `World.ResearchOrderFix`, on by default): a drop is judged by the order it makes
+  (`ProductionSystem.KeepsQueuedOrder`): it is refused only when it puts a research ahead of a queued prerequisite that stood ahead of it before.
+  An unmet requirement that is not queued, which no order can satisfy, and a queue already out of order no longer block a drop, and a drop may put
+  such a queue right. **Observed** (the same probes with the fix): #1703's move puts Electrical Crafting first; in #1861's queue Indoor Lighting
+  dropped onto Storage Boxes: Ore goes second, Small House dropped onto Tech Level 2 goes ahead of it, and Tech Level 2 dropped back onto the
+  first entry (ahead of Small House) is refused.
 
 ## Upgrades that owe nothing (#1786)
 
