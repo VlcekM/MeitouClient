@@ -1,6 +1,10 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.World;
 using Meitou.Game.Building;
+using Meitou.Simulation.Navigation;
+using static Meitou.Tests.Gameplay.EconomyTests;
 
 namespace Meitou.Tests.Game;
 
@@ -62,6 +66,38 @@ public sealed class PlacementCheckTests
     /// Interior furniture.
     /// </summary>
     static BuildingBuildData Furniture() => new() { Id = "f", Name = "f", IsInteriorFurniture = true };
+
+    /// <summary>
+    /// A ceiling fixture and furniture directly beneath it may be queued in either order. Two pieces sharing the same volume still collide.
+    /// </summary>
+    [Theory]
+    [InlineData(12, 0, PlacementFailure.None)]
+    [InlineData(0, 12, PlacementFailure.None)]
+    [InlineData(0, 0, PlacementFailure.TooCloseToBuilding)]
+    public void Queued_indoor_furniture_uses_its_3D_footprint(int ghostY, int queuedY, PlacementFailure expected)
+    {
+        var part = Db(Rec("part", FcsRecordType.BuildingPart, r => r.Bools["affects footprint"] = true)).Find("part")!;
+        PlacedMesh[] parts = [new("mesh", Matrix4x4.Identity, part, part, "part", PlacedKind.BuildingPart)];
+        var footprint = new BuildingFootprint([new(-2, -2), new(2, -2), new(2, 2), new(-2, 2)], 0, 4);
+        var services = new PlacementServices
+        {
+            Ground = (_, _) => 0,
+            Footprint = _ => footprint,
+            PartBounds = _ => (new Vector3(-2, 0, -2), new Vector3(2, 4, 2)),
+            StaticAround = (_, _) => [],
+        };
+        var at = Vector3.UnitY * queuedY;
+        var queued = new QueuedGhost(Furniture(), at, Quaternion.Identity, 0, footprint.Hull, "house")
+        {
+            Boxes = PlacementCheck.FootprintBoxes(parts, services.PartBounds, at, Quaternion.Identity),
+        };
+        var query = Ghost(Furniture()) with
+        {
+            On = OwnedFloor(), Position = Vector3.UnitY * ghostY, Queued = [queued], Parts = parts, Services = services,
+        };
+
+        Assert.Equal(expected, PlacementCheck.Evaluate(query));
+    }
 
     [Fact]
     public void Interior_furniture_may_stand_on_a_carriers_open_floor_but_not_on_bare_ground()

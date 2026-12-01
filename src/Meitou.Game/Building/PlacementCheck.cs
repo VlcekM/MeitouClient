@@ -15,7 +15,7 @@ public sealed record QueuedGhost(
 {
     /// <summary>
     /// Its footprint boxes where it stands (<see cref="PlacementCheck.FootprintBoxes(IReadOnlyList{PlacedMesh}, Func{string, ValueTuple{Vector3,
-    /// Vector3}?}, Vector3, Quaternion)"/>), what a ghost on the terrain is tested against; null when not known (then its <see cref="Hull"/> is).
+    /// Vector3}?}, Vector3, Quaternion)"/>), what another ghost is tested against. Null when only the <see cref="Hull"/> is known.
     /// </summary>
     public FootprintBox[]? Boxes { get; init; }
 
@@ -523,7 +523,7 @@ public static class PlacementCheck
     /// What the ghost overlaps: the floor's edge, a building, a site, a queued ghost or a character; None when nothing. On the terrain (and snapped
     /// to a building's outside) its footprint boxes (<see cref="FootprintBoxes(PlacementQuery)"/>) are tested in 3D against the other buildings'
     /// collision, the farms' plant boxes and the queued ghosts' boxes, as the original does, also when the ghost has no collision of its own (a
-    /// farm, #1732); on a building's floor its footprint <paramref name="hull"/> (engine stand-in), when it has one.
+    /// farm, #1732). Indoors the queue also uses the boxes. Checks against the building and other placed objects use the footprint <paramref name="hull"/>.
     /// </summary>
     static PlacementFailure HullBlock(PlacementQuery q, Vector2[]? hull, Vector2 at, string? parent)
     {
@@ -608,8 +608,8 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// Whether a queued ghost meets the ghost: one of its footprint boxes meets one of <paramref name="boxes"/> (the original tests box against box),
-    /// else (on a floor, or a queued ghost without boxes) their footprints overlap at the same height.
+    /// Whether a queued ghost meets the current ghost. The original tests their footprint boxes against each other in 3D, indoors too.
+    /// A queued ghost with no box data uses the footprint fallback.
     /// </summary>
     static bool QueuedBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, string? parent)
     {
@@ -618,8 +618,9 @@ public static class PlacementCheck
         {
             if (OtherFloor(q, parent, queued.Parent, queued.Floor) || q.PassesQueued(queued)) continue;
 
-            if (boxes is not null && queued.Boxes is { } theirs)
+            if (queued.Boxes is { } theirs)
             {
+                boxes ??= FootprintBoxes(q);
                 if (Meets(boxes, theirs)) return true;
                 continue;
             }
