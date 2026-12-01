@@ -14,6 +14,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Towns and camps: gate guards stand on the original's four gate posts, facing out; a residents' camp piece on its home is drawn with the home's open interior (#1775, #1790)
 - Building and jobs: an upgrade that owes no materials finishes (Fixes option, Hybrid Stone Mine II); Shift on a quick right-click loot adds the Foraging animals job (#1778, #1786)
 - Squad tabs pulse when a member away from the camera is attacked, with the name still readable; portrait danger reads the threat to that character (#1779)
+- Item Furnace: the inventory window shows Total Metals and the Active button below the output progress bar (#1797)
 - Characters: the armour clipping fix is on by default (a saved off is turned on) and no longer pushes clear of hidden skin; heels mods' non-ASCII subfolders are skipped, as the original does (#1777)
 - Settings: Full screen offers Window, Borderless and Exclusive, Resolution lists the monitor's modes; new audio Output device row, and a change of the system's default device is now followed; storage put/take priorities only in the Meitou UI
 - F10 tools: Edit characters lists the inspected NPC; Rebuild navmesh zone rebuilds the zone under the camera, and a rebuilt mesh is always republished

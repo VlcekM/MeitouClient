@@ -1,9 +1,16 @@
 using System.Numerics;
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Ogre;
 using Meitou.Data.Ui;
+using Meitou.Game;
+using Meitou.Game.Host;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Production;
 
 namespace Meitou.Tests.Ui;
 
@@ -12,6 +19,41 @@ namespace Meitou.Tests.Ui;
 /// </summary>
 public class InventoryGeometryTests
 {
+    /// <summary>
+    /// An owned Item Furnace exposes its Active button below the output bar in the inventory window (#1797).
+    /// </summary>
+    [Fact, Slow]
+    public void Furnace_inventory_has_a_clickable_activation_button_below_its_output()
+    {
+        var db = InstallData.BaseGame;
+        Assert.SkipWhen(db is null, "No Kenshi install configured");
+        var constants = GameConstants.FromDatabase(db!);
+        var production = new ProductionSystem(db!, constants, BodyOptions.Default, new ItemFactory(db!, constants), null);
+        using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: [production]);
+        var world = session.World;
+        const string site = "furnace";
+        world.Buildings.Add(new BuildSite { Id = site, Record = "3959-gamedata.base", Owner = world.Player.Faction, Complete = true, Materials = [] });
+        world.RunTick();
+
+        var host = new MyGuiScreenHost(new());
+        host.Register("building", Building());
+        host.Open("building");
+        var ui = new PlayerInterface(session, (_, _) => 0, c => c.Position) { Width = 1920, Height = 1080, FaithfulScreens = host };
+        ui.Production.ShownMachine = site;
+        var bindings = new UiBindings();
+        ui.Production.BindMachineScreen("building", bindings);
+        var controls = host.Arrange(1920, 1080, _ => bindings).Single().Controls.ToList();
+        ui.Production.AddMachineContent("building", controls);
+
+        var button = Assert.Single(controls, c => c.Action == "meitou:machine-incinerate");
+        var bar = controls.Single(c => c.Name == "OutputProgressBar");
+        Assert.Equal("OFF", button.Caption);
+        Assert.True(button.Enabled);
+        var bounds = button.Bounds;
+        Assert.Same(button, MyGuiPresentation.HitTest(controls, bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+        Assert.True(button.Bounds.Y >= bar.Bounds.Y + bar.Bounds.Height);
+    }
+
     /// <summary>
     /// A UI mod's cell skin controls both dimensions; an absent skin retains the stock fallback.
     /// </summary>
@@ -202,7 +244,7 @@ public class InventoryGeometryTests
                   <Widget name="OutputProgressBar" position="0 50 175 25" align="Left Bottom"/>
                 </Widget>
               </Widget>
-              <Widget name="OutputDataPanel" position="0 150 195 150"/>
+              <Widget name="OutputDataPanel" position="0 150 195 150"><Property key="Visible" value="false"/></Widget>
             </Widget>
           </Widget>
         </Widget></MyGUI>
