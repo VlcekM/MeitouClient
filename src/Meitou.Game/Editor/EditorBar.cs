@@ -184,8 +184,9 @@ sealed class EditorBar
 
     /// <summary>
     /// The bar's people: its residents' leader (the barman) at a shopkeeper node, the first of their squad (the guard) at a guard node, and patrons
-    /// drawn from the town's bar squads, some on the seats left after the editor's characters' and some standing at the room's nodes. Rolled the same
-    /// each time (fixed seeds).
+    /// drawn from the town's bar squads, some on the seats left after the editor's characters' and some standing at the room's nodes. The seats
+    /// (all of them, nearest the focus first) are reserved before anyone stands, and no standing figure is put within <see cref="StandingClearance"/>
+    /// of a reserved seat or another standing figure. Rolled the same each time (fixed seeds).
     /// </summary>
     static List<(string Record, string? Faction, Vector3 Position, float Yaw, string Clip, int Seed)> MakeCrowd(
         GameDatabase db, IEnumerable<HomeSpot> seats, IEnumerable<HomeSpot> counter, IEnumerable<HomeSpot> posts, IEnumerable<HomeSpot> nodes)

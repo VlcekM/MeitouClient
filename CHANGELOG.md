@@ -3,12 +3,9 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
-## Unreleased
-
-- Character editor: standing bar patrons leave room for seated characters' legs (#1856).
-
 ## v0.25.0
 
+- Character editor: standing bar patrons leave room for seated characters' legs (#1856)
 - Simulation math (trigonometry, powers, logarithms, rotations) is correctly rounded, so the scripted replays hash the same on Windows and Linux (#1656)
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
 - Lights: player-built indoor lamps no longer light the ground outside their building's walls when lamp shadows are off (#1799)
