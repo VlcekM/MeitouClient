@@ -48,16 +48,16 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 342,
-    "areas": "Storage, navmesh, shown text"
+    "commits": 343,
+    "areas": "Navmesh, Hauling, Shown text"
   },
   "robgreen490": {
     "commits": 4,
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 73,
-    "areas": "Metal rendering, debug menu, presets"
+    "commits": 76,
+    "areas": "Metal rendering, Graphics presets"
   },
   "mattresspad": {
     "commits": 3,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 23,
-    "areas": "Medics, builders, turrets, locks, trade"
+    "commits": 26,
+    "areas": "Builders, Medic, Saves, Turrets"
   },
   "leviathanu158": {
     "commits": 1,
@@ -94,5 +94,9 @@
   "maybe1026": {
     "commits": 1,
     "areas": ""
+  },
+  "theonlyjoeenderman": {
+    "commits": 14,
+    "areas": "Factions, Saves, Control channel"
   }
 }
