@@ -106,6 +106,12 @@ public sealed record WorldLight(
     Vector3? FloorAnchor = null)
 {
     /// <summary>
+    /// The placement id of the building whose mask bounds a separately placed indoor fixture's light; null for none. Its own
+    /// <see cref="PlacementId"/> still identifies its power supply and emissive parts.
+    /// </summary>
+    public string? ContainerId { get; init; }
+
+    /// <summary>
     /// The signature before <c>FloorAnchor</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public WorldLight(

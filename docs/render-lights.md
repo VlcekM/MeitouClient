@@ -11,12 +11,15 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
 *From the code* (`WorldLamps`, `LampShaders`):
 
 - **Which lights.** The lights of every placed building and its exterior/interior layouts (`WorldLights.ForWorld`), read on a worker at start, plus the lights of buildings placed during play while they are complete (`WorldLamps.SetRuntime`, from the host's building diff, [simulation](simulation.md#buildings); placed as the world's, no interior layouts). The game switches a building's lights on when it completes ([construction tick](game/buildings-production.md#construction-tick)).
-  Interior lamps enter the grid only with a loaded owner mask (matched by the building prefix of their placement id). Their direct light is
+  Interior lamps enter the grid only with a loaded owner mask: a layout lamp's room is the building prefix of its placement id, a player-built
+  indoor fixture's its saved parent building (`WorldLight.ContainerId`; its own placement still sets its power and emitter id). Their direct light is
   clipped to its convex footprint and height range with a0.5-unit surface tolerance, no clipping while the lamps are traced (the rays stop the light at the walls; **Observed** bar set: the hull trimmed the wall round a door into a dark polygon) (see [zones](formats/zones.md#interior-masks)). Untraced, a surface lit as an interior (the room's walls and furniture, `giInterior`) takes its room's lamps 40 units past the footprint (`WorldLamps.RoomInteriorSlack`, `LAMP_ROOM_SLACK`); the rest keep the tight tolerance, so the street stays dark (**Observed**, the Storm House's teal tubes, lamp shadows off: the dark polygon round the doorway gone, the street through the door unchanged).
-  Masks above32 edges are unsupported; direct lamps have no occluder shadows within that hull.
+  **Observed** (#1799's save, lamp shadows off): two player-built Ceiling Lamps raise the wooden floor inside by 119 of 255 mean brightness and the
+  ground beside the house by under 1 (59 before the fixtures took their parent's mask). Masks above 32 edges are unsupported; direct lamps have
+  no occluder shadows within that hull.
   - Night-only lamps (`WorldLightRule.Night`: every building not indoors, [lights](formats/lights.md#when-a-light-is-on)) are left out while the daylight factor is above 0.1;
     the rest are always on. The `interiorlamps` switch (Meitou, default) keeps interior-layout lamps on by day too; Faithful: night only.
-    Player lamps placed during play are not interior lamps. A placed building's lamps are scaled by its power share (`SetRuntimePower`) and left out at 0.
+    A placed building's lamps follow their own day/night rule, are scaled by its power share (`SetRuntimePower`) and are left out at 0.
   - Lanterns characters carry (`CharacterAppearance.Lights`, [lights](formats/lights.md#carried-lanterns)) are posed with the character each frame
     (`CharacterRenderer.CollectLamps`) and binned after the others as `WorldLamps.Moving`; they are night-only.
 - **Binning.** Each frame, the lights whose reach overlaps a 64 × 64 grid of 128-unit cells around the eye (8192 units across, at most

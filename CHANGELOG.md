@@ -6,6 +6,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 ## v0.25.0
 
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
+- Lights: player-built indoor lamps no longer light the ground outside their building's walls when lamp shadows are off (#1799)
 - Town turrets show their gun stats, loaded shots and power when selected. Guards at their posts use the turret stance (#1827).
 - Off-screen fights skip dead squads, so loading a save can restore a carried corpse from one (#1813)
 - Stealth: a staggered failed KO no longer restarts, so the target fights back; a landed blow on a sneaking victim ends its sneaking (#1792)

@@ -479,7 +479,8 @@ internal sealed class WorldLamps : IDisposable
 
     /// <summary>
     /// The lamps that reach the grid of <paramref name="count"/> lamps around the eye (from <paramref name="x0"/>, <paramref name="z0"/>) and are lit
-    /// now; an interior lamp is kept only with its room, and each interior building gets an emitter id.
+    /// now; an interior lamp or an indoor fixture (<see cref="WorldLight.ContainerId"/>) is kept only with its room, and each such lamp gets an
+    /// emitter id.
     /// </summary>
     void CollectNear(float x0, float z0, int count, WorldObjectRenderer? objects, float daylight)
     {
@@ -492,10 +493,11 @@ internal sealed class WorldLamps : IDisposable
             if (l.Position.X + l.Radius < x0 || l.Position.X - l.Radius > x1
                 || l.Position.Z + l.Radius < z0 || l.Position.Z - l.Radius > z1) continue;
             if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) continue;
-            var room = l.Interior ? objects?.InteriorFor(l.PlacementId) : null;
+            string? owner = l.Interior ? l.PlacementId : l.ContainerId;
+            var room = owner is null ? null : objects?.InteriorFor(owner);
 
             // An unloaded or unrepresentable room must not turn its lights into unbounded outdoor lamps.
-            if (l.Interior && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) continue;
+            if (owner is not null && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) continue;
             _near.Add((i, room));
             if (room is not null && !_emitters.ContainsKey(l.PlacementId)) _emitters.Add(l.PlacementId, (uint)_emitters.Count + 1);
         }

@@ -197,7 +197,8 @@ sealed class BuildingSync(GameHost host)
         {
             var placement = Placement(site);
             if (ShownBuildings.TryGetValue(site.Id, out var shown) && shown.Record == site.Record && shown.Position == site.Position
-                    && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed)
+                    && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed
+                    && shown.Parent == site.Parent && shown.Outside == site.Outside)
             {
                 if (site.Complete && !shown.Complete) AddToNavmesh(site, placement);   // newly complete
                 UpdateLamps(site);
@@ -276,10 +277,17 @@ sealed class BuildingSync(GameHost host)
         WorldObjectLayout.Building(db, record, site.Id, site.Position, site.Rotation, new BuildingState { Identity = site.Id }, placed);
 
         // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one.
-        bool inBuilding = site.Parent is not null && !site.Outside && site.CampTown == FixtureTown.None;
-        bool indoors = WorldLights.IsIndoors(record, inBuilding);
-        lamps.SetRuntime(site.Id, placed.Select(p => WorldLights.FromPlaced(p, interior: false, indoors: indoors)));
+        // An indoor fixture's light is bounded by its parent's mask (docs/render-lights.md).
+        string? room = site.Outside || site.CampTown != FixtureTown.None ? null : site.Parent;
+        bool indoors = WorldLights.IsIndoors(record, room is not null);
+        lamps.SetRuntime(site.Id, placed.Select(p => RoomLight(p, indoors, room)));
     }
+
+    /// <summary>
+    /// A player building's light (<see cref="WorldLights.FromPlaced"/>), bounded by the mask of <paramref name="room"/> when it stands in one.
+    /// </summary>
+    static WorldLight RoomLight(PlacedLight p, bool indoors, string? room) =>
+        WorldLights.FromPlaced(p, interior: false, indoors: indoors) with { ContainerId = room };
 
     /// <summary>
     /// A building's effects (a campfire's fire; docs/formats/lights.md "Effects on buildings") run while it is complete, as its lamps.
