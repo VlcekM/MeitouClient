@@ -24,7 +24,8 @@ public static class RangedTuning
     public const float BarrelHeight = 15, BarrelForward = 8;
 
     /// <summary>
-    /// Height above the feet the aim point (the original's bone <c>Bip01 Spine2</c>) stands for.
+    /// Height above the feet the aim point (the original's bone <c>Bip01 Spine2</c>) stands for on a standing human of standard height (hull height
+    /// 17; scaled with hull height for other upright people, while animals and lying bodies aim at <see cref="CombatSystem.HullHalf"/>'s Y).
     /// </summary>
     public const float AimHeight = 13;
 
@@ -171,17 +172,33 @@ public sealed partial class CombatSystem : IProjectileSource
             MathF.Cos(c.Yaw) * RangedTuning.BarrelForward);
 
     /// <summary>
-    /// The aim point (<c>FUN_140436d10</c>): the target's spine (here <see cref="RangedTuning.AimHeight"/> above its feet) plus its velocity times
-    /// the bolt's flight time over the distance from the barrel (the lead, <b>Verified</b> in the disassembly).
+    /// The aim point (<c>FUN_140436d10</c>): the target's spine (<c>Bip01 Spine2</c> for people, <c>Bip01 Spine1</c> for animals) plus its velocity
+    /// times the bolt's flight time over the distance from the barrel (the lead, <b>Verified</b> in the disassembly). Meitou has no posed simulation
+    /// skeleton: an animal or lying body aims at the vertical centre of its click hull (<see cref="HullHalf"/> Y), an upright person at
+    /// <see cref="RangedTuning.AimHeight"/> scaled by its hull height relative to the 17-unit human hull.
     /// </summary>
     static Vector3 AimPoint(Vector3 barrel, in CharacterHot target, CharacterCold? cold, float shotSpeed)
     {
-        // A lying body's spine is near the ground: the middle of its lying hull (Meitou; the original reads the posed Bip01 Spine2).
-        float height = cold is { Race: not null } && Lying(cold) ? HullHalf(cold).Y : RangedTuning.AimHeight;
+        float height = AimHeightOf(cold);
         var spine = target.Position + new Vector3(0, height, 0);
         float flight = Vector3.Distance(barrel, spine) / MathF.Max(shotSpeed, 1);
 
         return spine + target.Velocity * flight;
+    }
+
+    /// <summary>
+    /// Height above the feet to aim at for <paramref name="cold"/>: the hull centre for animals (whose <c>Bip01 Spine1</c> lies mid-hull and whose
+    /// hulls can be shorter than 13, such as bonedogs and goats) and lying bodies; for upright people, <see cref="RangedTuning.AimHeight"/> scaled
+    /// with the hull height relative to a standard 17-unit human hull.
+    /// </summary>
+    static float AimHeightOf(CharacterCold? cold)
+    {
+        if (cold is not { Race: not null }) return RangedTuning.AimHeight;
+
+        float halfY = HullHalf(cold).Y;
+        if (Lying(cold) || Factions.SquadRegistry.IsAnimal(cold)) return halfY;
+
+        return RangedTuning.AimHeight * (halfY / 8.5f);
     }
 
     /// <summary>

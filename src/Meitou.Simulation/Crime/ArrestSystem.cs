@@ -1202,7 +1202,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// </summary>
     bool StepFight(World world, Arrest a, int g, int t, CharacterCold gc, CharacterCold tc, ref CharacterHot gn, float dt)
     {
-        if (tc.Medical is { Incapacitated: true }) return StepTargetDown(world, a, g, gc, dt);
+        // State 7 (isTargetDown, FUN_14099a5a0) holds for a carried character too, conscious or not: snatch it instead of fighting.
+        if (DownedOrCarried(tc)) return StepTargetDown(world, a, g, gc, dt);
         if (gn.Task == (byte)CharacterTask.Attack || gc.InCombat || a.Time < 1) return true;
         if (LostTarget(world, g, a.Target)) return End(world, a, ArrestEventKind.GaveUp);
 
@@ -1256,7 +1257,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
 
     /// <summary>
     /// Whether the Fixes option <see cref="ArrestSettings.LiftFix"/> holds back the lift of the arrest order <paramref name="order"/> (240, 213) of
-    /// the guard at <paramref name="g"/>: its target is down and another character of his faction carries it, or no cage is free for it
+    /// the guard at <paramref name="g"/>: its target is downed or carried and another character of his faction carries it, or no cage is free for it
     /// (<see cref="GuardCage"/>). Meitou fix (#339): the original's lift asks neither, so guards at a full station pass the same body round. Its
     /// desire is then 0 (<see cref="Ai.OrderDesire"/>). A pure read but for the lazy duty lookup (serial phases).
     /// </summary>
@@ -1264,11 +1265,16 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var table = world.Characters;
         if (!Settings.LiftFix || !table.TryResolveNext(order.Target, out int t)) return false;
-        if (table.Cold(t) is not { Medical.Incapacitated: true } tc) return false;
+        if (table.Cold(t) is not { } tc || !DownedOrCarried(tc)) return false;
 
         var gc = table.Cold(g)!;
         return CarriedByAlly(world, gc, tc) || GuardCage(world, g, ArrestOf(order)) is null;
     }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is knocked out or carried: both hold state 7 <c>isTargetDown</c> (a carried body meets it conscious too).
+    /// </summary>
+    static bool DownedOrCarried(CharacterCold c) => c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone;
 
     /// <summary>
     /// Whether <paramref name="target"/> is carried by another character of the guard's faction.

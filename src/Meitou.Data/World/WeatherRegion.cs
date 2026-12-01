@@ -233,16 +233,15 @@ public sealed class WeatherRegion
         double t = now.Minutes;
         var season = Season.Season;
 
-        int entry = pick >= 0 ? pick : Choose(season, now.WholeHour);
+        int entry = pick >= 0 ? pick : Choose(season, now);
         var chosen = season.Weathers[entry];
         int minutes = RollMinutes(chosen.MinMinutes, chosen.MaxMinutes);
         double end = t + minutes;
         if (chosen.Weather.HasTimeWindow)
         {
-            // Cut at today's end time (Verified, FUN_1409dcf60: also when already past). One chosen in the window's last hour, which the inclusive
-            // window test accepts, so ends at once in the original and is chosen again every update until the hour is out; here it ends at the next
-            // whole hour (engine choice: one change instead of one a frame). Skipping a past cut ran Venge's beams, chosen at 23:xx, through the
-            // night (#374).
+            // Cut at today's end time (Verified, FUN_1409dcf60: also when already past). Choose skips past-cutoff weathers whenever another
+            // eligible weather exists; if none does (or a manual pick forced one), ending at the next whole hour avoids re-rolling every update
+            // while still never running Venge's beams through the night (#374).
             double cut = now.Day * WeatherTime.MinutesPerDay + chosen.Weather.EndTime * 60.0;
             if (cut <= t) cut = (Math.Floor(t / 60) + 1) * 60;
             end = Math.Min(end, cut);
@@ -276,17 +275,17 @@ public sealed class WeatherRegion
 
     /// <summary>
     /// The index of the season's next weather: a weighted pick among the weathers with weight above 0 that are not out of their time window (the
-    /// controller's whole hour in [start, end]); a single candidate is taken as is, none gives the season's last weather.
+    /// controller's whole hour in [start, end]); a single candidate is taken as is, none gives the season's last weather. A weather whose today's
+    /// <c>end time</c> cutoff is already past ends on the very next update in the original (<c>FUN_1409dcf60</c>), so any other eligible weather
+    /// wins at once; only when none exists do past-cutoff weathers remain in the pool.
     /// </summary>
-    int Choose(SeasonDef season, int hour)
+    int Choose(SeasonDef season, WeatherTime now)
     {
+        int hour = now.WholeHour;
+        double t = now.Minutes;
         var candidates = new List<int>(season.Weathers.Count);
-        long sum = 0;
-        for (int i = 0; i < season.Weathers.Count; i++)
-        {
-            var w = season.Weathers[i];
-            if (w.Weight > 0 && w.Weather.IsInWindow(hour)) { candidates.Add(i); sum += w.Weight; }
-        }
+        long sum = CollectCandidates(season, now, hour, t, skipPastEnd: true, candidates);
+        if (candidates.Count == 0) sum = CollectCandidates(season, now, hour, t, skipPastEnd: false, candidates);
         if (candidates.Count == 0) return season.Weathers.Count - 1;
         if (candidates.Count == 1) return candidates[0];
         double r = _random.NextDouble() * sum;
@@ -298,6 +297,30 @@ public sealed class WeatherRegion
         }
         return candidates[^1];
     }
+
+    /// <summary>
+    /// Appends the indices of positive-weight in-window weathers in <paramref name="season"/> to <paramref name="candidates"/> and returns their
+    /// combined weight.
+    /// </summary>
+    static long CollectCandidates(SeasonDef season, WeatherTime now, int hour, double t, bool skipPastEnd, List<int> candidates)
+    {
+        long sum = 0;
+        for (int i = 0; i < season.Weathers.Count; i++)
+        {
+            var w = season.Weathers[i];
+            if (w.Weight <= 0 || !w.Weather.IsInWindow(hour)) continue;
+            if (skipPastEnd && PastEndTime(w.Weather, now, t)) continue;
+            candidates.Add(i);
+            sum += w.Weight;
+        }
+        return sum;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="w"/> has a time window whose today's end time is already at or before <paramref name="t"/>.
+    /// </summary>
+    static bool PastEndTime(WeatherDef w, WeatherTime now, double t) =>
+        w.HasTimeWindow && now.Day * WeatherTime.MinutesPerDay + w.EndTime * 60.0 <= t;
 
     /// <summary>
     /// A whole number of minutes in [min, max], both inclusive: <c>min + trunc(r · (max − min + 1))</c>.
