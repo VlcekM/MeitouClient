@@ -303,19 +303,16 @@ public class AiTests(ITestOutputHelper output)
 
     /// <summary>
     /// The synthetic town with two buildings: a shop (a shopkeeper node, two beds) east of the centre and a house (three beds,
-    /// <paramref name="bedGap"/> apart) west of it.
+    /// <paramref name="bedGap"/> apart) west of it; each bed of <paramref name="bedRecord"/> when given.
     /// </summary>
-    internal static PopulationData WithHomes(GameDatabase db, out TownBuilding shop, out TownBuilding house, float bedGap = 10, bool chair = false)
+    internal static PopulationData WithHomes(GameDatabase db, out TownBuilding shop, out TownBuilding house, float bedGap = 10, bool chair = false,
+        string? bedRecord = null)
     {
         Vector3 At(float dx, float dz) => new(Centre.X + dx, 300, Centre.Z + dz);
+        HomeSpot Bed(float dx, float dz) => new(HomeSpotKind.Bed, At(dx, dz), 0) { Record = bedRecord };
         shop = new TownBuilding("shop", "b-shop", "Shop", At(80, 0), 0, true, false,
-            [new HomeSpot(HomeSpotKind.Shopkeeper, At(80, 12), 0), new HomeSpot(HomeSpotKind.Bed, At(90, 0), 0),
-                    new HomeSpot(HomeSpotKind.Bed, At(90, -10), 0)]);
-        List<HomeSpot> spots =
-            [
-                new HomeSpot(HomeSpotKind.Bed, At(-90, 0), 0), new HomeSpot(HomeSpotKind.Bed, At(-90, bedGap), 0),
-                new HomeSpot(HomeSpotKind.Bed, At(-90, 2 * bedGap), 0),
-            ];
+            [new HomeSpot(HomeSpotKind.Shopkeeper, At(80, 12), 0), Bed(90, 0), Bed(90, -10)]);
+        List<HomeSpot> spots = [Bed(-90, 0), Bed(-90, bedGap), Bed(-90, 2 * bedGap)];
         if (chair) spots.Add(new HomeSpot(HomeSpotKind.Chair, At(-70, -10), 0));   // a piece 43 Staying home sits on
         house = new TownBuilding("house", "b-house", "House", At(-80, 0), 0, false, false, spots);
         return PopulationData.Create(db, [new TownPlacement("inst", "30-t", Centre, null)], buildings: new Dictionary<string,
@@ -366,6 +363,52 @@ public class AiTests(ITestOutputHelper output)
             Assert.Equal(Math.Min(beds.Count, sleepers.Count), lying.Count);
             Assert.All(sleepers.Except(lying), m => Assert.NotEqual(TaskType.GoHomeAndGoToBed, world.Characters.Cold(m.Slot)!.Ai!.Goal?.Task.Type));
         }
+    }
+
+    /// <summary>
+    /// A town's residents sleep in their own home's beds although the player took over another house of the town and prices its beds for NPCs
+    /// (<see cref="BedSystem.PlayerBedRent"/>, docs/modding.md): only a squad that does not live there (a visitor, or one the takeover left without a
+    /// home) rents one. Catches the AI asking every squad in a town for a rentable bed first, which had a vassal town's people leave their homes to
+    /// pay for the player's hotel beds every night.
+    /// </summary>
+    [Fact]
+    public void A_towns_residents_with_a_home_sleep_there_and_leave_the_players_priced_beds_alone()
+    {
+        var db = SyntheticTown.Database(2, extra: [.. Records(), .. RentRecords()],
+            changePatrol: p => p.References["AI packages"] = [Ref("111-t", 0), Ref("112-t", 1)]);
+        var data = WithHomes(db, out var shop, out var house, bedRecord: "191-t");
+        using var world = Town(1, out _, data, null, more: StandardParts.FirstAid);
+        world.Player.Faction = data.FactionIndex("204-gamedata.base");
+        world.RunTicks(400);
+        var squads = world.Squads.All.Where(s => s.TemplateId == "10-t").ToList();
+        var shopSquad = squads.Single(s => s.Ai!.Home == shop);
+
+        Assert.True(world.Fixtures.TakeOverBuilding(world, house.Key));
+
+        world.SystemOf<BedSystem>()!.PlayerBedRent = (_, _, _) => 100;
+        foreach (var squad in squads) squad.Money = 5000;
+        world.GameHours = 24 + 22.5;
+        world.RunTicks(1200);
+        var lying = shopSquad.Members.Where(m => world.Characters.Cold(m.Slot)!.InSomething == HeldState.Bed).ToList();
+        var houseBeds = world.Fixtures.OfBuilding(house.Key).Where(f => f.Kind == FixtureKind.Bed).ToList();
+
+        Assert.True(shopSquad.Town >= 0 && shopSquad.Faction != world.Player.Faction);
+        Assert.Equal(3, houseBeds.Count(f => f.Owner == world.Player.Faction && f.Indoors));
+        Assert.NotEmpty(lying);
+        Assert.All(lying, m => Assert.StartsWith(shop.Key, world.Characters.Cold(m.Slot)!.InWhat));
+        Assert.Equal(5000, shopSquad.Money);
+    }
+
+    /// <summary>
+    /// A bed (BF_BED) for the homes' bed spots and the records of the homes' buildings, which a takeover needs.
+    /// </summary>
+    static List<FcsRecord> RentRecords()
+    {
+        var function = Rec("190-t", FcsRecordType.BuildingFunctionality, "Bed function");
+        function.Ints["function"] = TownBuildings.BedFunction;
+        var bed = Rec("191-t", FcsRecordType.Building, "Town bed");
+        bed.References["functionality"] = [Ref("190-t", 0)];
+        return [function, bed, Rec("b-shop", FcsRecordType.Building, "Shop"), Rec("b-house", FcsRecordType.Building, "House")];
     }
 
     /// <summary>

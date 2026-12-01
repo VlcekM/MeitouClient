@@ -3472,13 +3472,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// occupier's bed of the town it holds, else the NPC bed search (a free bed of its home building, else of its town). A squad without a town takes
     /// only its own or an ally's beds within <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED
     /// buildings in the zones around it (engine choice for the range). Null for a home with such beds (their list is the search's only candidates,
-    /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in any town takes a bed of the player's it can rent there first
-    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds), so a building the player owns in another faction's
-    /// town rents out too.
+    /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in any town (a squad that does not belong to it: the town's residents sleep at
+    /// home) takes a bed of the player's it can rent there first (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's
+    /// beds), so a building the player owns in another faction's town rents out too.
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (!board.InTown.IsNone && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
+        if (Visits(board, mind) && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
         if (HomeBedClaims.HasBeds(world, board, mind)) return null;
         if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind) is { } own) return own;
         if (board.Home is null && !mind.HomeUnreachable && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;
@@ -3488,6 +3488,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var relations = data.Relations;
         return world.Fixtures.FindBed(world, slot, relations, f => Locks.FixtureRegistry.OutOfTownlessReach(at, self.Faction, relations, f));
     }
+
+    /// <summary>
+    /// Whether the squad stands in a town it does not belong to (<see cref="Blackboard.InTown"/> set, the squad's own town another or none).
+    /// </summary>
+    static bool Visits(Blackboard board, AiMind mind) => !board.InTown.IsNone && (mind.Squad.Town < 0 || mind.Squad.Town != board.InTown.Site);
 
     /// <summary>
     /// Whether a sleeper has a bed to go to: lying in one, a free bed of its home no squad mate claimed (<see cref="HomeBedClaims.Of"/>), or a

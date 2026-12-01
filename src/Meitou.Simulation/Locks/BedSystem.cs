@@ -83,7 +83,7 @@ public sealed class BedSettings
     /// </summary>
     public int Walks { get; init; } = 3;
     /// <summary>
-    /// A rented bed paid for this many game hours ago is free again for the payer's faction (<b>Observed</b>, <c>FUN_1403576c0</c>: 24).
+    /// A rented bed paid for less than this many game hours ago is free for the payer (<b>Verified</b>, <c>FUN_1403576c0</c>'s constant: 24).
     /// </summary>
     public double RentHours { get; init; } = 24;
 }
@@ -132,6 +132,13 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// never saved, Verified by references; Meitou saves it as `meitou rent` keys on the CAMERA, engine choice).
     /// </summary>
     readonly SortedDictionary<string, double> _paid = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// (Bed id, squad id) -&gt; the game hour an NPC squad last paid the player that bed's rent (engine API with <see cref="PlayerBedRent"/>): the
+    /// original's rule for the player's faction, per renting squad, so a squad pays once per <see cref="BedSettings.RentHours"/> however often its
+    /// members lie down. Not saved, as the original saves no payments; expired entries leave at the next payment.
+    /// </summary>
+    readonly SortedDictionary<(string Bed, int Squad), double> _npcPaid = new(NpcRentOrder.Instance);
 
     /// <summary>
     /// The player's faction's BF_BED beds in <see cref="FixtureRegistry.All"/> order, the only candidates of <see cref="RentableBed"/>: listed each
@@ -707,21 +714,43 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     bool MayRentAsNpc(World world, CharacterCold payer, Fixture bed, int cost)
     {
         if (!ChargesNpc(world, bed)) return true;
-        return cost >= 0 && world.Squads.Find(payer.SquadId) is { } squad && squad.Money >= cost;
+        if (cost < 0 || world.Squads.Find(payer.SquadId) is not { } squad) return false;
+
+        return RentedBy(world, bed, squad) || squad.Money >= cost;
     }
 
     /// <summary>
+    /// Whether <paramref name="squad"/> paid the rent of <paramref name="bed"/> less than <see cref="BedSettings.RentHours"/> ago.
+    /// </summary>
+    bool RentedBy(World world, Fixture bed, Factions.Squad squad) =>
+        _npcPaid.TryGetValue((bed.Id, squad.Id), out double when) && world.GameHours - when < Settings.RentHours;
+
+    /// <summary>
     /// Pays an NPC's rent once it (or the body it carried) lies in the bed (engine API with <see cref="PlayerBedRent"/>): from its squad's purse to
-    /// the player's money, each time it lies down (engine choice). Nothing for the player's characters (<see cref="Pay"/> paid already), a bed that
-    /// is not the player's, no hook, a free bed or a purse short of the rent. Serial phases only.
+    /// the player's money, at most once per <see cref="BedSettings.RentHours"/> for the bed and squad, as the player's faction pays (<see cref="Pay"/>).
+    /// Nothing for the player's characters (<see cref="Pay"/> paid already), a bed that is not the player's, no hook, a free bed, a bed the squad
+    /// rented already or a purse short of the rent. Serial phases only.
     /// </summary>
     public void SettleNpcRent(World world, int slot, Fixture bed, int cost)
     {
         if (cost <= 0 || !ChargesNpc(world, bed) || world.Characters.Cold(slot) is not { IsPlayer: false } payer) return;
-        if (world.Squads.Find(payer.SquadId) is not { } squad || squad.Money < cost) return;
+        if (world.Squads.Find(payer.SquadId) is not { } squad || RentedBy(world, bed, squad) || squad.Money < cost) return;
 
         squad.Money -= cost;
         world.Player.Money += cost;
+        ForgetExpiredNpcRents(world);
+        _npcPaid[(bed.Id, squad.Id)] = world.GameHours;
+    }
+
+    /// <summary>
+    /// Drops the NPC rents paid <see cref="BedSettings.RentHours"/> or more ago.
+    /// </summary>
+    void ForgetExpiredNpcRents(World world)
+    {
+        foreach (var (key, when) in _npcPaid.ToArray())
+        {
+            if (world.GameHours - when >= Settings.RentHours) _npcPaid.Remove(key);
+        }
     }
 
     /// <summary>
@@ -767,7 +796,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
             float d2 = Vector3.DistanceSquared(at, f.Position);
             if (d2 > bestD || !FixtureRegistry.IsFree(table, f) || !world.Fixtures.Reachable(world, f, c.Faction)) continue;
-            if (Cost(world, f, c.Faction) is not (> 0 and var cost) || cost > squad.Money) continue;
+            if (Cost(world, f, c.Faction) is not (> 0 and var cost) || cost > squad.Money && !RentedBy(world, f, squad)) continue;
             (best, bestD) = (f, d2);
         }
 
@@ -914,7 +943,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
-        if (_trips.Count == 0 && _paid.Count == 0) return;
+        if (_trips.Count == 0 && _paid.Count == 0 && _npcPaid.Count == 0) return;
         hasher.Add(0x42656473);
         hasher.Add(_trips.Count);
         foreach (var t in _trips) t.Hash(ref hasher);
@@ -924,5 +953,34 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             hasher.Add(Rng.StableHash(bed));
             hasher.Add(when);
         }
+
+        if (_npcPaid.Count == 0) return;
+        hasher.Add(_npcPaid.Count);
+        foreach (var ((bed, squad), when) in _npcPaid)
+        {
+            hasher.Add(Rng.StableHash(bed));
+            hasher.Add(squad);
+            hasher.Add(when);
+        }
+    }
+}
+
+/// <summary>
+/// The order of <see cref="BedSystem"/>'s NPC rents: by bed id (ordinal), then squad id, so their hash is stable.
+/// </summary>
+sealed class NpcRentOrder : IComparer<(string Bed, int Squad)>
+{
+    /// <summary>
+    /// The one instance.
+    /// </summary>
+    public static readonly NpcRentOrder Instance = new();
+
+    /// <summary>
+    /// Compares two rents' keys.
+    /// </summary>
+    public int Compare((string Bed, int Squad) x, (string Bed, int Squad) y)
+    {
+        int bed = string.CompareOrdinal(x.Bed, y.Bed);
+        return bed != 0 ? bed : x.Squad.CompareTo(y.Squad);
     }
 }
