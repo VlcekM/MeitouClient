@@ -349,11 +349,13 @@ public static class SaveLoader
             if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
 
             data.Guests.Read(site.Index, state);
-            if (state.Strings.GetValueOrDefault("replacementTown") is { Length: > 0 } replacement
-                && data.Db.Find(replacement) is { Type: FcsRecordType.Town } record)
-            {
+            if (state.Strings.GetValueOrDefault("replacementTown") is not { Length: > 0 } replacement) continue;
+
+            // A replacement the data lacks (a removed mod's TOWN) is kept in the save only: the town stands as its own record meanwhile.
+            if (data.Db.Find(replacement) is { Type: FcsRecordType.Town } record)
                 data.SetReplacement(site.Index, TownData.From(record));
-            }
+            else
+                site.KeepUnknownReplacement(replacement);
         }
 
         world.Fixtures.LayoutsFromSave(world, data, save, context.Handles);   // the layouts the original furnished the saved buildings with
@@ -654,6 +656,9 @@ public static class SaveLoader
         {
             loaded.Notes.Add($"{platoon.Name}: no placed town for its base town '{baseTown}' or no squad template; "
                 + "its platoon stays in the save only.");
+            if (IsResident(platoon) && HometownSite(platoon, context) is >= 0 and var home)
+                context.UnplacedResidents.Add(home);
+
             return;
         }
 
@@ -732,8 +737,7 @@ public static class SaveLoader
 
         // Several placed towns can be one TOWN (the four Waystations of 44854-rebirth.mod): the platoon's `hometown` handle names its own. A captive
         // the original split off a town's squad has that town's `hometown` and no `basetown` (#1271).
-        var named = Hand.Read(platoon.Record, "hometown");
-        int namedSite = named.Type == (int)FcsRecordType.Town && context.TownSites.TryGetValue((named.C, named.Cs), out int s) ? s : -1;
+        int namedSite = HometownSite(platoon, context);
         if (namedSite >= 0 && (baseTown.Length == 0 || IsBaseTown(data.Sites[namedSite], baseTown))) return namedSite;
 
         for (int i = 0; i < data.Sites.Count && baseTown.Length > 0; i++)
@@ -751,6 +755,21 @@ public static class SaveLoader
             origin = homeSite;
 
         return origin;
+    }
+
+    /// <summary>
+    /// Whether a saved platoon is a town's resident: it names a BUILDING as its <c>homebuilding</c>.
+    /// </summary>
+    static bool IsResident(SavePlatoon platoon) =>
+        Hand.Read(platoon.Record, "homebuilding") is { IsNull: false, Type: (int)FcsRecordType.Building };
+
+    /// <summary>
+    /// The placed town site the platoon's <c>hometown</c> handle names; -1 when it names none.
+    /// </summary>
+    static int HometownSite(SavePlatoon platoon, SavedPopulation context)
+    {
+        var named = Hand.Read(platoon.Record, "hometown");
+        return named.Type == (int)FcsRecordType.Town && context.TownSites.TryGetValue((named.C, named.Cs), out int s) ? s : -1;
     }
 
     /// <summary>
@@ -834,7 +853,7 @@ public static class SaveLoader
     /// </summary>
     internal static bool Unmade(SavePlatoon platoon) =>
         !platoon.IsLoaded && platoon.Record.Bools.GetValueOrDefault("never been activated") && platoon.CharCount > 0
-        && Hand.Read(platoon.Record, "homebuilding") is { IsNull: false, Type: (int)FcsRecordType.Building };
+        && IsResident(platoon);
 
     /// <summary>
     /// Whether a saved NPC platoon travels and so gets a roaming stand-in (<b>engine rule</b>, from the five saves of docs/formats/save.md: residents

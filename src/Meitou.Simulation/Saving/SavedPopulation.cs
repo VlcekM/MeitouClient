@@ -235,6 +235,14 @@ public sealed class SavedPopulation
     /// replacement-aware <c>basetown</c>.
     /// </summary>
     public bool MeitouWritten { get; init; }
+
+    /// <summary>
+    /// The town sites with a resident platoon (one with a <c>homebuilding</c>) the save names that stayed in the save only (its <c>basetown</c>
+    /// is no TOWN of the data, as a removed mod's): the original's resident handle that resolves to no platoon, which keeps the town from being
+    /// wiped out (docs/game/factions-squads-towns.md "Town wipe").
+    /// </summary>
+    public HashSet<int> UnplacedResidents { get; } = [];
+
     /// <summary>
     /// The save's handle table.
     /// </summary>

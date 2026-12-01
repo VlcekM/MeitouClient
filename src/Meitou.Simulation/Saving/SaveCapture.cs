@@ -748,7 +748,7 @@ public static partial class SaveCapture
             var replacement = data.Sites[site].Replacement;
             if (replacement is null && !town.Record.Strings.ContainsKey("replacementTown")) continue;
 
-            town.Record.Strings["replacementTown"] = replacement?.Id ?? "";
+            town.Record.Strings["replacementTown"] = replacement?.Id ?? data.Sites[site].UnknownReplacement ?? "";
             if (replacement is not null && data.Sites[site].Town.Faction is { } faction) town.Record.Strings["faction"] = faction;
         }
     }
