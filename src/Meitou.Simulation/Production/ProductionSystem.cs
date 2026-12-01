@@ -1011,7 +1011,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulTo = null;
         cold.HaulItem = null;
         var goal = GoalOf(world, site, m, n.Position);
-        if (!AtSite(world, n, site, m)) WalkToSite(ref n, cold, site, goal);
+        // Row 152's plan is 93 (Task_FillMachine) into the target storage or machine: when the hauler already carries output that a target takes
+        // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
+        if (cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id)
+            && OutputStorage(world, site, m, cold, n.Position) is { } carryInto)
+            Go(cold, carryInto, null);
+        else if (!AtSite(world, n, site, m))
+            WalkToSite(ref n, cold, site, goal);
         _sweep = true;
     }
 
