@@ -191,6 +191,27 @@ public class OgreMeshArmourFitTests
         }
     }
 
+    [Theory]
+    [InlineData(10.67f, 12.60f)]
+    [InlineData(2f, 6f)]
+    public void TuckUnderCoat_KeepsTrouserBandExtendingPastWaistOrHem(float bottom, float top)
+    {
+        var body = Cylinder(1f, 0f, 15f, rings: 30, sectors: 32);
+        var coat = Cylinder(1.5f, 3f, 15f, rings: 30, sectors: 48);
+        var cloth = Cylinder(1.4f, 0f, 12f, rings: 24, sectors: 32);
+        var band = Cylinder(1.8f, bottom, top, rings: 6, sectors: 16);
+        var bandIndices = band.Indices.Select(i => i + (uint)cloth.Positions.Length);
+        var legs = MakeMesh([.. cloth.Positions, .. band.Positions], [.. cloth.Normals, .. band.Normals], [.. cloth.Indices, .. bandIndices]);
+        var coatMesh = MakeMesh(coat.Positions, coat.Normals, coat.Indices);
+        var bodyMesh = MakeMesh(body.Positions, body.Normals, body.Indices);
+
+        OgreMeshArmourFit.TuckUnderCoat(legs, coatMesh, bodyMesh);
+
+        var fitted = ReadPositions(legs);
+        for (int i = 0; i < band.Positions.Length; i++)
+            Assert.Equal(band.Positions[i].Y, fitted[cloth.Positions.Length + i].Y);
+    }
+
     [Fact]
     public void TuckUnderCoat_SkipsShortVest()
     {
