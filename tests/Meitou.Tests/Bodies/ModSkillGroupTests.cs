@@ -38,19 +38,20 @@ public sealed class ModSkillGroupTests
     }
 
     /// <summary>
-    /// A group's heading takes a line of the column's room: the Thievery column holds 10 ungrouped skills, but only 9 in one group. Catches a
-    /// column overflowing the window because headings went uncounted.
+    /// A column's rows keep 20 px up to 14 lines, then share the 296 px panel down to 18 lines' height, and past 18 the panel shows 18 and the rest
+    /// scroll: 25 lines show 18 and hide 7. Catches a crowded column squeezing its rows unreadably small, or hiding lines with nothing to scroll.
     /// </summary>
     [Fact]
-    public void A_group_heading_takes_a_line_of_the_columns_room()
+    public void A_column_past_18_lines_keeps_its_row_height_and_scrolls_the_rest()
     {
-        var ungrouped = Enumerable.Range(0, 9).Select(i => Skill($"plain{i}", SkillColumn.Thievery)).ToList();
-        var grouped = Enumerable.Range(0, 8).Select(i => Skill($"grouped{i}", SkillColumn.Thievery, "Beasts")).ToList();
+        Assert.Equal(20, ColumnScroll.RowHeight(14, 296, 1));
+        Assert.Equal(296f / 16, ColumnScroll.RowHeight(16, 296, 1));
 
-        Assert.True(StatsWindow.HasModRoom(Skill("plain9", SkillColumn.Thievery), ungrouped));
-        Assert.True(StatsWindow.HasModRoom(Skill("grouped8", SkillColumn.Thievery, "Beasts"), grouped));
-        grouped.Add(Skill("grouped8", SkillColumn.Thievery, "Beasts"));
-        Assert.False(StatsWindow.HasModRoom(Skill("grouped9", SkillColumn.Thievery, "Beasts"), grouped));
+        float crowded = ColumnScroll.RowHeight(25, 296, 1);
+
+        Assert.Equal(296f / 18, crowded);
+        Assert.Equal(18, ColumnScroll.Shown(296, crowded));
+        Assert.Equal(16, ColumnScroll.Shown(296, ColumnScroll.RowHeight(16, 296, 1)));
     }
 
     /// <summary>

@@ -69,10 +69,14 @@ sealed class StatsWindow(PlayerInterface player)
     ];
 
     /// <summary>
-    /// The rows a skill column fits at full row height (the column is 296 layout pixels high, rows 20), and the most it takes with code mods'
-    /// skills, whose rows then share its height.
+    /// Each column's first line shown (0 unless it scrolls) and the lines its panel cannot show, as laid out last.
     /// </summary>
-    const int ColumnLines = 14, MaxColumnLines = 18;
+    readonly int[] _firstLine = new int[StatPanels.Length], _hiddenLines = new int[StatPanels.Length];
+
+    /// <summary>
+    /// Each column's panel as laid out last; null while the window is shut or the column fits.
+    /// </summary>
+    readonly UiRect?[] _scrolledPanels = new UiRect?[StatPanels.Length];
 
     /// <summary>
     /// The prefix of a code mod's skill in <see cref="SelectedStat"/> and its rows' actions, before its index in <see cref="ModSkills.All"/>.
@@ -108,13 +112,22 @@ sealed class StatsWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="skill"/>'s column has room for it after the added skills and <paramref name="pending"/> unregistered ones: the
-    /// column's lines, its group headings counted, stay within <see cref="MaxColumnLines"/>.
+    /// The wheel over a skill column with more lines than it shows: a line a step (up shows earlier lines); false elsewhere, and always while the
+    /// column fits.
     /// </summary>
-    internal static bool HasModRoom(ModSkill skill, IEnumerable<ModSkill> pending)
+    internal bool StatsWheel(Vector2 p, float steps)
     {
-        ModSkill[] skills = [.. ModSkills.All, .. pending, skill];
-        return VanillaLines((int)skill.Column) + ModSkills.Lines(skills, skill.Column) <= MaxColumnLines;
+        if (steps == 0 || !player.FaithfulScreens.IsOpen("stats")) return false;
+
+        for (int column = 0; column < StatPanels.Length; column++)
+        {
+            if (_scrolledPanels[column] is not { } rect || !rect.Contains(p.X, p.Y)) continue;
+
+            _firstLine[column] = Math.Clamp(_firstLine[column] - Math.Sign(steps), 0, _hiddenLines[column]);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -151,21 +164,37 @@ sealed class StatsWindow(PlayerInterface player)
         {
             string name = column == 0 ? "AttributesPanel" : $"Skills{column}Panel";
             if (controls.FirstOrDefault(c => c.Name == name) is not { } panel) continue;
-            var rows = new StatColumn(controls, panel, name, player.UiScale, RowHeight(column, panel), attributeInk);
+            float rowHeight = RowHeight(column, panel);
+            Scroll(column, panel, rowHeight);
+            var rows = new StatColumn(controls, panel, name, player.UiScale, rowHeight, attributeInk, _firstLine[column]);
             rows.Add(column, lead, statInk);
+            rows.AddArrows(_hiddenLines[column]);
         }
 
         AddStatDescription(controls);
     }
 
     /// <summary>
-    /// A column's row height: 20 at the UI scale, less when its code mods' skills make more lines than fit.
+    /// A column's row height (<see cref="ColumnScroll.RowHeight"/>); a column of more lines than it shows scrolls (<see cref="StatsWheel"/>).
     /// </summary>
-    float RowHeight(int column, UiControl panel)
+    float RowHeight(int column, UiControl panel) => ColumnScroll.RowHeight(Lines(column), panel.Bounds.Height, player.UiScale);
+
+    /// <summary>
+    /// A column's lines: the game's rows and headings, then the code mods' skills and group headings.
+    /// </summary>
+    static int Lines(int column) =>
+        column == 0 ? VanillaLines(0) : VanillaLines(column) + ModSkills.Lines(ModSkills.All, (SkillColumn)column);
+
+    /// <summary>
+    /// How far <paramref name="column"/> may scroll at <paramref name="rowHeight"/>: the lines the panel cannot show, its first line kept within
+    /// them, and the panel the wheel scrolls it over.
+    /// </summary>
+    void Scroll(int column, UiControl panel, float rowHeight)
     {
-        float full = 20 * player.UiScale;
-        int lines = VanillaLines(column) + ModSkills.Lines(ModSkills.All, (SkillColumn)column);
-        return lines <= ColumnLines ? full : Math.Min(full, panel.Bounds.Height / lines);
+        int shown = ColumnScroll.Shown(panel.Bounds.Height, rowHeight);
+        _hiddenLines[column] = column == 0 ? 0 : Math.Max(0, Lines(column) - shown);
+        _firstLine[column] = Math.Clamp(_firstLine[column], 0, _hiddenLines[column]);
+        _scrolledPanels[column] = _hiddenLines[column] > 0 ? panel.Bounds : null;
     }
 
     /// <summary>
@@ -182,7 +211,8 @@ sealed class StatsWindow(PlayerInterface player)
     /// One column's rows as they are laid down from the panel's top: the game's stats under their headings, then the code mods' skills of the
     /// column, grouped ones under their own headings (<see cref="ModSkills.Listed"/>). <paramref name="attributeInk"/> colours the attributes column's game stats.
     /// </summary>
-    sealed class StatColumn(List<UiControl> controls, UiControl panel, string name, float scale, float rowHeight, string attributeInk)
+    sealed class StatColumn(List<UiControl> controls, UiControl panel, string name, float scale, float rowHeight, string attributeInk,
+        int firstLine)
     {
         /// <summary>
         /// The clip of every row: the panel within its own clip.
@@ -190,9 +220,9 @@ sealed class StatsWindow(PlayerInterface player)
         readonly UiRect _clip = panel.Bounds.Intersect(panel.Clip ?? panel.Bounds);
 
         /// <summary>
-        /// The next row's top.
+        /// The next row's top: the panel's, less the lines scrolled past.
         /// </summary>
-        float _y = panel.Bounds.Y;
+        float _y = panel.Bounds.Y - firstLine * rowHeight;
 
         /// <summary>
         /// Adds the column's rows for <paramref name="lead"/>.
@@ -210,6 +240,32 @@ sealed class StatsWindow(PlayerInterface player)
                 if (heading is not null) AddHeading($"{name}-mod-heading-{index}", heading);
                 AddModSkill(index, lead, statInk);
             }
+        }
+
+        /// <summary>
+        /// <c>^</c> at the top right while lines are scrolled past above and <c>v</c> at the bottom right while <paramref name="hidden"/> lines
+        /// are not all scrolled into view, left of the values.
+        /// </summary>
+        public void AddArrows(int hidden)
+        {
+            if (hidden == 0) return;
+
+            float shown = ColumnScroll.Shown(panel.Bounds.Height, rowHeight);
+            if (firstLine > 0) Arrow($"{name}-scroll-up", "^", panel.Bounds.Y);
+            if (firstLine < hidden) Arrow($"{name}-scroll-down", "v", panel.Bounds.Y + (shown - 1) * rowHeight);
+        }
+
+        /// <summary>
+        /// A scroll arrow on the row at <paramref name="top"/>.
+        /// </summary>
+        void Arrow(string controlName, string caption, float top)
+        {
+            var properties = new Dictionary<string, string>
+            {
+                ["FontName"] = "Kenshi_StandardFont_Medium", ["TextColour"] = PlayerInterface.TitleColour, ["TextAlign"] = "Center VCenter",
+            };
+            var bounds = new UiRect(panel.Bounds.X + panel.Bounds.Width - 46 * scale, top, 12 * scale, rowHeight);
+            controls.Add(new(controlName, "TextBox", bounds, caption, "", "", true, properties, Vector4.Zero, Pickable: false, Clip: _clip));
         }
 
         /// <summary>
@@ -259,6 +315,10 @@ sealed class StatsWindow(PlayerInterface player)
         void Text(string controlName, string caption, string font, string colour, string align, string action, bool heading = false,
             bool wrap = false)
         {
+            // A row scrolled out of the panel is left out, so it can't be pointed at over the description below.
+            float height = rowHeight * (wrap ? 2 : 1);
+            if (_y < panel.Bounds.Y - 0.5f || _y + height > panel.Bounds.Y + panel.Bounds.Height + 0.5f) return;
+
             var properties = new Dictionary<string, string> { ["FontName"] = font, ["TextColour"] = colour, ["TextAlign"] = align };
             if (wrap) properties["WordWrap"] = "true";
 
@@ -461,4 +521,30 @@ sealed class StatsWindow(PlayerInterface player)
         StatsEnumerated.Engineering => "Engineer",
         _ => stat.ToString(),
     };
+}
+/// <summary>
+/// A skill column's rows: their height, and how many show when the column scrolls.
+/// </summary>
+static class ColumnScroll
+{
+    /// <summary>
+    /// The rows a skill column fits at full row height (the column is 296 layout pixels high, rows 20), and the most it shows with code mods'
+    /// skills, whose rows then share its height; a column of more lines scrolls.
+    /// </summary>
+    public const int ColumnLines = 14, MaxColumnLines = 18;
+
+    /// <summary>
+    /// The row height of a column of <paramref name="lines"/> in a panel <paramref name="height"/> high: 20 at <paramref name="scale"/>, less
+    /// past <see cref="ColumnLines"/> lines, down to the height that shows <see cref="MaxColumnLines"/>.
+    /// </summary>
+    public static float RowHeight(int lines, float height, float scale)
+    {
+        float full = 20 * scale;
+        return lines <= ColumnLines ? full : Math.Min(full, height / Math.Min(lines, MaxColumnLines));
+    }
+
+    /// <summary>
+    /// The whole lines of <paramref name="rowHeight"/> a panel <paramref name="height"/> high shows (a hair's rounding kept), at least one.
+    /// </summary>
+    public static int Shown(float height, float rowHeight) => Math.Max(1, (int)MathF.Floor(height / rowHeight + 0.01f));
 }

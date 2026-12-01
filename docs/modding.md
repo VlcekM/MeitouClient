@@ -994,9 +994,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`skill.Stat`, `ModSkills.FirstStat` 1000 up in registration order, so it follows the load order: keep the id, never the number), under which
   `CharacterStats`' indexer, `Stored` and `Gain` read, set and train it; stat modifiers do not apply to it. Levels live in
   `CharacterStats.ModSkills`, enter the state hash once one is set, and are saved in the character's STATS record
-  ([save](formats/save.md#compatibility-exceptions)). A column holds 18 lines; past its 14 the rows share its height (room for 11, 8, 10 and 5
-  mod skills, one fewer per group heading). A bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another skill has (case-insensitive), a
-  label or group over 32 characters or a full column refuses the mod. Not shown in the HUD's stat lines.
+  ([save](formats/save.md#compatibility-exceptions)). A column shows 18 lines; past its 14 the rows share its height, and past 18 the wheel over
+  the column scrolls it a line a step, with `^` and `v` while lines are hidden above or below (the game's rows take 7, 10, 8 and 13). A bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another skill has (case-insensitive), a
+  label or group over 32 characters refuses the mod. Not shown in the HUD's stat lines.
 - **Weapon types:** data alone already makes a new weapon that borrows a class's behaviour: WEAPON `skill category` picks the skill it trains and
   uses and its attacks, blocks and dodges, and `skill category animation override` the class whose stance, guard and idle clips it plays (a rapier
   training Sabres and standing like a katana; nine base weapons do this); `length` sets its reach (a technique strikes from `attack distance` + half

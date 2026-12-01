@@ -477,15 +477,13 @@ public sealed class ModContext
     /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
     /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and train each character's level through it, and saves keep the levels. An id another
-    /// skill has, or a column without room, refuses it.
+    /// skill has refuses it; a column of more lines than it shows scrolls.
     /// </summary>
     public Simulation.Bodies.ModSkill AddSkill(Simulation.Bodies.ModSkill skill)
     {
         CheckOpen();
         ArgumentNullException.ThrowIfNull(skill);
         if (Simulation.Bodies.ModSkills.Refusal(skill, Pending.Skills) is { } refusal) throw new ArgumentException(refusal, nameof(skill));
-        if (!Game.Ui.StatsWindow.HasModRoom(skill, Pending.Skills))
-            throw new ArgumentException($"The stats window's {skill.Column} column has no room for skill '{skill.Id}'.", nameof(skill));
 
         Pending.Skills.Add(skill);
         return skill;
