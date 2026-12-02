@@ -1413,6 +1413,12 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     internal bool AllFloors { get; set; }
 
     /// <summary>
+    /// Placement id of the building whose surroundings are hidden this frame (<c>ModFrame.HideSurfaceOutside</c>), or null: while set, floor, face
+    /// and closed-building picks ignore other (culled) buildings.
+    /// </summary>
+    internal string? HiddenSurfaceBuilding { get; set; }
+
+    /// <summary>
     /// The nearest loaded building's movement destination, using collision up to the viewed floor, before the terrain.
     /// </summary>
     public Vector3? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) => FloorHit(origin, direction, floor,
@@ -1426,11 +1432,14 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         (Vector3, InteriorVolume)? best = null;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
+            {
+                if (HiddenSurfaceBuilding is { } only && room.PlacementId != only) continue;
                 if (room.MoveHit(origin, direction, floor, maxDistance) is { } hit)
                 {
                     maxDistance = hit.Distance;
                     best = (hit.Position, room);
                 }
+            }
         return best;
     }
 
@@ -1467,7 +1476,10 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         float? best = null;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
+            {
+                if (HiddenSurfaceBuilding is { } only && room.PlacementId != only) continue;
                 if (room.FaceHit(origin, direction, floor, best ?? maxDistance) is { } t) best = t;
+            }
         return best;
     }
 
@@ -1485,6 +1497,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// </summary>
     public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn)
     {
+        if (HiddenSurfaceBuilding is not null) return null;
         float? best = null;
         foreach (var zone in _streamer.AllZones)
         {
@@ -2011,10 +2024,15 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     internal InteriorMaskRenderer? InteriorCut { get; set; }
 
     /// <summary>
-    /// The water reflection's cull (set around the reflection pass's own draw): an instance (bounding sphere centre and radius) it answers false for
-    /// is skipped.
+    /// A per-view cull, set around one draw: the water reflection's, or the underground view's volume test in the main view. An instance (bounding
+    /// sphere centre and radius) it answers false for is skipped, unless it belongs to <see cref="MirrorCullKeep"/>.
     /// </summary>
     internal Func<Vector3, float, bool>? MirrorCull { get; set; }
+
+    /// <summary>
+    /// Placement id exempt from <see cref="MirrorCull"/> (the building whose surroundings are hidden, plus its interior furniture), or null.
+    /// </summary>
+    internal string? MirrorCullKeep { get; set; }
 
     /// <summary>
     /// Draws the objects seen from <paramref name="eye"/> through <paramref name="frustum"/>. The vertices are projected relative to the eye
@@ -2213,8 +2231,10 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (inst.Placed.Joints is not null) Joints.Pose(inst, gpu);
         float value = Vector3.Distance(inst.Centre, eye) - inst.Radius;
         float limit = Math.Min(range, inst.Limit);
-        if (value >= limit || !SphereVisible(frustum, inst.Centre, inst.Radius) || MirrorCull?.Invoke(inst.Centre,
-                inst.Radius) == false || FogCull?.Hidden(inst.Centre, inst.Radius, FogVolumes.CullKind.Objects) == true)
+        bool keptByBuilding = MirrorCullKeep is { } keep
+            && (inst.Placed.PlacementId == keep || inst.Placed.ParentPlacementId == keep);
+        if (value >= limit || !SphereVisible(frustum, inst.Centre, inst.Radius) || (!keptByBuilding && MirrorCull?.Invoke(inst.Centre,
+                inst.Radius) == false) || FogCull?.Hidden(inst.Centre, inst.Radius, FogVolumes.CullKind.Objects) == true)
         {
             if (value >= inst.Limit && value < range) PartLimited++;   // stopped by the game's part distance, not the object distance (benchmark)
             return;

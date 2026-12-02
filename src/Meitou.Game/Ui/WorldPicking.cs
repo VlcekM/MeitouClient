@@ -14,6 +14,11 @@ sealed class WorldPicking(PlayerInterface player)
     #region Host hooks
 
     /// <summary>
+    /// The terrain is not drawn (a code mod hides the surface, <c>ModFrame.HideSurfaceOutside</c>): rays pass through it to the buildings' floors.
+    /// </summary>
+    public bool GroundHidden { get; set; }
+
+    /// <summary>
     /// The host's building-floor pick, limited to a distance (<see cref="FloorReach"/>).
     /// </summary>
     public Func<Vector3, Vector3, float, Vector3?>? BuildingMoveHit { get; set; }
@@ -295,6 +300,8 @@ sealed class WorldPicking(PlayerInterface player)
     /// </summary>
     public Vector3? GroundHit(Vector3 origin, Vector3 direction, float maxDistance = 40000)
     {
+        if (GroundHidden) return null;
+
         if (AboveGround(origin, direction, 0) <= 0) return origin;
 
         float previous = 0;

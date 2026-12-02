@@ -7,12 +7,12 @@ namespace Meitou.Modding;
 
 /// <summary>
 /// What the host shows this frame, for a code mod's host-side code (docs/modding.md "Frame"): the snapshot on screen, the selection, the
-/// character under the pointer, the modifiers held, the game speed, the screen, the camera, the projection of world points, the open screens and
-/// the player's bindings, read when asked; and the interface's notice line. Given to <see cref="ModContext.AddFrame"/> callbacks once a frame
-/// and to key presses (<see cref="ModKeyContext.Frame"/>). Host thread only, valid during the call that got it: a tick may be in flight, so a
-/// mod must not touch the world, and keeps copies, not the frame.
+/// character under the pointer, the modifiers held, the game speed, the screen, the camera, the projection of world points, the open screens, the
+/// player's bindings, the interface's notice line, and per-mod interior view and strategy camera controls. Given to
+/// <see cref="ModContext.AddFrame"/> callbacks once a frame and to key presses (<see cref="ModKeyContext.Frame"/>). Host thread only, valid during
+/// the call that got it: a tick may be in flight, so a mod must not touch the world, and keeps copies, not the frame.
 /// </summary>
-public sealed class ModFrame
+public sealed partial class ModFrame
 {
     /// <summary>
     /// The host the reads come from.

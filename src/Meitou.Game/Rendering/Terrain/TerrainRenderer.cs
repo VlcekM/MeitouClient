@@ -38,6 +38,19 @@ public sealed class WorldRenderOptions
     public bool Water { get; set; } = true;
 
     /// <summary>
+    /// Per-instance visibility test when the surface is hidden around an interior (a code mod's, <c>ModFrame.HideSurfaceOutside</c>), or null:
+    /// while set, the main view draws no terrain, foliage, sky, water, reflection or weather particles, skips objects that fail this test (other
+    /// than <see cref="SurfaceHiddenBuilding"/>'s own parts and furniture), and clears to black.
+    /// </summary>
+    public Func<Vector3, float, bool>? SurfaceHiddenOutside { get; set; }
+
+    /// <summary>
+    /// Placement id of the building <see cref="SurfaceHiddenOutside"/> is hiding the surface around, or null: its own parts and furniture stay drawn
+    /// even when a wall's centre lies outside the interior footprint.
+    /// </summary>
+    public string? SurfaceHiddenBuilding { get; set; }
+
+    /// <summary>
     /// The water reflects the mirrored scene (<see cref="ReflectionPass"/>) instead of just the sky colour.
     /// </summary>
     public bool Reflections { get; set; } = true;
@@ -793,6 +806,13 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// The blood on the ground the patches lay over their albedo (docs/game/blood-decals.md; null: none). The host records it before the scene.
     /// </summary>
     public TerrainDecalRenderer? Decals { get; set; }
+
+    /// <summary>
+    /// Updates the frame matrices used by <see cref="DrawMeshes"/> when terrain patches are skipped (for example while the surface is hidden around
+    /// an underground view).
+    /// </summary>
+    internal void PrepareFrame(Matrix4x4 viewProjection, Vector3 eye, WorldRenderOptions options, WorldLighting light, Matrix4x4? relative = null) =>
+        _frame = new Frame(viewProjection, eye, options, light, relative);
 
     /// <summary>
     /// Draws the terrain; nodes whose highest point is under <paramref name="cullBelow"/> are skipped (the reflection pass clips everything below the

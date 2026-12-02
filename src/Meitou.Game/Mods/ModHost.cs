@@ -206,6 +206,11 @@ public sealed class ModHost
     public bool WantsFrames => _registry.Frames.Count > 0;
 
     /// <summary>
+    /// Ends every graphics override held by <paramref name="mod"/> (for example when a key action faults).
+    /// </summary>
+    internal void DropGraphics(string mod) => _registry.Graphics.Drop(mod);
+
+    /// <summary>
     /// Hands <paramref name="frame"/> to every mod's per-frame callback, in load order, on the host's thread; one that throws is logged and not
     /// called again.
     /// </summary>
@@ -214,6 +219,7 @@ public sealed class ModHost
         foreach (var view in _registry.Frames)
         {
             if (view.Faulted) continue;
+            frame.CurrentMod = view.Owner;
             try
             {
                 view.Run(frame);
@@ -221,8 +227,14 @@ public sealed class ModHost
             catch (Exception e)
             {
                 view.Faulted = true;
+                frame.ReleaseAll(view.Owner);
+                _registry.Graphics.Drop(view.Owner);
                 Console.Error.WriteLine($"mod       {view.Owner}: frame callback disabled: {e.GetType().Name}: {e.Message}");
                 CodeModFaults.Tell(view.Owner, e);
+            }
+            finally
+            {
+                frame.CurrentMod = null;
             }
         }
     }
