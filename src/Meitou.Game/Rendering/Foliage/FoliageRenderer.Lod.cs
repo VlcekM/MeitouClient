@@ -53,6 +53,15 @@ public sealed unsafe partial class FoliageRenderer
     public const float DefaultLodTolerance = 4f;
 
     /// <summary>
+    /// What the traced sun's rays need of the generated levels (<see cref="Gi.TracedSunShaders"/> <c>lod</c>): x the most pixels a drawn level may
+    /// deviate from the mesh the rays see (the tolerance, times <see cref="ScreenLodMultiple"/> with <see cref="ScreenLod"/>; 0 without levels),
+    /// y where that grows with the distance (<see cref="LodFarDistance"/>; 0: never).
+    /// </summary>
+    internal Vector4 RayLodParams => Lod && LodPixelsPerRadian > 0 && LodTolerance > 0
+        ? new Vector4(LodTolerance * (ScreenLod ? ScreenLodMultiple : 1), LodFar ? LodFarDistance : 0, 0, 0)
+        : default;
+
+    /// <summary>
     /// How many radii of the mesh one radian of shading deviation (<see cref="FoliageLodSet.NormalAngles"/>) counts as in a level's deviation.
     /// </summary>
     public float LodNormalWeight { get; set; } = 0.02f;

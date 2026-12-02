@@ -374,6 +374,12 @@ internal sealed unsafe class GiScene : IDisposable
     public Vector4 GrassRayParams => Casters && _grass is not null ? _grass.RayParams : default;
 
     /// <summary>
+    /// The foliage's generated levels as the traced sun's rays take them (<see cref="FoliageRenderer.RayLodParams"/>), from the last
+    /// <see cref="Update"/>.
+    /// </summary>
+    public Vector4 FoliageLodParams { get; private set; }
+
+    /// <summary>
     /// Whether a traced blade may stand within <paramref name="radius"/> of <paramref name="centre"/> (<see cref="TracedGrass.Within"/>).
     /// </summary>
     public bool GrassWithin(Vector3 centre, float radius) => Casters && _grass is not null && _grass.Within(centre, radius);
@@ -582,6 +588,7 @@ internal sealed unsafe class GiScene : IDisposable
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         _frame++;
+        FoliageLodParams = foliage?.RayLodParams ?? default;
 
         // The scene's step (LazyScene): commit is true on the frames where the eye is in another cell than on the last commit (always, with the old
         // behaviour).

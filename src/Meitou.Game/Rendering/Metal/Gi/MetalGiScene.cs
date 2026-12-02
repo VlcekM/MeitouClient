@@ -213,6 +213,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         Characters.CharacterRenderer? characters)
     {
         _frame++;
+        FoliageLodParams = foliage?.RayLodParams ?? default;
         _builds.Begin();
         MoveOrigin(eye);
         _instances.Clear();
@@ -617,6 +618,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// The mask kernel's grass constants (<see cref="TracedGrass.RayParams"/>; zero without traced grass).
     /// </summary>
     public Vector4 GrassRayParams => Casters && GrassShadows && _grass is not null ? _grass.RayParams : default;
+
+    /// <summary>
+    /// The foliage's generated levels as the traced sun's rays take them (<see cref="FoliageRenderer.RayLodParams"/>), from the last
+    /// <see cref="Update"/>.
+    /// </summary>
+    public Vector4 FoliageLodParams { get; private set; }
 
     /// <summary>
     /// The grass near the eye while the scene holds the casters and the grass's shadows are on: built and swayed, its instances after the foliage

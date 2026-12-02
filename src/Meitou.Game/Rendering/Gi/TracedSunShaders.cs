@@ -221,6 +221,7 @@ static class TracedSunShaders
             vec4 sun;          // xyz: towards the sun, w: the ray's length
             vec4 size;         // width, height, the frame, a pixel's width per unit of depth
             vec4 grass;        // x: how far from the eye grass is traced (0: none), y: the blades' tallest, z: what a blade's own ray does not see of other blades, w: the fade past that
+            vec4 lod;          // x: the most pixels a drawn rock level may deviate from the mesh the rays see (0: no levels), y: past which distance that grows with it (0: never)
         } p;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
@@ -267,7 +268,8 @@ static class TracedSunShaders
         // starts in or right under such a part (one within 12 units): the ground where a hidden wall stands, the foot of a wall under hidden eaves, which
         // were a dark band round a viewed building's floor. Asked only of a ray a hidden part blocks.
         // street: a face of a viewed building's shell turned to the outside (surface bit 30): every hidden part is passed.
-        float solidBlocks(vec3 o, vec3 dir, float tMin, bool open, bool street)
+        // inside: how far a ray may leave a rock from within before that rock counts (see visibility).
+        float solidBlocks(vec3 o, vec3 dir, float tMin, bool open, bool street, float inside)
         {
             rayQueryEXT q;
             if (street)
@@ -278,6 +280,12 @@ static class TracedSunShaders
             }
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, tMin, dir, p.sun.w);
             while (rayQueryProceedEXT(q)) if (CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+            if (inside > 0.0 && BLOCKED(q) && rayQueryGetIntersectionTEXT(q, true) < inside && !rayQueryGetIntersectionFrontFaceEXT(q, true)
+                && geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true)].kind == {{GeometryRecord.Terrain}}u)
+            {
+                rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, inside, dir, p.sun.w);
+                while (rayQueryProceedEXT(q)) if (CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+            }
             if (!open || !BLOCKED(q)
                 || !RECORD_HIDDEN(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true))) return HIT_T(q);
 
@@ -301,7 +309,7 @@ static class TracedSunShaders
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsCullFrontFacingTrianglesEXT, {{(int)Solids}}, o, 0.0, dir, {{F(BodyChord)}});
             while (rayQueryProceedEXT(q)) { }
             float leaves = HIT_T(q);
-            return solidBlocks(o, dir, leaves > 0.0 ? leaves + 0.002 : 0.0, false, false);
+            return solidBlocks(o, dir, leaves > 0.0 ? leaves + 0.002 : 0.0, false, false, 0.0);
         }
 
         // The ground's height fields. Their back faces are skipped as the probes' rays skip them (the drawn ground lies under the grid in a hollow), but an interior's are not: a room
@@ -372,7 +380,11 @@ static class TracedSunShaders
             bool worn = receiver == 3u && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
             bool street = receiver != 3u && (surface.w & 1073741824u) != 0u;
             bool inside = street && side.y > 0.5 && enclosed(p.eye.xyz + at);
-            float t = receiver == 3u && dot(side, dir) < 0.0 ? (worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir)) : solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside);
+            // A rock drawn at a generated level (FoliageLod) lies up to the level's tolerance off the full rock the rays see: from under it a ray left
+            // through the full rock and shadowed its own surface, in dark caps and patches on far rocks the cascades never had (they draw the level). A rock
+            // left by a back face within that deviation is passed; one met by its front (the ground at its foot) still shadows.
+            float levelled = p.lod.x > 0.0 ? pixel * p.lod.x * (p.lod.y > 0.0 ? max(1.0, dist / p.lod.y) : 1.0) * slope : 0.0;
+            float t = receiver == 3u && dot(side, dir) < 0.0 ? (worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir)) : solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside, levelled);
             if (t <= 0.0)
             {
                 vec3 ground = terrainOrigin(o, dist);
