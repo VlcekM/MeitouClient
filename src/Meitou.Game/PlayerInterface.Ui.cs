@@ -1259,6 +1259,34 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// The inventory or stats button: opens the window, or closes it when it is open. The inventory button acts on the lead's window, whichever
+    /// shows it: the lead's pinned window closes too (the original's toggle finds the window in its per-character table and closes it,
+    /// <c>FUN_1406e6f10</c>, Verified by decompile), and a closed one opens as one window, never a second beside the pinned one.
+    /// </summary>
+    void ToggleWindow(string action)
+    {
+        // toggle_inventory does nothing, opening or closing, without a living lead of the player's (FUN_140724980); the selection holds only
+        // player characters.
+        var lead = InventoryWindows.InventoryOwner();
+        bool inventory = action == "inventory";
+        if (inventory && (lead is null || lead.Body is { Dead: true })) return;
+
+        if (inventory && InventoryWindows.PinnedWindowOf(lead!.Id) is { } slot) FaithfulScreens.Close(slot);
+        else if (inventory && FaithfulScreens.IsOpen(action)) InventoryWindows.CloseCharacterWindow();
+        else if (FaithfulScreens.IsOpen(action)) FaithfulScreens.Close(action);
+        else OpenWindow(action);
+    }
+
+    /// <summary>
+    /// Opens the closed window of the inventory or stats button.
+    /// </summary>
+    void OpenWindow(string action)
+    {
+        FaithfulScreens.Open(action);
+        if (action == "inventory") InventoryLayout.PlaceCharacterWindow();
+    }
+
+    /// <summary>
     /// Runs an interface action: the speed buttons, the windows, the orders and the rest of the HUD's buttons.
     /// </summary>
     internal void ExecuteUiAction(string action, string argument)
@@ -1266,32 +1294,7 @@ sealed partial class PlayerInterface
         InterfaceSounds.SoundForAction(action, argument);
         if (action.StartsWith("speed:", StringComparison.Ordinal))
             PressButton(int.Parse(action[6..], CultureInfo.InvariantCulture));
-        else if (action is "inventory" or "stats")
-        {
-            // toggle_inventory does nothing, opening or closing, without a living lead of the player's (FUN_140724980); the selection holds only
-            // player characters.
-            if (action == "inventory" && (InventoryWindows.InventoryOwner() is not { } owner || owner.Body is { Dead: true }))
-                return;
-            if (FaithfulScreens.IsOpen(action))
-            {
-                FaithfulScreens.Close(action);
-                if (action == "inventory")
-                {
-                    FaithfulScreens.Close("bag");
-                    FaithfulScreens.Close("limbs");
-                }
-            }
-
-            // The lead's pinned window comes to the front instead of a second window on them.
-            else if (action == "inventory" && InventoryWindows.InventoryOwner() is { } lead
-                && InventoryWindows.PinnedInventories.FirstOrDefault(p => p.Value == lead.Id).Key is { } slot)
-                FaithfulScreens.Open(slot);
-            else
-            {
-                FaithfulScreens.Open(action);
-                if (action == "inventory") InventoryLayout.PlaceCharacterWindow();
-            }
-        }
+        else if (action is "inventory" or "stats") ToggleWindow(action);
         else if (action == "help") ToggleHelpWindow();
         else if (action == "extendedstats") ToggleInfoPanel();
         else if (action is "floor-up" or "floor-down") Floor?.Step(action == "floor-up" ? 1 : -1);

@@ -222,6 +222,8 @@ sealed class InventoryWindows(PlayerInterface player)
             }
         }
 
+        if (lead is not null) YieldToPinned(lead);
+
         if (PinnedInventories.Count == 0) _pinnedFrom = CharacterId.None;
         else if (lead is not null && lead.Id != _pinnedFrom && !PinnedInventories.ContainsValue(lead.Id) && !player.FaithfulScreens.IsOpen("inventory"))
             OpenBesidePinned();
@@ -229,6 +231,34 @@ sealed class InventoryWindows(PlayerInterface player)
         var shown = PinnedInventories.Values.ToArray();
         if (!shown.SequenceEqual(_pinnedSent))
             player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.World.Tick });
+    }
+
+    /// <summary>
+    /// The pinned window of <paramref name="character"/> (null: none). The original keeps one window per character.
+    /// </summary>
+    internal string? PinnedWindowOf(CharacterId character) => PinnedInventories.FirstOrDefault(p => p.Value == character).Key;
+
+    /// <summary>
+    /// A selection that reaches a character whose pinned window is open: the inventory window (showing the previous lead) closes and the pinned
+    /// window comes to the front, not a second window on one character (the original's selection hook finds the window in its per-character
+    /// table, raises it and closes the old one: <c>FUN_1406e8ff0</c>, Verified by decompile).
+    /// </summary>
+    void YieldToPinned(CharacterSnapshot lead)
+    {
+        if (!player.FaithfulScreens.IsOpen("inventory") || PinnedWindowOf(lead.Id) is not { } slot) return;
+
+        CloseCharacterWindow();
+        player.FaithfulScreens.Open(slot);
+    }
+
+    /// <summary>
+    /// Closes the inventory window with its bag and limbs windows.
+    /// </summary>
+    internal void CloseCharacterWindow()
+    {
+        player.FaithfulScreens.Close("inventory");
+        player.FaithfulScreens.Close("bag");
+        player.FaithfulScreens.Close("limbs");
     }
 
     /// <summary>
