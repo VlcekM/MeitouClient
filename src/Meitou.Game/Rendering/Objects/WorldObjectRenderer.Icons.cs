@@ -29,6 +29,16 @@ public sealed unsafe partial class WorldObjectRenderer
     const int BuildingIconGiveUpFrames = 300;
 
     /// <summary>
+    /// A picture's colour and depth formats.
+    /// </summary>
+    const InternalFormat IconColourFormat = InternalFormat.Rgba8, IconDepthFormat = InternalFormat.DepthComponent24;
+
+    /// <summary>
+    /// The colour and solid programs the pictures' pipelines were made for (<see cref="PrepareBuildingIconPipelines"/>).
+    /// </summary>
+    (GpuProgram Colour, GpuProgram Solid)? _iconPipelinesPrepared;
+
+    /// <summary>
     /// One building picture: its parts, their loose instances while it is made, its camera and its textures.
     /// </summary>
     sealed class BuildingIconEntry
@@ -137,6 +147,7 @@ public sealed unsafe partial class WorldObjectRenderer
     /// </summary>
     public void DrawBuildingIcons()
     {
+        PrepareBuildingIconPipelines();
         while (_buildingIconRequests.TryDequeue(out var requested)) _buildingIconsUnsettled.Add(requested);
         int drawn = 0;
         for (int i = 0; i < _buildingIconsUnsettled.Count && drawn < BuildingIconsPerFrame; i++)
@@ -167,6 +178,26 @@ public sealed unsafe partial class WorldObjectRenderer
                 _buildingIconsUnsettled.RemoveAt(i--);
             }
         }
+    }
+
+    /// <summary>
+    /// Makes the pictures' pipelines (the colour and the solid program on the picture's formats, one vertex layout for every part) before the first
+    /// picture is asked for: from the first frame, under the loading screen. Made when the build window first showed pictures, each held that frame
+    /// for about a second with a cold driver cache (#1857).
+    /// </summary>
+    void PrepareBuildingIconPipelines()
+    {
+        var solid = SolidProg();
+        if (_iconPipelinesPrepared == (_colourProg.P, solid.P)) return;
+
+        _iconPipelinesPrepared = (_colourProg.P, solid.P);
+        var formats = new AttachmentFormats(IconColourFormat, IconDepthFormat);
+        var state = DrawState.Scene(formats) with { Cull = CullMode.None };
+        Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
+        GpuVertex.ObjectFormats().AsSpan().CopyTo(attributes);
+        AddRows(attributes);
+        foreach (var p in (ReadOnlySpan<ObjProg>)[_colourProg, solid])
+            Gpu.Pipelines.Get(state.Pipeline(p.P, p.Layout(attributes), PrimitiveType.Triangles, formats, "objects"));
     }
 
     /// <summary>
@@ -215,9 +246,9 @@ public sealed unsafe partial class WorldObjectRenderer
         const int size = BuildingIconStyle.Size;
         if (entry.Colour is null)
         {
-            entry.Colour = Gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba8, size, size,
+            entry.Colour = Gpu.CreateTexture(new TextureDesc(IconColourFormat, size, size,
                 Use: TextureUse.Sampled | TextureUse.ColourTarget | TextureUse.TransferSrc, Name: $"building icon {entry.Record}"));
-            entry.Depth = Gpu.CreateTexture(new TextureDesc(InternalFormat.DepthComponent24, size, size, Use: TextureUse.DepthTarget,
+            entry.Depth = Gpu.CreateTexture(new TextureDesc(IconDepthFormat, size, size, Use: TextureUse.DepthTarget,
                 Name: $"building icon depth {entry.Record}"));
             entry.Sampled = new SampledTexture(Gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear)),
                 entry.Colour.View());

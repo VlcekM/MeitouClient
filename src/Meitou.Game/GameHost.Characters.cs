@@ -530,8 +530,10 @@ sealed partial class GameHost
         if (Gpu.Characters is not { } characters) return;
         characters.PortraitRequests.Clear();
         if (Player.TitleOpen) return;
-        // The serial turns each portrait's camera.
-        if (Player.UiVisible)
+
+        // The serial turns each portrait's camera. Under the loading warm-up the interface is hidden, but the portraits are drawn all the same: their
+        // pipelines (the studio's took 3 + 10 s with a cold driver cache, #1857) are made under the cover, and the bar shows them when it lifts.
+        if (Player.UiVisible || Warming)
         {
             var members = Player.PortraitBar.PortraitMembers();
             for (int i = 0; i < members.Count; i++)
