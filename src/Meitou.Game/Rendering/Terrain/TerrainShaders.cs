@@ -826,6 +826,21 @@ static partial class TerrainShaders
         uniform vec4 uRegion;          // x0, z0, 1/width, 1/depth of the overlay and colour windows (the same square); they wrap: texel = world mod width
         uniform vec2 uCellGrid;        // cells along X and Z
         uniform float uHalfWorld;
+        uniform uint uCutVolumes;
+        uniform vec4 uCutRanges[4];
+        uniform vec4 uCutPlanes[32];
+        bool inCutVolume(vec3 p)
+        {
+            for (uint v = 0u; v < uCutVolumes; v++)
+            {
+                vec4 r = uCutRanges[v];
+                if (p.y < r.z || p.y > r.w) continue;
+                bool inside = true;
+                for (int i = int(r.x); i < int(r.x + r.y) && inside; i++) inside = dot(uCutPlanes[i].xy, p.xz) >= uCutPlanes[i].z;
+                if (inside) return true;
+            }
+            return false;
+        }
         uniform sampler2DArray uBlood; // the blood decal cells near the eye (TerrainDecalRenderer): one layer each
         uniform int uBloodCount;       // cells in use (0: no blood)
         uniform float uBloodCellSize;
@@ -1968,6 +1983,7 @@ static partial class TerrainShaders
             float gloss = clamp(albedo.a, 0.0, 1.0);
             vec3 colourOut;
             // Game sky: the game's deferred lighting (docs/formats/lighting.md); terrainfp4.hlsl writes the biome albedo's alpha as the gloss.
+            giInterior = uCutVolumes > 0u && inCutVolume(vWorld);
             if (uAtmoParams.x > 0.5) colourOut = kenshiLight(albedo.rgb, shadingNormal, v, gloss, vWorld);
             else
             {
@@ -2198,6 +2214,9 @@ static partial class TerrainShaders
         ["uHalfWorld"] = "terrain.halfWorld",
         ["uInteriorMask"] = "textures2D[terrain.interiorMask]",
         ["uInteriorCut"] = "terrain.interiorCut",   // declared by the cut patch variants and the meshes' colour program (InteriorMaskRenderer.WithCut)
+        ["uCutVolumes"] = "view.cutVolumes",
+        ["uCutRanges"] = "view.cutRanges",
+        ["uCutPlanes"] = "view.cutPlanes",
         ["uBlood"] = "textures2DArray[terrain.blood]",
         ["uBloodCount"] = "terrain.bloodCount",
         ["uBloodCellSize"] = "terrain.bloodCellSize",
