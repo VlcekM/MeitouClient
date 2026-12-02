@@ -553,7 +553,7 @@ public interface IRagdollEnvironment
     /// </summary>
     bool BuildingTriangles(string id, Vector3 near, List<Vector3> triangles) => false;
     /// <summary>
-    /// The loaded zones, whose building collision must stay read while they are loaded (never dropped to make room).
+    /// The requested and loaded zones, whose building collision must stay read while they are requested or loaded (never dropped to make room).
     /// </summary>
     void HoldZones(IReadOnlyCollection<ZoneCoordinate> zones)
     {

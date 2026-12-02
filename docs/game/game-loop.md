@@ -181,8 +181,8 @@ Meitou, a Faithful / Meitou switch (Advanced settings "Pause while loading", `Us
   passes it: the flight ray (`FUN_1404380e0`) tests only what the scene holds.
 
 Meitou: a requested zone loads only once its buildings' collision is gathered (`PopulationSystem.Accepted`, `IRagdollEnvironment.ZoneRead`;
-the gather starts at the request, beside the navmesh build), and a loaded zone stays loaded whatever its collision does. The loaded zones'
-collision is never evicted (`HoldZones`). A run-time building change gathers the zone again and keeps its old triangles until the new ones
+the gather starts at the request, beside the navmesh build), and a loaded zone stays loaded whatever its collision does. The requested and
+loaded zones' collision is never evicted (`HoldZones`), as the original keeps it while the zone is either. A run-time building change gathers the zone again and keeps its old triangles until the new ones
 are in (`RagdollGeometry.Regather`, about 0.1-0.2 s), where the original lacks only the new building's shapes for a step. Engine choice: a
 gathered zone that is not loaded still stops bolts and rays.
 

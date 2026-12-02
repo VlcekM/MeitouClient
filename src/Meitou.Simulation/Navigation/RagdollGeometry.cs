@@ -18,7 +18,8 @@ namespace Meitou.Simulation.Navigation;
 public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 {
     /// <summary>
-    /// Zones kept at most besides the loaded ones (<see cref="HoldZones"/>); the least recently asked for goes first (engine choice).
+    /// Gathers (a zone's buildings, roofs or foliage) kept at most besides the requested and loaded zones' (<see cref="HoldZones"/>); the least
+    /// recently asked for goes first (engine choice).
     /// </summary>
     const int MaxZones = 24;
 
@@ -77,7 +78,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     int _generation;
     /// <summary>
-    /// The loaded zones (<see cref="HoldZones"/>), which <see cref="Evict"/> leaves; replaced whole, never changed in place.
+    /// The requested and loaded zones (<see cref="HoldZones"/>), which <see cref="Evict"/> leaves; replaced whole, never changed in place.
     /// </summary>
     volatile HashSet<ZoneCoordinate> _held = [];
     /// <summary>
@@ -271,7 +272,9 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     public bool ZoneRead(ZoneCoordinate zone) => Ask(zone, Kind.Buildings).IsCompleted;
 
     /// <summary>
-    /// Keeps the loaded zones' gathered triangles from <see cref="Evict"/>.
+    /// Keeps the requested and loaded zones' gathered triangles from <see cref="Evict"/>, as the original keeps a building's collision while its
+    /// zone is requested or loaded: a requested zone asked for only at each look could otherwise be dropped as soon as its gather finished, and
+    /// never load (#1860).
     /// </summary>
     public void HoldZones(IReadOnlyCollection<ZoneCoordinate> zones)
     {
@@ -366,7 +369,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// Drops the least recently asked for gathered zones past <see cref="MaxZones"/> (only finished ones, never a loaded one).
+    /// Drops the least recently asked for gathered zones past <see cref="MaxZones"/> (only finished ones, never a requested or loaded one).
     /// </summary>
     void Evict()
     {
