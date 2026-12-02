@@ -1133,8 +1133,9 @@ public sealed class CharacterCold
     /// <summary>
     /// The mover's own speed mode (CharMovement <c>+0x20</c>, docs/game/pathfinding.md "Running after a moving target"): the mode of a walk whose
     /// task gives none, written by a speed order, a player character's saved <c>speed mode</c>, a recruitment, an NPC's move start
-    /// (<see cref="Ai.MoveStart"/>) and the carry-out of town (<see cref="Ai.MoveStart.ThrowOut"/>). Until written an NPC's is walk, the mover
-    /// constructor's 0 (<c>FUN_140664ec0</c>, <b>Verified</b>), and a player character's no cap (engine).
+    /// (<see cref="Ai.MoveStart"/>) and the updates of the carry-out of town, of entering a building and of hunting a smell
+    /// (<see cref="Ai.MoveStart.ThrowOut"/>, <see cref="Ai.MoveStart.EnterBuilding"/>, <see cref="Ai.MoveStart.HuntSmell"/>). Until written an
+    /// NPC's is walk, the mover constructor's 0 (<c>FUN_140664ec0</c>, <b>Verified</b>), and a player character's no cap (engine).
     /// </summary>
     public byte RunSpeed
     {

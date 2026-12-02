@@ -2942,6 +2942,17 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         leader.Task != (byte)CharacterTask.GoTo && Vector2.DistanceSquared(leader.Goal, point) < 1;
 
     /// <summary>
+    /// The speed mode of the walk to a spot: the mover's own on the step 156 Entering building, which writes the running package's mode into it
+    /// first (<see cref="MoveStart.EnterBuilding"/>); a jog on the fast rows home, else a walk.
+    /// </summary>
+    static byte SpotMode(CharacterCold cold, AiMind mind, TaskType type)
+    {
+        if (mind.Step == TaskType.EnterBuilding) return MoveStart.EnterBuilding(cold);
+
+        return type is TaskType.RunAwayHometown or TaskType.TravelToTargetTownFast ? SpeedMode.Run : SpeedMode.Walk;
+    }
+
+    /// <summary>
     /// The walk to its spot (a post, a bed, home; going to bed without a bed spot at home an occupier's bed of the town it holds), then resting or
     /// standing there, laid in its bed by the serial step, facing out of the gate or its node's way.
     /// </summary>
@@ -2955,7 +2966,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var (target, home, floor, facing, watch) = spare is not null
             ? (Flat(spare.Position), true, spare.Position.Y, (float?)null, false)
             : SpotFor(world, slot, mind, board, behaviour, type);
-        var speed = type is TaskType.RunAwayHometown or TaskType.TravelToTargetTownFast ? SpeedMode.Run : SpeedMode.Walk;
+        byte speed = SpotMode(table.Cold(slot)!, mind, type);
         if (!GoToSpot(world, slot, mind, target, home ? GiveUp.Home : GiveUp.Post, speed, height: floor)) return;
 
         Become(world, slot, behaviour == AiBehaviour.Sleep ? CharacterTask.Rest : CharacterTask.Idle);
@@ -3177,7 +3188,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var side = Flat(gap);
         var spot = Flat(alarm.Position)
             + (side.LengthSquared() > 1e-4f ? Vector2.Normalize(side) : Vector2.UnitX) * Crime.CrimeSystem.AlarmApproach;
-        GoToSpot(world, slot, mind, spot, GiveUp.Target, SpeedMode.Run);
+        GoToSpot(world, slot, mind, spot, GiveUp.Target, SpeedMode.Free);   // the update sets the mover's mode 2 (FUN_140354260, Verified)
     }
 
     /// <summary>

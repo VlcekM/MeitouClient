@@ -883,7 +883,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         n.Task = (byte)task;
-        n.Mode = ApproachMode(world, slot, cold, task == CharacterTask.PickUp);
+        n.Mode = ApproachMode(cold, task == CharacterTask.PickUp);
         n.TaskTime = 0;
         cold.CarryTarget = target;
         cold.LiftTime = -1;
@@ -898,8 +898,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// The mode of the walk to the body: a lift's plan runs there (row 67 Running, the lift rows need state 46), a loot's moves there (row 1
     /// Moving, state 1; docs/game/pathfinding.md "Running after a moving target").
     /// </summary>
-    static byte ApproachMode(World world, int slot, CharacterCold cold, bool lifting) =>
-        lifting ? MoveStart.Start(cold, MoveStart.Running) : MoveStart.Mode(world, slot, cold);
+    static byte ApproachMode(CharacterCold cold, bool lifting) =>
+        lifting ? MoveStart.Start(cold, MoveStart.Running) : MoveStart.Start(cold);
 
     /// <summary>
     /// Ends a pick-up, put-down, loot or knock-out by itself (serial phases; <see cref="TaskEnd.Done"/>): back to the task before it.
@@ -973,7 +973,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
             n.Goal = goal;
             (cold.GoalHeight, cold.GoalHeightAt) = (spot.Y, goal);
-            n.Mode = ApproachMode(world, i, cold, lifting);
+            n.Mode = ApproachMode(cold, lifting);
             n.Flags |= (ushort)MoveFlags.NeedPath;
             n.TaskTime = PursuitSystem.RepathSeconds;
         }

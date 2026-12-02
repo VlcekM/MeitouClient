@@ -459,7 +459,7 @@ public sealed partial class ProductionSystem
 
         e.Goal = goal;
         e.Walking = true;
-        byte mode = e.Kind == ErrandKind.OutOfTown ? MoveStart.ThrowOut(cold) : MoveStart.Mode(world, i, cold);
+        byte mode = e.Kind == ErrandKind.OutOfTown ? MoveStart.ThrowOut(cold) : MoveStart.Start(cold);
         TaskStart.StepTo(table, i, goal, mode);
     }
 

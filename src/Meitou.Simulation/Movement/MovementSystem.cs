@@ -190,11 +190,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         {
             if (request.Goal is { } goal)
             {
-                GoTo(table, slot, goal, request.Mode ?? MoveStart.Mode(world, slot, cold));
+                GoTo(table, slot, goal, request.Mode ?? MoveStart.Start(cold));
                 return;
             }
 
-            GoToFloor(world, slot, request.Point, request.Mode ?? MoveStart.Mode(world, slot, cold));
+            GoToFloor(world, slot, request.Point, request.Mode ?? MoveStart.Start(cold));
             cold.OrderMove = request.Row == TaskType.MoveCusOrdered;
             return;
         }
@@ -2280,7 +2280,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The speed a path walker wants: its mode's cap (an NPC carrier's walk raised to a jog, a squad's force speed raising it) or a follower's own speed,
+    /// The speed a path walker wants: its mode's cap (an NPC carrier's walk raised to a jog, a squad's force speed raising it, a run while the
+    /// move helper's threat test holds, <see cref="Ai.MoveThreat"/>) or a follower's own speed,
     /// within its top speed (the mover's S, which carries the sneaking cap and the water state, <see cref="Bodies.TopSpeedDelay"/>), then capped in
     /// its footwork, by its group and by a campaign's pace; a crawler's speed is part of S.
     /// </summary>
@@ -2296,6 +2297,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // is applied; docs/game/pathfinding.md "Force speed").
         if (!cold.IsPlayer && cold.Ai?.Squad is { ForceSpeed: < Squad.NoForceSpeed } forcing && mode < forcing.ForceSpeed)
             mode = forcing.ForceSpeed;
+
+        // The move helper sets mode 2 after the mover's own on every update while its threat test holds, for a player character too
+        // (FUN_1405c68a0, Verified; Observed in the original for a player character on a move order; docs/game/pathfinding.md "Running after
+        // a moving target"). A group walker keeps its group's cap: the setter gives modes 2 and 3 the same 999.
+        if (mode < SpeedMode.Free && cold.ModeOverride is null && Ai.MoveThreat.Runs(world, i, n.Task, cold)) mode = SpeedMode.Free;
 
         float top = n.MaxSpeed;
         float desired = cold.SpeedOverride > 0

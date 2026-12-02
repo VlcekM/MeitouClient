@@ -81,10 +81,21 @@ sealed class EngineOrders(AiSystem ai, PopulationData data) : IOrderOwner
         if (order.Row == TaskType.Patrol && FollowLeader(world, slot)) return;
 
         if (Goal(world, slot, order) is not { } goal) return;
-        byte mode = order.Row is TaskType.GoHomebuilding or TaskType.Patrol ? SpeedMode.Walk : SpeedMode.Free;
+        byte mode = ModeOf(world.Characters.Cold(slot)!, order.Row);
         var walk = new TaskRequest(CharacterTask.GoTo, order.Row, TaskSource.Order) { Target = order.Target, Goal = goal, Mode = mode };
         TaskStart.Start(world, slot, walk);
     }
+
+    /// <summary>
+    /// The speed mode of the order's walk: 19 and 22 walk, 280 runs, and 67 is a <c>Task_Move</c> the factory builds with mode 2
+    /// (<c>FUN_14032ebd0</c>, <b>Verified</b>), whose start writes it into an NPC's mover (<see cref="MoveStart.Start"/>).
+    /// </summary>
+    static byte ModeOf(CharacterCold cold, TaskType row) => row switch
+    {
+        TaskType.GoHomebuilding or TaskType.Patrol => SpeedMode.Walk,
+        TaskType.MoveOnFreeWillFast => MoveStart.Start(cold, MoveStart.Running),
+        _ => SpeedMode.Free,
+    };
 
     /// <summary>
     /// A patrolling member that is not its squad's leader follows the leader on the order's row; false for the leader.

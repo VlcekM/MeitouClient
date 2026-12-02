@@ -22,23 +22,12 @@ internal static class MoveStart
     public const int Running = SpeedMode.Free;
 
     /// <summary>
-    /// The mode a move of <paramref name="row"/>'s mode starts in (<see cref="Start"/>, which writes the character's own mode), for an NPC a run
-    /// under threat (<see cref="TownTravel.UnderThreat"/>, the move helper's test, asked here at the start). A player character moves in its own
-    /// mode whatever it senses (engine).
-    /// </summary>
-    public static byte Mode(World world, int slot, CharacterCold cold, int row = NoMode)
-    {
-        byte start = Start(cold, row);
-
-        return DecisionSystem.Decides(cold) ? start : TownTravel.UnderThreat(world, slot, cold, start);
-    }
-
-    /// <summary>
     /// The mode the start of a <c>Task_Move</c> of <paramref name="row"/>'s mode leaves the mover in (<c>FUN_140332390</c>, <b>Verified</b>). It
     /// does nothing for a character of the player's faction, which moves in its own mode (<see cref="CharacterCold.RunSpeed"/>). An NPC's mover
     /// takes the row's mode, then the mode worked out from it: the running package's speed mode in its place
     /// (<see cref="AiSystem.PackageSpeed"/>, even its 4), the squad's force speed in that one's place (<see cref="Squad.ForceSpeed"/>), 1 for a
-    /// carrier with either at 0, and never below the row's; a result of 4 leaves the mover as it is. The mover keeps what was written.
+    /// carrier with either at 0, and never below the row's; a result of 4 leaves the mover as it is. The mover keeps what was written. The
+    /// walk runs while its mover is under threat whatever the mode (<see cref="MoveThreat"/>, asked by the movement each tick).
     /// </summary>
     public static byte Start(CharacterCold cold, int row = NoMode)
     {
@@ -58,6 +47,30 @@ internal static class MoveStart
     /// runs, a speed order given on the way does not last, and the mover keeps the mode afterwards.
     /// </summary>
     public static byte ThrowOut(CharacterCold cold)
+    {
+        cold.RunSpeed = SpeedMode.Free;
+
+        return SpeedMode.Free;
+    }
+
+    /// <summary>
+    /// The mode 156 enters a building in, written into the mover: each update of <c>Task_EnterBuilding</c> (<c>FUN_1403359a0</c>,
+    /// <b>Verified</b>) writes the running package's speed mode (<see cref="AiSystem.PackageSpeed"/>) unless that is 4, for a character of any
+    /// faction, then moves in the mover's own mode.
+    /// </summary>
+    public static byte EnterBuilding(CharacterCold cold)
+    {
+        int mode = cold.Ai?.Squad.Ai?.Current is { } running ? AiSystem.PackageSpeed(running) : NoMode;
+        if (mode != NoMode) cold.RunSpeed = (byte)mode;
+
+        return cold.RunSpeed;
+    }
+
+    /// <summary>
+    /// The mode 176 hunts a smell in, written into the mover: each update of <c>Task_HuntingSmell</c> (<c>FUN_140333bd0</c>, <b>Verified</b>)
+    /// writes mode 2 after its move, for a character of any faction, so the hunter runs and its mover keeps the mode afterwards.
+    /// </summary>
+    public static byte HuntSmell(CharacterCold cold)
     {
         cold.RunSpeed = SpeedMode.Free;
 

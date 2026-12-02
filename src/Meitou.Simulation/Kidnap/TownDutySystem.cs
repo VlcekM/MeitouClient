@@ -413,11 +413,12 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// The speed mode of a food, loot, stash or ditch run's walk and its retries: a character of the player's faction keeps its own mode (the
-    /// HUD's speed selector), as the original's move-task start changes the mover's mode only for a faction without the player flag
-    /// (docs/game/pathfinding.md "Force speed"); anyone else walks.
+    /// The speed mode of a food, loot, stash, fetch or ditch run's walk: the act each plan ends in needs state 1 (rows 244, 284, 92 and 93,
+    /// <see cref="TaskDataTable"/>), which row 1 Moving gives, a <c>Task_Move</c> with no mode of its own. So a character of the player's faction
+    /// keeps its own mode (the HUD's speed selector) and anyone else moves as its move start leaves the mover (<see cref="MoveStart.Start"/>,
+    /// docs/game/pathfinding.md "Force speed").
     /// </summary>
-    static byte ErrandMode(World world, CharacterCold cold) => cold.Faction == world.Player.Faction ? cold.RunSpeed : SpeedMode.Walk;
+    static byte ErrandMode(CharacterCold cold) => MoveStart.Start(cold);
 
     /// <summary>
     /// Starts a ditch errand: the member walks to the store spot to empty its inventory there.
@@ -426,7 +427,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         _duties.Add(new TownDuty { Member = world.Characters.IdOf(slot), Faction = cold.Faction, Town = town, Kind = TownDutyKind.Ditch,
                 Target = storeId, Goal = spot });
-        WalkToStore(world, slot, storeId, spot, ErrandMode(world, cold), DitchRow);
+        WalkToStore(world, slot, storeId, spot, ErrandMode(cold), DitchRow);
     }
 
     /// <summary>
@@ -479,7 +480,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var spot = Flat(source.Position);
         _duties.Add(new TownDuty { Member = world.Characters.IdOf(slot), Faction = cold.Faction, Town = TownOf(world, slot),
                 Kind = TownDutyKind.Fetch, Target = storeId, Goal = spot, Record = record });
-        WalkToStore(world, slot, storeId, spot, ErrandMode(world, cold), FetchRow);
+        WalkToStore(world, slot, storeId, spot, ErrandMode(cold), FetchRow);
         return true;
     }
 
@@ -909,8 +910,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// 243, 131 and 184's act-out: the walk to the plan's store (<paramref name="picked"/>, the one the finder found there), a food run at
-    /// <see cref="ErrandMode"/>, a loot or stash run at a walk; false when the store is no longer the plan's.
+    /// 243, 131 and 184's act-out: the walk to the plan's store (<paramref name="picked"/>, the one the finder found there) at
+    /// <see cref="ErrandMode"/>; false when the store is no longer the plan's.
     /// </summary>
     internal bool StartStoreRun(World world, in DutyAsk ask, IReadOnlyList<PlanStep> plan, TownDutyKind kind, (string Id, Vector3 At)? picked)
     {
@@ -923,8 +924,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Faction = cold.Faction, Town = TownOf(world, ask.Slot), Kind = kind, Target = store, Goal = spot, Chosen = ask.Type,
             Planned = target,
         });
-        byte mode = kind == TownDutyKind.Food ? ErrandMode(world, cold) : SpeedMode.Walk;
-        WalkToStore(world, ask.Slot, store, spot, mode, ask.Type);
+        WalkToStore(world, ask.Slot, store, spot, ErrandMode(cold), ask.Type);
         return true;
     }
 
@@ -965,7 +965,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// 216's act-out (156 into the drawn building): the run to the plan's building, its door bashed first when its way in needs it
+    /// 216's act-out (156 into the drawn building): the move to the plan's building in the mode 156's update leaves the mover in, a raid
+    /// package's run (<see cref="MoveStart.EnterBuilding"/>), its door bashed first when its way in needs it
     /// (<see cref="LockSystem.BashForErrand"/>); false when the building is no longer the plan's.
     /// </summary>
     internal bool StartRansack(World world, in DutyAsk ask, IReadOnlyList<PlanStep> plan, (string Key, string? Door, Vector3 At)? picked)
@@ -982,7 +983,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Faction = cold.Faction, Town = AiSystem.TownAt(data, world, at), Kind = TownDutyKind.Ransack, Target = key, Goal = goal,
             Chosen = ask.Type, Planned = target,
         });
-        TaskStart.Walk(world, ask.Slot, goal, SpeedMode.Run, ask.Type, TaskSource.Goal);
+        TaskStart.Walk(world, ask.Slot, goal, MoveStart.EnterBuilding(cold), ask.Type, TaskSource.Goal);
         return true;
     }
 
@@ -2135,7 +2136,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         ref var n = ref table.Next[g];
         if (n.Task == (byte)CharacterTask.GoTo)
         {
-            if ((n.Flags & (ushort)MoveFlags.AnyPath) == 0) TaskStart.Walk(world, g, d.Goal, SpeedMode.Run, d.Chosen, TaskSource.Goal);
+            if ((n.Flags & (ushort)MoveFlags.AnyPath) == 0)
+                TaskStart.Walk(world, g, d.Goal, MoveStart.EnterBuilding(cold), d.Chosen, TaskSource.Goal);
+
             return true;
         }
 

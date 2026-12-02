@@ -96,7 +96,7 @@ public class OrdersTests
         var (world, combat, player, _) = Attacked(CharacterOrders.None, distance: 15);
         using var w = world;
         combat.StumbleChooser = (_, _, _, _, _) => (0, 0.5f);
-        world.Characters.Cold(player.Slot)!.RunSpeed = SpeedMode.Walk;   // the raider catches it
+        world.Characters.Cold(player.Slot)!.ModeOverride = SpeedMode.Walk;   // the raider catches it: a walk even under threat
         var goal = new Vector3(1000, 150, 3000);
         world.Commands.Enqueue(new MoveOrder([player], goal) { Tick = 0 });
         int stumbles = 0, walkedOn = 0;

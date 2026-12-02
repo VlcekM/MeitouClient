@@ -376,7 +376,7 @@ public sealed partial class AiSystem
 
         var table = world.Characters;
         mind.FightTarget = CharacterId.None;
-        byte mode = MoveMode(world, slot, table.Cold(slot)!, foe);
+        byte mode = MoveMode(world, table.Cold(slot)!, foe);
         GoToSpot(world, slot, mind, Flat(table.Previous[foe].Position), GiveUp.Target, mode, slack: Within50Meters);
         return true;
     }
@@ -401,16 +401,11 @@ public sealed partial class AiSystem
     /// <summary>
     /// The speed mode of the Moving step toward the character in <paramref name="foe"/> (<c>Task_Move</c>, docs/game/pathfinding.md "Force
     /// speed" and "Running after a moving target", <b>Verified</b>): the mover's mode at the task's start (<see cref="MoveStart.Start"/>: a player
-    /// character's own, an NPC's by its package, force speed and load), then each update a run under threat
-    /// (<see cref="TownTravel.UnderThreat"/>: an attack goal's own aggression is above 0, so 16, 21 and 144 always run) or while the target moves
-    /// faster than 20 (<see cref="SpeedMode.Chasing"/>).
+    /// character's own, an NPC's by its package, force speed and load), a run while the target moves faster than 20
+    /// (<see cref="SpeedMode.Chasing"/>). The movement adds the run under threat each tick (<see cref="MoveThreat"/>: an attack goal's own
+    /// aggression is above 0, so 16, 21 and 144 always run).
     /// </summary>
-    static byte MoveMode(World world, int slot, CharacterCold cold, int foe)
-    {
-        byte mode = TownTravel.UnderThreat(world, slot, cold, MoveStart.Start(cold));
-
-        return SpeedMode.Chasing(world.Characters, foe, mode);
-    }
+    static byte MoveMode(World world, CharacterCold cold, int foe) => SpeedMode.Chasing(world.Characters, foe, MoveStart.Start(cold));
 
     #endregion
 
