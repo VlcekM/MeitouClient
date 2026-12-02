@@ -326,8 +326,8 @@ internal sealed class ModEffects
     }
 
     /// <summary>
-    /// The problem of an anchor: an unknown kind, a point, offset or turn that is not finite (or a zero turn), no character or bone, no building
-    /// id, a negative bolt id, a stretch or size out of (0, <see cref="MaxStretch"/>], a pulse out of range. Trails share it.
+    /// The problem of an anchor: an unknown kind, a point, offset or turn that is not finite (or a zero turn), a blade out of range, no character
+    /// or bone, no building id, a negative bolt id, a stretch or size out of (0, <see cref="MaxStretch"/>], a pulse out of range. Trails share it.
     /// </summary>
     internal static Problem? AnchorProblem(in EffectAnchor a)
     {
@@ -335,6 +335,7 @@ internal sealed class ModEffects
             return Problem.BadPoint;
         if (a.Kind is EffectAnchorKind.Bone or EffectAnchorKind.Weapon && a.Character.Slot < 0) return Problem.BadCharacter;
         if (a.Kind == EffectAnchorKind.Bone && string.IsNullOrEmpty(a.Name)) return Problem.BadCharacter;
+        if (a.Blade is < 0 or > EffectAnchor.MaxBlade) return Problem.BadPoint;
         if (a.Kind is EffectAnchorKind.Building or EffectAnchorKind.Tracked && string.IsNullOrEmpty(a.Name)) return Problem.BadBuilding;
         if (a.Kind == EffectAnchorKind.Projectile && a.ProjectileId < 0) return Problem.BadProjectile;
         if (a.Stretch is { } s && !(s > 0 && s <= MaxStretch)) return Problem.BadStretch;
