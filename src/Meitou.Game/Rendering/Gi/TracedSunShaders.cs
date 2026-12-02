@@ -130,9 +130,21 @@ static class TracedSunShaders
     const float FineTerrainLiftPerUnit = 0.002f;
 
     /// <summary>
-    /// The coarse terrain grid (160 apart) is asked from this far along the ray.
+    /// The coarse terrain grid's quads a side and their spacing (the grid is 40960 units across; the fine one, 512 quads 8 apart, covers 2048 round
+    /// the eye). At 160 apart (256 quads) it held no ridge or dune smaller than its blind range, so past the fine grid the hills lost the shadows the
+    /// cascades gave them (docs/render-shadows.md "Traced sun").
     /// </summary>
-    const float CoarseTerrainBlind = 320;
+    internal const int CoarseTerrainCells = 1024;
+
+    /// <summary>
+    /// The coarse terrain grid's spacing (see <see cref="CoarseTerrainCells"/>).
+    /// </summary>
+    internal const float CoarseTerrainSpacing = 40;
+
+    /// <summary>
+    /// The coarse terrain grid is asked from this far along the ray (two of its quads: its facets' error from the fine grid).
+    /// </summary>
+    internal const float CoarseTerrainBlind = 2 * CoarseTerrainSpacing;
 
     /// <summary>
     /// World units: the most the drawn ground's relief displaces it from the heightmap (GroundRelief's max depth at the deepest setting), what

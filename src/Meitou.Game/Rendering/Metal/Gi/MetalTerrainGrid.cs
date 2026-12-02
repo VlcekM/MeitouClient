@@ -51,9 +51,9 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
     public Vector3 Centre { get; private set; }
 
     /// <summary>
-    /// Whether this is the fine grid (spacing under 100).
+    /// Whether this is the fine grid (spacing under the coarse one's).
     /// </summary>
-    public bool Fine => spacing < 100;
+    public bool Fine => spacing < TracedSunShaders.CoarseTerrainSpacing;
 
     /// <summary>
     /// Whether the last <see cref="Update"/> built a new bottom level.

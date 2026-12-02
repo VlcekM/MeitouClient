@@ -69,7 +69,7 @@ sealed unsafe class TracedSunVolume : IDisposable
             float coarse = firstHit(o, sun, {{(int)TracedSunShaders.TerrainCoarse}}u, true);
             // The coarse terrain counts past its facets' error from the fine grid: a ridge beyond the fine grid, not its own surface over the fine one.
             float first = min(solid, fine);
-            if (coarse < fine - 320.0) first = min(first, coarse);
+            if (coarse < fine - {{(int)TracedSunShaders.CoarseTerrainBlind}}.0) first = min(first, coarse);
             imageStore(uOut, f, vec4(first));
         }
         """;
