@@ -107,7 +107,8 @@ Meitou: the mover's own mode is `CharacterCold.RunSpeed`: 0 for an NPC until wri
 load, `DialogueSystem.Recruit`, action 23 and `MoveStart.Start` (the move-task start; a dismissed character keeps its mode). `MoveStart.Mode` adds the threat test for an NPC, at
 the walk's start (engine: the original asks it each update, and for a player character too; `AiSystem.MoveMode` asks it for both sides on the Moving step before a fight). The
 walks that take it: a start with no mode of its own (`TaskStart.StartOwn`, `MovementSystem`'s walk start: the AI's and the orders' walks), and the approaches of first aid,
-lifting and smashing (row 67), production, construction, the lock, cage, shackle and bed tasks, an item's pick-up and the arrest's walk to a cage (row 1). A stealth knock-out's
+lifting and smashing (row 67), production, construction, looting, the lock, cage, shackle and bed tasks, a gate's bashing, an item's pick-up and the arrest's walk to a
+cage (row 1). A stealth knock-out's
 approach reads `RunSpeed` itself (`Task_StealthKO` drives the mover), a food, loot or ditch run walks (`TownDutySystem.ErrandMode`), and `PathSpeed` raises an NPC carrier's walk
 and applies the force speed on every walk.
 
