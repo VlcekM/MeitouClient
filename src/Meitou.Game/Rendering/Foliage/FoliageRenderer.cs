@@ -4567,11 +4567,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// Adds every laid-out instance whose bounding radius is at least <paramref name="minRadius"/> and whose bounding sphere comes within
     /// <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its <paramref name="belowRadius"/> and
-    /// <paramref name="minAngle"/>). Render thread.
+    /// <paramref name="minAngle"/>), none past the range its group is drawn to (<see cref="RangeOf"/>). Render thread.
     /// </summary>
     internal void RayInstances(Vector3 eye, float range, float minRadius, List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0) =>
-        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle);
+        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, DrawnRange);
+
+    /// <summary>
+    /// The range a group is drawn to (<see cref="RangeOf"/>), as the traced scene takes it.
+    /// </summary>
+    float DrawnRange(FoliageGroup g) => RangeOf(g).Range;
 
     /// <summary>
     /// Sets <paramref name="mesh"/>'s textures for this frame (<see cref="FoliageRayScene.RefreshTextures"/>). Render thread.

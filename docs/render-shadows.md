@@ -127,6 +127,12 @@ front, as from the ground at its foot, still shadows. **Observed** (2026-12-02, 
 Hub about 3,000 units off, traced at every depth): the cap and the patches gone, as with `Foliage levels` off; the hybrid's cascades had
 neither.
 
+**Foliage as drawn**: a foliage group is in the scene no further than it is drawn (`FoliageRenderer.RangeOf`, its size class's range or its layer's
+at the range setting; `FoliageRayScene.Instances`). The casters by size reached the shadow range whatever the frame drew, so plants past their
+range cast shadows with nothing above them: squares and streaks on far hills (**Observed**, 2026-12-02, x3 pictures of the hills west of the Hub
+at 15:00: pixels darker than the cascades past 2000 by more than 30 levels, 29,503 before against 18,722 after, the rest under rocks and trees
+the frame shows).
+
 **Casters by size on screen** (`GiScene.CasterPixels`, 3): small foliage and characters cast while their bounds are at least 3 pixels across at the frame's lens (`PixelsPerRadian`), up to the shadow distance; small foliage takes the largest on screen first within what the scene's instances leave it (`GiScene.MaxInstances` 32768). At 16384 a stand of bushes overflowed it and the bushes left out, the smallest on screen, changed as the eye moved: their shadows came and went (**Observed**, a scene of bushes and trees, traced sun, the camera turned round its target: 12200 to 15200 small casters in reach for about 11300 places, 1600 to 1900 trees; now all of them, GI stage 1.56 to 1.58 ms at 2560x1440). Fixed ranges (3000 for small foliage, 4000 for characters) left a tree or a character plainly in view without a shadow, further off or through a long lens (**Verified**, t_flats_shore, the same tree and character from 2500, 5000 and 9000 units at a matching lens: shadows at 2500 only before, at all three after). Through a lens longer than the game's the object range grows by the lens's factor, to 24000 at most. Cost at Gut (13184 foliage instances against 4326 with no small foliage): 0.02 ms of GPU (**Verified**, paused pair).
 
 **Characters** (receiver class 3): a low-poly body's facet can face away from the sun while its smooth shading (and skin's band past the terminator) is still lit; a

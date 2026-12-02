@@ -82,10 +82,11 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// <paramref name="range"/> of <paramref name="eye"/>, with its mesh, transform and distance. Instances of <paramref name="belowRadius"/> and
     /// up are left out (the traced sun's small foliage, past what the probes hold). With <paramref name="minAngle"/> above 0 only the instances
     /// whose radius is at least that share of their distance (their size on screen), and the list's distance is then the distance over the radius
-    /// (the largest on screen sorts first). Render thread (it may register bindless entries).
+    /// (the largest on screen sorts first). A group is taken no further than <paramref name="drawn"/> says it is drawn: past it the rays saw plants
+    /// the frame does not show, whose shadows lay on far hills with nothing above them. Render thread (it may register bindless entries).
     /// </summary>
     public void Instances(Vector3 eye, float range, float minRadius, List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into,
-        float belowRadius = float.PositiveInfinity, float minAngle = 0)
+        float belowRadius = float.PositiveInfinity, float minAngle = 0, Func<FoliageGroup, float>? drawn = null)
     {
         foreach (var zone in zones.Values)
         {
@@ -97,9 +98,10 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
 
                 var nearest = Vector3.Clamp(eye, g.BoundMin, g.BoundMax);
                 float groupDistance = Vector3.Distance(nearest, eye);
-                if (groupDistance > range || (minAngle > 0 && g.MaxRadius < minAngle * groupDistance)) continue;
+                float groupRange = drawn is null ? range : MathF.Min(range, drawn(g));
+                if (groupDistance > groupRange || (minAngle > 0 && g.MaxRadius < minAngle * groupDistance)) continue;
                 if (MeshFor(g.Asset) is not { } mesh) continue;
-                AddInstances(g, mesh, eye, (range, minRadius, belowRadius, minAngle), into);
+                AddInstances(g, mesh, eye, (groupRange, minRadius, belowRadius, minAngle), into);
             }
         }
     }
