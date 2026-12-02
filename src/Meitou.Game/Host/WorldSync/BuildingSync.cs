@@ -88,12 +88,7 @@ sealed class BuildingSync(GameHost host)
             _nestBuildingsRevision = snapshot.NestBuildingsRevision;
         }
         host.CorpseFlies.UpdateCorpseFlies();
-        // A lit building's lamps burn at its power share (granted / demand, 1 for one that draws nothing): dark without supply
-        // (docs/formats/lights.md "When a light is on").
-        if (host.ActiveLamps is { } lamps && _litBuildings.Count > 0)
-            foreach (var m in snapshot.Machines)
-                if (m.Power is { Kind: Simulation.Production.PowerKind.Consumer } pw && _litBuildings.Contains(m.Site))
-                    lamps.SetRuntimePower(m.Site, pw.Demand > 0 ? pw.Granted / pw.Demand : 1);
+        UpdateLampPower(snapshot);
         host.GroundItemSync.UpdateGroundItems(snapshot);
         UpdateDoors();
         UpdateTurretPoses(snapshot);
@@ -105,6 +100,26 @@ sealed class BuildingSync(GameHost host)
             if (!site.Complete && !site.Destroyed) _constructionLook[site.Id] = ConstructionLook(site);
         objects.Construction = _constructionLook.Count == 0 ? null : _constructionLook;
     }
+
+    /// <summary>
+    /// A lit building's lamps burn at its machine's slot 109 (<see cref="LampPower"/>): dark while switched off or without supply
+    /// (docs/formats/lights.md "When a light is on").
+    /// </summary>
+    void UpdateLampPower(WorldSnapshot snapshot)
+    {
+        if (host.ActiveLamps is not { } lamps || _litBuildings.Count == 0) return;
+
+        foreach (var m in snapshot.Machines)
+            if (m.Power is { Kind: Simulation.Production.PowerKind.Consumer } && _litBuildings.Contains(m.Site))
+                lamps.SetRuntimePower(m.Site, LampPower(m));
+    }
+
+    /// <summary>
+    /// A machine's slot 109 (<c>FUN_140296e00</c>) as the lamps' power scale: 0 while inactive (slot 164), else its power share x health. The share
+    /// is the machine's own (<c>EfficiencyView.Power</c>), which stays 0 for a switched-off lamp whose draw the frame no longer lists.
+    /// </summary>
+    static float LampPower(Simulation.Production.MachineSnapshot m) =>
+        m.Efficiency is { Active: true } e ? e.Power * e.Health : 0;
 
     /// <summary>
     /// The outposts the foliage placer was last given.

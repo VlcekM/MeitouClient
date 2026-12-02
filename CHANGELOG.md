@@ -5,6 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.25.0
 
+- Lights: a player-built lamp switched off (its power toggle) goes dark, and so does its glowing shade, instead of still lighting the room (#1874)
 - Inventory: selecting a character whose pinned inventory is open raises that window instead of opening a second one, and the inventory button closes it (#1867)
 - Camera: turning the camera after a load (in build mode or not) no longer freezes the game for seconds while it prepares the water reflection, ground or see-through items (#1857)
 - Zone loading: a zone the player's squad walks into always finishes loading, so the squad no longer stands frozen at a zone border (#1860)

@@ -19,7 +19,7 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   no occluder shadows within that hull.
   - Night-only lamps (`WorldLightRule.Night`: every building not indoors, [lights](formats/lights.md#when-a-light-is-on)) are left out while the daylight factor is above 0.1;
     the rest are always on. The `interiorlamps` switch (Meitou, default) keeps interior-layout lamps on by day too; Faithful: night only.
-    A placed building's lamps follow their own day/night rule, are scaled by its power share (`SetRuntimePower`) and are left out at 0.
+    A placed building's lamps follow their own day/night rule, are scaled by its machine's slot 109 (`SetRuntimePower`, from `BuildingSync.LampPower`: 0 while inactive, else the machine's own power share x health; a switched-off machine's demand is 0 in the snapshot, which would have read as a full share; **Observed**, #1874's screenshot: a Ceiling Lamp with Power Off still lit its room) and are left out at 0 (the shade's emissive part goes dark with them).
   - Lanterns characters carry (`CharacterAppearance.Lights`, [lights](formats/lights.md#carried-lanterns)) are posed with the character each frame
     (`CharacterRenderer.CollectLamps`) and binned after the others as `WorldLamps.Moving`; they are night-only.
 - **Binning.** Each frame, the lights whose reach overlaps a 64 × 64 grid of 128-unit cells around the eye (8192 units across, at most
