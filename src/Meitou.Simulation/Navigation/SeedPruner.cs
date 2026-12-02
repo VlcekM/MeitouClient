@@ -118,14 +118,21 @@ internal static class SeedPruner
 
     /// <summary>
     /// Also marks in <paramref name="keep"/> (a kept set over <paramref name="mesh"/>'s polygons) the regions that <paramref name="seeds"/> reach (no
-    /// fallback); true when a polygon was added.
+    /// fallback); true when a polygon was added. Border seeds come from the neighbouring mesh surface, so use the generator's seed distance in height.
     /// </summary>
-    public static bool Extend(ZoneNavMesh mesh, bool[] keep, IReadOnlyList<Vector3> seeds, NavBuildSettings s)
+    public static bool Extend(ZoneNavMesh mesh, bool[] keep, IReadOnlyList<Vector3> seeds, NavBuildSettings s, bool border = false)
     {
         if (mesh.PolygonCount == 0 || seeds.Count == 0) return false;
 
         var queue = new Queue<int>();
-        Match(mesh, seeds, s, s.SeedHeightSlack, s.SeedHeightSlack, keep, queue);
+        if (border)
+        {
+            foreach (var point in seeds)
+                MatchWithin(mesh, mesh.Index, point, s.SeedDistance, s.SeedDistance, s.SeedDistance, keep, queue);
+        }
+        else
+            Match(mesh, seeds, s, s.SeedHeightSlack, s.SeedHeightSlack, keep, queue);
+
         if (queue.Count == 0) return false;
 
         Spread(mesh, keep, queue, mesh.InteriorStart);

@@ -778,7 +778,10 @@ Flats Lagoon's deck stair on the border of 35.42 and 36.42, 18445,48200 → 1838
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
 neighbour is not loaded, plus what the loaded neighbours' kept border edges reach (points on them seed the neighbour's full mesh, and back, until nothing
-grows; interiors cut by a border need it). The original seeds a new zone from already built neighbours' border midpoints (order dependent) and ships every
+grows; interiors cut by a border need it). Border seeds claim surfaces within 4 units in height. **Observed** (#1871, Stationhouse over the
+25.33/26.33 border): the 18-unit slack for authored heights also kept the disconnected rail 15 units above the landing. At 4 the landing
+continues across the border and a walker saved on the rail can take the stairs to the street.
+The original seeds a new zone from already built neighbours' border midpoints (order dependent) and ships every
 tile built, so a region going on into the next zone is kept wherever its seed is; Meitou loads zones alone (only the loaded zones are active: the camera's
 3 x 3 block and the 340 box of the player's characters, [corpses](character-stats.md#corpses)), so it cannot wait for the neighbours. **Observed** (scratch probe, original tile
 polygons vs Meitou's unpruned polygons sampled every 25 units): with own seeds alone Meitou kept 3.1 % of the shared area in 14.26

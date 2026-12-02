@@ -60,7 +60,7 @@ internal static class ZoneKeptClosure
                     var b = new ZoneCoordinate(a.X + dx, a.Y + dz);
                     if (!full.TryGetValue(b, out var mb)) continue;
 
-                    grew |= SeedPruner.Extend(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz), s);
+                    grew |= SeedPruner.Extend(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz), s, border: true);
                 }
             }
         }
