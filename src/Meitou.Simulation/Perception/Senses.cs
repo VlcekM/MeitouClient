@@ -121,6 +121,12 @@ public sealed class SenseBlock
     /// back on <see cref="ThreatList"/> while the crime sweep renews it. Serial writes; hashed while set; not saved (the list is the look's).
     /// </summary>
     internal readonly List<(CharacterId Id, long Until)> Witnessed = [];
+    /// <summary>
+    /// The threat total a fade keeps for the next pass's <see cref="LastThreat"/>: the original's fade leaves <c>+0x88</c> and <c>+0x8c</c> as they
+    /// were until it finds no entry (<c>FUN_140859220</c>, <b>Verified</b>), Meitou's clears <see cref="ThreatToMe"/> and
+    /// <see cref="ThreatToAllies"/> at once (<see cref="Aggro.AggroSystem"/>'s fade). Not hashed or saved, as <see cref="LastThreat"/>.
+    /// </summary>
+    internal float HeldThreat;
 
     /// <summary>
     /// The entries, by target slot.
@@ -180,6 +186,18 @@ public sealed class SenseBlock
     /// The threat towards characters of its faction (+0x8c), one per fighting threat.
     /// </summary>
     public float ThreatToAllies { get; internal set; }
+
+    /// <summary>
+    /// The last threat total (<c>+0x9c</c>): <see cref="ThreatToMe"/> + <see cref="ThreatToAllies"/> as the last pass found them when it began
+    /// (<c>FUN_14085a070</c>, <b>Verified</b>). Read by the alert voice only (<see cref="ThreatRose"/>), so neither hashed nor saved.
+    /// </summary>
+    public float LastThreat { get; internal set; }
+
+    /// <summary>
+    /// The last pass found a threat where the one before left none: an animal says <c>VO_Creature_Alert</c> (the end of <c>FUN_14085a070</c>,
+    /// <b>Verified</b>).
+    /// </summary>
+    public bool ThreatRose => LastThreat == 0 && ThreatToMe + ThreatToAllies > 0;
 
     /// <summary>
     /// The summed intended aggression (+0x90, the AI's +0xb8) of the sensed characters of other factions not ragdolled or carried: each one's

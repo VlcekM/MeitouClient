@@ -741,7 +741,7 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   over the AI's own fight starts its fight over it, or ends the fight for that move (`AiSystem.FightOver`; `SendFights` starts the fight unless its pick is the running
   fight's task target). Over a task that is not the AI's (a job's, an engine system's) the fight is asked from where the character stands (`ActOverTask`; engine
   choice: the think starts no walk over another system's task). A fight that ended so and is asked again on the same target by the think
-  its end asked for, the character on no other task since, starts as the same fight going on: no aggro log entry, alert voice, event or mates' think (`SendFights`, `AttackOrder.Resumes`;
+  its end asked for, the character on no other task since, starts as the same fight going on: no aggro log entry, event or mates' think (`SendFights`, `AttackOrder.Resumes`;
   engine choice: the original's task ends and its plan starts it again within its update). **Observed** (Meitou, scripted scenes on open ground): a town squad member
   on 16 with a bandit 800 away ran to it and its fight started at 497; its mate on 143 followed the same way once the bandit fought back; a guard on 34 kept a neutral
   that attacked a drifter in its town as its target until it fell (`AggroSystem.TagOf` tags the one a looker fights ENEMY, so the in-fight choice holds it while it is

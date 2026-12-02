@@ -956,7 +956,7 @@ public sealed class CharacterSounds
     }
 
     /// <summary>
-    /// An animal takes up a fight: <c>VO_Creature_Alert</c> (<c>FUN_14085a070</c>).
+    /// An animal senses a threat to it or its faction after sensing none: <c>VO_Creature_Alert</c> (<c>FUN_14085a070</c>).
     /// </summary>
     public void Alert(ulong key)
     {

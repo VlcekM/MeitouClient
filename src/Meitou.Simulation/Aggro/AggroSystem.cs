@@ -966,6 +966,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (scan.SharedSquad is not null) (scan.SharedSeen = _slots[i].SharedSeen ??= []).Clear();
         Look(ref scan);
         _slots[i].Heard = scan.Heard;
+        if (scan.Block.ThreatRose) effects.Emit(i, i, AlertEffect, 0);
 
         // The look ages the squad's shared sightings and adds what it saw (FUN_14085a070, FUN_1408593d0), committed serially.
         if (scan.SharedSquad is not null) effects.Emit(i, i, SharedPassEffect, 0);
@@ -1130,11 +1131,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// The sense pass (<c>SensoryData</c> update <c>FUN_14085a070</c>, <b>Verified</b>; docs/game/perception.md "Senses"): the counts and the threats
     /// start again; every entry is sensed again (<see cref="SenseOne"/>) and refreshed (<see cref="Refresh"/>) or decayed (<see cref="Decay"/>), and
     /// counted (<see cref="Count"/>); then the characters gathered within the look's reach that have no entry are sensed and kept when sensed
-    /// (<see cref="Visit"/>).
+    /// (<see cref="Visit"/>). The threat total it starts from is kept (<see cref="SenseBlock.LastThreat"/>; after a fade, the one the fade held).
     /// </summary>
     static void Look(ref Scan s)
     {
         var b = s.Block;
+        b.LastThreat = b.HeldThreat + b.ThreatToMe + b.ThreatToAllies;
+        b.HeldThreat = 0;
         b.ThreatList.Clear();
         if (b.PushedTick + 1 < s.World.Tick) b.Pushed.Clear();
         b.Enemies = b.CagedEnemies = b.Neutrals = b.Allies = b.AlliesDown = 0;
@@ -1176,12 +1179,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// The look of a carried or unconscious character (<c>SensoryData::fade</c> <c>FUN_140859220</c>, <b>Verified</b>): the counts and threats are
-    /// cleared and every entry decays (<see cref="Decay"/>) as one not sensed; nobody new is gathered and nothing is sensed again.
+    /// The look of a carried or unconscious character (<c>SensoryData::fade</c> <c>FUN_140859220</c>, <b>Verified</b>): every entry decays
+    /// (<see cref="Decay"/>) as one not sensed; nobody new is gathered and nothing is sensed again. The counts and threats are cleared at every
+    /// fade (the original clears them only at a fade that finds no entry), so the threat total is held for the next look's last total
+    /// (<see cref="SenseBlock.HeldThreat"/>).
     /// </summary>
     static void Fade(ref Scan s)
     {
         var b = s.Block;
+
+        // The original's fade clears the threat sums only once it finds no entry: until then the next pass's last total is what they held.
+        b.HeldThreat = b.EntryList.Count == 0 ? 0 : b.HeldThreat + b.ThreatToMe + b.ThreatToAllies;
         b.ThreatList.Clear();
         b.Enemies = b.CagedEnemies = b.Neutrals = b.Allies = b.AlliesDown = 0;
         b.NearestEnemy = float.MaxValue;
@@ -1240,6 +1248,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                 && (Combat ?? world.SystemOf<CombatSystem>()) is { } fights
                 && fights.TargetOf(target, gen) == (looker, prev[looker].Generation))
             {
+                // This stands for the pass the original's replan runs first, which is where the threat rises from none: its alert voice.
+                if (!b.Faded && b.ThreatToMe + b.ThreatToAllies == 0) Alert(world, looker);
+
                 b.ThreatList.Add(id);
                 b.ThreatToMe += 1;
             }
@@ -2496,20 +2507,19 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         /// <summary>
-        /// Attacks the enemy the finder takes now, as the job, with the fighter's alert voice.
+        /// Attacks the enemy the finder takes now, as the job.
         /// </summary>
         public void Start(World world, int slot, int k)
         {
             var table = world.Characters;
             var targetId = owner.FindFoe(world, slot, FoeFinder.Enemies);
-            if (!table.TryResolveNext(targetId, out int t)) return;
+            if (!table.TryResolveNext(targetId, out _)) return;
 
             world.Defer(new AttackOrder([table.IdOf(slot)], targetId)
             {
                 Tick = world.Tick + 1, Source = TaskSource.Job, Job = k, Cause = "an attack job of its list",
             });
             owner.Started++;
-            world.Sounds?.Enqueue(new SoundEvent(SoundKind.Alert, table.IdOf(slot), targetId, table.Next[t].Position));   // its alert voice
         }
     }
 
@@ -2611,6 +2621,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public const int SharedPassEffect = 8;
 
     /// <summary>
+    /// The <see cref="Effect.Kind"/> of a look that found a threat where the one before left none (<see cref="SenseBlock.ThreatRose"/>):
+    /// <c>Source</c> and <c>Target</c> the looker, whose alert voice it is (<see cref="Alert"/>).
+    /// </summary>
+    public const int AlertEffect = 9;
+
+    /// <summary>
     /// The dialogue event a sleeper says when it nearly wakes at a sneaking player (ALMOST_WOKE_UP, docs/game/dialogue.md).
     /// </summary>
     public const int AlmostWokeUpEvent = 47;
@@ -2674,8 +2690,18 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             case SharedPassEffect:
                 SharePass(world, e.Source);
                 break;
+            case AlertEffect:
+                Alert(world, e.Source);
+                break;
         }
     }
+
+    /// <summary>
+    /// The alert voice of the character in <paramref name="slot"/>, whose sense pass found a threat to it or its faction where the pass before
+    /// left none (the end of <c>FUN_14085a070</c>, <b>Verified</b>: an animal's <c>VO_Creature_Alert</c>; the host plays it for animals only).
+    /// Serial phases only.
+    /// </summary>
+    static void Alert(World world, int slot) => world.EmitSound(SoundKind.Alert, slot, world.Characters.Next[slot].Position);
 
     /// <summary>
     /// An <see cref="ExposureEffect"/>: the sneaker keeps the highest exposure any looker gave it this tick, and a looker that noticed it goes on
@@ -2828,16 +2854,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// A fight an attack or protect goal of the AI started (<see cref="Ai.AiSystem"/>'s serial step, docs/game/ai-tasks.md "Combat goals"): counted
-    /// with this system's fights and logged (<see cref="AggroSettings.RecordLog"/>; nobody joined with it), and for an attack goal the fighter's
-    /// alert voice. Serial phases only.
+    /// with this system's fights and logged (<see cref="AggroSettings.RecordLog"/>; nobody joined with it). Serial phases only.
     /// </summary>
-    internal void GoalFight(World world, int slot, int target, bool voice)
+    internal void GoalFight(World world, int slot, int target)
     {
         var table = world.Characters;
         var id = table.IdOf(slot);
         var targetId = table.IdOf(target);
         Started++;
-        if (voice) world.Sounds?.Enqueue(new SoundEvent(SoundKind.Alert, id, targetId, table.Next[target].Position));
 
         if (Settings.RecordLog)
         {
