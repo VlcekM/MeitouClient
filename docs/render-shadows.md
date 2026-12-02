@@ -106,7 +106,8 @@ and skip 3 footprints plus 0.5. Queries, each after the last missed:
 - the fine terrain grid (1024 quads 8 apart, 4096 round the eye, `TracedSunShaders.FineTerrainCells`; with 512, a hill 3,000 units off cast its
   shadow from the coarse grid's facets, a triangle with straight edges: **Observed** 2026-12-02 on the hills west of the Hub, x3 pictures; RTX
   4090, 1080p: +0.07 ms of GPU, about +190 MB of video memory) along the whole ray from the grid's own height under the point (a ray down within the relief's 12-unit amplitude; a point farther from the grid, a
-  roof, leaves from where it is), lifted 3 units (+0.2 % of the distance): the grid holds no relief and not the curved outline, so a crest the relief raised must not see
+  roof, leaves from where it is), lifted 3 units (+0.05 % of the distance; at 0.2 % a far hill's or rock's shadow came loose from its foot in pieces with lit gaps,
+  **Observed** 2026-12-02 on the hills west of the Hub 3,000 to 4,000 units off, and no ground shadowed itself at 0.05 % there or over Stack): the grid holds no relief and not the curved outline, so a crest the relief raised must not see
   over a ridge its trough is shadowed by (**Observed** in play: lit ripple crests inside a dune's shadow), and the 24-unit blind range it had let the ground at a cliff's
   foot see the sun through the cliff; the coarse grid (`0x08`: 512 quads 80 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from 160 along
   the ray (two of its quads). **Observed** (2026-12-02, x3 pictures of the hills west of the Hub at 15:00, the canyon 3,000 to 5,000 units off,

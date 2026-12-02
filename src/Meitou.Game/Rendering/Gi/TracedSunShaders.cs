@@ -125,9 +125,10 @@ static class TracedSunShaders
     const float FineTerrainLift = 3;
 
     /// <summary>
-    /// The fine terrain grid's lift per unit of distance from the eye.
+    /// The fine terrain grid's lift per unit of distance from the eye. At 0.002 (11 units at 4000) a far hill's or rock's shadow came loose from its
+    /// foot: the lifted rays saw over the ridge that cast it, and the shadow broke into pieces with lit gaps.
     /// </summary>
-    const float FineTerrainLiftPerUnit = 0.002f;
+    const float FineTerrainLiftPerUnit = 0.0005f;
 
     /// <summary>
     /// The coarse terrain grid's quads a side and their spacing (the grid is 40960 units across; the fine one, <see cref="FineTerrainCells"/> quads 8 apart, covers
