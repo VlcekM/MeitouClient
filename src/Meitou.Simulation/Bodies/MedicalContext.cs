@@ -102,9 +102,9 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public bool PlayDead { get; init; }
 
     /// <summary>
-    /// The get-up test could not be asked: the character's senses faded while it was knocked out (engine: the original asks on the waking frame,
-    /// Meitou's look is staggered). A knockout that ends keeps it down, still unconscious, until it has looked and <see cref="PlayDead"/> is decided
-    /// (<see cref="BodySystem.Schedule"/>).
+    /// The get-up test could not be asked: the character's senses faded while it was knocked out (engine: the original runs its sense pass on the
+    /// tick its medical update ends the knockout and asks on the next, Meitou's look is staggered). A knockout that ends keeps it down, still
+    /// unconscious, until it has looked and <see cref="PlayDead"/> is decided (<see cref="BodySystem.Schedule"/>).
     /// </summary>
     public bool GetUpUnasked { get; init; }
 

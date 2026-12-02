@@ -85,7 +85,9 @@ public struct SenseEntry
 /// A character's senses (the original's <c>SensoryData</c>, docs/game/perception.md "Senses"): the entries, kept in target slot order
 /// and bounded by <see cref="Cap"/>, and what the last look counted from them. Written by <see cref="AggroSystem"/>'s look in
 /// <c>Act</c> (the looker's own slot only) and by the forced sense (<see cref="AggroSystem.Force"/>, serial); read from any phase after
-/// that look (<see cref="CharacterFacts.Senses"/>).
+/// that look (<see cref="CharacterFacts.Senses"/>). While the character is carried or knocked out its looks are fades (<see cref="Faded"/>): the
+/// entries decay, and the counts, the threats and the sums stay the last pass's until a fade finds no entry left (<c>FUN_140859220</c>,
+/// <b>Verified</b>).
 /// </summary>
 public sealed class SenseBlock
 {
@@ -121,13 +123,6 @@ public sealed class SenseBlock
     /// back on <see cref="ThreatList"/> while the crime sweep renews it. Serial writes; hashed while set; not saved (the list is the look's).
     /// </summary>
     internal readonly List<(CharacterId Id, long Until)> Witnessed = [];
-    /// <summary>
-    /// The threat total a fade keeps for the next pass's <see cref="LastThreat"/>: the original's fade leaves <c>+0x88</c> and <c>+0x8c</c> as they
-    /// were until it finds no entry (<c>FUN_140859220</c>, <b>Verified</b>), Meitou's clears <see cref="ThreatToMe"/> and
-    /// <see cref="ThreatToAllies"/> at once (<see cref="Aggro.AggroSystem"/>'s fade). Not hashed or saved, as <see cref="LastThreat"/>.
-    /// </summary>
-    internal float HeldThreat;
-
     /// <summary>
     /// The entries, by target slot.
     /// </summary>
@@ -189,7 +184,8 @@ public sealed class SenseBlock
 
     /// <summary>
     /// The last threat total (<c>+0x9c</c>): <see cref="ThreatToMe"/> + <see cref="ThreatToAllies"/> as the last pass found them when it began
-    /// (<c>FUN_14085a070</c>, <b>Verified</b>). Read by the alert voice only (<see cref="ThreatRose"/>), so neither hashed nor saved.
+    /// (<c>FUN_14085a070</c>, <b>Verified</b>; a fade does not write it). Read by the alert voice only (<see cref="ThreatRose"/>), so neither
+    /// hashed nor saved.
     /// </summary>
     public float LastThreat { get; internal set; }
 
@@ -206,7 +202,8 @@ public sealed class SenseBlock
     public float Aggression { get; internal set; }
 
     /// <summary>
-    /// The last look was a fade (<c>SensoryData::fade</c>: carried or knocked out), so the counts are zero, not sensed.
+    /// The last look was a fade (<c>SensoryData::fade</c>: carried or knocked out), so the counts are not of now: the last pass's, or none once
+    /// a fade found no entry.
     /// </summary>
     public bool Faded { get; internal set; }
 
