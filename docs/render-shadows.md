@@ -109,8 +109,11 @@ and skip 3 footprints plus 0.5. Queries, each after the last missed:
   roof, leaves from where it is), lifted 3 units (+0.05 % of the distance; at 0.2 % a far hill's or rock's shadow came loose from its foot in pieces with lit gaps,
   **Observed** 2026-12-02 on the hills west of the Hub 3,000 to 4,000 units off, and no ground shadowed itself at 0.05 % there or over Stack): the grid holds no relief and not the curved outline, so a crest the relief raised must not see
   over a ridge its trough is shadowed by (**Observed** in play: lit ripple crests inside a dune's shadow), and the 24-unit blind range it had let the ground at a cliff's
-  foot see the sun through the cliff; the coarse grid (`0x08`: 512 quads 80 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from 160 along
-  the ray (two of its quads). **Observed** (2026-12-02, x3 pictures of the hills west of the Hub at 15:00, the canyon 3,000 to 5,000 units off,
+  foot see the sun through the cliff; the coarse grid (`0x08`: 512 quads 80 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from where the ray leaves the fine grid's square
+  (`coarseStart`, the square in the mask's `fine`), from the start for a point past the square, which only the coarse grid shades. With two of its
+  quads blind everywhere (160 along the ray), the ground at a far ridge's foot saw the sun under the ridge: a hill about 10,000 units off cast a
+  shadow loose from its dark slope, a lit band between them (**Observed** 2026-12-02, hills west of the Hub at 15:00, x3 pictures; the band shaded
+  like the cascades' after, the rest of the four comparison scenes the same but what moves). **Observed** (2026-12-02, x3 pictures of the hills west of the Hub at 15:00, the canyon 3,000 to 5,000 units off,
   against the cascades past 2000): pixels lighter than the cascades by more than 25 levels (ridge and dune shadows lost) 6,761 at 160 apart from
   320, 4,569 at 80 from 160, 3,104 at 40 from 80; but at 40 from 80 the heightmap's slope stood in front of the cliffs' rocks and shadowed their
   faces in wedges (679 pixels darker than the cascades by more than 40 in a cliff's box, against 270 to 272 for the others). 40 apart cost +0.02 to

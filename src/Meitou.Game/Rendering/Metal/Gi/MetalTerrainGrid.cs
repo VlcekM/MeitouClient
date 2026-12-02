@@ -66,6 +66,12 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
     float Side => cells * spacing;
 
     /// <summary>
+    /// The square the grid covers, relative to <paramref name="origin"/>: x and z of its least corner, then of its greatest (zero without a grid).
+    /// </summary>
+    public Vector4 Square(Vector3 origin) => Bottom is null ? default
+        : new Vector4(Centre.X - Side / 2 - origin.X, Centre.Z - Side / 2 - origin.Z, Centre.X + Side / 2 - origin.X, Centre.Z + Side / 2 - origin.Z);
+
+    /// <summary>
     /// Builds a finished grid into <paramref name="builds"/> and starts sampling a new one when the eye left the middle eighth of the last; the first
     /// grid is made at once.
     /// </summary>

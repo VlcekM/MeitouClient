@@ -374,6 +374,12 @@ internal sealed unsafe class GiScene : IDisposable
     public Vector4 FoliageLodParams { get; private set; }
 
     /// <summary>
+    /// The fine terrain grid's square relative to the traced origin (<c>Square</c>; the mask's <c>fine</c>): the coarse grid counts from where a ray
+    /// leaves it.
+    /// </summary>
+    public Vector4 FineTerrainSquare => _terrain[0].Square(Origin);
+
+    /// <summary>
     /// Whether a traced blade may stand within <paramref name="radius"/> of <paramref name="centre"/> (<see cref="TracedGrass.Within"/>).
     /// </summary>
     public bool GrassWithin(Vector3 centre, float radius) => Casters && _grass is not null && _grass.Within(centre, radius);

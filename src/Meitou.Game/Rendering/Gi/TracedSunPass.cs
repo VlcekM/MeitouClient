@@ -107,6 +107,11 @@ sealed unsafe class TracedSunPass : IDisposable
         /// The foliage's generated levels (<see cref="GiScene.FoliageLodParams"/>).
         /// </summary>
         public Vector4 Lod;
+
+        /// <summary>
+        /// The fine terrain grid's square (<see cref="GiScene.FineTerrainSquare"/>).
+        /// </summary>
+        public Vector4 Fine;
     }
 
     /// <summary>
@@ -127,6 +132,7 @@ sealed unsafe class TracedSunPass : IDisposable
             Size = new Vector4(t.Width, t.Height, 0, pixelSlope),
             Grass = scene.GrassRayParams,
             Lod = scene.FoliageLodParams,
+            Fine = scene.FineTerrainSquare,
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 

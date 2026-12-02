@@ -382,6 +382,25 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     #endregion
 
     /// <summary>
+    /// The square the grid covers, relative to <paramref name="origin"/>: x and z of its least corner, then of its greatest (zero without a grid).
+    /// </summary>
+    public Vector4 Square(Vector3 origin)
+    {
+        if (_tiles.Count == 0) return default;
+
+        int x0 = int.MaxValue, z0 = int.MaxValue, x1 = int.MinValue, z1 = int.MinValue;
+        foreach (var (x, z) in _tiles.Keys)
+        {
+            x0 = Math.Min(x0, x);
+            z0 = Math.Min(z0, z);
+            x1 = Math.Max(x1, x + 1);
+            z1 = Math.Max(z1, z + 1);
+        }
+
+        return new Vector4(x0 * TileSide - origin.X, z0 * TileSide - origin.Z, x1 * TileSide - origin.X, z1 * TileSide - origin.Z);
+    }
+
+    /// <summary>
     /// A line for the log: the tiles held and their size.
     /// </summary>
     public string Describe() => _tiles.Count == 0 ? "none" : $"{_tiles.Count} tiles of {TileCells}² × {spacing:0}";

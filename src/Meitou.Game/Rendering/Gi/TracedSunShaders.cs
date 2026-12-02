@@ -243,6 +243,7 @@ static class TracedSunShaders
             vec4 size;         // width, height, the frame, a pixel's width per unit of depth
             vec4 grass;        // x: how far from the eye grass is traced (0: none), y: the blades' tallest, z: what a blade's own ray does not see of other blades, w: the fade past that
             vec4 lod;          // x: the most pixels a drawn rock level may deviate from the mesh the rays see (0: no levels), y: past which distance that grows with it (0: never)
+            vec4 fine;         // the fine terrain grid's square relative to the traced origin: x and z of its least corner, then of its greatest (zero: no grid)
         } p;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
@@ -360,6 +361,21 @@ static class TracedSunShaders
             return vec3(o.x, min(grid, o.y), o.z) + lift;
         }
 
+        // Where the coarse grid starts to count along a ray: where the ray leaves the fine grid's square, whose ground the coarse grid holds again
+        // coarser (its facets above the drawn ground in a hollow shadowed it); from the start for a point past the square, which only the coarse grid
+        // shades. With a blind range of two quads everywhere, the ground at a far ridge's foot saw the sun under the ridge: its shadow came loose in
+        // triangles with lit bands between them and the dark slope.
+        float coarseStart(vec3 o, vec3 dir)
+        {
+            vec4 f = p.fine;
+            if (f.z <= f.x) return {{F(CoarseTerrainBlind)}};
+            if (o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w) return 0.0;
+
+            float tx = dir.x > 0.0 ? (f.z - o.x) / dir.x : dir.x < 0.0 ? (f.x - o.x) / dir.x : 1e9;
+            float tz = dir.z > 0.0 ? (f.w - o.z) / dir.z : dir.z < 0.0 ? (f.y - o.z) / dir.z : 1e9;
+            return min(tx, tz);
+        }
+
         // Grass: only as far as a ray can stay under the tallest blade. A blade's own ray (card) does not see the blades within the blind range, where the drawn card has swayed from
         // its traced copy or stands on its twin; past it the blades count from halfway through the fade.
         float grassBlocks(vec3 o, vec3 dir, float tMin, bool card)
@@ -410,7 +426,7 @@ static class TracedSunShaders
             {
                 vec3 ground = terrainOrigin(o, dist);
                 t = terrainBlocks(ground, dir, {{(int)TerrainFine}}u, 0.0, interior);
-                if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, {{F(CoarseTerrainBlind)}}, interior);
+                if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, coarseStart(ground, dir), interior);
             }
             // Grass fades out over the last quarter of its reach, by how much it takes, not by noise.
             if (t <= 0.0 && dist < p.grass.x)

@@ -628,6 +628,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
     public Vector4 FoliageLodParams { get; private set; }
 
     /// <summary>
+    /// The fine terrain grid's square relative to the traced origin (<c>Square</c>; the mask's <c>fine</c>): the coarse grid counts from where a ray
+    /// leaves it.
+    /// </summary>
+    public Vector4 FineTerrainSquare => _terrain[0].Square(Origin);
+
+    /// <summary>
     /// The grass near the eye while the scene holds the casters and the grass's shadows are on: built and swayed, its instances after the foliage
     /// (cut-outs); dropped otherwise.
     /// </summary>
