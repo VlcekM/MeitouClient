@@ -8,7 +8,7 @@ namespace Meitou.Game.Host.WorldSync;
 /// The interior view (docs/render-objects.md, "Closed interiors"): buildings with a player character inside show their interior and hide their upper
 /// floors.
 /// </summary>
-sealed class InteriorView(GameHost host)
+sealed partial class InteriorView(GameHost host)
 {
     /// <summary>
     /// The value behind <see cref="ViewedFloor"/> (0..3 for vanilla buildings; wider when an open or followed building reaches below 0 or above 3).
@@ -155,8 +155,10 @@ sealed class InteriorView(GameHost host)
         HoldLeftOpen(objects);
         UpdateFloorBounds(objects);
         FollowFloor(objects);
+        FollowIntoUnderground();
         host.ApplyForcedFloor();
         ShowViewedFloor();
+        ShowUnderground();
         PublishShown();
         objects.InteriorView = InteriorFloors;
         objects.CutIntoViewed = host.Config.FixPartsInBuildings;
@@ -165,6 +167,7 @@ sealed class InteriorView(GameHost host)
         objects.HiddenItems = host.GroundItemSync.HiddenGroundKeys;
         host.Session.Camera.Floors ??= CameraFloor;
         host.Session.Camera.BasementFloors ??= CameraBasementFloor;
+        host.Session.Camera.Bounds ??= UndergroundCameraBounds;
         host.Session.Camera.Features ??= CameraFeature;
         foreach (var c in characters)
         {

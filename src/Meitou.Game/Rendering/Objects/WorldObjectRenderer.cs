@@ -2011,8 +2011,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     internal InteriorMaskRenderer? InteriorCut { get; set; }
 
     /// <summary>
-    /// The water reflection's cull (set around the reflection pass's own draw): an instance (bounding sphere centre and radius) it answers false for
-    /// is skipped.
+    /// A per-view cull, set around one draw: the water reflection's, or the underground view's footprint in the main view. An instance (bounding
+    /// sphere centre and radius) it answers false for is skipped.
     /// </summary>
     internal Func<Vector3, float, bool>? MirrorCull { get; set; }
 

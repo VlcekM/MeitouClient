@@ -67,6 +67,11 @@ public sealed class CameraRig
     public Func<float, float, float?>? BasementFloors { get; set; }
 
     /// <summary>
+    /// The strategy camera's limits this frame (an underground view's, <see cref="CameraBounds"/>), or null for none (set by the host).
+    /// </summary>
+    internal Func<CameraBounds?>? Bounds { get; set; }
+
+    /// <summary>
     /// The highest map feature surface at (x, z) at or under a height (x, z, top), or null (set by the host; the free camera keeps to the ground).
     /// </summary>
     public Func<float, float, float, float?>? Features { get; set; }
@@ -82,6 +87,7 @@ public sealed class CameraRig
         Strategy = new StrategyCamera((x, z, top) => GroundAt(x, z, top), Settings)
         {
             InBasement = (x, z) => BasementFloors?.Invoke(x, z) is not null,
+            Bounds = () => Bounds?.Invoke(),
         };
         Free = new FreeCamera(ground, Settings);
         _states = new Interpolated<CameraState>(Strategy.State, CameraState.Lerp);

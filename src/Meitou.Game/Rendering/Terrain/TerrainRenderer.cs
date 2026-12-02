@@ -38,6 +38,12 @@ public sealed class WorldRenderOptions
     public bool Water { get; set; } = true;
 
     /// <summary>
+    /// An underground view's footprint test (x, z), or null: while set, the terrain, foliage, sky and water are not drawn in the main view, nor the
+    /// objects standing outside the footprint, and the view clears to black (docs/render-objects.md "Underground view").
+    /// </summary>
+    public Func<float, float, bool>? Underground { get; set; }
+
+    /// <summary>
     /// The water reflects the mirrored scene (<see cref="ReflectionPass"/>) instead of just the sky colour.
     /// </summary>
     public bool Reflections { get; set; } = true;

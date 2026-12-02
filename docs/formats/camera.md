@@ -163,6 +163,9 @@ pivot). The viewer's altitude band starts at 5100 above that and ends at 18700 (
 
 ## In the game (Meitou)
 
+Viewing a cavernous building's basement floor limits the strategy camera to it (engine choice,
+[underground view](../render-objects.md#underground-view)).
+
 `StrategyCamera` implements the step above in frames of 1/60 s (a 30 Hz control tick runs two), including edge scrolling (the
 host passes the pointer's place in the window, from Windows, only while the window is in front and nothing else uses the pointer;
 the Controls settings toggle, first taken from the install's `Edge scrolling`, turns it off).
