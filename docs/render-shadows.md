@@ -103,7 +103,9 @@ G-buffer, so what it skips by name is skipped along the ray. Solids leave the pl
 and skip 3 footprints plus 0.5. Queries, each after the last missed:
 - objects (as far as the shadows' range, at least the probes' 6000), foliage, small foliage (`0x10`: radius 6 and up; see "Casters by size on screen"), characters (`0x40`), alpha-tested in
   candidates; a part an object's material cuts reports candidates through `ForceNoOpaque`;
-- the fine terrain grid along the whole ray from the grid's own height under the point (a ray down within the relief's 12-unit amplitude; a point farther from the grid, a
+- the fine terrain grid (1024 quads 8 apart, 4096 round the eye, `TracedSunShaders.FineTerrainCells`; with 512, a hill 3,000 units off cast its
+  shadow from the coarse grid's facets, a triangle with straight edges: **Observed** 2026-12-02 on the hills west of the Hub, x3 pictures; RTX
+  4090, 1080p: +0.07 ms of GPU, about +190 MB of video memory) along the whole ray from the grid's own height under the point (a ray down within the relief's 12-unit amplitude; a point farther from the grid, a
   roof, leaves from where it is), lifted 3 units (+0.2 % of the distance): the grid holds no relief and not the curved outline, so a crest the relief raised must not see
   over a ridge its trough is shadowed by (**Observed** in play: lit ripple crests inside a dune's shadow), and the 24-unit blind range it had let the ground at a cliff's
   foot see the sun through the cliff; the coarse grid (`0x08`: 512 quads 80 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from 160 along

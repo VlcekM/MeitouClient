@@ -200,7 +200,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     {
         _ctx = ctx;
         _builds = new MetalBuilds(ctx);
-        _terrain = [new MetalTerrainGrid(ctx, "metal gi terrain fine", 512, 8), new MetalTerrainGrid(ctx, "metal gi terrain coarse",
+        _terrain = [new MetalTerrainGrid(ctx, "metal gi terrain fine", TracedSunShaders.FineTerrainCells, 8), new MetalTerrainGrid(ctx, "metal gi terrain coarse",
             TracedSunShaders.CoarseTerrainCells, TracedSunShaders.CoarseTerrainSpacing)];
         _slots = new Slot[MetalContext.FrameRingDepth];
         for (int i = 0; i < _slots.Length; i++) _slots[i] = new Slot(ctx);

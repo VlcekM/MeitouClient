@@ -541,7 +541,7 @@ internal sealed unsafe class GiScene : IDisposable
 
         // The fine grid follows the drawn ground's smooth surface at half its samples' spacing: the heightmap's 18-unit facets (resampled at 16)
         // cast saw-toothed shadow edges along ridges.
-        _terrain = [new TerrainGrid(_ctx, _scratch, "gi terrain fine", 512, 8), new TerrainGrid(_ctx, _scratch, "gi terrain coarse",
+        _terrain = [new TerrainGrid(_ctx, _scratch, "gi terrain fine", TracedSunShaders.FineTerrainCells, 8), new TerrainGrid(_ctx, _scratch, "gi terrain coarse",
             TracedSunShaders.CoarseTerrainCells, TracedSunShaders.CoarseTerrainSpacing)];
         int count = _device.Frames.Count;
         _slots = new FrameSlot[count];

@@ -138,6 +138,12 @@ static class TracedSunShaders
     internal const int CoarseTerrainCells = 512;
 
     /// <summary>
+    /// The fine terrain grid's quads a side, 8 apart (8192 across, 4096 round the eye). With 512 (2048 round the eye) a hill 3000 units off cast
+    /// its shadow from the coarse grid's 80-unit facets, a triangle with straight edges where the drawn hill is round.
+    /// </summary>
+    internal const int FineTerrainCells = 1024;
+
+    /// <summary>
     /// The coarse terrain grid's spacing (see <see cref="CoarseTerrainCells"/>).
     /// </summary>
     internal const float CoarseTerrainSpacing = 80;
