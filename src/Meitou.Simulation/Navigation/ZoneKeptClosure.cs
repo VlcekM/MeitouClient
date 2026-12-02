@@ -7,8 +7,8 @@ namespace Meitou.Simulation.Navigation;
 /// The live kept sets of the loaded zones. Each cached mesh is pruned by its own seeds only (so it does not depend on what else was loaded); when
 /// the loaded set changes, every zone's kept set is resolved again: its own, the regions a walker stands on
 /// (<see cref="NavMeshService.KeepAt"/>), the regions reaching its border at ground level toward a side whose neighbour is not loaded
-/// (<see cref="SeedPruner.ExtendBorder"/>), and what the loaded neighbours' kept border edges reach, until nothing grows. The result is the same
-/// in any load order (docs/game/pathfinding.md, "Zone borders"; the original's generator takes the midpoints of already built neighbours' border
+/// (<see cref="SeedPruner.ExtendBorder"/>), and what the loaded neighbours' kept border edges reach (<see cref="SeedPruner.ExtendAcross"/>), until
+/// nothing grows. The result is the same in any load order (docs/game/pathfinding.md, "Zone borders"; the original's generator takes the midpoints of already built neighbours' border
 /// edges as seeds, order dependent, but ships prebuilt tiles).
 /// </summary>
 internal static class ZoneKeptClosure
@@ -60,7 +60,7 @@ internal static class ZoneKeptClosure
                     var b = new ZoneCoordinate(a.X + dx, a.Y + dz);
                     if (!full.TryGetValue(b, out var mb)) continue;
 
-                    grew |= SeedPruner.Extend(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz), s);
+                    grew |= SeedPruner.ExtendAcross(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz), s);
                 }
             }
         }

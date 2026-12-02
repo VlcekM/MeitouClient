@@ -133,6 +133,26 @@ internal static class SeedPruner
     }
 
     /// <summary>
+    /// Also marks in <paramref name="keep"/> the regions that a neighbour zone's border points (<paramref name="seeds"/>, on its kept border edges)
+    /// reach: within <see cref="NavBuildSettings.SeedDistance"/> of a polygon in plan and in height, as the original's region pruning takes its
+    /// built neighbours' border midpoints (minDistanceToSeedPoints 0.4 Havok), without the authored seeds' height slack: a floor's border edge
+    /// claims no top beside it over the line (#1871, a balustrade's top 7..15 over a Stationhouse's floor). True when a polygon was added.
+    /// </summary>
+    public static bool ExtendAcross(ZoneNavMesh mesh, bool[] keep, IReadOnlyList<Vector3> seeds, NavBuildSettings s)
+    {
+        if (mesh.PolygonCount == 0 || seeds.Count == 0) return false;
+
+        var queue = new Queue<int>();
+        var ix = mesh.Index;
+        foreach (var seed in seeds)
+            MatchWithin(mesh, ix, seed, s.SeedDistance, s.SeedDistance, s.SeedDistance, keep, queue);
+        if (queue.Count == 0) return false;
+
+        Spread(mesh, keep, queue, mesh.InteriorStart);
+        return true;
+    }
+
+    /// <summary>
     /// Marks in <paramref name="keep"/> the regions with an open edge on the zone's border line toward (<paramref name="dx"/>, <paramref name="dz"/>)
     /// at ground level (the terrain, or the water's height over it, within <see cref="BorderGroundSlack"/>): the stand-in for the neighbour's seeds
     /// while that zone is not loaded. The original seeds each zone from its built neighbours' open border edges and ships every tile built, so a

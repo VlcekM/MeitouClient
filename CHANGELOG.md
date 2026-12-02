@@ -10,6 +10,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Loading: the game no longer freezes for seconds when the loading screen lifts or the build menu first shows a building's picture; the squad portraits and those pictures are prepared under the loading screen (#1857)
 - Camera: turning the camera after a load (in build mode or not) no longer freezes the game for seconds while it prepares the water reflection, ground or see-through items (#1857)
 - Zone loading: a zone the player's squad walks into always finishes loading, so the squad no longer stands frozen at a zone border (#1860)
+- Navigation: characters no longer get stuck on a Stationhouse's balustrade or on other tops beside a floor where a building crosses a zone border (#1871)
 - Character editor: in the Bar scene, standing figures keep clear of the seated ones and of each other, so none stands on a sitter's feet (#1856)
 - Simulation math (trigonometry, powers, logarithms, rotations) is correctly rounded, so the scripted replays hash the same on Windows and Linux (#1656)
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)

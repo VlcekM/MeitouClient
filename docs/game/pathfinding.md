@@ -801,7 +801,13 @@ Flats Lagoon's deck stair on the border of 35.42 and 36.42, 18445,48200 → 1838
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
 neighbour is not loaded, plus what the loaded neighbours' kept border edges reach (points on them seed the neighbour's full mesh, and back, until nothing
-grows; interiors cut by a border need it). The original seeds a new zone from already built neighbours' border midpoints (order dependent) and ships every
+grows; interiors cut by a border need it). A border point claims a polygon within `SeedDistance` 4 in plan and in height, the original's
+`minDistanceToSeedPoints` (`SeedPruner.ExtendAcross`), not the authored seeds' 18 (and 54) height slack. **Observed** (#1871 save, a player's
+Stationhouse `4078-D-TwoStorey` straddling 25.33/26.33 at x −27648): with the slack a point on its hall floor's border edge (1799) claimed the sloped
+top of the balustrade along the hall (1806..1814, `Storm_House_08_base`, area 1), 8 polygons joined to nothing, and a walker lifted onto its lip
+could not path off it; with the claim it is pruned and that walker walks down off it to the street. Off a border Meitou prunes it too (24.22 `409471-`), and the original's 23.22 and 24.22 tiles have no face on it. Over 63 zones
+(3 x 3 round 25.33, 20.32, 35.42, 26.13, 18.35, 14.26, 33.29; scratch probe against the original's exterior tiles) the narrower claim drops 50,000
+sq units where the original's tiles have no face (most in 34.28/34.29 at y 552, 13.27, 20.32/21.32 at y 1654) and 256 where they have (19.34/19.35). The original seeds a new zone from already built neighbours' border midpoints (order dependent) and ships every
 tile built, so a region going on into the next zone is kept wherever its seed is; Meitou loads zones alone (only the loaded zones are active: the camera's
 3 x 3 block and the 340 box of the player's characters, [corpses](character-stats.md#corpses)), so it cannot wait for the neighbours. **Observed** (scratch probe, original tile
 polygons vs Meitou's unpruned polygons sampled every 25 units): with own seeds alone Meitou kept 3.1 % of the shared area in 14.26
@@ -994,7 +1000,8 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
       open roof terrace (`Storm_House_08_UPSTAIRS+ROOF_COL`, no collision over it, `--probe`); round it only the parapet ring, 8..16
       higher. The original's groups in the 4 intact placements with a tile (12.35, 20.28, 23.22, 24.22) have faces at the floor and
       +75..95 (the terrace) only. Meitou keeps the terrace (23.22 `854782-`: street to y 860) and prunes the ring there; in 24.22
-      `409471-` the ring joins the terrace by a slope too narrow for a radius-4 path.
+      `409471-` the ring joins the terrace by a slope too narrow for a radius-4 path. The balustrade along the hall (`Storm_House_08_base`,
+      a walkable slope 8..15 over the floor) has no face in the original and is pruned in Meitou, over a zone border too ([zone borders](#own-builder), #1871).
     - **Interior object and class** (**Verified**, `FUN_140551b20`, run by the Building constructor `FUN_14055ca90`): a BUILDING
       whose `interior` reference list is not empty gets the interior object (+0x1f0, 0x168 bytes, filled by `FUN_140551660`),
       and its class (+0x198, read by virtual slot 0x358) becomes 12 BCTYPE_SHELL_WITH_INTERIOR when it is still 0. The base
