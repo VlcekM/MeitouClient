@@ -362,14 +362,14 @@ static class TracedSunShaders
         }
 
         // Where the coarse grid starts to count along a ray: where the ray leaves the fine grid's square, whose ground the coarse grid holds again
-        // coarser (its facets above the drawn ground in a hollow shadowed it); from the start for a point past the square, which only the coarse grid
-        // shades. With a blind range of two quads everywhere, the ground at a far ridge's foot saw the sun under the ridge: its shadow came loose in
-        // triangles with lit bands between them and the dark slope.
+        // coarser (its facets above the drawn ground in a hollow shadowed it); one quad on for a point past the square, which only the coarse grid
+        // shades. With two quads everywhere, the ground at a far ridge's foot saw the sun under the ridge: its shadow came loose in triangles with lit
+        // bands between them and the dark slope. From the start, the grid filling a cliff's notch narrower than its quads shadowed the notch's back.
         float coarseStart(vec3 o, vec3 dir)
         {
             vec4 f = p.fine;
             if (f.z <= f.x) return {{F(CoarseTerrainBlind)}};
-            if (o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w) return 0.0;
+            if (o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w) return {{F(CoarseTerrainSpacing)}};
 
             float tx = dir.x > 0.0 ? (f.z - o.x) / dir.x : dir.x < 0.0 ? (f.x - o.x) / dir.x : 1e9;
             float tz = dir.z > 0.0 ? (f.w - o.z) / dir.z : dir.z < 0.0 ? (f.y - o.z) / dir.z : 1e9;
