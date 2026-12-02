@@ -1032,7 +1032,8 @@ internal sealed unsafe class GiScene : IDisposable
         {
             var part = mesh.Parts[p];
             if (part.IndexCount < 3) continue;
-            ulong vertices = _ctx.Device.Address(part.Vertices.Handle), indices = _ctx.Device.Address(part.Indices.Handle);
+            ulong vertices = _ctx.Device.Address(part.Vertices.Handle);
+            ulong indices = _ctx.Device.Address(part.Indices.Handle) + (ulong)part.FirstIndex * 4;
 
             // Cut-out parts (leaves) are not opaque: the trace tests their alpha at each candidate hit.
             geometries.Add(new TriangleGeometry(vertices, GpuVertex.ObjectSize, GpuVertex.ObjectVertexCount(part.Vertices.Size), indices,

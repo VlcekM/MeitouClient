@@ -6,9 +6,10 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Foliage;
 
 /// <summary>
-/// A part of a <see cref="FoliageRayMesh"/>: its buffers (the drawn ones), its index count, and the alpha threshold of a cut-out part (0: opaque).
+/// A part of a <see cref="FoliageRayMesh"/>: its buffers (the drawn ones), its index count, the alpha threshold of a cut-out part (0: opaque), and
+/// where its indices start in <paramref name="Indices"/> (a generated level's range of the part's levels buffer).
 /// </summary>
-internal readonly record struct FoliageRayPart(DeviceBuffer Vertices, DeviceBuffer Indices, int IndexCount, float AlphaThreshold);
+internal readonly record struct FoliageRayPart(DeviceBuffer Vertices, DeviceBuffer Indices, int IndexCount, float AlphaThreshold, int FirstIndex = 0);
 
 /// <summary>
 /// A resident foliage mesh as the traced scene takes it: the main mesh's parts and then the leaves', keyed by the asset's main
@@ -63,6 +64,11 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     readonly Dictionary<FoliageMeshAsset, FoliageRayMesh> _rayMeshes = [];
 
     /// <summary>
+    /// The traced meshes of generated levels by asset and level (made again when the asset's levels are new ones).
+    /// </summary>
+    readonly Dictionary<(FoliageMeshAsset Asset, int Level), FoliageRayMesh> _levelMeshes = [];
+
+    /// <summary>
     /// Counts the foliage meshes deleted: a traced scene built before a change holds structures and records of freed buffers.
     /// </summary>
     public int Generation { get; private set; }
@@ -83,10 +89,12 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// up are left out (the traced sun's small foliage, past what the probes hold). With <paramref name="minAngle"/> above 0 only the instances
     /// whose radius is at least that share of their distance (their size on screen), and the list's distance is then the distance over the radius
     /// (the largest on screen sorts first). A group is taken no further than <paramref name="drawn"/> says it is drawn: past it the rays saw plants
-    /// the frame does not show, whose shadows lay on far hills with nothing above them. Render thread (it may register bindless entries).
+    /// the frame does not show, whose shadows lay on far hills with nothing above them. With <paramref name="level"/> an instance is taken at the
+    /// generated level the frame draws it at (0: the mesh itself). Render thread (it may register bindless entries).
     /// </summary>
     public void Instances(Vector3 eye, float range, float minRadius, List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into,
-        float belowRadius = float.PositiveInfinity, float minAngle = 0, Func<FoliageGroup, float>? drawn = null)
+        float belowRadius = float.PositiveInfinity, float minAngle = 0, Func<FoliageGroup, float>? drawn = null,
+        Func<FoliageGroup, Vector4, int>? level = null)
     {
         foreach (var zone in zones.Values)
         {
@@ -101,7 +109,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
                 float groupRange = drawn is null ? range : MathF.Min(range, drawn(g));
                 if (groupDistance > groupRange || (minAngle > 0 && g.MaxRadius < minAngle * groupDistance)) continue;
                 if (MeshFor(g.Asset) is not { } mesh) continue;
-                AddInstances(g, mesh, eye, (groupRange, minRadius, belowRadius, minAngle), into);
+                AddInstances(g, mesh, eye, (groupRange, minRadius, belowRadius, minAngle), into, level);
             }
         }
     }
@@ -109,9 +117,9 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// <summary>
     /// One group's instances for <see cref="Instances"/> (<paramref name="limits"/>: its range, radius limits and minimum angle).
     /// </summary>
-    static void AddInstances(FoliageGroup g, FoliageRayMesh mesh, Vector3 eye,
+    void AddInstances(FoliageGroup g, FoliageRayMesh mesh, Vector3 eye,
         (float Range, float MinRadius, float BelowRadius, float MinAngle) limits,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into)
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into, Func<FoliageGroup, Vector4, int>? level)
     {
         var (range, minRadius, belowRadius, minAngle) = limits;
 
@@ -121,9 +129,33 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             float d = Vector3.Distance(new Vector3(r.Sphere.X, r.Sphere.Y, r.Sphere.Z), eye) - r.Sphere.W;
             if (d > range) continue;
 
-            if (minAngle <= 0) into.Add((mesh, r.Transform, d));
-            else if (r.Sphere.W >= minAngle * d) into.Add((mesh, r.Transform, MathF.Max(d, 0) / r.Sphere.W));
+            var drawn = level is null ? mesh : LevelMesh(g.Asset, level(g, r.Sphere)) ?? mesh;
+            if (minAngle <= 0) into.Add((drawn, r.Transform, d));
+            else if (r.Sphere.W >= minAngle * d) into.Add((drawn, r.Transform, MathF.Max(d, 0) / r.Sphere.W));
         }
+    }
+
+    /// <summary>
+    /// The traced mesh of an asset's generated <paramref name="level"/> (null for level 0, or when the levels are not uploaded): the main mesh's
+    /// vertices with that level's range of each part's levels buffer, the leaves as they are. Its key is the levels and the level, so the scene
+    /// builds a structure per level and drops it with the levels (a reload makes new ones).
+    /// </summary>
+    FoliageRayMesh? LevelMesh(FoliageMeshAsset a, int level)
+    {
+        if (level <= 0 || !a.Resident || a.Main is not { } main || a.Lod is not { } lod || level >= lod.Levels) return null;
+        if (_levelMeshes.TryGetValue((a, level), out var m) && Equals(m.Key, (lod, level))) return m;
+        if (MeshFor(a) is not { } full) return null;
+
+        var parts = (FoliageRayPart[])full.Parts.Clone();
+        for (int p = 0; p < main.Parts.Count && p < lod.Parts.Length; p++)
+        {
+            var levels = lod.Parts[p];
+            parts[p] = parts[p] with { Indices = levels.Indices, IndexCount = levels.Count[level], FirstIndex = levels.First[level] };
+        }
+
+        m = new FoliageRayMesh { Key = (lod, level), Parts = parts, Rock = full.Rock, Textures = new (uint, uint)[parts.Length], Maps = full.Maps };
+        _levelMeshes[(a, level)] = m;
+        return m;
     }
 
     /// <summary>

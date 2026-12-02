@@ -577,10 +577,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
 
             var vertices = _ctx.BufferAt(part.Vertices.Handle);
             var indices = _ctx.BufferAt(part.Indices.Handle);
-            geometries.Add(Geometry(vertices, GpuVertex.ObjectSize, indices, 0, part.IndexCount / 3, part.AlphaThreshold <= 0));
+            ulong first = (ulong)part.FirstIndex * 4;
+            geometries.Add(Geometry(vertices, GpuVertex.ObjectSize, indices, first, part.IndexCount / 3, part.AlphaThreshold <= 0));
             records.Add(new GeometryRecord
             {
-                Vertices = vertices.GpuAddress, Indices = indices.GpuAddress, Stride = GpuVertex.ObjectSize, AlphaThreshold = part.AlphaThreshold,
+                Vertices = vertices.GpuAddress, Indices = indices.GpuAddress + first, Stride = GpuVertex.ObjectSize, AlphaThreshold = part.AlphaThreshold,
                 Kind = mesh.Rock ? GeometryRecord.Terrain : GeometryRecord.Foliage,
             });
             parts.Add(p);

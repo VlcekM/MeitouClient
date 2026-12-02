@@ -130,6 +130,11 @@ front, as from the ground at its foot, still shadows. **Observed** (2026-12-02, 
 Hub about 3,000 units off, traced at every depth): the cap and the patches gone, as with `Foliage levels` off; the hybrid's cascades had
 neither.
 
+**Rocks at the drawn level**: a TERRAIN-mode rock is in the scene at the generated level the main view draws it at, chosen when the foliage block is
+gathered by the cull kernel's rule (`FoliageRenderer.RayLevel`: the coarsest level whose deviation in pixels stays within the tolerance, grown past
+`LodFarDistance`), a structure per level used built from the mesh's vertices and that level's range of its levels buffer (`FoliageRayScene.LevelMesh`;
+Vulkan: Metal has no generated levels). **Observed** (2026-12-02, the hills west of the Hub): 171 foliage structures against 135, the picture the same.
+
 **Foliage as drawn**: a foliage group is in the scene no further than it is drawn (`FoliageRenderer.RangeOf`, its size class's range or its layer's
 at the range setting; `FoliageRayScene.Instances`). The casters by size reached the shadow range whatever the frame drew, so plants past their
 range cast shadows with nothing above them: squares and streaks on far hills (**Observed**, 2026-12-02, x3 pictures of the hills west of the Hub

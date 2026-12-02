@@ -110,6 +110,7 @@ static class TracedSunShaders
     /// </summary>
     const byte Solids = Objects | Foliage | SmallFoliage | Characters | Moving;
 
+
     /// <summary>
     /// What the visibility volume's rays see besides the terrain (<see cref="TracedSunVolume"/>): every solid the surfaces' rays see; no grass (a ray
     /// from the air).
