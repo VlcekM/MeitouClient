@@ -1662,7 +1662,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     `FUN_140335480`; **Observed**, original 1.0.65, #1024 save: the thrall put the body down at 105525, 125662, Meitou's exit point is 105520, 125641). States 164
     INTRUDER_IS_OUTSIDE_GATES (`FUN_140598fa0`) and 137 INTRUDER_IS_OUTSIDE (`FUN_140598ef0`), **Verified**: true with no intruder or a friendly one, false while the asker carries
     it. Both end with the task's own unlink (`FUN_1403356e0` calls `FUN_1405ce1e0`, **Verified**): the body falls where the carrier stands and is not knocked out again
-    (**Observed**, original 1.0.65, #1024 save). They carry at a walk (`FUN_1403355e0`, **Verified**; `TownDutySystem.CarryOutMode`; [force speed](game/pathfinding.md#force-speed)).
+    (**Observed**, original 1.0.65, #1024 save). 224 carries at a walk (`FUN_1403355e0`, **Verified**; `TownDutySystem.CarryOutMode`), 274 at a run (`FUN_140335830`, **Verified**; `MoveStart.ThrowOut`; [force speed](game/pathfinding.md#force-speed)).
     The update (`FUN_1403356e0`, **Verified**) waits while the carrier moves and lets go once the movement reports the walk over (`CharMovement` slot 12 `FUN_14065edb0`:
     no path, or the path followed to its end), wherever it ended; a walk whose path failed (slot 10 `FUN_14065e830`: path state 3) away from its point (`isAtLocation`
     `FUN_1405a2450` for a position: flat squared distance below 144 and |dy| below 20, **Verified** `DAT_1416ad830` / `DAT_141683188`) is the plan step's lost walk

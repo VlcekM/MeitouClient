@@ -2320,13 +2320,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether the character's task is a carry-out (224 <c>Task_TakeIntruderOutside</c>, 274 <c>...OutsideTown</c>): its start sets the mover's
-    /// mode itself and goes through neither reader that raises a carrier's walk to a jog, so it walks (<c>FUN_1403355e0</c>, <b>Verified</b>;
+    /// Whether the character's task is the carry-out of its home (224 <c>Task_TakeIntruderOutside</c>): its update sets the mover's mode itself
+    /// and goes through neither reader that raises a carrier's walk to a jog, so it walks (<c>FUN_1403355e0</c>, <b>Verified</b>;
     /// <b>Observed</b>, original 1.0.65, #1024 save: mode 0 at the race's walk speed from the lift to the drop); or a travel to town, whose speed
-    /// functor raises only a mode 0 and which the AI gives its mode in full (<see cref="Ai.TownTravel.Runs"/>).
+    /// functor raises only a mode 0 and which the AI gives its mode in full (<see cref="Ai.TownTravel.Runs"/>). The carry-out of town (274) is
+    /// not one: its own update writes mode 2 (<see cref="Ai.MoveStart.ThrowOut"/>).
     /// </summary>
     internal static bool CarriesOutAtWalk(CharacterCold cold) =>
-        cold.Running is { Row: TaskType.TakeIntruderOutside or TaskType.TakeIntruderOutsideTown } || Ai.TownTravel.Runs(cold);
+        cold.Running is { Row: TaskType.TakeIntruderOutside } || Ai.TownTravel.Runs(cold);
 
     /// <summary>
     /// A follower near its aim (Think set it as the goal) steers its nav agent toward it with the task's speed cap and per-step travel limit.

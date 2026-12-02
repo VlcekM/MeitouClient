@@ -854,9 +854,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// 224 and 274's act-out (<c>Task_TakeIntruderOutside</c>, <b>Verified</b>, slots 2 / 5 / 7 <c>FUN_1403355e0</c> / <c>FUN_14033da80</c> /
-    /// <c>FUN_1403356e0</c>): 224 walks the body past its home's first door (<see cref="HomeDoor"/>), 274 to its town's point outside the gates
-    /// (<see cref="Outside"/>, the same for every carrier), at <see cref="CarryOutMode"/>; false with no such point (no home, no town).
+    /// 224 and 274's act-out (<c>Task_TakeIntruderOutside</c> and <c>Task_TakeIntruderOutsideTown</c>, <b>Verified</b>: slots 5 / 7
+    /// <c>FUN_14033da80</c> / <c>FUN_1403356e0</c> are shared, slot 2 is <c>FUN_1403355e0</c> for 224 and <c>FUN_140335830</c> for 274): 224 walks
+    /// the body past its home's first door (<see cref="HomeDoor"/>) at <see cref="CarryOutMode"/>, 274 runs it to its town's point outside the
+    /// gates (<see cref="Outside"/>, the same for every carrier; <see cref="MoveStart.ThrowOut"/>); false with no such point (no home, no town).
     /// </summary>
     internal bool StartCarryOut(World world, in DutyAsk ask)
     {
@@ -873,7 +874,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Body = cold.Carrying, Faction = cold.Faction, Town = town, Kind = home ? TownDutyKind.HomeOut : TownDutyKind.Out,
             Goal = spot, Chosen = ask.Type,
         });
-        TaskStart.Walk(world, ask.Slot, spot, CarryOutMode, ask.Type, TaskSource.Goal);
+        byte mode = home ? CarryOutMode : MoveStart.ThrowOut(cold);
+        TaskStart.Walk(world, ask.Slot, spot, mode, ask.Type, TaskSource.Goal);
         return true;
     }
 
@@ -1387,8 +1389,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         && (run.Row == FetchRow && n.Task == (byte)CharacterTask.GoTo || run.Row == TaskType.Pickup && cold.PickingUpItem is not null);
 
     /// <summary>
-    /// The mode 224 and 274 carry a body out in: their start sets the mover of a character of no player faction to walk (<c>FUN_1403355e0</c>,
-    /// <b>Verified</b>), and <see cref="MovementSystem.CarriesOutAtWalk"/> keeps it from the carrier's raise to a jog.
+    /// The mode 224 carries a body out of its home in: its update sets the mover of a character of no player faction to walk
+    /// (<c>FUN_1403355e0</c>, <b>Verified</b>), and <see cref="MovementSystem.CarriesOutAtWalk"/> keeps it from the carrier's raise to a jog. 274
+    /// has an update of its own, which runs (<see cref="MoveStart.ThrowOut"/>).
     /// </summary>
     const byte CarryOutMode = SpeedMode.Walk;
 

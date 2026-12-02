@@ -53,6 +53,18 @@ internal static class MoveStart
     }
 
     /// <summary>
+    /// The mode 274 carries its body out of town in, written into the mover: the update of <c>Task_TakeIntruderOutsideTown</c>
+    /// (<c>FUN_140335830</c>, <b>Verified</b>) writes mode 2 before every move, for a character of any faction, the player's too. So the carrier
+    /// runs, a speed order given on the way does not last, and the mover keeps the mode afterwards.
+    /// </summary>
+    public static byte ThrowOut(CharacterCold cold)
+    {
+        cold.RunSpeed = SpeedMode.Free;
+
+        return SpeedMode.Free;
+    }
+
+    /// <summary>
     /// The mode the start works out from the row's, 4 for none.
     /// </summary>
     static int Resolve(CharacterCold cold, int row)
