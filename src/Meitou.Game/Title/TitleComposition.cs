@@ -256,15 +256,15 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// The foreground's pieces, the plateau's vertices in the world and the height of its top (the wanderer is stood on it). Nothing when the cliff
-    /// feature is missing.
+    /// The foreground's pieces, the plateau's vertices in the world and the height of its top (the wanderer is stood on it).
     /// </summary>
     static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top) Ridge(GameInstall install, GameDatabase database,
         WorldCamera view, Func<float, float, float> ground)
     {
-        var look = RidgeRecord(database);
-        if (look is null) return ([], [], null);
-        string folder = look.GetPath("mesh")[..^RidgeLook.Length];
+        var fallbackLook = RidgeRecord(database)
+            ?? FeatureRecord(database, "FLatTop_Pillar01.mesh")
+            ?? database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.MapFeatures);
+        string folder = FolderOf(fallbackLook);
         var placed = new List<PlacedMesh>();
         var surface = new List<Vector3>();
         float? plateauTop = null;
@@ -290,8 +290,10 @@ sealed class TitleComposition
                 continue;
             }
             // The ridge borrows the cliff's terrain texturing; the plateau and what lies on it are drawn as their own features.
-            var pieceLook = part == Part.Ridge ? look : FeatureRecord(database, name) ?? look;
-            string meshPath = pieceLook == look ? folder + name : pieceLook.GetPath("mesh");
+            var ownLook = part == Part.Ridge ? null : FeatureRecord(database, name);
+            var pieceLook = ownLook ?? fallbackLook;
+            if (pieceLook is null) continue;
+            string meshPath = ownLook is not null ? ownLook.GetPath("mesh") : folder + name;
             Vector3[] points;
             try
             {
@@ -339,6 +341,17 @@ sealed class TitleComposition
     /// The map feature whose terrain texturing the staged rocks borrow (<see cref="RidgeLook"/>), null when the data has none.
     /// </summary>
     static GameRecord? RidgeRecord(GameDatabase database) => FeatureRecord(database, RidgeLook);
+
+    /// <summary>
+    /// The folder of <paramref name="record"/>'s mesh path (trailing slash included), or empty when unavailable.
+    /// </summary>
+    static string FolderOf(GameRecord? record)
+    {
+        if (record is null) return "";
+        string path = record.GetPath("mesh").Replace('\\', '/');
+        int slash = path.LastIndexOf('/');
+        return slash >= 0 ? path[..(slash + 1)] : "";
+    }
 
     /// <summary>
     /// The map feature, else the foliage mesh, drawing the mesh file named <paramref name="mesh"/>; null when the data has none.
