@@ -126,7 +126,8 @@ public static class OrderDesire
 
     /// <summary>
     /// The arrest's 213 / 240: <see cref="LiftDesire"/>, and 0 while the Fixes option holds the lift back (<see cref="Crime.ArrestSystem.LiftHeld"/>:
-    /// a downed or carried target an ally carries or with no cage free, Meitou fix), so the order leaves the queue as for a squad mate's carry.
+    /// a downed or carried target an ally carries or with no cage free, Meitou fix; never the hand-over's 213), so the order leaves the queue as for a
+    /// squad mate's carry.
     /// </summary>
     static float ArrestLiftDesire(World world, int slot, CharacterCold cold, OrderEntry order, Crime.ArrestSystem arrests)
     {
