@@ -1308,7 +1308,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// The instances the GI traces (what the global illumination's acceleration structures hold, docs/render-gi.md): the resolved real instances of
     /// the zones, the landmarks and the loose ones, not the distant stand-ins, whose bounds come within <paramref name="range"/> of <paramref name="eye"/>, without the
     /// construction sites, whose parts are drawn clipped at the scaffold (the rays would meet the whole building, the roof of a half-built or ruined
-    /// one included, and light the open site as a closed room).
+    /// one included, and light the open site as a closed room). An instance past its own part distance (<see cref="ObjectStreamer.Instance.Limit"/>),
+    /// which the frame does not draw, is not traced either.
     /// </summary>
     internal IEnumerable<ObjectStreamer.Instance> RayInstances(Vector3 eye, float range)
     {
@@ -1316,20 +1317,26 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         {
             if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) > range) continue;
             foreach (var inst in zone.Real)
-                if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre,
-                        eye) - inst.Radius <= range && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst) && !UnderConstruction(inst))
+                if (inst.Gpu is not null && inst.Materials is not null && WithinRay(inst, eye, range) && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst)
+                        && !UnderConstruction(inst))
                     yield return inst;
         }
         if (_streamer.LandmarkZone is { } landmarks)
             foreach (var inst in landmarks.Real)
-                if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre,
-                        eye) - inst.Radius <= range && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst)) yield return inst;
+                if (inst.Gpu is not null && inst.Materials is not null && WithinRay(inst, eye, range) && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst))
+                    yield return inst;
 
         // The loose instances: the farms' plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
         foreach (var inst in _streamer.Loose.Real)
             if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
                 && !LeftOutOfRays(inst.Placed)) yield return inst;
     }
+
+    /// <summary>
+    /// Whether an instance's bounds come within <paramref name="range"/> of <paramref name="eye"/> and within its own part distance.
+    /// </summary>
+    static bool WithinRay(ObjectStreamer.Instance inst, Vector3 eye, float range) =>
+        Vector3.Distance(inst.Centre, eye) - inst.Radius <= MathF.Min(range, inst.Limit);
 
     /// <summary>
     /// The top of a mesh (its bounds' maximum y), from its file's bounds chunk; 0 when not found.
