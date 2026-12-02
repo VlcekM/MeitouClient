@@ -33,8 +33,8 @@ public enum SoundKind : byte
     /// </summary>
     Down,
     /// <summary>
-    /// An AI character takes up a fight (the aggro system sends it at a target): an animal's <c>VO_Creature_Alert</c>;
-    /// <see cref="SoundEvent.Subject"/> is the fighter, <see cref="SoundEvent.Other"/> its target.
+    /// A character's sense pass found a threat to it or its faction where the pass before left none (<c>FUN_14085a070</c>,
+    /// <see cref="Perception.SenseBlock.ThreatRose"/>): an animal's <c>VO_Creature_Alert</c>; <see cref="SoundEvent.Subject"/> is the character.
     /// </summary>
     Alert,
     /// <summary>

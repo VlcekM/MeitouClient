@@ -1324,7 +1324,7 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   whenever 13 finds an attacker, and loses to 32 Self preservation (1 or 0.7) when the character is attacked itself.
   **Meitou**: the NPC's goal, one implementation (the Nameless faction's `AI Goals` entry, `AiSystem.PlayerOwnGoals`, on the rungs by `Ladder.OnRungs`): desire `AiSystem.ProtectGoalDesire`, finder
   `ProtectScan` / `ScanAllies` with `PlayerFactionWeigh` for a player-faction looker, plan `ProtectPick`, acted out as an NPC's (`ActChosen` → `AskFight` → `SendFights`, a defence on row 13; over a job's task
-  `ActOverTask`). The aggro system's senses stand in for the sensed map (entries tagged ALLY, not KO or imprisoned, seen or heard at the last look), the fight
+  `ActOverTask`, which leaves the job first for a pick beyond 50 m, [leaving a fight](combat.md#leaving-a-fight)). The aggro system's senses stand in for the sensed map (entries tagged ALLY, not KO or imprisoned, seen or heard at the last look), the fight
   threat is `CombatSystem.FightThreat` (so an attacked ally that fights nobody counts), Passive gives the desire 0 in a fight too, the slave gate is asked once for the first slave met (the finder latches it), the best ally is the first in slot order on a tie,
   the result is capped at 1.2, the plan is `CombatSystem.BestAttackerOf` for the ally, and a character on Hold also needs `Orders.HoldPost` (engine). The NPC's engine gates apply: no working fighter,
   crawling, a turret's gunner or one Self preservation runs with wants none. In its own fight the goal is kept while the finder values an ally above 0 (`AiSystem.FightFactor`). The chooser weighs it at

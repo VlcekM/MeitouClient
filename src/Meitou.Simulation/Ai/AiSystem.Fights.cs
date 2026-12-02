@@ -848,18 +848,18 @@ public sealed partial class AiSystem
             });
             mind.FightFrom = world.Tick + 1;
             _pendingFights[f] = _pendingFights.GetValueOrDefault(f) + 1;
-            if (!resumes) Announce(world, s, f, mind, self, protects);
+            if (!resumes) Announce(world, s, f, mind, self);
         }
     }
 
     /// <summary>
     /// A goal's fight that is news (<see cref="SendFights"/>): logged with the aggro system's fights (a self-defence is no combat goal's fight:
-    /// not in the aggro log), an attack goal's with the fighter's alert voice, and the squad mates out of a fight are asked to think.
+    /// not in the aggro log), and the squad mates out of a fight are asked to think.
     /// </summary>
-    void Announce(World world, int slot, int foe, AiMind mind, bool self, bool protects)
+    void Announce(World world, int slot, int foe, AiMind mind, bool self)
     {
         var table = world.Characters;
-        if (!self) _aggro?.GoalFight(world, slot, foe, voice: !protects);
+        if (!self) _aggro?.GoalFight(world, slot, foe);
         foreach (var m in mind.Squad.Members)
         {
             if (m.Slot != slot && table.TryResolveNext(m, out int ms) && table.Cold(ms) is { InCombat: false, Ai: { } mate })

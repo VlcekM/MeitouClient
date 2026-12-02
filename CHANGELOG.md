@@ -5,8 +5,9 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.25.0
 
-- Characters can walk back to the street from a Stationhouse rail where the landing crosses a zone border (#1871)
+- Inventory: selecting a character whose pinned inventory is open raises that window instead of opening a second one, and the inventory button closes it (#1867)
 - Character editor: in the Bar scene, standing figures keep clear of the seated ones and of each other, so none stands on a sitter's feet (#1856)
+- Characters can walk back to the street from a Stationhouse rail where the landing crosses a zone border (#1871)
 - Simulation math (trigonometry, powers, logarithms, rotations) is correctly rounded, so the scripted replays hash the same on Windows and Linux (#1656)
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
 - Lights: player-built indoor lamps no longer light the ground outside their building's walls when lamp shadows are off (#1799)

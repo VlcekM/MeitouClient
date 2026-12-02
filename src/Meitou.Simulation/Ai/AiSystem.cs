@@ -2301,18 +2301,37 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// A player-faction character's goal over a task that is not the AI's, an NPC's over its job's (<see cref="PlayerSideHold.OwnsTask"/>; the
-    /// think's own-slot starts end no handler, <see cref="TaskStart.StartOwn"/>): a fight or a run is asked of the serial steps, whose start replaces the task as any start does;
-    /// any other goal (Self preservation's turret among them) has the serial step end the task (<see cref="LeaveFights"/>: the character idle, the task's handler ended) and is acted out at
-    /// the next tick, from its own stand.
+    /// think's own-slot starts end no handler, <see cref="TaskStart.StartOwn"/>): a fight (<see cref="AskFightOverTask"/>) or a run is asked of the serial
+    /// steps, whose start replaces the task as any start does; any other goal (Self preservation's turret among them) has the serial step end the
+    /// task (<see cref="LeaveFights"/>: the character idle, the task's handler ended) and is acted out at the next tick, from its own stand.
     /// </summary>
     void ActOverTask(World world, int slot, AiMind mind, TaskType type, AiBehaviour behaviour, TaskTargetType targeting)
     {
         if (behaviour == AiBehaviour.SelfPreserve && GuardsTurret(mind)) LeaveTask(mind);
         else if (behaviour == AiBehaviour.Fight || behaviour == AiBehaviour.SelfPreserve && mind.Step != TaskType.RunAway)
-            AskFight(world, slot, type, mind, targeting);
+            AskFightOverTask(world, slot, mind, type, targeting);
         else if (behaviour is AiBehaviour.SelfPreserve or AiBehaviour.Flee)
             mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
         else LeaveTask(mind);
+    }
+
+    /// <summary>
+    /// A combat goal's fight, or Self preservation's, over a task that is not the AI's: asked of the serial step from where the character stands,
+    /// or, its pick beyond the melee row's reach (<see cref="BeyondAttackRow"/>), the plan's Moving step first (docs/game/combat.md "Leaving a
+    /// fight"): no fight is asked, the serial step ends the task (<see cref="LeaveTask"/>) and the next tick's think walks from the character's own
+    /// stand (<see cref="ClosesIn"/>). A task that step would leave running (<see cref="Leaves"/>: an order's, an engine system's other than a
+    /// treatment) keeps the ask from where it stands.
+    /// </summary>
+    void AskFightOverTask(World world, int slot, AiMind mind, TaskType type, TaskTargetType targeting)
+    {
+        AskFight(world, slot, type, mind, targeting);
+        if (!BeyondAttackRow(world, slot, mind.FightTarget, out _)) return;
+
+        var table = world.Characters;
+        if (!Leaves(table.Next[slot], table.Cold(slot)!, mind)) return;
+
+        mind.FightTarget = CharacterId.None;
+        LeaveTask(mind);
     }
 
     /// <summary>

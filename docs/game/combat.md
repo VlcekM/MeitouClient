@@ -739,11 +739,13 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   or more away on the ground instead of asking the fight (`AiSystem.ClosesIn`, `BeyondAttackRow`; the mode by `MoveMode`,
   [pathfinding](pathfinding.md#running-after-a-moving-target)), walks on when the pick comes in reach until the fight's start takes the walk over, and a goal chosen
   over the AI's own fight starts its fight over it, or ends the fight for that move (`AiSystem.FightOver`; `SendFights` starts the fight unless its pick is the running
-  fight's task target). Over a task that is not the AI's (a job's, an engine system's) the fight is asked from where the character stands (`ActOverTask`; engine
-  choice: the think starts no walk over another system's task). A fight that ended so and is asked again on the same target by the think
-  its end asked for, the character on no other task since, starts as the same fight going on: no aggro log entry, alert voice, event or mates' think (`SendFights`, `AttackOrder.Resumes`;
+  fight's task target). Over a task that is not the AI's (a job's, an engine system's) a pick within 500 is fought from where the character stands, and for one
+  500 or more away the task ends first where the AI may end it (a job's, a treatment: `AiSystem.AskFightOverTask`, `Leaves`) and the next tick's think starts that move;
+  over an order's or an engine system's other task the fight is asked from the stand (engine choice: the think starts no walk over such a task). A fight that ended so and is asked again on the same target by the think
+  its end asked for, the character on no other task since, starts as the same fight going on: no aggro log entry, event or mates' think (`SendFights`, `AttackOrder.Resumes`;
   engine choice: the original's task ends and its plan starts it again within its update). **Observed** (Meitou, scripted scenes on open ground): a town squad member
-  on 16 with a bandit 800 away ran to it and its fight started at 497; its mate on 143 followed the same way once the bandit fought back; a guard on 34 kept a neutral
+  on 16 with a bandit 800 away ran to it and its fight started at 497; a player character operating a well on its job whose mate was attacked 900 away left the job on the tick of its
+  think, started the move on the next and its fight at 491, the job not started again meanwhile; its mate on 143 followed the same way once the bandit fought back; a guard on 34 kept a neutral
   that attacked a drifter in its town as its target until it fell (`AggroSystem.TagOf` tags the one a looker fights ENEMY, so the in-fight choice holds it while it is
   sensed); a squad leader on 143 whose mate's attacker stood outside its sight (range 200, the attacker 215 away) ended its fight after 1 s, started it again two
   ticks later with no second log entry, still moving, and fought on once it sensed the attacker; in `AggroTests.GoalFightHashes` the four fighters on 16, 144
