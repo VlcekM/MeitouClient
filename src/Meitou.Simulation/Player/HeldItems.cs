@@ -227,7 +227,8 @@ sealed class HeldItems(PopulationData? data)
             var grid = container.Contents!;
             var item = grid.Items.ElementAtOrDefault(t.Index);
             if (!Matches(item, t, section: false)) return;
-            Hold(world, lift, Split(grid, item!, lift.Count), grid, "main", item!.X, item.Y);
+            string section = GroundBags.IsKey(site) ? "backpack_content" : "main";
+            Hold(world, lift, Split(grid, item!, lift.Count), grid, section, item!.X, item.Y);
             world.Machines.Touch();
             return;
         }
@@ -467,7 +468,8 @@ sealed class HeldItems(PopulationData? data)
                 {
                     var grid = container.Contents!;
                     bool open = opener is not null && world.Player.OpenContainer == into.Site;
-                    return open ? new(grid, grid, "main", grid.Width, grid.Height, null, container, null) : null;
+                    string section = GroundBags.IsKey(into.Site) ? "backpack_content" : "main";
+                    return open ? new(grid, grid, section, grid.Width, grid.Height, null, container, null) : null;
                 }
 
                 return world.SystemOf<Production.ProductionSystem>()?.Reach(world, held.Actor, into.Site, fromSite: false, out _) is { Storage: { } storage,
@@ -964,11 +966,21 @@ sealed class HeldItems(PopulationData? data)
         var table = world.Characters;
         var owner = held.From.Holder == ItemHolder.Character && table.TryResolveNext(held.From.Character, out int s) ? table.Cold(s) : null;
         if (held.From.Holder == ItemHolder.Site) world.Machines.Touch();
-        var grid = held.Section == "backpack_content" ? root.Backpack?.Contents : root;
+        var grid = held.From.Holder == ItemHolder.Character && held.Section == "backpack_content" ? root.Backpack?.Contents : root;
         if (grid is not null && BackInPlace(grid, held, item, owner))
         {
             if (owner is not null && (InventoryCommands.IsEquipmentSection(held.Section) || InventoryCommands.IsLimbSection(held.Section)))
                 _assembly?.RefreshEquipment(owner);
+            return;
+        }
+
+        if (held.From.Holder == ItemHolder.Site && held.Section == "backpack_content")
+        {
+            if (root.AddTo("backpack_content", item)
+                || InventoryCommands.ArrangeSection(world, root, "backpack_content", held.From, InventoryArrangeReason.MakeRoom)
+                && root.AddTo("backpack_content", item))
+                return;
+            if (DropSpot(world, held) is var (spot, slot)) Ground(world, item, spot, slot);
             return;
         }
 
