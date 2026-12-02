@@ -109,13 +109,15 @@ and skip 3 footprints plus 0.5. Queries, each after the last missed:
   roof, leaves from where it is), lifted 3 units (+0.05 % of the distance; at 0.2 % a far hill's or rock's shadow came loose from its foot in pieces with lit gaps,
   **Observed** 2026-12-02 on the hills west of the Hub 3,000 to 4,000 units off, and no ground shadowed itself at 0.05 % there or over Stack): the grid holds no relief and not the curved outline, so a crest the relief raised must not see
   over a ridge its trough is shadowed by (**Observed** in play: lit ripple crests inside a dune's shadow), and the 24-unit blind range it had let the ground at a cliff's
-  foot see the sun through the cliff; the coarse grid (`0x08`: 512 quads 80 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from where the ray leaves the fine grid's square
-  (`coarseStart`, the square in the mask's `fine`), one quad on (80) for a point past the square, which only the coarse grid shades. With two
-  quads blind everywhere (160 along the ray), the ground at a far ridge's foot saw the sun under the ridge: a hill about 10,000 units off cast a
-  shadow loose from its dark slope, a lit band between them; counted from the start, the grid filling a cliff's notch narrower than its quads 4,000
-  units off shadowed the notch's back in a wedge the cascades do not have; at one quad the hill's shadow meets its foot and a sliver of the wedge
-  is left (**Observed** 2026-12-02, hills west of the Hub at 15:00, x3 pictures, starts 0, 40, 80 and 160 and the grid's height taken as the
-  ray's start up and down within 80 and 160, which kept the wedge). **Observed** (2026-12-02, x3 pictures of the hills west of the Hub at 15:00, the canyon 3,000 to 5,000 units off,
+  foot see the sun through the cliff; the middle grid (`0x08` too, no mask bit being free: 768 quads 32 apart, 24576 across, `TracedSunShaders.MidTerrainCells`) and past it the coarse
+  grid (512 quads 80 apart, 40960 across, `CoarseTerrainCells`; its vertices inside the middle grid's square less one quad sunk to
+  `SunkTerrainHeight`, so they overlap by up to two quads and leave no gap), both taking the heights straight between the samples as the far ground
+  is drawn, both from where the ray leaves the fine grid's square (`coarseStart`, the squares in the mask's `fine` and `mid`), or from one quad of
+  the grid that shades a point past the square. **Verified** (2026-12-02, hills west of the Hub at 15:00, a cliff notch about 9,600 units off, the
+  heights there the world grid's): the pixels the coarse grid left lit decoded to points on the heightfield (within 5 units but one), and a march
+  towards the sun over the heights from each meets them rising 30 to 100 units above the ray 75 to 160 units on: the ground shades itself there, as
+  the middle grid has it; the coarse grid asked from one quad on left it lit, from two (160) also a far hill's shadow loose from its dark slope with
+  a lit band between them; the cascades miss it too. The point positions came from the traced debug view written bit by bit (a local probe). **Observed** (2026-12-02, x3 pictures of the hills west of the Hub at 15:00, the canyon 3,000 to 5,000 units off,
   against the cascades past 2000): pixels lighter than the cascades by more than 25 levels (ridge and dune shadows lost) 6,761 at 160 apart from
   320, 4,569 at 80 from 160, 3,104 at 40 from 80; but at 40 from 80 the heightmap's slope stood in front of the cliffs' rocks and shadowed their
   faces in wedges (679 pixels darker than the cascades by more than 40 in a cliff's box, against 270 to 272 for the others). 40 apart cost +0.02 to

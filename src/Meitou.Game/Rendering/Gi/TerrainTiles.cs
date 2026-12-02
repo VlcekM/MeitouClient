@@ -11,10 +11,11 @@ namespace Meitou.Game.Rendering.Gi;
 /// <summary>
 /// A traced terrain grid of <paramref name="cells"/> quads a side, <paramref name="spacing"/> apart, held as world-anchored tiles of
 /// <see cref="TileCells"/> quads: a static, compacted structure per tile, all of them over one index buffer. The window of tiles follows the eye a tile
-/// at a time; a tile is built when it enters, or again when its sampled heights changed (the streamed fine heights moved), never otherwise.
+/// at a time; a tile is built when it enters, or again when its sampled heights changed (the streamed fine heights moved, or the finer grid
+/// <paramref name="holeOf"/> it leaves its ground to moved), never otherwise.
 /// </summary>
 internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch scratch, string name, int cells, float spacing,
-    TerrainTiles? sharedWith = null) : IDisposable
+    TerrainTiles? sharedWith = null, TerrainTiles? holeOf = null) : IDisposable
 {
     #region Window
 
@@ -60,6 +61,11 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     HeightWindow? _sampledWith;
 
     /// <summary>
+    /// The finer grid's square the installed tiles were sampled with (<see cref="Hole"/>).
+    /// </summary>
+    Vector4 _sampledHole;
+
+    /// <summary>
     /// Whether a sampling was started yet.
     /// </summary>
     bool _hasRequested;
@@ -70,9 +76,26 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     int _waited;
 
     /// <summary>
-    /// Whether this is the fine grid (spacing under the coarse one's).
+    /// The traced sun's mask of the grid: the fine one's, or the coarse one's for the middle and the coarse grids.
     /// </summary>
-    public bool Fine => spacing < TracedSunShaders.CoarseTerrainSpacing;
+    public byte Mask => spacing < TracedSunShaders.MidTerrainSpacing ? TracedSunShaders.TerrainFine : TracedSunShaders.TerrainCoarse;
+
+    /// <summary>
+    /// The grid follows the drawn ground's curved outline (<see cref="HeightSnapshot.SmoothHeightAt"/>): the fine one; the others take the heights
+    /// between the samples straight, as the far ground is drawn.
+    /// </summary>
+    bool Smooth => spacing < TracedSunShaders.MidTerrainSpacing;
+
+    /// <summary>
+    /// The square, in world units, of the window last asked for (x and z of its least corner, then of its greatest); zero before the first.
+    /// </summary>
+    public Vector4 Requested => _hasRequested ? WindowSquare(_requested) : default;
+
+    /// <summary>
+    /// The finer grid's requested square this grid leaves its ground to, less one of this grid's quads (so the two overlap by up to two quads and
+    /// leave no gap); zero without one.
+    /// </summary>
+    Vector4 Hole => holeOf?.Requested is { } s && s != default ? s + new Vector4(spacing, spacing, -spacing, -spacing) : default;
 
     /// <summary>
     /// The tiles held, each with its structure and record.
@@ -101,7 +124,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         if (_job is { IsCompleted: true } && (install || _tiles.Count == 0)) Install(open(), TakeJob());
 
         var centre = Centre(eye);
-        bool moved = !_hasRequested || centre != _requested || !ReferenceEquals(heights.Fine, _sampledWith);
+        bool moved = !_hasRequested || centre != _requested || !ReferenceEquals(heights.Fine, _sampledWith) || Hole != _sampledHole;
         if (moved && _job is null) Request(open, centre, heights);
 
         QueueCompaction();
@@ -126,14 +149,15 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     /// </summary>
     void Request(Func<CommandList> open, (int X, int Z) centre, HeightSnapshot heights)
     {
-        bool all = !ReferenceEquals(heights.Fine, _sampledWith);
+        var hole = Hole;
+        bool all = !ReferenceEquals(heights.Fine, _sampledWith) || hole != _sampledHole;
         var keys = new List<(int X, int Z)>();
         foreach (var key in Window(centre))
             if (all || !_tiles.ContainsKey(key)) keys.Add(key);
 
         _hasRequested = true;
         _requested = centre;
-        _job = Task.Run(() => Sample(centre, heights, keys));
+        _job = Task.Run(() => Sample(centre, heights, hole, keys));
         if (_tiles.Count > 0) return;
 
         _job.Wait();
@@ -148,6 +172,15 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         int half = Across / 2;
         for (int z = centre.Z - half; z < centre.Z + half; z++)
             for (int x = centre.X - half; x < centre.X + half; x++) yield return (x, z);
+    }
+
+    /// <summary>
+    /// The window's square in world units around <paramref name="centre"/>.
+    /// </summary>
+    Vector4 WindowSquare((int X, int Z) centre)
+    {
+        int half = Across / 2;
+        return new Vector4((centre.X - half) * TileSide, (centre.Z - half) * TileSide, (centre.X + half) * TileSide, (centre.Z + half) * TileSide);
     }
 
     /// <summary>
@@ -166,10 +199,10 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     #region Sampling
 
     /// <summary>
-    /// A sampling's result: its window, the fine heights it used, and per tile its positions (pooled, <see cref="Vertices"/> of them, relative to the
-    /// tile's corner) and their hash.
+    /// A sampling's result: its window, the fine heights and the hole it used, and per tile its positions (pooled, <see cref="Vertices"/> of them,
+    /// relative to the tile's corner) and their hash.
     /// </summary>
-    sealed record Sampling((int X, int Z) Centre, HeightWindow? With, List<((int X, int Z) Key, Vector3[] Positions, ulong Hash)> Tiles);
+    sealed record Sampling((int X, int Z) Centre, HeightWindow? With, Vector4 Hole, List<((int X, int Z) Key, Vector3[] Positions, ulong Hash)> Tiles);
 
     /// <summary>
     /// A tile's vertices.
@@ -179,24 +212,25 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     /// <summary>
     /// Samples the heights of <paramref name="keys"/> (a background task).
     /// </summary>
-    Sampling Sample((int X, int Z) centre, HeightSnapshot heights, List<(int X, int Z)> keys)
+    Sampling Sample((int X, int Z) centre, HeightSnapshot heights, Vector4 hole, List<(int X, int Z)> keys)
     {
         var tiles = new List<((int, int), Vector3[], ulong)>(keys.Count);
         foreach (var key in keys)
         {
             var positions = ArrayPool<Vector3>.Shared.Rent(Vertices);
-            SampleTile(key, heights, positions);
+            SampleTile(key, heights, hole, positions);
             tiles.Add((key, positions, Hash(positions.AsSpan(0, Vertices))));
         }
 
-        return new Sampling(centre, heights.Fine, tiles);
+        return new Sampling(centre, heights.Fine, hole, tiles);
     }
 
     /// <summary>
     /// One tile's positions relative to its corner. A vertex's world position is worked out from integers, so two tiles' shared edge has the same
-    /// heights and, the corners and the origin being whole numbers, the same place (no crack between tiles).
+    /// heights and, the corners and the origin being whole numbers, the same place (no crack between tiles). A vertex in <paramref name="hole"/> is
+    /// sunk (<see cref="TracedSunShaders.SunkTerrainHeight"/>): the finer grid holds that ground.
     /// </summary>
-    void SampleTile((int X, int Z) key, HeightSnapshot heights, Vector3[] into)
+    void SampleTile((int X, int Z) key, HeightSnapshot heights, Vector4 hole, Vector3[] into)
     {
         int n = TileCells + 1;
         for (int j = 0; j < n; j++)
@@ -204,7 +238,8 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
             for (int i = 0; i < n; i++)
             {
                 float x = (key.X * TileCells + i) * spacing, z = (key.Z * TileCells + j) * spacing;
-                float y = Fine ? heights.SmoothHeightAt(x, z) : heights.HeightAt(x, z);
+                bool sunk = hole.Z > hole.X && x > hole.X && x < hole.Z && z > hole.Y && z < hole.W;
+                float y = sunk ? TracedSunShaders.SunkTerrainHeight : Smooth ? heights.SmoothHeightAt(x, z) : heights.HeightAt(x, z);
                 into[j * n + i] = new Vector3(i * spacing, y, j * spacing);
             }
         }
@@ -256,6 +291,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
 
         DropOutside(done.Centre);
         _sampledWith = done.With;
+        _sampledHole = done.Hole;
     }
 
     /// <summary>

@@ -200,8 +200,10 @@ internal sealed unsafe class MetalGiScene : IDisposable
     {
         _ctx = ctx;
         _builds = new MetalBuilds(ctx);
-        _terrain = [new MetalTerrainGrid(ctx, "metal gi terrain fine", TracedSunShaders.FineTerrainCells, 8), new MetalTerrainGrid(ctx, "metal gi terrain coarse",
-            TracedSunShaders.CoarseTerrainCells, TracedSunShaders.CoarseTerrainSpacing)];
+        var fine = new MetalTerrainGrid(ctx, "metal gi terrain fine", TracedSunShaders.FineTerrainCells, 8);
+        var mid = new MetalTerrainGrid(ctx, "metal gi terrain mid", TracedSunShaders.MidTerrainCells, TracedSunShaders.MidTerrainSpacing);
+        _terrain = [fine, mid, new MetalTerrainGrid(ctx, "metal gi terrain coarse", TracedSunShaders.CoarseTerrainCells,
+            TracedSunShaders.CoarseTerrainSpacing, mid)];
         _slots = new Slot[MetalContext.FrameRingDepth];
         for (int i = 0; i < _slots.Length; i++) _slots[i] = new Slot(ctx);
     }
@@ -262,7 +264,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
             grid.Update(_builds, eye, heights);
             if (grid.Bottom is not { } bottom) continue;
 
-            var mask = grid.Fine ? TracedSunShaders.TerrainFine : TracedSunShaders.TerrainCoarse;
+            var mask = grid.Mask;
             Add(bottom, Matrix4x4.CreateTranslation(grid.Centre - Origin), mask, Opaque);
             _records.Add(bottom.Records[0]);
         }
@@ -632,6 +634,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// leaves it.
     /// </summary>
     public Vector4 FineTerrainSquare => _terrain[0].Square(Origin);
+
+    /// <summary>
+    /// The middle terrain grid's square relative to the traced origin (the mask's <c>mid</c>).
+    /// </summary>
+    public Vector4 MidTerrainSquare => _terrain[1].Square(Origin);
 
     /// <summary>
     /// The grass near the eye while the scene holds the casters and the grass's shadows are on: built and swayed, its instances after the foliage

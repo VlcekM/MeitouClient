@@ -318,7 +318,8 @@ internal sealed unsafe class GiScene : IDisposable
     readonly StaticBlasQueries _compaction;
 
     /// <summary>
-    /// The terrain grids: fine and coarse (the coarse one shares the fine one's indices).
+    /// The terrain grids: fine, middle and coarse, updated in that order (they share the fine one's indices; the coarse one is sunk under the
+    /// middle one).
     /// </summary>
     readonly TerrainTiles[] _terrain;
 
@@ -378,6 +379,11 @@ internal sealed unsafe class GiScene : IDisposable
     /// leaves it.
     /// </summary>
     public Vector4 FineTerrainSquare => _terrain[0].Square(Origin);
+
+    /// <summary>
+    /// The middle terrain grid's square relative to the traced origin (the mask's <c>mid</c>).
+    /// </summary>
+    public Vector4 MidTerrainSquare => _terrain[1].Square(Origin);
 
     /// <summary>
     /// Whether a traced blade may stand within <paramref name="radius"/> of <paramref name="centre"/> (<see cref="TracedGrass.Within"/>).
@@ -542,8 +548,9 @@ internal sealed unsafe class GiScene : IDisposable
         // The fine grid follows the drawn ground's smooth surface at half its samples' spacing: the heightmap's 18-unit facets (resampled at 16)
         // cast saw-toothed shadow edges along ridges.
         var fine = new TerrainTiles(_ctx, _scratch, "gi terrain fine", TracedSunShaders.FineTerrainCells, 8);
-        _terrain = [fine, new TerrainTiles(_ctx, _scratch, "gi terrain coarse", TracedSunShaders.CoarseTerrainCells, TracedSunShaders.CoarseTerrainSpacing,
-            fine)];
+        var mid = new TerrainTiles(_ctx, _scratch, "gi terrain mid", TracedSunShaders.MidTerrainCells, TracedSunShaders.MidTerrainSpacing, fine);
+        _terrain = [fine, mid, new TerrainTiles(_ctx, _scratch, "gi terrain coarse", TracedSunShaders.CoarseTerrainCells,
+            TracedSunShaders.CoarseTerrainSpacing, fine, mid)];
         int count = _device.Frames.Count;
         _slots = new FrameSlot[count];
         for (int i = 0; i < count; i++)
@@ -690,7 +697,7 @@ internal sealed unsafe class GiScene : IDisposable
             if (SkipWorld) break;
 
             grid.Update(Open, eye, heights, commit);
-            var mask = grid.Fine ? TracedSunShaders.TerrainFine : TracedSunShaders.TerrainCoarse;
+            var mask = grid.Mask;
             foreach (var tile in grid.Tiles)
             {
                 if (tile.Entry is not { } entry) continue;

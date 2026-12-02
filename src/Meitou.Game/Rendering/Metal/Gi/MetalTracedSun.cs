@@ -69,9 +69,9 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
 
         /// <summary>
         /// The eye relative to the traced origin (w the sun's tangent), towards the sun (w the ray's length), the size (w a pixel's width per unit of
-        /// depth), the grass's ray constants, the foliage's generated levels, the fine terrain grid's square.
+        /// depth), the grass's ray constants, the foliage's generated levels, the fine and the middle terrain grids' squares.
         /// </summary>
-        public Vector4 Eye, Sun, Size, Grass, Lod, Fine;
+        public Vector4 Eye, Sun, Size, Grass, Lod, Fine, Mid;
     }
 
     /// <summary>
@@ -149,6 +149,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
             Grass = scene.GrassRayParams,
             Lod = scene.FoliageLodParams,
             Fine = scene.FineTerrainSquare,
+            Mid = scene.MidTerrainSquare,
         };
         cmd.BindPipeline(_maskPass.Pipeline);
         var e = cmd.ComputeEncoder();

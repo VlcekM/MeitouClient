@@ -151,6 +151,24 @@ static class TracedSunShaders
     internal const float CoarseTerrainSpacing = 80;
 
     /// <summary>
+    /// The middle terrain grid's quads a side and their spacing (24576 across, at least 10240 round the eye): past the fine grid, over the streamed
+    /// heights (18 apart) and the world grid's (144 apart) beyond them, taken straight between the samples as the far ground is drawn; the coarse
+    /// grid is sunk under it (<see cref="TerrainTiles"/>' hole). Under the coarse mask (no mask bit is free). The coarse grid, asked from one of its
+    /// quads on, missed a far hill's shadow on its own foot that the ground itself casts (docs/render-shadows.md "Traced sun").
+    /// </summary>
+    internal const int MidTerrainCells = 768;
+
+    /// <summary>
+    /// The middle terrain grid's spacing (see <see cref="MidTerrainCells"/>).
+    /// </summary>
+    internal const float MidTerrainSpacing = 32;
+
+    /// <summary>
+    /// A vertex of a grid inside a finer grid's square takes this height: its triangles lie far under the ground, where no ray from it goes.
+    /// </summary>
+    internal const float SunkTerrainHeight = -20000;
+
+    /// <summary>
     /// The coarse terrain grid is asked from this far along the ray (two of its quads: its facets' error from the fine grid).
     /// </summary>
     internal const float CoarseTerrainBlind = 2 * CoarseTerrainSpacing;
@@ -244,6 +262,7 @@ static class TracedSunShaders
             vec4 grass;        // x: how far from the eye grass is traced (0: none), y: the blades' tallest, z: what a blade's own ray does not see of other blades, w: the fade past that
             vec4 lod;          // x: the most pixels a drawn rock level may deviate from the mesh the rays see (0: no levels), y: past which distance that grows with it (0: never)
             vec4 fine;         // the fine terrain grid's square relative to the traced origin: x and z of its least corner, then of its greatest (zero: no grid)
+            vec4 mid;          // the middle terrain grid's square, the same way
         } p;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
@@ -361,15 +380,16 @@ static class TracedSunShaders
             return vec3(o.x, min(grid, o.y), o.z) + lift;
         }
 
-        // Where the coarse grid starts to count along a ray: where the ray leaves the fine grid's square, whose ground the coarse grid holds again
-        // coarser (its facets above the drawn ground in a hollow shadowed it); one quad on for a point past the square, which only the coarse grid
-        // shades. With two quads everywhere, the ground at a far ridge's foot saw the sun under the ridge: its shadow came loose in triangles with lit
-        // bands between them and the dark slope. From the start, the grid filling a cliff's notch narrower than its quads shadowed the notch's back.
+        // Where the middle and coarse grids (one mask) start to count along a ray: where the ray leaves the fine grid's square, whose ground they hold
+        // again coarser (their facets above the drawn ground in a hollow shadowed it); one quad of the grid that shades a point past the square on. With
+        // two coarse quads everywhere, the ground at a far ridge's foot saw the sun under the ridge: its shadow came loose in triangles with lit bands
+        // between them and the dark slope. From the start, a grid filling a cliff's notch narrower than its quads shadowed the notch's back.
         float coarseStart(vec3 o, vec3 dir)
         {
-            vec4 f = p.fine;
+            vec4 f = p.fine, m = p.mid;
             if (f.z <= f.x) return {{F(CoarseTerrainBlind)}};
-            if (o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w) return {{F(CoarseTerrainSpacing)}};
+            if (o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w)
+                return m.z > m.x && o.x >= m.x && o.x <= m.z && o.z >= m.y && o.z <= m.w ? {{F(MidTerrainSpacing)}} : {{F(CoarseTerrainSpacing)}};
 
             float tx = dir.x > 0.0 ? (f.z - o.x) / dir.x : dir.x < 0.0 ? (f.x - o.x) / dir.x : 1e9;
             float tz = dir.z > 0.0 ? (f.w - o.z) / dir.z : dir.z < 0.0 ? (f.y - o.z) / dir.z : 1e9;

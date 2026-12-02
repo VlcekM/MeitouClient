@@ -112,6 +112,11 @@ sealed unsafe class TracedSunPass : IDisposable
         /// The fine terrain grid's square (<see cref="GiScene.FineTerrainSquare"/>).
         /// </summary>
         public Vector4 Fine;
+
+        /// <summary>
+        /// The middle terrain grid's square (<see cref="GiScene.MidTerrainSquare"/>).
+        /// </summary>
+        public Vector4 Mid;
     }
 
     /// <summary>
@@ -133,6 +138,7 @@ sealed unsafe class TracedSunPass : IDisposable
             Grass = scene.GrassRayParams,
             Lod = scene.FoliageLodParams,
             Fine = scene.FineTerrainSquare,
+            Mid = scene.MidTerrainSquare,
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 
