@@ -155,10 +155,9 @@ sealed partial class InteriorView(GameHost host)
         HoldLeftOpen(objects);
         UpdateFloorBounds(objects);
         FollowFloor(objects);
-        FollowIntoUnderground();
         host.ApplyForcedFloor();
         ShowViewedFloor();
-        ShowUnderground();
+        ShowHiddenSurface();
         PublishShown();
         objects.InteriorView = InteriorFloors;
         objects.CutIntoViewed = host.Config.FixPartsInBuildings;
@@ -167,7 +166,6 @@ sealed partial class InteriorView(GameHost host)
         objects.HiddenItems = host.GroundItemSync.HiddenGroundKeys;
         host.Session.Camera.Floors ??= CameraFloor;
         host.Session.Camera.BasementFloors ??= CameraBasementFloor;
-        host.Session.Camera.Bounds ??= UndergroundCameraBounds;
         host.Session.Camera.Features ??= CameraFeature;
         foreach (var c in characters)
         {

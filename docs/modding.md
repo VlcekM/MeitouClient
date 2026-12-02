@@ -1507,6 +1507,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   interface's notice line). Reads are live and read only; a tick may be in flight, so the callback must not touch the world (commands through
   `Enqueue`), must be cheap and must not keep the frame. A throw is logged and the callback is not called again. A key action's
   `ModKeyContext.Frame` is the same view at the press. Engine API, not in the original.
+  - <a id="interior-view-and-camera"></a>**Interior view and camera** (`ModFrame`, an underground place's view; the original has none):
+    `ViewedFloor` (get and set, PageUp / PageDown's floor, clamped as the keys are), `ShownFloors` (the buildings in the interior view by
+    placement id, with the floor each shows), `InteriorAt(point)` (`ModInterior`: the building whose hull holds the point, the floor there,
+    its bottom and top floors, `Cavernous`, its footprint's centre and radius; null outdoors). `HideSurfaceOutside` (a placement id, or null):
+    while that building is in the view, the main view draws no terrain, foliage, sky, water or reflection, nor the objects whose centre stands
+    outside its footprint, clears to black, and ground picks pass through the terrain (shadow passes unchanged). `CameraBounds`
+    (`ModCameraBounds`: centre, radius, minimum pitch in degrees, maximum boom; or null): the strategy camera's pivot, pitch and boom are pulled
+    back within them each step, zoom and pan working inside. Both are kept until set again, whichever mod set them last.
 - **Squad AI tab options:** in `Register`, `registration.AddSquadAiOptions(context => options)` adds tick buttons to the squad overview's AI
   tab, after the game's own and above Follow Formation; the tab's lines shrink to fit. The source runs on the host thread on every layout pass
   while the tab is open, so it must be cheap; a tick may be in flight, so it must not touch the world. It gets `UiSquadAiContext` (the

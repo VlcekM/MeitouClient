@@ -14,7 +14,7 @@ sealed class WorldPicking(PlayerInterface player)
     #region Host hooks
 
     /// <summary>
-    /// The terrain is not drawn (an underground view, docs/render-objects.md "Underground view"): rays pass through it to the buildings' floors.
+    /// The terrain is not drawn (a code mod hides the surface, <c>ModFrame.HideSurfaceOutside</c>): rays pass through it to the buildings' floors.
     /// </summary>
     public bool GroundHidden { get; set; }
 

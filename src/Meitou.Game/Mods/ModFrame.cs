@@ -12,7 +12,7 @@ namespace Meitou.Modding;
 /// and to key presses (<see cref="ModKeyContext.Frame"/>). Host thread only, valid during the call that got it: a tick may be in flight, so a
 /// mod must not touch the world, and keeps copies, not the frame.
 /// </summary>
-public sealed class ModFrame
+public sealed partial class ModFrame
 {
     /// <summary>
     /// The host the reads come from.

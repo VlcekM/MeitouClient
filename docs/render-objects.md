@@ -324,20 +324,13 @@ Motion vectors (temporal upscalers): an instance with a door, turret joint or ro
   floor stays shaded under its ceiling (a watchtower's floor 0 was sunlit). The traced scene keeps them too (`WorldObjectRenderer.LeftOutOfRays`): the rays stand for the sun and the sky, so a roof the view hides still shades the room and blocks the sky. Faithful shadows leave them out (`HiddenFloorsCast`), as the game does: **Verified** (decompile) `Building::setFloorVisibility` (`FUN_1405482e0`) calls the scene node's `setVisible(vis, cascade)` for each physical entity of the floor, and an invisible object is in no camera's queue, the shadow cameras' included.
 - **Not done:** interior lamps still light a closed interior.
 
-## Underground view
+## Hidden surface
 
-**Engine choice** (the game has no such view): a `cavernous` building with a basement floor (below 0: a part whose `building floor` is negative) is a
-cave of its own (`InteriorView.Underground`).
-- A player character stepping onto one of its basement floors views that floor, and the last one leaving views floor 0
-  (`InteriorView.FollowIntoUnderground`). Only the change moves the view, so PageUp / PageDown work in between. The game follows floors only for
-  the followed character.
-- While one of its basement floors is viewed (`WorldRenderOptions.Underground`, the building's footprint), the main view draws no terrain,
-  foliage, sky, water or water reflection, and no object whose centre stands outside the footprint (`WorldObjectRenderer.MirrorCull`). It clears
-  to black. Shadow passes are unchanged.
-- Ground picks pass through the hidden terrain (`WorldPicking.GroundHidden`), so clicks reach the cave's floors.
-- The strategy camera keeps its pivot over the footprint, at least 50 degrees of pitch, and a boom of at most 1.6 times the footprint's radius
-  (150 at the least) (`CameraBounds`, `StrategyCamera.KeepInBounds`).
-- **Not done:** the sun and the exposure are not dimmed underground (a mod's lighting hook can).
+**Engine API** for code mods ([modding](modding.md#interior-view-and-camera)), the original has none: while the building a mod names in
+`ModFrame.HideSurfaceOutside` is in the interior view (`InteriorView.ShowHiddenSurface`), the main view draws no terrain, foliage, sky, water
+or water reflection, and no object whose centre stands outside the building's footprint (`WorldRenderOptions.SurfaceHiddenOutside`,
+`WorldObjectRenderer.MirrorCull`); it clears to black, and ground picks pass through the terrain (`WorldPicking.GroundHidden`). Shadow passes
+are unchanged.
 
 ## Lean lighting
 

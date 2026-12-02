@@ -220,7 +220,7 @@ public sealed class StrategyCamera
     }
 
     /// <summary>
-    /// The limits the host sets this frame (an underground view's, <see cref="CameraBounds"/>), or null for none.
+    /// The limits the rig holds (<see cref="CameraBounds"/>), or null for none.
     /// </summary>
     internal Func<CameraBounds?>? Bounds { get; set; }
 
