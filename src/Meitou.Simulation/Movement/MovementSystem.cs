@@ -190,11 +190,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         {
             if (request.Goal is { } goal)
             {
-                GoTo(table, slot, goal, request.Mode ?? cold.RunSpeed);
+                GoTo(table, slot, goal, request.Mode ?? MoveStart.Mode(world, slot, cold));
                 return;
             }
 
-            GoToFloor(world, slot, request.Point, request.Mode ?? cold.RunSpeed);
+            GoToFloor(world, slot, request.Point, request.Mode ?? MoveStart.Mode(world, slot, cold));
             cold.OrderMove = request.Row == TaskType.MoveCusOrdered;
             return;
         }

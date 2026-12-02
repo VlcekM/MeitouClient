@@ -69,7 +69,7 @@ does all of this only for a character whose faction has no player flag (`+0x250`
 (**Verified**, decompile). **Observed** (static reading): 243 Getting food's walk to the store is such a move (244 `Task_grabOneFood` sets no mode; its need of
 state 1 is met by row 1 Moving), so a player character fetches food at the mode of its speed selector (Meitou: `TownDutySystem.ErrandMode`, the food and ditch runs, #1042). Meitou (`MovementSystem`, `Squad.ForceSpeed`): the raise every NPC member's walk or jog mode gets (the rule both
 readers share), and the carrier raise for NPCs only (#995); lowering by the selector is not applied. The slave rule is not modelled here.
-The carry-out tasks 224 / 274 go through neither reader: their start (`FUN_1403355e0`, **Verified**) writes mode 0 into the mover of a character whose faction has no player flag and drives it with `FUN_1405c68a0`, which applies the mover's own mode, so an NPC carries a body out at its race's walk speed and a player's carrier at the mode it has.
+The carry-out tasks 224 / 274 go through neither reader. 224's update (`Task_TakeIntruderOutside` vtable `0x10`, `FUN_1403355e0`, **Verified**) writes mode 0 into the mover of a character whose faction has no player flag and drives it with `FUN_1405c68a0`, which applies the mover's own mode, so an NPC carries a body out at its race's walk speed and a player's carrier at the mode it has. 274's class has an update of its own (`Task_TakeIntruderOutsideTown` vtable `0x10`, `FUN_140335830`, **Verified**: the vtables holding each function, by their RTTI names in the exe), which writes mode 2 for any faction before the same helper.
 **Observed** (original 1.0.65 through the harness, the #1024 save, the carrier's mover read every 0.7 s from the lift to the drop): mode 0, cap `+0xbc` 15 = the race's `walk speed`, speed `+0xb8` about 15, top speed `+0xb4` 82.9 (Meitou's S for it: 80.7 to 83); mode 2 before the task started. Meitou: `TownDutySystem.CarryOutMode`, `MovementSystem.CarriesOutAtWalk`.
 
 ### Running after a moving target
@@ -82,12 +82,34 @@ sets the mover to mode 2, run. The mode setter (`FUN_140665150`, CharMovement vf
 **Observed** (Frida on 1.0.65, Rebirth): workmasters run after a jogging slave and walk again once it stops. Meitou: `SpeedMode.Chasing`, used by the Shout job's
 walk to its slave (188, `move_on_free_will` toward it). Meitou's other walks aim at positions.
 
-The mover's own mode (`+0x20`) is 0, walk, from its constructor (`FUN_140664ec0`), then whatever wrote it last, among them the save's `speed mode`, a speed order, a
-recruit's and dialogue action 23's 2, the move-task start above and the carry-out's 0. The task factory `FUN_14032ebd0` builds `Task_Move` with no mode of its own (4) for rows 1, 29 and 40
-and with 2 for row 67 (**Verified**, decompile). So the Moving step a goal's plan puts in front of a fight on a target beyond 50 m ([leaving a fight](combat.md#leaving-a-fight))
-starts an NPC at its package's speed mode, else its squad's force speed, a carrier's walk raised to a jog, else in the mover's own mode, and a player character in its own; either
-runs while the helper's threat test holds (an attack goal 16, 21 or 144 intends aggression, so its mover always runs) or the target moves faster than 20. Meitou:
-`AiSystem.MoveMode`, `NpcMoveStart`, `TownTravel.UnderThreat`; the mover's own mode is `CharacterCold.RunSpeed`, which Meitou starts at 2 for every character (engine).
+The mover's own mode (`+0x20`) is 0, walk, from its constructor (`FUN_140664ec0`, **Verified**), then whatever wrote it last. Its writers (**Verified** each; **Observed** that
+there are no others: a search of the decompile for writes through the character's mover, Character `+0x640` and a task body's `+0x58`):
+
+- a speed order (`FUN_1405caa50`, player faction only) and a recruitment (`FUN_1407ff8b0`: 2 for each recruit) and dialogue action 23 (`FUN_140680560`: 2);
+- a load, with the record's `speed mode` when it holds one other than 4 (`FUN_140626f50`). The save writes the key only for a character whose faction has the player
+  flag (`FUN_1406280a0`), so an NPC's mode is 0 again after a load;
+- the move-task start `FUN_140332390` ([Force speed](#force-speed)), for an NPC: the task's own mode when it has one, then the mode worked out from it (the running package's
+  speed mode in its place, even its 4; the platoon's force speed in that one's place; 1 for a carrier with either at 0; never below the task's own), unless that is 4;
+- `Task_EnterBuilding`'s update (`FUN_1403359a0`): the running package's speed mode when not 4; `Task_HuntingSmell`'s (`FUN_140333bd0`): 2; the carry-outs' above.
+
+Only the movement tasks drive the mover (**Verified**: the vtables holding the callers of the move helper `FUN_1405c68a0`, by RTTI name: `Task_Move`, the `Task_MoveToDoor*`
+tasks, `Task_Follow`, `Task_FollowLeader`, `Task_EnterBuilding`, `Task_LeaveBuilding`, `Task_GoHomeTown`, `Task_GoHomeTownFast`, `Tasker_GoSomewhere`, `Task_TravelToTargetTown`,
+`Task_TravelToMissionTarget_ArmyFormation`, `Task_MoveBowRange`, `Task_StealthKO`, `Task_HuntingSmell`, `Task_WorshipTarget` and the two carry-outs). An action is reached by
+the move its plan puts in front ([planner](ai-tasks.md#planner)): state 1 (at the location) has one provider, row 1 Moving, and state 46 one, row 67 Running (**Verified**, the
+TaskData lists, `TaskDataTable.Providers`). The task factory `FUN_14032ebd0` builds `Task_Move` with no mode of its own (4) for rows 1, 29 and 40 and with 2 for row 67
+(**Verified**, decompile). So an NPC runs to what needs 46 (first aid 25, splinting 249, lifting 68 / 213 / 225 / 246, capture 240, restraining 166, 181, 182, the robot repair 60,
+smashing 272) and its mover stays at 2 afterwards; to what needs 1 (operating, hauling, filling, building, lockpicking, looting, collecting an item, talking, a bed, a cage) it
+moves at its package's speed mode, else its squad's force speed, a carrier's walk raised to a jog, else in the mover's own mode. A player character moves in its own mode in
+both. Either runs while the helper's threat test holds (an attack goal 16, 21 or 144 intends aggression, so its mover always runs) or the target moves faster than 20; so does the
+Moving step a goal's plan puts in front of a fight on a target beyond 50 m ([leaving a fight](combat.md#leaving-a-fight)).
+
+Meitou: the mover's own mode is `CharacterCold.RunSpeed`: 0 for an NPC until written, 2 for a player character (engine), written by `Orders.SetRunSpeed`, a player character's
+load, `DialogueSystem.Recruit`, action 23 and `MoveStart.Start` (the move-task start; a dismissed character keeps its mode). `MoveStart.Mode` adds the threat test for an NPC, at
+the walk's start (engine: the original asks it each update, and for a player character too; `AiSystem.MoveMode` asks it for both sides on the Moving step before a fight). The
+walks that take it: a start with no mode of its own (`TaskStart.StartOwn`, `MovementSystem`'s walk start: the AI's and the orders' walks), and the approaches of first aid,
+lifting and smashing (row 67), production, construction, the lock, cage, shackle and bed tasks, an item's pick-up and the arrest's walk to a cage (row 1). A stealth knock-out's
+approach reads `RunSpeed` itself (`Task_StealthKO` drives the mover), a food, loot or ditch run walks (`TownDutySystem.ErrandMode`), and `PathSpeed` raises an NPC carrier's walk
+and applies the force speed on every walk.
 
 ### Bodies in the way
 

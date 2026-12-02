@@ -1,0 +1,68 @@
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Movement;
+
+namespace Meitou.Simulation.Ai;
+
+/// <summary>
+/// The speed mode of a walk no task gives one: the approach a plan puts in front of an action, the original's <c>Task_Move</c>
+/// (docs/game/pathfinding.md "Running after a moving target"). Only the movement tasks drive the mover; an action is reached by row 1 Moving,
+/// which has no mode of its own, or by row 67 Running, whose mode is 2 (the rows needing state 46: first aid, splinting, lifting, capturing,
+/// restraining, smashing; <b>Verified</b>, <c>TaskDataTable</c>'s providers and the task factory <c>FUN_14032ebd0</c>).
+/// </summary>
+internal static class MoveStart
+{
+    /// <summary>
+    /// A row with no mode of its own (the factory's 4): rows 1, 29 and 40.
+    /// </summary>
+    public const int NoMode = Squad.NoForceSpeed;
+
+    /// <summary>
+    /// Row 67 Running's mode (2).
+    /// </summary>
+    public const int Running = SpeedMode.Free;
+
+    /// <summary>
+    /// The mode a move of <paramref name="row"/>'s mode starts in (<see cref="Start"/>, which writes the character's own mode), for an NPC a run
+    /// under threat (<see cref="TownTravel.UnderThreat"/>, the move helper's test, asked here at the start). A player character moves in its own
+    /// mode whatever it senses (engine).
+    /// </summary>
+    public static byte Mode(World world, int slot, CharacterCold cold, int row = NoMode)
+    {
+        byte start = Start(cold, row);
+
+        return DecisionSystem.Decides(cold) ? start : TownTravel.UnderThreat(world, slot, cold, start);
+    }
+
+    /// <summary>
+    /// The mode the start of a <c>Task_Move</c> of <paramref name="row"/>'s mode leaves the mover in (<c>FUN_140332390</c>, <b>Verified</b>). It
+    /// does nothing for a character of the player's faction, which moves in its own mode (<see cref="CharacterCold.RunSpeed"/>). An NPC's mover
+    /// takes the row's mode, then the mode worked out from it: the running package's speed mode in its place
+    /// (<see cref="AiSystem.PackageSpeed"/>, even its 4), the squad's force speed in that one's place (<see cref="Squad.ForceSpeed"/>), 1 for a
+    /// carrier with either at 0, and never below the row's; a result of 4 leaves the mover as it is. The mover keeps what was written.
+    /// </summary>
+    public static byte Start(CharacterCold cold, int row = NoMode)
+    {
+        if (DecisionSystem.Decides(cold)) return cold.RunSpeed;
+
+        if (row != NoMode) cold.RunSpeed = (byte)row;
+
+        int mode = Resolve(cold, row);
+        if (mode != NoMode) cold.RunSpeed = (byte)mode;
+
+        return cold.RunSpeed;
+    }
+
+    /// <summary>
+    /// The mode the start works out from the row's, 4 for none.
+    /// </summary>
+    static int Resolve(CharacterCold cold, int row)
+    {
+        var squad = cold.Ai?.Squad;
+        int mode = squad?.Ai?.Current is { } running ? AiSystem.PackageSpeed(running) : row;
+        if (squad is { ForceSpeed: not Squad.NoForceSpeed }) mode = squad.ForceSpeed;
+        if (!cold.Carrying.IsNone && (mode == SpeedMode.Walk || cold.RunSpeed == SpeedMode.Walk)) mode = SpeedMode.Run;
+        if (mode < row && mode != NoMode && row != NoMode) mode = row;
+
+        return mode;
+    }
+}

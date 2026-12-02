@@ -166,7 +166,8 @@ public sealed partial class DialogueSystem
             foreach (var piece in kit.All()) piece.Uniform = "";
         }
         mc.Save = null;   // written as a new member of the player's platoon; the save's old slot of it is removed
-        table.Next[slot].Mode = SpeedMode.Free;   // the original's speed mode 2
+        mc.RunSpeed = SpeedMode.Free;   // the recruitment writes the mover's mode 2 (FUN_1407ff8b0, Verified)
+        table.Next[slot].Mode = SpeedMode.Free;
         TaskStart.Stand(table, slot);
         squad.Members.Add(me);
         if (squad.Leader.IsNone) squad.Leader = me;

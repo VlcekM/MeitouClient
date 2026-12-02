@@ -256,7 +256,7 @@ public sealed partial class LockSystem
             }
 
             next[s].Goal = stand;
-            next[s].Mode = c.RunSpeed;
+            next[s].Mode = MoveStart.Start(c);
             next[s].Flags |= (ushort)MoveFlags.NeedPath;
             c.BashTime = -1;   // asked once; arriving resets it
         }

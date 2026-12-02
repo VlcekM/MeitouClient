@@ -1126,9 +1126,21 @@ public sealed class CharacterCold
     public long GettingUpUntil { get; set; }
 
     /// <summary>
-    /// The speed mode the character's move orders use (the original's saved <c>speed mode</c>: walk, run or no cap); no cap by default.
+    /// <see cref="RunSpeed"/> once something wrote it; null until then.
     /// </summary>
-    public byte RunSpeed { get; set; } = SpeedMode.Free;
+    byte? _runSpeed;
+
+    /// <summary>
+    /// The mover's own speed mode (CharMovement <c>+0x20</c>, docs/game/pathfinding.md "Running after a moving target"): the mode of a walk whose
+    /// task gives none, written by a speed order, a player character's saved <c>speed mode</c>, a recruitment and an NPC's move start
+    /// (<see cref="Ai.MoveStart"/>). Until written an NPC's is walk, the mover constructor's 0 (<c>FUN_140664ec0</c>, <b>Verified</b>), and a
+    /// player character's no cap (engine).
+    /// </summary>
+    public byte RunSpeed
+    {
+        get => _runSpeed ?? (IsPlayer ? SpeedMode.Free : SpeedMode.Walk);
+        set => _runSpeed = value;
+    }
 
     /// <summary>
     /// CHARACTER <c>NPC class</c> (the editor's CharacterTypeEnum; <c>fcs.def</c>'s default is MILITARY), set from the record at spawn; <c>None</c>

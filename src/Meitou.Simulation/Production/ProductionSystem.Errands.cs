@@ -455,7 +455,7 @@ public sealed partial class ProductionSystem
 
         e.Goal = goal;
         e.Walking = true;
-        TaskStart.StepTo(table, i, goal, cold.RunSpeed);
+        TaskStart.StepTo(table, i, goal, MoveStart.Mode(world, i, cold));
     }
 
     /// <summary>

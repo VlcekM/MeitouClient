@@ -107,7 +107,7 @@ public class StairFootTests
             Position = path[0], Velocity = velocity, Health = 100, Task = (byte)CharacterTask.Idle, MaxSpeed = maxSpeed, WalkSpeed = 15,
             Mode = SpeedMode.Free,
         };
-        var id = w.Characters.Spawn(hot, new CharacterCold { SquadId = squad.Id }, 0);
+        var id = w.Characters.Spawn(hot, new CharacterCold { SquadId = squad.Id, RunSpeed = SpeedMode.Free }, 0);
         squad.Members.Add(id);
         squad.Leader = id;
 

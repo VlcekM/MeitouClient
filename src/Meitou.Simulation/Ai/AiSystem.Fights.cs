@@ -376,7 +376,7 @@ public sealed partial class AiSystem
 
         var table = world.Characters;
         mind.FightTarget = CharacterId.None;
-        byte mode = MoveMode(world, slot, mind, table.Cold(slot)!, foe);
+        byte mode = MoveMode(world, slot, table.Cold(slot)!, foe);
         GoToSpot(world, slot, mind, Flat(table.Previous[foe].Position), GiveUp.Target, mode, slack: Within50Meters);
         return true;
     }
@@ -400,33 +400,16 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The speed mode of the Moving step toward the character in <paramref name="foe"/> (<c>Task_Move</c>, docs/game/pathfinding.md "Force
-    /// speed" and "Running after a moving target", <b>Verified</b>): the mover's mode at the task's start (a player character's own,
-    /// <see cref="CharacterCold.RunSpeed"/>; an NPC's by <see cref="NpcMoveStart"/>), then each update a run under threat
+    /// speed" and "Running after a moving target", <b>Verified</b>): the mover's mode at the task's start (<see cref="MoveStart.Start"/>: a player
+    /// character's own, an NPC's by its package, force speed and load), then each update a run under threat
     /// (<see cref="TownTravel.UnderThreat"/>: an attack goal's own aggression is above 0, so 16, 21 and 144 always run) or while the target moves
     /// faster than 20 (<see cref="SpeedMode.Chasing"/>).
     /// </summary>
-    static byte MoveMode(World world, int slot, AiMind mind, CharacterCold cold, int foe)
+    static byte MoveMode(World world, int slot, CharacterCold cold, int foe)
     {
-        byte start = mind.PlayerSide ? cold.RunSpeed : NpcMoveStart(cold, mind);
-        byte mode = TownTravel.UnderThreat(world, slot, cold, start);
+        byte mode = TownTravel.UnderThreat(world, slot, cold, MoveStart.Start(cold));
 
         return SpeedMode.Chasing(world.Characters, foe, mode);
-    }
-
-    /// <summary>
-    /// The mode the start of a planned row 1 <c>Task_Move</c> leaves an NPC's mover in (<c>FUN_140332390</c>, which does nothing for a character
-    /// of the player's faction; the factory <c>FUN_14032ebd0</c> builds row 1's task with no mode of its own, 4; <b>Verified</b>): the running
-    /// package's speed mode (<see cref="PackageSpeed"/>), replaced by the squad's force speed when it has one (<see cref="Squad.ForceSpeed"/>), a
-    /// carrier's walk raised to a jog; with neither (4) the mover keeps its own mode (<see cref="CharacterCold.RunSpeed"/>).
-    /// </summary>
-    static byte NpcMoveStart(CharacterCold cold, AiMind mind)
-    {
-        var squad = mind.Squad;
-        int mode = squad.Ai?.Current is { } running ? PackageSpeed(running) : Squad.NoForceSpeed;
-        if (squad.ForceSpeed != Squad.NoForceSpeed) mode = squad.ForceSpeed;
-        if (!cold.Carrying.IsNone && (mode == SpeedMode.Walk || cold.RunSpeed == SpeedMode.Walk)) mode = SpeedMode.Run;
-
-        return mode == Squad.NoForceSpeed ? cold.RunSpeed : (byte)mode;
     }
 
     #endregion

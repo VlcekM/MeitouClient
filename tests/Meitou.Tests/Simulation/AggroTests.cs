@@ -398,6 +398,7 @@ public class AggroTests
         // A raider walking across in front, 60 from the hold point at its nearest.
         var walker = a.SquadOf(0, o, true, (o + new Vector2(-300, 60), 0f)).Members[0];
         Docile(a, walker);
+        a.World.Characters.Cold(walker.Slot)!.RunSpeed = SpeedMode.Free;   // it runs across: an NPC's own mode is walk
         a.World.Commands.Enqueue(new MoveOrder([walker], new Vector3(o.X + 300, 150, o.Y + 60)) { Tick = a.World.Tick });
         for (int k = 0; k < (int)(10 / a.World.TickSeconds) && !a.Fighting(me); k++) a.World.RunTicks(1);
 
@@ -444,6 +445,7 @@ public class AggroTests
 
         var walker = a.SquadOf(0, o, true, (o + new Vector2(-300, 60), 0f)).Members[0];
         Docile(a, walker);
+        a.World.Characters.Cold(walker.Slot)!.RunSpeed = SpeedMode.Free;   // it runs across: an NPC's own mode is walk
         a.World.Commands.Enqueue(new MoveOrder([walker], new Vector3(o.X + 300, 150, o.Y + 60)) { Tick = a.World.Tick });
         for (int k = 0; k < (int)(10 / a.World.TickSeconds) && !a.Fighting(me); k++) a.World.RunTicks(1);
 
