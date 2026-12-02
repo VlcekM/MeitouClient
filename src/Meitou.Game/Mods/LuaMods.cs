@@ -75,14 +75,16 @@ sealed class LuaMods
 
     /// <summary>
     /// Discovers and starts enabled mods that contain <c>scripts/init/*.lua</c>.
-    /// Returns null when no enabled mod has Lua scripts so vanilla runs pay zero cost.
+    /// Returns null when no enabled mod has Lua scripts so vanilla runs pay zero cost. The mods named in <paramref name="replaced"/> (a loaded
+    /// code mod's <c>replacesScripts</c>) are left out.
     /// </summary>
-    public static LuaMods? TryStart(GameInstall install, GameDatabase db, Data.Gameplay.FactionRelations? relations)
+    public static LuaMods? TryStart(GameInstall install, GameDatabase db, Data.Gameplay.FactionRelations? relations,
+        IReadOnlySet<string> replaced)
     {
         Dictionary<string, ModInfo>? onDisk = TryDiscover(install);
         if (onDisk is null) return null;
 
-        List<(string ModId, string ModFolder)> enabled = EnabledMods(install, onDisk);
+        List<(string ModId, string ModFolder)> enabled = EnabledMods(install, onDisk, replaced);
         if (enabled.Count == 0) return null;
 
         SimulationLuaBridge bridge = new(db, relations);
@@ -254,17 +256,22 @@ sealed class LuaMods
     }
 
     /// <summary>
-    /// The id and folder of each enabled mod that is on disk, in the enabled order.
+    /// The id and folder of each enabled mod that is on disk and not <paramref name="replaced"/>, in the enabled order.
     /// </summary>
-    static List<(string ModId, string ModFolder)> EnabledMods(GameInstall install, Dictionary<string, ModInfo> onDisk)
+    static List<(string ModId, string ModFolder)> EnabledMods(GameInstall install, Dictionary<string, ModInfo> onDisk, IReadOnlySet<string> replaced)
     {
         List<(string ModId, string ModFolder)> enabled = [];
         foreach (string name in ModList.ReadEnabled(install))
         {
-            if (onDisk.TryGetValue(name, out ModInfo? info))
+            if (!onDisk.TryGetValue(name, out ModInfo? info)) continue;
+
+            if (replaced.Contains(info.Name))
             {
-                enabled.Add((info.Name, info.Folder));
+                Console.WriteLine($"lua       {info.Name}: its scripts are not run: a loaded code mod replaces them (replacesScripts)");
+                continue;
             }
+
+            enabled.Add((info.Name, info.Folder));
         }
 
         return enabled;

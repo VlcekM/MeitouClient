@@ -25,6 +25,12 @@ public sealed partial record CodeModManifest
     public CodeModVersionRange? GameVersion { get; init; }
 
     /// <summary>
+    /// <c>replacesScripts</c>: names of mods (as in <c>mods.cfg</c>, without <c>.mod</c>) whose KenshiLua scripts (<c>scripts/init/*.lua</c>) Meitou
+    /// does not run while this mod is loaded: a port that does what the script did. Their data still loads.
+    /// </summary>
+    public IReadOnlyList<string> ReplacesScripts { get; init; } = [];
+
+    /// <summary>
     /// The keys used that an API 1 game would ignore, so they need <c>apiVersion</c> 2.
     /// </summary>
     public IEnumerable<string> Api2Keys()
@@ -33,6 +39,7 @@ public sealed partial record CodeModManifest
         if (LoadAfter.Count > 0) yield return "loadAfter";
         if (Incompatible.Count > 0) yield return "incompatible";
         if (GameVersion is not null) yield return "gameVersion";
+        if (ReplacesScripts.Count > 0) yield return "replacesScripts";
     }
 
     /// <summary>
@@ -76,6 +83,27 @@ public sealed partial record CodeModManifest
             conflicts.Add(conflict);
         }
         return conflicts;
+    }
+
+    /// <summary>
+    /// The optional <c>replacesScripts</c> list of mod names, duplicates dropped; empty when absent. Refuses a non-list and an empty name.
+    /// </summary>
+    static List<string> ReadReplacesScripts(JsonElement root)
+    {
+        if (!root.TryGetProperty("replacesScripts", out var list)) return [];
+        if (list.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("replacesScripts: a list of mod names is needed");
+
+        var names = new List<string>();
+        foreach (var item in list.EnumerateArray())
+        {
+            string? name = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+            if (string.IsNullOrWhiteSpace(name))
+                throw new InvalidDataException($"replacesScripts: '{item}' is not a mod name");
+            if (!names.Contains(name, StringComparer.Ordinal)) names.Add(name);
+        }
+
+        return names;
     }
 
     /// <summary>

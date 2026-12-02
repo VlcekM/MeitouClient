@@ -239,7 +239,11 @@ sealed class GameMods(GameHost host)
         Simulation.Bodies.ModSkills.WarnUnknown(db);
 
         // Built-in KenshiLua compat host: stays null (zero cost) when no enabled mod has scripts/init/*.lua.
-        Lua = LuaMods.TryStart(host.Install, db, data.Relations);
+        // A loaded port that replaces an original's script keeps that script from running (docs/modding.md "Discovery").
+        var replaced = (Mods?.Mods ?? [])
+            .SelectMany(m => m.Manifest.ReplacesScripts)
+            .ToHashSet(StringComparer.Ordinal);
+        Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced);
     }
 
     /// <summary>
