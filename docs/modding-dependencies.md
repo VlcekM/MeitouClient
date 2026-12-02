@@ -36,12 +36,15 @@ General loader contract: [modding](modding.md).
   `launcher-v*` tags never count; release and nightly zips embed their own `v<version>`, package-release.ps1), compared as its release: pre-release and build are dropped, so `v0.16.1-nightly.20261106` counts as
   `0.16.1`. `>=0.16.1` takes every 0.16.1 nightly; `<0.17.0` refuses 0.17.0 nightlies. A range naming a pre-release refuses the manifest.
   Local builds carry the nearest `v*` tag too; only a build without one (no git history) passes every range.
+- `replacesScripts`: names of mods as in `mods.cfg` (no `.mod`) whose KenshiLua scripts (`scripts/init/*.lua`) are not run while this mod
+  is loaded, for a port that does what the script did; their data still loads. Without it both run, and the built-in KenshiLua host
+  scans the world each frame for the script. A game older than the key ignores it.
 - Range: comparators separated by spaces, all must hold: `>=`, `>`, `<=`, `<`, `=`; a bare version is `=`.
 - Every field is checked for its JSON kind; a wrong kind (`"apiVersion": "2"`) is a malformed manifest that refuses that mod only. The
   pre-scan (`CodeModDependencies.ReadEntry`) never throws; for a malformed manifest it keeps the `id` if that still reads, so dependents
   name the broken mod.
 - Refused at read: a mod listing itself in any list, a dependency listed twice, a bad range, a non-boolean `optional`.
-- `dependencies`, `loadAfter`, `incompatible` and `gameVersion` need `apiVersion` 2; an API 1 manifest using one is refused (an older game
+- `dependencies`, `loadAfter`, `incompatible`, `gameVersion` and `replacesScripts` need `apiVersion` 2; an API 1 manifest using one is refused (an older game
   would ignore the key).
 
 ## Versions
