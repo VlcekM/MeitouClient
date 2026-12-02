@@ -20,9 +20,10 @@ internal interface IEffectFrameSource
     EffectFrame? Bone(CharacterId on, string bone, Vector3 offset, Quaternion turn);
 
     /// <summary>
-    /// The melee weapon the character holds drawn: its hilt end, +Y along the blade, its own stretch.
+    /// The character's held melee blade <paramref name="blade"/> as drawn (0 the one in the hands, <see cref="EffectAnchor.Blade"/>): its hilt
+    /// end, +Y along the blade, its own stretch.
     /// </summary>
-    EffectFrame? Weapon(CharacterId on);
+    EffectFrame? Weapon(CharacterId on, int blade);
 
     /// <summary>
     /// The building's origin and turn; stretch 1.
@@ -51,7 +52,7 @@ internal static class EffectFrames
         {
             EffectAnchorKind.Point or EffectAnchorKind.Tracked => new EffectFrame(anchor.Offset, turn, 1),
             EffectAnchorKind.Bone => source.Bone(anchor.Character, anchor.Name!, anchor.Offset, turn),
-            EffectAnchorKind.Weapon => OnBlade(source.Weapon(anchor.Character), anchor),
+            EffectAnchorKind.Weapon => OnBlade(source.Weapon(anchor.Character, anchor.Blade), anchor),
             EffectAnchorKind.Building => Within(source.Building(anchor.Name!), anchor.Offset, turn),
             EffectAnchorKind.Projectile => Within(source.Projectile(anchor.ProjectileId), anchor.Offset, turn),
             _ => null,

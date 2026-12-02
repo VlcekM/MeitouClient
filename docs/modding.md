@@ -233,15 +233,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Visual effects:** `PlayEffect(effect, EffectAnchor anchor, seconds = 1, tint = null)` on `ModContext` plays a display-only particle
   burst, e.g. from a hit feed. `effect` is an EFFECT record's string id (its `particle system`) or a Particle Universe system name;
   `HasEffect(effect)` says whether one is loaded now (false before the particles load, while they are off, or off the host's thread), without
-  a logged rejection. `seconds` is how long it emits, in (0, 30], on the particles' frame clock (still while paused, faster at higher
-  speeds); `tint` replaces the particles' hue (rgb, 1 the full channel, up to 4), as a race's blood colour does. Anchors (`EffectAnchor`):
+  a logged rejection; `DrawnAt(anchor)` where an anchor is drawn now (null when it is not there, invalid, or off the host's thread), so a
+  mod keeps an effect only where it shows. `seconds` is how long it emits, in (0, 30], on the particles' frame clock (still while paused,
+  faster at higher speeds); `tint` replaces the particles' hue (rgb, 1 the full channel, up to 4), as a race's blood colour does. Anchors
+  (`EffectAnchor`):
   - `At(point, turn = null)`: a fixed world point.
   - `Bone(characterId, bone, offset = default, turn = null)`: a bone as last drawn, its position and turn; `offset` and `turn` are in the
     bone's frame, the offset scaled with the character.
   - `Weapon(characterId)`: the melee weapon the character holds drawn (the gear blood's blade, docs/game/blood-decals.md "On weapons and
     gear"): origin at the weapon mesh's hilt end, +Y along the blade, X across its width, stretch = weapon length / 8.5.
     `Weapon(characterId, offset, turn = null)` moves and turns that frame, the offset in its units times the stretch (`(0, 6, 0)` is 6/8.5
-    of the way to the tip on any weapon; `Scaled` / `Sized` leave the place alone; not yet checked in the game).
+    of the way to the tip on any weapon; `Scaled` / `Sized` leave the place alone; not yet checked in the game). `.OnBlade(n)` (n in
+    [0, 3]) takes the character's held blade n instead: 0 the one at the `hands` point, then the held blades a mod's look draws at other
+    points (a second blade in the other hand), in the look's part order; not there while no such blade is drawn.
   - `Building(id, offset = default, turn = null)`: a player-built or nest building of the snapshot (`WorldSnapshot.Buildings`,
     `NestBuildings`, by `BuildingSnapshot.Id`), its origin and turn. Town buildings of the level data and furniture are not covered (no
     host-side lookup by id); worn items are skinned to the skeleton and have no frame of their own: use a `Bone` (e.g. `Bip01 Spine2`).

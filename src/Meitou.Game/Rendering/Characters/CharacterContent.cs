@@ -84,6 +84,10 @@ internal sealed class AssetPart
     /// </summary>
     public bool Muzzle;
     /// <summary>
+    /// Placed at the <c>hands</c> attachment point, where the drawn weapon is held (<see cref="CharacterRenderer.HeldBladeFrame"/>'s first blade).
+    /// </summary>
+    public bool InHands;
+    /// <summary>
     /// Whether the part shows with a weapon drawn (<paramref name="weaponDrawn"/>), that weapon being the crossbow (<paramref name="ranged"/>) or the
     /// back melee weapon (<paramref name="back"/>, else the hip one), with <paramref name="shots"/> bolts loaded in the crossbow; never a weapon part
     /// with <paramref name="weaponsHidden"/>.
@@ -2100,6 +2104,7 @@ internal sealed class CharacterContent : IDisposable
         int bone = point is null ? -1 : rig.Handle(point.Bone) ?? -1;
         if (bone < 0) bone = rig.Skeleton.Bones.FirstOrDefault(b => b.Parent is null)?.Handle ?? 0;
         ap.Bone = bone;
+        ap.InHands = part.Point == "hands";
         ap.OnHead = limbs is not null && (uint)bone < (uint)limbs.LimbOfBone.Length && limbs.LimbOfBone[bone] == HeadLimb;
         if (point is not null)
             ap.Offset = Matrix4x4.CreateFromQuaternion(point.Rotation) * Matrix4x4.CreateTranslation(point.Position + part.PointOffset);
