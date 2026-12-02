@@ -106,11 +106,17 @@ and skip 3 footprints plus 0.5. Queries, each after the last missed:
 - the fine terrain grid along the whole ray from the grid's own height under the point (a ray down within the relief's 12-unit amplitude; a point farther from the grid, a
   roof, leaves from where it is), lifted 3 units (+0.2 % of the distance): the grid holds no relief and not the curved outline, so a crest the relief raised must not see
   over a ridge its trough is shadowed by (**Observed** in play: lit ripple crests inside a dune's shadow), and the 24-unit blind range it had let the ground at a cliff's
-  foot see the sun through the cliff; the coarse grid (`0x08`: 1024 quads 40 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from 80 along
-  the ray (two of its quads). At 160 apart from 320 the hills past the fine grid's 2048 lost the ridge and dune shadows the cascades drew (**Observed**,
-  2026-12-02, the hills west of the Hub at 15:00 from 3,000 to 5,000 units off: the band under a pointed hill and the canyon's walls lit, back with
-  40 apart; RTX 4090, 1080p: +0.02 to 0.03 ms of GPU, about +130 MB of video memory, within the 100 MB two runs differ by). Back faces are skipped as the probes skip them, but not from interiors (bit 9);
-- grass (`0x20`), only as far as the ray can stay under the tallest blade, fading out by amount (not noise) over the last quarter of its reach.
+  foot see the sun through the cliff; the coarse grid (`0x08`: 512 quads 80 apart, 40960 across, `TracedSunShaders.CoarseTerrainCells`) from 160 along
+  the ray (two of its quads). **Observed** (2026-12-02, x3 pictures of the hills west of the Hub at 15:00, the canyon 3,000 to 5,000 units off,
+  against the cascades past 2000): pixels lighter than the cascades by more than 25 levels (ridge and dune shadows lost) 6,761 at 160 apart from
+  320, 4,569 at 80 from 160, 3,104 at 40 from 80; but at 40 from 80 the heightmap's slope stood in front of the cliffs' rocks and shadowed their
+  faces in wedges (679 pixels darker than the cascades by more than 40 in a cliff's box, against 270 to 272 for the others). 40 apart cost +0.02 to
+  0.03 ms of GPU on an RTX 4090 at 1080p. Back faces are skipped as the probes skip them, but not from interiors (bit 9);
+- grass (`0x20`), only as far as the ray can stay under the tallest blade, fading out by amount (not noise) over the last quarter of its reach. Its
+  reach is the view depth of `ShadowPass.TracedHandoff` (2000) to the frame's corners whether or not cascades take the sun past it
+  (`WorldFrame.TracedReach`): traced at every depth the grass kept its shadows to its own reach's end, tufts a pixel wide each casting an oval the
+  penumbra filter spread several pixels wide, on hills the cascades leave without grass (**Observed**, 2026-12-02, the hills west of the Hub: 60,000
+  of 5760x3240 pixels).
 
 **Rocks at a generated level**: a TERRAIN-mode rock is drawn at a generated level ([render-foliage](render-foliage.md), `FoliageLod`) that may lie up to
 the level tolerance's pixels off the full mesh the rays see (the tolerance times `ScreenLodMultiple`, growing past `LodFarDistance` as the cull
