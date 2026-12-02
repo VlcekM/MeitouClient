@@ -990,6 +990,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         cmd.BeginRendering(targets.Rendering);
         var state = DrawState.SceneDepth(targets.Formats, DrawState.Rgb) with { DepthTest = false, DepthWrite = false, Cull = CullMode.None };
         state.Record(cmd, targets);
+        PrepareResolveParts(state, targets.Formats);
         cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));
         foreach (var part in parts)
         {
@@ -1047,21 +1048,47 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
-    /// One triangle over the picture with <paramref name="p"/> (its pipeline for <paramref name="formats"/> made the first time), bound to the frame
-    /// and the terrain's constants.
+    /// Makes the programs and pipelines of every part the resolve can shade with the colour set in use, not only this view's: which parts a frame
+    /// draws follows the camera's pitch and zoom (<see cref="Resolve"/>), and each one made the first time a turn needed it held that frame for
+    /// seconds with a cold driver cache (#1857). The first resolve, under the loading screen, makes them all.
+    /// </summary>
+    void PrepareResolveParts(DrawState state, AttachmentFormats formats)
+    {
+        bool march = _programs.ColourKey.March;
+        bool reliefRead = march && ReliefTargets is not null;
+
+        // The relief pass runs before any part that marches.
+        if (march && ReliefTargets is { } relief)
+            ResolvePipeline(_programs.ReliefProgram(), DrawState.For(relief.Formats, false), relief.Formats, "terrain relief pass");
+
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Whole, reliefRead), state, formats, "terrain resolve");
+        if (!march || !TerrainResolveSplit.Enabled) return;
+
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Far), state, formats, "terrain resolve");
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Near, reliefRead), state, formats, "terrain resolve");
+    }
+
+    /// <summary>
+    /// One triangle over the picture with <paramref name="p"/>, bound to the frame and the terrain's constants.
     /// </summary>
     void DrawOverPicture(IGpuCommandList cmd, TerrainProgram p, DrawState state, AttachmentFormats formats, in FrameBinding binding,
         (GpuSet Set, uint Offset) constants, string name)
     {
-        if (!_resolvePipelines.TryGetValue((p.P, formats), out var pipeline))
-        {
-            var desc = state.Pipeline(p.P, new VertexLayout(), PrimitiveType.Triangles, formats, name);
-            _resolvePipelines[(p.P, formats)] = pipeline = _gpu.Pipelines.Get(desc);
-        }
-        cmd.BindPipeline(pipeline);
+        cmd.BindPipeline(ResolvePipeline(p, state, formats, name));
         NativeFrame.Record(cmd, p.P, in binding);
         cmd.BindSets(p.P, TerrainShaders.ConstantsSet, new ReadOnlySpan<GpuSet>(in constants.Set), new ReadOnlySpan<uint>(in constants.Offset));
         cmd.Draw(3, 1);
+    }
+
+    /// <summary>
+    /// The pipeline of a program drawn over the picture (<see cref="DrawOverPicture"/>) for <paramref name="formats"/>, made the first time.
+    /// </summary>
+    GpuPipeline ResolvePipeline(TerrainProgram p, DrawState state, AttachmentFormats formats, string name)
+    {
+        if (_resolvePipelines.TryGetValue((p.P, formats), out var pipeline)) return pipeline;
+
+        var desc = state.Pipeline(p.P, new VertexLayout(), PrimitiveType.Triangles, formats, name);
+        return _resolvePipelines[(p.P, formats)] = _gpu.Pipelines.Get(desc);
     }
 
     /// <summary>

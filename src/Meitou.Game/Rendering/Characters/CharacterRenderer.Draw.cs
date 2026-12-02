@@ -264,6 +264,12 @@ internal sealed unsafe partial class CharacterRenderer
     uint _seeThroughMode;
 
     /// <summary>
+    /// The colour program and scene formats the blended pass's pipeline was made for ahead of any see-through draw
+    /// (<see cref="PrepareSeeThroughPipeline"/>).
+    /// </summary>
+    (GpuProgram Program, AttachmentFormats Formats)? _seeThroughPrepared;
+
+    /// <summary>
     /// Set by the world frame around the main view's <see cref="Draw"/>: see-through items are left out of it and drawn by
     /// <see cref="DrawSeeThrough"/>, blended, instead of being dithered (docs/render-objects.md "See-through items").
     /// </summary>
@@ -273,6 +279,30 @@ internal sealed unsafe partial class CharacterRenderer
     /// Whether the main view left see-through items for <see cref="DrawSeeThrough"/> this frame.
     /// </summary>
     public bool HasSeeThrough => _blended.Count > 0;
+
+    /// <summary>
+    /// Makes the blended pass's pipeline for the scene's <paramref name="targets"/> before any see-through item is in view: every item shares it (one
+    /// vertex layout), and made the first time a character brought one in, it held that frame for seconds with a cold driver cache (#1857).
+    /// </summary>
+    public void PrepareSeeThroughPipeline(PassTargets targets)
+    {
+        if (_seeThroughPrepared == (_colourProg.P, targets.Formats)) return;
+
+        _seeThroughPrepared = (_colourProg.P, targets.Formats);
+        Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
+        GpuVertex.CharacterFormats().AsSpan().CopyTo(attributes);
+        AddInstanceAttributes(attributes);
+        var state = SeeThroughState(SceneHost.PassState(targets));
+        Gpu.Pipelines.Get(state.Pipeline(_colourProg.P, _colourProg.Layout(attributes), PrimitiveType.Triangles, targets.Formats,
+            "characters see-through"));
+    }
+
+    /// <summary>
+    /// The blended pass's state in the scene's pass of <paramref name="pass"/>: both faces (the draws pick theirs), no depth written, blended by
+    /// the opacity.
+    /// </summary>
+    static DrawState SeeThroughState(DrawState pass) =>
+        pass with { Cull = CullMode.None, DepthWrite = false, Blend = OpacityDither.Blend, ColourMask = DrawState.Rgb };
 
     /// <summary>
     /// Notes that batch <paramref name="id"/> holds a see-through item's part (any thread).
@@ -313,7 +343,7 @@ internal sealed unsafe partial class CharacterRenderer
         if (_blended.Count == 0) return;
 
         var targets = Gpu.CurrentTargets();
-        var state = Gpu.CurrentState() with { Cull = CullMode.None, DepthWrite = false, Blend = OpacityDither.Blend, ColourMask = DrawState.Rgb };
+        var state = SeeThroughState(Gpu.CurrentState());
         var job = _drawJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, _colourProg.P, 0);
         job.Frame = _nativeFrame.Prepare(in _blendedView, _blendedStorage);
@@ -1235,16 +1265,24 @@ internal sealed unsafe partial class CharacterRenderer
         if (n.Layout is not null) return;
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         part.Attributes.AsSpan().CopyTo(attributes);
-        for (int a = 0; a < 4; a++)
-            attributes[CharacterShaders.InstanceLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, CharInstance.Size, true);
-        attributes[CharacterShaders.DataLocation] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32Ui, CharInstance.Size, true);
-        for (int a = 0; a < 4; a++)
-            attributes[CharacterShaders.PreviousLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, CharInstance.Size, true);
+        AddInstanceAttributes(attributes);
         n.Layout = p.Layout(attributes);
         n.Vertices = p.Buffers(attributes, p.Own);
         n.Elements = new GpuBufferBinding(part.Indices.Handle, 0, part.Indices.Size);
         n.SegA = n.SegB = 0;
         n.PipeA = n.PipeB = null;
+    }
+
+    /// <summary>
+    /// The per-instance attributes: the matrix's four rows, the data word and the previous frame's four rows.
+    /// </summary>
+    static void AddInstanceAttributes(Span<LegacyProgram.Attribute?> attributes)
+    {
+        for (int a = 0; a < 4; a++)
+            attributes[CharacterShaders.InstanceLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, CharInstance.Size, true);
+        attributes[CharacterShaders.DataLocation] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32Ui, CharInstance.Size, true);
+        for (int a = 0; a < 4; a++)
+            attributes[CharacterShaders.PreviousLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, CharInstance.Size, true);
     }
 
     /// <summary>

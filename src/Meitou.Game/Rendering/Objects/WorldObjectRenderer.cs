@@ -2936,13 +2936,21 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (n.Layout is not null) return;
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         part.Attributes.AsSpan().CopyTo(attributes);
-        for (int a = 0; a < 4; a++)
-            attributes[RowLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, InstanceStride, true);
+        AddRows(attributes);
         n.Layout = p.Layout(attributes);
         n.Vertices = p.Buffers(attributes, p.Own);
         n.Elements = new GpuBufferBinding(part.Indices.Handle, 0, part.Indices.Size);
         n.SegA = n.SegB = 0;
         n.PipeA = n.PipeB = null;
+    }
+
+    /// <summary>
+    /// The batch matrices' four per-instance rows at locations 7 to 10.
+    /// </summary>
+    static void AddRows(Span<LegacyProgram.Attribute?> attributes)
+    {
+        for (int a = 0; a < 4; a++)
+            attributes[RowLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, InstanceStride, true);
     }
 
     /// <summary>
@@ -3284,6 +3292,11 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     uint? _glassSceneIndex;
 
     /// <summary>
+    /// The scene's formats the blended pass's pipeline was made for ahead of any see-through draw (<see cref="PrepareSeeThroughPipeline"/>).
+    /// </summary>
+    AttachmentFormats? _seeThroughPrepared;
+
+    /// <summary>
     /// Set by the world frame around the main view's <see cref="Draw"/>: the see-through items' draws (<see cref="AlphaSource.Opacity"/>) are held
     /// back for <see cref="DrawSeeThrough"/> instead of being dithered into the opaque scene (docs/render-objects.md "See-through items").
     /// </summary>
@@ -3293,6 +3306,29 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// Whether the main view held see-through draws back this frame.
     /// </summary>
     public bool HasSeeThrough => _blended.Count > 0;
+
+    /// <summary>
+    /// Makes the blended pass's pipeline for the scene's <paramref name="targets"/> before any see-through item is in view: every item shares it (one
+    /// vertex layout), and made the first time a turn brought one in, it held that frame for seconds with a cold driver cache (#1857).
+    /// </summary>
+    public void PrepareSeeThroughPipeline(PassTargets targets)
+    {
+        if (_seeThroughPrepared == targets.Formats) return;
+
+        _seeThroughPrepared = targets.Formats;
+        Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
+        GpuVertex.ObjectFormats().AsSpan().CopyTo(attributes);
+        AddRows(attributes);
+        var state = SeeThroughState(SceneHost.PassState(targets));
+        Gpu.Pipelines.Get(state.Pipeline(_blendedProg.P, _blendedProg.Layout(attributes), PrimitiveType.Triangles, targets.Formats,
+            "objects see-through"));
+    }
+
+    /// <summary>
+    /// The blended pass's state in the scene's pass of <paramref name="pass"/>: both faces (the draws pick theirs), no depth written, premultiplied.
+    /// </summary>
+    static DrawState SeeThroughState(DrawState pass) =>
+        pass with { Cull = CullMode.None, DepthWrite = false, Blend = Premultiplied, ColourMask = DrawState.Rgb };
 
     /// <summary>
     /// Takes the see-through draws out of the prepared list into <see cref="_blended"/>, the others keeping their order.
@@ -3334,7 +3370,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (_blended.Count == 0) return;
 
         var targets = Gpu.CurrentTargets();
-        var state = Gpu.CurrentState() with { Cull = CullMode.None, DepthWrite = false, Blend = Premultiplied, ColourMask = DrawState.Rgb };
+        var state = SeeThroughState(Gpu.CurrentState());
         if (_glassSceneIndex is not null) RecordBlended(targets, state with { DepthWrite = true }, glass: true, "objects glass");
         RecordBlended(targets, state, glass: false, "objects see-through");
 

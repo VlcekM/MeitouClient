@@ -167,6 +167,8 @@ see-through: the map's red channel is the opacity (1 solid, 0 clear), on the ite
     (the item's fragments dropped) and 2 in the blended pass, which draws again only the batches that have held such a part and drops everything
     else in them. The worn cut-out on normal alpha stays.
   - Not sorted within a mesh or between objects and characters (objects first). A see-through item under a water surface is drawn over it.
+  - The two blended pipelines (objects, characters; one vertex layout each, the glass state differs only in dynamic state) are made with the first
+    frame, item in view or not (#1857: made when the first item came into view, a frame held 4-7 s with a cold driver cache).
 - **Elsewhere: a dither** (`opacityDither()`, the LOD cross-fade's interleaved gradient noise, never moving): the shadow casters (the shadow's
   filter blurs it into a lighter shadow), the water reflection, the objects' selection mask, icons (supersampled ones average 4 x 4 samples
   into alpha) and portraits. Hover and pick are solid; the GI's and the traced sun's rays take the item as solid (`RayCut`).

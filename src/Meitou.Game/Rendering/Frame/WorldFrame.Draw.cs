@@ -1562,12 +1562,18 @@ static partial class WorldFrame
     static void DrawSeeThrough(ref FrameState f)
     {
         var gpu = f.Gpu;
+        var targets = PassTargets.Of(f.Post.SceneColour, f.Post.SceneDepth);
+
+        // Their pipelines are made whether or not an item is in view: from the first frame, under the loading screen.
+        gpu.Objects?.PrepareSeeThroughPipeline(targets);
+        gpu.Characters?.PrepareSeeThroughPipeline(targets);
+
         bool objects = gpu.Objects is { HasSeeThrough: true };
         bool characters = gpu.Characters is { HasSeeThrough: true };
         if (!objects && !characters) return;
 
         if (objects) gpu.Objects!.PrepareSeeThrough(f.Post.SceneColour);
-        f.Host.Open(7, PassTargets.Of(f.Post.SceneColour, f.Post.SceneDepth));
+        f.Host.Open(7, targets);
         if (objects) gpu.Objects!.DrawSeeThrough();
         if (characters) gpu.Characters!.DrawSeeThrough();
         f.Host.Close();

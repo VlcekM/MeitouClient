@@ -591,10 +591,13 @@ public sealed class ReflectionPass : IDisposable
         rect = new Vector4(-1, -1, 1, 1);
         NearestWater = float.NaN;
         _noWater = false;
-        if (!CropToWater) return true;
+
+        // The warm-up draws the whole view without looking for water: a starting view without any skipped the pass, and the first turn that brought
+        // water in made its pipelines mid-game (#1857). NearestWater stays unknown, so the water pass prepares its own full path too.
+        if (!CropToWater || Warm) return true;
         if (WaterRect(camera, (float)fullWidth / fullHeight, out float nearestWater) is { } wet)
         {
-            rect = Warm ? new Vector4(-1, -1, 1, 1) : wet;
+            rect = wet;
             NearestWater = nearestWater;
             return true;
         }
