@@ -1126,9 +1126,10 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
     phase 0, its target is a town, the attacker's [status town](carry-loot.md#the-status-town) is that town and the attacker is of the town's
     faction, the campaign goes to phase 1 (2 without a pt2 leader package) as DA 37 does. So a target town's turrets, archers or fighters start
     a gathering raid early. Meitou `PopulationSystem.MarcherAttacked`.
-- Moving: unloaded, the leader travels to the target (TRAVEL_TARGET) and the others head for the target town too (TRAVEL_TARGET_FAST): both jobs read
-  `FUN_140269cd0`, which with an override returns its mission town, and the war classes' start sets that to the campaign's target for every platoon
-  (**Observed**: both links **Verified**, the unloaded update's own call is upstream's reading, not reopened); speeds as the unloaded step above.
+- Moving: unloaded, the leader (TRAVEL_TARGET) and the others (TRAVEL_TARGET_FAST) travel to the package's target hand (`FUN_140269b60`, as
+  under a contract above); only when that hand does not resolve do they read `FUN_140269cd0`, which with an override returns its mission town, and
+  the war classes' start sets that to the campaign's target for every platoon (**Verified**, `FUN_1407ee790` jobs 5 and 6 try `FUN_140269b60`
+  first); speeds as the unloaded step above.
   Loaded (`GatherAndMove`, **Verified**): each run the leader's trail gains its position when over 150 from the newest point (seeded with slots + 1
   points within ±100; slots 5, or N + 1 past N platoons) and drops its oldest while longer than N; follower i's point is i × slots × 150 / N back
   along it, measured from the leader platoon's own position, the last segment extended past the oldest point (`FUN_1409d5990`, `FUN_1409d6070`).
