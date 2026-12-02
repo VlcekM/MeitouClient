@@ -142,12 +142,25 @@ public sealed class WorldLevelData
         Load(install, LoadOrder.FromInstall(install), includeInteriors);
 
     /// <summary>
+    /// <see cref="Load(GameInstall, bool)"/> with the level files code mods made in the data phase that read <paramref name="db"/>
+    /// (<see cref="GameDatabase.CodeLevels"/>), each in its mod's own layer.
+    /// </summary>
+    public static WorldLevelData Load(GameInstall install, GameDatabase db, bool includeInteriors = false) =>
+        Load(install, LoadOrder.FromInstall(install), includeInteriors, db.CodeLevels);
+
+    /// <summary>
     /// <see cref="Load(GameInstall, bool)"/> under another load order (a feedback report's, for the probe tools).
     /// </summary>
-    public static WorldLevelData Load(GameInstall install, LoadOrder order, bool includeInteriors = false)
+    public static WorldLevelData Load(GameInstall install, LoadOrder order, bool includeInteriors = false) =>
+        Load(install, order, includeInteriors, []);
+
+    /// <summary>
+    /// <see cref="Load(GameInstall, LoadOrder, bool)"/> with code-made level files (<see cref="CodeLevelFile"/>).
+    /// </summary>
+    public static WorldLevelData Load(GameInstall install, LoadOrder order, bool includeInteriors, IReadOnlyList<CodeLevelFile> code)
     {
         string directory = Path.Combine(install.DataDirectory, RelativeDirectory);
-        var world = Load(directory, order.Entries, includeInteriors);
+        var world = Load(directory, order.Entries, includeInteriors, code);
         return OnGround(world, TerrainHeightmap.PathOf(install));
     }
 
@@ -205,9 +218,19 @@ public sealed class WorldLevelData
     /// sub-folder named after it (extension dropped), a mod's <c>leveldata</c> folder beside its <c>.mod</c> file (Workshop or <c>mods/</c>). A file
     /// that would not load (<see cref="FcsGameLoader.Opens"/>) adds none.
     /// </summary>
-    public static WorldLevelData Load(string directory, IEnumerable<LoadOrderEntry> loadOrder, bool includeInteriors = false)
+    public static WorldLevelData Load(string directory, IEnumerable<LoadOrderEntry> loadOrder, bool includeInteriors = false) =>
+        Load(directory, loadOrder, includeInteriors, []);
+
+    /// <summary>
+    /// <see cref="Load(string, IEnumerable{LoadOrderEntry}, bool)"/> with code-made level files: each mod's (<see cref="CodeLevelFile.Layer"/>)
+    /// make a layer of their own right after that mod's folder layer, in load order; those of a mod the load order does not name come last, in the
+    /// order they were made.
+    /// </summary>
+    public static WorldLevelData Load(string directory, IEnumerable<LoadOrderEntry> loadOrder, bool includeInteriors,
+        IReadOnlyList<CodeLevelFile> code)
     {
         var world = new WorldLevelData();
+        var codeLayers = CodeLayers(code);
         world.Layers.Add(new WorldLevelLayer("", directory));
         foreach (var entry in loadOrder)
         {
@@ -221,12 +244,27 @@ public sealed class WorldLevelData
                 : GameFiles.Resolve(Path.Combine(Path.GetDirectoryName(entry.Path)!, ModDirectory));
             if (Directory.Exists(sub))
                 world.Layers.Add(new WorldLevelLayer(name, sub));
+
+            if (codeLayers.Remove(name, out var made)) world.Layers.Add(made);
         }
 
+        world.Layers.AddRange(codeLayers.Values);
         if (includeInteriors) world.Interiors = new GameDatabase();
 
         world.ApplyLayers();
         return world;
+    }
+
+    /// <summary>
+    /// One layer per mod that made level files (<paramref name="code"/>), by its name, in the order its first file was made.
+    /// </summary>
+    static OrderedDictionary<string, WorldLevelLayer> CodeLayers(IReadOnlyList<CodeLevelFile> code)
+    {
+        var layers = new OrderedDictionary<string, WorldLevelLayer>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in code.GroupBy(f => f.Layer, StringComparer.OrdinalIgnoreCase))
+            layers[group.Key] = new WorldLevelLayer(group.Key, [.. group]);
+
+        return layers;
     }
 
     /// <summary>
@@ -244,6 +282,12 @@ public sealed class WorldLevelData
         var files = new List<(GameDatabase Db, string Path, WorldLevelLayer Layer, ZoneCoordinate? Zone)>();
         foreach (var layer in Layers)
         {
+            if (layer.Code is not null)
+            {
+                AddCodeFiles(files, layer);
+                continue;
+            }
+
             foreach (var path in layer.ZoneFiles())
             {
                 if (!ZoneCoordinate.TryParseFileName(path, out var zone)) continue;
@@ -265,7 +309,8 @@ public sealed class WorldLevelData
             for (; started < Math.Min(end, files.Count); started++)
             {
                 string path = files[started].Path;
-                reads[started] = Task.Run(() => Read(path));
+                var code = files[started].Layer.Code;
+                reads[started] = Task.Run(() => code is null ? Read(path) : ReadCode(code, path));
             }
         }
 
@@ -277,6 +322,19 @@ public sealed class WorldLevelData
             ReadUpTo(i + 1 + ReadAhead);
             var (db, path, layer, zone) = files[i];
             Apply(db, path, layer, read, zone);
+        }
+
+        // A code-made level file (by its name in the layer), or the reason the reader refuses it.
+        static (LevelFile? File, Exception? Refused) ReadCode(IReadOnlyList<CodeLevelFile> code, string name)
+        {
+            try
+            {
+                return (LevelFile.Read(code.Last(f => f.FileName == name).Bytes), null);
+            }
+            catch (Exception e) when (e is FcsFormatException or EndOfStreamException or InvalidDataException)
+            {
+                return (null, e);
+            }
         }
 
         // A level file, or the reason the reader refuses it (any other failure is thrown).
@@ -291,6 +349,25 @@ public sealed class WorldLevelData
                 return (null, e);
             }
         }
+    }
+
+    /// <summary>
+    /// A code layer's files into <paramref name="files"/> as a folder's are read: its zone files in ordinal order, then the level and interiors files.
+    /// A name made twice is read once, as last made.
+    /// </summary>
+    void AddCodeFiles(List<(GameDatabase Db, string Path, WorldLevelLayer Layer, ZoneCoordinate? Zone)> files, WorldLevelLayer layer)
+    {
+        foreach (var name in layer.ZoneFiles())
+        {
+            if (!ZoneCoordinate.TryParseFileName(name, out var zone)) continue;
+            if (!Zones.TryGetValue(zone, out var db))
+                Zones[zone] = db = new GameDatabase();
+            files.Add((db, name, layer, zone));
+        }
+
+        var names = layer.Code!.Select(f => f.FileName).ToHashSet(StringComparer.Ordinal);
+        if (names.Contains(LevelFileName)) files.Add((Level, LevelFileName, layer, null));
+        if (Interiors is not null && names.Contains(InteriorsFileName)) files.Add((Interiors, InteriorsFileName, layer, null));
     }
 
     /// <summary>
@@ -470,14 +547,27 @@ public sealed class ZoneLevelInfo
 public sealed class WorldLevelLayer(string name, string directory)
 {
     /// <summary>
+    /// A code mod's layer of the files it made in its data phase (<see cref="CodeLevelFile"/>): no folder.
+    /// </summary>
+    public WorldLevelLayer(string name, IReadOnlyList<CodeLevelFile> code) : this(name, "")
+    {
+        Code = code;
+    }
+
+    /// <summary>
     /// Game-data file name without extension, or "" for the base folder.
     /// </summary>
     public string Name { get; } = name;
 
     /// <summary>
-    /// The folder's path.
+    /// The folder's path ("" for a code layer).
     /// </summary>
     public string Directory { get; } = directory;
+
+    /// <summary>
+    /// A code layer's files, in the order they were made; null for a folder's layer.
+    /// </summary>
+    public IReadOnlyList<CodeLevelFile>? Code { get; }
     /// <summary>
     /// How many level files the folder gave.
     /// </summary>
@@ -486,17 +576,22 @@ public sealed class WorldLevelLayer(string name, string directory)
     /// <summary>
     /// The folder's zone files (<c>zone.X.Y.zone</c>), in ordinal order.
     /// </summary>
-    public IEnumerable<string> ZoneFiles() => System.IO.Directory.EnumerateFiles(Directory, "zone.*.zone").Order(StringComparer.Ordinal);
+    public IEnumerable<string> ZoneFiles() => Code is null
+        ? System.IO.Directory.EnumerateFiles(Directory, "zone.*.zone").Order(StringComparer.Ordinal)
+        : Code.Select(f => f.FileName).Where(n => ZoneCoordinate.TryParseFileName(n, out _)).Distinct().Order(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every file of the folder the loader reads: <see cref="ZoneFiles"/>, then the level and interiors files (named whether or not they exist).
+    /// Every file of the folder the loader reads: <see cref="ZoneFiles"/>, then the level and interiors files (named whether or not they exist); a
+    /// code layer's file names.
     /// </summary>
-    public IEnumerable<string> Files() =>
-    [
-        .. ZoneFiles(),
-        GameFiles.Resolve(Path.Combine(Directory, WorldLevelData.LevelFileName)),
-        GameFiles.Resolve(Path.Combine(Directory, WorldLevelData.InteriorsFileName)),
-    ];
+    public IEnumerable<string> Files() => Code is not null
+        ? Code.Select(f => f.FileName).Distinct().Order(StringComparer.Ordinal)
+        :
+        [
+            .. ZoneFiles(),
+            GameFiles.Resolve(Path.Combine(Directory, WorldLevelData.LevelFileName)),
+            GameFiles.Resolve(Path.Combine(Directory, WorldLevelData.InteriorsFileName)),
+        ];
 
     public override string ToString() => Name.Length == 0 ? "(base)" : Name;
 }

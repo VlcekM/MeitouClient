@@ -226,6 +226,10 @@ then each mod's `leveldata` folder when it exists, leaving out a core `.mod` or 
 places the Adventurers Guild, its sign and banners. A file the reader refuses is left out with a `LevelFileNotLoaded` issue (**Observed**: Great Frontiers - World
 Overhaul's `interiors.level` has every zero byte turned to a space; the game plays with it enabled). **Observed** (that install, 1174
 mods enabled): 54 473 placed buildings in 1222 zones against 11 714 in 913 without the mod layers.
+Meitou only (engine extension): a code mod's data phase can make level files (`ModDataContext.AddLevelFile`,
+[modding](../modding.md#data-phase)); they form a layer of their own named after the mod, read from memory right after its folder's layer
+(after every listed layer for a mod the load order does not name), with the folder rules above (zone files in ordinal order, then the level
+and interiors files; a name made twice counts as last made).
 
 ### `data/newland/land/features.dat` (`MapFeatureFile`) — layout/example
 

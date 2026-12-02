@@ -1,6 +1,7 @@
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.World;
 
 namespace Meitou.Modding;
 
@@ -18,13 +19,26 @@ public sealed class ModDataContext
     readonly List<FcsRecord> _changes = [];
 
     /// <summary>
+    /// The level files queued (<see cref="AddLevelFile"/>), in order.
+    /// </summary>
+    readonly List<CodeLevelFile> _levelFiles = [];
+
+    /// <summary>
     /// Made by the host for one mod before its <see cref="IModDataPhase.EditData"/>.
     /// </summary>
-    internal ModDataContext(LoadedMod mod, GameDatabase data)
+    internal ModDataContext(LoadedMod mod, GameDatabase data, GameInstall? install = null)
     {
         Mod = mod;
         Data = data;
+        Install = install;
     }
+
+    /// <summary>
+    /// The game install whose data is read (its folders, load order, heightmap and level files, for a mod that reads the world before it places
+    /// anything: <see cref="WorldLevelData.Load(GameInstall, GameDatabase, bool)"/> with <see cref="Data"/> gives the level data with the earlier
+    /// mods' level files); null where the data was read without one (tests).
+    /// </summary>
+    public GameInstall? Install { get; }
 
     /// <summary>
     /// The mod this context belongs to.
@@ -75,6 +89,11 @@ public sealed class ModDataContext
     internal IReadOnlyList<FcsRecord> Changes => _changes;
 
     /// <summary>
+    /// The level files queued, in order.
+    /// </summary>
+    internal IReadOnlyList<CodeLevelFile> LevelFiles => _levelFiles;
+
+    /// <summary>
     /// Queues a change of the loaded record <paramref name="stringId"/> and returns it to fill: a value set replaces the record's value of that
     /// key, a reference set adds or replaces that entry (<see cref="FcsReference.Removed"/> takes it out), and setting <see cref="FcsRecord.Name"/>
     /// with flag 2 in <see cref="FcsRecord.Flags"/> renames the record. Throws <see cref="ArgumentException"/> when no such record is loaded.
@@ -107,6 +126,23 @@ public sealed class ModDataContext
     /// Queues <paramref name="record"/> as a data file's record, as it is (its flags decide whether it defines, changes or renames).
     /// </summary>
     public void Apply(FcsRecord record) => Queue(record);
+
+    /// <summary>
+    /// Queues <paramref name="file"/> as the level file <paramref name="fileName"/> of this mod's own level layer (docs/formats/zones.md "Mods"):
+    /// read as if it lay in the mod's <c>leveldata</c> folder, in a layer right after that folder's, so a town or building it places is the
+    /// game's like any map mod's. Written now, so later changes to <paramref name="file"/> do not count. Throws <see cref="ArgumentException"/>
+    /// for a name the level loader does not read (<c>zone.X.Y.zone</c>, <c>leveldata.level</c>, <c>interiors.level</c>).
+    /// </summary>
+    public void AddLevelFile(string fileName, FcsFile file)
+    {
+        EnsureOpen();
+        ArgumentNullException.ThrowIfNull(file);
+        if (!CodeLevelFile.IsLevelFileName(fileName)) throw new ArgumentException($"{fileName} is not a level file name", nameof(fileName));
+
+        using var bytes = new MemoryStream();
+        FcsWriter.Write(file, bytes);
+        _levelFiles.Add(new CodeLevelFile(Path.GetFileNameWithoutExtension(FileName), fileName, bytes.ToArray()));
+    }
 
     /// <summary>
     /// Writes a line to the game's log, tagged with the mod's id.

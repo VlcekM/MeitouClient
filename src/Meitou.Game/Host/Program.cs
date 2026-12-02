@@ -384,7 +384,7 @@ static class Program
         }
         // Load the world round the place the squad will stand: the start's town drawn with the world's seed, as StartPlayer draws it.
         var at = Simulation.Population.PopulationSystem.StartPlace(
-            Simulation.Population.PopulationData.Create(db, Data.World.WorldLevelData.Load(install).Towns()), game.Seed, start).Centre;
+            Simulation.Population.PopulationData.Create(db, Data.World.WorldLevelData.Load(install, db).Towns()), game.Seed, start).Centre;
         (world.X, world.Z) = (at.X, at.Y);
         world.Town = null;
         if (!rest.Contains("--time")) world.Hour = (float)Simulation.Session.GameClock.DefaultStartHour;

@@ -295,7 +295,7 @@ static class WorldGpuBuilder
         var install = b.Install;
         var levels = new Lazy<(WorldLevelData Levels, BuildingLayouts Layouts)>(() =>
         {
-            var l = WorldLevelData.Load(install, includeInteriors: true);
+            var l = WorldLevelData.Load(install, lampDb, includeInteriors: true);
             var layouts = new BuildingLayouts(lampDb, l.Interiors);
             l.ApplyBuildingSwaps(lampDb, layouts);   // as the scene's objects: a swapped building or piece of furniture brings its own lamps
             ResidentRuins.Apply(lampDb, l, layouts);
@@ -368,7 +368,7 @@ static class WorldGpuBuilder
     {
         var o = b.Options;
         b.Step("foliage");
-        var levels = b.Scene.Objects?.Levels ?? WorldLevelData.Load(b.Install);
+        var levels = b.Scene.Objects?.Levels ?? WorldLevelData.Load(b.Install, b.Scene.Database!);
         var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets);
         if (!interactive) f.SwaySeconds = 0;   // offscreen pictures and benchmarks: the grass holds still, so a picture repeats exactly
         f.Terrain = terrain;

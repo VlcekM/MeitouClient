@@ -150,7 +150,7 @@ sealed class WorldObjects : IDisposable
     public static WorldObjects Load(GameInstall install, GameDatabase db, TerrainHeightmap map, double x0, double z0, double x1, double z1)
     {
         var watch = Stopwatch.StartNew();
-        var levels = WorldLevelData.Load(install, includeInteriors: true);
+        var levels = WorldLevelData.Load(install, db, includeInteriors: true);
         WorldFrame.LogIssues("world levels", levels.Problems());
 
         var objects = new WorldObjects

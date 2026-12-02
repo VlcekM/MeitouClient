@@ -165,6 +165,15 @@ is the consent, as in RimWorld: the game loads every enabled code mod's code, wi
   (patch in `Initialize`), saved settings and `Dependency<T>` (a framework cannot serve its dependents here). `Edit` and `Remove` take only a
   record loaded before the mod: change a record the mod adds on the object `Add` returned, and check `Data.Find` before changing one an
   earlier mod may have removed.
+- Level files (engine extension, not in the original): `AddLevelFile(name, FcsFile)` queues a level file the mod made (`zone.X.Y.zone`,
+  `leveldata.level` or `interiors.level`; another name throws), written at the call. When the pass is merged they go to
+  `GameDatabase.CodeLevels`, and every level load of the session (`WorldLevelData.Load(install, db)`: the scene, the simulation's boot,
+  the new game's start place) reads them as one more layer for that mod right after its `leveldata` folder's (at the end for a mod the
+  load order does not name), merged by the same rules as a folder's files ([zones](formats/zones.md#mods)): a mod places towns and
+  buildings from what it finds in the player's world instead of fixed files. `Install` is the install read (null in tests): with it a mod
+  reads the level data so far (`WorldLevelData.Load(Install, Data)`, with the earlier mods' level files) and the heightmap
+  (`TerrainHeightmap.Open(Install)`) before it places anything. The navmesh key takes the files' contents. A pass that is refused merges
+  none of its level files. The same mod list and data give the same files, so a save keeps finding its towns.
 - A throw in `EditData`, or a change that fails the check, merges none of the mod's changes and leaves the mod out for the session (a notice,
   as a refused mod). A mod whose required dependency was left out or skipped there, directly or through others, is skipped and then refused.
   Changes are never undone: when a mod (or a dependency) is refused later, in `Initialize` or its checks, its merged changes stay for the

@@ -106,6 +106,10 @@ public sealed class ModHost
     /// </summary>
     IReadOnlyList<CodeModEntry> _entries = [];
     /// <summary>
+    /// The install whose data the data phase reads, handed to each mod's <see cref="ModDataContext.Install"/>; null when unknown (tests).
+    /// </summary>
+    internal GameInstall? DataInstall { get; set; }
+    /// <summary>
     /// The running Meitou <see cref="Prepare"/> was given, for <c>gameVersion</c> ranges.
     /// </summary>
     CodeModVersion? _gameVersion;
@@ -614,7 +618,7 @@ public sealed class ModHost
     /// </summary>
     bool TryEditData(LoadedMod mod, int index, GameDatabase data, Action<ModDataContext> pass, bool late)
     {
-        var context = new ModDataContext(mod, data);
+        var context = new ModDataContext(mod, data, DataInstall);
         List<FcsRecord> changes = [];
         string? failure;
         try
@@ -651,7 +655,7 @@ public sealed class ModHost
     /// </summary>
     static bool TryApplyChanges(ModDataContext context, List<FcsRecord> changes, GameDatabase data, bool late)
     {
-        if (changes.Count == 0) return true;
+        if (changes.Count == 0) return ApplyLevelFiles(context, data, late);
 
         try
         {
@@ -669,6 +673,21 @@ public sealed class ModHost
         Console.WriteLine(late
             ? $"mod       {context.Id}: late data pass changed {changes.Count} record(s)"
             : $"mod       {context.Id}: data phase changed {changes.Count} record(s)");
+        return ApplyLevelFiles(context, data, late);
+    }
+
+    /// <summary>
+    /// A data phase's level files (<see cref="ModDataContext.AddLevelFile"/>) into <see cref="GameDatabase.CodeLevels"/>, for the level loads that
+    /// read <paramref name="data"/>; <paramref name="late"/> names the late pass in the log.
+    /// </summary>
+    static bool ApplyLevelFiles(ModDataContext context, GameDatabase data, bool late)
+    {
+        if (context.LevelFiles.Count == 0) return true;
+
+        data.CodeLevels.AddRange(context.LevelFiles);
+        Console.WriteLine(late
+            ? $"mod       {context.Id}: late data pass made {context.LevelFiles.Count} level file(s)"
+            : $"mod       {context.Id}: data phase made {context.LevelFiles.Count} level file(s)");
         return true;
     }
 

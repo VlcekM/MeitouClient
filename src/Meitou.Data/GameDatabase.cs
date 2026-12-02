@@ -108,6 +108,12 @@ public sealed class GameDatabase
     /// </summary>
     public List<string> CodeEdits { get; } = [];
 
+    /// <summary>
+    /// The level files code mods made in the data phase (<see cref="World.CodeLevelFile"/>), in order: each read in its mod's own level layer by
+    /// <see cref="World.WorldLevelData.Load(GameInstall, GameDatabase, bool)"/>; empty when no code made any.
+    /// </summary>
+    public List<World.CodeLevelFile> CodeLevels { get; } = [];
+
     #endregion
 
     #region Loading

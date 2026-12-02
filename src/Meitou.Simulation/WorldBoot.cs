@@ -94,7 +94,7 @@ public sealed class WorldBoot
     /// </summary>
     public static WorldLevelData LoadLevels(GameInstall install, GameDatabase db)
     {
-        var levels = WorldLevelData.Load(install, includeInteriors: true);
+        var levels = WorldLevelData.Load(install, db, includeInteriors: true);
         BuildingSwapPass.ApplyBuildingSwaps(levels, db);
         return levels;
     }

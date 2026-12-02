@@ -72,13 +72,22 @@ internal sealed class NavContentHash
 
     /// <summary>
     /// Every layer's zone, level and interiors files, layer by layer (placements, building states, towns and layouts the gather and the foliage
-    /// placer read; a zone or layer a mod adds or drops changes the list).
+    /// placer read; a zone or layer a mod adds or drops changes the list); a code mod's layer by its files' contents.
     /// </summary>
     void AddLevelFiles(WorldLevelData levels)
     {
         foreach (var layer in levels.Layers)
         {
             Add(layer.Name);
+
+            // A code mod's layer: its files' contents (made afresh each start, so no file stamp).
+            if (layer.Code is { } code)
+            {
+                foreach (var file in code)
+                    AddContents(file.FileName, file.Bytes);
+
+                continue;
+            }
 
             // A folder removed since the levels were read (a mod unsubscribed while the game runs).
             if (!Directory.Exists(layer.Directory))
@@ -146,6 +155,18 @@ internal sealed class NavContentHash
         var file = new FileInfo(GameFiles.Resolve(path));
         Add(file.Name);
         Add(file.Exists ? $"{file.Length}:{file.LastWriteTimeUtc.Ticks}" : "-");
+    }
+
+    /// <summary>
+    /// Mixes a code-made file's name and contents into the hash.
+    /// </summary>
+    void AddContents(string name, byte[] bytes)
+    {
+        Add(name);
+        foreach (byte b in bytes)
+            _hash = (_hash ^ b) * 16777619;
+
+        _hash = (_hash ^ 0xff) * 16777619;
     }
 
     /// <summary>

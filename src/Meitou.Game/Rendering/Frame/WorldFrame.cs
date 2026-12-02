@@ -112,7 +112,7 @@ static partial class WorldFrame
         }
         if (o.Town is not { } name) return (0, 0, null);
 
-        var levels = WorldLevelData.Load(install);
+        var levels = db is null ? WorldLevelData.Load(install) : WorldLevelData.Load(install, db);
         var towns = levels.Towns().Select(t => (Place: t, Record: db!.Find(t.TownId)))
             .Where(t => t.Record is not null && t.Record.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
             .OrderBy(t => t.Record!.Name.Length).ToList();
