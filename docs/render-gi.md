@@ -24,7 +24,7 @@ can retire. Foliage radius>=150, range4000, max14336 instances, cached candidate
 movement/deletion/build progress. Probes see no grass, characters or water (rays mask `0x0F`; the grass and small foliage the traced sun and the lamp shadows add sit under masks of their own: [Traced sun](render-shadows.md#traced-sun)).
 Origin tracks eye in64-unit steps with1024-unit hysteresis; lazy scene epochs coordinate commits.
 Shared top level fits 32768 instances, prefers fast trace, reuses identical instance data; with characters in it (lamp shadows) it is refitted each frame, built again every 30.
-Terrain refits unchanged topology (periodic full rebuild); retire structures after GPU consumers.
+Terrain grids are world-anchored tiles of 128 quads (`TerrainTiles`): a static, compacted structure per tile over one shared index buffer, the window of tiles recentred on the tile corner nearest the eye once it is half a tile off (the old single grid's worst reach); a tile is built when it enters, or again when its sampled heights hash differently (the streamed fine heights changed), never refitted. Structures retire after GPU consumers. **Observed** (2026-12-02, the hills west of the Hub, traced, x3 pictures): fine grid 162.5 to 63 MB, coarse 40.6 to 15.8 MB (plus 0.4 MB of indices); the still picture the same but a moving object; after a walk away and back 7,356 pixels off by more than 20 levels against 2,257 between two runs of one build, specks on far cliffs at the fine window's edge, which now sits on tile corners; GPU time the same within the runs' spread.
 The scene is updated only while something reads it (`WorldGpu.GiActive`: the probes, the traced sun or lamps, the debug view; both
 backends): with the indirect light off (the tiers below Ultra) the reflections march alone and the rooms' exposure goes without their
 trace, as on a device without ray queries. **Observed** (Radeon 8060S, 1080p, High, before): kept for nothing, it cost 0.9-1.3 ms of GPU
@@ -279,7 +279,7 @@ a Metal traced scene, running the **same shaders** (`GiShaders.ProbeTrace`/`Prob
 
 ## Performance and verification
 
-`gi-top-reuse`, `gi-far`, `gi-top-trace`, `gi-terrain-refit`, `gi-lazy-scene`,
+`gi-top-reuse`, `gi-far`, `gi-top-trace`, `gi-lazy-scene`,
 `gi-top-shared`, `gi-resolve` are A/B probes. Different schedules/ray counts may converge
 differently; compare both settled and cold lighting. GPU GI cost includes scene builds,
 trace/blend and barriers; resolve/apply may be accounted in post. Fixed camera results do not

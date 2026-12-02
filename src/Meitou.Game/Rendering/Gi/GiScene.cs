@@ -151,12 +151,6 @@ internal sealed unsafe class GiScene : IDisposable
     public bool TopFastTrace { get; set; } = true;
 
     /// <summary>
-    /// True (default; the bench's gi-terrain-refit switch): a terrain grid that must follow the eye is refitted in place (same triangles, new
-    /// heights; every `FullRebuildEvery`-th time rebuilt) instead of rebuilt into a new structure.
-    /// </summary>
-    public bool RefitTerrain { get; set; } = true;
-
-    /// <summary>
     /// True (default; the bench's gi-lazy-scene switch; needs <see cref="ReuseTop"/>): everything that changes the traced scene changes at once, when
     /// the eye crosses into another cell of
     /// <see cref="EpochSize"/>: the object selection, the foliage block, the origin and the terrain grids that have finished sampling. Between those
@@ -324,9 +318,9 @@ internal sealed unsafe class GiScene : IDisposable
     readonly StaticBlasQueries _compaction;
 
     /// <summary>
-    /// The terrain grids: fine and coarse.
+    /// The terrain grids: fine and coarse (the coarse one shares the fine one's indices).
     /// </summary>
-    readonly TerrainGrid[] _terrain;
+    readonly TerrainTiles[] _terrain;
 
     /// <summary>
     /// The object meshes' bottom-level structures, by mesh.
@@ -541,8 +535,9 @@ internal sealed unsafe class GiScene : IDisposable
 
         // The fine grid follows the drawn ground's smooth surface at half its samples' spacing: the heightmap's 18-unit facets (resampled at 16)
         // cast saw-toothed shadow edges along ridges.
-        _terrain = [new TerrainGrid(_ctx, _scratch, "gi terrain fine", TracedSunShaders.FineTerrainCells, 8), new TerrainGrid(_ctx, _scratch, "gi terrain coarse",
-            TracedSunShaders.CoarseTerrainCells, TracedSunShaders.CoarseTerrainSpacing)];
+        var fine = new TerrainTiles(_ctx, _scratch, "gi terrain fine", TracedSunShaders.FineTerrainCells, 8);
+        _terrain = [fine, new TerrainTiles(_ctx, _scratch, "gi terrain coarse", TracedSunShaders.CoarseTerrainCells, TracedSunShaders.CoarseTerrainSpacing,
+            fine)];
         int count = _device.Frames.Count;
         _slots = new FrameSlot[count];
         for (int i = 0; i < count; i++)
@@ -610,7 +605,7 @@ internal sealed unsafe class GiScene : IDisposable
         if (_split) Open();
 
         CompactMeshes();
-        AddTerrain(eye, heights, lazy, commit);
+        AddTerrain(eye, heights, commit);
         AddNearObjects(eye, objects, lamps, lazy);
         if (SkipWorld) foliage = null;
         if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
@@ -679,37 +674,27 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// The terrain grids' instances and records, each grid updated first (its build recorded into the scene's list when it finished); none with
+    /// The terrain grids' tiles as instances and records, each grid updated first (its builds recorded into the scene's list); none with
     /// <see cref="SkipWorld"/>.
     /// </summary>
-    void AddTerrain(Vector3 eye, HeightSnapshot heights, bool lazy, bool commit)
+    void AddTerrain(Vector3 eye, HeightSnapshot heights, bool commit)
     {
         foreach (var grid in _terrain)
         {
             if (SkipWorld) break;
 
-            grid.Refit = RefitTerrain;
-            grid.RequestDivisor = lazy && grid.Fine ? 16 : 8;
             grid.Update(Open, eye, heights, commit);
-
-            // A refitted bottom level is not what the slots' top levels were built over: every one of them is built again before it is traced.
-            if (grid.Refitted)
-            {
-                foreach (var s in _slots)
-                {
-                    s.BuiltBytes = null;
-                    s.BuiltLength = -1;
-                }
-            }
-
-            if (grid.Blas is null) continue;
-            var world = Matrix4x4.CreateTranslation(grid.Centre - Origin);
-
-            // Facing culled: the grid is coarser than the drawn terrain, so a surface in a hollow lies under it and its rays must pass up through it
-            // (the grid's triangles are counter-clockwise seen from above, which Vulkan's ray tracing takes as the front: RayQueryTests).
             var mask = grid.Fine ? TracedSunShaders.TerrainFine : TracedSunShaders.TerrainCoarse;
-            _instances.Add(InstanceRecord.Of(world, (uint)_records.Count, mask, grid.Blas.Address, 0));
-            _records.Add(grid.Record);
+            foreach (var tile in grid.Tiles)
+            {
+                if (tile.Entry is not { } entry) continue;
+
+                // Facing culled: the grid is coarser than the drawn terrain, so a surface in a hollow lies under it and its rays must pass up through
+                // it (the grid's triangles are counter-clockwise seen from above, which Vulkan's ray tracing takes as the front: RayQueryTests).
+                var world = Matrix4x4.CreateTranslation(tile.Corner - Origin);
+                _instances.Add(InstanceRecord.Of(world, (uint)_records.Count, mask, entry.Blas.Address, 0));
+                _records.Add(tile.Record);
+            }
         }
     }
 
@@ -1010,8 +995,8 @@ internal sealed unsafe class GiScene : IDisposable
             if (count < 3) continue;
             ulong vertices = _ctx.Device.Address(part.Vertices.Handle),
                 indices = _ctx.Device.Address(part.Indices.Handle) + (ulong)part.Offset[sourceLevel] * 4;
-            geometries.Add(new TriangleGeometry(vertices, (uint)part.Stride, GpuVertex.ObjectVertexCount(part.Vertices.Size, part.Stride),
-                indices, (uint)(count / 3)));
+            geometries.Add(new TriangleGeometry(vertices, (uint)part.Stride, (uint)(part.Vertices.Size / (ulong)part.Stride), indices,
+                (uint)(count / 3)));
             recs.Add(new GeometryRecord { Vertices = vertices, Indices = indices, Stride = (uint)part.Stride, Kind = GeometryRecord.Object });
             partOf.Add(p);
         }
@@ -1036,7 +1021,7 @@ internal sealed unsafe class GiScene : IDisposable
             ulong indices = _ctx.Device.Address(part.Indices.Handle) + (ulong)part.FirstIndex * 4;
 
             // Cut-out parts (leaves) are not opaque: the trace tests their alpha at each candidate hit.
-            geometries.Add(new TriangleGeometry(vertices, GpuVertex.ObjectSize, GpuVertex.ObjectVertexCount(part.Vertices.Size), indices,
+            geometries.Add(new TriangleGeometry(vertices, GpuVertex.ObjectSize, (uint)(part.Vertices.Size / GpuVertex.ObjectSize), indices,
                 (uint)(part.IndexCount / 3), part.AlphaThreshold <= 0));
             recs.Add(new GeometryRecord
             {
@@ -1441,244 +1426,4 @@ internal sealed unsafe class GiScene : IDisposable
 
     #endregion
 
-    #region Terrain grid
-
-    /// <summary>
-    /// A square height-field grid of <c>cells</c> × <c>cells</c> quads of <c>spacing</c> around a centre, sampled from the height snapshot on a
-    /// worker and uploaded, then built into a bottom-level structure. Rebuilt when the eye has left the middle eighth.
-    /// </summary>
-    sealed class TerrainGrid(GpuContext ctx, AccelerationStructureScratch scratch, string name, int cells, float spacing) : IDisposable
-    {
-        /// <summary>
-        /// A refitted grid is rebuilt every this many refits.
-        /// </summary>
-        const int FullRebuildEvery = 16;
-
-        /// <summary>
-        /// The most frames a finished grid waits for the scene's commit.
-        /// </summary>
-        const int MaxWait = 8;
-
-        /// <summary>
-        /// The grid's vertex and index buffers (null until the first build).
-        /// </summary>
-        DeviceBuffer? _vertices, _indices;
-
-        /// <summary>
-        /// The sampling running on a worker (null: none).
-        /// </summary>
-        Task<(Vector3 Centre, Vector3[] Positions)>? _job;
-
-        /// <summary>
-        /// The centre of the newest grid asked for (the one being sampled, or built): Centre moves only when its structure is built, so the instance
-        /// never places the old grid at the new centre.
-        /// </summary>
-        Vector3 _requested;
-
-        /// <summary>
-        /// Whether a grid was asked for yet.
-        /// </summary>
-        bool _hasRequested;
-
-        /// <summary>
-        /// The <see cref="HeightSnapshot.Version"/> the last grid was asked for at: another one is asked for when the heights changed in place (a
-        /// terrain patch).
-        /// </summary>
-        int _heightsVersion;
-
-        /// <summary>
-        /// The refits since the last build.
-        /// </summary>
-        int _refitsSinceBuild;
-
-        /// <summary>
-        /// Whether the structure was built to be refitted.
-        /// </summary>
-        bool _updatable;
-
-        /// <summary>
-        /// The frames the finished grid has waited.
-        /// </summary>
-        int _waited;
-
-        /// <summary>
-        /// One array for every sampling (an LOH array a rebuild otherwise): one job at a time, and Build copies it into the upload staging before the
-        /// next starts.
-        /// </summary>
-        Vector3[]? _samples;
-
-        /// <summary>
-        /// The grid's bottom-level structure (null before the first build).
-        /// </summary>
-        public AccelerationStructure? Blas { get; private set; }
-
-        /// <summary>
-        /// The centre the structure was built at.
-        /// </summary>
-        public Vector3 Centre { get; private set; }
-
-        /// <summary>
-        /// The grid's geometry record.
-        /// </summary>
-        public GeometryRecord Record { get; private set; }
-
-        /// <summary>
-        /// Set by the scene each frame: refit the structure in place when the grid moves (see <see cref="GiScene.RefitTerrain"/>).
-        /// </summary>
-        public bool Refit { get; set; }
-
-        /// <summary>
-        /// The grid is rebuilt when the eye is further than a <c>RequestDivisor</c>-th of its side from the centre sampled last (8; 16 for the fine
-        /// grid with <see cref="GiScene.LazyScene"/>, whose refit is cheap and waits for the scene's commit).
-        /// </summary>
-        public int RequestDivisor { get; set; } = 8;
-
-        /// <summary>
-        /// Whether this is the fine grid (spacing under the coarse one's).
-        /// </summary>
-        public bool Fine => spacing < TracedSunShaders.CoarseTerrainSpacing;
-
-        /// <summary>
-        /// True when the last <see cref="Update"/> refitted the structure in place.
-        /// </summary>
-        public bool Refitted { get; private set; }
-
-        /// <summary>
-        /// The grid's side in world units.
-        /// </summary>
-        float Side => cells * spacing;
-
-        /// <summary>
-        /// Installs a finished grid (on <paramref name="install"/>, the first or one that waited <see cref="MaxWait"/> frames) and starts sampling a
-        /// new one when the eye left the middle of the last; the first grid is made at once.
-        /// </summary>
-        public void Update(Func<IGpuCommandList> open, Vector3 eye, HeightSnapshot heights, bool install = true)
-        {
-            Refitted = false;
-
-            // A finished grid is installed on the scene's commit, or at once when there is none yet, or when it has waited for a commit for MaxWait
-            // frames (a camera that stopped).
-            if (_job is { IsCompleted: true } && ++_waited >= MaxWait) install = true;
-            if (_job is { IsCompleted: true } && (install || Blas is null))
-            {
-                var (centre, positions) = _job.Result;
-                _job = null;
-                _waited = 0;
-                Build((CommandList)open(), centre, positions);
-            }
-            var wanted = new Vector3(MathF.Round(eye.X / spacing) * spacing, 0, MathF.Round(eye.Z / spacing) * spacing);
-            bool far = !_hasRequested || heights.Version != _heightsVersion
-                || MathF.Max(MathF.Abs(wanted.X - _requested.X), MathF.Abs(wanted.Z - _requested.Z)) > Side / RequestDivisor;
-            if (far && _job is null)
-            {
-                _hasRequested = true;
-                _heightsVersion = heights.Version;
-                _requested = wanted;
-                _job = Task.Run(() => (wanted, Sample(wanted, heights)));
-                if (Blas is null) _job.Wait();   // the first grid at once: the first frames see the terrain
-                if (Blas is null)
-                {
-                    var (c, p) = _job.Result;
-                    _job = null;
-                    Build((CommandList)open(), c, p);
-                }
-            }
-        }
-
-        /// <summary>
-        /// The heights around <paramref name="centre"/>, a vertex per grid corner, relative to it; the fine grid follows the drawn ground's smooth
-        /// surface.
-        /// </summary>
-        Vector3[] Sample(Vector3 centre, HeightSnapshot heights)
-        {
-            int n = cells + 1;
-            var p = _samples ??= new Vector3[n * n];
-            float half = Side / 2;
-            for (int j = 0; j < n; j++)
-            {
-                for (int i = 0; i < n; i++)
-                {
-                    float x = centre.X - half + i * spacing, z = centre.Z - half + j * spacing;
-                    p[j * n + i] = new Vector3(x - centre.X, Fine ? heights.SmoothHeightAt(x, z) : heights.HeightAt(x, z), z - centre.Z);
-                }
-            }
-
-            return p;
-        }
-
-        /// <summary>
-        /// Builds the grid at <paramref name="centre"/> from <paramref name="positions"/>: refitted in place when it can be, else into new buffers
-        /// and a new structure.
-        /// </summary>
-        void Build(CommandList cmd, Vector3 centre, Vector3[] positions)
-        {
-            int n = cells + 1;
-            if (_indices is null)
-            {
-                var idx = new uint[cells * cells * 6];
-                int k = 0;
-                for (int j = 0; j < cells; j++)
-                {
-                    for (int i = 0; i < cells; i++)
-                    {
-                        uint a = (uint)(j * n + i), b = a + 1, c = a + (uint)n, d = c + 1;
-                        idx[k++] = a; idx[k++] = c; idx[k++] = b;
-                        idx[k++] = b; idx[k++] = c; idx[k++] = d;
-                    }
-                }
-
-                _indices = DeviceBuffer.Create(ctx, (ulong)idx.Length * 4, BufferUse.Index | BufferUse.RayInput, name);
-                ctx.Uploads.Write(_indices, 0, MemoryMarshal.AsBytes(idx.AsSpan()));
-            }
-            if (Refit && _updatable && Blas is not null && _vertices is not null
-                && _vertices.Size == (ulong)(positions.Length * 12) && _refitsSinceBuild < FullRebuildEvery)
-            {
-                // The same triangles over new heights: written into the vertex buffer in place and the structure refitted. The frame's full barrier
-                // (FrameLoop) orders both after the frames that traced the old ones; the vertex buffer's address, and so the geometry record, stay.
-                ctx.Uploads.Write(_vertices, 0, MemoryMarshal.AsBytes(positions.AsSpan()));
-                cmd.Barrier(BarrierBatch.Full);
-                Blas.RefitBottom(cmd, [new TriangleGeometry(ctx.Device.Address(_vertices.Handle), 12, (uint)positions.Length,
-                    ctx.Device.Address(_indices.Handle), (uint)(cells * cells * 2))]);
-                _refitsSinceBuild++;
-                Refitted = true;
-                Centre = new Vector3(centre.X, 0, centre.Z);
-                return;
-            }
-
-            // A new vertex buffer every rebuild: the last frames' structures were built from the old one, which is freed after them.
-            _vertices?.Dispose();
-            _vertices = DeviceBuffer.Create(ctx, (ulong)(positions.Length * 12), BufferUse.Vertex | BufferUse.RayInput, name);
-            ctx.Uploads.Write(_vertices, 0, MemoryMarshal.AsBytes(positions.AsSpan()));
-            cmd.Barrier(BarrierBatch.Full);
-            Blas?.Dispose();
-            _updatable = Refit;
-            _refitsSinceBuild = 0;
-            Blas = AccelerationStructure.BuildBottom(ctx.Device, cmd, [new TriangleGeometry(ctx.Device.Address(_vertices.Handle), 12,
-                (uint)positions.Length, ctx.Device.Address(_indices.Handle), (uint)(cells * cells * 2))], name, scratch, _updatable);
-            Centre = new Vector3(centre.X, 0, centre.Z);
-            Record = new GeometryRecord
-            {
-                Vertices = ctx.Device.Address(_vertices.Handle), Indices = ctx.Device.Address(_indices.Handle),
-                Stride = 12, Kind = GeometryRecord.Terrain,
-            };
-        }
-
-        /// <summary>
-        /// The grid's size, for the log ("none" before it is built).
-        /// </summary>
-        public string Describe() => Blas is null ? "none" : $"{cells}² × {spacing:0}";
-
-        /// <summary>
-        /// Waits for the sampling and frees the structure and buffers.
-        /// </summary>
-        public void Dispose()
-        {
-            _job?.Wait();
-            Blas?.Dispose();
-            _vertices?.Dispose();
-            _indices?.Dispose();
-        }
-    }
-
-    #endregion
 }
