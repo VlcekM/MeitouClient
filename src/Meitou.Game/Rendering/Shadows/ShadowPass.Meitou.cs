@@ -252,7 +252,12 @@ public sealed unsafe partial class ShadowPass
     /// How far (radians) the sun may turn before a cascade is redrawn: a caster 150 units tall shifts its shadow by half a texel; at most 2°, at
     /// least 0.25°.
     /// </summary>
-    static float SunTolerance(ShadowCascade c) => (float)Math.Clamp(0.5 * c.Texel / 150, 0.25 * Math.PI / 180, 2 * Math.PI / 180);
+    static float SunTolerance(ShadowCascade c) => SunTolerance((float)c.Texel);
+
+    /// <summary>
+    /// How far (radians) the sun may turn before a map of <paramref name="texel"/> world units is drawn again in its new direction (see the overload).
+    /// </summary>
+    static float SunTolerance(float texel) => (float)Math.Clamp(0.5 * texel / 150, 0.25 * Math.PI / 180, 2 * Math.PI / 180);
 
     /// <summary>
     /// How many far cascades (1 and up, 1.1 to 1.8 ms each on the swamp) one frame may draw; the other redraws wait, the longest first, and are
@@ -879,6 +884,12 @@ public sealed unsafe partial class ShadowPass
     public (Vector3 Right, Vector3 Up, Vector3 ToSun, Vector4[] Layers) SunMap { get; private set; }
 
     /// <summary>
+    /// Per layer of <see cref="SunMap"/> the basis it is traced in: a layer keeps the one it was last traced in until the sun has turned past its
+    /// texel's tolerance (<see cref="SunTolerance(float)"/>), as a cascade does.
+    /// </summary>
+    internal (Vector3 Right, Vector3 Up, Vector3 ToSun)[] SunMapBases { get; } = new (Vector3, Vector3, Vector3)[SunMapLayers];
+
+    /// <summary>
     /// The layers <see cref="Gi.TracedSunVolume"/> fills this frame (a bit each): the nearest every frame, the second every other frame, the widest
     /// every fourth (<see cref="SunMapSpread"/>; all of them on the first frame and when the widest's side changes).
     /// </summary>
@@ -1001,12 +1012,19 @@ public sealed unsafe partial class ShadowPass
             bool trace = !SunMapSpread || !kept.Valid || kept.Half != half || l == 0 || (l == 1 ? (frame & 1) == 1 : (frame & 3) == 0);
             if (trace)
             {
+                // Traced again in the basis it was last traced in while the sun has turned less than its texel allows: its texels are snapped along
+                // world axes that turn with the sun, so far from the world's origin a basis turned every frame slid the whole grid (about 2 units a
+                // frame at 50000 units at the game's sun speed) and its rays caught a distant tree's crown at other points every frame.
+                bool turned = !kept.Valid || kept.Half != half || Vector3.Dot(kept.Toward, toward) < MathF.Cos(SunTolerance(texel));
+                var (right, up, along) = turned ? (mapRight, mapUp, toward) : (kept.Right, kept.Up, kept.Toward);
                 var centre = view.Eye + forward * half * 0.5f;
-                float alongRight = MathF.Round(Vector3.Dot(centre, mapRight) / texel) * texel;
-                float alongUp = MathF.Round(Vector3.Dot(centre, mapUp) / texel) * texel;
-                kept = (mapRight, mapUp, toward, alongRight, alongUp, half, texel, Vector3.Dot(view.Eye, toward) + SunMapHeight, true);
+                float alongRight = MathF.Round(Vector3.Dot(centre, right) / texel) * texel;
+                float alongUp = MathF.Round(Vector3.Dot(centre, up) / texel) * texel;
+                kept = (right, up, along, alongRight, alongUp, half, texel, Vector3.Dot(view.Eye, along) + SunMapHeight, true);
                 mask |= 1u << l;
             }
+
+            SunMapBases[l] = (kept.Right, kept.Up, kept.Toward);
 
             // Relative to this frame's eye, in the basis the layer was traced with (this frame's when it is traced now).
             float x = kept.X - Vector3.Dot(view.Eye, kept.Right), y = kept.Y - Vector3.Dot(view.Eye, kept.Up);

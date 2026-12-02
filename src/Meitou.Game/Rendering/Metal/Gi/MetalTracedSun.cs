@@ -96,18 +96,6 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         public fixed uint Cells[64];
     }
 
-    /// <summary>
-    /// The sun map kernel's constants (<see cref="TracedSunVolume"/>'s <c>Params</c>).
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential)]
-    struct VolumeParams
-    {
-        /// <summary>
-        /// The eye relative to the traced origin, towards the sun, the plane's axes, the three layers, the texels and the layers traced.
-        /// </summary>
-        public Vector4 Eye, Sun, Right, Up, Layer0, Layer1, Layer2, Size;
-    }
-
     #endregion
 
     #region Rays
@@ -225,18 +213,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
         Make();
-        var m = shadow.SunMap;
-        var p = new VolumeParams
-        {
-            Eye = new Vector4(shadow.VolumeEye - scene.Origin, 0),
-            Sun = new Vector4(m.ToSun, ShadowPass.SunMapRayLength),
-            Right = new Vector4(m.Right, ShadowPass.SunMapHeight),
-            Up = new Vector4(m.Up, 0),
-            Layer0 = m.Layers[0],
-            Layer1 = m.Layers[1],
-            Layer2 = m.Layers[2],
-            Size = new Vector4(ShadowPass.SunMapTexels, shadow.SunMapMask, 0, 0),
-        };
+        var p = TracedSunVolume.Params.For(shadow, scene.Origin);
 
         var cmd = (MetalCommandList)ctx.BeginNative("traced sun volume");
         cmd.BindPipeline(_volumePass.Pipeline);
