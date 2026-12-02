@@ -324,6 +324,15 @@ Motion vectors (temporal upscalers): an instance with a door, turret joint or ro
   floor stays shaded under its ceiling (a watchtower's floor 0 was sunlit). The traced scene keeps them too (`WorldObjectRenderer.LeftOutOfRays`): the rays stand for the sun and the sky, so a roof the view hides still shades the room and blocks the sky. Faithful shadows leave them out (`HiddenFloorsCast`), as the game does: **Verified** (decompile) `Building::setFloorVisibility` (`FUN_1405482e0`) calls the scene node's `setVisible(vis, cascade)` for each physical entity of the floor, and an invisible object is in no camera's queue, the shadow cameras' included.
 - **Not done:** interior lamps still light a closed interior.
 
+## Hidden surface
+
+**Engine API** for code mods ([modding](modding.md#interior-view-and-camera)), the original has none: while a building held in
+`ModFrame.HideSurfaceOutside` is open in the interior view (viewed, furnished or held open; `InteriorView.ShowHiddenSurface`), the main view draws
+no terrain, foliage, sky, water, water reflection or weather particles, and skips objects outside the building's footprint or above its roof while
+keeping the building's own parts and furniture (`WorldRenderOptions.SurfaceHiddenOutside`, `WorldRenderOptions.SurfaceHiddenBuilding`,
+`WorldObjectRenderer.MirrorCull`, `WorldObjectRenderer.MirrorCullKeep`); it clears to black, and ground picks pass through the terrain
+(`WorldPicking.GroundHidden`). Shadow passes are unchanged.
+
 ## Lean lighting
 
 While a frame has no sun shadows (the shadow pass off: its receivers' term is 1) and no probe GI (no `GiProbes`: `uGiParams` stays the published zeros,

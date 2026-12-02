@@ -145,6 +145,7 @@ public sealed class StrategyCamera
         Yaw = Interp.WrapAngle(yaw);
         Pitch = Math.Clamp(pitch, MinPitch, MaxPitch);
         Distance = Math.Clamp(distance, KenshiCamera.MinDistance, KenshiCamera.MaxDistance);
+        KeepInBounds();
         SettleHeight(height);
         State = Compute();
     }
@@ -215,7 +216,32 @@ public sealed class StrategyCamera
         int frames = Math.Max(1, (int)MathF.Round(dt / _settings.ReferenceFrameSeconds));
         float h = dt / frames;
         for (int i = 0; i < frames; i++) Frame(h, a, 1f / frames);
+        KeepInBounds();
         State = Compute();
+    }
+
+    /// <summary>
+    /// The limits the rig holds (<see cref="CameraBounds"/>), or null for none.
+    /// </summary>
+    internal Func<CameraBounds?>? Bounds { get; set; }
+
+    /// <summary>
+    /// Pulls the pivot, pitch and boom back within <see cref="Bounds"/>. The pivot's height keeps its own step, so zoom and pan go on as usual
+    /// inside the limits.
+    /// </summary>
+    void KeepInBounds()
+    {
+        if (Bounds?.Invoke() is not { Valid: true } bounds) return;
+
+        var pivot = bounds.Clamp(PivotXz);
+        if (pivot != PivotXz)
+        {
+            PivotXz = pivot;
+            _placedHeight = float.NegativeInfinity;
+        }
+
+        Pitch = MathF.Max(Pitch, bounds.ClampedMinPitch);
+        Distance = MathF.Min(Distance, bounds.ClampedMaxDistance);
     }
 
     /// <summary>
@@ -247,6 +273,7 @@ public sealed class StrategyCamera
         if (fwd != 0 || right != 0) Pan(fwd, right, h * speed);
 
         TurnAndTilt(h, a, share);
+        KeepInBounds();
         FollowHeight(h);
     }
 

@@ -676,7 +676,21 @@ sealed class GameMods(GameHost host)
             if (!playing || !actions.Pressed(action.Action)) continue;
 
             context ??= KeyContext();
-            action.Press(context);
+            bool wasFaulted = action.Faulted;
+            if (context.Frame is { } frame) frame.CurrentMod = action.Owner;
+            try
+            {
+                action.Press(context);
+            }
+            finally
+            {
+                if (context.Frame is { } done) done.CurrentMod = null;
+            }
+            if (!wasFaulted && action.Faulted)
+            {
+                host.Interiors.ReleaseMod(action.Owner);
+                Mods?.DropGraphics(action.Owner);
+            }
         }
     }
 
