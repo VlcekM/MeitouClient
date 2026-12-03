@@ -473,24 +473,26 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// Blood rules shared by a hit and the tick: blood at 0 (or -25 once flagged) starts a KO, at -capacity the character dies. The flag clears in
-    /// <c>TickBlood</c>.
+    /// Blood rules shared by a hit and the tick: blood below 0 (below -25 once flagged) starts a KO, below -capacity the character dies. Both tests
+    /// are strict (<b>Verified</b>, disassembly: death <c>FUN_140652000</c> at <c>140652485</c>, the KO <c>FUN_140646140</c> at <c>1406463ae</c>
+    /// and <c>FUN_14064f300</c> at <c>14064f56d</c>), so a body whose capacity is 0 (strength -100 on a race whose <c>max blood</c> is twice its
+    /// <c>min blood</c>) lives on at blood 0. The flag clears in <c>TickBlood</c>.
     /// </summary>
     void CheckBlood(in MedicalContext ctx, List<MedicalEvent>? events)
     {
         if (Dead) return;
         float cap = Capacity(ctx);
-        if (Blood <= -cap)
+        if (Blood < -cap)
         {
             Die(DeathCause.BloodLoss, events);
             return;
         }
-        if (Blood <= 0 && !BloodKo)
+        if (Blood < 0 && !BloodKo)
         {
             BloodKo = true;
             StartKo(ctx, events);
         }
-        else if (BloodKo && Blood <= -25 && !Unconscious) StartKo(ctx, events);
+        else if (BloodKo && Blood < -25 && !Unconscious) StartKo(ctx, events);
     }
 
     #endregion
