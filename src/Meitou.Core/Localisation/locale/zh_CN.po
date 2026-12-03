@@ -4639,8 +4639,8 @@ msgstr "水面网格的分段数：越少开销越小，远处波浪会失去形
 msgid "Size of the wave simulation: smaller is cheaper and coarser."
 msgstr "波浪模拟的大小：越小开销越小也越粗糙。"
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
-msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪并会开启全局光照）。"
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪）。"
 
 msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
 msgstr "褶皱处和物体下方的暗化：屏幕空间（SSAO）或真实（GTAO，更准确）。"
@@ -4879,8 +4879,8 @@ msgstr "柔和级联"
 msgid "Ray traced"
 msgstr "光线追踪"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
-msgstr "延伸到地平线的柔和级联贴图，或从每个像素向太阳发出一条光线：离投射物越近越清晰，草也有阴影（需要光线追踪，会开启间接光）。"
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "延伸到地平线的柔和级联贴图，或从每个像素向太阳发出一条光线：离投射物越近越清晰，草也有阴影（需要光线追踪）。"
 
 msgid "Ambient occlusion technique"
 msgstr "环境光遮蔽技术"

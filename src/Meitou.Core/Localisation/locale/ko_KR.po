@@ -3072,8 +3072,8 @@ msgstr "가장자리를 부드럽게 하고 렌더링을 확대합니다. 활성
 msgid "Sneak attack"
 msgstr "기습 공격"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
-msgstr "지평선까지 이어지는 부드러운 캐스케이드 맵, 또는 각 픽셀에서 태양으로 가는 광선: 드리우는 물체가 가까울수록 선명하고 풀 그림자도 생깁니다(레이 트레이싱 필요, 간접광 켬)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "지평선까지 이어지는 부드러운 캐스케이드 맵, 또는 각 픽셀에서 태양으로 가는 광선: 드리우는 물체가 가까울수록 선명하고 풀 그림자도 생깁니다(레이 트레이싱 필요)."
 
 msgid "Soft cascades"
 msgstr "부드러운 캐스케이드"
@@ -3348,8 +3348,8 @@ msgstr "두 번째 속도 버튼(화살표 두 개)과 그 키의 게임 속도(
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "세 번째 속도 버튼(화살표 세 개)과 그 키의 게임 속도(게임: 5x). 빠른 속도에는 빠른 프로세서가 필요하며, 따라가지 못하면 게임이 고른 속도보다 느리게 진행됩니다."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
-msgstr "게임의 캐스케이드, 지평선까지 닿는 Meitou의 부드러운 캐스케이드, 또는 레이 트레이싱 그림자(레이 트레이싱이 필요하며 전역 조명을 켭니다)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "게임의 캐스케이드, 지평선까지 닿는 Meitou의 부드러운 캐스케이드, 또는 레이 트레이싱 그림자(레이 트레이싱이 필요합니다)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "카메라를 돌리는 동안 회전축에 표시되는 초록 마커(게임: 켬)."

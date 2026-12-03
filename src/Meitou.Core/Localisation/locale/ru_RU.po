@@ -3072,8 +3072,8 @@ msgstr "Сглаживает края и масштабирует рендер. 
 msgid "Sneak attack"
 msgstr "Скрытная атака"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
-msgstr "Мягкие каскадные карты до горизонта или луч к солнцу из каждого пикселя: тень тем резче, чем ближе объект, включая тени травы (нужна трассировка лучей, включает непрямой свет)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "Мягкие каскадные карты до горизонта или луч к солнцу из каждого пикселя: тень тем резче, чем ближе объект, включая тени травы (нужна трассировка лучей)."
 
 msgid "Soft cascades"
 msgstr "Мягкие каскады"
@@ -3348,8 +3348,8 @@ msgstr "Скорость игры второй кнопки скорости (д
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "Скорость игры третьей кнопки скорости (три стрелки) и её клавиши (в игре: 5x). Высокие скорости требуют быстрого процессора; если он не успевает, игра идёт медленнее выбранного."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
-msgstr "Каскады игры, мягкие каскады Meitou до горизонта или трассированные тени (нужна трассировка лучей, включают глобальное освещение)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "Каскады игры, мягкие каскады Meitou до горизонта или трассированные тени (нужна трассировка лучей)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "Зелёная метка на оси камеры во время поворота (в игре: вкл)."

@@ -3072,8 +3072,8 @@ msgstr "Suaviza los bordes y reescala el renderizado. Activo: {1}"
 msgid "Sneak attack"
 msgstr "Ataque furtivo"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
-msgstr "Mapas en cascada suaves hasta el horizonte, o un rayo al sol desde cada píxel: tan nítido como cercano está quien proyecta, también la hierba (requiere trazado de rayos, activa la luz indirecta)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "Mapas en cascada suaves hasta el horizonte, o un rayo al sol desde cada píxel: tan nítido como cercano está quien proyecta, también la hierba (requiere trazado de rayos)."
 
 msgid "Soft cascades"
 msgstr "Cascadas suaves"
@@ -3348,8 +3348,8 @@ msgstr "La velocidad del segundo botón de velocidad (dos flechas) y su tecla (e
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "La velocidad del tercer botón de velocidad (tres flechas) y su tecla (el juego: 5x). Las velocidades altas necesitan un procesador rápido; cuando no da abasto, el juego va más lento de lo elegido."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
-msgstr "Las cascadas del juego, las cascadas suaves de Meitou hasta el horizonte, o sombras con trazado de rayos (requieren trazado de rayos y activan la iluminación global)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "Las cascadas del juego, las cascadas suaves de Meitou hasta el horizonte, o sombras con trazado de rayos (requieren trazado de rayos)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "El marcador verde en el pivote de la cámara mientras la giras (el juego: activado)."

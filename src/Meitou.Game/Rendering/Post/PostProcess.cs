@@ -2695,6 +2695,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <see cref="Begin"/>: while it is above 0 the scene targets carry the albedo target.
     /// </summary>
     public int GiResolve { get; set; }
+
+    /// <summary>
+    /// Whether the probes light the world: false, the scene targets serve the traced sun and lamps alone and <see cref="RunGiResolve"/> does not run.
+    /// </summary>
+    public bool GiShade { get; set; } = true;
+
     /// <summary>
     /// The albedo target the scene writes while the GI resolve is on, else null.
     /// </summary>
@@ -2752,7 +2758,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public void RunGiResolve(bool early = false)
     {
-        if (_giResolved || GiResolve <= 0 || _giAlbedo is null || _giLow is null || _giLowSky is null || _sceneColour is null || !_haveScene)
+        if (_giResolved || GiResolve <= 0 || !GiShade || _giAlbedo is null || _giLow is null || _giLowSky is null || _sceneColour is null
+            || !_haveScene)
         {
             return;
         }

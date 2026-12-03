@@ -651,8 +651,8 @@ static partial class WorldFrame
     /// <summary>
     /// Sun shadows (Off / Faithful cascades / Meitou cascades / Traced), ambient occlusion (Off / SSAO / GTAO) and
     /// global illumination (Off / Probes / Probes + hybrid) as choices: each reads and writes the Faithful / Meitou switches and the shadow distance
-    /// it stands for, so a settings file of the switches still loads. Both settings panels have them (each where it has the switches). Traced needs
-    /// the indirect light (the rays use its scene), so choosing it turns the GI on, and the GI off leaves the cascades.
+    /// it stands for, so a settings file of the switches still loads. Both settings panels have them (each where it has the switches). Traced and the
+    /// indirect light are independent: either keeps the traced scene.
     /// </summary>
     internal static void AddChoiceSliders(List<Slider> sliders, List<Toggle> toggles, WorldGpu g)
     {
@@ -738,7 +738,6 @@ static partial class WorldFrame
         }
 
         ChoiceSet(toggles, "Shadows", mode >= 2);
-        if (mode >= 3) ChoiceSet(toggles, "Indirect light", true);
     }
 
     /// <summary>
@@ -761,11 +760,10 @@ static partial class WorldFrame
     static float GiMode(List<Toggle> toggles) => ChoiceFromSwitches(GiChoice, label => ChoiceOn(toggles, label), shadows: true);
 
     /// <summary>
-    /// Sets the switches for the <see cref="GiChoice"/> <paramref name="mode"/>: off also leaves the traced sun.
+    /// Sets the switches for the <see cref="GiChoice"/> <paramref name="mode"/>.
     /// </summary>
     static void SetGiMode(List<Toggle> toggles, int mode)
     {
-        if (mode == 0) ChoiceSet(toggles, "Traced sun shadows", false);
         ChoiceSet(toggles, "Indirect light", mode > 0);
         ChoiceSet(toggles, "Hybrid GI", mode == 2);
     }

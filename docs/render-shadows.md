@@ -82,7 +82,7 @@ nothing: every receiver reads lit (surfaces, impostors, the reflection, foam, th
 ground's relief self-shadow stay, and the probes' sun term keeps its own rays (the GI is not a shadow setting). From KenshiNative's traced sun (`knSunShadowRay`, `kn_grass_card.hlsl`).
 `TracedSunPass`, `TracedSunShaders`, `TracedGrass`, `TracedCharacters`, `PostProcess.TracedSun`, `kenshiLight`.
 
-Runs when the `gi` scene and the GI resolve run, on the Meitou shadows, with ray queries and storage for RGBA16F (`WorldFrame.BeginFrame`); else the frame is the cascades'.
+Runs when the `gi` scene runs, with or without the indirect light (without it the scene targets are made for the sun alone, the fragments keep the sky's ambient, the probes are not updated and the GI resolve does not run: `WorldFrame.TracedWithoutProbes`, `GiShade`), on the Meitou shadows, with ray queries and storage for RGBA16F (`WorldFrame.BeginFrame`); else the frame is the cascades'.
 Metal: the same passes ([render-gi](render-gi.md#metal)). `--debug-shadows 4` draws over the scene: blue where the cascades light the sun, green where the rays let it through, red where they block it, dim where no sun
 falls; with it the log prints every 120th frame whether the frame traces and why (`LogTraced`). **Observed** (a close-up on sand, 08:40): traced over every lit surface of the view; against the cascades its mean change is 0.17/255 there, a close-up whose first cascade is already fine.
 

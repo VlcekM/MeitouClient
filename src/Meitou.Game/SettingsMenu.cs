@@ -794,7 +794,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     [
         (WorldFrame.SunShadowsChoice, 2, "Sun shadow technique", ["Soft cascades", "Ray traced"],
             "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too "
-                + "(needs ray tracing, turns on indirect light).",
+                + "(needs ray tracing).",
             "Lighting"),
         (WorldFrame.OcclusionChoice, 1, "Ambient occlusion technique", ["SSAO", "GTAO"],
             "SSAO is a cheap estimate; GTAO measures how much sky each pixel sees and keeps the colour of the light bounced in corners. Costs more.",

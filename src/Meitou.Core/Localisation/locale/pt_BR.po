@@ -3978,8 +3978,8 @@ msgstr "Segmentos da malha da água: menos é mais barato, ondas distantes perde
 msgid "Size of the wave simulation: smaller is cheaper and coarser."
 msgstr "Tamanho da simulação de ondas: menor é mais barato e mais grosseiro."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
-msgstr "As cascatas do jogo, as cascatas suaves do Meitou até o horizonte, ou sombras com ray tracing (requerem ray tracing e ativam a iluminação global)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "As cascatas do jogo, as cascatas suaves do Meitou até o horizonte, ou sombras com ray tracing (requerem ray tracing)."
 
 msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
 msgstr "Escurecimento em dobras e sob objetos: em espaço de tela (SSAO) ou realista (GTAO, mais preciso)."
@@ -4290,8 +4290,8 @@ msgstr "Cascatas suaves"
 msgid "Ray traced"
 msgstr "Ray tracing"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
-msgstr "Mapas em cascata suaves até o horizonte, ou um raio até o sol a partir de cada pixel: tão nítido quanto próximo de quem projeta, a grama também (requer ray tracing, ativa a luz indireta)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "Mapas em cascata suaves até o horizonte, ou um raio até o sol a partir de cada pixel: tão nítido quanto próximo de quem projeta, a grama também (requer ray tracing)."
 
 msgid "Ambient occlusion technique"
 msgstr "Técnica de oclusão de ambiente"

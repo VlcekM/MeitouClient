@@ -72,7 +72,7 @@ public sealed unsafe partial class PostProcess
     /// <summary>
     /// Whether this frame's characters should mark themselves as receivers for <see cref="RunCharacterOcclusion"/> (the surface target's bit 19).
     /// </summary>
-    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GtaoOn && GiResolve > 0 && SupportsStorage(InternalFormat.Rgba16F);
+    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GtaoOn && GiResolve > 0 && GiShade && SupportsStorage(InternalFormat.Rgba16F);
 
     /// <summary>
     /// Releases the character occlusion gather targets when <see cref="PostOptions.CharacterOcclusion"/> (or its prerequisites) is off.

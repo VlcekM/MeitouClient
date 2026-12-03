@@ -3072,8 +3072,8 @@ msgstr "縁を滑らかにし、描画を拡大します。有効：{1}"
 msgid "Sneak attack"
 msgstr "不意打ち"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
-msgstr "地平線まで届く柔らかいカスケードマップ、または各ピクセルから太陽へのレイ：投影元に近いほどくっきり、草の影も（レイトレーシングが必要、間接光をオン）。"
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "地平線まで届く柔らかいカスケードマップ、または各ピクセルから太陽へのレイ：投影元に近いほどくっきり、草の影も（レイトレーシングが必要）。"
 
 msgid "Soft cascades"
 msgstr "柔らかいカスケード"
@@ -3348,8 +3348,8 @@ msgstr "2 番目の速度ボタン（矢印 2 つ）とそのキーのゲーム�
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "3 番目の速度ボタン（矢印 3 つ）とそのキーのゲーム速度（ゲーム：5x）。高速には高性能なプロセッサーが必要です。処理が追いつかない場合、ゲームは選んだ速度より遅くなります。"
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
-msgstr "ゲームのカスケード、地平線まで届く Meitou の柔らかいカスケード、またはレイトレーシングの影（レイトレーシングが必要で、グローバルイルミネーションをオンにします）。"
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "ゲームのカスケード、地平線まで届く Meitou の柔らかいカスケード、またはレイトレーシングの影（レイトレーシングが必要です）。"
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "カメラを回転させている間、その回転軸に表示される緑のマーカー（ゲーム：オン）。"
