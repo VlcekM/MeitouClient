@@ -631,6 +631,8 @@ public sealed partial class LockSystem
         if (!WayHeld(c))
         {
             DropDoorWay(c);
+            if (next[s].Task == (byte)CharacterTask.GoTo && (next[s].Flags & (ushort)MoveFlags.AnyPath) == 0)
+                TaskStart.Stand(table, s);
             return;
         }
 
