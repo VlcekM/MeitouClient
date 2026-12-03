@@ -45,12 +45,13 @@ light at hits, enabling bounce lighting.
 ## Probes
 
 Two toroidal cascades,32x32 columns of8 probes: horizontal/vertical spacing128/96 and512/384,
-ray lengths4000/16000. With the camera target in/beside a viewed interior, the near grid uses32/24
-spacing around it (1024 across) and follows its height in96-unit steps; the far grid stays unchanged.
-Only under the building's cover (`InteriorVolume.Covered`: a floor, stairs or unwalkable-roof triangle
-straight above, from 5 units up) and never on a construction site (ruins being rebuilt included): the
-hull's height range holds walkable roofs (Hub bar terrace at +71, **Verified** by a probe: contained,
-not covered; the bar room covered). The GI traces no construction-site instances (drawn clipped).
+ray lengths4000/16000. While a building is in the interior view, the near grid uses32/24 spacing (1024 across) round the room grid's focus
+(`WorldObjectRenderer.GiInteriorFocus`) and follows its height in96-unit steps; the far grid stays unchanged. The focus is the camera target
+when it is in or beside a viewed interior under the building's cover (`InteriorVolume.Covered`: a floor, stairs or unwalkable-roof triangle
+straight above, from 5 units up), else the nearest point of the viewed building nearest the target within 384 units (`GiRoomReach`, the
+target's surroundings stay in the grid). None while the target stands inside a viewed building's footprint uncovered: the hull's height range
+holds walkable roofs (Hub bar terrace at +71, **Verified** by a probe: contained, not covered; the bar room covered). Never on a construction
+site (ruins being rebuilt included). The GI traces no construction-site instances (drawn clipped).
 The near grid fades to the far cascade above its top layer, rather than extending that layer's light upwards.
 Ground bases use five height samples, updated incrementally on scroll and resampled on density/height
 changes. Invalidate relocated tiles before sampling; reset history for changed positions.
@@ -73,10 +74,13 @@ same effective history when updates slow; a newly invalid tile cannot contribute
 Eight neighbouring probes use trilinear, facing and Chebyshev visibility weights. Near cascade
 wins, far fills outside near, sky outside both. A point whose near probes are all invalid looks
 up again one cell along its normal before falling back to the far cascade.
-A room's point (lit as an interior) inside the room grid takes nothing of the far cascade when that retry finds none either, only the rooms'
-fill (`giIrradiance(p, n, v, room)`): the far cascade's probes stand outside in the sky's light, and the foot of a tower's wall, whose room probes
-all lie in the wall and the floor, read a pale band of it at night with the probes alone (**Observed**, a tall tower room at night; the hybrid cache gives such points
-their own light, unchanged).
+A room's point (lit as an interior) takes the room grid's probes alone (`giRoomIrradiance`), by the share of the grid's window and height it is
+in; the rest, and the whole with no room grid placed, is the rooms' fill alone. The outer cascades' probes stand outside in the sky's light or in
+the walls and the ground round the room: the foot of a tower's wall read a pale band of the far cascade at night (**Observed**, a tall tower room
+at night), and taken by their trust (`giTrust`) the few a room's point barely sees of the 128-unit grid left black blotches that changed with every
+probe update (**Observed**, the Hub's south bar at 14:20 with Leaf inside, probes only, 1920x1080, paused: the camera target 200 units off the door
+gave 70 to 670 pixels a frame changing by over 30 levels, 0 to 2 after; with the target 450 units off, past the reach, 35 to 300, 0 after). The hybrid
+cache gives such points their own light.
 **Observed** (Hub bar, debug colouring): at the 32-unit room grid every probe round wall/corner/floor
 points can sit in walls, the raised floor or furniture; the far cascade then painted them near black. GI replaces envDiffuse; per-fragment path also
 scales specular ambient by luminance ratio clamped0..1. Reflection probe use is a separate switch.

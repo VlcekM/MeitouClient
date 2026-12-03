@@ -99,12 +99,16 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// How far <paramref name="p"/> is from the volume's box (footprint box by height range): a point nearer than that to it is still outside
     /// (<see cref="Contains"/>, no margin).
     /// </summary>
-    public float Distance(Vector3 p)
+    public float Distance(Vector3 p) => Vector3.Distance(p, Nearest(p));
+
+    /// <summary>
+    /// The point of the volume's box (footprint box by height range) nearest <paramref name="p"/>: <paramref name="p"/> itself inside it.
+    /// </summary>
+    public Vector3 Nearest(Vector3 p)
     {
         var e = _edges;
-        float dx = MathF.Max(MathF.Max(e.Min.X - p.X, p.X - e.Max.X), 0), dz = MathF.Max(MathF.Max(e.Min.Y - p.Z, p.Z - e.Max.Y), 0);
-        float dy = MathF.Max(MathF.Max(YMin - p.Y, p.Y - YMax), 0);
-        return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+        float x = MathF.Min(MathF.Max(p.X, e.Min.X), e.Max.X), z = MathF.Min(MathF.Max(p.Z, e.Min.Y), e.Max.Y);
+        return new Vector3(x, MathF.Min(MathF.Max(p.Y, YMin), YMax), z);
     }
 
     /// <summary>

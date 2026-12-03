@@ -1395,6 +1395,12 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     const float InteriorOver = 200, InteriorKeep = 50;
 
     /// <summary>
+    /// How far from the camera target a viewed building still takes the room grid (<see cref="GiInteriorFocus"/>): three quarters of the grid's
+    /// half width (512), so that the target's surroundings stay in it.
+    /// </summary>
+    const float GiRoomReach = 384;
+
+    /// <summary>
     /// <see cref="FloorViewHides(Data.World.LayoutObjectView)"/> as a delegate, made once (<see cref="LayoutEffectHides"/>).
     /// </summary>
     Func<Data.World.LayoutObjectView, bool>? _layoutEffectHides;
@@ -1728,29 +1734,43 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     }
 
     /// <summary>
-    /// Use room-scale probes only while the camera target is in or beside a viewed building and under its cover
-    /// (<see cref="InteriorVolume.Covered"/>): on a walkable roof, the hull's top storey, the room grid stood its probes under the roof slab and
-    /// darkened the roof as a closed room. A construction site (a ruin being rebuilt included) is open above its clip, so it never takes the room
-    /// grid.
+    /// Where the room-scale probes go (the first cascade's interior grid, 32 apart, 1024 across), null for none: at the camera target while it is
+    /// in or beside a viewed building and under its cover (<see cref="InteriorVolume.Covered"/>), else at the nearest point of the viewed building
+    /// nearest the target, within <see cref="GiRoomReach"/>. The outdoor grid's probes (128 apart) stand in a room's walls and the ground round it:
+    /// its surfaces took the few they barely see by their trust (<c>giTrust</c>), black blotches that changed with every probe update (Observed,
+    /// the Hub's bar with the camera target 200 units off its door: 70 to 670 pixels a frame changing by over 30 levels, none with the target in the
+    /// room). On a walkable roof or in a roofless part of a viewed building (inside its footprint, uncovered) there is none: the room grid stood its
+    /// probes under the roof slab and darkened the roof as a closed room. A construction site (a ruin being rebuilt included) is open above its clip,
+    /// so it never takes the room grid.
     /// </summary>
     internal Vector3? GiInteriorFocus(Vector3 target)
     {
         if (InteriorView.Count == 0) return null;
+        Vector3? nearest = null;
+        float nearestDistance = GiRoomReach;
+        bool onRoof = false;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
             {
                 if (!InteriorView.ContainsKey(room.PlacementId) || _construction is { } sites && sites.ContainsKey(room.PlacementId)) continue;
                 var p = new Vector3(target.X, Math.Clamp(target.Y, room.YMin, room.YMax), target.Z);
-                if (!room.Contains(p, 64)) continue;
+                if (room.Contains(p, 64) && room.Covered(p, GiCoverFloor(room))) return p;
 
-                int coverFloor = int.MaxValue;
-                if (InteriorDebug.CoverIgnoresHiddenFloors && InteriorView.TryGetValue(room.PlacementId, out int shown))
-                    coverFloor = shown;
-
-                if (room.Covered(p, coverFloor)) return p;
+                onRoof |= room.ContainsGround(p.X, p.Z);
+                float distance = room.Distance(p);
+                if (distance >= nearestDistance) continue;
+                nearestDistance = distance;
+                nearest = room.Nearest(p);
             }
-        return null;
+        return onRoof ? null : nearest;
     }
+
+    /// <summary>
+    /// The highest floor whose collision counts as <paramref name="room"/>'s cover for <see cref="GiInteriorFocus"/>: every floor, or the viewed one
+    /// while <see cref="InteriorDebug.CoverIgnoresHiddenFloors"/>.
+    /// </summary>
+    int GiCoverFloor(InteriorVolume room) =>
+        InteriorDebug.CoverIgnoresHiddenFloors && InteriorView.TryGetValue(room.PlacementId, out int shown) ? shown : int.MaxValue;
 
     /// <summary>
     /// Whether the instance stands in a loaded building's interior (<see cref="InteriorAt(Vector3, float)"/>), kept on it until the interiors or its

@@ -170,25 +170,32 @@ static class GiShaders
             giPlaced = clamp(edge, 0.0, 1.0) * coverage;
             return total > 1e-5 ? vec4(sum / total, giPlaced) : vec4(0.0);
         }
+        // A room's point (lit as an interior) takes the room grid's probes alone (32 across while an interior is in view; the outdoor near grid is 128,
+        // GiProbes): the outer cascades' probes stand outside in the sky's light or in the walls and the ground round the room. Taken by their trust
+        // (giTrust), the few such a point barely sees left black blotches that changed with every probe update (Observed, the Hub's bar seen from 450
+        // units off, the room grid elsewhere: 35 to 300 pixels a frame changing by over 30 levels; the foot of a tower's wall read a pale band of the far
+        // cascade at night). Where the room grid does not reach (another building, the window's edge, above its top layer) the point keeps the room's
+        // fill alone (giSurfaceIrradiance); a = 1. The hybrid cache gives such a point its own light.
+        vec4 giRoomIrradiance(vec3 p, vec3 n, vec3 v)
+        {
+            giKept = 0.0;
+            if (uGiGrid[0].z >= 64.0) return vec4(0.0, 0.0, 0.0, 1.0);
+            vec4 a = giCascade(0, p, n, v, 0.0);
+            // The room grid's probes in the walls, floor and furniture are invalid: next to them the point can have none valid round it. Look again a
+            // cell into the room.
+            if (a.a <= 0.0) a = giCascade(0, p, n, v, 1.0);
+            return vec4(a.rgb * a.a, 1.0);
+        }
         // The probes' irradiance at a surface (p: world position, n: its normal, v: towards the eye): rgb, a the share to take (0: none cover it).
-        // room: the point is lit as an interior.
+        // room: the point is lit as an interior (giRoomIrradiance).
         vec4 giIrradiance(vec3 p, vec3 n, vec3 v, bool room)
         {
+            if (room) return giRoomIrradiance(p, n, v);
             vec4 a = giCascade(0, p, n, v, 0.0);
-            float placed = giPlaced;
-            // A room grid's probes in the walls, floor and furniture are invalid: next to them the point can have none valid round it, and the coarse
-            // cascade would paint the corner dark. Look again a cell into the room before falling back.
+            // A point whose near probes are all inside geometry looks again a cell along its normal before falling back to the coarse cascade.
             if (a.a <= 0.0) a = giCascade(0, p, n, v, 1.0);
             if (a.a >= 1.0) return a;
 
-            // A room's point inside the room grid (32 across; the outdoor near grid is 128, GiProbes) whose probes all stand in the walls and the
-            // floor takes nothing of the coarse cascade, whose probes stand outside in the sky's light: the foot of a tower's wall read a pale band
-            // of it at night with the probes alone. It keeps the room's fill (giSurfaceIrradiance); the hybrid cache gives such a point its own light.
-            if (room && a.a <= 0.0 && placed >= 1.0 && uGiGrid[0].z < 64.0)
-            {
-                giKept = 0.0;
-                return vec4(0.0, 0.0, 0.0, 1.0);
-            }
             float keptA = giKept;
             vec4 b = giCascade(1, p, n, v, 0.0);
             float wa = a.a, wb = b.a * (1.0 - a.a), t = wa + wb;
