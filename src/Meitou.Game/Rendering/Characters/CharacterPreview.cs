@@ -57,12 +57,21 @@ internal sealed class PreviewResolve : IDisposable
             return c * ((K + (1.0 - K) * (1.0 - exp(-(m - K) / (1.0 - K)))) / m);
         }
         vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+        vec3 hybrid(vec3 c)
+        {
+            return mix(clamp(c, 0.0, 1.0), aces(c * 0.7), uToneMix * smoothstep(vec3(0.0), vec3(0.25), c));
+        }
+        vec3 gradeContrast(vec3 c, float amount)
+        {
+            vec3 t = clamp(c, 0.0, 1.0), s = t * t * (3.0 - 2.0 * t);
+            return clamp(mix(t, s, 2.0 * (amount - 1.0)), 0.0, 1.0);
+        }
         // The composite's tone curves, on the stage light's values (its exposure is in them).
         vec3 tone(vec3 c)
         {
             if (uTone == 1) c = shoulder(c);
             else if (uTone == 2) c = aces(c);
-            else if (uTone == 3) c = mix(clamp(c, 0.0, 1.0), aces(c * 0.7), uToneMix);
+            else if (uTone == 3) c = hybrid(c);
             return clamp(c, 0.0, 1.0);
         }
 
@@ -86,7 +95,7 @@ internal sealed class PreviewResolve : IDisposable
             if (uGrade != 0)
             {
                 c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uSaturation);
-                c = clamp((c - 0.5) * uContrast + 0.5, 0.0, 1.0);
+                c = gradeContrast(c, uContrast);
             }
             if (uDither != 0) c += (ign(vec2(p)) + ign(vec2(p) + 17.0) - 1.0) / 255.0;
             fragColour = vec4(c, covered / n);

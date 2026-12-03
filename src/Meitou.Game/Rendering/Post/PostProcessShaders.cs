@@ -1342,6 +1342,20 @@ static class PostProcessShaders
             return (K + span * (1.0 - exp(-(m - K) / span))) / (K + (1.0 - K) * (1.0 - exp(-(m - K) / (1.0 - K))));
         }
         vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+        // Hybrid between the game's clip and ACES: fades ACES in over 0..0.25 per channel so its linear-light toe does not crush dark colours,
+        // keeping shadows near the clip and mid-tones / highlight roll-off unchanged (0.18 -> 0.17, 0.5 -> 0.49).
+        vec3 hybrid(vec3 c)
+        {
+            return mix(clamp(c, 0.0, 1.0), aces(c * 0.7), uToneMix * smoothstep(vec3(0.0), vec3(0.25), c));
+        }
+        // Mid-pivot contrast about 0.5 that preserves 0 -> 0 and 1 -> 1 (Hermite S-curve on [0, 1], continuous slope above 1): a linear
+        // (c - 0.5) * 1.05 + 0.5 subtracted 0.025 from black, clamping dark shadows and blood pools to 0.
+        vec3 gradeContrast(vec3 c, float amount, float top)
+        {
+            vec3 t = clamp(c, 0.0, 1.0), s = t * t * (3.0 - 2.0 * t);
+            float k = 2.0 * (amount - 1.0);
+            return clamp(mix(t, s, k) + max(c - 1.0, 0.0) * (1.0 - k), 0.0, top);
+        }
 
         // Ours, not the game's (docs/render-post.md "Night grading"; the C# mirror is Meitou.Data.World.NightGrade, a test pins the constants): the scene
         // blended towards its rod luminance times a blue tint, by the adaptation (the mean luminance, log smoothstep 0.06..0.3) and less for pixels far
@@ -1396,17 +1410,16 @@ static class PostProcessShaders
             float top = uHdrPeak > 1.0 ? uHdrPeak : 1.0;
             // HDR output: the look's own curve, its highlights lifted by what the HDR shoulder gives over the SDR one (1 under the knee, so the picture there is the SDR one).
             if (uHdrPeak > 1.0 && uTone == 2) c = aces(c) * hdrGain(max(c.r, max(c.g, c.b)));
-            else if (uHdrPeak > 1.0 && uTone == 3) c = mix(clamp(c, 0.0, 1.0), aces(c * 0.7), uToneMix) * hdrGain(max(c.r, max(c.g, c.b)));
+            else if (uHdrPeak > 1.0 && uTone == 3) c = hybrid(c) * hdrGain(max(c.r, max(c.g, c.b)));
             else if (uHdrPeak > 1.0) c = hdrShoulder(c);
             else if (uTone == 1) c = shoulder(c);
             else if (uTone == 2) c = aces(c);
-            // hybrid: between the game's clip and ACES, fed 0.7 of the exposure so its mid-tones stay the clip's (0.18 -> 0.17, 0.5 -> 0.49) and only the highlights roll off
-            else if (uTone == 3) c = mix(clamp(c, 0.0, 1.0), aces(c * 0.7), uToneMix);
+            else if (uTone == 3) c = hybrid(c);
             c = clamp(c, 0.0, top);   // Kenshi has no tone curve: values over 1 clip (docs/formats/post-processing.md)
             if (uGrade != 0)
             {
                 c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uSaturation);
-                c = clamp((c - 0.5) * uContrast + 0.5, 0.0, top);
+                c = gradeContrast(c, uContrast, top);
             }
             // Photo mode's filter (docs/viewer.md "Photo mode"): the colour matrix and offset, then its contrast.
             if (uFilterContrast > 0.0)
