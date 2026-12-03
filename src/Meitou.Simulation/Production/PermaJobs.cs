@@ -253,7 +253,9 @@ public static class PermaJobs
         TaskType.FindADeadGuy => "Find corpses",
         TaskType.DeadGuysGoInThePot => "Corpse disposal",
         TaskType.PickupIntruders => "Remove Home Intruder",
+        TaskType.TakeIntruderOutside => "Intruder out",
         TaskType.PickupIntrudersTown => "Remove Intruder",
+        TaskType.TakeIntruderOutsideTown => "Throwing out",
         _ => null,
     };
 }
