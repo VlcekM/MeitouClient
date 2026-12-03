@@ -1803,6 +1803,7 @@ sealed partial class PlayerInterface
         if (Production.ResearchWheel(p, steps)) return true;
         if (Production.CraftWheel(p, steps)) return true;
         if (!FaithfulScreens.Contains(p) && HudPanels.MedicalWheel(p, steps)) return true;
+        if (!FaithfulScreens.Contains(p) && HudPanels.StatsScroll.Wheel(p, steps)) return true;
         if (StatsWindow.StatsWheel(p, steps)) return true;
         return CharacterEditor.EditorWheel(p, steps) || FaithfulScreens.Wheel(p, steps);
     }

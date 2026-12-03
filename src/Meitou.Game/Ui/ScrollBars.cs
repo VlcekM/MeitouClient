@@ -184,12 +184,14 @@ sealed class ScrollBars(PlayerInterface player)
     {
         if (name.StartsWith("hud-jobs", StringComparison.Ordinal)) return "JobsPanel";
         if (name.StartsWith("hud-squad", StringComparison.Ordinal)) return "SquadPanel";
+        if (name.StartsWith(StatsTextScroll.Prefix, StringComparison.Ordinal)) return StatsTextScroll.Panel;
 
         return null;
     }
 
     /// <summary>
-    /// A HUD scrollbar's arrow (<c>prefix:direction</c>, a line) or track (<c>prefix-page:direction</c>, a page).
+    /// A HUD scrollbar's arrow (<c>prefix:direction</c>, the list's step in <see cref="ViewSteps"/>, else a job row) or track
+    /// (<c>prefix-page:direction</c>, a page).
     /// </summary>
     internal void HudScrollAction(string key, string action)
     {
@@ -198,7 +200,8 @@ sealed class ScrollBars(PlayerInterface player)
             return;
         if (!InventoryViews.TryGetValue(key, out var view)) return;
 
-        float delta = action[..colon].EndsWith("-page", StringComparison.Ordinal) ? view.View.Height : 24 * player.UiScale;
+        float step = ViewSteps.TryGetValue(key, out float own) ? own : 24 * player.UiScale;
+        float delta = action[..colon].EndsWith("-page", StringComparison.Ordinal) ? view.View.Height : step;
         InventoryScroll[key] = Math.Clamp(InventoryScroll.GetValueOrDefault(key) - direction * delta, 0, view.Maximum);
         if (key == "SquadPanel") player.PortraitBar.SquadBarScroll = InventoryScroll[key];
     }

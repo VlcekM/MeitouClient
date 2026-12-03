@@ -1538,7 +1538,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   building, placed piece or piece of furniture, after the game's own stats lines (Open/Close, Security, Open to public), one line each, in
   registration order (mods in load order), so several mods share the panel. Each is drawn as the game's own neutral action lines are (the
   button across the line, its caption in the panel's main colour). The panel holds about six lines at the stock layout and 1080 pixels, the
-  building's own included; lines past its lower edge are cut off, neither drawn nor clickable, so keep to one or two. The
+  building's own included; lines past its lower edge are reached by scrolling the panel, as character panel lines are, so keep to one or two. The
   source runs on the host thread whenever the panel is arranged, which while a building is selected can be every frame (each tick, each mouse
   move, at least 20 times a second), so it must be cheap and read only its context; a tick may be in flight, so it must not touch the world.
   It gets `UiBuildingContext`: `Building` (`UiSelectedBuilding`: `Instance`, the key the simulation
@@ -1647,9 +1647,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   stats labels' column and look), an optional `Value` (the value column; blank is none), an optional `Bar` (0 to 1, clamped; the game's progress
   bar in the value column with the value centred on it; not finite: the source is faulty), `Tooltip` and `Press` (as a town panel line's: a
   button for the value, or one button across the line without a value; a line with a press draws no bar). Lines take the rows after the stats
-  lines at their pitch; those that do not fit in `StatsText` are not shown (at 1080 lines it holds about six rows, the game's stats take some),
-  and a layout without `StatsText` (a UI mod's) shows none. A `UiJobButton` is a caption, a tooltip or null, and a press. The orders panel has
-  no free room, so when a source gives buttons the jobs list and its empty-list hint start one job row (int(24 × height / 1080)) lower in
+  lines at their pitch and in their columns (the value from 35 % of the row, or right after a longer label; when both do not fit, the value
+  stays whole and the label is cut). `StatsText` holds about six rows at 1080 lines and the game's stats take most of them: lines past its
+  bottom are reached as the game's own are, by scrolling the panel (its bar shows; the arrows, track, thumb and the wheel over the panel scroll
+  the stats and the mods' lines together, [Text panels](game/ui-screens.md#4-hud-mainbargui)). A layout without `StatsText` (a UI mod's) shows
+  none. A `UiJobButton` is a caption, a tooltip or null, and a press. The orders panel has no free room, so when a source gives buttons the
+  jobs list and its empty-list hint start one job row (int(24 × height / 1080)) lower in
   their frame and the buttons share that row above the list, side by side across its width; a layout where the list or one of its parents is
   not placed in fractions of its parent (a UI mod's) gets none, and without buttons the panel is as before. Limits, cuts and faults as the town
   panel lines: at most four lines and nine buttons of all mods together (the rest left out, logged once per extension), texts cut to 64
@@ -1662,11 +1665,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a job row high and `ColumnWidth` job rows wide; 0.5 to 6); the first registered source that gives a layout sets it for all, and a list
   that would keep less room than it gives up shows no buttons. **Verified** by `CharacterPanelLinesTests` (order, context, disposal, caps and cuts, faulty
   sources dropped; with the installed HUD layout: placement under `StatsText`, the list lowered and restored, presses for the shown
-  character). Not yet seen in a running game. Engine API, not in the original.
+  character). **Observed** in game (1280 x 960, Faithful UI, a new game's character and an animal of the player's, each with six stats lines and one
+  mod line with a value): the line sits under the stats, the panel's bar shows and its down arrow scrolls the list; the label reads whole
+  beside a short value, and a value too long to share the row with it cuts the label; at `TextScale` 0.6 the line reads whole below the HUD's
+  minimum text size, and at 2 its row is twice as tall, reached by scrolling. Engine API, not in the original.
   A `UiCharacterLine` with `Divider` draws a rule across its row (one UI pixel, the stats labels' colour or `Style.Label`, half opacity;
-  label may be empty, value, bar and press unused); it counts as a line. A `UiJobButton` takes `Skin` (a MyGUI skin the interface's resources
-  hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's colour,
-  `Icon` a marker in a square at the button's start). Not seen in a running game.
+  label may be empty, value, bar and press unused); it counts as a line. `TextScale` sizes a line's texts (label, value, a button's caption)
+  against the stats lines' (1; 0.5 to 3, clamped; not finite: 1): smaller text may go below the HUD's minimum text size, to 8 pixels, and
+  larger text makes the line's row as much taller (a divider's keeps the pitch). A `UiJobButton` takes `Skin` (a MyGUI skin the interface's
+  resources hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's
+  colour, `Icon` a marker in a square at the button's start). Not seen in a running game.
 - **Character panel status value:** `registration.AddCharacterStatusValue(context => value)` puts a value beside the character panel's status
   ("Slave", "Leader", "Kidnapped" and the like, the bounty panel's `BountyText`), in its value column in the Main colour, while that status
   has no value of its own (the crime timer and the bounty amount keep theirs). The source gets `UiCharacterContext` as a panel line's does;

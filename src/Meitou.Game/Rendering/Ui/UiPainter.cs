@@ -27,6 +27,12 @@ public sealed partial class UiPainter : IDisposable
     internal const string CaptionOnlyProperty = "CaptionOnly";
 
     /// <summary>
+    /// A control property (pixels): the smallest its caption is drawn, in place of the frame's minimum text size; a code mod's character panel line
+    /// drawn smaller than the HUD's text takes it (<c>UiCharacterLine.TextScale</c>).
+    /// </summary>
+    internal const string MinimumTextProperty = "MinimumTextPixels";
+
+    /// <summary>
     /// The overlay everything is drawn with: its device, its batches and its text when no font of the painter's is made.
     /// </summary>
     readonly DebugOverlay _overlay;
@@ -931,6 +937,8 @@ public sealed partial class UiPainter : IDisposable
         if (focused) _paintVolatile = true;   // the caret blinks on real time
         if (c.Caption.Length == 0 && !focused) return;
         if (SkinShowsNoCaption(c)) return;
+        if (float.TryParse(c.Properties.GetValueOrDefault(MinimumTextProperty), NumberStyles.Float, CultureInfo.InvariantCulture, out float own))
+            minimumTextPixels = own;
 
         var textArea = UiTextLayout.ContentRect(_resources, c, Scale(height));
         if (textArea.Width <= 0 || textArea.Height <= 0) return;

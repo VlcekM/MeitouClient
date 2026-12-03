@@ -25,6 +25,11 @@ sealed class HudPanels(PlayerInterface player)
     internal CharacterModLines ModLines { get; } = new(player);
 
     /// <summary>
+    /// The stats panel's scrolling, over its stats lines and the code mods' lines or buttons after them.
+    /// </summary>
+    internal StatsTextScroll StatsScroll { get; } = new(player);
+
+    /// <summary>
     /// The goal line for a character the AI is not running (the player's orders, a fight, a job): what its movement task is, else Aimless.
     /// </summary>
     static string TaskText(CharacterTask task) => task switch
@@ -671,7 +676,9 @@ sealed class HudPanels(PlayerInterface player)
 
             // The code mods' buttons follow the game's own stats lines (docs/modding.md "Building panel buttons").
             var modButtons = player.BuildingSelection.ModButtons.Lines(focus);
-            player.AddLines(controls, "StatsText", modButtons.Length == 0 ? stats : [.. stats, .. modButtons], row, sidePixels);
+            PlayerInterface.HudLine[] statsLines = modButtons.Length == 0 ? stats : [.. stats, .. modButtons];
+            var scrolled = StatsScroll.Arrange(controls, statsLines.Length * row);
+            player.AddLines(controls, StatsTextScroll.Panel, statsLines, row, sidePixels, top: -(scrolled?.Scroll ?? 0), view: scrolled?.View);
 
             // Section 7 ("Stats 2"): only a turret fills it (TurretBuilding slot 40: Workers and Efficiency).
             if (player.InfoExpanded) player.AddLines(controls, "ExtendedStatsText", extended, row, sidePixels);
@@ -683,6 +690,7 @@ sealed class HudPanels(PlayerInterface player)
         if (player.Lead() is not { } lead)
         {
             ModLines.Clear();
+            StatsScroll.Clear();
             return;
         }
 
@@ -693,12 +701,7 @@ sealed class HudPanels(PlayerInterface player)
         player.AddLines(controls, "StateText", StateLines(lead, player.SpeedUnit), row, sidePixels);
         if (TooltipRuntime.ShowsBountyPanel(lead)) player.AddLines(controls, "BountyText", [BountyPanelLine(lead)], row, sidePixels);
 
-        // The base game draws the stats labels in the painted face (Observed: glyph shapes and widths match Sentencia at its resized 22 pt); the
-        // values take the standard face, like the medical column's numbers.
-        var statsLines = StatsLines(lead, player.StatLabelColour);
-        player.AddLines(controls, "StatsText", statsLines, row, font: "Kenshi_PaintedTextFont_Medium", valueFont: "Kenshi_StandardFont_Medium",
-            valuePixels: sidePixels);
-        ModLines.AddContent(controls, lead, statsLines.Length, row, sidePixels);
+        AddStatsText(controls, lead, row, sidePixels);
 
         if (player.InfoExpanded)
         {
@@ -707,6 +710,23 @@ sealed class HudPanels(PlayerInterface player)
         }
 
         AddMedicalText(controls, sidePixels);
+    }
+
+    /// <summary>
+    /// The stats panel's list (<see cref="StatsTextScroll"/>): <paramref name="lead"/>'s stats lines, then the code mods' lines, in rows of
+    /// <paramref name="row"/> pixels (a mod line with larger text in a taller one).
+    /// </summary>
+    void AddStatsText(List<UiControl> controls, CharacterSnapshot lead, float row, float sidePixels)
+    {
+        var statsLines = StatsLines(lead, player.StatLabelColour);
+        float modHeight = ModLines.Fetch(controls, lead, row);
+        if (StatsScroll.Arrange(controls, statsLines.Length * row + modHeight) is not { } scrolled) return;
+
+        // The base game draws the stats labels in the painted face (Observed: glyph shapes and widths match Sentencia at its resized 22 pt); the
+        // values take the standard face, like the medical column's numbers.
+        player.AddLines(controls, StatsTextScroll.Panel, statsLines, row, font: "Kenshi_PaintedTextFont_Medium",
+            valueFont: "Kenshi_StandardFont_Medium", valuePixels: sidePixels, top: -scrolled.Scroll, view: scrolled.View);
+        ModLines.AddContent(controls, scrolled.View, statsLines.Length * row - scrolled.Scroll, row, sidePixels);
     }
 
     /// <summary>

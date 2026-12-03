@@ -3,6 +3,12 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.26.3
+
+- Code mods' character panel lines use the stats lines' label and value columns instead of cutting the label at a third of the row
+- The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
+- Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
+
 ## v0.26.2
 
 - Residents staying home at ruins with camp furniture (such as Hub squatters) no longer loop back and forth on outer pieces (#1936)
