@@ -339,6 +339,12 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label (from 3 % of the width, 96 % wide) and a value (same
   start, 93 % wide, aligned right), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are
   inline `#rrggbb` from `data/gui/colours/kenshi_colours.xml`: Main #afa68b, Title #492620, Bad #59231a, BadBright #bf4834, Good #a8b774, Alert #000000.
+  Every DatapanelGUI line adder (`FUN_1406fe9f0`, which `Character::fillDataPanel` `FUN_1405d4260` calls, and the other thirteen) ends in
+  `FUN_1406fd4e0` (**Verified**, call scan of the exe through its jump table, 2026-12-03), so these panels scroll as the crafting ITEMS list does
+  ([Craft tab](#craft-tab)): once a line passes the bottom, the ScrollView's vertical bar shows. Meitou (`StatsTextScroll`): `StatsText` only, its
+  lines (a character's stats lines then the code mods' lines, or a building's lines then the mods' buttons) one list: while they overflow, the bar
+  (20 px at 1080 lines, `Kenshi_ScrollBarV`'s parts) at the panel's right, the rows laid across the rest and cut to the panel; arrows 16 px, a track
+  click a page, the thumb, and the wheel over the panel 50 px, at the interface scale ([ScrollView](../formats/mygui.md#widget-runtime-2026-10-20)).
 - Text ink and UI mods: in the base game the text colour of `Kenshi_TextboxStandardText`, `Kenshi_EditBoxStandardText`, `Kenshi_TextboxStandardText_Large`
   and the `SimpleText` part of `Kenshi_GenericTextBoxSkin`, `...FlatSkin` and `...FlatSmallSkin` is #140806, the palette's Secondary (**Verified**, read from
   `data/gui/templates/kenshi_templates.xml` and `skins/kenshi_skins.xml`). The "Palette UI" mods (Dracula, Catppuccin, Tokyo Night, ...) recolour these

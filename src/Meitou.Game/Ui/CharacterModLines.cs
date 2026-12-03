@@ -1,15 +1,16 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Ui;
 
 /// <summary>
 /// The code mods' lines on the HUD's character panel (docs/modding.md "Character panel lines and job panel buttons",
-/// <see cref="UiRegistration.AddCharacterPanelLines"/>): rows of <c>StatsText</c> after the game's stats lines, at their pitch and in their columns
-/// (the label from 3 % of the panel, the value column from 35 % of the row), each lying wholly inside the panel; the lines that do not fit are left
-/// out, and a layout without <c>StatsText</c> (a UI mod's) gets none. A press runs the line shown for the character it was shown for.
+/// <see cref="UiRegistration.AddCharacterPanelLines"/>): rows of <c>StatsText</c> after the game's stats lines, at their pitch (taller for larger
+/// text) and in their columns (<see cref="PlayerInterface.TextColumns"/>), in the panel's list as it scrolls (<see cref="StatsTextScroll"/>); a
+/// layout without <c>StatsText</c> (a UI mod's) gets none. A press runs the line shown for the character it was shown for.
 /// </summary>
 sealed class CharacterModLines(PlayerInterface player)
 {
@@ -22,6 +23,22 @@ sealed class CharacterModLines(PlayerInterface player)
     /// The registered key of <see cref="Action"/>, which the buttons name.
     /// </summary>
     const string LineAction = "meitou:" + Action;
+
+    /// <summary>
+    /// The stats labels' face (docs/game/ui-screens.md section 4: the painted face).
+    /// </summary>
+    const string LabelFont = "Kenshi_PaintedTextFont_Medium";
+
+    /// <summary>
+    /// The stats values' face, at the HUD's text size.
+    /// </summary>
+    const string ValueFont = "Kenshi_StandardFont_Medium";
+
+    /// <summary>
+    /// The smallest size, in pixels, of a line's text when the line asks for text smaller than the stats lines'
+    /// (<see cref="UiCharacterLine.TextScale"/> below 1), which may go below the HUD's minimum text size.
+    /// </summary>
+    const float SmallestTextPixels = 8;
 
     /// <summary>
     /// The lines the panel last showed.
@@ -39,23 +56,42 @@ sealed class CharacterModLines(PlayerInterface player)
     internal void Clear() => _shown = [];
 
     /// <summary>
-    /// Asks the mods for <paramref name="lead"/>'s lines (none without a mod that adds any) and adds those that fit in <c>StatsText</c> after its
-    /// <paramref name="statsRows"/> rows of <paramref name="row"/> pixels; values take the standard face at <paramref name="valuePixels"/>.
+    /// Asks the mods for <paramref name="lead"/>'s lines (none without a mod that adds any, or without <c>StatsText</c>) and returns the height
+    /// their rows take at the stats lines' pitch of <paramref name="row"/> pixels.
     /// </summary>
-    internal void AddContent(List<UiControl> controls, CharacterSnapshot lead, int statsRows, float row, float valuePixels)
+    internal float Fetch(List<UiControl> controls, CharacterSnapshot lead, float row)
     {
         Clear();
-        if (!player.HasModCharacterLines || controls.FirstOrDefault(c => c.Name == "StatsText") is not { } host) return;
+        if (!player.HasModCharacterLines || !controls.Any(c => c.Name == StatsTextScroll.Panel)) return 0;
 
         _shown = player.ModCharacterLines(lead);
         _shownFor = lead.Id;
-        var area = host.Bounds;
+        return _shown.Sum(line => RowHeight(line, row));
+    }
+
+    /// <summary>
+    /// A line's row: the stats lines' pitch <paramref name="row"/>, as much taller as the line's text is larger (a divider's keeps the pitch).
+    /// </summary>
+    static float RowHeight(UiCharacterLine line, float row) => line.Divider ? row : row * Math.Max(1, line.TextScale);
+
+    /// <summary>
+    /// Adds the fetched lines (<see cref="Fetch"/>) in rows (<see cref="RowHeight"/> of <paramref name="row"/> pixels) across <c>StatsText</c>'s
+    /// <paramref name="view"/> (<see cref="StatsTextScroll.Arrange"/>), the first <paramref name="top"/> below its top and each cut to it; values
+    /// take the standard face at <paramref name="valuePixels"/> (a line with its own text size: <see cref="ScaleOf"/>).
+    /// </summary>
+    internal void AddContent(List<UiControl> controls, UiRect view, float top, float row, float valuePixels)
+    {
+        if (_shown.Count == 0 || controls.FirstOrDefault(c => c.Name == StatsTextScroll.Panel) is not { } host) return;
+
+        var clip = host.Clip?.Intersect(view) ?? view;
+        float y = view.Y + top;
         for (int k = 0; k < _shown.Count; k++)
         {
-            var line = new UiRect(area.X + area.Width * 0.03f, area.Y + (statsRows + k) * row, area.Width * 0.93f, row);
-            if (line.Y + line.Height > area.Y + area.Height) break;
+            var line = new UiRect(view.X + view.Width * 0.03f, y, view.Width * 0.93f, RowHeight(_shown[k], row));
+            y += line.Height;
+            if (line.Y >= clip.Y + clip.Height || line.Y + line.Height <= clip.Y) continue;
 
-            AddLine(controls, k, line, valuePixels, host.Clip);
+            AddLine(controls, k, line, valuePixels, clip);
         }
     }
 
@@ -63,7 +99,7 @@ sealed class CharacterModLines(PlayerInterface player)
     /// Line <paramref name="k"/>'s controls in <paramref name="row"/>: a divider's rule, or its icon, then one button across it, or its label and
     /// then its value as a button, over a bar or as text in the value column; the line style's colours over the panel's.
     /// </summary>
-    void AddLine(List<UiControl> controls, int k, UiRect row, float valuePixels, UiRect? clip)
+    void AddLine(List<UiControl> controls, int k, UiRect row, float valuePixels, UiRect clip)
     {
         var line = _shown[k];
         string name = "StatsText-mod-" + k.ToString(CultureInfo.InvariantCulture);
@@ -73,21 +109,36 @@ sealed class CharacterModLines(PlayerInterface player)
             return;
         }
 
-        var column = row with { X = row.X + row.Width * 0.35f, Width = row.Width * 0.65f };
-        var valueFace = Face("Kenshi_StandardFont_Medium", valuePixels);
+        float? scale = ScaleOf(line);
+        float? minimum = MinimumOf(line);
+        var valueFace = Face(ValueFont, scale is null ? valuePixels : null, minimum);
         var label = UiLineStyle.PlaceIcon(controls, name, line.Style, row, clip);
         string? labelInk = UiLineStyle.Ink(line.Style?.Label);
         if (line.Press is not null && line.Value is null)
         {
-            controls.Add(Button(name + "-button", line.Label, line.Tooltip, k, label, valueFace, clip, labelInk));
+            controls.Add(Button(name + "-button", line.Label, line.Tooltip, k, label, valueFace, clip, labelInk) with { TextScale = scale });
             return;
         }
 
-        var labelFace = new Dictionary<string, string> { ["FontName"] = "Kenshi_PaintedTextFont_Medium" };
-        controls.Add(Text(name + "-label", line.Label, line.Tooltip, label with { Width = Math.Max(0, column.X - label.X) }, labelFace, "Left Top",
-            labelInk ?? player.StatLabelColour, clip));
+        // The stats lines' columns: the value from 35 % of the row, or after a longer label; when both do not fit, the label is cut.
+        var (labelBox, column) = player.TextColumns(row, label.X, line.Label, line.Value ?? "", LabelFont, ValueFont, scale, minimum);
+        string labelColour = labelInk ?? player.StatLabelColour;
+        var labelText = Text(name + "-label", line.Label, line.Tooltip, labelBox, Face(LabelFont, null, minimum), "Left Top", labelColour, clip);
+        controls.Add(labelText with { TextScale = scale });
         if (line.Value is { } value) AddValue(controls, name, k, line, value, column, valueFace, clip);
     }
+
+    /// <summary>
+    /// The <c>TextScale</c> a line's texts are drawn and measured at: none for the stats lines' size (the label the font resource's at the HUD's
+    /// scale, the value the HUD's text size), else the interface scale times the line's, in both font resources.
+    /// </summary>
+    float? ScaleOf(UiCharacterLine line) => line.TextScale == 1 ? null : player.UiScale * line.TextScale;
+
+    /// <summary>
+    /// The smallest size a line's texts may take: <see cref="SmallestTextPixels"/> for one smaller than the stats lines', else none (the HUD's
+    /// minimum text size).
+    /// </summary>
+    static float? MinimumOf(UiCharacterLine line) => line.TextScale < 1 ? SmallestTextPixels : null;
 
     /// <summary>
     /// Line <paramref name="k"/>'s value in <paramref name="column"/>: a button for a line with a press, else text over its bar or alone.
@@ -98,13 +149,14 @@ sealed class CharacterModLines(PlayerInterface player)
         string? valueInk = UiLineStyle.Ink(line.Style?.Value);
         if (line.Press is not null)
         {
-            controls.Add(Button(name + "-button", value, line.Tooltip, k, column, valueFace, clip, valueInk));
+            controls.Add(Button(name + "-button", value, line.Tooltip, k, column, valueFace, clip, valueInk) with { TextScale = ScaleOf(line) });
             return;
         }
 
         if (line.Bar is { } fill) ProgressLine.Add(controls, player.UiResources, player.Width, player.Height, column, fill, name + "-bar-", clip);
         string align = line.Bar is null ? "Right Top" : "HCenter Top";
-        controls.Add(Text(name + "-value", value, line.Tooltip, column, valueFace, align, valueInk ?? Ink(), clip));
+        var text = Text(name + "-value", value, line.Tooltip, column, valueFace, align, valueInk ?? Ink(), clip);
+        controls.Add(text with { TextScale = ScaleOf(line) });
     }
 
     /// <summary>
@@ -124,13 +176,16 @@ sealed class CharacterModLines(PlayerInterface player)
     string Ink() => MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText");
 
     /// <summary>
-    /// A font face: its name and its size in pixels (8 at least).
+    /// A font face: its name, its size in pixels (8 at least; null: the font resource's) and the smallest size it may take instead of the HUD's
+    /// minimum text size (null: that minimum).
     /// </summary>
-    static Dictionary<string, string> Face(string font, float pixels) => new()
+    static Dictionary<string, string> Face(string font, float? pixels, float? minimum)
     {
-        ["FontName"] = font,
-        ["FontPixels"] = Math.Max(8, (int)MathF.Round(pixels)).ToString(CultureInfo.InvariantCulture),
-    };
+        var face = new Dictionary<string, string> { ["FontName"] = font };
+        if (pixels is { } size) face["FontPixels"] = Math.Max(8, (int)MathF.Round(size)).ToString(CultureInfo.InvariantCulture);
+        if (minimum is { } least) face[UiPainter.MinimumTextProperty] = least.ToString(CultureInfo.InvariantCulture);
+        return face;
+    }
 
     /// <summary>
     /// A text box as the stats lines draw theirs, a mouse target only with a tooltip.

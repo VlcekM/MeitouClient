@@ -10,6 +10,16 @@ namespace Meitou.Game.Ui;
 public sealed record UiCharacterLine(string Label, string? Value = null, float? Bar = null, string? Tooltip = null, Action? Press = null)
 {
     /// <summary>
+    /// The smallest <see cref="TextScale"/>: half the stats lines' size.
+    /// </summary>
+    public const float MinTextScale = 0.5f;
+
+    /// <summary>
+    /// The largest <see cref="TextScale"/>: three times the stats lines' size.
+    /// </summary>
+    public const float MaxTextScale = 3;
+
+    /// <summary>
     /// The line's colours and icon (<see cref="UiLineStyle"/>); null: the panel's own look.
     /// </summary>
     public UiLineStyle? Style { get; init; }
@@ -19,6 +29,13 @@ public sealed record UiCharacterLine(string Label, string? Value = null, float? 
     /// the lines after it; its label may be empty and its value, bar, tooltip and press are not used.
     /// </summary>
     public bool Divider { get; init; }
+
+    /// <summary>
+    /// The size of the line's texts (label, value, a button's caption) against the stats lines' (1, the default), from
+    /// <see cref="MinTextScale"/> to <see cref="MaxTextScale"/> (clamped; not finite: 1). Smaller text may go below the HUD's minimum text size
+    /// (to 8 pixels); larger text makes the line's row as much taller.
+    /// </summary>
+    public float TextScale { get; init; } = 1;
 }
 
 /// <summary>
@@ -265,7 +282,8 @@ sealed class CharacterPanelHooks
         string? value = string.IsNullOrWhiteSpace(line.Value) ? null : UiHost.OneLine(line.Value);
         float? bar = line.Bar is { } b ? Math.Clamp(b, 0, 1) : null;
         var press = line.Press is null ? null : guard(owner, "character panel line " + label, line.Press);
-        return new UiCharacterLine(label, value, bar, Tooltip(line.Tooltip), press) { Style = UiLineStyle.Shown(line.Style) };
+        float scale = float.IsFinite(line.TextScale) ? Math.Clamp(line.TextScale, UiCharacterLine.MinTextScale, UiCharacterLine.MaxTextScale) : 1;
+        return new UiCharacterLine(label, value, bar, Tooltip(line.Tooltip), press) { Style = UiLineStyle.Shown(line.Style), TextScale = scale };
     }
 
     /// <summary>

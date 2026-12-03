@@ -61,7 +61,8 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
   1440 p either way, its stamp matching vanilla's to 2 px. Rounding at the integer ppem
   (head flag bit 3) gives 20 pt for Sentencia and does not fit. Meitou: `KenshiFontSize`
   (default 3), scaled by `UiPainter.ScaledFontSize` (Faithful); the Faithful minimum text
-  size is the standard font's size so found (`UiPainter.StandardTextPixels`).
+  size is the standard font's size so found (`UiPainter.StandardTextPixels`); a control's
+  `MinimumTextPixels` property replaces it (a mod's character panel line with smaller text).
 - **Verified** against MyGUI 3.2.2 (`TextView`), **Observed** on the loading screen:
   text is never scaled to its widget. A line taller than its box overflows it and is
   clipped by the widget. Meitou's Faithful mode does the same for font resources

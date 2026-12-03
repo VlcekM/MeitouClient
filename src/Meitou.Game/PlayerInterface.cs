@@ -677,14 +677,15 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// <summary>
     /// Adds a text panel's lines over the arranged widget <paramref name="panel"/>: one row per line from <paramref name="top"/> down, the label
     /// from 3 % of the width, the value right-aligned to 96 %; the value takes <paramref name="valueFont"/> at <paramref name="valuePixels"/> when
-    /// given.
+    /// given. With <paramref name="view"/> (a scrolled panel's, <see cref="Ui.StatsTextScroll"/>) the rows lie across it and are cut to it.
     /// </summary>
     internal void AddLines(List<UiControl> controls, string panel, IReadOnlyList<HudLine> lines, float rowHeight, float? fontPixels = null,
-        string font = "Kenshi_StandardFont_Medium", string? valueFont = null, float? valuePixels = null, float top = 0)
+        string font = "Kenshi_StandardFont_Medium", string? valueFont = null, float? valuePixels = null, float top = 0, UiRect? view = null)
     {
         if (FindControl(controls, panel) is not { } host) return;
 
-        var area = host.Bounds;
+        var area = view ?? host.Bounds;
+        var clip = view is { } cut ? host.Clip?.Intersect(cut) ?? cut : host.Clip;
         var labelProperties = Face(font, fontPixels);
         var valueProperties = valueFont is null ? labelProperties : Face(valueFont, valuePixels);
         for (int i = 0; i < lines.Count; i++)
@@ -694,13 +695,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             var row = new UiRect(area.X + area.Width * 0.03f, area.Y + top + i * rowHeight, area.Width * 0.93f, rowHeight);
             if (line.Fill is { } fill)
             {
-                AddProgressLine(controls, $"{panel}-progress-{i}", row, line, fill, valueProperties, host.Clip);
+                AddProgressLine(controls, $"{panel}-progress-{i}", row, line, fill, valueProperties, clip);
                 continue;
             }
 
             if (line.Action is { } action)
             {
-                AddLineButton(controls, $"{panel}-button-{i}", row, line, action, valueProperties, tipProperties, host.Clip);
+                AddLineButton(controls, $"{panel}-button-{i}", row, line, action, valueProperties, tipProperties, clip);
                 if (line.Label.Length == 0) continue;
             }
 
@@ -708,10 +709,9 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
 
             // A label beside a button keeps to its left: added after the button, a full-row label with a tooltip would take its clicks.
             var labelArea = line.Action is not null ? row with { Width = row.Width * (1 - Math.Clamp(line.ButtonWidth, 0.1f, 1)) } : labelBox;
-            AddLineText(controls, $"{panel}-label-{i}", labelArea, line.Label, line.LabelColour, "Left Top", labelProperties, tipProperties,
-                host.Clip);
+            AddLineText(controls, $"{panel}-label-{i}", labelArea, line.Label, line.LabelColour, "Left Top", labelProperties, tipProperties, clip);
             AddLineText(controls, $"{panel}-value-{i}", valueBox, line.Action is null ? line.Value : "", line.ValueColour, "Right Top",
-                valueProperties, tipProperties, host.Clip);
+                valueProperties, tipProperties, clip);
         }
 
         static Dictionary<string, string> Face(string name, float? pixels)
@@ -782,29 +782,48 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// A text line's label and value boxes in <paramref name="row"/>. The value sits right of the label's column (35 % of the row), so a long one
-    /// (a French weather notice) is cut short instead of running over the label. When the label is wider than that column, as "Total Weight:" in
-    /// the inventory's narrow data panel at a small interface scale (#1038), the value starts after the label as measured; when both do not fit,
-    /// the value stays whole and the label is cut.
+    /// A text line's label and value boxes in <paramref name="row"/> (<see cref="TextColumns"/>); a line without a label gives both the row.
     /// </summary>
     (UiRect Label, UiRect Value) LineColumns(UiRect row, HudLine line, string labelFont, string valueFont)
     {
-        var value = row with { X = row.X + row.Width * 0.35f, Width = row.Width * 0.65f };
         if (line.Label.Length == 0) return (row, row);
-        if (line.Value.Length == 0 || line.Action is not null || UiPainter is not { } painter) return (row, value);
+        if (line.Action is not null) return (row, ValueColumn(row));
 
-        float minimum = TitleOpen ? 0 : StandardPixels;
-        float labelWidth = painter.MeasureText(labelFont, Loc.Tr(line.Label), Height, 0, minimum).Width;
-        float valueWidth = painter.MeasureText(valueFont, Loc.Tr(line.Value), Height, 0, minimum).Width;
+        return TextColumns(row, row.X, line.Label, line.Value, labelFont, valueFont);
+    }
+
+    /// <summary>
+    /// The label and value boxes of <paramref name="label"/>, starting at <paramref name="labelStart"/> (after an icon), and
+    /// <paramref name="value"/> in <paramref name="row"/>. The value sits right of the label's column (35 % of the row), so a long one (a French
+    /// weather notice) is cut short instead of running over the label. When the label is wider than that column, as "Total Weight:" in the
+    /// inventory's narrow data panel at a small interface scale (#1038), the value starts after the label as measured; when both do not fit, the
+    /// value stays whole and the label is cut. Both texts are measured at <paramref name="textScale"/> (a control's <c>TextScale</c>; null: the
+    /// HUD's) and no smaller than <paramref name="minimumPixels"/> (null: the frame's minimum text size).
+    /// </summary>
+    internal (UiRect Label, UiRect Value) TextColumns(UiRect row, float labelStart, string label, string value, string labelFont, string valueFont,
+        float? textScale = null, float? minimumPixels = null)
+    {
+        var labelBox = row with { X = labelStart, Width = row.X + row.Width - labelStart };
+        var column = ValueColumn(row);
+        if (value.Length == 0 || UiPainter is not { } painter) return (labelBox, column);
+
+        float minimum = minimumPixels ?? (TitleOpen ? 0 : StandardPixels);
+        float labelEnd = labelStart + painter.MeasureText(labelFont, Loc.Tr(label), Height, 0, minimum, textScale).Width;
+        float valueWidth = painter.MeasureText(valueFont, Loc.Tr(value), Height, 0, minimum, textScale).Width;
         float gap = 4 * UiScale;
         float right = row.X + row.Width;
-        float start = Math.Max(value.X, row.X + labelWidth + gap);
+        float start = Math.Max(column.X, labelEnd + gap);
         start = Math.Max(row.X, Math.Min(start, right - valueWidth));
-        if (start == value.X) return (row, value);
+        if (start == column.X) return (labelBox, column);
 
-        var label = row with { Width = Math.Max(0, start - gap - row.X) };
-        return (labelWidth + gap + valueWidth > row.Width ? label : row, row with { X = start, Width = right - start });
+        var cut = labelBox with { Width = Math.Max(0, start - gap - labelStart) };
+        return (labelEnd + gap + valueWidth > right ? cut : labelBox, row with { X = start, Width = right - start });
     }
+
+    /// <summary>
+    /// A line's value column: from 35 % of <paramref name="row"/> to its end.
+    /// </summary>
+    static UiRect ValueColumn(UiRect row) => row with { X = row.X + row.Width * 0.35f, Width = row.Width * 0.65f };
 
     /// <summary>
     /// A progress line over <paramref name="row"/>: the bar filled by <paramref name="fill"/>, then the line's value centred over it.
