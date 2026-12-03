@@ -812,11 +812,19 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void NoteFoliage(int start, int count, int firstRecord)
     {
+        // The keys hold while the block, the origin and its records do: worked out again only then.
+        var records = CollectionsMarshal.AsSpan(_records).Slice(firstRecord, _foliageRecords.Count);
+        var stamp = (_foliageVersion, Origin, TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(records)), count);
+        bool fresh = stamp != _foliageKeysFor;
+        if (fresh) _foliageKeys.Clear();
+        _foliageKeysFor = stamp;
+
         for (int i = 0; i < count; i++)
         {
             int end = i + 1 < _foliageBlock.Count ? (int)(_foliageBlock[i + 1].CustomIndexAndMask & 0xFFFFFF) : _foliageRecords.Count;
+            if (fresh) _foliageKeys.Add(StillKey(start + i, firstRecord + end));
             var sphere = _foliageSpheres[i];
-            NoteStill(start + i, firstRecord + end, new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
+            SunChanges.Note(_foliageKeys[i], new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
         }
     }
 
@@ -880,12 +888,20 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void NoteStill(int instance, int recordsEnd, Vector3 centre, float radius)
     {
+        SunChanges.Note(StillKey(instance, recordsEnd), centre, radius);
+    }
+
+    /// <summary>
+    /// The sun map's key of instance <paramref name="instance"/>, whose records end at <paramref name="recordsEnd"/> (<see cref="NoteStill"/>).
+    /// </summary>
+    ulong StillKey(int instance, int recordsEnd)
+    {
         var r = _instances[instance];
         int first = (int)(r.CustomIndexAndMask & 0xFFFFFF);
         r.CustomIndexAndMask &= 0xFF000000;
         ulong placement = TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(new ReadOnlySpan<InstanceRecord>(in r)));
         var records = CollectionsMarshal.AsSpan(_records)[first..recordsEnd];
-        SunChanges.Note(TracedSunChanges.Key(placement, records), centre, radius);
+        return TracedSunChanges.Key(placement, records);
     }
 
     /// <summary>
@@ -1296,6 +1312,22 @@ internal sealed unsafe class GiScene : IDisposable
     readonly List<Vector4> _foliageSpheres = [];
 
     /// <summary>
+    /// Per foliage block instance, its sun map key (<see cref="StillKey"/>), for what they were worked out over: the block's version, the origin,
+    /// the block's records and the instances taken.
+    /// </summary>
+    readonly List<ulong> _foliageKeys = [];
+
+    /// <summary>
+    /// What <see cref="_foliageKeys"/> were worked out over.
+    /// </summary>
+    (long Version, Vector3 Origin, ulong Records, int Count) _foliageKeysFor;
+
+    /// <summary>
+    /// Counts the foliage block's rebuilds.
+    /// </summary>
+    long _foliageVersion;
+
+    /// <summary>
     /// The origin the block's transforms are relative to, and the eye it was gathered at.
     /// </summary>
     Vector3 _foliageOrigin, _foliageEye;
@@ -1337,6 +1369,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void RebuildFoliage(Vector3 eye, FoliageRenderer foliage)
     {
+        _foliageVersion++;
         _foliageBlock.Clear();
         _foliageRecords.Clear();
         _foliageSources.Clear();
