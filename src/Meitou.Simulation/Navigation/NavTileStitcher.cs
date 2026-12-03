@@ -610,29 +610,26 @@ internal sealed class NavTileStitcher
     }
 
     /// <summary>
-    /// A seam within the climb along part of it only, by its corners' heights, is joined only when the two polygons' own surfaces (each one's
-    /// region's height samples nearest the edge's cells) are within the climb along SeamClimbCells of it too: the corner within it can as well be
-    /// the one that took a higher neighbouring cell's height, a floor's for a ramp passing under the floor's edge (engine choice; Observed:
-    /// Ancient Lab with TwoStorey, zone 28.60, whose upper floor joined the middle of its spiral stair 8..17 below along the stairwell instead of
-    /// the stair's top).
+    /// A seam within the climb along part of it only, by its corners' heights, is joined only when the two polygons' own surfaces
+    /// (<see cref="OwnHeightAt"/>) stay within the climb along the whole edge: the corner within the climb can be an artifact of a raised
+    /// neighbour (Ancient Lab with TwoStorey, zone 28.60: upper floor joined the middle of its spiral stair 8..17 below), or two polygons can meet
+    /// at the foot of a stair while its elevated edge rises 20..35 above the ground beside it (engine choice; Observed: The Hub gate `Gate4_col02`
+    /// stair, zone 20.32, and wall stairs there).
     /// </summary>
     bool SurfacesMeet(RcPolyMesh m, int xa, int za, int xb, int zb, HeightGrid? own, HeightGrid? facing)
     {
         if (own?.Own is null || facing?.Own is null) return true;
 
         int cells = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za))));
-        int within = 0;
-        int measured = 0;
         for (int k = 0; k <= cells; k++)
         {
             float x = m.bmin.X + float.Lerp(xa, xb, k / (float)cells) * m.cs;
             float z = m.bmin.Z + float.Lerp(za, zb, k / (float)cells) * m.cs;
-            if (!NearestOwn(own, x, z, out float a) || !NearestOwn(facing, x, z, out float b)) continue;
+            if (!OwnHeightAt(own, x, z, out float a) || !OwnHeightAt(facing, x, z, out float b)) continue;
 
-            measured++;
-            if (MathF.Abs(a - b) <= _climb) within++;
+            if (MathF.Abs(a - b) > _climb) return false;
         }
 
-        return measured == 0 || within >= SeamClimbCells;
+        return true;
     }
 }
