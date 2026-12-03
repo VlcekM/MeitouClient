@@ -452,8 +452,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         float encumbrance, float dt)
     {
         // Movement XP only for the player's faction and not while fight steering or swinging (FUN_140660dc0, Verified; Meitou: not on the Attack
-        // task).
-        if ((cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction) && n.Task != (byte)CharacterTask.Attack)
+        // task). The mover that pays it runs only for a character neither carried nor ragdolled, and not in a bed or cage (FUN_1405d00b0, Verified):
+        // a body awake on its carrier's shoulder trains nothing.
+        bool player = cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction;
+        bool moves = !Ragdolls.RagdollSystem.IsRagdoll(cold) && cold.InSomething == Locks.HeldState.None;
+        if (player && moves && n.Task != (byte)CharacterTask.Attack)
             TrainOnTheMove(stats, race, medical, in n, cold.WaterState == 3, carrying, encumbrance, dt);
 
         // The stealth XP the listeners' hearing checks gave since the last tick (FUN_1408c7330, summed by AggroSystem.Apply;
@@ -726,8 +729,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// XP outside combat (character-stats.md "Levelling"; the movement tick <c>FUN_1408c6660</c>): athletics while running, strength while carrying a
-    /// load. A character counts as running when it moves faster than its race walk speed (+1); whether walking trains too is <b>Unknown</b> (the doc
-    /// names running). In deep water (<paramref name="deepWater"/>) swimming trains instead of athletics (<b>Verified</b>, <c>FUN_1408c6660</c>).
+    /// load, walking included: any speed above <see cref="MoveXpSpeed"/> trains (<b>Verified</b>, <c>FUN_140660dc0</c>). In deep water (<paramref name="deepWater"/>) swimming trains instead of athletics (<b>Verified</b>, <c>FUN_1408c6660</c>).
     /// Strength rises only when the load encumbers it, and only while it moves. The speed the stat sees is the velocity the movement system left this
     /// tick.
     /// </summary>

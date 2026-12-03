@@ -6,6 +6,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 ## v0.26.3
 
 - Characters with no blood to spare (strength -100) no longer die at once: blood loss and starvation kill only past the limit, as in the original (#1937)
+- A character carried by a squadmate no longer gains Athletics XP, even after it comes round on the shoulder (#1940)
 - Code mods: a status of their own in the character panel's status box, for a character the game shows no status for (#1941)
 - Rock smoothing (Ultra) works again, now with sculpted relief on rocks and steep cliffsides (#1939)
 - Wall and gate lines close on the wall end they snap to instead of leaving a gap; a leftover too short for a piece gets the shortest one (#1942)
