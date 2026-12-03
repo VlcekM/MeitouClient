@@ -22,9 +22,10 @@ public sealed partial class AiSystem
     /// The static guard's finder factor (goals 38 and 268, <c>FUN_14099edd0</c>, <b>Verified</b>): in a public home of designation shop, bar or
     /// headquarters of a real faction, a sensed neutral stranger (the sense iterator takes NEUTRAL and leaves out allies, KO and imprisoned, and the
     /// tags 0x20 and 0x80) that does not sneak and stands inside the home (its building hand equals the home's: hand vfunc 0x10 is <c>!=</c>,
-    /// <c>FUN_1400cd0b0</c>, and the stranger is taken when it is false) is drawn uniformly; the guard then stands at the guard post nearest it
-    /// (<see cref="AiMind.GuardVisitorAt"/>, read by <see cref="SpotFor"/>) with factor 1.0, else the plain post with 0.5. The home's designation is
-    /// its first squad's template's (<see cref="Note"/>'s simplification).
+    /// <c>FUN_1400cd0b0</c>, and the stranger is taken when it is false) is drawn uniformly; the guard then stands at the unheld or self-held guard
+    /// post nearest it (<c>FUN_14038ab50</c>, <see cref="AiMind.GuardVisitorAt"/>, read by <see cref="SpotFor"/>) with factor 1.0, or 0 when every
+    /// guard post of the home is held by someone else (or none exists). Outside this visitor branch, returns 0.5. The home's designation is its
+    /// first squad's template's (<see cref="Note"/>'s simplification).
     /// </summary>
     float GuardFactor(World world, CharacterId self, Blackboard board, AiMind mind)
     {
@@ -55,28 +56,15 @@ public sealed partial class AiSystem
 
         if (strangers.Count == 0) return 0.5f;
 
+        // FUN_14038ab50 scans only NODE_GUARD_POST held by no one or self; FUN_14099edd0 returns 0 when none is available.
+        bool hasGuardPost = GuardsGatePost(board, TaskType.StandAtGuardNodeHomebuilding)
+            ? mind.GatePost is not null || board.GatePostsFree > 0
+            : mind.HomeGuardPost is { Building: var held, Spot.Kind: HomeSpotKind.Guard } && held == home
+                || _claims.HasFreeSpot(home, HomeSpotKind.Guard);
+        if (!hasGuardPost) return 0;
+
         int pick = strangers.Count == 1 ? 0 : (int)(TargetRoll(world, self, AiBehaviour.Post) % (ulong)strangers.Count);
-        var at = strangers[pick];
-        if (Nearest(home, HomeSpotKind.Guard, at) is null) return 0.5f;
-
-        mind.GuardVisitorAt = at;
+        mind.GuardVisitorAt = strangers[pick];
         return 1;
-    }
-
-    /// <summary>
-    /// The spot of <paramref name="kind"/> nearest <paramref name="to"/> (3D, <c>FUN_14038ab50</c>); null when the building has none.
-    /// </summary>
-    static HomeSpot? Nearest(TownBuilding home, HomeSpotKind kind, Vector3 to)
-    {
-        HomeSpot? best = null;
-        float bestD = float.MaxValue;
-        foreach (var s in home.Spots)
-        {
-            if (s.Kind != kind) continue;
-            float d = Vector3.DistanceSquared(s.Position, to);
-            if (d < bestD) (best, bestD) = (s, d);
-        }
-
-        return best;
     }
 }

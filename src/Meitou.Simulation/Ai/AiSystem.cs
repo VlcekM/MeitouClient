@@ -994,7 +994,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     internal void EndStep(World world, int slot, CharacterId id, AiMind mind, Squad squad, Blackboard board, PlanContext plans, int hour)
     {
         if (mind.Goal is not { } current || !PlanContext.Stepped(current)) return;
-        if (Displaced(world, slot, mind))
+        if (Displaced(world, slot, mind)
+            || current.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+            && NodeGoalFindsNothing(mind, board, current.Task.Type))
         {
             mind.Plan.Clear();
             mind.Goal = null;
@@ -2381,7 +2383,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         // a renewed goal draws its node anew
         mind.NodeRoll = Rng.Hash(world.Seed, Rng.Key(table.IdOf(slot)), RngPurpose.Think, SeedSalts.NodePick ^ (ulong)++mind.NodeEpoch);
-        mind.GuardVisitorHeld = mind.GuardVisitorAt;
+        mind.GuardVisitorHeld = type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+            ? mind.GuardVisitorAt
+            : null;
 
         // A spot given up is tried again from wherever the character is now (engine choice: the walk may have failed from the old place only).
         mind.HomeUnreachable = false;
@@ -3383,12 +3387,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         };
         ulong roll = kind == HomeSpotKind.Bed ? 0 : mind.NodeRoll;   // a floor sleeper's bed spot stays round robin
 
-        if (type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
-            && mind.HomeGuardPost is { } claimed && claimed.Building == home)
-            return (Flat(claimed.Spot.Position), true, claimed.Spot.Position.Y, claimed.Spot.Yaw, Watches(claimed.Spot));
-
-        if (kind == HomeSpotKind.Guard && mind.GuardVisitorHeld is { } visitor && Nearest(home, kind, visitor) is { } beside)
-            return (Flat(beside.Position), true, beside.Position.Y, beside.Yaw, true);
+        if (type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)
+        {
+            return mind.HomeGuardPost is { } claimed && claimed.Building == home
+                ? (Flat(claimed.Spot.Position), true, claimed.Spot.Position.Y, claimed.Spot.Yaw, Watches(claimed.Spot))
+                : (mind.Post, false, null, null, false);
+        }
 
         if (Pick(home, kind, mind.MemberIndex, roll) is { } spot)
             return (Flat(spot.Position), true, spot.Position.Y, spot.IsNode ? spot.Yaw : null, Watches(spot));
@@ -3477,24 +3481,20 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Whether a node goal finds no node: the character has no home building, or its home has none of the goal's type (a guard post retries with
-    /// general nodes, nothing else does), so the finder's hand is empty and the plan cannot run (<c>FUN_14099e920</c> searches the home's own node
-    /// list, which a character with no home does not have: kind 2 retries with kind 1, <c>FUN_14038c2f0</c> matches the type alone). A character
-    /// whose home is out of reach keeps its post. 157 Static town guard is left out: it draws a post of any building of its town
-    /// (<see cref="TownPlaceClaims.ClaimTownPosts"/>), not of its home.
+    /// general nodes, nothing else does; 38 / 268 also find none when every guard and general node of the home is held by others, so
+    /// <c>FUN_14099e920</c> returns null and <c>FUN_14050f800</c> refuses the plan). A character whose home is out of reach keeps its post. 157
+    /// Static town guard is left out: it draws a post of any building of its town (<see cref="TownPlaceClaims.ClaimTownPosts"/>), not of its home.
     /// </summary>
     bool NodeGoalFindsNothing(AiMind mind, Blackboard board, TaskType type)
     {
         if (!IsNodeGoal(type) || type == TaskType.StandAtGuardNodeHometownOutside || mind.HomeUnreachable) return false;
         if (board.Home is not { } home) return true;
         if (GuardsGatePost(board, type)) return mind.GatePost is null && board.GatePostsFree <= 0;
+        if (type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)
+            return mind.HomeGuardPost is not { Building: var held } || held != home;
 
-        var kind = type switch
-        {
-            TaskType.StandAtShopkeeperNode => HomeSpotKind.Shopkeeper,
-            TaskType.StandAtGeneralNode => HomeSpotKind.General,
-            _ => HomeSpotKind.Guard,
-        };
-        return Pick(home, kind, 0) is null && !(kind == HomeSpotKind.Guard && Pick(home, HomeSpotKind.General, 0) is not null);
+        var kind = type == TaskType.StandAtShopkeeperNode ? HomeSpotKind.Shopkeeper : HomeSpotKind.General;
+        return Pick(home, kind, 0) is null;
     }
 
     /// <summary>

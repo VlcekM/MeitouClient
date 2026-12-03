@@ -1303,7 +1303,7 @@ public sealed class AiMind
 
     /// <summary>
     /// The guard (or fallback general) post of its home building it holds for 38 / 268 Static guard
-    /// (<see cref="TownPlaceClaims.ClaimHomeGuardPosts"/>); null on another goal or when none was free. Not saved: a load draws again
+    /// (<see cref="TownPlaceClaims.ClaimHomeGuardPosts"/>); null when another goal is active or when none was free. Not saved: a load draws again
     /// (derived, not hashed).
     /// </summary>
     public SeatClaim? HomeGuardPost { get; set; }

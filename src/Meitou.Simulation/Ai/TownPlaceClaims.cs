@@ -528,43 +528,49 @@ sealed class TownPlaceClaims(PopulationData data)
 
     /// <summary>
     /// The town and home guard posts the members hold, reserved for every squad before any draws (as <see cref="ReserveSeats"/>).
-    /// Only posts matching the member's current goal are reserved, so a member switching between 38 / 268 and 157 frees its old post at once.
+    /// Only town posts matching a member's 157 goal and home guard posts matching an eligible 38 / 268 guard are reserved, so a member who stopped
+    /// guarding frees its post at once.
     /// </summary>
     void ReservePosts(World world)
     {
+        int hour = world.Hour;
         foreach (var squad in world.Squads.All)
         {
             foreach (var id in squad.Members)
             {
-                if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s)?.Ai is not { } mind)
+                if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s) is not { Ai: { } mind } cold)
                     continue;
 
                 var type = mind.Goal?.Task.Type ?? TaskType.None;
                 if (mind.TownPost is { } post && type == TaskType.StandAtGuardNodeHometownOutside)
                     PostsTakenOf(post.Building).Add(post.Index);
-                if (mind.HomeGuardPost is { } homePost
-                    && type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)
+                if (mind.HomeGuardPost is { } homePost && squad.Ai is { } board
+                    && HomeGuardOpen(world, board, squad, s, id, cold, mind, hour) == homePost.Building)
+                {
                     PostsTakenOf(homePost.Building).Add(homePost.Index);
+                }
             }
         }
     }
 
     /// <summary>
-    /// Gives members on 38 / 268 Static guard in a non-gate home building an unheld guard post of that home (<see cref="AiMind.HomeGuardPost"/>;
-    /// <c>FUN_14038ab50</c> and <c>FUN_14038c2f0</c> both skip nodes held by another character, <b>Verified</b>). When watching a visitor
-    /// (<see cref="AiMind.GuardVisitorHeld"/>), takes the nearest free guard post to it; otherwise keeps the held post or draws uniformly among free
-    /// guard posts, falling back to free general nodes (<c>FUN_14099e920</c>) when every guard post is taken (and to the standard pick as an engine
-    /// choice when every guard and general node is held).
+    /// Gives members with an open, eligible 38 / 268 Static guard goal in a non-gate home building an unheld guard post of that home
+    /// (<see cref="AiMind.HomeGuardPost"/>; <c>FUN_14038ab50</c> and <c>FUN_14038c2f0</c> both skip nodes held by another character, <b>Verified</b>).
+    /// Pre-claims before the first think and while idle so no member plans 38 / 268 without a free post; members active on another goal release theirs.
+    /// When watching a visitor (<see cref="AiMind.GuardVisitorHeld"/>), takes the nearest free guard post to it; otherwise keeps the held post or
+    /// draws uniformly among free guard posts, falling back to free general nodes (<c>FUN_14099e920</c>) when every guard post is taken, and holding
+    /// none when every guard and general node is held.
     /// </summary>
     public void ClaimHomeGuardPosts(World world, Blackboard board, Squad squad)
     {
+        int hour = world.Hour;
         for (int k = 0; k < squad.Members.Count; k++)
         {
             var id = squad.Members[k];
-            if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s)?.Ai is not { } mind)
+            if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s) is not { Ai: { } mind } cold)
                 continue;
 
-            var guardHome = GuardedHome(world, board, mind);
+            var guardHome = HomeGuardOpen(world, board, squad, s, id, cold, mind, hour);
             if (mind.HomeGuardPost is { } held && held.Building != guardHome) ReleaseHomeGuardPost(mind, held);
 
             if (guardHome is not null) ClaimHomeGuardPost(world, id, mind, guardHome);
@@ -572,16 +578,52 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// The home whose guard posts a member stands at: null when it stands at none (no usable home, an unreachable one, or a gate's post goal).
+    /// Whether <paramref name="building"/> has at least one spot of <paramref name="kind"/> unheld in the current cadence pass. Read-only in
+    /// parallel think: <see cref="_postTaken"/> is written only in the serial cadence step.
     /// </summary>
-    static TownBuilding? GuardedHome(World world, Blackboard board, AiMind mind)
+    public bool HasFreeSpot(TownBuilding building, HomeSpotKind kind)
+    {
+        var taken = _postTaken.GetValueOrDefault(building);
+        for (int i = 0; i < building.Spots.Count; i++)
+        {
+            if (building.Spots[i].Kind == kind && (taken is null || !taken.Contains(i))) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The non-gate home building a member can guard on 38 / 268 now: null when the home is missing, destroyed or unreachable, the member is down,
+    /// carried, imprisoned or running a non-guard goal (or claimed a turret before its first goal), or its role list has no open, eligible home guard
+    /// goal at <paramref name="hour"/>.
+    /// </summary>
+    static TownBuilding? HomeGuardOpen(World world, Blackboard board, Squad squad, int slot, CharacterId id, CharacterCold cold, AiMind mind,
+        int hour)
     {
         var home = board.Home;
         if (home is null || world.Fixtures.IsDestroyed(home) || mind.HomeUnreachable) return null;
+        if (!world.Characters.Next[slot].Alive || cold.IsImprisoned || !cold.CarriedBy.IsNone || cold.Medical is { Incapacitated: true })
+            return null;
 
-        var type = mind.Goal?.Task.Type ?? TaskType.None;
-        bool homeGuard = type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly;
-        return homeGuard && !AiSystem.GuardsGatePost(board, type) ? home : null;
+        if (mind.Goal is { } goal
+            && goal.Task.Type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly or TaskType.Idle))
+        {
+            return null;
+        }
+
+        if (mind.Goal is null && board.TurretClaims.ContainsKey(slot)) return null;
+
+        var roles = RolesOf(world, board, squad, id, cold);
+        for (int g = 0; g < roles.Count; g++)
+        {
+            var type = roles[g].Task.Type;
+            if (!roles[g].InWindow(hour) || type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly))
+                continue;
+
+            if (!AiSystem.GuardsGatePost(board, type) && TaskStart.Eligible(world, cold, type)) return home;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -594,13 +636,15 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Gives a member guarding <paramref name="home"/> its post there unless it holds one: the nearest free one to the visitor it watches
-    /// (<see cref="TakeNearVisitorPost"/>), else a drawn one. A held post is already in the taken set (<see cref="ReservePosts"/>).
+    /// Gives a member guarding <paramref name="home"/> its post there unless it holds one: when already on 38 / 268 watching a visitor
+    /// (<see cref="AiMind.GuardVisitorHeld"/>), the nearest free guard post to it (<see cref="TakeNearVisitorPost"/>); else a drawn one. A held
+    /// post is already in the taken set (<see cref="ReservePosts"/>).
     /// </summary>
     void ClaimHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home)
     {
         var taken = PostsTakenOf(home);
-        if (mind.GuardVisitorHeld is { } visitor && TakeNearVisitorPost(mind, home, visitor, taken)) return;
+        bool onGuard = mind.Goal?.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly;
+        if (onGuard && mind.GuardVisitorHeld is { } visitor && TakeNearVisitorPost(mind, home, visitor, taken)) return;
 
         if (mind.HomeGuardPost is not null) return;
 
