@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.World;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
 
@@ -76,6 +77,30 @@ public static class TownExit
     }
 
     /// <summary>
+    /// A player town's point outside its gates over the buildings of its gate set (<c>is gateway</c>) in list order: the first gate outside the
+    /// walls (<see cref="GatePoint"/>) or other linking building with an interior (<see cref="Away"/>); the town's centre with neither. A building
+    /// still under construction counts (<c>FUN_140929560</c> has no completion test, and an unfinished building has its doors); a ruin has no doors,
+    /// and one being rebuilt is left out too (engine choice). <paramref name="cache"/> is the caller's functionality cache (not shared between
+    /// threads).
+    /// </summary>
+    public static Vector2 Of(World world, GameDatabase db, IGateRegions? regions, PlayerTown town, Dictionary<string, GameRecord?> cache)
+    {
+        var centre = Flat(town.Position);
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Town != town.Number || site.Destroyed || site.Ruined) continue;
+            if (db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
+
+            var at = Flat(site.Position);
+            bool gate = TownBuildings.IsGate(db, r, cache);
+            if (gate && !(OwnCode(regions, site.Id) > 0)) return GatePoint(centre, at, site.Id, regions);
+            if (!gate && r.GetBool("links together") && r.GetReferences("interior").Count > 0) return Away(centre, at);
+        }
+
+        return centre;
+    }
+
+    /// <summary>
     /// A town's point by its handle: a placed town's (destroyed buildings left out), a player town's over its sites built or not, ruins left out
     /// (a gate outside the walls, or a building that links together with an interior). <paramref name="cache"/> is the caller's functionality
     /// cache (not shared between threads).
@@ -84,7 +109,7 @@ public static class TownExit
     {
         if (town.Site >= 0) return Of(data.Sites[town.Site], regions, world.Fixtures.IsDestroyed);
 
-        return PlayerPoint(world, data, regions, town, cache);
+        return world.Buildings.FindTown(town.PlayerTown) is { } player ? Of(world, data.Db, regions, player, cache) : default;
     }
 
     /// <summary>
@@ -128,29 +153,6 @@ public static class TownExit
         if (town.Site >= 0) return Flat(data.Sites[town.Site].Position);
 
         return world.Buildings.FindTown(town.PlayerTown) is { } t ? Flat(t.Position) : default;
-    }
-
-    /// <summary>
-    /// A player town's point over the buildings of its gate set (<c>is gateway</c>) in list order: the first gate outside the walls
-    /// (<see cref="GatePoint"/>) or other linking building with an interior (<see cref="Away"/>); the town's centre with neither. A building still
-    /// under construction counts (<c>FUN_140929560</c> has no completion test, and an unfinished building has its doors); a ruin has no doors, and
-    /// one being rebuilt is left out too (engine choice).
-    /// </summary>
-    static Vector2 PlayerPoint(World world, PopulationData data, IGateRegions? regions, CampaignTown town, Dictionary<string, GameRecord?> cache)
-    {
-        var centre = Centre(world, data, town);
-        foreach (var site in world.Buildings.All)
-        {
-            if (site.Town != town.PlayerTown || site.Destroyed || site.Ruined) continue;
-            if (data.Db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
-
-            var at = Flat(site.Position);
-            bool gate = TownBuildings.IsGate(data.Db, r, cache);
-            if (gate && !(OwnCode(regions, site.Id) > 0)) return GatePoint(centre, at, site.Id, regions);
-            if (!gate && r.GetBool("links together") && r.GetReferences("interior").Count > 0) return Away(centre, at);
-        }
-
-        return centre;
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Carrying;
@@ -31,9 +32,9 @@ public sealed partial class ProductionSystem
     /// </summary>
     public const float CarryOutMinutes = 5;
     /// <summary>
-    /// How far past a town's farthest building an intruder is carried out of the town (<b>Observed</b>: 200 beyond the town's edge).
+    /// How far past a town's gate an intruder is carried out of the town (<see cref="TownExit.Offset"/>, <b>Verified</b>: 200).
     /// </summary>
-    public const float OutsideTown = 200;
+    public const float OutsideTown = TownExit.Offset;
     /// <summary>
     /// The finders look this far for a body or an intruder (the sensed list's reach, an engine stand-in as the rescue job's).
     /// </summary>
@@ -788,6 +789,11 @@ public sealed partial class ProductionSystem
     #region Intruders (223 / 273)
 
     /// <summary>
+    /// Functionality cache for <see cref="TownExit.Of(World, GameDatabase, IGateRegions?, PlayerTown, Dictionary{string, GameRecord?})"/>.
+    /// </summary>
+    readonly Dictionary<string, GameRecord?> _gateFunctions = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The finders of jobs 223 (<c>FUN_14099c110</c>) and 273 (<c>FUN_14099c250</c>, whose own test is the carrier's town, docs/game/ai-tasks.md; the
     /// AI's: <see cref="Kidnap.TownDutySystem"/>) for a player character, <b>Verified</b> (<c>FUN_14099c110</c>: down by the character's isDown, not
     /// carried, special state 0, no race test, so a non-carriable one counts and a refused lift leaves the finder returning it; its sensed mask
@@ -818,7 +824,7 @@ public sealed partial class ProductionSystem
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
         }
 
-        return best is { } found ? (found, OutsideGoal(world, site, at, kind)) : null;
+        return best is { } found ? (found, OutsideGoal(world, site, kind)) : null;
     }
 
     /// <summary>
@@ -845,7 +851,7 @@ public sealed partial class ProductionSystem
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
         }
 
-        return best is { } found ? (found, OutsideTownGoal(world, town, at)) : null;
+        return best is { } found ? (found, OutsideTownGoal(world, town)) : null;
     }
 
     /// <summary>
@@ -858,8 +864,8 @@ public sealed partial class ProductionSystem
         var at = world.Characters.Next[slot].Position;
         var here = new Vector2(at.X, at.Z);
         var cold = world.Characters.Cold(slot)!;
-        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold) is { } town ? OutsideTownGoal(world, town, at) : here;
-        return EnclosedAt(world, at) is { } site ? OutsideGoal(world, site, at, kind) : here;
+        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold) is { } town ? OutsideTownGoal(world, town) : here;
+        return EnclosedAt(world, at) is { } site ? OutsideGoal(world, site, kind) : here;
     }
 
     /// <summary>
@@ -922,18 +928,18 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Where an intruder is put down (<c>Task_TakeIntruderOutside</c>, <b>Verified</b>: <c>FUN_140335480</c>): the point outside the building's first
     /// door (lowest door index), A + (A - B) x 1.1 (<see cref="Ai.AiSystem.DoorExit"/>); a building without a door has the town's exit point
-    /// (<see cref="OutsideTownGoal"/>, as the 274 variant does, which stands past the town's farthest building on the side of the carrier). The
-    /// original does not search for walkable ground; Meitou pulls an unwalkable point in towards the door (engine safeguard).
+    /// (<see cref="OutsideTownGoal"/>, as the 274 variant does). The original does not search for walkable ground; Meitou pulls an unwalkable door
+    /// exit in towards the door (engine safeguard).
     /// </summary>
-    Vector2 OutsideGoal(World world, BuildSite site, Vector3 from, ErrandKind kind)
+    Vector2 OutsideGoal(World world, BuildSite site, ErrandKind kind)
     {
         var town = world.Buildings.FindTown(site.Town);
-        if (kind == ErrandKind.OutOfTown && town is not null) return OutsideTownGoal(world, town, from);
+        if (kind == ErrandKind.OutOfTown && town is not null) return OutsideTownGoal(world, town);
         Fixture? door = null;
         foreach (var f in world.Fixtures.OfBuilding(site.Id))
             if (f.Kind == FixtureKind.Door && world.Fixtures.DoorSpotOf(f) is not null && (door is null || f.DoorIndex < door.DoorIndex)) door = f;
         if (door is null || world.Fixtures.DoorSpotOf(door) is not { } leaf)
-            return town is not null ? OutsideTownGoal(world, town, from) : new Vector2(site.Position.X, site.Position.Z);
+            return town is not null ? OutsideTownGoal(world, town) : new Vector2(site.Position.X, site.Position.Z);
 
         var centre = new Vector2(leaf.Centre.X, leaf.Centre.Z);
         var exit = AiSystem.DoorExit(centre, new Vector2(leaf.Normal.X, leaf.Normal.Z), new Vector2(site.Position.X, site.Position.Z));
@@ -941,16 +947,12 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Past the town's farthest building by <see cref="OutsideTown"/>, on the side of <paramref name="from"/> (the carrier).
+    /// The town's point outside its gates (<see cref="TownExit"/>, <c>Town::getPositionOutsideTownGates(200)</c>, <b>Verified</b>), the same point
+    /// the NPC carry-out 274 uses (<see cref="Kidnap.TownDutySystem"/>): 200 beyond the first gate outside the walls (or linking gateway building
+    /// with an interior), else the town's centre.
     /// </summary>
-    Vector2 OutsideTownGoal(World world, PlayerTown town, Vector3 from)
-    {
-        var origin = new Vector2(town.Position.X, town.Position.Z);
-        float far = 0;
-        foreach (var other in world.Buildings.All)
-            if (other.Town == town.Number) far = MathF.Max(far, Vector2.Distance(origin, new Vector2(other.Position.X, other.Position.Z)));
-        return Outward(world, origin, new Vector2(from.X, from.Z) - origin, far + OutsideTown);
-    }
+    Vector2 OutsideTownGoal(World world, PlayerTown town) =>
+        TownExit.Of(world, _db, world.SystemOf<LockSystem>()?.Regions, town, _gateFunctions);
 
     /// <summary>
     /// The point <paramref name="distance"/> from <paramref name="origin"/> along <paramref name="dir"/>, pulled in towards the origin until the
