@@ -243,6 +243,12 @@ internal sealed unsafe class GiScene : IDisposable
     const int TopRefits = 30;
 
     /// <summary>
+    /// The most instances that may differ from the top level's last build for it to be refitted over them rather than built again: a walking
+    /// character or a turning object changes its own, a new set of instances shifts the list and changes most.
+    /// </summary>
+    const int TopRefitChanges = 256;
+
+    /// <summary>
     /// A mesh's structure not used for this many frames is dropped.
     /// </summary>
     const int KeepFrames = 600;
@@ -944,8 +950,9 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// The top level, over this frame's instances: built again only when they are not those of its slot's last build (the eye still or walking,
     /// the origin and the object set hold, see ReuseTop). The instances are plain data, so equal bytes are an equal structure. Characters and the
-    /// near grass move: their structures were refitted this frame, so the top level is refitted over them (built again now and then, as it loses
-    /// quality).
+    /// near grass move: their structures were refitted this frame, so the top level is refitted over them, and over the few instances that
+    /// differ (a walking character's place, a turning object: an update may change the instances' definitions and transforms, not their count);
+    /// built again now and then, as it loses quality.
     /// </summary>
     void BuildTop(FrameSlot slot, FrameSlot topSlot, AccelerationStructure top)
     {
@@ -953,7 +960,9 @@ internal sealed unsafe class GiScene : IDisposable
         bool equal = ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is { } built
             && topSlot.BuiltLength == bytes.Length && bytes.SequenceEqual(built.AsSpan(0, bytes.Length));
         bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 }), same = equal && !moving;
-        bool refitTop = equal && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
+        bool close = equal || (ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is { } last
+            && topSlot.BuiltLength == bytes.Length && FewDiffer(bytes, last.AsSpan(0, bytes.Length), TopRefitChanges));
+        bool refitTop = close && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
         TopReused = same;
         if (same) return;
 
@@ -978,6 +987,25 @@ internal sealed unsafe class GiScene : IDisposable
         topSlot.Refits = refitTop ? topSlot.Refits + 1 : 0;
         topSlot.BuiltUpdatable = moving;
         RememberTop(topSlot, bytes);
+    }
+
+    /// <summary>
+    /// Whether at most <paramref name="limit"/> instances of <paramref name="now"/> differ from those of <paramref name="was"/> (as long).
+    /// </summary>
+    static bool FewDiffer(ReadOnlySpan<byte> now, ReadOnlySpan<byte> was, int limit)
+    {
+        int at = 0;
+        for (int differ = 0; differ <= limit; differ++)
+        {
+            at += now[at..].CommonPrefixLength(was[at..]);
+            if (at >= now.Length) return true;
+
+            // Past the differing instance.
+            at = (at / InstanceRecord.Size + 1) * InstanceRecord.Size;
+            if (at >= now.Length) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
