@@ -198,7 +198,7 @@ msgid "Reset graphics"
 msgstr "重置画面设置"
 
 msgid "Every graphics slider and Faithful / Meitou switch back to the game's defaults, also those only in the game's Tab panel."
-msgstr "所有画面滑块以及忠实/Meitou 开关都恢复为游戏默认值，仅存在于游戏 Tab 面板中的项目也同样恢复。"
+msgstr "所有画面滑块以及原版/Meitou 开关都恢复为原版游戏默认值，仅存在于原版游戏 Tab 面板中的项目也同样恢复。"
 
 msgid "The game is running: it saves its settings when it closes, over changes made here."
 msgstr "游戏正在运行：它关闭时会保存自己的设置，并覆盖这里的改动。"
@@ -468,7 +468,7 @@ msgid "All fixes"
 msgstr "全部修复"
 
 msgid "Every bug on this page as the game ships it, or every fix."
-msgstr "本页所有问题都按游戏原样，或全部修复。"
+msgstr "本页所有问题都按原版游戏原样，或全部修复。"
 
 msgid "Raids as written"
 msgstr "袭击按原始数据"
@@ -574,7 +574,7 @@ msgid "World tick alongside drawing"
 msgstr "世界步进与绘制并行"
 
 msgid "Faithful runs the world, then draws it, as the game does. Meitou runs the next world tick while the frame is drawn whenever the world is busy (big fights, crowds). Always on every frame: much higher frame rates with many characters. Running alongside can add up to 33 ms of input delay (one world tick)."
-msgstr "忠实：先运行世界，再绘制，与游戏一致。Meitou：世界繁忙时（大混战、人群拥挤），在绘制这一帧的同时运行下一个世界步进。始终每帧并行：角色很多时帧率会高得多。并行运行最多会带来 33 毫秒的输入延迟（一个世界步进）。"
+msgstr "原版：先运行世界，再绘制，与原版游戏一致。Meitou：世界繁忙时（大混战、人群拥挤），在绘制这一帧的同时运行下一个世界步进。始终每帧并行：角色很多时帧率会高得多。并行运行最多会带来 33 毫秒的输入延迟（一个世界步进）。"
 
 msgid "Upscaler sharpness"
 msgstr "放大锐度"
@@ -598,7 +598,7 @@ msgid "All graphics features"
 msgstr "全部画面特性"
 
 msgid "Every graphics feature as the game ships it, or every Meitou improvement. The quality settings stay as they are."
-msgstr "所有画面特性都按游戏原样，或全部启用 Meitou 改进。画质选项保持当前设置。"
+msgstr "所有画面特性都按原版游戏原样，或全部启用 Meitou 改进。画质选项保持当前设置。"
 
 msgid "Foliage ranges"
 msgstr "植被范围"
@@ -722,19 +722,19 @@ msgid "Clear cached files?"
 msgstr "清除缓存文件？"
 
 msgid "Faithful (off)"
-msgstr "忠实（关）"
+msgstr "原版（关）"
 
 msgid "Meitou (on)"
 msgstr "Meitou（开）"
 
 msgid "All Faithful"
-msgstr "全部忠实"
+msgstr "全部设为原版"
 
 msgid "All Meitou"
 msgstr "全部 Meitou"
 
 msgid "Faithful (in series)"
-msgstr "忠实（依次）"
+msgstr "原版（依次）"
 
 msgid "Meitou (when busy)"
 msgstr "Meitou（繁忙时）"
@@ -800,7 +800,7 @@ msgid "Adjust the camera rotation speed."
 msgstr "调整镜头旋转速度。"
 
 msgid "Every change on this page as the game plays, or every Meitou change."
-msgstr "本页所有改动都按游戏原样，或全部启用 Meitou 改动。"
+msgstr "本页所有改动都按原版游戏原样，或全部启用 Meitou 改动。"
 
 msgid "All gameplay changes"
 msgstr "全部玩法改动"
@@ -1298,7 +1298,7 @@ msgid "Splash screens"
 msgstr "启动画面"
 
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
-msgstr "忠实会在启动时显示游戏的 logo（忠实界面）；按任意键或点击可跳过。Meitou 则在游戏加载完成后直接显示菜单。"
+msgstr "原版会在启动时显示原版游戏的 logo（原版界面）；按任意键或点击可逐个跳过。Meitou 则在原版游戏加载完成后直接显示菜单。"
 
 msgid "Mod loading screens"
 msgstr "模组加载画面"
@@ -1310,7 +1310,7 @@ msgid "Shows this mod's loading screen pictures on the Meitou loading screen (In
 msgstr "在 Meitou 加载画面上显示此模组的加载画面图片（界面设置“模组加载画面”为 Meitou 时）。"
 
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
-msgstr "忠实只显示游戏自带的加载画面图片。Meitou 还会显示已启用的模组添加的图片（Meitou 界面）。"
+msgstr "原版只显示原版游戏自带的加载画面图片。Meitou 还会显示已启用的模组添加的图片（Meitou 界面）。"
 
 msgid "Main menu scene transitions"
 msgstr "主菜单场景转场"
@@ -1364,7 +1364,7 @@ msgid "Low also turns the costliest Meitou effects off (indirect light, light sh
 msgstr "低还会关闭 Meitou 中最耗性能的效果（间接光照、光柱、云、环境光遮蔽、Meitou 阴影与水面）。抗锯齿和渲染比例保持不变。"
 
 msgid "FAITHFUL"
-msgstr "忠实"
+msgstr "原版"
 
 msgid "Planetshine"
 msgstr "星月微光"
@@ -1415,19 +1415,19 @@ msgid "Every graphics feature is Meitou."
 msgstr "所有画面特性均为 Meitou。"
 
 msgid "Every graphics feature is as the game ships it."
-msgstr "所有画面特性均按游戏原样。"
+msgstr "所有画面特性均按原版游戏原样。"
 
 msgid "Every gameplay change is Meitou."
 msgstr "所有玩法改动均为 Meitou。"
 
 msgid "Every gameplay change is as the game ships it."
-msgstr "所有玩法改动均按游戏原样。"
+msgstr "所有玩法改动均按原版游戏原样。"
 
 msgid "Every fix is Meitou."
 msgstr "所有修复均为 Meitou。"
 
 msgid "Every fix is as the game ships it."
-msgstr "所有修复均按游戏原样。"
+msgstr "所有修复均按原版游戏原样。"
 
 msgid "Select All"
 msgstr "全选"
@@ -1988,13 +1988,13 @@ msgid "Install a version first (Versions): its settings are shown here."
 msgstr "先安装一个版本（版本页），这里才会显示它的设置。"
 
 msgid "Every graphics setting back to the game's defaults, also those only in the game's Tab panel."
-msgstr "把所有画面设置恢复为游戏默认值，包括只在游戏 Tab 面板里的那些。"
+msgstr "把所有画面设置恢复为原版游戏默认值，包括只在原版游戏 Tab 面板里的那些。"
 
 msgid "{1}: {2} settings"
 msgstr "{1}：{2} 项设置"
 
 msgid "Faithful"
-msgstr "忠实"
+msgstr "原版"
 
 msgid "1 change from the game"
 msgstr "与原版有 1 处不同"
@@ -2380,70 +2380,70 @@ msgid "FSR 3: AMD's, any GPU, needs the FidelityFX library (amd_fidelityfx_vk.dl
 msgstr "FSR 3：AMD 的方案，适用于任何显卡，需要 FidelityFX 库（amd_fidelityfx_vk.dll、libamd_fidelityfx_vk.so）。DLSS：NVIDIA 的方案，需要 Windows 和 RTX 40 系列或更新的显卡，需要 Streamline 的帧生成 DLL（sl.dlss_g.dll、nvngx_dlssg.dll、sl.reflex.dll、sl.pcl.dll），并会开启 Reflex。启动时生效。"
 
 msgid "Faithful runs the world, then draws it, as the game does. Meitou runs the next world tick while the frame is drawn whenever the world is busy (big fights, crowds), Always on every frame: much higher frame rates with many characters, up to 33 ms more input delay."
-msgstr "忠实：先运行世界再绘制，与游戏一致。Meitou／繁忙时：世界繁忙（大混战、人群拥挤）时，在绘制这一帧的同时运行下一个世界步进。Meitou／每帧：每帧都并行，角色很多时帧率会高得多，最多增加 33 毫秒输入延迟。"
+msgstr "原版：先运行世界再绘制，与原版游戏一致。Meitou／繁忙时：世界繁忙（大混战、人群拥挤）时，在绘制这一帧的同时运行下一个世界步进。Meitou／每帧：每帧都并行，角色很多时帧率会高得多，最多增加 33 毫秒输入延迟。"
 
 msgid "Faithful: 8 nearest"
-msgstr "忠实：最近 8 格"
+msgstr "原版：最近 8 格"
 
 msgid "Faithful: CSM"
-msgstr "忠实：CSM"
+msgstr "原版：CSM"
 
 msgid "Faithful: black haze"
-msgstr "忠实：黑色雾气"
+msgstr "原版：黑色雾气"
 
 msgid "Faithful: clip"
-msgstr "忠实：截断"
+msgstr "原版：截断"
 
 msgid "Faithful: flat"
-msgstr "忠实：平面"
+msgstr "原版：平面"
 
 msgid "Faithful: flat ambient"
-msgstr "忠实：均匀环境光"
+msgstr "原版：均匀环境光"
 
 msgid "Faithful: flat haze"
-msgstr "忠实：均匀雾气"
+msgstr "原版：均匀雾气"
 
 msgid "Faithful: flat night"
-msgstr "忠实：均匀夜景"
+msgstr "原版：均匀夜景"
 
 msgid "Faithful: full"
-msgstr "忠实：完整"
+msgstr "原版：完整"
 
 msgid "Faithful: full detail"
-msgstr "忠实：完整细节"
+msgstr "原版：完整细节"
 
 msgid "Faithful: game-like"
-msgstr "忠实：接近原版"
+msgstr "原版：接近原版游戏"
 
 msgid "Faithful: hard-edged"
-msgstr "忠实：硬边"
+msgstr "原版：硬边"
 
 msgid "Faithful: original ambient"
-msgstr "忠实：原版环境光"
+msgstr "原版：原版游戏的环境光"
 
 msgid "Faithful: per layer"
-msgstr "忠实：按图层"
+msgstr "原版：按图层"
 
 msgid "Faithful: per-face tangents"
-msgstr "忠实：逐面切线"
+msgstr "原版：逐面切线"
 
 msgid "Faithful: plain"
-msgstr "忠实：普通"
+msgstr "原版：普通"
 
 msgid "Faithful: starfield texture"
-msgstr "忠实：星空贴图"
+msgstr "原版：星空贴图"
 
 msgid "Faithful: strength 1"
-msgstr "忠实：强度 1"
+msgstr "原版：强度 1"
 
 msgid "Faithful: terrain only"
-msgstr "忠实：仅地面"
+msgstr "原版：仅地面"
 
 msgid "Faithful: the game's"
-msgstr "忠实：游戏自带"
+msgstr "原版：原版游戏自带"
 
 msgid "Faithful: the meshes' own"
-msgstr "忠实：网格自带"
+msgstr "原版：网格自带"
 
 msgid "Meitou: SSAO"
 msgstr "Meitou：SSAO"
@@ -2605,7 +2605,7 @@ msgid "Fade dust and fog sprites where they meet the ground and walls, light the
 msgstr "让尘土与雾的贴片在与地面、墙面相接处淡出，由太阳和阴影照亮，并像周围地面一样被雾笼罩。关闭后它们保持硬边、扁平。"
 
 msgid "Faithful: every graphics feature as the game ships it."
-msgstr "忠实：所有画面特性都按游戏原样。"
+msgstr "原版：所有画面特性都按原版游戏原样。"
 
 msgid "Farms, mines, wells and generators away from your squads keep working. In the game they stop while their area is unloaded, and only farms catch up when you come back."
 msgstr "离小队很远的农场、矿场、水井和发电机继续运作。游戏里它们所在区域卸载后会停工，只有农场会在你回来时补上。"
@@ -3601,7 +3601,7 @@ msgid "CANCEL"
 msgstr "取消"
 
 msgid "the game ships SSAO but has it disabled"
-msgstr "游戏自带 SSAO 但已禁用"
+msgstr "原版游戏自带 SSAO 但已禁用"
 
 msgid "against banding in smooth gradients; the game has none"
 msgstr "防止平滑渐变中的色带；游戏没有此功能"
@@ -4364,7 +4364,7 @@ msgid "Pause while loading"
 msgstr "加载时暂停"
 
 msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
-msgstr "忠实，与游戏相同：当镜头来到尚未加载的地方（跳到远处的小队）时，游戏会暂停并显示“加载中...”直到加载完成。Meitou：加载时游戏继续运行。"
+msgstr "原版（与原版游戏一致）：当镜头来到尚未加载的地方（跳到远处的小队）时，原版游戏会暂停并显示“加载中...”直到加载完成。Meitou：加载时游戏继续运行。"
 
 msgid "Camera stays near your squads"
 msgstr "镜头停留在小队附近"
@@ -4382,7 +4382,7 @@ msgid "Animals pick up items"
 msgstr "动物拾取物品"
 
 msgid "Faithful, as in the game: your pack animals pick up an item you point them at, into the bag they wear (or wear a bag they pick up). Meitou: only people pick items up, and an animal only a limb to carry in its mouth."
-msgstr "忠实，与游戏相同：你的驮兽会把你指向的物品捡进它背着的包里（或背上它捡起的包）。Meitou：只有人会拾取物品，动物只会用嘴叼一条肢体。"
+msgstr "原版（与原版游戏一致）：你的驮兽会把你指向的物品捡进它背着的包里（或背上它捡起的包）。Meitou：只有人会拾取物品，动物只会用嘴叼一条肢体。"
 
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "为选中的建筑描边和着色，并用右键将执行的操作的颜色为光标下的建筑描边和着色，与光标下的角色一样，显示其内部时除外。"
@@ -4442,7 +4442,7 @@ msgid "Water wave resolution"
 msgstr "水波分辨率"
 
 msgid "Faithful cascades"
-msgstr "忠实级联"
+msgstr "原版级联"
 
 msgid "Meitou cascades"
 msgstr "Meitou 级联"
@@ -5017,7 +5017,7 @@ msgid "OVERWRITE SAVE"
 msgstr "覆盖存档"
 
 msgid "Meitou - Faithful UI"
-msgstr "Meitou - 忠实界面"
+msgstr "Meitou - 原版界面"
 
 msgid "Save or load still in progress"
 msgstr "保存或读取仍在进行中"
@@ -5492,7 +5492,7 @@ msgstr "隔着柜台交谈"
 
 #. machine-translated
 msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a counter, your character often walks round the counter to stand behind them. Meitou: shopkeepers can be reached from the customer's side of the counter."
-msgstr "忠实，与原版游戏一致：要与柜台后的店主交谈或交易时，你的角色常常会绕过柜台走到店主身后。Meitou：可以从柜台的顾客一侧与店主交谈。"
+msgstr "原版（与原版游戏一致）：要与柜台后的店主交谈或交易时，你的角色常常会绕过柜台走到店主身后。Meitou：可以从柜台的顾客一侧与店主交谈。"
 
 #. machine-translated
 msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
@@ -6217,7 +6217,7 @@ msgid "Unavailable menu rows"
 msgstr "不可用的菜单项"
 
 msgid "Greyed: a menu row your selection can't do now, such as First Aid without a medkit, is greyed; Shift-click it to set up the job anyway. Faithful: every row as in the game."
-msgstr "灰显：所选角色当前无法执行的菜单项（例如没有急救包时的急救）会灰显；按住 Shift 点击仍可设为工作。原版：所有菜单项与游戏一致。"
+msgstr "灰显：所选角色当前无法执行的菜单项（例如没有急救包时的急救）会灰显；按住 Shift 点击仍可设为工作。原版：所有菜单项与原版游戏一致。"
 
 #. machine-translated
 msgid "Lockpick chance on the pointer"
@@ -6903,7 +6903,7 @@ msgstr "Meitou 正在用 CPU（{1}）而不是显卡绘制，因此运行非常�
 
 #. machine-translated
 msgid "{1} deleted; the look is Faithful."
-msgstr "{1} 已删除；外观回到忠实。"
+msgstr "{1} 已删除；外观回到原版。"
 
 #. machine-translated
 msgid "Delete {1}? Its file goes; the look goes back to {2}."
@@ -6919,7 +6919,7 @@ msgstr "Meitou 外观：{1}。"
 
 #. machine-translated
 msgid "Faithful look: {1}."
-msgstr "忠实外观：{1}。"
+msgstr "原版外观：{1}。"
 
 #. machine-translated
 msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
