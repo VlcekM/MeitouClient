@@ -225,8 +225,9 @@ internal sealed class NavMeshService : IDisposable
     /// <summary>
     /// Keeps the region of a loaded zone's pruned polygons that <paramref name="at"/> stands on, and what it reaches across the loaded borders, and
     /// publishes it: a walker on ground its zone's own seeds do not reach, whose way to a seed leads through a zone that is not loaded (a save loaded
-    /// in the middle of a zone, docs/game/pathfinding.md "Zone borders"). Not cached: the cache holds the zone's own pruning. True when the kept set
-    /// grew.
+    /// in the middle of a zone, docs/game/pathfinding.md "Zone borders"). A closed island that reaches no unloaded border (a roof parapet, wall top or
+    /// rock) stays pruned so the walker snaps back onto the connected mesh instead of being trapped on it (#1891). Not cached: the cache holds the
+    /// zone's own pruning. True when the kept set grew.
     /// </summary>
     public bool KeepAt(Vector3 at)
     {
@@ -237,21 +238,40 @@ internal sealed class NavMeshService : IDisposable
                 return false;
 
             var test = (bool[])kept.Clone();
-            if (!SeedPruner.Extend(mesh, test, [at], Settings)) return false;
+            if (!SeedPruner.ExtendAcross(mesh, test, [at], Settings)) return false;
+
+            var trial = ZoneKeptClosure.Resolve(_full, Settings, WithStanding(zone, at));
+            if (!ZoneKeptClosure.ReachesUnloadedBorder(_full, _live, trial)) return false;
 
             (_standing.TryGetValue(zone, out var points) ? points : _standing[zone] = []).Add(at);
-            Walkability.SetWorld(Publish(Walkability.World));
+            Walkability.SetWorld(Publish(Walkability.World, trial));
             return true;
         }
     }
 
     /// <summary>
-    /// Resolves the loaded zones' kept sets (<see cref="ZoneKeptClosure.Resolve"/>) and returns <paramref name="world"/> with every zone whose set
-    /// changed, or which it lacks, published again (<see cref="NavWorld.With"/> relinks its borders). Under <see cref="_publishLock"/>.
+    /// A copy of <see cref="_standing"/> with <paramref name="at"/> added to <paramref name="zone"/>, for testing whether it reaches an unloaded
+    /// border before committing it.
     /// </summary>
-    NavWorld Publish(NavWorld world)
+    Dictionary<ZoneCoordinate, List<Vector3>> WithStanding(ZoneCoordinate zone, Vector3 at)
     {
-        foreach (var (zone, keep) in ZoneKeptClosure.Resolve(_full, Settings, _standing))
+        var copy = new Dictionary<ZoneCoordinate, List<Vector3>>(_standing);
+        copy[zone] = _standing.TryGetValue(zone, out var points) ? [.. points, at] : [at];
+        return copy;
+    }
+
+    /// <summary>
+    /// Resolves the loaded zones' kept sets (<see cref="ZoneKeptClosure.Resolve"/>) and publishes them. Under <see cref="_publishLock"/>.
+    /// </summary>
+    NavWorld Publish(NavWorld world) => Publish(world, ZoneKeptClosure.Resolve(_full, Settings, _standing));
+
+    /// <summary>
+    /// Returns <paramref name="world"/> with every zone whose kept set in <paramref name="resolved"/> changed, or which it lacks, published again
+    /// (<see cref="NavWorld.With"/> relinks its borders). Under <see cref="_publishLock"/>.
+    /// </summary>
+    NavWorld Publish(NavWorld world, Dictionary<ZoneCoordinate, bool[]> resolved)
+    {
+        foreach (var (zone, keep) in resolved)
         {
             if (_live.TryGetValue(zone, out var before) && before.AsSpan().SequenceEqual(keep) && world.Find(zone) is not null)
                 continue;

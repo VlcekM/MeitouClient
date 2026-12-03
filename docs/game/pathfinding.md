@@ -834,7 +834,12 @@ polygons vs Meitou's unpruned polygons sampled every 25 units): with own seeds a
 applies on that side, so ground enclosed by a building straddling the line is kept only if either zone's seeds reach it: **Observed** (World's End, issue
 #144) the terrain inside the Ancient Citadel's hollow concrete base (zones 26.13/26.12, 124 polygons, nothing in the original's tile) was such an island
 and NPCs spawned there could not leave. A path that fails from a pruned polygon keeps the region the walker stands on (`NavMeshService.KeepAt`, kept while
-the zone is loaded, not cached) and asks again.
+the zone is loaded, not cached) and asks again, only within `SeedDistance` 4 in plan and in height (`SeedPruner.ExtendAcross`) and only when the
+newly-kept region reaches an open border edge facing an unloaded zone (`ZoneKeptClosure.ReachesUnloadedBorder`): a closed pruned island (a roof
+parapet, wall top or rock) stays pruned so a walker on it snaps back onto the connected mesh instead of being trapped on the island. **Observed**
+(#1891, a player's Bughouse in zone 17.38): its roof parapet top (y 666.1..666.6, 9..10 over the roof floor 656.6..659.1) is a pruned interior
+ring; before the border check, a failed path from a walker on the parapet kept that ring and every subsequent move off it returned `ShutOff`,
+whereas with the ring kept pruned the walker snaps 3.6 units to the roof floor and walks down off it.
 **Observed** (a player save): a character in 14.26, 2,300 from its borders, stood on a pruned polygon and could not path; the original
 `tile14.26.hkt` has a polygon under it (y 702). **Observed** (World's End, zones 25..27 × 12..14, `meitou-tools navmesh --around 1`): with neighbour seeds
 zone 26.14 kept 7,943 polygons in raster order and 3,790 in reverse; with the closure every order gives the same kept sets and paths.

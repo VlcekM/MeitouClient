@@ -40,7 +40,7 @@ internal static class ZoneKeptClosure
         foreach (var (zone, mesh) in full)
         {
             if (standing?.GetValueOrDefault(zone) is { Count: > 0 } points)
-                SeedPruner.Extend(mesh, keep[zone], points, s);
+                SeedPruner.ExtendAcross(mesh, keep[zone], points, s);
 
             foreach (var (dx, dz) in Sides)
             {
@@ -66,6 +66,35 @@ internal static class ZoneKeptClosure
         }
 
         return keep;
+    }
+
+    /// <summary>
+    /// Whether any polygon kept in <paramref name="after"/> and not in <paramref name="before"/> has an open edge on a zone border whose neighbour
+    /// is inside the world grid and not in <paramref name="full"/>: a pruned region that reaches no unloaded border is a closed island (a parapet,
+    /// wall top or rock), not ground waiting for an unloaded neighbour's seed (#1891).
+    /// </summary>
+    public static bool ReachesUnloadedBorder(
+        IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full,
+        IReadOnlyDictionary<ZoneCoordinate, bool[]> before,
+        IReadOnlyDictionary<ZoneCoordinate, bool[]> after)
+    {
+        foreach (var (zone, mesh) in full)
+        {
+            var prev = before.GetValueOrDefault(zone);
+            var next = after[zone];
+            foreach (var (dx, dz) in Sides)
+            {
+                var neighbour = new ZoneCoordinate(zone.X + dx, zone.Y + dz);
+                if (!neighbour.IsInsideGrid || full.ContainsKey(neighbour)) continue;
+
+                foreach (var (p, _) in mesh.BorderEdges(dx, dz, skipLinked: false, keep: next))
+                {
+                    if (prev is null || !prev[p]) return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
