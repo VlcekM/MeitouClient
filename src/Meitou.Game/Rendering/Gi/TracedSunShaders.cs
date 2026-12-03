@@ -118,6 +118,16 @@ static class TracedSunShaders
     public const byte VolumeSolids = Solids;
 
     /// <summary>
+    /// What of <see cref="VolumeSolids"/> stands still, which the sun map keeps from frame to frame (<see cref="TracedSunCache"/>).
+    /// </summary>
+    public const byte VolumeStill = Objects | Foliage | SmallFoliage;
+
+    /// <summary>
+    /// What of <see cref="VolumeSolids"/> moves, which the sun map traces every frame.
+    /// </summary>
+    public const byte VolumeMovers = Characters | Moving;
+
+    /// <summary>
     /// The fine terrain grid (smooth, 8 apart: <see cref="GiScene"/>) is asked from a point this many units above the surface, plus a share of the
     /// distance (<see cref="FineTerrainLiftPerUnit"/>), along the whole ray: the grid is not the drawn ground (its displacement, the curved outline),
     /// so a ray from the ground itself would hit its own facets, while the 24-unit blind range it had let the ground at a cliff's foot see the sun

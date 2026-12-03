@@ -275,7 +275,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// The foliage the block is rebuilt from, nearest first (reused between rebuilds).
     /// </summary>
-    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> _rayFoliage = [];
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> _rayFoliage = [];
 
     /// <summary>
     /// The traced sun's grass (<see cref="TracedGrass"/>), made the first frame that traces it.
@@ -430,6 +430,11 @@ internal sealed unsafe class GiScene : IDisposable
     /// held, so the sun map's cache of the ground holds (<see cref="TracedSunCache"/>).
     /// </summary>
     public ulong GroundHash { get; private set; }
+
+    /// <summary>
+    /// The still solids of each update compared with the last's, for the sun map's cache (noted while the sun is traced).
+    /// </summary>
+    public TracedSunChanges SunChanges { get; } = new();
 
     /// <summary>
     /// The object and foliage meshes with a bottom-level structure.
@@ -630,6 +635,7 @@ internal sealed unsafe class GiScene : IDisposable
         if (SkipWorld) foliage = null;
         if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
         if (objects is not null) AddFarObjects(objects, lamps);
+        SunChanges.Finish();
         _compaction.Flush(Open);
         UpdateCasters();
         UpdateGrass(eye, foliage);
@@ -790,6 +796,22 @@ internal sealed unsafe class GiScene : IDisposable
             (record.Texture, record.AlphaTexture) = mesh.Textures[part];
             _records.Add(record);
         }
+
+        if (Traced) NoteFoliage(_instances.Count - count, count, firstRecord);
+    }
+
+    /// <summary>
+    /// The <paramref name="count"/> foliage instances from <paramref name="start"/> on, whose records start at <paramref name="firstRecord"/>, among
+    /// the sun map's still solids.
+    /// </summary>
+    void NoteFoliage(int start, int count, int firstRecord)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            int end = i + 1 < _foliageBlock.Count ? (int)(_foliageBlock[i + 1].CustomIndexAndMask & 0xFFFFFF) : _foliageRecords.Count;
+            var sphere = _foliageSpheres[i];
+            NoteStill(start + i, firstRecord + end, new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
+        }
     }
 
     /// <summary>
@@ -843,6 +865,21 @@ internal sealed unsafe class GiScene : IDisposable
 
         var flags = GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr | (cut ? GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr : 0);
         _instances.Add(InstanceRecord.Of(world, first, moving ? TracedSunShaders.Moving : TracedSunShaders.Objects, entry.Blas.Address, flags));
+        if (Traced && !moving) NoteStill(_instances.Count - 1, _records.Count, inst.Centre, inst.Radius);
+    }
+
+    /// <summary>
+    /// Instance <paramref name="instance"/>, whose records end at <paramref name="recordsEnd"/>, among the sun map's still solids
+    /// (<see cref="SunChanges"/>): its instance without its first record's index (which moves as the list does), and its records.
+    /// </summary>
+    void NoteStill(int instance, int recordsEnd, Vector3 centre, float radius)
+    {
+        var r = _instances[instance];
+        int first = (int)(r.CustomIndexAndMask & 0xFFFFFF);
+        r.CustomIndexAndMask &= 0xFF000000;
+        ulong placement = TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(new ReadOnlySpan<InstanceRecord>(in r)));
+        var records = CollectionsMarshal.AsSpan(_records)[first..recordsEnd];
+        SunChanges.Note(TracedSunChanges.Key(placement, records), centre, radius);
     }
 
     /// <summary>
@@ -1226,6 +1263,11 @@ internal sealed unsafe class GiScene : IDisposable
     readonly List<(FoliageRayMesh Mesh, int Part)> _foliageSources = [];
 
     /// <summary>
+    /// Per foliage block instance, its bounding sphere (world centre, radius).
+    /// </summary>
+    readonly List<Vector4> _foliageSpheres = [];
+
+    /// <summary>
     /// The origin the block's transforms are relative to, and the eye it was gathered at.
     /// </summary>
     Vector3 _foliageOrigin, _foliageEye;
@@ -1270,6 +1312,7 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageBlock.Clear();
         _foliageRecords.Clear();
         _foliageSources.Clear();
+        _foliageSpheres.Clear();
         _foliageCasterList.Clear();
         _rayFoliage.Clear();
 
@@ -1281,10 +1324,10 @@ internal sealed unsafe class GiScene : IDisposable
 
         // Room for the terrain and the objects.
         int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
-        foreach (var (mesh, transform, _) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room) break;
-            AddFoliage(mesh, transform, TracedSunShaders.Foliage);
+            AddFoliage(mesh, transform, sphere, TracedSunShaders.Foliage);
         }
 
         if (Casters) AddSmallFoliage(eye, foliage, room + SmallFoliageInstances);
@@ -1301,17 +1344,17 @@ internal sealed unsafe class GiScene : IDisposable
         // The largest on screen first while the budget lasts (the list's distance is the distance over the radius).
         foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize, _foliageAngle = CasterAngle);
         _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-        foreach (var (mesh, transform, _) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
-            AddFoliage(mesh, transform, TracedSunShaders.SmallFoliage);
+            AddFoliage(mesh, transform, sphere, TracedSunShaders.SmallFoliage);
         }
     }
 
     /// <summary>
     /// A foliage instance into the block, unless its structure is not built yet (the block is then incomplete).
     /// </summary>
-    void AddFoliage(FoliageRayMesh mesh, in Matrix4x4 transform, byte mask)
+    void AddFoliage(FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask)
     {
         var entry = FoliageEntryFor(mesh);
         if (entry is null)
@@ -1326,6 +1369,7 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageCasterList.Add((CasterHash(entry.CasterIdentity, in world), world.Translation, 32));
         world.Translation -= _foliageOrigin;
         _foliageBlock.Add(InstanceRecord.Of(world, (uint)_foliageRecords.Count, mask, entry.Blas.Address));
+        _foliageSpheres.Add(sphere);
         for (int k = 0; k < entry.Records.Length; k++)
         {
             _foliageRecords.Add(entry.Records[k]);
@@ -1454,5 +1498,4 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     #endregion
-
 }

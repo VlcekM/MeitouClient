@@ -4570,7 +4570,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <paramref name="minAngle"/>), none past the range its group is drawn to (<see cref="RangeOf"/>), each at the level it is drawn at from
     /// <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
     /// </summary>
-    internal void RayInstances(Vector3 eye, float range, float minRadius, List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into,
+    internal void RayInstances(Vector3 eye, float range, float minRadius,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0)
     {
         _rayEye = eye;

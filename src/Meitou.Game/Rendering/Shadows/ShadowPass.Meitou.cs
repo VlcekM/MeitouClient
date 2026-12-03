@@ -888,10 +888,11 @@ public sealed unsafe partial class ShadowPass
     /// Where layer <paramref name="layer"/> was last traced: the cell at its square's centre (its texels along right and up), its plane's place
     /// along the sun's direction, its basis and its half side.
     /// </summary>
-    internal (int X, int Y, float Plane, Vector3 Right, Vector3 Toward, float Half) SunMapPlacement(int layer)
+    internal (int X, int Y, float Plane, Vector3 Right, Vector3 Up, Vector3 Toward, float Half) SunMapPlacement(int layer)
     {
         var kept = _sunMapTraced[layer];
-        return ((int)MathF.Round(kept.X / kept.Texel), (int)MathF.Round(kept.Y / kept.Texel), kept.Plane, kept.Right, kept.Toward, kept.Half);
+        int x = (int)MathF.Round(kept.X / kept.Texel), y = (int)MathF.Round(kept.Y / kept.Texel);
+        return (x, y, kept.Plane, kept.Right, kept.Up, kept.Toward, kept.Half);
     }
 
     /// <summary>

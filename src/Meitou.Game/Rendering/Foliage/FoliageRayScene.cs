@@ -85,14 +85,15 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
 
     /// <summary>
     /// Adds every laid-out instance whose bounding radius is at least <paramref name="minRadius"/> and whose bounding sphere comes within
-    /// <paramref name="range"/> of <paramref name="eye"/>, with its mesh, transform and distance. Instances of <paramref name="belowRadius"/> and
+    /// <paramref name="range"/> of <paramref name="eye"/>, with its mesh, transform, distance and bounding sphere. Instances of <paramref name="belowRadius"/> and
     /// up are left out (the traced sun's small foliage, past what the probes hold). With <paramref name="minAngle"/> above 0 only the instances
     /// whose radius is at least that share of their distance (their size on screen), and the list's distance is then the distance over the radius
     /// (the largest on screen sorts first). A group is taken no further than <paramref name="drawn"/> says it is drawn: past it the rays saw plants
     /// the frame does not show, whose shadows lay on far hills with nothing above them. With <paramref name="level"/> an instance is taken at the
     /// generated level the frame draws it at (0: the mesh itself). Render thread (it may register bindless entries).
     /// </summary>
-    public void Instances(Vector3 eye, float range, float minRadius, List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into,
+    public void Instances(Vector3 eye, float range, float minRadius,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0, Func<FoliageGroup, float>? drawn = null,
         Func<FoliageGroup, Vector4, int>? level = null)
     {
@@ -119,7 +120,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// </summary>
     void AddInstances(FoliageGroup g, FoliageRayMesh mesh, Vector3 eye,
         (float Range, float MinRadius, float BelowRadius, float MinAngle) limits,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> into, Func<FoliageGroup, Vector4, int>? level)
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into, Func<FoliageGroup, Vector4, int>? level)
     {
         var (range, minRadius, belowRadius, minAngle) = limits;
 
@@ -130,8 +131,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             if (d > range) continue;
 
             var drawn = level is null ? mesh : LevelMesh(g.Asset, level(g, r.Sphere)) ?? mesh;
-            if (minAngle <= 0) into.Add((drawn, r.Transform, d));
-            else if (r.Sphere.W >= minAngle * d) into.Add((drawn, r.Transform, MathF.Max(d, 0) / r.Sphere.W));
+            if (minAngle <= 0) into.Add((drawn, r.Transform, d, r.Sphere));
+            else if (r.Sphere.W >= minAngle * d) into.Add((drawn, r.Transform, MathF.Max(d, 0) / r.Sphere.W, r.Sphere));
         }
     }
 

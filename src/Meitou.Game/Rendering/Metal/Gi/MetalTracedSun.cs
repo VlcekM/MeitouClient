@@ -216,7 +216,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
         Make();
-        var p = TracedSunVolume.Params.For(shadow, scene.Origin, scene.GroundHash);
+        var p = TracedSunVolume.Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges);
 
         var cmd = (MetalCommandList)ctx.BeginNative("traced sun volume");
         cmd.BindPipeline(_volumePass.Pipeline);

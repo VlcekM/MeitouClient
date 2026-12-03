@@ -195,6 +195,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     public ulong GroundHash { get; private set; }
 
     /// <summary>
+    /// The still solids of each update compared with the last's, for the sun map's cache (noted while the sun is traced).
+    /// </summary>
+    public TracedSunChanges SunChanges { get; } = new();
+
+    /// <summary>
     /// The foliage instances in this frame's top level.
     /// </summary>
     public int FoliageInstances { get; private set; }
@@ -235,6 +240,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         GroundHash = HashGround();
         if (objects is not null) AddObjects(eye, objects, lamps);
         if (foliage is not null) AddFoliageBlock(eye, foliage);
+        SunChanges.Finish();
         UpdateGrass(eye, foliage);
         UpdateCharacters(eye, characters);
         Evict();
@@ -325,6 +331,22 @@ internal sealed unsafe class MetalGiScene : IDisposable
 
         // A part its material cuts makes the instance report candidates, whose records hold the map for the sun.
         Add(entry, world, TracedSunShaders.Objects, cut ? NoCulling | NotOpaque : NoCulling, first);
+        if (Casters) NoteStill(entry, (int)first, inst.Centre, inst.Radius);
+    }
+
+    /// <summary>
+    /// The last instance, of <paramref name="bottom"/> with its records from <paramref name="first"/> on, among the sun map's still solids
+    /// (<see cref="SunChanges"/>): its descriptor without its first record and its structure's place in the list (which move as the list does), its
+    /// structure, and its records.
+    /// </summary>
+    void NoteStill(MetalBottomLevel bottom, int first, Vector3 centre, float radius)
+    {
+        var i = _instances[^1];
+        (i.UserId, i.Structure) = (0, 0);
+        ulong placement = TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(new ReadOnlySpan<Instance>(in i)));
+        placement = (placement ^ (ulong)bottom.Structure.NativePtr) * 1099511628211;
+        var records = CollectionsMarshal.AsSpan(_records)[first..];
+        SunChanges.Note(TracedSunChanges.Key(placement, records), centre, radius);
     }
 
     /// <summary>
@@ -450,12 +472,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The foliage block: rebuilt now and then (the foliage does not move), not every frame (the walk over every zone is not cheap).
     /// </summary>
-    readonly List<(MetalBottomLevel Entry, Matrix4x4 World, FoliageRayMesh Mesh, byte Mask)> _foliage = [];
+    readonly List<(MetalBottomLevel Entry, Matrix4x4 World, FoliageRayMesh Mesh, byte Mask, Vector4 Sphere)> _foliage = [];
 
     /// <summary>
     /// The candidates of a rebuild.
     /// </summary>
-    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance)> _rayFoliage = [];
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> _rayFoliage = [];
 
     /// <summary>
     /// The eye, update and foliage generation the block was gathered at, and whether every mesh had its structure.
@@ -480,12 +502,13 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (stale) RebuildFoliage(eye, foliage);
 
         int count = 0;
-        foreach (var (entry, world, mesh, mask) in _foliage)
+        foreach (var (entry, world, mesh, mask, sphere) in _foliage)
         {
             if (_instances.Count >= MaxInstances || _records.Count + entry.Records.Length > MaxRecords) break;
 
             entry.LastUsed = _frame;
             AddFoliage(entry, world, mesh, mask, foliage);
+            if (Casters) NoteStill(entry, _records.Count - entry.Records.Length, new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
             count++;
         }
 
@@ -546,7 +569,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     {
         bool complete = true;
 
-        foreach (var (mesh, transform, _) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
         {
             if (_foliage.Count >= room) break;
 
@@ -559,7 +582,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
 
             var world = transform;
             world.M14 = 0;
-            _foliage.Add((entry, world, mesh, mask));
+            _foliage.Add((entry, world, mesh, mask, sphere));
         }
 
         return complete;

@@ -38,7 +38,9 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec4 up[3];
             vec4 layers[3]; // x, y: the square's centre along right and up from the eye, z: its half side
             vec4 window[3]; // the cache (TracedSunCache): x, y the square's corner cell, z, w the corner cell of the window the cache holds
-            vec4 cache[3];  // x: 1 when the cache may be read, y: how far above this frame's plane its rays start
+            vec4 cache[3];  // x: 1 when the cache may be read, y: how far above this frame's plane its rays start, z, w: the cell they're placed from
+            vec4 anchor[3]; // xyz: where that cell's cached ray starts, relative to the traced origin; w: the texel's side
+            uvec4 marks[{{3 * TracedSunCache.MarkWords / 4}}]; // per layer the tiles to trace again, a bit each (TracedSunCache.Mark)
         } p;
         layout(set = 0, binding = 3, r32f) uniform writeonly image2DArray uOut;
         layout(set = 0, binding = 4, r32f) uniform image2DArray uCache;
@@ -68,25 +70,47 @@ sealed unsafe class TracedSunVolume : IDisposable
             return coarseReach > 0.0 ? min(fine, firstHit(o, sun, {{(int)TracedSunShaders.TerrainCoarse}}u, true, coarseReach)) : fine;
         }
 
-        // The ground's hit from this frame's plane at o (TracedSunCache): the cache's where it holds the texel's cell, else traced from the cache's
-        // start and kept. A hit the cache's longer ray met above this frame's plane is not this ray's (the next one under it may be): traced again
+        // The still scene's first hit along the ray from o, as far as reach: the ground, then what stands still only as far as it (a caster past it
+        // would not be the first, and the shorter ray tests fewer cut-out candidates).
+        float stillHit(vec3 o, vec4 sun, float reach)
+        {
+            float ground = groundHit(o, sun, reach);
+            float solidReach = min(reach, ground);
+            return solidReach > 0.0 ? min(ground, firstHit(o, sun, {{(int)TracedSunShaders.VolumeStill}}u, false, solidReach)) : ground;
+        }
+
+        // Whether a still solid that came, went or changed may cross the rays of the slot's tile.
+        bool marked(ivec3 slot)
+        {
+            ivec2 at = slot.xy >> {{TracedSunCache.TileShift}};
+            int tile = at.y * {{ShadowPass.SunMapTexels >> TracedSunCache.TileShift}} + at.x;
+            uint word = p.marks[slot.z * {{TracedSunCache.MarkWords / 4}} + (tile >> 7)][(tile >> 5) & 3];
+            return ((word >> uint(tile & 31)) & 1u) != 0u;
+        }
+
+        // The still scene's hit from this frame's plane at o (TracedSunCache): the cache's where it holds the texel's cell and no change marks it,
+        // else traced from the cache's start and kept, the ray placed from the cache's anchor cell (so a cell's ray is the same whichever frame
+        // traces it). A hit the cache's longer ray met above this frame's plane is not this ray's (the next one under it may be): traced again
         // from the plane.
-        float cachedGround(ivec3 f, vec3 o, vec4 sun, int texels)
+        float cachedStill(ivec3 f, vec3 o, vec4 sun, int texels)
         {
             vec4 window = p.window[f.z], cache = p.cache[f.z];
             ivec2 cell = ivec2(window.xy) + f.xy, kept = ivec2(window.zw);
             ivec3 slot = ivec3(cell & (texels - 1), f.z);
-            bool held = cache.x > 0.5 && all(greaterThanEqual(cell, kept)) && all(lessThan(cell, kept + texels));
-            float ground;
-            if (held) ground = imageLoad(uCache, slot).r;
+            bool held = cache.x > 0.5 && all(greaterThanEqual(cell, kept)) && all(lessThan(cell, kept + texels)) && !marked(slot);
+            float still;
+            if (held) still = imageLoad(uCache, slot).r;
             else
             {
-                ground = groundHit(o + sun.xyz * cache.y, sun, sun.w + {{2 * (int)TracedSunCache.Margin}}.0);
-                imageStore(uCache, slot, vec4(ground));
+                vec4 anchor = p.anchor[f.z];
+                vec2 along = (vec2(cell - ivec2(cache.zw)) + 0.5) * anchor.w;
+                vec3 start = anchor.xyz + p.right[f.z].xyz * along.x + p.up[f.z].xyz * along.y;
+                still = stillHit(start, sun, sun.w + {{2 * (int)TracedSunCache.Margin}}.0);
+                imageStore(uCache, slot, vec4(still));
             }
 
-            if (ground < cache.y) return groundHit(o, sun, sun.w);
-            float first = ground - cache.y;
+            if (still < cache.y) return stillHit(o, sun, sun.w);
+            float first = still - cache.y;
             return first > sun.w ? 1e9 : first;
         }
 
@@ -98,11 +122,10 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec2 at = (vec2(f.xy) + 0.5) / float(texels) * 2.0 - 1.0;
             vec4 layer = p.layers[f.z], sun = p.sun[f.z], right = p.right[f.z];
             vec3 o = p.eye.xyz + right.xyz * (layer.x + at.x * layer.z) + p.up[f.z].xyz * (layer.y + at.y * layer.z) + sun.xyz * right.w;
-            // The ground from the cache, then the solids only as far as it: a caster past it would not be the first, and the shorter ray tests fewer
-            // cut-out candidates.
-            float first = cachedGround(f, o, sun, texels);
-            float solidReach = min(sun.w, first);
-            if (solidReach > 0.0) first = min(first, firstHit(o, sun, {{(int)TracedSunShaders.VolumeSolids}}u, false, solidReach));
+            // The still scene from the cache, then what moves only as far as it.
+            float first = cachedStill(f, o, sun, texels);
+            float moverReach = min(sun.w, first);
+            if (moverReach > 0.0) first = min(first, firstHit(o, sun, {{(int)TracedSunShaders.VolumeMovers}}u, false, moverReach));
             imageStore(uOut, f, vec4(first));
         }
         """;
@@ -115,37 +138,44 @@ sealed unsafe class TracedSunVolume : IDisposable
     {
         /// <summary>
         /// The eye relative to the traced origin; the texels across with the layers traced this frame; per layer towards the sun with the rays'
-        /// length, the plane's axes (right's w: how far towards the sun the rays start) and the square; per layer the cache's windows and its
-        /// state (<see cref="TracedSunCache.Frame"/>).
+        /// length, the plane's axes (right's w: how far towards the sun the rays start) and the square; per layer the cache's windows, its
+        /// state and its anchor (<see cref="TracedSunCache.Frame"/>).
         /// </summary>
         public Vector4 Eye, Size, Sun0, Sun1, Sun2, Right0, Right1, Right2, Up0, Up1, Up2, Layer0, Layer1, Layer2, Window0, Window1, Window2, Cache0, Cache1,
-            Cache2;
+            Cache2, Anchor0, Anchor1, Anchor2;
+
+        /// <summary>
+        /// Per layer the tiles the cache traces again (<see cref="TracedSunCache.MarkWords"/> words each).
+        /// </summary>
+        public fixed uint Marks[ShadowPass.SunMapLayers * TracedSunCache.MarkWords];
 
         /// <summary>
         /// The constants for <paramref name="shadow"/>'s map this frame, the eye relative to <paramref name="origin"/> (the traced scene's), the
-        /// cache told the scene's terrain (<paramref name="groundHash"/>).
+        /// cache told the scene's terrain (<paramref name="groundHash"/>) and its still solids that changed (<paramref name="changes"/>).
         /// </summary>
-        public static Params For(ShadowPass shadow, Vector3 origin, ulong groundHash)
+        public static Params For(ShadowPass shadow, Vector3 origin, ulong groundHash, TracedSunChanges changes)
         {
-            Span<Vector4> cache = stackalloc Vector4[2 * ShadowPass.SunMapLayers];
-            shadow.SunMapCache!.Frame(shadow, groundHash, cache[..ShadowPass.SunMapLayers], cache[ShadowPass.SunMapLayers..]);
+            var p = new Params();
+            int n = ShadowPass.SunMapLayers;
+            Span<Vector4> cache = stackalloc Vector4[3 * n];
+            var marks = new Span<uint>(p.Marks, ShadowPass.SunMapLayers * TracedSunCache.MarkWords);
+            shadow.SunMapCache!.Frame(shadow, origin, groundHash, changes, cache[..n], cache[n..(2 * n)], cache[(2 * n)..], marks);
             var layers = shadow.SunMap.Layers;
             var b = shadow.SunMapBases;
             Vector4 Sun(int l) => new(b[l].ToSun, ShadowPass.SunMapRayLength);
             Vector4 Right(int l) => new(b[l].Right, ShadowPass.SunMapHeight);
             Vector4 Up(int l) => new(b[l].Up, 0);
 
-            return new Params
-            {
-                Eye = new Vector4(shadow.VolumeEye - origin, 0),
-                Size = new Vector4(ShadowPass.SunMapTexels, shadow.SunMapMask, 0, 0),
-                Sun0 = Sun(0), Sun1 = Sun(1), Sun2 = Sun(2),
-                Right0 = Right(0), Right1 = Right(1), Right2 = Right(2),
-                Up0 = Up(0), Up1 = Up(1), Up2 = Up(2),
-                Layer0 = layers[0], Layer1 = layers[1], Layer2 = layers[2],
-                Window0 = cache[0], Window1 = cache[1], Window2 = cache[2],
-                Cache0 = cache[3], Cache1 = cache[4], Cache2 = cache[5],
-            };
+            p.Eye = new Vector4(shadow.VolumeEye - origin, 0);
+            p.Size = new Vector4(ShadowPass.SunMapTexels, shadow.SunMapMask, 0, 0);
+            (p.Sun0, p.Sun1, p.Sun2) = (Sun(0), Sun(1), Sun(2));
+            (p.Right0, p.Right1, p.Right2) = (Right(0), Right(1), Right(2));
+            (p.Up0, p.Up1, p.Up2) = (Up(0), Up(1), Up(2));
+            (p.Layer0, p.Layer1, p.Layer2) = (layers[0], layers[1], layers[2]);
+            (p.Window0, p.Window1, p.Window2) = (cache[0], cache[1], cache[2]);
+            (p.Cache0, p.Cache1, p.Cache2) = (cache[3], cache[4], cache[5]);
+            (p.Anchor0, p.Anchor1, p.Anchor2) = (cache[6], cache[7], cache[8]);
+            return p;
         }
     }
 
@@ -189,7 +219,7 @@ sealed unsafe class TracedSunVolume : IDisposable
     {
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
-        var parameters = Params.For(shadow, scene.Origin, scene.GroundHash);
+        var parameters = Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges);
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 
         var cmd = (CommandList)_ctx.BeginNative("traced sun volume");
