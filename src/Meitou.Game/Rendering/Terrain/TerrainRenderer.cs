@@ -1326,7 +1326,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// <summary>
     /// Moves the plain and the cut patches whose square comes within <see cref="GroundRelief.TessellatedRadius"/> of the eye (horizontally) into
     /// <see cref="_reliefDraws"/> and <see cref="_cutReliefDraws"/>, drawn by the tessellated programs: the main view only, with the displacement on.
-    /// The displacement and the split are nil beyond its end, so these patches meet the plain ones on unraised, unsplit edges.
+    /// When steep cliffside relief is active, steeper patches beyond <see cref="GroundRelief.TessellatedRadius"/> and within
+    /// <see cref="GroundRelief.CliffDisplaceDistance"/> are promoted too; flat valley patches stay plain.
     /// </summary>
     void SplitRelief(bool secondary, WorldRenderOptions options)
     {
@@ -1338,6 +1339,59 @@ public sealed unsafe class TerrainRenderer : IDisposable
             : GroundRelief.TessellatedRadius * GroundRelief.TessellatedRadius;
         _plainCount = SplitNear(_patchDraws, _plainCount, ref _reliefDraws, ref _reliefCount, _frame.Eye, r2);
         _cutCount = SplitNear(_cutDraws, _cutCount, ref _cutReliefDraws, ref _cutReliefCount, _frame.Eye, r2);
+
+        bool cliffActive = GroundRelief.DisplaceActive && (GroundRelief.CliffDisplaceDepth > 0 || GroundRelief.CliffRidgeRefinePixels > 0)
+            && GroundRelief.CliffDisplaceDistance > 0;
+        if (!cliffActive || r2 >= float.MaxValue) return;
+
+        float cliffRadius = GroundRelief.CliffDisplaceDistance + 10;
+        float cliffR2 = cliffRadius * cliffRadius;
+        if (cliffR2 <= r2) return;
+
+        float minRatio = MathF.Max(GroundRelief.CliffPatchRatio, 0);
+        _plainCount = SplitSteep(_patchDraws, _plainCount, ref _reliefDraws, ref _reliefCount, _frame.Eye, cliffR2, minRatio);
+        _cutCount = SplitSteep(_cutDraws, _cutCount, ref _cutReliefDraws, ref _cutReliefCount, _frame.Eye, cliffR2, minRatio);
+    }
+
+    /// <summary>
+    /// Moves the draws of <paramref name="draws"/>[..<paramref name="count"/>] whose square lies within sqrt(<paramref name="r2"/>) of the eye
+    /// (horizontally) and whose precomputed vertical span is at least <paramref name="minRatio"/> of its side into <paramref name="near"/>; returns
+    /// how many stay.
+    /// </summary>
+    int SplitSteep(PatchDraw[] draws, int count, ref PatchDraw[] near, ref int nearCount, Vector3 eye, float r2, float minRatio)
+    {
+        int kept = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var d = draws[i];
+            if (!IsNearSteep(d.Push.Node, eye, r2, minRatio))
+            {
+                draws[kept++] = d;
+                continue;
+            }
+
+            if (nearCount == near.Length) Array.Resize(ref near, near.Length * 2);
+            near[nearCount++] = d;
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// Whether the patch square <paramref name="node"/> (x, z, side) lies within sqrt(<paramref name="r2"/>) of <paramref name="eye"/> horizontally
+    /// and its precomputed vertical span is at least <paramref name="minRatio"/> of its side.
+    /// </summary>
+    bool IsNearSteep(Vector4 node, Vector3 eye, float r2, float minRatio)
+    {
+        float x0 = node.X;
+        float z0 = node.Y;
+        float s = node.Z;
+        float dx = MathF.Max(MathF.Max(x0 - eye.X, eye.X - (x0 + s)), 0);
+        float dz = MathF.Max(MathF.Max(z0 - eye.Z, eye.Z - (z0 + s)), 0);
+        if (dx * dx + dz * dz > r2) return false;
+
+        var (low, high) = _bounds.Range(x0, z0, s);
+        return high - low >= s * minRatio;
     }
 
     /// <summary>
@@ -1785,6 +1839,12 @@ public sealed unsafe class TerrainRenderer : IDisposable
         ? tessellated : p;
 
     /// <summary>
+    /// The shadow-cascade mesh depth program, or its tessellated twin when <see cref="RockSmoothing.ShadowTessellation"/> is also opted in.
+    /// </summary>
+    TerrainProgram SmoothedDepth(TerrainProgram p, TerrainProgram? tessellated) =>
+        RockSmoothing.TessellateActive && RockSmoothing.ShadowTessellation && tessellated is not null ? tessellated : p;
+
+    /// <summary>
     /// The bindless index of a native texture of the terrain's (<see cref="TerrainTexture.Bindless"/>: a new index when its sampler changed), or the
     /// stand-in of <paramref name="kind"/>'s array when there is none.
     /// </summary>
@@ -1846,6 +1906,9 @@ public sealed unsafe class TerrainRenderer : IDisposable
             CellGrid = _lastCellGrid,
             TessDetail = GroundRelief.TessDetail,
             RockRound = RockSmoothing.Roundness,   // the tessellation stages, the casters' too
+            RockDisplace = RockSmoothing.TessellateActive && _programs.MeshColourTess is not null && RockSmoothing.ReliefDepth > 0
+                ? new Vector4(RockSmoothing.ReliefDepth, RockSmoothing.ReliefDistance, RockSmoothing.ReliefDetail, RockSmoothing.ReliefMaxLevel)
+                : Vector4.Zero,
             ReliefQuality = GroundRelief.Quality,
             FieldTiles = _standInUInt,
             Trails = _standIn2D,
@@ -1915,6 +1978,17 @@ public sealed unsafe class TerrainRenderer : IDisposable
             c.CliffScale) = (GroundRelief.MaxDepth / GroundRelief.ReferenceDepth, GroundRelief.ScaleFollow, GroundRelief.CliffScale);
         (c.Refine, c.PixelScale, c.BroadCut) = (patches && _programs.PatchColourTess is not null ? GroundRelief.RefinePixels : 0,
             options.TerrainPixelScale, GroundRelief.BroadCut);
+        bool cliffTess = patches && textured && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null && set.Height is not null;
+        c.CliffDisplace = cliffTess && GroundRelief.CliffDisplaceDepth > 0
+            ? new Vector4(GroundRelief.CliffDisplaceDepth, GroundRelief.CliffDisplaceDistance, GroundRelief.CliffSlopeStart, GroundRelief.CliffDetail)
+            : Vector4.Zero;
+        bool rockTess = !patches && textured && RockSmoothing.TessellateActive && _programs.MeshColourTess is not null
+            && RockSmoothing.ReliefDepth > 0;
+        c.RockDisplace = rockTess
+            ? new Vector4(RockSmoothing.ReliefDepth, RockSmoothing.ReliefDistance, RockSmoothing.ReliefDetail, RockSmoothing.ReliefMaxLevel)
+            : Vector4.Zero;
+        c.CliffExtra = new Vector4(cliffTess ? GroundRelief.CliffRidgeRefinePixels : 0,
+            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, 0, 0);
         c.FieldTiles = Index(set.Field, BindlessKind.UintTexture2D, _standInUInt);
         if (patches && textured && t.FieldCount > 0)
             (c.FieldOrigin, c.FieldTile, c.FieldColumns, c.FieldCount) = (t.FieldOrigin, t.FieldTile, t.FieldColumns, t.FieldCount);
@@ -2074,7 +2148,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         {
             if (!_depthReady) return 0;   // the frame's matrix is the cascade's once DrawDepth has run
             PrepareConstants(material: false, patches: false);
-            var program = Smoothed(_programs.MeshDepth, _programs.MeshDepthTess);
+            var program = SmoothedDepth(_programs.MeshDepth, _programs.MeshDepthTess);
             return DrawIndirect(meshes, rows, rowsOffset, args, argsOffset, program, Depth, "terrain mesh depth");
         }
         bool solidDraw = solid && EarlyDepth.Enabled;
@@ -2102,7 +2176,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         // The frame's matrix is the cascade's once DrawDepth has run.
         if (!_depthReady || !_meshGroups.Group(meshes, biomes: false, _textures)) return 0;
         PrepareConstants(material: false, patches: false);
-        return DrawGroups(Smoothed(_programs.MeshDepth, _programs.MeshDepthTess), Depth, "terrain mesh depth");
+        return DrawGroups(SmoothedDepth(_programs.MeshDepth, _programs.MeshDepthTess), Depth, "terrain mesh depth");
     }
 
     // One instanced draw per (vertex array, index count, winding) instead of one draw per placement (a draw costs ~4 µs of CPU

@@ -105,6 +105,40 @@ public static class GroundRelief
     public static float CliffScale { get; set; } = 1;
 
     /// <summary>
+    /// Steep mountain and cliffside displacement depth in world units (1 unit = 10 cm; 0 disables extended steep-cliff relief). Active when
+    /// <see cref="DisplaceActive"/> is on (<c>--relief CliffDisplaceDepth=</c>).
+    /// </summary>
+    public static float CliffDisplaceDepth { get; set; } = 6;
+
+    /// <summary>
+    /// Where steep cliffside tessellation ends, in world units from the eye (full to 60 % of it; <c>--relief CliffDisplaceDistance=</c>).
+    /// </summary>
+    public static float CliffDisplaceDistance { get; set; } = 2400;
+
+    /// <summary>
+    /// Slope (<c>1 - normal.y</c>) where steep cliffside relief begins ramping in, reaching full weight 0.16 steeper
+    /// (<c>--relief CliffSlopeStart=</c>).
+    /// </summary>
+    public static float CliffSlopeStart { get; set; } = 0.22f;
+
+    /// <summary>
+    /// Segment density multiplier for steep cliffside tessellation edges (<c>--relief CliffDetail=</c>).
+    /// </summary>
+    public static float CliffDetail { get; set; } = 0.75f;
+
+    /// <summary>
+    /// Minimum vertical height span over patch side (<c>(high - low) / size</c>) needed to promote a terrain patch beyond
+    /// <see cref="TessellatedRadius"/> onto the tessellated cliffside path (<c>--relief CliffPatchRatio=</c>). Flat valley patches stay plain.
+    /// </summary>
+    public static float CliffPatchRatio { get; set; } = 0.04f;
+
+    /// <summary>
+    /// Silhouette refinement tolerance in pixels on steep cliff edges when global <see cref="RefinePixels"/> is off (0 disables;
+    /// <c>--relief CliffRidgeRefinePixels=</c>).
+    /// </summary>
+    public static float CliffRidgeRefinePixels { get; set; } = 0.85f;
+
+    /// <summary>
     /// Biomes whose relief is scaled (BIOMES string id, so a translation mod keeps it; the rest 1): ground and cliff depth times this. ForestLand,
     /// all of Shark's ground: its layers come out 37 to 85 cm deep, the swamp round it about 26 (docs/render-terrain.md, "Depth").
     /// </summary>
