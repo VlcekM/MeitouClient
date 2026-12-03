@@ -572,9 +572,6 @@ msgstr "건설 취소"
 msgid "Cancel the download of {1}"
 msgstr "{1} 다운로드 취소"
 
-msgid "Cascades past traced shadows"
-msgstr "추적 그림자 너머의 캐스케이드"
-
 msgid "Censorship"
 msgstr "검열"
 
@@ -2640,14 +2637,8 @@ msgstr "가까운 지면을 그림자를 드리우는 실제 요철과 능선으
 msgid "Ray traced"
 msgstr "레이 트레이싱"
 
-msgid "Ray traced + cascades"
-msgstr "레이 트레이싱 + 캐스케이드"
-
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "레이 트레이싱 프로브, 또는 카메라 근처에 추적 광선의 세밀한 캐시를 둔, 벽 밖으로 옮긴 프로브."
-
-msgid "Ray-traced shadows near the camera only; four soft cascades take over further away, where distant trees and buildings keep their shadows."
-msgstr "레이 트레이싱 그림자는 카메라 근처에만. 더 먼 곳은 부드러운 캐스케이드 네 개가 맡아 먼 나무와 건물도 그림자를 유지합니다."
 
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "레이 트레이싱 태양 그림자: 접촉부에서는 선명하고 거리에 따라 부드러워집니다. 레이 트레이싱이 필요합니다."
@@ -3081,8 +3072,8 @@ msgstr "가장자리를 부드럽게 하고 렌더링을 확대합니다. 활성
 msgid "Sneak attack"
 msgstr "기습 공격"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light); or rays near the camera and soft cascades further away."
-msgstr "지평선까지 이어지는 부드러운 캐스케이드 맵, 또는 각 픽셀에서 태양으로 가는 광선: 드리우는 물체가 가까울수록 선명하고 풀 그림자도 생깁니다(레이 트레이싱 필요, 간접광 켬). 또는 카메라 근처는 광선, 먼 곳은 부드러운 캐스케이드."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
+msgstr "지평선까지 이어지는 부드러운 캐스케이드 맵, 또는 각 픽셀에서 태양으로 가는 광선: 드리우는 물체가 가까울수록 선명하고 풀 그림자도 생깁니다(레이 트레이싱 필요, 간접광 켬)."
 
 msgid "Soft cascades"
 msgstr "부드러운 캐스케이드"
@@ -3357,8 +3348,8 @@ msgstr "두 번째 속도 버튼(화살표 두 개)과 그 키의 게임 속도(
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "세 번째 속도 버튼(화살표 세 개)과 그 키의 게임 속도(게임: 5x). 빠른 속도에는 빠른 프로세서가 필요하며, 따라가지 못하면 게임이 고른 속도보다 느리게 진행됩니다."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near and soft cascades further away (both need ray tracing and turn on global illumination)."
-msgstr "게임의 캐스케이드, 지평선까지 닿는 Meitou의 부드러운 캐스케이드, 레이 트레이싱 그림자, 또는 가까이는 레이 트레이싱이고 멀리는 부드러운 캐스케이드(둘 다 레이 트레이싱이 필요하며 전역 조명을 켭니다)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
+msgstr "게임의 캐스케이드, 지평선까지 닿는 Meitou의 부드러운 캐스케이드, 또는 레이 트레이싱 그림자(레이 트레이싱이 필요하며 전역 조명을 켭니다)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "카메라를 돌리는 동안 회전축에 표시되는 초록 마커(게임: 켬)."
@@ -3516,9 +3507,6 @@ msgstr "트레이스(레이 트레이싱)"
 
 msgid "Traced grass shadows"
 msgstr "레이 트레이싱 풀 그림자"
-
-msgid "Traced near, cascades far"
-msgstr "가까이는 레이 트레이싱, 멀리는 캐스케이드"
 
 msgid "Traced sun shadows"
 msgstr "레이 트레이싱 태양 그림자"
@@ -4006,9 +3994,6 @@ msgstr "luckyren 모드"
 
 msgid "metal textures"
 msgstr "금속 텍스처"
-
-msgid "near, cascades far"
-msgstr "가까이, 멀리는 캐스케이드"
 
 msgid "night only"
 msgstr "밤에만"

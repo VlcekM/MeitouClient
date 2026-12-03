@@ -117,7 +117,7 @@ public sealed unsafe partial class ShadowPass : IDisposable
             return;
         }
 
-        if (Meitou && Traced && !Handoff)
+        if (Meitou && Traced)
         {
             RenderTraced(view, Vector3.Normalize(toSun), landmarks);
             return;

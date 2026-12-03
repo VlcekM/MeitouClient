@@ -805,17 +805,21 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// How far from the eye the traced sun's grass reaches (docs/render-shadows.md "Traced sun"): the view depth the rays hand the sun to the cascades
-    /// at (<see cref="ShadowPass.TracedHandoff"/>), or the traced share's end when that is nearer, to the frame's corners. Traced at every depth the
-    /// grass kept its shadows out to its own reach's end, where a tuft a pixel wide cast an oval the penumbra filter spread several pixels wide, on hills
-    /// the cascades leave without grass. Without the traced sun, 0 (the grass keeps its least reach for the lamps).
+    /// The view depth past which the traced sun's grass casts no shadow: further out a tuft a pixel wide cast an oval the penumbra filter spread several
+    /// pixels wide.
+    /// </summary>
+    const float GrassShadowDepth = 2000;
+
+    /// <summary>
+    /// How far from the eye the traced sun's grass reaches (docs/render-shadows.md "Traced sun"): <see cref="GrassShadowDepth"/>, or the rays' end when
+    /// that is nearer, to the frame's corners. Without the traced sun, 0 (the grass keeps its least reach for the lamps).
     /// </summary>
     static float TracedReach(ref FrameState f)
     {
         if (!f.Gpu.Traced || f.Gpu.Shadow is not { TracedDepth: > 0 } shadow) return 0;
 
         float tanY = MathF.Tan(f.Camera.FieldOfView * 0.5f), tanX = tanY * f.RenderWidth / Math.Max(f.RenderHeight, 1);
-        return MathF.Min(shadow.TracedDepth, ShadowPass.TracedHandoff) * MathF.Sqrt(1 + tanX * tanX + tanY * tanY);
+        return MathF.Min(shadow.TracedDepth, GrassShadowDepth) * MathF.Sqrt(1 + tanX * tanX + tanY * tanY);
     }
 
     /// <summary>

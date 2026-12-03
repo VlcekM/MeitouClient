@@ -572,9 +572,6 @@ msgstr "Annuler la construction"
 msgid "Cancel the download of {1}"
 msgstr "Annuler le téléchargement de {1}"
 
-msgid "Cascades past traced shadows"
-msgstr "Cascades au-delà des ombres tracées"
-
 msgid "Censorship"
 msgstr "Censure"
 
@@ -2640,14 +2637,8 @@ msgstr "Soulève le sol proche en vraies bosses et crêtes qui projettent des om
 msgid "Ray traced"
 msgstr "Ray tracing"
 
-msgid "Ray traced + cascades"
-msgstr "Ray tracing + cascades"
-
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "Sondes en ray tracing, ou sondes sorties des murs avec un cache fin de rayons tracés près de la caméra."
-
-msgid "Ray-traced shadows near the camera only; four soft cascades take over further away, where distant trees and buildings keep their shadows."
-msgstr "Ombres en ray tracing près de la caméra seulement ; quatre cascades douces prennent le relais plus loin, où les arbres et bâtiments lointains gardent leurs ombres."
 
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Ombres du soleil en ray tracing : nettes au contact, douces avec la distance. Nécessite le ray tracing."
@@ -3081,8 +3072,8 @@ msgstr "Lisse les bords et agrandit le rendu. Actif : {1}"
 msgid "Sneak attack"
 msgstr "Attaque sournoise"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light); or rays near the camera and soft cascades further away."
-msgstr "Cartes en cascade douces jusqu'à l'horizon, ou un rayon vers le soleil depuis chaque pixel : aussi net que le projeteur est proche, l'herbe aussi (nécessite le ray tracing, active la lumière indirecte) ; ou des rayons près de la caméra et des cascades douces plus loin."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
+msgstr "Cartes en cascade douces jusqu'à l'horizon, ou un rayon vers le soleil depuis chaque pixel : aussi net que le projeteur est proche, l'herbe aussi (nécessite le ray tracing, active la lumière indirecte)."
 
 msgid "Soft cascades"
 msgstr "Cascades douces"
@@ -3357,8 +3348,8 @@ msgstr "La vitesse du jeu du deuxième bouton de vitesse (deux flèches) et de s
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "La vitesse du jeu du troisième bouton de vitesse (trois flèches) et de sa touche (le jeu : 5x). Les vitesses élevées demandent un processeur rapide ; s'il ne suit pas, le jeu tourne plus lentement que choisi."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near and soft cascades further away (both need ray tracing and turn on global illumination)."
-msgstr "Les cascades du jeu, les cascades douces de Meitou jusqu'à l'horizon, des ombres en ray tracing, ou du ray tracing près et des cascades douces plus loin (les deux nécessitent le ray tracing et activent l'illumination globale)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
+msgstr "Les cascades du jeu, les cascades douces de Meitou jusqu'à l'horizon, ou des ombres en ray tracing (nécessitent le ray tracing et activent l'illumination globale)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "Le marqueur vert sur le pivot de la caméra pendant que vous la tournez (le jeu : activé)."
@@ -3516,9 +3507,6 @@ msgstr "Tracées (ray tracing)"
 
 msgid "Traced grass shadows"
 msgstr "Ombres d'herbe tracées"
-
-msgid "Traced near, cascades far"
-msgstr "Tracées près, cascades loin"
 
 msgid "Traced sun shadows"
 msgstr "Ombres du soleil tracées"
@@ -4006,9 +3994,6 @@ msgstr "Mode luckyren"
 
 msgid "metal textures"
 msgstr "textures métalliques"
-
-msgid "near, cascades far"
-msgstr "proche, cascades au loin"
 
 msgid "night only"
 msgstr "la nuit seulement"

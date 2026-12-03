@@ -3064,9 +3064,6 @@ msgstr "Gotas de chuva e poças"
 msgid "Traced grass shadows"
 msgstr "Sombras de grama traçadas"
 
-msgid "Cascades past traced shadows"
-msgstr "Cascatas além das sombras traçadas"
-
 msgid "GI probes out of walls"
 msgstr "Sondas de GI fora das paredes"
 
@@ -3291,9 +3288,6 @@ msgstr "Ultra"
 
 msgid "Delete billboard cache"
 msgstr "Excluir cache de billboards"
-
-msgid "near, cascades far"
-msgstr "perto, cascatas longe"
 
 msgid "off while the HDR output is on"
 msgstr "desligado enquanto a saída HDR estiver ligada"
@@ -3724,9 +3718,6 @@ msgstr "Cascatas Meitou"
 msgid "Traced (ray tracing)"
 msgstr "Traçadas (ray tracing)"
 
-msgid "Traced near, cascades far"
-msgstr "Traçadas perto, cascatas longe"
-
 msgid "Off (flat ambient)"
 msgstr "Desligado (ambiente plano)"
 
@@ -3987,8 +3978,8 @@ msgstr "Segmentos da malha da água: menos é mais barato, ondas distantes perde
 msgid "Size of the wave simulation: smaller is cheaper and coarser."
 msgstr "Tamanho da simulação de ondas: menor é mais barato e mais grosseiro."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near and soft cascades further away (both need ray tracing and turn on global illumination)."
-msgstr "As cascatas do jogo, as cascatas suaves do Meitou até o horizonte, sombras com ray tracing, ou ray tracing perto e cascatas suaves mais longe (ambas requerem ray tracing e ativam a iluminação global)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
+msgstr "As cascatas do jogo, as cascatas suaves do Meitou até o horizonte, ou sombras com ray tracing (requerem ray tracing e ativam a iluminação global)."
 
 msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
 msgstr "Escurecimento em dobras e sob objetos: em espaço de tela (SSAO) ou realista (GTAO, mais preciso)."
@@ -4161,9 +4152,6 @@ msgstr "A chuva aparece no mundo: a água escorre pelas paredes, gotas ficam no 
 msgid "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland."
 msgstr "A grama projeta sombras com ray tracing no chão: a maior parte do custo das sombras traçadas em campos."
 
-msgid "Ray-traced shadows near the camera only; four soft cascades take over further away, where distant trees and buildings keep their shadows."
-msgstr "Sombras com ray tracing só perto da câmera; quatro cascatas suaves assumem mais longe, onde árvores e construções distantes mantêm suas sombras."
-
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "A grama fina continua visível ao longe em vez de sumir. Desligado: como no original."
 
@@ -4302,11 +4290,8 @@ msgstr "Cascatas suaves"
 msgid "Ray traced"
 msgstr "Ray tracing"
 
-msgid "Ray traced + cascades"
-msgstr "Ray tracing + cascatas"
-
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light); or rays near the camera and soft cascades further away."
-msgstr "Mapas em cascata suaves até o horizonte, ou um raio até o sol a partir de cada pixel: tão nítido quanto próximo de quem projeta, a grama também (requer ray tracing, ativa a luz indireta); ou raios perto da câmera e cascatas suaves mais longe."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
+msgstr "Mapas em cascata suaves até o horizonte, ou um raio até o sol a partir de cada pixel: tão nítido quanto próximo de quem projeta, a grama também (requer ray tracing, ativa a luz indireta)."
 
 msgid "Ambient occlusion technique"
 msgstr "Técnica de oclusão de ambiente"

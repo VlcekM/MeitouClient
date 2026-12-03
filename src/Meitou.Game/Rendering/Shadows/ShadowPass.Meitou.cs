@@ -105,9 +105,7 @@ public sealed unsafe partial class ShadowPass
     public int MeitouFrames { get; private set; }
 
     /// <summary>
-    /// The fewest and most cascades the settings offer. At most six: the traced sun's depth map takes the receiver blocks' top three slots
-    /// (<see cref="SunMapSlot"/>, 5 to 7), and it is on only while the cascades are the <see cref="HandoffCascades"/> of the traced near, cascades far
-    /// mode, so cascades 0 to 5 never share a slot with it.
+    /// The fewest and most cascades the settings offer.
     /// </summary>
     public const int MinCascadeSetting = 3, MaxCascadeSetting = 6;
 
@@ -399,32 +397,10 @@ public sealed unsafe partial class ShadowPass
     #region Cascade drawing
 
     /// <summary>
-    /// The view depth where the rays end with <see cref="FarCascades"/>: they hand the sun to cascade 0 over the band before it.
-    /// </summary>
-    public const float TracedHandoff = 2000;
-
-    /// <summary>
-    /// The share of <see cref="TracedHandoff"/> over which the rays hand the sun to cascade 0, which starts there.
-    /// </summary>
-    public const float HandoffBand = 0.2f;
-
-    /// <summary>
-    /// The cascades past the rays with <see cref="FarCascades"/>.
-    /// </summary>
-    public const int HandoffCascades = 4;
-
-    /// <summary>
-    /// The sun is traced this frame (docs/render-shadows.md "Traced sun"): the rays take the sun of every lit surface, characters included, so the
-    /// receivers leave the cascades out of it; at every depth (no cascade is drawn), or with <see cref="FarCascades"/> as far as
-    /// <see cref="TracedHandoff"/>.
+    /// The sun is traced this frame (docs/render-shadows.md "Traced sun"): the rays take the sun of every lit surface at every depth, characters
+    /// included, and no cascade is drawn.
     /// </summary>
     public bool Traced { get; set; }
-
-    /// <summary>
-    /// While traced: the rays end at <see cref="TracedHandoff"/> and <see cref="HandoffCascades"/> cascades take the sun from there to the range
-    /// (docs/render-shadows.md "Traced near, cascades far").
-    /// </summary>
-    public bool FarCascades { get; set; }
 
     /// <summary>
     /// The last publish's cascade count while the sun is traced (0: it is not; the receivers' <c>uMsFlags.w</c>).
@@ -437,17 +413,6 @@ public sealed unsafe partial class ShadowPass
     public float TracedDepth { get; private set; }
 
     /// <summary>
-    /// The cascades drawn last with all of them redrawn started where the rays end (<see cref="Handoff"/>).
-    /// </summary>
-    bool _storedHandoff;
-
-    /// <summary>
-    /// The cascades this frame start where the rays end: traced with <see cref="FarCascades"/>, over a set range that leaves them room (the set
-    /// one, not <see cref="EffectiveRange"/>: the fog's cap and the memory guard move that from frame to frame, and each change of mode redraws all).
-    /// </summary>
-    bool Handoff => Traced && FarCascades && Settings.Range >= 2 * TracedHandoff;
-
-    /// <summary>
     /// One frame of the Meitou shadows: the splits, which cascades are drawn now (wanted, the far budget, a flight), the drawing, the blocker,
     /// terrain and landmark maps, then the receivers' blocks.
     /// </summary>
@@ -455,13 +420,12 @@ public sealed unsafe partial class ShadowPass
     {
         var watch = Stopwatch.StartNew();
         Array.Clear(PhaseMs);
-        bool handoff = Handoff;
-        int count = handoff ? HandoffCascades : MeitouCascades;
-        if (_atlas is not null && (_atlasLayers != count || handoff != _storedHandoff)) ForgetCascades();
+        int count = MeitouCascades;
+        if (_atlas is not null && _atlasLayers != count) ForgetCascades();
         Resize(Settings.TileSize, count);
         if (_phases.Length != count) _phases = Phases(count);
-        var splits = CascadeSplits(view, handoff, count);
-        bool all = RedrawAll(splits, toSun, handoff);
+        var splits = CascadeSplits(view, count);
+        bool all = RedrawAll(splits, toSun);
 
         var gridAnchor = Anchor(view.Focus > 0 ? view.Eye + Vector3.Normalize(view.Forward) * view.Focus : view.Eye, toSun);
         int frame = _meitouFrame++;
@@ -505,7 +469,6 @@ public sealed unsafe partial class ShadowPass
             _storedSun = toSun;
             _storedSplits = splits;
             _storedMapSize = Settings.MapSize;
-            _storedHandoff = handoff;
         }
 
         _meitouValid = true;
@@ -524,22 +487,18 @@ public sealed unsafe partial class ShadowPass
     }
 
     /// <summary>
-    /// The splits of <paramref name="count"/> cascades: from the camera's near plane, the first sized by its focus; past the traced sun's rays, from
-    /// the start of their handoff band to the range.
+    /// The splits of <paramref name="count"/> cascades: from the camera's near plane, the first sized by its focus.
     /// </summary>
-    float[] CascadeSplits(ShadowView view, bool handoff, int count)
+    float[] CascadeSplits(ShadowView view, int count)
     {
-        if (handoff) return MeitouShadowFit.Splits(TracedHandoff * (1 - HandoffBand), Math.Max(EffectiveRange, 2 * TracedHandoff), count);
-
         float near = MeitouShadowFit.QuantizedNear(view.Near);
         return MeitouShadowFit.Splits(near, Math.Max(EffectiveRange, near * 4), count, view.Focus);
     }
 
     /// <summary>
-    /// Whether every cascade is drawn again this frame (the first frame, other splits or map size, a sun that jumped, the rays' handoff turned on
-    /// or off); counts the reason.
+    /// Whether every cascade is drawn again this frame (the first frame, other splits or map size, a sun that jumped); counts the reason.
     /// </summary>
-    bool RedrawAll(float[] splits, Vector3 toSun, bool handoff)
+    bool RedrawAll(float[] splits, Vector3 toSun)
     {
         // (A range that varies from frame to frame, as the memory guard's or a fog clamp makes it, redraws them all only past RangeTolerance.)
         // The splits move with the camera's near plane; a cascade drawn with other splits keeps its own slice (the receiver reads each one's) and is
@@ -548,7 +507,7 @@ public sealed unsafe partial class ShadowPass
         bool splitsChanged = _storedSplits is null || _storedSplits.Length != splits.Length ||
             Math.Abs(splits[^1] - _storedSplits[^1]) > RangeTolerance * _storedSplits[^1];
         bool sunJumped = Vector3.Dot(toSun, _storedSun) < MathF.Cos(SunJump);
-        bool all = !_meitouValid || splitsChanged || _storedMapSize != Settings.MapSize || sunJumped || handoff != _storedHandoff;
+        bool all = !_meitouValid || splitsChanged || _storedMapSize != Settings.MapSize || sunJumped;
         if (_meitouValid && all)
         {
             if (splitsChanged) AllReasons[0]++;
@@ -654,8 +613,6 @@ public sealed unsafe partial class ShadowPass
         var cascades = new ShadowCascade[published];
         for (int i = 0; i < published; i++) cascades[i] = _stored[i]!;
         Cascades = cascades;
-        TracedCascades = Traced ? Math.Max(published, 1) : 0;
-        TracedDepth = Traced ? TracedHandoff : 0;   // traced here only with the handoff (else RenderTraced)
         PublishMeitou(view, cascades, toSun, blockers);
     }
 
@@ -745,28 +702,14 @@ public sealed unsafe partial class ShadowPass
 
         // x, y: one layer (no virtual atlas: cascade i is layer i); w: the Meitou receiver.
         Put(data, AtlasAt, new Vector4(_atlasSize, _atlasSize, 0, 1));
-        PutMaps(ms, origin, toSun, range, blockers, Traced);
-        PutCascadesSunMap(view, toSun, data, ms);
+        PutMaps(ms, origin, toSun, range, blockers, false);
+        FreeVolume();
         Upload(data);
         _meitouBlock.Set(ms);
 
         // The maps the receivers sample from now on (the GL code bound them to their units here; a unit kept what it held).
         if (_terrainMap?.Sampled is not null) _boundTerrain = _terrainMap.Sampled;
         if (blockers) _blockers.MarkPublished();
-    }
-
-    /// <summary>
-    /// With the cascades past the rays, the sun map for what draws no traced pixel nearer than they start; else none, and it is freed.
-    /// </summary>
-    void PutCascadesSunMap(ShadowView view, Vector3 toSun, float[] data, float[] ms)
-    {
-        if (Traced)
-        {
-            PutSunMap(view, toSun, TracedHandoff, data, ms);
-            return;
-        }
-
-        FreeVolume();
     }
 
     /// <summary>
@@ -831,8 +774,7 @@ public sealed unsafe partial class ShadowPass
     public const int SunMapLayers = 3;
 
     /// <summary>
-    /// The traced sun's depth map: its first tile and slice in the receiver blocks, the top ones, past the cascades drawn with it
-    /// (<see cref="HandoffCascades"/>).
+    /// The traced sun's depth map: its first tile and slice in the receiver blocks, the top ones (no cascade is drawn with it).
     /// </summary>
     public const int SunMapSlot = ShadowSettings.MaxCascades - SunMapLayers;
 

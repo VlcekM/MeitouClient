@@ -572,9 +572,6 @@ msgstr "Bau abbrechen"
 msgid "Cancel the download of {1}"
 msgstr "Download von {1} abbrechen"
 
-msgid "Cascades past traced shadows"
-msgstr "Kaskaden jenseits verfolgter Schatten"
-
 msgid "Censorship"
 msgstr "Zensur"
 
@@ -2640,14 +2637,8 @@ msgstr "Den nahen Boden zu echten Unebenheiten und Graten anheben, die Schatten 
 msgid "Ray traced"
 msgstr "Raytracing"
 
-msgid "Ray traced + cascades"
-msgstr "Raytracing + Kaskaden"
-
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "Raytracing-Sonden oder die aus Wänden gerückten Sonden mit einem feinen Cache verfolgter Strahlen nahe der Kamera."
-
-msgid "Ray-traced shadows near the camera only; four soft cascades take over further away, where distant trees and buildings keep their shadows."
-msgstr "Raytracing-Schatten nur nahe der Kamera; vier weiche Kaskaden übernehmen weiter weg, wo ferne Bäume und Gebäude ihre Schatten behalten."
 
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Raytracing-Sonnenschatten: scharf am Kontakt, weich mit der Entfernung. Benötigt Raytracing."
@@ -3081,8 +3072,8 @@ msgstr "Glättet Kanten und skaliert das Bild hoch. Aktiv: {1}"
 msgid "Sneak attack"
 msgstr "Hinterhältiger Angriff"
 
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light); or rays near the camera and soft cascades further away."
-msgstr "Weiche Kaskadenkarten bis zum Horizont oder ein Strahl zur Sonne von jedem Pixel: so scharf, wie der Werfer nah ist, auch Grasschatten (benötigt Raytracing, schaltet indirektes Licht ein); oder Strahlen nahe der Kamera und weiche Kaskaden weiter weg."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
+msgstr "Weiche Kaskadenkarten bis zum Horizont oder ein Strahl zur Sonne von jedem Pixel: so scharf, wie der Werfer nah ist, auch Grasschatten (benötigt Raytracing, schaltet indirektes Licht ein)."
 
 msgid "Soft cascades"
 msgstr "Weiche Kaskaden"
@@ -3357,8 +3348,8 @@ msgstr "Die Spielgeschwindigkeit der zweiten Geschwindigkeitstaste (zwei Pfeile)
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "Die Spielgeschwindigkeit der dritten Geschwindigkeitstaste (drei Pfeile) und ihrer Taste (im Spiel: 5x). Hohe Geschwindigkeiten brauchen einen schnellen Prozessor; kommt er nicht mit, läuft das Spiel langsamer als gewählt."
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near and soft cascades further away (both need ray tracing and turn on global illumination)."
-msgstr "Die Kaskaden des Spiels, Meitous weiche Kaskaden bis zum Horizont, Raytracing-Schatten oder Raytracing nah und weiche Kaskaden weiter weg (beide benötigen Raytracing und schalten globale Beleuchtung ein)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
+msgstr "Die Kaskaden des Spiels, Meitous weiche Kaskaden bis zum Horizont oder Raytracing-Schatten (benötigen Raytracing und schalten globale Beleuchtung ein)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "Die grüne Markierung am Drehpunkt der Kamera, während du sie drehst (im Spiel: an)."
@@ -3516,9 +3507,6 @@ msgstr "Verfolgt (Raytracing)"
 
 msgid "Traced grass shadows"
 msgstr "Verfolgte Grasschatten"
-
-msgid "Traced near, cascades far"
-msgstr "Nah verfolgt, Kaskaden fern"
 
 msgid "Traced sun shadows"
 msgstr "Verfolgte Sonnenschatten"
@@ -4006,9 +3994,6 @@ msgstr "luckyren-Modus"
 
 msgid "metal textures"
 msgstr "Metalltexturen"
-
-msgid "near, cascades far"
-msgstr "nah, Kaskaden fern"
 
 msgid "night only"
 msgstr "nur nachts"

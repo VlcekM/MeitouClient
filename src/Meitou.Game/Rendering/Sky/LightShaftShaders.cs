@@ -106,7 +106,7 @@ static class LightShaftShaders
             if (!meitou || depth < uMsParams.y)
             {
                 // The traced sun's map where it serves (no cascades, or nearer than they start), else the cascades.
-                bool sunMap = meitou && msVolumeServes(world);
+                bool sunMap = meitou && msVolumeOn();
                 if (sunMap) lit = msVolumeAt(world);
                 for (int c = 0; c < {{ShadowSettings.MaxCascades}}; c++)
                 {

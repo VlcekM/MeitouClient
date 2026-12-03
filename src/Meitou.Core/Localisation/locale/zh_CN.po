@@ -3921,9 +3921,6 @@ msgstr "雨滴和水洼"
 msgid "Traced grass shadows"
 msgstr "光线追踪草地阴影"
 
-msgid "Cascades past traced shadows"
-msgstr "光线追踪阴影之外的级联"
-
 msgid "GI probes out of walls"
 msgstr "全局光照探针移出墙体"
 
@@ -4133,9 +4130,6 @@ msgstr "截断（与游戏相同）"
 
 msgid "off (as the game)"
 msgstr "关（与游戏相同）"
-
-msgid "near, cascades far"
-msgstr "近处，远处用级联"
 
 msgid "off while the HDR output is on"
 msgstr "HDR 输出开启时关闭"
@@ -4452,9 +4446,6 @@ msgstr "Meitou 级联"
 msgid "Traced (ray tracing)"
 msgstr "追踪（光线追踪）"
 
-msgid "Traced near, cascades far"
-msgstr "近处光线追踪，远处级联"
-
 msgid "Off (flat ambient)"
 msgstr "关（平坦环境光）"
 
@@ -4648,8 +4639,8 @@ msgstr "水面网格的分段数：越少开销越小，远处波浪会失去形
 msgid "Size of the wave simulation: smaller is cheaper and coarser."
 msgstr "波浪模拟的大小：越小开销越小也越粗糙。"
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near and soft cascades further away (both need ray tracing and turn on global illumination)."
-msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联、光线追踪阴影，或近处光线追踪、远处柔和级联（后两者需要光线追踪并会开启全局光照）。"
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing and turn on global illumination)."
+msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪并会开启全局光照）。"
 
 msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
 msgstr "褶皱处和物体下方的暗化：屏幕空间（SSAO）或真实（GTAO，更准确）。"
@@ -4767,9 +4758,6 @@ msgstr "雨会在世界中显现：水顺着墙壁流下，水珠挂在金属和
 
 msgid "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland."
 msgstr "草会在地面上投下光线追踪阴影：在草原上这是光线追踪阴影开销的主要部分。"
-
-msgid "Ray-traced shadows near the camera only; four soft cascades take over further away, where distant trees and buildings keep their shadows."
-msgstr "仅在镜头附近使用光线追踪阴影；更远处由四个柔和级联接管，远处的树木和建筑保留阴影。"
 
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "细草在远处仍然可见，而不是淡出。关：与原版相同。"
@@ -4891,11 +4879,8 @@ msgstr "柔和级联"
 msgid "Ray traced"
 msgstr "光线追踪"
 
-msgid "Ray traced + cascades"
-msgstr "光线追踪 + 级联"
-
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light); or rays near the camera and soft cascades further away."
-msgstr "延伸到地平线的柔和级联贴图，或从每个像素向太阳发出一条光线：离投射物越近越清晰，草也有阴影（需要光线追踪，会开启间接光）；或在镜头附近使用光线，更远处使用柔和级联。"
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing, turns on indirect light)."
+msgstr "延伸到地平线的柔和级联贴图，或从每个像素向太阳发出一条光线：离投射物越近越清晰，草也有阴影（需要光线追踪，会开启间接光）。"
 
 msgid "Ambient occlusion technique"
 msgstr "环境光遮蔽技术"

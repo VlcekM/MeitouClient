@@ -66,8 +66,8 @@ static class SettingHints
         "Far water clarity" => "Adjust underwater visibility at a distance.",
         "Water see-through distance" => "Distance over which submerged scenery stays visible.",
         "Shadow distance" => "How far shadows are drawn; zero disables them.",
-        WorldFrame.SunShadowsChoice => "The game's cascades, Meitou's soft cascades to the horizon, ray-traced shadows, or ray-traced near "
-            + "and soft cascades further away (both need ray tracing and turn on global illumination).",
+        WorldFrame.SunShadowsChoice => "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing "
+            + "and turn on global illumination).",
         "Ambient occlusion type" => "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate).",
         WorldFrame.GiChoice => "Bounced light: the game's flat ambient, ray-traced probes, or probes with a fine cache near the camera. "
             + "Needs ray tracing.",
@@ -181,8 +181,6 @@ static class SettingHints
         WorldFrame.WetWorldSwitch => "Rain shows on the world: water runs down walls, drops stand on metal and stone, puddles gather on the ground. "
             + "Off: as the original.",
         WorldFrame.TracedGrassSwitch => "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland.",
-        WorldFrame.TracedFarCascadesSwitch => "Ray-traced shadows near the camera only; four soft cascades take over further away, where "
-            + "distant trees and buildings keep their shadows.",
         WorldFrame.GrassCoverSwitch => "Thin grass stays visible far away instead of fading out. Off: as the original.",
         WorldFrame.NearTreeFadeSwitch => "Trees close to the camera fade out round the middle of the view (not in the free "
             + "camera). Off: as the original.",

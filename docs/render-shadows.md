@@ -11,9 +11,8 @@ Landmark maps use 2048² at shadow quality 0 or 1 and 4096² at quality 2 on bot
 
 Shadow-quality default2 uses4096²; Tab supports1024/2048/4096. The Meitou cascade count is the "Shadow cascades" row, 3 to 6, five
 by default (`ShadowPass.MeitouCascades`; the game's CSM keeps four); consumers must use current layer count/splits, not assume four tiles
-everywhere. Past four, `MeitouShadowFit.Subdivided` puts the extra cascades into the second slice. The cap of six keeps cascades 0 to 5 off the
-traced sun's map, which takes receiver slots 5 to 7 (`SunMapSlot`) only while the cascades are the four of the traced near, cascades far
-mode (code reading; the traced sun alone draws none).
+everywhere. Past four, `MeitouShadowFit.Subdivided` puts the extra cascades into the second slice. The traced sun's map takes receiver slots 5 to 7
+(`SunMapSlot`); the traced sun draws no cascade.
 Depth-array views, samplers, receiver blocks and frame-global publication must agree.
 Shadow maps keep conventional depth (cleared to 1, compared Less), unlike the scene's reversed one; casters write the
 cascade matrix's 0..1 depth as `gl_FragCoord.z` on both backends (no depth scale; `uShadowBias.w` is written 1, unused).
@@ -123,8 +122,7 @@ and skip 3 footprints plus 0.5. Queries, each after the last missed:
   faces in wedges (679 pixels darker than the cascades by more than 40 in a cliff's box, against 270 to 272 for the others). 40 apart cost +0.02 to
   0.03 ms of GPU on an RTX 4090 at 1080p. Back faces are skipped as the probes skip them, but not from interiors (bit 9);
 - grass (`0x20`), only as far as the ray can stay under the tallest blade, fading out by amount (not noise) over the last quarter of its reach. Its
-  reach is the view depth of `ShadowPass.TracedHandoff` (2000) to the frame's corners whether or not cascades take the sun past it
-  (`WorldFrame.TracedReach`): traced at every depth the grass kept its shadows to its own reach's end, tufts a pixel wide each casting an oval the
+  reach is view depth 2000 (`WorldFrame.GrassShadowDepth`) to the frame's corners (`WorldFrame.TracedReach`): traced at every depth the grass kept its shadows to its own reach's end, tufts a pixel wide each casting an oval the
   penumbra filter spread several pixels wide, on hills the cascades leave without grass (**Observed**, 2026-12-02, the hills west of the Hub: 60,000
   of 5760x3240 pixels).
 
@@ -194,25 +192,6 @@ surface keeps its hard edge there. **Observed** costs: see Measured.
 **Observed** (RTX 4090, 1920 x 1080 with DLSS, the median GPU frame time of 36, a still camera, shafts on). Cascades / traced / Off: the Hub at 17:12
 2.47 / 2.08 / 1.71 ms, the close-up on sand 2.34 / 2.37 / 1.94, dunes at 06:24 2.04 / 1.62 / 1.34. Traced passes (an earlier run): rays and penumbra 0.07-0.10 ms,
 the volume 0.09-0.11 ms, a close-up character 0.06 ms. With a still camera the frame-to-frame change is DLSS's own (0.09-0.16/255 mean), traced or cascades alike.
-
-## Traced near, cascades far
-
-`TracedFarCascades` (the switch of the sun shadows' fifth position, "Traced near, cascades far": Meitou engine choice, off by default and in every
-tier, `QualityTiers`; `ShadowPass.FarCascades`): the rays take the sun to view depth 2000 (`ShadowPass.TracedHandoff`)
-and four cascades (`HandoffCascades`) from 1600 to the shadow range, split by the practical scheme without the focus rule (`CascadeSplits`), drawn, cached and filtered as the Meitou cascades are (their blocker search included). `atmoTracedShare` falls from 1 to 0 over 1600-2000 (cascade 0's
-first depth to `msHandoff`), the colour taking the cascades' share; past 2000 no pixel is marked traced, so the rays and the grass reach (`TracedDepth` 2000) end there. The
-sun map stays for what draws no traced pixel nearer than cascade 0 (shafts and lit dust switch at its first depth, `msVolumeServes`; `kenshiShadowMeitou` blends map into
-cascades over the band; a traced receiver's other share there reads the cascades alone, `msCascadesOnly`). A set shadow range under 4000 traces every depth
-as without the switch (the set range: the fog cap moves the effective one each frame). Cascade 0 (1600 to about 2800 at range 10000) is redrawn every frame, cascade 1
-every 4th; in a flight only cascade 0 is published, as with the cascades. A change of layout (the switch, a new cascade count, back from the rays) drops the stored
-cascades, so every one is drawn that frame instead of one far cascade a frame over stale layers (`ForgetCascades`).
-
-Against the rays at every depth: **Observed** (a scene with trees, 2560x1440) the shadows of trees turn from sharp to soft in the band at view
-depth 1600-2000, which moves over them with the camera (10,900 pixels differ by more than 15 levels), and the frame costs more (12.1 ms against
-10.0). **Observed** (2026-12-02, RTX 4090, 1920x1080, DLSS at 0.83, shadow range 15,000, a new game at 15:00, paused, the GPU's mean over 300
-frames twice per mode in one session, the two within 0.03 ms): with the cascades 4.64 against 4.00 ms on the hills west of the Hub, 4.66 against
-4.09 over the Hub, 6.14 against 5.62 over Stack and 5.48 against 4.92 on the rocks beside it, the difference the shadow stage's cascades (0.43 to
-0.51 ms); far relief shadows are sharper with the rays.
 
 ## Soft grazing sun
 
