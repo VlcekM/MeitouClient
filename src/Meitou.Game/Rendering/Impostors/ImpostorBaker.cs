@@ -354,7 +354,7 @@ public sealed unsafe class ImpostorBaker : IDisposable
             if (mp.Indices.Length == 0) continue;
 
             var packed = GpuVertex.PackObject(mp.Vertices);
-            var vertices = DeviceBuffer.Create(_gpu, (ulong)packed.Length, BufferUse.Vertex, "impostor bake meshes");
+            var vertices = DeviceBuffer.Create(_gpu, GpuVertex.ObjectBufferSize(packed.Length), BufferUse.Vertex, "impostor bake meshes");
             var indices = DeviceBuffer.Create(_gpu, (ulong)(mp.Indices.Length * sizeof(uint)), BufferUse.Index, "impostor bake meshes");
 
             using (var batch = _gpu.Uploads.Begin())

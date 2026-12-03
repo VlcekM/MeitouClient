@@ -396,7 +396,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
             indices.AddRange(part.Indices);
         }
         var packed = GpuVertex.PackObject(CollectionsMarshal.AsSpan(vertices));
-        var vb = DeviceBuffer.Create(_gpu, (ulong)packed.Length, BufferUse.Vertex, "debris " + file);
+        var vb = DeviceBuffer.Create(_gpu, GpuVertex.ObjectBufferSize(packed.Length), BufferUse.Vertex, "debris " + file);
         var ib = DeviceBuffer.Create(_gpu, (ulong)indices.Count * sizeof(uint), BufferUse.Index, "debris " + file);
         using (var batch = _gpu.Uploads.Begin())
         {

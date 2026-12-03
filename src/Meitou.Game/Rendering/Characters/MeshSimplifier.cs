@@ -23,9 +23,9 @@ internal static class MeshSimplifier
     /// last). With <paramref name="uvPerWorld"/> above 0 (a switch; <see cref="UvPerWorld"/> gives the part's value) a collapse is refused when a
     /// corner it moves has no vertex at the new point whose texture coordinate is within <see cref="UvTolerance"/> of what the corner's triangle
     /// mapping gives there, and the corner takes the best such vertex: a texture would show a jump to another UV island, or a stretched mapping, as a
-    /// smear.
+    /// smear. When <paramref name="minBoundaryCos"/> is above -1, an open border vertex only collapses along two nearly collinear open edges.
     /// </summary>
-    public static uint[][] Chain(Vertex[] vertices, uint[] indices, float[] fractions, int floor, float uvPerWorld = 0)
+    public static uint[][] Chain(Vertex[] vertices, uint[] indices, float[] fractions, int floor, float uvPerWorld = 0, float minBoundaryCos = -1f)
     {
         int triCount = indices.Length / 3;
         var result = new uint[fractions.Length][];
@@ -35,7 +35,7 @@ internal static class MeshSimplifier
             return result;
         }
 
-        var run = new Collapses(vertices, indices, uvPerWorld);
+        var run = new Collapses(vertices, indices, uvPerWorld, minBoundaryCos);
         run.AddPlanes();
         run.AddOpenEdges();
         run.QueueEdges();
@@ -113,7 +113,7 @@ internal static class MeshSimplifier
         /// <summary>
         /// Topology on welded points.
         /// </summary>
-        public Collapses(Vertex[] vertices, uint[] indices, float uvPerWorld)
+        public Collapses(Vertex[] vertices, uint[] indices, float uvPerWorld, float minBoundaryCos = -1f)
         {
             _vertices = vertices;
             _triCount = indices.Length / 3;
@@ -146,6 +146,7 @@ internal static class MeshSimplifier
             _valid = new bool[_groups];
             Array.Fill(_valid, true);
             _normalWeight = uvPerWorld > 0 ? 1f : 0.05f;
+            _minBoundaryCos = minBoundaryCos;
         }
 
         /// <summary>
@@ -316,6 +317,22 @@ internal static class MeshSimplifier
         readonly float _normalWeight;
 
         /// <summary>
+        /// When above -1, an open border point only collapses onto one of two nearly collinear open edges with at least this direction cosine.
+        /// </summary>
+        readonly float _minBoundaryCos;
+
+        /// <summary>
+        /// Scratch sets for <see cref="EdgeTopologyHolds"/>: third points of live triangles sharing the collapsed edge, and all non-edge
+        /// neighbours of the collapsed point.
+        /// </summary>
+        readonly HashSet<int> _edgeOpposite = [], _fromRing = [];
+
+        /// <summary>
+        /// Scratch neighbour incident counts for <see cref="BoundaryHolds"/> (one live triangle means an open border edge).
+        /// </summary>
+        readonly Dictionary<int, int> _neighborUse = [];
+
+        /// <summary>
         /// Collapses the cheapest edges, taking a snapshot into <paramref name="result"/> each time the triangle count reaches the next
         /// fraction's target; the lists left when the queue runs dry repeat the last.
         /// </summary>
@@ -345,10 +362,7 @@ internal static class MeshSimplifier
             foreach (int t in _incident[from])
             {
                 if (!_alive[t]) continue;
-                bool both = false;
-                for (int k = 0; k < 3; k++)
-                    if (_tg[t * 3 + k] == to) both = true;
-                if (both)
+                if (ContainsTriangleVertex(t, to))
                 {
                     _alive[t] = false;
                     _live--;
@@ -385,31 +399,116 @@ internal static class MeshSimplifier
         }
 
         /// <summary>
-        /// A collapse is refused when it would flip or crush a surviving triangle.
+        /// A collapse is refused when it would break manifold topology, pull a pinned open corner, move a UV seam off-island, or flip or crush
+        /// a surviving triangle.
         /// </summary>
         bool CanCollapse(int from, int to)
         {
+            if (!EdgeTopologyHolds(from, to)) return false;
+
             _moving = from;
             foreach (int t in _incident[from])
             {
-                if (!_alive[t]) continue;
-                bool both = false;
-                for (int k = 0; k < 3; k++)
-                    if (_tg[t * 3 + k] == to) both = true;
-                if (both) continue;
+                if (!_alive[t] || ContainsTriangleVertex(t, to)) continue;
                 if (_cv is not null && !UvHolds(t, to)) return false;
-                Vector3 p0 = _position[_tg[t * 3]], p1 = _position[_tg[t * 3 + 1]], p2 = _position[_tg[t * 3 + 2]];
-                Vector3 m0 = _tg[t * 3] == from ? _position[to] : p0;
-                Vector3 m1 = _tg[t * 3 + 1] == from ? _position[to] : p1;
-                Vector3 m2 = _tg[t * 3 + 2] == from ? _position[to] : p2;
-                var before = Vector3.Cross(p1 - p0, p2 - p0);
-                var after = Vector3.Cross(m1 - m0, m2 - m0);
-                if (after.LengthSquared() < 1e-14f || before.LengthSquared() < 1e-14f) continue;
-                if (Vector3.Dot(Vector3.Normalize(before), Vector3.Normalize(after)) < 0.25f) return false;
+                if (!TriangleHolds(t, from, to)) return false;
             }
 
             return true;
         }
+
+        /// <summary>
+        /// Link condition and boundary turn check: every shared neighbour of <paramref name="from"/> and <paramref name="to"/> must belong to a
+        /// live triangle on edge (<paramref name="from"/>, <paramref name="to"/>), so collapsing cannot pinch non-manifold fins or overlap
+        /// coplanar triangles.
+        /// </summary>
+        bool EdgeTopologyHolds(int from, int to)
+        {
+            _edgeOpposite.Clear();
+            _fromRing.Clear();
+            _neighborUse.Clear();
+
+            foreach (int t in _incident[from])
+            {
+                if (!_alive[t]) continue;
+                bool hasTo = ContainsTriangleVertex(t, to);
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = _tg[t * 3 + k];
+                    if (v == from) continue;
+                    _neighborUse[v] = _neighborUse.GetValueOrDefault(v) + 1;
+                    if (hasTo)
+                    {
+                        if (v != to) _edgeOpposite.Add(v);
+                    }
+                    else _fromRing.Add(v);
+                }
+            }
+
+            if (_edgeOpposite.Count == 0) return false;
+            if (_minBoundaryCos > -1f && !BoundaryHolds(from, to)) return false;
+
+            foreach (int t in _incident[to])
+            {
+                if (!_alive[t] || ContainsTriangleVertex(t, from)) continue;
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = _tg[t * 3 + k];
+                    if (v != to && _fromRing.Contains(v) && !_edgeOpposite.Contains(v)) return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// True when <paramref name="from"/> has no open border edges (used by one live triangle) or only sits between two nearly collinear open
+        /// edges and collapses onto one of them, keeping wall borders and corners intact.
+        /// </summary>
+        bool BoundaryHolds(int from, int to)
+        {
+            int openCount = 0, openA = -1, openB = -1;
+            foreach (var (v, use) in _neighborUse)
+            {
+                if (use != 1) continue;
+                openCount++;
+                if (openCount == 1) openA = v;
+                else if (openCount == 2) openB = v;
+                else return false;
+            }
+
+            if (openCount == 0) return true;
+            if (openCount != 2 || (to != openA && to != openB)) return false;
+
+            var d1 = _position[from] - _position[openA];
+            var d2 = _position[openB] - _position[from];
+            if (d1.LengthSquared() < 1e-14f || d2.LengthSquared() < 1e-14f) return false;
+
+            return Vector3.Dot(Vector3.Normalize(d1), Vector3.Normalize(d2)) >= _minBoundaryCos;
+        }
+
+        /// <summary>
+        /// True when moving <paramref name="from"/> onto <paramref name="to"/> neither crushes triangle <paramref name="t"/> to zero area nor
+        /// turns its normal past 75 degrees.
+        /// </summary>
+        bool TriangleHolds(int t, int from, int to)
+        {
+            Vector3 p0 = _position[_tg[t * 3]], p1 = _position[_tg[t * 3 + 1]], p2 = _position[_tg[t * 3 + 2]];
+            Vector3 m0 = _tg[t * 3] == from ? _position[to] : p0;
+            Vector3 m1 = _tg[t * 3 + 1] == from ? _position[to] : p1;
+            Vector3 m2 = _tg[t * 3 + 2] == from ? _position[to] : p2;
+            var before = Vector3.Cross(p1 - p0, p2 - p0);
+            var after = Vector3.Cross(m1 - m0, m2 - m0);
+            if (before.LengthSquared() < 1e-14f) return true;
+            if (after.LengthSquared() < 1e-14f) return false;
+            return Vector3.Dot(Vector3.Normalize(before), Vector3.Normalize(after)) >= 0.25f;
+        }
+
+        /// <summary>
+        /// True when live or candidate triangle <paramref name="t"/> holds point group <paramref name="vertex"/>.
+        /// </summary>
+        bool ContainsTriangleVertex(int t, int vertex) =>
+            _tg[t * 3] == vertex || _tg[t * 3 + 1] == vertex || _tg[t * 3 + 2] == vertex;
 
         /// <summary>
         /// The texture guard: a corner moved onto point <paramref name="to"/> takes the vertex there whose texture coordinate best matches what the

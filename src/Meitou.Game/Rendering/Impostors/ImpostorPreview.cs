@@ -218,7 +218,7 @@ internal sealed class ImpostorPreview : IDisposable
             if (mp.Indices.Length == 0) continue;
 
             var packed = GpuVertex.PackObject(mp.Vertices);
-            var vertices = DeviceBuffer.Create(_gpu, (ulong)packed.Length, BufferUse.Vertex, "impostor preview meshes");
+            var vertices = DeviceBuffer.Create(_gpu, GpuVertex.ObjectBufferSize(packed.Length), BufferUse.Vertex, "impostor preview meshes");
             var indices = DeviceBuffer.Create(_gpu, (ulong)(mp.Indices.Length * sizeof(uint)), BufferUse.Index, "impostor preview meshes");
             _gpu.Uploads.Write(vertices, 0, packed);
             _gpu.Uploads.Write(indices, 0, MemoryMarshal.AsBytes(mp.Indices.AsSpan()));

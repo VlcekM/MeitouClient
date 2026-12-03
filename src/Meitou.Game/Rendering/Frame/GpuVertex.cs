@@ -231,6 +231,21 @@ public static class GpuVertex
     ];
 
     /// <summary>
+    /// Byte size to allocate for an object vertex buffer holding <paramref name="vertexBytes"/> of packed vertices, with one trailing slack
+    /// vertex: attributes bind at separate offsets, and AMD drivers read vertex N - 1 of an exact buffer as zeros (#168, #1911).
+    /// </summary>
+    public static ulong ObjectBufferSize(int vertexBytes) => (ulong)(vertexBytes > 0 ? vertexBytes + ObjectSize : 0);
+
+    /// <summary>
+    /// Unique vertices stored in an object vertex buffer of <paramref name="bufferSize"/> bytes, excluding its trailing slack vertex.
+    /// </summary>
+    public static uint ObjectVertexCount(ulong bufferSize, int stride = ObjectSize)
+    {
+        ulong bytes = bufferSize > (ulong)ObjectSize ? bufferSize - (ulong)ObjectSize : bufferSize;
+        return bufferSize > 0 ? Math.Max(1u, (uint)(bytes / (ulong)stride)) : 0;
+    }
+
+    /// <summary>
     /// A per-vertex attribute at byte <paramref name="offset"/> of each <paramref name="stride"/>-byte vertex in <paramref name="vertices"/>.
     /// </summary>
     static LegacyProgram.Attribute Attribute(GpuBuffer vertices, int offset, InternalFormat format, int stride) =>

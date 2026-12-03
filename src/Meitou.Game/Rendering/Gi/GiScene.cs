@@ -1002,8 +1002,8 @@ internal sealed unsafe class GiScene : IDisposable
             if (count < 3) continue;
             ulong vertices = _ctx.Device.Address(part.Vertices.Handle),
                 indices = _ctx.Device.Address(part.Indices.Handle) + (ulong)part.Offset[sourceLevel] * 4;
-            geometries.Add(new TriangleGeometry(vertices, (uint)part.Stride, (uint)(part.Vertices.Size / (ulong)part.Stride), indices,
-                (uint)(count / 3)));
+            geometries.Add(new TriangleGeometry(vertices, (uint)part.Stride, GpuVertex.ObjectVertexCount(part.Vertices.Size, part.Stride),
+                indices, (uint)(count / 3)));
             recs.Add(new GeometryRecord { Vertices = vertices, Indices = indices, Stride = (uint)part.Stride, Kind = GeometryRecord.Object });
             partOf.Add(p);
         }
@@ -1027,7 +1027,7 @@ internal sealed unsafe class GiScene : IDisposable
             ulong vertices = _ctx.Device.Address(part.Vertices.Handle), indices = _ctx.Device.Address(part.Indices.Handle);
 
             // Cut-out parts (leaves) are not opaque: the trace tests their alpha at each candidate hit.
-            geometries.Add(new TriangleGeometry(vertices, GpuVertex.ObjectSize, (uint)(part.Vertices.Size / GpuVertex.ObjectSize), indices,
+            geometries.Add(new TriangleGeometry(vertices, GpuVertex.ObjectSize, GpuVertex.ObjectVertexCount(part.Vertices.Size), indices,
                 (uint)(part.IndexCount / 3), part.AlphaThreshold <= 0));
             recs.Add(new GeometryRecord
             {

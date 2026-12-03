@@ -52,7 +52,7 @@ public static class FoliageLodBuilder
     /// <summary>
     /// Bumped when the simplifier, the fractions or the error measure change: it is part of the disk cache's key.
     /// </summary>
-    public const int Version = 3;
+    public const int Version = 4;
     /// <summary>
     /// The share of the triangles each level keeps: 50 %, 25 % and 10 %.
     /// </summary>
@@ -95,7 +95,13 @@ public static class FoliageLodBuilder
     /// whether collapses must keep the texture coordinates (<see cref="MeshSimplifier.Chain"/>'s <c>uvPerWorld</c>).
     /// </summary>
     public readonly record struct Settings(float[] Fractions, int Floor, float MaxRelativeError, float MaxNormalAngle, float MinGain, bool UvAware,
-        bool TwoSided = false);
+        bool TwoSided = false)
+    {
+        /// <summary>
+        /// When above -1, an open border vertex only collapses along two nearly collinear open edges with at least this direction cosine.
+        /// </summary>
+        public float MinBoundaryCos { get; init; } = -1f;
+    }
 
     /// <summary>
     /// What the foliage meshes are built with.
@@ -128,7 +134,7 @@ public static class FoliageLodBuilder
                 continue;
             }
             chains[p] = MeshSimplifier.Chain(part.Vertices, part.Indices, settings.Fractions, settings.Floor,
-                settings.UvAware ? MeshSimplifier.UvPerWorld(part.Vertices, part.Indices) : 0);
+                settings.UvAware ? MeshSimplifier.UvPerWorld(part.Vertices, part.Indices) : 0, settings.MinBoundaryCos);
             errors[p] = new float[steps];
             angles[p] = new float[steps];
             for (int k = 0; k < steps; k++)

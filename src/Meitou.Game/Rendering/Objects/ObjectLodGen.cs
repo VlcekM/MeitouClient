@@ -27,33 +27,36 @@ public static class ObjectLodGen
     /// <summary>
     /// Bumped when the simplifier, the steps or the error measure change (the disk cache's key).
     /// </summary>
-    public const int Version = 5;
+    public const int Version = 6;
 
     /// <summary>
     /// The steps (share of a part's triangles), floor per part, limits and the texture-coordinate guard objects are built with.
     /// </summary>
-    public static readonly FoliageLodBuilder.Settings Settings = new([0.5f, 0.25f, 0.12f, 0.06f], 24, 0.25f, 3.2f, 0.85f, true, true);
+    public static readonly FoliageLodBuilder.Settings Settings = new([0.5f, 0.25f, 0.12f, 0.06f], 24, 0.03f, 0.7f, 0.85f, true, true)
+    {
+        MinBoundaryCos = 0.99f,
+    };
 
     /// <summary>
     /// Meshes with fewer triangles (all parts) get no levels.
     /// </summary>
-    public const int MinTriangles = 400;
+    public const int MinTriangles = 1500;
 
     /// <summary>
     /// How many pixels a generated level may deviate from the original surface.
     /// </summary>
-    public static float Tolerance { get; set; } = 1.5f;
+    public static float Tolerance { get; set; } = 0.5f;
 
     /// <summary>
     /// Square pixels under which a mean triangle counts as not seen, and the multiple of the tolerance a level may deviate by then (as the foliage's
     /// <c>screen-lod</c>).
     /// </summary>
-    public static float TriPixels { get; set; } = 1.5f;
+    public static float TriPixels { get; set; } = 1f;
 
     /// <summary>
     /// The multiple of the tolerance a level may deviate by when its mean triangle is under <see cref="TriPixels"/> (see there).
     /// </summary>
-    public static float Multiple { get; set; } = 2f;
+    public static float Multiple { get; set; } = 1.5f;
 
     /// <summary>
     /// How many radii one radian of shading deviation counts as in a level's deviation (as <c>FoliageRenderer.LodNormalWeight</c>).
@@ -111,23 +114,24 @@ public static class ObjectLodGen
     }
 
     /// <summary>
-    /// Each mesh's plan by key (null: no generated levels), made once and kept.
+    /// Each mesh's plan by pixel scale and key (null: no generated levels), made once per scale and kept.
     /// </summary>
-    static readonly ConcurrentDictionary<string, Plan?> Plans = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, Plan?>> Plans = new();
 
     /// <summary>
-    /// The plan of a mesh (null: it gets no generated levels), made once per mesh and kept, so a mesh remade with another finest level keeps its
-    /// level numbers. Only a mesh of unskinned parts without manual levels qualifies. <paramref name="pixelsPerRadian"/> is the render's, as it is
-    /// when the mesh first loads.
+    /// The plan of a mesh (null: it gets no generated levels), made once per mesh and pixel scale and kept, so a mesh remade with another
+    /// finest level keeps its level numbers. Only a mesh of unskinned parts without manual levels qualifies.
     /// </summary>
     /// <param name="variant">The disk cache's name part for how the mesh was decoded (<see cref="MeshWeld.CacheVariant"/>).</param>
     public static Plan? PlanFor(string key, string path, Model model, float radius, IReadOnlyList<MeshLodLevel> fileLevels, float pixelsPerRadian,
         string variant = "")
     {
         if (!Enabled) return null;
-        if (Plans.TryGetValue(key, out var known)) return known;
+        int scale = Math.Max(1, (int)MathF.Round(pixelsPerRadian));
+        var map = Plans.GetOrAdd(scale, _ => new ConcurrentDictionary<string, Plan?>(StringComparer.OrdinalIgnoreCase));
+        if (map.TryGetValue(key, out var known)) return known;
         var plan = Make(path, model, radius, fileLevels, pixelsPerRadian, variant);
-        Plans[key] = plan;
+        map[key] = plan;
         return plan;
     }
 

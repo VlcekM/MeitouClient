@@ -956,7 +956,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
                 HasTangents = part.HasTangents,
                 HasColours = part.HasColours,
                 // With ray queries the global illumination's acceleration structures are built from these same buffers (docs/render-gi.md).
-                Vertices = DeviceBuffer.Create(gpuContext, (ulong)vertexBytes, BufferUse.Vertex | RayInput, AllocationName),
+                Vertices = DeviceBuffer.Create(gpuContext, GpuVertex.ObjectBufferSize(vertexBytes), BufferUse.Vertex | RayInput, AllocationName),
                 Indices = DeviceBuffer.Create(gpuContext, (ulong)indexBytes, BufferUse.Index | RayInput, AllocationName),
                 Offset = prepared.Offset,
                 Count = prepared.Count,

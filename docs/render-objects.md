@@ -16,6 +16,9 @@ all draw/ray-geometry references before retiring replaced buffers.
 
 Mesh vertex buffers use `GpuVertex` layouts, packed at upload from the CPU's 84-byte `Vertex`: objects, foliage, debris and impostor
 bakes 44 bytes (normal and tangent snorm16, colour half), characters 64 (colour stays float: its X carries the morph slot bits).
+Object-layout buffers (`BuildingLodMesh`, `FoliageRenderer`, `DebrisRenderer`, `ImpostorPreview`, `ImpostorBaker`) allocate one trailing 44-byte
+slack vertex (`GpuVertex.ObjectBufferSize`, excluded from ray-tracing vertex counts by `GpuVertex.ObjectVertexCount`, matching `CharacterContent`
+and `TracedCharacters`), because each attribute binds at its own offset and AMD drivers read vertex N - 1 of an exact-sized buffer as zeros (#168, #197, #1911).
 **Verified** (viewer, The Hub, two cameras): renders differ from the float layout less than two float-layout runs differ from each
 other; resident object meshes 174 → 98 MB.
 
@@ -54,6 +57,17 @@ compared the jump with the part's mean UV density let tiled decks (Shield Bridge
 planks and diagonal patches from about 700 units. Now a corner takes the vertex whose UV best matches the triangle's mapping
 extended to the new position, and the collapse is refused when none is within 0.01 UV. **Verified** (Shield Bridge at 34816,-112031,
 offscreen at distance 700: the deck matches a build without generated levels). Cost: such meshes keep about half their triangles at most.
+The simplifier also refuses collapses that crush a surviving triangle to zero area or break the manifold link condition (every common
+neighbour of the edge's points must share a live triangle with that edge); `ObjectLodGen` passes `MinBoundaryCos = 0.99` (~8 degrees) so open
+borders only collapse along nearly collinear edges and keep corners, rims and doorway borders pinned. `ObjectLodGen` (`Version` 6;
+`FoliageLodBuilder.Version` 4) leaves meshes under `MinTriangles` 1500 un-simplified (modular shells such as `Storm-House_04_Exterior_BASE.mesh`,
+595 triangles), caps generated levels at `MaxRelativeError` 0.03 and `MaxNormalAngle` 0.7 rad (reachable under `TwoSided = true`, where
+dot-magnitude angles stay in 0..pi/2; before, 3.2 rad never triggered and 0.25 relative error accepted multi-unit tears), selects by
+`Tolerance` 0.5 px (`TriPixels` 1, `Multiple` 1.5), and keys cached plans by pixel scale so resolution changes do not keep old distances.
+**Observed** (desert outpost round target -11034, 318, 22005 with Storm-Houses, L-Houses, Watchtowers, a Snailhouse and Outpost walls, 1080p and
+4K at zoom 1100 and 2200, plus The Hub `--view hub`): modular shells and `Wall3.mesh` keep intact seams (`aa0` static pixel diff max 0),
+compared with 467 of 970 prior v5 object LODs across decoded game meshes over 1.0 unit and 580 over 0.8 rad (`Storm-House_04_Exterior_BASE.mesh`
+1.384, `Wall3.mesh` 12.355, `Outpost_PRISON_AWNINGS.mesh` 114.681).
 
 ## Arrival prefetch
 
