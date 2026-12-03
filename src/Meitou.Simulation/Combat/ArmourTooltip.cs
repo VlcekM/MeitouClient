@@ -106,11 +106,10 @@ public static class ArmourTooltip
     }
 
     /// <summary>
-    /// The lines below the price: the coverage by part and the skill effects that are not neutral (<b>Observed</b>, docs/game/ui-screens.md "Item
-    /// tooltip"; checked against the six grades of the Samurai Armour and Legplates). Stealth effect is the piece's stealth factor
-    /// (<see cref="ArmourPiece.StealthOf"/>); Athletics effect is the record's <c>athletics mult</c> x the class table's lerp(t, lo, hi) (medium 0.85
-    /// to 1, heavy 0.8 to 0.95, forced to 1 for slots 3, 5 and 8) and Combat speed effect likewise (heavy 0.9 to 1, forced to 1 for a hat). The
-    /// dexterity, defence, perception and ranged bonus lines are not shown: their formulas and labels are <b>Unknown</b>.
+    /// The lines below the price: the coverage by part and the skill effects that are not neutral (<b>Verified</b> against <c>FUN_1407a33a0</c>
+    /// and <c>FUN_140898e90</c>, docs/game/ui-screens.md "Item tooltip"; checked against the six grades of the Samurai Armour and Legplates).
+    /// Stealth effect is <see cref="ArmourPiece.StealthOf"/>, Athletics effect is <see cref="ArmourPiece.AthleticsOf"/> (hidden between 0.97 and
+    /// 1), Combat speed effect is <see cref="ArmourPiece.CombatSpeedOf"/>, and leg pieces (slot 6) zero their melee attack and defence bonuses.
     /// </summary>
     public static IReadOnlyList<Line> Tail(ArmourData a, Func<string, string?> partName, float quality)
     {
@@ -124,36 +123,63 @@ public static class ArmourTooltip
                          .ThenBy(p => Array.IndexOf(PartOrder, p.Name) is var i and >= 0 ? i : PartOrder.Length))
                 lines.Add(new("-" + name, percent + "%", LineKind.Stat));
         }
-        var skills = new List<Line>();
 
-        // A row is skipped at exactly 1 (the Athletics row also between 0.97 and 1); the colour follows the side of neutral (the original's red for a
-        // penalty).
-        void Multiplier(string label, float mult, bool hideNearOne = false)
-        {
-            if (mult == 1 || hideNearOne && mult is >= 0.97f and <= 1f) return;
-            skills.Add(new("-" + label, Number(mult, "0.00") + "x", LineKind.Effect, mult < 1 ? -1 : 1));
-        }
-        void Bonus(string label, int bonus)
-        {
-            if (bonus != 0) skills.Add(new("-" + label, bonus.ToString(CultureInfo.InvariantCulture), LineKind.Effect, bonus < 0 ? -1 : 1));
-        }
-        Multiplier("Crossbows effect", a.RangedSkillMult);
-        Multiplier("Precision shooting effect", a.RangedSkillMult);
-        Multiplier("Stealth effect", ArmourPiece.StealthOf(a, t, ArmourPiece.Graded(a, quality)));
-        Multiplier("Dodge skill effect", a.DodgeMult);
-        Multiplier("Athletics effect", ArmourPiece.AthleticsOf(a, t), hideNearOne: true);
-
-        // The class table's combat speed column (heavy 0.9 to 1, else 1); a hat is forced to 1.
-        Multiplier("Combat speed effect", ArmourPiece.CombatSpeedOf(a, t));
-        Multiplier("Attack damage effect", a.DamageOutputMult);
-        Multiplier("Assassination skill", a.AssassinationMult);
-        Bonus("Melee attack bonus", a.CombatAttackBonus);
-        Bonus("Martial arts bonus", a.UnarmedBonus);
+        var skills = SkillLines(a, t, ArmourPiece.Graded(a, quality));
         if (skills.Count > 0)
         {
             lines.Add(new("[Skills]", ""));
             lines.AddRange(skills);
         }
+
         return lines;
+    }
+
+    /// <summary>
+    /// The non-neutral <c>[Skills]</c> rows of <paramref name="a"/> in <c>FUN_1407a33a0</c> order.
+    /// </summary>
+    static List<Line> SkillLines(ArmourData a, float t, bool graded)
+    {
+        var skills = new List<Line>();
+
+        // A multiplier row is skipped at exactly 1 (Athletics also between 0.97 and 1); the colour follows the side of neutral.
+        void Multiplier(string label, float mult, bool hideNearOne = false)
+        {
+            if (mult == 1 || hideNearOne && mult is >= 0.97f and <= 1f) return;
+            skills.Add(new("-" + label, Number(mult, "0.00") + "x", LineKind.Effect, mult < 1 ? -1 : 1));
+        }
+
+        // Signed integer rows (FUN_14079f650): positive values carry a leading '+', 0 is skipped.
+        void Bonus(string label, int bonus)
+        {
+            if (bonus == 0) return;
+            string value = (bonus > 0 ? "+" : "") + bonus.ToString(CultureInfo.InvariantCulture);
+            skills.Add(new("-" + label, value, LineKind.Effect, bonus < 0 ? -1 : 1));
+        }
+
+        Multiplier("Stealth effect", ArmourPiece.StealthOf(a, t, graded));
+        Multiplier("Crossbows effect", a.RangedSkillMult);
+        Multiplier("Dodge skill effect", a.DodgeMult);
+        Multiplier("Athletics effect", ArmourPiece.AthleticsOf(a, t), hideNearOne: true);
+        Multiplier("Combat speed effect", ArmourPiece.CombatSpeedOf(a, t));
+        Multiplier("Dexterity effect", a.DexterityMult);
+        Multiplier("Attack damage effect", a.DamageOutputMult);
+        Multiplier("Assassination skill", a.AssassinationMult);
+
+        if (a.FistInjuryMult < 1f)
+            skills.Add(new("-Fist protection", Number((1f - a.FistInjuryMult) * 100f) + "%", LineKind.Effect, 1));
+
+        // Leg pieces (slot 6) zero both melee attack and defence bonuses in the armour loader (FUN_140898e90).
+        int attack = a.Slot == 6 ? 0 : a.CombatAttackBonus;
+        int defence = a.Slot == 6 ? 0 : a.CombatDefenceBonus;
+
+        if (attack != 0)
+            Bonus(attack == defence ? "Melee attack/defence bonus" : "Melee attack bonus", attack);
+
+        if (defence != 0 && defence != attack)
+            Bonus("Melee defence bonus", defence);
+
+        Bonus("Martial arts bonus", a.UnarmedBonus);
+        Bonus("Perception bonus", a.PerceptionBonus);
+        return skills;
     }
 }

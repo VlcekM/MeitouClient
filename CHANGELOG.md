@@ -12,6 +12,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Characters within 300 of a town's nearest gate count as in that town (#1932)
 - Residents on a roof count as inside the building so Staying Home does not loop; NPCs no longer stall in Moving without a path (#1922, #1927)
 - Chinese settings call the Faithful look 原版 and the original game 原版游戏 (#1925)
+- Armour tooltips show Dexterity effect, Fist protection, Melee defence (and combined attack/defence) and Perception bonuses (#1934)
 - Code mods (API v5): runtime terrain patches (`context.Terrain`), saved per save, updating navmesh, physics, terrain and foliage (#1930)
 
 ## v0.26.0
