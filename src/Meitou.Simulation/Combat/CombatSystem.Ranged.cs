@@ -993,7 +993,8 @@ public sealed partial class CombatSystem : IProjectileSource
             // the victim senses the shooter, with the alarm flag (FUN_140999d50)
             world.SystemOf<AggroSystem>()?.Alarm(world, world.Characters.IdOf(v), world.Characters.IdOf(p.Shooter));
             HitReplan(dc, world.Tick);
-            if (!dc.InCombat && !CharacterFacts.GettingUp(dc, world.Tick))
+            if (!dc.InCombat && !CharacterFacts.GettingUp(dc, world.Tick) && dc.Bashing is null
+                    && dc.Ai?.Goal?.Task.Type != Meitou.Data.Gameplay.Ai.TaskType.AssaultFortificationsPreferGates)
                 RetaliationSystem.FightOffAttacked(world, v, p.Shooter);
         }
 

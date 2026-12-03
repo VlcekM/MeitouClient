@@ -186,6 +186,7 @@ public sealed partial class LockSystem
         }
 
         if (c.BashOrdered && next[s].Task == (byte)CharacterTask.GoTo) AtWork(world, s);
+        else if (c.BashErrand && c.DoorWay is null && next[s].Task == (byte)CharacterTask.GoTo) TaskStart.Stand(table, s);
 
         // Every update in reach books Burglary against the door's owner, before the blow, for any basher (Task_BashDoor, shared by rows
         // 81/123/226/272/287/290, locks.md).
@@ -270,7 +271,7 @@ public sealed partial class LockSystem
     /// </summary>
     bool PlanDropped(World world, Fixture door, CharacterCold c) =>
         !c.BashOrdered && !c.BashErrand && door.Lock is not { EffectivelyLocked: true }
-        && (door.IsGate || DoorPlan.AggressiveTowards(world, Combat, c, door.Building, door.Position) <= 1);
+        && DoorPlan.AggressiveTowards(world, Combat, c, door.Building, door.Position) <= 1;
 
     /// <summary>
     /// The door construction progress (material units) one point of <see cref="BlowDamage"/> takes off (<c>DoorStuff::vfunc_62</c>).
@@ -387,10 +388,9 @@ public sealed partial class LockSystem
     /// </summary>
     bool PlanFails(World world, int s, int t, CharacterCold c, in CombatSlot st)
     {
-        var next = world.Characters.Next;
-        if (!PursuitSystem.PlansThroughLocks(c, st) || !LockedBetween(world, next[s].Position, next[t].Position)) return false;
+        if (!PursuitSystem.PlansThroughLocks(c, st) || !BlockedForFight(world, s, t, c)) return false;
 
-        PursuitSystem.GiveUp(world, c, new CharacterId(t, next[t].Generation));
+        PursuitSystem.GiveUp(world, c, new CharacterId(t, world.Characters.Next[t].Generation));
         return true;
     }
 

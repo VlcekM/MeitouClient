@@ -213,6 +213,41 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// Whether an attacker in <paramref name="s"/> reaches target <paramref name="t"/> only by bashing a gate or wall: locked route (state 3),
+    /// closed unlocked gate for a bandit-level attacker (state 2, aggression above 1), or a turret gunner on a wall behind closed fortifications
+    /// after the walk failed.
+    /// </summary>
+    internal bool BlockedForFight(World world, int s, int t, CharacterCold c)
+    {
+        if (!ResolveFightRegions(world, s, t, c, out int a, out int b, out var near)) return false;
+
+        int state = RouteState(world, a, b, near, out var gate);
+        if (state == 3) return true;
+        if (state != 2 || gate is not { } g || MainGateDoor(world, g.Building) is not { } main) return false;
+
+        return DoorPlan.AggressiveTowards(world, Combat, c, g.Building, main.Door.Position) > 1;
+    }
+
+    /// <summary>
+    /// Resolves the attacker and target gate regions for combat bashing, including turret gunners on walls behind closed fortifications when the
+    /// attacker's path has failed.
+    /// </summary>
+    bool ResolveFightRegions(World world, int s, int t, CharacterCold c, out int a, out int b, out Vector2 near)
+    {
+        (a, b, near) = (-1, -1, default);
+        if (Regions is null) return false;
+
+        var next = world.Characters.Next;
+        near = Flat(next[s].Position);
+        a = AssaultGoals.CodeOrNear(Regions, next[s].Position);
+        b = Regions.CodeAt(next[t].Position);
+        if ((a == b || b < 0) && c.WalkEnd == Movement.WalkEnd.Failed && world.Characters.Cold(t) is { Gunning: not null })
+            b = AssaultGoals.TownCodeAt(world, Regions, next[t].Position);
+
+        return a >= 0 && b >= 0 && a != b;
+    }
+
+    /// <summary>
     /// Whether a character at <paramref name="at"/> is shut in: it stands inside town walls (gate code above 0) and the state from its code to the
     /// open world (code 0) is locked (<c>FUN_1402eb070</c> = 3, <b>Verified</b>: <c>FUN_1405a34e0</c> and <c>FUN_1405a3710</c> give no desire then;
     /// the stand-in for the location test <c>FUN_1405a2710</c>'s gate half).
@@ -301,15 +336,14 @@ public sealed partial class LockSystem
     /// </summary>
     bool FindGateBasher(World world, int s, int t, CharacterCold c)
     {
-        if (Regions is null) return false;
-        var next = world.Characters.Next;
-        int a = Regions.CodeAt(next[s].Position), b = Regions.CodeAt(next[t].Position);
-        if (a == b || a < 0 || b < 0) return false;
-        if (RouteState(world, a, b, Flat(next[s].Position), out var gate) == 1) return false;
+        if (!ResolveFightRegions(world, s, t, c, out int a, out int b, out var near)) return false;
+        int state = RouteState(world, a, b, near, out var gate);
+        if (state == 1) return false;
 
         // No gate leads there: 270 falls back to a wall of the attacker's region (FUN_1405a3f60), planned through 272 Smashing.
         if (gate is null) return FindWallBasher(world, s, t, c, a);
         if (gate is not { } g || MainGateDoor(world, g.Building) is not { } main) return false;
+        if (state == 2 && !c.BashErrand && DoorPlan.AggressiveTowards(world, Combat, c, g.Building, main.Door.Position) <= 1) return false;
 
         // Its own faction's locked gate is unlocked at the leaf, not bashed (see UnlocksOwn).
         if (!UnlocksOwn(main.Door, c, world.Characters.Cold(t)) && !_gatePlan.PlansBash(world, Combat, this, s, t, g.Building, main.Door, main.Spot)) return false;
@@ -367,6 +401,16 @@ public sealed partial class LockSystem
             if (table.Next[s].Alive && table.Cold(s) is { Bashing: { } id } && id == doorId) n++;
         return n;
     }
+
+    /// <summary>
+    /// Exposes <see cref="StopBashing"/> to the lock system's duty goal act-outs.
+    /// </summary>
+    internal static void StopBash(CharacterTable table, int s, CharacterCold c) => StopBashing(table, s, c);
+
+    /// <summary>
+    /// Exposes <see cref="DrawForBash"/> to the lock system's duty goal act-outs.
+    /// </summary>
+    internal static bool DrawWeaponForBash(CharacterCold c) => DrawForBash(c);
 
     /// <summary>
     /// The spot <see cref="BashStandOff"/> out from a gate's leaf on the walker's side (a gate has no inside to be away from).

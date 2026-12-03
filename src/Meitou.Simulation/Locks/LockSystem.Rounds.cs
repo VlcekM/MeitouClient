@@ -178,6 +178,10 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// </summary>
     GateGoals? _gateGoals;
     /// <summary>
+    /// Goal 270 town-assault picks and act-outs.
+    /// </summary>
+    AssaultGoals? _assaults;
+    /// <summary>
     /// The doors to close behind a squad that closes them (<see cref="SquadConduct.CloseDoors"/>).
     /// </summary>
     readonly CloseBehindDoors _closeBehind = new();
@@ -221,14 +225,20 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     GateGoals Gates => _gateGoals ??= new GateGoals(this);
 
     /// <summary>
-    /// Registers the wardens' goals (<see cref="WardenGoals.Register"/>), the escapes (<see cref="EscapeGoals.Register"/>) and the gate guards'
-    /// (<see cref="GateGoals.Register"/>).
+    /// The town-assault goal, made on first use.
+    /// </summary>
+    AssaultGoals Assaults => _assaults ??= new AssaultGoals(this);
+
+    /// <summary>
+    /// Registers the wardens' goals (<see cref="WardenGoals.Register"/>), the escapes (<see cref="EscapeGoals.Register"/>), the gate guards'
+    /// (<see cref="GateGoals.Register"/>) and the town assault (<see cref="AssaultGoals.Register"/>).
     /// </summary>
     void IDutyGoalOwner.RegisterGoals(DutyGoals goals)
     {
         Wardens.Register(goals);
         Escapes.Register(goals);
         Gates.Register(goals);
+        Assaults.Register(goals);
     }
 
     /// <summary>
@@ -276,6 +286,8 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         ReadSaved(world);
         OpenArrestWays(world);
         Gates.Step(world);
+        Assaults.Look(world);
+        Assaults.Step(world);
         Wardens.Look(world);
         Wardens.Step(world);
         if (!world.Beat(RoundEveryTicks, TickPhases.LockRounds)) return;
@@ -613,6 +625,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         }
 
         _gateGoals?.Hash(ref hasher);
+        _assaults?.Hash(ref hasher);
         _closeBehind.Hash(ref hasher);
         _wardens?.Hash(ref hasher);
         _escapes?.Hash(ref hasher);

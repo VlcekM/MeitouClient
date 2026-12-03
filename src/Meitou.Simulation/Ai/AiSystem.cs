@@ -631,8 +631,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool fights = behaviour is AiBehaviour.Fight or AiBehaviour.SelfPreserve or AiBehaviour.Flee;
         if (cold.InCombat)
         {
-            if (fights) InFight(world, i, mind, goal, board);
-            return fights;
+            if (fights || type == TaskType.AssaultFortificationsPreferGates) InFight(world, i, mind, goal, board);
+            return fights || type == TaskType.AssaultFortificationsPreferGates;
         }
 
         // A run is its goal's task from its first tick (FleeSystem.FlightGoes), so the goal becomes current first, as the chooser installs it with its

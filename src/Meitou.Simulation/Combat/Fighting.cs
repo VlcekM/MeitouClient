@@ -94,7 +94,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var st = combat.StateOf(new CharacterId(i, n.Generation));
         int t = st.TargetSlot;
         if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return;
-        if (BashesFirst(world, self, st, n.Position, next[t].Position)) return;
+        if (BashesFirst(world, self, st, i, t)) return;
 
         Chase(world, table, i, ref n, st, t, dt);
     }
@@ -105,8 +105,8 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// melee task starts (<b>Verified</b>, TaskData rows 4, 122, 123), and no chase path through the gate fails and marks the target unreachable. When
     /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>).
     /// </summary>
-    bool BashesFirst(World world, CharacterCold? self, in CombatSlot st, Vector3 from, Vector3 to) =>
-        self is not null && PlansThroughLocks(self, st) && combat.Locks is { } locks && locks.LockedBetween(world, from, to);
+    bool BashesFirst(World world, CharacterCold? self, in CombatSlot st, int s, int t) =>
+        self is not null && PlansThroughLocks(self, st) && combat.Locks is { } locks && locks.BlockedForFight(world, s, t, self);
 
     /// <summary>
     /// Whether the fighter's melee plan reaches its target through a locked route only by bashing (<see cref="BashesFirst"/>): an NPC person's melee

@@ -1,7 +1,9 @@
 using System.Numerics;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Navigation;
 
 namespace Meitou.Simulation.Locks;
 
@@ -13,26 +15,42 @@ namespace Meitou.Simulation.Locks;
 public sealed partial class LockSystem
 {
     /// <summary>
-    /// 270's wall scan (<c>FUN_1405a3f60</c>, <b>Verified</b>): the wall buildings (function BF_WALL, the sites that link together) sorted by
-    /// distance from the looker, the first whose gate code is the looker's (<c>FUN_1405b0eb0</c>); a wall line's attached pieces are the line's own.
-    /// Null: none.
+    /// 270's wall scan (<c>FUN_1405a3f60</c>, <b>Verified</b>): the wall buildings (function BF_WALL, the non-gate sites that link together) sorted
+    /// by distance from the looker, the first whose gate code is <paramref name="code"/> (<c>FUN_1405b0eb0</c>); when <paramref name="town"/> is
+    /// positive only walls belonging to that player outpost match. A wall line's attached pieces are the line's own. Null: none.
     /// </summary>
-    BuildSite? NearestWall(World world, Vector3 from, int code)
+    internal BuildSite? NearestWall(World world, Vector3 from, int code, int town = 0)
     {
         if (Regions is null || Combat?.Construction is not { } construction) return null;
+
         BuildSite? best = null;
         float bestD = float.MaxValue;
         foreach (var site in world.Buildings.All)
         {
-            if (site.Destroyed || site.WallParent is not null || site.Progress <= 0 || construction.Data(site.Record) is not { LinksTogether: true })
+            if (site.Destroyed || site.WallParent is not null || site.Progress <= 0
+                    || construction.Data(site.Record) is not { LinksTogether: true, IsWallGate: false })
                 continue;
+            if (town > 0 && TownLookup.PlayerTownOf(world, site)?.Number != town) continue;
 
             float d = Vector2.DistanceSquared(Flat(from), new Vector2(site.Position.X, site.Position.Z));
-            if (d >= bestD || Regions.CodeAt(site.Position) != code) continue;
+            if (d >= bestD || !WallFacesRegion(Regions, site.Position, code)) continue;
+
             (best, bestD) = (site, d);
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Whether a wall at <paramref name="pos"/> is in or borders gate region <paramref name="code"/> (falls back to nearby ground samples when the
+    /// wall's own footprint carves a navmesh cutout).
+    /// </summary>
+    static bool WallFacesRegion(IGateRegions regions, Vector3 pos, int code)
+    {
+        int at = regions.CodeAt(pos);
+        if (at >= 0) return at == code;
+
+        return AssaultGoals.TouchesCode(regions, pos, code);
     }
 
     /// <summary>
@@ -53,7 +71,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// The wall site <paramref name="id"/> as the swing and the end test see it (its line's root, which takes the blows).
     /// </summary>
-    static BuildSite? LineOf(World world, string id) =>
+    internal static BuildSite? LineOf(World world, string id) =>
         world.Buildings.Find(id) is { } site ? (site.WallParent is { } parent && world.Buildings.Find(parent) is { } line ? line : site) : null;
 
     /// <summary>
@@ -66,11 +84,13 @@ public sealed partial class LockSystem
         var table = world.Characters;
         ref var n = ref table.Next[s];
         if (LineOf(world, wallId) is not { Destroyed: false } line || world.Buildings.Find(wallId) is not { } wall
-                || c.Medical is { Incapacitated: true } || n.Task != (byte)CharacterTask.Attack)
+                || c.Medical is { Incapacitated: true } || (!c.BashOrdered && !c.BashErrand && n.Task != (byte)CharacterTask.Attack))
         {
             StopBashing(table, s, c);
             return;
         }
+
+        if (DrawForBash(c)) return;
 
         if (!GatePlan.AtWall(world, this, wall, n))
         {
@@ -97,6 +117,8 @@ public sealed partial class LockSystem
             n.PathCursor = 0;
             c.PathRequest = 0;
         }
+
+        if (c.BashErrand && c.DoorWay is null && n.Task == (byte)CharacterTask.GoTo) TaskStart.Stand(table, s);
 
         var face = new Vector2(wall.Position.X, wall.Position.Z) - Flat(n.Position);
         if (face.LengthSquared() > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Y);

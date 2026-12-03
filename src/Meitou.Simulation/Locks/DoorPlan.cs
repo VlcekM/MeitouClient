@@ -149,6 +149,7 @@ sealed class DoorPlan : IPlanWorld
 
         if (cold.NpcClass == FundamentalType.Bandit) return BanditDesire;
         int owner = world.Fixtures.DoorOwner(building);
+        if (owner < 0 && world.Buildings.Find(building) is { } site) owner = site.Owner;
         if (world.Player.Faction >= 0 && cold.Faction == world.Player.Faction) return PlayerAggression(combat?.Relations, cold, owner);
         if (combat?.Relations is not { } relations || !relations.Contains(cold.Faction))
             return owner == cold.Faction ? 0 : 1;
