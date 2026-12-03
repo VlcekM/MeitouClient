@@ -3,6 +3,11 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.26.2
+
+- Residents staying home at ruins with camp furniture (such as Hub squatters) no longer loop back and forth on outer pieces (#1936)
+- Emissive lamps without vertex tangents (such as Spotlight and Gas Lamp) glow properly again
+
 ## v0.26.1
 
 - Slavers no longer loop dropping and picking up woken shackled escaped slaves (#1933)
