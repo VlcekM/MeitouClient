@@ -339,10 +339,38 @@ static partial class TerrainShaders
         """;
 
     /// <summary>
+    /// The steep cliffside relief's fade at a tessellated patch's sides that border a plain patch (<see cref="PatchSeams"/>): 0 on such a side, so
+    /// both patches meet on the same unsplit, unraised edge, rising to 1 one grid cell inside. <c>uEdges</c>: bits 1 -X, 2 +X, 4 -Z, 8 +Z, plus 16 x
+    /// the drawn part (0 the whole node, 1..4 a quarter).
+    /// </summary>
+    const string SeamFunctions = """
+
+        uniform float uEdges;
+        float seamFade(vec2 xz, vec4 node)
+        {
+            int e = int(uEdges + 0.5);
+            int sides = e & 15;
+            if (sides == 0) return 1.0;
+
+            int part = e >> 4;
+            float s = part == 0 ? node.z : node.z * 0.5;
+            vec2 lo = node.xy + (part == 0 ? vec2(0.0) : vec2(float((part - 1) & 1), float((part - 1) >> 1)) * s);
+            vec2 hi = lo + vec2(s);
+            float cell = node.z / node.w;
+            float nearest = 1e30;
+            if ((sides & 1) != 0) nearest = min(nearest, xz.x - lo.x);
+            if ((sides & 2) != 0) nearest = min(nearest, hi.x - xz.x);
+            if ((sides & 4) != 0) nearest = min(nearest, xz.y - lo.y);
+            if ((sides & 8) != 0) nearest = min(nearest, hi.y - xz.y);
+            return clamp((nearest - 0.01 * cell) / cell, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
     /// <see cref="PatchVertex"/> for the tessellated patches: the same morphed grid point, to the control stage (no clip position), plus a steep
     /// mountain factor (<c>vcMountain</c>) so steep walls tessellate independently of flat ground.
     /// </summary>
-    public const string PatchVertexTess = "#version 330 core\n" + HeightFunctions + ReliefFunctions + """
+    public const string PatchVertexTess = "#version 330 core\n" + HeightFunctions + ReliefFunctions + SeamFunctions + """
 
         layout(location = 0) in vec2 aGrid;
         uniform vec4 uNode;
@@ -371,7 +399,7 @@ static partial class TerrainShaders
                 && distance(vcWorld, uEye) < uCliffDisplace.y + 160.0)
             {
                 vec3 mn = terrainNormal(vcWorld.xz);
-                vcMountain = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mn.y);
+                vcMountain = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mn.y) * seamFade(vcWorld.xz, uNode);
             }
         }
         """;
@@ -389,6 +417,9 @@ static partial class TerrainShaders
         layout(location = 2) in float vcMountain[];
         layout(location = 0) out vec3 teWorld[];
         uniform mat4 uViewProjection;
+
+        // Whether the view projects in perspective: its clip w depends on the position (the camera's), not 1 everywhere (a sun cascade's ortho).
+        bool isPerspective(mat4 vp) { return length(vec3(vp[0][3], vp[1][3], vp[2][3])) > 1e-3; }
 
         // Conservative frustum and steep-backface cull so off-screen or back-facing mountain triangles emit no subdivided geometry.
         bool patchCulled(bool isPersp)
@@ -469,7 +500,7 @@ static partial class TerrainShaders
             teWorld[gl_InvocationID] = vcWorld[gl_InvocationID];
             if (gl_InvocationID == 0)
             {
-                bool isPersp = abs(uViewProjection[3][3]) < 0.5;
+                bool isPersp = isPerspective(uViewProjection);
                 if (patchCulled(isPersp))
                 {
                     gl_TessLevelOuter[0] = 0.0;
@@ -495,11 +526,12 @@ static partial class TerrainShaders
     /// plain patch's edge), moved by the ground's height near the eye and by steep cliffside relief out to <c>uCliffDisplace.y</c>. Its outputs are
     /// the patch vertex stage's, so the terrain's fragment stage is unchanged.
     /// </summary>
-    public const string PatchEvaluation = "#version 330 core\n" + HeightFunctions + ReliefFunctions + TrailFunctions + """
+    public const string PatchEvaluation = "#version 330 core\n" + HeightFunctions + ReliefFunctions + TrailFunctions + SeamFunctions + """
 
         layout(triangles, fractional_odd_spacing, ccw) in;
         layout(location = 0) in vec3 teWorld[32];   // gl_MaxPatchVertices, written out: InterfaceLocations sizes every array it reads
         uniform mat4 uViewProjection;
+        uniform vec4 uNode;
         uniform float uTrailMesh;      // 1: the mesh carries the trails (displaced with no parallax to march them); the prepass runs this stage too
         out vec3 vWorld;
         out vec3 vNormal;
@@ -569,7 +601,7 @@ static partial class TerrainShaders
             if (mtnActive)
             {
                 mtnN = terrainNormal(p.xz);
-                mW = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mtnN.y);
+                mW = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mtnN.y) * seamFade(p.xz, uNode);
             }
             // The refinement: the new point on the terrain, not on the flat triangle (an unsplit edge keeps its ends: the neighbours meet there).
             if (uRefine > 0.0) p.y = terrainHeight(p.xz);
@@ -820,7 +852,8 @@ static partial class TerrainShaders
             cb /= max(cb.x + cb.y, 1e-6);
             if (n.y > 0.9) cb = vec2(1.0, 0.0);
             vcCliffBlend = cb;
-            vcRockBiome = vcFeatureBiome >= 0 ? vcFeatureBiome : pickRockBiome(vcWorld.xz);
+            // The placement's origin, not the vertex: one biome per rock, so the triangles sharing an edge displace it alike.
+            vcRockBiome = vcFeatureBiome >= 0 ? vcFeatureBiome : pickRockBiome(aModel3.xz);
         }
         """;
 
@@ -852,6 +885,9 @@ static partial class TerrainShaders
         uniform vec4 uRockDisplace;    // RockSmoothing: depth, distance, detail, max edge level
         // The deviation a segment may keep in radians of the view, and the most segments an edge takes.
         const float SmoothPixelAngle = 0.0015, SmoothMax = 16.0;
+
+        // Whether the view projects in perspective: its clip w depends on the position (the camera's), not 1 everywhere (a sun cascade's ortho).
+        bool isPerspective(mat4 vp) { return length(vec3(vp[0][3], vp[1][3], vp[2][3])) > 1e-3; }
 
         bool meshCulled(bool isPersp)
         {
@@ -927,7 +963,7 @@ static partial class TerrainShaders
             teRockBiome[gl_InvocationID] = vcRockBiome[gl_InvocationID];
             if (gl_InvocationID == 0)
             {
-                bool isPersp = abs(uViewProjection[3][3]) < 0.5;
+                bool isPersp = isPerspective(uViewProjection);
                 if (meshCulled(isPersp))
                 {
                     gl_TessLevelOuter[0] = 0.0;
@@ -2594,11 +2630,13 @@ static partial class TerrainShaders
         """;
 
     /// <summary>
-    /// The per-draw values of a patch (<see cref="TerrainPush"/> is the C# side; std430): <c>uNode</c> and <c>uMorph</c>.
+    /// The per-draw values of a patch (<see cref="TerrainPush"/> is the C# side; std430): <c>uNode</c>, <c>uMorph</c> and
+    /// <c>uEdges</c>.
     /// </summary>
     public const string PushMembers = """
             vec4 node;
             vec2 morph;
+            float edges;
         """;
 
     /// <summary>
@@ -2618,6 +2656,7 @@ static partial class TerrainShaders
         ["uHasFine"] = "terrain.hasFine",
         ["uNode"] = "pc.node",
         ["uMorph"] = "pc.morph",
+        ["uEdges"] = "pc.edges",
         ["uSunColour"] = "terrain.sunColour",
         ["uAmbientSky"] = "terrain.ambientSky",
         ["uAmbientGround"] = "terrain.ambientGround",
@@ -3675,9 +3714,9 @@ struct BloodCells
 }
 
 /// <summary>
-/// The C# side of <see cref="TerrainShaders.PushMembers"/> (std430 push constants): a patch's <c>uNode</c> and <c>uMorph</c>.
+/// The C# side of <see cref="TerrainShaders.PushMembers"/> (std430 push constants): a patch's <c>uNode</c>, <c>uMorph</c> and <c>uEdges</c>.
 /// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 24)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 28)]
 struct TerrainPush
 {
     /// <summary>
@@ -3688,6 +3727,11 @@ struct TerrainPush
     /// <c>uMorph</c>: the distances where morphing starts and ends (start at least 1e30: never).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(16)] public System.Numerics.Vector2 Morph;
+
+    /// <summary>
+    /// <c>uEdges</c>: the sides of a tessellated patch that border a plain one, and its drawn part (<see cref="PatchSeams.Encode"/>); 0 elsewhere.
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(24)] public float Edges;
 }
 
 /// <summary>

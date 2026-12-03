@@ -805,6 +805,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     int _reliefCount, _cutReliefCount;
 
     /// <summary>
+    /// Where the relief patches meet plain ones (<see cref="MarkSeams"/>).
+    /// </summary>
+    readonly PatchSeams _seams = new();
+
+    /// <summary>
     /// The nodes' sort keys (squared distance to the eye).
     /// </summary>
     double[] _nodeKeys = [];
@@ -1344,6 +1349,16 @@ public sealed unsafe class TerrainRenderer : IDisposable
             && GroundRelief.CliffDisplaceDistance > 0;
         if (!cliffActive || r2 >= float.MaxValue) return;
 
+        PromoteSteep(r2);
+        MarkSeams();
+    }
+
+    /// <summary>
+    /// Moves the steep plain and cut patches within <see cref="GroundRelief.CliffDisplaceDistance"/> (beyond the near ones' squared radius
+    /// <paramref name="r2"/>) onto the tessellated path (<see cref="SplitSteep"/>).
+    /// </summary>
+    void PromoteSteep(float r2)
+    {
         float cliffRadius = GroundRelief.CliffDisplaceDistance + 10;
         float cliffR2 = cliffRadius * cliffRadius;
         if (cliffR2 <= r2) return;
@@ -1351,6 +1366,21 @@ public sealed unsafe class TerrainRenderer : IDisposable
         float minRatio = MathF.Max(GroundRelief.CliffPatchRatio, 0);
         _plainCount = SplitSteep(_patchDraws, _plainCount, ref _reliefDraws, ref _reliefCount, _frame.Eye, cliffR2, minRatio);
         _cutCount = SplitSteep(_cutDraws, _cutCount, ref _cutReliefDraws, ref _cutReliefCount, _frame.Eye, cliffR2, minRatio);
+    }
+
+    /// <summary>
+    /// Gives each tessellated patch the sides where it meets a plain one (<see cref="PatchSeams"/>), where the steep cliffside relief fades out so
+    /// the two meet without a crack.
+    /// </summary>
+    void MarkSeams()
+    {
+        _seams.Clear();
+        for (int i = 0; i < _plainCount; i++) _seams.AddPlain(_patchDraws[i].Push.Node, _patchDraws[i].Part);
+        for (int i = 0; i < _cutCount; i++) _seams.AddPlain(_cutDraws[i].Push.Node, _cutDraws[i].Part);
+
+        for (int i = 0; i < _reliefCount; i++) _reliefDraws[i].Push.Edges = _seams.Encode(_reliefDraws[i].Push.Node, _reliefDraws[i].Part);
+        for (int i = 0; i < _cutReliefCount; i++)
+            _cutReliefDraws[i].Push.Edges = _seams.Encode(_cutReliefDraws[i].Push.Node, _cutReliefDraws[i].Part);
     }
 
     /// <summary>
