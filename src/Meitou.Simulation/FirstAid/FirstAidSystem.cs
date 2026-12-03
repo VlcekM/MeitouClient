@@ -129,13 +129,17 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             switch (command)
             {
                 case TreatOrder order:
-                    if (!table.TryResolveNext(order.Patient, out int patient) || table.Cold(patient)!.Medical is not { Dead: false })
+                    if (!table.TryResolveNext(order.Patient, out int patient) || table.Cold(patient) is not { Medical: { Dead: false } } patientCold)
                         break;
 
+                    var row = order.Robot || patientCold.Race is { IsRobot: true }
+                            || AidNeed(patientCold, false) <= MedicalState.AidNeedFloor && AidNeed(patientCold, true) > MedicalState.AidNeedFloor
+                        ? TaskType.FirstAidRobot
+                        : TaskType.FirstAidOrder;
                     foreach (var id in Who(world, order.Medics))
                     {
                         if (table.TryResolveNext(id, out int slot))
-                            PlayerOrders.Give(world, slot, new OrderEntry(TaskType.FirstAidOrder, this) { Target = order.Patient }, order.Queued);
+                            PlayerOrders.Give(world, slot, new OrderEntry(row, this) { Target = order.Patient }, order.Queued);
                     }
 
                     break;
@@ -240,8 +244,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             // the medic's own kit only (the original's kit search)
             return OwnKit(cold, ItemInfo.SplintKitFunction) is null ? OrderCheck.Blocked("I don't have a splint kit.") : OrderCheck.Run;
         }
+        if (order.Row == TaskType.FirstAidRobot)
+            return OwnKit(cold, ItemInfo.RobotKitFunction) is null ? OrderCheck.Blocked("I don't have a medkit.") : OrderCheck.Run;
 
-        return OwnKit(cold, ItemInfo.FirstAidKitFunction) is null && OwnKit(cold, ItemInfo.RobotKitFunction) is null
+        return OwnKit(cold, ItemInfo.FirstAidKitFunction) is null
             ? OrderCheck.Blocked("I don't have a medkit.")   // refused before the medic moves
             : OrderCheck.Run;
     }

@@ -1183,7 +1183,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
                 bool robot = c.Body is { NeedsRobotAid: true };
                 return ("med", id,
                     Do(() => SquadWindows.OrderOrJob(robot ? Data.Gameplay.Ai.TaskType.FirstAidRobot : Data.Gameplay.Ai.TaskType.FirstAidOrder, id,
-                    () => Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = tick }))));
+                    () => Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = tick, Robot = robot }))));
             }
             // A standing member of an independent squad keeping a shop a code mod gave it trades, as a trader with no line to say (Meitou only).
             if (!down && c.IsTrader && Independent(id))

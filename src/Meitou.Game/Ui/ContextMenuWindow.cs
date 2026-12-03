@@ -356,7 +356,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             // Repairs (60, the robot kit's need) and First Aid (25, the organic need) are separate tests (FUN_1407a6bc0 calls FUN_1407c05a0 with kind
             // 1 then 0); one order serves both kits.
             if (target.Body is { NeedsRepairs: true })
-                verbs.Add(("Repairs", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.World.Tick })));
+                verbs.Add(("Repairs", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.World.Tick, Robot = true })));
             if (target.Body is { NeedsOrganicAid: true })
                 verbs.Add(("First Aid", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.World.Tick })));
             if (target.Body is { NeedsSplint: true })
