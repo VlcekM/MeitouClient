@@ -1810,7 +1810,7 @@ public sealed partial class FixtureRegistry
                 continue;
 
             bool own = faction >= 0 && f.Owner == faction;
-            if (!own && !carrier.IsPlayer && !CanUse(world, carrier, f)) continue;   // an AI ownership test: the player's characters may use any cage
+            if (!own && !carrier.IsPlayer && !CanUseGathered(world, carrier, f)) continue;   // an AI ownership test: the player's characters may use any cage
             float d2 = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z));
             float w = Math.Clamp(1 - d2 / (CageSearchScale * CageSearchScale), 1e-5f, 1);
             if (own) w *= 100;

@@ -186,6 +186,26 @@ public sealed partial class FixtureRegistry
     public bool CanUse(World world, CharacterCold carrier, Fixture f) => CanUse(world, carrier, f.Owner, f);
 
     /// <summary>
+    /// Whether a fixture gathered by <c>FUN_1408cbea0</c> -> <c>FUN_140a00690</c> passes both the gatherer's <c>canIUseThisBuilding</c> test on its
+    /// top-level host building (no parent handle, so the <see cref="IsPublic"/> branch never fires: only own faction, occupied town, squad's home
+    /// town or ally passes) before <c>FUN_1408d0770</c> unpacks <c>interior</c> (<c>+0x1f0</c>), and <see cref="CanUse(World, CharacterCold, Fixture)"/>
+    /// on the fixture itself (<b>Verified</b>, disassembly of <c>FUN_140a00690</c> and <c>FUN_1408d0770</c>; #1923).
+    /// </summary>
+    public bool CanUseGathered(World world, CharacterCold carrier, Fixture f) =>
+        CanUseGathered(world, carrier, f.Owner, new UsedBuilding(TownOfFixture(world, f), f.Site, f.Building, IsInside(f), f.Contents is not null));
+
+    /// <summary>
+    /// <see cref="CanUseGathered(World, CharacterCold, Fixture)"/> for a <see cref="UsedBuilding"/>.
+    /// </summary>
+    public bool CanUseGathered(World world, CharacterCold carrier, int owner, UsedBuilding building)
+    {
+        if (building.Inside && !CanUse(world, carrier, owner, building with { Inside = false, HasInventory = false }))
+            return false;
+
+        return CanUse(world, carrier, owner, building);
+    }
+
+    /// <summary>
     /// The one <c>canIUseThisBuilding</c> test (<c>FUN_140621230</c>) of every function-mask building finder: <paramref name="f"/> is the building's
     /// fixture, or null for a standalone building that is no fixture (a player's machine, with no town of its own), whose owner faction is
     /// <paramref name="owner"/>.
