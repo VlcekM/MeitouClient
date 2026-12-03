@@ -268,7 +268,15 @@ public static class InventoryCommands
     /// the input tables); into a character it is <see cref="MoveInto"/>.
     /// </summary>
     public static int MoveUnits(Inventory owner, ItemInstance item, int count, Inventory into)
+            => MoveUnits(owner, item, count, into, "main");
+
+    /// <summary>
+    /// As <see cref="MoveUnits(Inventory, ItemInstance, int, Inventory)"/>, placing into <paramref name="section"/> (<see cref="Inventory.Add"/> when
+    /// <c>main</c>, else <see cref="Inventory.AddTo"/>).
+    /// </summary>
+    public static int MoveUnits(Inventory owner, ItemInstance item, int count, Inventory into, string section)
     {
+        bool Add(ItemInstance i) => section == "main" ? into.Add(i) : into.AddTo(section, i);
         if (count <= 0 || count >= item.Quantity)
         {
             int before = item.Quantity, at = owner.Items.IndexOf(item);
@@ -276,14 +284,14 @@ public static class InventoryCommands
             owner.Items.RemoveAt(at);
             bool death = item.Death;
             item.Death = false;   // leaving its owner, it is no longer a death item
-            if (into.Add(item)) return before;
+            if (Add(item)) return before;
             item.Death = death;
             if (item.Quantity > 0) owner.Items.Insert(at, item);
             return before - item.Quantity;
         }
         var unit = item.WithQuantity(count);
         unit.Death = false;
-        int moved = into.Add(unit) ? count : count - unit.Quantity;
+        int moved = Add(unit) ? count : count - unit.Quantity;
         item.Quantity -= moved;
         return moved;
     }
@@ -440,6 +448,16 @@ public static class InventoryCommands
         };
 
         return world.ArrangeFilters.Active && world.ArrangeFilters.Arrange(world, Ask(world, root, owner, reason, sections)) || Arrange(sections);
+    }
+
+    /// <summary>
+    /// As <see cref="Arrange(World, Inventory, ItemOwner, InventoryArrangeReason, bool?)"/>, arranging only <paramref name="section"/> of
+    /// <paramref name="grid"/> (e.g. a ground bag's <c>backpack_content</c>).
+    /// </summary>
+    internal static bool ArrangeSection(World world, Inventory grid, string section, ItemOwner owner, InventoryArrangeReason reason)
+    {
+        (Inventory? Grid, string Section)[] sections = [(grid, section)];
+        return world.ArrangeFilters.Active && world.ArrangeFilters.Arrange(world, Ask(world, grid, owner, reason, sections)) || Arrange(sections);
     }
 
     /// <summary>
