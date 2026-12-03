@@ -208,7 +208,7 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
     An NPC person's melee attack (row 4, list B `!140 !139 27 60 90 59 37 !69 41`, **Verified** row table) needs 90 too, so with the route to
     its target locked its plan walks to the gate and bashes it (121, 123) before `Task_MeleeAttack` starts: no melee chase runs until the gate
     is through. A player's character (row 5) and an animal (row 227) have no 90. Meitou: the pursuit does not chase such a target
-    (`PursuitSystem.BashesFirst`, `LockSystem.LockedBetween`), the bash check gives the bash, a basher keeps its target (`CombatSystem.CanRepick`),
+    (`PursuitSystem.BashesFirst`, `LockSystem.LockedBetween`), `CombatSystem.BlockedMelee` keeps those fighters and active bashers (`CharacterCold.Bashing`) from engaging or swinging across the gate, the bash check gives the bash, a basher keeps its target (`CombatSystem.CanRepick`),
     and when the check plans none (refused, or no gate or wall) the plan fails: the target is given up as an unreachable one
     (`LockSystem.PlanFails`, `PursuitSystem.GiveUp`; engine reading of the failed plan) and the fight looks for another.
     123 / 290 also list `!158` (`iAmBeingMeleeAttacked immediate`, Character `+0x2b0`, **Verified**: thunk `140042866` returns that byte; [threats](combat.md#fight-lifecycle-and-orders)), so a basher with a melee threat in reach does not plan the gate bash: `GatePlan` reads `CombatSystem.ImmediateThreat`.

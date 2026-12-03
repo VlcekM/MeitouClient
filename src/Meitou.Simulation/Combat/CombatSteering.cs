@@ -49,6 +49,14 @@ public sealed class SteerState
     /// Whether the last check found the line to the target clear.
     /// </summary>
     public bool LineClear;
+    /// <summary>
+    /// The target slot and generation that <see cref="LineClear"/> was checked against.
+    /// </summary>
+    public int LineTarget = -1;
+    /// <summary>
+    /// The target generation matching <see cref="LineTarget"/>.
+    /// </summary>
+    public int LineGeneration;
 
     /// <summary>
     /// The target of the path chase the fighter is on (-1: none) and the tick it may end at the earliest: a blocked line met at a new pick or in the
