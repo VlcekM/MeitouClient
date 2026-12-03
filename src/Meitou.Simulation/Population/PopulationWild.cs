@@ -179,9 +179,12 @@ public sealed partial class PopulationSystem
     /// </summary>
     public IReadOnlyList<int> WildSquadsOf(int site) => _wildStates[site].Squads;
     /// <summary>
-    /// Where a nest site stood when it last loaded (null: never loaded, or not a nest).
+    /// Where a nest site stands: its centre when it last loaded, else its saved position for a save's nest (null: unplaced rolled nest, or not a
+    /// nest).
     /// </summary>
-    internal Vector2? WildCentreOf(int site) => site >= 0 && site < _wildCentres.Length ? _wildCentres[site] : null;
+    internal Vector2? WildCentreOf(int site) => site >= 0 && site < _wildCentres.Length
+        ? _wildCentres[site] ?? (_wildSites![site] is { Kind: WildKind.Nest, SaveInstance: not null, Spots.Count: > 0 } s ? s.Spots[0] : null)
+        : null;
 
     /// <summary>
     /// The nests standing in the world as towns (the original's town list keeps its <c>Nest</c> objects in a second list, <c>TownList +0x88</c>,
@@ -200,7 +203,8 @@ public sealed partial class PopulationSystem
         : -1;
 
     /// <summary>
-    /// Lists the nests with a decided centre for <see cref="PlacedNests"/>.
+    /// Lists the nests with a decided centre (or a saved position, as the original's <c>TownList +0x88</c> holds every saved nest from load time)
+    /// for <see cref="PlacedNests"/>.
     /// </summary>
     PlacedNest[] BuildPlacedNests()
     {
@@ -208,8 +212,10 @@ public sealed partial class PopulationSystem
         var sites = WildSites;
         for (int i = 0; i < sites.Count && i < _wildCentres.Length; i++)
         {
-            if (sites[i] is { Kind: WildKind.Nest, Nest.Type: not TownType.NestMarker } && _wildCentres[i] is { } centre)
-                nests.Add(new PlacedNest(i, centre));
+            if (sites[i] is not { Kind: WildKind.Nest, Nest.Type: not TownType.NestMarker } site) continue;
+
+            var centre = _wildCentres[i] ?? (site.SaveInstance is not null && site.Spots.Count > 0 ? site.Spots[0] : (Vector2?)null);
+            if (centre is { } c) nests.Add(new PlacedNest(i, c));
         }
 
         return [.. nests];

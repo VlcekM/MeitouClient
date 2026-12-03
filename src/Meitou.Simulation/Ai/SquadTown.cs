@@ -73,7 +73,7 @@ internal static class SquadTown
         PackageClass.WanderingTrader or PackageClass.Refugee => board.Destination,
         PackageClass.PassingAssault or PackageClass.OccupyTown => board.Destination.IsNone ? Home(world, squad, board) : board.Destination,
         PackageClass.SlaverShipping => board.MissionTown >= 0 ? CampaignTown.OfSite(board.MissionTown) : CampaignTown.None,
-        PackageClass.CannibalRetreat => board.MissionTown >= 0 ? CampaignTown.OfSite(board.MissionTown) : Home(world, squad, board),
+        PackageClass.CannibalRetreat => board.Destination.IsNone ? Home(world, squad, board) : board.Destination,
         PackageClass.Patrol or PackageClass.PatrolRunning => CampaignTown.None,
         PackageClass.WarBase or PackageClass.WarAssault or PackageClass.WarAssaultCannibal => WarTown(world, squad, board),
         PackageClass.Contract or PackageClass.CampaignDefend => ContractHand(world, squad, board),

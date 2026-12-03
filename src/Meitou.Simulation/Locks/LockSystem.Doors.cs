@@ -435,7 +435,7 @@ public sealed partial class LockSystem
         var carried = new Dictionary<string, Fixture[]>(StringComparer.Ordinal);
         foreach (var b in fixtures.Buildings.ToArray())
         {
-            if (fixtures.OfBuilding(b) is [{ Site: -1 } first, ..] list)
+            if (fixtures.OfBuilding(b) is [{ Site: -1, Nest: false, Wild: < 0 } first, ..] list)
             {
                 var site = reg.Find(b);
                 // A building a carrier carries has none meanwhile, and gets them again where it stands once it is let go.

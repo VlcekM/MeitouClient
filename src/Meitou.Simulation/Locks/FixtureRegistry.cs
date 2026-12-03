@@ -879,12 +879,15 @@ public sealed partial class FixtureRegistry
             var faction = owner >= 0 && owner < data.Factions.Count ? data.Factions[owner] : null;
             var made = Make(world, data.Db, k, piece.Id, piece.Id, record, site, owner, faction, piece.Position, TownBuildings.YawOf(piece.Rotation),
                     host: record.StringId);
-            made.Nest = site < 0;
             list.Add(made);
         }
 
         if (bed is { } b) list.Add(BedOf(data.Db, piece.Id, record, site, owner, piece.Position, piece.Rotation, b));
-        foreach (var f in list) f.Wild = wild;
+        foreach (var f in list)
+        {
+            f.Nest = site < 0;
+            f.Wild = wild;
+        }
         _byBuilding[piece.Id] = list;
         _buildings.Add(piece.Id);
         foreach (var f in list)

@@ -182,16 +182,48 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
+    /// The nearest placed town or nest of <paramref name="faction"/> that is not a nest marker (<c>FUN_140927bb0</c>, <b>Verified</b>: scans both
+    /// the placed-towns list <c>+0x58</c> and the nests list <c>+0x88</c>); <see cref="CampaignTown.None"/> when none exists.
+    /// </summary>
+    CampaignTown NearestTownOrNestOf(World world, Vector3 at, int faction)
+    {
+        var here = Flat(at);
+        var best = CampaignTown.None;
+        float bestD = float.MaxValue;
+        foreach (var site in data.Sites)
+        {
+            if (site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != faction
+                || site.Town.Type is TownType.NestMarker or TownType.Null)
+                continue;
+
+            float d = Vector2.DistanceSquared(here, Flat(site.Position));
+            if (d < bestD) (best, bestD) = (CampaignTown.OfSite(site.Index), d);
+        }
+
+        if (world.SystemOf<PopulationSystem>() is { } population)
+        {
+            foreach (var nest in population.PlacedNests)
+            {
+                if (population.NestFaction(nest.Site) != faction) continue;
+
+                float d = Vector2.DistanceSquared(here, nest.Centre);
+                if (d < bestD) (best, bestD) = (CampaignTown.OfNest(nest.Site), d);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// A cannibal retreat's town (<c>FUN_140288580</c>, <b>Verified</b>): for signal 1 the base start's (<c>FUN_1402856c0</c>) platoon Ownerships home
-    /// town (<see cref="SquadTown.Home"/>: its site, outpost, or a nest squad's nest, #1107), else the nearest town of its faction; the
-    /// nearest-nest kind (25) always the nearest (<c>FUN_140289b50</c>).
+    /// town (<see cref="SquadTown.Home"/>: its site, outpost, or a nest squad's nest, #1107), else the nearest town or nest of its faction
+    /// (<c>FUN_140927bb0</c>); the nearest-nest kind (25) always the nearest (<c>FUN_140289b50</c>).
     /// </summary>
     CampaignTown RetreatTown(World world, Squad squad, Blackboard board, AiPackage package, Vector3 at)
     {
         if (package.Signal == 1 && SquadTown.Home(world, squad, board) is { IsNone: false } home) return home;
 
-        int nearest = NearestTownOf(at, squad.Faction);
-        return nearest >= 0 ? CampaignTown.OfSite(nearest) : CampaignTown.None;
+        return NearestTownOrNestOf(world, at, squad.Faction);
     }
 
     /// <summary>
