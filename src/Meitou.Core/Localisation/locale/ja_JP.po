@@ -6266,3 +6266,9 @@ msgstr "{1,num} ヤード"
 #. machine-translated
 msgid "{1}ft/s"
 msgstr "{1}フィート/秒"
+
+msgid "Animal bodyguards keep following"
+msgstr "護衛の動物がついて来続ける"
+
+msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
+msgstr "誰かの護衛にした動物は、仕事をオフにしても人間と同じようについて行き続けます。ゲームでは、仕事を再びオンにするまでついて行くのをやめます。"
