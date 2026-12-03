@@ -582,7 +582,8 @@ out of the town's free homes. **Unknown:** how the original reuses the saved pac
 
 PLATOON keys (**Verified**):
 - `sqt` is the town pool the platoon counts against (platoon +0xa8; by code: written by `FUN_140372ef0`, read by `FUN_1407ed0f0`, setter `FUN_1409c44b0` makes 0 into 1
-  and 3+ into 2, default 2): 1 residents (and bar squads), 2 roaming; every wild platoon of the samples has 2 (nests have only pool 2).
+  and 3+ into 2, default 2): 1 residents (and bar squads, and factory `slaves` squads unless `roaming military` sets 2, **Verified** `FUN_140583a10`), 2 roaming (and factory `prisoners`, **Verified** `FUN_140583a10`); every wild platoon of the samples has 2 (nests have only pool 2).
+- `canref` (bool, platoon +0xd8, **Verified** by code): cleared on factory `slaves` and `prisoners` (`FUN_140583a10`) and separated captives (`FUN_14079c1c0`); pool regeneration checks it (`FUN_1408f6a40`). Meitou reads and writes it via `Platoon.CanRegenerate` (clearing it on slave-created platoons).
 - `persistent` (platoon +0x115, [persistent platoons](../game/factions-squads-towns.md#1-object-model)) is true on every `sqt` 1 platoon (census of nine
   saves: residents, bar squads and the player's, 0 exceptions) and false on most `sqt` 2 ones (some `sqt` 2
   town platoons are persistent; an occupation sets it, [ai.md](../game/ai.md#package-classes)). Meitou writes true with `sqt` 1 and false

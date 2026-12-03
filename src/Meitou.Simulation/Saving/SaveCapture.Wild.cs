@@ -294,7 +294,8 @@ public static partial class SaveCapture
 
                 writer.Write(site, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                     [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
-                    MemoryOf(world)?.Snapshot(squad.Id), dead: dead, board: squad.Ai, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id);
+                    MemoryOf(world)?.Snapshot(squad.Id), dead: dead, board: squad.Ai, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id,
+                    canRegenerate: !squad.SlaveCreated);
             }
 
             // Kept while the site is unloaded (the Meitou KeepWild switch): their characters as they were stored.
@@ -305,7 +306,7 @@ public static partial class SaveCapture
                 bool hasLeader = k.Stored.Members.Any(m => m.Leader);
                 writer.Write(site, k.TemplateId, k.Faction, k.Money, k.Stored.Package,
                     [.. k.Stored.Members.Select((m, i) => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader || !hasLeader && i == 0))],
-                        k.Stored.Memory, ai: k.Stored.Ai, squadId: k.Stored.SquadId);
+                        k.Stored.Memory, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated);
             }
         }
     }
@@ -374,7 +375,8 @@ public static partial class SaveCapture
         /// </summary>
         public void Write(WildSite? site, string templateId, int factionIndex, long money, string? package,
             List<(CharacterCold Cold, Vector3 Position, float Yaw, CharacterId Id, bool Leader)> members, SquadMemoryData? memory = null,
-            bool persistent = false, bool dead = false, Ai.Blackboard? board = null, AiSave? ai = null, int squadId = -1)
+            bool persistent = false, bool dead = false, Ai.Blackboard? board = null, AiSave? ai = null, int squadId = -1,
+            bool canRegenerate = true)
         {
             var faction = data.Factions[factionIndex];
             factions.TryGetValue(faction.Id, out var state);
@@ -388,6 +390,7 @@ public static partial class SaveCapture
             // classes").
             record.Bools["persistent"] = !dead && (persistent || Ai.AiSystem.Occupies(data.Ai, package));
             record.Bools["dead"] = dead;   // +0x1f0
+            if (!canRegenerate) record.Bools["canref"] = false;
             if (site is { Kind: WildKind.Nest, Nest: { } nest } && nests.TryGetValue(site.Index, out var hand))
             {
                 record.Strings["basetown"] = nest.Id;

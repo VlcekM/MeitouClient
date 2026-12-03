@@ -101,7 +101,9 @@ public sealed partial class PopulationSystem
 
                 _sectorSeen.Add(id);
                 var zone = StandingZone(world, slot);
-                if (zone != site.Zone && SectorAt(zone) is var to and >= 0 && MayRefile(world, id, to, zone, slot)) _refiles.Add((id, i, to));
+                if (zone != site.Zone && SectorAt(zone) is var to and >= 0 && !SlaveInMasterSector(world, i, squad)
+                    && MayRefile(world, id, to, zone, slot))
+                    _refiles.Add((id, i, to));
                 PatrolStep(world, squad, slot, site.Group, site.Zone);
             }
         }
@@ -193,6 +195,7 @@ public sealed partial class PopulationSystem
         if (state.Status == SiteStatus.Loaded)
         {
             state.Squads.Add(id);
+            RefileSlaves(world, id, from, to, keep: false, loaded: true);
             return;
         }
 
@@ -206,10 +209,66 @@ public sealed partial class PopulationSystem
             && (!KeepWild || KeptWildOf(to).Count >= HomelessCount(_data.Biomes!.Groups[_wildSites![to].Group], _settings.PopulationMultiplier)))
         {
             Drop(world, one);
+            RefileSlaves(world, id, from, to, keep: false, loaded: false);
             return;
         }
 
         KeepAlso(world, to, one);
+        RefileSlaves(world, id, from, to, keep: true, loaded: false);
+    }
+
+    /// <summary>
+    /// Whether any living slave in <paramref name="squad"/> obeys a master squad still filed in wild site <paramref name="site"/>.
+    /// </summary>
+    bool SlaveInMasterSector(World world, int site, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var m in squad.Members)
+        {
+            if (Living(world, m) && table.Cold(m.Slot) is { SlaveState: 1, SlaveMaster: >= 0 } c
+                && _wildStates![site].Squads.Contains(c.SlaveMaster))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Moves, keeps or drops any slave squads in <paramref name="from"/> whose living slaves obey master <paramref name="masterId"/> alongside it.
+    /// </summary>
+    void RefileSlaves(World world, int masterId, int from, int to, bool keep, bool loaded)
+    {
+        foreach (int sId in _wildStates![from].Squads.ToArray())
+        {
+            if (world.Squads.Find(sId) is not { } slaves || !ObeysMaster(world, slaves, masterId)) continue;
+
+            _wildStates[from].Squads.Remove(sId);
+            _outsideSince.Remove(sId);
+            if (loaded)
+            {
+                _wildStates[to].Squads.Add(sId);
+                continue;
+            }
+
+            var one = new SiteState();
+            one.Squads.Add(sId);
+            if (keep) KeepAlso(world, to, one);
+            else Drop(world, one);
+        }
+    }
+
+    /// <summary>
+    /// Whether any living slave in <paramref name="slaves"/> obeys <paramref name="masterId"/>.
+    /// </summary>
+    static bool ObeysMaster(World world, Squad slaves, int masterId)
+    {
+        var table = world.Characters;
+        foreach (var m in slaves.Members)
+        {
+            if (Living(world, m) && table.Cold(m.Slot) is { SlaveState: 1 } c && c.SlaveMaster == masterId) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

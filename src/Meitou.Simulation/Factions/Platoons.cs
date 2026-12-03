@@ -218,6 +218,21 @@ public sealed class Platoon
     /// </summary>
     public bool PersistentCleared { get; set; }
     /// <summary>
+    /// Whether the town or nest regeneration pass may remake this platoon from its template (+0xd8, saved as <c>canref</c>; <c>FUN_140583a10</c>
+    /// clears it on slave and prisoner platoons).
+    /// </summary>
+    public bool CanRegenerate { get; set; } = true;
+    /// <summary>
+    /// Created as a child <c>slaves</c> squad of another platoon (<c>FUN_140583a10</c>): joined to pool 1 (<c>sqt</c> 1 unless <c>roaming military</c>)
+    /// and excluded from town roaming pool counts.
+    /// </summary>
+    public bool SlaveCreated { get; set; }
+    /// <summary>
+    /// The non-pinned master platoon whose stand-in this slave platoon follows off screen (-1: none). Cleared when the master is gone or no living
+    /// member obeys it.
+    /// </summary>
+    public int MasterPlatoon { get; set; } = -1;
+    /// <summary>
     /// The TOWN its town was when the platoon was stored from it (its own record's id, or the override in its place); null when unknown, as for one
     /// read from a save, whose record keeps its <c>basetown</c>. A town that changes version drops the platoons of an older one, and its activation
     /// refuses one (<c>PopulationSystem</c> town overrides); a save writes it as the platoon's <c>basetown</c>.
@@ -583,6 +598,9 @@ public sealed class PlatoonRegistry
             }
             if (!p.IntactFlag) h.Add(0x496E7463);   // likewise while not intact
             if (p.Persistent) h.Add(0x50657273);   // only a split-off prisoner's, likewise
+            if (!p.CanRegenerate) h.Add(0x4E6F5267);   // only when cleared, so worlds without slave or prisoner platoons hash as before
+            if (p.SlaveCreated) h.Add(0x536C7650);
+            if (p.MasterPlatoon >= 0) h.Add(p.MasterPlatoon);
             if (p.Dead) h.Add(0x44656164);   // only once declared dead, so worlds without one hash as before
             if (p.OrphanSeconds > 0) h.Add(p.OrphanSeconds);   // only while counting, so worlds without it hash as before
             if (p.Campaign is { } campaign)

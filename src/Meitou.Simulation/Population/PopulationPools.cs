@@ -288,7 +288,7 @@ public sealed partial class PopulationSystem
                 if (RoamingMilitary(p.TemplateId)) roamers[p.Origin] += LivingOf(world, p);
                 else if (ResidentIntact(world, p)) resident[p.Origin] = true;
             }
-            else
+            else if (PoolOf(p) == 2)
             {
                 roamers[p.Origin] += LivingOf(world, p);
             }
@@ -476,7 +476,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     int PoolOf(Platoon p)
     {
-        if (p.Saved is not { } saved) return p.Pinned && !RoamingMilitary(p.TemplateId) ? 1 : 2;
+        if (p.Saved is not { } saved) return (p.Pinned || p.SlaveCreated) && !RoamingMilitary(p.TemplateId) ? 1 : 2;
 
         int sqt = saved.Source.Record.Ints.GetValueOrDefault("sqt", 2);
         return sqt >= 2 ? 2 : 1;
@@ -519,6 +519,7 @@ public sealed partial class PopulationSystem
         squad.SpawnSize = built.Plan.TotalMembers;
         MoveOutOfPlayerWalls(world, squad);
         TakeRemade(p, squad, built, null, pinned: false);
+        MakeSlavesForPlatoon(world, built, squad, p, site, radius);
         Log($"{site.Town.Name}: {squad.Name} made afresh ({squad.Members.Count})");
         return squad;
     }
@@ -544,7 +545,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     static bool RegenerationCandidate(Platoon p)
     {
-        if (p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0) return false;
+        if (!p.CanRegenerate || p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0) return false;
         if (p.Saved is not { } sp) return true;
 
         return sp.Source.Record.Bools.GetValueOrDefault("canref", true) && Meitou.Data.Save.Hand.Read(sp.Source.Record, "separated").IsNull;
@@ -572,11 +573,13 @@ public sealed partial class PopulationSystem
         if (built is null) return null;
 
         SettleOldShop(world, p, home);
-        var squad = SpawnSquad(world, built with { Home = home }, site, radius, platoonId: p.Id, pinned: true);
+        var ownerBuilt = built with { Home = home };
+        var squad = SpawnSquad(world, ownerBuilt, site, radius, platoonId: p.Id, pinned: true);
         squad.Money = p.Money;
         MoveOutOfPlayerWalls(world, squad);
         if (home is not null) world.Fixtures.StampResidents(home, p.TemplateId);
         TakeRemade(p, squad, built, home, pinned: true);
+        MakeSlavesForPlatoon(world, ownerBuilt, squad, p, site, radius);
         Log($"{site.Town.Name}: {squad.Name} made afresh ({squad.Members.Count})");
         return squad;
     }
@@ -632,7 +635,8 @@ public sealed partial class PopulationSystem
         var home = p.Saved is { } sp ? Saving.SavedCharacters.SavedHome(world, sp, site) : null;
         if (RollTemplate(world, p).Built is not { } built) return null;
 
-        var squad = SpawnSquad(world, built with { Home = home }, site, radius, platoonId: p.Id, pinned: true);
+        var ownerBuilt = built with { Home = home };
+        var squad = SpawnSquad(world, ownerBuilt, site, radius, platoonId: p.Id, pinned: true);
         squad.Money = p.Money;
         MoveOutOfPlayerWalls(world, squad);
         if (home is not null) world.Fixtures.StampResidents(home, p.TemplateId);
@@ -645,6 +649,7 @@ public sealed partial class PopulationSystem
         p.State = PlatoonState.Loaded;
         p.SquadId = squad.Id;
         p.UnloadAtTick = -1;
+        MakeSlavesForPlatoon(world, ownerBuilt, squad, p, site, radius);
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);
         _townLog.Add($"{site.Town.Name}: {p.Stored.Name} made from its template ({squad.Members.Count})");
         return squad;
@@ -673,6 +678,8 @@ public sealed partial class PopulationSystem
         p.State = PlatoonState.Loaded;
         p.SquadId = squad.Id;
         p.UnloadAtTick = -1;
+        MakeSlavesForPlatoon(world, built, squad, p, null, 0,
+            wildCentre: centre, wildRadius: homeRadius, nest: nest, wildSite: sp.WildSite);
         return squad;
     }
 
@@ -689,7 +696,8 @@ public sealed partial class PopulationSystem
         LowerProsperity(world, p.Faction, DamagedDespawnProsperity);
         if (p.Regenerate || p.Origin < 0 || p.Origin >= _townPools.Length || _townPools[p.Origin] is not { } pools) return;
 
-        if (pools.Roaming.Current > 0) pools.Roaming.Current -= squad.Members.Count(m => Living(world, m));
+        var pool = PoolOf(p) == 1 ? pools.Residents : pools.Roaming;
+        if (pool.Current > 0) pool.Current -= squad.Members.Count(m => Living(world, m));
     }
 
     #endregion
@@ -770,6 +778,8 @@ public sealed partial class PopulationSystem
         squad.Money = p.Money;
         BindNest(squad, nest, sp.WildSite);
         TakeRemade(p, squad, built, null, pinned: false);
+        MakeSlavesForPlatoon(world, built, squad, p, null, 0,
+            wildCentre: centre, wildRadius: homeRadius, nest: nest, wildSite: sp.WildSite);
         Log($"{nest?.Name ?? sp.Name}: {squad.Name} made afresh ({squad.Members.Count})");
         return squad;
     }

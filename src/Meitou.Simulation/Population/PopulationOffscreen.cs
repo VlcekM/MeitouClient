@@ -75,7 +75,8 @@ public sealed partial class PopulationSystem
         foreach (var list in _fightCells.Values) list.Clear();
         foreach (var p in world.Platoons.All)
         {
-            if (p.State != PlatoonState.Unloaded || p.Pinned || p.Faction < 0 || p.Faction == _data.PlayerFaction || p.Faction == world.Player.Faction)
+            if (p.State != PlatoonState.Unloaded || p.Pinned || p.MasterPlatoon >= 0 || p.Faction < 0 || p.Faction == _data.PlayerFaction
+                || p.Faction == world.Player.Faction)
                 continue;
 
             // A declared-dead platoon's corpses may still be waiting to load (a carried body, #1813), so it fights nobody.

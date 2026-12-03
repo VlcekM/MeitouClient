@@ -1828,11 +1828,18 @@ public static partial class SaveCapture
             && faction >= 0 && faction < _data.Factions.Count && faction != _data.PlayerFaction;
 
         /// <summary>
+        /// A wild-spawned slave platoon that received its own platoon without a loaded wild site.
+        /// </summary>
+        bool TownlessWild(Platoon? platoon, int faction) =>
+            platoon is { Saved: null, Origin: < 0, SlaveCreated: true }
+            && faction >= 0 && faction < _data.Factions.Count && faction != _data.PlayerFaction;
+
+        /// <summary>
         /// Whether a squad of the town, platoon and faction is written here (<see cref="Writable"/>, <see cref="MadeWild"/>,
-        /// <see cref="TownlessCaptive"/>).
+        /// <see cref="TownlessCaptive"/>, <see cref="TownlessWild"/>).
         /// </summary>
         bool Written(int town, Platoon? platoon, int faction) =>
-            Writable(town, faction) || MadeWild(platoon, faction) || TownlessCaptive(platoon, faction);
+            Writable(town, faction) || MadeWild(platoon, faction) || TownlessCaptive(platoon, faction) || TownlessWild(platoon, faction);
 
         /// <summary>
         /// The squads in the world (not a save's platoon), with their dead; one wiped out is written only as the original would
@@ -1918,7 +1925,9 @@ public static partial class SaveCapture
                 at: roamer is null ? default : Ground(_world, roamer.Position), into: into,
                 missionTown: squad.Ai is { } board && Ai.AiSystem.BoardMoves(board) && PopulationSystem.MissionSite(board) is >= 0 and var mission
                     ? mission
-                    : roamer?.Target ?? -1);
+                    : roamer?.Target ?? -1,
+                slaveCreated: roamer?.SlaveCreated ?? squad.SlaveCreated,
+                canRegenerate: roamer?.CanRegenerate ?? !squad.SlaveCreated);
 
             // Moved out of a house the player bought with no other home: not persistent, as the original's purchase leaves it (WriteMovedOut).
             if (squad.MovedOut && squad.HomeBuilding is null) written.Record.Bools["persistent"] = false;
@@ -1952,7 +1961,7 @@ public static partial class SaveCapture
                 _written[p.Id] = WritePlatoon(
                     p.Origin, p.Faction, p.TemplateId, p.Money, !stored.Pinned, stored.HomeBuilding, p.Package ?? stored.Package, members, stored.Shop,
                     Ground(_world, p.Position), ai: stored.Ai, memory: stored.Memory, imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
-                    into: into, missionTown: p.Target);
+                    into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
                 WriteBaseTown(_written[p.Id].Record, p);
@@ -1990,7 +1999,7 @@ public static partial class SaveCapture
                 // squad list (`squad index` -1) and with no package run yet.
                 var written = _written[p.Id] = WritePlatoon(
                     p.Origin, p.Faction, p.TemplateId, p.Money, true, null, null, [], null, Ground(_world, p.Position), imprisoned: p.Imprisoned,
-                    dead: p.Dead, intact: p.IntactFlag, missionTown: p.Target);
+                    dead: p.Dead, intact: p.IntactFlag, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 written.Record.Bools["never been activated"] = true;
                 written.Record.Ints["squad index"] = -1;
                 written.CharCount = p.Size;
@@ -2005,7 +2014,7 @@ public static partial class SaveCapture
         SavePlatoon WritePlatoon(int town, int factionIndex, string templateId, long money, bool roaming, TownBuilding? homeBuilding, string? package,
             List<FreshMember> members, Trading.Shop? shop, Vector3 at = default,
             AiSave? ai = null, SquadMemoryData? memory = null, bool imprisoned = false, bool dead = false, bool intact = true, SavePlatoon? into = null,
-            int missionTown = -1)
+            int missionTown = -1, bool slaveCreated = false, bool canRegenerate = true)
         {
             var faction = _data.Factions[factionIndex];
             var lead = members.FirstOrDefault(m => m.Leader);
@@ -2015,7 +2024,7 @@ public static partial class SaveCapture
             var platoon = PlatoonRecord(faction, templateId, money, members.Count, lead.Position, into);
             var record = platoon.Record;
 
-            if (into is null) SetTown(record, town, templateId, roaming, homeBuilding, package);
+            if (into is null) SetTown(record, town, templateId, roaming, homeBuilding, package, slaveCreated, canRegenerate);
             else if (homeBuilding is not null) NameResidents(record, homeBuilding, templateId);
 
             record.Bools["imprisoned"] = imprisoned;
@@ -2042,13 +2051,15 @@ public static partial class SaveCapture
         /// <summary>
         /// A new town platoon's pool and home handles. Existing records keep their town metadata, including a wild one's nest or lack of a town.
         /// </summary>
-        void SetTown(FcsRecord record, int town, string templateId, bool roaming, TownBuilding? homeBuilding, string? package)
+        void SetTown(FcsRecord record, int town, string templateId, bool roaming, TownBuilding? homeBuilding, string? package, bool slaveCreated,
+            bool canRegenerate)
         {
-            // A townless platoon (TownlessCaptive): the roaming pool, kept only as its platoon says (the callers mark a persistent one).
+            // A townless platoon (TownlessCaptive, or an ungrouped slave platoon): the roaming pool, kept only as its platoon says.
             if (town < 0)
             {
                 record.Ints["sqt"] = 2;
                 record.Bools["persistent"] = false;
+                if (!canRegenerate) record.Bools["canref"] = false;
                 return;
             }
 
@@ -2057,7 +2068,7 @@ public static partial class SaveCapture
             // The TOWN the town is now (FUN_1404ffad0 compares it with the town's replacement).
             record.Strings["basetown"] = site.Replacement?.Id ?? site.Record.Id;
             record.Bools[SavedPlatoon.BaseTownKey] = true;
-            MarkPools(record, town, site, templateId, roaming, homeBuilding, package);
+            MarkPools(record, town, site, templateId, roaming, homeBuilding, package, slaveCreated, canRegenerate);
 
             // Its town and home building by handle, as the original names them (docs/formats/save.md "NPC platoons").
             if (_townHands.TryGetValue(site.InstanceId, out var townHand)) townHand.Write(record, "hometown");
@@ -2108,14 +2119,15 @@ public static partial class SaveCapture
         /// <summary>
         /// A new platoon's pool, persistence and residency.
         /// </summary>
-        void MarkPools(FcsRecord record, int town, TownSite site, string templateId, bool roaming, TownBuilding? homeBuilding, string? package)
+        void MarkPools(FcsRecord record, int town, TownSite site, string templateId, bool roaming, TownBuilding? homeBuilding, string? package,
+            bool slaveCreated, bool canRegenerate)
         {
             int siteFaction = _data.SiteFactions.Count > town ? _data.SiteFactions[town] : -1;
 
-            // `sqt` is the town pool it counts against: 1 residents (and bar squads), 2 roaming (docs/formats/save.md "NPC platoons"). A template
-            // with `roaming military` is made in mode 2 even from a town's resident list (FUN_140583a10, Verified), so its housing squads are
-            // roaming-pool platoons too.
-            record.Ints["sqt"] = roaming || _data.Db.Find(templateId)?.GetBool("roaming military") == true ? 2 : 1;
+            // `sqt` is the town pool it counts against: 1 residents, bar squads and child slave platoons (FUN_140583a10), 2 roaming
+            // (docs/formats/save.md "NPC platoons"). A template with `roaming military` is made in mode 2 even from a town's resident or slave list
+            // (FUN_140583a10, Verified).
+            record.Ints["sqt"] = !slaveCreated && roaming || _data.Db.Find(templateId)?.GetBool("roaming military") == true ? 2 : 1;
 
             // Residents and bar squads are persistent (the original keeps them off screen, docs/game/factions-squads-towns.md "Persistent
             // platoons"), roaming ones not but while they occupy a town.
@@ -2125,6 +2137,7 @@ public static partial class SaveCapture
             // those): a default resident too.
             record.Bools["is resident"] = !roaming && (homeBuilding is not null
                 || ResidentHomes.Entries(site.Town, siteFaction >= 0 ? _data.Factions[siteFaction] : null).Any(e => e.Id == templateId));
+            if (!canRegenerate) record.Bools["canref"] = false;
         }
 
         /// <summary>

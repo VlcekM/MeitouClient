@@ -102,6 +102,7 @@ public static class SaveLoader
         LoadTowns(world, save, data, context);
         TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
+        LinkSlavePlatoons(world, context);
 
         // Stolen items name their owners once those are made (the rest as NPC platoons are).
         context.ResolveOwners(world);
@@ -989,6 +990,9 @@ public static class SaveLoader
         p.CagedAtLoad = AllCaged(platoon);
         p.Dead = record.Bools.GetValueOrDefault("dead");
         p.IntactFlag = record.Bools.GetValueOrDefault("intact", true);
+        p.CanRegenerate = record.Bools.GetValueOrDefault("canref", true);
+        p.SlaveCreated = !p.CanRegenerate && record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage
+            && Hand.Read(record, "separated").IsNull;
         p.ModSpawned = ModPlatoonSave.Spawned(record);
         p.MemberCap = p.ModSpawned ? ModPlatoonSave.Cap(record) : 0;
         p.ModTag = ModPlatoonSave.Tag(record);
@@ -1008,6 +1012,37 @@ public static class SaveLoader
     /// </summary>
     static ulong KeyOf(SavePlatoon platoon) =>
         (ModPlatoonSave.Spawned(platoon.Record) ? ModPlatoonSave.Key(platoon.Record) : null) ?? Rng.Mix(Rng.StableHash(platoon.Name));
+
+    /// <summary>
+    /// Links each roaming slave platoon to the roaming master platoon whose saved slave list names a living slave member of it, so stand-ins
+    /// continue following their master platoon off screen after loading.
+    /// </summary>
+    static void LinkSlavePlatoons(World world, SavedPopulation context)
+    {
+        foreach (var sp in world.Platoons.All)
+        {
+            if (sp.Pinned || sp.Wild || sp.Saved is not { Members.Count: > 0 } saved) continue;
+
+            int master = MasterPlatoonOf(world, saved, sp.Id, context);
+            if (master >= 0) sp.MasterPlatoon = master;
+        }
+    }
+
+    /// <summary>
+    /// The roaming master platoon named by any living slave in <paramref name="saved"/> (-1: none).
+    /// </summary>
+    static int MasterPlatoonOf(World world, SavedPlatoon saved, int selfId, SavedPopulation context)
+    {
+        foreach (var m in saved.Members)
+        {
+            if (m.Dead || m.Gone || m.Source.GameState?.Ints.GetValueOrDefault(SlaveSave.StateKey) != 1) continue;
+            if (!context.ListedSlaves.TryGetValue((m.Source.Handle.C, m.Source.Handle.I), out var ownerHand)) continue;
+            if (!context.PlatoonIds.TryGetValue(ownerHand, out int ownerId) || ownerId == selfId) continue;
+            if (world.Platoons.Find(ownerId) is { Pinned: false }) return ownerId;
+        }
+
+        return -1;
+    }
 
     /// <summary>
     /// Whether a saved wild platoon with no file is one the game never made (<c>never been activated</c> and a <c>char count</c>): the original

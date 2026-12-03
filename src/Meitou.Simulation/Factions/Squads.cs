@@ -136,6 +136,10 @@ public sealed class Squad
     /// </summary>
     public bool DebugAggro { get; set; }
     /// <summary>
+    /// Created as a child <c>slaves</c> squad (<c>FUN_140583a10</c>), whose platoon clears <c>canref</c>. Not saved or hashed.
+    /// </summary>
+    public bool SlaveCreated { get; set; }
+    /// <summary>
     /// The members.
     /// </summary>
     public List<CharacterId> Members { get; } = [];
