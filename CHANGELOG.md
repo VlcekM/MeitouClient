@@ -3,6 +3,17 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.26.1
+
+- Slavers no longer loop dropping and picking up woken shackled escaped slaves (#1933)
+- Slave and prisoner hunger stops at its free-food floor instead of flickering Starving (Steady slave hunger, Fixes option) (#1931)
+- Gate and town guards keep their posts across idle gaps and save loads (#1929)
+- Cage and disposal finders check the host building's ownership, so roaming slavers use allied slave shops over neutral police stations (#1923)
+- Characters within 300 of a town's nearest gate count as in that town (#1932)
+- Residents on a roof count as inside the building so Staying Home does not loop; NPCs no longer stall in Moving without a path (#1922, #1927)
+- Chinese settings call the Faithful look 原版 and the original game 原版游戏 (#1925)
+- Code mods (API v5): runtime terrain patches (`context.Terrain`), saved per save, updating navmesh, physics, terrain and foliage (#1930)
+
 ## v0.26.0
 
 - Combat and raids: raids assault gates and walls (goal 270); melee is blocked across shut gates and unreached gate targets are dropped; combat bands and crowded attack slots no longer stall attackers; goal fights end when no target is chosen, leave jobs/treatments first and close in past 50 m; crossbows aim at animal hull centres (#1851, #1906, #1909, #1915)
