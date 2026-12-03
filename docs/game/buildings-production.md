@@ -652,7 +652,9 @@ short; a piece runs from its position along its own +Z for `link length` x `scal
   the 3D distance from where it stopped to the end (short of it or past it, never negative) over the number of pieces it
   chose (crest and valley pieces not counted) at the line object's +0x24 when that is 0, and every later frame places each
   chosen piece at 3D distance len minus that from the current point, so the run closes on the point with the pieces
-  overlapping (`0x14042aae5`, `0x14042aed4`..`0x14042af02`). An unsnapped end clears it; the too-steep exit leaves it as it
+  overlapping (`0x14042aae5`, `0x14042aed4`..`0x14042af02`). Nothing clamps len minus that: a single's line (a gate, no
+  other piece) whose end snaps more than two lengths away places its one piece at a negative distance, facing back
+  towards the start (no test between `0x14042aae5` and the piece's placement). An unsnapped end clears it; the too-steep exit leaves it as it
   is. Meitou lays the run twice in one frame (`WallLine.Layout`), which matches while the snap point stays the same.
 - **Orientation** (`FUN_1404278b0`): +Z towards the piece's end (pitching with the slope), +X level (Y x Z).
 - **Snapping** (`FUN_1404289f0`, `FUN_140427950`): candidates are the queued wall ghosts and every loaded building with
