@@ -131,16 +131,39 @@ static partial class TerrainShaders
         """;
 
     /// <summary>
+    /// Seamless world-space stratified rock ledges and fracture detail, Nyquist-attenuated by the tessellated segment length so distant cliffs do
+    /// not shimmer. Shared by the terrain cliff evaluation, rock evaluation and fragment shading stages.
+    /// </summary>
+    const string CliffStrataFunctions = """
+
+        float cliffStrata(vec3 p, float segment)
+        {
+            float warp = sin(p.x * 0.011 + cos(p.z * 0.009) * 1.3) * 14.0
+                       + cos(p.z * 0.013 - sin(p.x * 0.010) * 1.1) * 14.0;
+            float yBed = (p.y + warp) * 0.068;
+            float strata = sin(yBed) * 0.56 + sin(yBed * 2.35 + 1.1) * 0.28;
+            float crackMask = 1.0 - smoothstep(4.5, 16.0, segment);
+            float crack = sin(p.x * 0.037 + p.z * 0.029 + strata * 1.35) * cos(p.z * 0.041 - p.x * 0.023) * crackMask;
+            float fineMask = 1.0 - smoothstep(1.6, 6.5, segment);
+            float fine = sin(p.x * 0.095 - p.y * 0.11 + p.z * 0.085) * 0.24 * fineMask;
+            return (strata * 0.56 + crack * 0.34 + fine) * 0.45;
+        }
+        """;
+
+    /// <summary>
     /// A layer's relief depth and height (GroundRelief, docs/render-terrain.md "Ground relief"), shared by the displacement's stages and the
     /// fragment.
     /// </summary>
-    const string ReliefDepth = """
+    const string ReliefDepth = CliffStrataFunctions + """
 
         uniform sampler2D uRelief;     // per layer slot: 1 / (side × its height's steepness), 0 flat (TerrainTextures.LoadHeight)
         uniform float uMaxDepth;       // GroundRelief.MaxDepth over ReferenceDepth: the most a layer's depth gives
         uniform float uTargetSlope;    // GroundRelief.TargetSlope: the root-mean-square slope a layer is given at its tile's size
         uniform float uScaleFollow;    // GroundRelief.ScaleFollow: the power that depth is raised to (0 every layer as deep, 1 in proportion)
         uniform float uCliffScale;     // GroundRelief.CliffScale: the cliff layer's depth times this (its cap too)
+        uniform vec4 uRockDisplace;    // RockSmoothing: depth, distance, detail, max edge level (x <= 0: Phong smoothing only)
+        uniform vec4 uCliffDisplace;   // GroundRelief steep cliffside: depth, distance, slope start, detail (x <= 0: off)
+        uniform vec4 uCliffExtra;      // x: steep ridge refine pixels (0 off), y: > 0.5 skips redundant cliff POM where tessellated
 
         // A layer's depth as a multiple of the reference depth (GroundRelief.ReferenceDepth, 2 units; GroundRelief.LayerDepthCm); 0 flat: the depth
         // that gives it a root-mean-square slope of uTargetSlope over its tile (5000 / scale units across), raised to uScaleFollow, at most uMaxDepth.
@@ -316,7 +339,8 @@ static partial class TerrainShaders
         """;
 
     /// <summary>
-    /// <see cref="PatchVertex"/> for the tessellated patches: the same morphed grid point, to the control stage (no clip position).
+    /// <see cref="PatchVertex"/> for the tessellated patches: the same morphed grid point, to the control stage (no clip position), plus a steep
+    /// mountain factor (<c>vcMountain</c>) so steep walls tessellate independently of flat ground.
     /// </summary>
     public const string PatchVertexTess = "#version 330 core\n" + HeightFunctions + ReliefFunctions + """
 
@@ -324,7 +348,8 @@ static partial class TerrainShaders
         uniform vec4 uNode;
         uniform vec2 uMorph;
         layout(location = 0) out vec3 vcWorld;
-        layout(location = 1) out float vcCover;   // whether relief lies here (reliefMove's coverage): the control stage splits an edge only then
+        layout(location = 1) out float vcCover;      // whether ground relief lies here (reliefMove's coverage)
+        layout(location = 2) out float vcMountain;   // steep cliffside factor (0 on flat terrain, 1 on steep faces)
         void main()
         {
             vec2 p = uNode.xy + aGrid * (uNode.z / uNode.w);
@@ -341,43 +366,102 @@ static partial class TerrainShaders
                 reliefMove(vcWorld, false, 0.0, ground, cliff, n);
                 vcCover = ground + cliff;
             }
+            vcMountain = 0.0;
+            if ((uCliffDisplace.x > 0.0 || uCliffExtra.x > 0.0) && uCliffDisplace.y > 0.0
+                && distance(vcWorld, uEye) < uCliffDisplace.y + 160.0)
+            {
+                vec3 mn = terrainNormal(vcWorld.xz);
+                vcMountain = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mn.y);
+            }
         }
         """;
 
     /// <summary>
-    /// The control stage: each edge's level from the edge alone (its length, its midpoint's distance, whether relief lies at its ends or middle), so
-    /// the two triangles sharing an edge split it alike and nothing cracks; 1 (not split) where there is no relief or beyond the displacement.
+    /// The control stage: each edge's level from the edge alone (its length, its midpoint's distance, whether relief or steep cliffside lies at its
+    /// ends), so the two triangles sharing an edge split it alike and nothing cracks; 1 (not split) on flat ground beyond the displacement, or 0
+    /// when outside the frustum or facing strictly away.
     /// </summary>
     public const string PatchControl = "#version 330 core\n" + HeightFunctions + ReliefFunctions + """
 
         layout(vertices = 3) out;
         layout(location = 0) in vec3 vcWorld[];
         layout(location = 1) in float vcCover[];
+        layout(location = 2) in float vcMountain[];
         layout(location = 0) out vec3 teWorld[];
+        uniform mat4 uViewProjection;
+
+        // Conservative frustum and steep-backface cull so off-screen or back-facing mountain triangles emit no subdivided geometry.
+        bool patchCulled(bool isPersp)
+        {
+            if (uCliffDisplace.x <= 0.0 && uCliffExtra.x <= 0.0 && uDisplace <= 0.0) return false;
+            vec4 c0 = uViewProjection * vec4(vcWorld[0], 1.0);
+            vec4 c1 = uViewProjection * vec4(vcWorld[1], 1.0);
+            vec4 c2 = uViewProjection * vec4(vcWorld[2], 1.0);
+            float pad = max(max(uCliffDisplace.x, uDisplace) * 18.0, 80.0);
+            if (c0.w > 0.0 && c1.w > 0.0 && c2.w > 0.0)
+            {
+                if (c0.x < -c0.w - pad && c1.x < -c1.w - pad && c2.x < -c2.w - pad) return true;
+                if (c0.x >  c0.w + pad && c1.x >  c1.w + pad && c2.x >  c2.w + pad) return true;
+                if (c0.y < -c0.w - pad && c1.y < -c1.w - pad && c2.y < -c2.w - pad) return true;
+                if (c0.y >  c0.w + pad && c1.y >  c1.w + pad && c2.y >  c2.w + pad) return true;
+            }
+            if (isPersp && max(vcMountain[0], max(vcMountain[1], vcMountain[2])) > 0.5)
+            {
+                vec3 n0 = terrainNormal(vcWorld[0].xz);
+                vec3 n1 = terrainNormal(vcWorld[1].xz);
+                vec3 n2 = terrainNormal(vcWorld[2].xz);
+                if (dot(n0, normalize(uEye - vcWorld[0])) < -0.50
+                    && dot(n1, normalize(uEye - vcWorld[1])) < -0.50
+                    && dot(n2, normalize(uEye - vcWorld[2])) < -0.50)
+                    return true;
+            }
+            return false;
+        }
 
         // The refinement (GroundRelief.RefinePixels): how far the terrain leaves the straight edge (at its quarters and middle), in pixels; a split in n
         // takes a smooth curve's deviation down by about n², so the level is the root of that over the tolerance.
-        float refineLevel(vec3 a, vec3 b, float d)
+        float refineEdge(vec3 a, vec3 b, float d, float tolPx)
         {
-            if (uRefine <= 0.0) return 1.0;
+            if (tolPx <= 0.0) return 1.0;
             float dev = 0.0;
             for (int k = 1; k <= 3; k++)
             {
                 vec3 q = mix(a, b, float(k) * 0.25);
                 dev = max(dev, abs(terrainHeight(q.xz) - q.y));
             }
-            return clamp(sqrt(dev * uPixelScale / max(d, 1.0) / uRefine), 1.0, 16.0);
+            float pScale = uPixelScale > 10.0 ? uPixelScale : 1100.0;
+            return clamp(sqrt(dev * pScale / max(d, 1.0) / tolPx), 1.0, 16.0);
         }
 
-        // An edge's level from the edge alone (its ends, length, distance), so both triangles sharing it split it alike: the relief's where the ground is
-        // displaced and relief lies at its ends, the refinement's everywhere.
+        // An edge's level from the edge alone (its ends, length, distance), so both triangles sharing it split it alike: ground relief where
+        // displaced, steep mountain cliffside and ridge refinement on steep faces, and global refinement everywhere.
         float edgeLevel(int i, int j)
         {
             vec3 a = vcWorld[i], b = vcWorld[j];
-            float d = distance((a + b) * 0.5, uEye);
-            float level = refineLevel(a, b, d);
-            if (uDisplace <= 0.0 || d >= uDisplaceEnd || max(vcCover[i], vcCover[j]) <= 0.0) return level;
-            return max(level, clamp(distance(a, b) * uTessDetail / max(TessMinEdge, d * TessPixelAngle), 1.0, TessMax));
+            vec3 mid = (a + b) * 0.5;
+            float d = distance(mid, uEye);
+            float level = refineEdge(a, b, d, uRefine);
+            if (uDisplace > 0.0 && d < uDisplaceEnd && max(vcCover[i], vcCover[j]) > 0.0)
+                level = max(level, clamp(distance(a, b) * uTessDetail / max(TessMinEdge, d * TessPixelAngle), 1.0, TessMax));
+
+            float mEdge = max(vcMountain[i], vcMountain[j]);
+            if (mEdge > 0.0 && uCliffDisplace.y > 0.0 && d < uCliffDisplace.y)
+            {
+                float mFade = 1.0 - smoothstep(0.60 * uCliffDisplace.y, uCliffDisplace.y, d);
+                if (uCliffExtra.x > 0.0 && uRefine <= 0.0)
+                    level = max(level, mix(1.0, refineEdge(a, b, d, uCliffExtra.x), mEdge * mix(0.25, 1.0, mFade)));
+                if (uCliffDisplace.x > 0.0 && mFade > 0.0)
+                {
+                    float mDetail = max(uCliffDisplace.w, 0.15);
+                    float seg = max(0.85, d * 0.0048) / mDetail;
+                    vec3 mn = terrainNormal(mid.xz);
+                    float ndv = abs(dot(mn, normalize(uEye - mid)));
+                    float silBoost = mix(1.40, 0.90, smoothstep(0.0, 0.55, ndv));
+                    float mDisp = clamp((distance(a, b) / seg) * silBoost * mix(0.35, 1.0, mFade) * mEdge, 1.0, 32.0);
+                    level = max(level, mDisp);
+                }
+            }
+            return level;
         }
 
         void main()
@@ -385,20 +469,31 @@ static partial class TerrainShaders
             teWorld[gl_InvocationID] = vcWorld[gl_InvocationID];
             if (gl_InvocationID == 0)
             {
-                // Outer level i is the edge facing control point i (where its coordinate is 0).
-                float e0 = edgeLevel(1, 2), e1 = edgeLevel(2, 0), e2 = edgeLevel(0, 1);
-                gl_TessLevelOuter[0] = e0;
-                gl_TessLevelOuter[1] = e1;
-                gl_TessLevelOuter[2] = e2;
-                gl_TessLevelInner[0] = max(e0, max(e1, e2));
+                bool isPersp = abs(uViewProjection[3][3]) < 0.5;
+                if (patchCulled(isPersp))
+                {
+                    gl_TessLevelOuter[0] = 0.0;
+                    gl_TessLevelOuter[1] = 0.0;
+                    gl_TessLevelOuter[2] = 0.0;
+                    gl_TessLevelInner[0] = 0.0;
+                }
+                else
+                {
+                    // Outer level i is the edge facing control point i (where its coordinate is 0).
+                    float e0 = edgeLevel(1, 2), e1 = edgeLevel(2, 0), e2 = edgeLevel(0, 1);
+                    gl_TessLevelOuter[0] = e0;
+                    gl_TessLevelOuter[1] = e1;
+                    gl_TessLevelOuter[2] = e2;
+                    gl_TessLevelInner[0] = max(e0, max(e1, e2));
+                }
             }
         }
         """;
 
     /// <summary>
     /// The evaluation stage: the point on the flat triangle (the base surface is interpolated, not sampled again, so an unraised split edge is the
-    /// plain patch's edge), moved by the ground's height, fading out from 60% of <c>uDisplaceEnd</c> to it. Its outputs are the patch vertex stage's,
-    /// so the terrain's fragment stage is unchanged.
+    /// plain patch's edge), moved by the ground's height near the eye and by steep cliffside relief out to <c>uCliffDisplace.y</c>. Its outputs are
+    /// the patch vertex stage's, so the terrain's fragment stage is unchanged.
     /// </summary>
     public const string PatchEvaluation = "#version 330 core\n" + HeightFunctions + ReliefFunctions + TrailFunctions + """
 
@@ -419,23 +514,100 @@ static partial class TerrainShaders
             return 0.25 * sum * trailEdge(xz);
         }
 
+        // Fast single-dominant-biome cliff relief plus geological strata for steep walls beyond uDisplaceEnd.
+        float mountainCliffRelief(vec3 p, vec3 n, float segment)
+        {
+            float hDisp = cliffStrata(p, segment) * 0.70;
+            if (!uTextured) return hDisp;
+            vec2 xz = p.xz;
+            vec2 w01 = clamp((xz + uHalfWorld) / (2.0 * uHalfWorld), 0.0, 0.999999);
+            ivec2 cell = clamp(ivec2(floor(w01 * uCellGrid)), ivec2(0), ivec2(uCellGrid) - 1);
+            uvec4 slots = texelFetch(uCells, ivec2(cell.x * 2, cell.y), 0);
+            uint slot4 = texelFetch(uCells, ivec2(cell.x * 2 + 1, cell.y), 0).r;
+            vec4 weights = textureLod(uBlendMap, w01, 0.0);
+            float rest = max(0.0, 1.0 - dot(weights, vec4(1.0)));
+
+            uint best = 255u;
+            float bestW = 0.0;
+            if (slots.x < 254u && weights.x > bestW) { best = slots.x; bestW = weights.x; }
+            if (slots.y < 254u && weights.y > bestW) { best = slots.y; bestW = weights.y; }
+            if (slots.z < 254u && weights.z > bestW) { best = slots.z; bestW = weights.z; }
+            if (slots.w < 254u && weights.w > bestW) { best = slots.w; bestW = weights.w; }
+            if (slot4 < 254u && rest > bestW) { best = slot4; bestW = rest; }
+            if (best >= 254u) best = slot4 < 254u ? slot4 : slots.x;
+            if (best >= 254u) return hDisp;
+
+            vec4 la = reliefP(best, 0);
+            vec4 lb = reliefP(best, 1);
+            vec4 sA = reliefP(best, 2);
+            vec4 distort = reliefP(best, 10);
+            float cliffScale = uCliffScale > 0.0 ? uCliffScale : 1.0;
+            float biomeFactor = lb.w > 0.0 ? lb.w : 1.0;
+            float depth = reliefDepth(la.z, sA.zw) * cliffScale * biomeFactor;
+            if (depth <= 0.0) return hDisp;
+
+            vec2 cb = max(abs(normalize(n.xz + vec2(1e-5))) - 0.2, vec2(0.0)) * 7.0;
+            cb *= cb;
+            cb /= max(cb.x + cb.y, 1e-5);
+            if (n.y > 0.995) cb = vec2(0.5);
+
+            float texels = float(textureSize(uHeight, 0).x);
+            vec2 uv = xz / 5000.0;
+            float vert = 1.0 - p.y / 5000.0 + (cos(p.x * distort.x) + cos(p.z * distort.x)) * distort.y;
+            float lod = segment > 0.0 ? max(0.0, log2(1.35 * segment * 0.5 * (sA.z + sA.w) * texels / 5000.0)) : 0.0;
+            float hx = cb.x > 0.01 ? textureLod(uHeight, vec3(vec2(uv.y, vert) * sA.zw, la.z), lod).r : 0.5;
+            float hz = cb.y > 0.01 ? textureLod(uHeight, vec3(vec2(uv.x, vert) * sA.zw, la.z), lod).r : 0.5;
+            return hDisp + max(depth, 0.85) * (cb.x * hx + cb.y * hz - 0.5) * 1.45;
+        }
+
         void main()
         {
             vec3 p = gl_TessCoord.x * teWorld[0] + gl_TessCoord.y * teWorld[1] + gl_TessCoord.z * teWorld[2];
+            vec3 mtnN = vec3(0.0, 1.0, 0.0);
+            float mW = 0.0;
+            bool mtnActive = (uCliffDisplace.x > 0.0 || uCliffExtra.x > 0.0) && uCliffDisplace.y > 0.0;
+            if (mtnActive)
+            {
+                mtnN = terrainNormal(p.xz);
+                mW = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mtnN.y);
+            }
             // The refinement: the new point on the terrain, not on the flat triangle (an unsplit edge keeps its ends: the neighbours meet there).
             if (uRefine > 0.0) p.y = terrainHeight(p.xz);
+            else if (mtnActive && uCliffExtra.x > 0.0 && mW > 0.0) p.y = mix(p.y, terrainHeight(p.xz), mW);
             vNormal = p;   // the undisplaced point: the material's coordinates are read there, so the texture stays on the moved surface (Fragment's texWorld)
             float d = distance(p, uEye), fade = 1.0 - smoothstep(0.6 * uDisplaceEnd, uDisplaceEnd, d);
+            bool didGround = false;
             // The mesh's spacing here (PatchControl's edge levels): the height is read no finer than it can carry.
             if (uDisplace > 0.0 && fade > 0.0)
             {
+                didGround = true;
                 float segment = max(TessMinEdge, d * TessPixelAngle) / uTessDetail;
                 // From the flat triangle's point: the ground's upward, the cliff's along the ground's normal (its height runs up the face).
                 float ground, cliff;
                 vec3 n;
                 reliefMove(p, true, segment, ground, cliff, n);
-                p += (vec3(0.0, ground, 0.0) + n * cliff) * uDisplace * fade;
+                float cliffMul = uDisplace * fade;
+                float extraStrata = 0.0;
+                if (uCliffDisplace.x > 0.0 && mW > 0.0 && d < uCliffDisplace.y)
+                {
+                    float mFade = 1.0 - smoothstep(0.60 * uCliffDisplace.y, uCliffDisplace.y, d);
+                    cliffMul = max(cliffMul, uCliffDisplace.x * mW * mFade);
+                    extraStrata = cliffStrata(p, segment) * 0.70 * uCliffDisplace.x * mW * mFade;
+                }
+                float cliffCap = max(uDisplace, uCliffDisplace.x) * 1.4;
+                p += vec3(0.0, ground * uDisplace * fade, 0.0) + n * clamp(cliff * cliffMul + extraStrata, -cliffCap, cliffCap);
                 if (uTrailMesh > 0.0) p.y += trailMesh(vNormal.xz, segment) * fade;
+            }
+            if (!didGround && uCliffDisplace.x > 0.0 && mW > 0.0 && d < uCliffDisplace.y)
+            {
+                float mFade = 1.0 - smoothstep(0.60 * uCliffDisplace.y, uCliffDisplace.y, d);
+                if (mFade > 0.0)
+                {
+                    float mSeg = max(0.85, d * 0.0048) / max(uCliffDisplace.w, 0.15);
+                    float mc = mountainCliffRelief(p, mtnN, mSeg);
+                    float shift = clamp(mc * uCliffDisplace.x, -uCliffDisplace.x * 1.4, uCliffDisplace.x * 1.4) * mW * mFade;
+                    p += mtnN * shift;
+                }
             }
             vWorld = p;
             vCliffBlend = vec2(0.5);
@@ -536,6 +708,7 @@ static partial class TerrainShaders
         layout(location = 10) in vec4 aModel3;
         uniform mat4 uViewProjection;
         out vec3 vWorld;
+        out vec3 vTexWorld;
         out vec3 vNormal;
         out vec2 vCliffBlend;
         flat out int vFeatureBiome;
@@ -546,6 +719,7 @@ static partial class TerrainShaders
             vFeatureBiome = int(aModel0.w);
             vFade = aModel1.w;   // the foliage cull's dither threshold for a rock crossfading with its impostor (0: none; a placement's row 1 w is otherwise 0)
             vWorld = (model * vec4(aPosition, 1.0)).xyz;
+            vTexWorld = vWorld;
             vNormal = transpose(inverse(mat3(model))) * aNormal;
             vec3 n = normalize(vNormal);
             vec2 cb = max(abs(normalize(n.xz + vec2(1e-6))) - 0.2, vec2(0.0)) * 7.0;
@@ -584,8 +758,8 @@ static partial class TerrainShaders
 
     /// <summary>
     /// <see cref="MeshVertex"/> for the tessellated TERRAIN-mode meshes (RockSmoothing, docs/render-terrain.md "Rocks"), to the control stage (no
-    /// clip position): also the geometry normal the triangles curve to, the tangent slot's xyz where its w is RockSmoothing.Tag (zero otherwise: not
-    /// curved). The colour and the shadow programs share it, so the casters curve as the surface does.
+    /// clip position): also the welded geometry normal the triangles curve and displace along, stored in the tangent slot with <c>w ==
+    /// RockSmoothing.Tag</c> (0.5 in signed-normalized 16-bit packing, distinct from 0 and +/-1), and a deterministic biome row for rock relief.
     /// </summary>
     public const string MeshVertexTess = """
         #version 330 core
@@ -596,12 +770,39 @@ static partial class TerrainShaders
         layout(location = 8) in vec4 aModel1;
         layout(location = 9) in vec4 aModel2;
         layout(location = 10) in vec4 aModel3;
+        uniform bool uTextured;
+        uniform float uHalfWorld;
+        uniform vec2 uCellGrid;
+        uniform usampler2D uCells;
+        uniform sampler2D uBlendMap;
         layout(location = 0) out vec3 vcWorld;
         layout(location = 1) out vec3 vcNormal;
         layout(location = 2) out vec3 vcCurve;
         layout(location = 3) out vec2 vcCliffBlend;
         layout(location = 4) flat out int vcFeatureBiome;
         layout(location = 5) flat out float vcFade;
+        layout(location = 6) flat out int vcRockBiome;
+
+        int pickRockBiome(vec2 xz)
+        {
+            if (!uTextured) return -1;
+            vec2 w01 = clamp((xz + uHalfWorld) / (2.0 * uHalfWorld), 0.0, 0.999999);
+            ivec2 cell = clamp(ivec2(floor(w01 * uCellGrid)), ivec2(0), ivec2(uCellGrid) - 1);
+            uvec4 slots = texelFetch(uCells, ivec2(cell.x * 2, cell.y), 0);
+            uint slot4 = texelFetch(uCells, ivec2(cell.x * 2 + 1, cell.y), 0).r;
+            vec4 w = textureLod(uBlendMap, w01, 0.0);
+            float rest = max(0.0, 1.0 - dot(w, vec4(1.0)));
+            uint best = 255u;
+            float bestW = 0.0;
+            if (slots.x < 254u && w.x > bestW) { best = slots.x; bestW = w.x; }
+            if (slots.y < 254u && w.y > bestW) { best = slots.y; bestW = w.y; }
+            if (slots.z < 254u && w.z > bestW) { best = slots.z; bestW = w.z; }
+            if (slots.w < 254u && w.w > bestW) { best = slots.w; bestW = w.w; }
+            if (slot4 < 254u && rest > bestW) { best = slot4; bestW = rest; }
+            if (best >= 254u) best = slot4 < 254u ? slot4 : slots.x;
+            return best < 254u ? int(best) : -1;
+        }
+
         void main()
         {
             mat4 model = mat4(vec4(aModel0.xyz, 0.0), aModel1, aModel2, aModel3);
@@ -610,20 +811,22 @@ static partial class TerrainShaders
             vcWorld = (model * vec4(aPosition, 1.0)).xyz;
             mat3 normalMatrix = transpose(inverse(mat3(model)));
             vcNormal = normalMatrix * aNormal;
-            vcCurve = aTangent.w > 1.5 ? normalize(normalMatrix * aTangent.xyz) : vec3(0.0);
+            // RockSmoothing.Tag (0.5) fits Snorm4 without clamping while staying distinct from untangented (0) and authored tangents (+/-1).
+            bool hasCurve = aTangent.w > 0.25 && aTangent.w < 0.75 && dot(aTangent.xyz, aTangent.xyz) > 0.25;
+            vcCurve = hasCurve ? normalize(normalMatrix * aTangent.xyz) : vec3(0.0);
             vec3 n = normalize(vcNormal);
             vec2 cb = max(abs(normalize(n.xz + vec2(1e-6))) - 0.2, vec2(0.0)) * 7.0;
             cb *= cb;
             cb /= max(cb.x + cb.y, 1e-6);
             if (n.y > 0.9) cb = vec2(1.0, 0.0);
             vcCliffBlend = cb;
+            vcRockBiome = vcFeatureBiome >= 0 ? vcFeatureBiome : pickRockBiome(vcWorld.xz);
         }
         """;
 
     /// <summary>
-    /// The meshes' control stage: each edge split by how far its Phong curve leaves the straight edge (a quarter of the ends' normals' components
-    /// along it, times <c>uRockRound</c>) against what a pixel or so spans at its midpoint, from the edge alone, so the two triangles sharing it
-    /// split it alike. Not split where an end has no geometry normal or the edge lies flat.
+    /// The meshes' control stage: each edge split by its Phong curve bend and silhouette-weighted rock relief displacement, from the edge alone so
+    /// neighbouring triangles split it alike; conservative frustum and perspective backface culling skips triangles that cannot contribute.
     /// </summary>
     public const string MeshControl = """
         #version 330 core
@@ -634,25 +837,83 @@ static partial class TerrainShaders
         layout(location = 3) in vec2 vcCliffBlend[];
         layout(location = 4) flat in int vcFeatureBiome[];
         layout(location = 5) flat in float vcFade[];
+        layout(location = 6) flat in int vcRockBiome[];
         layout(location = 0) out vec3 teWorld[];
         layout(location = 1) out vec3 teNormal[];
         layout(location = 2) out vec3 teCurve[];
         layout(location = 3) out vec2 teCliffBlend[];
         layout(location = 4) out int teFeatureBiome[];
         layout(location = 5) out float teFade[];
+        layout(location = 6) out int teRockBiome[];
+        uniform mat4 uViewProjection;
         uniform vec3 uEye;
         uniform float uRockRound;      // RockSmoothing.Roundness: the curve's share (MeshEvaluation's)
         uniform float uTessDetail;     // GroundRelief.TessDetail: the deviation a segment may keep divided by it
+        uniform vec4 uRockDisplace;    // RockSmoothing: depth, distance, detail, max edge level
         // The deviation a segment may keep in radians of the view, and the most segments an edge takes.
         const float SmoothPixelAngle = 0.0015, SmoothMax = 16.0;
 
-        float edgeLevel(int i, int j)
+        bool meshCulled(bool isPersp)
+        {
+            if (uRockDisplace.x <= 0.0) return false;
+            vec4 c0 = uViewProjection * vec4(vcWorld[0], 1.0);
+            vec4 c1 = uViewProjection * vec4(vcWorld[1], 1.0);
+            vec4 c2 = uViewProjection * vec4(vcWorld[2], 1.0);
+            float pad = max(uRockDisplace.x * 16.0, 48.0);
+            if (c0.w > 0.0 && c1.w > 0.0 && c2.w > 0.0)
+            {
+                if (c0.x < -c0.w - pad && c1.x < -c1.w - pad && c2.x < -c2.w - pad) return true;
+                if (c0.x >  c0.w + pad && c1.x >  c1.w + pad && c2.x >  c2.w + pad) return true;
+                if (c0.y < -c0.w - pad && c1.y < -c1.w - pad && c2.y < -c2.w - pad) return true;
+                if (c0.y >  c0.w + pad && c1.y >  c1.w + pad && c2.y >  c2.w + pad) return true;
+            }
+            if (isPersp)
+            {
+                bool backAll = true;
+                for (int k = 0; k < 3; k++)
+                {
+                    vec3 vd = normalize(uEye - vcWorld[k]);
+                    vec3 nk = normalize(vcNormal[k] + vec3(1e-6));
+                    if (dot(nk, vd) > -0.35) { backAll = false; break; }
+                    if (dot(vcCurve[k], vcCurve[k]) > 0.25 && dot(normalize(vcCurve[k]), vd) > -0.35) { backAll = false; break; }
+                }
+                if (backAll) return true;
+            }
+            return false;
+        }
+
+        float edgeLevel(int i, int j, bool isPersp)
         {
             vec3 a = vcWorld[i], b = vcWorld[j], e = b - a;
             if (dot(vcCurve[i], vcCurve[i]) < 0.25 || dot(vcCurve[j], vcCurve[j]) < 0.25) return 1.0;
+            vec3 mid = (a + b) * 0.5;
+            float d = distance(mid, uEye);
             float bend = uRockRound * 0.25 * length(dot(e, vcCurve[j]) * vcCurve[j] - dot(e, vcCurve[i]) * vcCurve[i]);
-            float pixel = distance((a + b) * 0.5, uEye) * SmoothPixelAngle / uTessDetail;
-            return clamp(sqrt(bend / max(pixel, 1e-4)), 1.0, SmoothMax);
+            float pixel = d * SmoothPixelAngle / max(uTessDetail, 0.1);
+            float maxL = isPersp ? SmoothMax : 4.0;
+            float level = clamp(sqrt(bend / max(pixel, 1e-4)), 1.0, maxL);
+
+            if (uRockDisplace.x > 0.0 && uRockDisplace.y > 0.0)
+            {
+                float rockDist = uRockDisplace.y;
+                float dfade = 1.0 - smoothstep(0.65 * rockDist, rockDist, d);
+                if (!isPersp) level = min(level, 4.0);
+                if (dfade <= 0.0)
+                    return mix(1.0, level, 1.0 - smoothstep(rockDist, rockDist * 1.15, d));
+
+                float rockDetail = max(uRockDisplace.z, 0.15);
+                float rockMax = isPersp ? clamp(uRockDisplace.w, 2.0, SmoothMax) : min(clamp(uRockDisplace.w, 2.0, SmoothMax), 4.0);
+                float seg = max(1.0, d * 0.0052) / rockDetail;
+                vec3 nAvg = vcCurve[i] + vcCurve[j];
+                float nLen = length(nAvg);
+                nAvg = nLen > 1e-4 ? (nAvg / nLen) : vec3(0.0, 1.0, 0.0);
+                float ndv = abs(dot(nAvg, normalize(uEye - mid)));
+                float silBoost = mix(1.45, 0.90, smoothstep(0.0, 0.60, ndv));
+                float steep = smoothstep(0.05, 0.35, 1.0 - abs(nAvg.y));
+                float dispLevel = clamp((length(e) / seg) * silBoost * mix(0.60, 1.0, steep) * mix(0.35, 1.0, dfade), 1.0, rockMax);
+                level = max(level, dispLevel);
+            }
+            return level;
         }
 
         void main()
@@ -663,28 +924,52 @@ static partial class TerrainShaders
             teCliffBlend[gl_InvocationID] = vcCliffBlend[gl_InvocationID];
             teFeatureBiome[gl_InvocationID] = vcFeatureBiome[gl_InvocationID];
             teFade[gl_InvocationID] = vcFade[gl_InvocationID];
+            teRockBiome[gl_InvocationID] = vcRockBiome[gl_InvocationID];
             if (gl_InvocationID == 0)
             {
-                // Outer level i is the edge facing control point i (where its coordinate is 0).
-                float e0 = edgeLevel(1, 2), e1 = edgeLevel(2, 0), e2 = edgeLevel(0, 1);
-                gl_TessLevelOuter[0] = e0;
-                gl_TessLevelOuter[1] = e1;
-                gl_TessLevelOuter[2] = e2;
-                gl_TessLevelInner[0] = max(e0, max(e1, e2));
+                bool isPersp = abs(uViewProjection[3][3]) < 0.5;
+                if (meshCulled(isPersp))
+                {
+                    gl_TessLevelOuter[0] = 0.0;
+                    gl_TessLevelOuter[1] = 0.0;
+                    gl_TessLevelOuter[2] = 0.0;
+                    gl_TessLevelInner[0] = 0.0;
+                }
+                else
+                {
+                    // Outer level i is the edge facing control point i (where its coordinate is 0).
+                    float e0 = edgeLevel(1, 2, isPersp), e1 = edgeLevel(2, 0, isPersp), e2 = edgeLevel(0, 1, isPersp);
+                    gl_TessLevelOuter[0] = e0;
+                    gl_TessLevelOuter[1] = e1;
+                    gl_TessLevelOuter[2] = e2;
+                    gl_TessLevelInner[0] = max(e0, max(e1, e2));
+                }
             }
         }
         """;
 
     /// <summary>
-    /// The Phong curve (Boubekeur and Alexa): the point on the flat triangle, pulled toward its projections on the corners' tangent planes.
+    /// The Phong curve (Boubekeur and Alexa) plus deterministic welded cliff-strata and height-map relief for TERRAIN-mode rocks, shared by
+    /// <see cref="MeshEvaluation"/> and <see cref="MeshEvaluationDepth"/> so colour and shadow passes match bit-for-bit.
     /// </summary>
-    const string MeshCurve = """
+    const string MeshCurve = CliffStrataFunctions + """
 
         layout(triangles, fractional_odd_spacing, ccw) in;
         layout(location = 0) in vec3 teWorld[32];   // gl_MaxPatchVertices, written out: InterfaceLocations sizes every array it reads
         layout(location = 2) in vec3 teCurve[32];
+        layout(location = 6) in int teRockBiome[32];
         uniform mat4 uViewProjection;
+        uniform vec3 uEye;
         uniform float uRockRound;      // RockSmoothing.Roundness, MeshControl's
+        uniform vec4 uRockDisplace;    // RockSmoothing: depth, distance, detail, max edge level
+        uniform bool uTextured;
+        uniform sampler2D uParams;
+        uniform sampler2DArray uHeight;
+        uniform sampler2D uRelief;
+        uniform float uMaxDepth;
+        uniform float uTargetSlope;
+        uniform float uScaleFollow;
+        uniform float uCliffScale;
         invariant gl_Position;
 
         vec3 curvedPoint()
@@ -696,10 +981,117 @@ static partial class TerrainShaders
                 + b.z * (p - dot(p - teWorld[2], teCurve[2]) * teCurve[2]);
             return mix(p, q, uRockRound);
         }
+
+        float rockReliefDepth(float layer, vec2 scale)
+        {
+            float r = texelFetch(uRelief, ivec2(int(layer), 0), 0).r;
+            if (r <= 0.0) return 0.0;
+            float tile = 5000.0 / max(0.5 * (scale.x + scale.y), 1e-3);
+            float slope = uTargetSlope > 0.0 ? uTargetSlope : 0.2;
+            float follow = uScaleFollow > 0.0 ? uScaleFollow : 0.5;
+            float maxD = uMaxDepth > 0.0 ? uMaxDepth : 4.0;
+            return min(pow(slope * r * tile / 2.0, follow), maxD);
+        }
+
+        vec3 rockDisplace(vec3 baseP, vec3 curveSum, int bm, out float outCliffW, out float outSeg, out float outFade)
+        {
+            outCliffW = 0.0;
+            outSeg = 4.0;
+            outFade = 0.0;
+            float rockDepth = uRockDisplace.x;
+            float rockDist = uRockDisplace.y;
+            float rockDetail = max(uRockDisplace.z, 0.15);
+            if (rockDepth <= 0.0 || rockDist <= 0.0) return baseP;
+            float clen = length(curveSum);
+            if (clen < 0.25) return baseP;
+            float d = distance(baseP, uEye);
+            float fade = 1.0 - smoothstep(0.65 * rockDist, rockDist, d);
+            if (fade <= 0.0) return baseP;
+
+            vec3 cn = curveSum / clen;
+            float slope = clamp(1.0 - cn.y, 0.0, 1.0);
+            float cliffW = smoothstep(0.18, 0.45, slope);
+            float segment = max(1.0, d * 0.0052) / rockDetail;
+            float hDisp = cliffStrata(baseP, segment) * mix(0.45, 1.0, cliffW) * 0.65;
+
+            if (uTextured && bm >= 0)
+            {
+                vec4 la = texelFetch(uParams, ivec2(0, bm), 0);
+                vec4 lb = texelFetch(uParams, ivec2(1, bm), 0);
+                vec4 sA = texelFetch(uParams, ivec2(2, bm), 0);
+                vec4 sB = texelFetch(uParams, ivec2(3, bm), 0);
+                vec4 smin = texelFetch(uParams, ivec2(5, bm), 0);
+                vec4 smax = texelFetch(uParams, ivec2(6, bm), 0);
+                vec4 sblend = texelFetch(uParams, ivec2(7, bm), 0);
+                vec4 distort = texelFetch(uParams, ivec2(10, bm), 0);
+
+                float biomeCliff = smoothstep(smin.y - sblend.y, smin.y, slope) * smoothstep(smax.y + sblend.y, smax.y, slope);
+                cliffW = max(cliffW, biomeCliff);
+
+                vec2 cb = max(abs(normalize(cn.xz + vec2(1e-5))) - 0.2, vec2(0.0)) * 7.0;
+                cb *= cb;
+                cb /= max(cb.x + cb.y, 1e-5);
+                if (abs(cn.y) > 0.995) cb = vec2(0.5);
+
+                float texels = float(textureSize(uHeight, 0).x);
+                vec2 uv = baseP.xz / 5000.0;
+                float cliffScale = uCliffScale > 0.0 ? uCliffScale : 1.0;
+                float biomeFactor = lb.w > 0.0 ? lb.w : 1.0;
+
+                if (cliffW > 0.001)
+                {
+                    float rDepth = rockReliefDepth(la.z, sA.zw) * cliffScale * biomeFactor;
+                    if (rDepth > 0.0)
+                    {
+                        float effD = max(rDepth, 0.85);
+                        float vert = 1.0 - baseP.y / 5000.0 + (cos(baseP.x * distort.x) + cos(baseP.z * distort.x)) * distort.y;
+                        float lod = max(0.0, log2(1.35 * segment * 0.5 * (sA.z + sA.w) * texels / 5000.0));
+                        float hx = cb.x > 0.01 ? textureLod(uHeight, vec3(vec2(uv.y, vert) * sA.zw, la.z), lod).r : 0.5;
+                        float hz = cb.y > 0.01 ? textureLod(uHeight, vec3(vec2(uv.x, vert) * sA.zw, la.z), lod).r : 0.5;
+                        hDisp += cliffW * effD * (cb.x * hx + cb.y * hz - 0.5) * 1.45;
+                    }
+                }
+                if (cliffW < 0.999)
+                {
+                    float bDepth = rockReliefDepth(la.x, sB.xy) * biomeFactor;
+                    if (bDepth > 0.0)
+                    {
+                        float lodB = max(0.0, log2(1.35 * segment * 0.5 * (sB.x + sB.y) * texels / 5000.0));
+                        float hb = textureLod(uHeight, vec3(uv * sB.xy, la.x), lodB).r;
+                        hDisp += (1.0 - cliffW) * max(bDepth, 0.65) * (hb - 0.5) * 1.15;
+                    }
+                }
+            }
+
+            outCliffW = cliffW;
+            outSeg = segment;
+            outFade = fade;
+            float shift = clamp(hDisp * rockDepth, -rockDepth * 1.4, rockDepth * 1.4) * fade;
+            return baseP + cn * shift;
+        }
+
+        vec3 rockNormal(vec3 baseP, vec3 curveSum, vec3 baseN, float cliffW, float segment, float fade)
+        {
+            float rockDepth = uRockDisplace.x;
+            float clen = length(curveSum);
+            if (rockDepth <= 0.0 || clen < 0.25 || fade <= 0.0) return baseN;
+            vec3 cn = curveSum / clen;
+            vec3 upRef = abs(cn.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            vec3 t1 = normalize(cross(upRef, cn));
+            vec3 t2 = cross(cn, t1);
+            float eps = max(segment * 0.75, 1.2);
+            float s0 = cliffStrata(baseP, segment);
+            float sx = (cliffStrata(baseP + t1 * eps, segment) - s0) / eps;
+            float sy = (cliffStrata(baseP + t2 * eps, segment) - s0) / eps;
+            float nStr = clamp(rockDepth * 0.42 * fade * mix(0.45, 1.0, cliffW), 0.0, 3.2);
+            vec3 nBase = normalize(baseN + vec3(1e-6));
+            return normalize(nBase - t1 * clamp(sx * nStr, -0.70, 0.70) - t2 * clamp(sy * nStr, -0.70, 0.70));
+        }
         """;
 
     /// <summary>
-    /// The meshes' evaluation stage: the curved point, and <see cref="MeshVertex"/>'s outputs interpolated as the rasteriser would.
+    /// The meshes' evaluation stage: the curved and displaced point, undisplaced texture coordinates (<c>vTexWorld</c>) so textures stay locked,
+    /// and perturbed shading normals matching the sculpted rock strata.
     /// </summary>
     public const string MeshEvaluation = "#version 330 core\n" + MeshCurve + """
 
@@ -708,6 +1100,7 @@ static partial class TerrainShaders
         layout(location = 4) in int teFeatureBiome[32];
         layout(location = 5) in float teFade[32];
         out vec3 vWorld;
+        out vec3 vTexWorld;
         out vec3 vNormal;
         out vec2 vCliffBlend;
         flat out int vFeatureBiome;
@@ -715,21 +1108,36 @@ static partial class TerrainShaders
         void main()
         {
             vec3 b = gl_TessCoord;
-            vWorld = curvedPoint();
-            vNormal = b.x * teNormal[0] + b.y * teNormal[1] + b.z * teNormal[2];
+            vec3 baseP = curvedPoint();
+            vec3 cSum = b.x * teCurve[0] + b.y * teCurve[1] + b.z * teCurve[2];
+            int bm = teFeatureBiome[0] >= 0 ? teFeatureBiome[0] : teRockBiome[0];
+            float cliffW, seg, fade;
+            vec3 dispP = rockDisplace(baseP, cSum, bm, cliffW, seg, fade);
+            vTexWorld = baseP;
+            vWorld = dispP;
+            vec3 baseN = b.x * teNormal[0] + b.y * teNormal[1] + b.z * teNormal[2];
+            vNormal = rockNormal(baseP, cSum, baseN, cliffW, seg, fade);
             vCliffBlend = b.x * teCliffBlend[0] + b.y * teCliffBlend[1] + b.z * teCliffBlend[2];
             vFeatureBiome = teFeatureBiome[0];
             vFade = teFade[0];
-            gl_Position = uViewProjection * vec4(vWorld, 1.0);
+            gl_Position = uViewProjection * vec4(dispP, 1.0);
         }
         """;
 
     /// <summary>
-    /// The shadow casters' evaluation stage: the same curved point (<see cref="MeshEvaluation"/>), the position alone.
+    /// The shadow casters' evaluation stage: the same curved and displaced point (<see cref="MeshEvaluation"/>), the position alone.
     /// </summary>
     public const string MeshEvaluationDepth = "#version 330 core\n" + MeshCurve + """
 
-        void main() { gl_Position = uViewProjection * vec4(curvedPoint(), 1.0); }
+        void main()
+        {
+            vec3 b = gl_TessCoord;
+            vec3 baseP = curvedPoint();
+            vec3 cSum = b.x * teCurve[0] + b.y * teCurve[1] + b.z * teCurve[2];
+            float cliffW, seg, fade;
+            vec3 dispP = rockDisplace(baseP, cSum, teRockBiome[0], cliffW, seg, fade);
+            gl_Position = uViewProjection * vec4(dispP, 1.0);
+        }
         """;
 
     /// <summary>
@@ -1386,7 +1794,10 @@ static partial class TerrainShaders
                     wetKnown = true;
                 }
             }
-            if (g.cliffBiome >= 0)
+            bool skipCliffPom = uCliffExtra.y > 0.5 && (
+                (uFeature && uRockDisplace.x > 0.0 && distance < uRockDisplace.y * 0.90)
+                || (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y * 0.90 && (1.0 - n.y) > uCliffDisplace.z));
+            if (g.cliffBiome >= 0 && !skipCliffPom)
             {
                 // A projection's coordinate is (along the surface, vert): vert runs down the world's y. Its depth runs along the surface's normal n, as the
                 // displacement moves it (reliefMove): a ray point s along the view ray is s (v · n) under the surface, over the point s (v − n (v · n))
@@ -1973,10 +2384,32 @@ static partial class TerrainShaders
                 wetGround(vWorld, n, absorbance, wetAmount, uWeatherWet.y, max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))),
                     wetHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), 1.0 - smoothstep(1200.0, 3000.0, distance), shadingNormal, albedo);
 
+            #if !defined(RELIEF_PASS) && !defined(MATERIAL_BAKE)
+            if (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y)
+            {
+                float mW = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - n.y);
+                float mFade = 1.0 - smoothstep(0.60 * uCliffDisplace.y, uCliffDisplace.y, distance);
+                if (mW > 0.0 && mFade > 0.0)
+                {
+                    float mSeg = max(0.85, distance * 0.0048) / max(uCliffDisplace.w, 0.15);
+                    vec3 upRef = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                    vec3 t1 = normalize(cross(upRef, n));
+                    vec3 t2 = cross(n, t1);
+                    float eps = max(mSeg * 0.75, 1.2);
+                    float s0 = cliffStrata(texWorld, mSeg);
+                    float sx = (cliffStrata(texWorld + t1 * eps, mSeg) - s0) / eps;
+                    float sy = (cliffStrata(texWorld + t2 * eps, mSeg) - s0) / eps;
+                    float nStr = clamp(uCliffDisplace.x * 0.42 * mW * mFade, 0.0, 3.2);
+                    shadingNormal = normalize(shadingNormal - t1 * clamp(sx * nStr, -0.65, 0.65) - t2 * clamp(sy * nStr, -0.65, 0.65));
+                    reliefShade *= clamp(1.0 + s0 * 0.30 * mW * mFade, 0.72, 1.16);
+                }
+            }
+            #endif
             atmoSelfShadow = reliefShade;
             atmoSurfaceNormal = n;
             // A trough displaced below the ground looks up the sun shadow from the ground, where the flat shadow casters are, not from under them.
-            atmoShadowLift = uDisplace > 0.0 && distance < uDisplaceEnd ? max(terrainHeight(vWorld.xz) - vWorld.y, 0.0) : 0.0;
+            bool displaced = (uDisplace > 0.0 && distance < uDisplaceEnd) || (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y);
+            atmoShadowLift = displaced ? max(terrainHeight(vWorld.xz) - vWorld.y, 0.0) : 0.0;
             vec3 l = normalize(uLightDir);
             float diff = max(dot(shadingNormal, l), 0.0) * reliefShade;
             vec3 v = normalize(uEye - vWorld);
@@ -2033,7 +2466,11 @@ static partial class TerrainShaders
         const string uniform = "uniform int uFeatureBiome;";
         if (!fragment.Contains(uniform))
             throw new InvalidOperationException("TerrainShaders.Fragment no longer declares uFeatureBiome.");
-        string f = fragment.Replace(uniform, "flat in int vFeatureBiome;\n#define uFeatureBiome vFeatureBiome\nflat in float vFade;\n");
+        string f = fragment.Replace(uniform, "in vec3 vTexWorld;\nflat in int vFeatureBiome;\n#define uFeatureBiome vFeatureBiome\nflat in float vFade;\n");
+        const string texWorldLine = "texWorld = uHeightNormals ? vNormal : vWorld;";
+        if (!f.Contains(texWorldLine))
+            throw new InvalidOperationException("TerrainShaders.Fragment no longer sets texWorld from vWorld.");
+        f = f.Replace(texWorldLine, "texWorld = uHeightNormals ? vNormal : vTexWorld;");
         // A rock crossfading with its impostor (docs/impostors.md section 13): the cull's dither threshold in the placement's row 1 w, as the foliage
         // meshes dither (a threshold in (0, 1) keeps that share of the pixels; 0, what every other placement has, keeps all).
         const string wireframe = "if (uWireframe) { fragColour = vec4(0.1, 0.1, 0.1, 1.0); return; }";
@@ -2149,6 +2586,9 @@ static partial class TerrainShaders
             uint reliefA;
             uint reliefB;
             mat4 resolveInverse;
+            vec4 rockDisplace;
+            vec4 cliffDisplace;
+            vec4 cliffExtra;
         } terrain;
 
         """;
@@ -2262,6 +2702,9 @@ static partial class TerrainShaders
         ["uReliefB"] = "textures2D[terrain.reliefB]",
         ["uResolveDepth"] = "textures2D[terrain.resolveDepth]",
         ["uResolveInverse"] = "terrain.resolveInverse",
+        ["uRockDisplace"] = "terrain.rockDisplace",
+        ["uCliffDisplace"] = "terrain.cliffDisplace",
+        ["uCliffExtra"] = "terrain.cliffExtra",
     };
 
     /// <summary>
@@ -2832,7 +3275,7 @@ static partial class TerrainShaders
 /// The C# side of <see cref="TerrainShaders.ConstantsBlock"/> (std140; offsets checked against the reflection by a test). GLSL bools are 32-bit (0 /
 /// 1).
 /// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1152)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1200)]
 struct TerrainConstants
 {
     /// <summary>
@@ -3192,6 +3635,18 @@ struct TerrainConstants
     /// <c>uResolveInverse</c>, the resolved colour's input: clip space to the point less the eye.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(1088)] public System.Numerics.Matrix4x4 ResolveInverse;
+    /// <summary>
+    /// <c>uRockDisplace</c>: RockSmoothing relief depth, distance, detail and max edge level (x &lt;= 0: Phong smoothing only).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1152)] public System.Numerics.Vector4 RockDisplace;
+    /// <summary>
+    /// <c>uCliffDisplace</c>: GroundRelief steep cliffside depth, distance, slope start and detail (x &lt;= 0: off).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1168)] public System.Numerics.Vector4 CliffDisplace;
+    /// <summary>
+    /// <c>uCliffExtra</c>: steep ridge refine pixels (x) and cliff POM skip switch (y &gt; 0.5 skips redundant cliff POM where tessellated).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1184)] public System.Numerics.Vector4 CliffExtra;
 }
 
 /// <summary>

@@ -29,14 +29,42 @@ public static class RockSmoothing
     public static float Roundness { get; set; } = 0.75f;
 
     /// <summary>
+    /// Cliff and strata relief displacement along the welded geometry normal in world units (1 unit = 10 cm; 0 reverts to Phong smoothing only).
+    /// Active when <see cref="TessellateActive"/> is on (<c>--relief ReliefDepth=</c>).
+    /// </summary>
+    public static float ReliefDepth { get; set; } = 8;
+
+    /// <summary>
+    /// Where rock relief displacement ends, in world units from the eye (full to 65 % of it; <c>--relief ReliefDistance=</c>).
+    /// </summary>
+    public static float ReliefDistance { get; set; } = 2400;
+
+    /// <summary>
+    /// Segment density multiplier for rock relief tessellation edges (<c>--relief ReliefDetail=</c>).
+    /// </summary>
+    public static float ReliefDetail { get; set; } = 0.72f;
+
+    /// <summary>
+    /// Maximum edge tessellation level for rock relief displacement, capped at the shader's <c>SmoothMax</c> (16; <c>--relief ReliefMaxLevel=</c>).
+    /// </summary>
+    public static float ReliefMaxLevel { get; set; } = 12;
+
+    /// <summary>
+    /// Whether rock shadow casters also run through the tessellated depth program (<c>--relief ShadowTessellation=1</c>). Off by default: running
+    /// tessellation across all orthographic sun shadow cascades adds significant GPU cost with negligible main-view difference.
+    /// </summary>
+    public static bool ShadowTessellation { get; set; }
+
+    /// <summary>
     /// Faces turning more than this from a corner's own keep their edge in the shading.
     /// </summary>
     public const float CreaseDegrees = 60;
 
     /// <summary>
-    /// The tangent's w that marks its xyz as the geometry normal (a real tangent's w is ±1).
+    /// The tangent's w that marks its xyz as the welded geometry normal: 0.5 fits <c>GpuVertex</c>'s signed-normalized 16-bit packing ([-1, 1])
+    /// without clamping, while staying distinct from untangented vertices (0) and authored tangents (+/-1).
     /// </summary>
-    public const float Tag = 2;
+    public const float Tag = 0.5f;
 
     /// <summary>
     /// Welds <paramref name="model"/>'s normals in place: the shading normals where a position's corners disagree, and every vertex's geometry

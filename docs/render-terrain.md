@@ -366,16 +366,12 @@ Cost and the marks' grid: the colour programs read the two images at every step 
 
 ## Rocks
 
-Meitou look, not in the game (`RockSmoothing`; Tab: "Rock smoothing (tessellation)", off by default, on at the Ultra preset; the welded normals are always made). Many TERRAIN-mode rocks have hard
+Meitou look, not in the game (`RockSmoothing`; Tab: "Rock smoothing (tessellation)", off by default, on at the Ultra preset; the welded normals are always made; Vulkan only, `MetalContext.HasTessellation` is false). Many TERRAIN-mode rocks have hard
 edges ([foliage](formats/foliage.md), "Expression reference"). At decode (`FoliageRenderer.DecodeTrimmed`, not the leaves) a
 position whose copies' normals disagree gets, per corner, the area-weighted normals of the faces round it turning less than 60°
 from the corner's own; positions that agree keep theirs. Every position also gets one geometry normal (all its faces, or the
-agreed one) in the tangent slot, w = 2 (the terrain material reads no tangents; a real tangent's w is ±1, so other TERRAIN-mode
-meshes stay flat). The mesh programs then have tessellated twins (colour, solid and the casters, `meshDepthTess`, so the
-shadow map curves alike): Phong tessellation (α 0.75, `RockSmoothing.Roundness`) to the geometry normals, each edge split by
-`sqrt(bend / pixel)` (bend: α/4 of the ends' normals' components along it; pixel: 0.0015 × its midpoint's distance over the
-tessellation detail), at most 16, `fractional_odd_spacing`; both sides of an edge curve it from the same two ends, so it does not
-crack. Levels by the camera eye in the shadow pass too. The impostor bake and the GI's ray meshes stay flat.
+agreed one) in the tangent slot, w = `0.5` (`RockSmoothing.Tag`: fits `GpuVertex`'s `Snorm4` packing in `[-1, 1]` without clamping, while staying distinct from untangented `0` and authored tangents `±1`, so other TERRAIN-mode
+meshes stay flat). The mesh programs then have tessellated twins (colour, solid and opt-in shadow casters `meshDepthTess` when `RockSmoothing.ShadowTessellation` is set; shadow-cascade tessellation is off by default to avoid cascade GPU overhead): Phong tessellation (α 0.75, `RockSmoothing.Roundness`) to the geometry normals plus welded cliff-strata and biome height-map displacement (`ReliefDepth`, `ReliefDistance`, `ReliefDetail`, `ReliefMaxLevel`), with undisplaced texture coordinates (`vTexWorld`) to keep triplanar cliff textures locked and finite-difference normal perturbation for raking light. Each edge splits by the max of its Phong curve bend and silhouette-weighted relief level, capped at 16 (`fractional_odd_spacing`), with conservative TCS frustum and perspective backface culling; both sides of an edge curve and displace from the same welded ends so seams do not crack. Steep terrain patches beyond `GroundRelief.TessellatedRadius` and within `CliffDisplaceDistance` whose precomputed height span exceeds `CliffPatchRatio` are promoted onto the tessellated cliffside path as well, while flat valley patches stay plain and redundant cliff parallax raymarching is skipped where geometric tessellation covers the cliff. The impostor bake and the GI's ray meshes stay flat.
 
 ## Interior cut
 
