@@ -69,7 +69,8 @@ base placements and saved targets for IDs present in both.
 
 **Research** (RESEARCH record in `quick.save`, **Verified**: five sample saves): float `num finished`, strings `finished<k>` (RESEARCH ids in the
 order finished; every sample holds only `finished0` = `5359-gamedata.base`), float `num currents` (0); in progress, strings `current<k>` and floats
-`current prog<k>`, and `paid<k>` (**Observed**, [research](../game/buildings-production.md#research)). Meitou (`Saving/ResearchSave`) round-trips all of them;
+`current prog<k>`, and `paid<k>` (**Observed**, [research](../game/buildings-production.md#research)). Meitou (`Saving/ResearchSave`) round-trips all of them,
+mapping original-game repetition copy ids (`<id>.<j+1>`, j >= 1) on load and writing them on save;
 progress of research taken off the queue is not saved (as the original).
 
 <a id="variables"></a>**Variables** (BFrizz's Extra Extensions, [dialogue](../game/dialogue.md#variables); **Observed**: the plugin's source and

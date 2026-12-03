@@ -37,16 +37,87 @@ public static class ResearchSave
     public static List<string> Read(FcsRecord? record) => List(record, "finished");
 
     /// <summary>
-    /// Loads the record's research into the world.
+    /// The save id of repetition <paramref name="repetition"/> (0: the base id, j &gt;= 1: <c>&lt;id&gt;.&lt;j+1&gt;</c>, as <c>FUN_140834b70</c>).
+    /// </summary>
+    static string CopyId(string id, int repetition) =>
+        repetition < 1 ? id : id + "." + (repetition + 1).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is a repeatable research (<c>repeats &gt; 1</c>) in <paramref name="db"/>.
+    /// </summary>
+    static bool IsRepeatable(GameDatabase db, string id) =>
+        db.Find(id) is { Type: FcsRecordType.Research } r && r.GetInt("repeats") > 1;
+
+    /// <summary>
+    /// Parses an original-game repetition copy id (<c>&lt;base&gt;.&lt;n&gt;</c>, n &gt;= 2) back to its base RESEARCH id and 0-based repetition
+    /// index; leaves existing RESEARCH records (including <c>.TECH.1</c> blueprints) and unknown ids as-is.
+    /// </summary>
+    static bool TryParseCopy(GameDatabase db, string id, out string baseId, out int repetition)
+    {
+        baseId = id;
+        repetition = 0;
+        if (db.Find(id) is { Type: FcsRecordType.Research }) return false;
+
+        int dot = id.LastIndexOf('.');
+        if (dot <= 0 || dot == id.Length - 1) return false;
+        if (!int.TryParse(id.AsSpan(dot + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int number) || number < 2) return false;
+
+        string prefix = id[..dot];
+        if (db.Find(prefix) is not { Type: FcsRecordType.Research } record || record.GetInt("repeats") < number) return false;
+
+        baseId = prefix;
+        repetition = number - 1;
+        return true;
+    }
+
+    /// <summary>
+    /// Normalises a saved research id (mapping <c>&lt;base&gt;.&lt;n&gt;</c> copies to <c>&lt;base&gt;</c>) and returns the base id.
+    /// </summary>
+    static string BaseId(GameDatabase db, string id)
+    {
+        TryParseCopy(db, id, out string baseId, out _);
+        return baseId;
+    }
+
+    /// <summary>
+    /// Loads the record's research into the world, mapping original-game repetition copy ids (<c>&lt;id&gt;.&lt;j+1&gt;</c>) back to their base
+    /// RESEARCH id (while still accepting Meitou's older repeated base ids).
     /// </summary>
     public static void Load(FcsRecord? record, ResearchState research, GameDatabase db)
     {
-        var queued = new List<(string, float)>();
-        int n = record is not null && record.Floats.TryGetValue("num currents", out float c) ? (int)c : 0;
-        for (int k = 0; record is not null && k < n && record.Strings.TryGetValue(K("current", k), out var id); k++)
-            queued.Add((id, record.Floats.GetValueOrDefault(K("current prog", k))));
+        var finished = new List<string>();
+        var finishedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var raw in Read(record))
+        {
+            string id = BaseId(db, raw);
+            int cap = db.Find(id) is { Type: FcsRecordType.Research } r ? Math.Max(1, r.GetInt("repeats")) : 1;
+            int count = finishedCounts.GetValueOrDefault(id);
+            if (count >= cap) continue;
 
-        research.Set(db, Read(record), queued, List(record, "paid"), []);
+            finishedCounts[id] = count + 1;
+            finished.Add(id);
+        }
+
+        var queued = new List<(string Id, float Seconds)>();
+        int n = record is not null && record.Floats.TryGetValue("num currents", out float c) ? (int)c : 0;
+        for (int k = 0; record is not null && k < n && record.Strings.TryGetValue(K("current", k), out var raw); k++)
+            queued.Add((BaseId(db, raw), record.Floats.GetValueOrDefault(K("current prog", k))));
+
+        var paid = new List<string>();
+        foreach (var raw in List(record, "paid"))
+        {
+            TryParseCopy(db, raw, out string id, out int repetition);
+            if (IsRepeatable(db, id))
+            {
+                if (repetition == finishedCounts.GetValueOrDefault(id)) paid.Add(id);
+            }
+            else paid.Add(raw);
+        }
+
+        foreach (var (id, _) in queued)
+            if (!paid.Contains(id, StringComparer.Ordinal)) paid.Add(id);
+
+        research.Set(db, finished, queued, paid, []);
     }
 
     /// <summary>
@@ -64,19 +135,27 @@ public static class ResearchSave
     /// <summary>
     /// Writes the research into the record, replacing what it listed; a record that already says the same is left as it is.
     /// </summary>
-    public static void Write(FcsRecord? record, ResearchState research)
+    public static void Write(FcsRecord? record, ResearchState research) => Write(record, research, db: null);
+
+    /// <summary>
+    /// Writes the research into the record using the original's repetition copy ids (<c>&lt;id&gt;.&lt;j+1&gt;</c> for repetition j &gt;= 1),
+    /// replacing what it listed; a record that already says the same is left as it is.
+    /// </summary>
+    public static void Write(FcsRecord? record, ResearchState research, GameDatabase? db)
     {
         if (record is null) return;
 
-        bool same = Read(record).SequenceEqual(research.Completed, StringComparer.Ordinal)
-            && record.Floats.TryGetValue("num finished", out float n) && n == research.Completed.Count
+        var finished = FinishedIds(research);
+        var paid = PaidIds(research, db);
+        bool same = Read(record).SequenceEqual(finished, StringComparer.Ordinal)
+            && record.Floats.TryGetValue("num finished", out float n) && n == finished.Count
             && research.Queue.Count == 0
             && (int)record.Floats.GetValueOrDefault("num currents") == 0
-            && List(record, "paid").SequenceEqual(research.Paid, StringComparer.Ordinal);
+            && List(record, "paid").SequenceEqual(paid, StringComparer.Ordinal);
         if (same) return;
 
-        Replace(record, "finished", research.Completed);
-        record.Floats["num finished"] = research.Completed.Count;
+        Replace(record, "finished", finished);
+        record.Floats["num finished"] = finished.Count;
         for (int k = 0; record.Strings.ContainsKey(K("current", k)); k++)
         {
             record.Strings.Remove(K("current", k));
@@ -85,11 +164,41 @@ public static class ResearchSave
 
         for (int k = 0; k < research.Queue.Count; k++)
         {
-            record.Strings[K("current", k)] = research.Queue[k].Id;
-            record.Floats[K("current prog", k)] = research.Queue[k].Seconds;
+            var item = research.Queue[k];
+            record.Strings[K("current", k)] = CopyId(item.Id, research.Times(item.Id));
+            record.Floats[K("current prog", k)] = item.Seconds;
         }
 
         record.Floats["num currents"] = research.Queue.Count;
-        Replace(record, "paid", research.Paid);
+        Replace(record, "paid", paid);
+    }
+
+    /// <summary>
+    /// The <c>finished&lt;k&gt;</c> ids to write: repeated completions of an id become <c>&lt;id&gt;</c>, <c>&lt;id&gt;.2</c>, ... in order.
+    /// </summary>
+    static List<string> FinishedIds(ResearchState research)
+    {
+        var ids = new List<string>(research.Completed.Count);
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var id in research.Completed)
+        {
+            int repetition = seen.GetValueOrDefault(id);
+            seen[id] = repetition + 1;
+            ids.Add(CopyId(id, repetition));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// The <c>paid&lt;k&gt;</c> ids to write: a repeatable research's next repetition uses its copy id <c>&lt;id&gt;.&lt;times+1&gt;</c>.
+    /// </summary>
+    static List<string> PaidIds(ResearchState research, GameDatabase? db)
+    {
+        var ids = new List<string>(research.Paid.Count);
+        foreach (var id in research.Paid)
+            ids.Add(db is not null && IsRepeatable(db, id) ? CopyId(id, research.Times(id)) : id);
+
+        return ids;
     }
 }
