@@ -157,6 +157,11 @@ sealed class CharacterPanelHooks
     readonly List<(string Owner, Func<UiCharacterContext, IEnumerable<UiJobButton>> Source)> _buttons = [];
 
     /// <summary>
+    /// The status value sources, with their owners, in registration order (each gives at most one value).
+    /// </summary>
+    readonly List<(string Owner, Func<UiCharacterContext, IEnumerable<string>> Source)> _statuses = [];
+
+    /// <summary>
     /// The layouts the button sources asked for, with their owners, in registration order; the first is used.
     /// </summary>
     readonly List<(string Owner, UiJobButtonLayout Layout)> _layouts = [];
@@ -177,9 +182,20 @@ sealed class CharacterPanelHooks
     public bool AnyButtons => _buttons.Count > 0;
 
     /// <summary>
+    /// Whether any extension adds a status value.
+    /// </summary>
+    public bool AnyStatuses => _statuses.Count > 0;
+
+    /// <summary>
     /// Adds <paramref name="owner"/>'s line source.
     /// </summary>
     public void AddLines(string owner, Func<UiCharacterContext, IEnumerable<UiCharacterLine>> source) => _lines.Add((owner, source));
+
+    /// <summary>
+    /// Adds <paramref name="owner"/>'s status value source; a null or blank value is none.
+    /// </summary>
+    public void AddStatus(string owner, Func<UiCharacterContext, string?> source) =>
+        _statuses.Add((owner, context => source(context) is { } value && !string.IsNullOrWhiteSpace(value) ? [value] : []));
 
     /// <summary>
     /// Adds <paramref name="owner"/>'s button source.
@@ -202,6 +218,7 @@ sealed class CharacterPanelHooks
     {
         _lines.RemoveAll(s => s.Owner == owner);
         _buttons.RemoveAll(s => s.Owner == owner);
+        _statuses.RemoveAll(s => s.Owner == owner);
         _layouts.RemoveAll(l => l.Owner == owner);
     }
 
@@ -218,6 +235,13 @@ sealed class CharacterPanelHooks
     /// </summary>
     public IReadOnlyList<UiJobButton> Buttons(UiCharacterContext context, PressGuard guard, Action<UiDiagnostic>? report) =>
         Collect(_buttons, context, MaxButtons, "job panel buttons", ValidButton, (owner, b) => ShownButton(owner, b, guard), report);
+
+    /// <summary>
+    /// The status value for <paramref name="context"/> (<see cref="Collect"/>): the first source's that gives one, on one line and cut; null for
+    /// none. A later source that also gives one is left out and reported once.
+    /// </summary>
+    public string? Status(UiCharacterContext context, Action<UiDiagnostic>? report) =>
+        Collect(_statuses, context, 1, "status values", v => v is not null, (_, v) => UiHost.OneLine(v), report) is [var value] ? value : null;
 
     /// <summary>
     /// Whether a line has a label (or is a divider) and, when it has a bar, a finite one.

@@ -1662,6 +1662,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   label may be empty, value, bar and press unused); it counts as a line. A `UiJobButton` takes `Skin` (a MyGUI skin the interface's resources
   hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's colour,
   `Icon` a marker in a square at the button's start). Not seen in a running game.
+- **Character panel status value:** `registration.AddCharacterStatusValue(context => value)` puts a value beside the character panel's status
+  ("Slave", "Leader", "Kidnapped" and the like, the bounty panel's `BountyText`), in its value column in the Main colour, while that status
+  has no value of its own (the crime timer and the bounty amount keep theirs). The source gets `UiCharacterContext` as a panel line's does;
+  null or blank is none. The first registered source with a value is shown; a later one that also gives one is left out and logged once. Cut
+  to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and
+  must not touch the world. **Verified** by `CharacterPanelLinesTests` (first value wins, blank skipped, cut, fault dropped; with the installed
+  HUD layout: beside "Slave" in `BountyText`). Engine API, not in the original.
 - **Line style:** item tooltip lines, character panel lines and town panel lines take `Style = new UiLineStyle(Label, Value, Icon)` (an init
   property): `Label` and `Value` are text colours (RGB 0 to 1, alpha not used; not finite: none; clamped) over the panel's own (a button's
   caption takes the colour of the text it shows), and `Icon` an image file path (as a `UiNode`'s `Image`, e.g.

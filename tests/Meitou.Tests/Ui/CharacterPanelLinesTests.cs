@@ -88,6 +88,60 @@ public class CharacterPanelLinesTests
         Assert.All(buttons, b => Assert.Equal(UiHost.MaxTownLineTooltip, b.Tooltip!.Length));
     }
 
+    [Fact]
+    public void The_first_status_value_is_shown_cut_to_one_line_and_a_faulty_source_is_dropped()
+    {
+        var host = new UiHost();
+        var reports = new List<UiDiagnostic>();
+        host.Diagnostic += reports.Add;
+        using var broken = host.Register(new Extension("broken", r => r.AddCharacterStatusValue(_ => throw new InvalidOperationException("fault"))));
+        using var blank = host.Register(new Extension("blank", r => r.AddCharacterStatusValue(_ => " ")));
+        var first = host.Register(new Extension("first", r => r.AddCharacterStatusValue(c => c.Name + "\n" + new string('x', 200))));
+        using var second = host.Register(new Extension("second", r => r.AddCharacterStatusValue(_ => "VOL 35")));
+        var context = Context("Beep");
+
+        var value = host.CharacterStatusValue(context);
+        host.CharacterStatusValue(context);
+
+        Assert.Equal(UiHost.MaxTownLineText, value!.Length);
+        Assert.StartsWith("Beep x", value, StringComparison.Ordinal);
+        Assert.Equal(["broken", "second"], reports.Select(r => r.Extension));
+
+        first.Dispose();
+        Assert.Equal("VOL 35", host.CharacterStatusValue(context));
+    }
+
+    [Fact, Slow]
+    public void The_hud_shows_the_status_value_beside_slave_and_nothing_without_a_mod()
+    {
+        var install = GameInstall.Locate();
+        Assert.SkipWhen(install is null, "No Kenshi install configured");
+        using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: [new PlayerSystem()]);
+        var own = session.World.Characters.Spawn(new() { Position = Vector3.Zero }, new() { Name = "Player", IsPlayer = true, SlaveState = 1 }, 0);
+        session.World.Player.Faction = 0;
+        session.World.Player.Selection.Add(own);
+        session.World.RunTick();
+        var resources = OgreScriptResources.ForInstall(install, LoadOrder.FromInstall(install));
+        var ui = new PlayerInterface(session, (_, _) => 0, c => c.Position) { Width = 1600, Height = 900 };
+        ui.LoadUi(UiMode.Faithful, name => resources.Find(name));
+        ui.Frontend.ConfigureFrontend(SyntheticTown.Database(), () => [], "");
+        try
+        {
+            var plain = Fresh(ui);
+            Assert.Contains(plain, c => c.Name == "BountyText-label-0");
+            Assert.DoesNotContain(plain, c => c.Name == "BountyText-value-0");
+
+            using var mod = ui.RegisterUiExtension(new Extension("mod", r => r.AddCharacterStatusValue(_ => "VOL 35")));
+            var frame = Fresh(ui);
+
+            Assert.Equal("VOL 35", frame.Last(c => c.Name == "BountyText-value-0").Caption);
+        }
+        finally
+        {
+            ui.DisposeUi();
+        }
+    }
+
     [Fact, Slow]
     public void The_hud_places_the_lines_under_the_stats_and_the_buttons_above_the_jobs_list_and_a_press_runs_for_that_character()
     {

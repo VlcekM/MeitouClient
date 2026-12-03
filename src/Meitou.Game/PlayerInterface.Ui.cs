@@ -433,6 +433,13 @@ sealed partial class PlayerInterface
         _uiHost.CharacterPanelLines(CharacterContext(character));
 
     /// <summary>
+    /// The value the interface extensions add to the character panel's status line for <paramref name="character"/>, or null
+    /// (<see cref="UiHost.CharacterStatusValue"/>).
+    /// </summary>
+    internal string? ModCharacterStatus(CharacterSnapshot character) =>
+        _uiHost.HasCharacterStatusValues ? _uiHost.CharacterStatusValue(CharacterContext(character)) : null;
+
+    /// <summary>
     /// Whether any UI extension adds buttons beside the jobs list.
     /// </summary>
     internal bool HasModJobButtons => _uiHost.HasJobPanelButtons;

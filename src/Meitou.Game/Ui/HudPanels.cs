@@ -644,6 +644,18 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
+    /// The bounty panel's line: the status, with the code mods' value beside one that has none of its own (docs/modding.md "Character panel status
+    /// value"), else the bounty.
+    /// </summary>
+    PlayerInterface.HudLine BountyPanelLine(CharacterSnapshot lead)
+    {
+        if (TooltipRuntime.StatusLine(lead) is not { } status) return TooltipRuntime.BountyLine(lead.Bounties);
+        if (status.Value.Length > 0 || player.ModCharacterStatus(lead) is not { } value) return status;
+
+        return status with { Value = value, ValueColour = PlayerInterface.MainColour };
+    }
+
+    /// <summary>
     /// The HUD panels' text: the focused building's or the selected character's lines.
     /// </summary>
     internal void AddHudText(List<UiControl> controls)
@@ -679,8 +691,7 @@ sealed class HudPanels(PlayerInterface player)
         player.AddLines(controls, "NameText", [new(leadName, faction, PlayerInterface.TitleColour, PlayerInterface.TitleColour)], row,
             sidePixels);
         player.AddLines(controls, "StateText", StateLines(lead, player.SpeedUnit), row, sidePixels);
-        if (TooltipRuntime.ShowsBountyPanel(lead))
-            player.AddLines(controls, "BountyText", [TooltipRuntime.StatusLine(lead) ?? TooltipRuntime.BountyLine(lead.Bounties)], row, sidePixels);
+        if (TooltipRuntime.ShowsBountyPanel(lead)) player.AddLines(controls, "BountyText", [BountyPanelLine(lead)], row, sidePixels);
 
         // The base game draws the stats labels in the painted face (Observed: glyph shapes and widths match Sentencia at its resized 22 pt); the
         // values take the standard face, like the medical column's numbers.
