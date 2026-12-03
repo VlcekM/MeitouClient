@@ -208,6 +208,16 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     #region Sun map
 
     /// <summary>
+    /// This frame's movers, as the scene gives them and as the sun map's cache takes them.
+    /// </summary>
+    readonly List<(Vector3 Centre, float Radius)> _movers = [];
+
+    /// <summary>
+    /// The same, as world spheres.
+    /// </summary>
+    readonly List<Vector4> _moverSpheres = [];
+
+    /// <summary>
     /// The shadow pass's sun map for what draws no traced pixel: rays from a plane towards the sun, one per texel of the nested squares, the distance
     /// to the first caster (<see cref="TracedSunVolume"/>).
     /// </summary>
@@ -216,7 +226,11 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
         Make();
-        var p = TracedSunVolume.Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges);
+        _movers.Clear();
+        _moverSpheres.Clear();
+        scene.CollectMovers(_movers);
+        foreach (var (centre, radius) in _movers) _moverSpheres.Add(new Vector4(centre, radius));
+        var p = TracedSunVolume.Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges, CollectionsMarshal.AsSpan(_moverSpheres));
 
         var cmd = (MetalCommandList)ctx.BeginNative("traced sun volume");
         cmd.BindPipeline(_volumePass.Pipeline);

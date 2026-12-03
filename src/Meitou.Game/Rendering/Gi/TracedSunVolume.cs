@@ -41,9 +41,10 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec4 cache[3];  // x: 1 when the cache may be read, y: how far above this frame's plane its rays start, z, w: the cell they're placed from
             vec4 anchor[3]; // xyz: where that cell's cached ray starts, relative to the traced origin; w: the texel's side
             uvec4 marks[{{3 * TracedSunCache.MarkWords / 4}}]; // per layer the tiles to trace again, a bit each (TracedSunCache.Mark)
+            uvec4 moving[{{3 * TracedSunCache.MarkWords / 4}}]; // per layer the tiles whose rays may cross what moves
         } p;
         layout(set = 0, binding = 3, r32f) uniform writeonly image2DArray uOut;
-        layout(set = 0, binding = 4, r32f) uniform image2DArray uCache;
+        layout(set = 0, binding = 4, rg32f) uniform image2DArray uCache;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
         uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
@@ -79,38 +80,54 @@ sealed unsafe class TracedSunVolume : IDisposable
             return solidReach > 0.0 ? min(ground, firstHit(o, sun, {{(int)TracedSunShaders.VolumeStill}}u, false, solidReach)) : ground;
         }
 
-        // Whether a still solid that came, went or changed may cross the rays of the slot's tile.
-        bool marked(ivec3 slot)
+        // The slot's tile in its layer's tile marks: the uvec4, its word, the bit.
+        ivec3 tileBit(ivec3 slot)
         {
             ivec2 at = slot.xy >> {{TracedSunCache.TileShift}};
             int tile = at.y * {{ShadowPass.SunMapTexels >> TracedSunCache.TileShift}} + at.x;
-            uint word = p.marks[slot.z * {{TracedSunCache.MarkWords / 4}} + (tile >> 7)][(tile >> 5) & 3];
-            return ((word >> uint(tile & 31)) & 1u) != 0u;
+            return ivec3(slot.z * {{TracedSunCache.MarkWords / 4}} + (tile >> 7), (tile >> 5) & 3, tile & 31);
         }
 
-        // The still scene's hit from this frame's plane at o (TracedSunCache): the cache's where it holds the texel's cell and no change marks it,
-        // else traced from the cache's start and kept, the ray placed from the cache's anchor cell (so a cell's ray is the same whichever frame
-        // traces it). A hit the cache's longer ray met above this frame's plane is not this ray's (the next one under it may be): traced again
-        // from the plane.
-        float cachedStill(ivec3 f, vec3 o, vec4 sun, int texels)
+        // Whether a still solid that came, went or changed may cross the rays of the slot's tile.
+        bool marked(ivec3 slot)
+        {
+            ivec3 t = tileBit(slot);
+            return ((p.marks[t.x][t.y] >> uint(t.z)) & 1u) != 0u;
+        }
+
+        // Whether what moves may cross the rays of the slot's tile.
+        bool mayMove(ivec3 slot)
+        {
+            ivec3 t = tileBit(slot);
+            return ((p.moving[t.x][t.y] >> uint(t.z)) & 1u) != 0u;
+        }
+
+        // The still scene's hit from this frame's plane (TracedSunCache). Per texel the cache holds a hit and the start its ray left from, both along
+        // the cached ray from the cache's start, with nothing between them: it answers every frame whose plane's start lies between the two. Else,
+        // or where the cell is new or a change marks its tile, traced again, placed from the cache's anchor cell (so a cell's ray is the same
+        // whichever frame traces it): from a margin before this frame's start (the cache's start at most), and from the start itself when that ray's
+        // hit lies before it (above this frame's plane, where a low sun meets the hills); kept.
+        float cachedStill(ivec3 f, vec4 sun, int texels)
         {
             vec4 window = p.window[f.z], cache = p.cache[f.z];
             ivec2 cell = ivec2(window.xy) + f.xy, kept = ivec2(window.zw);
             ivec3 slot = ivec3(cell & (texels - 1), f.z);
+            float s = cache.y;
             bool held = cache.x > 0.5 && all(greaterThanEqual(cell, kept)) && all(lessThan(cell, kept + texels)) && !marked(slot);
-            float still;
-            if (held) still = imageLoad(uCache, slot).r;
-            else
+            vec2 hit = held ? imageLoad(uCache, slot).rg : vec2(-1.0);
+            if (!(hit.y <= s && s <= hit.x))
             {
                 vec4 anchor = p.anchor[f.z];
                 vec2 along = (vec2(cell - ivec2(cache.zw)) + 0.5) * anchor.w;
                 vec3 start = anchor.xyz + p.right[f.z].xyz * along.x + p.up[f.z].xyz * along.y;
-                still = stillHit(start, sun, sun.w + {{2 * (int)TracedSunCache.Margin}}.0);
-                imageStore(uCache, slot, vec4(still));
+                float reach = sun.w + {{2 * (int)TracedSunCache.Margin}}.0;
+                float from = max(s - {{(int)TracedSunCache.Margin}}.0, 0.0);
+                hit = vec2(from + stillHit(start - sun.xyz * from, sun, reach - from), from);
+                if (hit.x < s) hit = vec2(s + stillHit(start - sun.xyz * s, sun, reach - s), s);
+                imageStore(uCache, slot, vec4(hit, 0.0, 0.0));
             }
 
-            if (still < cache.y) return stillHit(o, sun, sun.w);
-            float first = still - cache.y;
+            float first = hit.x - s;
             return first > sun.w ? 1e9 : first;
         }
 
@@ -122,10 +139,11 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec2 at = (vec2(f.xy) + 0.5) / float(texels) * 2.0 - 1.0;
             vec4 layer = p.layers[f.z], sun = p.sun[f.z], right = p.right[f.z];
             vec3 o = p.eye.xyz + right.xyz * (layer.x + at.x * layer.z) + p.up[f.z].xyz * (layer.y + at.y * layer.z) + sun.xyz * right.w;
-            // The still scene from the cache, then what moves only as far as it.
-            float first = cachedStill(f, o, sun, texels);
+            // The still scene from the cache, then what moves only as far as it, on the tiles its spheres' rays cross.
+            float first = cachedStill(f, sun, texels);
             float moverReach = min(sun.w, first);
-            if (moverReach > 0.0) first = min(first, firstHit(o, sun, {{(int)TracedSunShaders.VolumeMovers}}u, false, moverReach));
+            ivec3 slot = ivec3((ivec2(p.window[f.z].xy) + f.xy) & (texels - 1), f.z);
+            if (moverReach > 0.0 && mayMove(slot)) first = min(first, firstHit(o, sun, {{(int)TracedSunShaders.VolumeMovers}}u, false, moverReach));
             imageStore(uOut, f, vec4(first));
         }
         """;
@@ -150,16 +168,23 @@ sealed unsafe class TracedSunVolume : IDisposable
         public fixed uint Marks[ShadowPass.SunMapLayers * TracedSunCache.MarkWords];
 
         /// <summary>
-        /// The constants for <paramref name="shadow"/>'s map this frame, the eye relative to <paramref name="origin"/> (the traced scene's), the
-        /// cache told the scene's terrain (<paramref name="groundHash"/>) and its still solids that changed (<paramref name="changes"/>).
+        /// Per layer the tiles whose rays may cross what moves.
         /// </summary>
-        public static Params For(ShadowPass shadow, Vector3 origin, ulong groundHash, TracedSunChanges changes)
+        public fixed uint Moving[ShadowPass.SunMapLayers * TracedSunCache.MarkWords];
+
+        /// <summary>
+        /// The constants for <paramref name="shadow"/>'s map this frame, the eye relative to <paramref name="origin"/> (the traced scene's), the
+        /// cache told the scene's terrain (<paramref name="groundHash"/>), its still solids that changed (<paramref name="changes"/>) and what moves
+        /// (<paramref name="movers"/>, world spheres).
+        /// </summary>
+        public static Params For(ShadowPass shadow, Vector3 origin, ulong groundHash, TracedSunChanges changes, ReadOnlySpan<Vector4> movers)
         {
             var p = new Params();
             int n = ShadowPass.SunMapLayers;
             Span<Vector4> cache = stackalloc Vector4[3 * n];
             var marks = new Span<uint>(p.Marks, ShadowPass.SunMapLayers * TracedSunCache.MarkWords);
-            shadow.SunMapCache!.Frame(shadow, origin, groundHash, changes, cache[..n], cache[n..(2 * n)], cache[(2 * n)..], marks);
+            var moving = new Span<uint>(p.Moving, ShadowPass.SunMapLayers * TracedSunCache.MarkWords);
+            shadow.SunMapCache!.Frame(shadow, origin, groundHash, changes, cache[..n], cache[n..(2 * n)], cache[(2 * n)..], marks, movers, moving);
             var layers = shadow.SunMap.Layers;
             var b = shadow.SunMapBases;
             Vector4 Sun(int l) => new(b[l].ToSun, ShadowPass.SunMapRayLength);
@@ -213,13 +238,35 @@ sealed unsafe class TracedSunVolume : IDisposable
     }
 
     /// <summary>
+    /// This frame's movers, as spheres.
+    /// </summary>
+    readonly List<(Vector3 Centre, float Radius)> _movers = [];
+
+    /// <summary>
+    /// The same, as the cache takes them.
+    /// </summary>
+    readonly List<Vector4> _moverSpheres = [];
+
+    /// <summary>
+    /// What moves in <paramref name="scene"/> this frame (characters, objects that moved in the last second), as world spheres.
+    /// </summary>
+    ReadOnlySpan<Vector4> Movers(GiScene scene)
+    {
+        _movers.Clear();
+        _moverSpheres.Clear();
+        scene.CollectMovers(_movers);
+        foreach (var (centre, radius) in _movers) _moverSpheres.Add(new Vector4(centre, radius));
+        return CollectionsMarshal.AsSpan(_moverSpheres);
+    }
+
+    /// <summary>
     /// Fills <paramref name="shadow"/>'s map for this frame's squares from <paramref name="scene"/>'s top level.
     /// </summary>
     public void Run(GiScene scene, ShadowPass shadow, Vector3 toSun)
     {
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
-        var parameters = Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges);
+        var parameters = Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges, Movers(scene));
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 
         var cmd = (CommandList)_ctx.BeginNative("traced sun volume");
@@ -299,4 +346,5 @@ sealed unsafe class TracedSunVolume : IDisposable
     /// Releases the program.
     /// </summary>
     public void Dispose() => _ctx.Shaders.Dispose(_program);
+
 }

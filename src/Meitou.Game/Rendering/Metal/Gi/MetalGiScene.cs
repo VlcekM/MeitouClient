@@ -703,6 +703,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     public int CharactersShown => _people?.Shown ?? 0;
 
     /// <summary>
+    /// What moves in the scene, as the spheres it fits in: the characters (the Metal scene holds no moving objects).
+    /// </summary>
+    public void CollectMovers(List<(Vector3 Centre, float Radius)> into) => _people?.CollectSpheres(into);
+
+    /// <summary>
     /// The characters while the scene holds the casters or <see cref="Characters"/>: skinned, their structures refitted, their instances last;
     /// dropped otherwise.
     /// </summary>

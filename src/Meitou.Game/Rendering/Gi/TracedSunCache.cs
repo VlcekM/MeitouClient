@@ -9,10 +9,11 @@ namespace Meitou.Game.Rendering.Gi;
 /// The still scene in the traced sun's map (docs/render-shadows.md "Sun map"): per texel of each layer, the first hit of the terrain grids and of
 /// what stands still (<see cref="TracedSunShaders.VolumeStill"/>), kept from the frames before while the terrain, the layer's basis and its side
 /// hold, so a frame traces it only on the texels the square moved onto and on those whose rays cross a still solid that came, went or changed
-/// (<see cref="TracedSunChanges"/>, marked per tile of <see cref="TileTexels"/> texels); what moves is traced every frame, as far as that hit. A
-/// texel's cell is a world cell (the squares are snapped to their texels), stored at the cell's index modulo the side, so a moved square finds the
-/// cells it shares with the last one where they were. The cached rays start <see cref="Margin"/> above the plane of the frame that began the
-/// layer's cache and run that much further at both ends, so they cover the rays of every frame whose plane stays within the margin of it.
+/// (<see cref="TracedSunChanges"/>, marked per tile of <see cref="TileTexels"/> texels); what moves is traced every frame, as far as that hit, on
+/// the tiles its spheres' rays may cross (the same marking, of this frame's square). A texel's cell is a world cell (the squares are snapped to
+/// their texels), stored at the cell's index modulo the side, so a moved square finds the cells it shares with the last one where they were. The
+/// cached rays start <see cref="Margin"/> above the plane of the frame that began the layer's cache and run that much further at both ends, so
+/// they cover the rays of every frame whose plane stays within the margin of it.
 /// </summary>
 sealed class TracedSunCache : IDisposable
 {
@@ -25,7 +26,7 @@ sealed class TracedSunCache : IDisposable
     public const float Margin = 2000;
 
     /// <summary>
-    /// Debug (<c>MEITOU_SUN_MAP_CACHE=0</c>: the ground traced on every texel every time, for comparing).
+    /// Debug (<c>MEITOU_SUN_MAP_CACHE=0</c>: the still scene traced on every texel every time, for comparing).
     /// </summary>
     public static bool Enabled { get; set; } = Environment.GetEnvironmentVariable("MEITOU_SUN_MAP_CACHE") != "0";
 
@@ -50,8 +51,9 @@ sealed class TracedSunCache : IDisposable
     public const int MarkWords = Tiles * Tiles / 32;
 
     /// <summary>
-    /// The still scene's first hits, a layer per square of the map, R32F: the distance from the plane of the frame that began the layer's cache plus
-    /// <see cref="Margin"/>.
+    /// The still scene's hits, a layer per square of the map, RG32F: per texel the first hit (r) of a ray that left from g, nothing between the two,
+    /// both along the cached ray (from <see cref="Margin"/> above the plane of the frame that began the layer's cache). A frame whose start lies
+    /// between them reads the hit; a low sun's hit above a frame's plane is so traced once, not every frame.
     /// </summary>
     public GpuTexture Texture { get; }
 
@@ -104,7 +106,7 @@ sealed class TracedSunCache : IDisposable
     /// </summary>
     public TracedSunCache(IGpuContext gpu, TextureDesc map)
     {
-        Texture = gpu.CreateTexture(map with { Name = "traced sun map ground" });
+        Texture = gpu.CreateTexture(map with { Format = InternalFormat.Rg32F, Name = "traced sun map still" });
     }
 
     /// <summary>
@@ -120,12 +122,13 @@ sealed class TracedSunCache : IDisposable
     /// This frame's cache for each layer the map traces, into <paramref name="windows"/>, <paramref name="states"/>, <paramref name="anchors"/> and
     /// <paramref name="marks"/>: the square's corner cell and the corner cell of the window the cache holds (x, y, z, w); whether it may be read
     /// (x, 1 or 0), how far above this frame's plane its rays start (y) and the cell they are placed from (z, w); where that cell's ray starts
-    /// relative to <paramref name="origin"/> (xyz) and the texel's side (w); the tiles to trace again (<see cref="MarkWords"/> per layer).
+    /// relative to <paramref name="origin"/> (xyz) and the texel's side (w); the tiles to trace again (<see cref="MarkWords"/> per layer); the
+    /// tiles whose rays may cross what moves (<paramref name="movers"/>, world spheres) into <paramref name="moving"/>, the only ones that trace it.
     /// <paramref name="changes"/> are marked on every layer first and taken. A layer whose basis, side, origin or terrain changed, or whose plane
     /// moved past the margin, begins again; after this frame every layer traced holds its square's window.
     /// </summary>
     public void Frame(ShadowPass shadow, Vector3 origin, ulong groundHash, TracedSunChanges changes, Span<Vector4> windows, Span<Vector4> states,
-        Span<Vector4> anchors, Span<uint> marks)
+        Span<Vector4> anchors, Span<uint> marks, ReadOnlySpan<Vector4> movers, Span<uint> moving)
     {
         Mark(changes);
         int half = ShadowPass.SunMapTexels / 2;
@@ -145,6 +148,7 @@ sealed class TracedSunCache : IDisposable
             states[l] = new Vector4(reuse ? 1 : 0, c.Plane + Margin - at.Plane, c.AnchorX, c.AnchorY);
             anchors[l] = new Vector4(c.Anchor, 2 * c.Half / ShadowPass.SunMapTexels);
             (c.X, c.Y) = (at.X, at.Y);
+            foreach (var sphere in movers) MarkTiles(moving.Slice(l * MarkWords, MarkWords), (at.X, at.Y, at.Right, at.Up, at.Half), sphere);
         }
     }
 
@@ -180,27 +184,36 @@ sealed class TracedSunCache : IDisposable
     }
 
     /// <summary>
-    /// Marks the tiles of layer <paramref name="l"/> whose rays may cross <paramref name="sphere"/> (world centre, radius): the cells whose ray,
-    /// along the sun, passes within the radius of its centre, a texel wider all round; none when they lie outside the window the cache holds.
+    /// Marks the tiles of layer <paramref name="l"/>'s cache whose rays may cross <paramref name="sphere"/> (<see cref="MarkTiles"/>, over the window
+    /// the cache holds).
     /// </summary>
     void MarkSphere(int l, Vector4 sphere)
     {
         var c = _layers[l];
-        float texel = 2 * c.Half / ShadowPass.SunMapTexels;
+        MarkTiles(c.Marks, (c.X, c.Y, c.Right, c.Up, c.Half), sphere);
+    }
+
+    /// <summary>
+    /// Marks in <paramref name="marks"/> the tiles of a square (<paramref name="square"/>: its centre cell, its axes and half side) whose rays may
+    /// cross <paramref name="sphere"/> (world centre, radius): the cells whose ray, along the sun, passes within the radius of its centre, a texel
+    /// wider all round; none outside the square.
+    /// </summary>
+    static void MarkTiles(Span<uint> marks, (int X, int Y, Vector3 Right, Vector3 Up, float Half) square, Vector4 sphere)
+    {
+        float texel = 2 * square.Half / ShadowPass.SunMapTexels;
         var centre = new Vector3(sphere.X, sphere.Y, sphere.Z);
         float reach = sphere.W / texel + 1;
 
         // A cell's ray runs through (cell + 0.5) texels along right and up (the square is snapped to the texels: TracedSunVolume).
-        var (x0, x1) = Cells(Vector3.Dot(centre, c.Right) / texel, reach);
-        var (y0, y1) = Cells(Vector3.Dot(centre, c.Up) / texel, reach);
-        int keptX = c.X - ShadowPass.SunMapTexels / 2, keptY = c.Y - ShadowPass.SunMapTexels / 2;
-        x0 = Math.Max(x0, keptX);
-        y0 = Math.Max(y0, keptY);
-        x1 = Math.Min(x1, keptX + ShadowPass.SunMapTexels - 1);
-        y1 = Math.Min(y1, keptY + ShadowPass.SunMapTexels - 1);
+        var (x0, x1) = Cells(Vector3.Dot(centre, square.Right) / texel, reach);
+        var (y0, y1) = Cells(Vector3.Dot(centre, square.Up) / texel, reach);
+        int cornerX = square.X - ShadowPass.SunMapTexels / 2, cornerY = square.Y - ShadowPass.SunMapTexels / 2;
+        x0 = Math.Max(x0, cornerX);
+        y0 = Math.Max(y0, cornerY);
+        x1 = Math.Min(x1, cornerX + ShadowPass.SunMapTexels - 1);
+        y1 = Math.Min(y1, cornerY + ShadowPass.SunMapTexels - 1);
         if (x0 > x1 || y0 > y1) return;
 
-        var marks = c.Marks;
         for (int ty = y0 >> TileShift; ty <= y1 >> TileShift; ty++)
             for (int tx = x0 >> TileShift; tx <= x1 >> TileShift; tx++)
             {
@@ -254,4 +267,5 @@ sealed class TracedSunCache : IDisposable
     }
 
     #endregion
+
 }
