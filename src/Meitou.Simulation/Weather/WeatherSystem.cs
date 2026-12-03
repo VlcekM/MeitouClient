@@ -123,6 +123,8 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         // An animal's weather update is empty (CharacterAnimal's vtable slot is a bare return).
         if (Factions.SquadRegistry.IsAnimal(cold)) return;
 
+        medical.ClearDust();
+
         var at = next[i].Position;
         if (source.At(at.X, at.Z) is not { } here) return;
 

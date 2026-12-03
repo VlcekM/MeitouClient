@@ -96,8 +96,10 @@ calls it every 5th tick per character, on its slot's turn, with 5 ticks of time.
 by its constructor `FUN_1405c8150`) puts an empty function (`FUN_1405c7f60`) at +0x288, so weather never harms or slows an ANIMAL_CHARACTER
 (Iron Spider, goat...), whatever its race lists (**Verified (disassembled)**, both vtables' slot). Each call, in order:
 
-1. Clear the character's weather (animation holder `+0x198` kind, `+0x1a0` strength, `+0x190` overlay flag). Skip all while
-   `DAT_142134690+0x2f0` is set; stop (also skipping step 5's smoke) when the position has no BIOME_GROUP.
+1. Clear the character's weather (animation holder `+0x198` kind, `+0x1a0` strength, `+0x190` overlay flag), the short status string
+   (Character `+0x548` / medical `+0xf0`), and the medical dust state (Character `+0x5a0` = medical `+0x148` and `+0x14c`, zeroed as one qword;
+   embedded medical starts at Character `+0x458`). Skip all while `DAT_142134690+0x2f0` is set; stop (also skipping step 5's smoke) when the
+   position has no BIOME_GROUP.
 2. Acid, unless the RACE `weather immunity` lists WA_ACID: water state 3 (swimming, `FUN_1405c7fd0`; a bed/cage gives 0, a carried
    body its carrier's) → acid water with dose dt x `acidic water`; else outdoors (location 0xb, not on a roof), not down
    (slot 6), not carried, special state 0 (no bed/cage) and boots section (9) present and empty → acid ground, dose dt x `acidic ground`.
@@ -125,9 +127,9 @@ limb state is not original (stump, prosthetic, crushed). P = protection, below.
 | dust | `FUN_140648ef0` | medical +0x14c = s; if s > 0: flag +0x148 = 1, value = clamp(s − sP, 0, 1) |
 
 Dust consumers: attack and martial-arts skill getters (`FUN_1408844c0`, `FUN_140884580`; the stats panel's "Weather penalty") subtract
-(int)(10 dust); `FUN_1406439f0` multiplies the perception and friendly-fire stat rows by lerp(dust, 1, 0.5). No other writer of +0x148
-or +0x14c exists (**Observed**, instruction search), so the penalty keeps its last value after the storm until the next dust update
-or a reload. Sight and hearing read the holder: [perception](../game/perception.md) (sight x lerp(s(1 − P), 1, 0.4 dust / 0.75
+(int)(10 dust); `FUN_1406439f0` multiplies the perception and friendly-fire stat rows by lerp(dust, 1, 0.5). Both `+0x148` and `+0x14c` are
+zeroed at the start of every `FUN_1405cf790` call (`Character +0x5a0`, **Verified (decompiled)**), so the penalty clears as soon as the storm
+ends or the character goes indoors or leaves the region. Sight and hearing read the holder: [perception](../game/perception.md) (sight x lerp(s(1 − P), 1, 0.4 dust / 0.75
 other); noise x lerp(s, 1, 0.25 dust / 0.75 rain or acid)). The status-bar notices ("Acid!", "Feet Burning!", "Dust Storm ({1}
 protection)"...) go to player characters only.
 

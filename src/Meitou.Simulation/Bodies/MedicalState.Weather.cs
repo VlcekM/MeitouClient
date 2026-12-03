@@ -13,13 +13,13 @@ namespace Meitou.Simulation.Bodies;
 public sealed partial class MedicalState
 {
     /// <summary>
-    /// The dust value (medical <c>+0x14c</c>): s - s x protection clamped to [0, 1], written by each dust-storm update. <see cref="DustSet"/>
-    /// (<c>+0x148</c>) turns on with the first positive one and nothing turns it off, and nothing else writes the value, so it keeps its last value
-    /// after the storm (<b>Observed</b>: no other writer in the binary). Not saved.
+    /// The dust value (medical <c>+0x14c</c>): s - s x protection clamped to [0, 1], written by each dust-storm update and cleared at the start of
+    /// every weather update (<c>FUN_1405cf790</c> zeroes Character <c>+0x5a0</c> = medical <c>+0x148..+0x14f</c>, <b>Verified</b> by decompilation).
+    /// Not saved.
     /// </summary>
     public float Dust { get; private set; }
     /// <summary>
-    /// Whether a dust-storm update has set a positive <see cref="Dust"/>; nothing clears it.
+    /// Whether a dust-storm update has set a positive <see cref="Dust"/>; cleared at the start of each weather update (<see cref="ClearDust"/>).
     /// </summary>
     public bool DustSet { get; private set; }
 
@@ -37,6 +37,16 @@ public sealed partial class MedicalState
     /// The dust factor of the perception and friendly-fire stat multipliers (<c>FUN_1406439f0</c>): lerp(dust, 1, 0.5); 1 without dust.
     /// </summary>
     public float DustStatFactor => 1 - 0.5f * DustInEffect;
+
+    /// <summary>
+    /// Clears the dust state at the start of a character's weather update (<c>FUN_1405cf790</c> zeroes Character <c>+0x5a0</c> = medical
+    /// <c>+0x148</c> and <c>+0x14c</c> as a single qword).
+    /// </summary>
+    public void ClearDust()
+    {
+        Dust = 0;
+        DustSet = false;
+    }
 
     /// <summary>
     /// A dust-storm update with the region's strength <paramref name="s"/> (<c>FUN_140648ef0</c>). True when it was positive.
