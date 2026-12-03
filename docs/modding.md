@@ -1455,6 +1455,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and `Quick` is a quick click's action. For a left click (`UiPickPurpose.Select`) it is selected as a building is, and `AddObjectPanels`
   gives its panel (`UiObjectPanel`: name, lines, status, Condition bar; null once it is gone). `AddWorldPress(press)` takes a right press on
   the ground before the game's move. `context.Interface.MoveSelection` and `OpenContainer` act as the ground's and a container's right click.
+  A press taken this way is the mod's to the release: the game gives no move and no steering, so a mod follows a right drag with its frame
+  (`ModFrame.Held(MouseButton.Right)`, `Pointer`, `MovePoint`) and gives the move itself on the release.
+- <a id="formation-moves"></a>**Formation moves:** `MoveOrder.Points` (init, a dictionary by character) gives some of the order's characters
+  points of their own: each walks to its point and draws no scatter, the rest scatter around `Target` as without it, and the one order keeps them
+  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
   `CloseWindow` and `IsWindowOpen` work it; a throw closes it.
@@ -1511,7 +1516,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Frame:** `AddFrame(frame => ...)` on `ModContext` calls the mod once a frame on the host's thread, after the combat hit feed and before the
   frame is drawn (not over the title), with `ModFrame`: `Snapshot`, `Tick`, `Selected`, `Shown` (the HUD's character), `Hovered` (under the
   pointer), `Pointer`, `Ctrl`/`Shift`/`Alt` held now and `Highlight` (the game's Highlight key), `Paused`, `Speed`, `ScreenSize`, `UiScale`,
-  `UiVisible`, `CameraEye`, `CameraTarget`, `Project(point)` (a world point's screen pixel, null behind the camera), `OpenScreens` and
+  `UiVisible`, `CameraEye`, `CameraTarget`, `Project(point)` (a world point's screen pixel, null behind the camera), `Held(button)` (a mouse
+  button held now), `MovePoint(pixel)` (the floor or terrain point a right click there sends the selection to, null for none), `OpenScreens` and
   `IsOpen(id)` (the game screens' layout ids), `Bindings(action)` (the player's keys for a game or mod action) and `Notify(text, error)` (the
   interface's notice line). Reads are live; the interior view and camera properties below change view state, not the world. A tick may be in flight, so the callback must not touch the world (commands through
   `Enqueue`), must be cheap and must not keep the frame. A throw is logged, drops that mod's frame and graphics holds, and the callback is not called again. A key action's

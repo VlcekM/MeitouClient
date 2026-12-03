@@ -20,7 +20,14 @@ public abstract record SimCommand
 /// <summary>
 /// Move order: the characters walk to <see cref="Target"/> (world units; the height is taken from the ground).
 /// </summary>
-public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Target) : OrderCommand;
+public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Target) : OrderCommand
+{
+    /// <summary>
+    /// Points of their own for some of the characters (a formation): each listed character walks to its point and draws no scatter; the others
+    /// scatter around <see cref="Target"/> as without it. One order keeps them in one speed group. <b>Engine</b>, not in the original.
+    /// </summary>
+    public IReadOnlyDictionary<CharacterId, Vector3>? Points { get; init; }
+}
 
 /// <summary>
 /// The context menu's Follow (order 31, <c>Task_Follow</c>; docs/game/ui-input.md "Context menu verbs"): the characters (the selection when empty)

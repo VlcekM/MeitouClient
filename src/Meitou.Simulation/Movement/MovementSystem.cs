@@ -483,18 +483,28 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // An empty list orders the selection (the UI sends orders for whatever is selected when the click happens).
         var who = order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray();
         var slots = new List<int>();
+        var own = new List<Vector3?>();
 
         foreach (var id in who)
         {
             if (!table.TryResolveNext(id, out int found)) continue;
-            if (WaitsInCage(world, found, order.Target, order.Queued) is null) slots.Add(found);
+            if (WaitsInCage(world, found, TargetOf(order, id), order.Queued) is not null) continue;
+
+            slots.Add(found);
+            own.Add(order.Points is { } given && given.TryGetValue(id, out var mine) ? mine : null);
         }
 
-        var points = MovePoints(world, slots, order.Target);
+        var points = MovePoints(world, slots, order.Target, own);
 
         if (world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
         for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued);
     }
+
+    /// <summary>
+    /// Where <paramref name="order"/> sends <paramref name="id"/>: its own point (<see cref="MoveOrder.Points"/>), else the order's target.
+    /// </summary>
+    static Vector3 TargetOf(MoveOrder order, CharacterId id) =>
+        order.Points is { } own && own.TryGetValue(id, out var mine) ? mine : order.Target;
 
     /// <summary>
     /// One character's move order to <paramref name="target"/> as <see cref="MoveOrder"/> gives it (<see cref="World.GiveOrder"/>): queued in its
@@ -533,15 +543,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// The characters' points of a move order (order 0x1d in <c>FUN_1407f9e20</c>, <b>Verified</b>): an animal that the building the order is on
     /// keeps out and that is not inside it goes past the building's first door, or to the point itself for a building without a door, and draws
-    /// no scatter; the others take <see cref="Formation.Scatter"/> in order.
+    /// no scatter; one with a point of its own in <paramref name="own"/> (<see cref="MoveOrder.Points"/>) goes there and draws none either; the
+    /// others take <see cref="Formation.Scatter"/> in order.
     /// </summary>
-    static Vector3[] MovePoints(World world, List<int> slots, Vector3 target)
+    static Vector3[] MovePoints(World world, List<int> slots, Vector3 target, List<Vector3?>? own = null)
     {
         string? building = world.Walkability.InteriorNear(target, OrderBuildingReach);
         var points = new Vector3[slots.Count];
         var kept = new bool[slots.Count];
         for (int k = 0; k < slots.Count; k++)
             if (building is not null && KeptOutPoint(world, slots[k], building, target) is { } past) (points[k], kept[k]) = (past, true);
+
+        // A character the order gives a point of its own (MoveOrder.Points, an engine extension) goes there and draws no scatter.
+        for (int k = 0; k < slots.Count; k++)
+            if (!kept[k] && own?[k] is { } mine) (points[k], kept[k]) = (mine, true);
 
         var spread = Formation.Scatter(slots.Count, new Vector2(target.X, target.Z), kept);
         for (int k = 0; k < slots.Count; k++)
