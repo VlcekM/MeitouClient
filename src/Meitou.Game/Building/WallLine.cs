@@ -167,7 +167,7 @@ public static class WallLine
     /// </summary>
     public const float MaxRun = 10000;
     /// <summary>
-    /// A piece fits when its length is below what remains plus this (<b>Verified</b>), so the last may overshoot by up to it.
+    /// A piece fits when its length is below what remains plus this (<b>Verified</b>); when none fits the shortest is laid anyway.
     /// </summary>
     public const float PieceTolerance = 10;
     /// <summary>
@@ -195,7 +195,8 @@ public static class WallLine
     /// The pieces of a line from <paramref name="start"/> to <paramref name="end"/> (<b>Verified</b> unless the docs say otherwise,
     /// <c>FUN_14042af70</c>, <c>FUN_14042a4b0</c>, <c>FUN_140429cc0</c>): bend pieces at a snapped start and end, then the straight run between.
     /// Unsnapped ends carry the player's height offset already. The run is laid twice when the end is snapped, the second time with each piece
-    /// shortened by the first run's overshoot over its count so it closes on the point (engine reading).
+    /// shortened by the first run's distance left over its count so it closes on the point (<b>Verified</b>, <c>0x14042aed4</c>; the original keeps
+    /// that shortening from the first snapped frame for as long as the end stays snapped, which lays the same run while the snap point is the same).
     /// </summary>
     public static List<WallPiece> Layout(BuildingBuildData master, Func<string, BuildingBuildData?> data, Func<float, float, float> ground,
         Vector3 start, WallSnap? startSnap, Vector3 end, WallSnap? endSnap, bool reversed)
@@ -205,15 +206,14 @@ public static class WallLine
         if (set.Pieces.Count == 0) return pieces;
         if (startSnap is { } s) start = Bend(set, pieces, start, s.Direction * (reversed ? -1 : 1), end, reversed);
         if (endSnap is { } e) end = Bend(set, pieces, end, e.Direction * (reversed ? 1 : -1), start, !reversed);
+
         int bends = pieces.Count;
-        float overshoot = Run(set, pieces, ground, start, end, reversed, 0);
-        if (endSnap is not null && overshoot != 0 && pieces.Count > bends)
-        {
-            float stretch = overshoot / (pieces.Count - bends);
-            pieces.RemoveRange(bends, pieces.Count - bends);
-            set.Reset();
-            Run(set, pieces, ground, start, end, reversed, stretch);
-        }
+        float stretch = Run(set, pieces, ground, start, end, reversed, 0);
+        if (endSnap is null || stretch == 0) return pieces;
+
+        pieces.RemoveRange(bends, pieces.Count - bends);
+        set.Reset();
+        Run(set, pieces, ground, start, end, reversed, stretch);
         return pieces;
     }
 
@@ -314,7 +314,9 @@ public static class WallLine
     /// <summary>
     /// The straight run (<c>FUN_14042a4b0</c>): a terrain profile at half the longest piece, smoothed downward; the first piece shorter than what
     /// remains plus <see cref="PieceTolerance"/> ends on the profile (the height offset blended from the start's to the end's), a short piece over
-    /// each crest and a wedge in each valley above <see cref="BendDegrees"/>. Returns the signed overshoot past the end along the line.
+    /// each crest and a wedge in each valley above <see cref="BendDegrees"/>. Returns the shortening a snapped end asks for (<c>0x14042aed4</c>): the
+    /// 3D distance from where the run stopped to the end over the number of pieces it chose (crest and valley pieces not counted); 0 when it laid
+    /// none or ended in a straight continuation.
     /// </summary>
     static float Run(PieceSet set, List<WallPiece> pieces, Func<float, float, float> ground, Vector3 start, Vector3 end, bool reversed, float stretch)
     {
@@ -330,7 +332,8 @@ public static class WallLine
         var cur = start;
         float rem = total;
         var before = smoothed[1] - smoothed[0];
-        for (int count = 0; ;)
+        int count = 0;
+        while (true)
         {
             int k = NextPiece(set, rem);
             if (k < 0) break;
@@ -352,8 +355,8 @@ public static class WallLine
             if (p.Y > cur.Y && Angle(dir, d) > set.MaxSlope)
             {
                 var fromStart = new Vector3(cur.X - start.X, 0, cur.Z - start.Z);
-                cur = Straight(set, pieces, smoothed, Segment(along, Vector3.Dot(fromStart, dir)), cur, before, reversed);
-                break;
+                Straight(set, pieces, smoothed, Segment(along, Vector3.Dot(fromStart, dir)), cur, before, reversed);
+                return 0;
             }
 
             AddBend(set, pieces, cur, before, d, reversed);
@@ -365,7 +368,7 @@ public static class WallLine
             count++;
             if (rem < StopDistance || Vector3.Dot(new Vector3(end.X - cur.X, 0, end.Z - cur.Z), dir) < 0 || count > MaxPieces) break;
         }
-        return Vector3.Dot(new Vector3(cur.X - end.X, 0, cur.Z - end.Z), dir);
+        return count == 0 ? 0 : rem / count;
     }
 
     /// <summary>
@@ -396,20 +399,17 @@ public static class WallLine
     }
 
     /// <summary>
-    /// The first unused piece shorter than <paramref name="rem"/> plus <see cref="PieceTolerance"/>; -1 when none is.
+    /// The first unused piece shorter than <paramref name="rem"/> plus <see cref="PieceTolerance"/>; when none is, the shortest, so a leftover is
+    /// covered (<b>Verified</b>, <c>0x14042a930</c>..<c>0x14042a94f</c>: the search ends on the last entry and lays it); -1 only when that one is
+    /// a single already used.
     /// </summary>
     static int NextPiece(PieceSet set, float rem)
     {
-        int k = -1;
         for (int i = 0; i < set.Pieces.Count; i++)
-        {
-            if (!set.Used[i] && set.Pieces[i].LinkLength < rem + PieceTolerance)
-            {
-                k = i;
-                break;
-            }
-        }
-        return k;
+            if (!set.Used[i] && set.Pieces[i].LinkLength < rem + PieceTolerance) return i;
+
+        int last = set.Pieces.Count - 1;
+        return set.Used[last] ? -1 : last;
     }
 
     /// <summary>

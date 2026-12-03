@@ -641,14 +641,19 @@ short; a piece runs from its position along its own +Z for `link length` x `scal
   longest length (10 if 0), each point re-placed at that 3D distance along the slope, interior points lowered to
   min(y, 0.25 prev + 0.5 y + 0.25 next). Height offsets so/eo = start/end y minus the profile there; piece end =
   profile point at cur + dir x len plus `eo + (rem - len) / L x (so - eo)`, at 3D distance len - stretch from cur. Piece
-  = first with length < remaining + 10 (full pieces, then shorts; overshoot <= 10). A bend > 10 deg to the previous
+  = first unused with length < remaining + 10 (full pieces, then shorts); when none fits, the shortest is laid anyway (the
+  search ends on the list's last entry, used unless it is a single already used: `0x14042a930`..`0x14042a94f`), so a run
+  never leaves a leftover of 10 or more open and may overshoot by up to the shortest piece. A bend > 10 deg to the previous
   piece puts the shortest piece centred on the joint along the bisector (crest, not when the shortest is a single), < -10
-  the wedge at the joint (valley). Stops when < 10 remains, past the end, or after 500 pieces; a leftover shorter than
-  the shortest piece - 10 stays open. A rising piece (its end higher than the current point) whose pitch from level exceeds the wall's `max slope` (the wall object's +0x88, strictly greater;
+  the wedge at the joint (valley). Stops when < 10 remains, past the end, or after 500 pieces. A rising piece (its end higher than the current point) whose pitch from level exceeds the wall's `max slope` (the wall object's +0x88, strictly greater;
   **Verified**, `FUN_14042a4b0`) is not placed: `FUN_14042a2b0` lays pieces of the LONGEST length along the previous piece's direction (3D), for as long as half a piece is less than the distance left (a
   single only once), where the distance is to the first profile point from the cursor on at which the ground stands `building height` (+0x8c) - 10 above the line (the constant `DAT_14167fad4` = 10), else to
-  the point of greatest rise; then the run ends (Meitou `WallLine.Straight`). With a snapped end, later frames shorten every piece
-  by remaining / count so the run closes on the point (**Observed**).
+  the point of greatest rise; then the run ends (Meitou `WallLine.Straight`). With a snapped end, the run's first frame stores
+  the 3D distance from where it stopped to the end (short of it or past it, never negative) over the number of pieces it
+  chose (crest and valley pieces not counted) at the line object's +0x24 when that is 0, and every later frame places each
+  chosen piece at 3D distance len minus that from the current point, so the run closes on the point with the pieces
+  overlapping (`0x14042aae5`, `0x14042aed4`..`0x14042af02`). An unsnapped end clears it; the too-steep exit leaves it as it
+  is. Meitou lays the run twice in one frame (`WallLine.Layout`), which matches while the snap point stays the same.
 - **Orientation** (`FUN_1404278b0`): +Z towards the piece's end (pitching with the slope), +X level (Y x Z).
 - **Snapping** (`FUN_1404289f0`, `FUN_140427950`): candidates are the queued wall ghosts and every loaded building with
   `links together` (**Verified**, `FUN_1409fe710` -> `FUN_1409fe1e0`: every object of type 0 in each zone of the loaded set,
