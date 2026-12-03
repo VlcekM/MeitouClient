@@ -133,13 +133,18 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Applies the player's commands of this tick in order; a right-click order first gets its characters up (<see cref="WantsToGetUp"/>).
+    /// Applies the player's commands of this tick in order; a right-click order first gets its characters up (<see cref="WantsToGetUp"/>) and
+    /// regroups their speed groups (<see cref="OrderGiver.AssignSpeedGroup(World, IReadOnlyList{CharacterId})"/>, Bodyguard excepted).
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         foreach (var command in commands)
         {
-            if (OrderGiver.Ordered(command) is { } ordered) WantsToGetUp(world, ordered);
+            if (OrderGiver.Ordered(command) is { } ordered)
+            {
+                WantsToGetUp(world, ordered);
+                if (command is not FollowOrder { Guard: true }) OrderGiver.AssignSpeedGroup(world, ordered);
+            }
             if (!ApplyViewCommand(world, command)) ApplyActionCommand(world, command);
         }
     }

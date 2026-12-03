@@ -483,6 +483,8 @@ public static class TaskStart
         if (!step && Yields(cold, request.Source)) return StartResult.Ordered;
 
         PlayerOrders.Replacing(world, slot, request, step);
+        // CharBody::setCurrentAction (FUN_1405c6ec0:48-50): any task other than MoveCusOrdered (29) leaves the character's speed group.
+        if (request.Row != TaskType.MoveCusOrdered) cold.SpeedGroup = -1;
         if (request.Task != CharacterTask.Attack) world.Tasks.Of(CharacterTask.Attack)?.End(world, slot, CharacterTask.Attack, TaskEnd.Replaced);
         if (current != CharacterTask.Attack && world.Tasks.Of(cold, current) is { } before
             && (current != request.Task || before != handler))
@@ -726,7 +728,11 @@ public static class TaskStart
         var resume = OrderStep.ResumesRoutine(cold) && cold.Running is { } run && run.Runs(current) ? run.Resume : CharacterTask.Idle;
         if (reason != TaskEnd.Done) world.Tasks.Of(CharacterTask.Attack)?.End(world, slot, CharacterTask.Attack, reason);
         if (current != CharacterTask.Attack) world.Tasks.Of(cold, current)?.End(world, slot, current, reason);
-        if (reason != TaskEnd.Replaced) MovementSystem.Stop(table, slot);
+        if (reason != TaskEnd.Replaced)
+        {
+            cold.SpeedGroup = -1;
+            MovementSystem.Stop(table, slot);
+        }
         if (reason == TaskEnd.Done)
         {
             ref var n = ref table.Next[slot];
