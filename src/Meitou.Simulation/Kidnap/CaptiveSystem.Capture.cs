@@ -204,7 +204,7 @@ public sealed partial class CaptiveSystem
         if (Busy(id)) return false;
 
         if (!capture)
-            return c.SlaveState != 0 && c.SlaveOwner == me.Faction && Carriable(c);
+            return c.SlaveState == 1 && c.SlaveOwner == me.Faction && Carriable(c);
 
         if (c.SlaveState == 1 || c.NpcClass is FundamentalType.LawEnforcement or FundamentalType.Trader or FundamentalType.Diplomat
                 || Maimed(c.Medical!) || LockSystem.WornShackles(c) is not null)
