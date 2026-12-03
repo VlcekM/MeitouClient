@@ -44,10 +44,10 @@ sealed unsafe class TracedSunVolume : IDisposable
         uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
         {{TracedSunShaders.CasterCutout}}
 
-        float firstHit(vec3 o, vec4 sun, uint mask, bool opaque)
+        float firstHit(vec3 o, vec4 sun, uint mask, bool opaque, float tMax)
         {
             rayQueryEXT q;
-            rayQueryInitializeEXT(q, uScene, opaque ? gl_RayFlagsOpaqueEXT | gl_RayFlagsCullBackFacingTrianglesEXT : 0u, mask, o, 0.0, -sun.xyz, sun.w);
+            rayQueryInitializeEXT(q, uScene, opaque ? gl_RayFlagsOpaqueEXT | gl_RayFlagsCullBackFacingTrianglesEXT : 0u, mask, o, 0.0, -sun.xyz, tMax);
             while (rayQueryProceedEXT(q))
             {
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false);
@@ -64,12 +64,16 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec2 at = (vec2(f.xy) + 0.5) / float(texels) * 2.0 - 1.0;
             vec4 layer = p.layers[f.z], sun = p.sun[f.z], right = p.right[f.z];
             vec3 o = p.eye.xyz + right.xyz * (layer.x + at.x * layer.z) + p.up[f.z].xyz * (layer.y + at.y * layer.z) + sun.xyz * right.w;
-            float solid = firstHit(o, sun, {{(int)TracedSunShaders.VolumeSolids}}u, false);
-            float fine = firstHit(o, sun, {{(int)TracedSunShaders.TerrainFine}}u, true);
-            float coarse = firstHit(o, sun, {{(int)TracedSunShaders.TerrainCoarse}}u, true);
-            // The coarse terrain counts past its facets' error from the fine grid: a ridge beyond the fine grid, not its own surface over the fine one.
-            float first = min(solid, fine);
-            if (coarse < fine - {{(int)TracedSunShaders.CoarseTerrainBlind}}.0) first = min(first, coarse);
+            // The terrain first (opaque, cheap), then the solids only as far as the ground the ray met: a caster past it would not be the first, and
+            // the shorter ray tests fewer cut-out candidates. The coarse terrain counts past its facets' error from the fine grid (a ridge beyond the
+            // fine grid, not its own surface over the fine one), so its ray stops that far before the fine hit.
+            float fine = firstHit(o, sun, {{(int)TracedSunShaders.TerrainFine}}u, true, sun.w);
+            float coarseReach = min(sun.w, fine - {{(int)TracedSunShaders.CoarseTerrainBlind}}.0);
+            float ground = fine;
+            if (coarseReach > 0.0) ground = min(ground, firstHit(o, sun, {{(int)TracedSunShaders.TerrainCoarse}}u, true, coarseReach));
+            float first = ground;
+            float solidReach = min(sun.w, ground);
+            if (solidReach > 0.0) first = min(first, firstHit(o, sun, {{(int)TracedSunShaders.VolumeSolids}}u, false, solidReach));
             imageStore(uOut, f, vec4(first));
         }
         """;
