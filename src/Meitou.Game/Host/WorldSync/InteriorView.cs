@@ -74,7 +74,8 @@ sealed partial class InteriorView(GameHost host)
     /// <summary>
     /// The characters not drawn: those above the shown floor of a building in the view (game: <c>FUN_1409fb540</c> hides objects above their
     /// building's floor). One inside a building seen from outside stays drawn, as in the game: that sweep shows every floor of a building not in the
-    /// view (<c>FUN_14092bf70</c> gives 4), and closing an interior hides only its furniture, buildings and item slots, never a character.
+    /// view (<c>FUN_14092bf70</c> gives 4), and closing an interior hides only its furniture, buildings and item slots, never a character. Also those
+    /// standing in a building still streaming in (<see cref="HideInArriving"/>).
     /// </summary>
     internal readonly HashSet<CharacterId> HiddenIndoors = [];
     /// <summary>
@@ -188,7 +189,22 @@ sealed partial class InteriorView(GameHost host)
             int shown = InteriorFloors[inView.PlacementId];
             if (shown < inView.TopFloor && inView.FloorAt(at) > shown) HiddenIndoors.Add(c.Id);
         }
+        HideInArriving(objects, characters);
         host.GroundItemSync.UpdateGroundVisibility();
+    }
+
+    /// <summary>
+    /// Leaves out the characters standing in a building still streaming in, the player's excepted: they appear with it, as its furniture does
+    /// (docs/render-objects.md "Arriving buildings").
+    /// </summary>
+    void HideInArriving(Rendering.Objects.WorldObjectRenderer objects, IReadOnlyList<CharacterSnapshot> characters)
+    {
+        if (!objects.AnyArriving) return;
+        foreach (var c in characters)
+        {
+            if (c.IsPlayer || objects.InteriorAt(host.TrackedPosition(c), InsideMargin) is not { } building) continue;
+            if (objects.BuildingArriving(building.PlacementId)) HiddenIndoors.Add(c.Id);
+        }
     }
 
     /// <summary>
