@@ -834,7 +834,7 @@ public sealed partial class CombatSystem
         if (!s.Ranged && cold.DrawnWeapon != MeleeDrawn(fighter)) cold.DrawnWeapon = MeleeDrawn(fighter);
         if (!s.Engaged) return;   // left out by its target: it circles (PursuitSystem)
         // No one but enemies within its body room (x1.2 in state 5): the ask fails (FUN_14060c670, FUN_1402b3180).
-        if (NearestFriend(world, i, in s, cold) < BodyRoom(cold) * (s.CircleState ? CircleRoomFactor : 1)) return;
+        if (!HasBodyRoom(world, i, in s, cold)) return;
         // no swing through a floor: it walks round by the stairs (PursuitSystem)
         if (OtherFloor(world, i, prev[i].Position, t, prev[t].Position)) return;
         // nor through bars or a wall: it is on a path chase round them (PursuitSystem) or about to bash a locked gate
@@ -846,7 +846,7 @@ public sealed partial class CombatSystem
         float length = fighter.WeaponLength;
 
         // The gap to where the target will be (a target that is not fighting is led by LeadSeconds, FUN_1402b4570).
-        var aim = prev[t].Position + (_inFight[t] ? Vector3.Zero : prev[t].Velocity * CombatTuning.AimLeadSeconds);
+        var aim = AimOf(prev, t);
         float e = fighter.EncumbranceFactor;
         var query = new AttackQuery
         {
@@ -1152,8 +1152,9 @@ public sealed partial class CombatSystem
     /// while the target swings itself or plays a hit reaction (<c>FUN_1406661d0</c>, <b>Verified</b>). A slot is held from the grant to the swing's
     /// last blow (<c>FUN_14060a590</c> gives it back), so the holders are the fighters at the target whose swing has a blow to come. The original
     /// grants in its update order; here the other fighters that may ask on the same tick and have a lower slot go first (engine choice). Their asks
-    /// are foreseen from the last tick's state only, as Act gates them (engaged, deciding now, out of the pause or attacked, within their reach, not
-    /// on a path chase), erring towards counting one that then does not ask, so the count is never exceeded.
+    /// are foreseen from the last tick's state only, as Act and <see cref="StartAttack"/> gate them (engaged, deciding now, out of the pause or
+    /// attacked, enough body room, within their reach of the aim point, same floor, not on a path chase), so a crowded or blocked lower-slot fighter
+    /// does not lock higher slots out and the count is never exceeded.
     /// </summary>
     bool HasSlot(World world, int i, int t, CharacterCold tc, int now)
     {
@@ -1166,6 +1167,7 @@ public sealed partial class CombatSystem
         var range = world.Grid.Range(prev[t].Position.X, prev[t].Position.Z, CombatTuning.EngageScanRadius);
         int generation = prev[t].Generation, holders = 0, ahead = 0;
         var at = prev[t].Position;
+        var aim = AimOf(prev, t);
         bool open = Open(t, tc, now);
         foreach (var (_, x, z, other) in _index.AttackersOf(t))
         {
@@ -1181,36 +1183,68 @@ public sealed partial class CombatSystem
                 if (++holders + ahead >= slots) return false;
                 continue;
             }
-            // A path chaser does not ask (#776).
-            if (other > i || now < o.StunUntil || now < o.PauseUntil && o.AttackTech < 0 && o.ReactTech < 0
-                || !Listed(in o, in _read[t]) && !MayJoin(world, other, t, now) || ChasesOnPath(world, other, in o, t))
-                continue;
 
-            // It decides this tick when its swing or reaction ends now (Act's steps 4 and 5): a block's end and a swing's end start a pause (cut
-            // short by a blow at it).
-            int ready = o.ReadyTick;
-            if (o.AttackTech >= 0)
-            {
-                if (now < o.AttackEnd) continue;
-                ready = int.MaxValue;
-            }
-            else if (o.ReactTech >= 0)
-            {
-                if (!ReactionEnds(world, other, in o, now, out bool wait)) continue;
-                if (wait) ready = Math.Max(ready, now + (int)MathF.Ceiling(CombatTuning.AfterBlockPause / world.TickSeconds));
-            }
-            if (now < ready && !(_read[t].YieldTo == other && now < _read[t].YieldUntil) && Incoming(world, other, now, out _) < 0) continue;
-
-            // A yielder asks in vain unless the target is open (HasInitiative).
-            if (o.YieldTo == t && now < o.YieldUntil && !open) continue;
-
-            // Its reach is known from its last ask (StartAttack); one that has never asked counts.
-            var c = table.Cold(other);
-            if (c is null || o.Reach > 0 && CombatTuning.Gap(prev[other].Position, at, c, tc) > o.Reach) continue;
-            if (holders + ++ahead >= slots) return false;
+            if (other < i && MayAskOther(world, other, t, tc, at, aim, now, open) && holders + ++ahead >= slots)
+                return false;
         }
         return holders + ahead < slots;
     }
+
+    /// <summary>
+    /// Whether lower-slot attacker <paramref name="other"/> passes <see cref="Decide"/> and <see cref="StartAttack"/>'s pre-slot gates on this
+    /// tick, so its ask competes for an attack slot round <paramref name="t"/>.
+    /// </summary>
+    bool MayAskOther(World world, int other, int t, CharacterCold tc, Vector3 at, Vector3 aim, int now, bool open)
+    {
+        ref readonly var o = ref _read[other];
+        if (now < o.StunUntil || now < o.PauseUntil && o.AttackTech < 0 && o.ReactTech < 0) return false;
+
+        // It decides this tick when its swing or reaction ends now (Act's steps 4 and 5): a block's end and a swing's end start a pause (cut short
+        // by a blow at it).
+        int ready = o.ReadyTick;
+        if (o.AttackTech >= 0)
+        {
+            if (now < o.AttackEnd) return false;
+            ready = int.MaxValue;
+        }
+        else if (o.ReactTech >= 0)
+        {
+            if (!ReactionEnds(world, other, in o, now, out bool wait)) return false;
+            if (wait) ready = Math.Max(ready, now + (int)MathF.Ceiling(CombatTuning.AfterBlockPause / world.TickSeconds));
+        }
+
+        if (now < ready && !(_read[t].YieldTo == other && now < _read[t].YieldUntil) && Incoming(world, other, now, out _) < 0)
+            return false;
+
+        // A yielder asks in vain unless the target is open (HasInitiative).
+        if (o.YieldTo == t && now < o.YieldUntil && !open) return false;
+
+        // Gates StartAttack checks before HasSlot (block order, another floor, out of reach, path chase, crowded body room).
+        var table = world.Characters;
+        var prev = table.Previous;
+        var c = table.Cold(other);
+        if (c?.Fighter is not { CanAttack: true } || Orders.Has(c, CharacterOrders.Block)) return false;
+        if (OtherFloor(world, other, prev[other].Position, t, at)) return false;
+        if (o.Reach > 0 && CombatTuning.Gap(prev[other].Position, aim, c, tc) > o.Reach) return false;
+        if (!Listed(in o, in _read[t]) && !MayJoin(world, other, t, now) || ChasesOnPath(world, other, in o, t))
+            return false;
+
+        return HasBodyRoom(world, other, in o, c);
+    }
+
+    /// <summary>
+    /// Where target <paramref name="t"/> will be when <see cref="StartAttack"/> measures reach: its last position, led by
+    /// <see cref="CombatTuning.AimLeadSeconds"/> while out of a fight.
+    /// </summary>
+    Vector3 AimOf(ReadOnlySpan<CharacterHot> prev, int t) =>
+        prev[t].Position + (_inFight[t] ? Vector3.Zero : prev[t].Velocity * CombatTuning.AimLeadSeconds);
+
+    /// <summary>
+    /// Whether fighter <paramref name="i"/> has enough room from non-enemies to ask for an attack slot (<c>FUN_14060c670</c>,
+    /// <c>FUN_1402b3180</c>).
+    /// </summary>
+    bool HasBodyRoom(World world, int i, in CombatSlot s, CharacterCold cold) =>
+        NearestFriend(world, i, in s, cold) >= BodyRoom(cold) * (s.CircleState ? CircleRoomFactor : 1);
 
     /// <summary>
     /// The Block order's slot timer: uniform 1.5 to 4.5 s (<b>Verified</b> literals, FUN_1402b3180).

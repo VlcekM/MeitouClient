@@ -429,10 +429,10 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   horizontally and 20 in height; `range` = the 3D centre distance, `isEnemy` = Character vfunc 1000 (**Observed**).
   If the ask fails: being attacked → defend; engaged → state 5; else state 6.
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
-  (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running, minus 1.5rk; at least 6). Face the target and ask each
+  (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
   tick. Once the ask passes and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
   re-deciding on a new one) and, with a free slot, re-decides (**Verified**, `CircleStateAI` `FUN_1402b3180`).
-  The attack start uses the same walk while no technique is in reach.
+  The attack start (`FUN_1402b4570`) passes `(m, FUN_14060cd20)` with `powerThrough` on when no technique is in reach.
 - **State 6** (`WaitingStateAI`, `FUN_1402b3760` / `FUN_1402b3800`): not engaged. Keep the body gap in
   [n/4 + 15, 3n + 25], each end minus 1.5rk. n = engaged count + last frame's refusals. Its side speed s goes to
   steering +0x114, which nothing reads ([steering](#fight-steering)). Try to join each tick; re-decide once engaged or attacked.
@@ -447,9 +447,10 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 
 - **Slots**: the holders are the fighters whose swing at the target has a blow to come. On the same tick, fighters
   with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
-  lower asks are foreseen from the last tick's state (threads run the fighters apart), counting any that may ask
-  (rejoining, a block's pause cut short by a blow at it, swing or block ending now, never asked yet; not one in its post-swing wait), so the count is never
-  exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+  lower asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
+  the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within reach of the aim point,
+  engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
+  never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
 - **Ask while defending**: a blocking or dodging target gets the initiative roll (the +0x144 path); one that wins while still in its
   defence leaves the loser yielding from the defence's end (engine choice; the original switches it to deciding at once only when no unfinished non-looping action clip plays, `FUN_1405b34b0`).
 - **Player's pick**: a target the player picked (right click, Attack Target, Attack Unprovoked; not Attack All) is kept: the winner of a
@@ -654,12 +655,13 @@ Each frame it builds a velocity from forces, not a path:
 
 - **Band** (`combatMovementOffensive` `FUN_1402ae320`, via `CharMovement` `FUN_1402ae900`): each fight state gives a target, near n, far f, a
   "circling speed", `powerThrough` and a speed limit. min = clamp(n − m, 1, f′), max = max(f′, min + 5) with f′ = clamp(f − m, 0, 9999), m =
-  +0x110 = CombatClass +0x278 = 1.5 × the raw footprint × the size k (**Verified**: `FUN_14060ce30` rewrites it every tick from `myRadiusX` × the double at `0x1416b3be0` = 1.5, then × Character vfunc 0x390; `FUN_1402ae6d0` copies it; the 1.4 written here before was wrong). Calls: attack start and state 5 (n = 1.4r, f = max' of `FUN_14060cd20`, powerThrough on);
-  state 5 escorting (+0x178 → +0x20 set: n = max', f = 50); state 6 (n = N/4 + 15, f = 3N + 25, the drawn side speed); the walk
-  of `AttackState.Enter` when no technique is in reach (slot 1 `1402b4af0` → `FUN_1402b4570`: n = 0.7r, f = max'/2, powerThrough; **a swing itself has no band**, see
+  +0x110 = CombatClass +0x278 = 1.5 × the raw footprint × the size k (**Verified**: `FUN_14060ce30` rewrites it every tick from `myRadiusX` × the double at `0x1416b3be0` = 1.5, then × Character vfunc 0x390; `FUN_1402ae6d0` copies it; the 1.4 written here before was wrong). Calls (**Verified** constants/decompile): attack start (`FUN_1402b4570`: n = m, f = `FUN_14060cd20` = `+0x150 + m − L/4`, `powerThrough` on);
+  state 5 (`FUN_1402b3180`: n = m, f = `FUN_14060cd20` (+ 12 while running when unfocused), `powerThrough` off unless focused);
+  state 5 escorting (+0x178 → +0x20 set: n = `FUN_14060cd20` (+ 12 while running), f = 50); state 6 (n = N/4 + 15, f = 3N + 25, the drawn side speed); the walk
+  of `AttackState.Enter` when no technique is in reach (slot 1 `1402b4af0` → `FUN_1402b4570`: n = 0.5m, f = 0.5 × `FUN_14060cd20`, `powerThrough` on; **a swing itself has no band**, see
   [Facing and movement in a swing](#facing-and-movement-in-a-swing)); defending (slot 12: n = r + 7.5, f = r + 19, kept to the followed attacker +0x1a8 with limit 16, or to a designated
-  target +0x2c8 with powerThrough and limit 18); the defaults are 10, 20, limit 200. The **circling speed +0x114 is written but never read** (no read of +0x114 or
-  CharMovement +0x22c anywhere): state 6 does not orbit.
+  target +0x2c8 with `powerThrough` and limit 18); the defaults are 10, 20, limit 200. The **circling speed +0x114 is written but never read** (no read of +0x114 or
+  CharMovement +0x22c anywhere): state 6 does not orbit. Note `FUN_14060cd20` adds `+m` so subtracting `m` in `FUN_1402ae320` yields `f′ = +0x150 − L/4` (`CombatTuning.StandGap`); passing `StandGap` directly to `Band` without `+m` subtracted `m` twice and collapsed large creatures' bands to `[1, 6]`.
 - **Seek** along the facing (the unit vector to the target, or the lead point while chasing): with d = centre distance and R = own radius
   `+0xe0` + target radius (`getRadius`, footprint × size), m(X) = (d / (R + X) − 1) × 100; outside max the seek is m(max) × 2 × speed mult
   (walk in), inside it min(m(min), 0) (back off only inside min; not while chasing). A forced point (+0x50) adds 750 × the unit vector to it.

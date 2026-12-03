@@ -173,8 +173,8 @@ public static class CombatSteering
     public const float FilterDecay = 0.8f;
 
     /// <summary>
-    /// The band from a state's near and far (<c>combatMovementOffensive</c>): with m = 1.4 x the raw footprint, min = clamp(near - m, 1, far'), max =
-    /// max(far', min + 5), far' = clamp(far - m, 0, 9999).
+    /// The band from a state's near and far (<c>combatMovementOffensive</c>): with m = 1.5 x the footprint x size, min = clamp(near - m, 1, far'),
+    /// max = max(far', min + 5), far' = clamp(far - m, 0, 9999).
     /// </summary>
     public static (float Min, float Max) Band(float near, float far, float footprint)
     {

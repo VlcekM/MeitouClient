@@ -153,10 +153,10 @@ public static class CombatTuning
     }
 
     /// <summary>
-    /// The gap between the bodies (footprints) a fighter walks in to (<b>Observed</b>, <c>FUN_1402b4570</c> moving to <c>FUN_14060cd20</c> through
-    /// the steering's <c>FUN_1402ae320</c>): its longest reach (<see cref="CombatSlot.Reach"/>) less a quarter of its weapon's length, at least 6
-    /// (the steering keeps the far end 5 beyond its near end of 1), +<see cref="RunningGap"/> while it runs (<c>FUN_1402aebf0</c> in
-    /// <c>CircleStateAI</c>); <see cref="CloseInGap"/> before its first choice.
+    /// The gap beyond the two radii a fighter walks in to (<b>Verified</b>, <c>FUN_14060cd20</c> after <c>FUN_1402ae320</c> subtracts
+    /// <c>1.5 r k</c>): its longest reach (<see cref="CombatSlot.Reach"/>) less a quarter of its weapon's length, at least 6 (the steering keeps
+    /// the far end 5 beyond its near end of 1), +<see cref="RunningGap"/> while it runs (<c>FUN_1402aebf0</c> in <c>CircleStateAI</c>);
+    /// <see cref="CloseInGap"/> before its first choice.
     /// </summary>
     public static float StandGap(float reach, float weaponLength, bool running) =>
         reach > 0 ? MathF.Max(6, reach - weaponLength * 0.25f + (running ? RunningGap : 0)) : CloseInGap;
