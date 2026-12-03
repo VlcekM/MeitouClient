@@ -7,7 +7,13 @@ namespace Meitou.Simulation.FirstAid;
 /// nothing is left to bandage or the kit is used up. A patient among the medics treats itself. The player's first aid order (the original's context
 /// menu verb "First Aid", <c>FIRST_AID_ORDER</c>); ignored for a medic that is knocked out or fighting.
 /// </summary>
-public sealed record TreatOrder(IReadOnlyList<CharacterId> Medics, CharacterId Patient) : OrderCommand;
+public sealed record TreatOrder(IReadOnlyList<CharacterId> Medics, CharacterId Patient) : OrderCommand
+{
+    /// <summary>
+    /// Whether the order is Repairs (60, a robot repair kit) rather than First Aid (25, a first aid kit).
+    /// </summary>
+    public bool Robot { get; init; }
+}
 
 /// <summary>
 /// Orders the medics (the selection when the list is empty) to splint <see cref="Patient"/> with a splint kit (the original's verb "Splint",
