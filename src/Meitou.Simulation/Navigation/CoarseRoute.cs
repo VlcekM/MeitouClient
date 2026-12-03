@@ -54,6 +54,11 @@ public sealed class CoarseRoute
     /// </summary>
     static readonly (int Dx, int Dz)[] Directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
     /// <summary>
+    /// The rise over <see cref="SlopeStep"/> of the steepest walkable slope.
+    /// </summary>
+    static readonly float SteepestRise = StrictMathF.Tan(MaxSlopeDegrees * MathF.PI / 180) * SlopeStep;
+
+    /// <summary>
     /// Bit 8 of a cell: it lies under the water.
     /// </summary>
     const ushort Water = 1 << 8;
@@ -78,6 +83,14 @@ public sealed class CoarseRoute
     /// The grid (barred steps and water bits per cell), built once by the first query or <see cref="Warm"/>.
     /// </summary>
     readonly Lazy<ushort[]> _cells;
+    /// <summary>
+    /// The grid as the last <see cref="TerrainChanged"/> left it, replaced whole by each; null before the first.
+    /// </summary>
+    volatile ushort[]? _changedCells;
+    /// <summary>
+    /// Serialises <see cref="TerrainChanged"/>.
+    /// </summary>
+    readonly object _terrainLock = new();
     /// <summary>
     /// Bit k of a cell: the step in direction k crosses a building's footprint (filled with the grid). The player's buildings have their own layer,
     /// replaced whole when they change (empty: none).
@@ -131,6 +144,36 @@ public sealed class CoarseRoute
     /// Builds the grid now (it is otherwise built by the first <see cref="Find"/>, which then holds every path thread asking meanwhile: ~3 s).
     /// </summary>
     public void Warm() => _ = _cells.Value;
+
+    /// <summary>
+    /// The grid now: as built, or as the last <see cref="TerrainChanged"/> left it. A search takes it once.
+    /// </summary>
+    ushort[] Cells => _changedCells ?? _cells.Value;
+
+    /// <summary>
+    /// The ground between world X/Z <paramref name="min"/> and <paramref name="max"/> changed (a terrain patch, docs/game/terrain-patches.md): the
+    /// barred steps and water bits of the cells there are worked out again from <paramref name="height"/>, which holds the new ground, and the next
+    /// search sees them. Nothing before the grid is built, which is built from the ground as it is then.
+    /// </summary>
+    public void TerrainChanged(Vector2 min, Vector2 max, Func<float, float, float> height)
+    {
+        if (!_cells.IsValueCreated) return;
+
+        // A step reaches one cell out, so the cells next to the change step into it.
+        int x0 = Math.Max(0, CellOf(min.X) - 1), x1 = Math.Min(Side - 1, CellOf(max.X) + 1);
+        int z0 = Math.Max(0, CellOf(min.Y) - 1), z1 = Math.Min(Side - 1, CellOf(max.Y) + 1);
+        lock (_terrainLock)
+        {
+            var cells = (ushort[])Cells.Clone();
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++) cells[z * Side + x] = (ushort)((cells[z * Side + x] & 0xF0) | ForwardFlags(height, x, z));
+            }
+
+            SetReverseSteps(cells, Math.Max(0, x0 - 1), Math.Max(0, z0 - 1), Math.Min(Side - 1, x1 + 1), Math.Min(Side - 1, z1 + 1));
+            _changedCells = cells;
+        }
+    }
 
     /// <summary>
     /// Sets the player's buildings (footprints as for the constructor's obstacles), replacing the last set; the next search sees them.
@@ -198,45 +241,57 @@ public sealed class CoarseRoute
         var height = _slopeTerrain?.Invoke() ?? _terrain;
         _slopeTerrain = null;
         var result = new ushort[Side * Side];
-        float rise = StrictMathF.Tan(MaxSlopeDegrees * MathF.PI / 180) * SlopeStep;
         Parallel.For(0, Side, z =>
         {
-            for (int x = 0; x < Side; x++)
-            {
-                var c = Centre(x, z);
-                float depth = WorldWater.Height - height(c.X, c.Y);
-                ushort flags = depth > 0 ? (ushort)(Water | (Speed.WetStateOfDepth(depth) << WetShift)) : (ushort)0;
-                // Directions 0..3 are tested here; 4..7 are the same steps seen from the other end.
-                for (int k = 0; k < 4; k++)
-                {
-                    var (dx, dz) = Directions[k];
-                    int nx = x + dx, nz = z + dz;
-                    if (nx < 0 || nz < 0 || nx >= Side || nz >= Side)
-                    {
-                        flags |= (ushort)(1 << k);
-                        continue;
-                    }
-
-                    if (TooSteep(height, c, Centre(nx, nz), rise)) flags |= (ushort)(1 << k);
-                }
-                result[z * Side + x] = flags;
-            }
+            for (int x = 0; x < Side; x++) result[z * Side + x] = ForwardFlags(height, x, z);
         });
-        // The steps 4..7 from the cell at the other end.
-        for (int z = 0; z < Side; z++)
-            for (int x = 0; x < Side; x++)
-                for (int k = 0; k < 4; k++)
-                {
-                    var (dx, dz) = Directions[k];
-                    int nx = x + dx, nz = z + dz;
-                    if (nx < 0 || nz < 0 || nx >= Side || nz >= Side) continue;
-                    if ((result[z * Side + x] & (1 << k)) != 0) result[nz * Side + nx] |= (ushort)(1 << (k + 4));
-                }
-        for (int z = 0; z < Side; z++)
-            for (int x = 0; x < Side; x++) result[z * Side + x] |= Border(x, z);
+
+        SetReverseSteps(result, 0, 0, Side - 1, Side - 1);
         _crossings = Crossings(_obstacles?.Invoke() ?? []);
         _obstacles = null;
         return result;
+    }
+
+    /// <summary>
+    /// Cell (<paramref name="x"/>, <paramref name="z"/>)'s water bits and its barred steps 0..3 (out of the world, or too steep on
+    /// <paramref name="height"/>); the steps 4..7 are the same steps seen from the other end (<see cref="SetReverseSteps"/>).
+    /// </summary>
+    static ushort ForwardFlags(Func<float, float, float> height, int x, int z)
+    {
+        var c = Centre(x, z);
+        float depth = WorldWater.Height - height(c.X, c.Y);
+        ushort flags = depth > 0 ? (ushort)(Water | (Speed.WetStateOfDepth(depth) << WetShift)) : (ushort)0;
+        for (int k = 0; k < 4; k++)
+        {
+            var (dx, dz) = Directions[k];
+            int nx = x + dx, nz = z + dz;
+            if (nx < 0 || nz < 0 || nx >= Side || nz >= Side || TooSteep(height, c, Centre(nx, nz), SteepestRise)) flags |= (ushort)(1 << k);
+        }
+
+        return flags;
+    }
+
+    /// <summary>
+    /// Sets the barred steps 4..7 of the cells from column <paramref name="x0"/> and row <paramref name="z0"/> to <paramref name="x1"/> and
+    /// <paramref name="z1"/> (inclusive) from the steps 0..3 of the cells at their other ends, and the steps out of the world.
+    /// </summary>
+    static void SetReverseSteps(ushort[] cells, int x0, int z0, int x1, int z1)
+    {
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                int flags = (cells[z * Side + x] & ~0xF0) | Border(x, z);
+                for (int k = 0; k < 4; k++)
+                {
+                    var (dx, dz) = Directions[k];
+                    int ox = x - dx, oz = z - dz;
+                    if (ox >= 0 && oz >= 0 && ox < Side && oz < Side && (cells[oz * Side + ox] & (1 << k)) != 0) flags |= 1 << (k + 4);
+                }
+
+                cells[z * Side + x] = (ushort)flags;
+            }
+        }
     }
 
     /// <summary>
@@ -376,7 +431,7 @@ public sealed class CoarseRoute
     /// </summary>
     List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water, bool slopes)
     {
-        var map = _cells.Value;
+        var map = Cells;
         var crossing = Combined(_crossings, _playerCrossings);
         int sx = CellOf(from.X), sz = CellOf(from.Z), gx = CellOf(to.X), gz = CellOf(to.Z);
         int start = sz * Side + sx, goal = gz * Side + gx;

@@ -58,6 +58,10 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
         /// </summary>
         public int Generation;
         /// <summary>
+        /// The environment's <see cref="IRagdollEnvironment.GroundGeneration"/> the ground was built at.
+        /// </summary>
+        public int GroundGeneration;
+        /// <summary>
         /// The tick the tile was last used at.
         /// </summary>
         public long Used;
@@ -103,24 +107,40 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
         {
             for (int z = z0; z <= z1; z++)
             {
-                if (!_tiles.TryGetValue((x, z), out var tile))
-                {
-                    if (budget <= 0) continue;
-                    budget--;
-                    _tiles[(x, z)] = tile = MakeTile(x, z, centre.Y, environment, ref budget);
-                }
-                else
-                {
-                    // Collision that changed since the tile's buildings were built (a building placed or ruined): asked again, the old mesh standing
-                    // until the new one is ready.
-                    if (tile.Generation != environment.Generation) (tile.Generation, tile.BuildingsPending) = (environment.Generation, true);
-                    if (tile.BuildingsPending && budget > 0 && AddBuildings(tile, new Vector3(x * TileSize, 0, z * TileSize), environment))
-                        budget -= BuildingUnits;
-                }
-
-                tile.Used = tick;
+                if (CoverTile(x, z, centre.Y, environment, ref budget) is { } tile) tile.Used = tick;
             }
         }
+    }
+
+    /// <summary>
+    /// The tile at (<paramref name="x"/>, <paramref name="z"/>), made, or made again on a changed ground, or its buildings asked again on changed
+    /// collision, as far as <paramref name="budget"/> reaches; null when it is missing and the budget does not reach it.
+    /// </summary>
+    Tile? CoverTile(int x, int z, float nearY, IRagdollEnvironment environment, ref int budget)
+    {
+        if (_tiles.TryGetValue((x, z), out var tile) && tile.GroundGeneration != environment.GroundGeneration && budget > 0)
+        {
+            // The ground changed under it (a terrain patch): made again, the old tile standing until the budget reaches it.
+            RemoveTile(tile);
+            _tiles.Remove((x, z));
+            tile = null;
+        }
+
+        if (tile is null)
+        {
+            if (budget <= 0) return null;
+
+            budget--;
+            return _tiles[(x, z)] = MakeTile(x, z, nearY, environment, ref budget);
+        }
+
+        // Collision that changed since the tile's buildings were built (a building placed or ruined): asked again, the old mesh standing until the
+        // new one is ready.
+        if (tile.Generation != environment.Generation) (tile.Generation, tile.BuildingsPending) = (environment.Generation, true);
+        if (tile.BuildingsPending && budget > 0 && AddBuildings(tile, new Vector3(x * TileSize, 0, z * TileSize), environment))
+            budget -= BuildingUnits;
+
+        return tile;
     }
 
     /// <summary>
@@ -177,7 +197,7 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     Tile MakeTile(int tx, int tz, float nearY, IRagdollEnvironment environment, ref int budget)
     {
         var origin = new Vector3(tx * TileSize, 0, tz * TileSize);
-        var tile = new Tile { Generation = environment.Generation };
+        var tile = new Tile { Generation = environment.Generation, GroundGeneration = environment.GroundGeneration };
         tile.GroundShape = simulation.Shapes.Add(new Mesh(GroundTriangles(origin, nearY, environment), Vector3.One, pool));
         tile.Ground = simulation.Statics.Add(new StaticDescription(origin, Quaternion.Identity, tile.GroundShape));
 

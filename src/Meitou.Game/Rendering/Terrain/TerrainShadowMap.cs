@@ -175,6 +175,21 @@ sealed unsafe class TerrainShadowMap : IDisposable
     public double LastBuildCpuMs { get; private set; }
 
     /// <summary>
+    /// Takes the whole-world heights again (a terrain patch changed them, docs/game/terrain-patches.md; the same size as before) and builds the map
+    /// again at the next <see cref="Update"/>.
+    /// </summary>
+    public void HeightsChanged(ushort[] coarse)
+    {
+        using (var batch = Gpu.Uploads.Begin())
+        {
+            batch.Write(_heights, 0, 0, new PixelRect(0, 0, (uint)_size, (uint)_size),
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(coarse.AsSpan(0, _size * _size)));
+        }
+
+        _built = false;
+    }
+
+    /// <summary>
     /// Whether the sun is low enough to leave the land's shadows anywhere (a sun straight up casts none).
     /// </summary>
     public static bool Applies(Vector3 toSun) => toSun.X * toSun.X + toSun.Z * toSun.Z > 1e-6f;

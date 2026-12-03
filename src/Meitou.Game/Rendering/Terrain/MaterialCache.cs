@@ -91,6 +91,11 @@ sealed class MaterialCache : IDisposable
     int _cacheKey;
 
     /// <summary>
+    /// World rectangles (x0, z0, x1, z1) whose ground changed (<see cref="GroundChanged"/>), each with the level still to bake there.
+    /// </summary>
+    readonly List<(Vector4 Rect, int Level)> _groundChanged = [];
+
+    /// <summary>
     /// Within this distance of the eye (0.3 × the least biome fade distance) the biomes' distance fade has not begun; the bake has none.
     /// </summary>
     float _cacheReach;
@@ -175,10 +180,55 @@ sealed class MaterialCache : IDisposable
         int budget = CacheRows, build = CacheBuildRows;
         for (int k = 0; k < CacheLevels; k++)
             BakeLevel(k, Centre(k, eye, focus), ref cmd, ref c, rects, ref budget, ref build);
+        BakeGroundChanged(ref cmd, ref c, rects);
         if (cmd is not null)
         {
             cmd.Order();
             _gpu.EndNative(cmd);
+        }
+    }
+
+    /// <summary>
+    /// The ground over world rectangle <paramref name="rect"/> (x0, z0, x1, z1) changed (a terrain patch, docs/game/terrain-patches.md): every level
+    /// bakes it again over the next frames, as many texels a frame as a first bake's chunk.
+    /// </summary>
+    public void GroundChanged(Vector4 rect)
+    {
+        if (_cacheAlbedo is null) return;
+
+        for (int k = 0; k < CacheLevels; k++) _groundChanged.Add((rect, k));
+    }
+
+    /// <summary>
+    /// Bakes this frame's share of <see cref="_groundChanged"/>: a level being built starts again, one not baked has nothing to do, a baked one bakes
+    /// the rows of the rectangle it holds that the budget reaches.
+    /// </summary>
+    void BakeGroundChanged(ref IGpuCommandList? cmd, ref TerrainConstants c, Span<(int X, int Y, int W, int H)> rects)
+    {
+        long budget = (long)CacheBuildRows * CacheSide;
+        int n = 0;
+        while (n < _groundChanged.Count && budget > 0)
+        {
+            var (rect, k) = _groundChanged[n];
+            if (_cacheBuilt[k] >= 0) _cacheBuilt[k] = 0;
+
+            var origin = _cacheOrigin[k];
+            float texel = origin.Z, side = texel * CacheSide;
+            float x0 = MathF.Max(rect.X, origin.X), x1 = MathF.Min(rect.Z, origin.X + side);
+            float z0 = MathF.Max(rect.Y, origin.Y), z1 = MathF.Min(rect.W, origin.Y + side);
+            if (origin.W <= 0 || x0 >= x1 || z0 >= z1)
+            {
+                _groundChanged.RemoveAt(n);
+                continue;
+            }
+
+            long columns = (long)MathF.Ceiling((x1 - x0) / texel);
+            long rows = Math.Max(1, Math.Min((long)MathF.Ceiling((z1 - z0) / texel), budget / columns));
+            float end = MathF.Min(z1, z0 + rows * texel);
+            Bake(ref cmd, k, new Vector2(origin.X, origin.Y), texel, ref c, rects[..Wrapped(rects, 0, x0, x1, z0, end, texel)]);
+            budget -= columns * rows;
+            if (end >= z1) _groundChanged.RemoveAt(n);
+            else _groundChanged[n++] = (rect with { Y = end }, k);
         }
     }
 
@@ -354,6 +404,7 @@ sealed class MaterialCache : IDisposable
         Array.Fill(_cacheBuilt, -1);
         Array.Clear(_cacheStale);
         Array.Clear(_cacheCursor);
+        _groundChanged.Clear();
     }
 
     /// <summary>

@@ -258,6 +258,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-mods/<id>.dat       Meitou only: code-mod state       (see Mod data)
   meitou-mods/environment.json  Meitou only: code mods in use  (see Mod data)
   meitou-mods/character-ids.json  Meitou only: characters' lasting ids  (see Character ids)
+  meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
 ```
 
 ### Mod data
@@ -279,6 +280,16 @@ An import (`SaveImport.Filter`) builds a new save without them, so mods start fr
 ### Weapon blood
 
 Meitou only (optional "Blood on weapons and gear", [blood-decals.md](../game/blood-decals.md#on-weapons-and-gear-meitou)): `meitou-weapon-blood.json` at the save folder's root, written with the other files (`SaveWeaponBlood`, `SaveGame.WeaponBlood`), kept by a clone, not a field of any original file. UTF-8 JSON `{ "format": 1, "weapons": [ { "hand": [type, C, CS, I, S], "amount", "wet", "colour": [r, g, b], "back", "worn": [8 levels] } ] }`: `hand` is the character's save handle (the identity that survives a load), `amount` 0..1, `wet` 0..1, `colour` the victim's blood (0..1), `worn` (optional) the stain the character's worn items keep on each of the body's first 8 parts (0..1). An entry with only worn stains has an amount of 0; an entry with neither is dropped. Older files have no `worn` and read as before, and older builds skip it. Missing, unreadable or another format reads as no entries. **Observed** (2026-11-12, a scratch save written and read back, win-x64).
+
+
+### Terrain patches
+
+Meitou only ([terrain patches](../game/terrain-patches.md)): `meitou-terrain.dat` at the save folder's root, written with the other files
+(`SaveTerrainPatches`, `SaveGame.TerrainPatches`) only while a patch is in force; a clone keeps it. Little-endian: magic `MTRP`, format (int32 1),
+patch count (int32, at most 4096), then each patch in force order: the id's UTF-8 byte count (int32, 1..1024) and bytes, first column, first row,
+columns and rows (int32 each, sides 1..2049, inside the heightmap), whether every sample applies (byte 1 or 0), the raw samples (uint16 each,
+row-major), and when not every one applies a bit per sample (row-major, lowest bit first) marking those that do. Missing reads as no
+patches; unreadable or another format loads none, with a note.
 
 ### Character ids
 

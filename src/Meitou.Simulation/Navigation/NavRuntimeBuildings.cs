@@ -45,6 +45,12 @@ public sealed class NavRuntimeBuildings
     public NavRuntimeShapes Shapes { get; } = new();
 
     /// <summary>
+    /// The terrain patches the zone builds stand on (docs/game/terrain-patches.md): the game's, taken up by <see cref="NavSystem.FollowTerrain"/>
+    /// when it builds the zones under a change again; none by default.
+    /// </summary>
+    public TerrainEditLayer Terrain { get; } = new();
+
+    /// <summary>
     /// Replaces the player's towns. The caller builds the zones they reach again (<see cref="NavSystem.SetPlayerTowns"/>).
     /// </summary>
     public void SetFoliageTowns(PlayerFoliageTowns towns) => _foliageTowns = towns;

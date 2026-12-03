@@ -256,6 +256,7 @@ sealed class GameMods(GameHost host)
         if (enabled.Count == 0) return;
         LogEnabled(enabled.Count);
         Mods = ModHost.Load(Options(enabled, db, data, disabled));
+        Mods.Terrain.Host = host;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
         Mods.Graphics.Bind(host.WorldOptions.Post);
@@ -275,6 +276,7 @@ sealed class GameMods(GameHost host)
         LogEnabled(enabled.Count);
         prepared.Start(Options(enabled, db, data));
         Mods = prepared;
+        Mods.Terrain.Host = host;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
         Mods.Graphics.Bind(host.WorldOptions.Post);

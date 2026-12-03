@@ -336,9 +336,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
     HeightWindow _fine;
 
     /// <summary>
-    /// The whole-world raw heights.
+    /// The whole-world raw heights; a terrain patch makes a new array (<see cref="PatchCoarse"/>), so a snapshot keeps the one it took.
     /// </summary>
-    readonly ushort[] _coarse;
+    ushort[] _coarse;
+
+    /// <summary>
+    /// Counts the changes of the drawn heights in place (<see cref="GroundChanged"/>): what was made from a snapshot of an older count is made again
+    /// (<see cref="HeightSnapshot.Version"/>).
+    /// </summary>
+    int _heightsVersion;
 
     /// <summary>
     /// The coarse grid's side in samples.
@@ -456,7 +462,81 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// <summary>
     /// The height sources as they are now, for a worker thread (render thread only: the fine window is swapped there).
     /// </summary>
-    internal HeightSnapshot Snapshot() => new(_coarse, _coarseSize, _fine, _fineBand);
+    internal HeightSnapshot Snapshot() => new(_coarse, _coarseSize, _fine, _fineBand, _heightsVersion);
+
+    /// <summary>
+    /// The whole-world raw heights as they are drawn now (<see cref="PatchCoarse"/> replaces them).
+    /// </summary>
+    public ushort[] Coarse => _coarse;
+
+    /// <summary>
+    /// The side of <see cref="Coarse"/> in samples.
+    /// </summary>
+    public int CoarseSize => _coarseSize;
+
+    /// <summary>
+    /// Puts terrain patches' heights (docs/game/terrain-patches.md) into the whole-world grid: each of <paramref name="areas"/> (full-resolution
+    /// windows of the changed rectangles) gives the coarse samples it holds, written into a new array and the coarse texture, and widens the bounds by
+    /// its <paramref name="bounds"/>.
+    /// </summary>
+    internal void PatchCoarse(IReadOnlyList<HeightWindow> areas, IReadOnlyList<TerrainHeightBounds.Patch> bounds)
+    {
+        int step = (WorldLayout.HeightmapSize - 1) / (_coarseSize - 1);
+        var coarse = (ushort[])_coarse.Clone();
+        using (var batch = _gpu.Uploads.Begin())
+        {
+            for (int k = 0; k < areas.Count; k++)
+            {
+                _bounds.Apply(bounds[k]);
+                if (CoarseSamples(areas[k], step, coarse) is not { } part) continue;
+
+                batch.Write(_coarseTexture.Texture, 0, 0, Rect(part.Column, part.Row, part.Columns, part.Raw.Length / part.Columns),
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes(part.Raw.AsSpan()));
+            }
+        }
+
+        _coarse = coarse;
+    }
+
+    /// <summary>
+    /// Copies the coarse grid's samples that <paramref name="area"/> (a full-resolution window) holds into <paramref name="coarse"/>: their first
+    /// column and row in the grid, the columns, and the samples row-major; null when it holds none.
+    /// </summary>
+    (int Column, int Row, int Columns, ushort[] Raw)? CoarseSamples(HeightWindow area, int step, ushort[] coarse)
+    {
+        int i0 = (area.Column0 + step - 1) / step, i1 = (area.Column0 + area.Columns - 1) / step;
+        int j0 = (area.Row0 + step - 1) / step, j1 = (area.Row0 + area.Rows - 1) / step;
+        if (i1 < i0 || j1 < j0) return null;
+
+        int columns = i1 - i0 + 1;
+        var raw = new ushort[columns * (j1 - j0 + 1)];
+        for (int j = j0; j <= j1; j++)
+        {
+            for (int i = i0; i <= i1; i++)
+            {
+                ushort sample = area.Raw[(j * step - area.Row0) * area.Columns + i * step - area.Column0];
+                raw[(j - j0) * columns + i - i0] = sample;
+                coarse[j * _coarseSize + i] = sample;
+            }
+        }
+
+        return (i0, j0, columns, raw);
+    }
+
+    /// <summary>
+    /// The drawn heights over heightmap <paramref name="rectangles"/> (ends excluded) changed (a terrain patch, docs/game/terrain-patches.md): the
+    /// material baked from them there is baked again, and what was made from an older snapshot is made again (<see cref="HeightSnapshot.Version"/>).
+    /// </summary>
+    internal void GroundChanged(IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> rectangles)
+    {
+        _heightsVersion++;
+        foreach (var (column0, row0, column1, row1) in rectangles)
+        {
+            var (x0, z0) = WorldLayout.FromSample(column0 - 1, row0 - 1);
+            var (x1, z1) = WorldLayout.FromSample(column1, row1);
+            _materialCache.GroundChanged(new Vector4((float)x0, (float)z0, (float)x1, (float)z1));
+        }
+    }
 
     /// <summary>
     /// Draws <paramref name="next"/>'s window from now on and widens the bounds by its patch (once).

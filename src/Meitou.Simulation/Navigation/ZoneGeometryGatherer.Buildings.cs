@@ -39,9 +39,19 @@ internal sealed partial class ZoneGeometryGatherer
 
     /// <summary>
     /// Hash of the buildings that shape the zone's mesh (id, position with height, full rotation, destroyed) in the style of the original's zone hash
-    /// (docs/game/pathfinding.md, "Hash"): the cache key of a built mesh. Changes when a mod adds, moves or removes a building.
+    /// (docs/game/pathfinding.md, "Hash"), and of the terrain patches under it: the cache key of a built mesh. Changes when a mod adds, moves or
+    /// removes a building or reshapes the ground there. Takes the navmesh's terrain patches for the gather that follows (<see cref="TakeTerrain"/>).
     /// </summary>
     public uint BuildingHash(ZoneCoordinate zone, float margin = DefaultMargin)
+    {
+        TakeTerrain();
+        return HashOf(zone, margin);
+    }
+
+    /// <summary>
+    /// <see cref="BuildingHash"/> on the terrain patches already taken.
+    /// </summary>
+    uint HashOf(ZoneCoordinate zone, float margin)
     {
         var (ox, oz) = WorldLayout.ZoneOrigin(zone);
         var min = new Vector2((float)ox, (float)oz);
@@ -63,7 +73,24 @@ internal sealed partial class ZoneGeometryGatherer
             if (b.PlayerOwned) hash = Combine(hash, 0x9a7e2u);   // its wall top is seeded (AddLinkedWallSeeds)
         }
         hash = CombineShapes(hash, zone);
+        hash = CombineTerrain(hash, zone, margin);
         return IncludeFoliage ? CombineTowns(hash, zone) : hash;
+    }
+
+    /// <summary>
+    /// <paramref name="hash"/> with the terrain patches the zone's gather reads (<see cref="TerrainPatches.Stamp"/> over the zone, its margin and the
+    /// samples past it); unchanged when there is none, so the keys of every other zone stay as they were.
+    /// </summary>
+    uint CombineTerrain(uint hash, ZoneCoordinate zone, float margin)
+    {
+        int reach = (int)Math.Ceiling(margin / WorldLayout.SampleSpacing) + 2;
+        int column0 = zone.X * WorldLayout.SamplesPerZone - reach;
+        int row0 = zone.Y * WorldLayout.SamplesPerZone - reach;
+        int side = WorldLayout.SamplesPerZone + 1 + 2 * reach;
+        ulong stamp = _gatherTerrain.Current.Stamp(column0, row0, column0 + side, row0 + side);
+        if (stamp == 0) return hash;
+
+        return Combine(Combine(hash, (uint)stamp), (uint)(stamp >> 32));
     }
 
     /// <summary>
@@ -106,7 +133,7 @@ internal sealed partial class ZoneGeometryGatherer
         foreach (var shape in NearShapes(g.Zone))
             AddRuntimeShape(g, shape);
         g.BuildingLastTriangle = g.TriangleCount;
-        g.BuildingHash = knownHash ?? BuildingHash(g.Zone, g.Margin);
+        g.BuildingHash = knownHash ?? HashOf(g.Zone, g.Margin);
     }
 
     /// <summary>

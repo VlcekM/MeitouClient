@@ -129,6 +129,11 @@ public sealed class SaveGame
     public byte[]? LastingIds { get; set; }
 
     /// <summary>
+    /// The bytes of <c>meitou-terrain.dat</c> (the terrain patches in force, <see cref="SaveTerrainPatches"/>); null when the save has none.
+    /// </summary>
+    public byte[]? TerrainPatches { get; set; }
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];
@@ -198,7 +203,8 @@ public sealed class SaveGame
     }
 
     /// <summary>
-    /// The files beside the record files: the portraits and Meitou's own (mod data, mod environment, level edits, weapon blood, lasting ids).
+    /// The files beside the record files: the portraits and Meitou's own (mod data, mod environment, level edits, weapon blood, lasting ids, terrain
+    /// patches).
     /// </summary>
     void ReadSidecars(SaveFolder folder)
     {
@@ -208,6 +214,7 @@ public sealed class SaveGame
         foreach (var (zone, name) in folder.LevelEditFiles) LevelEdits[zone] = folder.ReadAllBytes(name);
         if (folder.Exists(SaveFolder.WeaponBloodName)) WeaponBlood = folder.ReadAllBytes(SaveFolder.WeaponBloodName);
         if (folder.Exists(SaveFolder.LastingIdsName)) LastingIds = folder.ReadAllBytes(SaveFolder.LastingIdsName);
+        if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
     }
 
     /// <summary>
@@ -393,6 +400,7 @@ public sealed class SaveGame
         foreach (var (zone, bytes) in LevelEdits) copy.LevelEdits[zone] = bytes.ToArray();
         copy.WeaponBlood = WeaponBlood?.ToArray();
         copy.LastingIds = LastingIds?.ToArray();
+        copy.TerrainPatches = TerrainPatches?.ToArray();
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

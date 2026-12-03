@@ -35,6 +35,12 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
     bool _hasRequested;
 
     /// <summary>
+    /// The <see cref="HeightSnapshot.Version"/> the last grid was asked for at: another one is asked for when the heights changed in place (a terrain
+    /// patch).
+    /// </summary>
+    int _heightsVersion;
+
+    /// <summary>
     /// The grid's bottom level, its vertex buffer and its record (null before the first build).
     /// </summary>
     public MetalBottomLevel? Bottom { get; private set; }
@@ -69,10 +75,12 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
         if (_job is { IsCompleted: true }) Install(builds);
 
         var wanted = new Vector3(MathF.Round(eye.X / spacing) * spacing, 0, MathF.Round(eye.Z / spacing) * spacing);
-        bool far = !_hasRequested || MathF.Max(MathF.Abs(wanted.X - _requested.X), MathF.Abs(wanted.Z - _requested.Z)) > Side / 8;
+        bool far = !_hasRequested || heights.Version != _heightsVersion
+            || MathF.Max(MathF.Abs(wanted.X - _requested.X), MathF.Abs(wanted.Z - _requested.Z)) > Side / 8;
         if (!far || _job is not null) return;
 
         _hasRequested = true;
+        _heightsVersion = heights.Version;
         _requested = wanted;
         _job = Task.Run(() => (wanted, Sample(wanted, heights)));
 

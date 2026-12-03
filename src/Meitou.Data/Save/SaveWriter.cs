@@ -60,8 +60,8 @@ public sealed class SaveWriter(SaveGame game)
     }
 
     /// <summary>
-    /// Every file of the save into the working folder: the record files, the rejected files carried on as read, the portraits, the mod data and
-    /// the level edits.
+    /// Every file of the save into the working folder: the record files, the rejected files carried on as read, the portraits, the mod data, the
+    /// level edits, the weapon blood and the terrain patches.
     /// </summary>
     void WriteFiles(string work)
     {
@@ -76,6 +76,8 @@ public sealed class SaveWriter(SaveGame game)
         WriteLevelEdits(work);
         if (_game.WeaponBlood is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.WeaponBloodName), _game.WeaponBlood);
+        if (_game.TerrainPatches is not null)
+            File.WriteAllBytes(Path.Combine(work, SaveFolder.TerrainPatchesName), _game.TerrainPatches);
     }
 
     /// <summary>

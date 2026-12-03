@@ -37,6 +37,14 @@ public sealed class NavSystem : IDisposable
     /// The terrain height for a placement that has no height of its own.
     /// </summary>
     readonly Func<double, double, float> _placementHeight;
+    /// <summary>
+    /// The game install the long-range grid's terrain is read from.
+    /// </summary>
+    readonly GameInstall _install;
+    /// <summary>
+    /// The simulation's terrain height, which the long-range grid falls back to off its window.
+    /// </summary>
+    readonly Func<float, float, float> _terrainHeight;
 
     /// <summary>
     /// The navigation of a game over <paramref name="levels"/>: the walkability with the long-range grid built from <paramref name="terrainHeight"/>
@@ -53,6 +61,8 @@ public sealed class NavSystem : IDisposable
     {
         this._levels = levels;
         this._db = db;
+        this._install = install;
+        this._terrainHeight = terrainHeight;
         _placementHeight = (x, z) => terrainHeight((float)x, (float)z);
         _footprints = new(() => new BuildingFootprints(install, db, levels));
 
@@ -60,10 +70,12 @@ public sealed class NavSystem : IDisposable
         // the start.
         Walkability = new NavmeshWalkability(
             terrainHeight,
-            routeTerrain: () => ReadRouteTerrain(install, terrainHeight),
+            routeTerrain: ReadRouteTerrain,
             routeObstacles: () =>
                 [.. _footprints.Value.Obstacles(levels.Buildings(), levels, _placementHeight),
                 .. _footprints.Value.FeatureObstacles(_placementHeight)]);
+        _terrainSeen = TerrainEditLayer.Shared.Current;
+        Runtime.Terrain.Publish(_terrainSeen);
         _service = new NavMeshService(install, db, levels, Walkability, settings, cache, Runtime);
         Walkability.KeepStanding = _service.KeepAt;
         Walkability.DoorGeometry = new NavDoorGeometry(install, db);
@@ -149,15 +161,145 @@ public sealed class NavSystem : IDisposable
     /// </summary>
     public Task<NavZoneReady> RebuildZoneFresh(ZoneCoordinate zone) => _service.RebuildFresh(zone);
 
+    #endregion
+
+    #region Terrain patches
+
     /// <summary>
-    /// The long-range grid's terrain: the heightmap downsampled by 2, read once, falling back to <paramref name="terrainHeight"/> off its window.
+    /// Heightmap samples past a changed patch whose zones are built again: the gather's margin (72 units) and the sample past it.
     /// </summary>
-    static Func<float, float, float> ReadRouteTerrain(GameInstall install, Func<float, float, float> terrainHeight)
+    const int TerrainReach = 6;
+
+    /// <summary>
+    /// Serialises <see cref="FollowTerrain"/>.
+    /// </summary>
+    readonly object _terrainGate = new();
+    /// <summary>
+    /// The game's terrain patches <see cref="FollowTerrain"/> last took up.
+    /// </summary>
+    TerrainPatches _terrainSeen;
+
+    /// <summary>
+    /// Serialises the long-range grid's terrain reads and updates.
+    /// </summary>
+    readonly object _routeTerrainGate = new();
+    /// <summary>
+    /// The terrain patches the long-range grid stands on; null until its terrain is read (<see cref="ReadRouteTerrain"/>).
+    /// </summary>
+    TerrainPatches? _routePatches;
+
+    /// <summary>
+    /// Takes up the game's terrain patches now in force (<see cref="TerrainEditLayer.Shared"/>, docs/game/terrain-patches.md): the zones loaded under a
+    /// changed patch are built again on the new ground, and the long-range grid there is worked out again in the background. Cheap when nothing
+    /// changed; the host calls it every frame and before a load asks for its zones.
+    /// </summary>
+    public void FollowTerrain()
     {
-        using var map = TerrainHeightmap.Open(install);
+        var current = TerrainEditLayer.Shared.Current;
+        TerrainPatches seen;
+        lock (_terrainGate)
+        {
+            seen = _terrainSeen;
+            if (ReferenceEquals(seen, current)) return;
+
+            _terrainSeen = current;
+            Runtime.Terrain.Publish(current);
+        }
+
+        var changed = current.ChangedSince(seen);
+        foreach (var zone in ZonesUnder(changed)) RebuildZone(zone);
+
+        _ = Task.Run(UpdateRouteTerrain);
+    }
+
+    /// <summary>
+    /// The zones whose gather reads a sample of <paramref name="rectangles"/> (heightmap samples, ends excluded).
+    /// </summary>
+    static IEnumerable<ZoneCoordinate> ZonesUnder(IEnumerable<(int Column0, int Row0, int Column1, int Row1)> rectangles)
+    {
+        var zones = new HashSet<ZoneCoordinate>();
+        foreach (var (column0, row0, column1, row1) in rectangles)
+        {
+            int x0 = ZoneOfSample(column0 - TerrainReach - 1), x1 = ZoneOfSample(column1 - 1 + TerrainReach);
+            int z0 = ZoneOfSample(row0 - TerrainReach - 1), z1 = ZoneOfSample(row1 - 1 + TerrainReach);
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++) zones.Add(new ZoneCoordinate(x, z));
+            }
+        }
+
+        return zones;
+    }
+
+    /// <summary>
+    /// The zone column or row of heightmap column or row <paramref name="sample"/>, clamped into the grid.
+    /// </summary>
+    static int ZoneOfSample(int sample) => Math.Clamp(sample / WorldLayout.SamplesPerZone, 0, WorldLayout.ZoneCount - 1);
+
+    /// <summary>
+    /// The long-range grid's terrain: the heightmap downsampled by 2 under the navmesh's terrain patches, read once, falling back to the simulation's
+    /// terrain height off its window.
+    /// </summary>
+    Func<float, float, float> ReadRouteTerrain()
+    {
+        var layer = new TerrainEditLayer();
+        lock (_routeTerrainGate)
+        {
+            _routePatches = Runtime.Terrain.Current;
+            layer.Publish(_routePatches);
+        }
+
+        using var map = TerrainHeightmap.Open(TerrainHeightmap.PathOf(_install), layer);
         var raw = map.Downsample(2, out int size);
         var grid = new HeightWindow(0, 0, 2, size, size, raw);
-        return (x, z) => grid.TryHeightAt(x, z, out float h) ? h : terrainHeight(x, z);
+        return (x, z) => grid.TryHeightAt(x, z, out float h) ? h : _terrainHeight(x, z);
+    }
+
+    /// <summary>
+    /// Works the long-range grid out again where the navmesh's terrain patches changed since it last stood on them; nothing before its terrain is
+    /// read, which reads them then.
+    /// </summary>
+    void UpdateRouteTerrain()
+    {
+        lock (_routeTerrainGate)
+        {
+            if (_routePatches is null) return;
+        }
+
+        // Waits for a build under way, outside the gate the build's terrain read takes.
+        var coarse = Walkability.Coarse;
+        coarse.Warm();
+        lock (_routeTerrainGate)
+        {
+            if (_routePatches is not { } seen) return;
+
+            var current = Runtime.Terrain.Current;
+            var changed = current.ChangedSince(seen);
+            if (changed.Count == 0) return;
+
+            var layer = new TerrainEditLayer();
+            layer.Publish(current);
+            using var map = TerrainHeightmap.Open(TerrainHeightmap.PathOf(_install), layer);
+            foreach (var rectangle in changed) UpdateRouteCells(coarse, map, rectangle);
+
+            _routePatches = current;
+        }
+    }
+
+    /// <summary>
+    /// Works <paramref name="coarse"/>'s cells over heightmap <paramref name="rectangle"/> out again from <paramref name="map"/>.
+    /// </summary>
+    void UpdateRouteCells(CoarseRoute coarse, TerrainHeightmap map, (int Column0, int Row0, int Column1, int Row1) rectangle)
+    {
+        int reach = 2 * CoarseRoute.Cell / WorldLayout.SampleSpacing + 2;
+        int column0 = Math.Max(0, (rectangle.Column0 - reach) & ~1), row0 = Math.Max(0, (rectangle.Row0 - reach) & ~1);
+        int column1 = Math.Min(map.Size - 1, rectangle.Column1 + reach), row1 = Math.Min(map.Size - 1, rectangle.Row1 + reach);
+        var window = map.ReadWindow(column0, row0, (column1 - column0) / 2 + 1, (row1 - row0) / 2 + 1, 2);
+
+        var (minX, minZ) = WorldLayout.FromSample(rectangle.Column0, rectangle.Row0);
+        var (maxX, maxZ) = WorldLayout.FromSample(rectangle.Column1, rectangle.Row1);
+        coarse.TerrainChanged(new((float)minX, (float)minZ), new((float)maxX, (float)maxZ),
+            (x, z) => window.TryHeightAt(x, z, out float h) ? h : _terrainHeight(x, z));
     }
 
     #endregion

@@ -73,15 +73,48 @@ internal sealed class FoliageObstacles : IDisposable
     PlayerFoliageTowns _placedWith = PlayerFoliageTowns.None;
 
     /// <summary>
-    /// The placement reads <paramref name="install"/>, <paramref name="db"/> and <paramref name="levels"/>, and keeps the towns of
-    /// <paramref name="runtime"/> (null: none) away.
+    /// The terrain patches the foliage stands on (docs/game/terrain-patches.md); null: none.
     /// </summary>
-    public FoliageObstacles(GameInstall install, GameDatabase db, WorldLevelData levels, NavRuntimeBuildings? runtime = null)
+    readonly TerrainEditLayer? _terrain;
+
+    /// <summary>
+    /// The terrain patches the kept zones were placed on.
+    /// </summary>
+    TerrainPatches _placedOn = TerrainPatches.Empty;
+
+    /// <summary>
+    /// The placement reads <paramref name="install"/>, <paramref name="db"/> and <paramref name="levels"/>, keeps the towns of
+    /// <paramref name="runtime"/> (null: none) away, and stands the foliage on the patches of <paramref name="terrain"/> (null: none).
+    /// </summary>
+    public FoliageObstacles(GameInstall install, GameDatabase db, WorldLevelData levels, NavRuntimeBuildings? runtime = null,
+        TerrainEditLayer? terrain = null)
     {
         _install = install;
         _db = db;
         _levels = levels;
         _runtime = runtime;
+        _terrain = terrain;
+    }
+
+    /// <summary>
+    /// The kept zones a terrain patch set, changed or removed since they were placed touches are dropped: they are placed again on the ground as it
+    /// is now.
+    /// </summary>
+    void UseTerrain(TerrainPatches patches)
+    {
+        if (ReferenceEquals(patches, _placedOn)) return;
+
+        foreach (var (column0, row0, column1, row1) in patches.ChangedSince(_placedOn))
+        {
+            foreach (var zone in _foliageZones.Keys)
+            {
+                int c0 = zone.X * WorldLayout.SamplesPerZone - 1, r0 = zone.Y * WorldLayout.SamplesPerZone - 1;
+                int c1 = c0 + WorldLayout.SamplesPerZone + 3, r1 = r0 + WorldLayout.SamplesPerZone + 3;
+                if (column0 < c1 && c0 < column1 && row0 < r1 && r0 < row1) _foliageZones.TryRemove(zone, out _);
+            }
+        }
+
+        _placedOn = patches;
     }
 
     /// <summary>
@@ -111,6 +144,7 @@ internal sealed class FoliageObstacles : IDisposable
     public FoliageObstacle[][] Of(IReadOnlyList<ZoneCoordinate> zones)
     {
         UseTowns(_runtime?.FoliageTowns ?? PlayerFoliageTowns.None);
+        UseTerrain(_terrain?.Current ?? TerrainPatches.Empty);
 
         // The kept lists are taken before anything is dropped: a zone of this call that was kept is not placed again, so it must not be read
         // back from a store that was emptied meanwhile.
@@ -180,6 +214,7 @@ internal sealed class FoliageObstacles : IDisposable
             world = new FoliageWorld(_install, _db, _levels, _foliageCatalog, _overlayTiles, _layoutCache);
 
         world.ExtraTowns = _placedWith.Towns;
+        world.Terrain = _terrain;
 
         try
         {

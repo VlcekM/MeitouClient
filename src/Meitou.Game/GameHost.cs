@@ -560,6 +560,7 @@ sealed partial class GameHost(
             Session?.Dispose();
             ActionLogs.Dispose();
             Nav?.Dispose();
+            _terrainGround?.Dispose();
             RagdollGeometry?.Dispose();
             OwnedScene?.Dispose();
         }
@@ -601,7 +602,8 @@ sealed partial class GameHost(
         // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
         var simulation = Task.Run(() =>
         {
-            var grid = new Meitou.Data.World.GroundHeights(Scene.Window, Scene.Coarse, Scene.CoarseSize, WorldFrame.CoarseStep);
+            var grid = new Meitou.Data.World.GroundHeights(Scene.Window, Scene.Coarse, Scene.CoarseSize, WorldFrame.CoarseStep,
+                Meitou.Data.World.TerrainEditLayer.Shared);
             return (Grid: grid, Parts: BootSimulation(grid, interactive));
         });
         CreateRenderer(display, interactive);
@@ -629,6 +631,24 @@ sealed partial class GameHost(
         (Camera, Render) = WorldFrame.Setup(Scene, WorldOptions);
         Render.Grid = Battle.IsFlat;
     }
+
+    /// <summary>
+    /// The install's heightmap as the world was made, which the world in play reads when a terrain patch changes the ground under its characters;
+    /// opened on the first change.
+    /// </summary>
+    Data.World.TerrainHeightmap? _terrainGround;
+
+    /// <summary>
+    /// Lets the session's world move the characters standing on ground a terrain patch changes (docs/game/terrain-patches.md,
+    /// <see cref="Simulation.Ground.WorldTerrain.Ground"/>); the worlds loaded after it keep the reader.
+    /// </summary>
+    internal void FollowTerrainGround() =>
+        Session!.World.Terrain.Ground = (x, z, patches) => (_terrainGround ??= OpenTerrainGround()).HeightAt(x, z, patches);
+
+    /// <summary>
+    /// Opens the install's heightmap without patches.
+    /// </summary>
+    Data.World.TerrainHeightmap OpenTerrainGround() => Data.World.TerrainHeightmap.OpenBase(Data.World.TerrainHeightmap.PathOf(Install));
 
     /// <summary>
     /// Makes the world session: its clock from the game constants (read from the data when the population did not), its simulation settings
@@ -676,6 +696,7 @@ sealed partial class GameHost(
         Session.World.TakeIntoBackpack = Config.TakeIntoBackpack;
         Session.World.DropFromLoot = Config.DropFromLoot;
         Session.World.ActionLog = ActionLogs.Log;
+        FollowTerrainGround();
         Session.Simulation.SetFastSpeeds(Config.FastSpeed, Config.FastestSpeed);
         if (Gpu.Characters is { } nearChars)
             Session.World.NearRadius = nearChars.NearReach;   // every drawn character steps every tick (docs/simulation.md "Far cadence")
@@ -1471,6 +1492,7 @@ sealed partial class GameHost(
     {
         if (Nav is null || Population is null) return;
 
+        Nav.FollowTerrain();
         UpdateGateRegions(Nav);
         long now = Stopwatch.GetTimestamp();
 

@@ -63,6 +63,11 @@ public sealed partial class SaveFolder
     public const string LevelEditsDirectory = "meitou-level-edits";
 
     /// <summary>
+    /// Meitou's terrain patch file at the save's root (docs/game/terrain-patches.md, <see cref="SaveTerrainPatches"/>); the original ignores it.
+    /// </summary>
+    public const string TerrainPatchesName = "meitou-terrain.dat";
+
+    /// <summary>
     /// The <c>\</c> character, which names are normalised from.
     /// </summary>
     const char Backslash = (char)92;
