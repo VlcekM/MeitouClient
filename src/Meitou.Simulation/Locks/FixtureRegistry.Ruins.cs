@@ -223,11 +223,31 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public HashSet<string> PlayerOwnedIn(PopulationData data, int site, int player)
     {
-        bool guests = data.Guests.ExcludedAt(site) is not null && data.ResidentAdmit(site, player) is not null;
+        bool guests = GuestsAt(data, site, player);
         bool Players(TownBuilding b) => guests ? Granted(data, site, b, player) : IsPlayers(data, site, b, player);
 
         return [.. data.Sites[site].Buildings.Where(Players).Select(b => b.Key)];
     }
+
+    /// <summary>
+    /// Whether the player's ownership keeps a resident of another faction out of building <paramref name="key"/> of town <paramref name="site"/>
+    /// (-1: none), for the AI's homes and the town's artifacts as for its housing (<see cref="PlayerOwnedIn"/>): in a player town a code mod lets
+    /// guests into, only a building the player was given (<see cref="Granted"/>); elsewhere one the player owns (<see cref="OwnsBuilding"/>).
+    /// </summary>
+    public bool KeepsResidentsOut(PopulationData data, int site, string key, int player)
+    {
+        if (site < 0 || site >= data.Sites.Count || !GuestsAt(data, site, player)) return OwnsBuilding(key, player);
+
+        return data.Sites[site].Buildings.FirstOrDefault(b => b.Key == key) is { } building
+            ? Granted(data, site, building, player)
+            : OwnsBuilding(key, player);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a player town a code mod lets guests into (<see cref="GuestResidents"/>).
+    /// </summary>
+    static bool GuestsAt(PopulationData data, int site, int player) =>
+        data.Guests.ExcludedAt(site) is not null && data.ResidentAdmit(site, player) is not null;
 
     /// <summary>
     /// Whether the player was given a town building: bought or taken over, else (its town not registered) saved as theirs.

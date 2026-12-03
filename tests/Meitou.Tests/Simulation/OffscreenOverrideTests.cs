@@ -371,10 +371,12 @@ public class OffscreenOverrideTests
         });
     }
 
-    [Fact]
-    public void A_player_town_makes_no_residents_unless_a_mod_lets_other_factions_in_and_the_flag_is_saved_in_its_name()
+    /// <summary>
+    /// Testville as the player's faction's town: it lists a squad of the Others (21, template 14) and one of the Strangers (22, template 15)
+    /// besides its own.
+    /// </summary>
+    static PopulationData GuestTown()
     {
-        // Testville is the player's faction's; it lists a squad of the Others (21) and one of the Strangers (22) besides its own.
         var r = SyntheticTown.Ref;
         FcsRecord Template(string id, string faction)
         {
@@ -388,12 +390,17 @@ public class OffscreenOverrideTests
         var db = SyntheticTown.Database(extra: extra,
             changeTown: t => t.References["residents"] = [.. t.References["residents"], r("14-t", 1, 0), r("15-t", 1, 0)]);
         var made = SyntheticTown.Data(db);
-        var data = new PopulationData
+        return new PopulationData
         {
             Db = made.Db, Sites = made.Sites, Factions = made.Factions, PlayerFaction = made.FactionIndex("20-t"), Relations = made.Relations,
             SiteFactions = made.SiteFactions, States = new PopulationTests.FixedStates(),
         };
+    }
 
+    [Fact]
+    public void A_player_town_makes_no_residents_unless_a_mod_lets_other_factions_in_and_the_flag_is_saved_in_its_name()
+    {
+        var data = GuestTown();
         using (var plain = World(data))
         {
             Focus(plain, SyntheticTown.Centre, 170);
@@ -415,5 +422,50 @@ public class OffscreenOverrideTests
             Assert.Equal(1, PopulationSystem.DropUnownedGuestResidents(loaded, _ => false));
             Assert.Null(data.Guests.OwnerOf(0));
         });
+    }
+
+    [Fact]
+    public void A_guest_in_a_player_town_keeps_its_home_though_the_town_makes_the_building_the_players()
+    {
+        // The Others' squad (14) with an AI package, housed in Testville's only house, whose door the town's faction, the player's, owns: in a
+        // player town every building is the player's so, and only one the player was given keeps a guest out.
+        var r = SyntheticTown.Ref;
+        var package = SyntheticTown.Rec("60-t", FcsRecordType.AiPackage, "Guest");
+        var others = SyntheticTown.Rec("21-t", FcsRecordType.Faction, "Others");
+        var guest = SyntheticTown.Rec("14-t", FcsRecordType.SquadTemplate, "Guests");
+        guest.References["squad"] = [r("2-t", 2)];
+        guest.References["faction"] = [r("21-t")];
+        guest.References["AI packages"] = [r("60-t", 0)];
+        var house = SyntheticTown.Rec("52-t", FcsRecordType.Building, "House");
+        house.References["doors"] = [r("56-t")];
+        var door = SyntheticTown.Rec("56-t", FcsRecordType.Building, "Door");
+        var db = SyntheticTown.Database(residentSquads: 0, extra: [package, others, guest, house, door],
+            changeTown: t => t.References["residents"] = [r("14-t", 1, 0)]);
+        var at = SyntheticTown.Centre + new Vector3(0, 0, 100);
+        var zone = WorldLayout.ZoneOf(at.X, at.Z);
+        var home = new TownBuilding("house", "52-t", "house", at, 0, false, false, [])
+        {
+            Zone = zone, CanHouse = true,
+        };
+        var made = PopulationData.Create(db, [new TownPlacement("inst", "30-t", SyntheticTown.Centre, null)],
+            buildings: new Dictionary<string, List<TownBuilding>> { ["inst"] = [home] });
+        var data = new PopulationData
+        {
+            Db = made.Db, Sites = made.Sites, Factions = made.Factions, PlayerFaction = made.FactionIndex("20-t"), Relations = made.Relations,
+            SiteFactions = [made.FactionIndex("20-t")], States = new PopulationTests.FixedStates(),
+        };
+        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+        using var world = new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, walk,
+            SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Movement | StandardParts.Ai,
+                new PopulationSettings { CheckEveryTicks = 1 }).Systems);
+        world.Player.Faction = data.PlayerFaction;
+        Assert.True(Population(world).AllowGuestResidents(world, 0, "mod.a", true));
+        world.Fixtures.RegisterSite(world, data, 0);
+
+        Focus(world, SyntheticTown.Centre, 60);
+
+        var squad = Assert.Single(world.Squads.All, s => s.TemplateId == "14-t");
+        Assert.Same(home, squad.HomeBuilding);
+        Assert.True(world.Fixtures.OwnsBuilding(home.Key, data.PlayerFaction));
     }
 }

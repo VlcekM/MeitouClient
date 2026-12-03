@@ -164,7 +164,7 @@ public sealed partial class PopulationSystem
         var gearHomes = new List<(uint Base, TownBuilding Building)>();
         foreach (var b in site.Buildings)
         {
-            if (!b.Furnished || playerId is not null && b.OwnerFactionId == playerId || world.Fixtures.OwnsBuilding(b.Key, player)
+            if (!b.Furnished || playerId is not null && b.OwnerFactionId == playerId || world.Fixtures.KeepsResidentsOut(_data, town.Site, b.Key, player)
                 || !templateOf.TryGetValue(b, out var t))
                 continue;
 
