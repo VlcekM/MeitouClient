@@ -252,6 +252,58 @@ public class DecisionTests
     }
 
     /// <summary>
+    /// The rig's fighter made an animal and set to bodyguard its mate: the jobs are 45 Bodyguard and 289, the animals' Staying close
+    /// (docs/game/ai-tasks.md "Perma-jobs"), and 289 runs the follow (45 has nothing to do while nobody is threatened).
+    /// </summary>
+    static TaskStartTests.Rig AnimalBodyguard(bool fix)
+    {
+        var rig = Quiet();
+        rig.World.AnimalStayCloseFix = fix;
+        var (guard, charge) = (rig.Fighter, rig.Mate);
+        rig.Cold(guard).Fighter = new Fighter(null) { IsAnimal = true };
+        rig.Say(new AddOrderJob([guard], TaskType.Bodyguard, charge) { Tick = rig.World.Tick });
+        RunUntil(rig, () => rig.Task(guard) == CharacterTask.Follow, 2 * ProductionSystem.JobCheckTicks + 2, "following its charge");
+
+        Assert.Equal(new[] { TaskType.Bodyguard, TaskType.Unnamed289 }, rig.Cold(guard).Jobs.Select(j => j.Type));
+        Assert.Equal((TaskType.Unnamed289, TaskSource.Job), (rig.Cold(guard).Running!.Row, rig.Cold(guard).Running!.Source));
+        return rig;
+    }
+
+    /// <summary>
+    /// The game's rule (<see cref="World.AnimalStayCloseFix"/> off): the jobs switch gates 289, so an animal bodyguard stops following when its
+    /// jobs are turned off (docs/optional-fixes.md "Animal bodyguards stop with jobs off"). Catches 289 treated as one of the exempt types.
+    /// </summary>
+    [Fact]
+    public void An_animal_bodyguard_stops_following_with_the_jobs_switch_off_as_in_the_game()
+    {
+        using var rig = AnimalBodyguard(fix: false);
+        var guard = rig.Fighter;
+        rig.Say(new OrdersCommand([guard], CharacterOrders.Jobs, On: false) { Tick = rig.World.Tick });
+        RunUntil(rig, () => rig.Task(guard) != CharacterTask.Follow, 2 * ProductionSystem.JobCheckTicks + 2, "the follow stopping");
+
+        Assert.False(PermaJobs.IgnoresSwitch(rig.World, TaskType.Unnamed289));
+        Assert.Contains($"5 Jobs [1] {(int)TaskType.Unnamed289}: jobs switch off", rig.Cold(guard).Decision!.Lines);
+    }
+
+    /// <summary>
+    /// The Fixes setting (<see cref="World.AnimalStayCloseFix"/> on): 289 runs with the jobs switch off as a person's 31 does, so an animal
+    /// bodyguard keeps following its charge. Catches the setting not reaching the job passes.
+    /// </summary>
+    [Fact]
+    public void An_animal_bodyguard_keeps_following_with_the_jobs_switch_off_under_the_fix()
+    {
+        using var rig = AnimalBodyguard(fix: true);
+        var guard = rig.Fighter;
+        rig.Say(new OrdersCommand([guard], CharacterOrders.Jobs, On: false) { Tick = rig.World.Tick });
+        for (int t = 0; t < 2 * ProductionSystem.JobCheckTicks + 2; t++) rig.World.RunTick();
+
+        Assert.True(PermaJobs.IgnoresSwitch(rig.World, TaskType.Unnamed289));
+        Assert.Equal(CharacterTask.Follow, rig.Task(guard));
+        Assert.Equal((TaskType.Unnamed289, TaskSource.Job), (rig.Cold(guard).Running!.Row, rig.Cold(guard).Running!.Source));
+        Assert.Equal(0, (int)(rig.Cold(guard).Orders & CharacterOrders.Jobs));
+    }
+
+    /// <summary>
     /// A plain material (item function 0) for the implicit ditch job 242 (Ditch items, on in a new game) to carry to the rig's store.
     /// </summary>
     static void GiveWater(TaskStartTests.Rig rig) =>

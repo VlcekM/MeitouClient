@@ -869,6 +869,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
             Toggle: new("Reorder research freely", () => menu.Config.FixResearchOrder,
                 v => { menu.Config.FixResearchOrder = v; menu.ResearchOrderChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Animal bodyguards keep following",
+            "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. "
+            + "In the game it stops following until its jobs are turned back on.",
+            Toggle: new("Animal bodyguards keep following", () => menu.Config.FixAnimalStayClose,
+                v => { menu.Config.FixAnimalStayClose = v; menu.AnimalStayCloseChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

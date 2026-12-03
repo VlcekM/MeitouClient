@@ -5,6 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.25.0
 
+- Animals set to bodyguard someone keep following with their jobs off (Animal bodyguards keep following, Fixes option)
 - Character editor: standing bar patrons leave room for seated characters' legs (#1856)
 - Simulation math (trigonometry, powers, logarithms, rotations) is correctly rounded, so the scripted replays hash the same on Windows and Linux (#1656)
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)

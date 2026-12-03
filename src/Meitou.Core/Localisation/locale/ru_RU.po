@@ -6272,3 +6272,9 @@ msgstr "{1,num} ярд."
 #. machine-translated
 msgid "{1}ft/s"
 msgstr "{1} фут/с"
+
+msgid "Animal bodyguards keep following"
+msgstr "Животные-телохранители продолжают следовать"
+
+msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
+msgstr "Животное, которое вы назначили телохранителем, продолжает следовать за подопечным, когда вы отключаете ему работы, как это делают люди. В игре оно перестаёт следовать, пока работы снова не включат."

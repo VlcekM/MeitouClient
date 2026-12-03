@@ -149,7 +149,7 @@ sealed class OrdersPanel(PlayerInterface player)
             if (job.Type == Data.Gameplay.Ai.TaskType.SlaveObedience && ObedienceJob < 0) ObedienceJob = i;
 
             string id = "job:" + i.ToString(CultureInfo.InvariantCulture);
-            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(job.Type)) _dimmedJobs.Add(id);
+            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(player.Session.World, job.Type)) _dimmedJobs.Add(id);
 
             jobs.Add(new(id, (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + JobRowText(job)));
         }

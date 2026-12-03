@@ -572,6 +572,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool ResearchOrderFix { get; set; } = true;
     /// <summary>
+    /// An animal's Staying close (289, the companion a Bodyguard job adds for an animal) runs with the jobs switch off, as a person's Staying close
+    /// (31) does (Fixes settings, Meitou; <see cref="Production.PermaJobs.IgnoresSwitch(World, Meitou.Data.Gameplay.Ai.TaskType)"/>); off, the switch gates
+    /// it, so an animal bodyguard stops following when its jobs are off, as the game does (docs/optional-fixes.md "Animal bodyguards stop with jobs
+    /// off").
+    /// </summary>
+    public bool AnimalStayCloseFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").

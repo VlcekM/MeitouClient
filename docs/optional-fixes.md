@@ -101,6 +101,16 @@ original's behaviour), or is to get one.
   dropped onto Storage Boxes: Ore goes second, Small House dropped onto Tech Level 2 goes ahead of it, and Tech Level 2 dropped back onto the
   first entry (ahead of Small House) is refused.
 
+## Animal bodyguards stop with jobs off
+
+- **Original** (**Verified**, decompile, [perma-jobs](game/ai-tasks.md#perma-jobs)): Bodyguard (45) on a character adds a
+  Bodyguard job and a Staying close companion on the same target; for an animal receiver the companion is 289 instead of 31. Row 45 has no act of
+  its own: it only fights for its charge, and the companion does the following. The jobs switch gates every job but 16, 31, 45, 57, 58 and 250
+  (`FUN_14050c1c0`), so with the switch off a person's 31 keeps following and an animal's 289 does not; the jobs list draws the animal's "Staying close" row at
+  half alpha ([jobs list](game/ui-screens.md)).
+- **Fix** (Fixes setting "Animal bodyguards keep following", `World.AnimalStayCloseFix`, on by default): 289 also runs with the switch off
+  (`PermaJobs.IgnoresSwitch(World, TaskType)`), in the job passes and the jobs list's alpha alike.
+
 ## Upgrades that owe nothing (#1786)
 
 - **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` and the base data): an upgrade keeps each delivered amount and caps progress at 50

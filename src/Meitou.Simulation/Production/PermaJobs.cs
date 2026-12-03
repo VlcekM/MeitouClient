@@ -223,6 +223,13 @@ public static class PermaJobs
             or TaskType.SplintJob;
 
     /// <summary>
+    /// Whether the type runs with the jobs switch off in <paramref name="world"/>: the original's set (<see cref="IgnoresSwitch(TaskType)"/>), and
+    /// 289, the animals' staying close, while <see cref="World.AnimalStayCloseFix"/> is on (engine rule).
+    /// </summary>
+    public static bool IgnoresSwitch(World world, TaskType type) =>
+        IgnoresSwitch(type) || (type == TaskType.Unnamed289 && world.AnimalStayCloseFix);
+
+    /// <summary>
     /// The row's display text (TaskData +0x138, <c>FUN_140319a60</c>) for the jobs list; null when Meitou does not know it.
     /// </summary>
     public static string? Text(TaskType type) => type switch
