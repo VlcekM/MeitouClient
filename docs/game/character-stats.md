@@ -117,7 +117,7 @@ packet once, only when above 0 and not 1, and the weapon skill is read raw).
 
 ## Hunger, blood and parts
 
-**Verified** hunger thresholds: starts3, >=2 unpenalized, <2 penalized, <1 starving, <=0 death.
+**Verified** hunger thresholds: starts3, >=2 unpenalized, <2 penalized, <1 starving, <0 death ([Blood and KO](#blood-and-ko)).
 **Observed** (1.0.68 `FUN_140581770`, fresh-character factory): a squad template's `malnourished` flag sets an organic member's initial hunger to
 1.7 (170 on the HUD, constant `0x3fd9999a`), separately from its later free-food floor. `startoff- rebirth` (`1532935-rebirth.mod`) has the flag;
 The Slaves starts at 170. Changing between organic races in the creator keeps hunger; robots are reset to 3 (`FUN_14064e410`, `FUN_1405e9f40`).
@@ -204,8 +204,28 @@ word and the Toughness XP multiplier ([ui-screens.md](ui-screens.md#4-hud-mainba
 `KO mult` x 100 |h - s|/M + 50 x missing blood / capacity), k as in the [expression reference](#expression-reference). So a part n % below 0 adds
 k x (25 + 2.25 n) for the head, k x (25 + 1.25 n) for the chest or stomach, k x 0.5 n for a limb. In game (1.0.65, issue #134: whole body 20 at
 toughness 0/50/100; head, chest, stomach, arm, leg rows, two parts at once and missing blood, toughness 0/50/100) every reading fits within 0.02
-(0.2 for a part still sinking). Meitou: `MedicalState.KoTime`.
-Death: vital h-s<-M, blood<=-capacity or hunger<=0. Preserve KO/coma/death distinctions.
+(0.2 for a part still sinking). Meitou: `MedicalState.KoTime`. The blood term is not guarded (`divss` at `14064493f`): at capacity 0 it is 0 / 0, the
+timer NaN, and the next update's `timer > 0` test fails and writes 0 (`140652453`..`140652470`), so such a knock-out ends on that update (**Verified**,
+disassembly; Meitou: `KoTime` 0 at capacity 0).
+
+**Blood capacity** (`FUN_1406440a0`, **Verified** disassembly): `min blood` + (`max blood` - `min blood`) x strength x 0.01 x k x z (strength through
+stats slot 0x10, strength x scale, [stat getter](#the-stat-getter)), not clamped. The STATS reader `FUN_14064b6a0` copies each record float into
+CharStats unclamped (`strength` straight into `+0x80`; the function has no float compare, min or max), so a negative stat lowers the capacity below
+`min blood`: at strength -100 the 75 / 150 races (Greenlander, Flayed) have 0, Scorchlander (x0.9 strength) 7.5, Shek (x1.1) -7.5, and races of equal
+min and max (Hive 50) keep theirs. Meitou: `MedicalState.BloodCapacity`.
+
+**Death** (`FUN_140652000` after the bleeding step, **Verified** disassembly at `14065247e`..`140652490`): blood < -capacity or hunger < 0, both
+strict; a vital part with h-s<-M also kills. So at capacity 0 a body lives on at blood 0 (the bleeding step holds blood at the capacity, and a blood
+KO needs blood below 0), and any blood lost then kills on the next update; at a negative capacity the clamp itself puts blood below -capacity and the
+first update kills. The death message (`FUN_1407a6200`) tests blood <= -capacity, then hunger <= 0. Meitou: `CheckBlood` (also run after a blow,
+so a blow's blood loss kills there a tick before the original's next update), `Tick`, `SquadManagement.DeathMessage`. Preserve KO/coma/death distinctions.
+**Observed** in Meitou: the start "Inside Peeler Machine" (Workshop 3796118486: STATS -100 but toughness 0, -200 `starting health` on the left arm and
+both legs) makes a character of a 75 / 150 race with strength -100: capacity 0, blood 0, no bleeding; he lives until the start town's Skin Bandits draw
+blood.
+
+**Blood KO** (**Verified** disassembly): the bleeding step `FUN_140646140` knocks out (`FUN_1406447d0`, sets `+0x163`) when blood, after the clamp, is
+below the threshold (0, -25 with `+0x163`) and was not below it before this step's bleeding, unless `FUN_1407d1440` holds for the character; a blow
+(`FUN_14064f300` at `14064f56d`) knocks out whenever blood is below that threshold. Both strict. Meitou: `CheckBlood`.
 
 **Observed** (decompile; names KenshiLib 1ce4a16). The KO point (`pointOfNoReturn`, `140643ae0`) is read only by
 `getCollapseStage` (`140644450`), the GUI and `AI::myLegsAreMessedUpButCouldBeFixed`. Knock-out:
@@ -748,7 +768,8 @@ drops and the part stays drawn. **Observed** (2026-11-17, scratch run of a Green
 - `canIkick` (`FUN_140883fa0`): crippled byte `+0x160` clear and both leg parts (`+0x80`, `+0x88`) at flesh - stun + rig (`+0x40` - `+0x44` +
   `+0x4c`) of at least 0. `isCrippled` (`FUN_14051c790`) returns `+0x160`; `isInBloodlossTrauma` (`FUN_1408836e0`) returns `+0x163`.
 - `pointOfCollapseBloodloss` (`FUN_140643980`): -25 (`DAT_1416fb68c`) while `+0x163` is set, else 0.
-- **Observed** (the Vital Read DLL's state log): `+0x74` is logged as extra blood loss beside the bleed rate `+0x78`; its writer is **Unknown**.
+- `+0x74` (extra blood loss) and `+0x78` (bleeding): the bleeding step `FUN_140646140` zeroes both, sums each part's stump term into `+0x74`, then
+  stores the bleeding in `+0x78` (**Verified**, disassembly).
 
 ### Limb replacements and robots
 
@@ -777,9 +798,10 @@ replaced, 3 crushed) and the fitted item (holder `FUN_1400cd3f0`; **Verified** b
 - Sever (`FUN_14064edc0`) returns for a replaced slot; from state 0 or 3 it makes a stump, awards toughness,
   drops the RACE `severed limbs` item of the slot at `bone name 2` (the first entry of that slot whose target resolved; a reference to a
   missing record is skipped, and with no entry nothing drops: no default item) and opens a wound. The item takes that bone's pose and falls from it ([collision](../formats/collision.md#item-physics)).
-- CHARACTER `starting health` (LOCATIONAL_DAMAGE, val0), applied to a new (not loaded) character (`FUN_140645ef0`, **Observed**): with
+- CHARACTER `starting health` (LOCATIONAL_DAMAGE, val0), applied to a new (not loaded) character (`FUN_140645ef0`): with
   M the part's maximum, val0 < -M makes the limb a stump (flesh 0, bandaged pool 5); else flesh = clamp(val0, -M, M) and the
-  bandaged pool M - flesh. **Verified** by probe: Rock Bottom's `Naked dude` has Left Arm -150, a left-arm stump. Meitou ignores it on non-limbs. **Verified** (decompile): an arm or leg entry with val0 >= -M also becomes a stump when that limb is already not original (an earlier entry or fit changed it); a non-limb entry below -M is a stump in the original too (it writes past its 4-slot limb table, not copied; the base game has none: all 8 entries are arms or legs).
+  bandaged pool M - flesh. **Verified** (disassembly): the stump is written directly (limb table `0x1400cfdd0`, base HP 5), not through the sever:
+  no blood loss, wound, XP, line or dropped limb, and with h + b = 5 it does not bleed. **Verified** by probe: Rock Bottom's `Naked dude` has Left Arm -150, a left-arm stump. Meitou ignores it on non-limbs. **Verified** (decompile): an arm or leg entry with val0 >= -M also becomes a stump when that limb is already not original (an earlier entry or fit changed it); a non-limb entry below -M is a stump in the original too (it writes past its 4-slot limb table, not copied; the base game has none: all 8 entries are arms or legs).
 - CHARACTER `robot limbs` (LIMB_REPLACEMENT, `fcs.def` default (50, 100)), rolled for a new character after the backpack and before
   `clothing` (`CharacterHuman::setupInventorySections` `FUN_14062c4e0`, **Verified** by decompile and disassembly): an entry whose record
   resolves joins the option list of limb `slot` - 50 with weight v1 (weight <= 0 dropped). v0 < 0 is a "natural limb" option; v0 >= 0 counts

@@ -5,6 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.26.3
 
+- Characters with no blood to spare (strength -100) no longer die at once: blood loss and starvation kill only past the limit, as in the original (#1937)
 - Code mods' character panel lines use the stats lines' label and value columns instead of cutting the label at a third of the row
 - The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
 - Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
