@@ -517,7 +517,7 @@ public sealed partial class MedicalState
         if (Fed <= 0)
         {
             float situation = HungerSituationFactor(c, ctx.Resting || Unconscious, ctx.Still, ctx.Idle, ctx.EncumbranceFactor, ctx.UseHungerRate);
-            Hunger -= hours / t * NeedRateFilters.Hunger(ctx, ctx.Race.HungerRate * situation);
+            ApplyHungerDrain(hours / t * NeedRateFilters.Hunger(ctx, ctx.Race.HungerRate * situation));
         }
         else
         {
@@ -525,6 +525,32 @@ public sealed partial class MedicalState
             Fed -= moved;
             Hunger += moved;
         }
+    }
+
+    /// <summary>
+    /// Subtracts one tick's hunger <paramref name="drain"/> without stalling when <paramref name="drain"/> is smaller than half a float32 ULP at the
+    /// current <see cref="Hunger"/> (e.g. <see cref="BodyOptions.HungerTime"/> at 8 with a resting Hive character): sub-ULP steps accumulate in
+    /// <see cref="_hungerDrain"/> and carry the rounding residual forward once a step crosses a ULP, while normal steps stay identical to a plain
+    /// float32 subtraction.
+    /// </summary>
+    void ApplyHungerDrain(float drain)
+    {
+        if (drain <= 0)
+        {
+            if (drain < 0) Hunger -= drain;
+            return;
+        }
+
+        float total = _hungerDrain + drain;
+        float next = _hunger - total;
+        if (next == _hunger)
+        {
+            _hungerDrain = total;
+            return;
+        }
+
+        if (_hungerDrain != 0) _hungerDrain = total - (_hunger - next);
+        _hunger = next;
     }
 
     /// <summary>

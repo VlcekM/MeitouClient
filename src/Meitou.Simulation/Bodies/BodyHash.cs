@@ -73,6 +73,11 @@ static class BodyHash
         h.Add(medical.Blood);
         h.Add(medical.Bleeding);
         h.Add(medical.Hunger);
+        if (medical.HungerDrain != 0)
+        {
+            h.Add(0x486E6744);
+            h.Add(medical.HungerDrain);
+        }
         h.Add(medical.Fed);
         h.Add(medical.KoTimer);
         h.Add(medical.Unconscious);

@@ -63,7 +63,20 @@ public sealed partial class MedicalState
     /// <summary>
     /// Save key <c>hung</c>: the hunger level 0 to 3 (3 full; 2 and above well fed, below 1 starving).
     /// </summary>
-    public float Hunger { get; set; } = MaxHunger;
+    public float Hunger { get => _hunger; set { _hunger = value; _hungerDrain = 0; } }
+    /// <summary>
+    /// The value behind <see cref="Hunger"/>.
+    /// </summary>
+    float _hunger = MaxHunger;
+    /// <summary>
+    /// Sub-ULP hunger drain carried across ticks when a single tick's drain rounds to zero against <see cref="Hunger"/> (e.g. high
+    /// <see cref="BodyOptions.HungerTime"/> while resting). Cleared whenever <see cref="Hunger"/> is written directly or food digests.
+    /// </summary>
+    float _hungerDrain;
+    /// <summary>
+    /// The carried sub-ULP hunger drain (<see cref="_hungerDrain"/>) for state hashing (<see cref="BodyHash"/>).
+    /// </summary>
+    internal float HungerDrain => _hungerDrain;
 
     /// <summary>
     /// Save key <c>fed</c>: the stomach buffer, food waiting to be digested (<b>Unknown</b> in the save, inferred from the name).
