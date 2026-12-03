@@ -1,8 +1,10 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Ai;
@@ -15,7 +17,7 @@ namespace Meitou.Simulation.Ai;
 /// only the town, so every walker is given the same point (<b>Verified</b>; no walkability test anywhere, and the original's cache of the point is
 /// <b>Unknown</b>, not modelled). The patrols, the throwing out of an intruder (274), the travel rows 53 / 130, the war point and the homeward walks use it; for a town
 /// without gates the original's waypoint (Town <c>+0x38</c>) is the door point of the building under its position, for which the town's position
-/// stands (engine reading).
+/// stands (engine reading). Also holds the status-town gate reach (<see cref="NearGate"/>).
 /// </summary>
 public static class TownExit
 {
@@ -23,6 +25,27 @@ public static class TownExit
     /// The distance both callers pass (<c>getPositionOutsideTownGates(200)</c>).
     /// </summary>
     public const float Offset = 200;
+
+    /// <summary>
+    /// The reach of a town's nearest gate for the status town (<c>FUN_1405a51e0</c>, <b>Verified</b>: <c>90000.0</c> squared, 300 units).
+    /// </summary>
+    public const float GateStatusReach = 300;
+
+    /// <summary>
+    /// Steps of <c>outer - inner</c> outward from a gate door's outer marker (<c>GatewayBuilding</c> vfunc <c>0x38</c>, <c>FUN_140596990</c>,
+    /// <b>Verified</b>).
+    /// </summary>
+    const float GateWaypointSteps = 6;
+
+    /// <summary>
+    /// Per-thread functionality cache for player-town gate checks (<see cref="NearPlayerGate"/>), of the records of <see cref="s_gatesOf"/>.
+    /// </summary>
+    [ThreadStatic] static Dictionary<string, GameRecord?>? s_gates;
+
+    /// <summary>
+    /// The database <see cref="s_gates"/> holds records of.
+    /// </summary>
+    [ThreadStatic] static GameDatabase? s_gatesOf;
 
     /// <summary>
     /// A placed town's point. Engine choice: an unknown gate code (no labelling listed the gate, or no gate regions) counts as outside the walls.
@@ -178,6 +201,101 @@ public static class TownExit
     /// A point on the ground plane (X, Z).
     /// </summary>
     static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
+
+    /// <summary>
+    /// Step 3 of the status-town lookup (<c>FUN_1405a51e0</c>, <b>Verified</b> by disassembly; docs/game/carry-loot.md "The status town"): for a
+    /// town with gates (<c>Town</c> vfunc <c>0x2f0</c>), whether <paramref name="at"/> is within <see cref="GateStatusReach"/> (300, 3D) of the
+    /// nearest <c>GatewayBuilding</c> (<c>Town</c> vfunc <c>0x308</c>, <c>FUN_140929910</c>)'s waypoint (<c>GatewayBuilding</c> vfunc <c>0x38</c>,
+    /// <c>FUN_140596990</c>: <c>outer + (outer - inner) * 6</c> with a door, else its position). Lets travellers stopping at
+    /// <see cref="Of(World, PopulationData, IGateRegions?, CampaignTown, Dictionary{string, GameRecord?})"/> arrive even when the gate lies beyond
+    /// the town's radius (e.g. Stone Camp, issue #1932).
+    /// </summary>
+    public static bool NearGate(World world, PopulationData data, IGateRegions? regions, CampaignTown town, Vector3 at)
+    {
+        if (town.IsNone || town.Nest > 0) return false;
+        if (town.Site >= 0) return NearPlacedGate(world, data, regions, town.Site, at);
+
+        return NearPlayerGate(world, data, regions, town.PlayerTown, at);
+    }
+
+    /// <summary>
+    /// <see cref="NearGate"/> for a placed town.
+    /// </summary>
+    static bool NearPlacedGate(World world, PopulationData data, IGateRegions? regions, int siteIndex, Vector3 at)
+    {
+        if (siteIndex >= data.Sites.Count) return false;
+
+        var site = data.Sites[siteIndex];
+        if (site.Town.Type == TownType.Nest) return false;
+
+        TownBuilding? best = null;
+        float bestD = float.MaxValue;
+        var buildings = site.Buildings;
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            var b = buildings[i];
+            if (!b.IsGateway || !b.IsGate) continue;
+
+            float d = Vector3.DistanceSquared(b.Position, at);
+            if (d < bestD) (best, bestD) = (b, d);
+        }
+
+        if (best is null) return false;
+
+        var point = !world.Fixtures.IsDestroyed(best) && regions?.SidesOf(best.Key) is { } sides
+            ? GateWaypoint(sides)
+            : best.Position;
+        return Vector3.DistanceSquared(point, at) < GateStatusReach * GateStatusReach;
+    }
+
+    /// <summary>
+    /// <see cref="NearGate"/> for a player town.
+    /// </summary>
+    static bool NearPlayerGate(World world, PopulationData data, IGateRegions? regions, int playerTown, Vector3 at)
+    {
+        BuildSite? best = null;
+        float bestD = float.MaxValue;
+        var cache = GatesCache(data.Db);
+        var sites = world.Buildings.All;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            var site = sites[i];
+            if (site.Town != playerTown || site.Destroyed) continue;
+            if (data.Db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
+            if (!TownBuildings.IsGate(data.Db, r, cache)) continue;
+
+            float d = Vector3.DistanceSquared(site.Position, at);
+            if (d < bestD) (best, bestD) = (site, d);
+        }
+
+        if (best is null) return false;
+
+        var point = !best.Ruined && regions?.SidesOf(best.Id) is { } sides
+            ? GateWaypoint(sides)
+            : best.Position;
+        return Vector3.DistanceSquared(point, at) < GateStatusReach * GateStatusReach;
+    }
+
+    /// <summary>
+    /// <c>GatewayBuilding</c> vfunc <c>0x38</c> (<c>FUN_140596990</c>, <b>Verified</b>): <c>outer + (outer - inner) * 6</c>.
+    /// </summary>
+    static Vector3 GateWaypoint(GateSide sides)
+    {
+        // The side points are pushed apart by half the marker span, so (Second - First) / 2 is outer - inner and Second - step / 2 is outer.
+        var step = (sides.Second - sides.First) * 0.5f;
+        var outer = sides.Second - step * 0.5f;
+        return outer + step * GateWaypointSteps;
+    }
+
+    /// <summary>
+    /// This thread's functionality cache for <paramref name="db"/>.
+    /// </summary>
+    static Dictionary<string, GameRecord?> GatesCache(GameDatabase db)
+    {
+        if (s_gates is null || !ReferenceEquals(s_gatesOf, db)) (s_gates, s_gatesOf) = (new(StringComparer.Ordinal), db);
+
+        return s_gates;
+    }
 
     /// <summary>
     /// The point <see cref="Offset"/> beyond <paramref name="at"/> on the way out from <paramref name="centre"/>; the centre when the two are

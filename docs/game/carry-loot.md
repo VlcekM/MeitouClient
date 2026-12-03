@@ -487,7 +487,7 @@ times a factor, and a nest marker never holds anyone (`FUN_140926d50`). In order
 1. the nearest town of the player's faction, within 1.25 x radius (`DAT_14168ba14`);
 2. the current town when there is one, within **1.5 x** radius (`DAT_14168ad18`), else the nearest town, within 1 x (`DAT_14167c308`): entering takes the radius,
    leaving takes half again;
-3. for a town whose vfunc `0x230` and `0x2f0` hold (likely walls), a point it gives for the position (vfunc `0x308`) within 300;
+3. for that same town when it has a loaded zone (`Town` vfunc `0x230` `FUN_140929eb0`) and gates (vfunc `0x2f0` `FUN_140952050`, gate set `+0x390` non-empty): the nearest `GatewayBuilding` (Building slot 123, vfunc `0x3d8`) in the gate set by 3D squared distance to its position (`Town` vfunc `0x308` `FUN_140929910`), whose waypoint (`GatewayBuilding` vfunc `0x38` `FUN_140596990`: `outer + (outer - inner) * 6` when it has a door, else its position) has 3D squared distance under `90000` (300 units) to the character (**Verified**, disassembly of 1.0.68);
 4. the nearest entry of the town list's second list (`FUN_140927ad0`), with step 2's factor: the nests. The town factory (`FUN_140581770`) makes a
    `Nest` object for a TOWN record of `type` 0 and a `Town` for any other, and the list's add (`FUN_14092d690`) puts an object whose vfunc `0x268`
    is null (`TownBase`, `Nest`) into the second list (`+0x88` / `+0x90`) and a `Town` (player towns too) into the first (`+0x58` / `+0x60`), the
@@ -497,7 +497,7 @@ times a factor, and a nest marker never holds anyone (`FUN_140926d50`). In order
 
 **Observed** (Rebirth hold, radius 2 875): slaves working 2 350-2 590 from the centre and 3 600-3 950 from their
 owners stayed slaves all hour; one that walked past about 4 100 escaped. Meitou: `CharacterCold.StatusTown`, `AiSystem.StatusTownAt`, kept up by `ArrestSystem` on the
-spotting cadence; steps 3 and 5 are not modelled, step 1 reads the placed towns of the player's faction, step 2 the placed towns and then the player
+spotting cadence; step 5 is not modelled, step 1 reads the placed towns of the player's faction, steps 2 and 3 (`TownExit.NearGate`) read the placed towns and then the player
 towns, step 4 the nests whose centre is decided (`PopulationSystem.PlacedNests`: a nest gets its centre when it first loads, engine choice) as
 `CampaignTown.Nest` with `AiSystem.NestTownRadius`. A nest status town is its faction's home town (state 95, `ArrestSystem.AtHomeTown`) and a
 bandit nest's own faction answers event 45 there (`SightCrimes`); it is no town for DC 31 and nobody shops in it.
