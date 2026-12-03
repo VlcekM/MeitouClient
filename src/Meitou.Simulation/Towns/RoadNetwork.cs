@@ -5,8 +5,9 @@ namespace Meitou.Simulation.Towns;
 
 /// <summary>
 /// The road network off-screen squads travel by (docs/game/factions-squads-towns.md "Off-screen world", roads): each ROAD with 2 points or more and a
-/// positive <c>length</c> is an edge between its <c>start</c> and <c>end</c> junctions, costing its <c>length</c>. <see cref="Route"/> applies the
-/// original's rule for a trip; the result is the points to walk through. Read-only once built, so any thread may ask.
+/// positive <c>length</c> is an edge between its <c>start</c> and <c>end</c> junctions, costing its <c>length</c>; roads naming one junction number
+/// meet only where their ends lie within <see cref="JunctionReach"/> of each other. <see cref="Route"/> applies the original's rule for a trip; the
+/// result is the points to walk through. Read-only once built, so any thread may ask.
 /// </summary>
 public sealed class RoadNetwork
 {
@@ -22,6 +23,14 @@ public sealed class RoadNetwork
     /// The edge of a grid cell of the road segments (X/Z).
     /// </summary>
     const float Cell = 2000;
+    /// <summary>
+    /// How near (X/Z) a road's end must lie to a junction of its <c>start</c> or <c>end</c> number to meet it there; farther, the number names another
+    /// junction. Engine choice: the original keys its junctions by number alone (one map for the whole level, the road list loader
+    /// <c>FUN_14045eb80</c>, <b>Verified</b>), but the base level gives some numbers to two places up to 150k apart (5: by Rot and 11486, -47327), so
+    /// a route there hopped across the world on a road's short <c>length</c>. Roads that meet share their end point exactly in the level data
+    /// (<b>Observed</b>: every other base and mod road end lies on its junction; the far ones are 1600 or more off).
+    /// </summary>
+    public const float JunctionReach = 100;
 
     /// <summary>
     /// A road: its ROAD record's id, its points (X/Z), each point's share of the way along it (0..1), its <c>length</c> and its two junctions.
@@ -59,13 +68,17 @@ public sealed class RoadNetwork
     /// </summary>
     public RoadNetwork(IEnumerable<RoadPath> paths)
     {
-        var junctionOf = new Dictionary<int, int>();
+        var junctionsOf = new Dictionary<int, List<int>>();
 
         int Junction(int number, Vector2 at)
         {
-            if (junctionOf.TryGetValue(number, out int j)) return j;
+            if (!junctionsOf.TryGetValue(number, out var places)) junctionsOf[number] = places = [];
 
-            junctionOf[number] = j = _junctions.Count;
+            foreach (int known in places)
+                if (Vector2.Distance(_junctions[known], at) <= JunctionReach) return known;
+
+            int j = _junctions.Count;
+            places.Add(j);
             _junctions.Add(at);
             _edges.Add([]);
             return j;
@@ -319,7 +332,8 @@ public sealed class RoadNetwork
 
     /// <summary>
     /// The number of junctions: the road ends, numbered from 0 in the order the roads first name them (roads naming one ROAD <c>start</c> or
-    /// <c>end</c> number meet at one junction; the junction's own number is not that record number).
+    /// <c>end</c> number meet at one junction where their ends lie within <see cref="JunctionReach"/>; the junction's own number is not that record
+    /// number).
     /// </summary>
     public int JunctionCount => _junctions.Count;
 

@@ -730,6 +730,12 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     than the straight line; the mover then heads for the first waypoint, keeping the final destination. Road data: ROAD records (`start`, `end`,
     `length`, `width`, `weight`, `hidden`), their instances the polyline points ([by number](../formats/zones.md), not file order); `start`/`end` are junction numbers, each road one edge costing its
     `length` (not its polyline; `weight` unread), the A* heuristic the straight distance to the goal, and `hidden` never read by routing (**Verified**).
+    The junctions are one map by number for the whole level (the road list loader `FUN_14045eb80` makes it, the road loader `FUN_14045e760` looks
+    each number up or adds it, **Verified**), but the base level gives some numbers to two places far apart (5: by Rot and at 11486, -47327; 238,
+    229, 525, 526, 217: 9 of its 1767 roads end away from their numbered junction, **Observed** by `RoadNetwork` over the base files with map mods
+    loaded), so a route
+    through one hops across the world on a road's short `length`. Ours (engine choice): roads naming one number meet only where their ends lie
+    within `RoadNetwork.JunctionReach` (100); every other road end lies exactly on its junction, the far ones 1600 or more off.
 - **Meetings**: nothing looks at other platoons; there is no off-screen combat. Off-screen outcomes are campaign phases and despawning.
 - **Pool growth** (`FUN_1408f4c20`): each pool's current max (`pop`) grows `+0.21818` per game hour (5.24 a day) up to its desired max
   (`popd`), for every town whether loaded or not; roaming grows only once residents are within 1 of full, and
