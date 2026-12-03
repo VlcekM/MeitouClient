@@ -1853,7 +1853,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     ViewConstants View()
     {
         var light = _frame.Light;
-        return new ViewConstants
+        var view = new ViewConstants
         {
             // The vertex stages project relative to the eye (RenderOrigin): the main view's precise matrix, else translation(eye) × the pass's.
             ViewProjection = RenderOrigin.ViewProjection(_frame.ViewProjection, _frame.Eye, _frame.Relative),
@@ -1862,6 +1862,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
             FogColour = light.FogColour,
             FogDistance = light.FogDistance,
         };
+        if (InteriorCut is { } cut) cut.ApplyHeldGround(ref view);
+        return view;
     }
 
     /// <summary>

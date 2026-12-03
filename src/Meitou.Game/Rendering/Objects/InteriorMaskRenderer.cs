@@ -158,6 +158,26 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     readonly HashSet<string> _drawnOwners = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// This frame's buildings near the eye whose ground is kept inside (<see cref="ApplyHeldGround"/>).
+    /// </summary>
+    readonly List<InteriorVolume> _heldGround = [];
+
+    /// <summary>
+    /// Packed held-ground volumes (<see cref="ViewConstants.CutVolumes"/>) for the terrain colour shaders.
+    /// </summary>
+    uint _heldVolumes;
+
+    /// <summary>
+    /// Packed held-ground height ranges (<see cref="ViewConstants.CutRanges"/>).
+    /// </summary>
+    CutVolumeArray _heldRanges;
+
+    /// <summary>
+    /// Packed held-ground footprint planes (<see cref="ViewConstants.CutPlanes"/>).
+    /// </summary>
+    CutPlaneArray _heldPlanes;
+
+    /// <summary>
     /// The target (RGBA16F, the scene's size), kept while the size holds.
     /// </summary>
     GpuTexture? _target;
@@ -272,6 +292,17 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     }
 
     /// <summary>
+    /// Writes the held-ground interior hulls into <paramref name="view"/>'s cut-volume fields so terrain inside them is shaded as an interior.
+    /// </summary>
+    internal void ApplyHeldGround(ref ViewConstants view)
+    {
+        if (_heldVolumes == 0) return;
+        view.CutVolumes = _heldVolumes;
+        view.CutRanges = _heldRanges;
+        view.CutPlanes = _heldPlanes;
+    }
+
+    /// <summary>
     /// The cut a fragment program runs first (docs/render-interior-cut.md): while <c>uInteriorCut</c>, a fragment whose view depth lies between the
     /// nearest and the farthest interior-mask face at its pixel (depth + 1) is left out, as the game's shaders <c>clip</c> against
     /// <c>rt_interiormask</c>.
@@ -320,8 +351,11 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         _boxOwners.Clear();
         _drawnOwners.Clear();
         _cuts.Clear();
+        _heldGround.Clear();
+        _heldVolumes = 0;
         if (width <= 0 || height <= 0) return;
-        _objects.InteriorMasks(eye, Range, _near);
+        _objects.InteriorMasks(eye, Range, _near, _heldGround);
+        PackHeldGround(eye);
         KeepMasksHoldingEye(eye);
         if (_near.Count == 0) return;
         var target = EnsureTarget(width, height);
@@ -358,6 +392,30 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         if (!_near.Exists(v => HoldsEye(v, eye))) return;
 
         _near.RemoveAll(v => !HoldsEye(v, eye));
+    }
+
+    /// <summary>
+    /// Packs up to four nearest held-ground hulls (32 footprint edges in all) for <see cref="ApplyHeldGround"/>.
+    /// </summary>
+    void PackHeldGround(Vector3 eye)
+    {
+        if (_heldGround.Count == 0) return;
+        if (_heldGround.Count > 1) _heldGround.Sort((a, b) => a.Distance(eye).CompareTo(b.Distance(eye)));
+        int volumes = 0, planes = 0;
+        foreach (var v in _heldGround)
+        {
+            if (volumes == 4) break;
+            var f = v.Footprint;
+            if (f.Length < 3 || planes + f.Length > 32) continue;
+            _heldRanges[volumes++] = new Vector4(planes, f.Length, v.YMin, v.YMax);
+            for (int i = 0; i < f.Length; i++)
+            {
+                var e = f[(i + 1) % f.Length] - f[i];
+                var n = e.LengthSquared() > 1e-8f ? Vector2.Normalize(new Vector2(-e.Y, e.X)) : Vector2.Zero;
+                _heldPlanes[planes++] = new Vector4(n, Vector2.Dot(n, f[i]), 0);
+            }
+        }
+        _heldVolumes = (uint)volumes;
     }
 
     /// <summary>

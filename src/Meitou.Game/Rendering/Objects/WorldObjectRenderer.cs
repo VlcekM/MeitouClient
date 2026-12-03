@@ -1687,21 +1687,25 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
 
     /// <summary>
     /// The loaded buildings with interior mask meshes whose footprint comes within <paramref name="range"/> of <paramref name="eye"/> (X/Z), into
-    /// <paramref name="into"/>.
+    /// <paramref name="into"/>, and optionally those whose terrain is kept inside (<paramref name="heldGround"/>).
     /// </summary>
-    internal void InteriorMasks(Vector3 eye, float range, List<InteriorVolume> into)
+    internal void InteriorMasks(Vector3 eye, float range, List<InteriorVolume> into, List<InteriorVolume>? heldGround = null)
     {
         into.Clear();
+        heldGround?.Clear();
         var q = new Vector2(eye.X, eye.Z);
         foreach (var zone in _streamer.AllZones)
         {
             if (zone.Interiors.Length == 0 || ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) > range + 200) continue;
             foreach (var v in zone.Interiors)
             {
-                if (!MaskUsed(v) || v.Footprint.Length == 0) continue;
+                bool used = MaskUsed(v);
+                bool held = !used && heldGround is not null && !v.IsGateway
+                    && ((KeepHeldGround && v.MaskHoldsGround) || (v.MaskMeshes.Count == 0 && v.InteriorTerrain));
+                if ((!used && !held) || v.Footprint.Length == 0) continue;
                 float nearest = float.MaxValue;
                 foreach (var p in v.Footprint) nearest = MathF.Min(nearest, Vector2.DistanceSquared(p, q));
-                if (nearest <= range * range || v.ContainsGround(eye.X, eye.Z)) into.Add(v);
+                if (nearest <= range * range || v.ContainsGround(eye.X, eye.Z)) (used ? into : heldGround!).Add(v);
             }
         }
     }

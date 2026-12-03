@@ -85,7 +85,9 @@ grows through a bar's floorboards. `InteriorMaskRenderer`; consumers: terrain, f
   origin is not used, so nothing is cut in it and a move pick stops on its terrain ([movement marker](game/ui-input.md#movement-marker)).
   **Verified** (scratch check, every placed building with a mask): the 12 Ash Dome Ruins are such; the 3 Ancient Factories, the 6 Ash Domes and the
   other 39 building types are not. The original's rule (above) cuts the terrain in a ruin while a player character is in it, showing buried
-  floors no navmesh reaches under a character walking unseen ground (#1023; the game was not run).
+  floors no navmesh reaches under a character walking unseen ground (#1023; the game was not run). Up to four nearest held-ground hulls
+  (and `interior terrain` buildings without a mask mesh, 32 edges in all, in `ViewConstants.cutRanges`/`cutPlanes`) mark terrain inside them as
+  `giInterior` (`TerrainShaders`), so it takes the indoor GI fill and room exposure instead of falling black under the ruin's roof (#1886).
 - Only the main view; not shadows or the water reflection.
 - Engine limits: "inside" is decided by the hull, not per ray; foliage impostors and the grass motion pass (TAA velocity)
   are not cut.
