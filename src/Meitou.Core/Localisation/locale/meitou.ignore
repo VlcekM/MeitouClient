@@ -1158,6 +1158,7 @@ meitou world states
 npc range
 run lower
 run upper
+status values
 town panel line 
 walk lower
 walk upper

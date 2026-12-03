@@ -1094,6 +1094,17 @@ public sealed partial class UiHost
         CharacterPanel.Lines(context, GuardedPress, Diagnostic);
 
     /// <summary>
+    /// Whether any extension adds a value to the character panel's status line (<see cref="CharacterStatusValue"/>).
+    /// </summary>
+    public bool HasCharacterStatusValues => CharacterPanel.AnyStatuses;
+
+    /// <summary>
+    /// The value the extensions add to the character panel's status line (<see cref="CharacterPanelHooks.Status"/>), with the town panel lines'
+    /// rules: the first source's, cut, a failing source reported as a <see cref="Diagnostic"/> once and dropped; null for none.
+    /// </summary>
+    public string? CharacterStatusValue(UiCharacterContext context) => CharacterPanel.Status(context, Diagnostic);
+
+    /// <summary>
     /// Whether any extension adds job panel buttons (<see cref="JobPanelButtons"/>).
     /// </summary>
     public bool HasJobPanelButtons => CharacterPanel.AnyButtons;
@@ -1787,6 +1798,18 @@ public sealed class UiRegistration : IDisposable
         Check();
         ArgumentNullException.ThrowIfNull(lines);
         _host.CharacterPanel.AddLines(Id, lines);
+    }
+
+    /// <summary>
+    /// Adds a value to the HUD character panel's status line (docs/modding.md "Character panel status value"): beside a status without one of its
+    /// own ("Slave", "Leader" and the like), in the value column. <paramref name="value"/> runs on the host's thread whenever the panel is
+    /// arranged, so it must be cheap and must not touch the world; null or blank is none, and the first registered source with a value is shown.
+    /// </summary>
+    public void AddCharacterStatusValue(Func<UiCharacterContext, string?> value)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(value);
+        _host.CharacterPanel.AddStatus(Id, value);
     }
 
     /// <summary>
