@@ -1682,6 +1682,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and
   must not touch the world. **Verified** by `CharacterPanelLinesTests` (first value wins, blank skipped, cut, fault dropped; with the installed
   HUD layout: beside "Slave" in `BountyText`). Engine API, not in the original.
+- **Character panel status:** `registration.AddCharacterStatus(context => new UiCharacterStatus(label, value, tooltip))` gives a character
+  the game shows no status, slave state, kidnapping or bounty for a status of the mod's own: the bounty panel shows, `BountyText` holds the
+  label in the Title colour and the value (null or blank: none) in Main, and the tooltip (null: none) is the panel's. A game status always wins.
+  Null is none; a blank label is logged once and dropped. The first registered source with a status is shown; a later one is left out and
+  logged once. Label and value cut to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is
+  arranged, so it must be cheap and must not touch the world. **Verified** by `CharacterPanelLinesTests` (first status wins, blank dropped,
+  cut, fault dropped; with the installed HUD layout: label and value in `BountyText` for a character with no game status). Engine API, not in
+  the original.
 - **Line style:** item tooltip lines, character panel lines and town panel lines take `Style = new UiLineStyle(Label, Value, Icon)` (an init
   property): `Label` and `Value` are text colours (RGB 0 to 1, alpha not used; not finite: none; clamped) over the panel's own (a button's
   caption takes the colour of the text it shows), and `Icon` an image file path (as a `UiNode`'s `Image`, e.g.

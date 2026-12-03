@@ -440,6 +440,18 @@ sealed partial class PlayerInterface
         _uiHost.HasCharacterStatusValues ? _uiHost.CharacterStatusValue(CharacterContext(character)) : null;
 
     /// <summary>
+    /// The status the interface extensions give <paramref name="character"/> when the game shows none for it (no status, slave state, kidnapping or
+    /// bounty: <see cref="TooltipRuntime.ShowsBountyPanel"/>), or null (<see cref="UiHost.CharacterStatus"/>).
+    /// </summary>
+    internal UiCharacterStatus? ModOwnStatus(CharacterSnapshot character) =>
+        _uiHost.HasCharacterStatuses && !TooltipRuntime.ShowsBountyPanel(character) ? _uiHost.CharacterStatus(CharacterContext(character)) : null;
+
+    /// <summary>
+    /// Whether the bounty panel shows for <paramref name="character"/>: what the game shows it for, or a status a code mod gives it.
+    /// </summary>
+    internal bool ShowsStatusPanel(CharacterSnapshot character) => TooltipRuntime.ShowsBountyPanel(character) || ModOwnStatus(character) is not null;
+
+    /// <summary>
     /// Whether any UI extension adds buttons beside the jobs list.
     /// </summary>
     internal bool HasModJobButtons => _uiHost.HasJobPanelButtons;
@@ -782,8 +794,8 @@ sealed partial class PlayerInterface
         b.Actions["BuildButton"] = "meitou:build";
         if (Build.Active) foreach (string name in BuildMode.BuildHiddenHud) b.Hidden.Add(name);
 
-        // A bounty, a status line (Slave, Leader, Committing Crime!...) or the kidnap victim flag shows the bounty panel.
-        if (lead is null || !TooltipRuntime.ShowsBountyPanel(lead)) b.Hidden.Add("BountyPanel");
+        // A bounty, a status line (Slave, Leader, Committing Crime!...), the kidnap victim flag or a code mod's status shows the bounty panel.
+        if (lead is null || !ShowsStatusPanel(lead)) b.Hidden.Add("BountyPanel");
 
         // The information panel starts collapsed (as the original's, docs/game/ui-screens.md section 4): the extending part (name, state lines,
         // extended stats) slid down

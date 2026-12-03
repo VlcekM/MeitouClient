@@ -1105,6 +1105,17 @@ public sealed partial class UiHost
     public string? CharacterStatusValue(UiCharacterContext context) => CharacterPanel.Status(context, Diagnostic);
 
     /// <summary>
+    /// Whether any extension gives characters statuses of its own (<see cref="CharacterStatus"/>).
+    /// </summary>
+    public bool HasCharacterStatuses => CharacterPanel.AnyOwnStatuses;
+
+    /// <summary>
+    /// The status the extensions give a character (<see cref="CharacterPanelHooks.OwnStatus"/>), with the status value's rules: the first source's,
+    /// cut, a failing source reported as a <see cref="Diagnostic"/> once and dropped; null for none.
+    /// </summary>
+    public UiCharacterStatus? CharacterStatus(UiCharacterContext context) => CharacterPanel.OwnStatus(context, Diagnostic);
+
+    /// <summary>
     /// Whether any extension adds job panel buttons (<see cref="JobPanelButtons"/>).
     /// </summary>
     public bool HasJobPanelButtons => CharacterPanel.AnyButtons;
@@ -1798,6 +1809,19 @@ public sealed class UiRegistration : IDisposable
         Check();
         ArgumentNullException.ThrowIfNull(lines);
         _host.CharacterPanel.AddLines(Id, lines);
+    }
+
+    /// <summary>
+    /// Gives characters a status of the extension's own in the HUD character panel's status box (docs/modding.md "Character panel status"), shown
+    /// only for a character the game shows no status, slave state, kidnapping or bounty for. <paramref name="status"/> runs on the host's thread
+    /// whenever the panel is arranged, so it must be cheap and must not touch the world; null is none, and the first registered source with a
+    /// status is shown.
+    /// </summary>
+    public void AddCharacterStatus(Func<UiCharacterContext, UiCharacterStatus?> status)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(status);
+        _host.CharacterPanel.AddOwnStatus(Id, status);
     }
 
     /// <summary>

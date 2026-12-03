@@ -795,6 +795,10 @@ sealed class TooltipRuntime(PlayerInterface player)
             var tip = UiTooltips.RowProperties(rows, "fixed");
             foreach (string name in BountyWidgets) b.Properties[name] = b.Properties.TryGetValue(name, out var existing) ? Merged(existing, tip) : tip;
         }
+        else if (player.Lead() is { } other && player.ModOwnStatus(other) is { Tooltip: { } modTip })
+        {
+            foreach (string name in BountyWidgets) Add(name, modTip);
+        }
 
         if (player.BuildingSelection.BuildingFocus() is { } focus)
         {
