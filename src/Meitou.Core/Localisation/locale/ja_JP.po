@@ -6290,3 +6290,9 @@ msgstr "周囲の会話中でも話しかける"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "そばにいる人物が相手にセリフを話している最中でも話しかけられます。ゲームでは、話し手が話し終えるまで「話す」をクリックしても何も起きません。"
+
+msgid "Steady slave hunger"
+msgstr "奴隷の空腹度を安定させる"
+
+msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgstr "空腹度100の奴隷や200の囚人など、ゲームから自動で食事を与えられるキャラクターが、毎ティックわずかに下回って元に戻るのを防ぎ、その値に保ちます。ゲーム本編では奴隷の状態が餓死寸前と空腹または負傷の間でちらつきます。"

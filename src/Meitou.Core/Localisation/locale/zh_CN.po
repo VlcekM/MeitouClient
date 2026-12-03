@@ -7123,3 +7123,9 @@ msgstr "无视环境台词直接交谈"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "即使旁人正在对某人说话，你也可以与其交谈。原版游戏中，在说话者讲完之前点击交谈没有任何反应。"
+
+msgid "Steady slave hunger"
+msgstr "奴隶饥饿度保持稳定"
+
+msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgstr "由游戏自动供食的角色（例如饥饿度100的奴隶和200的囚犯）会保持在该数值，而不会每帧略微跌破后又弹回。原版游戏中，奴隶的状态会在饥饿至死与饥饿或受伤之间不停闪烁。"

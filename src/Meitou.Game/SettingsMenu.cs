@@ -601,6 +601,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? TalkOverStarterChanged { get; init; }
 
     /// <summary>
+    /// Applies the free-food hunger-floor fix (<see cref="UserConfig.FixHungerFloor"/>).
+    /// </summary>
+    public Action<bool>? HungerFloorChanged { get; init; }
+
+    /// <summary>
     /// Applies the shop counter talk reach (<see cref="UserConfig.CounterTalk"/>).
     /// </summary>
     public Action<bool>? CounterTalkChanged { get; init; }
@@ -2002,6 +2007,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         AnimalStayCloseChanged?.Invoke(true);
         Config.FixTalkOverStarter = true;
         TalkOverStarterChanged?.Invoke(true);
+        Config.FixHungerFloor = true;
+        HungerFloorChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;

@@ -748,6 +748,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixTalkOverStarter { get; set; } = true;
     /// <summary>
+    /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
+    /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
+    /// docs/optional-fixes.md "Slave hunger flickers at the floor").
+    /// </summary>
+    public bool FixHungerFloor { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

@@ -116,6 +116,12 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public float HungerFloor { get; init; } = NoHungerFloor;
 
     /// <summary>
+    /// Whether hunger drain stops at <see cref="HungerFloor"/> instead of dipping below it on one tick and bouncing back on the next
+    /// (<see cref="World.HungerFloorFix"/>; docs/optional-fixes.md "Slave hunger flickers at the floor").
+    /// </summary>
+    public bool HoldHungerFloor { get; init; }
+
+    /// <summary>
     /// The world whose need rate filters the character's rates go through (<see cref="INeedRateFilter"/>); null while none is registered.
     /// </summary>
     internal World? Needs { get; init; }

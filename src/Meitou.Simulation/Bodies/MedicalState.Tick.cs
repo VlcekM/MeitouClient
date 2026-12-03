@@ -517,7 +517,20 @@ public sealed partial class MedicalState
         if (Fed <= 0)
         {
             float situation = HungerSituationFactor(c, ctx.Resting || Unconscious, ctx.Still, ctx.Idle, ctx.EncumbranceFactor, ctx.UseHungerRate);
-            ApplyHungerDrain(hours / t * NeedRateFilters.Hunger(ctx, ctx.Race.HungerRate * situation));
+            float drain = hours / t * NeedRateFilters.Hunger(ctx, ctx.Race.HungerRate * situation);
+
+            if (ctx.HoldHungerFloor && ctx.HungerFloor > MedicalContext.NoHungerFloor && Hunger >= ctx.HungerFloor && drain > 0)
+            {
+                if (Hunger > ctx.HungerFloor)
+                {
+                    ApplyHungerDrain(drain);
+                    if (Hunger < ctx.HungerFloor) Hunger = ctx.HungerFloor;
+                }
+            }
+            else
+            {
+                ApplyHungerDrain(drain);
+            }
         }
         else
         {

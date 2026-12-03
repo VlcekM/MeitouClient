@@ -6293,3 +6293,9 @@ msgstr "Trotz Umgebungsgerede ansprechen"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Du kannst jemanden auch dann ansprechen, wenn eine umstehende Person gerade einen Satz an ihn richtet. Im Spiel bewirkt ein Klick auf Reden nichts, bis der Sprecher ausgeredet hat."
+
+msgid "Steady slave hunger"
+msgstr "Stabiler Sklavenhunger"
+
+msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgstr "Charaktere, die vom Spiel versorgt werden, wie Sklaven bei 100 Hunger und Gefangene bei 200, bleiben auf diesem Wert, statt in jedem Tick knapp darunter zu fallen und wieder zurückzuspringen. Im Spiel flackert der Status eines Sklaven zwischen Verhungert und Hungrig oder Verwundet."

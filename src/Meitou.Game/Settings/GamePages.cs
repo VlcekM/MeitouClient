@@ -879,6 +879,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",
             Toggle: new("Talk past ambient speech", () => menu.Config.FixTalkOverStarter,
                 v => { menu.Config.FixTalkOverStarter = v; menu.TalkOverStarterChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Steady slave hunger",
+            "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below "
+            + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",
+            Toggle: new("Steady slave hunger", () => menu.Config.FixHungerFloor,
+                v => { menu.Config.FixHungerFloor = v; menu.HungerFloorChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

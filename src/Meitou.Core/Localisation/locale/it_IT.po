@@ -6293,3 +6293,9 @@ msgstr "Parla nonostante i dialoghi ambientali"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Puoi parlare con qualcuno anche mentre un passante gli sta dicendo una battuta. Nel gioco, cliccare su Parla non fa nulla finché chi parla non ha finito."
+
+msgid "Steady slave hunger"
+msgstr "Fame stabile degli schiavi"
+
+msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgstr "I personaggi nutriti dal gioco, come gli schiavi a 100 di fame e i prigionieri a 200, restano a quel livello invece di scendere appena sotto e risalire a ogni tick. Nel gioco lo stato di uno schiavo sfarfalla tra Alla fame e Affamato o Ferito."

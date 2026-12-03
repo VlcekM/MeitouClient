@@ -570,6 +570,7 @@ sealed class GameLoop(GameHost host)
             ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
             AnimalStayCloseChanged = on => host.Session.World.AnimalStayCloseFix = on,
             TalkOverStarterChanged = on => host.Session.World.TalkOverStarterFix = on,
+            HungerFloorChanged = on => host.Session.World.HungerFloorFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
             AnimalsEatLimbsChanged = on => host.Session.World.AnimalsEatLimbs = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,

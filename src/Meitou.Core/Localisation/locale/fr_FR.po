@@ -6293,3 +6293,9 @@ msgstr "Parler malgré les répliques ambiantes"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Vous pouvez parler à quelqu'un même pendant qu'un passant lui adresse une réplique. Dans le jeu, cliquer sur Parler ne fait rien tant que l'orateur n'a pas fini de parler."
+
+msgid "Steady slave hunger"
+msgstr "Faim stable des esclaves"
+
+msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgstr "Les personnages nourris par le jeu, comme les esclaves à 100 de faim et les prisonniers à 200, restent à ce niveau au lieu de descendre juste en dessous et de remonter à chaque tick. Dans le jeu, l'état d'un esclave clignote entre Affamé et Faim ou Blessé."

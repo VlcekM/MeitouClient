@@ -6290,3 +6290,9 @@ msgstr "주변 대사 중에도 대화하기"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "주변 인물이 상대에게 대사를 말하고 있는 동안에도 말을 걸 수 있습니다. 게임에서는 말하는 사람이 끝낼 때까지 대화를 클릭해도 아무 일도 일어나지 않습니다."
+
+msgid "Steady slave hunger"
+msgstr "노예 배고픔 수치 안정화"
+
+msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgstr "배고픔 100의 노예나 200의 죄수처럼 게임이 자동으로 먹이를 주는 캐릭터가 매 틱마다 기준 아래로 살짝 떨어졌다가 되돌아오는 대신 그 수치를 유지합니다. 게임에서는 노예의 상태가 굶주림과 배고픔 또는 부상 사이에서 깜빡입니다."

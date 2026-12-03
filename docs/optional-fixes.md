@@ -132,3 +132,14 @@ original's behaviour), or is to get one.
   `FUN_14067aa50` does not test `+0x2a0`, so the context menu and cursor still offer Talk even while order 12 silently fails.
 - **Fix** (Fixes setting "Talk past ambient speech", `World.TalkOverStarterFix`, on by default): event 1 ignores an ambient starter on the
   target and refuses only when an open player conversation with that starter is active (`DialogueSystem.StarterRefuses`).
+
+## Slave hunger flickers at the floor (#756, #1931)
+
+- **Original** (**Verified**, decompile of `FUN_14088a8f0` and `FUN_14064da70`, and in-game harness on 1.0.65,
+  [hunger and starvation](game/character-stats.md#hunger-and-starvation)): the free-food check runs before hunger drain, so a character at its
+  floor (`1.0` for a slave, `2.0` for an NPC prisoner) drains just below the floor on one tick and digests back to it on the next. The HUD reads
+  live hunger with `< 1` and `(int)(hunger * 100)`, so a slave at 100 alternates frame to frame between "Starving" (99) and "Hungry" or "Wounded"
+  (100).
+- **Fix** (Fixes setting "Steady slave hunger", `World.HungerFloorFix`, on by default): `MedicalState.TickHunger`
+  (`MedicalContext.HoldHungerFloor`) stops positive hunger drain at `HungerFloor` when hunger is already at or above the floor, so characters kept
+  fed by free food stay at their floor without dipping below it. Characters below the floor still recover through the stomach buffer as normal.
