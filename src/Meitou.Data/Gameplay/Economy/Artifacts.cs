@@ -138,10 +138,12 @@ public static class Artifacts
 
         var townOrder = Comparer<Taker>.Create(CompareTowns);
         var entryOrder = Comparer<Entry>.Create(CompareEntries);
-        itemTowns = [.. itemTowns.Order(townOrder)];
-        gearTowns = [.. gearTowns.Order(townOrder)];
-        items = [.. items.Order(entryOrder)];
-        gear = [.. gear.Order(entryOrder)];
+
+        // The original sorts with reverse iterators (std::sort(rbegin, rend), FUN_1400b90a0), putting the highest maxima and values first.
+        itemTowns = [.. itemTowns.OrderDescending(townOrder)];
+        gearTowns = [.. gearTowns.OrderDescending(townOrder)];
+        items = [.. items.OrderDescending(entryOrder)];
+        gear = [.. gear.OrderDescending(entryOrder)];
         FindTowns(itemTowns, items);
         FindTowns(gearTowns, gear);
 
@@ -316,7 +318,7 @@ public static class Artifacts
     }
 
     /// <summary>
-    /// The takers' order: by max value, min value, TOWN id, then position X and Z.
+    /// The takers' ascending order (reversed by <see cref="Plan"/>): by max value, min value, TOWN id, then position X and Z.
     /// </summary>
     static int CompareTowns(Taker a, Taker b)
     {
@@ -329,7 +331,8 @@ public static class Artifacts
     }
 
     /// <summary>
-    /// The artifacts' order: by value (unsigned), then item, part 1 and part 2 ordinally (one with the record before one without), then level.
+    /// The artifacts' ascending order (reversed by <see cref="Plan"/>): by value (unsigned), then item, part 1 and part 2 ordinally (one with
+    /// the record before one without), then level.
     /// </summary>
     static int CompareEntries(Entry a, Entry b)
     {

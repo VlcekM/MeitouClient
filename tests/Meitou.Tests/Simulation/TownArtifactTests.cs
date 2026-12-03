@@ -108,7 +108,7 @@ public class TownArtifactTests
         var data = Data();
         using var world = World(data);
         var population = world.Systems.OfType<PopulationSystem>().Single();
-        Assert.Equal([new ArtifactStack("book-t", "", "", 0, 3), new ArtifactStack("core-t", "", "", 0, 1)], population.ArtifactsOf(world, 0));
+        Assert.Equal([new ArtifactStack("core-t", "", "", 0, 1), new("book-t", "", "", 0, 3)], population.ArtifactsOf(world, 0));
         Visit(world, 2);
 
         Assert.Empty(population.ArtifactsOf(world, 0));
@@ -139,7 +139,7 @@ public class TownArtifactTests
         using var world = World(data);
         var population = world.Systems.OfType<PopulationSystem>().Single();
         Visit(world, 2);
-        Assert.Equal([new ArtifactStack("book-t", "", "", 0, 3), new ArtifactStack("core-t", "", "", 0, 1)], population.ArtifactsOf(world, 0));
+        Assert.Equal([new ArtifactStack("core-t", "", "", 0, 1), new("book-t", "", "", 0, 3)], population.ArtifactsOf(world, 0));
         Assert.All(Chests(world), c => Assert.Empty(c.Contents!.Items));
     }
 
@@ -266,15 +266,15 @@ public class TownArtifactTests
 
             // An import: a town of another faction is cut and gets a new list; one of the player's kept whole adds the new list to its own.
             var other = SaveImport.Filter(SaveGame.Load(folder), ImportOptions.Default, data).Towns.Single(t => t.Instance == "inst").Record;
-            Assert.Equal([new ArtifactStack("book-t", "", "", 0, 3), new ArtifactStack("core-t", "", "", 0, 1)],
+            Assert.Equal([new ArtifactStack("core-t", "", "", 0, 1), new ArtifactStack("book-t", "", "", 0, 3)],
                     PopulationSystem.ReadArtifacts(other, data.Db));
             var game = SaveGame.Load(folder);
             var mine = game.Towns.Single(t => t.Instance == "inst").Record;
             (mine.Strings["faction"], mine.Bools["discovered"]) = ("204-gamedata.base", true);
             PopulationSystem.WriteArtifacts(mine, [new ArtifactStack("core-t", "", "", 0, 2)]);
             var kept = SaveImport.Filter(game, ImportOptions.Default, data).Towns.Single(t => t.Instance == "inst").Record;
-            Assert.Equal([new ArtifactStack("core-t", "", "", 0, 2), new ArtifactStack("book-t", "", "", 0, 3),
-                    new ArtifactStack("core-t", "", "", 0, 1)],
+            Assert.Equal([new ArtifactStack("core-t", "", "", 0, 2), new ArtifactStack("core-t", "", "", 0, 1),
+                    new ArtifactStack("book-t", "", "", 0, 3)],
                 PopulationSystem.ReadArtifacts(kept, data.Db));
         }
         finally

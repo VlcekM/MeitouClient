@@ -59,18 +59,17 @@ public class ArtifactTests
             db,
             new[] { "A", "B", "C", "N" }.Select((id, k) => new ArtifactTown(k, TownData.From(db.Find(id)!), new Vector3(k, 0, 0))));
 
-        // Towns in order B (max 1000), A, C. Book (100): B and A, spread 2 / 2 by their maxima;
-        // core (1000): B, A and C, 1 / 1. The relic no town takes, nor the nest.
-        // Gear: B takes a plate (500), A a plate; the third plate is drawn between them (A);
-        // each weapon (mk1 at level 50: 875) only A takes, a type each.
+        // Towns in descending order C (max 2000, min 500), A (max 2000, min 0), B (max 1000, min 0). Book (100): A and B, spread 3 / 1 by
+        // their maxima; core (1000): C, A and B, 1 / 1 / 0. The relic no town takes, nor the nest.
+        // Gear: A takes sword (875), B takes a plate (500); axe (875) goes to A, and the remaining two plates are drawn between A and B (both B).
         Assert.Equal(
             [
-                new ArtifactStack("plate", "", "", 80, 2), new("axe", "mk1", "smith", 50, 1), new("sword", "mk1", "smith", 50, 1),
-                new("book", "", "", 0, 2), new("core", "", "", 0, 1),
+                new ArtifactStack("sword", "mk1", "smith", 50, 1), new("axe", "mk1", "smith", 50, 1),
+                new("core", "", "", 0, 1), new("book", "", "", 0, 3),
             ],
             plan[0]);
-        Assert.Equal([new ArtifactStack("plate", "", "", 80, 1), new("book", "", "", 0, 2), new("core", "", "", 0, 1)], plan[1]);
-        Assert.False(plan.ContainsKey(2));
+        Assert.Equal([new ArtifactStack("plate", "", "", 80, 3), new("book", "", "", 0, 1)], plan[1]);
+        Assert.Equal([new ArtifactStack("core", "", "", 0, 1)], plan[2]);
         Assert.False(plan.ContainsKey(3));
     }
 
