@@ -10,7 +10,7 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The loading screen drawn while the game starts and between scenes (docs/engine.md "Loading", docs/game/ui-screens.md "Loading screen"). <see
 /// cref="Faithful"/>: the original's <c>Kenshi_LoadingScreen</c> as it shows it (a picture of the <c>Kenshi_LoadingScreen</c> image set, the layout's
-/// own panel with "Loading" and its dots and a tip, hidden at once when done). Meitou: one of every <c>loading_screen*.dds</c> picture, the layout's
+/// own panel with "Loading" and its dots and a tip, hidden at once when done). Meitou: one of the pictures (<see cref="LoadingPictures"/>), the layout's
 /// panel made small at the bottom right with the tip, and Meitou's panel at the bottom left: LOADING..., a spinner and an approximate progress bar
 /// under it (engine choice); both slide out when done. The bar eases towards the end of the running step by the time the step usually takes, so it
 /// moves while a step runs; it never goes back.
@@ -55,9 +55,20 @@ sealed class LoadingScreen : IDisposable
     /// </summary>
     readonly Random _random = new();
     /// <summary>
-    /// What a showing picks from: the tips, the Meitou pictures (<c>loading_screen*.dds</c>) and the image set's groups (Faithful).
+    /// What a showing picks from: the tips, the Meitou pictures (the game's numbered <c>loading_screen*.dds</c>) and the image set's groups
+    /// (Faithful).
     /// </summary>
     readonly string[] _tips, _pictures, _groups;
+    /// <summary>
+    /// The other <c>loading_screen*.dds</c> pictures the resource folders hold (mods'), each added to <see cref="_pictures"/> while
+    /// <see cref="_shows"/> says so.
+    /// </summary>
+    readonly IReadOnlyList<LoadingPicture> _extraPictures;
+    /// <summary>
+    /// Whether the Meitou pictures include one of <see cref="_extraPictures"/> (the Mod loading screens setting's Meitou side and its mod's
+    /// switch on the Mods page), asked at each showing.
+    /// </summary>
+    readonly Func<LoadingPicture, bool> _shows;
     /// <summary>
     /// This showing's picture and image-set group; null when there are none.
     /// </summary>
@@ -101,10 +112,12 @@ sealed class LoadingScreen : IDisposable
     /// A screen with its resources and what it picks from, the first showing's tip and picture picked.
     /// </summary>
     LoadingScreen(DebugOverlay overlay, UiPainter? painter, MyGuiResources? resources, MyGuiLayout? layout, string[] tips,
-        string[] pictures, string[] groups)
+        LoadingPictures pictures, string[] groups, Func<LoadingPicture, bool> shows)
     {
         (this._overlay, this._painter, this._resources, this._layout,
-            this._tips, this._pictures, this._groups) = (overlay, painter, resources, layout, tips, pictures, groups);
+            this._tips, this._pictures, this._extraPictures, this._groups) =
+            (overlay, painter, resources, layout, tips, [.. pictures.Numbered], pictures.Extra, groups);
+        _shows = shows;
         Pick();
     }
 
@@ -116,15 +129,18 @@ sealed class LoadingScreen : IDisposable
     void Pick()
     {
         _tip = _tips.Length > 0 ? Loc.Tr(_tips[_random.Next(_tips.Length)]) : "";
-        _picture = _pictures.Length > 0 ? _pictures[_random.Next(_pictures.Length)] : null;
+        string[] pictures = [.. _pictures, .. _extraPictures.Where(_shows).Select(p => p.Name)];
+        _picture = pictures.Length > 0 ? pictures[_random.Next(pictures.Length)] : null;
         _group = _groups.Length > 0 ? _groups[_random.Next(_groups.Length)] : null;
         _shownAt = _clock.Elapsed.TotalSeconds;
     }
 
     /// <summary>
-    /// The screen with the original's layout, picture and tips when they are found (else the spinner and bar on black).
+    /// The screen with the original's layout, picture and tips when they are found (else the spinner and bar on black), the Meitou mode's picture
+    /// one of <paramref name="pictures"/>' numbered ones or of its others that <paramref name="shows"/> lets through.
     /// </summary>
-    public static LoadingScreen Create(DebugOverlay overlay, Func<string, string?> resolve, string? dataDirectory, bool faithful)
+    public static LoadingScreen Create(DebugOverlay overlay, Func<string, string?> resolve, string? dataDirectory, bool faithful,
+        LoadingPictures pictures, Func<LoadingPicture, bool> shows)
     {
         // tips.txt through the resource lookup: the active language's own copy (locale/<code>/tips.txt) replaces data/tips.txt; a tip that is also a
         // message of the catalog (main.pot lists the tips) is translated. The original keeps every non-empty line (FUN_14091a280; a written "\n" is a
@@ -136,20 +152,23 @@ sealed class LoadingScreen : IDisposable
         {
             var resources = MyGuiResources.Load("kenshi_init.xml", resolve, "kenshi_fonts.xml");
             var layout = resolve("Kenshi_LoadingScreen.layout") is { } file ? MyGuiTemplates.Expand(MyGuiReader.ReadLayout(file), resources) : null;
-            // Meitou: the pictures the original ships (loading_screen0..10, some numbers missing). Faithful: the image set's groups in file order,
-            // repeats kept.
-            var pictures = Enumerable.Range(0, 16).Select(i => $"loading_screen{i}.dds").Where(n => resolve(n) is not null).ToArray();
+            // Faithful: the image set's groups in file order, repeats kept.
             string[] groups = resources.Resources.TryGetValue(ImageSet, out var set)
                 ? [.. set.Elements("Group").Select(g => (string?)g.Attribute("name")).OfType<string>()] : [];
             var painter = new UiPainter(overlay, resources, resolve);
             var stamp = resolve("MailartRubberstamp-Regular.ttf") is { } stampFile ? DebugOverlay.FromFont(overlay.Gpu, stampFile, 64) : null;
             var step = DebugOverlay.TryCreate(overlay.Gpu, resolve, StepBakedPixels);
-            return new(overlay, painter, resources, layout, tips, pictures, groups) { _stamp = stamp, _step = step, Faithful = faithful };
+            return new(overlay, painter, resources, layout, tips, pictures, groups, shows)
+            {
+                _stamp = stamp,
+                _step = step,
+                Faithful = faithful,
+            };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException)
         {
             Console.Error.WriteLine($"loading   the original loading screen did not load ({e.Message}); spinner only");
-            return new(overlay, null, null, null, tips, [], []) { Faithful = faithful };
+            return new(overlay, null, null, null, tips, LoadingPictures.Empty, [], shows) { Faithful = faithful };
         }
     }
 

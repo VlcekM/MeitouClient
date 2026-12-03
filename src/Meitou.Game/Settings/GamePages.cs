@@ -1237,7 +1237,7 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The scene rows: splash screens, the sky flights and the texture keeping.
+    /// The scene rows: splash screens, mod loading screens, the sky flights and the texture keeping.
     /// </summary>
     void AddSceneRows(List<SettingsMenu.Entry> result)
     {
@@ -1245,6 +1245,9 @@ sealed class GamePages(SettingsMenu menu)
             "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has "
             + "loaded.",
             Toggle: new("Splash screens", () => !menu.Config.SplashScreens, v => menu.Config.SplashScreens = !v, Remaster: true)));
+        result.Add(new("Mod loading screens",
+            "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI).",
+            Toggle: new("Mod loading screens", () => menu.Config.ModLoadingScreens, v => menu.Config.ModLoadingScreens = v, Remaster: true)));
         result.Add(new("Main menu scene transitions", "Sky flight to/from the main menu (Meitou main menu).",
             Toggle: new("Main menu scene transitions", () => menu.Config.MainMenuTransitions, v => menu.Config.MainMenuTransitions = v)));
         result.Add(new(_mainMenuTransitionSpeed.Label, "Higher values make the camera ascend and descend faster.",

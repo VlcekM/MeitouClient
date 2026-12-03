@@ -354,6 +354,36 @@ sealed class UserConfig
     /// </summary>
     public bool SplashScreens { get; set; }
     /// <summary>
+    /// The Meitou loading screen also shows the other <c>loading_screen*.dds</c> pictures of the enabled mods (Interface settings: the switch's Meitou
+    /// side), on by default; off, only the game's numbered pictures (<see cref="LoadingPictures"/>).
+    /// </summary>
+    public bool ModLoadingScreens { get; set; } = true;
+    /// <summary>
+    /// The mods (by <c>mods.cfg</c> name) whose loading screen pictures the player turned off on the Mods page.
+    /// </summary>
+    public List<string> HiddenLoadingScreenMods { get; set; } = [];
+
+    /// <summary>
+    /// Whether the Meitou loading screen shows <paramref name="picture"/>: with <see cref="ModLoadingScreens"/> on, unless its mod is in
+    /// <see cref="HiddenLoadingScreenMods"/>.
+    /// </summary>
+    public bool ShowsLoadingPicture(LoadingPicture picture) =>
+        ModLoadingScreens && (picture.Mod is not { } mod || !LoadingPicturesOff(mod));
+
+    /// <summary>
+    /// Whether the player turned mod <paramref name="mod"/>'s loading screen pictures off.
+    /// </summary>
+    public bool LoadingPicturesOff(string mod) => HiddenLoadingScreenMods.Contains(mod, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Turns mod <paramref name="mod"/>'s loading screen pictures on or off.
+    /// </summary>
+    public void ShowLoadingPictures(string mod, bool on)
+    {
+        HiddenLoadingScreenMods.RemoveAll(m => m.Equals(mod, StringComparison.OrdinalIgnoreCase));
+        if (!on) HiddenLoadingScreenMods.Add(mod);
+    }
+    /// <summary>
     /// The sky arrival's flight over a load from the title (Meitou main menu only; <see cref="Title.SkyArrival"/>), on by default.
     /// </summary>
     public bool MainMenuTransitions { get; set; } = true;

@@ -947,7 +947,7 @@ sealed partial class GameHost(
         Player.TitleMenu.DataProblems = dataIssues + (Scene.Objects?.Levels.Problems().Count ?? 0);
         if (Scene.Database is { } db)
         {
-            Player.TitleMenu.Mods = ModReport.Build(Install, db, Modding.Mods?.Refused);
+            Player.TitleMenu.Mods = ModReport.Build(Install, db, Modding.Mods?.Refused, LoadingPictures);
             LogMods(Player.TitleMenu.Mods);
         }
 

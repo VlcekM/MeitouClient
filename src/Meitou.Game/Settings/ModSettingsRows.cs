@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meitou.Game.Host;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Modding;
 
@@ -168,11 +169,29 @@ sealed class ModSettingsRows(SettingsMenu menu)
             if (row.Separator) continue;
 
             matchedMods++;
+            AddLoadingScreens(lines, row);
             foreach (var group in modGroups) AddModGroup(lines, group, "Settings");
         }
 
         foreach (var group in standalone) AddModGroup(lines, group, group.Name);
         return lines;
+    }
+
+    /// <summary>
+    /// The switch of a mod's own loading screen pictures under its row, when it has any (<see cref="ModRow.LoadingScreens"/>): off, the Meitou
+    /// loading screen leaves them out (<see cref="UserConfig.HiddenLoadingScreenMods"/>).
+    /// </summary>
+    void AddLoadingScreens(List<ModsLine> lines, ModRow row)
+    {
+        if (row.LoadingScreens.Count == 0) return;
+
+        string raw = $"loading:{row.Name}";
+        var toggle = new Toggle(raw, () => !menu.Config.LoadingPicturesOff(row.Name), on => menu.Config.ShowLoadingPictures(row.Name, on),
+            OnOff: true);
+        lines.Add(new(-1, new("Loading screens",
+            "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou).",
+            Toggle: toggle, Raw: raw, Depth: 1, Changed: menu.Config.LoadingPicturesOff(row.Name),
+            Reset: () => menu.Config.ShowLoadingPictures(row.Name, true))));
     }
 
     /// <summary>

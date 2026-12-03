@@ -29,6 +29,11 @@ sealed partial class GameHost
     /// </summary>
     internal LoadingScreen? Loading;
     /// <summary>
+    /// The Meitou loading screen's pictures and the mods they come from (the loading screen and the Mods page), found on first use.
+    /// </summary>
+    internal LoadingPictures LoadingPictures =>
+        field ??= LoadingPictures.Find(Assets.Find, LoadingPictures.Files(Assets.Configured), Data.LoadOrder.FromInstall(Install).Entries);
+    /// <summary>
     /// The steps of a start, in order, with their shown names and about how many seconds each takes (measured 2026-10-14 on an RTX 4070 machine, a
     /// cold start at The Hub); the bar's share of a step is its time over the sum. The renderer's steps are named by WorldFrame.CreateGpu.
     /// "colourmap" comes only on a start that has to encode the terrain colour cache (the first), so its share is kept small though it then takes
@@ -93,7 +98,7 @@ sealed partial class GameHost
         LoadingOverlay = DebugOverlay.TryCreate(display.Context, Assets.Find);
         if (LoadingOverlay is not null)
             Loading = LoadingScreen.Create(LoadingOverlay, Assets.Find, Install.DataDirectory,
-                (GameOptions.UiMode ?? Config.UiMode) == Data.Ui.UiMode.Faithful);
+                (GameOptions.UiMode ?? Config.UiMode) == Data.Ui.UiMode.Faithful, LoadingPictures, Config.ShowsLoadingPicture);
         if (display.Window is { } window && LoadingOverlay is not null)
             _loadingCanvas = new VulkanLoadingCanvas(display, window, LoadingOverlay);
         LoadingSteps = StartSteps;
