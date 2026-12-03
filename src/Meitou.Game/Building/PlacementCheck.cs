@@ -776,11 +776,12 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// Whether <paramref name="b"/> gets the snapping ghost (<c>PreviewBuilding_Snapping</c>, <b>Verified</b>, factory <c>0x1404e1a97</c>): a
-    /// building with a <c>gun turret</c> or a <c>snaps to</c> list. Its slot 3 (<c>FUN_1404fe140</c>) returns 1, which skips the whole slope
-    /// block of <c>FUN_1404daa20</c>: the ghost never tilts to the ground, and no slope fails it.
+    /// Whether <paramref name="b"/> gets the snapping ghost (<c>PreviewBuilding_Snapping</c>, <b>Verified</b>, <c>FUN_1404e1660</c>): a building
+    /// with a <c>gun turret</c> or a <c>snaps to</c> list whose first target is not <c>is foliage</c> (a foliage target gives
+    /// <c>PreviewBuilding_Resource</c>, <c>FUN_1404e0fe0</c>, instead). Only <c>_Snapping</c> overrides slot 3 (<c>FUN_1404fe140</c>) to return 1
+    /// and skip <c>FUN_1404daa20</c>: it never tilts to the ground, and no slope fails it; a resource ghost tilts and checks <c>max slope</c>.
     /// </summary>
-    internal static bool SnappingGhost(BuildingBuildData b) => b.HasGunTurret || b.SnapsTo.Count > 0;
+    internal static bool SnappingGhost(BuildingBuildData b) => !b.SnapsToFoliage && (b.HasGunTurret || b.SnapsTo.Count > 0);
 
     /// <summary>
     /// The slope test: a wall piece's own pitch, the floor's normal indoors, else the vertical margins and the ground's slope under the ghost; a

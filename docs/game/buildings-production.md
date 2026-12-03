@@ -503,8 +503,11 @@ shows the first failing message in this order (**Verified** unless marked):
 - **A ramp's mesh sits in its wall's own space** (**Verified**, mesh bounds): `basic_wall_ramp2.mesh` spans x -102..-20, z 0..24, just
   outside Concrete Wall's `wall_basic02.mesh` (x -19.5..3.9, z -2.7..118.7); Defensive Wall Ramp IV's staircase spans x -268..-49, z
   187..222 against Wall IV (x -59..27, z 0..305; both scale 0.85). At its wall's position and turn a ramp stands against the wall's -X side.
-- **Turrets snap to `Node Turret`** (**Verified**, decompile of `PreviewBuilding_Snapping`, Steam 1.0.68): a building with `snaps to` or a
-  `gun turret` gets the `_Snapping` ghost (factory `0x1404e1a97`-`0x1404e1e48`), so turrets have one although none lists `snaps to`. Its snap
+- **Turrets snap to `Node Turret`** (**Verified**, decompile of `PreviewBuilding_Snapping` and `FUN_1404e1660`, Steam 1.0.68): a building with
+  `snaps to` or a `gun turret` gets the `_Snapping` ghost (factory `0x1404e1a97`-`0x1404e1e48`), unless its first `snaps to` record has
+  `is foliage` set (e.g. Ore Drill I-III -> Iron Resource), which gets `PreviewBuilding_Resource` (`FUN_1404e0fe0`) instead and keeps
+  `PreviewBuilding`'s slot 3 (`FUN_14042de80`: tilts to the ground and checks `max slope`) and position update; turrets have `_Snapping`
+  although none lists `snaps to`. Its snap
   node type (`0x1404dd250`) is 3 for a `gun turret`, else the `node type` of the first `snaps to` record when that is an `is node` record, else
   none (it snaps to `snaps to` buildings). With a node type the update (`0x1404dd7a0`) takes the nearest node of that **node type** (any record,
   `0x14038aca0`) within 300 units 3D, 60 for a `gun turret`, and its position and full orientation (`FUN_1404d50e0` with the node's, so a
@@ -539,8 +542,9 @@ shows the first failing message in this order (**Verified** unless marked):
   turn of the nearest node of that type on an owned building or player site (direct pointer ray hover preferred, else nearest within 300 3D, 60
   for a turret, which turns 270 degrees, ignores the rotate keys and is not blocked by walls), one without takes the building of a `snaps to`
   record whose bounding box (its parts' mesh bounds times `scale`, turned, axis aligned) is nearest the cursor within 180 (Meitou does not prefer the
-  one under the pointer ray); no slope fails it (`PlacementCheck.SnappingGhost`, which also keeps an unsnapped snapping ghost upright, failed
-  only by the margins and the steepness test outdoors), its host building does not block it, and an
+  one under the pointer ray); no slope fails it (`PlacementCheck.SnappingGhost`, which leaves out `BuildingBuildData.SnapsToFoliage` buildings
+  such as Ore Drills so they tilt to the slope and check `max slope`, and keeps an unsnapped snapping ghost upright, failed only by the margins
+  and the steepness test outdoors), its host building does not block it, and an
   exterior snap attachment records its parent while staying outside (`Outside` / `flags` bit 0) so it remains visible and lit outdoors when the
   house's interior is closed. While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
   non-destroyed buildings in the level editor) show blue node spheres (`unit_sphere.mesh` scaled 5), and unsnapped placement fails with

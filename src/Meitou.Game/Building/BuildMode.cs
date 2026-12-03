@@ -656,6 +656,8 @@ sealed class BuildMode(PlayerInterface player)
     PlacementQuery? SnapToTarget(BuildServices host, PlacementQuery q, Vector3 cursor, (Vector3 Origin, Vector3 Direction) ray)
     {
         var building = q.Building;
+        if (building.SnapsToFoliage) return null;
+
         var nodeType = SnapNodeType(host, building);
         if (nodeType is null && building.SnapsTo.Count == 0) return null;
 
@@ -849,7 +851,8 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     void UpdateBlueNodes(BuildServices host)
     {
-        if (WallLine is not null || CurrentBuilding() is not { } building || SnapNodeType(host, building) is not { } nodeType)
+        if (WallLine is not null || CurrentBuilding() is not { } building || building.SnapsToFoliage
+            || SnapNodeType(host, building) is not { } nodeType)
         {
             _nodeTargets.Clear();
             if (_blueNodesDrawn) ClearBlueNodes();

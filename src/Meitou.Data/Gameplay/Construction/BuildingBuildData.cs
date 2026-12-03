@@ -181,6 +181,13 @@ public sealed record BuildingBuildData
     public bool IsRainCollector { get; init; }
 
     /// <summary>
+    /// Whether the first <c>snaps to</c> record has <c>is foliage</c> set (e.g. Ore Drill -> Iron Resource): the original gives such a building
+    /// <c>PreviewBuilding_Resource</c> (<c>FUN_1404e1660</c>), not <c>PreviewBuilding_Snapping</c>, so it tilts to the ground and checks
+    /// <c>max slope</c> (docs/game/buildings-production.md "Snapping to a building"). Read only by <see cref="From(GameRecord, GameDatabase)"/>.
+    /// </summary>
+    public bool SnapsToFoliage { get; init; }
+
+    /// <summary>
     /// The site's target: the sum of the required amounts (0 completes at once).
     /// </summary>
     public float Target
@@ -255,13 +262,15 @@ public sealed record BuildingBuildData
     }
 
     /// <summary>
-    /// <see cref="From(GameRecord)"/> plus the fields that follow the record's references into <paramref name="db"/> (its functionality).
+    /// <see cref="From(GameRecord)"/> plus the fields that follow the record's references into <paramref name="db"/> (its functionality and
+    /// <c>snaps to</c> target).
     /// </summary>
     public static BuildingBuildData From(GameRecord r, GameDatabase db)
     {
         var function = r.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
         bool rain = function?.GetInt("function", -1) == MachineData.RainCollectorFunction;
-        return From(r) with { IsRainCollector = rain };
+        bool resource = r.GetReferences("snaps to") is [var snap, ..] && db.Find(snap.TargetStringId)?.GetBool("is foliage") == true;
+        return From(r) with { IsRainCollector = rain, SnapsToFoliage = resource };
     }
 
     /// <summary>
