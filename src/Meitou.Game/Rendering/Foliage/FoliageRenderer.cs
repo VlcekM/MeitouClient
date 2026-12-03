@@ -3508,13 +3508,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool dual = diffuse2 != 0;
         uint normal2 = dual ? IdOf(m.Normal2) : 0;
 
-        // The cut-out mask is the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
+        // The cut-out and emissive masks are the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
         bool cut = normal && m.AlphaThreshold > 0;
+        bool emissive = textured && normal && m.Emissive;
         var key = new MaterialKey(normal && m.Normal!.Swizzled, textured, textured && m.Triplanar, m.Tile.X, m.Tile.Y, cut ? 2 : 0,
-            cut ? m.AlphaThreshold : 0f, textured && normal && m.Emissive, textured ? m.Specular : 0.3f, m.Surface);
+            cut ? m.AlphaThreshold : 0f, emissive, textured ? m.Specular : 0.3f, m.Surface);
         foreach (var gp in mesh.Parts)
         {
-            int bits = (normal && options.NormalMaps || cut ? 1 : 0) | (dual && gp.HasColours ? 2 : 0) | (gp.HasColours ? 4 : 0);
+            int bits = (normal && options.NormalMaps || cut || emissive ? 1 : 0) | (dual && gp.HasColours ? 2 : 0) | (gp.HasColours ? 4 : 0);
             _meshDraws.Add(new MeshDraw
             {
                 Part = gp,

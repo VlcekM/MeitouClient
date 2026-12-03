@@ -103,7 +103,9 @@ turned by the holder's node. The walk's other branch (no holder node) instead se
 power factor (slot 109) is at most 0. The lights switch (slot 140, `FUN_14029aa10`) then sets every emissive part to 1 when switching on and 0 when
 switching off. So a lamp's glowing glass is dark whenever its lights are off (a night lamp by day), and a building with no lights always glows. What glows: **Verified** (`objects.hlsl` EMISSIVE, `deferred.hlsl`): light added = albedo x brightness x (1 - the normal map's alpha) x 3.2, so an opaque alpha does not glow (the lens has a low alpha, the housing 1).
 Meitou: `WorldLamps.EmissiveDark`, passed per instance to the object shader (`WorldObjectRenderer.Emit`, `BuildingLodShaders`); a night lamp counts as
-on while the daylight factor is 0 (the switch follows slot 164's "not daytime"). In Hub and Stack at noon no lamp building has an EMISSIVE material
+on while the daylight factor is 0 (the switch follows slot 164's "not daytime"). EMISSIVE parts sample the normal map even when the mesh has no vertex
+tangents (`wall_light1.mesh` Spotlight and `Indoor_Gas-Lamp.mesh`, **Verified** against the game's meshes) so the alpha mask still glows while normal
+mapping stays gated on tangents. In Hub and Stack at noon no lamp building has an EMISSIVE material
 (**Observed**: the switch changes no pixel there).
 
 ### Carried lanterns
