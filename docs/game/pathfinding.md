@@ -332,18 +332,23 @@ House roof storey, stood "Following leader" on the floors below).
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
 once per frame: speed = the lowest max speed of members not down and not carried, centre = their mean position, direction = the sum
 of their velocities. A member ahead of the centre (positive dot with the direction) gets speed × max(0.8, 1 − 0.001 × XZ distance to
-the centre); others the plain group speed. `assignSpeedGroup` (`1407f97c0`) also runs, with 0, at the start of the order giver `1407f9e20`
-(**Verified**, disassembly: `xor edx, edx` before the call), so on every order it gives: moves, and Follow (31) without Shift, which the dispatcher
-`1407fa650` hands it; Bodyguard (45) and Shift jobs go through the job giver `1407f5a90` and regroup nobody. When the selected already share one
-group and the selection holds all its members, they keep it; otherwise, when someone selected is in mode 3 or in a group, each selected character
-leaves its group and the selection gets one new group, so a character ordered alone that was in a group gets a group of its own and, its group's
-slowest being itself, moves at its own max speed. With nobody selected in a group, nobody in mode 3 or fewer than two selected get no group
-(**Verified** against the original's `assignSpeedGroup` and `SpeedGroup::getSpeed`, Steam 1.0.68 and 1.0.65 alike, names KenshiLib). So a
-follower is never in the group of the leader it was ordered to follow, and a leader in Group speed moved alone outruns a slower follower (#1236).
-Meitou gives a character set alone a group of one, which moves the same. Meitou regroups the ordered characters on each move and Follow order as
-`assignSpeedGroup` does (`MovementSystem.AssignSpeedGroup`). Engine choice (#729): Meitou's group is runtime only, so a player's character in mode 3 with no group (after a load, before its first
-move order) takes the lowest max speed of its squad mates ordered to mode 3, not down and not carried, whatever they are doing (followers steering straight at their slot have no path
-and must still count).
+the centre); others the plain group speed. `CharMovement::update` (`14065ffa0`:85-88) and `AbstractMovementBase::update` (`14065ef80`:18-21)
+read `SpeedGroup::getSpeed` only when `speedMode == 3` and `speedGroup != null`; when `speedGroup == null` (after a load, after leaving a group,
+or when ordered alone with no prior group), desired speed stays `999` (`140665150`), so the character moves at its own max speed, never
+capped at its squad's slowest (**Verified**, decompile). `assignSpeedGroup` (`1407f97c0`) also runs, with 0, at the start of the order giver
+`1407f9e20` (**Verified**, disassembly: `xor edx, edx` before the call), so on every right-click order it gives (Bodyguard 45 and Shift jobs go
+through the job giver `1407f5a90` and regroup nobody). When the selected already share one group and the selection holds all its members, they
+keep it; otherwise, when someone selected is in mode 3 or in a group, each selected character leaves its group and the selection gets one new
+group, so a character ordered alone that was in a group gets a group of its own and, its group's slowest being itself, moves at its own max
+speed. With nobody in a group, nobody in mode 3 or fewer than two selected with none in a group get no group (**Verified** against the
+original's `assignSpeedGroup` and `SpeedGroup::getSpeed`, Steam 1.0.68 and 1.0.65 alike, names KenshiLib). Furthermore,
+`CharBody::setCurrentAction` (`1405c6ec0`:48-50, **Verified** by decompile) calls `AbstractMovementBase::leaveSpeedGroup` (`140662b90`) whenever
+any task other than row 29 (`0x1d`, `MoveCusOrdered`) becomes the current action: a character starting Follow (31), combat, a job, or any other
+non-move-order walk leaves its speed group and moves at its own speed, and a follower is never in the group of the leader it was ordered to
+follow (#1236). Meitou regroups the ordered characters on each right-click order through `OrderGiver.AssignSpeedGroup` (run from
+`PlayerSystem.Inputs`, or from `MovementSystem` when `PlayerSystem` is absent), leaves the speed group in `TaskStart.Start` on any task other
+than `MoveCusOrdered` (and in `TaskStart.End` when stopped/done), and gives a player character with no group (`SpeedGroup < 0`) no group cap
+(`GroupSpeeds.Of` returns `float.MaxValue`).
 
 ## Own builder
 
@@ -834,7 +839,12 @@ polygons vs Meitou's unpruned polygons sampled every 25 units): with own seeds a
 applies on that side, so ground enclosed by a building straddling the line is kept only if either zone's seeds reach it: **Observed** (World's End, issue
 #144) the terrain inside the Ancient Citadel's hollow concrete base (zones 26.13/26.12, 124 polygons, nothing in the original's tile) was such an island
 and NPCs spawned there could not leave. A path that fails from a pruned polygon keeps the region the walker stands on (`NavMeshService.KeepAt`, kept while
-the zone is loaded, not cached) and asks again.
+the zone is loaded, not cached) and asks again, only within `SeedDistance` 4 in plan and in height (`SeedPruner.ExtendAcross`) and only when the
+newly-kept region reaches an open border edge facing an unloaded zone (`ZoneKeptClosure.ReachesUnloadedBorder`): a closed pruned island (a roof
+parapet, wall top or rock) stays pruned so a walker on it snaps back onto the connected mesh instead of being trapped on the island. **Observed**
+(#1891, a player's Bughouse in zone 17.38): its roof parapet top (y 666.1..666.6, 9..10 over the roof floor 656.6..659.1) is a pruned interior
+ring; before the border check, a failed path from a walker on the parapet kept that ring and every subsequent move off it returned `ShutOff`,
+whereas with the ring kept pruned the walker snaps 3.6 units to the roof floor and walks down off it.
 **Observed** (a player save): a character in 14.26, 2,300 from its borders, stood on a pruned polygon and could not path; the original
 `tile14.26.hkt` has a polygon under it (y 702). **Observed** (World's End, zones 25..27 × 12..14, `meitou-tools navmesh --around 1`): with neighbour seeds
 zone 26.14 kept 7,943 polygons in raster order and 3,790 in reverse; with the closure every order gives the same kept sets and paths.

@@ -552,7 +552,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CoveredUpgradeFix { get; set; } = true;
     /// <summary>
-    /// A slave a player-faction character sets free stops obeying its owner (job 187 ended, as DA 28's split does), so it stays out of its cage
+    /// An NPC slave a player-faction character sets free stops obeying its owner (job 187 ended, as DA 28's split does), so it stays out of its cage
     /// until its thanks line runs (Fixes settings, Meitou); off, it stays obedient and its master's 172 walks it back in, as the game does
     /// (docs/optional-fixes.md "Freed slaves walk back into a cage").
     /// </summary>
@@ -571,6 +571,13 @@ public sealed partial class World : IDisposable
     /// (docs/optional-fixes.md "Research queue stuck by a missing prerequisite").
     /// </summary>
     public bool ResearchOrderFix { get; set; } = true;
+    /// <summary>
+    /// An animal's Staying close (289, the companion a Bodyguard job adds for an animal) runs with the jobs switch off, as a person's Staying close
+    /// (31) does (Fixes settings, Meitou; <see cref="Production.PermaJobs.IgnoresSwitch(World, Meitou.Data.Gameplay.Ai.TaskType)"/>); off, the switch gates
+    /// it, so an animal bodyguard stops following when its jobs are off, as the game does (docs/optional-fixes.md "Animal bodyguards stop with jobs
+    /// off").
+    /// </summary>
+    public bool AnimalStayCloseFix { get; set; } = true;
     /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter

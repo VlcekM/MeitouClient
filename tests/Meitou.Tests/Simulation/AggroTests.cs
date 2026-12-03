@@ -1,4 +1,5 @@
 using System.Numerics;
+using CoreMathSharp;
 using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
@@ -73,7 +74,7 @@ public class AggroTests
         /// only movers.
         /// </summary>
         public Squad FacingSquad(int faction, Vector2 home, Vector2? face, params Vector2[] at) =>
-            SquadOf(faction, home, false, [.. at.Select(p => (p, face is { } f ? MathF.Atan2(f.X - p.X, f.Y - p.Y) : 0f))]);
+            SquadOf(faction, home, false, [.. at.Select(p => (p, face is { } f ? StrictMathF.Atan2(f.X - p.X, f.Y - p.Y) : 0f))]);
 
         /// <summary>
         /// A squad with each member's position and yaw; <paramref name="idle"/> makes them stand (no wandering, so they make no noise).

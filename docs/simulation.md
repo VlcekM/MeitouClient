@@ -471,7 +471,7 @@ phases, no source ever called from the think:
      kidnapper nowhere, unless an order runs first ([carry-loot](game/carry-loot.md#kidnapping), [combat](game/combat.md#stealth-knock-out)). A sleeper's kidnap also gives it order 116 with the clear flag
      ([order queue](#order-queue)).
   5. Jobs: the job list in order (`IJobSource` contributors by type, `DecisionSystem.RegisterJob`, a mod's through `ChooserRegistry.Jobs`; the original's keys N+8, N+7, ...): the jobs switch gates every type but 16, 31,
-     45, 57, 58, 250 (`FUN_14050c1c0`, both passes; 289 is gated), a row the repertoire does not register is skipped, the first that can run starts and one that runs the task ends the
+     45, 57, 58, 250 (`FUN_14050c1c0`, both passes; 289 is gated unless `World.AnimalStayCloseFix`, [optional fixes](optional-fixes.md#animal-bodyguards-stop-with-jobs-off)), a row the repertoire does not register is skipped, the first that can run starts and one that runs the task ends the
      step. So a higher job takes over a lower running one at the next decision; the running job keeps no priority beyond its place. With nothing found, a list job the task still runs
      ends when its contributor says so (`IJobSource.Stop`: production's operators, haulers and follow jobs, first aid's treatments; the other act-outs end by themselves). Contributors: production (87, 152,
      124, 97, 234 while not urgent, 125 through construction, 31 / 45 / 289 follows; `Runnable`), the carrying errands (138, 223, 273; while their lift or carry runs), first aid (58, 57,
@@ -2204,7 +2204,8 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     deep water; the Hold post test), when the row cannot run; a running follow whose list B fails asks the decision step (`FollowDefence.Due`). A bodyguard (45, the verb always gives the job;
     `Guarding` is a running row 45, `CharacterCold.Running`) has its fights also score the followed character's attackers. A defence or goal fight started while a follow row runs is a step of the row (`TaskStart.Start` keeps the provenance), so both follow
     again once that fight leaves them idle (`FollowResume`; the fight's end asks the decision step, `MovementSystem.FollowAgain`); any other start in between replaces the row. The jobs run with the switch off (`IgnoresSwitch`). Bodyguard given to an animal adds 289 (animal Staying close) instead of 31 (`PermaJobs.Add`): the same
-    follow with the same down test, but it is not exempt, so it runs only with the jobs switch on (the row's destination-accessible-animal state 168 is not modelled).
+    follow with the same down test; the original does not exempt it, so it runs only with the jobs switch on unless `World.AnimalStayCloseFix` is on
+    (`PermaJobs.IgnoresSwitch(World, TaskType)`, [optional fixes](optional-fixes.md#animal-bodyguards-stop-with-jobs-off)) (the row's destination-accessible-animal state 168 is not modelled).
     Adding a follow job or a one-shot follow removes what would close a circle (`MovementSystem.BreakCircle`: the other side's follow and its 31 / 45 jobs on the chain, [facts](game/animals.md#following)); a job starting does not.
   - 137 / 138 corpse disposal and 223 / 273 intruders (`ProductionSystem.Errands.cs`, `ErrandJobs`; a carry under way is stepped every `ErrandEveryTicks` 15): two corpse jobs, as the
     original's rows ([lift and delivery](game/ai-tasks.md#perma-jobs)): 138 lifts the body its finder gives (`CorpseDisposal.FindCorpse`, as the NPCs'; not on Hold, not while
@@ -2213,7 +2214,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     that started it. For the player's side, a lift whose body, or a delivery whose disposal, lies behind a gate that is not open (`LockSystem.NotBlocked`, state 90) does not run,
     and one under way stops when its gate shuts (a delivery's carrier keeps the body): its walk's state 90 has only restricted providers ([lift and delivery](game/ai-tasks.md#perma-jobs),
     #1640). A gated disposal does not stop 137's lift (its plan then is only the lift's), so the body is lifted and held. The Corpse Disposal order (136) is not held back. With 223 and 224 (or 273 and 274) it lifts
-    a knocked-out, alive character of another faction in the player's building (with doors) it stands in and puts it down just outside the door (273: past the town's farthest building); a
+    a knocked-out, alive character of another faction in the player's building (with doors) it stands in and puts it down just outside the door (273: outside the town's gates, `TownExit.Of`); a
     carry-out drops the body where its walk ends or after 5 minutes standing (`CarryOutOver`). 274's walk out of the town does not run while a gate that is not open shuts it (its list B 90,
     `CarryOutShut`; 224 has no 90): the carrier keeps the body until the gate opens (#1690). Engine choices: the building test (a footprint round the origin), the friendly exclusion, the reach,
     and 223's "home" (the building the carrier is in).

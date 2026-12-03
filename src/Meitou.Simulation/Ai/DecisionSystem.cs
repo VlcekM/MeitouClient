@@ -954,7 +954,7 @@ public sealed class DecisionSystem
                 var type = cold.Jobs[k].Type;
                 if (owner._jobs.GetValueOrDefault(type) is not { } source || urgent && !source.Urgent(world, slot, k)) continue;
                 DecisionCheck check;
-                if (!on && !Production.PermaJobs.IgnoresSwitch(type)) check = DecisionCheck.No("jobs switch off");
+                if (!on && !Production.PermaJobs.IgnoresSwitch(world, type)) check = DecisionCheck.No("jobs switch off");
                 else if (!TaskStart.Eligible(world, cold, type)) check = DecisionCheck.No("not in its repertoire");
                 else if (ListTests.JobSkipped(world, slot, cold.Jobs[k], out var why)) check = DecisionCheck.No(why);
                 else check = source.CanRun(world, slot, k);

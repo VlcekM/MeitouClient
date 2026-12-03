@@ -1,12 +1,11 @@
-# Nightly pre-release twice a day (05:00 nightly, 17:00 daily, UTC) or by hand, when there are game changes since the last v* tag: the same
+# Nightly pre-release once a day (17:00 UTC) or by hand, when there are game changes since the last v* tag: the same
 # zips as release.yml (tools/scripts/package-release.ps1), tagged v<X.Y.Z+1>-nightly.<yyyymmdd>[.<n>], never marked Latest (docs/launcher.md).
 name: Nightly
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 5 * * *" # nightly, 05:00 UTC: after the late-evening work
-    - cron: "0 17 * * *" # daily, 17:00 UTC: the morning's work, before the evening
+    - cron: "0 17 * * *" # daily, 17:00 UTC: afternoon build
 
 permissions:
   contents: write

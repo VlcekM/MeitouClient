@@ -43,6 +43,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public IReadOnlyList<string> MaskMeshes { get; init; } = [];
 
     /// <summary>
+    /// Whether the building has <c>interior terrain</c> set (its ground is walked on).
+    /// </summary>
+    public bool InteriorTerrain { get; init; }
+
+    /// <summary>
     /// An <c>interior terrain</c> building with a mask mesh reaching under the terrain it stands in (the Ash Dome Ruins): its mask holds the ground
     /// the building is walked on (docs/render-interior-cut.md, "Interior terrain").
     /// </summary>
@@ -501,7 +506,8 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         if (hull.Length < 3) return null;
 
         // The terrain is such a building's floor (docs/render-interior-cut.md, "Interior terrain"): a mask holding it cuts the ground walked on.
-        bool holdsGround = ground is { } level && building.GetBool("interior terrain") && meshes.Any(m => ReachesUnder(collision, m, node, level));
+        bool interiorTerrain = building.GetBool("interior terrain");
+        bool holdsGround = ground is { } level && interiorTerrain && meshes.Any(m => ReachesUnder(collision, m, node, level));
 
         return new InteriorVolume(placementId, hull, yMin, yMax)
         {
@@ -510,6 +516,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             Cavernous = building.GetBool("cavernous"),
             IsGateway = gateway,
             MaskMeshes = meshes,
+            InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
             ShellHoldsRooms = meshes.Count > 0 && !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
             Node = node,

@@ -155,4 +155,69 @@ public static class OrderGiver
     }
 
     #endregion
+
+    #region Speed groups
+
+    /// <summary>
+    /// <c>PlayerInterface::assignSpeedGroup</c> (<c>FUN_1407f97c0</c>), run at the start of every right-click order (<c>FUN_1407f9e20</c>;
+    /// docs/game/pathfinding.md "Speed groups"): resolves <paramref name="ordered"/> (or the selection when empty) to the player's characters and
+    /// regroups them.
+    /// </summary>
+    internal static void AssignSpeedGroup(World world, IReadOnlyList<CharacterId> ordered)
+    {
+        var table = world.Characters;
+        var slots = new List<int>();
+        foreach (var id in ordered.Count > 0 ? ordered : world.Player.Selection)
+            if (table.TryResolveNext(id, out int s) && table.Cold(s) is { IsPlayer: true }) slots.Add(s);
+
+        AssignSpeedGroup(world, slots);
+    }
+
+    /// <summary>
+    /// <c>PlayerInterface::assignSpeedGroup</c> for the player's characters in <paramref name="slots"/>: when one is in Group speed or already in
+    /// a group, they keep their group if they already share one and hold all its members, else they leave their groups for one new group (or none
+    /// when fewer than two are ordered and none had a group), so a character ordered alone goes at its own pace, not its old group's slowest.
+    /// </summary>
+    internal static void AssignSpeedGroup(World world, List<int> slots)
+    {
+        var table = world.Characters;
+        int players = 0;
+        int shared = int.MinValue;
+        bool grouping = false;
+        bool anyGroup = false;
+
+        foreach (int s in slots)
+        {
+            if (table.Cold(s) is not { IsPlayer: true } c) continue;
+
+            players++;
+            grouping |= c.RunSpeed == SpeedMode.Group || c.SpeedGroup >= 0;
+            anyGroup |= c.SpeedGroup >= 0;
+            shared = shared == int.MinValue || shared == c.SpeedGroup ? c.SpeedGroup : -1;
+        }
+
+        if (!grouping) return;
+
+        // They keep a group they all share only when nobody else is in it.
+        if (shared >= 0 && SpeedGroupMembers(table, shared) == players) return;
+        if (players < 2 && !anyGroup) return;
+
+        int key = world.Player.NextSpeedGroup++;
+        foreach (int s in slots)
+            if (table.Cold(s) is { IsPlayer: true } c) c.SpeedGroup = key;
+    }
+
+    /// <summary>
+    /// How many live characters are in speed group <paramref name="group"/>.
+    /// </summary>
+    static int SpeedGroupMembers(CharacterTable table, int group)
+    {
+        int members = 0;
+        for (int s = 0; s < table.HighWater; s++)
+            if (table.Previous[s].Alive && table.Cold(s) is { SpeedGroup: var g } && g == group) members++;
+
+        return members;
+    }
+
+    #endregion
 }

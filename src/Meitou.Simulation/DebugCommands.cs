@@ -325,9 +325,10 @@ public sealed record DebugUnlockResearch : DebugCommand;
 
 /// <summary>
 /// Spawns a character of record <see cref="Record"/> (of the RACE <see cref="Race"/> when given: control channel `spawn-at --race`) at
-/// <see cref="At"/>, alone in a squad of <see cref="Faction"/> when it names one ("player": the player's faction; <see cref="HostileFaction"/>: the
-/// first faction hostile to the player's; else a faction id or name), else of the faction its record lists (the first hostile one for a record that
-/// lists none). <see cref="PopulationSystem"/> applies it.
+/// <see cref="At"/>: into the player's active squad (or a new blank squad when none exists or it is full) as a player character when
+/// <see cref="Faction"/> (or the record's own faction) is the player's ("player", its id or its name), else alone in a squad of
+/// <see cref="Faction"/> (<see cref="HostileFaction"/>: the first faction hostile to the player's; else a faction id or name), else of the
+/// faction its record lists (the first hostile one for a record that lists none). <see cref="PopulationSystem"/> applies it.
 /// </summary>
 public sealed record DebugSpawn(string Record, Vector2 At, string? Faction = null, string? Race = null) : DebugCommand
 {

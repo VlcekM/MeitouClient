@@ -124,7 +124,8 @@ public sealed partial class World
         TaskType.Build or TaskType.Repair or TaskType.Dismantle or TaskType.JobBuilder => SystemOf<Construction.ConstructionSystem>(),
         TaskType.OperateMachinery or TaskType.OperateAutomaticMachinery or TaskType.OperateStorage or TaskType.UseTrainingDummy
             or TaskType.UseTurret or TaskType.Prospecting => SystemOf<Production.ProductionSystem>(),
-        TaskType.FirstAidOrder or TaskType.SplintOrder or TaskType.Rest or TaskType.JobMedic or TaskType.JobRepairRobot or TaskType.SplintJob
+        TaskType.FirstAidOrder or TaskType.FirstAidRobot or TaskType.SplintOrder or TaskType.Rest or TaskType.JobMedic
+            or TaskType.JobRepairRobot or TaskType.SplintJob
             => SystemOf<FirstAid.FirstAidSystem>(),
         TaskType.Pickup => SystemOf<PlayerSystem>()?.PickUps,
         TaskType.UseBed or TaskType.PutSomeoneInBed => SystemOf<Locks.BedSystem>(),

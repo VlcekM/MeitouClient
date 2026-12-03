@@ -1355,10 +1355,17 @@ static partial class WorldFrame
         {
             // Over the picture, outside the scene's pass: it reads the depth the pass wrote.
             f.Host.Close();
+            gpu.Terrain.InteriorCut = gpu.InteriorMask;
             gpu.Terrain.Resolve(terrainColour);
+            gpu.Terrain.InteriorCut = null;
             f.Host.Open(6, f.Post.WithShadingRate(f.Post.SceneTargets));
         }
-        else gpu.Terrain.DrawDeferred();
+        else
+        {
+            gpu.Terrain.InteriorCut = gpu.InteriorMask;
+            gpu.Terrain.DrawDeferred();
+            gpu.Terrain.InteriorCut = null;
+        }
 
         gpu.Terrain.ResolveInputs = null;
         gpu.Terrain.ReliefTargets = null;

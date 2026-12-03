@@ -706,6 +706,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixResearchOrder { get; set; } = true;
     /// <summary>
+    /// An animal bodyguard keeps following its charge with its jobs switch off, as a person does (Fixes settings,
+    /// <see cref="Simulation.World.AnimalStayCloseFix"/>; off: its Staying close stops with the switch, as the game does; docs/optional-fixes.md
+    /// "Animal bodyguards stop with jobs off").
+    /// </summary>
+    public bool FixAnimalStayClose { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

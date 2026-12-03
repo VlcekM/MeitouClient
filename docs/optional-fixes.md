@@ -44,9 +44,10 @@ original's behaviour), or is to get one.
   0-24, so a slave the player sets free walks back in at once and the cage locks behind it. The event-13 chain's second line, whose three variants
   (3470, 3472, 3474-dialogue-01.mod) carry `change AI` `Escaping slave- run away solo`, comes 2 + 0.12 x length seconds after "I'm free..."
   ([timing](game/dialogue.md)), when the slave is already locked in.
-- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends the
-  slave's obedience (job 187, as DA 28's split does), and 172's finder gives such a slave no cage while it is marked freed, so it stays out until
-  its line runs. The finder half is for the slavers' shop slaves (Slave Traders' `slaves` squads), whose own package `Slave only squad`
+- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
+  slave's obedience (job 187, as DA 28's split does; a player-faction slave has no thanks-and-escape dialogue and keeps its job), and 172's finder
+  gives such a slave no cage while it is marked freed, so it stays out until its line runs. The finder half is for the slavers' shop slaves (Slave
+  Traders' `slaves` squads), whose own package `Slave only squad`
   (5344-gamedata.base) lists `Slave get in Cage` 0-24 in its Leader and Slave lists: **Observed** (headless probe of a player save, a Slave
   Traders' slave let out of its cage with obedience ended), it was back in the cage 17 ticks later, before its line switched its package to
   `Escaping slave- work together` (about 110 ticks), after which it follows its releaser.
@@ -100,6 +101,16 @@ original's behaviour), or is to get one.
   such a queue right. **Observed** (the same probes with the fix): #1703's move puts Electrical Crafting first; in #1861's queue Indoor Lighting
   dropped onto Storage Boxes: Ore goes second, Small House dropped onto Tech Level 2 goes ahead of it, and Tech Level 2 dropped back onto the
   first entry (ahead of Small House) is refused.
+
+## Animal bodyguards stop with jobs off
+
+- **Original** (**Verified**, decompile, [perma-jobs](game/ai-tasks.md#perma-jobs)): Bodyguard (45) on a character adds a
+  Bodyguard job and a Staying close companion on the same target; for an animal receiver the companion is 289 instead of 31. Row 45 has no act of
+  its own: it only fights for its charge, and the companion does the following. The jobs switch gates every job but 16, 31, 45, 57, 58 and 250
+  (`FUN_14050c1c0`), so with the switch off a person's 31 keeps following and an animal's 289 does not; the jobs list draws the animal's "Staying close" row at
+  half alpha ([jobs list](game/ui-screens.md)).
+- **Fix** (Fixes setting "Animal bodyguards keep following", `World.AnimalStayCloseFix`, on by default): 289 also runs with the switch off
+  (`PermaJobs.IgnoresSwitch(World, TaskType)`), in the job passes and the jobs list's alpha alike.
 
 ## Upgrades that owe nothing (#1786)
 

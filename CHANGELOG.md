@@ -5,6 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.25.0
 
+- Animals set to bodyguard someone keep following with their jobs off (Animal bodyguards keep following, Fixes option)
 - Lights: a player-built lamp switched off (its power toggle) goes dark, and so does its glowing shade, instead of still lighting the room (#1874)
 - Inventory: selecting a character whose pinned inventory is open raises that window instead of opening a second one, and the inventory button closes it (#1867)
 - Loading: the game no longer freezes for seconds when the loading screen lifts or the build menu first shows a building's picture; the squad portraits and those pictures are prepared under the loading screen (#1857)

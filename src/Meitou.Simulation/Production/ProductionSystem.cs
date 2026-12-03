@@ -483,7 +483,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case ArrangeMachine arrange when world.Player.OpenContainer == arrange.Site
                     && Meitou.Simulation.Items.GroundBags.Find(world, arrange.Site) is { Contents: { } contents } fixture:
-                    if (InventoryCommands.Arrange(world, contents, ItemOwner.AtSite(arrange.Site), InventoryArrangeReason.Button))
+                    string arrangedSection = Meitou.Simulation.Items.GroundBags.IsKey(arrange.Site) ? "backpack_content" : "main";
+                    if (InventoryCommands.ArrangeSection(world, contents, arrangedSection, ItemOwner.AtSite(arrange.Site),
+                        InventoryArrangeReason.Button))
                     {
                         world.Fixtures.Touch(fixture);
                     }
@@ -2583,8 +2585,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null) return;
 
+        string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
+        if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
-        if (!PutInGrid(owner, item, storage, put, container.Owner)) return;
+        if (!PutInGrid(owner, item, storage, put, container.Owner, section)) return;
 
         world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
@@ -2595,11 +2599,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// units), else at the free cell asked for. False when nothing moved. The units put in take <see cref="Player.HeldItemTheft.PutMark"/> for the
     /// grid's <paramref name="faction"/> (back with the faction they were stolen from, unmarked) before they stack; what stays keeps its mark.
     /// </summary>
-    static bool PutInGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, int faction)
+    static bool PutInGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, int faction, string section = "main")
     {
         var mark = item.Mark;
         item.Mark = Player.HeldItemTheft.PutMark(item, faction);
-        bool moved = MoveIntoGrid(owner, item, storage, put);
+        bool moved = MoveIntoGrid(owner, item, storage, put, section);
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stayed keeps its mark
         return moved;
     }
@@ -2607,15 +2611,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The move of <see cref="PutInGrid"/>.
     /// </summary>
-    static bool MoveIntoGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put)
+    static bool MoveIntoGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, string section)
     {
-        if (put.X < 0) return InventoryCommands.MoveUnits(owner, item, InventoryCommands.ClickCount(item, put.Count), storage) > 0;
+        if (put.X < 0) return InventoryCommands.MoveUnits(owner, item, InventoryCommands.ClickCount(item, put.Count), storage, section) > 0;
         if (put.Y < 0 || put.X > storage.Width - item.Width || put.Y > storage.Height - item.Height
-            || !storage.IsFree("main", put.X, put.Y, item.Width, item.Height))
+            || !storage.IsFree(section, put.X, put.Y, item.Width, item.Height))
             return false;
 
         owner.Remove(item);
-        item.Section = "main";
+        item.Section = section;
         item.X = put.X;
         item.Y = put.Y;
         storage.Items.Add(item);

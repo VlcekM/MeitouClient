@@ -1,4 +1,5 @@
 using System.Numerics;
+using CoreMathSharp;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
@@ -140,7 +141,7 @@ public class JailTests
             if (mind) cold.Ai = new AiMind { Squad = squad };
             if (bounty > 0) cold.Bounties = new BountyLedger();
             if (bounty > 0) cold.Bounties!.Get(City, "city").Amount = bounty;
-            float yaw = face is { } f ? MathF.Atan2(f.X - at.X, f.Y - at.Y) : 0;
+            float yaw = face is { } f ? StrictMathF.Atan2(f.X - at.X, f.Y - at.Y) : 0;
             var id = World.Characters.Spawn(new CharacterHot { Position = Centre + new Vector3(at.X, 0, at.Y), Health = 100, MaxSpeed = 60,
                     WalkSpeed = 15, Yaw = yaw, Task = (byte)CharacterTask.Idle }, cold, 0);
             squad.Members.Add(id);
