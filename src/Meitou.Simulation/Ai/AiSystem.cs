@@ -2584,7 +2584,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 // 156 Task_EnterBuilding: the walk into its home building (the GoHome walk), done once inside.
                 behaviour = AiBehaviour.GoHome;
                 break;
-            case TaskType.LeaveBuilding when mind.Squad.Ai?.Home is { } leaving && world.Sight.BuildingOf(slot) == leaving.Key:
+            case TaskType.LeaveBuilding when mind.Squad.Ai?.Home is { } leaving && world.Sight.LocationBuildingOf(slot) == leaving.Key:
                 // 200 Task_LeaveBuilding: to 1.1 of the door's span past its outer point (A + (A - B) x 1.1) of the home's first door, until outside.
                 if (LeavePoint(world, leaving) is { } outside
                     && !GoToSpot(world, slot, mind, outside, GiveUp.Target, SpeedMode.Walk, slack: 10))

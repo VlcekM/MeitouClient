@@ -1125,7 +1125,7 @@ internal sealed class TownGoals(TownDutySystem owner)
 
             return state switch
             {
-                StateType.AmInsideTargetBuilding => world.Sight.BuildingOf(ask.Slot) is { } inside && inside == goals.RaidKey(ask),
+                StateType.AmInsideTargetBuilding => world.Sight.LocationBuildingOf(ask.Slot) is { } inside && inside == goals.RaidKey(ask),
                 StateType.DestinationIsAccessible or StateType.DestinationNotBlockedByFortifications => true,
                 _ => null,
             };
