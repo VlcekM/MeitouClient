@@ -122,12 +122,12 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The character's status town (the original's status <c>+0x88</c>, written by <c>FUN_1405a51e0</c> before each status update,
-    /// docs/game/ai-tasks.md "Status town"), from its position and its <paramref name="current"/> one: the nearest placed town of the player's
-    /// faction within 1.25 x its radius; else the current town within 1.5 x its radius, or, with none, the nearest placed town within its radius;
-    /// else the nearest player town within the same reach (player towns stand in the original's first town list with the placed ones); else
-    /// the nearest nest of the list's second list (<c>FUN_140927ad0</c>, <see cref="PopulationSystem.PlacedNests"/>) within the same reach of
-    /// its radius (<see cref="NestTownRadius"/>). A nest held as the current town is kept like any other. The original's walled-town and
-    /// building steps are not modelled.
+    /// docs/game/carry-loot.md "The status town"), from its position and its <paramref name="current"/> one: the nearest placed town of the player's
+    /// faction within 1.25 x its radius; else the current town within 1.5 x its radius (or within 300 of its nearest gate's waypoint,
+    /// <see cref="TownExit.NearGate"/>), or, with none, the nearest placed town within its radius (or its gate's reach); else the nearest player
+    /// town within the same reach (player towns stand in the original's first town list with the placed ones); else the nearest nest of the list's
+    /// second list (<c>FUN_140927ad0</c>, <see cref="PopulationSystem.PlacedNests"/>) within the same reach of its radius
+    /// (<see cref="NestTownRadius"/>). A nest held as the current town is kept like any other. The original's building step is not modelled.
     /// </summary>
     internal static CampaignTown StatusTownAt(PopulationData data, World world, Vector3 p, CampaignTown current)
     {
@@ -136,9 +136,11 @@ public sealed partial class AiSystem
         if (NearestSite(data, at, player) is { } own && Reaches(at, own, PlayerTownReach)) return own.Town;
 
         float reach = current.IsNone ? EnterReach : StayReach;
+        var regions = world.SystemOf<AiSystem>()?.GateRegions;
         var held = current.IsNone ? NearestSite(data, at, -1) : TownPlace(data, world, current);
-        if (held is { } town && Reaches(at, town, reach)) return town.Town;
-        if (NearestPlayerTown(world, at) is { } built && Reaches(at, built, reach)) return built.Town;
+        if (held is { } town && (Reaches(at, town, reach) || TownExit.NearGate(world, data, regions, town.Town, p))) return town.Town;
+        if (NearestPlayerTown(world, at) is { } built && (Reaches(at, built, reach) || TownExit.NearGate(world, data, regions, built.Town, p)))
+            return built.Town;
 
         return NearestNest(world, at) is { } nest && Reaches(at, nest, reach) ? nest.Town : CampaignTown.None;
     }
