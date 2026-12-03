@@ -544,6 +544,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         int wf = wc.Faction;
         bool friendly = RegardsFriendly(world, w, culprit);
         if (!Reacts(world, wc, c, p, friendly)) return;
+        if (SlaveBurglary(world, w, wf, culprit, c, p.Code)) return;
 
         if (friendly && Betrays(p.Code)) Betrayed(world, wc, culpritId, c.Faction, p.Code);
         // The refresh (FUN_140851f40) skips a culprit that is down: a knocked-out culprit's crime runs out under its witnesses' eyes.
@@ -1053,12 +1054,30 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var victim = world.Characters.TryResolveNext(p.Victim, out int v) ? world.Characters.Cold(v) : null;
         return p.Code switch
         {
+            CrimeCode.Burglary => !friendlySuspect && (culprit.SlaveState == 0 || !Relations.Factions[wf].AntiSlavery),
             CrimeCode.Theft or CrimeCode.Fencing => cares,
             CrimeCode.Looting => cares && !friendlySuspect,
             CrimeCode.Kidnapping => victim is not null && cares,
             CrimeCode.Assault => victim is not null && !AggroSystem.IsEnemy(Relations, wf, victim.Faction),
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// A slave (state 1) caught lockpicking (<see cref="CrimeCode.Burglary"/>) by a witness whose faction is allied with the slave's owner, or when
+    /// the slave has no owner (<c>FUN_140854d10</c> case 2, <b>Verified</b>): cuts in <see cref="ArrestSystem.EscapingSlaveSpotted"/> (event 36)
+    /// while the slave is up, tags it escaping (<see cref="Locks.FixtureRegistry.TagEscaped"/>, state 2) and returns without refreshing the crime,
+    /// tagging it criminal or booking Burglary.
+    /// </summary>
+    bool SlaveBurglary(World world, int w, int wf, int culprit, CharacterCold c, CrimeCode code)
+    {
+        if (code != CrimeCode.Burglary || c.SlaveState != 1) return false;
+        if (c.SlaveOwner >= 0 && !Friendly(wf, c.SlaveOwner)) return false;
+
+        if (!Bodies.CharacterFacts.Down(c))
+            world.SystemOf<Dialogue.DialogueSystem>()?.CutIn(world, w, culprit, ArrestSystem.EscapingSlaveSpotted);
+        Locks.FixtureRegistry.TagEscaped(world, c);
+        return true;
     }
 
     /// <summary>

@@ -608,6 +608,7 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   for an enemy ([squad memory](dialogue.md#squad-memory)); being pushed from inside the victim's sense pass, the culprit is on the threats list its chooser reads
   ([Self preservation](ai-tasks.md#combat-goals)); its own chooser answers it (Meitou `CrimeSystem.AttackTarget` with `AggroSystem.Witness`, no attack order;
   a forced sense making a new entry reacts at once, `CrimeSystem.Sensed`).
+  Burglary / lockpicking (`FUN_140854d10` case 2, **Verified**): a witness that regards the culprit as friendly returns at once; for a culprit with a nonzero slave state, a witness of the player faction or an `anti slavery` faction (faction `+8`) returns without reacting; for a culprit in slave state 1 whose slave owner (`+0xe0`) is unset or an ally of the witness's faction (`FUN_1406b2630`), the witness cuts in event 36 (`EV_ESCAPED_SLAVE`) while the culprit is up, sets slave state 2 (`FUN_1405a4940`) and returns without refreshing or booking Burglary (Meitou `CrimeSystem.Reacts` / `SlaveBurglary`).
 - `FUN_140673a20` in the trespass path is the squad-memory tag MY_INTRUDER, not a witness function (factions 3.5).
 
 ### Town alarms
