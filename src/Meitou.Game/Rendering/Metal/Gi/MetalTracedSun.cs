@@ -216,7 +216,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
         Make();
-        var p = TracedSunVolume.Params.For(shadow, scene.Origin);
+        var p = TracedSunVolume.Params.For(shadow, scene.Origin, scene.GroundHash);
 
         var cmd = (MetalCommandList)ctx.BeginNative("traced sun volume");
         cmd.BindPipeline(_volumePass.Pipeline);
@@ -225,6 +225,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         e.SetBuffer(scene.Records, 0, 1);
         SetConstants(e, p, 2);
         e.SetTexture(ctx.TextureAt(volume), 3);
+        e.SetTexture(ctx.TextureAt(shadow.SunMapCache!.Texture), 4);
         var program = _volumePass.Program;
         cmd.BindBindlessTable(new GpuProgram(program.Info.Index, program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
         cmd.UseResources(scene.Resident, scene.Resident.Length);

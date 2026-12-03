@@ -189,6 +189,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
     public int InstanceCount { get; private set; }
 
     /// <summary>
+    /// A hash of this frame's terrain (its tiles' instances and records): equal while no tile was added, dropped or rebuilt and the origin held, so
+    /// the sun map's cache of the ground holds (<see cref="TracedSunCache"/>).
+    /// </summary>
+    public ulong GroundHash { get; private set; }
+
+    /// <summary>
     /// The foliage instances in this frame's top level.
     /// </summary>
     public int FoliageInstances { get; private set; }
@@ -226,6 +232,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         _bottomIndex.Clear();
 
         AddTerrain(eye, heights);
+        GroundHash = HashGround();
         if (objects is not null) AddObjects(eye, objects, lamps);
         if (foliage is not null) AddFoliageBlock(eye, foliage);
         UpdateGrass(eye, foliage);
@@ -720,6 +727,15 @@ internal sealed unsafe class MetalGiScene : IDisposable
         descriptor.Dispose();   // it holds every bottom level it lists: one never released kept the dropped ones allocated
         slot.Built = bytes.ToArray();
         slot.BuiltFrame = _frame;
+    }
+
+    /// <summary>
+    /// <see cref="GroundHash"/> over the instances and records so far: the terrain's, which come first.
+    /// </summary>
+    ulong HashGround()
+    {
+        var hash = TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances)));
+        return TracedSunCache.MixRecords(hash, CollectionsMarshal.AsSpan(_records));
     }
 
     /// <summary>

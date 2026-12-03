@@ -426,6 +426,12 @@ internal sealed unsafe class GiScene : IDisposable
     public int InstanceCount { get; private set; }
 
     /// <summary>
+    /// A hash of the last update's terrain (its tiles' instances and records): equal while no tile was added, dropped or rebuilt and the origin
+    /// held, so the sun map's cache of the ground holds (<see cref="TracedSunCache"/>).
+    /// </summary>
+    public ulong GroundHash { get; private set; }
+
+    /// <summary>
     /// The object and foliage meshes with a bottom-level structure.
     /// </summary>
     public int MeshCount => _meshes.Count;
@@ -619,6 +625,7 @@ internal sealed unsafe class GiScene : IDisposable
 
         CompactMeshes();
         AddTerrain(eye, heights, commit);
+        GroundHash = HashGround();
         AddNearObjects(eye, objects, lamps, lazy);
         if (SkipWorld) foliage = null;
         if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
@@ -638,6 +645,15 @@ internal sealed unsafe class GiScene : IDisposable
         Records = new GpuBufferBinding(slot.Records.Handle, 0, (ulong)(Math.Max(_records.Count, 1) * GeometryRecord.Size));
         InstanceCount = _instances.Count;
         UpdateMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// <see cref="GroundHash"/> over the instances and records so far: the terrain's, which come first.
+    /// </summary>
+    ulong HashGround()
+    {
+        var hash = TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances)));
+        return TracedSunCache.MixRecords(hash, CollectionsMarshal.AsSpan(_records));
     }
 
     /// <summary>

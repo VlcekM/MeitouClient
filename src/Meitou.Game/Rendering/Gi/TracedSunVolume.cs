@@ -37,8 +37,11 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec4 right[3];  // xyz, w: how far towards the sun the rays start
             vec4 up[3];
             vec4 layers[3]; // x, y: the square's centre along right and up from the eye, z: its half side
+            vec4 window[3]; // the cache (TracedSunCache): x, y the square's corner cell, z, w the corner cell of the window the cache holds
+            vec4 cache[3];  // x: 1 when the cache may be read, y: how far above this frame's plane its rays start
         } p;
         layout(set = 0, binding = 3, r32f) uniform writeonly image2DArray uOut;
+        layout(set = 0, binding = 4, r32f) uniform image2DArray uCache;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
         uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
@@ -56,6 +59,37 @@ sealed unsafe class TracedSunVolume : IDisposable
             return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT ? rayQueryGetIntersectionTEXT(q, true) : 1e9;
         }
 
+        // The terrain's first hit along the ray from o, as far as reach. The coarse terrain counts past its facets' error from the fine grid (a
+        // ridge beyond the fine grid, not its own surface over the fine one), so its ray stops that far before the fine hit.
+        float groundHit(vec3 o, vec4 sun, float reach)
+        {
+            float fine = firstHit(o, sun, {{(int)TracedSunShaders.TerrainFine}}u, true, reach);
+            float coarseReach = min(reach, fine - {{(int)TracedSunShaders.CoarseTerrainBlind}}.0);
+            return coarseReach > 0.0 ? min(fine, firstHit(o, sun, {{(int)TracedSunShaders.TerrainCoarse}}u, true, coarseReach)) : fine;
+        }
+
+        // The ground's hit from this frame's plane at o (TracedSunCache): the cache's where it holds the texel's cell, else traced from the cache's
+        // start and kept. A hit the cache's longer ray met above this frame's plane is not this ray's (the next one under it may be): traced again
+        // from the plane.
+        float cachedGround(ivec3 f, vec3 o, vec4 sun, int texels)
+        {
+            vec4 window = p.window[f.z], cache = p.cache[f.z];
+            ivec2 cell = ivec2(window.xy) + f.xy, kept = ivec2(window.zw);
+            ivec3 slot = ivec3(cell & (texels - 1), f.z);
+            bool held = cache.x > 0.5 && all(greaterThanEqual(cell, kept)) && all(lessThan(cell, kept + texels));
+            float ground;
+            if (held) ground = imageLoad(uCache, slot).r;
+            else
+            {
+                ground = groundHit(o + sun.xyz * cache.y, sun, sun.w + {{2 * (int)TracedSunCache.Margin}}.0);
+                imageStore(uCache, slot, vec4(ground));
+            }
+
+            if (ground < cache.y) return groundHit(o, sun, sun.w);
+            float first = ground - cache.y;
+            return first > sun.w ? 1e9 : first;
+        }
+
         void main()
         {
             ivec3 f = ivec3(gl_GlobalInvocationID);
@@ -64,15 +98,10 @@ sealed unsafe class TracedSunVolume : IDisposable
             vec2 at = (vec2(f.xy) + 0.5) / float(texels) * 2.0 - 1.0;
             vec4 layer = p.layers[f.z], sun = p.sun[f.z], right = p.right[f.z];
             vec3 o = p.eye.xyz + right.xyz * (layer.x + at.x * layer.z) + p.up[f.z].xyz * (layer.y + at.y * layer.z) + sun.xyz * right.w;
-            // The terrain first (opaque, cheap), then the solids only as far as the ground the ray met: a caster past it would not be the first, and
-            // the shorter ray tests fewer cut-out candidates. The coarse terrain counts past its facets' error from the fine grid (a ridge beyond the
-            // fine grid, not its own surface over the fine one), so its ray stops that far before the fine hit.
-            float fine = firstHit(o, sun, {{(int)TracedSunShaders.TerrainFine}}u, true, sun.w);
-            float coarseReach = min(sun.w, fine - {{(int)TracedSunShaders.CoarseTerrainBlind}}.0);
-            float ground = fine;
-            if (coarseReach > 0.0) ground = min(ground, firstHit(o, sun, {{(int)TracedSunShaders.TerrainCoarse}}u, true, coarseReach));
-            float first = ground;
-            float solidReach = min(sun.w, ground);
+            // The ground from the cache, then the solids only as far as it: a caster past it would not be the first, and the shorter ray tests fewer
+            // cut-out candidates.
+            float first = cachedGround(f, o, sun, texels);
+            float solidReach = min(sun.w, first);
             if (solidReach > 0.0) first = min(first, firstHit(o, sun, {{(int)TracedSunShaders.VolumeSolids}}u, false, solidReach));
             imageStore(uOut, f, vec4(first));
         }
@@ -86,15 +115,20 @@ sealed unsafe class TracedSunVolume : IDisposable
     {
         /// <summary>
         /// The eye relative to the traced origin; the texels across with the layers traced this frame; per layer towards the sun with the rays'
-        /// length, the plane's axes (right's w: how far towards the sun the rays start) and the square.
+        /// length, the plane's axes (right's w: how far towards the sun the rays start) and the square; per layer the cache's windows and its
+        /// state (<see cref="TracedSunCache.Frame"/>).
         /// </summary>
-        public Vector4 Eye, Size, Sun0, Sun1, Sun2, Right0, Right1, Right2, Up0, Up1, Up2, Layer0, Layer1, Layer2;
+        public Vector4 Eye, Size, Sun0, Sun1, Sun2, Right0, Right1, Right2, Up0, Up1, Up2, Layer0, Layer1, Layer2, Window0, Window1, Window2, Cache0, Cache1,
+            Cache2;
 
         /// <summary>
-        /// The constants for <paramref name="shadow"/>'s map this frame, the eye relative to <paramref name="origin"/> (the traced scene's).
+        /// The constants for <paramref name="shadow"/>'s map this frame, the eye relative to <paramref name="origin"/> (the traced scene's), the
+        /// cache told the scene's terrain (<paramref name="groundHash"/>).
         /// </summary>
-        public static Params For(ShadowPass shadow, Vector3 origin)
+        public static Params For(ShadowPass shadow, Vector3 origin, ulong groundHash)
         {
+            Span<Vector4> cache = stackalloc Vector4[2 * ShadowPass.SunMapLayers];
+            shadow.SunMapCache!.Frame(shadow, groundHash, cache[..ShadowPass.SunMapLayers], cache[ShadowPass.SunMapLayers..]);
             var layers = shadow.SunMap.Layers;
             var b = shadow.SunMapBases;
             Vector4 Sun(int l) => new(b[l].ToSun, ShadowPass.SunMapRayLength);
@@ -109,6 +143,8 @@ sealed unsafe class TracedSunVolume : IDisposable
                 Right0 = Right(0), Right1 = Right(1), Right2 = Right(2),
                 Up0 = Up(0), Up1 = Up(1), Up2 = Up(2),
                 Layer0 = layers[0], Layer1 = layers[1], Layer2 = layers[2],
+                Window0 = cache[0], Window1 = cache[1], Window2 = cache[2],
+                Cache0 = cache[3], Cache1 = cache[4], Cache2 = cache[5],
             };
         }
     }
@@ -129,7 +165,7 @@ sealed unsafe class TracedSunVolume : IDisposable
     readonly GpuComputePipeline _pipeline;
 
     /// <summary>
-    /// Compiles the shader with its four push-descriptor bindings and the bindless table, and makes its pipeline.
+    /// Compiles the shader with its five push-descriptor bindings and the bindless table, and makes its pipeline.
     /// </summary>
     public TracedSunVolume(GpuContext ctx)
     {
@@ -140,6 +176,7 @@ sealed unsafe class TracedSunVolume : IDisposable
                 (1, DescriptorType.StorageBuffer),
                 (2, DescriptorType.UniformBuffer),
                 (3, DescriptorType.StorageImage),
+                (4, DescriptorType.StorageImage),
             ],
             GpuSetLayout.Bindless);
         _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "traced sun volume"));
@@ -152,13 +189,13 @@ sealed unsafe class TracedSunVolume : IDisposable
     {
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
-        var parameters = Params.For(shadow, scene.Origin);
+        var parameters = Params.For(shadow, scene.Origin, scene.GroundHash);
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 
         var cmd = (CommandList)_ctx.BeginNative("traced sun volume");
         cmd.BeginLabel("traced sun volume");
         cmd.Barrier(BarrierBatch.Full);
-        Bind(cmd, scene, volume, constants);
+        Bind(cmd, scene, volume, shadow.SunMapCache!.Texture, constants);
         cmd.BindPipeline(_pipeline);
         cmd.BindBindlessTable(_program, 1, GpuBindPoint.Compute);   // the cut-out maps at the candidates
         cmd.Dispatch((ShadowPass.SunMapTexels + 7) / 8, (ShadowPass.SunMapTexels + 7) / 8, ShadowPass.SunMapLayers);
@@ -168,9 +205,9 @@ sealed unsafe class TracedSunVolume : IDisposable
     }
 
     /// <summary>
-    /// Pushes the four descriptors: the top level, the geometry records, this frame's <see cref="Params"/> and the shadow pass's map.
+    /// Pushes the five descriptors: the top level, the geometry records, this frame's <see cref="Params"/>, the shadow pass's map and its cache.
     /// </summary>
-    void Bind(CommandList cmd, GiScene scene, GpuTexture volume, in Transient constants)
+    void Bind(CommandList cmd, GiScene scene, GpuTexture volume, GpuTexture cache, in Transient constants)
     {
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR
@@ -182,8 +219,9 @@ sealed unsafe class TracedSunVolume : IDisposable
         var records = new DescriptorBufferInfo(_ctx.Device.BufferAt(scene.Records.Buffer.Index), scene.Records.Offset, scene.Records.Size);
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(constants.Handle.Index), constants.Offset, (ulong)sizeof(Params));
         var storage = new DescriptorImageInfo(default, _ctx.Device.ViewAt(volume.View().Index), ImageLayout.General);
+        var kept = new DescriptorImageInfo(default, _ctx.Device.ViewAt(cache.View().Index), ImageLayout.General);
 
-        var writes = stackalloc WriteDescriptorSet[4];
+        var writes = stackalloc WriteDescriptorSet[5];
         writes[0] = new WriteDescriptorSet
         {
             SType = StructureType.WriteDescriptorSet,
@@ -216,7 +254,15 @@ sealed unsafe class TracedSunVolume : IDisposable
             DescriptorType = DescriptorType.StorageImage,
             PImageInfo = &storage,
         };
-        cmd.PushDescriptors(_program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 4), GpuBindPoint.Compute);
+        writes[4] = new WriteDescriptorSet
+        {
+            SType = StructureType.WriteDescriptorSet,
+            DstBinding = 4,
+            DescriptorCount = 1,
+            DescriptorType = DescriptorType.StorageImage,
+            PImageInfo = &kept,
+        };
+        cmd.PushDescriptors(_program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 5), GpuBindPoint.Compute);
     }
 
     /// <summary>

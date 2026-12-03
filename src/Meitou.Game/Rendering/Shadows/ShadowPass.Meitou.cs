@@ -880,6 +880,21 @@ public sealed unsafe partial class ShadowPass
     public GpuTexture? TracedVolume => TracedCascades > 0 ? _volume : null;
 
     /// <summary>
+    /// The ground in the traced sun's map, kept from frame to frame (made and freed with the map).
+    /// </summary>
+    internal Gi.TracedSunCache? SunMapCache { get; private set; }
+
+    /// <summary>
+    /// Where layer <paramref name="layer"/> was last traced: the cell at its square's centre (its texels along right and up), its plane's place
+    /// along the sun's direction, its basis and its half side.
+    /// </summary>
+    internal (int X, int Y, float Plane, Vector3 Right, Vector3 Toward, float Half) SunMapPlacement(int layer)
+    {
+        var kept = _sunMapTraced[layer];
+        return ((int)MathF.Round(kept.X / kept.Texel), (int)MathF.Round(kept.Y / kept.Texel), kept.Plane, kept.Right, kept.Toward, kept.Half);
+    }
+
+    /// <summary>
     /// The eye of the last traced frame, which <see cref="SunMap"/>'s squares are placed relative to.
     /// </summary>
     public Vector3 VolumeEye { get; private set; }
@@ -944,6 +959,7 @@ public sealed unsafe partial class ShadowPass
         var desc = new TextureDesc(InternalFormat.R32F, SunMapTexels, SunMapTexels, Layers: SunMapLayers, Kind: TextureKind.Texture2DArray,
             Use: TextureUse.Sampled | TextureUse.Storage, Name: "traced sun map");
         _volume = Gpu.CreateTexture(desc);
+        SunMapCache = new Gi.TracedSunCache(Gpu, desc);
         Array.Clear(_sunMapTraced);   // a new map holds nothing: every layer traced
         _volumeSampled = Sampled(_volume, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge);
     }
@@ -957,6 +973,8 @@ public sealed unsafe partial class ShadowPass
 
         _volume.Dispose();
         _volume = null;
+        SunMapCache?.Dispose();
+        SunMapCache = null;
         _volumeSampled = default;
         _volumePublished = false;
         Array.Clear(_sunMapTraced);
