@@ -168,11 +168,6 @@ sealed class PointerView(PlayerInterface player)
         (string Name, CharacterId? Target) chosen = ChoosePointer();
         chosen.Target ??= player.Picking.PickWhere(player.Mouse, _ => true);
 
-        // A hostile character shows the attack pointer and the red outline even with nobody selected to send at it.
-        if (chosen.Name == "arrow" && chosen.Target is { } over
-            && snapshot.Characters.FirstOrDefault(c => c.Id == over) is { } overChar && StandingHostile(overChar))
-            chosen.Name = "attk";
-
         player.Session.World.Player.Pointed = chosen.Target ?? CharacterId.None;
         _pointerView = player.ViewProjection;
         _pointerStamp = Stopwatch.GetTimestamp();
@@ -276,7 +271,7 @@ sealed class PointerView(PlayerInterface player)
     internal bool Hostile(CharacterSnapshot c) => c.HostileToPlayer;
 
     /// <summary>
-    /// Another faction's hostile character on its feet (not downed, dead or carried): the attack pointer and red outline whatever is selected.
+    /// Another faction's hostile character on its feet (not downed, dead or carried): a target of Attack All.
     /// </summary>
     internal bool StandingHostile(CharacterSnapshot c) => !c.IsPlayer && c.Conscious && c.HostileToPlayer;
 
