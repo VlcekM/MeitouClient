@@ -1,4 +1,5 @@
 using System.Numerics;
+using CoreMathSharp;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
@@ -108,7 +109,7 @@ public class CrimeTests
             var squad = new Squad { Id = World.Squads.NextId(), TemplateId = "t", Faction = faction, HomeCentre = at, HomeRadius = 20 };
             World.Squads.Add(squad);
             cold.SquadId = squad.Id;
-            float yaw = face is { } f ? MathF.Atan2(f.X - at.X, f.Y - at.Y) : 0;
+            float yaw = face is { } f ? StrictMathF.Atan2(f.X - at.X, f.Y - at.Y) : 0;
             var id = World.Characters.Spawn(new CharacterHot { Position = new Vector3(at.X, 150, at.Y), Health = 100, MaxSpeed = 60, WalkSpeed = 15,
                     Yaw = yaw, Task = (byte)CharacterTask.Idle }, cold, 0);
             squad.Members.Add(id);

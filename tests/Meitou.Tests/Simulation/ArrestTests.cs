@@ -1,4 +1,5 @@
 using System.Numerics;
+using CoreMathSharp;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
@@ -143,7 +144,7 @@ public class ArrestTests
         world.Squads.Add(squad);
         cold.SquadId = squad.Id;
         var id = world.Characters.Spawn(new CharacterHot { Position = Centre + new Vector3(at.X, 0, at.Y), Health = 100, MaxSpeed = 60,
-                WalkSpeed = 15, Yaw = MathF.Atan2(-at.X, -at.Y), Task = (byte)CharacterTask.Idle }, cold, 0);
+                WalkSpeed = 15, Yaw = StrictMathF.Atan2(-at.X, -at.Y), Task = (byte)CharacterTask.Idle }, cold, 0);
         squad.Members.Add(id);
         squad.Leader = id;
         return id;
