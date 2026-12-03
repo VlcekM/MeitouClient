@@ -52,6 +52,26 @@ public class MovementTests
     }
 
     /// <summary>
+    /// MoveOrder.Points (engine): the characters given points of their own walk to them instead of scattering around the order's target.
+    /// </summary>
+    [Fact]
+    public void A_move_order_with_points_walks_each_listed_character_to_its_own_point()
+    {
+        using var w = Flat();
+        var left = Add(w, new(0, 300, 0));
+        var right = Add(w, new(20, 300, 0));
+        var points = new Dictionary<CharacterId, Vector3> { [left] = new(300, 0, 100), [right] = new(300, 0, 160) };
+        w.Commands.Enqueue(new MoveOrder([left, right], new Vector3(300, 0, 130)) { Tick = 0, Points = points });
+        w.RunTicks(30 * 15);
+
+        foreach (var (id, point) in points)
+        {
+            var end = Where(w, id);
+            Assert.InRange(Vector2.Distance(new(end.X, end.Z), new(point.X, point.Z)), 0, MovementSystem.ArriveRadius + 1);
+        }
+    }
+
+    /// <summary>
     /// FUN_1405c9410: a character whose zone is not loaded is deactivated and takes no step; one in a loaded zone does.
     /// </summary>
     [Fact]
