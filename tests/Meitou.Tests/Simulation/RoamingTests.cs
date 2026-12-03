@@ -92,12 +92,17 @@ public class RoamingTests
 
     /// <summary>
     /// Orders the platoons' members toward the far town: a squad template without AI packages travels nowhere by itself (docs/game/
-    /// factions-squads-towns.md "Squads without packages"), so the walk out of the active zones is ordered.
+    /// factions-squads-towns.md "Squads without packages"), so the walk out of the active zones is ordered, at a run (an NPC's own mode is walk).
     /// </summary>
     internal static void WalkOut(SimWorld w, IEnumerable<Platoon> platoons)
     {
         foreach (var p in platoons)
-            w.Commands.Enqueue(new MoveOrder([.. w.Squads.Find(p.SquadId)!.Members], SyntheticTown.Far) { Tick = w.Tick });
+        {
+            var members = w.Squads.Find(p.SquadId)!.Members;
+            foreach (var m in members) w.Characters.Cold(m.Slot)!.RunSpeed = SpeedMode.Free;
+
+            w.Commands.Enqueue(new MoveOrder([.. members], SyntheticTown.Far) { Tick = w.Tick });
+        }
     }
 
     internal static List<ulong> Scripted(int threads)

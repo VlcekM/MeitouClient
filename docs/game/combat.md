@@ -377,8 +377,8 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   out; the leave-alone test is the target score's, below), the aggro mode taken as 0. A melee fighter keeps a valid target during a path chase
   unless its path fails. **Observed** (headless probe on the #1507 save): periodic picks dropped the Shop Guard's target behind the bar's upstairs
   divider, leaving the guard in the attack stance after it reached the bed.
-  Engine choice (#1122): a fight that 34 Attacking trouble makers started also scores its start target while the AI holds 34 (`CombatSystem.TroubleMaker`); else a neutral
-  shooting a third party is on none of the lists and the guard stood targetless until the victim fell.
+  A pick of a goal's finder that these lists do not hold is the fight's target for its first second only; the [no-choice end](#leaving-a-fight) then ends the
+  fight and the goal starts it again.
 - **Target score** (`AI::chooseBestAttackTarget` `FUN_14059e300`). Skips ragdolls (`Character::isRagdoll`), candidates the leave-alone test
   `FUN_1408569a0` passes, allies by faction (`FUN_1406b2630`, unless the candidate is a slave), impossible-path candidates and an obedient slave of the
   chooser's faction (slave state 1, chained with that faction its owner, `FUN_14032e2a0`, and holding job 187; **Verified**, the test gates the
@@ -734,15 +734,27 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   with the dev tools): an idle character 900 from its attacked mate took goal 15, Equipping weapon, then Moving at its run speed, and Attacking on the frame its target
   came within 500 on the ground (502.8, then 492.9), still running; with water on the way Attacking began as it left the water (row 4's swim states). A character
   fighting its own attackers under 32 while its mate was attacked 777 away took 15 with Moving within 15 frames of its last threat going, and Attacking about 526 from
-  the mate. Meitou, for player characters: a row 13 fight of their goals (32, 15) without a choice ends (`CombatSystem.GoalFight`) and the AI chooses at the next tick; the act-out
-  of a combat goal moves to a pick 500 or more away on the ground instead of asking the fight (`AiSystem.ClosesIn`, `BeyondAttackRow`: persons that would not shoot; at
-  the character's own speed mode, running while the pick moves faster than 20, as Task_Move), and a goal chosen over the AI's own fight starts its fight over it, or ends
-  the fight for that move (`AiSystem.FightOver`; `SendFights` starts the fight unless its pick is the running fight's task target).
-  Meitou (`CombatSystem.NothingLeft`), for every other fight (engine choice: the no-choice end is not modelled for them): a fighter that loses another target, or whose
+  the mate. Meitou: a fight the AI's own goal started (`AiSystem.OwnsFight`: an attack goal's, a protect goal's or 32's, a player character's or an NPC's) ends as soon
+  as its choice finds no one (`CombatSystem.OwnFight`) and the AI chooses at the next tick; the act-out of a combat goal moves a person that would not shoot to a pick 500
+  or more away on the ground instead of asking the fight (`AiSystem.ClosesIn`, `BeyondAttackRow`; the mode by `MoveMode`,
+  [pathfinding](pathfinding.md#running-after-a-moving-target)), walks on when the pick comes in reach until the fight's start takes the walk over, and a goal chosen
+  over the AI's own fight starts its fight over it, or ends the fight for that move (`AiSystem.FightOver`; `SendFights` starts the fight unless its pick is the running
+  fight's task target). Over a task that is not the AI's (a job's, an engine system's) a pick within 500 is fought from where the character stands, and for one
+  500 or more away the task ends first where the AI may end it (a job's, a treatment: `AiSystem.AskFightOverTask`, `Leaves`) and the next tick's think starts that move;
+  over an order's or an engine system's other task the fight is asked from the stand (engine choice: the think starts no walk over such a task). A fight that ended so and is asked again on the same target by the think
+  its end asked for, the character on no other task since, starts as the same fight going on: no aggro log entry, event or mates' think (`SendFights`, `AttackOrder.Resumes`;
+  engine choice: the original's task ends and its plan starts it again within its update). **Observed** (Meitou, scripted scenes on open ground): a town squad member
+  on 16 with a bandit 800 away ran to it and its fight started at 497; a player character operating a well on its job whose mate was attacked 900 away left the job on the tick of its
+  think, started the move on the next and its fight at 491, the job not started again meanwhile; its mate on 143 followed the same way once the bandit fought back; a guard on 34 kept a neutral
+  that attacked a drifter in its town as its target until it fell (`AggroSystem.TagOf` tags the one a looker fights ENEMY, so the in-fight choice holds it while it is
+  sensed); a squad leader on 143 whose mate's attacker stood outside its sight (range 200, the attacker 215 away) ended its fight after 1 s, started it again two
+  ticks later with no second log entry, still moving, and fought on once it sensed the attacker; in `AggroTests.GoalFightHashes` the four fighters on 16, 144
+  and 15 leave their fights on the tick their last enemy falls.
+  Meitou (`CombatSystem.NothingLeft`), for every other fight (the engine's own: a reaction's, an arrest's, a joiner's, a job's or order's; engine choice: the no-choice
+  end is not modelled for them, nothing would ask them again): a fighter that loses another target, or whose
   periodic choice finds nobody, fights on without a target, choosing again every pick interval and still defending, until the test passes over its senses ([perception](perception.md#senses): `Enemies`, `ThreatToAllies`), `AttackerCount` and the task target (gone, dead,
   knocked out; carried too, engine reading). Engine choice: a task target with no sense entry counts as gone, so the entry's decay (30 / 60 / 120 units of 2 s) ends the wait on a live
-  target the fighter lost; a world without senses ends the fight at once. A player character's fight that its own goal started ends without a target at once, whatever its senses hold
-  (`CombatSystem.GoalFight`, the no-choice end above). **Observed** (original 1.0.65,
+  target the fighter lost; a world without senses ends the fight at once. **Observed** (original 1.0.65,
   harness, #695): after a fight with a spawned Dust Bandit squad the character went Aimless with a crawling, conscious bandit 45 away, which
   `numEnemies` counts (`FUN_1408593d0` skips only down, dead `+0x5bc` or carried). The fight a follow job or order runs as its step (31 / 45 / 289,
   [precedence](ai-tasks.md#precedence)) skips `Enemies` the same way: without a target it ends on its task target alone (down, gone or no longer sensed),
@@ -757,9 +769,8 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   An NPC's attack goal (16, 21, 144, 34) ends such a targetless fight sooner. **Observed** (decompile): the scorer `FUN_14050df10` scores the current goal like any other, desire x
   finder (`FUN_14060fd80` → `FUN_14060f460` → `FUN_14060f1d0`, which calls the finder once per finder and target hand and then answers from the character's map at `+0x208`), puts
   only scores above 0 among the candidates, and the pick (`FUN_140510650`) walks them from the best down, keeping the current goal when it comes to it and else planning the
-  candidate over the fight; `numEnemies` still counts enemies no longer seen or heard (entries not yet decayed), which the finders skip. Meitou: `AiSystem.FightFactor` keeps a
-  running attack goal by the enemy count only while its fight has a target; without one the finder's factor decides. **Observed** (probe, #1035 save): held by the count alone, an
-  ex-slave whose last target fell stood in its stance for 370 ticks, and 1500 after a later fight, on the entry of a Bonedog out of sight; with the target test it leaves within 40.
+  candidate over the fight; `numEnemies` still counts enemies no longer seen or heard (entries not yet decayed), which the finders skip. Meitou: the goal's own fight ends by the no-choice rule above; in the ticks before
+  that end (a swing or a reaction running) `AiSystem.FightFactor` keeps a running attack goal by the enemy count only while its fight has a target, else by its finder.
 - **Path chase give-up** (`ChaseMode`, a base of `Task_MeleeAttack` at task `+0x78`): checked only while the fight is in
   state 11, the path chase that `CombatClassAI::vfunc_9` enters from state 10 when the navmesh line to the target is
   blocked, the two are in different places, or the 2 s chase timer runs ([Combat stance](#combat-stance)). Any other

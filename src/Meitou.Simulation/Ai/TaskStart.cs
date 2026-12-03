@@ -175,7 +175,7 @@ public readonly record struct TaskRequest(CharacterTask Task, TaskType Row, Task
     public System.Numerics.Vector2? Goal { get; init; }
 
     /// <summary>
-    /// The speed mode of a walk (null: the character's run speed).
+    /// The speed mode of a walk (null: the mode a move start leaves the mover in, <see cref="MoveStart.Start"/>).
     /// </summary>
     public byte? Mode { get; init; }
 
@@ -578,7 +578,7 @@ public static class TaskStart
             Resume = request.Resume,
             Implicit = request.Implicit
         };
-        if (request.Goal is { } goal) MovementSystem.GoTo(table, slot, goal, request.Mode ?? cold.RunSpeed);
+        if (request.Goal is { } goal) MovementSystem.GoTo(table, slot, goal, request.Mode ?? MoveStart.Start(cold));
         else
         {
             MovementSystem.Stop(table, slot);

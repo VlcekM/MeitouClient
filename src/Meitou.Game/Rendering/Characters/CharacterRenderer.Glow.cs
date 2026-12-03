@@ -141,24 +141,38 @@ internal sealed partial class CharacterRenderer
         !part.Shared && part.Material.GearBlood && part.Shown is not (WeaponShown.Sheathed or WeaponShown.BackSheathed or WeaponShown.RangedSheathed);
 
     /// <summary>
-    /// Where the held blade of the character <paramref name="key"/> was last drawn (<see cref="BladeSpan.Frame"/>): its base, the turn that takes
-    /// +Y along it and its length; null when the character was not drawn in the world in the last update or holds no blade drawn. Render thread,
-    /// after <see cref="Update"/> (a mod's effect on EffectAnchor.Weapon, ModEffectPlayer).
+    /// Where the held blade <paramref name="index"/> of the character <paramref name="key"/> was last drawn (<see cref="BladeSpan.Frame"/>): its
+    /// base, the turn that takes +Y along it and its length; null when the character was not drawn in the world in the last update or holds no
+    /// such blade drawn. The blades count those in the hands first (<see cref="AssetPart.InHands"/>), then the others a mod's look holds
+    /// elsewhere, each in the parts' order. Render thread, after <see cref="Update"/> (a mod's effect on EffectAnchor.Weapon, ModEffectPlayer).
     /// </summary>
-    public BladeFrame? HeldBladeFrame(long key)
+    public BladeFrame? HeldBladeFrame(long key, int index = 0)
     {
         if (!_states.TryGetValue(key, out var s) || s.Seen != _updateStamp || !s.InWorld || s.Asset is not { IsIcon: false } asset || s.Posed < 0)
             return null;
 
-        foreach (var part in asset.Parts)
+        int seen = 0;
+        foreach (bool inHands in (ReadOnlySpan<bool>)[true, false])
         {
-            if (!HeldBlade(part) || part.PickBoxes.Length == 0 || part.AttachIndex < 0 || part.AttachIndex >= s.Attach.Length) continue;
-            if (!part.ShowsWith(s.WeaponDrawn, s.RangedDrawn, back: s.BackDrawn, weaponsHidden: s.WeaponsHidden)) continue;
+            foreach (var part in asset.Parts)
+            {
+                if (part.InHands != inHands || !BladeShown(part, s) || seen++ != index) continue;
 
-            var m = part.Material;
-            return BladeSpan.Frame(part.PickBoxes, m.BladeAxis, m.BladeLow, m.BladeScale, s.Attach[part.AttachIndex] * s.World);
+                var m = part.Material;
+                return BladeSpan.Frame(part.PickBoxes, m.BladeAxis, m.BladeLow, m.BladeScale, s.Attach[part.AttachIndex] * s.World);
+            }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="part"/> is a held blade with a frame that shows in the character's state <paramref name="s"/>.
+    /// </summary>
+    static bool BladeShown(AssetPart part, CharState s)
+    {
+        if (!HeldBlade(part) || part.PickBoxes.Length == 0 || part.AttachIndex < 0 || part.AttachIndex >= s.Attach.Length) return false;
+
+        return part.ShowsWith(s.WeaponDrawn, s.RangedDrawn, back: s.BackDrawn, weaponsHidden: s.WeaponsHidden);
     }
 }
 

@@ -193,6 +193,11 @@ state is 1 (a slave), or `numConsciousAllies` (`+0x4c`) is above 0 (sensed allie
 player order gets it up (1 when sneaking), as does a thief's watcher noticing. It is awake to its AI (**Verified**, `FUN_1405d00b0`: posture 3
 is reached only while `FUN_140598c20` holds, medical `+0x161` knocked out and `+0x164` dead clear, and the AI update then runs as an awake
 one's); that its Medic job then treats it where it lies is **Observed** (#870, the original's behaviour as reported) ([medic jobs](ai-tasks.md#medic-jobs)).
+- Order in `FUN_1405d00b0` (**Verified**, decompile; the medical object's vtable slot `+0x10` is `FUN_14064da70`, read from the exe): the
+  posture choice (`FUN_140598c20`, then `isItSafeToGetUp`), then the medical update (`FUN_14064da70` → `FUN_140649320`, which works the
+  knocked-out byte out again), then the AI update or the [fade](perception.md#senses). So the tick this update ends a knockout
+  still keeps the ragdoll and runs a sense pass, and the first `isItSafeToGetUp`, a tick later, reads that pass's counts, not a fade's. `FUN_140598c20` also fails
+  for a carried character (AI `+0x2f8` is the character, its `+0x3d4`), which is never asked.
 - Counts (`FUN_1408593d0`, per sensed character): `numEnemies` (`+0x94`) and `numNeutrals` (`+0x98`) skip the unconscious
   (vfunc 0x30), the dead (`+0x5bc`) and the carried (`+0x3d4`), so downed enemies do not count; allies count in
   `FUN_1408580d0` (above).
@@ -203,7 +208,7 @@ one's); that its Medic job then treats it where it lies is **Observed** (#870, t
   event 0x18. Without the order the get-up only says 0x17 / 0x18.
 - Meitou: `MedicalState.PlayingDead` (not saved): a knockout that ends while `MedicalContext.PlayDead` is set keeps the
   character `Unconscious` (so everyone treats it as down) with no timer. The get-up line (`DialogueSystem.SeeGettingUp`) is 23 / 25 / 24 by these counts. `BodySystem.Schedule` sets it serially from the last
-  tick by the character's senses' counts (`BodySystem.Senses`, [senses](perception.md#senses); the character looks while playing dead or about to wake, faded counts would always read safe); the waking window is Act's longest step, so a far character is asked too. A vital part or
+  tick by the character's senses' counts (`BodySystem.Senses`, [senses](perception.md#senses); the character looks while playing dead or about to wake, standing for the pass of the tick the medical update ends the knockout: a faded block's counts are its last pass's from before the knockout, or none; a carried one is not asked); the waking window is Act's longest step, so a far character is asked too. A vital part or
   the blood ends a knockout on the tick it heals, which no window foresees: one whose senses faded (`SenseBlock.Faded`, not carried
   or a slave) is held down, unconscious, until its next look (`MedicalContext.GetUpUnasked`, engine choice), then asked; a player
   order standing it up grants the toughness (`BodySystem.GotUpByOrder`); animals never play dead, nor does one in a bed or a cage

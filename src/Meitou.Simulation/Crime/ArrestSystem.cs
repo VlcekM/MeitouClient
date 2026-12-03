@@ -1256,15 +1256,18 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     internal static bool CanLift(CharacterCold guard) => guard.Medical is { } m && Carrying.CarrySystem.LeftArmUsable(m);
 
     /// <summary>
-    /// Whether the Fixes option <see cref="ArrestSettings.LiftFix"/> holds back the lift of the arrest order <paramref name="order"/> (240, 213) of
+    /// Whether the Fixes option <see cref="ArrestSettings.LiftFix"/> holds back the lift of the arrest order <paramref name="order"/> (240) of
     /// the guard at <paramref name="g"/>: its target is downed or carried and another character of his faction carries it, or no cage is free for it
     /// (<see cref="GuardCage"/>). Meitou fix (#339): the original's lift asks neither, so guards at a full station pass the same body round. Its
-    /// desire is then 0 (<see cref="Ai.OrderDesire"/>). A pure read but for the lazy duty lookup (serial phases).
+    /// desire is then 0 (<see cref="Ai.OrderDesire"/>). Never the hand-over's 213 (<see cref="TakeOver"/>): its carrier is no guard passing a body, and
+    /// held back it would leave the player carrying a body that was paid for and handed over, to hand it in again (#1866). A pure read but for the
+    /// lazy duty lookup (serial phases).
     /// </summary>
     internal bool LiftHeld(World world, int g, OrderEntry order)
     {
         var table = world.Characters;
-        if (!Settings.LiftFix || !table.TryResolveNext(order.Target, out int t)) return false;
+        if (!Settings.LiftFix || order.Row == TaskType.LiftPersonSnatchingAllowed) return false;
+        if (!table.TryResolveNext(order.Target, out int t)) return false;
         if (table.Cold(t) is not { } tc || !DownedOrCarried(tc)) return false;
 
         var gc = table.Cold(g)!;

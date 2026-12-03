@@ -1170,7 +1170,7 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
 - **Scene**: 32-unit tiles round each moving ragdoll, terrain sampled every 4 units (the heightmap's samples are 18 apart; the Bepu mesh build is nearly all of a tile's
   cost, 0.45 ms at 2-unit cells, **Observed**), plus building
   collision from `Meitou.Simulation.Navigation.RagdollGeometry` (per zone on a worker, doors and passable parts
-  skipped; the 24 most recently asked zones besides the loaded ones, which are kept; the eviction looks only after a zone was added, the
+  skipped; the 24 most recently asked gathers besides the requested and loaded zones', which are kept (#1860); the eviction looks only after a zone was added, the
   loaded zones changed or a gathering zone could not go yet: run on every ask, its count under all the dictionary's locks cost the sight checks 1.2-4 ms
   a tick, **Observed** 2026-11-19, play benchmark, interleaved pairs: AggroSystem 1.25-1.52 -> 0.51-0.59 ms a tick at 1x, 1.8-3.8 -> 0.65-0.77 after travel) and the map features' collision (rocks, cliff blocks, Rebirth's statue: each triangle in the zone its
   centre lies in, as features reach past a building's 600; outdoor bodies hit group 14, the features' group (**Verified**,
@@ -1430,8 +1430,10 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   guard's squad, of his faction too; while a member of his own squad carries it, 240's desire (AI slot 59, `FUN_14059e1a0`: the carrier hand's
   container id and serial, `+0xc` / `+0x10` as `FUN_1400d1c20` writes them, are the guard's platoon's) is 0 and the order leaves the queue, then the 112 behind it with nothing carried (**Verified**). So at a full station
   guards can pass one body round. Meitou fix, Fixes option **Guards stop passing bodies** (`ArrestSettings.LiftFix`, on by default, read at load):
-  240's and 213's desire is also 0 while their downed target is carried by another character of the guard's faction or no cage is free for it
-  (`ArrestSystem.LiftHeld`, `GuardCage`), so the order leaves the queue unlifted (#339); off lifts as the original does. Once the guard
+  240's desire is also 0 while its downed target is carried by another character of the guard's faction or no cage is free for it
+  (`ArrestSystem.LiftHeld`, `GuardCage`), so the order leaves the queue unlifted (#339); off lifts as the original does. A hand-over's 213
+  (bounty desk, below) is never held: the guard lifts the body whether or not a cage is free and rides on with it, so the player is not left
+  carrying a body already paid for and handed over (#1866). Once the guard
   carries the target, 240 leaves the queue (that desire is 0 while carrying) and 112 starts (on the arrest's carry); 112 leaves the
   queue with nothing carried or no free cage (its score is desire x finder, `FUN_14060fd80` asking the finder `FUN_1408d0d30` for a row with an effect,
   **Verified**), the guard keeping what he carries for his own goals (no drop): the law-enforcement add-ons list 112, 281, 106 and 137 and no throw-out (224 / 274), so a living body rides on until 112's finder finds a cage free (**Verified**, base data `addon- law enforcement` and its no-freeing variant). A walk that ends short is a lost walk, as the
@@ -1660,7 +1662,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     `FUN_140335480`; **Observed**, original 1.0.65, #1024 save: the thrall put the body down at 105525, 125662, Meitou's exit point is 105520, 125641). States 164
     INTRUDER_IS_OUTSIDE_GATES (`FUN_140598fa0`) and 137 INTRUDER_IS_OUTSIDE (`FUN_140598ef0`), **Verified**: true with no intruder or a friendly one, false while the asker carries
     it. Both end with the task's own unlink (`FUN_1403356e0` calls `FUN_1405ce1e0`, **Verified**): the body falls where the carrier stands and is not knocked out again
-    (**Observed**, original 1.0.65, #1024 save). They carry at a walk (`FUN_1403355e0`, **Verified**; `TownDutySystem.CarryOutMode`; [force speed](game/pathfinding.md#force-speed)).
+    (**Observed**, original 1.0.65, #1024 save). 224 carries at a walk (`FUN_1403355e0`, **Verified**; `TownDutySystem.CarryOutMode`), 274 at a run (`FUN_140335830`, **Verified**; `MoveStart.ThrowOut`; [force speed](game/pathfinding.md#force-speed)).
     The update (`FUN_1403356e0`, **Verified**) waits while the carrier moves and lets go once the movement reports the walk over (`CharMovement` slot 12 `FUN_14065edb0`:
     no path, or the path followed to its end), wherever it ended; a walk whose path failed (slot 10 `FUN_14065e830`: path state 3) away from its point (`isAtLocation`
     `FUN_1405a2450` for a position: flat squared distance below 144 and |dy| below 20, **Verified** `DAT_1416ad830` / `DAT_141683188`) is the plan step's lost walk
@@ -2570,14 +2572,14 @@ Combat goals (`AiBehaviour.Fight`, `AiSystem.Fights.cs`; [combat goals](game/ai-
 the looker's entries seen or heard at its last look, a player squad's shared sightings among them (`SharedSightings`, [summary](game/perception.md#summary)); 34 `FindTroubleMaker`), 143, 15 and 288 the attacker row 13 finds
 (`CombatSystem.BestAttackerOf`, within 150, a shooter within its gun's range) of the mate or ally with the highest fight threat (`CombatSystem.FightThreat`), and 32 Self preservation, when it does not run, its own attacker
 (row 13 on itself, `AiSystem.SelfDefencePick`). They are chosen like every goal; the think writes only its own
-mind's request (`AiMind.FightGoal`, `FightTarget`) and stands, and `SendFights` (serial, slot order) defers the fight for the next tick (`AttackOrder`, the goal's provenance; a defence for
-the protect goals and 32), logs it with the aggro system's fights (not 32's) and asks the starter's squad mates to think; a later starter of the same pass picks again with the fights started so far counted
+mind's request (`AiMind.FightGoal`, `FightTarget`) and stands, or moves to a pick beyond 50 m first (`ClosesIn`), and `SendFights` (serial, slot order) defers the fight for the next tick (`AttackOrder`, the goal's provenance; a defence for
+the protect goals and 32), logs it with the aggro system's fights (not 32's) and asks the starter's squad mates to think (not for a fight that ended without a target choice and starts again on the same target, [leaving a fight](game/combat.md#leaving-a-fight)); a later starter of the same pass picks again with the fights started so far counted
 as attackers (the original's choosers run one after another). That fight is the AI's own (`AiMind.FightFrom`): `Holds` keeps its fighter, which thinks in it but acts nothing out
-(`InFight`): the current combat goal or 32's fight keeps the fight, another of them chosen starts its plan's first task over the AI's own (`FightOver`: its fight, or a player character's move to a pick beyond 50 m), Self preservation's run or a goal 35 asks the flee step, any other goal makes `LeaveFights` (serial) end the fight, and the next tick acts it out.
+(`InFight`): the current combat goal or 32's fight keeps the fight, another of them chosen starts its plan's first task over the AI's own (`FightOver`: its fight, or the move to a pick beyond 50 m), Self preservation's run or a goal 35 asks the flee step, any other goal makes `LeaveFights` (serial) end the fight, and the next tick acts it out.
 Every NPC with a mind runs the full ladder on whatever task (`AiSystem.ThinkNpc`): whatever it is on competes at its own rung (a duty or Medic goal
 at its tier with its continuity, a job at its rung, the fight's 32). Over a task an engine system runs (`ActOverEngineTask`; the AI does not hold it): in a fight it did not
 start (a dialogue's, an assault's, a duty's, aggro's) a combat goal or 32 becomes the fight's goal (`InFight`), any other winner leaves it to its starter; elsewhere a combat
-goal's fight or a run replaces the task (a run's goal becoming the current one first, `Install`, so the flight goes on as its goal's), the goal whose act-out it is goes on, and a treatment (a medic job's or a Medic, splint or Fixing Legs goal's) ends for any other
+goal's fight or a run replaces the task (a run's goal becoming the current one first, `Install`, so the flight goes on as its goal's; a treatment ends first for a fight on a pick beyond 50 m, `AskFightOverTask`), the goal whose act-out it is goes on, and a treatment (a medic job's or a Medic, splint or Fixing Legs goal's) ends for any other
 winner (`LeaveTask`; on its own Fixing Legs treatment only for an urgent one, **Observed**); the engine's other tasks (a crime's, a lift, a dialogue's, an errand's walk)
 stand for orders or goals not put on a rung, so they wait, and a job or second-list entry that wins starts nothing over them; a winner not taken up leaves the
 current goal's plan as it was (`KeepPlan`). Think-again asks

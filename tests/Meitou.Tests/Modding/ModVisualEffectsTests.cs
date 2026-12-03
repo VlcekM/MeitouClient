@@ -51,7 +51,7 @@ public class ModVisualEffectsTests
         public EffectFrame? Bone(CharacterId on, string bone, Vector3 offset, Quaternion turn) =>
             bone == "Bip01 Head" ? new EffectFrame(new Vector3(1, 2, 3) + Vector3.Transform(offset, Quarter), Quarter * turn, 1) : null;
 
-        public EffectFrame? Weapon(CharacterId on) => on.Slot == 3 ? new EffectFrame(Vector3.UnitY, Quaternion.Identity, 0.2f) : null;
+        public EffectFrame? Weapon(CharacterId on, int blade) => on.Slot == 3 && blade == 0 ? new EffectFrame(Vector3.UnitY, Quaternion.Identity, 0.2f) : null;
 
         public EffectFrame? Building(string id) => id == "hut" ? new EffectFrame(new Vector3(10, 0, 0), Quarter, 1) : null;
     }

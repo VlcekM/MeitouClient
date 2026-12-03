@@ -187,6 +187,7 @@ public sealed class WorldSession : IDisposable
         }
         var old = World;
         World = next;
+        Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);
         (Simulation.LoadingHold, ZonesLoading) = (false, false);

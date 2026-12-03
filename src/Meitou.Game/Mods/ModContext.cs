@@ -808,6 +808,18 @@ public sealed class ModContext
     public bool HasEffect(string effect) => _registry.Effects.Has(effect);
 
     /// <summary>
+    /// Where <paramref name="anchor"/> is drawn now (its frame's origin, scale aside), so a mod can keep an effect only where it shows, e.g. on a
+    /// second blade (<see cref="EffectAnchor.OnBlade"/>). Null when it is not there, the anchor is not valid, or off the host's thread (a frame
+    /// callback, <see cref="AddFrame"/>, is on it).
+    /// </summary>
+    public System.Numerics.Vector3? DrawnAt(EffectAnchor anchor)
+    {
+        if (!_registry.Effects.OnHostThread || ModEffects.AnchorProblem(anchor) is not null) return null;
+
+        return _registry.Effects.Locate?.Invoke(anchor);
+    }
+
+    /// <summary>
     /// Arranges the faction tab's relations list (docs/modding.md "Faction list"): <paramref name="arrange"/> gets the rows the tab would show,
     /// sorted by name, and returns the rows to show in order: reordered, renamed, left out, or with headings (<see cref="FactionListRow.Faction"/>
     /// -1). Called on the host's thread whenever the tab is drawn, so it must not touch the world; mods chain in load order. A throw or a null is

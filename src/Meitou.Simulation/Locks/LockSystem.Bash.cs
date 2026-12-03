@@ -158,7 +158,7 @@ public sealed partial class LockSystem
 
         if (!there)
         {
-            WalkToDoor(table, next, s, c, stand);
+            WalkToDoor(world, next, s, c, stand);
             return;
         }
 
@@ -244,8 +244,10 @@ public sealed partial class LockSystem
     /// <summary>
     /// A basher not at its door walks there (the pursuit leaves a basher alone); a failed path ends it.
     /// </summary>
-    static void WalkToDoor(CharacterTable table, Span<CharacterHot> next, int s, CharacterCold c, Vector2 stand)
+    static void WalkToDoor(World world, Span<CharacterHot> next, int s, CharacterCold c, Vector2 stand)
     {
+        var table = world.Characters;
+
         // Walk there (the pursuit leaves a basher alone); a failed path ends it.
         if ((next[s].Flags & (ushort)MoveFlags.AnyPath) == 0)
         {
@@ -256,7 +258,7 @@ public sealed partial class LockSystem
             }
 
             next[s].Goal = stand;
-            next[s].Mode = c.RunSpeed;
+            next[s].Mode = MoveStart.Start(c);
             next[s].Flags |= (ushort)MoveFlags.NeedPath;
             c.BashTime = -1;   // asked once; arriving resets it
         }

@@ -456,7 +456,7 @@ static partial class WorldFrame
             float aspect = f.RenderWidth / (float)Math.Max(f.RenderHeight, 1);
             shown.ShownView = WorldCamera.FrustumPlanes(camera.View * camera.Projection(aspect, camera.ClipNear, Math.Max(camera.ViewDistance,
                 2 * shown.DrawDistance)));
-            shown.ShownMirror = render.Water && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: >= 2 }
+            shown.ShownMirror = render.Water && render.SurfaceHiddenOutside is null && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: >= 2 }
                 ? WorldWater.Height : null;
         }
         gpu.Characters?.Update(f.Eye);
@@ -525,7 +525,7 @@ static partial class WorldFrame
             exposed.IndoorExposure = indoors ? PostProcess.IndoorExposureScale : 0;
             exposed.IndoorExposureMin = nightFloor * PostProcess.IndoorExposureFloor;
         }
-        post.WaterHeight = render.Water && gpu.Water is not null ? WorldWater.Height : null;
+        post.WaterHeight = render.Water && render.SurfaceHiddenOutside is null && gpu.Water is not null ? WorldWater.Height : null;
         UpdateHeatHaze(gpu, post, sun.Y);
 
         // The Meitou water's waves on the game clock (the heat haze's, held still for a still picture), led by the wind at the camera.
@@ -607,7 +607,7 @@ static partial class WorldFrame
         TakeBuildingEffects(gpu);
         if (gpu.Particles is { } updated)
         {
-            (updated.WeatherParticles, updated.World.Density) = (gpu.WeatherParticles, gpu.ParticleDensity);
+            (updated.WeatherParticles, updated.World.Density) = (gpu.WeatherParticles && f.Render.SurfaceHiddenOutside is null, gpu.ParticleDensity);
             if (gpu.Objects is { } objects) updated.HideLayoutEffects(objects.LayoutEffectHides);   // with their furniture (InteriorView)
             updated.Update(f.Time * SecondsPerTimeUnit, camera);
         }
@@ -859,7 +859,7 @@ static partial class WorldFrame
         var light = f.Light;
 
         // Level 0: no pass, the water shows the sky colour.
-        bool reflecting = f.Reflecting = render.Water && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: > 0 };
+        bool reflecting = f.Reflecting = render.Water && render.SurfaceHiddenOutside is null && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: > 0 };
         if (gpu.Reflection is { } setup)
         {
             setup.FaithfulShadows = gpu.Shadow is { Meitou: false };
@@ -976,7 +976,8 @@ static partial class WorldFrame
         // The fog volume pass runs over this view's sky exactly when volumes are in view (RunFogVolumes below), so the march may leave out what they
         // hide. With the placed fog block hiding the sky in every direction of the view, neither the sky nor its clouds can show: the clear colour
         // stands in.
-        bool skyHidden = gpu.Sky.Clouds.SkyFogSkip && gpu.FogVolumes is { SkyHidden: true };
+        bool surfaceHidden = f.Render.SurfaceHiddenOutside is not null;
+        bool skyHidden = surfaceHidden || gpu.Sky.Clouds.SkyFogSkip && gpu.FogVolumes is { SkyHidden: true };
         if (skyHidden) gpu.Sky.Clouds.SkipMainSky();
         else gpu.Sky.PrepareClouds(skyProjection, f.RenderWidth, f.RenderHeight, gpu.Sky.Eye, fogVolumes: gpu.FogVolumes is { UsedData: > 0 });
 
@@ -986,8 +987,8 @@ static partial class WorldFrame
         if (TerrainLateColour.Enabled) post.MakeTerrainResolveTargets(gpu.Terrain.ReliefPassWanted);
         post.Context.BeginTransientPhase(TransientPhase.OpaqueScene);
 
-        // Alpha 0: no character (the SSAO mask).
-        var fog = f.Light.FogColour;
+        // Alpha 0: no character (the SSAO mask). With the surface hidden the void around the building is black.
+        var fog = surfaceHidden ? Vector3.Zero : f.Light.FogColour;
         host.Open(5, post.WithShadingRate(post.SceneTargets), new ClearColour(fog.X, fog.Y, fog.Z, 0), clearDepth: true);
         (f.SkyProjection, f.SkyShown) = (skyProjection, !skyHidden);
         if (!skyHidden && !SkyBehindScene) gpu.Sky.Draw(skyProjection, f.Colours);
@@ -1238,13 +1239,19 @@ static partial class WorldFrame
     {
         var terrain = f.Gpu.Terrain;
         f.Host.Stage(6);
+        f.TerrainColour = null;
+        if (f.Render.SurfaceHiddenOutside is not null)
+        {
+            terrain.PrepareFrame(s.ViewProjection, f.Eye, f.Render, f.Light, f.RelativeRotation * s.Jittered);
+            StageClock.Lap(6);
+            return;
+        }
         terrain.FogCull = f.Gpu.FogVolumes;
         terrain.InteriorCut = f.Gpu.InteriorMask;
 
         // The resolved colour (IWorldPostChain.TerrainResolveTargets): the patches' prepass in a pass of its own, into the scene's depth (cleared by
         // the scene's pass, which closes for it) and the target that holds the resolve's inputs; DrawSceneLate then shades the patches over the
         // picture, after the relief pass's march where the terrain wants it.
-        f.TerrainColour = null;
         if (TerrainLateColour.Enabled
             && f.Post.TerrainResolveTargets(terrain.ReliefPassWanted, out var prepass, out var colour, out var relief, out var inputs))
         {
@@ -1296,9 +1303,13 @@ static partial class WorldFrame
             {
                 // The main view blends the see-through items after the scene (DrawSeeThrough) instead of dithering them.
                 objects.BlendSeeThrough = true;
+                objects.MirrorCull = f.Render.SurfaceHiddenOutside;
+                objects.MirrorCullKeep = f.Render.SurfaceHiddenBuilding;
                 objects.Draw(s.ViewProjection, f.Eye, s.Frustum, f.Render, light.SunDirection, light.FogColour, light.FogDistance, gpu.Terrain,
                     f.RelativeRotation * s.Jittered);
                 objects.BlendSeeThrough = false;
+                objects.MirrorCull = null;
+                objects.MirrorCullKeep = null;
             }
             objects.FogCull = null;
             objects.InteriorCut = null;
@@ -1315,7 +1326,7 @@ static partial class WorldFrame
         var gpu = f.Gpu;
         var light = f.Light;
         f.Host.Stage(8);
-        if (gpu.Foliage is { } foliage)
+        if (gpu.Foliage is { } foliage && f.Render.SurfaceHiddenOutside is null)
         {
             foliage.FogCull = gpu.FogVolumes;
             foliage.Occlusion = f.Post.OcclusionFor(f.Eye);
@@ -1481,7 +1492,7 @@ static partial class WorldFrame
         var gpu = f.Gpu;
         var post = f.Post;
         var host = f.Host;
-        bool water = f.Render.Water;
+        bool water = f.Render.Water && f.Render.SurfaceHiddenOutside is null;
         if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near))
         {
             host.Close();
@@ -1562,12 +1573,18 @@ static partial class WorldFrame
     static void DrawSeeThrough(ref FrameState f)
     {
         var gpu = f.Gpu;
+        var targets = PassTargets.Of(f.Post.SceneColour, f.Post.SceneDepth);
+
+        // Their pipelines are made whether or not an item is in view: from the first frame, under the loading screen.
+        gpu.Objects?.PrepareSeeThroughPipeline(targets);
+        gpu.Characters?.PrepareSeeThroughPipeline(targets);
+
         bool objects = gpu.Objects is { HasSeeThrough: true };
         bool characters = gpu.Characters is { HasSeeThrough: true };
         if (!objects && !characters) return;
 
         if (objects) gpu.Objects!.PrepareSeeThrough(f.Post.SceneColour);
-        f.Host.Open(7, PassTargets.Of(f.Post.SceneColour, f.Post.SceneDepth));
+        f.Host.Open(7, targets);
         if (objects) gpu.Objects!.DrawSeeThrough();
         if (characters) gpu.Characters!.DrawSeeThrough();
         f.Host.Close();

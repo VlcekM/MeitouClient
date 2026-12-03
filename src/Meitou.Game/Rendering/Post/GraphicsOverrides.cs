@@ -17,9 +17,15 @@ sealed class GraphicsOverrides
     sealed record Setting(string Key, float Min, float Max, Func<float> Get, Action<float> Set);
 
     /// <summary>
-    /// The labels of the tone map's and the night grade's switches (<c>Enhancements</c> "tonemap" and "nightgrade"), which key their saved values.
+    /// The labels of the tone map's, night grade's and adaptive exposure's switches and the exposure multiplier key.
     /// </summary>
-    const string ToneMappingSwitch = "Tone map and grade", NightGradeSwitch = "Night grading";
+    const string ToneMappingSwitch = "Tone map and grade", NightGradeSwitch = "Night grading",
+        AdaptiveExposureSwitch = "Adaptive exposure", ExposureKey = "Exposure";
+
+    /// <summary>
+    /// Bounds for the mod <see cref="ExposureKey"/> override (<see cref="PostOptions.Exposure"/>).
+    /// </summary>
+    const float MinExposure = 0.05f, MaxExposure = 4;
 
     /// <summary>
     /// The settings' keys, in the order the settings are listed.
@@ -60,8 +66,10 @@ sealed class GraphicsOverrides
         settings.Add(Switch(WorldFrame.FilmGrainSwitch, () => options.FilmGrain, v => options.FilmGrain = v));
         settings.Add(Switch(WorldFrame.LetterboxSwitch, () => options.Letterbox, v => options.Letterbox = v));
         settings.Add(Switch(WorldFrame.CameraEffectsSwitch, () => options.CameraEffectsEverywhere, v => options.CameraEffectsEverywhere = v));
+        settings.Add(new Setting(ExposureKey, MinExposure, MaxExposure, () => options.Exposure, v => options.Exposure = v));
         settings.Add(Switch(ToneMappingSwitch, () => options.ToneMapping, v => options.ToneMapping = v));
         settings.Add(Switch(NightGradeSwitch, () => options.NightGrade, v => options.NightGrade = v));
+        settings.Add(Switch(AdaptiveExposureSwitch, () => options.AdaptiveExposure, v => options.AdaptiveExposure = v));
 
         return settings;
     }

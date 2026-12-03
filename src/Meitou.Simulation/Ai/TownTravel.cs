@@ -139,8 +139,7 @@ internal sealed class TownTravel(PopulationData data)
         if (SquadTown.Reached(world, data, slot, squad, board)) return GoalTravel.Arrived;
 
         ref var n = ref world.Characters.Next[slot];
-        var (start, cap) = Speed(world, slot, cold, squad, board, TaskType.TravelToTargetTown);
-        byte mode = UnderThreat(world, slot, cold, start);
+        var (mode, cap) = Speed(world, slot, cold, squad, board, TaskType.TravelToTargetTown);
         cold.PaceCap = cap;
         if (n.Task == (byte)CharacterTask.GoTo && cold.Running?.Row == row)
         {
@@ -216,27 +215,13 @@ internal sealed class TownTravel(PopulationData data)
             return;
         }
 
-        var (start, cap) = Speed(world, slot, cold, mind.Squad, board, row);
+        var (mode, cap) = Speed(world, slot, cold, mind.Squad, board, row);
         cold.PaceCap = cap;
         if (n.Task != (byte)CharacterTask.GoTo) cold.PathFailed = false;   // a failure from before is not this walk's
 
-        AiSystem.WalkTo(world, slot, point, UnderThreat(world, slot, cold, start));
+        AiSystem.WalkTo(world, slot, point, mode);
         mind.ArrivedAt = null;
         mind.Walking = n.Task == (byte)CharacterTask.GoTo;
-    }
-
-    /// <summary>
-    /// The walk's run under threat (the tail of <c>FUN_1405c68a0</c>, <b>Verified</b>): the mover keeps the start's mode, but runs (mode 2,
-    /// <see cref="SpeedMode.Free"/>) while the sensed others' aggression (<see cref="Perception.SenseBlock.Aggression"/>, AI <c>+0xb8</c>), its
-    /// own goal's (<see cref="TaskAggression.OfGoal"/>, status <c>+0xac</c>) or the threat to its faction
-    /// (<see cref="Perception.SenseBlock.ThreatToAllies"/>, AI <c>+0xb4</c>) is above 0. The pace cap stays the functor's.
-    /// </summary>
-    static byte UnderThreat(World world, int slot, CharacterCold cold, byte mode)
-    {
-        var senses = Bodies.CharacterFacts.Senses(world, slot);
-        bool threat = senses is { Aggression: > 0 } or { ThreatToAllies: > 0 } || TaskAggression.OfGoal(cold) > 0;
-
-        return threat ? SpeedMode.Free : mode;
     }
 
     /// <summary>
@@ -269,7 +254,8 @@ internal sealed class TownTravel(PopulationData data)
     /// mover's walk cap (<c>+0xc0</c>, <see cref="CharacterHot.WalkSpeed"/>); then over the traveller's Ownerships list (<see cref="Ownerships"/>),
     /// each one in the world and not carried (<c>+0x3d4</c>) whose stats' top speed (CharStats <c>+0x17c</c>,
     /// <see cref="CharacterCold.StatsTopSpeed"/>) is below the cap lowers it to 0.9 of that speed. The mode is the movement's (walk, jog, run); the
-    /// cap its pace (<see cref="CharacterCold.PaceCap"/>).
+    /// cap its pace (<see cref="CharacterCold.PaceCap"/>). The update writes this cap into the mover after the move helper every time
+    /// (<c>FUN_14033ae40</c>, <b>Verified</b>), so the helper's run under threat never shows on a travel (<see cref="MoveThreat"/>).
     /// </summary>
     static (byte Mode, float Cap) Speed(World world, int slot, CharacterCold cold, Squad squad, Blackboard board, TaskType row)
     {

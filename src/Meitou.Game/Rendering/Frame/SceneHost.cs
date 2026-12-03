@@ -23,6 +23,12 @@ sealed class SceneHost(IGpuContext ctx)
     public bool IsOpen => _cmd is not null;
 
     /// <summary>
+    /// The state <see cref="Open"/> hands the guests on <paramref name="targets"/>, for a guest that makes its pipelines before the host opens. Its
+    /// colour mask leaves out the alpha: that is the characters' only (the SSAO character mask).
+    /// </summary>
+    public static DrawState PassState(PassTargets targets) => DrawState.SceneDepth(targets.Formats, DrawState.Rgb);
+
+    /// <summary>
     /// Opens the host on <paramref name="targets"/> (nothing when it is open already); its jobs count towards <paramref name="stage"/>.
     /// <paramref name="clearColour"/> / <paramref name="clearDepth"/>: the attachments are cleared by the rendering's load ops (to the colour, to
     /// <see cref="DepthConvention.Clear"/>).
@@ -48,8 +54,7 @@ sealed class SceneHost(IGpuContext ctx)
             : targets.Extra2;
         list.BeginRendering(new RenderingDesc(colour, depth, targets.Width, targets.Height, 0, 0, targets.ShadingRate, targets.ShadingRateTexel,
             extra, extra2), secondaries);
-        ctx.BeginHostPassParallel(list, targets, DrawState.SceneDepth(targets.Formats, DrawState.Rgb),
-            stage);   // alpha: the characters only (the SSAO character mask)
+        ctx.BeginHostPassParallel(list, targets, PassState(targets), stage);
         _cmd = list;
     }
 

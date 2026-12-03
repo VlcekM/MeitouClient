@@ -194,7 +194,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
                 c.PickingLock = cage.Id;
                 c.Shackles = null;
                 c.DoorJob = null;
-                if (!c.IsImprisoned) MovementSystem.GoToFloor(world, slot, cage.Position, c.RunSpeed);   // the cage's floor, not the one under it (#432)
+                if (!c.IsImprisoned) MovementSystem.GoToFloor(world, slot, cage.Position, MoveStart.Start(c));   // the cage's floor, not the one under it (#432)
 
                 break;
             case TaskType.PickLock:
@@ -202,24 +202,24 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
                 var container = world.Fixtures.Find(request.Site!)!;
                 c.Shackles = null;
                 c.PickingLock = container.Id;
-                MovementSystem.GoToFloor(world, slot, container.Position, c.RunSpeed);
+                MovementSystem.GoToFloor(world, slot, container.Position, MoveStart.Start(c));
                 break;
             case TaskType.PickLockOnShackles or TaskType.CutShackles or TaskType.BruteForceShackles or TaskType.None:
                 c.PickingLock = null;
                 c.Shackles = new ShackleJob(request.Target, (ShackleWork)request.Detail!);
                 if (request.Target != table.IdOf(slot) && table.TryResolveNext(request.Target, out int w))
-                    MovementSystem.GoToAt(table, slot, table.Next[w].Position, c.RunSpeed);
+                    MovementSystem.GoToAt(table, slot, table.Next[w].Position, MoveStart.Start(c));
 
                 break;
             case TaskType.ReleasePrisoner:
                 ClearWork(c);
                 c.Freeing = request.Target;
-                MovementSystem.GoToFloor(world, slot, world.Fixtures.Find(request.Site!)!.Position, c.RunSpeed);
+                MovementSystem.GoToFloor(world, slot, world.Fixtures.Find(request.Site!)!.Position, MoveStart.Start(c));
                 break;
             case TaskType.UseCage:
                 ClearWork(c);
                 c.EnteringCage = request.Site;
-                MovementSystem.GoToFloor(world, slot, world.Fixtures.Find(request.Site!)!.Position, c.RunSpeed);
+                MovementSystem.GoToFloor(world, slot, world.Fixtures.Find(request.Site!)!.Position, MoveStart.Start(c));
                 break;
             case TaskType.LockDoor or TaskType.UnlockDoorPlayerOrder:
                 StartDoorLock(world, slot, world.Fixtures.Find(request.Site!)!, request.Row == TaskType.LockDoor);
@@ -262,7 +262,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
             if (pick) walker.PickingLock = door.Id;
         }
         else walker.DoorWalk = door.Id;
-        MovementSystem.GoToFloor(world, slot, WorkPoint(world, door, at), walker.RunSpeed);
+        MovementSystem.GoToFloor(world, slot, WorkPoint(world, door, at), MoveStart.Start(walker));
     }
 
     /// <summary>
@@ -279,7 +279,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         walker.BashOrdered = false;
         walker.DoorWalk = null;
         walker.DoorJob = new DoorLockJob(door.Id, locking);
-        MovementSystem.GoToFloor(world, slot, WorkPoint(world, door, at), walker.RunSpeed);
+        MovementSystem.GoToFloor(world, slot, WorkPoint(world, door, at), MoveStart.Start(walker));
     }
 
     /// <summary>
@@ -303,6 +303,6 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         else (walker.ForcingLock, walker.Force) = (fixture.Id, force);
 
         if (walker.IsImprisoned) return;
-        MovementSystem.GoToFloor(world, slot, WorkPoint(world, fixture, at), walker.RunSpeed);
+        MovementSystem.GoToFloor(world, slot, WorkPoint(world, fixture, at), MoveStart.Start(walker));
     }
 }

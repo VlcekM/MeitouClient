@@ -323,7 +323,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         var cage = world.Fixtures.Find(request.Site!)!;
         _cagings.RemoveAll(k => k.Carrier == carrier);
         _cagings.Add(new Caging { Carrier = carrier, Captive = request.Target, Cage = cage.Id });
-        WalkToCage(world, slot, cage, table.Cold(slot)!.RunSpeed);
+        WalkToCage(world, slot, cage, MoveStart.Start(table.Cold(slot)!));
     }
 
     /// <summary>
@@ -387,7 +387,7 @@ public sealed partial class ArrestSystem : IOrderOwner
                 return false;
             }
             k.Cage = other.Id;
-            WalkToCage(world, s, other, c.RunSpeed);
+            WalkToCage(world, s, other, MoveStart.Start(c));
             return true;
         }
         var at = CageGoal(world, cage);
@@ -411,7 +411,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         if (!walking)
         {
             if (n.Task != (byte)CharacterTask.Idle || ++k.Tries > Settings.CageWalks) return false;   // a new order, or the cage cannot be reached
-            WalkToCage(world, s, cage, c.RunSpeed);
+            WalkToCage(world, s, cage, MoveStart.Start(c));
         }
         return true;
     }

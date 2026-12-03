@@ -190,11 +190,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         {
             if (request.Goal is { } goal)
             {
-                GoTo(table, slot, goal, request.Mode ?? cold.RunSpeed);
+                GoTo(table, slot, goal, request.Mode ?? MoveStart.Start(cold));
                 return;
             }
 
-            GoToFloor(world, slot, request.Point, request.Mode ?? cold.RunSpeed);
+            GoToFloor(world, slot, request.Point, request.Mode ?? MoveStart.Start(cold));
             cold.OrderMove = request.Row == TaskType.MoveCusOrdered;
             return;
         }
@@ -2280,7 +2280,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The speed a path walker wants: its mode's cap (an NPC carrier's walk raised to a jog, a squad's force speed raising it) or a follower's own speed,
+    /// The speed a path walker wants: its mode's cap (an NPC carrier's walk raised to a jog, a squad's force speed raising it, a run while the
+    /// move helper's threat test holds, <see cref="Ai.MoveThreat"/>) or a follower's own speed,
     /// within its top speed (the mover's S, which carries the sneaking cap and the water state, <see cref="Bodies.TopSpeedDelay"/>), then capped in
     /// its footwork, by its group and by a campaign's pace; a crawler's speed is part of S.
     /// </summary>
@@ -2296,6 +2297,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // is applied; docs/game/pathfinding.md "Force speed").
         if (!cold.IsPlayer && cold.Ai?.Squad is { ForceSpeed: < Squad.NoForceSpeed } forcing && mode < forcing.ForceSpeed)
             mode = forcing.ForceSpeed;
+
+        // The move helper sets mode 2 after the mover's own on every update while its threat test holds, for a player character too
+        // (FUN_1405c68a0, Verified; Observed in the original for a player character on a move order; docs/game/pathfinding.md "Running after
+        // a moving target"). A group walker keeps its group's cap: the setter gives modes 2 and 3 the same 999.
+        if (mode < SpeedMode.Free && cold.ModeOverride is null && Ai.MoveThreat.Runs(world, i, n.Task, cold)) mode = SpeedMode.Free;
 
         float top = n.MaxSpeed;
         float desired = cold.SpeedOverride > 0
@@ -2320,13 +2326,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether the character's task is a carry-out (224 <c>Task_TakeIntruderOutside</c>, 274 <c>...OutsideTown</c>): its start sets the mover's
-    /// mode itself and goes through neither reader that raises a carrier's walk to a jog, so it walks (<c>FUN_1403355e0</c>, <b>Verified</b>;
+    /// Whether the character's task is the carry-out of its home (224 <c>Task_TakeIntruderOutside</c>): its update sets the mover's mode itself
+    /// and goes through neither reader that raises a carrier's walk to a jog, so it walks (<c>FUN_1403355e0</c>, <b>Verified</b>;
     /// <b>Observed</b>, original 1.0.65, #1024 save: mode 0 at the race's walk speed from the lift to the drop); or a travel to town, whose speed
-    /// functor raises only a mode 0 and which the AI gives its mode in full (<see cref="Ai.TownTravel.Runs"/>).
+    /// functor raises only a mode 0 and which the AI gives its mode in full (<see cref="Ai.TownTravel.Runs"/>). The carry-out of town (274) is
+    /// not one: its own update writes mode 2 (<see cref="Ai.MoveStart.ThrowOut"/>).
     /// </summary>
     internal static bool CarriesOutAtWalk(CharacterCold cold) =>
-        cold.Running is { Row: TaskType.TakeIntruderOutside or TaskType.TakeIntruderOutsideTown } || Ai.TownTravel.Runs(cold);
+        cold.Running is { Row: TaskType.TakeIntruderOutside } || Ai.TownTravel.Runs(cold);
 
     /// <summary>
     /// A follower near its aim (Think set it as the goal) steers its nav agent toward it with the task's speed cap and per-step travel limit.

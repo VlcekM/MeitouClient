@@ -448,6 +448,10 @@ public sealed partial class ProductionSystem
         if (task == CharacterTask.GoTo)
         {
             e.StoppedAt = null;
+
+            // 274's update writes the mover's mode before every move, so a speed order given on the way does not last.
+            if (e.Kind == ErrandKind.OutOfTown) n.Mode = MoveStart.ThrowOut(cold);
+
             return;   // on its way
         }
 
@@ -455,7 +459,8 @@ public sealed partial class ProductionSystem
 
         e.Goal = goal;
         e.Walking = true;
-        TaskStart.StepTo(table, i, goal, cold.RunSpeed);
+        byte mode = e.Kind == ErrandKind.OutOfTown ? MoveStart.ThrowOut(cold) : MoveStart.Start(cold);
+        TaskStart.StepTo(table, i, goal, mode);
     }
 
     /// <summary>

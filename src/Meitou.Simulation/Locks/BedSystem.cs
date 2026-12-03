@@ -375,7 +375,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var at = world.Walkability.FloorNear(bed.Position.X, bed.Position.Z, bed.Position.Y, Settings.FloorSlack) is { } onFloor ? onFloor
                 : bed.Position;
         var flat = new Vector2(at.X, at.Z);
-        TaskStart.StepTo(table, slot, flat, c.RunSpeed);
+        TaskStart.StepTo(table, slot, flat, MoveStart.Start(c));
         (c.GoalHeight, c.GoalHeightAt) = (at.Y, flat);
     }
 

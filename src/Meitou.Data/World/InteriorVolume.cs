@@ -227,6 +227,26 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// The building's roofs and ceilings as drawn, made the first time they are asked for; null for a volume made by hand.
     /// </summary>
     Lazy<RoofCover>? _roofCover;
+    /// <summary>
+    /// Cached surface-cull test for <see cref="SurfaceCull"/> (zero per-frame allocation).
+    /// </summary>
+    Func<Vector3, float, bool>? _surfaceCull;
+
+    /// <summary>
+    /// Margin above <see cref="YMax"/> kept when hiding the surface around this volume, world units.
+    /// </summary>
+    const float SurfaceCullMargin = 2;
+
+    /// <summary>
+    /// Per-instance visibility test when the surface is hidden around this volume: keeps instances inside the footprint at or below
+    /// <see cref="YMax"/> (plus a small margin), hiding surface objects both outside the footprint and standing on the ground above a buried room.
+    /// </summary>
+    public Func<Vector3, float, bool> SurfaceCull => _surfaceCull ??= KeepInsideSurfaceHide;
+
+    /// <summary>
+    /// Whether an object centred at <paramref name="centre"/> belongs inside or under this volume when the surface around it is hidden.
+    /// </summary>
+    bool KeepInsideSurfaceHide(Vector3 centre, float _) => centre.Y <= YMax + SurfaceCullMargin && ContainsGround(centre.X, centre.Z);
 
     /// <summary>
     /// How far above a point the search for something over it starts (the floor it stands on is not its cover).

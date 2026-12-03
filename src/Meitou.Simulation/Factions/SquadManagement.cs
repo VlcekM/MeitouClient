@@ -692,7 +692,9 @@ public static class SquadManagement
         cold.RoadPreference = data.RoadPreferenceOf(faction);
         cold.SquadId = squad.Id;
         cold.Role = (int)SquadRole.Leader;
+        byte mode = cold.RunSpeed;
         cold.IsPlayer = false;
+        cold.RunSpeed = mode;   // the mover keeps its mode: none of the mode's writers is a faction change (Observed, decompile)
         cold.Orders = CharacterOrders.None;
         cold.Ai = null;
         cold.Fleeing = false;

@@ -6,7 +6,13 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 ## v0.25.0
 
 - Animals set to bodyguard someone keep following with their jobs off (Animal bodyguards keep following, Fixes option)
-- Character editor: standing bar patrons leave room for seated characters' legs (#1856)
+- Lights: a player-built lamp switched off (its power toggle) goes dark, and so does its glowing shade, instead of still lighting the room (#1874)
+- Inventory: selecting a character whose pinned inventory is open raises that window instead of opening a second one, and the inventory button closes it (#1867)
+- Loading: the game no longer freezes for seconds when the loading screen lifts or the build menu first shows a building's picture; the squad portraits and those pictures are prepared under the loading screen (#1857)
+- Camera: turning the camera after a load (in build mode or not) no longer freezes the game for seconds while it prepares the water reflection, ground or see-through items (#1857)
+- Zone loading: a zone the player's squad walks into always finishes loading, so the squad no longer stands frozen at a zone border (#1860)
+- Navigation: characters no longer get stuck on a Stationhouse's balustrade or on other tops beside a floor where a building crosses a zone border (#1871)
+- Character editor: in the Bar scene, standing figures keep clear of the seated ones and of each other, so none stands on a sitter's feet (#1856)
 - Simulation math (trigonometry, powers, logarithms, rotations) is correctly rounded, so the scripted replays hash the same on Windows and Linux (#1656)
 - Armour clipping: trousers under a coat keep the parts that reach above the waist or below the hem, such as a waistband (#1814)
 - Lights: player-built indoor lamps no longer light the ground outside their building's walls when lamp shadows are off (#1799)
@@ -31,6 +37,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Data folder: the game keeps its settings, saves and caches where the launcher points MEITOU_DATA_DIR, so they follow a moved install
 - Code mods (API v4): carriers, moving meshes, generated sounds, world objects, windows, navmesh shapes, ground types, order takers and foliage collision; equipment slot labels; a lost limb's notice says how it was lost; a mod's carrier of the guard's own squad still lets go of a handed-over body; RE_Kenshi mods can declare "MeitouCompatibleMod": true (#1784, #1789)
 - Code mods: bed filters (`IBedFilter`) admit beds for NPCs too; `BedSystem.PlayerBedRent` is removed, a mod that rents out the player's beds admits and charges them itself (#1798)
+- Bounty desks: a guard takes a handed-over bounty target even when the town's cages are full, so the character no longer keeps carrying it to hand it in again (#1866)
 
 ## v0.24.5
 

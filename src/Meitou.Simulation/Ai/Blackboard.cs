@@ -1664,6 +1664,12 @@ public sealed class AiMind
     public bool ReplanAsked { get; set; }
 
     /// <summary>
+    /// Its last think used up a replan request (<see cref="ReplanAsked"/>): the task that ended asked for it. Written by every think and read only
+    /// with the fight that think asked (<see cref="FightTarget"/>, <c>AiSystem.SendFights</c>), so it carries nothing between ticks (not hashed).
+    /// </summary>
+    public bool Replanned { get; set; }
+
+    /// <summary>
     /// The original's replan request (vfunc 3: an order added or pushed to the front, a job or second-list entry added, a plan or task that ended
     /// with nothing queued, a melee alert or a hit with the fight off): the think at the next tick chooses afresh (<see cref="ReplanAsked"/>). Any
     /// phase, its own slot or a serial one.

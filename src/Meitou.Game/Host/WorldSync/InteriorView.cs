@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation;
@@ -8,7 +9,7 @@ namespace Meitou.Game.Host.WorldSync;
 /// The interior view (docs/render-objects.md, "Closed interiors"): buildings with a player character inside show their interior and hide their upper
 /// floors.
 /// </summary>
-sealed class InteriorView(GameHost host)
+sealed partial class InteriorView(GameHost host)
 {
     /// <summary>
     /// The value behind <see cref="ViewedFloor"/> (0..3 for vanilla buildings; wider when an open or followed building reaches below 0 or above 3).
@@ -29,6 +30,14 @@ sealed class InteriorView(GameHost host)
     /// placement id; handed to the object renderer.
     /// </summary>
     internal readonly Dictionary<string, int> InteriorFloors = new(StringComparer.Ordinal);
+    /// <summary>
+    /// A read-only wrapper over <see cref="InteriorFloors"/> for code mods (<c>ModFrame.ShownFloors</c>), so mods cannot mutate the host's table.
+    /// </summary>
+    ReadOnlyDictionary<string, int>? _readOnlyInteriorFloors;
+    /// <summary>
+    /// A read-only view of <see cref="InteriorFloors"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<string, int> ReadOnlyInteriorFloors => _readOnlyInteriorFloors ??= new(InteriorFloors);
     /// <summary>
     /// The buildings that hold a player character this frame, shown at the viewed floor.
     /// </summary>
@@ -140,7 +149,11 @@ sealed class InteriorView(GameHost host)
     /// </summary>
     internal void UpdateInteriorView()
     {
-        if (host.ActiveObjects is not { } objects) return;
+        if (host.ActiveObjects is not { } objects)
+        {
+            ClearSurfaceHide();
+            return;
+        }
         InteriorFloors.Clear();
         _viewed.Clear();
         _furnished.Clear();
@@ -157,6 +170,7 @@ sealed class InteriorView(GameHost host)
         FollowFloor(objects);
         host.ApplyForcedFloor();
         ShowViewedFloor();
+        ShowHiddenSurface(objects);
         PublishShown();
         objects.InteriorView = InteriorFloors;
         objects.CutIntoViewed = host.Config.FixPartsInBuildings;
@@ -542,6 +556,7 @@ sealed class InteriorView(GameHost host)
                 var at = new System.Numerics.Vector3(p.X, h, p.Z);
                 // Inside the rooms only under a ceiling: an open deck or roof walk is picked here, unless its building is opened with that floor
                 // hidden above the viewed one (including a deck whose trigger stops under it so standing on it counts as outdoors).
+                if (SurfaceHiddenAround is { } hidden && !hidden.SurfaceCull(at, 0)) continue;
                 if (host.ActiveObjects?.InteriorAt(at, InsideMargin) is { } room && (room.Covered(at) || FloorHiddenAt(room, at))) continue;
                 if (!HiddenOpenedSurface(at)) return at;
             }

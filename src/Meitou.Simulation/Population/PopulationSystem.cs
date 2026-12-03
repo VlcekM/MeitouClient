@@ -669,7 +669,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         foreach (var (zone, t) in _loadedUntil) if (t < now) (gone ??= []).Add(zone);
         if (gone is not null) foreach (var zone in gone) _loadedUntil.Remove(zone);
         world.LoadedZones = Ready(world, _loadedUntil.Keys);
-        Buildings?.HoldZones(world.LoadedZones);
+
+        // The requested zones, not only the loaded ones: the original keeps a building's collision while its zone is requested or loaded, and a
+        // requested zone's gather dropped to make room could be gathered again at each look and never load, its characters frozen (#1860).
+        Buildings?.HoldZones(_loadedUntil.Keys);
 
         // The original hides its Loading... panel once the load list is all loaded (FUN_140a0f820 state 5 to 0) or had nothing to load
         // (FUN_140a0f590).

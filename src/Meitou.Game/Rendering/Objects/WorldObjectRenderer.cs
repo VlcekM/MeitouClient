@@ -1413,6 +1413,12 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     internal bool AllFloors { get; set; }
 
     /// <summary>
+    /// Placement id of the building whose surroundings are hidden this frame (<c>ModFrame.HideSurfaceOutside</c>), or null: while set, floor, face
+    /// and closed-building picks ignore other (culled) buildings.
+    /// </summary>
+    internal string? HiddenSurfaceBuilding { get; set; }
+
+    /// <summary>
     /// The nearest loaded building's movement destination, using collision up to the viewed floor, before the terrain.
     /// </summary>
     public Vector3? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) => FloorHit(origin, direction, floor,
@@ -1426,11 +1432,14 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         (Vector3, InteriorVolume)? best = null;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
+            {
+                if (HiddenSurfaceBuilding is { } only && room.PlacementId != only) continue;
                 if (room.MoveHit(origin, direction, floor, maxDistance) is { } hit)
                 {
                     maxDistance = hit.Distance;
                     best = (hit.Position, room);
                 }
+            }
         return best;
     }
 
@@ -1467,7 +1476,10 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         float? best = null;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
+            {
+                if (HiddenSurfaceBuilding is { } only && room.PlacementId != only) continue;
                 if (room.FaceHit(origin, direction, floor, best ?? maxDistance) is { } t) best = t;
+            }
         return best;
     }
 
@@ -1485,6 +1497,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// </summary>
     public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn)
     {
+        if (HiddenSurfaceBuilding is not null) return null;
         float? best = null;
         foreach (var zone in _streamer.AllZones)
         {
@@ -2011,10 +2024,15 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     internal InteriorMaskRenderer? InteriorCut { get; set; }
 
     /// <summary>
-    /// The water reflection's cull (set around the reflection pass's own draw): an instance (bounding sphere centre and radius) it answers false for
-    /// is skipped.
+    /// A per-view cull, set around one draw: the water reflection's, or the underground view's volume test in the main view. An instance (bounding
+    /// sphere centre and radius) it answers false for is skipped, unless it belongs to <see cref="MirrorCullKeep"/>.
     /// </summary>
     internal Func<Vector3, float, bool>? MirrorCull { get; set; }
+
+    /// <summary>
+    /// Placement id exempt from <see cref="MirrorCull"/> (the building whose surroundings are hidden, plus its interior furniture), or null.
+    /// </summary>
+    internal string? MirrorCullKeep { get; set; }
 
     /// <summary>
     /// Draws the objects seen from <paramref name="eye"/> through <paramref name="frustum"/>. The vertices are projected relative to the eye
@@ -2213,8 +2231,10 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (inst.Placed.Joints is not null) Joints.Pose(inst, gpu);
         float value = Vector3.Distance(inst.Centre, eye) - inst.Radius;
         float limit = Math.Min(range, inst.Limit);
-        if (value >= limit || !SphereVisible(frustum, inst.Centre, inst.Radius) || MirrorCull?.Invoke(inst.Centre,
-                inst.Radius) == false || FogCull?.Hidden(inst.Centre, inst.Radius, FogVolumes.CullKind.Objects) == true)
+        bool keptByBuilding = MirrorCullKeep is { } keep
+            && (inst.Placed.PlacementId == keep || inst.Placed.ParentPlacementId == keep);
+        if (value >= limit || !SphereVisible(frustum, inst.Centre, inst.Radius) || (!keptByBuilding && MirrorCull?.Invoke(inst.Centre,
+                inst.Radius) == false) || FogCull?.Hidden(inst.Centre, inst.Radius, FogVolumes.CullKind.Objects) == true)
         {
             if (value >= inst.Limit && value < range) PartLimited++;   // stopped by the game's part distance, not the object distance (benchmark)
             return;
@@ -2936,13 +2956,21 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (n.Layout is not null) return;
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         part.Attributes.AsSpan().CopyTo(attributes);
-        for (int a = 0; a < 4; a++)
-            attributes[RowLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, InstanceStride, true);
+        AddRows(attributes);
         n.Layout = p.Layout(attributes);
         n.Vertices = p.Buffers(attributes, p.Own);
         n.Elements = new GpuBufferBinding(part.Indices.Handle, 0, part.Indices.Size);
         n.SegA = n.SegB = 0;
         n.PipeA = n.PipeB = null;
+    }
+
+    /// <summary>
+    /// The batch matrices' four per-instance rows at locations 7 to 10.
+    /// </summary>
+    static void AddRows(Span<LegacyProgram.Attribute?> attributes)
+    {
+        for (int a = 0; a < 4; a++)
+            attributes[RowLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, InstanceStride, true);
     }
 
     /// <summary>
@@ -3284,6 +3312,11 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     uint? _glassSceneIndex;
 
     /// <summary>
+    /// The scene's formats the blended pass's pipeline was made for ahead of any see-through draw (<see cref="PrepareSeeThroughPipeline"/>).
+    /// </summary>
+    AttachmentFormats? _seeThroughPrepared;
+
+    /// <summary>
     /// Set by the world frame around the main view's <see cref="Draw"/>: the see-through items' draws (<see cref="AlphaSource.Opacity"/>) are held
     /// back for <see cref="DrawSeeThrough"/> instead of being dithered into the opaque scene (docs/render-objects.md "See-through items").
     /// </summary>
@@ -3293,6 +3326,29 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// Whether the main view held see-through draws back this frame.
     /// </summary>
     public bool HasSeeThrough => _blended.Count > 0;
+
+    /// <summary>
+    /// Makes the blended pass's pipeline for the scene's <paramref name="targets"/> before any see-through item is in view: every item shares it (one
+    /// vertex layout), and made the first time a turn brought one in, it held that frame for seconds with a cold driver cache (#1857).
+    /// </summary>
+    public void PrepareSeeThroughPipeline(PassTargets targets)
+    {
+        if (_seeThroughPrepared == targets.Formats) return;
+
+        _seeThroughPrepared = targets.Formats;
+        Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
+        GpuVertex.ObjectFormats().AsSpan().CopyTo(attributes);
+        AddRows(attributes);
+        var state = SeeThroughState(SceneHost.PassState(targets));
+        Gpu.Pipelines.Get(state.Pipeline(_blendedProg.P, _blendedProg.Layout(attributes), PrimitiveType.Triangles, targets.Formats,
+            "objects see-through"));
+    }
+
+    /// <summary>
+    /// The blended pass's state in the scene's pass of <paramref name="pass"/>: both faces (the draws pick theirs), no depth written, premultiplied.
+    /// </summary>
+    static DrawState SeeThroughState(DrawState pass) =>
+        pass with { Cull = CullMode.None, DepthWrite = false, Blend = Premultiplied, ColourMask = DrawState.Rgb };
 
     /// <summary>
     /// Takes the see-through draws out of the prepared list into <see cref="_blended"/>, the others keeping their order.
@@ -3334,7 +3390,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (_blended.Count == 0) return;
 
         var targets = Gpu.CurrentTargets();
-        var state = Gpu.CurrentState() with { Cull = CullMode.None, DepthWrite = false, Blend = Premultiplied, ColourMask = DrawState.Rgb };
+        var state = SeeThroughState(Gpu.CurrentState());
         if (_glassSceneIndex is not null) RecordBlended(targets, state with { DepthWrite = true }, glass: true, "objects glass");
         RecordBlended(targets, state, glass: false, "objects see-through");
 

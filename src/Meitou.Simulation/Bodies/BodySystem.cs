@@ -226,9 +226,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// The get-up test cannot be asked yet (<see cref="MedicalContext.GetUpUnasked"/>): the knocked-out person's last look faded its senses, so the
-    /// counts would always read safe. A vital part or the blood ends a knockout on the tick it heals, which no window foresees; the character lies on
-    /// until its next look (<c>AggroSystem.AwakeLying</c>). Not for one whose look always fades (carried) or that needs no senses (a slave), nor
-    /// without senses at all.
+    /// counts are those of its last pass before the knockout, or none, where the original's test reads the pass of the tick its medical update
+    /// ended the knockout (docs/game/ragdolls.md "Playing dead"). A vital part or the blood ends a knockout on the tick it heals, which no window
+    /// foresees; the character lies on until its next look (<c>AggroSystem.AwakeLying</c>). Not for one that is never asked (carried, a slave),
+    /// nor without senses at all.
     /// </summary>
     static bool Unasked(World world, Combat.CombatSystem? combat, int me, CharacterCold cold) =>
         combat is not null && !cold.Medical!.PlayingDead && cold.SlaveState != 1 && cold.CarriedBy.IsNone
@@ -236,11 +237,12 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// <c>Character::isItSafeToGetUp</c> (docs/game/ragdolls.md "Playing dead", <b>Observed</b>): a slave, or no enemy sensed, or a conscious ally
-    /// sensed.
+    /// sensed. A carried character is not asked: the original's get-up test fails for it (<c>FUN_140598c20</c>, <b>Verified</b>), and its senses
+    /// only fade, so the counts it keeps are not for this test.
     /// </summary>
     static bool SafeToGetUp(World world, Combat.CombatSystem? combat, int me, CharacterCold cold)
     {
-        if (cold.SlaveState == 1 || combat is null) return true;
+        if (cold.SlaveState == 1 || combat is null || !cold.CarriedBy.IsNone) return true;
         var (enemies, _, allies) = Senses(world, combat, me, cold);
         return enemies == 0 || allies > 0;
     }

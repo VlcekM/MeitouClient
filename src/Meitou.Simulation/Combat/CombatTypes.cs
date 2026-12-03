@@ -34,6 +34,12 @@ public sealed record AttackOrder(IReadOnlyList<CharacterId> Attackers, Character
     public bool Unprovoked { get; init; }
 
     /// <summary>
+    /// The attackers' own fight on this target ended without a target choice and their goal asks it again (<c>AiSystem.SendFights</c>): the fight
+    /// going on, so its start is no event.
+    /// </summary>
+    public bool Resumes { get; init; }
+
+    /// <summary>
     /// The chooser's source the fight stands in for (<see cref="TaskStart.Start"/>); null: an order when <see cref="Picked"/>, a reaction when
     /// <see cref="Defensive"/>, else a goal.
     /// </summary>

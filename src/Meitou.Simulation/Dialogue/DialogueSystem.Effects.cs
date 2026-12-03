@@ -432,7 +432,8 @@ public sealed partial class DialogueSystem
                 GoHome(world, me, mc, target, tc);
                 break;
             case DialogueActions.MakeTargetRunFaster when tc is not null && world.Characters.TryResolveNext(target, out int runner):
-                world.Characters.Next[runner].Mode = SpeedMode.Free;   // the original's speed mode 2
+                tc.RunSpeed = SpeedMode.Free;   // action 23 writes the mover's mode 2 (FUN_140680560, Verified)
+                world.Characters.Next[runner].Mode = SpeedMode.Free;
                 break;
             case DialogueActions.SeparateToMyOwnSquad when mc is not null:
                 Separate(world, mc.IsPlayer || mc.Faction == world.Player.Faction ? target : me);

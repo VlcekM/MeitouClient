@@ -167,6 +167,8 @@ see-through: the map's red channel is the opacity (1 solid, 0 clear), on the ite
     (the item's fragments dropped) and 2 in the blended pass, which draws again only the batches that have held such a part and drops everything
     else in them. The worn cut-out on normal alpha stays.
   - Not sorted within a mesh or between objects and characters (objects first). A see-through item under a water surface is drawn over it.
+  - The two blended pipelines (objects, characters; one vertex layout each, the glass state differs only in dynamic state) are made with the first
+    frame, item in view or not (#1857: made when the first item came into view, a frame held 4-7 s with a cold driver cache).
 - **Elsewhere: a dither** (`opacityDither()`, the LOD cross-fade's interleaved gradient noise, never moving): the shadow casters (the shadow's
   filter blurs it into a lighter shadow), the water reflection, the objects' selection mask, icons (supersampled ones average 4 x 4 samples
   into alpha) and portraits. Hover and pick are solid; the GI's and the traced sun's rays take the item as solid (`RayCut`).
@@ -321,6 +323,15 @@ Motion vectors (temporal upscalers): an instance with a door, turret joint or ro
 - Shadow passes keep what the floor view hides above the viewed floor (parts, objects standing above it; `WorldObjectRenderer.DrawReal`), so a lower
   floor stays shaded under its ceiling (a watchtower's floor 0 was sunlit). The traced scene keeps them too (`WorldObjectRenderer.LeftOutOfRays`): the rays stand for the sun and the sky, so a roof the view hides still shades the room and blocks the sky. Faithful shadows leave them out (`HiddenFloorsCast`), as the game does: **Verified** (decompile) `Building::setFloorVisibility` (`FUN_1405482e0`) calls the scene node's `setVisible(vis, cascade)` for each physical entity of the floor, and an invisible object is in no camera's queue, the shadow cameras' included.
 - **Not done:** interior lamps still light a closed interior.
+
+## Hidden surface
+
+**Engine API** for code mods ([modding](modding.md#interior-view-and-camera)), the original has none: while a building held in
+`ModFrame.HideSurfaceOutside` is open in the interior view (viewed, furnished or held open; `InteriorView.ShowHiddenSurface`), the main view draws
+no terrain, foliage, sky, water, water reflection or weather particles, and skips objects outside the building's footprint or above its roof while
+keeping the building's own parts and furniture (`WorldRenderOptions.SurfaceHiddenOutside`, `WorldRenderOptions.SurfaceHiddenBuilding`,
+`WorldObjectRenderer.MirrorCull`, `WorldObjectRenderer.MirrorCullKeep`); it clears to black, and ground picks pass through the terrain
+(`WorldPicking.GroundHidden`). Shadow passes are unchanged.
 
 ## Lean lighting
 

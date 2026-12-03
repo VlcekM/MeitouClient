@@ -23,7 +23,7 @@ public class MovementTests
         w.Squads.Add(squad);
 
         // A character with no squad runs no chooser, so it would start no order (OrderStep.Runs).
-        var id = w.Characters.Spawn(hot, new CharacterCold { SquadId = squad.Id }, 0);
+        var id = w.Characters.Spawn(hot, new CharacterCold { SquadId = squad.Id, RunSpeed = mode }, 0);   // an order walks in the mover's own mode
         squad.Members.Add(id);
         squad.Leader = id;
         return id;

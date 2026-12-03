@@ -29,7 +29,7 @@ streamed) and device-local buffers of 1 MB or more prefer that heap's host-only 
 textures stay local, and resizable BAR is not used for uploads. **Observed** in #1805's save on Low, on an RTX 4090 Laptop with
 `MEITOU_FORCE_INTEGRATED=1` and `MEITOU_VRAM_BUDGET_MB` giving a 455 MB effective budget: the character editor used 433 MB locally with
 13 character textures, versus 889 MB and zero before.
-PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection and cloud passes forced on ([bench](bench.md) "Play benchmark").
+PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
 
 Lost device: submissions, fence waits, acquire and present go through `VulkanDevice.Check`, which writes `DeviceFault`'s report to the log once

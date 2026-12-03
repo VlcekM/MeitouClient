@@ -370,6 +370,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             bool down = DecisionSystem.Down(cold);
             bool replan = mind.ReplanAsked && !down;
             mind.Replan = false;
+            mind.Replanned = replan;
             if (!down) mind.ReplanAsked = false;
             if (row is not null) row.Thought = true;
             ThinkOne(world, i, cold, mind, squad, board, row, hour, replan);
@@ -747,7 +748,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     void FightOver(World world, int slot, AiMind mind, AiGoal goal)
     {
         AskFightOver(world, slot, goal.Task.Type, mind, goal.Task.Target);
-        if (!BeyondAttackRow(world, slot, mind, mind.FightTarget, out _)) return;
+        if (!BeyondAttackRow(world, slot, mind.FightTarget, out _)) return;
 
         mind.FightTarget = CharacterId.None;
         mind.FightOver = false;
@@ -843,7 +844,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             CharacterTask.GoTo => mind.Behaviour is AiBehaviour.Post or AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.GoHome
                 or AiBehaviour.Patrol or AiBehaviour.Turret or AiBehaviour.TownNode or AiBehaviour.Shop or AiBehaviour.Relax
                 or AiBehaviour.ToTown or AiBehaviour.Travel or AiBehaviour.Work or AiBehaviour.Investigate
-                or AiBehaviour.PatrolTown || RunsDitchStep(cold) || RunsOwnFlight(cold, mind),
+                or AiBehaviour.PatrolTown || RunsDitchStep(cold) || RunsOwnFlight(cold, mind) || ClosingIn(cold, mind),
             CharacterTask.Rest => mind.Behaviour is AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.Relax,
             // In the bed it went to (or lying in one when loaded, before its first think, or laid in by a carrier while it was down: no task of
             // its own keeps it there, and its goal of before then is stale), its think lets it lie on or gets it out (Act).
@@ -851,6 +852,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 && (mind.Behaviour == AiBehaviour.Sleep || mind.Goal is null || cold.Running?.Runs(CharacterTask.Sleep) != true),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Whether the character walks the Moving step in front of its goal's fight (<see cref="ClosesIn"/>): its goal's walk under a combat goal, or
+    /// under Self preservation on its fight step.
+    /// </summary>
+    static bool ClosingIn(CharacterCold cold, AiMind mind)
+    {
+        bool fights = mind.Behaviour == AiBehaviour.Fight
+            || mind.Behaviour == AiBehaviour.SelfPreserve && mind.Step is not (TaskType.RunAway or TaskType.UseTurret);
+
+        return fights && cold.Running is { Task: CharacterTask.GoTo, Source: TaskSource.Goal } run && run.Row == mind.Goal?.Task.Type;
     }
 
     /// <summary>
@@ -2288,18 +2301,37 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// A player-faction character's goal over a task that is not the AI's, an NPC's over its job's (<see cref="PlayerSideHold.OwnsTask"/>; the
-    /// think's own-slot starts end no handler, <see cref="TaskStart.StartOwn"/>): a fight or a run is asked of the serial steps, whose start replaces the task as any start does;
-    /// any other goal (Self preservation's turret among them) has the serial step end the task (<see cref="LeaveFights"/>: the character idle, the task's handler ended) and is acted out at
-    /// the next tick, from its own stand.
+    /// think's own-slot starts end no handler, <see cref="TaskStart.StartOwn"/>): a fight (<see cref="AskFightOverTask"/>) or a run is asked of the serial
+    /// steps, whose start replaces the task as any start does; any other goal (Self preservation's turret among them) has the serial step end the
+    /// task (<see cref="LeaveFights"/>: the character idle, the task's handler ended) and is acted out at the next tick, from its own stand.
     /// </summary>
     void ActOverTask(World world, int slot, AiMind mind, TaskType type, AiBehaviour behaviour, TaskTargetType targeting)
     {
         if (behaviour == AiBehaviour.SelfPreserve && GuardsTurret(mind)) LeaveTask(mind);
         else if (behaviour == AiBehaviour.Fight || behaviour == AiBehaviour.SelfPreserve && mind.Step != TaskType.RunAway)
-            AskFight(world, slot, type, mind, targeting);
+            AskFightOverTask(world, slot, mind, type, targeting);
         else if (behaviour is AiBehaviour.SelfPreserve or AiBehaviour.Flee)
             mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
         else LeaveTask(mind);
+    }
+
+    /// <summary>
+    /// A combat goal's fight, or Self preservation's, over a task that is not the AI's: asked of the serial step from where the character stands,
+    /// or, its pick beyond the melee row's reach (<see cref="BeyondAttackRow"/>), the plan's Moving step first (docs/game/combat.md "Leaving a
+    /// fight"): no fight is asked, the serial step ends the task (<see cref="LeaveTask"/>) and the next tick's think walks from the character's own
+    /// stand (<see cref="ClosesIn"/>). A task that step would leave running (<see cref="Leaves"/>: an order's, an engine system's other than a
+    /// treatment) keeps the ask from where it stands.
+    /// </summary>
+    void AskFightOverTask(World world, int slot, AiMind mind, TaskType type, TaskTargetType targeting)
+    {
+        AskFight(world, slot, type, mind, targeting);
+        if (!BeyondAttackRow(world, slot, mind.FightTarget, out _)) return;
+
+        var table = world.Characters;
+        if (!Leaves(table.Next[slot], table.Cold(slot)!, mind)) return;
+
+        mind.FightTarget = CharacterId.None;
+        LeaveTask(mind);
     }
 
     /// <summary>
@@ -2910,6 +2942,17 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         leader.Task != (byte)CharacterTask.GoTo && Vector2.DistanceSquared(leader.Goal, point) < 1;
 
     /// <summary>
+    /// The speed mode of the walk to a spot: the mover's own on the step 156 Entering building, which writes the running package's mode into it
+    /// first (<see cref="MoveStart.EnterBuilding"/>); a jog on the fast rows home, else a walk.
+    /// </summary>
+    static byte SpotMode(CharacterCold cold, AiMind mind, TaskType type)
+    {
+        if (mind.Step == TaskType.EnterBuilding) return MoveStart.EnterBuilding(cold);
+
+        return type is TaskType.RunAwayHometown or TaskType.TravelToTargetTownFast ? SpeedMode.Run : SpeedMode.Walk;
+    }
+
+    /// <summary>
     /// The walk to its spot (a post, a bed, home; going to bed without a bed spot at home an occupier's bed of the town it holds), then resting or
     /// standing there, laid in its bed by the serial step, facing out of the gate or its node's way.
     /// </summary>
@@ -2923,7 +2966,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var (target, home, floor, facing, watch) = spare is not null
             ? (Flat(spare.Position), true, spare.Position.Y, (float?)null, false)
             : SpotFor(world, slot, mind, board, behaviour, type);
-        var speed = type is TaskType.RunAwayHometown or TaskType.TravelToTargetTownFast ? SpeedMode.Run : SpeedMode.Walk;
+        byte speed = SpotMode(table.Cold(slot)!, mind, type);
         if (!GoToSpot(world, slot, mind, target, home ? GiveUp.Home : GiveUp.Post, speed, height: floor)) return;
 
         Become(world, slot, behaviour == AiBehaviour.Sleep ? CharacterTask.Rest : CharacterTask.Idle);
@@ -3145,7 +3188,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var side = Flat(gap);
         var spot = Flat(alarm.Position)
             + (side.LengthSquared() > 1e-4f ? Vector2.Normalize(side) : Vector2.UnitX) * Crime.CrimeSystem.AlarmApproach;
-        GoToSpot(world, slot, mind, spot, GiveUp.Target, SpeedMode.Run);
+        GoToSpot(world, slot, mind, spot, GiveUp.Target, SpeedMode.Free);   // the update sets the mover's mode 2 (FUN_140354260, Verified)
     }
 
     /// <summary>

@@ -85,7 +85,7 @@ the game ([Loading](#loading)). The Metal backend's types (macOS builds only) ar
 - A mod carries code when its folder has `meitou.json`: `{ "id", "apiVersion", "assemblies": ["Foo.dll"], "entry": "Foo.FooMod" }`
   (`CodeModManifest`). `id`: letters, digits, `. _ -`, at most 64; it keys the mod's save data, Harmony instance and log lines.
   `assemblies`: DLL file names in the mod folder, loaded in order. `entry`: the full name of the `IMod` type. Comments and trailing
-  commas are allowed. API 2 adds optional `version`, `dependencies`, `loadAfter`, `incompatible` and `gameVersion`
+  commas are allowed. API 2 adds optional `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion` and `replacesScripts`
   ([dependencies](modding-dependencies.md)). Optional `lighting`: the mod's lighting hook ("Lighting hooks" below). Optional
   `characterSurface`: the mod's character surface hook ("Character surface hooks" below).
 - `ModInfo.HasCode` reports it beside `HasNativePlugin`; the launcher marks such mods.
@@ -233,15 +233,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Visual effects:** `PlayEffect(effect, EffectAnchor anchor, seconds = 1, tint = null)` on `ModContext` plays a display-only particle
   burst, e.g. from a hit feed. `effect` is an EFFECT record's string id (its `particle system`) or a Particle Universe system name;
   `HasEffect(effect)` says whether one is loaded now (false before the particles load, while they are off, or off the host's thread), without
-  a logged rejection. `seconds` is how long it emits, in (0, 30], on the particles' frame clock (still while paused, faster at higher
-  speeds); `tint` replaces the particles' hue (rgb, 1 the full channel, up to 4), as a race's blood colour does. Anchors (`EffectAnchor`):
+  a logged rejection; `DrawnAt(anchor)` where an anchor is drawn now (null when it is not there, invalid, or off the host's thread), so a
+  mod keeps an effect only where it shows. `seconds` is how long it emits, in (0, 30], on the particles' frame clock (still while paused,
+  faster at higher speeds); `tint` replaces the particles' hue (rgb, 1 the full channel, up to 4), as a race's blood colour does. Anchors
+  (`EffectAnchor`):
   - `At(point, turn = null)`: a fixed world point.
   - `Bone(characterId, bone, offset = default, turn = null)`: a bone as last drawn, its position and turn; `offset` and `turn` are in the
     bone's frame, the offset scaled with the character.
   - `Weapon(characterId)`: the melee weapon the character holds drawn (the gear blood's blade, docs/game/blood-decals.md "On weapons and
     gear"): origin at the weapon mesh's hilt end, +Y along the blade, X across its width, stretch = weapon length / 8.5.
     `Weapon(characterId, offset, turn = null)` moves and turns that frame, the offset in its units times the stretch (`(0, 6, 0)` is 6/8.5
-    of the way to the tip on any weapon; `Scaled` / `Sized` leave the place alone; not yet checked in the game).
+    of the way to the tip on any weapon; `Scaled` / `Sized` leave the place alone; not yet checked in the game). `.OnBlade(n)` (n in
+    [0, 3]) takes the character's held blade n instead: 0 the one at the `hands` point, then the held blades a mod's look draws at other
+    points (a second blade in the other hand), in the look's part order; not there while no such blade is drawn.
   - `Building(id, offset = default, turn = null)`: a player-built or nest building of the snapshot (`WorldSnapshot.Buildings`,
     `NestBuildings`, by `BuildingSnapshot.Id`), its origin and turn. Town buildings of the level data and furniture are not covered (no
     host-side lookup by id); worn items are skinned to the skeleton and have no frame of their own: use a `Bone` (e.g. `Bip01 Spine2`).
@@ -365,12 +369,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   holds them, without changing what the player set: `Override(setting, value)` (clamped to the setting's range, a switch on from 0.5),
   `Release(setting)`, `ReleaseAll()`, `Get(setting)` (the player's value, whatever is laid over it) and `Settings`, the keys: those of
   `meitou.user.json`'s `graphics` and of the look presets, a slider's label or `Meitou: ` and a switch's. The settings are the post chain's
-  look (`GraphicsOverrides`): the sliders of tone map, grading, heat haze, bloom, vignette, film grain, depth of field aperture, night
+  look (`GraphicsOverrides`): `Exposure` (0.05 to 4), the sliders of tone map, grading, heat haze, bloom, vignette, film grain, depth of field aperture, night
   grading and adaptive exposure, and the Letterbox aspect, and the switches `Bloom`, `Depth of field`, `Vignette`, `Film grain`,
-  `Letterbox`, `Camera effects in the strategy camera`, `Tone map and grade` and `Night grading`. The overrides are in the options only while the world is drawn (`GameHost.DrawWorld`
+  `Letterbox`, `Camera effects in the strategy camera`, `Tone map and grade`, `Night grading` and `Adaptive exposure`. The overrides are in the options only while the world is drawn (`GameHost.DrawWorld`
   lays them on before and puts the player's values back after), so the settings menu shows the player's values, a change made there stays,
   and nothing of a mod's reaches `meitou.user.json` or a preset. Of two mods overriding one setting the one that set its override last wins;
-  a mod that fails in `Initialize` loses its own. An override lasts until released, across a load. Call on the host's thread. Both
+  a mod that fails in `Initialize` or in a frame callback loses its own. An override lasts until released, across a load. Call on the host's thread. Both
   backends (the options are shared). **Verified** by `GraphicsOverridesTests` (laid on and taken back, the player's value read meanwhile,
   the clamp, the order of two mods, release and drop). **Observed** in the game (2026-11-27, Windows, Vulkan, a scratch mod, offscreen): the vignette and
   the grain at 1 drawn over a new game while `Get` read the player's off and 0.35 and the settings file held nothing of it.
@@ -1504,9 +1508,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   pointer), `Pointer`, `Ctrl`/`Shift`/`Alt` held now and `Highlight` (the game's Highlight key), `Paused`, `Speed`, `ScreenSize`, `UiScale`,
   `UiVisible`, `CameraEye`, `CameraTarget`, `Project(point)` (a world point's screen pixel, null behind the camera), `OpenScreens` and
   `IsOpen(id)` (the game screens' layout ids), `Bindings(action)` (the player's keys for a game or mod action) and `Notify(text, error)` (the
-  interface's notice line). Reads are live and read only; a tick may be in flight, so the callback must not touch the world (commands through
-  `Enqueue`), must be cheap and must not keep the frame. A throw is logged and the callback is not called again. A key action's
+  interface's notice line). Reads are live; the interior view and camera properties below change view state, not the world. A tick may be in flight, so the callback must not touch the world (commands through
+  `Enqueue`), must be cheap and must not keep the frame. A throw is logged, drops that mod's frame and graphics holds, and the callback is not called again. A key action's
   `ModKeyContext.Frame` is the same view at the press. Engine API, not in the original.
+  - <a id="interior-view-and-camera"></a>**Interior view and camera** (`ModFrame`, an underground place's view; the original has none):
+    `ViewedFloor` (get and set, PageUp / PageDown's floor, clamped as the keys are), `ShownFloors` (read-only view of the buildings in the interior view by
+    placement id, with the floor each shows), `InteriorAt(point)` (`ModInterior`: the building whose hull holds the point, the floor there,
+    its bottom and top floors, `Cavernous`, its footprint's centre and radius; null outdoors). `HideSurfaceOutside` (a placement id, or null):
+    each mod holds its own value (setting null releases only that mod's hold without clearing another mod's; a faulted mod or a save load clears it).
+    While the last held building that is open in the interior view (viewed, furnished or held open) is active, the main view draws no terrain,
+    foliage, sky, water, reflection or weather particles, skips objects outside its footprint or above its roof (keeping the building's own parts
+    and furniture), clears to black, and ground picks pass through the terrain (shadow passes unchanged; both Vulkan and Metal share `WorldFrame.Draw`).
+    `CameraBounds` (`ModCameraBounds`: centre, radius, minimum pitch in degrees, maximum boom; or null): per-mod hold with the same stacking and
+    cleanup rules; the strategy camera's pivot, pitch and boom are pulled back within them each step, zoom and pan working inside (the free camera
+    is not bounded). Scene dimming uses `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
 - **Squad AI tab options:** in `Register`, `registration.AddSquadAiOptions(context => options)` adds tick buttons to the squad overview's AI
   tab, after the game's own and above Follow Formation; the tab's lines shrink to fit. The source runs on the host thread on every layout pass
   while the tab is open, so it must be cheap; a tick may be in flight, so it must not touch the world. It gets `UiSquadAiContext` (the

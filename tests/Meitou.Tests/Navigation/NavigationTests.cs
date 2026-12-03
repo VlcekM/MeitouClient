@@ -120,6 +120,37 @@ public class NavigationTests
     }
 
     [Fact]
+    public void A_landing_crossing_a_zone_border_does_not_keep_the_rail_beside_it()
+    {
+        var west = new ZoneCoordinate(31, 32);
+        var east = new ZoneCoordinate(32, 32);
+        var full = new Dictionary<ZoneCoordinate, ZoneNavMesh>
+        {
+            [west] = Landing(31, -20, true),
+            [east] = Landing(32, 0, false),
+        };
+
+        var kept = ZoneKeptClosure.Resolve(full, Settings);
+        Assert.Equal(new[] { true, false }, kept[west]);
+        Assert.Equal(new[] { true, false }, kept[east]);
+
+        // The landing and the rail each continue across x = 0. Only the west landing has a seed.
+        static ZoneNavMesh Landing(int zoneX, float x, bool seeded) => new()
+        {
+            ZoneX = zoneX, ZoneZ = 32, BoundsMin = new(x, 0), BoundsMax = new(x + 20, 60),
+            Vertices =
+            [
+                new(x, 30, 10), new(x + 20, 30, 10), new(x + 20, 30, 40), new(x, 30, 40),
+                new(x, 45, 40), new(x + 20, 45, 40), new(x + 20, 45, 50), new(x, 45, 50),
+            ],
+            Polygons = [[0, 1, 2, 3], [4, 5, 6, 7]],
+            Neighbours = [[-1, -1, -1, -1], [-1, -1, -1, -1]],
+            Areas = [NavArea.Ground, NavArea.Ground],
+            Kept = [seeded, false],
+        };
+    }
+
+    [Fact]
     public void Paths_cross_a_zone_border()
     {
         var left = new Scene(new(31, 32));

@@ -224,15 +224,18 @@ public sealed class SmellSystem(PopulationData data, PopulationSystem? populatio
     }
 
     /// <summary>
-    /// Sends the hunter running to the smell's position (row 176, a goal's task), unless it is there already or going there.
+    /// Sends the hunter running to the smell's position (row 176, a goal's task; <see cref="MoveStart.HuntSmell"/>), unless it is there already
+    /// or going there.
     /// </summary>
     static void RunTo(World world, int slot, Vector2 to)
     {
         ref var n = ref world.Characters.Next[slot];
         bool far = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), to) > HuntArrive;
         bool goingThere = n.Task == (byte)CharacterTask.GoTo && !(Vector2.Distance(n.Goal, to) > HuntArrive);
-        if (far && !goingThere)
-            TaskStart.Walk(world, slot, to, SpeedMode.Run, TaskType.HuntingBloodsmell, TaskSource.Goal);
+        if (!far || goingThere) return;
+
+        byte mode = MoveStart.HuntSmell(world.Characters.Cold(slot)!);
+        TaskStart.Walk(world, slot, to, mode, TaskType.HuntingBloodsmell, TaskSource.Goal);
     }
 
     /// <summary>
