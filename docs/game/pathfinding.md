@@ -949,6 +949,10 @@ hollow, `MovementSystem.StraightOrderReach`, is not taken).
 (`FUN_14065f940`, the off-screen mover's [rule](factions-squads-towns.md#off-screen-world), its own gate 10000 units) for trips over 1000
 units when no road path is active, with w from the character's faction `road preference` (CharMovement +0x100, set in `FUN_140661f90`);
 after over 16 navmesh failures it falls back to the road route ("trying road network"). Nameless has 0.3, so player squads take roads too.
+Roads meet at a junction only where their ends touch ([junctions](factions-squads-towns.md#off-screen-world), engine choice). **Observed** (a player
+save, the squad on the road through Rot bound north-east across the map): the route took junction 5 by Rot as the one far south, so it went to
+the junction, then south for the far road; each new navmesh part (`RoadHandover`) asked from the way back joined the road to junction 5 again,
+and the squad walked to and fro through Rot for game hours. Now it walks the road north-east (`RoadJunctionTests`).
 Ours: the long route asks `RoadNetwork.Route` first (`NavAgent.RoadPreference`, `CharacterCold.RoadPreference`, kept on recruit/dismiss);
 when taken, the legs to and from the road are terrain-grid routes (engine choice) and the navmesh part reaches at most `RoadHandover`
 (1500) along it, so bends are not cut. A road stretch that meets one of the player's buildings (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road)
