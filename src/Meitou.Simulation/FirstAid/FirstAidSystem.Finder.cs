@@ -218,9 +218,10 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
-    /// A chained slave of the medic's faction (<c>FUN_14032e2a0</c>: chained, owner faction the medic's).
+    /// A chained slave of the medic's faction (<c>FUN_14032e2a0</c>, <b>Verified</b>: owner handle set, chained flag <c>+0x320</c>, owner faction the
+    /// medic's; no slave-state test, so an escaped slave still wearing shackles counts too).
     /// </summary>
-    internal static bool OwnedChained(CharacterCold medic, CharacterCold patient) => patient.SlaveState == 1
+    internal static bool OwnedChained(CharacterCold medic, CharacterCold patient) => patient.SlaveOwner >= 0
             && LockSystem.Chained(patient) && patient.SlaveOwner == medic.Faction;
 
     /// <summary>
