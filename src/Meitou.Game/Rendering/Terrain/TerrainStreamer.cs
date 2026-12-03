@@ -142,6 +142,27 @@ public sealed class TerrainStreamer : IDisposable
     readonly HeightStandbys _standbys;
 
     /// <summary>
+    /// The terrain patches the drawn heights were read under (docs/game/terrain-patches.md); none at first, so the patches in force when streaming
+    /// starts are read in once.
+    /// </summary>
+    TerrainPatches _patchesSeen = TerrainPatches.Empty;
+
+    /// <summary>
+    /// Heightmap rectangles (ends excluded) whose heights changed and are still to be read again.
+    /// </summary>
+    readonly List<(int Column0, int Row0, int Column1, int Row1)> _changed = [];
+
+    /// <summary>
+    /// The read of a change running on the worker (null: none).
+    /// </summary>
+    Task<GroundRefresh>? _refresh;
+
+    /// <summary>
+    /// The standby the running job makes was asked for before the heights changed: it is not kept.
+    /// </summary>
+    bool _jobStale;
+
+    /// <summary>
     /// Opens <paramref name="install"/>'s heightmap again for the worker; windows are read every <paramref name="step"/> samples.
     /// </summary>
     public TerrainStreamer(GameInstall install, TerrainRenderer terrain, TerrainTextures? textures, int step)
@@ -215,12 +236,13 @@ public sealed class TerrainStreamer : IDisposable
     /// <summary>
     /// Nothing is being read, uploaded or swapped (a standby's read is not waited for: a far squad member does not hold up the loading screen).
     /// </summary>
-    public bool Idle => (_job is null || _jobStandby) && !_swapping && _uploads.Count == 0 && (_textures?.Idle ?? true);
+    public bool Idle => (_job is null || _jobStandby) && _refresh is null && _changed.Count == 0 && !_swapping && _uploads.Count == 0
+        && (_textures?.Idle ?? true);
 
     /// <summary>
     /// Work in flight (decodes, window reads, queued upload steps), for the window title.
     /// </summary>
-    public int Pending => (_job is null ? 0 : 1) + _uploads.Count + (_textures?.Outstanding ?? 0);
+    public int Pending => (_job is null ? 0 : 1) + (_refresh is null ? 0 : 1) + _uploads.Count + (_textures?.Outstanding ?? 0);
 
     /// <summary>
     /// A line about what is loaded, for the log.
@@ -267,6 +289,7 @@ public sealed class TerrainStreamer : IDisposable
         try
         {
             _job?.Wait(5000);
+            _refresh?.Wait(5000);
         }
         catch (AggregateException)
         {
@@ -292,7 +315,9 @@ public sealed class TerrainStreamer : IDisposable
     void Update(Vector3 eye, double budgetMs)
     {
         _standbys.Trim();
+        FollowPatches();
         ApplyFinishedJob();
+        ApplyFinishedRefresh();
         RequestWindow(eye);
         if (_textures is not null) (_textures.GroundUnderEye, _textures.Guard, _textures.Areas) = (GroundUnderEye, Guard, Areas);
 
@@ -308,12 +333,14 @@ public sealed class TerrainStreamer : IDisposable
         if (_job is not { IsCompleted: true } done) return;
 
         _job = null;
+        bool stale = _jobStale;
+        _jobStale = false;
         try
         {
             var (window, bounds) = done.Result;
             if (_jobStandby)
             {
-                _standbys.BeginUpload(window, bounds, _uploads);
+                if (!stale) _standbys.BeginUpload(window, bounds, _uploads);
             }
             else
             {
@@ -336,8 +363,12 @@ public sealed class TerrainStreamer : IDisposable
     /// </summary>
     void RequestWindow(Vector3 eye)
     {
-        bool idle = _job is null && !_swapping && !_standbys.Uploading;
-        if (idle && NeedsWindow(_terrain.Fine, eye, out int column0, out int row0))
+        bool idle = _job is null && _refresh is null && !_swapping && !_standbys.Uploading;
+        if (idle && _changed.Count > 0)
+        {
+            StartRefresh();
+        }
+        else if (idle && NeedsWindow(_terrain.Fine, eye, out int column0, out int row0))
         {
             // A standby round where the eye now is (it jumped to a kept character): drawn at once, the window it replaces kept as a standby for where
             // the eye was.
@@ -411,4 +442,108 @@ public sealed class TerrainStreamer : IDisposable
         // Already there (the eye is past the edge of the world, or the window covers it all).
         return column0 != fine.Column0 || row0 != fine.Row0 || fine.Columns != _cells + 1;
     }
+
+    #region Terrain patches
+
+    /// <summary>
+    /// What the worker read again after the heights changed: each changed rectangle at full resolution with its bounds, and the drawn window again with
+    /// its bounds (null when no change touches it).
+    /// </summary>
+    sealed record GroundRefresh(
+        (int Column0, int Row0, int Column1, int Row1)[] Rectangles,
+        HeightWindow[] Areas,
+        TerrainHeightBounds.Patch[] AreaBounds,
+        HeightWindow? Fine,
+        TerrainHeightBounds.Patch? FineBounds);
+
+    /// <summary>
+    /// Notes where the terrain patches in force changed since the drawn heights were read (<see cref="TerrainPatches.ChangedSince"/>), to be read
+    /// again; a standby being read meanwhile is not kept.
+    /// </summary>
+    void FollowPatches()
+    {
+        var current = _map.Edits?.Current ?? TerrainPatches.Empty;
+        if (ReferenceEquals(current, _patchesSeen)) return;
+
+        _changed.AddRange(current.ChangedSince(_patchesSeen));
+        _patchesSeen = current;
+        if (_job is not null && _jobStandby) _jobStale = true;
+    }
+
+    /// <summary>
+    /// Starts reading the changed rectangles, and the drawn window when one touches it, on the worker; the standbys, read before the change, are let
+    /// go.
+    /// </summary>
+    void StartRefresh()
+    {
+        var rectangles = _changed.ToArray();
+        _changed.Clear();
+        _standbys.DropAll();
+
+        var fine = _terrain.Fine;
+        var drawn = rectangles.Any(r => Touches(fine, r)) ? fine : null;
+        _refresh = BackgroundWork.Run(() => ReadRefresh(rectangles, drawn));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="window"/> covers a sample of heightmap <paramref name="rectangle"/>.
+    /// </summary>
+    static bool Touches(HeightWindow window, (int Column0, int Row0, int Column1, int Row1) rectangle)
+    {
+        int column1 = window.Column0 + (window.Columns - 1) * window.Step, row1 = window.Row0 + (window.Rows - 1) * window.Step;
+        return rectangle.Column0 <= column1 && window.Column0 < rectangle.Column1 && rectangle.Row0 <= row1 && window.Row0 < rectangle.Row1;
+    }
+
+    /// <summary>
+    /// The worker's part of <see cref="StartRefresh"/>.
+    /// </summary>
+    GroundRefresh ReadRefresh((int Column0, int Row0, int Column1, int Row1)[] rectangles, HeightWindow? drawn)
+    {
+        var areas = new HeightWindow[rectangles.Length];
+        var bounds = new TerrainHeightBounds.Patch[rectangles.Length];
+        for (int k = 0; k < rectangles.Length; k++)
+        {
+            var (column0, row0, column1, row1) = rectangles[k];
+            areas[k] = _map.ReadWindow(column0, row0, column1 - column0, row1 - row0);
+            bounds[k] = _terrain.MeasureBounds(areas[k]);
+        }
+
+        var fine = drawn is null ? null : _map.ReadWindow(drawn.Column0, drawn.Row0, drawn.Columns, drawn.Rows, drawn.Step);
+        return new GroundRefresh(rectangles, areas, bounds, fine, fine is null ? null : _terrain.MeasureBounds(fine));
+    }
+
+    /// <summary>
+    /// Puts a finished <see cref="StartRefresh"/> in place: the coarse grid at once, the drawn window through its upload, then tells the renderer
+    /// where the ground changed (<see cref="TerrainRenderer.GroundChanged"/>).
+    /// </summary>
+    void ApplyFinishedRefresh()
+    {
+        if (_refresh is not { IsCompleted: true } done) return;
+
+        _refresh = null;
+        try
+        {
+            var refresh = done.Result;
+            _terrain.PatchCoarse(refresh.Areas, refresh.AreaBounds);
+            if (refresh.Fine is not { } window)
+            {
+                _terrain.GroundChanged(refresh.Rectangles);
+                return;
+            }
+
+            _swapping = true;
+            _terrain.BeginFineUpload(window, refresh.FineBounds!, _uploads, () =>
+            {
+                _swapping = false;
+                HeightWindows++;
+                _terrain.GroundChanged(refresh.Rectangles);
+            });
+        }
+        catch (AggregateException e)
+        {
+            Console.WriteLine($"warning   terrain patch heights: {e.InnerException?.Message ?? e.Message}");
+        }
+    }
+
+    #endregion
 }

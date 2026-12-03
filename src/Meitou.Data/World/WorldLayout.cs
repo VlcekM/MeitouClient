@@ -53,6 +53,11 @@ public static class WorldLayout
     public static float RawToHeight(ushort raw) => raw * (MaxHeight / ushort.MaxValue);
 
     /// <summary>
+    /// The raw heightmap sample nearest world height <paramref name="height"/>, clamped to the heightmap's range (0 to <see cref="MaxHeight"/>).
+    /// </summary>
+    public static ushort HeightToRaw(double height) => (ushort)Math.Clamp(Math.Round(height * (ushort.MaxValue / MaxHeight)), 0, ushort.MaxValue);
+
+    /// <summary>
     /// The zone containing world point (<paramref name="x"/>, <paramref name="z"/>); may lie outside the grid.
     /// </summary>
     public static ZoneCoordinate ZoneOf(double x, double z) =>

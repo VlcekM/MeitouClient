@@ -374,7 +374,11 @@ sealed class GameSaves(GameHost host)
                 return null;
             }, duringAscent: true),
             // Squads moved by the reset stand on the ground at its point, whose navmesh is waited for; else the mesh round the player.
-            GameHost.Stage("navmesh", () => resetAt is { } at ? NavmeshAround(at) : NavmeshOfPlayer(read!)),
+            GameHost.Stage("navmesh", () =>
+            {
+                PublishSaveTerrain(read!);
+                return resetAt is { } at ? NavmeshAround(at) : NavmeshOfPlayer(read!);
+            }),
             GameHost.Stage("build", () =>
             {
                 if (resetAt is { } at) GroundResetSquads(read!.Result, at);
@@ -459,7 +463,11 @@ sealed class GameSaves(GameHost host)
                 return null;
             }, duringAscent: true),
             // The squads moved to the reset place stand on its ground, whose navmesh is waited for; else the mesh they are made on.
-            GameHost.Stage("navmesh", () => ImportNavmesh(read!, options)),
+            GameHost.Stage("navmesh", () =>
+            {
+                PublishSaveTerrain(read!);
+                return ImportNavmesh(read!, options);
+            }),
             GameHost.Stage("build", () =>
             {
                 if ((options & ImportOptions.ResetPositions) != 0 && host.Nav is not null && read!.IsCompletedSuccessfully)
@@ -550,6 +558,9 @@ sealed class GameSaves(GameHost host)
         }
         catch (Exception e) when (e is not GameHost.SceneLoadFailed)
         {
+            // The old world runs on: its ground again, not the save's (PublishSaveTerrain).
+            Meitou.Data.World.TerrainEditLayer.Shared.Publish(host.Session.World.Terrain.Patches);
+            host.Nav?.FollowTerrain();
             Console.Error.WriteLine($"load      failed: {e}");
             throw new GameHost.SceneLoadFailed($"Load failed: {e.Message}");
         }
@@ -638,6 +649,17 @@ sealed class GameSaves(GameHost host)
     void PauseAfterLoad()
     {
         if (host.Config.PauseOnLoad) host.Session.Simulation.Pause();
+    }
+
+    /// <summary>
+    /// Puts the terrain patches of the save <paramref name="read"/> in force before its navmesh is built (docs/game/terrain-patches.md), so the
+    /// zones round the player are made on the ground its world stands on; a save without patches, or one not read, the world's own ground.
+    /// </summary>
+    void PublishSaveTerrain(Task<SaveGame> read)
+    {
+        var file = read.IsCompletedSuccessfully ? read.Result.TerrainPatches : null;
+        Meitou.Data.World.TerrainEditLayer.Shared.Publish(SaveTerrainPatches.Read(file) ?? Meitou.Data.World.TerrainPatches.Empty);
+        host.Nav?.FollowTerrain();
     }
 
     /// <summary>

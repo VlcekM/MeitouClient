@@ -65,7 +65,7 @@ public static class ModApi
     /// <summary>
     /// The newest <c>apiVersion</c> this game runs. 2 added <c>version</c>, <c>dependencies</c> and <see cref="ModContext.Dependency{T}"/>; 3 the
     /// chooser surface (<c>IChooserOwner</c>, <c>IModGoal</c>, <c>World.GiveOrder</c>) with the old NPC hooks gone (<c>CharacterCold.Engaged</c>,
-    /// <c>AiMind.Engine</c>, <c>HoldPlatoon</c>'s in-world hold).
+    /// <c>AiMind.Engine</c>, <c>HoldPlatoon</c>'s in-world hold); 5 the terrain patches (<see cref="ModContext.Terrain"/>).
     /// </summary>
     public const int Version = Content.CodeModApi.Newest;
 

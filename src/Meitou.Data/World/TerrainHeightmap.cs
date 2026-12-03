@@ -6,7 +6,8 @@ namespace Meitou.Data.World;
 /// The world heightmap, <c>data/newland/land/fullmap.tif</c>: 16385 × 16385 unsigned 16-bit samples, column
 /// along world +X, row along world +Z, <see cref="WorldLayout.RawToHeight"/> to world units
 /// (docs/formats/terrain.md). Reads from the file on demand; threads sharing one heightmap take the file in turn (<see cref="TiffImage"/>), so a
-/// worker that reads much opens its own.
+/// worker that reads much opens its own. Every read applies the holes and needles fix (<see cref="Repair"/>), then the terrain patches in force
+/// (<see cref="Edits"/>, docs/game/terrain-patches.md).
 /// </summary>
 public sealed class TerrainHeightmap : IDisposable
 {
@@ -37,6 +38,10 @@ public sealed class TerrainHeightmap : IDisposable
     /// </summary>
     public HeightmapRepair? Repair { get; private init; }
     /// <summary>
+    /// The layer of terrain patches applied to every read after <see cref="Repair"/>, or null for the ground as the file has it.
+    /// </summary>
+    public TerrainEditLayer? Edits { get; private init; }
+    /// <summary>
     /// Samples per side.
     /// </summary>
     public int Size => Image.Width;
@@ -53,42 +58,71 @@ public sealed class TerrainHeightmap : IDisposable
 
     /// <summary>
     /// Opens the heightmap at <paramref name="path"/>, with the holes and needles fix when it applies to that file
-    /// (<see cref="HeightmapRepair.For"/>).
+    /// (<see cref="HeightmapRepair.For"/>) and the game's terrain patches (<see cref="TerrainEditLayer.Shared"/>).
     /// </summary>
-    public static TerrainHeightmap Open(string path)
-    {
-        var repair = HeightmapRepair.For(path);
-        return FromImage(TiffImage.Open(path), path, repair);
-    }
+    public static TerrainHeightmap Open(string path) => Open(path, TerrainEditLayer.Shared);
 
     /// <summary>
-    /// Opens the heightmap at <paramref name="path"/> as the file holds it, without the holes and needles fix.
+    /// Opens the heightmap at <paramref name="path"/>, with the holes and needles fix when it applies to that file and the patches of
+    /// <paramref name="edits"/> (none when null): a reader that must see the patches at a moment of its own choosing (the navmesh's) follows a layer
+    /// of its own.
     /// </summary>
-    public static TerrainHeightmap OpenUnrepaired(string path) => FromImage(TiffImage.Open(path), path, null);
+    public static TerrainHeightmap Open(string path, TerrainEditLayer? edits) =>
+        FromImage(TiffImage.Open(path), path, HeightmapRepair.For(path), edits);
+
+    /// <summary>
+    /// Opens the heightmap at <paramref name="path"/> with the holes and needles fix when it applies, but without terrain patches: the ground as the
+    /// world was made, which rules placed against the original terrain read (the foliage's, docs/game/terrain-patches.md).
+    /// </summary>
+    public static TerrainHeightmap OpenBase(string path) => FromImage(TiffImage.Open(path), path, HeightmapRepair.For(path), null);
+
+    /// <summary>
+    /// Opens the heightmap at <paramref name="path"/> as the file holds it, without the holes and needles fix or terrain patches.
+    /// </summary>
+    public static TerrainHeightmap OpenUnrepaired(string path) => FromImage(TiffImage.Open(path), path, null, null);
 
     /// <summary>
     /// Opens the heightmap in <paramref name="stream"/>.
     /// </summary>
-    public static TerrainHeightmap Open(Stream stream) => FromImage(TiffImage.Open(stream), null, null);
+    public static TerrainHeightmap Open(Stream stream) => FromImage(TiffImage.Open(stream), null, null, null);
+
+    /// <summary>
+    /// Opens the heightmap in <paramref name="stream"/>, applying the patches of <paramref name="edits"/> to every read.
+    /// </summary>
+    public static TerrainHeightmap Open(Stream stream, TerrainEditLayer? edits) => FromImage(TiffImage.Open(stream), null, null, edits);
 
     /// <summary>
     /// <paramref name="image"/> as a heightmap; throws (and closes it) unless it is a square 16-bit image.
     /// </summary>
-    static TerrainHeightmap FromImage(TiffImage image, string? path, HeightmapRepair? repair)
+    static TerrainHeightmap FromImage(TiffImage image, string? path, HeightmapRepair? repair, TerrainEditLayer? edits)
     {
         if (image.BitsPerSample != 16 || image.Width != image.Height)
         {
             image.Dispose();
             throw new InvalidDataException($"Heightmap must be a square 16-bit image, got {image.Width}x{image.Height} at {image.BitsPerSample} bits.");
         }
-        return new TerrainHeightmap(image, path) { Repair = repair };
+        return new TerrainHeightmap(image, path) { Repair = repair, Edits = edits };
     }
+
+    /// <summary>
+    /// The patches a read applies: the layer's at this moment, or none.
+    /// </summary>
+    TerrainPatches Patches => Edits?.Current ?? TerrainPatches.Empty;
 
     /// <summary>
     /// The raw sample at (<paramref name="column"/>, <paramref name="row"/>).
     /// </summary>
-    public ushort Sample(int column, int row) =>
-        Repair is { } repair && repair.TryGet(column, row, out var value) ? value : Image.ReadSample(column, row);
+    public ushort Sample(int column, int row) => Sample(column, row, Patches);
+
+    /// <summary>
+    /// The raw sample at (<paramref name="column"/>, <paramref name="row"/>) with <paramref name="patches"/> applied.
+    /// </summary>
+    ushort Sample(int column, int row, TerrainPatches patches)
+    {
+        if (patches.TryGet(column, row, out var patched)) return patched;
+
+        return Repair is { } repair && repair.TryGet(column, row, out var value) ? value : Image.ReadSample(column, row);
+    }
 
     /// <summary>
     /// Reads one row of raw samples into <paramref name="destination"/>.
@@ -97,21 +131,29 @@ public sealed class TerrainHeightmap : IDisposable
     {
         Image.ReadRow(row, destination);
         Repair?.Apply(row, destination);
+        Patches.ApplyRow(row, destination);
     }
 
     /// <summary>
     /// Bilinearly interpolated world height at (<paramref name="x"/>, <paramref name="z"/>), assuming this
     /// heightmap covers the whole world (<see cref="WorldLayout"/>). Points outside are clamped to the edge.
     /// </summary>
-    public float HeightAt(double x, double z)
+    public float HeightAt(double x, double z) => HeightAt(x, z, Patches);
+
+    /// <summary>
+    /// <see cref="HeightAt(double, double)"/> under <paramref name="patches"/> in place of the layer's: the ground as another set of patches makes
+    /// it.
+    /// </summary>
+    public float HeightAt(double x, double z, TerrainPatches patches)
     {
+        ArgumentNullException.ThrowIfNull(patches);
         double scale = (Size - 1) / (double)WorldLayout.WorldSize;
         double u = Math.Clamp((x + WorldLayout.HalfWorldSize) * scale, 0, Size - 1);
         double v = Math.Clamp((z + WorldLayout.HalfWorldSize) * scale, 0, Size - 1);
         int c = Math.Min((int)u, Size - 2), r = Math.Min((int)v, Size - 2);
         double fu = u - c, fv = v - r;
-        double h = Sample(c, r) * (1 - fu) * (1 - fv) + Sample(c + 1, r) * fu * (1 - fv) +
-                   Sample(c, r + 1) * (1 - fu) * fv + Sample(c + 1, r + 1) * fu * fv;
+        double h = Sample(c, r, patches) * (1 - fu) * (1 - fv) + Sample(c + 1, r, patches) * fu * (1 - fv) +
+                   Sample(c, r + 1, patches) * (1 - fu) * fv + Sample(c + 1, r + 1, patches) * fu * fv;
         return (float)(h * (WorldLayout.MaxHeight / ushort.MaxValue));
     }
 
@@ -133,8 +175,9 @@ public sealed class TerrainHeightmap : IDisposable
         double v = Math.Clamp((z + WorldLayout.HalfWorldSize) * scale, 0, last + 1);
         int c = Math.Min((int)u, last), r = Math.Min((int)v, last);
         double fu = u - c, fv = v - r;
-        double h = Sample(2 * c, 2 * r) * (1 - fu) * (1 - fv) + Sample(2 * c + 2, 2 * r) * fu * (1 - fv) +
-                   Sample(2 * c, 2 * r + 2) * (1 - fu) * fv + Sample(2 * c + 2, 2 * r + 2) * fu * fv;
+        var p = Patches;
+        double h = Sample(2 * c, 2 * r, p) * (1 - fu) * (1 - fv) + Sample(2 * c + 2, 2 * r, p) * fu * (1 - fv) +
+                   Sample(2 * c, 2 * r + 2, p) * (1 - fu) * fv + Sample(2 * c + 2, 2 * r + 2, p) * fu * fv;
         return MathF.Max(BuildingGroundFloor, (float)(h * (WorldLayout.MaxHeight / ushort.MaxValue)));
     }
 
@@ -149,11 +192,13 @@ public sealed class TerrainHeightmap : IDisposable
         var result = new ushort[size * size];
         var bytes = new byte[Image.BytesPerRow];
         var row = new ushort[Size];
+        var patches = Patches;
         for (int r = 0, y = 0; y < size; r += step, y++)
         {
             Image.ReadRowBytes(r, bytes);
             Image.DecodeRow(bytes, row);
             Repair?.Apply(r, row);
+            patches.ApplyRow(r, row);
             for (int x = 0; x < size; x++)
                 result[y * size + x] = row[x * step];
         }
@@ -173,6 +218,7 @@ public sealed class TerrainHeightmap : IDisposable
         var raw = new ushort[columns * rows];
         var bytes = new byte[Image.BytesPerRow];
         var row = new ushort[Size];
+        var patches = Patches;
         int lastRow = -1;
         for (int j = 0; j < rows; j++)
         {
@@ -182,6 +228,7 @@ public sealed class TerrainHeightmap : IDisposable
                 Image.ReadRowBytes(r, bytes);
                 Image.DecodeRow(bytes, row);
                 Repair?.Apply(r, row);
+                patches.ApplyRow(r, row);
                 lastRow = r;
             }
             for (int i = 0; i < columns; i++)
@@ -197,11 +244,13 @@ public sealed class TerrainHeightmap : IDisposable
     {
         var bytes = new byte[Image.BytesPerRow];
         var row = new ushort[Size];
+        var patches = Patches;
         for (int r = 0; r < Size; r++)
         {
             Image.ReadRowBytes(r, bytes);
             Image.DecodeRow(bytes, row);
             Repair?.Apply(r, row);
+            patches.ApplyRow(r, row);
             visit(r, row);
         }
     }

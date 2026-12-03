@@ -510,6 +510,11 @@ public interface IRagdollEnvironment
     /// </summary>
     int Generation => 0;
     /// <summary>
+    /// Changes whenever the ground changed (a terrain patch set or removed, docs/game/terrain-patches.md): tiles whose ground was built at an older one
+    /// are built again.
+    /// </summary>
+    int GroundGeneration => 0;
+    /// <summary>
     /// Adds the triangles (three points each, world space, any winding) of the building collision between <paramref name="min"/> and
     /// <paramref name="max"/> (X and Z).
     /// </summary>

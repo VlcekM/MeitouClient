@@ -36,9 +36,9 @@ public sealed partial class World
     /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
     /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building settings,
-    /// the Stop order and every order (<see cref="OrderCommand"/>: each goes into its characters' queues through the one order path,
-    /// <see cref="PlayerOrders.Give"/>, and sets their tasks; nobody moves or fights until the next tick), and the commands marked
-    /// <see cref="IPausedCommand"/> while a system takes them (<see cref="IPausedCommandHandler"/>).
+    /// the terrain patches (<see cref="Ground.SetTerrainPatch"/>), the Stop order and every order (<see cref="OrderCommand"/>: each goes into
+    /// its characters' queues through the one order path, <see cref="PlayerOrders.Give"/>, and sets their tasks; nobody moves or fights until
+    /// the next tick), and the commands marked <see cref="IPausedCommand"/> while a system takes them (<see cref="IPausedCommandHandler"/>).
     /// </summary>
     public void ApplyPausedInterfaceCommands()
     {
@@ -64,6 +64,7 @@ public sealed partial class World
         try
         {
             due = TakenOrders(due);
+            TakeTerrain(due);
             RunPausedInputs(due);
             Decisions.Run(this, paused: true);   // addOrder replans at once: the order queues' fronts
         }
@@ -99,7 +100,8 @@ public sealed partial class World
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite
             or Construction.RenameSite
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
-            or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge;
+            or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
+            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch;
 
     /// <summary>
     /// The paused step's inputs: the systems that take its commands, in system order (a mod's through its fault isolation).

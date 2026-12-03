@@ -31,6 +31,16 @@ internal sealed class RagdollGround : IDisposable
     readonly Dictionary<(int, int), HeightWindow> _blocks = [];
 
     /// <summary>
+    /// The terrain patches the blocks were read under (docs/game/terrain-patches.md); null before the first look.
+    /// </summary>
+    TerrainPatches? _patches;
+
+    /// <summary>
+    /// The counter behind <see cref="Generation"/>.
+    /// </summary>
+    int _generation;
+
+    /// <summary>
     /// Opens the heightmap of <paramref name="install"/>; <paramref name="terrainHeight"/> stands in where it cannot be opened.
     /// </summary>
     public RagdollGround(GameInstall install, Func<float, float, float> terrainHeight)
@@ -55,6 +65,7 @@ internal sealed class RagdollGround : IDisposable
     {
         if (_map is null) return _terrain(x, z);
 
+        FollowPatches();
         var (column, row) = WorldLayout.ToSample(x, z);
         int bx = (int)Math.Floor(column / BlockSamples);
         int bz = (int)Math.Floor(row / BlockSamples);
@@ -67,6 +78,36 @@ internal sealed class RagdollGround : IDisposable
         }
 
         return block.TryHeightAt(x, z, out float height) ? height : _terrain(x, z);
+    }
+
+    /// <summary>
+    /// Changes whenever the terrain patches in force changed (docs/game/terrain-patches.md): ground built from an older one is built again. Called from
+    /// the simulation thread only.
+    /// </summary>
+    public int Generation
+    {
+        get
+        {
+            FollowPatches();
+            return _generation;
+        }
+    }
+
+    /// <summary>
+    /// Drops the blocks read under other terrain patches than those now in force, and counts the change.
+    /// </summary>
+    void FollowPatches()
+    {
+        var current = _map?.Edits?.Current;
+        if (current is null || ReferenceEquals(current, _patches)) return;
+
+        if (_patches is not null)
+        {
+            _blocks.Clear();
+            _generation++;
+        }
+
+        _patches = current;
     }
 
     /// <summary>

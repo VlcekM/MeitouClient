@@ -126,6 +126,9 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <inheritdoc/>
     public int Generation => Volatile.Read(ref _generation);
 
+    /// <inheritdoc/>
+    public int GroundGeneration => _ground.Generation;
+
     /// <summary>
     /// Gathers a changed zone again (every kind: a player's town also clears foliage), its old triangles answering until the new ones are in: a
     /// loaded zone never loses its collision, as the original's scene keeps a loaded zone's shapes while a new building's are made.

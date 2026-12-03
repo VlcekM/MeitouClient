@@ -35,10 +35,17 @@ internal readonly struct HeightSnapshot
     public HeightWindow Fine => _fine;
 
     /// <summary>
-    /// A snapshot of the given arrays (not copied).
+    /// The renderer's count of in-place height changes when it was taken (a terrain patch, docs/game/terrain-patches.md): a different one means
+    /// different heights somewhere, even with the same fine window.
     /// </summary>
-    public HeightSnapshot(ushort[] coarse, int coarseSize, HeightWindow fine, float fineBand)
+    public int Version { get; }
+
+    /// <summary>
+    /// A snapshot of the given arrays (not copied), taken at the renderer's height change count <paramref name="version"/>.
+    /// </summary>
+    public HeightSnapshot(ushort[] coarse, int coarseSize, HeightWindow fine, float fineBand, int version = 0)
     {
+        Version = version;
         this._coarse = coarse;
         this._coarseSize = coarseSize;
         this._fine = fine;

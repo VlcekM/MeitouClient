@@ -389,6 +389,8 @@ frame's upload/allocation steps and retire resources only after in-flight refere
 WorldTextureCache and mesh caches share memory pressure/range policy; avoid unloading resources
 immediately needed by adjacent zones or a new mip level. Cold load/settle and steady-state frames
 are separate performance measures. Height-window changes invalidate dependent bakes/probe bases.
+A [terrain patch](game/terrain-patches.md) change re-reads the changed rectangles and the drawn window, patches the whole-world grid in a
+new array, then re-bakes the material cache there and bumps `HeightSnapshot.Version` for the GI grid, shore field and far terrain shadow.
 
 ## Validation
 

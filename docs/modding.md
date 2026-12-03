@@ -1444,6 +1444,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="navmesh-shapes"></a>**Navmesh shapes:** `context.Navigation.Set(NavRuntimeShape)` puts boxes in the navmesh as a building's
   (walkable or obstacles), keyed per mod, and `Remove(key)` takes them out. The zones they reach are built again. After a reset (another world)
   `Generation` changes and the shapes are gone.
+- <a id="terrain-patches"></a>**Terrain patches:** `context.Terrain` (API 5) reshapes the ground ([terrain patches](game/terrain-patches.md)).
+  `Set(TerrainPatch)` queues a patch of raw heightmap samples under an id of the mod's (prefixed with the mod's id), in place of the mod's
+  patch of that id; `Remove(id)` queues its removal. The world applies them at its next tick, or before the next frame while paused. `Ids`
+  and `Find(id)` read the mod's patches in force; a loaded save brings its patches back, so a mod reads them rather than keeping a list.
+  `ReadSamples` and `HeightAt` read the ground with every patch in force, `ReadBaseSamples` and `BaseHeightAt` as the world was made.
 - <a id="world-objects"></a>**World objects:** `AddWorldObjects(pick)` gives the nearest of the mod's objects along a pick's ray
   (`UiWorldObject(id, name, position, t) { Quick }`). For a right click's target and the pointer it competes with the game's own targets: its
   menu has the rows mods add through `AddMenuVerbs` for a `UiMenuTargetKind.ModObject` target (`Id`: the object's, `Record`: the mod's id),
@@ -2423,12 +2428,13 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   Harmony update that rewords it needs the rule checked. A throwing `Prepare`, `TargetMethod` or transpiler is wrapped the same way but comes
   from the mod (a `TargetInvocationException` over the mod's fault) and keeps its own notice; so does a parameter of a changed type ("The
   boxed value cannot have the requested type").
-- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (4); otherwise the mod is refused at load with a
+- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (5); otherwise the mod is refused at load with a
   message. 2 added `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion`, `ModContext.Dependency<T>` and
   `IModDependents`. 3 added the chooser surface ("Chooser goals and jobs", `World.GiveOrder`) and removed `CharacterCold.Engaged`,
   `AiMind.Engine` / `EngineGoals` and `HoldPlatoon`'s in-world hold, so a mod on that surface declares 3 and an older game refuses it at load.
   4 added the [carrier](#carriers) hooks and the mods' [moving meshes](#moving-meshes), [sounds](#generated-sounds), [world
-  objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands).
+  objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
+  patches](#terrain-patches).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

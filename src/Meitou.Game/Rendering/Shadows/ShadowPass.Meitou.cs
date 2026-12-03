@@ -658,9 +658,16 @@ public sealed unsafe partial class ShadowPass
     double SearchRadius(ShadowCascade c) => Math.Max(MaxPenumbra, FilterTexels * 1.5 * c.Texel);
 
     /// <summary>
-    /// The whole-world height grid (WorldScene.Coarse) for the terrain shadow beyond the range; uploaded when first needed.
+    /// The whole-world height grid (WorldScene.Coarse, or the terrain renderer's once a terrain patch replaced it) for the terrain shadow beyond the
+    /// range; uploaded when first needed, and again when another grid is set.
     /// </summary>
-    public void SetTerrain(ushort[] heights, int size) => (_coarse, _coarseSize) = (heights, size);
+    public void SetTerrain(ushort[] heights, int size)
+    {
+        if (ReferenceEquals(heights, _coarse)) return;
+
+        (_coarse, _coarseSize) = (heights, size);
+        _terrainMap?.HeightsChanged(heights);
+    }
 
     /// <summary>
     /// The whole-world height grid for the terrain shadow (<see cref="SetTerrain"/>; null: none).

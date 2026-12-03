@@ -163,13 +163,14 @@ public sealed class WorldLevelData
 
     /// <summary>
     /// <paramref name="world"/> with its buildings stood on the heightmap at <paramref name="path"/> (<see cref="PlaceOnGround"/>): the one the
-    /// game reads, or for the base game the install's own; unchanged when the heightmap is missing.
+    /// game reads, or for the base game the install's own; unchanged when the heightmap is missing. The ground as the world was made, without terrain
+    /// patches: a patch does not move the buildings already standing (docs/game/terrain-patches.md).
     /// </summary>
     static WorldLevelData OnGround(WorldLevelData world, string path)
     {
         if (!File.Exists(path)) return world;
 
-        using var map = TerrainHeightmap.Open(path);
+        using var map = TerrainHeightmap.OpenBase(path);
         world.PlaceOnGround(map.BuildingGroundAt);
         return world;
     }

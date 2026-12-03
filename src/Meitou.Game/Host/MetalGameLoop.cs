@@ -795,7 +795,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void BootWorldSession()
     {
         // The simulation's side, using the same CPU height grid as the shared renderer.
-        _heights = new Meitou.Data.World.GroundHeights(host.Scene.Window, host.Scene.Coarse, host.Scene.CoarseSize, WorldFrame.CoarseStep);
+        _heights = new Meitou.Data.World.GroundHeights(host.Scene.Window, host.Scene.Coarse, host.Scene.CoarseSize, WorldFrame.CoarseStep,
+            Meitou.Data.World.TerrainEditLayer.Shared);
         host.KeepMetalGround(_heights.HeightAt);
 
         // On a worker (it makes no GPU resource), the loading screen drawn meanwhile.
@@ -846,6 +847,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
         host.Session.World.DropFromLoot = host.Config.DropFromLoot;
         host.Session.World.ActionLog = host.ActionLogs.Log;
+        host.FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
         host.Render.Grid = host.Sandbox.IsSandbox;
         host.Session.Camera.Place(new Vector2((float)(host.WorldOptions.X ?? host.Scene.Focus.X), (float)(host.WorldOptions.Z ?? host.Scene.Focus.Z)),

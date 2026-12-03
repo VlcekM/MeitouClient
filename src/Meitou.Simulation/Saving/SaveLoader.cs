@@ -75,6 +75,7 @@ public static class SaveLoader
         var camera = save.Camera;
         var loaded = new LoadedSave { Source = save, Clock = new SaveClock(camera.Day, camera.Hour, camera.Minute) };
         RestoreLastingIds(world, save, loaded);
+        RestoreTerrain(world, save, loaded);
 
         // The world's clock is the save's from the start: the first tick (run before the host sets it) makes the zones' saved platoons, whose
         // absolute hours (a shop's next restock) are read against it.
@@ -142,6 +143,16 @@ public static class SaveLoader
 
         if (SaveLastingIds.Read(save.LastingIds) is { } contents) world.LastingIds.Load(contents, save);
         else loaded.Notes.Add($"{SaveFolder.LastingIdsName} could not be read; the characters have no lasting ids.");
+    }
+
+    /// <summary>
+    /// The terrain patches the save keeps (docs/game/terrain-patches.md), before anything is stood on the ground. A save without the file has none; an
+    /// unreadable file gives none, with a note.
+    /// </summary>
+    static void RestoreTerrain(World world, SaveGame save, LoadedSave loaded)
+    {
+        if (!world.Terrain.Load(save.TerrainPatches))
+            loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
     }
 
     /// <summary>

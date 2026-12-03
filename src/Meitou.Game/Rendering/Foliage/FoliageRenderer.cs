@@ -167,6 +167,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     FoliageShift? _shift;
 
     /// <summary>
+    /// The terrain patches the laid-out zones stand on (docs/game/terrain-patches.md; <see cref="FollowTerrain"/>).
+    /// </summary>
+    TerrainPatches _terrainSeen = TerrainEditLayer.Shared.Current;
+
+    /// <summary>
     /// Layouts in flight at most, of each kind (a quarter of the cores, one to three).
     /// </summary>
     readonly int _workers;
@@ -795,6 +800,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // With the Meitou range switch a third tier sits between them (FoliageZoneTier.Meshes): beyond the whole reach (the longest of the small,
         // medium and grass ranges) and within the near reach only the large meshes can be drawn, so such a zone keeps those and nothing else.
         float nearReach = NearReach, farReach = FarReach, wholeReach = WholeReach;
+        FollowTerrain();
         AcceptLayouts();
         DropFarZones(eye, settling, nearReach, farReach);
         if (_updates % 120 == 0) _gpuCull?.TrimArena();
@@ -850,10 +856,44 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 state.Ready = state.Complete = state.MeshLayers = true;
             }
             if (state.JobTowns is { } started && IsStale(state, started)) _dropping.Add(state);
+            if (state.JobTerrain is { } ground && !ReferenceEquals(ground, _terrainSeen) && Touches(state.Zone, _terrainSeen.ChangedSince(ground)))
+                _dropping.Add(state);
+
             state.JobTowns = null;
+            state.JobTerrain = null;
             _grass.Changed();
         }
         foreach (var state in _dropping) Drop(state);
+    }
+
+    /// <summary>
+    /// The terrain patches changed (docs/game/terrain-patches.md): the laid-out zones a changed patch touches are dropped and laid out again, their
+    /// foliage on the new ground (FoliageWorld.Terrain). A zone whose layout is running is checked again when the job ends.
+    /// </summary>
+    void FollowTerrain()
+    {
+        var current = TerrainEditLayer.Shared.Current;
+        if (ReferenceEquals(current, _terrainSeen)) return;
+
+        var changed = current.ChangedSince(_terrainSeen);
+        _terrainSeen = current;
+        _dropping.Clear();
+        foreach (var state in _zones.Values)
+        {
+            if (state.Job is null && Touches(state.Zone, changed)) _dropping.Add(state);
+        }
+
+        foreach (var state in _dropping) Drop(state);
+    }
+
+    /// <summary>
+    /// Whether one of heightmap <paramref name="rectangles"/> (ends excluded) covers a sample of <paramref name="zone"/> or the sample past it.
+    /// </summary>
+    static bool Touches(ZoneCoordinate zone, IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> rectangles)
+    {
+        int c0 = zone.X * WorldLayout.SamplesPerZone - 1, r0 = zone.Y * WorldLayout.SamplesPerZone - 1;
+        int c1 = c0 + WorldLayout.SamplesPerZone + 3, r1 = r0 + WorldLayout.SamplesPerZone + 3;
+        return rectangles.Any(r => r.Column0 < c1 && c0 < r.Column1 && r.Row0 < r1 && r0 < r.Row1);
     }
 
     /// <summary>
@@ -1007,6 +1047,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 _runningFar++;
             state.JobTier = tier;
             var towns = state.JobTowns = _playerTowns;
+            state.JobTerrain = TerrainEditLayer.Shared.Current;
             started++;
             if (forKept) keptWaiting--;
             bool farOnly = !whole;

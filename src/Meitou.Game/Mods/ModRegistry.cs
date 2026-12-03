@@ -380,6 +380,10 @@ sealed class ModRegistry
     /// </summary>
     public ModNavigationHost Navigation { get; } = new();
     /// <summary>
+    /// The mods' terrain patch reads (<see cref="ModTerrain"/>).
+    /// </summary>
+    public ModTerrainHost Terrain { get; } = new();
+    /// <summary>
     /// The mods' display-only glows (<see cref="ModContext.Glow"/>).
     /// </summary>
     public ModGlows Glows { get; } = new();

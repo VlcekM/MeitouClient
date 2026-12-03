@@ -403,6 +403,9 @@ static partial class WorldFrame
         gpu.Sky.SetFlightHeight(eye.Y - groundUnderEye);
 
         gpu.Streamer?.Update(eye);
+
+        // The far terrain shadow follows the whole-world heights a terrain patch replaced.
+        gpu.Shadow?.SetTerrain(gpu.Terrain.Coarse, gpu.Terrain.CoarseSize);
     }
 
     /// <summary>

@@ -64,6 +64,12 @@ sealed class FoliageZoneState
     public PlayerFoliageTowns? JobTowns;
 
     /// <summary>
+    /// The terrain patches in force when the job in flight started (docs/game/terrain-patches.md): the renderer compares them with the current ones
+    /// when the job ends, as it does <see cref="JobTowns"/>.
+    /// </summary>
+    public TerrainPatches? JobTerrain;
+
+    /// <summary>
     /// The laid-out groups: the instances of one mesh each.
     /// </summary>
     public List<FoliageGroup> Groups = [];

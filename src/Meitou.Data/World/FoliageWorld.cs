@@ -6,7 +6,8 @@ namespace Meitou.Data.World;
 /// <summary>
 /// Everything the foliage placer reads, opened once, so a zone's foliage is one <see cref="Zone"/> call
 /// (docs/formats/foliage.md): the FOLIAGE catalog, the heightmap (its own handle), the blend file's per-zone biome list,
-/// <c>biomemap.png</c>, the overlay tiles (cached) and the towns with their <c>no-foliage range</c>.
+/// <c>biomemap.png</c>, the overlay tiles (cached) and the towns with their <c>no-foliage range</c>. The rules read the ground as the world was made;
+/// under a terrain patch the placed foliage then follows the patched ground (<see cref="Terrain"/>, docs/game/terrain-patches.md).
 /// Not thread-safe: use one instance per worker thread.
 /// </summary>
 public sealed class FoliageWorld : IDisposable
@@ -28,10 +29,18 @@ public sealed class FoliageWorld : IDisposable
     /// </summary>
     readonly FoliageLayoutCache? _cache;
     /// <summary>
-    /// The heightmap. It and the three below are opened on the first zone that is actually placed: a zone read from the layout cache needs none
-    /// of them.
+    /// The heightmap as the world was made, without terrain patches. It and the three below are opened on the first zone that is actually placed (or
+    /// that a patch touches): a zone read from the layout cache needs none of them.
     /// </summary>
     TerrainHeightmap? _map;
+    /// <summary>
+    /// The heightmap under the patches of <see cref="_patchedLayer"/>, opened when a patch first touches a zone.
+    /// </summary>
+    TerrainHeightmap? _patched;
+    /// <summary>
+    /// The terrain patches of the zone being followed (<see cref="FollowGround(ZoneCoordinate)"/>): one snapshot of <see cref="Terrain"/> per zone.
+    /// </summary>
+    readonly TerrainEditLayer _patchedLayer = new();
     /// <summary>
     /// The blend info file (the zone's biome list).
     /// </summary>
@@ -130,11 +139,11 @@ public sealed class FoliageWorld : IDisposable
     /// </summary>
     void Open()
     {
-        if (_map is not null) return;
+        if (_blend is not null) return;
         UseTowns(PlayerTowns);
         _blend = BlendInfoFile.Open(_install);
         _biomes = FoliageBiomeMap.Open(_install);
-        _map = TerrainHeightmap.Open(_install);
+        _map ??= TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(_install));
     }
 
     /// <summary>
@@ -201,8 +210,8 @@ public sealed class FoliageWorld : IDisposable
         Open();
         UseTowns(owned);
         bool cached = !ExtraTownsReach(zone);
-        if (cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit) return (hit.Zone, hit.Ground);
-        return Place(zone, farOnly, cached, owned);
+        var (laid, ground) = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit ? (hit.Zone, hit.Ground) : Place(zone, farOnly, cached, owned);
+        return FollowGround(laid, ground);
     }
 
     /// <summary>
@@ -216,8 +225,9 @@ public sealed class FoliageWorld : IDisposable
         Open();
         UseTowns(owned);
         bool cached = !ExtraTownsReach(zone);
-        if (cached && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return hit;
-        var (laid, ground) = Place(zone, farOnly, cached, owned);
+        if (cached && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
+
+        var (laid, ground) = FollowGround(Place(zone, farOnly, cached, owned));
         var grouped = FoliageGrouping.Group(laid, ground);
         laid.Instances.Clear();
         laid.Instances.TrimExcess();
@@ -279,8 +289,107 @@ public sealed class FoliageWorld : IDisposable
         return (laid, ground);
     }
 
+    #region Terrain patches
+
     /// <summary>
-    /// Closes the heightmap.
+    /// The terrain patches the placed foliage stands on (docs/game/terrain-patches.md): the game's (<see cref="TerrainEditLayer.Shared"/>) by default;
+    /// null: none. The placement and the layout cache know nothing of them.
     /// </summary>
-    public void Dispose() => _map?.Dispose();
+    public TerrainEditLayer? Terrain { get; set; } = TerrainEditLayer.Shared;
+
+    /// <summary>
+    /// <paramref name="placed"/> on the patched ground (<see cref="FollowGround(ZoneCoordinate)"/>): each instance over a patch carried by the change
+    /// of the ground under it, and the ground read again with the patches.
+    /// </summary>
+    (FoliageZone Zone, FoliageGround? Ground) FollowGround((FoliageZone Zone, FoliageGround? Ground) placed) =>
+        FollowGround(placed.Zone, placed.Ground);
+
+    /// <summary>
+    /// <paramref name="zone"/> and <paramref name="ground"/> on the patched ground, as <see cref="FollowGround((FoliageZone, FoliageGround?))"/>.
+    /// </summary>
+    (FoliageZone Zone, FoliageGround? Ground) FollowGround(FoliageZone zone, FoliageGround? ground)
+    {
+        if (!FollowGround(zone.Zone)) return (zone, ground);
+
+        var instances = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(zone.Instances);
+        for (int i = 0; i < instances.Length; i++)
+        {
+            var p = instances[i].Position;
+            if (GroundChange(p.X, p.Z) is { } change) instances[i] = instances[i] with { Position = p with { Y = p.Y + change } };
+        }
+
+        return (zone, ground is null ? null : FoliageGround.Read(_patched!, zone.Zone));
+    }
+
+    /// <summary>
+    /// <paramref name="grouped"/> on the patched ground, as <see cref="FollowGround((FoliageZone, FoliageGround?))"/>: the records' translations and
+    /// height range moved (their spheres are filled later, from the transforms).
+    /// </summary>
+    GroupedFoliageZone FollowGround(GroupedFoliageZone grouped)
+    {
+        if (!FollowGround(grouped.Zone.Zone)) return grouped;
+
+        float minY = grouped.MinY, maxY = grouped.MaxY;
+        foreach (var group in grouped.Groups)
+        {
+            for (int i = 0; i < group.Instances.Length; i++)
+            {
+                ref var r = ref group.Instances[i];
+                if (GroundChange(r.Transform.M41, r.Transform.M43) is not { } change) continue;
+
+                r.Transform.M42 += change;
+                (minY, maxY) = (MathF.Min(minY, r.Transform.M42), MathF.Max(maxY, r.Transform.M42));
+            }
+        }
+
+        var ground = grouped.Ground is null ? null : FoliageGround.Read(_patched!, grouped.Zone.Zone);
+        return new GroupedFoliageZone
+        {
+            Zone = grouped.Zone,
+            Ground = ground,
+            Groups = grouped.Groups,
+            InstanceCount = grouped.InstanceCount,
+            MinY = minY,
+            MaxY = maxY,
+        };
+    }
+
+    /// <summary>
+    /// Takes a snapshot of <see cref="Terrain"/>'s patches for <paramref name="zone"/>; whether one touches the zone or the sample past it (then the
+    /// heightmaps are open).
+    /// </summary>
+    bool FollowGround(ZoneCoordinate zone)
+    {
+        var patches = Terrain?.Current ?? TerrainPatches.Empty;
+        int column0 = zone.X * WorldLayout.SamplesPerZone - 1, row0 = zone.Y * WorldLayout.SamplesPerZone - 1;
+        if (!patches.Touches(column0, row0, column0 + WorldLayout.SamplesPerZone + 3, row0 + WorldLayout.SamplesPerZone + 3)) return false;
+
+        _patchedLayer.Publish(patches);
+        _map ??= TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(_install));
+        _patched ??= TerrainHeightmap.Open(TerrainHeightmap.PathOf(_install), _patchedLayer);
+        return true;
+    }
+
+    /// <summary>
+    /// How far a patch moved the ground at (<paramref name="x"/>, <paramref name="z"/>); null where none is near.
+    /// </summary>
+    float? GroundChange(float x, float z)
+    {
+        var (column, row) = WorldLayout.ToSample(x, z);
+        int c = (int)Math.Floor(column), r = (int)Math.Floor(row);
+        if (!_patchedLayer.Current.Touches(c, r, c + 2, r + 2)) return null;
+
+        return _patched!.HeightAt(x, z) - _map!.HeightAt(x, z);
+    }
+
+    #endregion
+
+    /// <summary>
+    /// Closes the heightmaps.
+    /// </summary>
+    public void Dispose()
+    {
+        _map?.Dispose();
+        _patched?.Dispose();
+    }
 }

@@ -282,6 +282,11 @@ public sealed class ModHost
     internal ModNavigationHost Navigation => _registry.Navigation;
 
     /// <summary>
+    /// The mods' terrain patch reads (docs/modding.md "Terrain patches").
+    /// </summary>
+    internal ModTerrainHost Terrain => _registry.Terrain;
+
+    /// <summary>
     /// The mods' world objects, ground presses, object panels and windows.
     /// </summary>
     internal ModObjects Objects => _registry.Objects;

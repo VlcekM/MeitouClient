@@ -127,6 +127,12 @@ internal sealed class ShoreField : IDisposable
     (float X, float Z)? _centre;
 
     /// <summary>
+    /// The <see cref="HeightSnapshot.Version"/> the last bake was started at: the field is baked again when the heights changed in place (a terrain
+    /// patch, docs/game/terrain-patches.md).
+    /// </summary>
+    int _heightsVersion;
+
+    /// <summary>
     /// Frames counted by <see cref="Update"/>.
     /// </summary>
     int _frame;
@@ -206,8 +212,9 @@ internal sealed class ShoreField : IDisposable
         if (_uploading is null && _job is { IsCompleted: true } finished) TakeFinishedJob(finished);
         if (_job is not null) return;
 
-        if (!IsFarFromCentre(eye)) return;
+        if (!IsFarFromCentre(eye) && heights.Version == _heightsVersion) return;
 
+        _heightsVersion = heights.Version;
         StartBake(eye, heights);
     }
 
