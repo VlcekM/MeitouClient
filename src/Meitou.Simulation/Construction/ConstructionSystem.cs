@@ -1841,12 +1841,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         cold.BuildSite = door.Id;
         cold.BuildBar = 0;
         ClearFetch(cold);
-        var (at, reach) = Locks.LockSystem.WorkSpot(world, door, new Vector2(n.Position.X, n.Position.Z));
-        if (Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), at) > reach)
-        {
-            n.Goal = at;
-            n.Flags |= (ushort)MoveFlags.NeedPath;
-        }
+        if (!Locks.LockSystem.AtWorkSpot(world, door, n, out var at, out _)) WalkDoor(world, slot, door, at);
 
         _sweep = true;
     }
@@ -1865,9 +1860,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return false;
         }
 
-        var (at, reach) = Locks.LockSystem.WorkSpot(world, door, new Vector2(n.Position.X, n.Position.Z));
         const ushort path = (ushort)MoveFlags.AnyPath;
-        if (Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), at) <= reach)
+        if (Locks.LockSystem.AtWorkSpot(world, door, n, out var at, out _))
         {
             if ((n.Flags & path) != 0)
             {
@@ -1883,11 +1877,23 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if ((n.Flags & path) != 0) return true;
         n.TaskTime -= dt;
         if (n.TaskTime > 0) return true;
-        n.Goal = at;
-        n.Mode = MoveStart.Start(cold);
-        n.Flags |= (ushort)MoveFlags.NeedPath;
+        WalkDoor(world, slot, door, at);
         n.TaskTime = PursuitSystem.RepathSeconds;
         return true;
+    }
+
+    /// <summary>
+    /// Aims the door worker onto the walkable floor at its work spot, keeping the leaf's foot height.
+    /// </summary>
+    static void WalkDoor(World world, int slot, Locks.Fixture door, Vector2 at)
+    {
+        var table = world.Characters;
+        var cold = table.Cold(slot)!;
+        var point = Locks.LockSystem.WorkPoint(world, door, at);
+        var floor = world.Walkability.FloorNear(point.X, point.Z, point.Y, MovementSystem.FloorSlack) ?? point;
+        var flat = new Vector2(floor.X, floor.Z);
+        MovementSystem.Aim(table, slot, flat, MoveStart.Start(cold));
+        (cold.GoalHeight, cold.GoalHeightAt) = (floor.Y, flat);
     }
 
     /// <summary>
@@ -1901,8 +1907,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var table = world.Characters;
         ref var n = ref table.Next[slot];
         if (!Able(cold) || !DoorNeedsWork(door) || n.Task != (byte)CharacterTask.Build) return;   // Schedule ends it
-        var (at, reach) = Locks.LockSystem.WorkSpot(world, door, new Vector2(n.Position.X, n.Position.Z));
-        if (Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), at) > reach || cold.StaggeredUntil > world.Tick) return;
+        if (!Locks.LockSystem.AtWorkSpot(world, door, n, out _, out _) || cold.StaggeredUntil > world.Tick) return;
         if (world.Fixtures.DoorSpotOf(door) is { } spot && n.Velocity.X == 0 && n.Velocity.Z == 0)
             n.Yaw = StrictMathF.Atan2(spot.Centre.X - n.Position.X, spot.Centre.Z - n.Position.Z);
 

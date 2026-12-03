@@ -476,7 +476,7 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 | 68 | `HAVE_SOME_LOOT_FROM` (evaluator `FUN_140597530`, state 66's, **Verified** `FUN_140610250`: [state evaluators](buildings-production.md)) |
 | 69 | `isRouteTraceBlocked` |
 | 70 | `isObjectMine` |
-| 71 | `isBuildingDamaged` |
+| 71 | `isBuildingDamaged` (`FUN_140598d60` -> slot 101 `FUN_1400f6b70`, **Verified**): `progress < target` (`+0x164 < +0x188`) on a `Building` (`DoorStuff` inherits `Building` with `complete = 1`, `FUN_14029fb40`); Meitou `RowStates.BuildingDamaged` checks both complete `BuildSite`s and door fixtures (`DoorProgress < 1`) |
 | 72 | `isFullyRested` (**Verified**, evaluator `FUN_1405a0610` from the registry's id-0x48 call): of the character target, else the character itself (`FUN_140643cd0`); false for one whose faction is not the player's (faction `+0x250`), so an NPC's rows 98, 100, 175 and 261 are never done and their goals run in their hours; for the player's faction, true when the MedicalSystem's (Character `+0x458`) float `+0xb0` is above 0.9 (the upper half of `DAT_14168a258`). The field (**Verified**, the medical update `FUN_140644e60`, disassembled at `0x140644f9b`): starting at 100, for each part with no replacement limb (`+0x28` null) and the flag `+0x7c` of its vfunc-0xd0 object clear, a part whose (h - s) x 100 / M (M = base x mult x scale - wear, [character-stats](character-stats.md)) is below the running value stores its raw h - s (the exe compares a percentage and stores the raw value); the result x 0.01, snapped to 1 above 0.999. Bandage and rig are not counted. Meitou: `MedicalState.RestedLevel`, `RowStates.FullyRested` |
 | 73 | `machineHasFreeOperatorSlot` |
 | 74 | `isEnemyForceDefeated` |

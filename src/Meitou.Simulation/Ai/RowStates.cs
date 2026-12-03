@@ -211,11 +211,17 @@ public static class RowStates
     }
 
     /// <summary>
-    /// 71 isBuildingDamaged (<c>FUN_140598d60</c> → slot 101 <c>FUN_1400f6b70</c>, <b>Verified</b>): a complete building whose progress is below its
-    /// target (docs/game/buildings-production.md "Repair").
+    /// 71 isBuildingDamaged (<c>FUN_140598d60</c> → slot 101 <c>FUN_1400f6b70</c>, <b>Verified</b>): a complete building (or a door: <c>DoorStuff</c>
+    /// inherits <c>Building</c> with <c>complete</c> set, <c>FUN_14029fb40</c>) whose progress is below its target (docs/game/buildings-production.md
+    /// "Repair").
     /// </summary>
-    static bool BuildingDamaged(World world, string? site) =>
-        site is not null && world.Buildings.Find(site) is { Complete: true } building && building.Progress < building.Target;
+    static bool BuildingDamaged(World world, string? site)
+    {
+        if (site is null) return false;
+        if (world.Buildings.Find(site) is { } building) return building.Complete && building.Progress < building.Target;
+
+        return Door(world, site) is { DoorProgress: < 1 };
+    }
 
     /// <summary>
     /// 93 BUILDING_HAS_POWER (<c>FUN_140596ab0</c>, <b>Verified</b>): false without an object target; a machine's power by its grid

@@ -174,10 +174,11 @@ public sealed partial class LockSystem
     /// for a container, whose walk floor lies up to 17 off its origin (#292), 130 for a door), so one standing under an upper-storey cage (#1397),
     /// container (#1729) or a door up a ramp (#1405) is not at it.
     /// </summary>
-    static bool AtWorkSpot(World world, Fixture f, in CharacterHot n, out Vector2 at, out float reach)
+    internal static bool AtWorkSpot(World world, Fixture f, in CharacterHot n, out Vector2 at, out float reach)
     {
         var position = n.Position;
-        (at, reach) = WorkSpot(world, f, n.Task == (byte)CharacterTask.GoTo ? n.Goal : Flat(position));
+        bool walking = n.Task == (byte)CharacterTask.GoTo || ((MoveFlags)n.Flags & MoveFlags.AnyPath) != 0;
+        (at, reach) = WorkSpot(world, f, walking ? n.Goal : Flat(position));
         bool level = f.Kind switch
         {
             FixtureKind.Cage => world.Fixtures.OnCageFloor(f, position, world.Walkability),
@@ -193,7 +194,7 @@ public sealed partial class LockSystem
     /// A work spot <paramref name="at"/> of <paramref name="f"/> (<see cref="WorkSpot"/>) at the height its walk aims for: a door's leaf foot, anything
     /// else its own height. A door's position is its host building's origin, which can lie far under the door (a door up a ramp, #1405).
     /// </summary>
-    static Vector3 WorkPoint(World world, Fixture f, Vector2 at)
+    internal static Vector3 WorkPoint(World world, Fixture f, Vector2 at)
     {
         float y = world.Fixtures.DoorSpotOf(f) is { } spot ? spot.Foot : f.Position.Y;
         return new Vector3(at.X, y, at.Y);
