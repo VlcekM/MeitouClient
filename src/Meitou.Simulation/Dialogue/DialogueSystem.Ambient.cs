@@ -229,7 +229,7 @@ public sealed partial class DialogueSystem
     {
         var table = world.Characters;
         if (!table.TryResolveNext(npc, out int n) || !table.Next[n].Alive || CoolingDown(world, npc, ev)) return false;
-        if (StarterRefuses(npc, ev) || UnseenIndoors(world, n, ev)) return false;
+        if (StarterRefuses(world, npc, ev) || UnseenIndoors(world, n, ev)) return false;
         bool awake = awakeAtSource ? table.Cold(n) is { IsImprisoned: false } : Awake(table, n);
         if (!awake || SleepsThrough(table, n, ev) || BubbleOf(npc)) return false;
 
@@ -265,14 +265,21 @@ public sealed partial class DialogueSystem
     /// The starter test of <c>FUN_140684990</c> (<b>Verified</b>), for a speaker that runs no conversation of its own (Dialogue <c>+0x190</c>
     /// empty): it refuses an event outside the interrupting set (event 1 with a pending interrupt passes too) while the character that started the
     /// speaker's last conversation (<c>+0x2a0</c>, <see cref="ConversationStarters"/>) is still talking; passing, the speaker becomes its own starter.
+    /// With <see cref="World.TalkOverStarterFix"/>, event 1 only waits while that starter leads the open player conversation (<see cref="NotInOpenTalk"/>).
     /// </summary>
-    bool StarterRefuses(CharacterId npc, int ev)
+    bool StarterRefuses(World world, CharacterId npc, int ev)
     {
         if (LeadsTalk(npc)) return false;
 
         bool exempt = IsInterrupting(ev) || ev == DialogueEvents.PlayerTalkToMe && _interrupts.ContainsKey(npc);
-        return _starters.Refuses(npc, exempt, Free);
+        Func<CharacterId, bool> free = ev == DialogueEvents.PlayerTalkToMe && world.TalkOverStarterFix ? NotInOpenTalk : Free;
+        return _starters.Refuses(npc, exempt, free);
     }
+
+    /// <summary>
+    /// Whether <paramref name="who"/> does not lead the open player conversation.
+    /// </summary>
+    bool NotInOpenTalk(CharacterId who) => _open?.Npc != who;
 
     /// <summary>
     /// Whether the character's dialogue state is free (<c>FUN_140671c60</c>): it says no line, has none on show and is not the NPC of the open

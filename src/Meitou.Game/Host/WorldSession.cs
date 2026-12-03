@@ -171,6 +171,7 @@ public sealed class WorldSession : IDisposable
         next.SleepersStayFix = World.SleepersStayFix;
         next.ResearchOrderFix = World.ResearchOrderFix;
         next.AnimalStayCloseFix = World.AnimalStayCloseFix;
+        next.TalkOverStarterFix = World.TalkOverStarterFix;
         next.CounterTalk = World.CounterTalk;
         next.AnimalsEatLimbs = World.AnimalsEatLimbs;
         next.TakeIntoBackpack = World.TakeIntoBackpack;

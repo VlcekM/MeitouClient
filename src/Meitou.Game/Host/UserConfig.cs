@@ -712,6 +712,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixAnimalStayClose { get; set; } = true;
     /// <summary>
+    /// You can talk to someone even while a bystander is speaking a line at them (Fixes settings,
+    /// <see cref="Simulation.World.TalkOverStarterFix"/>; off: clicking Talk does nothing until the bystander finishes talking, as the game does;
+    /// docs/optional-fixes.md "Ambient lines block talking to their target").
+    /// </summary>
+    public bool FixTalkOverStarter { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

@@ -6275,3 +6275,9 @@ msgstr "Les animaux gardes du corps continuent de suivre"
 
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "Un animal que vous avez chargé de protéger quelqu'un continue de le suivre quand vous désactivez ses tâches, comme le font les personnes. Dans le jeu, il cesse de le suivre jusqu'à ce que ses tâches soient réactivées."
+
+msgid "Talk past ambient speech"
+msgstr "Parler malgré les répliques ambiantes"
+
+msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
+msgstr "Vous pouvez parler à quelqu'un même pendant qu'un passant lui adresse une réplique. Dans le jeu, cliquer sur Parler ne fait rien tant que l'orateur n'a pas fini de parler."

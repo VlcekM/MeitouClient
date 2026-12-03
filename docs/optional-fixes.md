@@ -123,3 +123,12 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Builders finish free upgrades", `World.CoveredUpgradeFix`, on by default): an unfinished site whose materials are all delivered
   is not stalled (`ConstructionSystem.Stalled`), so the engineer job takes it and its first build step completes it; a save with such a site stuck
   is finished the same way.
+
+## Ambient lines block talking to their target (#1899)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` `FUN_140683f90`, `FUN_140684990`, `FUN_140671c60` and `FUN_14067aa50`):
+  even an ambient monologue records its speaker in the target's starter field (`+0x2a0`, [speakers](game/dialogue.md#speakers)), and
+  `FUN_140684990` refuses event 1 (`EV_PLAYER_TALK_TO_ME`) without a pending interrupt while that speaker still talks (`FUN_140671c60`).
+  `FUN_14067aa50` does not test `+0x2a0`, so the context menu and cursor still offer Talk even while order 12 silently fails.
+- **Fix** (Fixes setting "Talk past ambient speech", `World.TalkOverStarterFix`, on by default): event 1 ignores an ambient starter on the
+  target and refuses only when an open player conversation with that starter is active (`DialogueSystem.StarterRefuses`).

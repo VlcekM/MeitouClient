@@ -2378,7 +2378,7 @@ talker walks up (60 units, engine choice; 60 s to arrive), the NPC going on with
 template, leader role; `DialogueDatabase`) is chosen from by score, line checks and a seeded pick. The NPC line is said (text, tokens and
 word swaps, effects at once); passing replies become choices, an NPC-side child a single `[...]`. The host opens `Kenshi_ConversationPanel`
 modal, which pauses the game; `DialogueChoice` and `EndConversation` apply between ticks at speed 0; effects that order fights are deferred
-to the next tick. A free hostile target is attacked instead; a caged one, hostile or not, is talked to and kept in its cage (#737).
+to the next tick. A free hostile target is attacked instead; a caged one (kept in its cage, #737), a diplomat (`Diplomat`), or a state-1 slave (`SlaveState == 1`), hostile or not, is talked to (#1899).
 
 - **Effects built**: locks, interrupts, `change relations`, trade, relations, the three attacks, take and give money, faction rank (DA 35, read by DC 10), the surgeon's editor
   (paid by the line, `EditCharacter.Paid`), assign and clear bounty, lock this dialogue, DA 37 / 38 (a campaign's phase), `trigger campaign` (`PopulationSystem.TriggerFromDialogue`: the rules in
@@ -2401,7 +2401,7 @@ to the next tick. A free hostile target is attacked instead; a caged one, hostil
 - **Sight pass** (`Perception.SightSystem`, its own system after the dialogue, run while its event lines are on; [sight](game/dialogue.md#ambient-conversations)):
   one sensed character per update turn gets the sight events (3, 27, 34, 59, 66, 67) and the crime events (`SightCrimes`: 45, 36 / 40, 17, 9) in the
   original's order; the crime events cut into a running conversation (`DialogueSystem.CutIn`). Every event is refused by the starter test
-  (`ConversationStarters`, [firing an event](game/dialogue.md#firing-an-event)). Crime and arrest test worlds have no dialogue, so no sight pass: their
+  (`ConversationStarters`, [firing an event](game/dialogue.md#firing-an-event); event 1 skips ambient starters when `World.TalkOverStarterFix` is on). Crime and arrest test worlds have no dialogue, so no sight pass: their
   engine fallbacks stay (the escapee's arrest, slave catching's tag and 36, the witnesses' trespass).
 - **Recruiting** ([facts](game/dialogue.md#recruiting)): at the `max faction size` cap the line "It looks like your squad is a little full." is
   posted and the conversation ends; otherwise the speaker leaves its squad (its leader passes to the first member left) and joins the player's

@@ -348,9 +348,12 @@ that is the walk's target becomes it; flagged, T_TARGET becomes it only when the
 `+0x2a0` is the **starter** of the state's last conversation (**Verified**, 1.0.68 decompile): a start (`FUN_140683f90`, the player conversation's
 `FUN_140684320`) writes the owner's hand into the owner's and the target's state; the [starter test](#firing-an-event) of `FUN_140684990` writes the
 owner's own once it passes; the end (`FUN_140674830`) clears the owner's when it has no chained speaker (`+0x2c0`); construction
-(`FUN_140673d30`) clears it. It is also `FUN_1406717c0`'s fallback when the target is the owner. So a character greeted by another refuses its
-own non-interrupting events (and a Talk without a pending interrupt) until the greeter has finished. Meitou (`ConversationStarters`, hashed) keeps it
-for the starter test; the token walk's override through it is not modelled, so speakers are the flagged path in every walk.
+(`FUN_140673d30`) clears it. It is also `FUN_1406717c0`'s fallback when the target is the owner. `FUN_14067aa50` (`Dialogue::canTalk`, which gates
+the UI's Talk entry and cursor; **Verified**, decompile of `FUN_14067aa50`) never checks `+0x2a0`, whereas `FUN_140684990` refuses event 1 without a
+pending interrupt while `+0x2a0` still talks (`FUN_140671c60`). So even an ambient monologue targeting an NPC blocks talking to them while Talk
+remains offered. Meitou (`ConversationStarters`, hashed) keeps `+0x2a0` for the starter test; with `World.TalkOverStarterFix` on (default), event 1
+checks only whether `+0x2a0` is in an open player conversation (`DialogueSystem.StarterRefuses`); the token walk's override through it is not
+modelled, so speakers are the flagged path in every walk.
 
 Interjectors (`FUN_140679bc0`): members of the **owner's own squad**, awake, not the owner, not an animal, not talking, not already an
 interjector, passing the node's check as speaker. A `dumb` character qualifies only when the node's `is character` lists it, an empty list failing (fcs.def

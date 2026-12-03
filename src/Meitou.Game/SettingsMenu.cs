@@ -596,6 +596,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? AnimalStayCloseChanged { get; init; }
 
     /// <summary>
+    /// Applies the talk-over-ambient-starter fix (<see cref="UserConfig.FixTalkOverStarter"/>).
+    /// </summary>
+    public Action<bool>? TalkOverStarterChanged { get; init; }
+
+    /// <summary>
     /// Applies the shop counter talk reach (<see cref="UserConfig.CounterTalk"/>).
     /// </summary>
     public Action<bool>? CounterTalkChanged { get; init; }
@@ -1993,6 +1998,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         ResearchOrderChanged?.Invoke(true);
         Config.FixAnimalStayClose = true;
         AnimalStayCloseChanged?.Invoke(true);
+        Config.FixTalkOverStarter = true;
+        TalkOverStarterChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;

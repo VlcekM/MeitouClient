@@ -6275,3 +6275,9 @@ msgstr "Tierische Leibwächter folgen weiter"
 
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "Ein Tier, das du als Leibwächter für jemanden eingeteilt hast, folgt ihm weiter, wenn du seine Arbeiten ausschaltest, so wie Menschen es tun. Im Spiel hört es auf zu folgen, bis seine Arbeiten wieder eingeschaltet sind."
+
+msgid "Talk past ambient speech"
+msgstr "Trotz Umgebungsgerede ansprechen"
+
+msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
+msgstr "Du kannst jemanden auch dann ansprechen, wenn eine umstehende Person gerade einen Satz an ihn richtet. Im Spiel bewirkt ein Klick auf Reden nichts, bis der Sprecher ausgeredet hat."
