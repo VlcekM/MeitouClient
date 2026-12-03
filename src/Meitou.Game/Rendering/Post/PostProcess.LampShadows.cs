@@ -126,7 +126,7 @@ public sealed unsafe partial class PostProcess
     internal void RunLampShadows(Gi.GiScene? scene, WorldLamps? lamps)
     {
         var (colour, depth, surface) = (_sceneColour, _sceneDepth, _giAlbedo);
-        if (!Options.LampShadows || GiResolve <= 0 || !GiShade || surface is null || colour is null || depth is null || !_haveScene) return;
+        if (!Options.LampShadows || GiResolve <= 0 || surface is null || colour is null || depth is null || !_haveScene) return;
         if (scene?.Top is null || lamps is null || lamps.Grid.W <= 0 || !SupportsStorage(InternalFormat.Rgba16F))
             return;
 

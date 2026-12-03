@@ -536,7 +536,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     internal void RunLampShadows(Gi.MetalGiScene scene, Objects.WorldLamps lamps, Matrix4x4 sceneToEye, uint skinTable)
     {
-        if (!Options.LampShadows || GiResolve <= 0 || !GiShade || _sceneColour is null || !_haveScene) return;
+        if (!Options.LampShadows || GiResolve <= 0 || _sceneColour is null || !_haveScene) return;
         if (scene.Top is null || lamps.Grid.W <= 0) return;
 
         int width = _sceneColour.Desc.Width, height = _sceneColour.Desc.Height;

@@ -266,9 +266,9 @@ static partial class WorldFrame
     /// </summary>
     static bool PrepareGiResolve(WorldGpu gpu, IWorldPostChain post)
     {
-        // The GI resolve while the probes light the world: the scene targets carry the albedo target, the lit fragments write it. The traced sun wants
-        // the same targets without the probes (the indirect light off): the fragments keep the sky's ambient and the resolve does not run. The traced
-        // lamps do not: their receivers are the pixels the resolve lights (GiShade).
+        // The GI resolve while the probes light the world: the scene targets carry the albedo target, the lit fragments write it. The traced sun and
+        // lamps want the same targets without the probes (the indirect light off): the fragments keep the sky's ambient and store their surface for
+        // the lamps (uGiParams.z bit 64), and the resolve does not run.
         bool probesShade = gpu.GiActive && (gpu.Probes is { Enabled: true, Shade: true } || gpu.ProbeGi is { Enabled: true, Shade: true });
         bool giResolve = gpu.GiResolve > 0 && (probesShade || TracedWithoutProbes(gpu, post));
         bool probesResolve = giResolve && probesShade;
@@ -310,11 +310,16 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// Whether the traced sun is on with the probes not lighting the world: it still needs the traced scene and the scene targets
-    /// (docs/render-shadows.md "Traced sun").
+    /// Whether the traced sun or the traced lamps are on with the probes not lighting the world: they still need the traced scene and the scene
+    /// targets (docs/render-shadows.md "Traced sun", docs/render-lights.md "Traced lamp shadows").
     /// </summary>
-    static bool TracedWithoutProbes(WorldGpu gpu, IWorldPostChain post) =>
-        gpu.GiActive && (gpu.Gi is not null || gpu.ProbeGi is not null) && post.Options.TracedSun && gpu.Shadow is { Enabled: true, Meitou: true };
+    static bool TracedWithoutProbes(WorldGpu gpu, IWorldPostChain post)
+    {
+        if (!gpu.GiActive || (gpu.Gi is null && gpu.ProbeGi is null)) return false;
+
+        bool sun = post.Options.TracedSun && gpu.Shadow is { Enabled: true, Meitou: true };
+        return sun || post.Options.LampShadows;
+    }
 
     /// <summary>
     /// Whether the probes light the world this frame (the indirect light on, its traced scene kept).
@@ -690,8 +695,8 @@ static partial class WorldFrame
         // reads it (the indirect light off at High kept it for nothing: 0.9-1.3 ms of GPU, Radeon 8060S at 1080p).
         var options = f.Post.Options;
         bool probesOn = gpu.Probes is { Enabled: true } || gpu.ProbeGi is { Enabled: true };
-        bool tracedSun = options.TracedSun && gpu.Shadow is { Enabled: true, Meitou: true };   // the traced lamps need the probes (GiShade)
-        gpu.GiWanted = probesOn || tracedSun || gpu.GiDebug > 0;
+        bool tracedSun = options.TracedSun && gpu.Shadow is { Enabled: true, Meitou: true };
+        gpu.GiWanted = probesOn || tracedSun || options.LampShadows || gpu.GiDebug > 0;
         if (gpu.Probes is { } probesActive) probesActive.Active = gpu.GiActive;
         var objects = f.Render.Objects ? gpu.Objects : null;
         if (gpu.Gi is { } gi && gpu.GiActive) UpdateGiScene(ref f, gi, objects);
@@ -701,7 +706,7 @@ static partial class WorldFrame
             probeGi.Active = gpu.GiActive;
             probeGi.Rays = f.Post.Options.GiMoreRays ? GiProbes.MaxRays : GiProbes.DefaultRays;
             probeGi.CloudShadows = f.Post.Options.GiCloudShadowing;
-            bool lampShadows = f.Post.Options.LampShadows && f.Post is { GiResolve: > 0, GiShade: true } && gpu.Lamps is { Grid.W: > 0 };
+            bool lampShadows = f.Post.Options.LampShadows && f.Post.GiResolve > 0 && gpu.Lamps is { Grid.W: > 0 };
             bool casters = gpu.Traced || lampShadows;
             probeGi.SetCasters(casters, casters || f.Post.CharacterOcclusionWanted, GiCasterRange(ref f), f.Render.TerrainPixelScale);
             probeGi.SetGrass(gpu.Traced && f.Post.Options.TracedGrass, TracedReach(ref f), gpu.InteriorMask?.Cuts ?? []);
@@ -733,7 +738,7 @@ static partial class WorldFrame
         }
 
         // With the lamps traced the rays stop their light at the walls: the room's hull would only trim the wall round a door into a dark polygon.
-        bool tracedLamps = gpu.PostChain is { Options.LampShadows: true, GiResolve: > 0, GiShade: true };
+        bool tracedLamps = gpu.PostChain is { Options.LampShadows: true, GiResolve: > 0 };
         if (gpu.Lamps is { } hull) hull.RoomMargin = tracedLamps ? WorldLamps.TracedRoomMargin : WorldLamps.RoomSurfaceMargin;
 
         // The lamps' visibility cache: while their shadows are on and the traced scene exists.
@@ -785,7 +790,7 @@ static partial class WorldFrame
     {
         var gpu = f.Gpu;
         gi.InteriorCuts = gpu.InteriorMask?.Cuts ?? [];
-        gi.LampShadows = gpu.Post is { Options.LampShadows: true, GiResolve: > 0, GiShade: true } && gpu.Lamps is { Grid.W: > 0 };
+        gi.LampShadows = gpu.Post is { Options.LampShadows: true, GiResolve: > 0 } && gpu.Lamps is { Grid.W: > 0 };
         gi.SkinTable = gpu.Characters?.SkinTable ?? 0;
         gi.GrassReach = TracedReach(ref f);
         gi.GrassShadows = gpu.Post?.Options.TracedGrass ?? true;
@@ -1155,13 +1160,13 @@ static partial class WorldFrame
     {
         // The traced lamps' shadows fall on the characters too, which mark themselves as receivers while the pass will run
         // (PostProcess.RunLampShadows). The same mark makes them the receivers of their traced occlusion (PostProcess.RunCharacterOcclusion).
-        bool lampShadows = gpu.Post is { Options.LampShadows: true, GiResolve: > 0, GiShade: true } && gpu.Lamps is { Grid.W: > 0 };
+        bool lampShadows = gpu.Post is { Options.LampShadows: true, GiResolve: > 0 } && gpu.Lamps is { Grid.W: > 0 };
         bool lampReceivers = gpu.Gi is { Top: not null } && gpu.Probes is not null
             && (lampShadows || gpu.Post is { CharacterOcclusionWanted: true });
         if (lampReceivers) gpu.Probes!.LampReceivers = true;
 
         // Metal's probes: their own scene and flag.
-        bool metalShadows = gpu.PostChain is { Options.LampShadows: true, GiResolve: > 0, GiShade: true } && gpu.Lamps is { Grid.W: > 0 };
+        bool metalShadows = gpu.PostChain is { Options.LampShadows: true, GiResolve: > 0 } && gpu.Lamps is { Grid.W: > 0 };
         bool metalReceivers = metalShadows || gpu.PostChain is { CharacterOcclusionWanted: true };
         if (metalReceivers && gpu.ProbeGi is { TracedReady: true } probeGi)
         {
