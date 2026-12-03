@@ -93,7 +93,8 @@ sealed partial class GameHost
         LoadingOverlay = DebugOverlay.TryCreate(display.Context, Assets.Find);
         if (LoadingOverlay is not null)
             Loading = LoadingScreen.Create(LoadingOverlay, Assets.Find, Install.DataDirectory,
-                (GameOptions.UiMode ?? Config.UiMode) == Data.Ui.UiMode.Faithful);
+                (GameOptions.UiMode ?? Config.UiMode) == Data.Ui.UiMode.Faithful, LoadingScreen.PictureFiles(Assets.Configured),
+                () => Config.ModLoadingScreens);
         if (display.Window is { } window && LoadingOverlay is not null)
             _loadingCanvas = new VulkanLoadingCanvas(display, window, LoadingOverlay);
         LoadingSteps = StartSteps;

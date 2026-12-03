@@ -1295,6 +1295,12 @@ msgstr "Telas de abertura"
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
 msgstr "O modo Faithful exibe os logotipos do jogo ao iniciar (interface Faithful); uma tecla ou um clique pula cada tela. O modo Meitou exibe o menu assim que o jogo termina de carregar."
 
+msgid "Mod loading screens"
+msgstr "Telas de carregamento de mods"
+
+msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
+msgstr "O modo Faithful exibe apenas as imagens de carregamento do jogo. O modo Meitou também exibe as imagens que os mods ativados adicionam (interface Meitou)."
+
 msgid "Main menu scene transitions"
 msgstr "Transições de cena do menu principal"
 

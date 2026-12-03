@@ -1050,6 +1050,12 @@ msgstr "Каскады оригинала"
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
 msgstr "«Оригинал» показывает логотипы игры при запуске (оригинальный интерфейс); клавиша или щелчок пропускает каждый. Meitou показывает меню, как только игра загрузилась."
 
+msgid "Mod loading screens"
+msgstr "Экраны загрузки из модов"
+
+msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
+msgstr "«Оригинал» показывает только картинки загрузки самой игры. Meitou показывает и картинки, которые добавляют включённые моды (интерфейс Meitou)."
+
 msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
 msgstr "«Оригинал», как в игре: когда камера попадает в ещё не загруженные места (переход к далёкому отряду), игра встаёт на паузу и показывает «Загрузка...», пока они не загрузятся. Meitou: игра продолжает идти, пока они загружаются."
 

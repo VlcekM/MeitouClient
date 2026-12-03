@@ -1050,6 +1050,12 @@ msgstr "원작 캐스케이드"
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
 msgstr "원작은 시작할 때 게임 로고를 표시합니다(원작 UI). 키나 클릭으로 하나씩 건너뜁니다. Meitou는 게임이 로드되자마자 메뉴를 표시합니다."
 
+msgid "Mod loading screens"
+msgstr "모드 로딩 화면"
+
+msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
+msgstr "원작은 게임의 로딩 화면 그림만 표시합니다. Meitou는 활성화된 모드가 추가한 그림도 표시합니다(Meitou UI)."
+
 msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
 msgstr "원작, 게임과 동일: 카메라가 아직 로드되지 않은 곳에 오면(멀리 있는 분대로 이동 등) 게임이 일시 정지하고 로드될 때까지 로딩 중...을 표시합니다. Meitou: 로드하는 동안에도 게임이 계속 진행됩니다."
 

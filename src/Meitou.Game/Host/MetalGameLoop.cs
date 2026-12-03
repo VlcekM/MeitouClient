@@ -1298,7 +1298,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         try
         {
             host.Loading = LoadingScreen.Create(_overlay, host.Assets.Find, host.Install.DataDirectory,
-                (host.GameOptions.UiMode ?? host.Config.UiMode) == Meitou.Data.Ui.UiMode.Faithful);
+                (host.GameOptions.UiMode ?? host.Config.UiMode) == Meitou.Data.Ui.UiMode.Faithful, LoadingScreen.PictureFiles(host.Assets.Configured),
+                () => host.Config.ModLoadingScreens);
         }
         catch (Exception e)
         {

@@ -354,6 +354,11 @@ sealed class UserConfig
     /// </summary>
     public bool SplashScreens { get; set; }
     /// <summary>
+    /// The Meitou loading screen also shows the other <c>loading_screen*.dds</c> pictures of the enabled mods (Interface settings: the switch's Meitou
+    /// side), on by default; off, only the game's numbered pictures (<see cref="LoadingScreen.Pictures"/>).
+    /// </summary>
+    public bool ModLoadingScreens { get; set; } = true;
+    /// <summary>
     /// The sky arrival's flight over a load from the title (Meitou main menu only; <see cref="Title.SkyArrival"/>), on by default.
     /// </summary>
     public bool MainMenuTransitions { get; set; } = true;

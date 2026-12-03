@@ -192,6 +192,10 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
 - The bar at the top right is the background loading bar below, not part of this window.
 - Meitou (`LoadingScreen`, Faithful mode): as above. `tips.txt` is read as UTF-8, else Windows-1252, since the French, German and Spanish files are
   Windows-1252. The Meitou mode keeps its own panel, spinner, bar and slide-out.
+- Meitou mode picture (engine choice): one at random per showing of `loading_screen0.dds` to `loading_screen15.dds` as the resource lookup finds them
+  (a mod's file of the same name replaces one). With the Interface setting "Mod loading screens" on its Meitou side (`UserConfig.ModLoadingScreens`,
+  the default) every other `loading_screen*.dds` name in the resource folders joins them, once per name, so a data mod adds pictures by shipping
+  them under its own names (e.g. `gui/loading_screen_mymod_1.dds`). Its Faithful side keeps only the numbered ones. The Faithful mode is unchanged.
 - Tip box: `MessageText`'s text is inset by its skin's text part (`Kenshi_GenericTextBoxSkin`: `18 14 149 74` of `186 102`), so at 1920 x 1080
   the original's box is 553 x 172 px (**Verified** against `Kenshi_LoadingScreen.layout` and `kenshi_skins.xml`). At 1680 x 1050 it shows the
   longest tip (`tips.txt`, 221 characters) whole, in four centered lines (**Observed** 2026-11-14, 1.0.68 full screen, a mod whose `tips.txt`

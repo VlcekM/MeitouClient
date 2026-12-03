@@ -1050,6 +1050,12 @@ msgstr "オリジナルのカスケード"
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
 msgstr "オリジナルは起動時にゲームのロゴを表示します（オリジナル UI）。キーかクリックでそれぞれスキップできます。Meitou はゲームの読み込みが終わるとすぐにメニューを表示します。"
 
+msgid "Mod loading screens"
+msgstr "MOD のロード画面"
+
+msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
+msgstr "オリジナルはゲームのロード画面の画像だけを表示します。Meitou は有効な MOD が追加した画像も表示します（Meitou UI）。"
+
 msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
 msgstr "オリジナル（ゲームと同じ）：まだ読み込まれていない場所にカメラが来ると（遠くの部隊へのジャンプなど）、ゲームは一時停止し、読み込みが終わるまで「読み込み中...」を表示します。Meitou：読み込み中もゲームは進みます。"
 

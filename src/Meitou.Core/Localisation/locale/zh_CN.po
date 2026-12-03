@@ -1300,6 +1300,12 @@ msgstr "启动画面"
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
 msgstr "忠实会在启动时显示游戏的 logo（忠实界面）；按任意键或点击可跳过。Meitou 则在游戏加载完成后直接显示菜单。"
 
+msgid "Mod loading screens"
+msgstr "模组加载画面"
+
+msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
+msgstr "忠实只显示游戏自带的加载画面图片。Meitou 还会显示已启用的模组添加的图片（Meitou 界面）。"
+
 msgid "Main menu scene transitions"
 msgstr "主菜单场景转场"
 

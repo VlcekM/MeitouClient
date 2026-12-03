@@ -1050,6 +1050,12 @@ msgstr "Original-Kaskaden"
 msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
 msgstr "Original zeigt beim Start die Logos des Spiels (Original-Oberfläche); eine Taste oder ein Klick überspringt jedes. Meitou zeigt das Menü, sobald das Spiel geladen ist."
 
+msgid "Mod loading screens"
+msgstr "Mod-Ladebildschirme"
+
+msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
+msgstr "Original zeigt nur die Ladebildschirmbilder des Spiels. Meitou zeigt auch die Bilder, die aktivierte Mods hinzufügen (Meitou-Oberfläche)."
+
 msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
 msgstr "Original, wie im Spiel: Kommt die Kamera an noch nicht geladene Orte (ein Sprung zu einem weit entfernten Trupp), pausiert das Spiel und zeigt Laden..., bis sie geladen sind. Meitou: Das Spiel läuft weiter, während sie laden."
 
