@@ -431,7 +431,7 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 | 15 | `isItemLootable` |
 | 16 | `isAggressionTowards` |
 | 17 | `AM_IDLE` |
-| 18 | `isAtHome` (`FUN_1409996a0`, **Verified**): takes the building the character is inside (Character vfunc `0x1d8`), else outdoors its town (vfunc `0x330`), and checks whether that handle appears in `Ownerships +0x58` (false when neither handle is set). Meitou (`PlanContext.AtHomeBuilding`): inside `Home` or `OwnHome` (`Sight.BuildingOf`), or within 20 units (60 when nest-camp furniture stands around the home, as for a ruin's `nest housecamp`) |
+| 18 | `isAtHome` (`FUN_1409996a0`, **Verified**): takes the building the character is inside (Character vfunc `0x1d8`, slot 59, which standing on a roof keeps), else outdoors its town (vfunc `0x330`), and checks whether that handle appears in `Ownerships +0x58` (false when neither handle is set). Meitou (`PlanContext.AtHomeBuilding`): inside `Home` or `OwnHome` (`Sight.LocationBuildingOf`), or within 20 units (60 when nest-camp furniture stands around the home, as for a ruin's `nest housecamp`) |
 | 20 | `noneR` |
 | 22 | `needsFirstAid` |
 | 23 | `haveFirstAidKit`: the items or the worn backpack hold a kit of class 1 (`FUN_140598860`, **Verified**; charges not tested) |

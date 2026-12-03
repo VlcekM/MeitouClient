@@ -524,7 +524,7 @@ public sealed partial class AiSystem
         /// </summary>
         string? DestinationBuilding(in PlanTarget target)
         {
-            if (target.Kind == Targets.Follow) return Followed() is >= 0 and var at ? _world.Sight.BuildingOf(at) : null;
+            if (target.Kind == Targets.Follow) return Followed() is >= 0 and var at ? _world.Sight.LocationBuildingOf(at) : null;
             if (target.IsNone || target.Kind == Targets.Town) return null;
 
             return DestinationAccess.BuildingAt(_world, target.Position);
@@ -564,7 +564,7 @@ public sealed partial class AiSystem
             var here = Flat(Me.Position);
             if (!_world.Characters.TryResolveNext(who, out int at)) return here.LengthSquared() < LostTargetReach * LostTargetReach;
 
-            var building = _world.Sight.BuildingOf(at);
+            var building = _world.Sight.LocationBuildingOf(at);
             if (building is null || DestinationAccess.OpenTo(_world, _slot, building)) return true;
 
             var inside = Flat(_world.Characters.Next[at].Position);
@@ -819,7 +819,7 @@ public sealed partial class AiSystem
             // AI::iAmInsideTargetBuilding (FUN_14059a4b0) for a target that is not a building: inside its home building (no home: held true).
             // A player-built home has no indoor volume in the sight map: within the home radius counts (engine choice).
             StateType.AmInsideTargetBuilding => _board.Home is not { } inHome
-                || (inHome.RuntimeKey is null ? _world.Sight.BuildingOf(_slot) == inHome.Key
+                || (inHome.RuntimeKey is null ? _world.Sight.LocationBuildingOf(_slot) == inHome.Key
                     : Vector2.DistanceSquared(Flat(Me.Position), Flat(inHome.Position)) <= HomeRadius * HomeRadius),
             StateType.IsAtHome => AtHome(),
             // Without a town it is never at its home town; its destination town (patrolling in town) is wherever it is.
@@ -1005,7 +1005,7 @@ public sealed partial class AiSystem
         /// </summary>
         bool AtHomeBuilding(Data.World.TownBuilding home)
         {
-            if (home.RuntimeKey is null && _world.Sight.BuildingOf(_slot) == home.Key) return true;
+            if (home.RuntimeKey is null && _world.Sight.LocationBuildingOf(_slot) == home.Key) return true;
 
             float radius = _world.NestBuildings.FurnitureOf(home.Key).Count > 0 ? CampHomeRadius : HomeRadius;
             return Vector2.DistanceSquared(Flat(Me.Position), Flat(home.Position)) <= radius * radius;

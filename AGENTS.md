@@ -116,6 +116,8 @@ drop-in replacement that runs original content and mods unchanged.
 - A release's section in `CHANGELOG.md` or `launcher/CHANGELOG.md` is exhaustive: every player- or modder-visible change since the previous
   full release (go through `git log <last tag>..HEAD`), grouped into short lines with their issue numbers. Leave out only internal work
   (CI, probes, control-channel tooling, docs, refactors) and changes reverted in the same range.
+- Keep each `- ` bullet short (1-2 lines, ~120-160 chars at most): split a crowded area into separate bullets rather than packing many
+  clauses into one long line, and state each change briefly without implementation details.
 
 ## Build
 

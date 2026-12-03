@@ -24,7 +24,7 @@ public static class DestinationAccess
     /// </summary>
     public static bool Accessible(World world, int slot, string? building, bool animalDefault, bool restricted)
     {
-        if (building is null || building == world.Sight.BuildingOf(slot)) return true;
+        if (building is null || building == world.Sight.LocationBuildingOf(slot)) return true;
 
         var cold = world.Characters.Cold(slot)!;
         if (KeptOut(world, slot, cold, building)) return animalDefault;
@@ -51,7 +51,7 @@ public static class DestinationAccess
     /// </summary>
     public static bool OpenTo(World world, int slot, string building)
     {
-        if (building == world.Sight.BuildingOf(slot)) return true;
+        if (building == world.Sight.LocationBuildingOf(slot)) return true;
 
         return !KeptOut(world, slot, world.Characters.Cold(slot)!, building) && world.Fixtures.HasOpenDoor(building);
     }

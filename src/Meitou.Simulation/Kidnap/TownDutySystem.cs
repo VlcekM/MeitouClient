@@ -2131,7 +2131,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var table = world.Characters;
         var cold = table.Cold(g)!;
         if (cold.Bashing is not null) return true;   // bashing the door first (the lock system walks and swings)
-        if (world.Sight.BuildingOf(g) == d.Target) return End(world, d);
+        if (world.Sight.LocationBuildingOf(g) == d.Target) return End(world, d);
 
         ref var n = ref table.Next[g];
         if (n.Task == (byte)CharacterTask.GoTo)

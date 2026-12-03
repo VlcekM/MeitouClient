@@ -1069,14 +1069,19 @@ public class AggroTests
             a.World.Commands.Enqueue(new AttackOrder([bandits.Members[1]], squad.Members[0]) { Tick = a.World.Tick });
             a.World.Commands.Enqueue(new AttackOrder([shooter], squad.Members[2]) { Tick = a.World.Tick });
             var hashes = new List<ulong>();
+            var defended = new bool[squad.Members.Count];
             foreach (int ticks in new[] { 10, 50, 180 })
             {
-                a.World.RunTicks(ticks);
+                for (int t = 0; t < ticks; t++)
+                {
+                    a.World.RunTicks(1);
+                    for (int k = 0; k < defended.Length; k++) defended[k] |= a.Fighting(squad.Members[k]);
+                }
+
                 hashes.Add(a.World.StateHash());
             }
 
-            Assert.All(squad.Members,
-                    m => Assert.True(a.Fighting(m) || a.World.Characters.Cold(m.Slot)!.Medical!.Incapacitated, "each member defends itself"));
+            Assert.All(defended, d => Assert.True(d, "each member defends itself"));
 
             return hashes;
         }

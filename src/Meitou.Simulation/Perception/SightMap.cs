@@ -923,6 +923,12 @@ public sealed class SightMap
     public int LocationOf(int slot) => Known(slot) ? _place[slot] : -1;
 
     /// <summary>
+    /// The <see cref="TownBuilding.Key"/> of the building the character is in, on top of it too (<see cref="LocationOf"/>: Character slot 59,
+    /// <c>isIndoors</c>, which standing on a roof keeps); null outdoors.
+    /// </summary>
+    public string? LocationBuildingOf(int slot) => LocationOf(slot) is var p and >= 0 ? _rooms[p].Key : null;
+
+    /// <summary>
     /// The light level of the character (1 in daylight; see the class remarks).
     /// </summary>
     public float Light(int slot)
