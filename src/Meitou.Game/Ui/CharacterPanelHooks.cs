@@ -22,6 +22,13 @@ public sealed record UiCharacterLine(string Label, string? Value = null, float? 
 }
 
 /// <summary>
+/// A status an extension gives a character the game gives none (<see cref="UiRegistration.AddCharacterStatus"/>): shown in the HUD's bounty panel
+/// as the game shows "Slave" or "Kidnapped", <paramref name="Label"/> in the Title colour and <paramref name="Value"/> (null or blank: none) in the
+/// Main colour beside it, with <paramref name="Tooltip"/> (null: none) over the panel.
+/// </summary>
+public sealed record UiCharacterStatus(string Label, string? Value = null, string? Tooltip = null);
+
+/// <summary>
 /// A button an extension adds beside the character's jobs list (<see cref="UiRegistration.AddJobPanelButtons"/>): its caption, its tooltip (null:
 /// none) and what pressing it does (on the host's thread; it changes the world only by queueing commands).
 /// </summary>
@@ -162,6 +169,11 @@ sealed class CharacterPanelHooks
     readonly List<(string Owner, Func<UiCharacterContext, IEnumerable<string>> Source)> _statuses = [];
 
     /// <summary>
+    /// The sources of statuses of the extensions' own, with their owners, in registration order (each gives at most one).
+    /// </summary>
+    readonly List<(string Owner, Func<UiCharacterContext, IEnumerable<UiCharacterStatus>> Source)> _ownStatuses = [];
+
+    /// <summary>
     /// The layouts the button sources asked for, with their owners, in registration order; the first is used.
     /// </summary>
     readonly List<(string Owner, UiJobButtonLayout Layout)> _layouts = [];
@@ -187,6 +199,11 @@ sealed class CharacterPanelHooks
     public bool AnyStatuses => _statuses.Count > 0;
 
     /// <summary>
+    /// Whether any extension gives statuses of its own.
+    /// </summary>
+    public bool AnyOwnStatuses => _ownStatuses.Count > 0;
+
+    /// <summary>
     /// Adds <paramref name="owner"/>'s line source.
     /// </summary>
     public void AddLines(string owner, Func<UiCharacterContext, IEnumerable<UiCharacterLine>> source) => _lines.Add((owner, source));
@@ -196,6 +213,12 @@ sealed class CharacterPanelHooks
     /// </summary>
     public void AddStatus(string owner, Func<UiCharacterContext, string?> source) =>
         _statuses.Add((owner, context => source(context) is { } value && !string.IsNullOrWhiteSpace(value) ? [value] : []));
+
+    /// <summary>
+    /// Adds <paramref name="owner"/>'s source of statuses of its own; null is none.
+    /// </summary>
+    public void AddOwnStatus(string owner, Func<UiCharacterContext, UiCharacterStatus?> source) =>
+        _ownStatuses.Add((owner, context => source(context) is { } status ? [status] : []));
 
     /// <summary>
     /// Adds <paramref name="owner"/>'s button source.
@@ -219,6 +242,7 @@ sealed class CharacterPanelHooks
         _lines.RemoveAll(s => s.Owner == owner);
         _buttons.RemoveAll(s => s.Owner == owner);
         _statuses.RemoveAll(s => s.Owner == owner);
+        _ownStatuses.RemoveAll(s => s.Owner == owner);
         _layouts.RemoveAll(l => l.Owner == owner);
     }
 
@@ -242,6 +266,26 @@ sealed class CharacterPanelHooks
     /// </summary>
     public string? Status(UiCharacterContext context, Action<UiDiagnostic>? report) =>
         Collect(_statuses, context, 1, "status values", v => v is not null, (_, v) => UiHost.OneLine(v), report) is [var value] ? value : null;
+
+    /// <summary>
+    /// The status of an extension's own for <paramref name="context"/> (<see cref="Collect"/>): the first source's that gives one with a label, label
+    /// and value on one line and cut, a blank value none, the tooltip cut; null for none. A later source that also gives one is left out and
+    /// reported once.
+    /// </summary>
+    public UiCharacterStatus? OwnStatus(UiCharacterContext context, Action<UiDiagnostic>? report) =>
+        Collect(_ownStatuses, context, 1, "statuses", s => s is not null && !string.IsNullOrWhiteSpace(s.Label), (_, s) => ShownStatus(s), report)
+            is [var status]
+            ? status
+            : null;
+
+    /// <summary>
+    /// <paramref name="status"/> as the panel shows it.
+    /// </summary>
+    static UiCharacterStatus ShownStatus(UiCharacterStatus status)
+    {
+        string? value = string.IsNullOrWhiteSpace(status.Value) ? null : UiHost.OneLine(status.Value);
+        return new UiCharacterStatus(UiHost.OneLine(status.Label), value, Tooltip(status.Tooltip));
+    }
 
     /// <summary>
     /// Whether a line has a label (or is a divider) and, when it has a bar, a finite one.

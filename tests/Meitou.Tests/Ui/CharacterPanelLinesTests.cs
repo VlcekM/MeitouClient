@@ -111,6 +111,62 @@ public class CharacterPanelLinesTests
         Assert.Equal("VOL 35", host.CharacterStatusValue(context));
     }
 
+    [Fact]
+    public void The_first_own_status_with_a_label_is_shown_cut_and_a_faulty_source_is_dropped()
+    {
+        var host = new UiHost();
+        var reports = new List<UiDiagnostic>();
+        host.Diagnostic += reports.Add;
+        using var broken = host.Register(new Extension("broken", r => r.AddCharacterStatus(_ => throw new InvalidOperationException("fault"))));
+        using var blank = host.Register(new Extension("blank", r => r.AddCharacterStatus(_ => new UiCharacterStatus(" ", "x"))));
+        using var none = host.Register(new Extension("none", r => r.AddCharacterStatus(_ => null)));
+        var first = host.Register(new Extension("first", r => r.AddCharacterStatus(c => new UiCharacterStatus(c.Name + "\n" + new string('x', 200), " "))));
+        using var second = host.Register(new Extension("second", r => r.AddCharacterStatus(_ => new UiCharacterStatus("Waiting", "5 h", "For a tub"))));
+        var context = Context("Beep");
+
+        var status = host.CharacterStatus(context);
+        host.CharacterStatus(context);
+
+        Assert.True(host.HasCharacterStatuses);
+        Assert.Equal(UiHost.MaxTownLineText, status!.Label.Length);
+        Assert.StartsWith("Beep x", status.Label, StringComparison.Ordinal);
+        Assert.Null(status.Value);
+        Assert.Equal(["broken", "blank", "second"], reports.Select(r => r.Extension));
+
+        first.Dispose();
+        Assert.Equal(new UiCharacterStatus("Waiting", "5 h", "For a tub"), host.CharacterStatus(context));
+    }
+
+    [Fact, Slow]
+    public void The_hud_shows_a_mod_status_only_for_a_character_without_a_game_status()
+    {
+        var install = GameInstall.Locate();
+        Assert.SkipWhen(install is null, "No Kenshi install configured");
+        using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: [new PlayerSystem()]);
+        var own = session.World.Characters.Spawn(new() { Position = Vector3.Zero }, new() { Name = "Player", IsPlayer = true }, 0);
+        session.World.Player.Faction = 0;
+        session.World.Player.Selection.Add(own);
+        session.World.RunTick();
+        var resources = OgreScriptResources.ForInstall(install, LoadOrder.FromInstall(install));
+        var ui = new PlayerInterface(session, (_, _) => 0, c => c.Position) { Width = 1600, Height = 900 };
+        ui.LoadUi(UiMode.Faithful, name => resources.Find(name));
+        ui.Frontend.ConfigureFrontend(SyntheticTown.Database(), () => [], "");
+        try
+        {
+            Assert.DoesNotContain(Fresh(ui), c => c.Name == "BountyText-label-0");
+
+            using var mod = ui.RegisterUiExtension(new Extension("mod", r => r.AddCharacterStatus(_ => new UiCharacterStatus("Waiting", "5 h"))));
+            var frame = Fresh(ui);
+
+            Assert.Equal("Waiting", frame.Last(c => c.Name == "BountyText-label-0").Caption);
+            Assert.Equal("5 h", frame.Last(c => c.Name == "BountyText-value-0").Caption);
+        }
+        finally
+        {
+            ui.DisposeUi();
+        }
+    }
+
     [Fact, Slow]
     public void The_hud_shows_the_status_value_beside_slave_and_nothing_without_a_mod()
     {
