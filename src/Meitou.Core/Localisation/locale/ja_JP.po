@@ -1053,6 +1053,12 @@ msgstr "オリジナルは起動時にゲームのロゴを表示します（オ
 msgid "Mod loading screens"
 msgstr "MOD のロード画面"
 
+msgid "Loading screens"
+msgstr "ロード画面"
+
+msgid "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou)."
+msgstr "この MOD のロード画面の画像を Meitou のロード画面に表示します（インターフェース設定「MOD のロード画面」が Meitou のとき）。"
+
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "オリジナルはゲームのロード画面の画像だけを表示します。Meitou は有効な MOD が追加した画像も表示します（Meitou UI）。"
 

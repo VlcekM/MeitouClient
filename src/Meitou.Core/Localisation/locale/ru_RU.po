@@ -1053,6 +1053,12 @@ msgstr "«Оригинал» показывает логотипы игры пр
 msgid "Mod loading screens"
 msgstr "Экраны загрузки из модов"
 
+msgid "Loading screens"
+msgstr "Экраны загрузки"
+
+msgid "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou)."
+msgstr "Показывает картинки загрузки этого мода на экране загрузки Meitou (настройка интерфейса «Экраны загрузки из модов» в положении Meitou)."
+
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "«Оригинал» показывает только картинки загрузки самой игры. Meitou показывает и картинки, которые добавляют включённые моды (интерфейс Meitou)."
 

@@ -1053,6 +1053,12 @@ msgstr "Originale mostra i loghi del gioco all'avvio (interfaccia originale); un
 msgid "Mod loading screens"
 msgstr "Schermate di caricamento delle mod"
 
+msgid "Loading screens"
+msgstr "Schermate di caricamento"
+
+msgid "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou)."
+msgstr "Mostra le immagini di caricamento di questa mod nella schermata di caricamento di Meitou (impostazione dell'interfaccia Schermate di caricamento delle mod su Meitou)."
+
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "Originale mostra solo le immagini di caricamento del gioco. Meitou mostra anche le immagini aggiunte dalle mod attive (interfaccia di Meitou)."
 

@@ -1919,6 +1919,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         ModsPage.Settings.ResetModSettings();
         Config.SplashScreens = false;
         Config.ModLoadingScreens = true;
+        Config.HiddenLoadingScreenMods.Clear();
         Config.MainMenuTransitions = true;
         Config.InGameTransitions = true;
         Config.MainMenuTransitionSpeed = 1.5f;

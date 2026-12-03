@@ -1053,6 +1053,12 @@ msgstr "원작은 시작할 때 게임 로고를 표시합니다(원작 UI). 키
 msgid "Mod loading screens"
 msgstr "모드 로딩 화면"
 
+msgid "Loading screens"
+msgstr "로딩 화면"
+
+msgid "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou)."
+msgstr "이 모드의 로딩 화면 그림을 Meitou 로딩 화면에 표시합니다(인터페이스 설정 '모드 로딩 화면'이 Meitou일 때)."
+
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "원작은 게임의 로딩 화면 그림만 표시합니다. Meitou는 활성화된 모드가 추가한 그림도 표시합니다(Meitou UI)."
 

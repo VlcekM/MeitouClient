@@ -10,7 +10,7 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The loading screen drawn while the game starts and between scenes (docs/engine.md "Loading", docs/game/ui-screens.md "Loading screen"). <see
 /// cref="Faithful"/>: the original's <c>Kenshi_LoadingScreen</c> as it shows it (a picture of the <c>Kenshi_LoadingScreen</c> image set, the layout's
-/// own panel with "Loading" and its dots and a tip, hidden at once when done). Meitou: one of the pictures (<see cref="Pictures"/>), the layout's
+/// own panel with "Loading" and its dots and a tip, hidden at once when done). Meitou: one of the pictures (<see cref="LoadingPictures"/>), the layout's
 /// panel made small at the bottom right with the tip, and Meitou's panel at the bottom left: LOADING..., a spinner and an approximate progress bar
 /// under it (engine choice); both slide out when done. The bar eases towards the end of the running step by the time the step usually takes, so it
 /// moves while a step runs; it never goes back.
@@ -60,14 +60,15 @@ sealed class LoadingScreen : IDisposable
     /// </summary>
     readonly string[] _tips, _pictures, _groups;
     /// <summary>
-    /// The other <c>loading_screen*.dds</c> pictures the resource folders hold (mods'), added to <see cref="_pictures"/> while
-    /// <see cref="_modPictures"/> says so.
+    /// The other <c>loading_screen*.dds</c> pictures the resource folders hold (mods'), each added to <see cref="_pictures"/> while
+    /// <see cref="_shows"/> says so.
     /// </summary>
-    readonly string[] _extraPictures;
+    readonly IReadOnlyList<LoadingPicture> _extraPictures;
     /// <summary>
-    /// Whether the Meitou pictures include <see cref="_extraPictures"/> (the Mod loading screens setting's Meitou side), read at each showing.
+    /// Whether the Meitou pictures include one of <see cref="_extraPictures"/> (the Mod loading screens setting's Meitou side and its mod's
+    /// switch on the Mods page), asked at each showing.
     /// </summary>
-    readonly Func<bool> _modPictures;
+    readonly Func<LoadingPicture, bool> _shows;
     /// <summary>
     /// This showing's picture and image-set group; null when there are none.
     /// </summary>
@@ -88,10 +89,6 @@ sealed class LoadingScreen : IDisposable
     /// The original's image set of the Faithful pictures.
     /// </summary>
     const string ImageSet = "Kenshi_LoadingScreen";
-    /// <summary>
-    /// How many numbered pictures the screen looks for (<c>loading_screen0</c> up).
-    /// </summary>
-    const int NumberedPictures = 16;
     /// <summary>
     /// Windows-1252, its code page provider registered once.
     /// </summary>
@@ -115,12 +112,12 @@ sealed class LoadingScreen : IDisposable
     /// A screen with its resources and what it picks from, the first showing's tip and picture picked.
     /// </summary>
     LoadingScreen(DebugOverlay overlay, UiPainter? painter, MyGuiResources? resources, MyGuiLayout? layout, string[] tips,
-        (string[] Numbered, string[] Extra) pictures, string[] groups, Func<bool> modPictures)
+        LoadingPictures pictures, string[] groups, Func<LoadingPicture, bool> shows)
     {
         (this._overlay, this._painter, this._resources, this._layout,
             this._tips, this._pictures, this._extraPictures, this._groups) =
-            (overlay, painter, resources, layout, tips, pictures.Numbered, pictures.Extra, groups);
-        _modPictures = modPictures;
+            (overlay, painter, resources, layout, tips, [.. pictures.Numbered], pictures.Extra, groups);
+        _shows = shows;
         Pick();
     }
 
@@ -132,19 +129,18 @@ sealed class LoadingScreen : IDisposable
     void Pick()
     {
         _tip = _tips.Length > 0 ? Loc.Tr(_tips[_random.Next(_tips.Length)]) : "";
-        string[] pictures = _modPictures() ? [.. _pictures, .. _extraPictures] : _pictures;
+        string[] pictures = [.. _pictures, .. _extraPictures.Where(_shows).Select(p => p.Name)];
         _picture = pictures.Length > 0 ? pictures[_random.Next(pictures.Length)] : null;
         _group = _groups.Length > 0 ? _groups[_random.Next(_groups.Length)] : null;
         _shownAt = _clock.Elapsed.TotalSeconds;
     }
 
     /// <summary>
-    /// The screen with the original's layout, picture and tips when they are found (else the spinner and bar on black). <paramref name="found"/>: every
-    /// <c>loading_screen*.dds</c> file of the resource folders (<see cref="Pictures"/>); <paramref name="modPictures"/>: the Mod loading screens
-    /// setting's Meitou side.
+    /// The screen with the original's layout, picture and tips when they are found (else the spinner and bar on black), the Meitou mode's picture
+    /// one of <paramref name="pictures"/>' numbered ones or of its others that <paramref name="shows"/> lets through.
     /// </summary>
     public static LoadingScreen Create(DebugOverlay overlay, Func<string, string?> resolve, string? dataDirectory, bool faithful,
-        IEnumerable<string> found, Func<bool> modPictures)
+        LoadingPictures pictures, Func<LoadingPicture, bool> shows)
     {
         // tips.txt through the resource lookup: the active language's own copy (locale/<code>/tips.txt) replaces data/tips.txt; a tip that is also a
         // message of the catalog (main.pot lists the tips) is translated. The original keeps every non-empty line (FUN_14091a280; a written "\n" is a
@@ -156,14 +152,13 @@ sealed class LoadingScreen : IDisposable
         {
             var resources = MyGuiResources.Load("kenshi_init.xml", resolve, "kenshi_fonts.xml");
             var layout = resolve("Kenshi_LoadingScreen.layout") is { } file ? MyGuiTemplates.Expand(MyGuiReader.ReadLayout(file), resources) : null;
-            var pictures = Pictures(resolve, found);
             // Faithful: the image set's groups in file order, repeats kept.
             string[] groups = resources.Resources.TryGetValue(ImageSet, out var set)
                 ? [.. set.Elements("Group").Select(g => (string?)g.Attribute("name")).OfType<string>()] : [];
             var painter = new UiPainter(overlay, resources, resolve);
             var stamp = resolve("MailartRubberstamp-Regular.ttf") is { } stampFile ? DebugOverlay.FromFont(overlay.Gpu, stampFile, 64) : null;
             var step = DebugOverlay.TryCreate(overlay.Gpu, resolve, StepBakedPixels);
-            return new(overlay, painter, resources, layout, tips, pictures, groups, modPictures)
+            return new(overlay, painter, resources, layout, tips, pictures, groups, shows)
             {
                 _stamp = stamp,
                 _step = step,
@@ -173,51 +168,9 @@ sealed class LoadingScreen : IDisposable
         catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException)
         {
             Console.Error.WriteLine($"loading   the original loading screen did not load ({e.Message}); spinner only");
-            return new(overlay, null, null, null, tips, ([], []), [], modPictures) { Faithful = faithful };
+            return new(overlay, null, null, null, tips, LoadingPictures.Empty, [], shows) { Faithful = faithful };
         }
     }
-
-    /// <summary>
-    /// The Meitou pictures: the numbered ones the original ships (<c>loading_screen0..10</c>, some numbers missing; a mod's file of the same name
-    /// replaces one), as <paramref name="resolve"/> finds them, and apart from them the other <c>loading_screen*.dds</c> names of
-    /// <paramref name="found"/> (the files of the resource folders, so the enabled mods' own pictures), once each by name, in name order.
-    /// </summary>
-    internal static (string[] Numbered, string[] Extra) Pictures(Func<string, string?> resolve, IEnumerable<string> found)
-    {
-        var numbered = Enumerable.Range(0, NumberedPictures)
-            .Select(i => $"loading_screen{i}.dds")
-            .Where(n => resolve(n) is not null)
-            .ToArray();
-        var extra = found
-            .Select(Path.GetFileName)
-            .OfType<string>()
-            .Where(n => n.StartsWith("loading_screen", StringComparison.OrdinalIgnoreCase)
-                && n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
-            .Where(n => !numbered.Contains(n, StringComparer.OrdinalIgnoreCase) && !IsNumbered(n))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        return (numbered, extra);
-    }
-
-    /// <summary>
-    /// Every <c>loading_screen*.dds</c> file (any case) of <paramref name="resources"/>' folders: the base game's, the language's and the enabled
-    /// mods' (<see cref="Data.Ogre.OgreScriptResources.ForInstall"/>).
-    /// </summary>
-    public static IEnumerable<string> PictureFiles(Data.Ogre.OgreScriptResources resources)
-    {
-        var options = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive };
-        return resources.Locations
-            .Where(l => Directory.Exists(l.Path))
-            .SelectMany(l => Directory.EnumerateFiles(l.Path, "loading_screen*.dds", options));
-    }
-
-    /// <summary>
-    /// Whether <paramref name="name"/> is one of the numbered names <see cref="Pictures"/> looks for anyway.
-    /// </summary>
-    static bool IsNumbered(string name) =>
-        int.TryParse(name["loading_screen".Length..^".dds".Length], NumberStyles.None, CultureInfo.InvariantCulture, out int n)
-            && n < NumberedPictures;
 
     /// <summary>
     /// The non-empty lines of a tips file: by its byte order mark when it has one, else UTF-8 when it is valid UTF-8, else Windows-1252 (the French,

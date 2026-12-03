@@ -1303,6 +1303,12 @@ msgstr "忠实会在启动时显示游戏的 logo（忠实界面）；按任意�
 msgid "Mod loading screens"
 msgstr "模组加载画面"
 
+msgid "Loading screens"
+msgstr "加载画面"
+
+msgid "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou)."
+msgstr "在 Meitou 加载画面上显示此模组的加载画面图片（界面设置“模组加载画面”为 Meitou 时）。"
+
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "忠实只显示游戏自带的加载画面图片。Meitou 还会显示已启用的模组添加的图片（Meitou 界面）。"
 

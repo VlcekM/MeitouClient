@@ -1298,6 +1298,12 @@ msgstr "O modo Faithful exibe os logotipos do jogo ao iniciar (interface Faithfu
 msgid "Mod loading screens"
 msgstr "Telas de carregamento de mods"
 
+msgid "Loading screens"
+msgstr "Telas de carregamento"
+
+msgid "Shows this mod's loading screen pictures on the Meitou loading screen (Interface setting Mod loading screens on Meitou)."
+msgstr "Exibe as imagens de carregamento deste mod na tela de carregamento do Meitou (configuração de interface Telas de carregamento de mods no modo Meitou)."
+
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "O modo Faithful exibe apenas as imagens de carregamento do jogo. O modo Meitou também exibe as imagens que os mods ativados adicionam (interface Meitou)."
 
