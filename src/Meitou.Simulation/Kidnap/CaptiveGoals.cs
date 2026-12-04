@@ -304,11 +304,11 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             case TaskType.GatherSlavesFromCages or TaskType.GatherSlavesFromCagesIfFemaleOrBeast:
                 return SlavesUp(world, squad) <= 3 ? 1 : 0;
             case TaskType.GatherSlavesFromCagesIfItsAnExportTown:
-                return captives.ExportTown(world, cold, CaptiveSystem.TownAt(data, world.Characters.Next[s].Position)) ? 1 : 0;
+                return captives.ExportTown(world, cold, StatusSite(world, s, cold)) ? 1 : 0;
             case TaskType.WorkTheSlaves or TaskType.GoToSomewhereForDeliveringSlaves or TaskType.GiveAllMySlavesTo:
                 return captives.DeliverDesire(world, squad);
             case TaskType.GiveAllMySlavesToIfItsAnImportTown:
-                return InPrisonOrCamp(world, s) ? captives.DeliverDesire(world, squad) : 0;
+                return InPrisonOrCamp(world, s, cold) ? captives.DeliverDesire(world, squad) : 0;
             default:
                 return 1;
         }
@@ -326,9 +326,15 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// <summary>
     /// AI slot 66's gate (<c>FUN_140597c70</c>, <b>Verified</b>): the town the character stands in (its status town) is a prison or a slave camp.
     /// </summary>
-    bool InPrisonOrCamp(World world, int s) =>
-        CaptiveSystem.TownAt(data, world.Characters.Next[s].Position) is >= 0 and var site
+    bool InPrisonOrCamp(World world, int s, CharacterCold cold) =>
+        StatusSite(world, s, cold) is >= 0 and var site
         && data.Sites[site].Town.Type is TownType.Prison or TownType.SlaveCamp;
+
+    /// <summary>
+    /// The placed town the character stands in (its status town, <see cref="AiSystem.StatusTownAt"/>); -1 when none or not a placed town.
+    /// </summary>
+    int StatusSite(World world, int s, CharacterCold cold) =>
+        AiSystem.StatusTownAt(data, world, world.Characters.Next[s].Position, cold.StatusTown).Site;
 
     /// <summary>
     /// The chooser's desire of <see cref="DutyAsk.Row"/>: the goal's own from its pick (its finder's factor is the chooser's), with the gates on the
@@ -456,7 +462,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     Found? ToGather(World world, int s, CharacterCold cold, TaskType type)
     {
         var at = world.Characters.Next[s].Position;
-        int site = CaptiveSystem.TownAt(data, at);
+        int site = StatusSite(world, s, cold);
         bool export = type == TaskType.GatherSlavesFromCagesIfItsAnExportTown;
         if (export && site < 0) return null;
 
