@@ -403,28 +403,77 @@ public static class CharacterGenerator
     {
         var pack = PickAbsolute(rng, character.GetReferences("backpack").Where(r => r.Values.Value0 > 0)
             .Select(r => (db.Find(r.TargetStringId), r.Values.Value1 == 0 ? 100f : r.Values.Value1))
-            .Where(p => p.Item1 is not null && RaceLimiter.Allows(p.Item1, race)));
+            .Where(p => p.Item1 is not null && RaceLimiter.Allows(p.Item1, race, character, "backpack_attach")));
         if (pack is not null) loadout.Backpack = new LoadoutItem(pack) { Colour = ColourOf(db, character, loadout, pack) };
     }
 
     /// <summary>
     /// Clothing, one item per slot in the game's order; race flags drop hats, shirts and shoes, and two rolled prosthetic legs drop shoes too
     /// (<see cref="BothLegsFitted"/>). The armour's grade may go up by a chance roll. Then one item for each code mod slot that asks
-    /// (<see cref="ClothingRolls"/>), in registration order, worn in its section.
+    /// (<see cref="ClothingRolls"/>), in registration order, worn in its section. While a mod's wear rule can allow items
+    /// (<see cref="WearRules.CanAllow"/>), a slot the race closes is rolled in its place too, from only the items a rule allows there.
     /// </summary>
     static void RollClothing(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout)
     {
-        var slots = new List<AttachSlot>();
-        if (!race.GetBool("no shirts")) slots.Add(AttachSlot.Shirt);
-        if (!race.GetBool("no hats")) slots.Add(AttachSlot.Hat);
-        if (!race.GetBool("no shoes") && !BothLegsFitted(loadout)) slots.Add(AttachSlot.Boots);
-        slots.AddRange([AttachSlot.Body, AttachSlot.Legs, AttachSlot.Belt]);
+        var slots = new List<(AttachSlot Slot, bool Closed)>();
+        AddSlot(slots, AttachSlot.Shirt, race.GetBool("no shirts"));
+        AddSlot(slots, AttachSlot.Hat, race.GetBool("no hats"));
+        if (!BothLegsFitted(loadout)) AddSlot(slots, AttachSlot.Boots, race.GetBool("no shoes"));
+        slots.AddRange([(AttachSlot.Body, false), (AttachSlot.Legs, false), (AttachSlot.Belt, false)]);
 
-        foreach (var slot in slots)
-            RollClothingSlot(db, character, race, rng, loadout, (int)slot, null);
+        foreach (var (slot, closed) in slots)
+            RollClothingSlot(db, character, race, rng, loadout, (int)slot, null, closed);
 
         foreach (var (slot, section) in ClothingRolls.All)
-            RollClothingSlot(db, character, race, rng, loadout, slot, section);
+            RollClothingSlot(db, character, race, rng, loadout, slot, section, false);
+    }
+
+    /// <summary>
+    /// Adds a clothing slot to roll: an open one always, one the race closes (<paramref name="closed"/>) only while a mod's wear rule can allow.
+    /// </summary>
+    static void AddSlot(List<(AttachSlot Slot, bool Closed)> slots, AttachSlot slot, bool closed)
+    {
+        if (!closed || WearRules.CanAllow) slots.Add((slot, closed));
+    }
+
+    /// <summary>
+    /// The inventory section a LIMB_REPLACEMENT is fitted in (the limb order: left arm, right arm, left leg, right leg), for a wear rule's ask;
+    /// "" for another slot.
+    /// </summary>
+    static string LimbSectionOf(GameRecord limb) => (limb.GetInt("slot") - Gameplay.Bodies.LimbReplacement.FirstSlot) switch
+    {
+        0 => "left_arm_replace",
+        1 => "right_arm_replace",
+        2 => "left_leg_replace",
+        3 => "right_leg_replace",
+        _ => "",
+    };
+
+    /// <summary>
+    /// The inventory section a game clothing slot is worn in, for a wear rule's ask ("" for any other slot).
+    /// </summary>
+    static string SectionOf(int slot) => (AttachSlot)slot switch
+    {
+        AttachSlot.Hat => "head",
+        AttachSlot.Body => "armour",
+        AttachSlot.Legs => "legs",
+        AttachSlot.Shirt => "shirt",
+        AttachSlot.Boots => "boots",
+        AttachSlot.Belt => "belt",
+        AttachSlot.Backpack => "backpack_attach",
+        _ => "",
+    };
+
+    /// <summary>
+    /// Whether a character made from <paramref name="character"/> gets <paramref name="item"/> in <paramref name="section"/>: in a slot the race
+    /// closes (<paramref name="closed"/>) only an item a mod's wear rule allows there, elsewhere <see cref="RaceLimiter"/>'s answer.
+    /// </summary>
+    static bool Wears(GameRecord item, GameRecord race, GameRecord character, string section, bool closed)
+    {
+        if (!closed) return RaceLimiter.Allows(item, race, character, section);
+
+        var ask = WearAsk.Of(item.StringId, race.StringId, section: section) with { CharacterRecord = character.StringId };
+        return RaceLimiter.OpensClosed(ask);
     }
 
     /// <summary>
@@ -444,7 +493,7 @@ public static class CharacterGenerator
     /// worn in <paramref name="section"/> (null: the slot's own).
     /// </summary>
     static void RollClothingSlot(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout, int slot,
-        string? section)
+        string? section, bool closed)
     {
         int grade = character.GetInt("armour grade", 1), upgrade = character.GetInt("armour upgrade chance", 5);
 
@@ -453,7 +502,7 @@ public static class CharacterGenerator
         var options = character.GetReferences("clothing").Where(r => r.Values.Value0 != 0 && r.Values.Value1 > 0)
             .Select(r => (Ref: r, Item: db.Find(r.TargetStringId)))
             .Where(o => o.Item is { Type: FcsRecordType.Armour } && o.Item.GetInt("slot", (int)AttachSlot.Body) == slot
-                    && RaceLimiter.Allows(o.Item, race))
+                    && Wears(o.Item, race, character, section ?? SectionOf(slot), closed))
             .ToList();
         var chosen = PickRelative(rng, options.Select(o => ((GameReference?)o.Ref, (float)o.Ref.Values.Value1)));
         if (chosen is not { } c || c.Values.Value0 < 1) return;
@@ -536,7 +585,7 @@ public static class CharacterGenerator
         foreach (var r in character.GetReferences("robot limbs"))
         {
             if (db.Find(r.TargetStringId) is not { Type: FcsRecordType.LimbReplacement } limb) continue;
-            if (r.Values.Value0 >= 0 && (limb.GetReferences("material").Count == 0 || !RaceLimiter.Allows(limb, race)))
+            if (r.Values.Value0 >= 0 && (limb.GetReferences("material").Count == 0 || !RaceLimiter.Allows(limb, race, character, LimbSectionOf(limb))))
                 continue;
             int slot = limb.GetInt("slot") - Gameplay.Bodies.LimbReplacement.FirstSlot;
             if ((uint)slot < (uint)options.Length) (options[slot] ??= []).Add((r, r.Values.Value1));

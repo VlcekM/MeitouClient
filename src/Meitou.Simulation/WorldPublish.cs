@@ -947,7 +947,7 @@ public sealed partial class World
     /// every character's fill, selected or not.
     /// </summary>
     static string[] ClosedSlotsOf(CharacterCold cold) =>
-        [.. ClosableSlots.Where(slot => Items.InventoryCommands.SectionClosed(cold, slot)),
+        [.. ClosableSlots.Where(slot => Items.InventoryCommands.SectionClosed(cold, slot) && !Items.InventoryCommands.MayOpen(cold, slot)),
             .. Items.InventoryCommands.MainClosed(cold) ? MainGrid : []];
 
     /// <summary>

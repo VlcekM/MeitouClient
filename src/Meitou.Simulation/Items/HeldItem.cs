@@ -140,6 +140,10 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
     /// Whether a character of the RACE <paramref name="race"/> may wear it (null: no wearer).
     /// </summary>
     public bool WearableBy(string? race, bool animal = false) => ItemInstance.Wearable(WornOnlyBy, WornNeverBy, race, animal, Record);
+    /// <summary>
+    /// Whether the wearer of <paramref name="ask"/> may wear it (its <see cref="Data.Gameplay.WearAsk.Item"/> is taken as this item's record).
+    /// </summary>
+    public bool WearableBy(Data.Gameplay.WearAsk ask) => Data.Gameplay.RaceLimiter.Allows(WornOnlyBy, WornNeverBy, ask with { Item = Record });
 }
 
 /// <summary>

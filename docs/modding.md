@@ -949,13 +949,27 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   missing ones behave as in a UI mod's layout. Engine API, not in the original. Not seen in a running game.
 - **Wear rules:** `AddWearRule((item, race, animal) => bool)` (`WearRules`, `src/Meitou.Data/Gameplay`) answers "may a wearer of this race
   wear this item?" with the item's record id, the wearer's RACE id and whether it is an animal, after the item's own `races` / `races exclude`
-  lists pass ([RaceLimiter](game/ui-screens.md#6-inventory-trade-dialogue-build)). False refuses the item wherever those lists are checked:
+  lists pass (while a full rule, below, is registered, before them as well, so such a rule must answer for any item) ([RaceLimiter](game/ui-screens.md#6-inventory-trade-dialogue-build)). False refuses the item wherever those lists are checked:
   equipping (an NPC drawing a weapon, picking up, scavenging, a purchase worn at once), wearing a bag, dragging or moving an item into a slot
   (trade included), the worn clothing and armour of a loaded save, and the clothing, armour, backpack and robot limbs a generated character
   rolls. A generated character's weapons, a loaded save's back and hip weapons and a quick move's bag or prosthetic are checked against
   neither. Weapon slots, bags and mod slots are asked too, so a rule meant for clothing checks the item's type (`ctx.Data`); no item record
   changes, so it works with other mods' gear. It may run on any thread: quick, no world state, the same answer for the same arguments. A
   throw counts as yes and is logged once; with no rule the race lists alone decide.
+  The full form, `AddWearRule(ask => answer)` (`WearCheck`), is told more and can also allow. `WearAsk` holds the `Item`, the wearer's `Race`
+  and `Animal`, the `Section` it would be worn in (`head`, `shirt`, `boots`, `armour`, `legs`, `belt`, `back`, `hip`, `backpack_attach`, a
+  limb or mod section, `main` or `backpack_content` for a grid; "" when the check is for no one section), the `CharacterRecord` it was made
+  from, its lasting id value `Character`, its `Faction` (a position in the world's faction list) and `Player`. A character being generated
+  has no lasting id and faction -1. A saved item is checked as its character loads, with all of these; an item no rule then lets back into
+  its worn section is auto-added, and lost if no grid has room, as an item the race lists refuse. It answers `WearAnswer.Allow`, `Refuse` or `NoOpinion`: a refusal
+  from any rule (either form) wins; otherwise an allow lets the item on past the item's race lists and past a race's `no hats`, `no shirts`
+  or `no shoes` (the boots section of a character with neither original leg stays closed); otherwise the game decides as without it. While
+  any full rule is registered, a section closed only by the race is shown open in the inventory, each item being checked as it goes in; it
+  keeps an allowed item when the section is emptied (a leg severed, the new game's editor closing), and a generated character rolls the
+  slot from the items a rule allows there. The same thread and determinism rules apply, the same ask getting the same answer; a throw counts
+  as no opinion and is logged once. The asks come at equip, move, scavenge, save-load and character-generation time and, on the
+  interface's thread, every frame while the player drags an item over a character's inventory, never per tick; with no full rule every
+  place takes the path it had before. Engine API, not in the original.
 - **Character editor rows:** `AddEditorRows(context => rows)` (`ModLooks`, `src/Meitou.Data/Characters`) adds rows to the character editor's
   tabs, after the game's own, in registration order (mods in load order). The source is asked on the interface's thread for the character shown
   (`LookRowContext`: its `Race`, `Female`, the `Look` record being edited, read only, and `Creation`, true in a new game's creation, false for a
