@@ -977,10 +977,10 @@ public sealed partial class World
             ItemsOf(grid, cold.Faction, population, steal))
         {
             TotalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying),
-            CarryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry),
+            CarryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms),
             Burden = stats is null || items <= 0 && !carrying
                 ? 1
-                : Encumbrance.Factor(constants!, items, carrying, stats.Strength, strengthMult, carry),
+                : Encumbrance.Factor(constants!, items, carrying, stats.Strength, strengthMult, carry, stats.Terms),
         };
     }
 

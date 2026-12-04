@@ -401,9 +401,45 @@ public sealed class CharacterCold
     public void UseSkill(Meitou.Data.Gameplay.Bodies.StatsEnumerated stat, long tick) => (SkillInUse, SkillInUseTick) = (stat, tick);
 
     /// <summary>
-    /// The race, stats and medical state (null for anything without a race record): see <see cref="BodySystem"/>.
+    /// The race, stats and medical state (null for anything without a race record): see <see cref="BodySystem"/>. While code mods' modifiers
+    /// change this character's race numbers or traits, the race as modified (docs/modding.md "Modifiers"); setting it sets the race as loaded.
     /// </summary>
-    public Meitou.Data.Gameplay.Bodies.RaceData? Race { get; set; }
+    public Meitou.Data.Gameplay.Bodies.RaceData? Race
+    {
+        get => _modifiedRace ?? _race;
+        set
+        {
+            _race = value;
+            _modifiedRace = null;
+            ModifierStamp = -1;
+        }
+    }
+
+    /// <summary>
+    /// The race as loaded, before code mods' modifiers (<see cref="Race"/>).
+    /// </summary>
+    Meitou.Data.Gameplay.Bodies.RaceData? _race;
+
+    /// <summary>
+    /// The race as code mods' modifiers change it for this character, or null when none does (<see cref="Bodies.ModifierTable"/>).
+    /// </summary>
+    Meitou.Data.Gameplay.Bodies.RaceData? _modifiedRace;
+
+    /// <summary>
+    /// The race as loaded, before code mods' modifiers.
+    /// </summary>
+    internal Meitou.Data.Gameplay.Bodies.RaceData? BaseRace => _race;
+
+    /// <summary>
+    /// Sets the race as modified (null: none), kept until the race is set again.
+    /// </summary>
+    internal void SetModifiedRace(Meitou.Data.Gameplay.Bodies.RaceData? race) => _modifiedRace = race;
+
+    /// <summary>
+    /// The <see cref="Bodies.ModifierTable"/> revision this character's modifiers were last worked out for (-1 once its race is set), so the
+    /// table catches up a new character, a changed race, and one kept off the map while a race's modifiers changed.
+    /// </summary>
+    internal int ModifierStamp { get; set; } = -1;
 
     /// <summary>
     /// An animal's ANIMAL_CHARACTER fields (null for people), set with its body. Its age (the original's <c>CharacterAnimal+0x700</c>) is

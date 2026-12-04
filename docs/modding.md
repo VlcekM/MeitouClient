@@ -1882,6 +1882,34 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   mod's `IModSaveData` (or work it out again from worn gear) and set it again after a load, for example in `IWorldReady`. Change it, and even
   read `CarryModifiers` (it is made on first use), only from the mod's system outside the parallel phases. A new body starts without modifiers.
   Engine API, not in the original.
+- **Modifiers:** `world.Modifiers` (`ModifierTable`, `src/Meitou.Simulation/Bodies`) holds keyed modifiers for every character of a race
+  (`ForRace(raceId)`, the RACE string id, reaching characters made later too) or for one character (`ForCharacter(id)`, kept with its body).
+  Each is a `ModifierSet`: `Set(key, target, op, amount, priority)` / `Remove(key, target, op)` / `RemoveAll(key)`, keys shared by every mod
+  (prefix yours with your mod id). A target is a stat (`ModifierTarget.Of(StatsEnumerated)`, a code mod's skill by `Of(ModSkill)`), a body
+  number (`Of(BodyNumber)`: carrying capacity, heal, bleed and hunger rates, blood capacity, run, walk and swim speed, vision range, speed in
+  combat, extra attack slots, damage taken, slave price) or a race trait: a switch (`Of(RaceSwitch)`: robot, swims, carriable, enters
+  buildings, self healing, no hats, no shirts, no shoes), an immunity to a kind of weather (`ImmuneTo(kind)`) or a special food
+  (`Eats(itemId)`). Numbers combine whatever the order mods set them: `Set` (`ModifierOp.Set`) puts a value in place of the game's own, the
+  one of highest priority winning (ties: the greater key, ordinal, and for one key in both scopes the character's); then the value x (1 + the summed `Scale`s) x the product of the
+  `Multiply`s + the summed `Add`s, held at least the highest `Floor` and at most the lowest `Cap` (the cap wins over a floor above it).
+  Scales are summed within plus or minus 1,000, multiplies within plus or minus 1,000,000 and adds within plus or minus 1,000,000. Traits take
+  `Set` only (`SetTrait(key, trait, on, priority)`): the winner turns the race's own value on or off, so a mod can also take an immunity or a
+  special food away. Race and character modifiers on one target combine as one list. Vet and HiveMedic are Medic's stat; Weapons and
+  Survival, which have no value of their own, are refused. A stat's modifiers act where `Stats.Modifiers`'
+  amounts do (before the injury, hunger, gear and animal-age multipliers, never trained in or saved), with those amounts counted among the
+  table's adds; carrying capacity's act on the game's capacity with `CarryModifiers` folded in (its scales with the table's, its kilograms with
+  the adds), never below 0; damage taken multiplies a blow's damage after armour and toughness and the harm of acid, fire and gas (dust
+  and rain only blind), never below 0; the race's numbers and traits are read through a copy of the race with them applied
+  (`cold.Race`, so every system that reads the race takes them; the race as loaded stays the game's: `ForRace` matches it, not the copy).
+  Blood capacity changes minimum and maximum blood together and run speed both ends of the running range, each through the same terms;
+  extra attack slots round down. A saved platoon's member healing before it is made takes its race's modifiers. Cost: one null check per
+  reader (stat reads, carrying, damage, weather) until a mod sets a modifier; after that, one compare per character each tick after the
+  inputs (new characters, a changed race and characters back on the map pick theirs up there), and a change to a set works out the terms
+  of the characters it reaches at once, so change modifiers on events, not every tick. Get and change sets only from serial phases (a
+  system's serial step or inputs, `IWorldReady`): `ForRace` and `ForCharacter` make a set on first use. What they give (stats, the race,
+  carrying, damage) is read from any phase. They enter the state hash once a modifier is set, and are not saved: keep them in the mod's
+  `IModSaveData` and set them again after a load, for example in `IWorldReady`. A new body (a race change at character creation) starts
+  without its character modifiers. Engine API, not in the original.
 - **Sounds:** `world.PostSound(eventName, characterId)` plays a named sound event on a character, `world.PostSound(eventName, point)` at a world
   point and `world.PostInterfaceSound(eventName)` on the interface (heard alike wherever the camera is), each with an optional switch
   (`switchGroup`, `switchValue`); `ModContext` has the same three calls for code off the tick (an interface press), sent to the running world.

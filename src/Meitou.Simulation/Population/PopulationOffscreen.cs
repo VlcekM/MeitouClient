@@ -309,7 +309,7 @@ public sealed partial class PopulationSystem
         float hours = (world.Tick - stored.StoredTick) * BodySystem.HoursPerTick;
         foreach (var m in stored.Members)
         {
-            if (m.Cold is { Medical: { } medical, Race: { } race } cold)
+            if (m.Cold is { Medical: { } medical } cold && world.Modifiers.RaceOf(cold) is { } race)
             {
                 var context = new MedicalContext(_data.Bodies.Constants, _data.Bodies.Options, race)
                 {
@@ -346,7 +346,7 @@ public sealed partial class PopulationSystem
                     || CharacterAssembly.RaceDataOf(_data.Db, raceId, _recoverRaces) is not { } race)
                     continue;
 
-                var context = new MedicalContext(constants, options, race)
+                var context = new MedicalContext(constants, options, world.Modifiers.RaceOf(race))
                 {
                     Toughness = m.Stats?.ScaledToughness ?? 1,
                     Strength = m.Stats?.Strength ?? 50,

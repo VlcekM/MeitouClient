@@ -682,7 +682,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         if (load <= 0 && !carrying) return 1;
 
         float strengthMult = medical.StatMultiplier(StatsEnumerated.Strength);
-        return Encumbrance.Factor(Constants, load, carrying, stats.Strength, strengthMult, stats.CarryModifiersOrNull);
+        return Encumbrance.Factor(Constants, load, carrying, stats.Strength, strengthMult, stats.CarryModifiersOrNull, stats.Terms);
     }
 
     /// <summary>

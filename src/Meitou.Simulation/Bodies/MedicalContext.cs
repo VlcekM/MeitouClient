@@ -51,6 +51,12 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public float Toughness { get; init; } = 1;
 
     /// <summary>
+    /// What the damage of a blow is multiplied by once armour and toughness have taken theirs: the code mods' modifiers on
+    /// <see cref="BodyNumber.DamageTaken"/> (docs/modding.md "Modifiers"); 1 without them.
+    /// </summary>
+    public float DamageTaken { get; init; } = 1;
+
+    /// <summary>
     /// The strength stat, for the blood capacity.
     /// </summary>
     public float Strength { get; init; } = 50;
