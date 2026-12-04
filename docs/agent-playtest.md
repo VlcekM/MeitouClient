@@ -73,6 +73,8 @@ c help                                # one usage line per command; `c help <nam
 | `clear` | `clear` |
 | `clear-building` | `clear-building <building key>` |
 | `click` | `click <x> <y> [--button left\|right] [--double]` |
+| `press` | `press <x> <y> [--button left\|right]`: the button stays down until a `release` (a held right button opens a target's menu) |
+| `release` | `release <x> <y> [--button left\|right]`: lets the pressed button go there (over a menu row it picks the row) |
 | `clipboard` | `clipboard` |
 | `container-put` | `container-put <container fixture id> "<item>" [qty]` |
 | `craft` | `craft <bench id> [recipe key\|name] [count]` |

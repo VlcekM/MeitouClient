@@ -684,6 +684,10 @@ sealed class AgentChannel(GameHost host)
         Add("click", "click <x> <y> [--button left|right] [--double]", "press and release a pointer button at screen pixel x y through the game's "
             + "own input path (widgets, world picking, build-mode placement behave as for a user click); windowed and headless; "
             + "played over the next frames, the reply says it was queued (the window's real pointer is not moved)", ControlClick);
+        Add("press", "press <x> <y> [--button left|right]", "move the pointer to screen pixel x y and press a pointer button there, keeping it down "
+            + "until a release (a held right button opens a target's menu; a press and a release elsewhere drag); as click's steps", ControlPress);
+        Add("release", "release <x> <y> [--button left|right]", "move the pointer to screen pixel x y and let a pointer button go there (over a "
+            + "menu row it picks the row); as click's steps", ControlRelease);
 
         Add("events", "events on|off", "switch the event lines in out on or off (default on)", ControlEventsCommand);
 
@@ -763,6 +767,44 @@ sealed class AgentChannel(GameHost host)
 
         host.DevConsoleHost.HeadlessMouse = new System.Numerics.Vector2(x, y);
         con.Print($"pointer {x:0} {y:0}");
+    }
+
+    /// <summary>
+    /// The <c>press</c> command (usage and help at its registration in <see cref="RegisterControlCommands"/>).
+    /// </summary>
+    void ControlPress(IReadOnlyList<string> args, DevConsole con) => ControlPointerHalf(args, con, "press", 'd');
+
+    /// <summary>
+    /// The <c>release</c> command (usage and help at its registration in <see cref="RegisterControlCommands"/>).
+    /// </summary>
+    void ControlRelease(IReadOnlyList<string> args, DevConsole con) => ControlPointerHalf(args, con, "release", 'u');
+
+    /// <summary>
+    /// Queues a move to the point the arguments give, a frame for hover to follow, then the button step <paramref name="step"/> (press or release).
+    /// </summary>
+    void ControlPointerHalf(IReadOnlyList<string> args, DevConsole con, string name, char step)
+    {
+        bool right = false;
+        var pos = new List<string>();
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (args[i] == "--button" && i + 1 < args.Count && args[i + 1] is "left" or "right")
+                right = args[++i] == "right";
+            else pos.Add(args[i]);
+        }
+
+        if (pos.Count != 2 || !float.TryParse(pos[0], System.Globalization.CultureInfo.InvariantCulture, out float x)
+            || !float.TryParse(pos[1], System.Globalization.CultureInfo.InvariantCulture, out float y) || !float.IsFinite(x) || !float.IsFinite(y))
+        {
+            con.Error($"usage: {name} <x> <y> [--button left|right] (finite coordinates)");
+            return;
+        }
+
+        var at = new System.Numerics.Vector2(x, y);
+        host.DevConsoleHost.PointerSteps.Enqueue(('m', right, at));
+        host.DevConsoleHost.PointerSteps.Enqueue(('i', right, at));
+        host.DevConsoleHost.PointerSteps.Enqueue((step, right, at));
+        con.Print($"queued {(right ? "right" : "left")} {name} at {x:0} {y:0}");
     }
 
     /// <summary>
