@@ -1618,11 +1618,27 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - `DialogueLine`: a dialogue line's text, in speech bubbles, the conversation window (the line, the choice buttons and the log) and the
     message log. `Key` is the line's record string id and `Text` the text it was given (one of its texts, picked as the game picks it), before its
     tokens: return a text with the tokens you want (`/YOURNAME/`, a word swap's `/NAME/`), and each takes the value the game's own text got for
-    the token of that name (in order; a token the game's text did not have is empty). A word swap's line is asked too, under its own id. The
+    the token of that name (in order; a token the game's text did not have is empty, unless a mod's dialogue token gives it: below). A word swap's line is asked too, under its own id. The
     game's text still decides everything: whether a choice is offered, how long a bubble stays, the dialogue log. A character's name built from
     tokens is not asked; the names tokens fill in (`/MYNAME/`, `/YOURNAME/`, `/TARGETFACTION/`, `/PLAYERFACTION/`) are asked on their own, as a `Record` or `Name`.
+    A source added with `AddText(source, dialogue: true)` is also told who says the line to whom: `Dialogue` (a `ShownDialogue`, null for
+    every other kind and while no source asked for it) has the `Speaker` and `Listener` (each a `DialogueParty`: lasting id value `Character`,
+    0 when no mod gave one; the CHARACTER `Record`; its `Race` and `Faction` string ids; `Player`; `DialogueParty.None` for a line said to
+    no one), the conversation's `Event` number and the DIALOGUE `Root` it runs ("" none). From then on every source's answer for a line is
+    kept per text, speaker, listener and conversation rather than per text, so one line can read differently for two speakers; two characters
+    alike in all of these (no lasting id, the same record, race and faction) share one answer, so a mod that tells single characters apart gives
+    them lasting ids. While no source asks, lines are asked and kept once per text as before.
+  - Dialogue tokens of a mod's own: in `Register`, `registration.AddDialogueToken(context => text)` is asked for a `/NAME/` in a dialogue line
+    as shown that the game gives no value (not COST, MYNAME, YOURNAME, TARGETFACTION or PLAYERFACTION, and no WORD_SWAPS record of that
+    name), whether the line's data or a text source put it there, in bubbles and the conversation window alike. `DialogueTokenContext` has the
+    `Token` name, the record string id of the `Line` whose text holds it (a word swap's line for a token inside one) and the `Dialogue` as
+    above. Resolvers are asked in load order and the first answer that is not
+    null is the token's text (so name a mod's tokens after the mod); none: empty, as the game shows it. Display only, like the text sources:
+    the game's own text, which decides how long a bubble stays and whether a choice is offered, keeps the token empty. A resolver runs each
+    time a line with such a token is said, on any thread, one call at a time, so it reads only its context and the mod's own state; one that
+    throws is reported once and dropped. With none, dialogue costs one more check per line.
   Display only: records, saves, the state hash and every decision keep the game's text. The answer for a kind, key, text, tag, field, character and
-  place is kept until `registration.RefreshText()`, which a mod calls when its answers change (a word learned, an item identified, a save loaded whose state its
+  place (and a dialogue line's `Dialogue` while a source asks for it) is kept until `registration.RefreshText()`, which a mod calls when its answers change (a word learned, an item identified, a save loaded whose state its
   answers read); text already handed out (a line said, a notice posted) keeps what it got. So a source runs once per text shown, not per frame,
   but it may be asked on any thread (messages and dialogue are made on the simulation's threads), one call at a time (other text waits meanwhile, so
   keep it quick and never wait on the game): read only the context and the mod's own state, safely across threads. Texts other than names are cut to 4,000 characters. A source that throws is reported once

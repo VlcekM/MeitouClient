@@ -620,43 +620,75 @@ public sealed partial class DialogueSystem
     /// One of <paramref name="line"/>'s texts (picked by <paramref name="who"/>'s roll), its tokens expanded for <paramref name="me"/> speaking to
     /// <paramref name="other"/>, through the censorship: <c>Said</c> as the game says it, which every decision reads (whether a choice is offered,
     /// how long a bubble stays), and <c>Shown</c> as the mods' text sources show it (docs/modding.md "Shown text"), which only the screen gets.
-    /// The two are the same when no mod adds a text source; the shown text's tokens take the values the said text's got, so showing never rolls,
-    /// picks or marks anything.
+    /// The two are the same when no mod adds a text source or token resolver; the shown text's tokens take the values the said text's got, so
+    /// showing never rolls, picks or marks anything. The mods are told who says it to whom (<see cref="ShownDialogue"/>) when one asked.
     /// </summary>
     (string Said, string Shown) Line(World world, Conversation c, DialogueNode line, CharacterId who, CharacterId me, CharacterId other)
     {
         string template = PickText(world, who, line);
-        if (!ShownText.Any)
+        if (!ShownText.Any && !DialogueTokens.Any)
         {
             string text = Said(Expand(world, c, line, template, me, other));
             return (text, text);
         }
 
+        var talk = ShownText.WantsDialogue || DialogueTokens.Any ? Talk(world, c, me, other) : null;
         var tokens = new List<(string Token, string Value, string Shown)>();
-        string expanded = Expand(world, c, line, template, me, other, 0, tokens);
+        string expanded = Expand(world, c, line, template, me, other, 0, tokens, talk);
         string said = Said(expanded);
-        string shown = ShownLine(line, template, expanded, tokens);
+        string shown = ShownLine(line, template, expanded, tokens, talk);
         return (said, ReferenceEquals(shown, expanded) || string.IsNullOrWhiteSpace(shown) ? said : Said(shown));
     }
 
     /// <summary>
-    /// <paramref name="line"/>'s <paramref name="template"/> as the mods' text sources show it (a <see cref="ShownTextKind.DialogueLine"/>), its
-    /// tokens filled with the shown values of <paramref name="tokens"/> (the ones <paramref name="expanded"/> got, in order);
-    /// <paramref name="expanded"/> itself when neither the template nor any token's value changed.
+    /// Who says a line to whom in conversation <paramref name="c"/>, for the mods' text sources and token resolvers: <paramref name="me"/> to
+    /// <paramref name="other"/>.
     /// </summary>
-    static string ShownLine(DialogueNode line, string template, string expanded, List<(string Token, string Value, string Shown)> tokens)
+    ShownDialogue Talk(World world, Conversation c, CharacterId me, CharacterId other) =>
+        new(Party(world, me), Party(world, other), c.Event, c.Root?.StringId ?? "");
+
+    /// <summary>
+    /// The character <paramref name="id"/> as a side of a dialogue line: its lasting id, record, race, faction and player mark;
+    /// <see cref="DialogueParty.None"/> for no one.
+    /// </summary>
+    DialogueParty Party(World world, CharacterId id)
     {
-        string given = ShownText.Of(ShownTextKind.DialogueLine, line.StringId, template);
-        if (given == template && tokens.TrueForAll(t => t.Value == t.Shown)) return expanded;
-        return Fill(given, tokens);
+        if (Cold(world, id) is not { } cold) return DialogueParty.None;
+
+        string faction = (uint)cold.Faction < (uint)_data.Factions.Count ? _data.Factions[cold.Faction].Id : "";
+        return new(cold.LastingId.Value, cold.RecordId, cold.Race?.StringId ?? "", faction, cold.IsPlayer);
     }
 
     /// <summary>
-    /// <paramref name="text"/> with its <c>/NAME/</c> tokens replaced as <see cref="Expand"/> does, by value instead of by rolling: each token takes
-    /// the shown value of the first unused entry of that name in <paramref name="tokens"/> (all used: the last one; none: empty), capitalised at the
-    /// start or after ". ", "! ", "? ".
+    /// <paramref name="line"/>'s <paramref name="template"/> as the mods' text sources show it (a <see cref="ShownTextKind.DialogueLine"/>, said as
+    /// <paramref name="talk"/> tells), its tokens filled with the shown values of <paramref name="tokens"/> (the ones <paramref name="expanded"/>
+    /// got, in order); <paramref name="expanded"/> itself when neither the template nor any token's value changed.
     /// </summary>
-    static string Fill(string text, List<(string Token, string Value, string Shown)> tokens)
+    string ShownLine(DialogueNode line, string template, string expanded, List<(string Token, string Value, string Shown)> tokens,
+        ShownDialogue? talk)
+    {
+        string given = ShownText.Line(line.StringId, template, talk);
+        if (given == template && tokens.TrueForAll(t => t.Value == t.Shown)) return expanded;
+
+        string filled = Fill(given, tokens, line.StringId, talk);
+        if (filled.Length <= ShownText.MaxText) return filled;
+        return filled[..(char.IsHighSurrogate(filled[ShownText.MaxText - 1]) ? ShownText.MaxText - 1 : ShownText.MaxText)];
+    }
+
+    /// <summary>
+    /// Whether the game gives <paramref name="token"/> a value of its own: one of its built-in names or a WORD_SWAPS record's. A mod's resolver is
+    /// asked only for the others.
+    /// </summary>
+    bool GameToken(string token) =>
+        token is "COST" or "MYNAME" or "YOURNAME" or "TARGETFACTION" or "PLAYERFACTION" || _dialogue.WordSwap(token) is not null;
+
+    /// <summary>
+    /// <paramref name="text"/> with its <c>/NAME/</c> tokens replaced as <see cref="Expand"/> does, by value instead of by rolling: each token takes
+    /// the shown value of the first unused entry of that name in <paramref name="tokens"/> (all used: the last one; none: for a token the game
+    /// gives no value a mod's resolver's text for it in line <paramref name="line"/>, else empty), capitalised at the start or after ". ", "! ",
+    /// "? ".
+    /// </summary>
+    string Fill(string text, List<(string Token, string Value, string Shown)> tokens, string line, ShownDialogue? talk)
     {
         if (text.IndexOf('/') < 0) return text;
         var used = new bool[tokens.Count];
@@ -669,7 +701,7 @@ public sealed partial class DialogueSystem
                 at = t;
                 if (!used[t]) break;
             }
-            if (at < 0) return "";
+            if (at < 0) return talk is null || GameToken(token) ? "" : DialogueTokens.Resolve(token, line, talk) ?? "";
             used[at] = true;
             return tokens[at].Shown;
         });
@@ -713,12 +745,12 @@ public sealed partial class DialogueSystem
     /// shown value (a word swap's line or a built-in name as the mods' text sources show it) are added to it in order, for <see cref="Fill"/>.
     /// </summary>
     string Expand(World world, Conversation c, DialogueNode? line, string text, CharacterId me, CharacterId other, int depth = 0,
-        List<(string Token, string Value, string Shown)>? tokens = null)
+        List<(string Token, string Value, string Shown)>? tokens = null, ShownDialogue? talk = null)
     {
         if (depth > 4 || text.IndexOf('/') < 0) return text;
         return Tokens(text, token =>
         {
-            string value = Token(world, c, line, token, me, other, depth, tokens is not null, out string? swapped);
+            string value = Token(world, c, line, token, me, other, depth, tokens is not null, talk, out string? swapped);
             tokens?.Add((token, value, swapped ?? value));
             return value;
         });
@@ -726,11 +758,11 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// One token's text: a built-in name's value (<see cref="BuiltIn"/>), else a line of the WORD_SWAPS record of that name, itself expanded. With
-    /// <paramref name="showing"/>, a word swap's line or a built-in name as the mods' text sources show it goes in <paramref name="swapped"/>
-    /// (else, and for COST, null).
+    /// <paramref name="showing"/>, a word swap's line or a built-in name as the mods' text sources show it goes in <paramref name="swapped"/>, and
+    /// for a token the game does not know a mod's resolver's text (said as <paramref name="talk"/> tells; else, and for COST, null).
     /// </summary>
     string Token(World world, Conversation c, DialogueNode? line, string token, CharacterId me, CharacterId other, int depth, bool showing,
-        out string? swapped)
+        ShownDialogue? talk, out string? swapped)
     {
         swapped = null;
         switch (token)
@@ -742,7 +774,11 @@ public sealed partial class DialogueSystem
             case "PLAYERFACTION":
                 return BuiltIn(world, token, me, other, showing, out swapped);
         }
-        if (_dialogue.WordSwap(token) is not { } swap) return "";
+        if (_dialogue.WordSwap(token) is not { } swap)
+        {
+            if (showing && talk is not null) swapped = DialogueTokens.Resolve(token, line?.StringId ?? "", talk);
+            return "";
+        }
         // The full line walk over the swap's lines (FUN_14067a530 :168-220 into FUN_14067a0c0): the target is the conversation's, or the passed one
         // when that is the owner; run a second time when the first finds nothing; the picked line and its parents (the swap, a root it came through)
         // are stamped used (FUN_140675630). The walk's line checks get the no-retarget flag, so a RACENAME line for another member's race never
@@ -758,8 +794,8 @@ public sealed partial class DialogueSystem
         string template = PickText(world, p.Speaker, p.Line);
         if (!showing) return Expand(world, c, p.Line, template, me, other, depth + 1);
         var inner = new List<(string Token, string Value, string Shown)>();
-        string value = Expand(world, c, p.Line, template, me, other, depth + 1, inner);
-        swapped = ShownLine(p.Line, template, value, inner);
+        string value = Expand(world, c, p.Line, template, me, other, depth + 1, inner, talk);
+        swapped = ShownLine(p.Line, template, value, inner, talk);
         return value;
     }
 

@@ -280,6 +280,7 @@ sealed partial class PlayerInterface
         _xpLabelRegistration?.Dispose();
         _xpLabelRegistration = null;
         ShownText.Remove(_uiHost);
+        DialogueTokens.Remove(_uiHost);
     }
 
     /// <summary>
