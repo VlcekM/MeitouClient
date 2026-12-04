@@ -1275,9 +1275,10 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/> is knocked out or carried: both hold state 7 <c>isTargetDown</c> (a carried body meets it conscious too).
+    /// Whether <paramref name="c"/> is knocked out, crawling or carried: all hold state 7 <c>isTargetDown</c>
+    /// (<see cref="CharacterFacts.TargetDown"/>; a carried body meets it conscious too).
     /// </summary>
-    static bool DownedOrCarried(CharacterCold c) => c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone;
+    static bool DownedOrCarried(CharacterCold c) => c.Medical is { Incapacitated: true } or { Crawling: true } || !c.CarriedBy.IsNone;
 
     /// <summary>
     /// Whether <paramref name="target"/> is carried by another character of the guard's faction.
