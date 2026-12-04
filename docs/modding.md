@@ -1496,7 +1496,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   world units; turned with the head's heading as the faction's slots are), instead of the faction formation's; the head and members not listed
   keep the faction formation's. Followers use it while they follow the head (a Follow order on the leader, a squad mate's follow). Null or empty
   slots give the faction formation back; a slot not finite refuses the command; at most 256 slots are kept. Not saved: a mod sends it again after
-  a load. Engine API, not in the original.
+  a load. Beside a standing head a follower at a mod's slot walks on to within 2 of it (`MovementSystem.ModSlotSettle`, at 10) where the
+  original's follower stops within 20 of its aim, so a tight shape closes round the head instead of resting a stand-off short of its places.
+  Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
   `CloseWindow` and `IsWindowOpen` work it; a throw closes it.

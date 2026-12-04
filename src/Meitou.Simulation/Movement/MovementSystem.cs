@@ -1262,6 +1262,25 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
+    /// How near a follower at a mod's formation slot (<see cref="SquadFormationSlots"/>) closes on it beside a standing leader (engine choice).
+    /// </summary>
+    public const float ModSlotSettle = 2;
+
+    /// <summary>
+    /// The speed a follower at a mod's slot walks the last stretch to it (the standing bands' least, 10).
+    /// </summary>
+    public const float ModSlotSettleSpeed = 10;
+
+    /// <summary>
+    /// A follower's speed at a mod's formation slot: the original's (<paramref name="speed"/>, <see cref="FollowSpeedFor"/>), except that beside a
+    /// standing leader it does not stop within 20 of its aim but walks on at <see cref="ModSlotSettleSpeed"/> until within
+    /// <see cref="ModSlotSettle"/>. The original's stand-off suits its own formations, 22 or more apart; a mod's tighter shape (a box 12 apart)
+    /// came to rest a stand-off short of its places, the followers bunched behind the leader instead of round it (engine choice).
+    /// </summary>
+    public static float ModSlotSpeed(float speed, float away, bool leaderMoving) =>
+        !leaderMoving && speed <= 0 && away >= ModSlotSettle ? ModSlotSettleSpeed : speed;
+
+    /// <summary>
     /// A follower's step of <see cref="Think"/>: its aim by the one it follows, its speed and sneaking, and whether it steers straight there or
     /// asks for a path.
     /// </summary>
@@ -1324,6 +1343,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // The catch-up factor reads the two movement vectors (+0xd0 / +0xd8 normalised), not the facings (FUN_14033b350, Verified).
         cold.FollowSpeed = FollowSpeedFor(away, leadSpeed > StandingSpeed, leadDir, Direction(prev[i].Velocity));
+        if (formation?.ModFormationSlots?.ContainsKey(self) == true)
+            cold.FollowSpeed = ModSlotSpeed(cold.FollowSpeed, away, leadSpeed > StandingSpeed);
         n.Mode = lead.Mode;
         CopySneak(table, lead, leader.Slot, cold);
 

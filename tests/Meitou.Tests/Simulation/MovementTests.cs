@@ -186,7 +186,7 @@ public class MovementTests
             var expected = lead + Formation.ToWorld(slot, new Vector2(0, 1));
             var at = new Vector2(Where(w, id).X, Where(w, id).Z);
             Assert.InRange(at.X - expected.X, -2, 2);   // across: exactly the mod's slot
-            Assert.InRange(at.Y - expected.Y, -25, 2);  // along: at its place, or the follow's stand-off short of it
+            Assert.InRange(at.Y - expected.Y, -MovementSystem.ModSlotSettle - 1, 2);  // along: at its place, no stand-off short of it
 
         }
 
