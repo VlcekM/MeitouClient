@@ -236,7 +236,6 @@ static partial class TerrainShaders
         uniform float uDisplace;       // world units from the lowest point to the highest, centred on the ground; 0 off
         uniform float uDisplaceEnd;    // GroundRelief.DisplaceDistance: moved in full to 60% of it, none from it
         uniform float uBroadCut;       // GroundRelief.BroadCut: the displacement leaves out shapes wider than this (world units; 0 keeps all)
-        uniform float uRefine;         // GroundRelief.RefinePixels: the terrain's deviation from an edge, in pixels, past which the edge is split (0 off)
         uniform float uPixelScale;     // pixels per radian of the picture (TerrainPixelScale)
         uniform float uOverlayRelief;  // GroundRelief.OverlayRelief: the grass, slope, dirt and road layers' share of relief (0: the base layer alone)
         uniform float uTessDetail;     // GroundRelief.TessDetail: the segments' length divided by it
@@ -449,7 +448,7 @@ static partial class TerrainShaders
             return false;
         }
 
-        // The refinement (GroundRelief.RefinePixels): how far the terrain leaves the straight edge (at its quarters and middle), in pixels; a split in n
+        // The ridge refinement (GroundRelief.CliffRidgeRefinePixels): how far the terrain leaves the straight edge (at its quarters and middle), in pixels; a split in n
         // takes a smooth curve's deviation down by about n², so the level is the root of that over the tolerance.
         float refineEdge(vec3 a, vec3 b, float d, float tolPx)
         {
@@ -465,13 +464,13 @@ static partial class TerrainShaders
         }
 
         // An edge's level from the edge alone (its ends, length, distance), so both triangles sharing it split it alike: ground relief where
-        // displaced, steep mountain cliffside and ridge refinement on steep faces, and global refinement everywhere.
+        // displaced, steep mountain cliffside and ridge refinement on steep faces.
         float edgeLevel(int i, int j)
         {
             vec3 a = vcWorld[i], b = vcWorld[j];
             vec3 mid = (a + b) * 0.5;
             float d = distance(mid, uEye);
-            float level = refineEdge(a, b, d, uRefine);
+            float level = 1.0;
             if (uDisplace > 0.0 && d < uDisplaceEnd && max(vcCover[i], vcCover[j]) > 0.0)
                 level = max(level, clamp(distance(a, b) * uTessDetail / max(TessMinEdge, d * TessPixelAngle), 1.0, TessMax));
 
@@ -479,7 +478,7 @@ static partial class TerrainShaders
             if (mEdge > 0.0 && uCliffDisplace.y > 0.0 && d < uCliffDisplace.y)
             {
                 float mFade = 1.0 - smoothstep(0.60 * uCliffDisplace.y, uCliffDisplace.y, d);
-                if (uCliffExtra.x > 0.0 && uRefine <= 0.0)
+                if (uCliffExtra.x > 0.0)
                     level = max(level, mix(1.0, refineEdge(a, b, d, uCliffExtra.x), mEdge * mix(0.25, 1.0, mFade)));
                 if (uCliffDisplace.x > 0.0 && mFade > 0.0)
                 {
@@ -603,9 +602,8 @@ static partial class TerrainShaders
                 mtnN = terrainNormal(p.xz);
                 mW = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mtnN.y) * seamFade(p.xz, uNode);
             }
-            // The refinement: the new point on the terrain, not on the flat triangle (an unsplit edge keeps its ends: the neighbours meet there).
-            if (uRefine > 0.0) p.y = terrainHeight(p.xz);
-            else if (mtnActive && uCliffExtra.x > 0.0 && mW > 0.0) p.y = mix(p.y, terrainHeight(p.xz), mW);
+            // The ridge refinement: the new point on the terrain, not on the flat triangle (an unsplit edge keeps its ends: the neighbours meet there).
+            if (mtnActive && uCliffExtra.x > 0.0 && mW > 0.0) p.y = mix(p.y, terrainHeight(p.xz), mW);
             vNormal = p;   // the undisplaced point: the material's coordinates are read there, so the texture stays on the moved surface (Fragment's texWorld)
             float d = distance(p, uEye), fade = 1.0 - smoothstep(0.6 * uDisplaceEnd, uDisplaceEnd, d);
             bool didGround = false;
@@ -1289,77 +1287,69 @@ static partial class TerrainShaders
         uniform int uBloodCount;       // cells in use (0: no blood)
         uniform float uBloodCellSize;
         uniform vec4 uBloodCells[32];  // column, row, layer
-        uniform sampler2DArray uBakeAlbedo;   // the material cache (TerrainRenderer.MaterialCache), a layer per level, addressed toroidally: albedo, gloss
-        uniform sampler2DArray uBakeNormal;   // its shading normal (xyz * 0.5 + 0.5) and rain absorbance
+        uniform sampler2DArray uBakeHeight;   // the relief cache (TerrainRenderer.MaterialCache), a layer per page with its border: the relief height
         uniform int uBakeLevels;              // its levels (0: none, every pixel shades the layers)
-        uniform vec4 uBakeOrigin[8];          // per level: x, z of its first texel's corner, the texel size, the side in texels (0: not valid; negative: being baked, side negated)
+        uniform vec4 uBakeOrigin[8];          // per level: x, z of its window's first page corner, the texel size, the window's side in pages (0: none); the last: the tables' index
+        uniform sampler2DArray uBakeFine;     // its relief finer than the displaced mesh (the height less its level at the mesh's spacing, over BakeFineSpan, + 0.5)
+        uniform sampler2DArray uBakeShade;    // the relief's own shadow on the sun there (0 none), as baked for the sun of then
+        uniform sampler2DArray uBakeDev;      // per page (one texel): twice the fine relief's largest deviation from the surface (0.5) over the page, border included
+        uniform sampler2DArray uBakeDevBlocks;// the same per block of 16 texels (the deviation passes' first step)
+        uniform sampler2DArray uBakeTable;    // per level (layer): a page's pool layer + 1 (red + 256 green; 0: not baked) at its column and row modulo 64
         uniform float uBakeBias;              // the upscaler's texture bias (negative): the layers' sampler takes it, so the cache level is chosen that much finer
         uniform float uBakeReach;             // the cache is read nearer than this: beyond it a biome's distance fade (which the bake has not) may begin
 
         // The span of the cache's relief height in world units (BakeOutput): the deepest a layer gets, the cliff's scale included.
         #define BakeSpan (uParallax * uMaxDepth * max(uCliffScale, 1.0))
+        // The span of the cache's fine relief (uBakeFine): what the height has over its level at the displaced mesh's spacing stays within half
+        // the whole span, so its eight bits are twice as fine and the ray through it half as long.
+        #define BakeFineSpan (0.5 * BakeSpan)
 
-        // How far in from level k's edges (texels) a point it holds lies: 4, and the view's march round it (up to half its span each way, at most
-        // 2 BakeSpan): it reads the toroidal image there, and past the edge that is the far side's ground (with the finest level's 4 texels an eighth of a
-        // unit, a flat, unshaded band along the square's edge, Observed, Metal).
-        float bakeMargin(vec4 o) { return 4.0 + 2.0 * BakeSpan / o.z; }
+        // A page's texels without its border, the border and with it (MaterialCache.PageInner, PageBorder, PageSide).
+        const float BakeInner = 224.0, BakeBorder = 16.0, BakeSide = 256.0;
 
-        // Whether cache level k holds xz with reach world units round it besides its margin (bakeMargin).
-        bool bakeHoldsBy(int k, vec2 xz, float reach)
+        // The pool layer of level k's page that holds xz (-1: not baked, or outside the level's window), and xz's place in that page's image
+        // (texels). The table (a layer per level) holds a page's layer + 1 at its column and row modulo 64.
+        int bakePage(int k, vec2 xz, out vec2 inPage)
         {
             vec4 o = uBakeOrigin[k];
-            vec2 r = (xz - o.xy) / o.z;
-            float m = bakeMargin(o) + reach / o.z;
-            return o.w > 0.0 && all(greaterThan(r, vec2(m))) && all(lessThan(r, vec2(o.w - m)));
-        }
-
-        // Whether cache level k holds xz, its margin in from its edges (bakeMargin).
-        bool bakeHolds(int k, vec2 xz) { return bakeHoldsBy(k, xz, 0.0); }
-
-        // Whether cache level k is under its first bake round xz (w negative: xy the square it is baked for, -w its side; MaterialCache.Apply): the
-        // point's level is not there yet, so the layers are shaded rather than a coarser level read (a blurred, flat ground until it is whole).
-        bool bakePending(int k, vec2 xz)
-        {
-            vec4 o = uBakeOrigin[k];
-            vec2 r = (xz - o.xy) / o.z;
-            return o.w < 0.0 && all(greaterThan(r, vec2(0.0))) && all(lessThan(r, vec2(-o.w)));
-        }
-
-        // How near xz is to the edge of level k's square: 0 further than a quarter of the side in from where bakeHolds stops holding it, rising smoothly to 1 there.
-        // The cache blends towards the next coarser level over it, so the step to that level at the edge (which it reads alone beyond) is not a line.
-        float bakeEdge(int k, vec2 xz)
-        {
-            vec4 o = uBakeOrigin[k];
-            vec2 r = (xz - o.xy) / o.z;
-            vec2 d = min(r, vec2(o.w) - r) - bakeMargin(o);
-            return 1.0 - smoothstep(0.0, 0.25 * o.w, min(d.x, d.y));
-        }
-
-        // The cache's relief height (0 to 1, as reliefHeight) at xz from level k; with kc another level, only what k holds finer than kc (+ 0.5),
-        // the whole as much as whole.
-        float bakedHeight(int k, int kc, float whole, vec2 xz)
-        {
-            float side = uBakeOrigin[k].z * uBakeOrigin[k].w;
-            float x = textureLod(uBakeNormal, vec3(xz / side, float(k)), 0.0).a;
-            if (kc == k || whole >= 1.0) return x;
-            float sideC = uBakeOrigin[kc].z * uBakeOrigin[kc].w;
-            return mix(clamp(x - textureLod(uBakeNormal, vec3(xz / sideC, float(kc)), 0.0).a + 0.5, 0.0, 1.0), x, whole);
+            float side = o.z * BakeInner;
+            vec2 p = (xz - o.xy) / side, pg = floor(p);
+            inPage = (p - pg) * BakeInner + BakeBorder;
+            if (o.w <= 0.0 || any(lessThan(pg, vec2(0.0))) || any(greaterThanEqual(pg, vec2(o.w)))) return -1;
+            ivec2 cell = (ivec2(pg) + ivec2(floor(o.xy / side + 0.5))) & 63;
+            vec2 e = texelFetch(uBakeTable, ivec3(cell, k), 0).rg;
+            return int(e.r * 255.0 + 0.5) + int(e.g * 255.0 + 0.5) * 256 - 1;
         }
 
         #ifdef TERRAIN_TRAILS
         float trailShown = 0.0;     // how much the marks show at this pixel (the window's edge, steep faces): set at the top of main
         float trailSpan = 0.0;      // the ground march's depth in world units before its distance fade; 0: the march running is not the ground's
         vec2 trailPoint;            // where the marks are read: the material's point, moved by the march
-        bool trailNear = true;      // the cache's march running may reach a mark (trailWithin)
-
-        // The cache's height with the marks in it, for both marches over it (the macro below takes the calls that follow).
-        float trailedBake(int k, int kc, float whole, vec2 xz)
-        {
-            float x = bakedHeight(k, kc, whole, xz);
-            return trailShown > 0.0 && trailNear ? clamp(x + trailShown * trailHeightAt(xz) / BakeSpan, 0.0, 1.0) : x;
-        }
-        #define bakedHeight trailedBake
         #endif
+
+        // The view march's height at xz: read in the pixel's page (layer s, q the place there) while q is in its image, else in the page of the
+        // ray's first end (sa, qa) or of its last (sb, qb), which with the pixel's hold all of a ray shorter than a page; 0.5 where none holds
+        // it. fineOnly: the relief finer than the displaced mesh over its own span (uBakeFine as stored); else over BakeSpan, the whole
+        // height as much as whole.
+        float bakedMarchHeight(int s, vec2 q, int sa, vec2 qa, int sb, vec2 qb, bool fineOnly, float whole, vec2 xz)
+        {
+            vec2 hi = vec2(BakeSide - 0.5);
+            if (any(lessThan(q, vec2(0.5))) || any(greaterThan(q, hi)))
+            {
+                bool first = all(greaterThanEqual(qa, vec2(0.5))) && all(lessThanEqual(qa, hi));
+                s = first ? sa : sb;
+                q = first ? qa : clamp(qb, vec2(0.5), hi);
+            }
+            if (s < 0) return 0.5;
+            vec3 c = vec3(q / BakeSide, float(s));
+            float x = whole < 1.0 ? textureLod(uBakeFine, c, 0.0).r : 0.5;
+            if (!fineOnly)
+            {
+                x = (x - 0.5) * BakeFineSpan / BakeSpan + 0.5;
+                if (whole > 0.0) x = mix(x, textureLod(uBakeHeight, c, 0.0).r, whole);
+            }
+            return x;
+        }
 
         vec4 P(int biome, int k) { return texelFetch(uParams, ivec2(k, biome), 0); }
 
@@ -2066,164 +2056,146 @@ static partial class TerrainShaders
             float reliefShade = 1.0;   // the relief's own shadow on the sun (GroundRelief), given to the lighting
             vec3 shadingNormal = n;
             bool baked = false;
-            // The layers' share where the cache and the layers are mixed (cacheLive; 0 none): towards the cache's reach and its coarsest level's edge, and
-            // over the half level past one level coarser than the footprint.
-            float cacheLive = 0.0;
-            vec4 cacheAlbedo = vec4(0.0);
-            vec3 cacheNormal = n;
-            float cacheAbsorbance = 0.5, cacheShade = 1.0;
-            #ifdef TERRAIN_BAKED
-            // The material cache (TerrainRenderer.MaterialCache): the layers' material from the level whose texel is the pixel's footprint (its short axis,
-            // as the layers' anisotropic sampling takes it), blended with the next coarser, the finest holding the point; beyond them, or beyond uBakeReach,
-            // the layers are shaded here. The relief march runs over the cache's height (the ground's and the cliff's relief as one height field, BakeOutput):
-            // one read a step and no per-biome work. Steep faces (n.y under BakeMinUp) shade the layers: an xz texel there spans 1 / n.y of the face,
-            // and their parallax runs on the cliff's projections, which a top-down height cannot hold.
+            // The relief cache marched the pixel (below): its move over the ground (world units) and its shadow on the sun.
+            bool cacheMarched = false;
+            vec2 cacheMove = vec2(0.0);
+            float cacheShade = 1.0;
+            #if defined(TERRAIN_BAKED) && !defined(NO_MARCH) && !defined(RELIEF_READ)
+            // The relief cache (TerrainRenderer.MaterialCache): the relief march runs over the cache's height (the ground's and the cliff's relief as one
+            // height field over xz, BakeOutput), from the level whose texel is the pixel's footprint (its short axis, as the layers' anisotropic
+            // sampling takes it): one read a step and no per-biome work. The layers are then shaded at the point it gives, as after their own march
+            // (pixelRelief), which runs where no page holds the pixel, beyond uBakeReach, where the puddles' trough is read (pixelRelief finds it) and
+            // on steep faces (n.y under BakeMinUp): an xz texel there spans 1 / n.y of the face.
             const float BakeMinUp = 0.5;
-            if (uBakeLevels > 0 && !uFeature && uTextured && nearWeight > 0.0 && distance < uBakeReach && n.y > BakeMinUp)
+            bool troughRead = (uWetWorld > 0.5 && uWeatherWet.x > 0.2) || vWorld.y < uWaterHeight + 6.0;
+            if (uBakeLevels > 0 && !uFeature && uTextured && nearWeight > 0.0 && distance < uBakeReach && n.y > BakeMinUp && !troughRead
+                && uParallax > 0.0 && distance < uParallaxEnd)
             {
                 float a = max(length(texDx.xz), 1e-6), b = max(length(texDy.xz), 1e-6), hi = max(a, b), lo = min(a, b);
-                // The footprint's short axis, the long one at most 8 times it: continuous. (hi / min(ceil(hi / lo), 8) jumped by up to 0.58 of a level wherever
-                // the stretch crossed a whole number, and the cache layer chosen with it changed sharpness in patches along those lines.)
-                // A footprint finer than level 0 reads level 0, magnified: its texel is finer than a layer's (MaterialCache.CacheTexel), so it is as sharp.
+                // The footprint's short axis, the long one at most 8 times it: continuous. A footprint finer than level 0 reads level 0, magnified.
                 float level = max(log2(max(max(lo, hi / 8.0), 1e-6) / uBakeOrigin[0].z) + uBakeBias, 0.0);
-                // The layers' share rises over the last fifth of the reach (the cache ends there), so the cache does not stop in a line round the eye.
-                cacheLive = smoothstep(0.8 * uBakeReach, uBakeReach, distance);
                 int k = clamp(int(floor(level)), 0, uBakeLevels - 1);
-                float t = clamp(level - float(k), 0.0, 1.0);
-                while (k < uBakeLevels && !bakeHolds(k, texWorld.xz))
+                // The page of the pixel's level. Where it is not baked yet (MaterialCache bakes the pages a view reads over a few frames) the
+                // layers' march runs.
+                vec2 q0;
+                int s0 = bakePage(k, texWorld.xz, q0);
+                // The next coarser where that one is missing, then the next finer: the footprint differs from one displaced triangle to the
+                // next, so a pixel may read a level next to that of the pages kept round it (MaterialCache keeps one level a place).
+                if (s0 < 0 && k + 1 < uBakeLevels) s0 = bakePage(++k, texWorld.xz, q0);
+                if (s0 < 0 && k >= 2) { k -= 2; s0 = bakePage(k, texWorld.xz, q0); }
+                if (s0 >= 0)
                 {
-                    if (bakePending(k, texWorld.xz)) k = uBakeLevels;
-                    else { k++; t = 0.0; }
-                }
-                if (k + 1 < uBakeLevels && bakeHolds(k + 1, texWorld.xz)) t = max(t, bakeEdge(k, texWorld.xz));
-                // The coarsest level has none to blend towards: the layers' share rises over its edge instead.
-                if (k == uBakeLevels - 1) cacheLive = max(cacheLive, bakeEdge(k, texWorld.xz));
-                if (cacheLive >= 1.0) k = uBakeLevels;
-                // The cache is read no coarser than the layers' sampler takes them (with the bias): the level read (k, blended towards k + 1 by t) past the
-                // biased footprint's level is blur the layers have not. A level's square is 2048 texels, so beyond the fine squares the held level is coarser:
-                // read there up to 1.5 levels over, the ground was blurred in bands at those squares' edges, which a camera moving forward drew the ground
-                // through (Observed, 1440p DLSS 0.67). Over a quarter level past the footprint's the layers are mixed in (cacheLive), so the cache does not end
-                // in a line against sharp layers; beyond it the layers are shaded.
-                const float BakeExcess = 0.25;
-                float read = float(k) + (k + 1 < uBakeLevels && bakeHolds(k + 1, texWorld.xz) ? t : 0.0);
-                float excess = read - level;
-                if (k < uBakeLevels && excess >= BakeExcess) k = uBakeLevels;
-                else if (k < uBakeLevels) cacheLive = max(cacheLive, smoothstep(0.0, BakeExcess, excess));
-                if (k < uBakeLevels)
-                {
-                    #ifdef RELIEF_PASS
-                    // The relief pass marches only for the layers' shading below: the cache read, its march and its material are the resolve's.
-                    baked = !(cacheLive > 0.0);
-                    #else
                     vec2 at = texWorld.xz;
-                    #ifndef NO_MARCH
-                    if (uParallax > 0.0 && distance < uParallaxEnd)
+                    bool marksNear = false;
+                    // pixelRelief's march over the stored span (BakeSpan × the distance's strength; the stored height is its share of it, so the march
+                    // reads it as pixelRelief reads a layer's): where the ground is displaced, only the detail finer than the mesh's spacing (the height
+                    // less its level at that spacing, baked with it: uBakeFine), the whole again as the displacement fades.
+                    float strength = 1.0 - smoothstep(0.5 * uParallaxEnd, uParallaxEnd, distance);
+                    float far = clamp(distance / uParallaxEnd, 0.0, 1.0);
+                    int steps = int(round(mix(RELIEF_QUALITY >= 2 ? 16.0 : RELIEF_QUALITY >= 1 ? 6.0 : 4.0, RELIEF_QUALITY >= 2 ? 6.0 : RELIEF_QUALITY >= 1 ? 3.0 : 2.0, far)));
+                    int sunSteps = int(round(mix(RELIEF_QUALITY >= 2 ? 8.0 : RELIEF_QUALITY >= 1 ? 3.0 : 2.0, RELIEF_QUALITY >= 2 ? 3.0 : RELIEF_QUALITY >= 1 ? 2.0 : 1.0, far)));
+                    float whole = 1.0;
+                    if (uDisplace > 0.0 && distance < uDisplaceEnd)
                     {
-                        // pixelRelief's march over the stored span (BakeSpan × the distance's strength; the stored height is its share of it, so the march
-                        // reads it as pixelRelief reads a layer's): where the ground is displaced, only the detail finer than the mesh's spacing (the height
-                        // less a level whose texels are half that spacing), the whole again as the displacement fades.
-                        float strength = 1.0 - smoothstep(0.5 * uParallaxEnd, uParallaxEnd, distance);
-                        float far = clamp(distance / uParallaxEnd, 0.0, 1.0);
-                        int steps = int(round(mix(RELIEF_QUALITY >= 2 ? 16.0 : RELIEF_QUALITY >= 1 ? 6.0 : 4.0, RELIEF_QUALITY >= 2 ? 6.0 : RELIEF_QUALITY >= 1 ? 3.0 : 2.0, far)));
-                        int sunSteps = int(round(mix(RELIEF_QUALITY >= 2 ? 8.0 : RELIEF_QUALITY >= 1 ? 3.0 : 2.0, RELIEF_QUALITY >= 2 ? 3.0 : RELIEF_QUALITY >= 1 ? 2.0 : 1.0, far)));
-                        int kc = k;
-                        float whole = 1.0;
-                        if (uDisplace > 0.0 && distance < uDisplaceEnd)
-                        {
-                            whole = smoothstep(0.6 * uDisplaceEnd, uDisplaceEnd, distance);
-                            float segment = max(0.6, distance * 0.004) / uTessDetail;
-                            kc = clamp(int(ceil(log2(max(0.5 * segment / uBakeOrigin[0].z, 1.0)))), k, uBakeLevels - 1);
-                            if (!bakeHolds(kc, texWorld.xz)) kc = k;
-                            if (whole < 1.0) steps = min(RELIEF_QUALITY >= 2 ? 8 : 4, steps);
-                        }
-                        float depth = BakeSpan * strength;   // world units
-                        vec3 v = normalize(uEye - vWorld);
-                        vec3 sun = normalize(uLightDir);   // not "l": RockBakeFragment patches the lighting at that line
-                        // reliefMarch's rules: as many steps as the ray crosses texels of the level read, and the crossing halved before the point between
-                        // its two ends is taken.
-                        vec2 viewSpan = -v.xz / max(v.y, 0.25) * depth;
-                        #ifdef TERRAIN_TRAILS
-                        trailNear = trailShown > 0.0 && trailWithin(at, depth * (length(v.xz) / max(v.y, 0.25) + length(sun.xz) / max(sun.y, 0.15)) + 3.0);
-                        #endif
-                        steps = clamp(int(ceil(2.0 * length(viewSpan) / uBakeOrigin[k].z)), max(steps / 2, 2), steps * 4);
-                        vec2 rayStep = viewSpan / float(steps);
-                        vec2 o = -0.5 * viewSpan;
-                        float rayH = 1.0, prevRay = 1.0;
-                        float h = bakedHeight(k, kc, whole, at + o), prevH = h;
-                        for (int i = 0; i < steps && h < rayH; i++)
-                        {
-                            prevH = h; prevRay = rayH;
-                            o += rayStep; rayH -= 1.0 / float(steps);
-                            h = bakedHeight(k, kc, whole, at + o);
-                        }
-                        if (h >= rayH && rayH < 1.0)
-                        {
-                            vec2 back = rayStep;
-                            float drop = 1.0 / float(steps);
-                            for (int halving = 0; halving < (RELIEF_QUALITY >= 2 ? 4 : 2); halving++)
-                            {
-                                back *= 0.5; drop *= 0.5;
-                                float midRay = rayH + drop, midH = bakedHeight(k, kc, whole, at + o - back);
-                                if (midH >= midRay) { o -= back; rayH = midRay; h = midH; }
-                                else { prevH = midH; prevRay = midRay; }
-                            }
-                            float above = prevRay - prevH, below = h - rayH;
-                            o -= back * (below / max(above + below, 1e-5));
-                        }
-                        at += o;
-                        if (sun.y > 0.0 && uSelfShadow > 0.0)
-                        {
-                            // The sun's march reads two levels coarser (pixelRelief's blur 4): its shadow is soft. Coarser still where that level does not
-                            // hold the march's reach towards the sun.
-                            vec2 lightStep = sun.xz / max(sun.y, 0.15) * depth / float(sunSteps);
-                            int ks = min(k + 2, uBakeLevels - 1);
-                            while (ks < uBakeLevels - 1 && !bakeHoldsBy(ks, at, length(lightStep) * float(sunSteps))) ks++;
-                            float hp = bakedHeight(ks, ks, 1.0, at), occlusion = 0.0;
-                            for (int s = 1; s <= sunSteps; s++)
-                            {
-                                float ray = hp + float(s) / float(sunSteps);
-                                if (ray >= 1.0) break;
-                                float above = bakedHeight(ks, ks, 1.0, at + lightStep * float(s)) - ray;
-                                occlusion = max(occlusion, above * (1.0 - float(s) / float(sunSteps + 1)));
-                            }
-                            reliefShade = 1.0 - uSelfShadow * clamp(occlusion * 4.0, 0.0, 1.0) * strength;
-                        }
+                        whole = smoothstep(0.6 * uDisplaceEnd, uDisplaceEnd, distance);
+                        if (whole < 1.0) steps = min(RELIEF_QUALITY >= 2 ? 8 : 4, steps);
                     }
-                    #endif
+                    float depth = BakeSpan * strength;   // world units
+                    // Where the displaced mesh carries the relief, the view ray runs through the fine relief alone, over its own span (BakeFineSpan): half
+                    // the ray, so its steps are twice as close.
+                    vec3 v = normalize(uEye - vWorld);
+                    vec3 sun = normalize(uLightDir);   // not "l": RockBakeFragment patches the lighting at that line
+                    // reliefMarch's rules: as many steps as the ray crosses texels of the level read, and the crossing halved before the point between
+                    // its two ends is taken.
+                    vec2 viewSpan = -v.xz / max(v.y, 0.25) * depth;
                     #ifdef TERRAIN_TRAILS
-                    trailNear = true;
-                    trailPoint = at;
                     #endif
-                    float side = uBakeOrigin[k].z * uBakeOrigin[k].w;
-                    vec3 c = vec3(at / side, float(k));
-                    vec4 al = textureGrad(uBakeAlbedo, c, texDx.xz / side, texDy.xz / side), nb = textureGrad(uBakeNormal, c, texDx.xz / side, texDy.xz / side);
-                    if (t > 0.0 && k + 1 < uBakeLevels && bakeHolds(k + 1, texWorld.xz))
-                    {
-                        float side1 = uBakeOrigin[k + 1].z * uBakeOrigin[k + 1].w;
-                        vec3 c1 = vec3(at / side1, float(k + 1));
-                        al = mix(al, textureGrad(uBakeAlbedo, c1, texDx.xz / side1, texDy.xz / side1), t);
-                        nb = mix(nb, textureGrad(uBakeNormal, c1, texDx.xz / side1, texDy.xz / side1), t);
-                    }
-                    albedo = al;
-                    absorbance = nb.z;
-                    if (TERRAIN_NORMAL_MAPS)
-                    {
-                        // The layers' tangent-space normal (x, y stored; z follows) in the game's tangent frame for terrain, as the layers' path.
-                        vec2 txy = nb.xy * 2.0 - 1.0;
-                        vec3 tn = vec3(txy, sqrt(max(1.0 - dot(txy, txy), 0.0)));
-                        vec3 bn = normalize(cross(n, vec3(-1.0, 0.0, 0.0)));
-                        vec3 tg = normalize(cross(bn, n));
-                        shadingNormal = normalize(mix(n, normalize(tg * tn.x + bn * tn.y + n * tn.z), nearWeight));
-                    }
-                    baked = true;
-                    if (cacheLive > 0.0)
-                    {
-                        cacheAlbedo = albedo; cacheNormal = shadingNormal; cacheAbsorbance = absorbance; cacheShade = reliefShade;
-                        shadingNormal = n; reliefShade = 1.0; baked = false;
-                    }
+                    bool fineOnly = whole <= 0.0;
+                    if (fineOnly) viewSpan *= BakeFineSpan / BakeSpan;
+                    // The ray runs only through the band the height lies in: the fine relief's largest deviation over the page (uBakeDev), and over the
+                    // pages of the ray's two ends where it leaves the pixel's; the whole span where the whole height is in it.
+                    float band = fineOnly ? min(0.5 * texelFetch(uBakeDev, ivec3(0, 0, s0), 0).r, 0.5) : 0.5;
+                    #ifdef TERRAIN_TRAILS
+                    // A mark within the view ray's reach and a unit more (the sun's ray is the longer, but a mark is shallow: it shades no further than
+                    // that): the layers' march runs, which reads the marks.
+                    marksNear = trailShown > 0.0 && trailWithin(at, band * length(viewSpan) + 1.0);
                     #endif
+                    if (!marksNear)
+                    {
+                    // Two steps for each pixel footprint the ray crosses (reliefMarch's rule, a footprint being the texel it reads), up to four times the
+                    // quality's count; twice over the fine relief, whose ray is the shorter.
+                    float texelM = uBakeOrigin[k].z;
+                    // A read a step: in the pixel's page while the ray is in its image (the border with it), past it in the pages of the ray's two
+                    // ends, looked up once here where the ray leaves the pixel's.
+                    vec2 o = -band * viewSpan, reach = abs(o) / texelM + 1.5, qa = q0 + o / texelM, qb = q0 - o / texelM, oa = o;
+                    int sa = s0, sb = s0;
+                    if (any(lessThan(q0 - reach, vec2(0.0))) || any(greaterThan(q0 + reach, vec2(BakeSide))))
+                    {
+                        sa = bakePage(k, at + o, qa);
+                        sb = bakePage(k, at - o, qb);
+                        if (fineOnly)
+                        {
+                            if (sa >= 0) band = max(band, min(0.5 * texelFetch(uBakeDev, ivec3(0, 0, sa), 0).r, 0.5));
+                            if (sb >= 0) band = max(band, min(0.5 * texelFetch(uBakeDev, ivec3(0, 0, sb), 0).r, 0.5));
+                            o = -band * viewSpan;
+                        }
+                    }
+                    // Two steps for each pixel footprint the ray crosses in the band (reliefMarch's rule, a footprint being the texel it reads).
+                    steps = clamp(int(ceil(4.0 * band * length(viewSpan) / max(lo, texelM))), 2, steps * (fineOnly ? 1 : 4));
+                    float stepDrop = 2.0 * band / float(steps), top = 0.5 + band;
+                    vec2 rayStep = viewSpan * stepDrop;
+                    float rayH = top, prevRay = top;
+                    float h = bakedMarchHeight(s0, q0 + o / texelM, sa, qa + (o - oa) / texelM, sb, qb + (o + oa) / texelM, fineOnly, whole, at + o), prevH = h;
+                    for (int i = 0; i < steps && h < rayH; i++)
+                    {
+                        prevH = h; prevRay = rayH;
+                        o += rayStep; rayH -= stepDrop;
+                        h = bakedMarchHeight(s0, q0 + o / texelM, sa, qa + (o - oa) / texelM, sb, qb + (o + oa) / texelM, fineOnly, whole, at + o);
+                    }
+                    if (h >= rayH && rayH < top)
+                    {
+                        vec2 back = rayStep;
+                        float drop = stepDrop;
+                        // The crossing lies in the last step: halved until it is under a texel (the height read is linear within one, so the point between
+                        // the two ends is the crossing itself), a few times at most.
+                        int halvings = clamp(int(ceil(log2(max(length(rayStep) / texelM, 1.0)))), 0, RELIEF_QUALITY >= 2 ? 4 : 2);
+                        for (int halving = 0; halving < halvings; halving++)
+                        {
+                            back *= 0.5; drop *= 0.5;
+                            float midRay = rayH + drop, midH = bakedMarchHeight(s0, q0 + (o - back) / texelM, sa, qa + (o - back - oa) / texelM, sb, qb + (o - back + oa) / texelM, fineOnly, whole, at + o - back);
+                            if (midH >= midRay) { o -= back; rayH = midRay; h = midH; }
+                            else { prevH = midH; prevRay = midRay; }
+                        }
+                        float above = prevRay - prevH, below = h - rayH;
+                        o -= back * (below / max(above + below, 1e-5));
+                    }
+                    at += o;
+                    if (sun.y > 0.0 && uSelfShadow > 0.0)
+                    {
+                        // The relief's shadow on the sun as the page holds it (BakeOutput: pixelRelief's sun march, run when the page was baked; MaterialCache
+                        // bakes a page again as the sun moves), read where the view ray ended: in the pixel's page, else in that of the ray's end.
+                        vec2 hi = vec2(BakeSide - 0.5), qf = q0 + o / texelM;
+                        int sf = s0;
+                        if (any(lessThan(qf, vec2(0.5))) || any(greaterThan(qf, hi)))
+                        {
+                            vec2 qfa = qa + (o - oa) / texelM;
+                            bool first = all(greaterThanEqual(qfa, vec2(0.5))) && all(lessThanEqual(qfa, hi));
+                            sf = first ? sa : sb;
+                            qf = first ? qfa : clamp(qb + (o + oa) / texelM, vec2(0.5), hi);
+                        }
+                        if (sf >= 0) cacheShade = 1.0 - uSelfShadow * textureLod(uBakeShade, vec3(qf / BakeSide, float(sf)), 0.0).r * strength;
+                    }
+                    cacheMove = at - texWorld.xz;
+                    cacheMarched = true;
+                    #ifdef RELIEF_PASS
+                    // The pass's targets, as the layers' march writes them below (no trough read here).
+                    float passRise = dot(n.xz, cacheMove) / max(n.y, 0.3);
+                    fragColour = vec4(cacheMove, cacheMove.y, passRise);
+                    reliefSecond = vec4(cacheMove.x, passRise, cacheShade, 65504.0);
+                    return;
+                    #endif
+                    }
                 }
-                else cacheLive = 0.0;
             }
             #endif
             if (!baked && nearWeight > 0.0)
@@ -2254,10 +2226,17 @@ static partial class TerrainShaders
                     int single = field.x >= 0 ? field.x : uFeatureBiome;
                     // The pixel's relief first, once for all its biomes (pixelRelief), then the shading. Without the march (NO_MARCH) none.
                     ReliefOut relief = ReliefOut(vec2(0.0), vec2(0.0), vec2(0.0), 1.0);
+                    // The cache marched it: the ground's move, and the cliff projections' from it (each projection's coordinate is one of x and z
+                    // and the height, which the move changes by the slope).
+                    if (cacheMarched)
+                    {
+                        float rise = dot(n.xz, cacheMove) / max(n.y, 0.3);
+                        relief = ReliefOut(cacheMove / 5000.0, vec2(cacheMove.y, rise) / 5000.0, vec2(cacheMove.x, rise) / 5000.0, cacheShade);
+                    }
                     #if defined(RELIEF_READ)
                     // The relief pass marched this pixel (TerrainRenderer.Resolve, docs/render-terrain.md "Relief pass"): its moves (in world units), shade
                     // and the puddles' trough (65504: none read).
-                    if (uParallax > 0.0 && distance < uParallaxEnd)
+                    if (!cacheMarched && uParallax > 0.0 && distance < uParallaxEnd)
                     {
                         vec4 marchedA = texelFetch(uReliefA, resolvePixel, 0), marchedB = texelFetch(uReliefB, resolvePixel, 0);
                         relief = ReliefOut(marchedA.xy / 5000.0, marchedA.zw / 5000.0, marchedB.xy / 5000.0, marchedB.z);
@@ -2265,7 +2244,7 @@ static partial class TerrainShaders
                         if (wetKnown) wetUnder = marchedB.w;
                     }
                     #elif !defined(NO_MARCH)
-                    if (uParallax > 0.0 && distance < uParallaxEnd)
+                    if (!cacheMarched && uParallax > 0.0 && distance < uParallaxEnd)
                     {
                         ReliefGather g = noGather();
                         if (single >= 0) gatherRelief(g, single, 1.0, slope, map);
@@ -2369,13 +2348,6 @@ static partial class TerrainShaders
             #ifdef RELIEF_PASS
             discard;   // the layers are not shaded here: nothing marched
             #endif
-            if (cacheLive > 0.0)
-            {
-                albedo = mix(cacheAlbedo, albedo, cacheLive);
-                absorbance = mix(cacheAbsorbance, absorbance, cacheLive);
-                reliefShade = mix(cacheShade, reliefShade, cacheLive);
-                shadingNormal = normalize(mix(cacheNormal, shadingNormal, cacheLive));
-            }
             if (nearWeight < 1.0)
             {
                 // Far: the blended biome ground colour (what the textured layers fade to), tinted by the colour map.
@@ -2601,7 +2573,7 @@ static partial class TerrainShaders
             float targetSlope;
             float scaleFollow;
             float cliffScale;
-            float refine;
+            float spare0;   // unused: keeps the offsets of the members below
             float pixelScale;
             float broadCut;
             int reliefQuality;
@@ -2723,12 +2695,15 @@ static partial class TerrainShaders
         ["uTargetSlope"] = "terrain.targetSlope",
         ["uScaleFollow"] = "terrain.scaleFollow",
         ["uCliffScale"] = "terrain.cliffScale",
-        ["uRefine"] = "terrain.refine",
         ["uPixelScale"] = "terrain.pixelScale",
         ["uBroadCut"] = "terrain.broadCut",
         ["uReliefQuality"] = "terrain.reliefQuality",
-        ["uBakeAlbedo"] = "textures2DArray[terrain.bakeAlbedo]",
-        ["uBakeNormal"] = "textures2DArray[terrain.bakeNormal]",
+        ["uBakeHeight"] = "textures2DArray[terrain.bakeNormal]",
+        ["uBakeShade"] = "textures2DArray[terrain.bakeAlbedo]",
+        ["uBakeTable"] = "textures2DArray[uint(terrain.bakeOrigin[7].x)]",
+        ["uBakeFine"] = "textures2DArray[uint(terrain.bakeOrigin[7].y)]",
+        ["uBakeDev"] = "textures2DArray[uint(terrain.bakeOrigin[7].z)]",
+        ["uBakeDevBlocks"] = "textures2DArray[uint(terrain.bakeOrigin[7].w)]",
         ["uBakeLevels"] = "terrain.bakeLevels",
         ["uBakeOrigin"] = "terrain.bakeOrigin",
         ["uBakeReach"] = "terrain.bakeReach",
@@ -3138,13 +3113,46 @@ static partial class TerrainShaders
         """, RockBakePushMembers);
 
     /// <summary>
+    /// The relief cache's deviation passes (MaterialCache.BakeDeviation) over the page in pool layer <c>uBakeOrigin[1].y</c>: twice the fine relief's
+    /// largest deviation from the surface (0.5), rounded up. The first (<c>uBakeOrigin[1].z</c> 0) per block of 16 texels, the second over those
+    /// blocks, into the page's one texel of <c>uBakeDev</c>: the resolve's march runs only through that band.
+    /// </summary>
+    public static string MaterialDeviationFragmentNative() => Native("""
+        #version 330 core
+        uniform sampler2DArray uBakeFine;
+        uniform sampler2DArray uBakeDevBlocks;
+        uniform vec4 uBakeOrigin[8];
+        out vec4 fragColour;
+        void main()
+        {
+            int layer = int(uBakeOrigin[1].y);
+            float dev = 0.0;
+            if (uBakeOrigin[1].z < 0.5)
+            {
+                ivec2 block = ivec2(gl_FragCoord.xy) * 16;
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++)
+                        dev = max(dev, abs(texelFetch(uBakeFine, ivec3(block + ivec2(x, y), layer), 0).r - 0.5));
+                dev = 2.0 * dev + 1.5 / 255.0;
+            }
+            else
+            {
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++)
+                        dev = max(dev, texelFetch(uBakeDevBlocks, ivec3(x, y, layer), 0).r);
+            }
+            fragColour = vec4(dev, 0.0, 0.0, 1.0);
+        }
+        """, RockBakePushMembers);
+
+    /// <summary>
     /// The bake's outputs (<see cref="MaterialBakeFragmentNative"/>), before the blood: the layers' albedo and gloss; their tangent-space normal's x
     /// and y (z follows), the rain absorbance and the relief as one height field over <c>BakeSpan</c> (0.5 the surface): the ground's (pixelRelief's
     /// gather, depth and height) and the cliff's (its projections' heights along the normal, as a height), mixed by the cliff's share.
     /// </summary>
     const string BakeOutput = """
         fragColour = albedo;
-        float bakeHeight = 0.5;
+        float bakeHeight = 0.5, bakeFine = 0.5, bakeShade = 0.0;
         if (uTextured && uParallax > 0.0)
         {
             vec4 bm = vec4(0.0);
@@ -3161,12 +3169,19 @@ static partial class TerrainShaders
                 blendSlot(s, bs, b4, bw, brest, b, wk);
                 if (b < 254u && wk > 0.0) gatherRelief(g, int(b), wk, slope, bm);
             }
-            float h = 0.0;
-            if (g.share > 0.0)
+            // Twice: the whole height, then what the displaced mesh leaves out of it, as the layers' march reads it (reliefLayerHeight, finer:
+            // each layer's height less its level at the mesh's spacing, uBakeOrigin[1].x; 0 where the ground is not displaced).
+            float h = 0.0, hWhole = 0.0;
+            for (int pass = 0; pass < 2 && g.share > 0.0; pass++)
             {
+                bool finer = pass == 1;
+                reliefSegment = finer ? uBakeOrigin[1].x : 0.0;
+                reliefWhole = finer ? 0.0 : 1.0;
+                hWhole = h;
+                h = 0.0;
                 // The ground's relief in world units (pixelRelief's depth × the gathered height, centred), and the cliff's: its projections'
                 // heights by the facing, along the surface's normal, as a height over the ground (÷ n.y, steep faces held at 0.3).
-                if (g.ground.n > 0) h = uParallax * g.ground.total / g.share * (reliefHeight(g.ground, vec2(0.0), false, 1.0) - 0.5);
+                if (g.ground.n > 0) h = uParallax * g.ground.total / g.share * (reliefHeight(g.ground, vec2(0.0), finer, 1.0) - 0.5);
                 if (g.cliffBiome >= 0)
                 {
                     int cbm = g.cliffBiome;
@@ -3177,14 +3192,35 @@ static partial class TerrainShaders
                     Relief rx = noRelief(cliffCoordX(vert, vd, vec2(1.0))), rz = noRelief(cliffCoordZ(vert, vd, vec2(1.0)));
                     addRelief(rx, sa.zw, la.z, 1.0, 1.0);
                     addRelief(rz, sa.zw, la.z, 1.0, 1.0);
-                    float hc = (rx.n > 0 ? reliefHeight(rx, vec2(0.0), false, 1.0) : 0.5) * cb.x + (rz.n > 0 ? reliefHeight(rz, vec2(0.0), false, 1.0) : 0.5) * cb.y;
+                    float hc = (rx.n > 0 ? reliefHeight(rx, vec2(0.0), finer, 1.0) : 0.5) * cb.x + (rz.n > 0 ? reliefHeight(rz, vec2(0.0), finer, 1.0) : 0.5) * cb.y;
                     float cliffDepth = uParallax * reliefDepth(la.z, sa.zw) * uCliffScale * lb.w;
                     h = mix(h, cliffDepth * (hc - 0.5) / max(n.y, 0.3), g.cliffShare / g.share);
                 }
             }
-            bakeHeight = clamp(h / BakeSpan + 0.5, 0.0, 1.0);
+            reliefSegment = 0.0;
+            reliefWhole = 1.0;
+            bakeHeight = clamp(hWhole / BakeSpan + 0.5, 0.0, 1.0);
+            bakeFine = clamp(h / BakeFineSpan + 0.5, 0.0, 1.0);
+            // The ground's shadow on the sun (uBakeOrigin[2]: its direction), as reliefMarch's second march takes it from the unmoved point:
+            // eight steps over the height two levels coarser.
+            vec3 bakeSun = normalize(uBakeOrigin[2].xyz);
+            if (g.ground.n > 0 && g.share > 0.0 && bakeSun.y > 0.0)
+            {
+                vec2 lightStep = bakeSun.xz / max(bakeSun.y, 0.15) * (uParallax * g.ground.total / g.share / 5000.0) / 8.0;
+                float hp = reliefHeight(g.ground, vec2(0.0), false, 4.0), occlusion = 0.0;
+                for (int s = 1; s <= 8; s++)
+                {
+                    float ray = hp + float(s) / 8.0;
+                    if (ray >= 1.0) break;
+                    float above = reliefHeight(g.ground, lightStep * float(s), false, 4.0) - ray;
+                    occlusion = max(occlusion, above * (1.0 - float(s) / 9.0));
+                }
+                bakeShade = clamp(occlusion * 4.0, 0.0, 1.0);
+            }
         }
-        bakeNormalOut = vec4(bakeTangent.xy * 0.5 + 0.5, absorbance, bakeHeight);
+        fragColour = vec4(bakeHeight, 0.0, 0.0, 1.0);
+        bakeFineOut = vec4(bakeFine, 0.0, 0.0, 1.0);
+        bakeShadeOut = vec4(bakeShade, 0.0, 0.0, 1.0);
         return;
         // Blood on the ground
         """;
@@ -3212,11 +3248,10 @@ static partial class TerrainShaders
         f = Patch(f, "in vec3 vWorld;", "vec3 vWorld;");
         f = Patch(f, "in vec3 vNormal;", "vec3 vNormal;");
         f = Patch(f, "in vec2 vCliffBlend;", "vec2 vCliffBlend = vec2(0.5);");
-        f = Patch(f, "out vec4 fragColour;", "out vec4 fragColour;\nlayout(location = 1) out vec4 bakeNormalOut;");
+        f = Patch(f, "out vec4 fragColour;", "out vec4 fragColour;\nlayout(location = 1) out vec4 bakeFineOut;\nlayout(location = 2) out vec4 bakeShadeOut;");
         f = Patch(f, "texWorld = uHeightNormals ? vNormal : vWorld;",
-            "vec4 bo = uBakeOrigin[pc.bakePass];\n"
-            + "vec2 start = mod(floor(bo.xy / bo.z + 0.5), bo.w);\n"
-            + "vec2 xz = bo.xy + (mod(floor(gl_FragCoord.xy) - start, bo.w) + 0.5) * bo.z;\n"
+            "vec4 bo = uBakeOrigin[0];\n"
+            + "vec2 xz = bo.xy + (floor(gl_FragCoord.xy) + 0.5 - bo.w) * bo.z;\n"
             + "vec3 n = terrainNormal(xz);\n"
             + "texWorld = vec3(xz.x, terrainHeight(xz), xz.y);\n"
             + "vWorld = texWorld;\n"
@@ -3226,7 +3261,8 @@ static partial class TerrainShaders
         f = Patch(f, "vec3 n = uHeightNormals ? terrainNormal(texWorld.xz) : normalize(vNormal);", "");
         f = Patch(f, "float distance = length(vWorld - uEye);", "float distance = 0.0;");
         f = Patch(f, "// Blood on the ground", BakeOutput);
-        return Variant(Native(f, RockBakePushMembers), normalMaps: true, reliefQuality: 0);
+        // The highest relief quality: it keeps every layer's height (the lower ones only the heaviest), so the cache holds the full height field.
+        return Variant(Native(f, RockBakePushMembers), normalMaps: true, reliefQuality: 2);
     }
 
     /// <summary>
@@ -3578,10 +3614,6 @@ struct TerrainConstants
     /// <c>uCliffScale</c>: the cliff layer's depth times this (its cap too).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(836)] public float CliffScale;
-    /// <summary>
-    /// <c>uRefine</c>: the deviation in pixels past which a displaced edge is split (0 off).
-    /// </summary>
-    [System.Runtime.InteropServices.FieldOffset(840)] public float Refine;
     /// <summary>
     /// <c>uPixelScale</c>: pixels per radian of the picture.
     /// </summary>

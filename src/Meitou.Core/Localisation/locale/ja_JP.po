@@ -3063,9 +3063,6 @@ msgstr "小さな植生の範囲"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "地面の小さな穴を埋め、平地の上に突き出た細い針状の地面を低くします。Dead Workshop 近くの穴や Crater の針などです。オフにすると地面はゲームのマップファイルのままです。"
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "空を背景にした丘や尾根の輪郭を滑らかにします。"
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "縁を滑らかにし、描画を拡大します。有効：{1}"
 
@@ -3257,9 +3254,6 @@ msgstr "地形の詳細度：誤差 px（小さいほど細かい）"
 
 msgid "Terrain material distance"
 msgstr "地形マテリアルの距離"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "地形輪郭の細分化（テッセレーション）"
 
 msgid "Terrain relief"
 msgstr "地形の起伏"

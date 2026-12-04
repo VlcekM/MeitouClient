@@ -87,14 +87,13 @@ decode its tiles again.
 ## Ground relief
 
 Meitou look, not in the game (`GroundRelief`). The parallax and the displacement are Faithful/Meitou switches `parallax` and
-`displace` (Tab "Ground parallax", "Ground displacement (tessellation)"; Faithful: flat ground, as the game). Tab toggles "Terrain outline
-refinement (tessellation)" and "Rock smoothing (tessellation)" (both off by default, on at the Ultra preset); sliders "Ground relief quality" (High by default; Medium and Low reduce
+`displace` (Tab "Ground parallax", "Ground displacement (tessellation)"; Faithful: flat ground, as the game). Tab toggle "Rock smoothing (tessellation)" (off by default, on at the Ultra preset); sliders "Ground relief quality" (High by default; Medium and Low reduce
 the march; compiled into the colour programs, one set per quality made on first use: a uniform quality cost High 12% of the terrain's
 GPU time, **Verified** by swamp-low A/B), "Ground relief depth (cm, typical ground)" (default 20, set by every preset), "Ground displacement
 distance (m)" (100), "Ground parallax distance (m)" (60), "Ground parallax depth (% of relief depth)" (100; `GroundRelief.ParallaxScale`: the parallax's depth alone, the displaced mesh keeps the relief depth, so where both run the march's fine detail is scaled against the mesh); all on the settings' Graphics > World page, where quality and depth hide while parallax
 and displacement are both off and each distance while its effect is off; viewer K toggles the parallax. The other values are tuned constants,
 expressed at a 20 cm reference depth and settable for a run with the viewer's `--relief Name=value`: target slope 0.2, scale follow 0.5, max depth
-80 cm, cliff scale 1, overlay relief 1, self-shadow 0.6, tessellation detail 0.5, refinement 0.5 px, tilt 0.5, broad cut 2 m.
+80 cm, cliff scale 1, overlay relief 1, self-shadow 0.6, tessellation detail 0.5, tilt 0.5, broad cut 2 m.
 
 **Heights** (`NormalHeight.FromNormals`, at load, ≤512², an R8 array, one slice per pair slot; no readable normal map: flat, out
 of the relief). The normal map's slopes (`dh/du = x/z`, `dh/dv = -y/z` in the terrain tangent frame) are integrated by FFT
@@ -162,10 +161,10 @@ but a texel's height does not change with that (read upside down, `CliffChunky`'
 projection's tangent frame is degenerate where the normal faces ±X (the game's `n × (−X)`), so its shading matches the height only
 for some facings. Not in the rock impostor bake (parallax 0 there).
 
-**Refinement** (needs tessellation): every main-view patch takes the tessellated programs; an edge is also split where the terrain
-leaves it (at its quarters and middle) by more than 0.5 px, level `sqrt(deviation px / 0.5)` (a split in n takes a smooth curve's
-deviation down by about n²), at most 16, and the new points are put on the terrain (`terrainHeight`); an unsplit edge keeps its
-ends, so neighbours meet. Displacement and refinement take the larger level per edge. Shadow casters stay unrefined. On Metal
+**No outline refinement**: tessellating every main-view patch to split the edges the terrain leaves by over 0.5 px was removed.
+**Observed** (RTX 4090, 2560x1440 DLAA, Extreme, 14 paused views round the Hub from zoom 18 to 1500, on against off in one session): the
+crests against the sky are the same pixels, and it cost 0.2 to 0.8 ms of terrain time (the control stage's cost is per triangle
+entering it, split or not). On Metal
 the tessellation toggles stay hidden and the flat/parallax path is used; a 2026-10-24 prototype was removed for cost and
 fallback risk (`docs/metal-backend.md`, "Tessellation").
 
@@ -174,8 +173,7 @@ relief 0.86 ms at error 16 (0.96 at 8, 1.34 at 4; error 1, 41 M triangles: 15.6 
 (master's base-layer parallax: +0.25; a `Relief` holding a coordinate and derivatives per layer cost +2.3, +0.62 capped at one
 layer: its size, not the layers sampled, set the cost); displacement +0.78 ms at 100 m (+0.9 at 25 m, +1.16 at 150 m before the
 compact `Relief`) (segments grow with distance, each
-ring adds about the same); refinement +0.38 ms at error 16, +0.24 at 32 (crests as smooth as error 4, which costs +0.48), so error
-32 with it costs less than error 16 without. Drawing the tessellated patches' colour at once instead of prepass then late colour
+ring adds about the same). Drawing the tessellated patches' colour at once instead of prepass then late colour
 cost more (the bumps overdraw themselves).
 **Registers** (**Observed**, Nsight GPU Trace, 2560x1440 at render scale 1): with the march in the fragment stage the colour pass held about 220
 registers a thread and a tenth of the pixel warps (SM throughput 20%, texture 22%: latency-bound), whether the parallax ran or not (a uniform branch
@@ -273,47 +271,45 @@ Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `Pos
 
 ## Material cache
 
-Meitou, not in the game (`MaterialCache`, A/B `terrain-material-cache`, B: every pixel shades the layers). The patches' layered
-material is baked into world-space levels round the eye, and a patch pixel within them reads the cache instead of shading up to five biomes of up
-to 14 layer samples each.
-- **Levels**: 7 of 2048² texels (1024² on budgets up to 6 GiB), level k's texel 0.03125 × 2^k units (finer than a layer's, about 0.049), RGBA8
-  albedo + gloss and RGBA8 tangent-space normal x, y (z follows), rain absorbance, relief height: 224 MiB (56 MiB at 1024²). With level 0 at 0.25
-  (4 levels) a footprint finer than it, within about 23 m of a 1080p camera, shaded the layers (below, Draw): **Observed** (M6, Metal, 8 characters on open ground at (-11270, 24317), 11:00, 1080p High,
-  the camera on one at zoom 31): 64 -> 83 frames a second, 81 -> 103 at zoom 300; without a focus at zoom 31, settled, orbiting and panning alike 67 -> 73
-  (the finer levels' strips cost nothing seen). The live layers were 1.7 ms of the resolve there (its material replaced by a constant: 63.8 -> 71
-  frames a second). Pressure releases the cache and terrain shades the layers live. It can rebuild once the ranges recover. Each is addressed toroidally (repeat
-  sampler, texel = world mod side), its origin snapped to 64 texels round the eye moved towards the camera's focus (`Camera.Target`) by at most a quarter of the level's side (`MaterialCache.Centre`: the
-  game's camera orbits a point some way off, so most of the picture lies beyond it; centred on the eye, the focus sat at the finest square's edge and the pixels beyond fell to the next level in a hard step: **Observed**, Metal);
-  a level holds a point 4 texels and the view march's reach (2 × `BakeSpan`) in from its edges (`bakeMargin`): the march reads round the point, and past the
-  edge the toroidal image holds the far side's ground (with level 0 at 0.03125 and 4 texels alone, a flat, unshaded band along its square's edge,
-  **Observed**, Metal); the sun's march takes a coarser level until one holds its reach. `bakeEdge` blends a level towards the next coarser over its last quarter of the side, so the step at its edge is not a line; the layers are mixed in over the quarter level past the
-  biased footprint's level, over the last fifth of the reach and over the coarsest level's edge, so the cache never ends in a line (**Observed**, Metal: with these the ground's patches and the
-  cache's edges were gone; MoltenVK (owner, same Mac): no difference seen with or without them, not on NVIDIA or AMD); as the eye moves a level bakes only the strips it gains, and is
-  built again only after moving a whole side (a zoom does that to the finer levels: level 0's side is 64 units). A first bake takes 256 rows a frame; until it is whole the level goes to the shader as pending (`uBakeOrigin` w negative, xy the square it is baked for, which follows the eye until the bake starts; one the eye has left by a whole side starts again round it), and a pixel in that square shades the layers (`bakePending`). Read from the next coarser level instead, the ground went blurred and flat for the bake's frames: **Observed** (Vulkan, 1080p DLSS, a first bake slowed to 32 rows a frame, the ground's Laplacian spread mid-bake over settled: zoom 100 -> 300 0.68, 300 -> 100 0.82; pending 0.92, 0.94, the rest rain and the upscaler's history; the cache off equals settled).
-- **Bake** (`TerrainShaders.MaterialBakeFragmentNative`): the colour shader run per texel at its world point (terrain height and normal, the texel as
-  the sampling footprint, distance 0, no march), both targets in one pass, written before the blood, wetness and lighting. Its relief height is one
-  height field over `BakeSpan` (parallax depth × max depth × cliff scale): the ground's (the march's gather, depth × height) mixed by the cliff's
-  share with the cliff's (its projections' heights along the normal, ÷ n.y, held at n.y 0.3).
-- **Refresh**: the inputs (bindless indices, overlay window, `TerrainTextures.MaterialVersion` = writes to the biomes' parameter rows, relief settings)
-  are hashed each frame; a change re-bakes every level 64 rows a frame, finest first, drawn from meanwhile.
-- **Draw**: the level whose texel is the pixel's footprint (short axis, the long one at most 8 times it: `max(short, long / 8)`, continuous; the hardware-style `long / min(ceil(long / short), 8)` jumped up to 0.58 of a level where the stretch crossed a whole number, and the layer chosen with it changed sharpness in jagged patches: **Observed**, Metal; the continuous level reads up to a level blurrier than the hardware-style one), blended with the next coarser;
-  beyond the levels, beyond 0.3 × the nearest resident biome's fade distance (the bake has no distance fade), or on faces with n.y ≤ 0.5
-  **Observed** (title screen, DLSS 0.67, `LodBias` -1.58): the layers' sampler takes the upscaler's bias, so the live layers are sharper than a cache level at the pixel's footprint; the level is chosen with the bias (`uBakeBias`), and the cache is read no coarser than that: the level read (blended towards the next by `t`) more than a quarter level past it is not read, the layers are shaded, mixed in over that quarter. A level's square is 2048 texels, so at 1440p DLSS 0.67 the held level is coarser than the footprint's over most of the ground beyond the finest square; read there up to 1.5 levels over (the old limit), the ground was blurred in bands at the squares' edges, which a camera moving forward drew the ground through. **Observed** (Vulkan, RTX 4090, 2560x1440 DLSS 0.67, open slope at (-51446, -2345), pitch 17.8, zoom 131.6, 25 views panned forward 4 units apart, still and moving, and 20 zooms 400 to 8: the ground's 64-pixel tiles under 0.8 of the cache off's Laplacian energy 8-15 % -> 0-0.2 %; the terrain's GPU time then equals the cache off's, 6.6 ms against 5.9-6.3 with the blurred reads, the GPU shared with another session).
-  (an xz texel spans 1 / n.y of the face: **Observed**, cliffs smeared into vertical streaks, their parallax wavy), the layers are shaded. A footprint
-  finer than level 0's texel reads level 0 magnified: its texel is finer than a layer's, so it is as sharp (**Observed**, M6, Metal, the open ground at (-11270, 24317) and Bark,
-  10 views against the layers shaded there: under 0.02 % of pixels over 3 % on the ground, the nearest ground's specks and stones the same; zoom 31
-  86 -> 91-98 frames a second, without a focus 73 -> 102 settled, orbiting and panning). With level 0 at 0.25 units, about 5x a layer's texel
-  (tiling 50: 2048 texels over 100 units), read magnified it blurred the near ground (**Observed**, 2026-11-07), and such footprints shaded the layers. The
-  parallax marches the cached height with the march's steps and self-shadow (the sun's from two levels coarser; where displaced, only what the level
-  holds finer than one at half the mesh spacing): one read a step, no per-biome work. A per-pixel gather (cliff layers live over a cached ground,
-  per-biome fade) cost as much as it saved: terrain 4.0 ms against 3.9 live.
-- **Differences** (**Observed**, M6, Metal, paused, 7 levels against 4 with the near layers live: 8 characters on open ground at (-11270, 24317), 11:00, 6 views from 8° to 60° pitch, zoom 31 to 300, and
-  Bark 4 views, zoom 40 to 900): 0.003 to 0.08 % of pixels over 3 %, thin lines along the relief's edges (ripples, stones), the same to the eye.
-  (**Observed**, viewer A/B stills, 1920x1080 DLSS, before near footprints shaded the layers): mean 0.8-1.1 / 255, 0.35-1.4% of pixels over 12; the ripples' parallax phase
-  and self-shadow shift slightly; a slope's parallax (n.y over 0.5) follows the height field instead of the cliff's projections. After a 90 m flight at 12 units a
-  frame: mean 1.27 against the live picture, no stale strips. The game's `--screenshot` does not run the cache (its frames skip the hook).
-- **Cost** (**Observed** before near footprints shaded the layers, `--play-bench` on the scene of about 1000 characters, RTX 4070, 1080p DLSS 0.83, interleaved with master): terrain 3.94 -> 2.33 ms
-  idle, orbit 3.98 -> 2.23, pan 3.77 -> 1.77; GPU frame 7.85 -> 6.20; frame p99 unchanged. Viewer A/B at two views: terrain -0.39 and -0.88 ms.
+Meitou, not in the game (`MaterialCache`, A/B `terrain-material-cache`, B: the layers' march everywhere). The ground's relief height is baked into
+world-space pages and the relief march of a patch pixel runs over them: one read a step instead of up to five layers' heights a step. The layers
+are then shaded at the point the march gives, as after their own march, so colour, normals and gloss are the layers' own.
+- **Pages**: 7 levels, level k's texel 0.0078125 x 2^k units; a level is cut into pages of 224² texels with a border of 16 (the neighbours'
+  texels: a filtered read and a short march stay in the page). A pool of 2048 pages (1024 on budgets up to 12 GiB, 512 up to 6 GiB), a layer of
+  three 2D arrays each: the whole height (R8, over `BakeSpan` = parallax depth x max depth x cliff scale), the fine relief (R16, over half that
+  span) and the relief's shadow on the sun (R8); 512 MiB at 2048. A table per level (64² pages round the eye, toroidal, RGBA8: the slot + 1)
+  gives a page's layer. Pressure (VramGuard) releases the pool and the layers march.
+- **Which pages**: each frame the pages inside the view whose pixels read their level (the level of the distance band they lie in, with the
+  upscaler's texture bias less half a level), nearest the focus first; 8 new pages a frame, 4 baked again; a page no frame of the last 90 wanted
+  gives its slot. Whole levels round the eye (the cache before) held the fine ones over a few metres only: at 1440p native no pixel read them.
+- **Bake** (`TerrainShaders.MaterialBakeFragmentNative`, built at the highest relief quality: the lower ones keep only the heaviest layers'
+  heights): per texel at its world point, the gather the layers' march takes, then the whole height (ground and cliff as one field: the
+  cliff's projections' heights along the normal, / n.y, held at n.y 0.3), the fine relief exactly as the layers' march reads it where the mesh
+  is displaced (each layer's height less its level at the mesh's spacing there, a page's distance being the middle of those its level is read
+  from) and the ground's shadow on the sun (the layers' second march, eight steps over the height two levels coarser). Two more passes reduce
+  the fine relief's largest deviation from the surface to one texel a page (`MaterialDeviationFragmentNative`).
+- **Refresh**: the inputs (bindless indices, overlay window, `TerrainTextures.MaterialVersion`, relief settings, the mesh's spacing) are hashed
+  each frame; a change bakes every page again as it is read. A page is baked again once the sun has moved 1.5 degrees from its bake.
+- **Draw**: the level whose texel is the pixel's footprint (short axis, the long one at most 8 times it), with the bias; where that page is
+  missing the next coarser, then the next finer (the footprint differs from one displaced triangle to the next). The view ray runs only
+  through the band the page's deviation gives (and those of the pages at the ray's two ends, looked up once where the ray leaves the pixel's
+  page), two steps a pixel footprint up to the quality's count, halved only while a step is over a texel. The shadow is read where the ray
+  ends. The layers' march runs instead where no page holds the pixel, beyond the parallax distance or 0.3 x the nearest biome's fade distance,
+  on faces with n.y <= 0.5 (an xz texel spans 1 / n.y of the face), where the puddles' trough is read (wet weather, near the water line) and
+  within the ray's reach and a unit of a ground trail's mark (the pages hold no marks).
+- **Differences** (**Observed**, Vulkan, RTX 4090, 2560x1440 DLAA, Extreme, no mods, a new game paused at 10:24 in the Hub, the camera on the
+  character: six views, zoom 18 to 150, pitch 8 to 55, against the layers' march): 0.2 to 2.2 % of pixels over 3 %, the same as two runs of
+  the layers' march (0.1 to 1.7 %). The first frame after a camera jump against the settled one: 0.8 %.
+- **Cost** (**Observed**, the same views, terrain GPU ms, layers' march -> cache): 2.67 -> 1.62, 3.25 -> 1.99, 3.17 -> 2.51, 3.97 -> 2.86,
+  2.07 -> 1.49, 3.17 -> 2.45. A step costs by its reads, not its order: batching the layers' reads, one layer, or the march in a pass of its
+  own gained nothing; three passes (cache march, layers' march, resolve) cost 0.3 ms more than one.
+- **Relief only**: the pages hold no albedo or normals. **Observed** (the same views, albedo + gloss and normal + absorbance in two more RGBA8
+  layers a page, read once at the marched point with the level taken from the distance so every pixel has its page): 1.31, 1.93, 3.00, 2.76,
+  1.06, 2.61 ms, the close low views slower than with the layers shaded, for 1.25 GiB instead of 512 MiB. The reads cost by the texels a pixel
+  touches (uncompressed, no mips): half a level coarser 1.13, 1.89, 2.20, 2.54, 1.19, 2.40 ms with 8 to 18 % less of the picture's Laplacian
+  energy on the ground. A pixel without a page next to pixels with one costs both paths (the same views with 15 to 25 % of the ground
+  uncovered, in specks: 1.50 and 4.24 ms): a level taken from the footprint differs from one displaced triangle to the next.
+- **Metal**: the same code, untested there.
 
 ## Simple material
 

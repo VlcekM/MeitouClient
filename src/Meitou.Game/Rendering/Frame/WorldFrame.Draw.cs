@@ -859,7 +859,7 @@ static partial class WorldFrame
             decals.Record(decalStore, f.Eye);
         }
 
-        gpu.Terrain.RecordMaterialCache(f.Eye, f.Camera.Target);
+        gpu.Terrain.RecordMaterialCache(f.Eye, f.Camera.Target, f.Camera.FieldOfView, f.RenderWidth / (float)Math.Max(f.RenderHeight, 1), f.RenderHeight);
         gpu.Terrain.Decals = gpu.DecalStore is null ? null : gpu.Decals;
         RecordTrails(gpu, f.Camera.Target);
     }

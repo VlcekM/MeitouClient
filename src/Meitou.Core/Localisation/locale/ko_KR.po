@@ -3063,9 +3063,6 @@ msgstr "소형 식생 범위"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "땅의 작은 구덩이를 메우고 평지 위로 솟은 가는 바늘 모양 지면을 낮춥니다. Dead Workshop 근처의 구덩이와 Crater의 바늘 일부 등입니다. 끄면 지면이 게임의 지도 파일 그대로입니다."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "하늘을 배경으로 한 언덕과 능선의 윤곽을 매끄럽게 합니다."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "가장자리를 부드럽게 하고 렌더링을 확대합니다. 활성: {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "지형 디테일: 오차 px(작을수록 세밀함)"
 
 msgid "Terrain material distance"
 msgstr "지형 재질 거리"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "지형 윤곽 세분화(테셀레이션)"
 
 msgid "Terrain relief"
 msgstr "지형 기복"

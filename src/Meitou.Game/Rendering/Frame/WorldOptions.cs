@@ -640,7 +640,6 @@ sealed class WorldOptions
         Enhancements.Apply(Switches(this), "gi,interiorgi,gihybrid,ao,aa,shadows,water,parallax,displace", meitou: false);
         Enhancements.Apply(Switches(this), "particles", meitou: true);
         GroundRelief.Quality = 0;
-        GroundRelief.RefinePixels = 0;
         RockSmoothing.TessellateActive = false;
         TerrainSimpleShading.Enabled = true;
         Post.LightShafts = false;
@@ -666,7 +665,6 @@ sealed class WorldOptions
         Gi = false;
         Enhancements.Apply(Switches(this), "gi,interiorgi,gihybrid,parallax,displace", meitou: false);
         RockSmoothing.TessellateActive = false;
-        GroundRelief.RefinePixels = 0;
         (Post.Upscale.Kind, Post.Upscale.Scale, Post.Upscale.Explicit) = (UpscalerKind.Off, 1, true);
         Post.Smaa = true;
         TextureQuality = 1;

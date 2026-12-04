@@ -1337,17 +1337,16 @@ public sealed unsafe class TerrainRenderer : IDisposable
     void SplitRelief(bool secondary, WorldRenderOptions options)
     {
         (_reliefCount, _cutReliefCount) = (0, 0);
-        if (secondary || _programs.PatchColourTess is null || !GroundRelief.DisplaceActive && GroundRelief.RefinePixels <= 0 || options.Wireframe != 0
+        if (secondary || _programs.PatchColourTess is null || !GroundRelief.DisplaceActive || options.Wireframe != 0
             || !options.Textures || _textures is not { HasBiomes: true })
             return;
-        float r2 = GroundRelief.TessellatedRadius >= float.MaxValue ? float.MaxValue
-            : GroundRelief.TessellatedRadius * GroundRelief.TessellatedRadius;
+        float r2 = GroundRelief.TessellatedRadius * GroundRelief.TessellatedRadius;
         _plainCount = SplitNear(_patchDraws, _plainCount, ref _reliefDraws, ref _reliefCount, _frame.Eye, r2);
         _cutCount = SplitNear(_cutDraws, _cutCount, ref _cutReliefDraws, ref _cutReliefCount, _frame.Eye, r2);
 
         bool cliffActive = GroundRelief.DisplaceActive && (GroundRelief.CliffDisplaceDepth > 0 || GroundRelief.CliffRidgeRefinePixels > 0)
             && GroundRelief.CliffDisplaceDistance > 0;
-        if (!cliffActive || r2 >= float.MaxValue) return;
+        if (!cliffActive) return;
 
         PromoteSteep(r2);
         MarkSeams();
@@ -1801,10 +1800,21 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly MaterialCache _materialCache;
 
     /// <summary>
-    /// Bakes what the material cache's levels need this frame round <paramref name="eye"/>, moved towards <paramref name="focus"/> (before the scene,
-    /// outside a pass; <see cref="MaterialCache.Record"/>).
+    /// The sun's direction of the frame being drawn (the relief cache bakes its shade for it).
     /// </summary>
-    public void RecordMaterialCache(Vector3 eye, Vector3 focus) => _materialCache.Record(eye, focus);
+    internal Vector3 SunDirection => _frame.Light.SunDirection;
+
+    /// <summary>
+    /// Bakes the material cache's pages that the view from <paramref name="eye"/> towards <paramref name="focus"/> reads (before the scene, outside a
+    /// pass; <see cref="MaterialCache.Record"/>): its vertical field of view, its aspect and its height in rendered pixels.
+    /// </summary>
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height) =>
+        _materialCache.Record(eye, focus, fieldOfView, aspect, height);
+
+    /// <summary>
+    /// <see cref="RecordMaterialCache(Vector3, Vector3, float, float, int)"/> for a 50 degree view of 1920 by 1080.
+    /// </summary>
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus) => RecordMaterialCache(eye, focus, 50 * MathF.PI / 180, 16f / 9, 1080);
 
     /// <summary>
     /// The terrain set of the constants chunk <paramref name="buffer"/>, made the first time (the bakes' own constants).
@@ -2006,8 +2016,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         (c.OverlayRelief, c.SelfShadow, c.TargetSlope) = (GroundRelief.OverlayRelief, GroundRelief.SelfShadow, GroundRelief.TargetSlope);
         (c.MaxDepth, c.ScaleFollow,
             c.CliffScale) = (GroundRelief.MaxDepth / GroundRelief.ReferenceDepth, GroundRelief.ScaleFollow, GroundRelief.CliffScale);
-        (c.Refine, c.PixelScale, c.BroadCut) = (patches && _programs.PatchColourTess is not null ? GroundRelief.RefinePixels : 0,
-            options.TerrainPixelScale, GroundRelief.BroadCut);
+        (c.PixelScale, c.BroadCut) = (options.TerrainPixelScale, GroundRelief.BroadCut);
         bool cliffTess = patches && textured && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null && set.Height is not null;
         c.CliffDisplace = cliffTess && GroundRelief.CliffDisplaceDepth > 0
             ? new Vector4(GroundRelief.CliffDisplaceDepth, GroundRelief.CliffDisplaceDistance, GroundRelief.CliffSlopeStart, GroundRelief.CliffDetail)

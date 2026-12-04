@@ -166,8 +166,8 @@ limitation.
 **Purpose:** bring Vulkan's tessellation-dependent terrain effects to Metal.
 
 **Result (2026-10-24): removed from the runtime.** Metal reports `HasTessellation == false`, so the flat/parallax
-path, the hidden tessellation toggles and the existing terrain material remain. Ground displacement, rock smoothing
-and terrain-outline refinement are a **known Metal limitation**.
+path, the hidden tessellation toggles and the existing terrain material remain. Ground displacement and rock smoothing
+are a **known Metal limitation**.
 
 What was tried and why it was rejected:
 
@@ -203,7 +203,7 @@ unchanged, and `SamplerBudget.Require` checks the native water programs at creat
 **Acceptance (2026-10-24):** the user accepted the in-game swamp and desert water; build 0/0; quick suite 424 passed,
 2 skipped; Metal screenshot runs compiled and rendered both water views without a shader or GPU error. The 30-minute
 post-merge soak remains a separate gate. MEP-5 does not restore full Vulkan parity on its own because MEP-4
-tessellation is not shipping; terrain displacement/rock smoothing/outline refinement remain documented limitations.
+tessellation is not shipping; terrain displacement/rock smoothing remain documented limitations.
 
 ## Cross-cutting requirements
 

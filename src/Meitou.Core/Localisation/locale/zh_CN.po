@@ -1693,9 +1693,6 @@ msgstr "把近处地面真正隆起成会投下阴影的凹凸和脊线。"
 msgid "Round off the flat facets of rocks and cliffs up close."
 msgstr "把近处岩石和崖壁的平直棱角磨圆。"
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "让山丘和山脊映在天边的轮廓更平滑。"
-
 msgid "Use generated simpler meshes for distant characters."
 msgstr "远处角色使用生成的简化网格。"
 
@@ -4070,9 +4067,6 @@ msgstr "战略镜头中的镜头效果"
 
 msgid "Rock smoothing (tessellation)"
 msgstr "岩石平滑（曲面细分）"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "地形轮廓细化（曲面细分）"
 
 msgid "Sun shadows"
 msgstr "阳光阴影"

@@ -65,18 +65,6 @@ public static class GroundRelief
     public static float ParallaxScale { get; set; } = 1;
 
     /// <summary>
-    /// The terrain's outline refinement (docs/render-terrain.md, "Refinement"): every main-view patch is tessellated, an edge split where the terrain
-    /// leaves it by more than this many pixels and the new points put on the terrain, so crests stay smooth over a coarse mesh; 0 off (the Tab
-    /// panel's toggle). Needs tessellation. Off by default (on from the Ultra preset): about 0.5 ms of GPU time for crests a pixel or two apart.
-    /// </summary>
-    public static float RefinePixels { get; set; }
-
-    /// <summary>
-    /// <see cref="RefinePixels"/> when the refinement is on.
-    /// </summary>
-    public const float DefaultRefinePixels = 0.5f;
-
-    /// <summary>
     /// The root-mean-square slope every layer's relief is given at its tile's size (rise over run).
     /// </summary>
     public static float TargetSlope { get; set; } = 0.2f;
@@ -133,7 +121,7 @@ public static class GroundRelief
     public static float CliffPatchRatio { get; set; } = 0.04f;
 
     /// <summary>
-    /// Silhouette refinement tolerance in pixels on steep cliff edges when global <see cref="RefinePixels"/> is off (0 disables;
+    /// Silhouette refinement tolerance in pixels on steep cliff edges (0 disables;
     /// <c>--relief CliffRidgeRefinePixels=</c>).
     /// </summary>
     public static float CliffRidgeRefinePixels { get; set; } = 0.85f;
@@ -174,9 +162,9 @@ public static class GroundRelief
     public const float Tilt = 0.5f;
 
     /// <summary>
-    /// Patches within this horizontal distance of the eye are drawn tessellated: just beyond the end of the displacement (all with the refinement).
+    /// Patches within this horizontal distance of the eye are drawn tessellated: just beyond the end of the displacement.
     /// </summary>
-    public static float TessellatedRadius => RefinePixels > 0 ? float.MaxValue : DisplaceDistance + 10;
+    public static float TessellatedRadius => DisplaceDistance + 10;
 
     /// <summary>
     /// The texture field of the terrain sandbox (the game's and the viewer's <c>--terrain-sandbox</c>): the centre of a square of tiles, one per

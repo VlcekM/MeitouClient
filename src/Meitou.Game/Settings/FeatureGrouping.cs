@@ -61,7 +61,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
             "How finely the ground's shape and its textures are drawn with distance."),
         new("Terrain relief", null, ["Ground parallax", WorldFrame.GroundParallaxDepthSlider, "Ground parallax distance (m)",
             "Ground displacement (tessellation)", "Ground displacement distance (m)", "Ground relief depth (cm, typical ground)",
-            WorldFrame.GroundReliefQualitySlider, "Rock smoothing (tessellation)", "Terrain outline refinement (tessellation)"],
+            WorldFrame.GroundReliefQualitySlider, "Rock smoothing (tessellation)"],
             "Terrain relief", "Depth on the ground and smoother rocks and hills, from tessellation and parallax."),
         new("Ground trails", "Ground trails", []),
 
