@@ -2308,6 +2308,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Speech bubbles** (`Meitou.Simulation.Dialogue`; `Find<DialogueSystem>()`): `Say(world, who, text, seconds = 0)` shows a line over a
   character as an ambient line is (normal font; 0 seconds: 2 + 0.12 x its length), replacing its line on show. Not hashed or saved; like
   any line on show it keeps the character from starting another until it ends. Serial phases only. Engine API.
+  `Say(world, who, text, SpeechOptions)` returns whether it was said and takes `Seconds`, `Large` (the announcements' font),
+  `Interrupting` (fades over a longer range, stays on screen), `Facing` (a character the speaker turns to once, unless down or carried),
+  `Logged` (also written to the dialogue log), `OnlyWhenFree` (not said over another line or in a conversation) and `Holds` (default true;
+  false is background talk the game's conversations may start over). `IsSpeaking(who)` (a line on show, or the NPC or next speaker of a game
+  conversation), `IsInConversation(who)` (either side of the conversation window, or in a bubble conversation), `LineOnShow(who)` and
+  `StopSaying(who)` (takes down a mod's line, never the game's) read and clear the state. `StartChain(world, turns, options)` says
+  `SpeechTurn(speaker, text)`s in order across any characters, the first at once and each next one when the last line's time and its
+  `PauseAfter` are up (an empty text only waits; a line taken down early moves on after the pause alone). A speaker waiting for its turn is
+  not held, so the game's conversations and reactions come first. A turn waits out a game line still on show over its speaker; one whose
+  speaker is gone, dead, out cold or talking in a game conversation (either side of the window, a bubble conversation's NPC or speaker; not
+  only being spoken to) stops the chain, or with `SpeechChainOptions.OnDropout = Skip` is skipped; `WaitSeconds` first waits that long for an
+  out cold or talking speaker. `ChainStatus(id)` gives `Running` (until the last line's time and pause are up), `Finished` or `Stopped` with
+  the turns done, the skipped turns and why, and `StopChain(id)` stops one (the last 64 ended are kept; `Unknown` after that). Chains step in
+  the serial slow-world step, cost one check per tick while none runs, and are not saved or hashed: a loaded world has none and ids start
+  again from 1.
 
 - **Seats** (`Meitou.Simulation.Production`; the system from `SystemBuildContext.Find<ProductionSystem>()` or `world.Systems`):
   `SitOn(world, slot, seat, row, source)` puts a character, the player's or an NPC, on a chair or throne through the player's Use order's
