@@ -81,6 +81,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// </summary>
     public const float StartSnap = 60, GoalSnap = 30;
     /// <summary>
+    /// How far (units, X/Z) a start polygon is looked for when none lies within <see cref="StartSnap"/>: a walker stranded off the mesh (made on a
+    /// ridge the mesh leaves out) starts its path at the nearest polygon and walks there first (engine choice, after the original, <b>Observed</b>:
+    /// #1995's raid leader made on a ridge 300 from the nearest ground walked straight to it and on to the target).
+    /// </summary>
+    public const float StrandedStartReach = 600;
+    /// <summary>
     /// How far (units) above or below the goal a polygon is still on the goal's floor (<see cref="NavWorld.TryFindGoalPolygon"/>; engine choice:
     /// about half a storey of about 78, over the up to 31 a polygon sags under a hillside or a stair's mesh lies off its steps).
     /// </summary>
@@ -287,7 +293,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// </summary>
     public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start)
     {
-        if (!World.TryFindPolygon(from, StartSnap, out start, out var startPoint, skipStart))
+        if (!TryFindStart(from, out start, out var startPoint, skipStart))
         {
             start = new NavRef(-1, -1);
             return PathResult.NotFound;
@@ -298,6 +304,14 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (corridor is null) return PathResult.NotFound;
         return new PathResult(Pull(corridor, agent));
     }
+
+    /// <summary>
+    /// The start polygon of a search from <paramref name="from"/>: the nearest within <see cref="StartSnap"/>, else within
+    /// <see cref="StrandedStartReach"/>, skipping those <paramref name="skip"/> rules out.
+    /// </summary>
+    bool TryFindStart(Vector3 from, out NavRef start, out Vector3 startPoint, Func<NavRef, bool>? skip = null) =>
+        World.TryFindPolygon(from, StartSnap, out start, out startPoint, skip)
+        || World.TryFindPolygon(from, StrandedStartReach, out start, out startPoint, skip);
 
     /// <summary>
     /// When the last search on this thread failed after reaching all it could, adds the polygons it reached to <paramref name="into"/>
@@ -333,7 +347,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     public PathResult FindPathToward(Vector3 from, Vector3 to, NavAgent? agent = null)
     {
         agent ??= NavAgent.Human;
-        if (!World.TryFindPolygon(from, StartSnap, out var start, out var startPoint)) return PathResult.NotFound;
+        if (!TryFindStart(from, out var start, out var startPoint)) return PathResult.NotFound;
         if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint))
             (goal, goalPoint) = (new NavRef(-1, -1), to);
         var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, true, StartDoorAt(start, from));

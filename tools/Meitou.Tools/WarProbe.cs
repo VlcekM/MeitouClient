@@ -280,8 +280,18 @@ static class WarProbe
         }
 
         Console.WriteLine("Upcoming Events:");
-        foreach (var line in population.UpcomingEvents(world, f => f >= 0 && f < probe.Data.Factions.Count ? probe.Data.Factions[f].Name : null))
+        foreach (var line in population.UpcomingEvents(world, f => FactionName(probe, f)))
             Console.WriteLine($"  {line.Label} {line.Value}{(double.IsNaN(line.Hours) ? "" : $" in {line.Hours:0.0} h")}");
+    }
+
+    /// <summary>
+    /// The display name of faction <paramref name="faction"/>, taking the player's renamed faction name when set.
+    /// </summary>
+    static string? FactionName(ProbeWorld probe, int faction)
+    {
+        if (faction >= 0 && faction == probe.World.Player.Faction && probe.World.Player.FactionName is { } renamed) return renamed;
+
+        return faction >= 0 && faction < probe.Data.Factions.Count ? probe.Data.Factions[faction].Name : null;
     }
 
     /// <summary>
