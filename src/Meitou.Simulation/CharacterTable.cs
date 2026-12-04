@@ -602,6 +602,18 @@ public sealed class CharacterCold
     public float MedicalBudgetSeconds { get; set; }
 
     /// <summary>
+    /// The time the body steps covered since the character's last periodic update (the original's Character <c>+0xcc</c>), which the movement XP
+    /// of that update trains over (<see cref="Bodies.BodySystem"/>). Derived, not hashed or saved.
+    /// </summary>
+    public float PeriodicSeconds { get; set; }
+
+    /// <summary>
+    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP.
+    /// Derived, not hashed or saved.
+    /// </summary>
+    public bool PeriodicDue { get; set; }
+
+    /// <summary>
     /// The top speed S a recompute would give now (<see cref="Bodies.TopSpeedDelay"/>), from the last body step (null: none yet). Derived, not hashed
     /// or saved.
     /// </summary>
