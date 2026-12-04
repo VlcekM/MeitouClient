@@ -1726,21 +1726,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   larger text makes the line's row as much taller (a divider's keeps the pitch). A `UiJobButton` takes `Skin` (a MyGUI skin the interface's
   resources hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's
   colour, `Icon` a marker in a square at the button's start). Not seen in a running game.
-- **Character panel status value:** `registration.AddCharacterStatusValue(context => value)` puts a value beside the character panel's status
-  ("Slave", "Leader", "Kidnapped" and the like, the bounty panel's `BountyText`), in its value column in the Main colour, while that status
-  has no value of its own (the crime timer and the bounty amount keep theirs). The source gets `UiCharacterContext` as a panel line's does;
-  null or blank is none. The first registered source with a value is shown; a later one that also gives one is left out and logged once. Cut
-  to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and
-  must not touch the world. **Verified** by `CharacterPanelLinesTests` (first value wins, blank skipped, cut, fault dropped; with the installed
-  HUD layout: beside "Slave" in `BountyText`). Engine API, not in the original.
-- **Character panel status:** `registration.AddCharacterStatus(context => new UiCharacterStatus(label, value, tooltip))` gives a character
-  the game shows no status, slave state, kidnapping or bounty for a status of the mod's own: the bounty panel shows, `BountyText` holds the
-  label in the Title colour and the value (null or blank: none) in Main, and the tooltip (null: none) is the panel's. A game status always wins.
-  Null is none; a blank label is logged once and dropped. The first registered source with a status is shown; a later one is left out and
-  logged once. Label and value cut to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is
-  arranged, so it must be cheap and must not touch the world. **Verified** by `CharacterPanelLinesTests` (first status wins, blank dropped,
-  cut, fault dropped; with the installed HUD layout: label and value in `BountyText` for a character with no game status). Engine API, not in
-  the original.
+- **Character panel status:** `registration.AddCharacterStatus(context => status)` gives the character panel's status box (the bounty panel's
+  `BountyText`) a `UiCharacterStatus` of two kinds. A labelled one, `new UiCharacterStatus(label, value, tooltip)`, is a status of the mod's own for a
+  character the game shows no status, slave state, kidnapping or bounty for: the bounty panel shows, the label in the Title colour, the value (null or
+  blank: none) in Main, the tooltip (null: none) the panel's; a game status always wins. A value only, `UiCharacterStatus.Beside(value)` (an empty
+  label), goes beside a game status that has no value of its own ("Slave", "Leader", "Kidnapped" and the like; the crime timer and the bounty amount
+  keep theirs), in its value column in the Main colour; its tooltip is not used. `registration.AddCharacterStatusValue(context => value)` gives
+  `Beside(value)` and is asked only for a game status without a value; an `AddCharacterStatus` source is asked for any character the panel shows. Null
+  is none, a value-only status with a null or blank value is none, and a label of blanks is logged once and dropped. All sources are one list in
+  registration order: of each kind, the first source that gives one is shown and a later one is left out and logged once; a source of the other kind
+  is passed over. The source gets `UiCharacterContext` as a panel line's does. Label and value cut to 64 characters on one line; a source that throws
+  is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and must not touch the world. **Verified** by
+  `CharacterPanelLinesTests` (first status and first value win, blank skipped or dropped, cut, fault dropped; with the installed HUD layout: label and
+  value in `BountyText` for a character with no game status, and a value beside "Slave"). Engine API, not in the original.
 - **Line style:** item tooltip lines, character panel lines and town panel lines take `Style = new UiLineStyle(Label, Value, Icon)` (an init
   property): `Label` and `Value` are text colours (RGB 0 to 1, alpha not used; not finite: none; clamped) over the panel's own (a button's
   caption takes the colour of the text it shows), and `Icon` an image file path (as a `UiNode`'s `Image`, e.g.
