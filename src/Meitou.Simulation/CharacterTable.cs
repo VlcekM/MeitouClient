@@ -602,6 +602,12 @@ public sealed class CharacterCold
     public float MedicalBudgetSeconds { get; set; }
 
     /// <summary>
+    /// The time gathered since the character's last medical turn (the original's Character <c>+0xc8</c> between turns), which the sneak XP of the
+    /// next step pays on top of its own (<see cref="Bodies.BodySystem"/>). Derived, not hashed or saved.
+    /// </summary>
+    public float SenseSeconds { get; set; }
+
+    /// <summary>
     /// The time the body steps covered since the character's last periodic update (the original's Character <c>+0xcc</c>), which the movement XP
     /// of that update trains over (<see cref="Bodies.BodySystem"/>). Derived, not hashed or saved.
     /// </summary>
