@@ -429,7 +429,7 @@ static class HudTips
     /// <see cref="Encumbrance.WindowCapacity"/> applies them.
     /// </summary>
     static float CarryModified(float capacity, CharacterStats? stats) =>
-        stats?.CarryModifiersOrNull is { } modifiers ? modifiers.Apply(capacity) : capacity;
+        stats is null ? capacity : Encumbrance.Modified(capacity, stats.CarryModifiersOrNull, stats.Terms);
 
     /// <summary>
     /// The Strength and Toughness readouts of <see cref="StatsWindow"/>.

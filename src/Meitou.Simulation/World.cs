@@ -623,6 +623,16 @@ public sealed partial class World : IDisposable
     /// Doors, lockable containers, cages and beds of the registered towns, with their occupants (docs/simulation.md "Cages, beds and locks").
     /// </summary>
     public Locks.FixtureRegistry Fixtures { get; } = new();
+
+    /// <summary>
+    /// The code mods' modifiers on races and characters (docs/modding.md "Modifiers"), made on first use; empty in a new or loaded world.
+    /// </summary>
+    public Bodies.ModifierTable Modifiers => _modifiers ??= new(this);
+
+    /// <summary>
+    /// The modifier table once made (<see cref="Modifiers"/>).
+    /// </summary>
+    Bodies.ModifierTable? _modifiers;
     /// <summary>
     /// The squads' goal list across ticks (<see cref="GoalClaims"/>).
     /// </summary>
@@ -1235,8 +1245,9 @@ public sealed partial class World : IDisposable
         ModFaults.Settle();
         Walkability.TickStarts(Tick, TickSeconds);
 
-        // 1. Inputs (serial).
+        // 1. Inputs (serial), then the code mods' modifiers caught up for characters made or changed since the last tick.
         RunInputs(table, prof);
+        _modifiers?.Step();
         AfterPhase?.Invoke(this, "inputs");
 
         // 2. Schedule (serial): the grid of the last tick's positions, then the systems.
@@ -1742,6 +1753,9 @@ public sealed partial class World : IDisposable
 
         // only once a town with buildings registered
         ("fixtures", static (World w, ref StateHasher h) => { if (w.Fixtures.Count > 0) w.Fixtures.Hash(ref h); }),
+
+        // only once a code mod made a modifier set
+        ("modifiers", static (World w, ref StateHasher h) => w._modifiers?.Hash(ref h)),
 
         // only once the player has a site
         ("buildings", static (World w, ref StateHasher h) => w.HashBuildings(ref h)),

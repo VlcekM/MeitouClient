@@ -59,10 +59,16 @@ public sealed partial class DialogueSystem
     /// </summary>
     static readonly int[] UninterruptedByAttack = [15, 16, 17, 24, 66];
     /// <summary>
-    /// The lines on show: the text and the tick it goes (display only: follows from the bubbles, so not hashed).
+    /// The lines on show: the text and the tick it goes, whether it keeps its speaker from starting a conversation (the game's lines always; a
+    /// mod's unless it asked otherwise, <see cref="SpeechOptions.Holds"/>) and whether a code mod said it (event 0). Display only: follows from
+    /// the bubbles, so not hashed.
     /// </summary>
-    readonly SortedDictionary<CharacterId, (string Text, long Until, bool Large, bool Interrupting, int Event)> _shown =
+    readonly SortedDictionary<CharacterId, (string Text, long Until, bool Large, bool Interrupting, int Event, bool Holds, bool ByMod)> _shown =
         new(Comparer<CharacterId>.Create(CompareIds));
+    /// <summary>
+    /// The code mods' speech chains (<see cref="StartChain"/>).
+    /// </summary>
+    readonly SpeechChains _chains = new();
     /// <summary>
     /// The speech bubbles <see cref="PublishSpeech"/> last handed out, given again while <see cref="_shown"/> is unchanged; never changed once
     /// published (the host reads them on its own thread).
@@ -434,9 +440,9 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="who"/> has a line on show or is the speaker or NPC of a bubble conversation.
+    /// Whether <paramref name="who"/> has a line on show that holds it or is the speaker or NPC of a bubble conversation.
     /// </summary>
-    bool BubbleOf(CharacterId who) => _shown.ContainsKey(who) || _bubbles.Any(b => b.Speaker == who || b.C.Npc == who);
+    bool BubbleOf(CharacterId who) => _shown.TryGetValue(who, out var shown) && shown.Holds || _bubbles.Any(b => b.Speaker == who || b.C.Npc == who);
 
     /// <summary>
     /// Whether <paramref name="who"/> is saying a line of another conversation, or is in the open player conversation.
@@ -602,7 +608,7 @@ public sealed partial class DialogueSystem
         {
             long until = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
             string bubble = shown + cost;
-            _shown[speaker] = (bubble, until, IsLarge(c.Event), IsInterrupting(c.Event), c.Event);
+            _shown[speaker] = (bubble, until, IsLarge(c.Event), IsInterrupting(c.Event), c.Event, true, false);
             _speechChanged = true;
             world.Said(world.ShownName(speaker, ShownPlace.Dialogue), bubble, world.Characters.Cold(n) is { IsPlayer: true });
         }
@@ -699,22 +705,129 @@ public sealed partial class DialogueSystem
     /// show and runs no event. Not hashed or saved; like any line on show it keeps the character from starting another until it ends. Call it
     /// from a system's serial step. Engine API, not in the original.
     /// </summary>
-    public void Say(World world, CharacterId who, string text, float seconds = 0)
+    public void Say(World world, CharacterId who, string text, float seconds = 0) =>
+        Say(world, who, text, seconds == 0 ? SpeechOptions.Default : new SpeechOptions { Seconds = seconds });
+
+    /// <summary>
+    /// A code mod's line in a speech bubble over <paramref name="who"/>, shown as <paramref name="options"/> say (the font, interrupting, time,
+    /// facing, the dialogue log, whether it holds the speaker). It replaces the character's line on show, unless
+    /// <see cref="SpeechOptions.OnlyWhenFree"/> and the character is speaking or in a conversation, and runs no event. Returns whether it was
+    /// said: not for an empty text, a character not in the world, or a busy one with <see cref="SpeechOptions.OnlyWhenFree"/>. Not hashed or saved.
+    /// Call it from a system's serial step. Engine API, not in the original.
+    /// </summary>
+    public bool Say(World world, CharacterId who, string text, SpeechOptions options)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (string.IsNullOrEmpty(text) || !world.Characters.TryResolveNext(who, out _)) return;
+        ArgumentNullException.ThrowIfNull(options);
+        if (string.IsNullOrEmpty(text) || !world.Characters.TryResolveNext(who, out _)) return false;
+        if (options.OnlyWhenFree && (IsSpeaking(who) || IsInConversation(who))) return false;
 
-        if (seconds <= 0) seconds = 2 + 0.12f * text.Length;
-        long until = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
-        _shown[who] = (text, until, false, false, 0);
-        _speechChanged = true;
+        SayLine(world, who, text, options);
+        return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="who"/> is speaking: it has a line on show, any mod's or the game's, or is the NPC or the next speaker of one of the
+    /// game's bubble conversations. A speaker waiting for its turn in a mod's speech chain is not. Read-only; any serial step may ask. Engine API,
+    /// not in the original.
+    /// </summary>
+    public bool IsSpeaking(CharacterId who) => _shown.ContainsKey(who) || BubbleOf(who);
+
+    /// <summary>
+    /// Whether <paramref name="who"/> is in one of the game's conversations: the open conversation window (either side), or a bubble conversation
+    /// (its NPC, its target, or a speaker of its lines). A mod's lines and chains are not conversations. Read-only; any serial step may ask.
+    /// Engine API, not in the original.
+    /// </summary>
+    public bool IsInConversation(CharacterId who) => Talking(who) || _bubbles.Any(b => b.Speaker == who);
+
+    /// <summary>
+    /// The line on show over <paramref name="who"/> (any mod's or the game's, as shown), or null. Engine API, not in the original.
+    /// </summary>
+    public string? LineOnShow(CharacterId who) => _shown.TryGetValue(who, out var shown) ? shown.Text : null;
+
+    /// <summary>
+    /// Takes down the line a code mod said over <paramref name="who"/> (any mod's); the game's own lines stay. Returns whether one was taken down.
+    /// Call it from a system's serial step. Engine API, not in the original.
+    /// </summary>
+    public bool StopSaying(CharacterId who)
+    {
+        if (!_shown.TryGetValue(who, out var shown) || !shown.ByMod) return false;
+
+        _shown.Remove(who);
+        _speechChanged = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a code mod's speech chain: <paramref name="turns"/> said in order by any characters, each when the last one's time and pause are up,
+    /// the first at once. A turn whose speaker is gone, dead, out cold or in one of the game's conversations waits or drops out as
+    /// <paramref name="options"/> say (default: stop there). Returns the chain's id for <see cref="ChainStatus"/> and <see cref="StopChain"/>, or 0
+    /// for no turns. Not saved or hashed: a loaded world has no chains. Call it from a system's serial step. Engine API, not in the original.
+    /// </summary>
+    public int StartChain(World world, IReadOnlyList<SpeechTurn> turns, SpeechChainOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        return _chains.Start(world, this, turns, options);
+    }
+
+    /// <summary>
+    /// Where speech chain <paramref name="id"/> stands: running (until the last line's time and pause are up), finished or stopped (and why), the
+    /// turns done and skipped; unknown once forgotten (the last 64 ended are kept). Ids start again from 1 in each new or loaded world. Engine
+    /// API, not in the original.
+    /// </summary>
+    public SpeechChainStatus ChainStatus(int id) => _chains.Status(id);
+
+    /// <summary>
+    /// Stops speech chain <paramref name="id"/>; its line on show stays until its time is up (<see cref="StopSaying"/> takes it down). Returns
+    /// whether it was running. A running chain's line taken down early (<see cref="StopSaying"/>, or a game line replacing it) moves the chain on
+    /// to its next turn after the turn's pause alone. Engine API, not in the original.
+    /// </summary>
+    public bool StopChain(int id) => _chains.Stop(id);
+
+    /// <summary>
+    /// Shows a mod's line (<see cref="Say(World, CharacterId, string, SpeechOptions)"/>, a chain's turn) over <paramref name="who"/>, already
+    /// checked to be in the world, and returns its seconds on show.
+    /// </summary>
+    internal float SayLine(World world, CharacterId who, string text, SpeechOptions options)
+    {
+        float seconds = options.Seconds > 0 ? options.Seconds : 2 + 0.12f * text.Length;
+        long until = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
+        _shown[who] = (text, until, options.Large, options.Interrupting, 0, options.Holds, true);
+        _speechChanged = true;
+
+        var table = world.Characters;
+        if (!table.TryResolveNext(who, out int slot)) return seconds;
+
+        if (!options.Facing.IsNone) FaceOnce(world, slot, options.Facing);
+        if (options.Logged) world.Said(world.ShownName(who, ShownPlace.Dialogue), text, table.Cold(slot) is { IsPlayer: true });
+        return seconds;
+    }
+
+    /// <summary>
+    /// Why <paramref name="who"/> cannot say a chain's turn now, or <see cref="SpeechDropout.None"/>.
+    /// </summary>
+    internal SpeechDropout DropoutOf(World world, CharacterId who)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { } cold) return SpeechDropout.Gone;
+        if (cold.Medical?.Dead == true) return SpeechDropout.Dead;
+        if (cold.Medical?.Incapacitated == true) return SpeechDropout.Unconscious;
+
+        bool talks = _open is { } o && (o.Npc == who || o.Player == who) || _bubbles.Any(b => b.Speaker == who || b.C.Npc == who);
+        return talks ? SpeechDropout.InConversation : SpeechDropout.None;
+    }
+
+    /// <summary>
+    /// Whether one of the game's own lines is on show over <paramref name="who"/> (a chain's turn waits it out).
+    /// </summary>
+    internal bool GameLineOnShow(CharacterId who) => _shown.TryGetValue(who, out var shown) && !shown.ByMod;
 
     /// <summary>
     /// Drops the lines whose time is up or whose speaker is gone (serial, each tick).
     /// </summary>
     void ExpireSpeech(World world)
     {
+        if (_chains.Any) _chains.Step(world, this);
         if (_shown.Count == 0) return;
         foreach (var who in _shown.Where(s => world.Tick >= s.Value.Until || !world.Characters.TryResolveNext(s.Key, out _)).Select(s => s.Key)
             .ToArray())

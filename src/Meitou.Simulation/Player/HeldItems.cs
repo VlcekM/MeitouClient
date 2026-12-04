@@ -498,8 +498,8 @@ sealed class HeldItems(PopulationData? data)
     string? Refusal(Target target, ItemInstance item)
     {
         string? refusal = InventoryCommands.SlotRefusal(target.Section, item,
-                item.WearableBy(target.Owner?.Race?.StringId, target.Owner is { } wearer && SquadRegistry.IsAnimal(wearer)));
-        if (refusal is null && InventoryCommands.SectionClosed(target.Owner, target.Section))
+                item.WearableBy(WearAsks.Of(target.Owner, item.Record, target.Section)));
+        if (refusal is null && InventoryCommands.SectionClosedFor(target.Owner, target.Section, item))
             refusal = "Can't wear that item.";
         if (refusal is null && target.Section == "main"
                 && InventoryCommands.MainClosed(target.Owner)) refusal = "";   // a live animal's grid (the original leaves it out of the window)

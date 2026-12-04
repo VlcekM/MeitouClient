@@ -59,6 +59,10 @@ public sealed class ItemInstance
     /// </summary>
     public bool WearableBy(string? race, bool animal = false) => Wearable(WornOnlyBy, WornNeverBy, race, animal, Record);
     /// <summary>
+    /// Whether the wearer of <paramref name="ask"/> may wear it (its <see cref="WearAsk.Item"/> is taken as this item's record).
+    /// </summary>
+    public bool WearableBy(WearAsk ask) => RaceLimiter.Allows(WornOnlyBy, WornNeverBy, ask with { Item = Record });
+    /// <summary>
     /// Whether a wearer of <paramref name="race"/> passes the only and never lists and the mods' wear rules for the item record
     /// <paramref name="item"/> (<see cref="RaceLimiter.Allows(string[], string[], string?, bool, string?)"/>).
     /// </summary>

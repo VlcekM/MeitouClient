@@ -130,13 +130,16 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
 
         bool outdoors = world.Sight.Outdoors(i);
 
+        // The harm below scales with the step's time, so the code mods' damage taken (docs/modding.md "Modifiers") scales the time it is given.
+        float harm = dt * MathF.Max(0, Bodies.ModifierTable.Apply(cold, Bodies.BodyNumber.DamageTaken, 1));
+
         // Acid water and acid ground (immunity to WA_ACID covers both).
-        if (!race.ImmuneTo(WeatherAffecting.Acid)) AcidUnderfoot(world, i, cold, medical, race, here, outdoors, dt);
+        if (!race.ImmuneTo(WeatherAffecting.Acid)) AcidUnderfoot(world, i, cold, medical, race, here, outdoors, harm);
 
         // Local effects: the last unit of each kind that reaches the character (a later one replaces an earlier one's strength).
-        if (outdoors && zones.Count > 0) LocalEffects(world, i, cold, medical, race, zones, at, dt);
+        if (outdoors && zones.Count > 0) LocalEffects(world, i, cold, medical, race, zones, at, harm);
 
-        RegionWeather(world, i, cold, medical, race, here, at, dt);
+        RegionWeather(world, i, cold, medical, race, here, at, harm);
     }
 
     /// <summary>

@@ -79,4 +79,31 @@ public static class Encumbrance
     public static float Factor(GameConstants c, float inventoryWeight, bool carryingPerson, float strength, float strengthInjuryMultiplier,
         CarryModifiers? modifiers) =>
         Factor(CarriedWeight(c, inventoryWeight, carryingPerson), Capacity(c, strength, strengthInjuryMultiplier, modifiers));
+
+    /// <summary>
+    /// <see cref="Factor(GameConstants, float, bool, float, float, CarryModifiers?)"/> for a character the modifier table reaches
+    /// (<paramref name="terms"/>, null: none).
+    /// </summary>
+    internal static float Factor(GameConstants c, float inventoryWeight, bool carryingPerson, float strength, float strengthInjuryMultiplier,
+        CarryModifiers? modifiers, ModifierTerms? terms) =>
+        Factor(CarriedWeight(c, inventoryWeight, carryingPerson), Modified(Capacity(c, strength, strengthInjuryMultiplier), modifiers, terms));
+
+    /// <summary>
+    /// <see cref="WindowCapacity(GameConstants, float, float, CarryModifiers?)"/> for a character the modifier table reaches
+    /// (<paramref name="terms"/>, null: none).
+    /// </summary>
+    internal static float WindowCapacity(GameConstants c, float strength, float strengthInjuryMultiplier, CarryModifiers? modifiers,
+        ModifierTerms? terms) =>
+        MathF.Floor(Modified(strength * strengthInjuryMultiplier + c.EncumbranceBase, modifiers, terms));
+
+    /// <summary>
+    /// <paramref name="capacity"/> with the character's carry modifiers: the modifier table's <see cref="BodyNumber.Carry"/> terms, the
+    /// <see cref="CarryModifiers"/> folded in as a scale and kilograms added, at least 0; without table terms exactly
+    /// <see cref="CarryModifiers.Apply"/>.
+    /// </summary>
+    internal static float Modified(float capacity, CarryModifiers? modifiers, ModifierTerms? terms)
+    {
+        if (terms is null || !terms.Has(BodyNumber.Carry)) return modifiers is null ? capacity : modifiers.Apply(capacity);
+        return MathF.Max(terms.Body(BodyNumber.Carry).Apply(capacity, modifiers?.Scale ?? 0, modifiers?.Kilograms ?? 0), 0);
+    }
 }

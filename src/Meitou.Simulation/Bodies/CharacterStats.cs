@@ -56,6 +56,12 @@ public sealed class CharacterStats
     CarryModifiers? _carryModifiers;
 
     /// <summary>
+    /// The modifier table's terms reaching this character, race and character scope together (<see cref="ModifierTable"/>); null when none does,
+    /// so every stat reads as before.
+    /// </summary>
+    ModifierTerms? _terms;
+
+    /// <summary>
     /// What this character's XP gains are multiplied by (Advanced settings "Squad XP" and "Others' XP", <see cref="BodyOptions.SquadXp"/>; Meitou
     /// only, the game has 1). <see cref="BodySystem"/> sets it on every body step from the character's side; not saved.
     /// </summary>
@@ -81,7 +87,8 @@ public sealed class CharacterStats
     /// The value of a stat: the stored value plus the <see cref="Modifiers"/> (0 for a number without storage); <see cref="StatsEnumerated.HiveMedic"/>
     /// and <see cref="StatsEnumerated.Vet"/> read <see cref="StatsEnumerated.Medic"/>. Setting writes the stored value; a number without storage does
     /// nothing. Code that trains or keeps a stat reads <see cref="Stored"/>, so a modifier is never baked in. A code mod's skill's number
-    /// (<see cref="ModSkill.Stat"/>) reads and writes its level (no modifiers), so a weapon that names the skill uses it as any weapon skill.
+    /// (<see cref="ModSkill.Stat"/>) reads its level with the modifier table's terms (docs/modding.md "Modifiers") and writes its level, so a weapon
+    /// that names the skill uses it as any weapon skill.
     /// </summary>
     public float this[StatsEnumerated stat]
     {
@@ -97,12 +104,17 @@ public sealed class CharacterStats
     /// The stored (trained) value of a stat, without the <see cref="Modifiers"/> (0 for a number without storage; a mod skill's level for its
     /// number).
     /// </summary>
-    public float Stored(StatsEnumerated stat) => StatsInfo.StorageOf(stat) is var s && s != StatsEnumerated.None ? _values[(int)s] : ModLevel(stat);
+    public float Stored(StatsEnumerated stat) =>
+        StatsInfo.StorageOf(stat) is var s && s != StatsEnumerated.None ? _values[(int)s] : Bodies.ModSkills.Of(stat)?.Level(this) ?? 0;
 
     /// <summary>
     /// The level of the code mod's skill numbered <paramref name="stat"/>; 0 for any number that is not one (every number without mods).
     /// </summary>
-    float ModLevel(StatsEnumerated stat) => Bodies.ModSkills.Of(stat) is { } skill ? skill.Level(this) : 0;
+    float ModLevel(StatsEnumerated stat)
+    {
+        if (Bodies.ModSkills.Of(stat) is not { } skill) return 0;
+        return _terms is { AnyStat: true } terms ? terms.Stat(stat).Apply(skill.Level(this)) : skill.Level(this);
+    }
 
     /// <summary>
     /// The code mods' temporary amounts on this character's stats (docs/modding.md "Stat modifiers"), made on first use.
@@ -146,9 +158,27 @@ public sealed class CharacterStats
     internal CarryModifiers? CarryModifiersOrNull => _carryModifiers;
 
     /// <summary>
-    /// A storage's value with its modifiers.
+    /// A storage's value with its modifiers: the <see cref="Modifiers"/> added, then the modifier table's terms when any reach this character.
     /// </summary>
-    float Value(StatsEnumerated storage) => _values[(int)storage] + (_modifiers?[storage] ?? 0);
+    float Value(StatsEnumerated storage)
+    {
+        float added = _modifiers?[storage] ?? 0;
+        return _terms is { AnyStat: true } terms ? terms.Stat(storage).Apply(_values[(int)storage], extraAdd: added) : _values[(int)storage] + added;
+    }
+
+    /// <summary>
+    /// The code mods' modifiers on this character alone (docs/modding.md "Modifiers"), made by <see cref="ModifierTable.ForCharacter"/>.
+    /// </summary>
+    internal ModifierSet? TableModifiers { get; set; }
+
+    /// <summary>
+    /// The modifier table's terms reaching this character (set by the table when they change; null: none).
+    /// </summary>
+    internal ModifierTerms? Terms
+    {
+        get => _terms;
+        set => _terms = value;
+    }
 
     /// <summary>
     /// The read-time stat multiplier (<c>CharStats</c> +0x34): 1 for people here; an animal's is its age (<c>CharStatsAnimal</c> sets it from the
@@ -229,9 +259,9 @@ public sealed class CharacterStats
     public float[] ToEffectiveArray()
     {
         var values = ToArray();
-        if (_modifiers is null) return values;
+        if (_modifiers is null && _terms is not { AnyStat: true }) return values;
         for (int i = 1; i < values.Length; i++)
-            if (StatsInfo.StorageOf((StatsEnumerated)i) == (StatsEnumerated)i) values[i] += _modifiers[(StatsEnumerated)i];
+            if (StatsInfo.StorageOf((StatsEnumerated)i) == (StatsEnumerated)i) values[i] = Value((StatsEnumerated)i);
         return values;
     }
 

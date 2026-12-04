@@ -949,13 +949,27 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   missing ones behave as in a UI mod's layout. Engine API, not in the original. Not seen in a running game.
 - **Wear rules:** `AddWearRule((item, race, animal) => bool)` (`WearRules`, `src/Meitou.Data/Gameplay`) answers "may a wearer of this race
   wear this item?" with the item's record id, the wearer's RACE id and whether it is an animal, after the item's own `races` / `races exclude`
-  lists pass ([RaceLimiter](game/ui-screens.md#6-inventory-trade-dialogue-build)). False refuses the item wherever those lists are checked:
+  lists pass (while a full rule, below, is registered, before them as well, so such a rule must answer for any item) ([RaceLimiter](game/ui-screens.md#6-inventory-trade-dialogue-build)). False refuses the item wherever those lists are checked:
   equipping (an NPC drawing a weapon, picking up, scavenging, a purchase worn at once), wearing a bag, dragging or moving an item into a slot
   (trade included), the worn clothing and armour of a loaded save, and the clothing, armour, backpack and robot limbs a generated character
   rolls. A generated character's weapons, a loaded save's back and hip weapons and a quick move's bag or prosthetic are checked against
   neither. Weapon slots, bags and mod slots are asked too, so a rule meant for clothing checks the item's type (`ctx.Data`); no item record
   changes, so it works with other mods' gear. It may run on any thread: quick, no world state, the same answer for the same arguments. A
   throw counts as yes and is logged once; with no rule the race lists alone decide.
+  The full form, `AddWearRule(ask => answer)` (`WearCheck`), is told more and can also allow. `WearAsk` holds the `Item`, the wearer's `Race`
+  and `Animal`, the `Section` it would be worn in (`head`, `shirt`, `boots`, `armour`, `legs`, `belt`, `back`, `hip`, `backpack_attach`, a
+  limb or mod section, `main` or `backpack_content` for a grid; "" when the check is for no one section), the `CharacterRecord` it was made
+  from, its lasting id value `Character`, its `Faction` (a position in the world's faction list) and `Player`. A character being generated
+  has no lasting id and faction -1. A saved item is checked as its character loads, with all of these; an item no rule then lets back into
+  its worn section is auto-added, and lost if no grid has room, as an item the race lists refuse. It answers `WearAnswer.Allow`, `Refuse` or `NoOpinion`: a refusal
+  from any rule (either form) wins; otherwise an allow lets the item on past the item's race lists and past a race's `no hats`, `no shirts`
+  or `no shoes` (the boots section of a character with neither original leg stays closed); otherwise the game decides as without it. While
+  any full rule is registered, a section closed only by the race is shown open in the inventory, each item being checked as it goes in; it
+  keeps an allowed item when the section is emptied (a leg severed, the new game's editor closing), and a generated character rolls the
+  slot from the items a rule allows there. The same thread and determinism rules apply, the same ask getting the same answer; a throw counts
+  as no opinion and is logged once. The asks come at equip, move, scavenge, save-load and character-generation time and, on the
+  interface's thread, every frame while the player drags an item over a character's inventory, never per tick; with no full rule every
+  place takes the path it had before. Engine API, not in the original.
 - **Character editor rows:** `AddEditorRows(context => rows)` (`ModLooks`, `src/Meitou.Data/Characters`) adds rows to the character editor's
   tabs, after the game's own, in registration order (mods in load order). The source is asked on the interface's thread for the character shown
   (`LookRowContext`: its `Race`, `Female`, the `Look` record being edited, read only, and `Creation`, true in a new game's creation, false for a
@@ -1604,11 +1618,27 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - `DialogueLine`: a dialogue line's text, in speech bubbles, the conversation window (the line, the choice buttons and the log) and the
     message log. `Key` is the line's record string id and `Text` the text it was given (one of its texts, picked as the game picks it), before its
     tokens: return a text with the tokens you want (`/YOURNAME/`, a word swap's `/NAME/`), and each takes the value the game's own text got for
-    the token of that name (in order; a token the game's text did not have is empty). A word swap's line is asked too, under its own id. The
+    the token of that name (in order; a token the game's text did not have is empty, unless a mod's dialogue token gives it: below). A word swap's line is asked too, under its own id. The
     game's text still decides everything: whether a choice is offered, how long a bubble stays, the dialogue log. A character's name built from
     tokens is not asked; the names tokens fill in (`/MYNAME/`, `/YOURNAME/`, `/TARGETFACTION/`, `/PLAYERFACTION/`) are asked on their own, as a `Record` or `Name`.
+    A source added with `AddText(source, dialogue: true)` is also told who says the line to whom: `Dialogue` (a `ShownDialogue`, null for
+    every other kind and while no source asked for it) has the `Speaker` and `Listener` (each a `DialogueParty`: lasting id value `Character`,
+    0 when no mod gave one; the CHARACTER `Record`; its `Race` and `Faction` string ids; `Player`; `DialogueParty.None` for a line said to
+    no one), the conversation's `Event` number and the DIALOGUE `Root` it runs ("" none). From then on every source's answer for a line is
+    kept per text, speaker, listener and conversation rather than per text, so one line can read differently for two speakers; two characters
+    alike in all of these (no lasting id, the same record, race and faction) share one answer, so a mod that tells single characters apart gives
+    them lasting ids. While no source asks, lines are asked and kept once per text as before.
+  - Dialogue tokens of a mod's own: in `Register`, `registration.AddDialogueToken(context => text)` is asked for a `/NAME/` in a dialogue line
+    as shown that the game gives no value (not COST, MYNAME, YOURNAME, TARGETFACTION or PLAYERFACTION, and no WORD_SWAPS record of that
+    name), whether the line's data or a text source put it there, in bubbles and the conversation window alike. `DialogueTokenContext` has the
+    `Token` name, the record string id of the `Line` whose text holds it (a word swap's line for a token inside one) and the `Dialogue` as
+    above. Resolvers are asked in load order and the first answer that is not
+    null is the token's text (so name a mod's tokens after the mod); none: empty, as the game shows it. Display only, like the text sources:
+    the game's own text, which decides how long a bubble stays and whether a choice is offered, keeps the token empty. A resolver runs each
+    time a line with such a token is said, on any thread, one call at a time, so it reads only its context and the mod's own state; one that
+    throws is reported once and dropped. With none, dialogue costs one more check per line.
   Display only: records, saves, the state hash and every decision keep the game's text. The answer for a kind, key, text, tag, field, character and
-  place is kept until `registration.RefreshText()`, which a mod calls when its answers change (a word learned, an item identified, a save loaded whose state its
+  place (and a dialogue line's `Dialogue` while a source asks for it) is kept until `registration.RefreshText()`, which a mod calls when its answers change (a word learned, an item identified, a save loaded whose state its
   answers read); text already handed out (a line said, a notice posted) keeps what it got. So a source runs once per text shown, not per frame,
   but it may be asked on any thread (messages and dialogue are made on the simulation's threads), one call at a time (other text waits meanwhile, so
   keep it quick and never wait on the game): read only the context and the mod's own state, safely across threads. Texts other than names are cut to 4,000 characters. A source that throws is reported once
@@ -1852,6 +1882,35 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   mod's `IModSaveData` (or work it out again from worn gear) and set it again after a load, for example in `IWorldReady`. Change it, and even
   read `CarryModifiers` (it is made on first use), only from the mod's system outside the parallel phases. A new body starts without modifiers.
   Engine API, not in the original.
+- **Modifiers:** `world.Modifiers` (`ModifierTable`, `src/Meitou.Simulation/Bodies`) holds keyed modifiers for every character of a race group
+  (`ForRaceGroup(groupId)`, the RACE_GROUP's string id, not its name: the editor's race, with every RACE it lists, those a mod adds included; Human's
+  is `42900-rebirth.mod`), of a race (`ForRace(raceId)`, the RACE string id: the editor's subrace), each reaching characters made later too, or for
+  one character (`ForCharacter(id)`, kept with its body). A RACE listed by several groups belongs to the last, as in the game (`RaceData.GroupId`).
+  Each is a `ModifierSet`: `Set(key, target, op, amount, priority)` / `Remove(key, target, op)` / `RemoveAll(key)`, keys shared by every mod (prefix
+  yours with your mod id). A target is a stat (`ModifierTarget.Of(StatsEnumerated)`, a code mod's skill by `Of(ModSkill)`), a body number
+  (`Of(BodyNumber)`: carrying capacity, heal, bleed and hunger rates, blood capacity, run, walk and swim speed, vision range, speed in combat, extra
+  attack slots, damage taken, slave price) or a race trait: a switch (`Of(RaceSwitch)`: robot, swims, carriable, enters buildings, self healing, no
+  hats, no shirts, no shoes), an immunity to a kind of weather (`ImmuneTo(kind)`) or a special food (`Eats(itemId)`). Numbers combine whatever the
+  order mods set them: `Set` (`ModifierOp.Set`) puts a value in place of the game's own, the one of highest priority winning (ties: the greater key,
+  ordinal, and for one key in several scopes the most specific); then the value x (1 + the summed `Scale`s) x the product of the `Multiply`s + the
+  summed `Add`s, held at least the highest `Floor` and at most the lowest `Cap` (the cap wins over a floor above it). Scales are summed within plus or
+  minus 1,000, multiplies within plus or minus 1,000,000 and adds within plus or minus 1,000,000. Traits take `Set` only (`SetTrait(key, trait, on,
+  priority)`): the winner turns the race's own value on or off, so a mod can also take an immunity or a special food away. Group, race and character
+  modifiers on one target combine as one list, in that order. Vet and HiveMedic are Medic's stat; Weapons and Survival, which have no value of their
+  own, are refused. A stat's modifiers act where `Stats.Modifiers`' amounts do (before the injury, hunger, gear and animal-age multipliers, never
+  trained in or saved), with those amounts counted among the table's adds; carrying capacity's act on the game's capacity with `CarryModifiers` folded
+  in (its scales with the table's, its kilograms with the adds), never below 0; damage taken multiplies a blow's damage after armour and toughness and
+  the harm of acid, fire and gas (dust and rain only blind), never below 0; the race's numbers and traits are read through a copy of the race with
+  them applied (`cold.Race`, so every system that reads the race takes them; the race as loaded stays the game's: `ForRace` and `ForRaceGroup` match
+  it, not the copy). Blood capacity changes minimum and maximum blood together and run speed both ends of the running range, each through the same
+  terms; extra attack slots round down. A saved platoon's member healing before it is made takes its race's modifiers. Cost: one null check per reader
+  (stat reads, carrying, damage, weather) until a mod sets a modifier; after that, one compare per character each tick after the inputs (new
+  characters, a changed race and characters back on the map pick theirs up there), and a change to a set works out the terms of the characters it
+  reaches at once, so change modifiers on events, not every tick. Get and change sets only from serial phases (a system's serial step or inputs,
+  `IWorldReady`): `ForRaceGroup`, `ForRace` and `ForCharacter` make a set on first use. What they give (stats, the race, carrying, damage) is read
+  from any phase. They enter the state hash once a modifier is set, and are not saved: keep them in the mod's `IModSaveData` and set them again after
+  a load, for example in `IWorldReady`. A new body (a race change at character creation) starts without its character modifiers. Engine API, not in
+  the original.
 - **Sounds:** `world.PostSound(eventName, characterId)` plays a named sound event on a character, `world.PostSound(eventName, point)` at a world
   point and `world.PostInterfaceSound(eventName)` on the interface (heard alike wherever the camera is), each with an optional switch
   (`switchGroup`, `switchValue`); `ModContext` has the same three calls for code off the tick (an interface press), sent to the running world.
@@ -2294,6 +2353,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Speech bubbles** (`Meitou.Simulation.Dialogue`; `Find<DialogueSystem>()`): `Say(world, who, text, seconds = 0)` shows a line over a
   character as an ambient line is (normal font; 0 seconds: 2 + 0.12 x its length), replacing its line on show. Not hashed or saved; like
   any line on show it keeps the character from starting another until it ends. Serial phases only. Engine API.
+  `Say(world, who, text, SpeechOptions)` returns whether it was said and takes `Seconds`, `Large` (the announcements' font),
+  `Interrupting` (fades over a longer range, stays on screen), `Facing` (a character the speaker turns to once, unless down or carried),
+  `Logged` (also written to the dialogue log), `OnlyWhenFree` (not said over another line or in a conversation) and `Holds` (default true;
+  false is background talk the game's conversations may start over). `IsSpeaking(who)` (a line on show, or the NPC or next speaker of a game
+  conversation), `IsInConversation(who)` (either side of the conversation window, or in a bubble conversation), `LineOnShow(who)` and
+  `StopSaying(who)` (takes down a mod's line, never the game's) read and clear the state. `StartChain(world, turns, options)` says
+  `SpeechTurn(speaker, text)`s in order across any characters, the first at once and each next one when the last line's time and its
+  `PauseAfter` are up (an empty text only waits; a line taken down early moves on after the pause alone). A speaker waiting for its turn is
+  not held, so the game's conversations and reactions come first. A turn waits out a game line still on show over its speaker; one whose
+  speaker is gone, dead, out cold or talking in a game conversation (either side of the window, a bubble conversation's NPC or speaker; not
+  only being spoken to) stops the chain, or with `SpeechChainOptions.OnDropout = Skip` is skipped; `WaitSeconds` first waits that long for an
+  out cold or talking speaker. `ChainStatus(id)` gives `Running` (until the last line's time and pause are up), `Finished` or `Stopped` with
+  the turns done, the skipped turns and why, and `StopChain(id)` stops one (the last 64 ended are kept; `Unknown` after that). Chains step in
+  the serial slow-world step, cost one check per tick while none runs, and are not saved or hashed: a loaded world has none and ids start
+  again from 1.
 
 - **Seats** (`Meitou.Simulation.Production`; the system from `SystemBuildContext.Find<ProductionSystem>()` or `world.Systems`):
   `SitOn(world, slot, seat, row, source)` puts a character, the player's or an NPC, on a chair or throne through the player's Use order's

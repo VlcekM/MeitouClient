@@ -86,6 +86,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<Data.Gameplay.WearRule> WearRules { get; } = [];
     /// <summary>
+    /// The wear checks (the full form, which can allow), in registration order.
+    /// </summary>
+    public List<Data.Gameplay.WearCheck> WearChecks { get; } = [];
+    /// <summary>
     /// The character editor row sources, in registration order.
     /// </summary>
     public List<Data.Characters.LookRowSource> LookRows { get; } = [];
@@ -480,6 +484,7 @@ sealed class ModRegistry
                 Console.Error.WriteLine($"mod       {mod}: layout {layout} is replaced by another mod already; its replacement is left out");
         }
         foreach (var rule in r.WearRules) Data.Gameplay.WearRules.Add(mod, rule);
+        foreach (var check in r.WearChecks) Data.Gameplay.WearRules.Add(mod, check);
         foreach (var source in r.LookRows) Data.Characters.ModLooks.AddRows(mod, source);
         foreach (var roll in r.LookRolls) Data.Characters.ModLooks.AddRoll(mod, roll);
         foreach (var source in r.LookExtras) Data.Characters.ModLooks.AddExtras(mod, source);

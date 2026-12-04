@@ -765,6 +765,35 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// The wear rules' ask for <paramref name="wearer"/> (null: no wearer) in <paramref name="section"/>, from what the snapshot shows; the item is
+    /// filled in by the held item.
+    /// </summary>
+    static Data.Gameplay.WearAsk WearAskOf(CharacterSnapshot? wearer, string section)
+    {
+        if (wearer?.Appearance is not { } look) return Data.Gameplay.WearAsk.Of("", "", section: section);
+
+        return Data.Gameplay.WearAsk.Of("", look.Race.StringId, look.Animal is not null, section) with
+        {
+            CharacterRecord = wearer.RecordId,
+            Character = wearer.LastingId.Value,
+            Faction = wearer.Faction,
+            Player = wearer.IsPlayer,
+        };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="wearer"/>'s race closes <paramref name="section"/> (<c>no hats</c>, <c>no shirts</c>, <c>no shoes</c>). Shown open
+    /// while a mod's wear rule can allow items there, it takes only the items a rule allows.
+    /// </summary>
+    static bool RaceCloses(CharacterSnapshot? wearer, string section) => wearer?.Appearance?.Race is { } race && section switch
+    {
+        "head" => race.GetBool("no hats"),
+        "shirt" => race.GetBool("no shirts"),
+        "boots" => race.GetBool("no shoes"),
+        _ => false,
+    };
+
+    /// <summary>
     /// The drop in <paramref name="section"/> of <paramref name="window"/> at <paramref name="topLeft"/>: the snapped cell and its area, and whether
     /// the slot takes the item and it fits.
     /// </summary>
@@ -772,11 +801,12 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         var b = slot.Bounds;
         var (columns, rows) = GridOf(window, section);
-        var look = window.Holder == ItemHolder.Character
-            ? player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == window.Character)?.Appearance
+        var wearer = window.Holder == ItemHolder.Character
+            ? player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == window.Character)
             : null;
-        bool takes = InventoryCommands.SlotRefusal(section, h.Type, h.AttachSlot, h.BagItems,
-            h.WearableBy(look?.Race.StringId, look?.Animal is not null)) is null;
+        var ask = WearAskOf(wearer, section);
+        bool takes = InventoryCommands.SlotRefusal(section, h.Type, h.AttachSlot, h.BagItems, h.WearableBy(ask)) is null
+            && (!RaceCloses(wearer, section) || Data.Gameplay.RaceLimiter.OpensClosed(ask with { Item = h.Record }));
 
         if (section is "in1" or "in2" or "out")
         {

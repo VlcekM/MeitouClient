@@ -313,7 +313,11 @@ public sealed partial class CarrySystem
             || !InventoryCommands.IsEquipmentSection(piece.EquipmentSection))
             return;
         var worn = inv.Items.FirstOrDefault(i => i.Section == piece.EquipmentSection);
-        if (worn is null || worn.Uniform.Length > 0 || worn.LockedOn || worn.Level >= piece.Level || !piece.WearableBy(looter.Race?.StringId)) return;
+        if (worn is null || worn.Uniform.Length > 0 || worn.LockedOn || worn.Level >= piece.Level) return;
+
+        var ask = WearAsks.Of(looter, piece.Record, piece.EquipmentSection) with { Animal = false };
+        if (!piece.WearableBy(ask)) return;
+
         inv.Remove(worn);
         inv.Remove(piece);
         if (InventoryCommands.TryEquip(inv, piece, looter) && inv.Add(worn))

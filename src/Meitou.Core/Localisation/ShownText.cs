@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 
 namespace Meitou.Localisation;
 
-using Asked = (ShownTextKind Kind, string Key, string Text, string Tag, string Field, ulong Character, ShownPlace Place);
+using Asked = (ShownTextKind Kind, string Key, string Text, string Tag, string Field, ulong Character, ShownPlace Place, ShownDialogue? Talk);
 
 /// <summary>
 /// What kind of text a mod's text source is asked about (<see cref="ShownText"/>, docs/modding.md "Shown text").
@@ -95,6 +95,26 @@ public enum ShownPlace : byte
 }
 
 /// <summary>
+/// One side of a dialogue line (<see cref="ShownDialogue"/>): the character's lasting id (<c>LastingId.Value</c>, docs/modding.md "Character ids";
+/// 0 when no mod has given it one), the CHARACTER record it was made from, its RACE and FACTION string ids, and whether it is one of the player's
+/// characters. <see cref="None"/> for no one (a line said to nobody).
+/// </summary>
+public sealed record DialogueParty(ulong Character, string Record, string Race, string Faction, bool Player)
+{
+    /// <summary>
+    /// No one.
+    /// </summary>
+    public static DialogueParty None { get; } = new(0, "", "", "", false);
+}
+
+/// <summary>
+/// Who says a dialogue line to whom, in which conversation (<see cref="ShownTextContext.Dialogue"/>, <see cref="DialogueTokenContext.Dialogue"/>):
+/// the <paramref name="Speaker"/>, the <paramref name="Listener"/> it speaks to, the conversation's <paramref name="Event"/> (its EV_ number, as
+/// docs/game/dialogue.md lists them) and the string id of the DIALOGUE it runs (<paramref name="Root"/>, "" none).
+/// </summary>
+public sealed record ShownDialogue(DialogueParty Speaker, DialogueParty Listener, int Event, string Root);
+
+/// <summary>
 /// What a mod's text source gets: the kind of text, its key, the text it would show (the game's, or an earlier source's), a tag and a field, whose
 /// meanings each <see cref="ShownTextKind"/> gives; for a character's name also which character and where it is shown.
 /// </summary>
@@ -110,6 +130,12 @@ public sealed record ShownTextContext(ShownTextKind Kind, string Key, string Tex
     /// For a character's name, where it is shown; <see cref="ShownPlace.Unknown"/> for any other text.
     /// </summary>
     public ShownPlace Place { get; init; }
+
+    /// <summary>
+    /// For a <see cref="ShownTextKind.DialogueLine"/>, who says it to whom and in which conversation, while any source was added asking for it
+    /// (<see cref="ShownText.Add(object, string, Func{ShownTextContext, string?}, bool)"/>); null otherwise, and for every other kind.
+    /// </summary>
+    public ShownDialogue? Dialogue { get; init; }
 }
 
 /// <summary>
@@ -126,7 +152,13 @@ public static class ShownText
     /// The sources, with the interface that registered them and their owners, in registration order; replaced whole on a change, so a reader needs
     /// no lock.
     /// </summary>
-    static volatile (object Host, string Owner, Func<ShownTextContext, string?> Source)[] s_sources = [];
+    static volatile (object Host, string Owner, Func<ShownTextContext, string?> Source, bool Talk)[] s_sources = [];
+
+    /// <summary>
+    /// Whether any source asked for the dialogue context (<see cref="ShownTextContext.Dialogue"/>): only then are dialogue lines asked, and their
+    /// answers kept, per speaker, listener and conversation.
+    /// </summary>
+    static volatile bool s_talk;
 
     /// <summary>
     /// Held while the sources are changed or asked, so they run one at a time.
@@ -145,19 +177,30 @@ public static class ShownText
     public static bool Any => s_sources.Length > 0;
 
     /// <summary>
+    /// Whether any source asked for the dialogue context: the dialogue code builds it only then.
+    /// </summary>
+    public static bool WantsDialogue => s_talk;
+
+    /// <summary>
     /// Adds <paramref name="owner"/>'s source after the others, for the interface <paramref name="host"/> (the engine's; a mod adds one through its
     /// interface registration). The game has one interface at a time: the sources of an earlier one, which a new world's interface replaced without
     /// removing them, are dropped.
     /// </summary>
-    public static void Add(object host, string owner, Func<ShownTextContext, string?> source)
+    public static void Add(object host, string owner, Func<ShownTextContext, string?> source) => Add(host, owner, source, false);
+
+    /// <summary>
+    /// <see cref="Add(object, string, Func{ShownTextContext, string?})"/>, with <paramref name="dialogue"/>: the source is told who says a dialogue
+    /// line to whom (<see cref="ShownTextContext.Dialogue"/>), and from then on every source is asked about a line once per speaker, listener and
+    /// conversation instead of once per text.
+    /// </summary>
+    public static void Add(object host, string owner, Func<ShownTextContext, string?> source, bool dialogue)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(source);
         lock (Asking)
         {
-            s_sources = [.. Array.FindAll(s_sources, s => ReferenceEquals(s.Host, host)), (host, owner, source)];
-            Forget();
+            Set([.. Array.FindAll(s_sources, s => ReferenceEquals(s.Host, host)), (host, owner, source, dialogue)]);
         }
     }
 
@@ -169,9 +212,7 @@ public static class ShownText
         lock (Asking)
         {
             var kept = Array.FindAll(s_sources, s => !ReferenceEquals(s.Host, host) || s.Owner != owner);
-            if (kept.Length == s_sources.Length) return;
-            s_sources = kept;
-            Forget();
+            if (kept.Length != s_sources.Length) Set(kept);
         }
     }
 
@@ -183,10 +224,18 @@ public static class ShownText
         lock (Asking)
         {
             var kept = Array.FindAll(s_sources, s => !ReferenceEquals(s.Host, host));
-            if (kept.Length == s_sources.Length) return;
-            s_sources = kept;
-            Forget();
+            if (kept.Length != s_sources.Length) Set(kept);
         }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="sources"/> the sources and forgets the answers (under <see cref="Asking"/>).
+    /// </summary>
+    static void Set((object Host, string Owner, Func<ShownTextContext, string?> Source, bool Talk)[] sources)
+    {
+        s_sources = sources;
+        s_talk = Array.Exists(sources, s => s.Talk);
+        Forget();
     }
 
     #endregion
@@ -244,7 +293,7 @@ public static class ShownText
     /// one item tagged <paramref name="tag"/> ("" none); see <see cref="ShownTextKind.Record"/>.
     /// </summary>
     public static string Record(string record, string text, string field = RecordName, string tag = "") =>
-        s_sources.Length == 0 ? text : Ask((ShownTextKind.Record, record ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown));
+        s_sources.Length == 0 ? text : Ask((ShownTextKind.Record, record ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
 
     /// <summary>
     /// The name of a <paramref name="what"/> (<c>character</c>, <c>squad</c>, <c>outpost</c>, <c>faction</c>, <c>place</c>) made from
@@ -264,8 +313,8 @@ public static class ShownText
 
         bool asRecord = record.Length > 0 && string.Equals(name, recordName, StringComparison.Ordinal);
         return asRecord
-            ? Ask((ShownTextKind.Record, record, name, "", RecordName, character, place))
-            : Ask((ShownTextKind.Name, record, name, "", what, character, place));
+            ? Ask((ShownTextKind.Record, record, name, "", RecordName, character, place, null))
+            : Ask((ShownTextKind.Name, record, name, "", what, character, place, null));
     }
 
     /// <summary>
@@ -276,7 +325,15 @@ public static class ShownText
     /// is.
     /// </summary>
     public static string Of(ShownTextKind kind, string key, string text, string tag = "", string field = "") =>
-        s_sources.Length == 0 ? text : Ask((kind, key ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown));
+        s_sources.Length == 0 ? text : Ask((kind, key ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
+
+    /// <summary>
+    /// Dialogue line <paramref name="line"/>'s <paramref name="text"/> (a <see cref="ShownTextKind.DialogueLine"/>) as shown, said as
+    /// <paramref name="dialogue"/> tells, which the sources get and the answer is kept by while a source asked for it
+    /// (<see cref="WantsDialogue"/>).
+    /// </summary>
+    public static string Line(string line, string text, ShownDialogue? dialogue) =>
+        s_sources.Length == 0 ? text : Ask((ShownTextKind.DialogueLine, line ?? "", text, "", "", 0, ShownPlace.Unknown, s_talk ? dialogue : null));
 
     /// <summary>
     /// The text shown for <paramref name="asked"/> (<see cref="Of"/>): the answer kept, else each source asked.
@@ -306,7 +363,7 @@ public static class ShownText
         s_inside = true;
         try
         {
-            foreach (var (host, owner, source) in s_sources) shown = AskSource(host, owner, source, asked, shown);
+            foreach (var (host, owner, source, _) in s_sources) shown = AskSource(host, owner, source, asked, shown);
         }
         finally
         {
@@ -322,7 +379,12 @@ public static class ShownText
     /// </summary>
     static string AskSource(object host, string owner, Func<ShownTextContext, string?> source, Asked asked, string shown)
     {
-        var context = new ShownTextContext(asked.Kind, asked.Key, shown, asked.Tag, asked.Field) { Character = asked.Character, Place = asked.Place };
+        var context = new ShownTextContext(asked.Kind, asked.Key, shown, asked.Tag, asked.Field)
+        {
+            Character = asked.Character,
+            Place = asked.Place,
+            Dialogue = asked.Talk,
+        };
         try
         {
             string? given = source(context);
@@ -333,8 +395,7 @@ public static class ShownText
         }
         catch (Exception e)
         {
-            s_sources = Array.FindAll(s_sources, s => !ReferenceEquals(s.Source, source));
-            Forget();
+            Set(Array.FindAll(s_sources, s => !ReferenceEquals(s.Source, source)));
             Dropped?.Invoke(host, owner, context, e);
             return shown;
         }
@@ -396,7 +457,7 @@ public static class ShownText
     /// <summary>
     /// <paramref name="text"/> cut to at most <paramref name="max"/> characters, never between the two halves of a surrogate pair.
     /// </summary>
-    static string Cut(string text, int max)
+    internal static string Cut(string text, int max)
     {
         if (text.Length <= max) return text;
         return text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];

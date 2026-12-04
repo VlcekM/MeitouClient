@@ -568,7 +568,17 @@ public sealed partial class UiHost
     /// <summary>
     /// Routes the text sources' failures to the interface that added them.
     /// </summary>
-    static UiHost() => ShownText.Dropped += ReportDroppedSource;
+    static UiHost()
+    {
+        ShownText.Dropped += ReportDroppedSource;
+        DialogueTokens.Dropped += ReportDroppedResolver;
+    }
+
+    /// <summary>
+    /// Reports a dialogue token resolver that threw (<see cref="DialogueTokens.Dropped"/>) as its interface's <see cref="Diagnostic"/>.
+    /// </summary>
+    static void ReportDroppedResolver(object host, string owner, DialogueTokenContext context, Exception error) =>
+        (host as UiHost)?.Diagnostic?.Invoke(new UiDiagnostic(owner, $"dialogue token ({context.Token} in {context.Line}, dropped)", error));
 
     /// <summary>
     /// Reports a text source that threw (<see cref="ShownText.Dropped"/>) as its interface's <see cref="Diagnostic"/>.
@@ -719,6 +729,7 @@ public sealed partial class UiHost
         _townLines.RemoveAll(l => l.Owner == owner);
         ItemTips.Remove(owner);
         ShownText.Remove(this, owner);
+        DialogueTokens.Remove(this, owner);
         BuildingBars.Remove(owner);
         CharacterPanel.Remove(owner);
         Screens.Remove(owner);
@@ -1773,6 +1784,31 @@ public sealed class UiRegistration : IDisposable
         Check();
         ArgumentNullException.ThrowIfNull(source);
         ShownText.Add(_host, Id, source);
+    }
+
+    /// <summary>
+    /// <see cref="AddText(Func{ShownTextContext, string?})"/>; with <paramref name="dialogue"/>, the source is also told who says a dialogue line
+    /// to whom and in which conversation (<see cref="ShownTextContext.Dialogue"/>), and dialogue lines are then asked once per speaker, listener and
+    /// conversation rather than once per text (docs/modding.md "Shown text").
+    /// </summary>
+    public void AddText(Func<ShownTextContext, string?> source, bool dialogue)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(source);
+        ShownText.Add(_host, Id, source, dialogue);
+    }
+
+    /// <summary>
+    /// Gives dialogue tokens of the mod's own (docs/modding.md "Shown text"): <paramref name="resolver"/> is asked for a <c>/NAME/</c> in a
+    /// dialogue line as shown that the game gives no value, with the token, the line and who says it to whom, and returns its text or null (the
+    /// next resolver is asked; none: empty). Display only. It runs each time a line is said, on any thread, one call at a time, so it must read
+    /// only its context and the mod's own state, safely across threads.
+    /// </summary>
+    public void AddDialogueToken(Func<DialogueTokenContext, string?> resolver)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(resolver);
+        DialogueTokens.Add(_host, Id, resolver);
     }
 
     /// <summary>

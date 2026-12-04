@@ -19,7 +19,7 @@ public readonly record struct SlotReference(int Slot, string TargetStringId);
 /// A RACE as the body code uses it (docs/game/character-stats.md "Races", <b>Verified</b> field by field). The properties can be set directly, so
 /// tests and tools can build a race without a database; <see cref="From"/> reads one from a record.
 /// </summary>
-public sealed class RaceData
+public sealed record class RaceData
 {
     /// <summary>
     /// The wrapper <see cref="StatMultiplierList"/> hands out (a race made by two publish workers at once keeps either one).
@@ -47,6 +47,11 @@ public sealed class RaceData
     /// The RACE's name in the active language.
     /// </summary>
     public string Name { get; init; } = "";
+
+    /// <summary>
+    /// The RACE_GROUP the race belongs to (<see cref="RaceGroups"/>: the editor's race, this RACE its subrace); empty for none.
+    /// </summary>
+    public string GroupId { get; init; } = "";
 
     /// <summary>
     /// <c>heal rate</c>: multiplier of part healing and blood recovery.
@@ -316,6 +321,7 @@ public sealed class RaceData
         {
             StringId = r.StringId,
             Name = r.Name,
+            GroupId = RaceGroups.Of(db, r.StringId),
             HealRate = RecordReading.Float(r, "heal rate", 1),
             BleedRate = RecordReading.Float(r, "bleed rate", 1),
             BloodColour = unchecked((uint)RecordReading.Int(r, "blood colour", 0x800000)) & 0xFFFFFF,
@@ -358,4 +364,20 @@ public sealed class RaceData
             SpecialFood = r.GetReferences("special food").Select(x => x.TargetStringId).ToHashSet(StringComparer.Ordinal),
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="other"/> is this same race object: a record only so a changed copy can be made with <c>with</c>, a race keeps
+    /// the identity equality it had as a class (a copy with the same numbers is a different race).
+    /// </summary>
+    public bool Equals(RaceData? other) => ReferenceEquals(this, other);
+
+    /// <summary>
+    /// The identity hash, matching <see cref="Equals(RaceData?)"/>.
+    /// </summary>
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    /// <summary>
+    /// The type's name, as before it was a record.
+    /// </summary>
+    public override string ToString() => typeof(RaceData).FullName!;
 }

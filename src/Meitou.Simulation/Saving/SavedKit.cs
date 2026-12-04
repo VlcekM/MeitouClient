@@ -1,6 +1,7 @@
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
@@ -26,7 +27,14 @@ public static class SavedKit
     /// <paramref name="race"/> may not wear (an animal: one whose <c>races</c> lacks it) is auto-added instead (<see cref="Fits"/>).
     /// </summary>
     public static Inventory ToInventory(IReadOnlyList<SaveItem> items, ItemFactory factory, List<string>? notes = null, GameRecord? owner = null,
-        string? race = null)
+        string? race = null) => ToInventory(items, factory, notes, owner, race, null);
+
+    /// <summary>
+    /// <see cref="ToInventory(IReadOnlyList{SaveItem}, ItemFactory, List{string}?, GameRecord?, string?)"/> for the loaded character
+    /// <paramref name="cold"/> (null: not known), whose faction, lasting id and player mark the mods' wear rules are asked with.
+    /// </summary>
+    public static Inventory ToInventory(IReadOnlyList<SaveItem> items, ItemFactory factory, List<string>? notes, GameRecord? owner, string? race,
+        CharacterCold? cold)
     {
         var (width, height) = ItemFactory.MainSize(owner);
 
@@ -37,7 +45,7 @@ public static class SavedKit
         }
 
         var inventory = new Inventory(width, height);
-        var wearer = owner is null ? (Wearer?)null : new Wearer(race, owner.Type == FcsRecordType.AnimalCharacter);
+        var wearer = owner is null ? (Wearer?)null : new Wearer(race, owner.Type == FcsRecordType.AnimalCharacter, AskOf(owner, cold));
         Fill(inventory, items, factory, notes, "main", wearer);
         return inventory;
     }
@@ -67,9 +75,17 @@ public static class SavedKit
     }
 
     /// <summary>
-    /// The character whose inventory is loaded: its RACE id (null: not in the data, no limit) and whether it is an animal (an ANIMAL_CHARACTER).
+    /// The character whose inventory is loaded: its RACE id (null: not in the data, no limit), whether it is an animal (an ANIMAL_CHARACTER) and
+    /// the wear rules' ask with what else is known of it (<see cref="Ask"/>'s race, animal, item and section are filled in per item).
     /// </summary>
-    readonly record struct Wearer(string? Race, bool Animal);
+    readonly record struct Wearer(string? Race, bool Animal, WearAsk Ask);
+
+    /// <summary>
+    /// The wear rules' ask for the loaded character made from <paramref name="owner"/>: its record, and its faction, lasting id and player mark when
+    /// <paramref name="cold"/> is known.
+    /// </summary>
+    static WearAsk AskOf(GameRecord owner, CharacterCold? cold) =>
+        (cold is null ? WearAsk.Of("", "") : WearAsks.Of(cold, "", "")) with { CharacterRecord = owner.StringId };
 
     /// <summary>
     /// Restores the saved items of one inventory as the original's load does (<c>FUN_14074c0e0</c>, <b>Verified</b> by decompile,
@@ -128,7 +144,7 @@ public static class SavedKit
         if (InventoryCommands.IsEquipmentSection(item.Section) || InventoryCommands.IsLimbSection(item.Section))
         {
             return !inventory.Items.Any(i => i.Section == item.Section)
-                && (wearer is not { } who || item.WearableBy(who.Race, who.Animal));
+                && (wearer is not { } who || item.WearableBy(who.Ask with { Race = who.Race ?? "", Animal = who.Animal, Section = item.Section }));
         }
 
         return wearer is null;

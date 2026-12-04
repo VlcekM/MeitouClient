@@ -101,6 +101,15 @@ public static class HitResolver
     }
 
     /// <summary>
+    /// <paramref name="damage"/> times the code mods' damage taken (<see cref="MedicalContext.DamageTaken"/>), never below nothing.
+    /// </summary>
+    static HitDamage Taken(in HitDamage damage, float factor)
+    {
+        float f = MathF.Max(0, factor);
+        return damage with { Cut = damage.Cut * f, Blunt = damage.Blunt * f, Pierce = damage.Pierce * f, ExtraStun = damage.ExtraStun * f };
+    }
+
+    /// <summary>
     /// <see cref="Land{TCover}"/> that also reports what the armour stopped and what the blow struck (<see cref="StruckMaterial"/>).
     /// </summary>
     public static (int Part, HitDamage Damage, ArmourAbsorbed Absorbed, ArmourType? Struck) LandDetailed<TCover>(
@@ -126,6 +135,7 @@ public static class HitResolver
         var struck = StruckMaterial(medical.Parts[part], armour, covering);
         var effect = ArmourStack.Stack(armour, covering, packet.ArmourPenetration);
         var damage = Resolve(packet, effect, toughness, ctx.Options.GlobalDamageMultiplier, c);
+        if (ctx.DamageTaken != 1) damage = Taken(damage, ctx.DamageTaken);
         medical.ApplyHit(part, damage, ctx, events);
         return (part, damage, Absorbed(packet, effect), struck);
     }
