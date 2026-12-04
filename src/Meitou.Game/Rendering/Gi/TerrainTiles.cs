@@ -66,6 +66,11 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     Vector4 _sampledHole;
 
     /// <summary>
+    /// The <see cref="HeightSnapshot.Version"/> the installed tiles were sampled at: a terrain patch changes the heights in place.
+    /// </summary>
+    int _sampledVersion;
+
+    /// <summary>
     /// Whether a sampling was started yet.
     /// </summary>
     bool _hasRequested;
@@ -124,7 +129,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         if (_job is { IsCompleted: true } && (install || _tiles.Count == 0)) Install(open(), TakeJob());
 
         var centre = Centre(eye);
-        bool moved = !_hasRequested || centre != _requested || !ReferenceEquals(heights.Fine, _sampledWith) || Hole != _sampledHole;
+        bool moved = !_hasRequested || centre != _requested || HeightsChanged(heights, Hole);
         if (moved && _job is null) Request(open, centre, heights);
 
         QueueCompaction();
@@ -150,7 +155,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     void Request(Func<CommandList> open, (int X, int Z) centre, HeightSnapshot heights)
     {
         var hole = Hole;
-        bool all = !ReferenceEquals(heights.Fine, _sampledWith) || hole != _sampledHole;
+        bool all = HeightsChanged(heights, hole);
         var keys = new List<(int X, int Z)>();
         foreach (var key in Window(centre))
             if (all || !_tiles.ContainsKey(key)) keys.Add(key);
@@ -163,6 +168,12 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         _job.Wait();
         Install(open(), TakeJob());
     }
+
+    /// <summary>
+    /// Whether the installed tiles' heights are stale: the fine heights or the finer grid's square moved, or a terrain patch changed the heights.
+    /// </summary>
+    bool HeightsChanged(HeightSnapshot heights, Vector4 hole) =>
+        !ReferenceEquals(heights.Fine, _sampledWith) || hole != _sampledHole || heights.Version != _sampledVersion;
 
     /// <summary>
     /// The window's tiles around <paramref name="centre"/>.
@@ -199,10 +210,11 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     #region Sampling
 
     /// <summary>
-    /// A sampling's result: its window, the fine heights and the hole it used, and per tile its positions (pooled, <see cref="Vertices"/> of them,
-    /// relative to the tile's corner) and their hash.
+    /// A sampling's result: its window, the fine heights, the hole and the heights' version it used, and per tile its positions (pooled,
+    /// <see cref="Vertices"/> of them, relative to the tile's corner) and their hash.
     /// </summary>
-    sealed record Sampling((int X, int Z) Centre, HeightWindow? With, Vector4 Hole, List<((int X, int Z) Key, Vector3[] Positions, ulong Hash)> Tiles);
+    sealed record Sampling(
+        (int X, int Z) Centre, HeightWindow? With, Vector4 Hole, int Version, List<((int X, int Z) Key, Vector3[] Positions, ulong Hash)> Tiles);
 
     /// <summary>
     /// A tile's vertices.
@@ -222,7 +234,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
             tiles.Add((key, positions, Hash(positions.AsSpan(0, Vertices))));
         }
 
-        return new Sampling(centre, heights.Fine, hole, tiles);
+        return new Sampling(centre, heights.Fine, hole, heights.Version, tiles);
     }
 
     /// <summary>
@@ -292,6 +304,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         DropOutside(done.Centre);
         _sampledWith = done.With;
         _sampledHole = done.Hole;
+        _sampledVersion = done.Version;
     }
 
     /// <summary>
