@@ -1158,7 +1158,8 @@ internal sealed unsafe partial class CharacterRenderer
             total += b.Count;
         }
 
-        vb.Instances = Gpu.Frame.AllocateConstants((ulong)Math.Max(total, 1) * CharInstance.Size, 16);
+        // 256-byte aligned: CharacterVisibility binds the rows as a storage buffer (minStorageBufferOffsetAlignment is at most 256 in Vulkan).
+        vb.Instances = Gpu.Frame.AllocateConstants((ulong)Math.Max(total, 1) * CharInstance.Size, 256);
     }
 
     /// <summary>

@@ -223,7 +223,8 @@ sealed unsafe class CharacterVisibility : IDisposable
     /// </summary>
     GpuBufferBinding Meshes(List<CharacterRenderer.Batch> batches, int count)
     {
-        var table = _gpu.Frame.AllocateConstants((ulong)Math.Max(count, 1) * 16, 16);
+        // 256-byte aligned: bound as a storage buffer (minStorageBufferOffsetAlignment is at most 256 in Vulkan).
+        var table = _gpu.Frame.AllocateConstants((ulong)Math.Max(count, 1) * 16, 256);
         var meshes = (ulong*)table.Pointer;
         var device = _gpu.Device;
         foreach (var b in batches)
