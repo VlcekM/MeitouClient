@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Aggro;
@@ -135,6 +136,11 @@ public sealed partial class AiSystem
     const float CampHomeRadius = 60;
 
     /// <summary>
+    /// The lock-up goal standing for each secure bedtime goal record (<see cref="LockUpOf"/>), made once per record; the thinks read it in parallel.
+    /// </summary>
+    static readonly ConditionalWeakTable<AiGoal, AiGoal> LockUps = [];
+
+    /// <summary>
     /// The steps the engine carries out besides a goal's own (docs/simulation.md "Planner"): moving and running (the goal's walk), travelling to the
     /// mission town (the travel goal's walk), standing at a node, shopping, sleeping, manning a turret, operating or pretending to (sitting at the
     /// seat), sheathing and getting out of bed, drawing a weapon, going home and getting near a target (walks of their own before the goal's
@@ -148,6 +154,13 @@ public sealed partial class AiSystem
         or TaskType.GetOutOfBed or TaskType.GetOutOfBedIfItsEmergency or TaskType.GetOutOfBedOnceHealed
         or TaskType.EquipWeapon or TaskType.EquipCrossbow or TaskType.GoHomebuilding or TaskType.GetNearTo
         or TaskType.EnterBuilding or TaskType.LeaveBuilding;
+
+    /// <summary>
+    /// The 155 Locking up goal a secure bedtime goal record (239) acts its lock-up out as (<see cref="PlanContext.LockUpBeforeBed"/>): its hours, tier,
+    /// target and weight, the type 155.
+    /// </summary>
+    static AiGoal LockUpOf(AiGoal bedtime) =>
+        LockUps.GetValue(bedtime, static g => g with { Task = g.Task with { Type = TaskType.LockAllMyDoors } });
 
     /// <summary>
     /// One character's view for the <see cref="TaskPlanner"/> (one per worker thread, bound per think): its states (docs/simulation.md "Planner"
@@ -274,6 +287,23 @@ public sealed partial class AiSystem
             bool planned = Plan(goal, desire, current);
             (_duty, _dutyGoal) = (duty, dutyGoal);
             return planned;
+        }
+
+        /// <summary>
+        /// The lock-up a secure bedtime (239) plans first while the home is not locked (87 allDoorsLocked false, docs/game/locks.md "Residents"): the
+        /// original's planner reaches 87 through 155 Locking up, whose finder (<c>FUN_1408cb1c0</c>, <b>Verified</b>) ignores the hand it is given and
+        /// takes the first door of the home that needs locking, so the sleeper's plan is <c>[163, 162, 155, 239]</c>: it locks the door, then goes to
+        /// bed. Meitou acts that part out as the lock-up goal (<see cref="LockUpOf"/>, the warden's act-out) under 239's hours, tier and weight; once
+        /// the house flag is set 239 plans to the bed. Null for another goal, a locked home, or when the lock-up plans nothing or is backed off.
+        /// </summary>
+        public AiGoal? LockUpBeforeBed(AiGoal goal, float desire)
+        {
+            if (goal.Task.Type != TaskType.GoHomeAndGoToBedSecure || _system._duties?.Has(TaskType.LockAllMyDoors) != true) return null;
+            if (_world.Characters.Cold(_slot) is not { } cold || Locks.WardenGoals.AllDoorsLocked(_world, _slot, cold, _board)) return null;
+            if (_mind.BackedOff(TaskType.LockAllMyDoors, _world.Tick)) return null;
+
+            var lockUp = LockUpOf(goal);
+            return Kept(_mind, lockUp) || TryPlan(lockUp, desire) ? lockUp : null;
         }
 
         /// <summary>
