@@ -200,6 +200,19 @@ public sealed partial class ModFrame
     }
 
     /// <summary>
+    /// Whether the mouse button <paramref name="button"/> is held now (the right button of a drag a mod's ground press took, which the game's
+    /// own handlers then never see).
+    /// </summary>
+    public bool Held(MouseButton button) => _host.Session.Input.IsHeld(Binding.Of(button));
+
+    /// <summary>
+    /// The floor or terrain point a right click at <paramref name="pixel"/> sends the selection to (as the game's move order picks it); null where the
+    /// ray meets neither, or without a camera.
+    /// </summary>
+    public Vector3? MovePoint(Vector2 pixel) =>
+        Ui.Ray(pixel) is { } ray ? Ui.Picking.MoveHit(ray.Origin, ray.Direction) : null;
+
+    /// <summary>
     /// Whether either of two keys is held.
     /// </summary>
     bool Held(Key left, Key right) => _host.Session.Input.IsHeld(left) || _host.Session.Input.IsHeld(right);
