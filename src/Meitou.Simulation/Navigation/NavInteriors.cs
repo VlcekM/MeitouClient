@@ -322,10 +322,11 @@ internal static class NavInteriors
 
     /// <summary>
     /// Two edges that run along each other: their midpoints and both ends within <paramref name="distance"/> in plan and <see cref="JoinHeight"/> in
-    /// height, overlapping by more than 0.5 and by at least <paramref name="minOverlap"/>.
+    /// height, overlapping by more than 0.5 and by at least <paramref name="minOverlap"/>; <paramref name="overlap"/> is how far they overlap.
     /// </summary>
-    static bool Facing(Vector3 a0, Vector3 a1, Vector3 b0, Vector3 b1, float distance = JoinDistance, float minOverlap = 0)
+    static bool Facing(Vector3 a0, Vector3 a1, Vector3 b0, Vector3 b1, float distance, float minOverlap, out float overlap)
     {
+        overlap = 0;
         var ma = (a0 + a1) * 0.5f;
         var mb = (b0 + b1) * 0.5f;
         if (MathF.Abs(ma.Y - mb.Y) > JoinHeight) return false;
@@ -341,7 +342,7 @@ internal static class NavInteriors
 
         float lo = Math.Min(Along(b0), Along(b1));
         float hi = Math.Max(Along(b0), Along(b1));
-        float overlap = Math.Min(hi, len) - Math.Max(lo, 0);
+        overlap = Math.Min(hi, len) - Math.Max(lo, 0);
         return overlap > 0.5f && overlap >= minOverlap;
     }
 
@@ -398,7 +399,12 @@ internal static class NavInteriors
             // half of the doorway). Its links are still made, as before.
             var counted = KeptOrAll(inside);
             int linksBefore = LinkCount(inside);
-            if (Link(openInside, OpenEdges(outside), doorId, counted) > 0) return;
+
+            // The kept exterior door polygons end the search only where they meet the doorway over a portal's width in all: when the rest of the
+            // door's exterior polygons are pruned behind narrow edges, the kept one can be a sliver beside the doorway (Observed: a player's flat
+            // Storm House whose doorway strip a tile seam split into pieces 8 and 6 wide, each meeting the street under a portal, while the
+            // kept door triangle beside them met the doorway over 0.7). Those links are still made.
+            if (Link(openInside, OpenEdges(outside), doorId, out float width, counted) > 0 && width >= SeedPruner.MinPortalWidth) return;
 
             // A landing whose edge along the doorway is split into pieces shorter than a portal: the seed flood stops there, so the door's own
             // exterior polygons are pruned and the kept landing's edges toward them are not open (Observed: the Waystation's L-House
@@ -561,9 +567,18 @@ internal static class NavInteriors
         /// null).
         /// </summary>
         int Link(List<(int, int)> openInside, List<(int, int)> openOutside, string kind, HashSet<int>? counted = null, float distance = JoinDistance,
-            float minOverlap = 0, HashSet<long>? uncarried = null)
+            float minOverlap = 0, HashSet<long>? uncarried = null) =>
+            Link(openInside, openOutside, kind, out _, counted, distance, minOverlap, uncarried);
+
+        /// <summary>
+        /// <see cref="Link(List{ValueTuple{int, int}}, List{ValueTuple{int, int}}, string, HashSet{int}?, float, float, HashSet{long}?)"/>, with
+        /// <paramref name="width"/> the summed overlap of the links it counts.
+        /// </summary>
+        int Link(List<(int, int)> openInside, List<(int, int)> openOutside, string kind, out float width, HashSet<int>? counted = null,
+            float distance = JoinDistance, float minOverlap = 0, HashSet<long>? uncarried = null)
         {
             int joined = 0;
+            width = 0;
             foreach (var (p, e) in openInside)
             {
                 foreach (var (q, f) in openOutside)
@@ -572,13 +587,16 @@ internal static class NavInteriors
                     var a1 = v[polygons[p][(e + 1) % polygons[p].Length]];
                     var b0 = v[polygons[q][f]];
                     var b1 = v[polygons[q][(f + 1) % polygons[q].Length]];
-                    if (!Facing(a0, a1, b0, b1, distance, minOverlap)) continue;
+                    if (!Facing(a0, a1, b0, b1, distance, minOverlap, out float overlap)) continue;
 
                     log?.Invoke($"    door join {kind}: interior polygon {p - first} edge {e} to exterior {q} edge {f}");
                     (links[p] ??= []).AddRange([e, q]);
                     (links[q] ??= []).AddRange([f, p]);
                     if (uncarried is not null && !kept[q]) uncarried.Add(LinkKey(p, q));
-                    if (counted is null || counted.Contains(p)) joined++;
+                    if (counted is not null && !counted.Contains(p)) continue;
+
+                    joined++;
+                    width += overlap;
                 }
             }
 

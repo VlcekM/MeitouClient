@@ -679,6 +679,11 @@ sliver. **Observed** (issue #998, `meitou-tools probe path` with the save's buil
 slope; its doorway's 14-long outer edge met the door's exterior triangle over 2.8 (widest walker radius 1.25) and the stair's top polygon beside it was
 left unjoined, so the house was sealed both ways while the original walks in and out (Kenshi harness, the same save). Of the 29 zones this doc names only
 21.42 `805-rebirth-INGAME` gains such joins (3); the Waystation's are unchanged.
+The kept exterior door polygons end the search only when the links to them overlap the doorway by a portal (9) in all; else the steps after run too.
+**Observed** (#1974, `meitou-tools probe path --nav` with the save's buildings): a player's Storm House on flat ground (Forgotten Buildings'
+Weathered Storm House, and the base game's swapped into its place) had a tile seam across its doorway, which split the exterior strip before the door
+into door polygons 8 and 6 wide; each met the street over less than a portal, so the pruning dropped both, and the kept door triangle beside them met
+the doorway over 0.7. No walker got in or out; now the strip joins behind its narrow edges and paths lead in and out.
 The doorway edge step joins the door polygons' open edges and those of the strip outside them: interior polygons that lie wholly within the door
 polygons' bounds grown by `JoinDistance` and border only door polygons and each other (`InteriorJoin.Doorway`; so no floor past the door joins round
 a closed door). A door painter that stops short of the hull leaves such a strip of plain ground between the door polygons and the exterior.
