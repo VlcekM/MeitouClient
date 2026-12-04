@@ -153,6 +153,78 @@ public class MovementTests
     }
 
     /// <summary>
+    /// Engine: a mod's formation slots (<see cref="SquadFormationSlots"/>) replace the faction formation's for the listed followers, so following
+    /// the leader they keep station at the mod's places, turned with the leader's heading; empty slots give the faction formation back.
+    /// </summary>
+    [Fact]
+    public void A_mods_formation_slots_set_where_followers_keep_station_behind_their_leader()
+    {
+        using var w = Flat(extra: new Meitou.Simulation.Player.PlayerSystem());
+        var leader = Add(w, new(0, 300, 0));
+        var left = Add(w, new(-10, 300, -10));
+        var right = Add(w, new(10, 300, -10));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+        foreach (var id in new[] { left, right }) Join(w, squad, id);
+        foreach (var id in new[] { leader, left, right })
+        {
+            var cold = w.Characters.Cold(id.Slot)!;
+            cold.IsPlayer = true;   // the order step runs their follow
+            cold.Medical = new Meitou.Simulation.Bodies.MedicalState([]);   // awake: a follow needs a free character
+        }
+        var slots = new Dictionary<CharacterId, Vector2> { [left] = new(0, -30), [right] = new(0, 30) };
+
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, slots) { Tick = 0 });
+        w.Commands.Enqueue(new FollowOrder([left, right], leader) { Tick = 0 });
+        w.Commands.Enqueue(new MoveOrder([leader], new Vector3(0, 300, 600)) { Tick = 1 });
+        w.RunTicks(30 * 25);
+
+        Assert.Equal(new Vector2(0, -30), squad.FormationSlots[left]);
+        Assert.Equal(new Vector2(0, 30), squad.FormationSlots[right]);
+        var lead = new Vector2(Where(w, leader).X, Where(w, leader).Z);
+        foreach (var (id, slot) in slots)
+        {
+            var expected = lead + Formation.ToWorld(slot, new Vector2(0, 1));
+            var at = new Vector2(Where(w, id).X, Where(w, id).Z);
+            Assert.InRange(at.X - expected.X, -2, 2);   // across: exactly the mod's slot
+            Assert.InRange(at.Y - expected.Y, -25, 2);  // along: at its place, or the follow's stand-off short of it
+
+        }
+
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, null) { Tick = w.Tick });
+        w.RunTicks(2);
+
+        Assert.Null(squad.ModFormationSlots);
+        Assert.NotEqual(new Vector2(0, -30), squad.FormationSlots[left]);
+    }
+
+    /// <summary>
+    /// Engine: a mod's formation slot that is not finite leaves the squad's formation as it was.
+    /// </summary>
+    [Fact]
+    public void A_mods_formation_with_a_slot_not_finite_is_refused()
+    {
+        using var w = Flat();
+        var leader = Add(w, new(0, 300, 0));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, new Dictionary<CharacterId, Vector2> { [leader] = new(float.NaN, 0) }) { Tick = 0 });
+        w.RunTicks(2);
+
+        Assert.Null(squad.ModFormationSlots);
+    }
+
+    /// <summary>
+    /// Moves a character into another squad.
+    /// </summary>
+    static void Join(SimWorld w, Squad squad, CharacterId id)
+    {
+        var cold = w.Characters.Cold(id.Slot)!;
+        w.Squads.Find(cold.SquadId)!.Members.Remove(id);
+        cold.SquadId = squad.Id;
+        squad.Members.Add(id);
+    }
+
+    /// <summary>
     /// FUN_1405c9410: a character whose zone is not loaded is deactivated and takes no step; one in a loaded zone does.
     /// </summary>
     [Fact]

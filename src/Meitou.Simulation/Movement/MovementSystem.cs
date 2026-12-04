@@ -66,6 +66,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float OrderBuildingReach = 10;
 
     /// <summary>
+    /// The most slots a mod's formation keeps for one squad.
+    /// </summary>
+    public const int MaxModSlots = 256;
+
+    /// <summary>
     /// Takes the path answers in, then this tick's movement commands (repaths, sandbox settings, follow and move orders), and rebuilds the squads'
     /// formations that changed (serial).
     /// </summary>
@@ -80,6 +85,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else if (command is SandboxMovement sandbox) ApplySandbox(table, sandbox);
             else if (command is FollowOrder follow) GiveFollow(world, follow);
             else if (command is MoveOrder order) GiveMove(world, order);
+            else if (command is SquadFormationSlots slots) SetModSlots(world, slots);
         }
 
         var owned = OwnedSlaves(world);
@@ -604,7 +610,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         int type = squad.Faction >= 0 && world.FactionFormations is { } formations && squad.Faction < formations.Count
             ? formations[squad.Faction]
             : (int)SquadFormation.Random;
-        ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2);
+        ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
         if (key == squad.FormationKey) return;
@@ -640,6 +646,33 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ulong draws = 0, seed = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Formation, key);
         squad.FormationSlots = Formation.Layout((SquadFormation)type, Of(head), others, slaves,
             () => Rng.Float(Rng.Hash(seed, 0, RngPurpose.Formation, draws++)));
+        LayModSlots(squad, head);
+    }
+
+    /// <summary>
+    /// A mod's formation for a squad (<see cref="SquadFormationSlots"/>): kept on the squad when it exists and every slot is finite, a copy of at
+    /// most <see cref="MaxModSlots"/> slots; the formation is rebuilt with it at this step's refresh. Null or empty slots drop it.
+    /// </summary>
+    static void SetModSlots(World world, SquadFormationSlots command)
+    {
+        if (world.Squads.Find(command.Squad) is not { } squad) return;
+        if (command.Slots is { } given && given.Values.Any(v => !float.IsFinite(v.X) || !float.IsFinite(v.Y))) return;
+
+        var slots = command.Slots is { Count: > 0 } some ? some.Take(MaxModSlots).ToDictionary(p => p.Key, p => p.Value) : null;
+        squad.ModFormationSlots = slots;
+        squad.ModFormationVersion++;
+    }
+
+    /// <summary>
+    /// Lays a mod's slots (<see cref="Squad.ModFormationSlots"/>) over the faction formation's: each listed follower that has a slot takes the mod's;
+    /// the head stays at the formation's origin.
+    /// </summary>
+    static void LayModSlots(Squad squad, CharacterId head)
+    {
+        if (squad.ModFormationSlots is not { } mod) return;
+
+        foreach (var (id, slot) in mod)
+            if (id != head && squad.FormationSlots.ContainsKey(id)) squad.FormationSlots[id] = slot;
     }
 
     /// <summary>

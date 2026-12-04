@@ -342,6 +342,15 @@ public sealed class Squad
     /// The key of what <see cref="FormationSlots"/> was built from (see <see cref="FormationSlots"/>).
     /// </summary>
     public ulong FormationKey { get; set; }
+    /// <summary>
+    /// A mod's slots for some of its followers (<see cref="SquadFormationSlots"/>), laid over the faction formation's when
+    /// <see cref="FormationSlots"/> is rebuilt; null: none. Runtime only: not saved or hashed. <b>Engine</b>.
+    /// </summary>
+    public IReadOnlyDictionary<CharacterId, Vector2>? ModFormationSlots { get; set; }
+    /// <summary>
+    /// Changes with each <see cref="ModFormationSlots"/> given, so the formation is rebuilt.
+    /// </summary>
+    public ulong ModFormationVersion { get; set; }
 }
 
 /// <summary>
