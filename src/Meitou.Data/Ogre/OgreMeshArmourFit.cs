@@ -61,9 +61,18 @@ public static class OgreMeshArmourFit
     /// radially inward while keeping <paramref name="bodyClearance"/> outside <paramref name="body"/>. Returns the number of vertices moved.
     /// </summary>
     public static int TuckUnderCoat(OgreMesh legs, OgreMesh coat, OgreMesh body, float coatMargin = 0.16f, float islandMargin = 0.30f,
-        float bodyClearance = 0.06f, float maxShrink = 1.20f, int smoothRings = 2)
+        float bodyClearance = 0.06f, float maxShrink = 1.20f, int smoothRings = 2) =>
+        TuckUnderCoat(legs, coat, body, null, coatMargin, islandMargin, bodyClearance, maxShrink, smoothRings);
+
+    /// <summary>
+    /// <see cref="TuckUnderCoat(OgreMesh, OgreMesh, OgreMesh, float, float, float, float, int)"/>, with the coat read without its vertices
+    /// whose strongest bone weight is on a bone <paramref name="skipCoatBone"/> names (the arms): a sleeve or hanging arm guard follows the arm,
+    /// not the hips, so it neither makes a short top count as a coat nor shapes the profile the legs are tucked under.
+    /// </summary>
+    public static int TuckUnderCoat(OgreMesh legs, OgreMesh coat, OgreMesh body, Func<ushort, bool>? skipCoatBone, float coatMargin = 0.16f,
+        float islandMargin = 0.30f, float bodyClearance = 0.06f, float maxShrink = 1.20f, int smoothRings = 2)
     {
-        var coatPts = ReadPositions(coat);
+        var coatPts = skipCoatBone is null ? ReadPositions(coat) : ReadPositionsOffBones(coat, skipCoatBone);
         if (coatPts.Length == 0) return 0;
 
         var profile = CoatProfile.Build(coatPts);
@@ -655,6 +664,36 @@ public static class OgreMeshArmourFit
             if (data.ReadPositions() is { } p) pts.AddRange(p);
 
         return pts.ToArray();
+    }
+
+    /// <summary>
+    /// Reads the vertex positions of <paramref name="mesh"/>'s drawable geometry, leaving out each vertex whose strongest bone weight is on a bone
+    /// <paramref name="skip"/> names (a vertex without weights is kept).
+    /// </summary>
+    static Vector3[] ReadPositionsOffBones(OgreMesh mesh, Func<ushort, bool> skip)
+    {
+        var pts = new List<Vector3>();
+        if (mesh.SharedVertexData?.ReadPositions() is { } shared && mesh.SubMeshes.Any(s => s.UseSharedVertices))
+            AddOffBones(pts, shared, mesh.BoneAssignments, skip);
+
+        foreach (var sub in mesh.SubMeshes)
+            if (!sub.UseSharedVertices && sub.VertexData?.ReadPositions() is { } own) AddOffBones(pts, own, sub.BoneAssignments, skip);
+
+        return pts.ToArray();
+    }
+
+    /// <summary>
+    /// Adds the <paramref name="positions"/> whose strongest weight in <paramref name="weights"/> is not on a bone <paramref name="skip"/> names.
+    /// </summary>
+    static void AddOffBones(List<Vector3> pts, Vector3[] positions, List<OgreBoneAssignment> weights, Func<ushort, bool> skip)
+    {
+        var strongest = new (ushort Bone, float Weight)[positions.Length];
+        Array.Fill(strongest, (ushort.MaxValue, -1f));
+        foreach (var a in weights)
+            if (a.VertexIndex < positions.Length && a.Weight > strongest[a.VertexIndex].Weight) strongest[a.VertexIndex] = (a.BoneIndex, a.Weight);
+
+        for (int i = 0; i < positions.Length; i++)
+            if (strongest[i].Weight < 0 || !skip(strongest[i].Bone)) pts.Add(positions[i]);
     }
 
     /// <summary>

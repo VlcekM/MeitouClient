@@ -36,16 +36,19 @@ public static class ArmourClipFix
     /// <summary>
     /// One procedural fit to run on an armour mesh: <see cref="PushOut"/> pushes a female-worn male mesh clear of <see cref="BodyPath"/>, but
     /// not of its skin in the <see cref="HiddenParts"/> of the race's <see cref="PartMap"/>; <see cref="CoatPath"/> tucks leg armour under the outer
-    /// coat while keeping clearance from <see cref="BodyPath"/>.
+    /// coat while keeping clearance from <see cref="BodyPath"/>, reading the coat without its vertices on the <see cref="ArmBones"/> (bit n:
+    /// handle n of the body's skeleton).
     /// </summary>
-    internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0);
+    internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0, ulong ArmBones = 0);
 
     /// <summary>
     /// Returns the procedural fit to apply to <paramref name="part"/> on <paramref name="c"/>, or null when <see cref="Enabled"/> is off, the
     /// character is an animal, or the part needs no fix (e.g. a mod already supplied a distinct female mesh or overlap mesh).
-    /// <paramref name="partMap"/> is the file of the race's part map (null without one).
+    /// <paramref name="partMap"/> is the file of the race's part map (null without one); <paramref name="armBonesOf"/> gives a body mesh file's
+    /// arm bones (<see cref="Spec.ArmBones"/>).
     /// </summary>
-    internal static Spec? ForPart(CharacterAppearance c, CharacterPart part, Func<string, string?> findMesh, string? partMap)
+    internal static Spec? ForPart(CharacterAppearance c, CharacterPart part, Func<string, string?> findMesh, string? partMap,
+        Func<string, ulong> armBonesOf)
     {
         if (!Enabled || c.Animal is not null || part.Mode != AttachMode.SharedSkeleton || part.Record.Type != FcsRecordType.Armour)
             return null;
@@ -83,7 +86,10 @@ public static class ArmourClipFix
 
         // The skin the worn items hide is not drawn: nothing need clear it (a heel's tiptoe foot sat inside the hidden flat foot, #1777).
         bool hides = pushOut && c.HiddenParts != 0 && partMap is not null;
-        return new Spec(bodyPath.ToLowerInvariant(), pushOut, coatPath, hides ? partMap!.ToLowerInvariant() : null, hides ? c.HiddenParts : 0);
+        // A body-slot item counts as a coat by its torso alone: Assassin's Rags reaches the hips only with the arm guards hanging at the hands
+        // (lowest vertex y 8.3, 10.0 without them), and tucking trousers under that profile collapsed their belts.
+        ulong arms = coatPath is null ? 0 : armBonesOf(bodyPath);
+        return new Spec(bodyPath.ToLowerInvariant(), pushOut, coatPath, hides ? partMap!.ToLowerInvariant() : null, hides ? c.HiddenParts : 0, arms);
     }
 
     /// <summary>
@@ -97,7 +103,7 @@ public static class ArmourClipFix
         if (spec.PushOut) PushOut(mesh, body, spec);
 
         if (spec.CoatPath is not null && ReferenceMesh(spec.CoatPath) is { } coat)
-            OgreMeshArmourFit.TuckUnderCoat(mesh, coat, body);
+            OgreMeshArmourFit.TuckUnderCoat(mesh, coat, body, bone => bone < 64 && (spec.ArmBones & (1UL << bone)) != 0);
     }
 
     #endregion
