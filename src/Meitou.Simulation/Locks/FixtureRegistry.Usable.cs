@@ -48,7 +48,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The town a fixture's building stands in (<c>FUN_1400f6c20</c>): its site, else the town whose radius holds it.
     /// </summary>
-    CampaignTown TownOfFixture(World world, Fixture f) =>
+    internal CampaignTown TownOfFixture(World world, Fixture f) =>
         f.Site >= 0 ? CampaignTown.OfSite(f.Site) : _usableData is { } data ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
 
     /// <summary>
