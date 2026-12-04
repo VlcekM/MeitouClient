@@ -60,10 +60,11 @@ static class ProfileRunner
         double bootMs = Stopwatch.GetElapsedTime(bootStart).TotalMilliseconds;
 
         long worldStart = Stopwatch.GetTimestamp();
-        using var world = fixture.CreateWorld(publishSnapshots: true, synchronousPaths: true, threads: threads);
+        using var world = BenchProgress.Step("setup", "creating world & loading save...",
+            () => fixture.CreateWorld(publishSnapshots: true, synchronousPaths: true, threads: threads));
         double reloadMs = Stopwatch.GetElapsedTime(worldStart).TotalMilliseconds;
 
-        fixture.WarmUpScenario(world, scenario);
+        BenchProgress.Step("setup", $"warming up {scenario} scenario...", () => fixture.WarmUpScenario(world, scenario));
 
         var profile = world.Profile;
         var paths = world.Systems.OfType<MovementSystem>().First().Paths;
@@ -77,6 +78,7 @@ static class ProfileRunner
         var random = new Random(1);
         int wave = 0;
         var tickMs = new double[ticks];
+        int progressStep = Math.Max(1, ticks / 10);
 
         long runStart = Stopwatch.GetTimestamp();
         for (int i = 0; i < ticks; i++)
@@ -87,9 +89,17 @@ static class ProfileRunner
             long t0 = Stopwatch.GetTimestamp();
             world.RunTick();
             tickMs[i] = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+
+            if ((i + 1) % progressStep == 0 || i + 1 == ticks)
+            {
+                double elapsedMs = Stopwatch.GetElapsedTime(runStart).TotalMilliseconds;
+                BenchProgress.Update("run", string.Create(CultureInfo.InvariantCulture,
+                    $"ticks {i + 1}/{ticks}  ({elapsedMs / (i + 1):F2} ms/tick)"));
+            }
         }
 
         double totalMs = Stopwatch.GetElapsedTime(runStart).TotalMilliseconds;
+        BenchProgress.ClearLine();
         long allocBytes = GC.GetTotalAllocatedBytes(precise: false) - allocBefore;
         double pauseMs = (GC.GetTotalPauseDuration() - pauseBefore).TotalMilliseconds;
         int gc0 = GC.CollectionCount(0) - gc0Before;

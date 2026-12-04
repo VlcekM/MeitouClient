@@ -178,41 +178,52 @@ public sealed class StressBaseFixture : IDisposable
             ?? throw new InvalidOperationException("Kenshi install not found. Set KENSHI_PATH or meitou.local.json.");
 
         var order = LoadOrder.BaseGame(install);
-        var db = GameDatabase.Load(order);
-        var levels = WorldLevelData.Load(install, order, includeInteriors: true);
-        var map = TerrainHeightmap.Open(install);
-        var gate = new Lock();
-        Func<float, float, float> height = (x, z) =>
+        var db = BenchProgress.Step("setup", "game data (FCS)...", () => GameDatabase.Load(order));
+        var (levels, height, layouts) = BenchProgress.Step("setup", "levels, heightmap & building layouts...", () =>
         {
-            lock (gate)
+            var lvl = WorldLevelData.Load(install, order, includeInteriors: true);
+            var map = TerrainHeightmap.Open(install);
+            var gate = new Lock();
+            Func<float, float, float> h = (x, z) =>
             {
-                return map.HeightAt(x, z);
-            }
-        };
+                lock (gate)
+                {
+                    return map.HeightAt(x, z);
+                }
+            };
 
-        var layouts = new BuildingLayouts(db, levels.Interiors);
-        levels.ApplyBuildingSwaps(db, layouts);
-        ResidentRuins.Apply(db, levels, layouts);
+            var lay = new BuildingLayouts(db, lvl.Interiors);
+            lvl.ApplyBuildingSwaps(db, lay);
+            ResidentRuins.Apply(db, lvl, lay);
+            return (lvl, h, lay);
+        });
 
-        var data = BuildPopulationData(install, db, levels, layouts, height);
-        data.ResourceNodes = BuildResourceNodes(install, db, levels);
+        var data = BenchProgress.Step("setup", "population & foliage resource nodes...", () =>
+        {
+            var pop = BuildPopulationData(install, db, levels, layouts, height);
+            pop.ResourceNodes = BuildResourceNodes(install, db, levels);
+            return pop;
+        });
 
-        string resolvedSave = ResolveSaveFolder(saveFolder);
-        var save = SaveGame.Load(SaveFolder.Open(resolvedSave));
+        var save = BenchProgress.Step("setup", "stress-base save...", () => SaveGame.Load(SaveFolder.Open(ResolveSaveFolder(saveFolder))));
         var start = SavedStart(save);
         var zones = ZoneActivation.ZonesAround(start, 1);
 
-        var nav = LoadNavmesh(install, db, levels, layouts, data, zones, height);
-        var buildings = LoadCollision(install, db, levels, height, nav, start);
-        var assets = new AssetLocator(install);
-        var rigs = new CharacterRigs(db,
-            p => assets.Configured.Find(Path.GetFileName(p.Replace('\\', '/'))) ?? assets.Find(p),
-            n => assets.Find(n));
-        var lengths = AnimationLengths.Load(install.Root, db);
-        string? banditId = FindBanditRecordId(db);
+        var nav = BenchProgress.Step("setup", "navmesh (3x3 zones)...", () => LoadNavmesh(install, db, levels, layouts, data, zones, height));
+        var (buildings, rigs, lengths) = BenchProgress.Step("setup", "building collision, rigs & animations...", () =>
+        {
+            var col = LoadCollision(install, db, levels, height, nav, start);
+            var assets = new AssetLocator(install);
+            var r = new CharacterRigs(db,
+                p => assets.Configured.Find(Path.GetFileName(p.Replace('\\', '/'))) ?? assets.Find(p),
+                n => assets.Find(n));
+            var len = AnimationLengths.Load(install.Root, db);
+            return (col, r, len);
+        });
 
+        string? banditId = FindBanditRecordId(db);
         var fixture = new StressBaseFixture(db, data, save, nav, buildings, rigs, lengths, banditId);
-        fixture.SeedNavmeshBuildings();
+        BenchProgress.Step("setup", "baking base buildings into navmesh...", fixture.SeedNavmeshBuildings);
         return fixture;
     }
 
