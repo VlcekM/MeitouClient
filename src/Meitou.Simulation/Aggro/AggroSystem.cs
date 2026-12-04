@@ -608,6 +608,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     [ThreadStatic] static List<Sighting>? s_sightings;
 
     /// <summary>
+    /// No sightings: the turn of a looker whose senses only fade (never written).
+    /// </summary>
+    static readonly List<Sighting> NoSightings = [];
+
+    /// <summary>
     /// Moves a looker's spot meters on by one scan of <paramref name="dt"/> seconds: a seen sneaker's meter fills by dt / its spot time (a new one
     /// starts at 0), the others empty by dt / <see cref="Orders.SpotForgetSeconds"/>; empty meters and gone targets are dropped. Returns the list in
     /// target slot order (null when empty).
@@ -953,6 +958,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (Fades(world, i, cold, every))
         {
             Fade(ref scan);
+            AgeSpots(world, i, NoSightings, every);
             return;
         }
 
@@ -970,6 +976,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // The look ages the squad's shared sightings and adds what it saw (FUN_14085a070, FUN_1408593d0), committed serially.
         if (scan.SharedSquad is not null) effects.Emit(i, i, SharedPassEffect, 0);
+        AgeSpots(world, i, scan.Sightings!, every);
         if (cold.Medical!.Incapacitated) return;   // lying: senses only, no fight to pick
 
         if (targets)
@@ -982,9 +989,19 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // stand-in), whatever its goals; a fighter only in its own fight (in another, the AI weighs nothing but the run).
         else if (scan.NewEnemy >= 0 && cold.Ai is not null && (cold.InCombat ? AiSystem.Holds(next[i], cold) : looks))
             effects.Emit(i, scan.NewEnemy, SightEffect, Vector3.Distance(prev[i].Position, prev[scan.NewEnemy].Position));
+    }
 
-        if (scan.Meters && (scan.Spots is not null || scan.Sightings!.Count > 0))
-            _slots[i].Spots = AdvanceSpots(scan.Spots, scan.Sightings!, every * world.TickSeconds, table);
+    /// <summary>
+    /// Moves the looker's spot meters on by one turn: the sneakers it <paramref name="seen"/> fill, every other meter empties. The original drains
+    /// every character's meters each frame (<c>FUN_1405cf130</c> → <c>FUN_140853aa0</c>), whatever it does, and the fade of a knocked-out or carried
+    /// one clears their in-view flags (<c>FUN_140860ae0</c>, <b>Verified</b>), so they empty while it is out; a meter kept only while the looker
+    /// watched for sneakers stayed full, and the stealth knock-out's chance on it was 0 for good (#2004).
+    /// </summary>
+    void AgeSpots(World world, int i, List<Sighting> seen, int every)
+    {
+        if (_slots[i].Spots is null && seen.Count == 0) return;
+
+        _slots[i].Spots = AdvanceSpots(_slots[i].Spots, seen, every * world.TickSeconds, world.Characters);
     }
 
     /// <summary>
