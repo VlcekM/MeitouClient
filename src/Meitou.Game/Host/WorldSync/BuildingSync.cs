@@ -27,6 +27,11 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     World? _buildingsWorld;
     /// <summary>
+    /// A world whose navmesh runtime overlay was already seeded before its swap (<see cref="AdoptPreparedNav"/>), so <see cref="ForgetBuildings"/>
+    /// keeps <c>Nav.Runtime</c> intact instead of tearing down and rebuilding it.
+    /// </summary>
+    World? _navPreparedFor;
+    /// <summary>
     /// The snapshot's <see cref="WorldSnapshot.BuildingsRevision"/> and <see cref="WorldSnapshot.NestBuildingsRevision"/> last diffed; -1 diffs the
     /// next snapshot.
     /// </summary>
@@ -62,14 +67,26 @@ sealed class BuildingSync(GameHost host)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal) : [];
 
     /// <summary>
+    /// Marks <paramref name="world"/> as having its navmesh runtime state already seeded before its swap so the first <see cref="UpdateBuildings"/>
+    /// reconciles without clearing <c>Nav.Runtime</c>.
+    /// </summary>
+    internal void AdoptPreparedNav(World world) => _navPreparedFor = world;
+
+    /// <summary>
     /// Once a frame, before the world is drawn.
     /// </summary>
     internal void UpdateBuildings()
     {
+        // Wait while a scene load is in flight: between SwapInSave and SettleNewWorld the new world's snapshot is still empty, and during navmesh
+        // staging the runtime overlay already belongs to the incoming world.
+        if (host.ActiveSceneLoad is not null) return;
+
         if (!ReferenceEquals(_buildingsWorld, host.Session.World))
         {
             // A new world (a loaded save, a new game): the old world's sites go, the new one's first snapshot carries all of its own.
-            ForgetBuildings();
+            bool keepNav = ReferenceEquals(_navPreparedFor, host.Session.World);
+            _navPreparedFor = null;
+            ForgetBuildings(keepNav);
             _buildingsWorld = host.Session.World;
             // The old world's level edits leave the level data, the loaded save's own (if any) are put back.
             host.LevelEditorHost.LevelEditsFollowWorld();
@@ -186,15 +203,27 @@ sealed class BuildingSync(GameHost host)
 
     /// <summary>
     /// Diffs the snapshot's sites and the loaded nests' buildings against <see cref="ShownBuildings"/>: the gone ones leave the overlays, a moved or
-    /// changed one goes out and in again, a new one goes in; lamps and effects follow each one's completion.
+    /// changed one goes out and in again, a new one goes in; lamps and effects follow each one's completion. Navmesh changes are applied in one
+    /// batch so unchanged pre-seeded buildings trigger no rebuild.
     /// </summary>
     void DiffBuildings(WorldSnapshot snapshot)
     {
         var current = new Dictionary<string, BuildingSnapshot>(StringComparer.Ordinal);
+        var navRemoves = new List<string>();
+        var navAdds = new List<BuildingPlacement>();
         foreach (var site in snapshot.Buildings)
         {
             // One stowed in a carrier's closed space is drawn by the carrier's mod (docs/modding.md "Carriers").
-            if (site.Stowed) continue;
+            if (site.Stowed)
+            {
+                if (host.Nav is not null && host.Nav.Runtime.Contains(site.Id))
+                {
+                    _navBuildings.Remove(site.Id);
+                    navRemoves.Add(site.Id);
+                }
+
+                continue;
+            }
 
             if (site.LevelPlacement is not { } level || !site.Destroyed || !host.TownChanges.LevelDestroyed(level))
                 current[site.Id] = site;   // a ruin the level already draws as one needs no overlay
@@ -203,7 +232,7 @@ sealed class BuildingSync(GameHost host)
         foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray())
         {
             host.ActiveObjects?.RemoveRuntime(id);
-            if (_navBuildings.Remove(id)) host.Nav?.RemoveRuntimeBuilding(id);
+            if (_navBuildings.Remove(id)) navRemoves.Add(id);
             if (_litBuildings.Remove(id)) host.ActiveLamps?.RemoveRuntime(id);
             if (_effectBuildings.Remove(id)) host.Gpu?.Particles?.RemoveBuildingEffects(id);
             ShownBuildings.Remove(id);
@@ -215,22 +244,23 @@ sealed class BuildingSync(GameHost host)
                     && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed
                     && shown.Parent == site.Parent && shown.Outside == site.Outside)
             {
-                if (site.Complete && !shown.Complete) AddToNavmesh(site, placement);   // newly complete
+                if (site.Complete && !shown.Complete) AddToNavmesh(site, placement, navAdds);   // newly complete
                 UpdateLamps(site);
                 UpdateEffects(site);
                 ShownBuildings[site.Id] = site;
                 continue;
             }
-            if (shown is not null && _navBuildings.Remove(site.Id))
-                host.Nav?.RemoveRuntimeBuilding(site.Id);   // moved or changed: out, then in again
+            if (shown is not null && _navBuildings.Remove(site.Id)) navRemoves.Add(site.Id);   // moved or changed: out, then in again
             if (shown is not null && _litBuildings.Remove(site.Id)) host.ActiveLamps?.RemoveRuntime(site.Id);
             if (shown is not null && _effectBuildings.Remove(site.Id)) host.Gpu?.Particles?.RemoveBuildingEffects(site.Id);
             host.ActiveObjects?.AddRuntime(placement);
-            AddToNavmesh(site, placement);
+            AddToNavmesh(site, placement, navAdds);
             UpdateLamps(site);
             UpdateEffects(site);
             ShownBuildings[site.Id] = site;
         }
+
+        host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
     }
 
     /// <summary>
@@ -351,19 +381,19 @@ sealed class BuildingSync(GameHost host)
     /// Navmesh membership (engine reading of the Observed rebuild on placing): <c>path mode</c> not 0 and the building complete or without a <c>build
     /// threshold</c>.
     /// </summary>
-    void AddToNavmesh(BuildingSnapshot site, BuildingPlacement placement)
+    void AddToNavmesh(BuildingSnapshot site, BuildingPlacement placement, List<BuildingPlacement> navAdds)
     {
         if (host.Nav is null || _navBuildings.Contains(site.Id) || !BuildData().TryGetValue(site.Record, out var data)) return;
         if (data.PathMode == 0 || site.LevelPlacement is null && !site.Complete && data.BuildThreshold != 0) return;
         _navBuildings.Add(site.Id);
-        host.Nav.AddRuntimeBuilding(placement);   // the zones loaded are built again; UpdateNav sends the RepathCommand when one is ready
+        navAdds.Add(placement);
     }
 
     /// <summary>
-    /// Drops the overlays of the old world: the runtime placements, lamps, effects, navmesh buildings, ruins, emptied houses, farms and ground items,
-    /// and resets the diff.
+    /// Drops the overlays of the old world: the runtime placements, lamps, effects, navmesh buildings (unless <paramref name="keepNav"/> says the
+    /// navmesh was already prepared for the new world), ruins, emptied houses, farms and ground items, and resets the diff.
     /// </summary>
-    internal void ForgetBuildings()
+    internal void ForgetBuildings(bool keepNav = false)
     {
         host.ActiveObjects?.ClearRuntime();
         host.ActiveLamps?.ClearRuntime();
@@ -372,10 +402,10 @@ sealed class BuildingSync(GameHost host)
         _litBuildings.Clear();
         _levelOwners = null;
         host.GroundItemSync.ForgetGroundItems();
-        host.TownChanges.ForgetRuins();
-        host.TownChanges.ForgetEmptiedHouses();
+        host.TownChanges.ForgetRuins(keepNav);
+        host.TownChanges.ForgetEmptiedHouses(keepNav);
         host.FarmCrops.ForgetFarms();
-        foreach (string id in _navBuildings) host.Nav?.RemoveRuntimeBuilding(id);
+        if (!keepNav && _navBuildings.Count > 0) host.Nav?.UpdateRuntimeBuildings(_navBuildings, []);
         _navBuildings.Clear();
         host.Modding.Mods?.Navigation.Forget();
         ShownBuildings.Clear();

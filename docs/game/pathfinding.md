@@ -178,7 +178,7 @@ are 3682, 3705, 3765 and 3851, a saved 3720 loaded on 3705 and 3750 and 3762 on 
 Meitou (`SavedCharacters.Make`, `IWalkability.SeatHeight`): a character made from a save that stands on no surface (`StandRise` / `StandDrop`; a polygon within `EdgeTolerance` counts, engine choice: Meitou's walkers stand that far off an edge and would change floors at a load)
 is put on the column's surface nearest in height and its saved ragdoll is dropped; a column with no face keeps the saved position (no 30-unit snap), and so does a character over every face of its column
 (engine choice: the floors of a building the save or the world's state adds enter the mesh after its characters are made, and the ground under them would take it).
-A load waits for the mesh round the save's first player character before it makes the world (`GameSaves.NavmeshOfPlayer`), so the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
+A load seeds `NavSystem.Runtime` and `TerrainEditLayer.Shared` from the save (`SaveNavSeed`, `GameSaves.PrepareSaveNavmesh`) and waits for the mesh round the save's first player character before it makes the world, so the initial zone load hits the on-disk cache with the final building hash and the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
 
 ### Walls
 

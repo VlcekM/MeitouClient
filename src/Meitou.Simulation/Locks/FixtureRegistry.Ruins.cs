@@ -122,7 +122,7 @@ public sealed partial class FixtureRegistry
     /// building (the housing differs from the one the save was made under, e.g. a mod added residents to the town: The Hub's bar, issue #673).
     /// The save's residents live there, so its state holds.
     /// </summary>
-    static bool SavedStanding(Data.GameDatabase db, TownBuilding b, Data.Fcs.FcsRecord saved) =>
+    internal static bool SavedStanding(Data.GameDatabase db, TownBuilding b, Data.Fcs.FcsRecord saved) =>
         b.RuinedByResidents && !saved.Bools.GetValueOrDefault("destroyed", true)
         && saved.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) is { Length: > 0 } template && template != b.ResidentsTemplate
         && db.Find(template) is { } record && !record.GetBool("building ruined");

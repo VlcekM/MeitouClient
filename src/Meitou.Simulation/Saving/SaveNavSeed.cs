@@ -1,0 +1,517 @@
+using System.Numerics;
+using Meitou.Data;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.Save;
+using Meitou.Data.World;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Saving;
+
+/// <summary>
+/// The navmesh runtime overlay (buildings and player foliage towns) extracted read-only from a <see cref="SaveGame"/> before its zones are loaded,
+/// so the initial zone load computes the final <c>BuildingHash</c> and hits the on-disk cache without building twice.
+/// </summary>
+public sealed record SaveNavState(IReadOnlyList<BuildingPlacement> Buildings, IReadOnlyList<FoliageTown> Towns);
+
+/// <summary>
+/// Computes a save's <see cref="SaveNavState"/> without mutating <see cref="PopulationData"/> or creating a <see cref="World"/>: player-built sites,
+/// player foliage towns, bought town houses, player town construction sites, saved ruins and relaid town layouts.
+/// </summary>
+public static class SaveNavSeed
+{
+    #region Extraction
+
+    /// <summary>
+    /// Extracts the runtime navmesh buildings and player foliage towns of <paramref name="save"/> against <paramref name="data"/> (and optional
+    /// <paramref name="levels"/> to filter level-ruin construction overlays matching the level data).
+    /// </summary>
+    public static SaveNavState Extract(SaveGame save, PopulationData data, WorldLevelData? levels = null)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+        ArgumentNullException.ThrowIfNull(data);
+
+        var playerFaction = save.PlayerFaction;
+        int playerIndex = playerFaction is not null && data.FactionIndex(playerFaction.Id) is var pi and >= 0 ? pi : data.PlayerFaction;
+        string? playerId = playerFaction?.Id;
+        var states = HeldSave.BuildingStates(save);
+        var handles = save.BuildHandles();
+        var buildCache = new Dictionary<string, BuildingBuildData?>(StringComparer.Ordinal);
+        var placements = new Dictionary<string, BuildingPlacement>(StringComparer.Ordinal);
+        var towns = new List<FoliageTown>();
+        var townInstances = new HashSet<string>(StringComparer.Ordinal);
+        float outpostRange = FoliageWorld.OutpostRange(data.Db);
+
+        if (playerFaction is not null)
+        {
+            ReadPlayerSitesAndTowns(save, data, playerFaction.Id, playerIndex, states, handles, buildCache, placements, towns, townInstances,
+                outpostRange);
+        }
+
+        ReadTownOverlays(save, data, levels, playerIndex, playerId, states, handles, buildCache, placements, towns, townInstances, outpostRange);
+        return new SaveNavState([.. placements.Values], towns);
+    }
+
+    /// <summary>
+    /// Reads the player's placed buildings and outposts through <see cref="BuildingSave.ReadSitesAndTowns"/> and filters them by the host's navmesh
+    /// membership rule (<c>path mode != 0</c>, and complete or <c>build threshold == 0</c>).
+    /// </summary>
+    static void ReadPlayerSitesAndTowns(
+        SaveGame save,
+        PopulationData data,
+        string playerFactionId,
+        int playerIndex,
+        Dictionary<string, FcsRecord> states,
+        SaveHandles handles,
+        Dictionary<string, BuildingBuildData?> buildCache,
+        Dictionary<string, BuildingPlacement> placements,
+        List<FoliageTown> towns,
+        HashSet<string> townInstances,
+        float outpostRange)
+    {
+        var reg = new BuildingRegistry();
+        BuildingSave.ReadSitesAndTowns(save, reg, data.Db, playerFactionId, playerIndex, data, states, handles);
+
+        foreach (var town in reg.Towns)
+        {
+            towns.Add(new FoliageTown(new Vector2(town.Position.X, town.Position.Z), outpostRange, Owned: true));
+            if (town.SaveTemplate is not null && town.SaveInstance is { Length: > 0 } instance) townInstances.Add(instance);
+        }
+
+        foreach (var site in reg.All)
+        {
+            var build = BuildDataOf(data.Db, site.Record, buildCache);
+            if (build is null || build.PathMode == 0 || !site.Complete && build.BuildThreshold != 0) continue;
+
+            bool contained = site.Parent is not null && !site.Outside;
+            placements[site.Id] = new BuildingPlacement(
+                WorldLayout.ZoneOf(site.Position.X, site.Position.Z),
+                site.Id,
+                site.Record,
+                site.Position,
+                site.Rotation,
+                null,
+                site.Position.Y)
+            {
+                Key = site.Id,
+                Contained = contained,
+                OutsideWhenUncovered = contained,
+                ContainerId = site.Parent,
+                OwnFloor = site.Parent is not null ? site.Floor : null,
+                PlayerOwned = true,
+            };
+        }
+    }
+
+    #endregion
+
+    #region Town overlays
+
+    /// <summary>
+    /// Extracts town-building navmesh overlays (bought houses, player level repairs, saved ruins, town-override ruins and relaid layouts) and
+    /// player-owned level-town twins without mutating <paramref name="data"/>.
+    /// </summary>
+    static void ReadTownOverlays(
+        SaveGame save,
+        PopulationData data,
+        WorldLevelData? levels,
+        int playerIndex,
+        string? playerId,
+        Dictionary<string, FcsRecord> states,
+        SaveHandles handles,
+        Dictionary<string, BuildingBuildData?> buildCache,
+        Dictionary<string, BuildingPlacement> placements,
+        List<FoliageTown> towns,
+        HashSet<string> townInstances,
+        float outpostRange)
+    {
+        var townStates = TownStates(save);
+        var savedZones = SavedZones(save);
+        var resident = FixtureRegistry.ResidentLayouts(save, handles, data);
+        var functions = new Dictionary<string, GameRecord?>(StringComparer.Ordinal);
+        var guests = new GuestResidents();
+
+        foreach (var site in data.Sites)
+        {
+            var (effectiveTown, hasReplacement) = EffectiveTown(site, townStates, data.Db, guests);
+            int townFaction = effectiveTown.Faction is { } fid ? data.FactionIndex(fid) : -1;
+
+            if (playerIndex >= 0 && townFaction == playerIndex
+                && effectiveTown.Type is not (TownType.NestMarker or TownType.Null)
+                && site.InstanceId.Length > 0 && townInstances.Add(site.InstanceId))
+            {
+                towns.Add(new FoliageTown(new Vector2(site.Position.X, site.Position.Z), outpostRange, Owned: true));
+            }
+
+            if (site.Buildings.Count == 0) continue;
+
+            var buildings = site.BootedBuildings();
+            var relaid = CollectSaveLayouts(data, buildings, states, savedZones, resident, playerIndex);
+            var ruins = CollectSaveRuins(data, buildings, states, playerIndex);
+            if (hasReplacement)
+                ApplyReplacementRuins(data, site, effectiveTown, townFaction, buildings, states, guests, playerIndex, playerId, relaid, ruins);
+
+            EmitSiteOverlays(data, levels, townFaction, playerIndex, playerId, buildings, states, relaid, ruins, buildCache, functions, placements);
+        }
+    }
+
+    /// <summary>
+    /// Non-nest town states of <paramref name="save"/> by placement instance id (first wins, matching <c>SaveLoader.NewContext</c>).
+    /// </summary>
+    static Dictionary<string, FcsRecord> TownStates(SaveGame save)
+    {
+        var map = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
+        foreach (var town in save.Towns)
+            if (!town.IsNest && town.Instance.Length > 0) map.TryAdd(town.Instance, town.Record);
+
+        return map;
+    }
+
+    /// <summary>
+    /// Saved non-imported zones of <paramref name="save"/> (matching <c>SaveLoader.HasSavedBuildingState</c>).
+    /// </summary>
+    static HashSet<ZoneCoordinate> SavedZones(SaveGame save)
+    {
+        var set = new HashSet<ZoneCoordinate>();
+        foreach (var (coord, zone) in save.Zones)
+            if (zone.BuildingList?.Bools.ContainsKey("imported") != true) set.Add(coord);
+
+        return set;
+    }
+
+    /// <summary>
+    /// The save's effective <see cref="TownData"/> for <paramref name="site"/> (with its saved <c>replacementTown</c> if any), reading its guest flag
+    /// into <paramref name="guests"/>.
+    /// </summary>
+    static (TownData Town, bool Replaced) EffectiveTown(
+        TownSite site,
+        Dictionary<string, FcsRecord> townStates,
+        GameDatabase db,
+        GuestResidents guests)
+    {
+        if (site.InstanceId.Length == 0 || !townStates.TryGetValue(site.InstanceId, out var state)) return (site.Record, false);
+
+        guests.Read(site.Index, state);
+        if (state.Strings.GetValueOrDefault("replacementTown") is not { Length: > 0 } replacement) return (site.Record, false);
+        if (db.Find(replacement) is not { Type: FcsRecordType.Town } record) return (site.Record, false);
+
+        return (site.WithReplacement(TownData.From(record)), true);
+    }
+
+    /// <summary>
+    /// Saved interior/exterior layout overrides for <paramref name="buildings"/>, matching <see cref="FixtureRegistry.LayoutsFromSave"/>.
+    /// </summary>
+    static Dictionary<string, (string Interior, string Exterior)> CollectSaveLayouts(
+        PopulationData data,
+        IReadOnlyList<TownBuilding> buildings,
+        Dictionary<string, FcsRecord> states,
+        HashSet<ZoneCoordinate> savedZones,
+        FixtureRegistry.ResidentLayoutMap resident,
+        int playerIndex)
+    {
+        var relaid = new Dictionary<string, (string Interior, string Exterior)>(StringComparer.Ordinal);
+        if (data.Layouts is null) return relaid;
+
+        foreach (var b in buildings)
+        {
+            if (b.Resolved is null || b.LevelState is null) continue;
+
+            if (states.GetValueOrDefault(b.Key) is { } saved && saved.Strings.TryGetValue(ResidentRuins.InteriorKey, out string? interior))
+                RecordRelay(relaid, b, interior, saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, ""));
+            else if (savedZones.Contains(b.Zone) && !IsPlayerSaved(data, b, states, playerIndex)
+                && FixtureRegistry.TryResidentLayout(resident, b, out var fallback) && b.InteriorLayouts.Contains(fallback.Interior))
+                RecordRelay(relaid, b, fallback.Interior, fallback.Exterior);
+        }
+
+        return relaid;
+    }
+
+    /// <summary>
+    /// Saved ruin overrides for non-player <paramref name="buildings"/>, matching <see cref="FixtureRegistry.RuinsFromSave"/>.
+    /// </summary>
+    static Dictionary<string, bool> CollectSaveRuins(
+        PopulationData data,
+        IReadOnlyList<TownBuilding> buildings,
+        Dictionary<string, FcsRecord> states,
+        int playerIndex)
+    {
+        var ruins = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var b in buildings)
+        {
+            if (states.GetValueOrDefault(b.Key) is not { } saved || IsPlayerSaved(data, b, states, playerIndex)) continue;
+
+            if (!b.Destroyed && saved.Bools.GetValueOrDefault("destroyed") && !FixtureRegistry.SavedLevelRuin(b, saved))
+                ruins[b.Key] = true;
+            else if (FixtureRegistry.SavedStanding(data.Db, b, saved))
+                ruins[b.Key] = false;
+        }
+
+        return ruins;
+    }
+
+    /// <summary>
+    /// Applies a replaced town's resident layout and ruin overrides into <paramref name="relaid"/> and <paramref name="ruins"/>, matching
+    /// <see cref="FixtureRegistry.ApplyTownRuins"/>.
+    /// </summary>
+    static void ApplyReplacementRuins(
+        PopulationData data,
+        TownSite site,
+        TownData effectiveTown,
+        int townFaction,
+        IReadOnlyList<TownBuilding> buildings,
+        Dictionary<string, FcsRecord> states,
+        GuestResidents guests,
+        int playerIndex,
+        string? playerId,
+        Dictionary<string, (string Interior, string Exterior)> relaid,
+        Dictionary<string, bool> ruins)
+    {
+        var faction = townFaction >= 0 && townFaction < data.Factions.Count ? data.Factions[townFaction] : null;
+        string? dataPlayerId = data.PlayerFaction >= 0 && data.PlayerFaction < data.Factions.Count ? data.Factions[data.PlayerFaction].Id : null;
+        var playerOwned = buildings
+            .Where(b => IsPlayerSaved(data, b, states, playerIndex))
+            .Select(b => b.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var admit = ResidentAdmit(townFaction, playerIndex, guests, site.Index, data);
+        var homes = ResidentRuins.HomeTemplates(data.Db, effectiveTown, faction, buildings, dataPlayerId, playerOwned, admit);
+
+        foreach (var b in buildings)
+        {
+            if (playerOwned.Contains(b.Key)) continue;
+
+            bool inOwnZone = b.Zone == site.Zone;
+            var saved = states.GetValueOrDefault(b.Key);
+            bool home = homes.TryGetValue(b.Key, out var template);
+            if (inOwnZone && data.Layouts is not null && b.Resolved is not null && b.LevelState is not null
+                && saved?.Strings.ContainsKey(ResidentRuins.InteriorKey) != true)
+            {
+                if (home)
+                    RecordRelay(relaid, b, template!.LayoutInterior, template.LayoutExterior);
+                else if (b.Furnished && !IsDestroyedNow(b, saved, ruins, playerId))
+                    RecordRelay(relaid, b, b.LayoutName(exterior: false), b.LayoutName(exterior: true));
+                else
+                    RecordRelay(relaid, b, b.LevelLayouts.Interior, b.LevelLayouts.Exterior);
+            }
+
+            bool ruined = home && ResidentRuins.Ruins(data.Db, template!, b);
+            if (inOwnZone) ruins[b.Key] = home ? ruined : b.LevelDestroyed;
+            else if (ruined || home && saved is not null && !saved.Bools.GetValueOrDefault("destroyed", true)) ruins[b.Key] = ruined;
+        }
+    }
+
+    /// <summary>
+    /// Emits navmesh overlay placements for one town site's player properties, bought houses, ruins and relaid buildings.
+    /// </summary>
+    static void EmitSiteOverlays(
+        PopulationData data,
+        WorldLevelData? levels,
+        int townFaction,
+        int playerIndex,
+        string? playerId,
+        IReadOnlyList<TownBuilding> buildings,
+        Dictionary<string, FcsRecord> states,
+        Dictionary<string, (string Interior, string Exterior)> relaid,
+        Dictionary<string, bool> ruins,
+        Dictionary<string, BuildingBuildData?> buildCache,
+        Dictionary<string, GameRecord?> functions,
+        Dictionary<string, BuildingPlacement> placements)
+    {
+        foreach (var b in buildings)
+        {
+            var saved = states.GetValueOrDefault(b.Key);
+            bool hasRelay = relaid.TryGetValue(b.Key, out var layout);
+            bool hasRuin = ruins.TryGetValue(b.Key, out bool ruinDestroyed);
+
+            if (TryEmitPlayerProperty(data, levels, townFaction, playerIndex, playerId, b, saved, hasRelay, layout, hasRuin, ruinDestroyed,
+                    buildCache, functions, placements))
+                continue;
+
+            if (!hasRuin && !hasRelay) continue;
+            if (b.Resolved is not { } resolved) continue;
+
+            var build = BuildDataOf(data.Db, resolved.Record.StringId, buildCache);
+            if (build is null || build.PathMode == 0) continue;
+
+            bool savedDestroyed = SavedDestroyed(b, saved, playerId);
+            bool destroyed = hasRuin ? ruinDestroyed : savedDestroyed;
+            bool listed = destroyed != b.Destroyed || hasRelay || destroyed != savedDestroyed;
+            if (!listed) continue;
+
+            var placement = ApplyLayout(resolved.Placement, hasRelay, layout);
+            placements[b.Key] = placement with { DestroyedOverride = destroyed };
+        }
+    }
+
+    /// <summary>
+    /// Handles a player-owned town property (bought house or level construction site); returns true when <paramref name="b"/> is a player property
+    /// (whether or not it emits a navmesh overlay).
+    /// </summary>
+    static bool TryEmitPlayerProperty(
+        PopulationData data,
+        WorldLevelData? levels,
+        int townFaction,
+        int playerIndex,
+        string? playerId,
+        TownBuilding b,
+        FcsRecord? saved,
+        bool hasRelay,
+        (string Interior, string Exterior) layout,
+        bool hasRuin,
+        bool ruinDestroyed,
+        Dictionary<string, BuildingBuildData?> buildCache,
+        Dictionary<string, GameRecord?> functions,
+        Dictionary<string, BuildingPlacement> placements)
+    {
+        int levelOwner = data.LevelOwnerOf(b, townFaction);
+        int owner = SavedOwner(data, b, saved) ?? levelOwner;
+        if (playerIndex < 0 || owner != playerIndex) return false;
+
+        if (data.Db.Find(b.BuildingId) is not { } record || record.GetBool("is wall gate") || record.GetBool("links together")) return false;
+
+        bool players = owner != levelOwner && owner == data.PlayerFaction;
+        bool takenOver = owner == data.PlayerFaction && saved?.Bools.GetValueOrDefault("meitou taken over") == true;
+        if (!takenOver && !FixtureRegistry.IsHouse(data.Db, record, functions)) return false;
+
+        bool purchased = players && !takenOver;
+        var build = BuildDataOf(data.Db, b.BuildingId, buildCache);
+        if (build is null || build.PathMode == 0) return true;
+
+        bool destroyed = hasRuin ? ruinDestroyed : SavedDestroyed(b, saved, playerId);
+        bool complete = SavedBool(saved, b.LevelState, "is complete", true);
+        float progress = Math.Clamp(SavedFloat(saved, b.LevelState, "construction progress", build.Target), 0, build.Target);
+        bool isSite = destroyed || !complete || progress < build.Target || b.Destroyed
+            || saved?.Bools.GetValueOrDefault("meitou town construction") == true;
+
+        if (isSite)
+        {
+            var basePlacement = b.Resolved?.Placement ?? new BuildingPlacement(
+                b.Zone, b.InstanceId, b.BuildingId, b.Position, SimRotation.AroundAxis(Vector3.UnitY, b.Yaw), b.LevelState?.StringId, b.Position.Y);
+            var level = ApplyLayout(basePlacement, hasRelay, layout) with { WithoutInterior = purchased };
+            if (!destroyed || !LevelDestroyed(levels, level))
+                placements[b.Key] = level with { Key = b.Key, WorldY = b.Position.Y, DestroyedOverride = destroyed, PlayerOwned = true };
+            return true;
+        }
+
+        if (purchased && b.Resolved is { } resolved)
+        {
+            var placement = ApplyLayout(resolved.Placement, hasRelay, layout);
+            placements[b.Key] = placement with { DestroyedOverride = false, WithoutInterior = true };
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Helpers
+
+    /// <summary>
+    /// Records a layout relay in <paramref name="relaid"/> when the names differ from <paramref name="b"/>'s booted layout names.
+    /// </summary>
+    static void RecordRelay(
+        Dictionary<string, (string Interior, string Exterior)> relaid,
+        TownBuilding b,
+        string interior,
+        string exterior)
+    {
+        if (b.LayoutName(exterior: false) == interior && b.LayoutName(exterior: true) == exterior)
+        {
+            relaid.Remove(b.Key);
+            return;
+        }
+
+        relaid[b.Key] = (interior, exterior);
+    }
+
+    /// <summary>
+    /// Applies relaid interior/exterior layout names to <paramref name="placement"/> when <paramref name="hasRelay"/> is true.
+    /// </summary>
+    static BuildingPlacement ApplyLayout(BuildingPlacement placement, bool hasRelay, (string Interior, string Exterior) layout) =>
+        hasRelay ? placement with { InteriorLayout = layout.Interior, ExteriorLayout = layout.Exterior } : placement;
+
+    /// <summary>
+    /// Cached <see cref="BuildingBuildData"/> lookup for a BUILDING record id.
+    /// </summary>
+    static BuildingBuildData? BuildDataOf(GameDatabase db, string recordId, Dictionary<string, BuildingBuildData?> cache)
+    {
+        if (cache.TryGetValue(recordId, out var data)) return data;
+
+        return cache[recordId] = db.Find(recordId) is { Type: FcsRecordType.Building } record ? BuildingBuildData.From(record) : null;
+    }
+
+    /// <summary>
+    /// Saved owner faction index of <paramref name="b"/> (matching <see cref="FixtureRegistry.SavedOwner"/>).
+    /// </summary>
+    static int? SavedOwner(PopulationData data, TownBuilding b, FcsRecord? saved)
+    {
+        if (saved?.Strings.GetValueOrDefault("owner faction ID") is not { Length: > 0 } id) return null;
+        if (data.FactionIndex(id) is not (>= 0 and var faction)) return null;
+
+        return faction != data.PlayerFaction && id == b.OwnerFactionId ? null : faction;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="b"/> is saved as owned by <paramref name="playerIndex"/> (matching <see cref="FixtureRegistry.IsPlayers"/> while
+    /// unregistered).
+    /// </summary>
+    static bool IsPlayerSaved(PopulationData data, TownBuilding b, Dictionary<string, FcsRecord> states, int playerIndex) =>
+        playerIndex >= 0
+        && states.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id
+        && data.FactionIndex(id) == playerIndex;
+
+    /// <summary>
+    /// Resident admission predicate for <paramref name="site"/> (matching <see cref="PopulationData.ResidentAdmit"/>).
+    /// </summary>
+    static Predicate<SquadTemplate>? ResidentAdmit(int townFaction, int player, GuestResidents guests, int site, PopulationData data)
+    {
+        if (player < 0 || townFaction != player) return null;
+        if (guests.ExcludedAt(site) is not { } excluded) return _ => false;
+
+        return t => GuestResidents.Admits(t, excluded, player, data.FactionIndex);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="b"/> is currently ruined during read-only overlay evaluation.
+    /// </summary>
+    static bool IsDestroyedNow(TownBuilding b, FcsRecord? saved, Dictionary<string, bool> ruins, string? playerId) =>
+        ruins.TryGetValue(b.Key, out bool ruined) ? ruined : SavedDestroyed(b, saved, playerId);
+
+    /// <summary>
+    /// Whether <paramref name="b"/> is ruined in its saved state (matching <see cref="FixtureRegistry.SavedDestroyed"/>).
+    /// </summary>
+    static bool SavedDestroyed(TownBuilding b, FcsRecord? saved, string? playerId)
+    {
+        if (saved is null) return b.Destroyed;
+
+        bool repairedByPlayer = playerId is { Length: > 0 }
+            && !saved.Bools.GetValueOrDefault("destroyed", true)
+            && saved.Strings.GetValueOrDefault("owner faction ID") == playerId;
+        if (b.Destroyed && !saved.Bools.GetValueOrDefault("meitou town construction") && !repairedByPlayer) return true;
+
+        return saved.Bools.GetValueOrDefault("destroyed", b.Destroyed) && !FixtureRegistry.SavedLevelRuin(b, saved);
+    }
+
+    /// <summary>
+    /// Whether the level data has <paramref name="placement"/> as a ruin (matching <c>TownChanges.LevelDestroyed</c>).
+    /// </summary>
+    static bool LevelDestroyed(WorldLevelData? levels, BuildingPlacement placement) =>
+        levels is not null && placement.StateId is { } id && levels.Zones.TryGetValue(placement.Zone, out var zone)
+        && zone.Find(id)?.GetBool("destroyed") == true;
+
+    /// <summary>
+    /// Reads a bool key from <paramref name="saved"/>, else <paramref name="levelState"/>, else <paramref name="fallback"/>.
+    /// </summary>
+    static bool SavedBool(FcsRecord? saved, GameRecord? levelState, string key, bool fallback) =>
+        saved?.Bools.GetValueOrDefault(key, fallback) ?? levelState?.GetBool(key, fallback) ?? fallback;
+
+    /// <summary>
+    /// Reads a float key from <paramref name="saved"/>, else <paramref name="levelState"/>, else <paramref name="fallback"/>.
+    /// </summary>
+    static float SavedFloat(FcsRecord? saved, GameRecord? levelState, string key, float fallback) =>
+        saved?.Floats.GetValueOrDefault(key, fallback) ?? levelState?.GetFloat(key, fallback) ?? fallback;
+
+    #endregion
+}

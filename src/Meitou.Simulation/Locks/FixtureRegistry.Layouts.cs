@@ -47,7 +47,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Resident templates' layout names indexed by building key and by level handle, for <see cref="LayoutsFromSave"/>.
     /// </summary>
-    sealed record ResidentLayoutMap(
+    internal sealed record ResidentLayoutMap(
         Dictionary<string, (string Interior, string Exterior)> ByKey,
         Dictionary<(ZoneCoordinate Zone, int Slot, int Serial), (string Interior, string Exterior)> ByHandle);
 
@@ -56,7 +56,7 @@ public sealed partial class FixtureRegistry
     /// and by level handle <c>(zone, slot, serial)</c>. Only templates with a non-empty <c>layout interior</c> are entered, so a housemate guard squad
     /// does not shadow its home's shop or bar layout.
     /// </summary>
-    static ResidentLayoutMap ResidentLayouts(SaveGame save, SaveHandles handles, PopulationData data)
+    internal static ResidentLayoutMap ResidentLayouts(SaveGame save, SaveHandles handles, PopulationData data)
     {
         var byKey = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
         var byHandle = new Dictionary<(ZoneCoordinate, int, int), (string, string)>();
@@ -86,7 +86,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Looks up <paramref name="b"/> in <paramref name="resident"/> by key, else by its level handle.
     /// </summary>
-    static bool TryResidentLayout(ResidentLayoutMap resident, TownBuilding b, out (string Interior, string Exterior) layout) =>
+    internal static bool TryResidentLayout(ResidentLayoutMap resident, TownBuilding b, out (string Interior, string Exterior) layout) =>
         resident.ByKey.TryGetValue(b.Key, out layout) || resident.ByHandle.TryGetValue((b.Zone, b.HandleSlot, b.HandleSerial), out layout);
 
     /// <summary>

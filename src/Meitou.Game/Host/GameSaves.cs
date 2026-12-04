@@ -361,6 +361,7 @@ sealed class GameSaves(GameHost host)
         string summary = "";
         host.Sound.AudioGameStarts();
         PreparedSystems? prepared = null;
+        NavRollback? rollback = null;
         host.StartSceneLoad(host.Player.TitleOpen, null,
             GameHost.Stage("read", () => read = Task.Run(() =>
             {
@@ -373,16 +374,19 @@ sealed class GameSaves(GameHost host)
                 prepared = PrepareSystems(read!, interactive: true);
                 return null;
             }, duringAscent: true),
-            // Squads moved by the reset stand on the ground at its point, whose navmesh is waited for; else the mesh round the player.
+            // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading zones so the initial load hits
+            // the on-disk cache with the final BuildingHash and seats characters on the real mesh.
             GameHost.Stage("navmesh", () =>
             {
-                PublishSaveTerrain(read!);
-                return resetAt is { } at ? NavmeshAround(at) : NavmeshOfPlayer(read!);
+                var target = resetAt ?? FirstPlayerPosition(read!);
+                var task = PrepareSaveNavmesh(read!, prepared!.Data, target, out rollback);
+                if (host.ActiveSceneLoad is { } load) load.Rollback = () => RestoreNavmesh(rollback);
+                return task;
             }),
             GameHost.Stage("build", () =>
             {
                 if (resetAt is { } at) GroundResetSquads(read!.Result, at);
-                return SwapInSave(read!, interactive: true, out summary, prepared: prepared);
+                return SwapInSave(read!, interactive: true, out summary, prepared: prepared, rollback: rollback);
             }),
             GameHost.Stage("finishing", () =>
             {
@@ -445,6 +449,7 @@ sealed class GameSaves(GameHost host)
         var data = host.PopData!;
         Task<SaveGame>? read = null;
         PreparedSystems? prepared = null;
+        NavRollback? rollback = null;
         string summary = "";
         host.Sound.AudioGameStarts();
         host.StartSceneLoad(host.Player.TitleOpen, null,
@@ -462,11 +467,13 @@ sealed class GameSaves(GameHost host)
                 prepared = PrepareSystems(read!, interactive: true);
                 return null;
             }, duringAscent: true),
-            // The squads moved to the reset place stand on its ground, whose navmesh is waited for; else the mesh they are made on.
+            // Seed the imported save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading zones.
             GameHost.Stage("navmesh", () =>
             {
-                PublishSaveTerrain(read!);
-                return ImportNavmesh(read!, options);
+                var target = ImportTarget(read!, options);
+                var task = PrepareSaveNavmesh(read!, prepared!.Data, target, out rollback);
+                if (host.ActiveSceneLoad is { } load) load.Rollback = () => RestoreNavmesh(rollback);
+                return task;
             }),
             GameHost.Stage("build", () =>
             {
@@ -474,7 +481,7 @@ sealed class GameSaves(GameHost host)
                     SaveImport.PlaceOnGround(read.Result, host.Nav.Walkability.GroundHeight);
                 return SwapInSave(read!, interactive: true, out summary,
                     new SaveLoadOptions { Appearances = data.Appearances, ResetRelations = (options & ImportOptions.Relations) == 0 }, prepared,
-                    WorldStartKind.Import);
+                    WorldStartKind.Import, rollback);
             }),
             GameHost.Stage("finishing", () =>
             {
@@ -535,7 +542,7 @@ sealed class GameSaves(GameHost host)
     /// throws <see cref="GameHost.SceneLoadFailed"/> when the save does not load (the old world stays).
     /// </summary>
     internal Task SwapInSave(Task<SaveGame> read, bool interactive, out string summary, SaveLoadOptions? loadOptions = null,
-        PreparedSystems? prepared = null, WorldStartKind start = WorldStartKind.Load)
+        PreparedSystems? prepared = null, WorldStartKind start = WorldStartKind.Load, NavRollback? rollback = null)
     {
         var watch = Stopwatch.StartNew();
         LoadedSave? loaded = null;
@@ -558,12 +565,15 @@ sealed class GameSaves(GameHost host)
         }
         catch (Exception e) when (e is not GameHost.SceneLoadFailed)
         {
-            // The old world runs on: its ground again, not the save's (PublishSaveTerrain).
-            Meitou.Data.World.TerrainEditLayer.Shared.Publish(host.Session.World.Terrain.Patches);
-            host.Nav?.FollowTerrain();
+            // The old world runs on: restore its navmesh runtime overlay and ground patches (PrepareSaveNavmesh).
+            RestoreNavmesh(rollback);
+            if (host.ActiveSceneLoad is { } load) load.Rollback = null;
             Console.Error.WriteLine($"load      failed: {e}");
             throw new GameHost.SceneLoadFailed($"Load failed: {e.Message}");
         }
+
+        if (host.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
+        if (rollback is not null) host.BuildingSync.AdoptPreparedNav(host.Session.World);
 
         // After the swap, so a mod's Ready that queues a command or reads the tick reaches this world, not the one it replaced.
         host.Session.World.TellReady(new WorldStart(start, SaveFolderPath(ReadingFolder)));
@@ -652,24 +662,140 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Puts the terrain patches of the save <paramref name="read"/> in force before its navmesh is built (docs/game/terrain-patches.md), so the
-    /// zones round the player are made on the ground its world stands on; a save without patches, or one not read, the world's own ground.
+    /// Snapshot of the running world's navmesh runtime state and terrain patches, kept until a load's world swap commits so a failure can restore it.
     /// </summary>
-    void PublishSaveTerrain(Task<SaveGame> read)
+    internal sealed record NavRollback(Simulation.Navigation.NavRuntimeSnapshot? Runtime, TerrainPatches Terrain);
+
+    /// <summary>
+    /// Seeds <see cref="GameHost.Nav"/> and <see cref="TerrainEditLayer.Shared"/> with the runtime buildings, player foliage towns, town overlays and
+    /// terrain patches of <paramref name="read"/> before loading the zones round <paramref name="target"/>, so the initial zone load computes the
+    /// final <c>BuildingHash</c> and hits the on-disk cache without rebuilding twice. Loaded zones whose runtime state changed are unloaded first so
+    /// switching worlds never rebuilds or overwrites the old world's cached zones on disk.
+    /// </summary>
+    internal Task PrepareSaveNavmesh(Task<SaveGame> read, PopulationData data, Vector3? target, out NavRollback? rollback)
     {
-        var file = read.IsCompletedSuccessfully ? read.Result.TerrainPatches : null;
-        Meitou.Data.World.TerrainEditLayer.Shared.Publish(SaveTerrainPatches.Read(file) ?? Meitou.Data.World.TerrainPatches.Empty);
-        host.Nav?.FollowTerrain();
+        rollback = null;
+        if (!read.IsCompletedSuccessfully) return Task.CompletedTask;
+
+        var save = read.Result;
+        var terrain = SaveTerrainPatches.Read(save.TerrainPatches) ?? TerrainPatches.Empty;
+        var seed = SaveNavSeed.Extract(save, data, host.Scene.Objects?.Levels);
+        return ApplyPreparedNavmesh(seed.Buildings, seed.Towns, terrain, target, out rollback);
     }
 
     /// <summary>
-    /// The navmesh an import waits for before its world is made: round the reset place when the squads are moved there, else round the save's
-    /// player (<see cref="NavmeshOfPlayer"/>).
+    /// Clears <see cref="GameHost.Nav"/> and <see cref="TerrainEditLayer.Shared"/> for a new game or the main menu (no player buildings, towns, shapes
+    /// or terrain patches) before loading the zones round <paramref name="target"/>, unloading any previously loaded zones whose runtime state changed
+    /// so their cached base files on disk are not overwritten.
     /// </summary>
-    Task ImportNavmesh(Task<SaveGame> read, ImportOptions options)
+    internal Task PrepareEmptyNavmesh(Vector3? target, out NavRollback? rollback) =>
+        ApplyPreparedNavmesh([], [], TerrainPatches.Empty, target, out rollback);
+
+    /// <summary>
+    /// Atomically transitions <see cref="GameHost.Nav"/> and <see cref="TerrainEditLayer.Shared"/> to the given runtime state, unloading changed
+    /// loaded zones first, then loads any needed zones round <paramref name="target"/>.
+    /// </summary>
+    Task ApplyPreparedNavmesh(
+        IReadOnlyCollection<BuildingPlacement> buildings,
+        IReadOnlyList<FoliageTown> towns,
+        TerrainPatches terrain,
+        Vector3? target,
+        out NavRollback? rollback)
+    {
+        if (host.Nav is not { } nav)
+        {
+            rollback = new NavRollback(null, TerrainEditLayer.Shared.Current);
+            TerrainEditLayer.Shared.Publish(terrain);
+            return Task.CompletedTask;
+        }
+
+        host.FinishNavUnload();
+        rollback = new NavRollback(nav.CaptureRuntime(), TerrainEditLayer.Shared.Current);
+        try
+        {
+            var changed = nav.ChangedRuntimeZones(buildings, towns, [], terrain);
+            UnloadChangedZones(nav, changed);
+
+            TerrainEditLayer.Shared.Publish(terrain);
+            nav.ReplaceRuntime(buildings, towns, [], rebuildLoaded: true);
+            return target is { } at ? NavmeshAround(at) : Task.CompletedTask;
+        }
+        catch
+        {
+            RestoreNavmesh(rollback);
+            rollback = null;
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Restores the running world's navmesh runtime state and terrain patches after a load fails before replacing <c>Session.World</c>.
+    /// </summary>
+    internal void RestoreNavmesh(NavRollback? rollback)
+    {
+        if (rollback is null)
+        {
+            TerrainEditLayer.Shared.Publish(host.Session.World.Terrain.Patches);
+            host.Nav?.FollowTerrain();
+            return;
+        }
+
+        if (host.Nav is not { } nav || rollback.Runtime is not { } runtime)
+        {
+            TerrainEditLayer.Shared.Publish(rollback.Terrain);
+            host.Nav?.FollowTerrain();
+            return;
+        }
+
+        host.FinishNavUnload();
+        var changed = nav.ChangedRuntimeZones(runtime.Buildings, runtime.FoliageTowns, runtime.Shapes, rollback.Terrain);
+        UnloadChangedZones(nav, changed);
+
+        TerrainEditLayer.Shared.Publish(rollback.Terrain);
+        nav.ReplaceRuntime(runtime.Buildings, runtime.FoliageTowns, runtime.Shapes, rebuildLoaded: true);
+    }
+
+    /// <summary>
+    /// Drops any zone in <paramref name="changed"/> that is currently loaded or tracked in <see cref="GameHost.NavZones"/> so it is never rebuilt
+    /// under another world's runtime state (preserving its on-disk cache file) and any stale pending build of it is cancelled before the new load.
+    /// </summary>
+    void UnloadChangedZones(Simulation.Navigation.NavSystem nav, HashSet<ZoneCoordinate> changed)
+    {
+        if (changed.Count == 0) return;
+
+        var loaded = new List<ZoneCoordinate>();
+        foreach (var zone in changed)
+        {
+            if (host.NavZones.Remove(zone) || nav.Walkability.World.Contains(zone)) loaded.Add(zone);
+        }
+
+        if (loaded.Count > 0) nav.UnloadZones(loaded);
+    }
+
+    /// <summary>
+    /// The target position an import waits for its navmesh round: the reset place when the squads are moved there, else the save's first player
+    /// character.
+    /// </summary>
+    static Vector3? ImportTarget(Task<SaveGame> read, ImportOptions options)
     {
         bool reset = (options & ImportOptions.ResetPositions) != 0 && read.IsCompletedSuccessfully;
-        return reset ? NavmeshAround(SaveImport.ResetPosition) : NavmeshOfPlayer(read);
+        return reset ? SaveImport.ResetPosition : FirstPlayerPosition(read);
+    }
+
+    /// <summary>
+    /// Position of the save's first player character, or null when the save was not read or has none.
+    /// </summary>
+    internal static Vector3? FirstPlayerPosition(Task<SaveGame> read) =>
+        read.IsCompletedSuccessfully ? FirstPlayerPosition(read.Result) : null;
+
+    /// <summary>
+    /// Position of <paramref name="save"/>'s first player character, or null when it has none.
+    /// </summary>
+    internal static Vector3? FirstPlayerPosition(SaveGame save)
+    {
+        if (save.PlayerFaction is not { } player) return null;
+
+        return save.Characters.FirstOrDefault(c => c.Platoon.FactionId == player.Id)?.Position;
     }
 
     /// <summary>
@@ -677,13 +803,8 @@ sealed class GameSaves(GameHost host)
     /// seated on it, as the original loads the mesh before its characters (docs/game/pathfinding.md "Made on the mesh"). Done at once for a save
     /// that was not read or has no player character.
     /// </summary>
-    internal Task NavmeshOfPlayer(Task<SaveGame> read)
-    {
-        if (!read.IsCompletedSuccessfully || read.Result.PlayerFaction is not { } player) return Task.CompletedTask;
-
-        var first = read.Result.Characters.FirstOrDefault(c => c.Platoon.FactionId == player.Id);
-        return first is null ? Task.CompletedTask : NavmeshAround(first.Position);
-    }
+    internal Task NavmeshOfPlayer(Task<SaveGame> read) =>
+        FirstPlayerPosition(read) is { } at ? NavmeshAround(at) : Task.CompletedTask;
 
     /// <summary>
     /// The navmesh of the zones round <paramref name="at"/> (the ones already loaded cost nothing): done when they are, or after 15 s (loading goes

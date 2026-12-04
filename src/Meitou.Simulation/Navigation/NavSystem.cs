@@ -307,23 +307,37 @@ public sealed class NavSystem : IDisposable
     #region Runtime buildings
 
     /// <summary>
+    /// Runs the player-route updates one at a time.
+    /// </summary>
+    readonly object _playerRouteGate = new();
+    /// <summary>
+    /// <see cref="LevelTownRange"/>'s value once read.
+    /// </summary>
+    float? _levelTownRange;
+
+    /// <summary>
     /// The buildings the player placed, which every zone build sees (<see cref="AddRuntimeBuilding"/>).
     /// </summary>
     public NavRuntimeBuildings Runtime { get; } = new();
 
     /// <summary>
-    /// Runs the player-route updates one at a time.
+    /// The largest <c>no-foliage range</c> of the level's towns, read once (<see cref="PlayerFoliageTowns.LevelRange"/>).
     /// </summary>
-    readonly object _playerRouteGate = new();
+    float LevelTownRange => _levelTownRange ??= FoliageWorld.ReadTowns(_db, _levels).Select(t => t.Range).DefaultIfEmpty(0).Max();
 
     /// <summary>
     /// A building the player placed (or finished) takes part in the navmesh from the next build of the zones it reaches; the zones loaded now are
-    /// built again, and <see cref="ZoneReady"/> fires for each when it goes live.
+    /// built again, and <see cref="ZoneReady"/> fires for each when it goes live. Unchanged placements are a no-op.
     /// </summary>
     public void AddRuntimeBuilding(BuildingPlacement placement)
     {
-        Runtime.Add(placement);
-        foreach (var zone in NavRuntimeBuildings.ZonesReached(placement.Position))
+        if (!Runtime.TryAdd(placement, out var old)) return;
+
+        var zones = NavRuntimeBuildings.ZonesReached(placement.Position);
+        if (old is not null && old.Position != placement.Position)
+            zones = zones.Union(NavRuntimeBuildings.ZonesReached(old.Position));
+
+        foreach (var zone in zones)
             RebuildZone(zone);
 
         UpdatePlayerRoute();
@@ -335,10 +349,10 @@ public sealed class NavSystem : IDisposable
     /// </summary>
     public Task AddRuntimeBuildings(IReadOnlyCollection<BuildingPlacement> placements)
     {
-        foreach (var placement in placements) Runtime.Add(placement);
-        var rebuilds = placements
-            .SelectMany(p => NavRuntimeBuildings.ZonesReached(p.Position))
-            .Distinct()
+        var zones = Runtime.Update([], placements, out bool changed);
+        if (!changed) return Task.CompletedTask;
+
+        var rebuilds = zones
             .Where(zone => Walkability.World.Find(zone) is not null)
             .Select(zone => (Task)_service.Rebuild(zone))
             .ToList();
@@ -348,14 +362,106 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
-    /// <see cref="LevelTownRange"/>'s value once read.
+    /// Removes <paramref name="remove"/> and adds or updates <paramref name="add"/> in one snapshot swap, rebuilding each loaded zone affected once
+    /// and updating the long-range route obstacles once. Unchanged placements are skipped.
     /// </summary>
-    float? _levelTownRange;
+    public void UpdateRuntimeBuildings(IReadOnlyCollection<string> remove, IReadOnlyCollection<BuildingPlacement> add)
+    {
+        if (remove.Count == 0 && add.Count == 0) return;
+
+        var zones = Runtime.Update(remove, add, out bool changed);
+        if (!changed) return;
+
+        foreach (var zone in zones)
+            RebuildZone(zone);
+
+        UpdatePlayerRoute();
+    }
 
     /// <summary>
-    /// The largest <c>no-foliage range</c> of the level's towns, read once (<see cref="PlayerFoliageTowns.LevelRange"/>).
+    /// Captures the current runtime buildings, player foliage towns and shapes so a failed scene load can restore them.
     /// </summary>
-    float LevelTownRange => _levelTownRange ??= FoliageWorld.ReadTowns(_db, _levels).Select(t => t.Range).DefaultIfEmpty(0).Max();
+    public NavRuntimeSnapshot CaptureRuntime() =>
+        new(Runtime.All(), [.. Runtime.FoliageTowns.Towns], Runtime.Shapes.All());
+
+    /// <summary>
+    /// The zones whose mesh would change if the runtime buildings, player foliage towns, shapes and terrain patches were replaced by the given ones,
+    /// without mutating <see cref="Runtime"/>.
+    /// </summary>
+    public HashSet<ZoneCoordinate> ChangedRuntimeZones(
+        IReadOnlyCollection<BuildingPlacement> buildings,
+        IReadOnlyList<FoliageTown> towns,
+        IReadOnlyCollection<NavRuntimeShape> shapes,
+        TerrainPatches terrain)
+    {
+        var zones = Runtime.DiffZones(buildings);
+        var changedTowns = PlayerFoliageTowns.Difference(Runtime.FoliageTowns.Towns, towns);
+        if (changedTowns.Count > 0)
+        {
+            var probe = new PlayerFoliageTowns(towns, LevelTownRange);
+            foreach (var town in changedTowns) zones.UnionWith(probe.ZonesOf(town));
+        }
+
+        zones.UnionWith(Runtime.Shapes.DiffZones(shapes));
+        TerrainPatches seen;
+        lock (_terrainGate)
+            seen = _terrainSeen;
+        if (!ReferenceEquals(seen, terrain)) zones.UnionWith(ZonesUnder(terrain.ChangedSince(seen)));
+
+        return zones;
+    }
+
+    /// <summary>
+    /// Atomically replaces the runtime buildings, player foliage towns, shapes and terrain patches (taking <see cref="TerrainEditLayer.Shared"/>),
+    /// rebuilding each affected loaded zone at most once when <paramref name="rebuildLoaded"/> is true.
+    /// </summary>
+    public void ReplaceRuntime(
+        IReadOnlyCollection<BuildingPlacement> buildings,
+        IReadOnlyList<FoliageTown> towns,
+        IReadOnlyCollection<NavRuntimeShape> shapes,
+        bool rebuildLoaded = true)
+    {
+        var zones = Runtime.ReplaceAll(buildings, out bool buildingsChanged);
+        var changedTowns = PlayerFoliageTowns.Difference(Runtime.FoliageTowns.Towns, towns);
+        if (changedTowns.Count > 0)
+        {
+            var after = new PlayerFoliageTowns(towns, LevelTownRange);
+            Runtime.SetFoliageTowns(after);
+            foreach (var town in changedTowns) zones.UnionWith(after.ZonesOf(town));
+        }
+
+        zones.UnionWith(Runtime.Shapes.ReplaceAll(shapes));
+        bool terrainChanged = TakeSharedTerrain(zones);
+
+        if (rebuildLoaded)
+        {
+            foreach (var zone in zones) RebuildZone(zone);
+        }
+
+        if (buildingsChanged) UpdatePlayerRoute();
+        if (terrainChanged) _ = Task.Run(UpdateRouteTerrain);
+    }
+
+    /// <summary>
+    /// Takes up <see cref="TerrainEditLayer.Shared"/> into <see cref="NavRuntimeBuildings.Terrain"/> and adds any zones under changed patches to
+    /// <paramref name="zones"/>; returns whether the patches changed.
+    /// </summary>
+    bool TakeSharedTerrain(HashSet<ZoneCoordinate> zones)
+    {
+        var current = TerrainEditLayer.Shared.Current;
+        TerrainPatches seen;
+        lock (_terrainGate)
+        {
+            seen = _terrainSeen;
+            if (ReferenceEquals(seen, current)) return false;
+
+            _terrainSeen = current;
+            Runtime.Terrain.Publish(current);
+        }
+
+        zones.UnionWith(ZonesUnder(current.ChangedSince(seen)));
+        return true;
+    }
 
     /// <summary>
     /// The player's towns now (founded, moved or gone ones differ from the last call): they keep <c>avoid towns</c> foliage away from the next

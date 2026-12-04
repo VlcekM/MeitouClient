@@ -896,6 +896,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.Nav is not null && host.Population is not null)
         {
             host.Population.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
+            if (host.StartSave is not null && _overlay is not null) return;   // OpenStartSave seeds the save's runtime buildings before loading zones
+
             var around = host.PlayerSquad is not null
                 ? host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position
                 : host.Session.Focus;
@@ -1349,11 +1351,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Saves.ReadingFolder = host.GameOptions.Load ?? "";
             try
             {
-                // The mesh round the player first, as the menu's load: the save's characters are seated on it when they are made.
+                // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading the mesh round the player
+                // so the initial load hits the on-disk cache with the final hash and seats characters on the real mesh.
                 var read = Task.FromResult(startSave);
-                host.AwaitLoading(host.Saves.NavmeshOfPlayer(read));
+                GameSaves.NavRollback? rollback = null;
+                Task initialNav = host.PopData is not null
+                    ? host.Saves.PrepareSaveNavmesh(read, host.PopData, GameSaves.FirstPlayerPosition(startSave), out rollback)
+                    : host.Saves.NavmeshOfPlayer(read);
+                host.AwaitLoading(initialNav);
 
-                var navmesh = host.Saves.SwapInSave(read, interactive: true, out string summary);
+                var navmesh = host.Saves.SwapInSave(read, interactive: true, out string summary, rollback: rollback);
                 host.AwaitLoading(navmesh);
                 host.SettleNewWorld();
                 _hud.FollowSelected();

@@ -997,7 +997,7 @@ sealed partial class GameHost(
     /// </summary>
     void LoadStartZones(bool interactive)
     {
-        if (Nav is null || start is null && interactive) return;
+        if (Nav is null || StartSave is not null || start is null && interactive) return;
 
         var watch = Stopwatch.StartNew();
         var zones = Simulation.Population.ZoneActivation.ZonesAround(Scene.Focus, 0);
@@ -1092,15 +1092,20 @@ sealed partial class GameHost(
         Saves.ReadingFolder = folder;
         var read = Task.FromResult(save);
 
-        // The mesh round the player first, as the menu's load: the save's characters are seated on it when they are made.
+        // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading the mesh round the player so the
+        // initial load hits the on-disk cache with the final hash and seats characters on the real mesh.
         LoadingStep("navmesh");
-        AwaitLoading(Saves.NavmeshOfPlayer(read));
+        GameSaves.NavRollback? rollback = null;
+        Task initialNav = PopData is not null
+            ? Saves.PrepareSaveNavmesh(read, PopData, GameSaves.FirstPlayerPosition(save), out rollback)
+            : Saves.NavmeshOfPlayer(read);
+        AwaitLoading(initialNav);
 
         Task navmesh;
         string summary;
         try
         {
-            navmesh = Saves.SwapInSave(read, interactive, out summary);
+            navmesh = Saves.SwapInSave(read, interactive, out summary, rollback: rollback);
         }
         catch (SceneLoadFailed e)
         {
@@ -1491,6 +1496,7 @@ sealed partial class GameHost(
     internal void UpdateNav(bool wait = false)
     {
         if (Nav is null || Population is null) return;
+        if (!wait && ActiveSceneLoad is not null) return;   // scene loads stage and await their own zones without pulling the old world's back in
 
         Nav.FollowTerrain();
         UpdateGateRegions(Nav);

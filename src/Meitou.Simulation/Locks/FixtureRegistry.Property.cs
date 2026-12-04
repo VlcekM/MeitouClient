@@ -102,9 +102,14 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Whether a building record is a house: function 19, or no function and an interior.
     /// </summary>
-    bool IsHouse(PopulationData data, GameRecord record)
+    bool IsHouse(PopulationData data, GameRecord record) => IsHouse(data.Db, record, _functions);
+
+    /// <summary>
+    /// Whether a building record is a house: function 19, or no function and an interior.
+    /// </summary>
+    internal static bool IsHouse(GameDatabase db, GameRecord record, Dictionary<string, GameRecord?> functions)
     {
-        int? function = TownBuildings.FunctionOf(data.Db, record, _functions)?.GetInt("function");
+        int? function = TownBuildings.FunctionOf(db, record, functions)?.GetInt("function");
         return function == 19 || function is null && record.GetReferences("interior").Count > 0;
     }
 
@@ -671,7 +676,7 @@ public sealed partial class FixtureRegistry
     /// buildings-production.md "Ruined by residents"): the building stands by its residents, the save has the same residents in it and no rebuild
     /// site of the player's.
     /// </summary>
-    static bool SavedLevelRuin(TownBuilding b, FcsRecord saved) =>
+    internal static bool SavedLevelRuin(TownBuilding b, FcsRecord saved) =>
         b.RestoredByResidents && !saved.Bools.GetValueOrDefault("meitou town construction")
         && saved.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) == b.ResidentsTemplate;
 

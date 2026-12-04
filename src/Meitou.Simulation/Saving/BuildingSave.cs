@@ -87,12 +87,29 @@ public static class BuildingSave
     /// </summary>
     public static int Read(SaveGame save, World world, GameDatabase db, string playerFactionId, int playerIndex, PopulationData? population = null)
     {
-        var reg = world.Buildings;
-        ReserveIds(save, reg);
         var states = HeldSave.BuildingStates(save);
-        var idOf = ParentIds(save, states, playerFactionId);
         var handles = save.BuildHandles();
-        var townOf = ReadTowns(save, world, db, playerFactionId, playerIndex, population);
+        int made = ReadSitesAndTowns(save, world.Buildings, db, playerFactionId, playerIndex, population, states, handles);
+
+        AttachWalls(world, db);
+
+        // Meitou's own saves from before the #1522 fix left buildings beyond an outpost's radius in NO_TOWN (#1589).
+        if (save.Camera.Record.Strings.ContainsKey(SaveLoader.SeedKey)) world.SystemOf<ConstructionSystem>()?.RejoinNoTown(world, playerIndex);
+
+        // The saved centre and radius stay as saved: the original refits a town only on a placement or dismantle (loadGame has no reassessment).
+        return made;
+    }
+
+    /// <summary>
+    /// Reads the player's outposts and building sites from <paramref name="save"/> into <paramref name="reg"/> without touching a <see cref="World"/>
+    /// (shared by <see cref="Read"/> and <see cref="SaveNavSeed"/>).
+    /// </summary>
+    internal static int ReadSitesAndTowns(SaveGame save, BuildingRegistry reg, GameDatabase db, string playerFactionId, int playerIndex,
+        PopulationData? population, Dictionary<string, FcsRecord> states, SaveHandles handles)
+    {
+        ReserveIds(save, reg);
+        var idOf = ParentIds(save, states, playerFactionId);
+        var townOf = ReadTowns(save, reg, db, playerFactionId, playerIndex, population);
         var foreign = ForeignTownHands(save, states, playerFactionId, townOf);
         int made = 0;
         foreach (var zone in save.Zones.Values)
@@ -161,12 +178,6 @@ public static class BuildingSave
             }
         }
 
-        AttachWalls(world, db);
-
-        // Meitou's own saves from before the #1522 fix left buildings beyond an outpost's radius in NO_TOWN (#1589).
-        if (save.Camera.Record.Strings.ContainsKey(SaveLoader.SeedKey)) world.SystemOf<ConstructionSystem>()?.RejoinNoTown(world, playerIndex);
-
-        // The saved centre and radius stay as saved: the original refits a town only on a placement or dismantle (loadGame has no reassessment).
         return made;
     }
 
@@ -237,7 +248,7 @@ public static class BuildingSave
     /// <summary>
     /// The player's outposts from town-instance entries and player-faction level-town states.
     /// </summary>
-    static Dictionary<(int C, int CS), int> ReadTowns(SaveGame save, World world, GameDatabase db, string playerFactionId, int playerIndex,
+    static Dictionary<(int C, int CS), int> ReadTowns(SaveGame save, BuildingRegistry reg, GameDatabase db, string playerFactionId, int playerIndex,
         PopulationData? population)
     {
         var byId = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
@@ -246,25 +257,25 @@ public static class BuildingSave
         var byInstance = new Dictionary<string, PlayerTown>(StringComparer.Ordinal);
 
         if (save.TownInstanceList is { } list)
-            world.Buildings.TownContainerFloor = list.Ints.GetValueOrDefault(TownContainerKey);
+            reg.TownContainerFloor = list.Ints.GetValueOrDefault(TownContainerKey);
 
         // The original instantiates the towns of the level data first, then the save's list entries (FUN_140373f00), and normalises overlaps in that
         // order; a level town that also has a list entry is read from the entry, at the level town's place in the order.
         var read = new HashSet<string>(StringComparer.Ordinal);
-        ReadLevelTowns(save, population, world, db, playerFactionId, playerIndex, byInstance, byId, read);
+        ReadLevelTowns(save, population, reg, db, playerFactionId, playerIndex, byInstance, byId, read);
         if (save.TownInstanceList is { } instances)
             foreach (var instance in instances.Instances.Where(i => !read.Contains(i.Id)))
-                ReadTownInstance(instance, byId, save, world, db, playerFactionId, playerIndex, byInstance);
+                ReadTownInstance(instance, byId, save, reg, db, playerFactionId, playerIndex, byInstance);
 
-        NormalizeTownOverlap(world);
-        return TownHandles(world);
+        NormalizeTownOverlap(reg);
+        return TownHandles(reg);
     }
 
     /// <summary>
     /// Imports one nonremoved player-owned town after collecting all its runtime states; <paramref name="name"/> is its name until a state names it
     /// (a level town's own, the outpost default for one the player built).
     /// </summary>
-    static void ReadTownInstance(FcsInstance instance, Dictionary<string, FcsRecord> byId, SaveGame save, World world,
+    static void ReadTownInstance(FcsInstance instance, Dictionary<string, FcsRecord> byId, SaveGame save, BuildingRegistry reg,
         GameDatabase db, string playerFactionId, int playerIndex, Dictionary<string, PlayerTown> byInstance, string name = PlayerTown.DefaultName)
     {
         if (instance.IsRemoved) return;
@@ -272,9 +283,9 @@ public static class BuildingSave
         var states = PlayerTownStates(save, instance, instance.Id, instance.Target, byId, db, playerFactionId);
         if (states is null) return;
 
-        var town = byInstance.GetValueOrDefault(instance.Id) ?? world.Buildings.AddTown(instance.Position, playerIndex, name);
+        var town = byInstance.GetValueOrDefault(instance.Id) ?? reg.AddTown(instance.Position, playerIndex, name);
         byInstance[instance.Id] = town;
-        world.Buildings.ImportedTownInstances.Add(instance.Id);
+        reg.ImportedTownInstances.Add(instance.Id);
         if (instance.Target != PlayerTown.Template) town.SaveTemplate = instance.Target;
         ApplyTownStates(town, instance.Id, instance.Position, states);
     }
@@ -352,7 +363,7 @@ public static class BuildingSave
     /// Imports the level towns in the population's order, using the same ordered state rules as dynamic instances: a level town with an entry in the
     /// save's town list is read from that entry. The instance ids read are added to <paramref name="read"/>.
     /// </summary>
-    static void ReadLevelTowns(SaveGame save, PopulationData? population, World world, GameDatabase db, string playerFactionId, int playerIndex,
+    static void ReadLevelTowns(SaveGame save, PopulationData? population, BuildingRegistry reg, GameDatabase db, string playerFactionId, int playerIndex,
         Dictionary<string, PlayerTown> byInstance, Dictionary<string, FcsRecord> byId, HashSet<string> read)
     {
         if (population is null) return;
@@ -364,7 +375,7 @@ public static class BuildingSave
             if (save.TownInstanceList?.Instances.FirstOrDefault(instance => instance.Id == instanceId) is { } entry)
             {
                 read.Add(instanceId);
-                ReadTownInstance(entry, byId, save, world, db, playerFactionId, playerIndex, byInstance, site.Town.ShownName());
+                ReadTownInstance(entry, byId, save, reg, db, playerFactionId, playerIndex, byInstance, site.Town.ShownName());
                 if (byInstance.GetValueOrDefault(instanceId) is { } listed) listed.PlacedRadius = site.Town.Radius;
                 continue;
             }
@@ -374,9 +385,9 @@ public static class BuildingSave
             var states = PlayerTownStates(save, null, instanceId, site.Town.Id, byId, db, playerFactionId);
             if (states is null) continue;
 
-            var town = byInstance.GetValueOrDefault(instanceId) ?? world.Buildings.AddTown(site.Position, playerIndex, site.Town.ShownName());
+            var town = byInstance.GetValueOrDefault(instanceId) ?? reg.AddTown(site.Position, playerIndex, site.Town.ShownName());
             byInstance[instanceId] = town;
-            world.Buildings.ImportedTownInstances.Add(instanceId);
+            reg.ImportedTownInstances.Add(instanceId);
             town.SaveTemplate = site.Record.Id;
             town.PlacedRadius = site.Town.Radius;   // the overlap normalisation below measures a placed town by its own radius, as the original does
             ApplyTownStates(town, instanceId, site.Position, states);
@@ -427,27 +438,32 @@ public static class BuildingSave
     /// <summary>
     /// Removes a player town strictly inside its nearest other player town without changing building handles or town numbers.
     /// </summary>
-    internal static void NormalizeTownOverlap(World world)
-    {
-        foreach (var current in world.Buildings.Towns.ToList())
-        {
-            if (!world.Buildings.Towns.Contains(current)) continue;
+    internal static void NormalizeTownOverlap(World world) => NormalizeTownOverlap(world.Buildings);
 
-            var other = world.Buildings.Towns
+    /// <summary>
+    /// Removes a player town strictly inside its nearest other player town without changing building handles or town numbers.
+    /// </summary>
+    static void NormalizeTownOverlap(BuildingRegistry reg)
+    {
+        foreach (var current in reg.Towns.ToList())
+        {
+            if (!reg.Towns.Contains(current)) continue;
+
+            var other = reg.Towns
                 .Where(town => town != current)
                 .MinBy(town => DistanceSquaredXz(current.Position, town.Position));
             if (other is not null && DistanceSquaredXz(current.Position, other.Position) < other.Radius * other.Radius)
-                world.Buildings.RemoveTown(current);
+                reg.RemoveTown(current);
         }
     }
 
     /// <summary>
     /// Maps surviving saved town container identities to their live outpost numbers.
     /// </summary>
-    static Dictionary<(int C, int CS), int> TownHandles(World world)
+    static Dictionary<(int C, int CS), int> TownHandles(BuildingRegistry reg)
     {
         var map = new Dictionary<(int, int), int>();
-        foreach (var town in world.Buildings.Towns)
+        foreach (var town in reg.Towns)
             if (town.SaveHandle is { } hand) map.TryAdd((hand.C, hand.Cs), town.Number);
 
         return map;

@@ -86,11 +86,12 @@ sealed class TownChanges(GameHost host)
     }
 
     /// <summary>
-    /// A new world: the old one's bought houses leave the navmesh overlay (the renderer and lamps forget their runtime placements with the sites').
+    /// A new world: the old one's bought houses leave the navmesh overlay (unless <paramref name="keepNav"/> says the navmesh was already prepared
+    /// for the new world); the renderer and lamps forget their runtime placements with the sites'.
     /// </summary>
-    internal void ForgetEmptiedHouses()
+    internal void ForgetEmptiedHouses(bool keepNav = false)
     {
-        foreach (string key in _shownEmptied.Keys) host.Nav?.RemoveRuntimeBuilding(key);
+        if (!keepNav && _shownEmptied.Count > 0) host.Nav?.UpdateRuntimeBuildings(_shownEmptied.Keys, []);
         _shownEmptied.Clear();
         _emptiedRevision = -1;
     }
@@ -176,11 +177,12 @@ sealed class TownChanges(GameHost host)
     }
 
     /// <summary>
-    /// A new world: the old one's ruins leave the navmesh overlay (the renderer and lamps forget their runtime placements with the sites').
+    /// A new world: the old one's ruins leave the navmesh overlay (unless <paramref name="keepNav"/> says the navmesh was already prepared for the
+    /// new world); the renderer and lamps forget their runtime placements with the sites'.
     /// </summary>
-    internal void ForgetRuins()
+    internal void ForgetRuins(bool keepNav = false)
     {
-        foreach (string key in ShownRuins.Keys) host.Nav?.RemoveRuntimeBuilding(key);
+        if (!keepNav && ShownRuins.Count > 0) host.Nav?.UpdateRuntimeBuildings(ShownRuins.Keys, []);
         ShownRuins.Clear();
         _ruinsRevision = -1;
     }

@@ -246,6 +246,19 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     internal void KeepUnknownReplacement(string id) => UnknownReplacement = id;
 
     /// <summary>
+    /// <paramref name="replacement"/> as the town from its own <see cref="Record"/> without changing <see cref="Town"/> (for read-only save
+    /// inspection before a load replaces the world).
+    /// </summary>
+    internal TownData WithReplacement(TownData replacement) => replacement with
+    {
+        Id = Record.Id,
+        Name = replacement.NameOverride ? replacement.Name : Record.Name,
+        NameRecord = replacement.NameOverride ? replacement.Id : Record.NameRecord,
+        UnexploredName = Record.UnexploredName,
+        Faction = replacement.Faction ?? Record.Faction,
+    };
+
+    /// <summary>
     /// <paramref name="replacement"/> as the town: the placement's id and names (the replacement's name when it sets <c>town name override</c>)
     /// and, when it names no faction, the faction the town had.
     /// </summary>
@@ -303,6 +316,12 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
         list[index] = relaid;
         SetBuildings(list);
     }
+
+    /// <summary>
+    /// The town's buildings as the boot laid them out (without mutating <see cref="_buildings"/> or <see cref="_booted"/>).
+    /// </summary>
+    internal IReadOnlyList<TownBuilding> BootedBuildings() =>
+        _booted.Count == 0 ? _buildings : [.. _buildings.Select(x => _booted.GetValueOrDefault(x.Key, x))];
 
     /// <summary>
     /// The buildings laid out afresh go back to the boot's (a building the level editor cleared since stays cleared).

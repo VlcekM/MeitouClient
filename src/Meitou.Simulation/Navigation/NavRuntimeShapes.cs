@@ -50,12 +50,104 @@ public sealed class NavRuntimeShapes
     }
 
     /// <summary>
+    /// Every shape now.
+    /// </summary>
+    public List<NavRuntimeShape> All()
+    {
+        lock (_gate)
+            return [.. _all.Values];
+    }
+
+    /// <summary>
     /// The shapes placed in <paramref name="zone"/> in the snapshot of now; empty for none.
     /// </summary>
     public IReadOnlyList<NavRuntimeShape> In(ZoneCoordinate zone) => _byZone.TryGetValue(zone, out var list) ? list : [];
 
     /// <summary>
-    /// Replaces the snapshot by zone (under <see cref="_gate"/>).
+    /// The zones reached by every shape that differs between the current set and <paramref name="shapes"/>, without changing the set.
     /// </summary>
-    void Index() => _byZone = _all.Values.GroupBy(s => s.Zone).ToDictionary(g => g.Key, g => g.ToArray());
+    internal HashSet<ZoneCoordinate> DiffZones(IEnumerable<NavRuntimeShape> shapes)
+    {
+        var next = ToMap(shapes);
+        var reached = new HashSet<ZoneCoordinate>();
+        lock (_gate)
+        {
+            foreach (var (key, old) in _all)
+            {
+                if (!next.TryGetValue(key, out var updated) || !SameShape(old, updated))
+                    reached.UnionWith(NavRuntimeBuildings.ZonesReached(old.Position));
+            }
+
+            foreach (var (key, shape) in next)
+            {
+                if (!_all.TryGetValue(key, out var old) || !SameShape(old, shape))
+                    reached.UnionWith(NavRuntimeBuildings.ZonesReached(shape.Position));
+            }
+        }
+
+        return reached;
+    }
+
+    /// <summary>
+    /// Replaces the entire set with <paramref name="shapes"/> in one snapshot swap; returns the zones reached by every added, removed or changed
+    /// shape.
+    /// </summary>
+    internal HashSet<ZoneCoordinate> ReplaceAll(IEnumerable<NavRuntimeShape> shapes)
+    {
+        var next = ToMap(shapes);
+        var reached = new HashSet<ZoneCoordinate>();
+        bool changed = false;
+
+        lock (_gate)
+        {
+            foreach (var (key, old) in _all)
+            {
+                if (next.TryGetValue(key, out var updated) && SameShape(old, updated)) continue;
+
+                changed = true;
+                reached.UnionWith(NavRuntimeBuildings.ZonesReached(old.Position));
+            }
+
+            foreach (var (key, shape) in next)
+            {
+                if (_all.TryGetValue(key, out var old) && SameShape(old, shape)) continue;
+
+                changed = true;
+                reached.UnionWith(NavRuntimeBuildings.ZonesReached(shape.Position));
+            }
+
+            if (changed)
+            {
+                _all.Clear();
+                foreach (var (key, shape) in next) _all[key] = shape;
+                Index();
+            }
+        }
+
+        return reached;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="a"/> and <paramref name="b"/> carry the same key, position and boxes.
+    /// </summary>
+    static bool SameShape(NavRuntimeShape a, NavRuntimeShape b) =>
+        a.Key == b.Key && a.Position == b.Position && a.Boxes.SequenceEqual(b.Boxes);
+
+    /// <summary>
+    /// Indexes <paramref name="shapes"/> by key (last wins).
+    /// </summary>
+    static Dictionary<string, NavRuntimeShape> ToMap(IEnumerable<NavRuntimeShape> shapes)
+    {
+        var map = new Dictionary<string, NavRuntimeShape>(StringComparer.Ordinal);
+        foreach (var shape in shapes) map[shape.Key] = shape;
+        return map;
+    }
+
+    /// <summary>
+    /// Replaces the snapshot by zone (under <see cref="_gate"/>), sorted by key so the zone building hash does not depend on insertion order.
+    /// </summary>
+    void Index() =>
+        _byZone = _all.Values
+            .GroupBy(s => s.Zone)
+            .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Key, StringComparer.Ordinal).ToArray());
 }

@@ -67,21 +67,50 @@ public sealed class NavRuntimeBuildings
     public event Action<ZoneCoordinate>? Changed;
 
     /// <summary>
+    /// Whether <paramref name="a"/> and <paramref name="b"/> carry the same navmesh inputs (place, record, state, layouts, ruin, interior and
+    /// ownership flags).
+    /// </summary>
+    public static bool SamePlacement(BuildingPlacement a, BuildingPlacement b) =>
+        a.Zone == b.Zone && a.InstanceId == b.InstanceId && a.BuildingId == b.BuildingId
+        && a.Position == b.Position && a.Rotation == b.Rotation
+        && a.StateId == b.StateId && a.WorldY == b.WorldY && a.Key == b.Key
+        && a.DestroyedOverride == b.DestroyedOverride && a.WithoutInterior == b.WithoutInterior
+        && a.PlayerOwned == b.PlayerOwned && a.InteriorLayout == b.InteriorLayout
+        && a.ExteriorLayout == b.ExteriorLayout && a.TargetsZoneRecord == b.TargetsZoneRecord
+        && a.StateZone == b.StateZone;
+
+    /// <summary>
+    /// Whether a placement of <paramref name="key"/> is in the overlay.
+    /// </summary>
+    public bool Contains(string key)
+    {
+        lock (_gate)
+            return _all.ContainsKey(key);
+    }
+
+    /// <summary>
     /// Adds or replaces a placement (by global placement key).
     /// </summary>
-    public void Add(BuildingPlacement placement)
+    public void Add(BuildingPlacement placement) => TryAdd(placement, out _);
+
+    /// <summary>
+    /// Adds or replaces <paramref name="placement"/> (by global placement key); returns false when the overlay already holds an identical placement
+    /// (<see cref="SamePlacement"/>).
+    /// </summary>
+    internal bool TryAdd(BuildingPlacement placement, out BuildingPlacement? replaced)
     {
-        BuildingPlacement? old;
         lock (_gate)
         {
-            _all.TryGetValue(placement.Key, out old);
+            if (_all.TryGetValue(placement.Key, out replaced) && SamePlacement(replaced, placement)) return false;
+
             _all[placement.Key] = placement;
-            _byZone = _all.Values.GroupBy(p => p.Zone).ToDictionary(g => g.Key, g => g.ToArray());
+            RebuildIndex();
         }
 
-        if (old is not null && old.Zone != placement.Zone) Changed?.Invoke(old.Zone);
+        if (replaced is not null && replaced.Zone != placement.Zone) Changed?.Invoke(replaced.Zone);
 
         Changed?.Invoke(placement.Zone);
+        return true;
     }
 
     /// <summary>
@@ -94,12 +123,142 @@ public sealed class NavRuntimeBuildings
         {
             if (!_all.Remove(instanceId, out removed)) return null;
 
-            _byZone = _all.Values.GroupBy(p => p.Zone).ToDictionary(g => g.Key, g => g.ToArray());
+            RebuildIndex();
         }
 
         Changed?.Invoke(removed.Zone);
         return removed;
     }
+
+    /// <summary>
+    /// Applies a batch of removals and additions in one snapshot swap, skipping unchanged placements (<see cref="SamePlacement"/>); returns the zones
+    /// reached by every changed placement.
+    /// </summary>
+    internal HashSet<ZoneCoordinate> Update(IEnumerable<string> remove, IEnumerable<BuildingPlacement> add, out bool changed)
+    {
+        var homeZones = new HashSet<ZoneCoordinate>();
+        var reached = new HashSet<ZoneCoordinate>();
+        changed = false;
+
+        lock (_gate)
+        {
+            foreach (string key in remove)
+            {
+                if (!_all.Remove(key, out var removed)) continue;
+
+                changed = true;
+                homeZones.Add(removed.Zone);
+                reached.UnionWith(ZonesReached(removed.Position));
+            }
+
+            foreach (var placement in add)
+            {
+                if (_all.TryGetValue(placement.Key, out var old) && SamePlacement(old, placement)) continue;
+
+                _all[placement.Key] = placement;
+                changed = true;
+                if (old is not null)
+                {
+                    homeZones.Add(old.Zone);
+                    reached.UnionWith(ZonesReached(old.Position));
+                }
+
+                homeZones.Add(placement.Zone);
+                reached.UnionWith(ZonesReached(placement.Position));
+            }
+
+            if (changed) RebuildIndex();
+        }
+
+        foreach (var zone in homeZones) Changed?.Invoke(zone);
+        return reached;
+    }
+
+    /// <summary>
+    /// Replaces the entire overlay with <paramref name="placements"/> in one snapshot swap; returns the zones reached by every added, removed or
+    /// changed placement.
+    /// </summary>
+    internal HashSet<ZoneCoordinate> ReplaceAll(IEnumerable<BuildingPlacement> placements, out bool changed)
+    {
+        var next = ToMap(placements);
+        var homeZones = new HashSet<ZoneCoordinate>();
+        var reached = new HashSet<ZoneCoordinate>();
+        changed = false;
+
+        lock (_gate)
+        {
+            foreach (var (key, old) in _all)
+            {
+                if (next.TryGetValue(key, out var updated) && SamePlacement(old, updated)) continue;
+
+                changed = true;
+                homeZones.Add(old.Zone);
+                reached.UnionWith(ZonesReached(old.Position));
+            }
+
+            foreach (var (key, placement) in next)
+            {
+                if (_all.TryGetValue(key, out var old) && SamePlacement(old, placement)) continue;
+
+                changed = true;
+                homeZones.Add(placement.Zone);
+                reached.UnionWith(ZonesReached(placement.Position));
+            }
+
+            if (changed)
+            {
+                _all.Clear();
+                foreach (var (key, placement) in next) _all[key] = placement;
+                RebuildIndex();
+            }
+        }
+
+        foreach (var zone in homeZones) Changed?.Invoke(zone);
+        return reached;
+    }
+
+    /// <summary>
+    /// The zones reached by every placement that differs between the current overlay and <paramref name="placements"/>, without changing the overlay.
+    /// </summary>
+    internal HashSet<ZoneCoordinate> DiffZones(IEnumerable<BuildingPlacement> placements)
+    {
+        var next = ToMap(placements);
+        var reached = new HashSet<ZoneCoordinate>();
+        lock (_gate)
+        {
+            foreach (var (key, old) in _all)
+            {
+                if (!next.TryGetValue(key, out var updated) || !SamePlacement(old, updated))
+                    reached.UnionWith(ZonesReached(old.Position));
+            }
+
+            foreach (var (key, placement) in next)
+            {
+                if (!_all.TryGetValue(key, out var old) || !SamePlacement(old, placement))
+                    reached.UnionWith(ZonesReached(placement.Position));
+            }
+        }
+
+        return reached;
+    }
+
+    /// <summary>
+    /// Indexes <paramref name="placements"/> by key (last wins).
+    /// </summary>
+    static Dictionary<string, BuildingPlacement> ToMap(IEnumerable<BuildingPlacement> placements)
+    {
+        var map = new Dictionary<string, BuildingPlacement>(StringComparer.Ordinal);
+        foreach (var placement in placements) map[placement.Key] = placement;
+        return map;
+    }
+
+    /// <summary>
+    /// Replaces <see cref="_byZone"/> with each zone's placements sorted by key so the zone building hash does not depend on insertion order.
+    /// </summary>
+    void RebuildIndex() =>
+        _byZone = _all.Values
+            .GroupBy(p => p.Zone)
+            .ToDictionary(g => g.Key, g => g.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray());
 
     /// <summary>
     /// Removes everything; returns the removed placements.
@@ -157,3 +316,12 @@ public sealed class NavRuntimeBuildings
         }
     }
 }
+
+/// <summary>
+/// A point-in-time snapshot of <see cref="NavSystem.Runtime"/> (buildings, player foliage towns and mod shapes) taken before replacing it for an
+/// incoming load, so a failed load can restore the running world's navmesh state.
+/// </summary>
+public sealed record NavRuntimeSnapshot(
+    IReadOnlyList<BuildingPlacement> Buildings,
+    IReadOnlyList<FoliageTown> FoliageTowns,
+    IReadOnlyList<NavRuntimeShape> Shapes);
