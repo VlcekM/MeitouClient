@@ -205,7 +205,9 @@ static class Program
     }
 
     /// <summary>
-    /// The saved texture quality before the world loads, unless the command line chooses it for this run.
+    /// The saved texture quality before the world loads, unless the command line chooses it for this run. When the saved settings name a quality
+    /// preset (chosen in the launcher, not Custom), that preset's texture quality wins over the previously saved slider values so the terrain layer
+    /// arrays are sized for it on the first start instead of after a second restart.
     /// </summary>
     static void RestoreTextureQuality(string[] args, GameOptions game, WorldOptions world, UserConfig config)
     {
@@ -215,24 +217,53 @@ static class Program
         {
             static int Clamp(float v) => Math.Clamp((int)MathF.Round(v), 0, Data.Textures.TextureQuality.Maximum);
             bool globalFlag = args.Contains("--texture-quality");
+            int preset = SavedQualityPreset(config, args);
 
-            if (!globalFlag && config.Graphics.TryGetValue(WorldFrame.TextureQualitySlider, out float legacyQuality))
-                world.TextureQuality = Clamp(legacyQuality);
+            if (!globalFlag && PresetOrSavedQuality(preset, WorldFrame.TextureQualitySlider, config, Clamp) is { } legacyQuality)
+                world.TextureQuality = legacyQuality;
 
             if (!globalFlag && !args.Contains("--character-texture-quality")
-                && config.Graphics.TryGetValue(WorldFrame.CharacterTextureQualitySlider, out float savedChar))
-                world.CharacterTextureQuality = Clamp(savedChar);
+                && PresetOrSavedQuality(preset, WorldFrame.CharacterTextureQualitySlider, config, Clamp) is { } savedChar)
+                world.CharacterTextureQuality = savedChar;
 
             if (!globalFlag && !args.Contains("--terrain-texture-quality")
-                && config.Graphics.TryGetValue(WorldFrame.TerrainTextureQualitySlider, out float savedTerrain))
-                world.TerrainTextureQuality = Clamp(savedTerrain);
+                && PresetOrSavedQuality(preset, WorldFrame.TerrainTextureQualitySlider, config, Clamp) is { } savedTerrain)
+                world.TerrainTextureQuality = savedTerrain;
 
             if (!globalFlag && !args.Contains("--object-texture-quality")
-                && config.Graphics.TryGetValue(WorldFrame.ObjectTextureQualitySlider, out float savedObject))
-                world.ObjectTextureQuality = Clamp(savedObject);
+                && PresetOrSavedQuality(preset, WorldFrame.ObjectTextureQualitySlider, config, Clamp) is { } savedObject)
+                world.ObjectTextureQuality = savedObject;
         }
 
         ReadSavedWaterSizes(world, config, args);
+    }
+
+    /// <summary>
+    /// The saved quality preset index when <see cref="UserConfig.GraphicsPreset"/> names a tier (not Custom) and the command line does not override
+    /// the look; -1 otherwise. Matches <see cref="Settings.QualityTiers.ApplySavedPreset"/>.
+    /// </summary>
+    static int SavedQualityPreset(UserConfig config, string[] args)
+    {
+        if (args.Any(a => a is "--meitou" or "--faithful")) return -1;
+
+        int preset = Array.IndexOf(Settings.QualityTiers.PresetNames, config.GraphicsPreset);
+        return preset is >= 0 and < Settings.QualityTiers.CustomPreset ? preset : -1;
+    }
+
+    /// <summary>
+    /// The texture quality for <paramref name="slider"/> from <paramref name="preset"/> (when non-negative and the tier sets it), else from
+    /// <paramref name="config"/>'s saved graphics dictionary; null when neither sets it.
+    /// </summary>
+    static int? PresetOrSavedQuality(int preset, string slider, UserConfig config, Func<float, int> clamp)
+    {
+        if (preset >= 0
+            && Settings.QualityTiers.PresetSliders.FirstOrDefault(p => p.Label == slider) is { } row
+            && Settings.QualityTiers.TableValue(row, preset) is { } value)
+        {
+            return clamp(value);
+        }
+
+        return config.Graphics.TryGetValue(slider, out float saved) ? clamp(saved) : null;
     }
 
     /// <summary>

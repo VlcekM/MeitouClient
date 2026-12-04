@@ -1366,8 +1366,8 @@ static partial class TerrainShaders
 
         vec4 tex(sampler2DArray s, vec2 uv, float layer) { return texture(s, vec3(uv, layer)); }
 
-        // A layer's coordinate with its screen derivatives. lod: the level the near arrays' sampler takes before its bias (8x anisotropic: the long axis
-        // over up to 8 taps, never under the short axis). The derivatives follow from the material point's (texDx, texDy), taken once at the top of main
+        // A layer's coordinate with its screen derivatives. lod: the level the near arrays' sampler takes before its bias (16x anisotropic: the long axis
+        // over up to 16 taps, never under the short axis). The derivatives follow from the material point's (texDx, texDy), taken once at the top of main
         // in uniform control flow (derivatives inside a branch that only some pixels of a 2 x 2 quad take are undefined), by the chain rule: every layer
         // coordinate is the point scaled, but the cliff's vertical one (cliffVert), whose derivative cliffVert works out.
         struct GradCoord { vec2 p, dx, dy; float lod; };
@@ -1377,7 +1377,7 @@ static partial class TerrainShaders
             GradCoord c; c.p = p; c.dx = dx; c.dy = dy;
             float size = float(textureSize(uDiffuse, 0).x), a = length(dx) * size, b = length(dy) * size;
             float hi = max(a, b), lo = max(min(a, b), 1e-6);
-            c.lod = log2(max(hi / min(ceil(hi / lo), 8.0), 1e-6));
+            c.lod = log2(max(hi / min(ceil(hi / lo), 16.0), 1e-6));
             return c;
         }
         // A ground layer's coordinate at tiling s (texWorld.xz / 5000 is the unscaled one).
