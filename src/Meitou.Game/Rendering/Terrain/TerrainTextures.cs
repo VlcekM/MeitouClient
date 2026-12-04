@@ -367,14 +367,14 @@ public sealed unsafe class TerrainTextures : IDisposable
     static InternalFormat FormatOf(bool diffuse) => diffuse ? InternalFormat.CompressedRgbaS3TcDxt5Ext : InternalFormat.CompressedRgbS3TcDxt1Ext;
 
     /// <summary>
-    /// One layer array of <paramref name="slots"/> slots of <paramref name="size"/>² with every mip level, trilinear and 8x anisotropic, repeating
-    /// (the slices are written as pairs arrive).
+    /// One layer array of <paramref name="slots"/> slots of <paramref name="size"/>² with every mip level, trilinear and 16x anisotropic (capped by
+    /// the texture filtering setting), repeating (the slices are written as pairs arrive).
     /// </summary>
     TerrainTexture? AllocateArray(bool diffuse, int slots, int size, int levels, string name, bool near = false)
     {
         try
         {
-            return MakeArray(near && !diffuse ? NearNormalFormat : FormatOf(diffuse), size, levels, slots, 8, name);
+            return MakeArray(near && !diffuse ? NearNormalFormat : FormatOf(diffuse), size, levels, slots, 16, name);
         }
         catch (Exception e)
         {
@@ -749,7 +749,8 @@ public sealed unsafe class TerrainTextures : IDisposable
                     if (d > radius) continue;
                     for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
                     {
-                        if (!_rowOf.TryGetValue(_info.Slot(cx, cz, k), out int row)) continue;
+                        uint colour = _info.Slot(cx, cz, k);
+                        if (colour == 0 || !_rowOf.TryGetValue(colour, out int row)) continue;
                         if (!nearest.TryGetValue(row, out double best) || d + lead < best) nearest[row] = d + lead;
                         if (isKept && (!keptNear.TryGetValue(row, out double own) || d < own)) keptNear[row] = d;
                     }

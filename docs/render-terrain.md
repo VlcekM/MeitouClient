@@ -28,7 +28,7 @@ where occluders justify it. A depth prepass is extra geometry, not automatically
   32 (up to 6 GiB), 48 (up to 8 GiB), or 96. Surplus slots shrink with demand, and pressure caps them at 16. A resize reloads near pairs
   from the far fallback, prioritizing the eye, then kept points. Unused slots are replaced least recently needed first. The near range is the
   tile size × pixels per radian ÷ layer size × 11.3, widened by an upscaler's negative bias.
-- Per sample the shader works out the near arrays' level (8x anisotropic: the long axis over up to 8 taps, never under the short axis). Below
+- Per sample the shader works out the near arrays' level (16x anisotropic: the long axis over up to 16 taps, never under the short axis; matching `terrainfp4.hlsl`'s `MaxAnisotropy = 16`, capped by the texture filtering setting). Below
   `FarShift` (2) less the sampler bias it reads the near slot; otherwise, or without a slot, it reads the far array. For a DDS layer taken as stored,
   both tiers read the file's own mips, so from that level down they are the same texels. A resized layer is filtered separately at each size, so
   a faint seam is possible there.
