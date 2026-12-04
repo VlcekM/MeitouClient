@@ -236,7 +236,6 @@ static partial class TerrainShaders
         uniform float uDisplace;       // world units from the lowest point to the highest, centred on the ground; 0 off
         uniform float uDisplaceEnd;    // GroundRelief.DisplaceDistance: moved in full to 60% of it, none from it
         uniform float uBroadCut;       // GroundRelief.BroadCut: the displacement leaves out shapes wider than this (world units; 0 keeps all)
-        uniform float uRefine;         // GroundRelief.RefinePixels: the terrain's deviation from an edge, in pixels, past which the edge is split (0 off)
         uniform float uPixelScale;     // pixels per radian of the picture (TerrainPixelScale)
         uniform float uOverlayRelief;  // GroundRelief.OverlayRelief: the grass, slope, dirt and road layers' share of relief (0: the base layer alone)
         uniform float uTessDetail;     // GroundRelief.TessDetail: the segments' length divided by it
@@ -449,7 +448,7 @@ static partial class TerrainShaders
             return false;
         }
 
-        // The refinement (GroundRelief.RefinePixels): how far the terrain leaves the straight edge (at its quarters and middle), in pixels; a split in n
+        // The ridge refinement (GroundRelief.CliffRidgeRefinePixels): how far the terrain leaves the straight edge (at its quarters and middle), in pixels; a split in n
         // takes a smooth curve's deviation down by about n², so the level is the root of that over the tolerance.
         float refineEdge(vec3 a, vec3 b, float d, float tolPx)
         {
@@ -465,13 +464,13 @@ static partial class TerrainShaders
         }
 
         // An edge's level from the edge alone (its ends, length, distance), so both triangles sharing it split it alike: ground relief where
-        // displaced, steep mountain cliffside and ridge refinement on steep faces, and global refinement everywhere.
+        // displaced, steep mountain cliffside and ridge refinement on steep faces.
         float edgeLevel(int i, int j)
         {
             vec3 a = vcWorld[i], b = vcWorld[j];
             vec3 mid = (a + b) * 0.5;
             float d = distance(mid, uEye);
-            float level = refineEdge(a, b, d, uRefine);
+            float level = 1.0;
             if (uDisplace > 0.0 && d < uDisplaceEnd && max(vcCover[i], vcCover[j]) > 0.0)
                 level = max(level, clamp(distance(a, b) * uTessDetail / max(TessMinEdge, d * TessPixelAngle), 1.0, TessMax));
 
@@ -479,7 +478,7 @@ static partial class TerrainShaders
             if (mEdge > 0.0 && uCliffDisplace.y > 0.0 && d < uCliffDisplace.y)
             {
                 float mFade = 1.0 - smoothstep(0.60 * uCliffDisplace.y, uCliffDisplace.y, d);
-                if (uCliffExtra.x > 0.0 && uRefine <= 0.0)
+                if (uCliffExtra.x > 0.0)
                     level = max(level, mix(1.0, refineEdge(a, b, d, uCliffExtra.x), mEdge * mix(0.25, 1.0, mFade)));
                 if (uCliffDisplace.x > 0.0 && mFade > 0.0)
                 {
@@ -603,9 +602,8 @@ static partial class TerrainShaders
                 mtnN = terrainNormal(p.xz);
                 mW = smoothstep(uCliffDisplace.z, uCliffDisplace.z + 0.16, 1.0 - mtnN.y) * seamFade(p.xz, uNode);
             }
-            // The refinement: the new point on the terrain, not on the flat triangle (an unsplit edge keeps its ends: the neighbours meet there).
-            if (uRefine > 0.0) p.y = terrainHeight(p.xz);
-            else if (mtnActive && uCliffExtra.x > 0.0 && mW > 0.0) p.y = mix(p.y, terrainHeight(p.xz), mW);
+            // The ridge refinement: the new point on the terrain, not on the flat triangle (an unsplit edge keeps its ends: the neighbours meet there).
+            if (mtnActive && uCliffExtra.x > 0.0 && mW > 0.0) p.y = mix(p.y, terrainHeight(p.xz), mW);
             vNormal = p;   // the undisplaced point: the material's coordinates are read there, so the texture stays on the moved surface (Fragment's texWorld)
             float d = distance(p, uEye), fade = 1.0 - smoothstep(0.6 * uDisplaceEnd, uDisplaceEnd, d);
             bool didGround = false;
@@ -2575,7 +2573,7 @@ static partial class TerrainShaders
             float targetSlope;
             float scaleFollow;
             float cliffScale;
-            float refine;
+            float spare0;   // unused: keeps the offsets of the members below
             float pixelScale;
             float broadCut;
             int reliefQuality;
@@ -2697,7 +2695,6 @@ static partial class TerrainShaders
         ["uTargetSlope"] = "terrain.targetSlope",
         ["uScaleFollow"] = "terrain.scaleFollow",
         ["uCliffScale"] = "terrain.cliffScale",
-        ["uRefine"] = "terrain.refine",
         ["uPixelScale"] = "terrain.pixelScale",
         ["uBroadCut"] = "terrain.broadCut",
         ["uReliefQuality"] = "terrain.reliefQuality",
@@ -3617,10 +3614,6 @@ struct TerrainConstants
     /// <c>uCliffScale</c>: the cliff layer's depth times this (its cap too).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(836)] public float CliffScale;
-    /// <summary>
-    /// <c>uRefine</c>: the deviation in pixels past which a displaced edge is split (0 off).
-    /// </summary>
-    [System.Runtime.InteropServices.FieldOffset(840)] public float Refine;
     /// <summary>
     /// <c>uPixelScale</c>: pixels per radian of the picture.
     /// </summary>

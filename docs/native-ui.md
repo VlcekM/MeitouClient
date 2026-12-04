@@ -71,7 +71,7 @@ rows above its tabs:
   | Blood on surfaces, water beads, rain drops and puddles (their cost shows in their content: 2.5, 0.6 and 0.6-0.7 ms, **Observed** on a Radeon 8060S at 1080p, High, with fresh blood and in forced rain) | off | off | on | on | on |
   | Contact shadows (0.4-0.8 ms there; with the traced sun they do not run) | off | off | off | on | on |
   | Reflections, GTAO (quality Medium; High from Ultra, on Metal from Extreme: `PresetSlider.MetalUltra`, its full size cost an M6 2.4 ms for a picture as close to Medium's as two frames of High are) | off | off | on | on | on |
-  | Rock smoothing, outline refinement | off | off | start default | on | on |
+  | Rock smoothing | off | off | start default | on | on |
   | Simple terrain shading ([render-terrain](render-terrain.md#simple-material)) | on | off | off | off | off |
   | Indirect light, Indoor GI (off on a device without the GI: no ray queries or `--no-gi`, `GiSwitches`) | off | off | off | on | on |
   | Hybrid GI, traced sun shadows, lamp shadows, GI traced on characters (off without the indirect light's traced scene, `TracedSwitches`) | off | off | off | on | on |

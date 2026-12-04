@@ -110,7 +110,7 @@ in structure; the renderer-side adaptations are:
 - Terrain decals now use the upstream instanced `DecalInstance` path and separate colour/alpha blending.
   `MetalPipelines` honours `BlendState.AlphaSrc`/`AlphaDst`, so Metal gets the game's additive alpha without the old
   two-pass workaround.
-- Terrain cut relief and the terrain-outline refinement remain tessellation-only; Metal reports
+- Terrain cut relief remains tessellation-only; Metal reports
   `HasTessellation == false` and keeps the flat/parallax path. A 2026-10-24 MEP-4 prototype was removed (see below),
   so this remains a known limitation. The new `TerrainShaders.ReliefDepth` text is in the shared fragment source but
   is not selected on Metal.
@@ -137,7 +137,7 @@ Metal-specific fallbacks or absent paths:
 
 | Area | Vulkan effect | Metal status |
 |---|---|---|
-| Terrain | Ground displacement, rock smoothing, terrain-outline refinement (tessellation) | **absent**; `HasTessellation == false`, so only flat patches + parallax. A MEP-4 prototype was removed (performance/fallback failure) |
+| Terrain | Ground displacement, rock smoothing (tessellation) | **absent**; `HasTessellation == false`, so only flat patches + parallax. A MEP-4 prototype was removed (performance/fallback failure) |
 | Water | Meitou water lighting, foam sun/cloud shadows | **parity** through the native bindless atmosphere path (MEP-5 accepted); waves, foam, caustics, reflection and refraction are present; reflection uses the shared 4x MSAA/resolve path |
 | Debris | Atmosphere-lit + hazed | **atmosphere-lit and hazed** through the bindless native path (MEP-3 accepted) |
 | Particles | Near-plane close pass for large sprites crossing the camera | **disabled** on Metal; normal-depth and low-resolution particles work |

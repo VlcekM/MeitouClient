@@ -87,14 +87,13 @@ decode its tiles again.
 ## Ground relief
 
 Meitou look, not in the game (`GroundRelief`). The parallax and the displacement are Faithful/Meitou switches `parallax` and
-`displace` (Tab "Ground parallax", "Ground displacement (tessellation)"; Faithful: flat ground, as the game). Tab toggles "Terrain outline
-refinement (tessellation)" and "Rock smoothing (tessellation)" (both off by default, on at the Ultra preset); sliders "Ground relief quality" (High by default; Medium and Low reduce
+`displace` (Tab "Ground parallax", "Ground displacement (tessellation)"; Faithful: flat ground, as the game). Tab toggle "Rock smoothing (tessellation)" (off by default, on at the Ultra preset); sliders "Ground relief quality" (High by default; Medium and Low reduce
 the march; compiled into the colour programs, one set per quality made on first use: a uniform quality cost High 12% of the terrain's
 GPU time, **Verified** by swamp-low A/B), "Ground relief depth (cm, typical ground)" (default 20, set by every preset), "Ground displacement
 distance (m)" (100), "Ground parallax distance (m)" (60), "Ground parallax depth (% of relief depth)" (100; `GroundRelief.ParallaxScale`: the parallax's depth alone, the displaced mesh keeps the relief depth, so where both run the march's fine detail is scaled against the mesh); all on the settings' Graphics > World page, where quality and depth hide while parallax
 and displacement are both off and each distance while its effect is off; viewer K toggles the parallax. The other values are tuned constants,
 expressed at a 20 cm reference depth and settable for a run with the viewer's `--relief Name=value`: target slope 0.2, scale follow 0.5, max depth
-80 cm, cliff scale 1, overlay relief 1, self-shadow 0.6, tessellation detail 0.5, refinement 0.5 px, tilt 0.5, broad cut 2 m.
+80 cm, cliff scale 1, overlay relief 1, self-shadow 0.6, tessellation detail 0.5, tilt 0.5, broad cut 2 m.
 
 **Heights** (`NormalHeight.FromNormals`, at load, ≤512², an R8 array, one slice per pair slot; no readable normal map: flat, out
 of the relief). The normal map's slopes (`dh/du = x/z`, `dh/dv = -y/z` in the terrain tangent frame) are integrated by FFT
@@ -162,10 +161,10 @@ but a texel's height does not change with that (read upside down, `CliffChunky`'
 projection's tangent frame is degenerate where the normal faces ±X (the game's `n × (−X)`), so its shading matches the height only
 for some facings. Not in the rock impostor bake (parallax 0 there).
 
-**Refinement** (needs tessellation): every main-view patch takes the tessellated programs; an edge is also split where the terrain
-leaves it (at its quarters and middle) by more than 0.5 px, level `sqrt(deviation px / 0.5)` (a split in n takes a smooth curve's
-deviation down by about n²), at most 16, and the new points are put on the terrain (`terrainHeight`); an unsplit edge keeps its
-ends, so neighbours meet. Displacement and refinement take the larger level per edge. Shadow casters stay unrefined. On Metal
+**No outline refinement**: tessellating every main-view patch to split the edges the terrain leaves by over 0.5 px was removed.
+**Observed** (RTX 4090, 2560x1440 DLAA, Extreme, 14 paused views round the Hub from zoom 18 to 1500, on against off in one session): the
+crests against the sky are the same pixels, and it cost 0.2 to 0.8 ms of terrain time (the control stage's cost is per triangle
+entering it, split or not). On Metal
 the tessellation toggles stay hidden and the flat/parallax path is used; a 2026-10-24 prototype was removed for cost and
 fallback risk (`docs/metal-backend.md`, "Tessellation").
 
@@ -174,8 +173,7 @@ relief 0.86 ms at error 16 (0.96 at 8, 1.34 at 4; error 1, 41 M triangles: 15.6 
 (master's base-layer parallax: +0.25; a `Relief` holding a coordinate and derivatives per layer cost +2.3, +0.62 capped at one
 layer: its size, not the layers sampled, set the cost); displacement +0.78 ms at 100 m (+0.9 at 25 m, +1.16 at 150 m before the
 compact `Relief`) (segments grow with distance, each
-ring adds about the same); refinement +0.38 ms at error 16, +0.24 at 32 (crests as smooth as error 4, which costs +0.48), so error
-32 with it costs less than error 16 without. Drawing the tessellated patches' colour at once instead of prepass then late colour
+ring adds about the same). Drawing the tessellated patches' colour at once instead of prepass then late colour
 cost more (the bumps overdraw themselves).
 **Registers** (**Observed**, Nsight GPU Trace, 2560x1440 at render scale 1): with the march in the fragment stage the colour pass held about 220
 registers a thread and a tenth of the pixel warps (SM throughput 20%, texture 22%: latency-bound), whether the parallax ran or not (a uniform branch

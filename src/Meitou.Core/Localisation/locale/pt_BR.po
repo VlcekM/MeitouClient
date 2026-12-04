@@ -3223,9 +3223,6 @@ msgstr "Efeitos de câmera na câmera de estratégia"
 msgid "Rock smoothing (tessellation)"
 msgstr "Suavização de rochas (tesselação)"
 
-msgid "Terrain outline refinement (tessellation)"
-msgstr "Refinamento do contorno do terreno (tesselação)"
-
 msgid "Sun shadows"
 msgstr "Sombras do sol"
 
@@ -4094,9 +4091,6 @@ msgstr "Eleva o solo próximo em saliências e cristas reais que projetam sombra
 
 msgid "Round off the flat facets of rocks and cliffs up close."
 msgstr "Arredonda as faces planas de rochas e penhascos de perto."
-
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "Suaviza o contorno de colinas e cristas contra o céu."
 
 msgid "Use generated simpler meshes for distant characters."
 msgstr "Usa malhas simplificadas geradas para personagens distantes."

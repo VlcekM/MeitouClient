@@ -1337,17 +1337,16 @@ public sealed unsafe class TerrainRenderer : IDisposable
     void SplitRelief(bool secondary, WorldRenderOptions options)
     {
         (_reliefCount, _cutReliefCount) = (0, 0);
-        if (secondary || _programs.PatchColourTess is null || !GroundRelief.DisplaceActive && GroundRelief.RefinePixels <= 0 || options.Wireframe != 0
+        if (secondary || _programs.PatchColourTess is null || !GroundRelief.DisplaceActive || options.Wireframe != 0
             || !options.Textures || _textures is not { HasBiomes: true })
             return;
-        float r2 = GroundRelief.TessellatedRadius >= float.MaxValue ? float.MaxValue
-            : GroundRelief.TessellatedRadius * GroundRelief.TessellatedRadius;
+        float r2 = GroundRelief.TessellatedRadius * GroundRelief.TessellatedRadius;
         _plainCount = SplitNear(_patchDraws, _plainCount, ref _reliefDraws, ref _reliefCount, _frame.Eye, r2);
         _cutCount = SplitNear(_cutDraws, _cutCount, ref _cutReliefDraws, ref _cutReliefCount, _frame.Eye, r2);
 
         bool cliffActive = GroundRelief.DisplaceActive && (GroundRelief.CliffDisplaceDepth > 0 || GroundRelief.CliffRidgeRefinePixels > 0)
             && GroundRelief.CliffDisplaceDistance > 0;
-        if (!cliffActive || r2 >= float.MaxValue) return;
+        if (!cliffActive) return;
 
         PromoteSteep(r2);
         MarkSeams();
@@ -2017,8 +2016,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         (c.OverlayRelief, c.SelfShadow, c.TargetSlope) = (GroundRelief.OverlayRelief, GroundRelief.SelfShadow, GroundRelief.TargetSlope);
         (c.MaxDepth, c.ScaleFollow,
             c.CliffScale) = (GroundRelief.MaxDepth / GroundRelief.ReferenceDepth, GroundRelief.ScaleFollow, GroundRelief.CliffScale);
-        (c.Refine, c.PixelScale, c.BroadCut) = (patches && _programs.PatchColourTess is not null ? GroundRelief.RefinePixels : 0,
-            options.TerrainPixelScale, GroundRelief.BroadCut);
+        (c.PixelScale, c.BroadCut) = (options.TerrainPixelScale, GroundRelief.BroadCut);
         bool cliffTess = patches && textured && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null && set.Height is not null;
         c.CliffDisplace = cliffTess && GroundRelief.CliffDisplaceDepth > 0
             ? new Vector4(GroundRelief.CliffDisplaceDepth, GroundRelief.CliffDisplaceDistance, GroundRelief.CliffSlopeStart, GroundRelief.CliffDetail)

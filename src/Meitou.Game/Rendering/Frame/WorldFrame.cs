@@ -480,7 +480,6 @@ static partial class WorldFrame
         GroundParallaxSwitch = "Ground parallax",
         GroundDisplaceSwitch = "Ground displacement (tessellation)",
         RockSmoothingSwitch = "Rock smoothing (tessellation)",
-        OutlineRefineSwitch = "Terrain outline refinement (tessellation)",
 
         // The simple terrain material for weak GPUs (TerrainSimpleShading), on at Low.
         SimpleTerrainSwitch = "Simple terrain shading";
@@ -1169,7 +1168,7 @@ static partial class WorldFrame
     /// <summary>
     /// The Faithful / Meitou switches as checkboxes (ticked: Meitou), the F-key toggles' state (the displacement switch only where the device has
     /// tessellation shaders), then the optional effects: bloom (off in both looks, docs/render-post.md "Bloom"; a look preset may
-    /// turn it on), and with tessellation the rock smoothing and outline refinement.
+    /// turn it on), and with tessellation the rock smoothing.
     /// </summary>
     static List<Toggle> SettingsToggles(WorldGpu g, IReadOnlyList<Enhancement>? switches)
     {
@@ -1199,9 +1198,6 @@ static partial class WorldFrame
         {
             toggles.Add(new Toggle(RockSmoothingSwitch, () => RockSmoothing.TessellateActive, v => RockSmoothing.TessellateActive = v, Remaster: true,
                 OnOff: true));
-            toggles.Add(new Toggle(OutlineRefineSwitch, () => GroundRelief.RefinePixels > 0,
-                v => GroundRelief.RefinePixels = v ? GroundRelief.DefaultRefinePixels : 0,
-                Remaster: true, OnOff: true));
         }
         return toggles;
     }

@@ -13,4 +13,16 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>F:Meitou.Game.Rendering.Shadows.ShadowPass.TracedHandoff</Target>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Terrain.GroundRelief.DefaultRefinePixels</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Game.Rendering.Terrain.GroundRelief.get_RefinePixels</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Game.Rendering.Terrain.GroundRelief.set_RefinePixels(System.Single)</Target>
+  </Suppression>
 </Suppressions>

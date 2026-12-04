@@ -43,7 +43,7 @@ static class LauncherSchema
     /// The switches that need tessellation shaders: Vulkan only (the Metal renderer has none, docs/metal-backend.md "Tessellation").
     /// </summary>
     static readonly string[] TessellationSwitches =
-        [WorldFrame.GroundDisplaceSwitch, WorldFrame.RockSmoothingSwitch, WorldFrame.OutlineRefineSwitch];
+        [WorldFrame.GroundDisplaceSwitch, WorldFrame.RockSmoothingSwitch];
 
     /// <summary>
     /// The schema key of a <see cref="UserConfig"/> property: its name in camel case.
@@ -315,9 +315,8 @@ static class LauncherSchema
         yield return Switch(WorldFrame.BloomSwitch, "Off", "On", false);
         yield return Switch(WorldFrame.CameraEffectsSwitch, "Off", "On", false);
         yield return Switch(WorldFrame.SimpleTerrainSwitch, "Off", "On", false);
-        // Faithful / Meitou switches whose game side is off; both start off (Ultra turns them on).
+        // A Faithful / Meitou switch whose game side is off; it starts off (Ultra turns it on).
         yield return Switch(WorldFrame.RockSmoothingSwitch, "Off", "Meitou: on", false);
-        yield return Switch(WorldFrame.OutlineRefineSwitch, "Off", "Meitou: on", false);
     }
 
     /// <summary>

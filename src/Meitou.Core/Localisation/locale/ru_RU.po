@@ -3063,9 +3063,6 @@ msgstr "Дальность мелкой растительности"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "Мелкие ямы в земле засыпаются, а тонкие иглы земли над ровной местностью опускаются — например, яма у Мёртвой мастерской и некоторые иглы в Кратере. Выкл: земля точно такая, как в файле карты игры."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "Сглаживать контуры холмов и гребней на фоне неба."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "Сглаживает края и масштабирует рендер. Активно: {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "Детализация местности: ошибка в пиксел�
 
 msgid "Terrain material distance"
 msgstr "Дальность материалов местности"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "Уточнение контура местности (тесселяция)"
 
 msgid "Terrain relief"
 msgstr "Рельеф местности"

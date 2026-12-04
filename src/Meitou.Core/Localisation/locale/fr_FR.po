@@ -3063,9 +3063,6 @@ msgstr "Portée de la petite végétation"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "Les petits creux du sol sont comblés et les fines aiguilles de terrain au-dessus d'un sol plat sont abaissées, comme le trou près du Dead Workshop et quelques aiguilles dans le Crater. Désactivé, le sol est exactement comme dans le fichier de carte du jeu."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "Adoucit le contour des collines et des crêtes sur le ciel."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "Lisse les bords et agrandit le rendu. Actif : {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "Détail du terrain : erreur px (moins = plus fin)"
 
 msgid "Terrain material distance"
 msgstr "Distance du matériau du terrain"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "Affinage du contour du terrain (tessellation)"
 
 msgid "Terrain relief"
 msgstr "Relief du terrain"

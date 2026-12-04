@@ -159,7 +159,6 @@ static class SettingHints
         "Rock smoothing (tessellation)" => "Round off the flat facets of rocks and cliffs up close.",
         WorldFrame.SimpleTerrainSwitch => "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. "
             + "Blends between biomes show harder edges.",
-        "Terrain outline refinement (tessellation)" => "Smooth the outline of hills and crests against the sky.",
         "Character levels" => "Use generated simpler meshes for distant characters.",
         "Item icons" => "Draw inventory item icons supersampled, without jagged edges.",
         "Blood cells" => "Draw blood on every terrain cell within decal range, not only the 8 nearest.",

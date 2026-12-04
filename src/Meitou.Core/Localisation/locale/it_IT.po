@@ -3063,9 +3063,6 @@ msgstr "Portata della vegetazione piccola"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "Le piccole buche nel terreno vengono riempite e le sottili guglie di terreno sopra il suolo piatto vengono abbassate, come la buca vicino alla Dead Workshop e alcune guglie nel Crater. Disattivato, il terreno è esattamente come nel file della mappa del gioco."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "Ammorbidisce il profilo di colline e creste contro il cielo."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "Smussa i bordi e ingrandisce il rendering. Attivo: {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "Dettaglio del terreno: errore in px (meno = più fine)"
 
 msgid "Terrain material distance"
 msgstr "Distanza dei materiali del terreno"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "Rifinitura del profilo del terreno (tassellazione)"
 
 msgid "Terrain relief"
 msgstr "Rilievo del terreno"

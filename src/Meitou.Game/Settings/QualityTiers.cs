@@ -113,7 +113,6 @@ sealed class QualityTiers(SettingsMenu menu)
     internal static readonly PresetToggle[] AllPresetToggles =
     [
         new(WorldFrame.RockSmoothingSwitch, false, false, true),
-        new(WorldFrame.OutlineRefineSwitch, false, false, true),
 
         // The simple terrain material: Low only (docs/render-terrain.md "Simple material": 1.3-2.7 ms of terrain on an Iris Xe at --low-end).
         new(WorldFrame.SimpleTerrainSwitch, true, false, false, High: false),
@@ -240,9 +239,9 @@ sealed class QualityTiers(SettingsMenu menu)
         ["Ambient occlusion", "Light shafts", "Water", "Shadows", "Ground parallax", "Ground displacement (tessellation)"];
 
     /// <summary>
-    /// The on/off effects Low turns off too (the tessellation's outline refinement and rocks; they are not Faithful / Meitou switches).
+    /// The on/off effects Low turns off too (the tessellation's rocks; not a Faithful / Meitou switch).
     /// </summary>
-    internal static readonly string[] LowOffToggles = [WorldFrame.OutlineRefineSwitch, WorldFrame.RockSmoothingSwitch];
+    internal static readonly string[] LowOffToggles = [WorldFrame.RockSmoothingSwitch];
 
 
     /// <summary>
@@ -471,7 +470,7 @@ sealed class QualityTiers(SettingsMenu menu)
         string[] off =
         [
             "Indirect light", "Indoor GI", "Hybrid GI", WorldFrame.GroundParallaxSwitch, WorldFrame.GroundDisplaceSwitch,
-            WorldFrame.RockSmoothingSwitch, WorldFrame.OutlineRefineSwitch,
+            WorldFrame.RockSmoothingSwitch,
         ];
         foreach (var toggle in menu.Values.Toggles.Where(t => off.Contains(t.Label) && t.Get())) toggle.Set(false);
 
