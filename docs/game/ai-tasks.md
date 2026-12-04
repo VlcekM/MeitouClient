@@ -1207,6 +1207,10 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   - Rebirth's `Guard town shifts -base` (55117) gives its Squad role nothing from 11:00 to 12:00: bed 153 runs 23 to 11, static guard, patrol
     and turrets 12 to 22 (**Verified**, record dump). Its town guards still walking to bed at 11:00 (#959: back from a fight off town) stand
     where they are until 12:00, then walk to their posts (**Observed**, headless probe of the #959 save).
+  - The base `Cage Warden` package (5221) gives its Squad roles bed 153 from 10 to 19 beside static guard 38 all day (**Verified**, record
+    dump), so a slave shop's guards sleep through the day. **Observed** (Kenshi harness, the original on a save it wrote, Sho-Battai's Slaver
+    Shop, 05:38 to 21:43): both Slaver Guards took 153 at 10:00 and lay in the shop's beds to 19:00, each up once for 38 for a few minutes when its
+    commitment ran out, then stood at guard posts inside the shop (#1978).
 - **Sources**, in order; the first whose pick has a plan above 0 runs:
   1. The front of the order queue (+0x40 deque, count +0x60): first popped when done (list A `FUN_14060f570`, the effect test `FUN_14050c8e0` and the Tasker's own
      finished test, slot 4, all hold) or its desire x finder (`FUN_14060fd80`) is 0 or less, at most one pop per update; then the new front alone is put in the emptied
