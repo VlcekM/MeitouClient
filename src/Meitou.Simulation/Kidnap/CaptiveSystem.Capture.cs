@@ -328,8 +328,8 @@ public sealed partial class CaptiveSystem
     /// <summary>
     /// Whether the capture's or carry's target got up so that the job is given up. A capture's: a caged one is beaten down first (196 Beat prisoner,
     /// <c>Task_KillPrisoner</c>: B list 78 imprisoned, 5 weapon drawn; effect 7 target down) by an armed worker, any other is given up. A carry's:
-    /// one the carry finder no longer takes (<see cref="Carriable"/>), as an NPC lifts only the knocked out
-    /// (<see cref="CarrySystem.CanBeLifted(CharacterCold)"/>), so a carrier does not trail a slave that walks off (#1382); a treatment under way runs
+    /// one the carry finder no longer takes (<see cref="Carriable"/>: knocked out or crawling out of combat,
+    /// <see cref="CarrySystem.CanBeLifted(CharacterCold)"/>), so a carrier does not trail a slave that walks off (#1382); a treatment under way runs
     /// on (the lift then gives up).
     /// </summary>
     bool GotUp(World world, CaptiveJob j, int w, CharacterCold wc, CharacterCold cc)

@@ -326,7 +326,10 @@ it steers straight (**Observed**, 1.0.68 `FUN_14065ffa0` mode 2: the nav agent a
 while it moved more than its speed² since the last update; otherwise it paths to the aim. Followers copy an allied leader's sneaking. (**Verified**: the two directions are the movement vectors +0xd0/+0xd8 normalised, not the facings; the 100 limit is the squared constant 10000 read as such, **Observed**.) Meitou: `MovementSystem.FollowDirect` (`CharacterCold.FollowDirect` / `FollowLast`) and `Direction(velocity)`.
 Engine choice: a follower whose own floor under the leader is over 20 off the leader's height paths to
 the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad under its boss on the Hub Storm
-House roof storey, stood "Following leader" on the floors below).
+House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim ends on the
+surface there within reach of the aim's height (the leader's, or the door point's; `MovementSystem.PinFollowFloor`), else on its own level
+(**Observed**, #1951: resolved from the follower's height, a guard's slot in Slave Master Haga's sunken house was taken on the ground above it,
+and the guard ran up and down the ramp outside, the 20 test flipping at its top).
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),

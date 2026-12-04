@@ -1785,6 +1785,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
                 // Every member, the leader too, gets member type 4 after the recursive squad is made (FUN_140583a10); the squad's leader pointer stays.
                 (c.SlaveState, c.SlaveOwner, c.SlaveMaster, c.Role) = (1, squad.Faction, squad.Id, (int)SquadRole.Slave);
+                ObedientSlave.StateChanged(world, c, 1);
 
                 // Then shaven and chained (FUN_140583a10: shaveHead, setChainedMode), so the owner's watchers see a processed slave and leave it
                 // be (#356).

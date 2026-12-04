@@ -774,6 +774,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         table.Next[a].Task = (byte)CharacterTask.Attack;
         cold.InCombat = true;
         cold.DrawnWeapon = s.Ranged ? HandHold.OfCategory((int)WeaponCategory.Bow).Weapon : MeleeDrawn(cold.Fighter!);
+        world.SystemOf<AggroSystem>()?.MarkFighting(world, a, t);
     }
 
     /// <summary>

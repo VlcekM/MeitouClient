@@ -1297,6 +1297,41 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
+    /// Tags an existing sense entry of <paramref name="looker"/> for its new fight target <paramref name="target"/> as <see cref="SenseTag.Enemy"/>
+    /// (unless it is the looker's own chained slave, matching <see cref="TagOf"/>). At high game speeds <see cref="World.Every"/> stretches the look
+    /// cadence past <see cref="CombatSystem.PickSeconds"/> (75 ticks at 5x vs 30), so without this a fighter starting on a non-hostile target that
+    /// does not fight back (a crawling slave, an arrest) had its first periodic pick see <see cref="SenseTag.Neutral"/> and drop the target (#1957).
+    /// Serial phases only.
+    /// </summary>
+    internal void MarkFighting(World world, int looker, int target)
+    {
+        var table = world.Characters;
+        if ((uint)looker >= (uint)_slots.Length || _slots[looker].Senses is not { } b) return;
+        if ((uint)target >= (uint)table.HighWater || !table.Next[target].Alive) return;
+        if (table.Cold(looker) is not { } cold || table.Cold(target) is not { } tc) return;
+        if (tc.SlaveState == 1 && tc.SlaveOwner == cold.Faction && Locks.LockSystem.Chained(tc)) return;
+
+        int k = b.IndexOf(target, table.Next[target].Generation);
+        if (k < 0) return;
+
+        var e = b.EntryList[k];
+        if ((e.Tags & (SenseTag.Enemy | SenseTag.Ko)) != 0) return;
+
+        bool wasNeutral = (e.Tags & SenseTag.Neutral) != 0;
+        e.Tags = (e.Tags & ~(SenseTag.Ally | SenseTag.Neutral)) | SenseTag.Enemy;
+        b.EntryList[k] = e;
+
+        if (CharacterFacts.Down(tc) || tc.Medical is { Dead: true }) return;
+
+        b.Enemies++;
+        if (tc.IsImprisoned) b.CagedEnemies++;
+        if (wasNeutral && b.Neutrals > 0) b.Neutrals--;
+
+        float d2 = Vector3.DistanceSquared(table.Next[target].Position, table.Next[looker].Position);
+        if (d2 < b.NearestEnemy) b.NearestEnemy = d2;
+    }
+
+    /// <summary>
     /// <c>FUN_1405cb0a0</c>'s threat (<b>Verified</b>: it appends the target to the AI's <c>+0x78</c> list, SensoryData <c>+0x50</c>, the threats
     /// list, and forces the sense): <paramref name="target"/> is sensed by <paramref name="looker"/> (<see cref="Force"/>) and pushed
     /// (<see cref="SenseBlock.Pushed"/>): the original's next logic tick takes its immediate-threat flag from the list (<c>FUN_1404378f0</c>) and

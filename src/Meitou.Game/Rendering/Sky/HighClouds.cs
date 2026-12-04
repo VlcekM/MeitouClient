@@ -400,11 +400,16 @@ public static class HighClouds
             if ((uHighClouds.x <= 0.0 && uHighClouds.z <= 0.0) || dir.y <= 0.0) return col;
 
             float s = uHighCloudSeconds;
-            vec3 sky = hcSky(dir, col, skyBehind, key, keyDir, ambient, s);
-            if (s <= HC_PERIOD - HC_FADE) return sky;
-
-            vec3 restarted = hcSky(dir, col, skyBehind, key, keyDir, ambient, s - HC_PERIOD);
-            return mix(sky, restarted, smoothstep(HC_PERIOD - HC_FADE, HC_PERIOD, s));
+            bool fading = s > HC_PERIOD - HC_FADE;
+            vec3 first = col, second = col;
+            // One hcSky call site keeps shader compilers from inlining the whole high-cloud tree twice into the sky shader.
+            for (int pass = 0; pass < (fading ? 2 : 1); pass++)
+            {
+                vec3 result = hcSky(dir, col, skyBehind, key, keyDir, ambient, pass == 0 ? s : s - HC_PERIOD);
+                if (pass == 0) first = result;
+                else second = result;
+            }
+            return fading ? mix(first, second, smoothstep(HC_PERIOD - HC_FADE, HC_PERIOD, s)) : first;
         }
 
         """;
