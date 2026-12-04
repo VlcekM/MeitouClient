@@ -102,6 +102,21 @@ sealed unsafe class TracedSunPass : IDisposable
         /// The grass's ray constants (<see cref="TracedGrass.RayParams"/>).
         /// </summary>
         public Vector4 Grass;
+
+        /// <summary>
+        /// The foliage's generated levels (<see cref="GiScene.FoliageLodParams"/>).
+        /// </summary>
+        public Vector4 Lod;
+
+        /// <summary>
+        /// The fine terrain grid's square (<see cref="GiScene.FineTerrainSquare"/>).
+        /// </summary>
+        public Vector4 Fine;
+
+        /// <summary>
+        /// The middle terrain grid's square (<see cref="GiScene.MidTerrainSquare"/>).
+        /// </summary>
+        public Vector4 Mid;
     }
 
     /// <summary>
@@ -121,6 +136,9 @@ sealed unsafe class TracedSunPass : IDisposable
             Sun = new Vector4(Vector3.Normalize(toSun), RayLength),
             Size = new Vector4(t.Width, t.Height, 0, pixelSlope),
             Grass = scene.GrassRayParams,
+            Lod = scene.FoliageLodParams,
+            Fine = scene.FineTerrainSquare,
+            Mid = scene.MidTerrainSquare,
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 

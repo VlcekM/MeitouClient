@@ -2634,15 +2634,14 @@ msgstr "Monter la caméra en mode caméra libre."
 msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
 msgstr "Soulève le sol proche en vraies bosses et crêtes qui projettent des ombres."
 
-msgid "Ray traced + cascades"
-msgstr "Ray tracing + cascades"
+msgid "Ray traced"
+msgstr "Ray tracing"
 
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "Sondes en ray tracing, ou sondes sorties des murs avec un cache fin de rayons tracés près de la caméra."
 
-#. machine-translated
-msgid "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. Needs ray tracing."
-msgstr "Ombres du soleil en ray tracing près de la caméra, nettes au contact et douces avec la distance ; des cascades douces plus loin. Nécessite le ray tracing."
+msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgstr "Ombres du soleil en ray tracing : nettes au contact, douces avec la distance. Nécessite le ray tracing."
 
 msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
 msgstr "Des rayons captent la lumière réfléchie sur chaque personnage au lieu de celle des sondes. Nécessite le GTAO."
@@ -3073,9 +3072,8 @@ msgstr "Lisse les bords et agrandit le rendu. Actif : {1}"
 msgid "Sneak attack"
 msgstr "Attaque sournoise"
 
-#. machine-translated
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass shadows too, and soft cascades further away (needs ray tracing, turns on indirect light)."
-msgstr "Cartes en cascade douces jusqu'à l'horizon, ou un rayon vers le soleil depuis chaque pixel près de la caméra, aussi net que le projeteur est proche, l'herbe aussi, et des cascades douces plus loin (nécessite le ray tracing, active la lumière indirecte)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "Cartes en cascade douces jusqu'à l'horizon, ou un rayon vers le soleil depuis chaque pixel : aussi net que le projeteur est proche, l'herbe aussi (nécessite le ray tracing)."
 
 msgid "Soft cascades"
 msgstr "Cascades douces"
@@ -3350,9 +3348,8 @@ msgstr "La vitesse du jeu du deuxième bouton de vitesse (deux flèches) et de s
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "La vitesse du jeu du troisième bouton de vitesse (trois flèches) et de sa touche (le jeu : 5x). Les vitesses élevées demandent un processeur rapide ; s'il ne suit pas, le jeu tourne plus lentement que choisi."
 
-#. machine-translated
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades further away (needs ray tracing and turns on global illumination)."
-msgstr "Les cascades du jeu, les cascades douces de Meitou jusqu'à l'horizon, ou du ray tracing près et des cascades douces plus loin (nécessite le ray tracing et active l'illumination globale)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "Les cascades du jeu, les cascades douces de Meitou jusqu'à l'horizon, ou des ombres en ray tracing (nécessitent le ray tracing)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "Le marqueur vert sur le pivot de la caméra pendant que vous la tournez (le jeu : activé)."
@@ -3429,9 +3426,8 @@ msgstr "La taille à laquelle la scène est rendue en plein écran, étirée à 
 msgid "The sky's light in shade, at night and indoors."
 msgstr "La lumière du ciel à l'ombre, la nuit et en intérieur."
 
-#. machine-translated
-msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
-msgstr "Les ombres du soleil : désactivées, les cascades du jeu, ou celles de Meitou, douces jusqu'à l'horizon ou en ray tracing près de la caméra. Les ombres des lampes sont ici."
+msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
+msgstr "Les ombres du soleil : désactivées, les cascades du jeu, ou celles de Meitou, douces jusqu'à l'horizon ou en ray tracing. Les ombres des lampes sont ici."
 
 #. machine-translated
 msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
@@ -3506,11 +3502,11 @@ msgstr "Les villes suivent leur emploi du temps"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "Les habitants que vous retrouvez après une heure ou plus sont là où leur journée les mène : au lit la nuit, au comptoir, à leurs postes et à leurs places. Dans le jeu, ils sont là où ils se tenaient quand vous êtes parti."
 
+msgid "Traced (ray tracing)"
+msgstr "Tracées (ray tracing)"
+
 msgid "Traced grass shadows"
 msgstr "Ombres d'herbe tracées"
-
-msgid "Traced near, cascades far"
-msgstr "Tracées près, cascades loin"
 
 msgid "Traced sun shadows"
 msgstr "Ombres du soleil tracées"
@@ -3999,9 +3995,6 @@ msgstr "Mode luckyren"
 msgid "metal textures"
 msgstr "textures métalliques"
 
-msgid "near, cascades far"
-msgstr "proche, cascades au loin"
-
 msgid "night only"
 msgstr "la nuit seulement"
 
@@ -4155,9 +4148,8 @@ msgstr "la brume de chaleur du jeu décale les objets lointains de plusieurs pix
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
 msgstr "les ombres du jeu s'arrêtent à la résolution des cascades, si bien que les petits objets flottent ; Meitou ajoute de courtes ombres du soleil à partir de la profondeur, en pleine résolution, sans bruit, sur les personnages aussi (plaques d'armure, sangles, pieds au sol). Désactivé par défaut : ce que l'écran ne montre pas ne projette rien ; pour les cascades, les Ombres du soleil tracées gardent les leurs"
 
-#. machine-translated
-msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray tracing and Indirect light; off by default)"
-msgstr "les ombres du soleil du jeu viennent de cartes en cascade, douces ou pixelisées selon leurs texels ; Meitou trace un rayon vers le soleil depuis chaque pixel éclairé près de la caméra, adouci par la taille réelle du soleil, identique à chaque image : une ombre est d'autant plus nette qu'elle est proche de son projeteur, les personnages s'ombrent eux-mêmes exactement et l'herbe ombre le sol ; plus loin, des cascades douces prennent le relais (nécessite un GPU avec lancer de rayons et Lumière indirecte ; désactivé par défaut)"
+msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by default)"
+msgstr "les ombres du soleil du jeu viennent de cartes en cascade, douces ou pixelisées selon leurs texels ; Meitou trace un rayon vers le soleil depuis chaque pixel éclairé à toute distance, adouci par la taille réelle du soleil, identique à chaque image : une ombre est d'autant plus nette qu'elle est proche de son projeteur, les personnages s'ombrent eux-mêmes exactement et l'herbe ombre le sol (nécessite un GPU avec lancer de rayons et Lumière indirecte ; désactivé par défaut)"
 
 msgid "the game's water is a flat plane with scrolled normal maps; Meitou adds wind-driven waves, breakers that roll in along the depth, break into foam and run up the beach, and foam on the crests (visual only: the water stays at its height for the game)"
 msgstr "l'eau du jeu est un plan plat avec des normal maps défilantes ; Meitou ajoute des vagues poussées par le vent, des déferlantes qui arrivent selon la profondeur, se brisent en écume et remontent la plage, et de l'écume sur les crêtes (visuel uniquement : l'eau reste à sa hauteur pour le jeu)"

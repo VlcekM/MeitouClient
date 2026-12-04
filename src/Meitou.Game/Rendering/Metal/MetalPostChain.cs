@@ -233,6 +233,11 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     public int GiResolve { get; set; }
 
     /// <summary>
+    /// Whether the probes light the world: false, the scene targets serve the traced sun and lamps alone and <see cref="RunGiResolve"/> does not run.
+    /// </summary>
+    public bool GiShade { get; set; } = true;
+
+    /// <summary>
     /// The sky's exposure band; cleared at each <see cref="Begin"/>.
     /// </summary>
     public (float Min, float Max)? AutoExposure { get; set; }
@@ -381,7 +386,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     public void RunGiResolve(bool early = false)
     {
-        if (_giResolved || GiResolve <= 0 || _sceneColour is null || !_haveScene) return;
+        if (_giResolved || GiResolve <= 0 || !GiShade || _sceneColour is null || !_haveScene) return;
 
         _giResolved = true;
         _giResolve ??= new Gi.MetalGiResolve(_ctx);
@@ -641,7 +646,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// <summary>
     /// The characters' gathered light runs this frame: its switch, GTAO and the GI resolve, as on Vulkan.
     /// </summary>
-    public bool CharacterOcclusionWanted => Options is { CharacterOcclusion: true, Ssao: true, Gtao: true } && GiResolve > 0;
+    public bool CharacterOcclusionWanted => Options is { CharacterOcclusion: true, Ssao: true, Gtao: true } && GiResolve > 0 && GiShade;
 
     /// <summary>
     /// The characters' indirect light gathered by rays (docs/render-gi.md "Characters"), after the lamps' shadows: the gather, then the ambient light

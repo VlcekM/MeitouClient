@@ -18,13 +18,13 @@ ray-query shaders with explicit descriptor bindings. The feature is optional for
 
 ## Scene and lifetime
 
-Fine terrain: 512² quads 8 apart (4096 wide) through a Catmull-Rom surface over the heightmap's 18-unit samples (`HeightSnapshot.SmoothHeightAt`; the drawn ground curves its edges); coarse: 256² quads 160 apart (40960 wide), bilinear. Heights sampled on workers.
+Fine terrain: 1024² quads 8 apart (8192 wide) through a Catmull-Rom surface over the heightmap's 18-unit samples (`HeightSnapshot.SmoothHeightAt`; the drawn ground curves its edges); coarse: 512² quads 80 apart (40960 wide; [render-shadows](render-shadows.md#traced-sun)), bilinear. Heights sampled on workers.
 Object range6000; resident finest mesh parts build bottom levels, max32/frame; unused600 frames
 can retire. Foliage radius>=150, range4000, max14336 instances, cached candidates invalidate by
 movement/deletion/build progress. Probes see no grass, characters or water (rays mask `0x0F`; the grass and small foliage the traced sun and the lamp shadows add sit under masks of their own: [Traced sun](render-shadows.md#traced-sun)).
 Origin tracks eye in64-unit steps with1024-unit hysteresis; lazy scene epochs coordinate commits.
-Shared top level fits 32768 instances, prefers fast trace, reuses identical instance data; with characters in it (lamp shadows) it is refitted each frame, built again every 30.
-Terrain refits unchanged topology (periodic full rebuild); retire structures after GPU consumers.
+Shared top level fits 32768 instances, prefers fast trace, reuses identical instance data; with characters in it (lamp shadows) it is refitted each frame, also when up to 256 instances differ from its last build (a walking character's place, a turning object; a Vulkan update may change the instances' definitions and transforms, not their count), built again every 30 (`GiScene.TopRefitChanges`). **Observed** (2026-12-03, RTX 3060 Laptop, 1920x1080, the Hub by day and Stack at night, paused and running, alternated in one session): 4 to 31 instances differed each frame, all of them characters or moving objects, so the top level was built again every frame; with the refit, the scene's GPU stage 0.74-0.86 to 0.42-0.52 ms, the traced sun, lamp shadows and GI resolve unchanged.
+Terrain grids (fine, middle, coarse: [render-shadows](render-shadows.md)) are world-anchored tiles of 128 quads (`TerrainTiles`): a static, compacted structure per tile over one shared index buffer, the window of tiles recentred on the tile corner nearest the eye once it is half a tile off (the old single grid's worst reach); a tile is built when it enters, or again when its sampled heights hash differently (the streamed fine heights changed), never refitted. Structures retire after GPU consumers. **Observed** (2026-12-02, the hills west of the Hub, traced, x3 pictures): fine grid 162.5 to 63 MB, coarse 40.6 to 15.8 MB (plus 0.4 MB of indices); the still picture the same but a moving object; after a walk away and back 7,356 pixels off by more than 20 levels against 2,257 between two runs of one build, specks on far cliffs at the fine window's edge, which now sits on tile corners; GPU time the same within the runs' spread.
 The scene is updated only while something reads it (`WorldGpu.GiActive`: the probes, the traced sun or lamps, the debug view; both
 backends): with the indirect light off (the tiers below Ultra) the reflections march alone and the rooms' exposure goes without their
 trace, as on a device without ray queries. **Observed** (Radeon 8060S, 1080p, High, before): kept for nothing, it cost 0.9-1.3 ms of GPU
@@ -73,10 +73,16 @@ same effective history when updates slow; a newly invalid tile cannot contribute
 Eight neighbouring probes use trilinear, facing and Chebyshev visibility weights. Near cascade
 wins, far fills outside near, sky outside both. A point whose near probes are all invalid looks
 up again one cell along its normal before falling back to the far cascade.
-A room's point (lit as an interior) inside the room grid takes nothing of the far cascade when that retry finds none either, only the rooms'
-fill (`giIrradiance(p, n, v, room)`): the far cascade's probes stand outside in the sky's light, and the foot of a tower's wall, whose room probes
-all lie in the wall and the floor, read a pale band of it at night with the probes alone (**Observed**, a tall tower room at night; the hybrid cache gives such points
-their own light, unchanged).
+A room's point (lit as an interior) takes the room grid's probes alone (`giRoomIrradiance`), by the share of the grid's window and height it is
+in; the rest, and the whole with no room grid placed, is the rooms' fill alone. The outer cascades' probes stand outside in the sky's light or in
+the walls and the ground round the room: the foot of a tower's wall read a pale band of the far cascade at night (**Observed**, a tall tower room
+at night), and taken by their trust (`giTrust`) the few a room's point barely sees of the 128-unit grid left black blotches that changed with every
+probe update (**Observed**, the Hub's south bar at 14:20 with Leaf inside, probes only, 1920x1080, paused, the camera target 200 to 600 units off
+the bar: up to 670 pixels a frame on the bar changing by over 30 levels before, none after). The hybrid cache gives such points their own light.
+The room grid stays tied to the camera target being in the room: placed for any viewed building within 384 units of the target, cascade 0
+swapped grids as the camera panned past that distance, and the town round the building changed its light in large patches (**Observed**, the Hub
+with Leaf in its bar, probes only, 1920x1080, the same camera 200 units off the bar: 6.6 levels mean difference on the ground, 95th percentile
+21, against 0.5 with the camera 730 units off).
 **Observed** (Hub bar, debug colouring): at the 32-unit room grid every probe round wall/corner/floor
 points can sit in walls, the raised floor or furniture; the far cascade then painted them near black. GI replaces envDiffuse; per-fragment path also
 scales specular ambient by luminance ratio clamped0..1. Reflection probe use is a separate switch.
@@ -250,8 +256,7 @@ a Metal traced scene, running the **same shaders** (`GiShaders.ProbeTrace`/`Prob
   kernels compute NDC with row 0 at the bottom, so the inverse they take has y turned round first. While traced the scene holds the casters
   (`MetalGiScene.Casters`): objects to the shadows' range, the small foliage by size on screen, cut parts as candidates, and the characters
   (`MetalTracedCharacters`: `TracedCharacters.Skin`, its push block renamed `Push`; a refittable bottom level each, the skinned buffers declared
-  written so their builds wait for the kernel). Traced near, cascades far ([render-shadows](render-shadows.md#traced-near-cascades-far)) as on Vulkan, in the shared
-  `ShadowPass`.
+  written so their builds wait for the kernel).
 - **Lamp shadows** (`MetalLampShadows`, `MetalPostChain.RunLampShadows`, after the resolve): Vulkan's full-screen trace (every lamp of a pixel's
   cell; no tile cache on Metal, so the per-lamp passes do not run), the shared penumbra filter (`named`), the apply (reverse subtract) and floor (max)
   passes. While on, the scene holds the casters and the characters draw as the lamps' receivers (`uGiParams.z` bit 16).
@@ -279,7 +284,7 @@ a Metal traced scene, running the **same shaders** (`GiShaders.ProbeTrace`/`Prob
 
 ## Performance and verification
 
-`gi-top-reuse`, `gi-far`, `gi-top-trace`, `gi-terrain-refit`, `gi-lazy-scene`,
+`gi-top-reuse`, `gi-far`, `gi-top-trace`, `gi-lazy-scene`,
 `gi-top-shared`, `gi-resolve` are A/B probes. Different schedules/ray counts may converge
 differently; compare both settled and cold lighting. GPU GI cost includes scene builds,
 trace/blend and barriers; resolve/apply may be accounted in post. Fixed camera results do not

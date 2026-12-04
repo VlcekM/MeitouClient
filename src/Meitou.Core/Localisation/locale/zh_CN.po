@@ -3828,9 +3828,8 @@ msgstr "游戏中光滑和被雨打湿的表面都反射同一张固定的天空
 msgid "Traced sun shadows"
 msgstr "光线追踪阳光阴影"
 
-#. machine-translated
-msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray tracing and Indirect light; off by default)"
-msgstr "游戏的阳光阴影来自级联贴图，因纹素而柔和或呈块状；Meitou 从镜头附近的每个受光像素向太阳追踪一条光线，按太阳的真实大小柔化，每帧都相同：阴影离投射物越近就越清晰，角色精确地投射自身阴影，草也会在地面上投下阴影；更远处由柔和级联接手（需要支持光线追踪的 GPU 和间接光；默认关闭）"
+msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by default)"
+msgstr "游戏的阳光阴影来自级联贴图，因纹素而柔和或呈块状；Meitou 在每个距离上从每个受光像素向太阳追踪一条光线，按太阳的真实大小柔化，每帧都相同：阴影离投射物越近就越清晰，角色精确地投射自身阴影，草也会在地面上投下阴影（需要支持光线追踪的 GPU 和间接光；默认关闭）"
 
 msgid "Portrait and editor sun"
 msgstr "肖像和编辑器阳光"
@@ -4131,9 +4130,6 @@ msgstr "截断（与游戏相同）"
 
 msgid "off (as the game)"
 msgstr "关（与游戏相同）"
-
-msgid "near, cascades far"
-msgstr "近处，远处用级联"
 
 msgid "off while the HDR output is on"
 msgstr "HDR 输出开启时关闭"
@@ -4447,8 +4443,8 @@ msgstr "原版级联"
 msgid "Meitou cascades"
 msgstr "Meitou 级联"
 
-msgid "Traced near, cascades far"
-msgstr "近处光线追踪，远处级联"
+msgid "Traced (ray tracing)"
+msgstr "追踪（光线追踪）"
 
 msgid "Off (flat ambient)"
 msgstr "关（平坦环境光）"
@@ -4643,9 +4639,8 @@ msgstr "水面网格的分段数：越少开销越小，远处波浪会失去形
 msgid "Size of the wave simulation: smaller is cheaper and coarser."
 msgstr "波浪模拟的大小：越小开销越小也越粗糙。"
 
-#. machine-translated
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades further away (needs ray tracing and turns on global illumination)."
-msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或近处光线追踪、远处柔和级联（需要光线追踪并会开启全局光照）。"
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪）。"
 
 msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
 msgstr "褶皱处和物体下方的暗化：屏幕空间（SSAO）或真实（GTAO，更准确）。"
@@ -4785,9 +4780,8 @@ msgstr "在阳光仅掠过之处淡化表面凹凸，使地面不会碎成明暗
 msgid "Glossy and wet surfaces mirror their surroundings instead of one sky picture."
 msgstr "光滑和潮湿的表面映出周围的环境，而不是一张天空图片。"
 
-#. machine-translated
-msgid "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. Needs ray tracing."
-msgstr "镜头附近的光线追踪阳光阴影：接触处清晰，随距离变柔和；更远处使用柔和级联。需要光线追踪。"
+msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgstr "光线追踪阳光阴影：接触处清晰，随距离变柔和。需要光线追踪。"
 
 msgid "Light portraits and the character editor with a fixed warm sun and its shadows."
 msgstr "用固定的暖色阳光及其阴影照亮肖像和角色编辑器。"
@@ -4882,12 +4876,11 @@ msgstr "阳光阴影技术"
 msgid "Soft cascades"
 msgstr "柔和级联"
 
-msgid "Ray traced + cascades"
-msgstr "光线追踪 + 级联"
+msgid "Ray traced"
+msgstr "光线追踪"
 
-#. machine-translated
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass shadows too, and soft cascades further away (needs ray tracing, turns on indirect light)."
-msgstr "延伸到地平线的柔和级联贴图，或从镜头附近的每个像素向太阳发出一条光线：离投射物越近越清晰，草也有阴影，更远处使用柔和级联（需要光线追踪，会开启间接光）。"
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "延伸到地平线的柔和级联贴图，或从每个像素向太阳发出一条光线：离投射物越近越清晰，草也有阴影（需要光线追踪）。"
 
 msgid "Ambient occlusion technique"
 msgstr "环境光遮蔽技术"
@@ -4958,9 +4951,8 @@ msgstr "每个档次默认都是 MetalFX 时间性；空间性的行是明确的
 msgid ": technique"
 msgstr "：技术"
 
-#. machine-translated
-msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
-msgstr "阳光阴影：关闭、游戏的级联，或 Meitou 的阴影，柔和延伸到地平线或在镜头附近光线追踪。灯光阴影在其中。"
+msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
+msgstr "阳光阴影：关闭、游戏的级联，或 Meitou 的阴影，柔和延伸到地平线或光线追踪。灯光阴影在其中。"
 
 msgid "Automatic ({1})"
 msgstr "自动（{1}）"

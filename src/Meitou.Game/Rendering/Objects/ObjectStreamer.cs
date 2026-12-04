@@ -124,6 +124,11 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public ObjectMaterialSet? Materials;
 
         /// <summary>
+        /// Resolved, but not drawn yet: some of its textures are still loading (<see cref="LoadingBuildings"/>).
+        /// </summary>
+        public bool TexturesPending;
+
+        /// <summary>
         /// Whether it stands in a loaded building's interior, as last found (<c>WorldObjectRenderer.InInterior</c>); one object, so a view recorded
         /// on another thread reads it whole.
         /// </summary>

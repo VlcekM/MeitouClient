@@ -2634,15 +2634,14 @@ msgstr "フリーカメラモードでカメラを上げます。"
 msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
 msgstr "近くの地面を、影を落とす実際の凹凸や尾根に盛り上げます。"
 
-msgid "Ray traced + cascades"
-msgstr "レイトレーシング + カスケード"
+msgid "Ray traced"
+msgstr "レイトレーシング"
 
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "レイトレースのプローブ、またはカメラ付近にトレースしたレイの細かなキャッシュを持つ、壁の外へ移したプローブ。"
 
-#. machine-translated
-msgid "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. Needs ray tracing."
-msgstr "カメラ付近はレイトレースの太陽の影：接触部ではくっきり、距離とともに柔らかく。遠くは柔らかいカスケード。レイトレーシングが必要です。"
+msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgstr "レイトレースの太陽の影：接触部ではくっきり、距離とともに柔らかく。レイトレーシングが必要です。"
 
 msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
 msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。GTAO が必要です。"
@@ -3073,9 +3072,8 @@ msgstr "縁を滑らかにし、描画を拡大します。有効：{1}"
 msgid "Sneak attack"
 msgstr "不意打ち"
 
-#. machine-translated
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass shadows too, and soft cascades further away (needs ray tracing, turns on indirect light)."
-msgstr "地平線まで届く柔らかいカスケードマップ、またはカメラ付近の各ピクセルから太陽へのレイ：投影元に近いほどくっきり、草の影も。遠くは柔らかいカスケード（レイトレーシングが必要、間接光をオン）。"
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "地平線まで届く柔らかいカスケードマップ、または各ピクセルから太陽へのレイ：投影元に近いほどくっきり、草の影も（レイトレーシングが必要）。"
 
 msgid "Soft cascades"
 msgstr "柔らかいカスケード"
@@ -3350,9 +3348,8 @@ msgstr "2 番目の速度ボタン（矢印 2 つ）とそのキーのゲーム�
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "3 番目の速度ボタン（矢印 3 つ）とそのキーのゲーム速度（ゲーム：5x）。高速には高性能なプロセッサーが必要です。処理が追いつかない場合、ゲームは選んだ速度より遅くなります。"
 
-#. machine-translated
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades further away (needs ray tracing and turns on global illumination)."
-msgstr "ゲームのカスケード、地平線まで届く Meitou の柔らかいカスケード、または近くはレイトレーシングで遠くは柔らかいカスケード（レイトレーシングが必要で、グローバルイルミネーションをオンにします）。"
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "ゲームのカスケード、地平線まで届く Meitou の柔らかいカスケード、またはレイトレーシングの影（レイトレーシングが必要です）。"
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "カメラを回転させている間、その回転軸に表示される緑のマーカー（ゲーム：オン）。"
@@ -3429,9 +3426,8 @@ msgstr "フルスクリーンでシーンを描画するサイズ。ニアレス
 msgid "The sky's light in shade, at night and indoors."
 msgstr "日陰、夜間、屋内での空の光。"
 
-#. machine-translated
-msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
-msgstr "太陽の影：オフ、ゲームのカスケード、または Meitou の影（地平線まで届く柔らかい影か、カメラ付近のレイトレーシング）。ランプの影は屋内にあります。"
+msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
+msgstr "太陽の影：オフ、ゲームのカスケード、または Meitou の影（地平線まで届く柔らかい影かレイトレーシング）。ランプの影は屋内にあります。"
 
 #. machine-translated
 msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
@@ -3506,11 +3502,11 @@ msgstr "町は予定どおりに動く"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "1 時間以上たってから戻ると、町の人々はその日の予定どおりの場所にいます。夜はベッド、カウンター、持ち場や席に。ゲームでは立ち去ったときの場所にいます。"
 
+msgid "Traced (ray tracing)"
+msgstr "トレース（レイトレーシング）"
+
 msgid "Traced grass shadows"
 msgstr "レイトレーシングによる草の影"
-
-msgid "Traced near, cascades far"
-msgstr "近くはレイトレーシング、遠くはカスケード"
 
 msgid "Traced sun shadows"
 msgstr "レイトレーシングによる太陽の影"
@@ -3999,9 +3995,6 @@ msgstr "luckyren モード"
 msgid "metal textures"
 msgstr "金属テクスチャ"
 
-msgid "near, cascades far"
-msgstr "近く、遠くはカスケード"
-
 msgid "night only"
 msgstr "夜のみ"
 
@@ -4155,9 +4148,8 @@ msgstr "ゲームの陽炎は暑い天候で遠くの物体を数ピクセルず
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
 msgstr "ゲームの影はカスケードの解像度で止まるため、小さな物体が浮いて見えます。Meitou は深度から短い太陽の影をフル解像度、ノイズなしで加え、キャラクターにも適用します（装甲板、ストラップ、地面の足）。デフォルトはオフ：画面に映らないものは影を落としません。カスケードについては、レイトレーシングによる太陽の影がそのまま保ちます"
 
-#. machine-translated
-msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray tracing and Indirect light; off by default)"
-msgstr "ゲームの太陽の影はカスケードマップから作られ、テクセル次第で柔らかくもブロック状にもなります。Meitou はカメラ付近の照らされた各ピクセルから太陽へ光線をトレースし、太陽の実際の大きさでぼかし、毎フレーム同じ結果にします。影は落とす物体に近いほど鋭く、キャラクターは自分自身に正確に影を落とし、草は地面に影を落とします。遠くは柔らかいカスケードが引き継ぎます（レイトレーシング対応 GPU と間接光が必要。デフォルトはオフ）"
+msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by default)"
+msgstr "ゲームの太陽の影はカスケードマップから作られ、テクセル次第で柔らかくもブロック状にもなります。Meitou はあらゆる距離の照らされた各ピクセルから太陽へ光線をトレースし、太陽の実際の大きさでぼかし、毎フレーム同じ結果にします。影は落とす物体に近いほど鋭く、キャラクターは自分自身に正確に影を落とし、草は地面に影を落とします（レイトレーシング対応 GPU と間接光が必要。デフォルトはオフ）"
 
 msgid "the game's water is a flat plane with scrolled normal maps; Meitou adds wind-driven waves, breakers that roll in along the depth, break into foam and run up the beach, and foam on the crests (visual only: the water stays at its height for the game)"
 msgstr "ゲームの水はノーマルマップをスクロールさせた平らな面です。Meitou は風による波、深さに沿って押し寄せ泡となって砕け浜を駆け上がる砕波、波頭の泡を加えます（見た目のみ：ゲーム上の水の高さは変わりません）"

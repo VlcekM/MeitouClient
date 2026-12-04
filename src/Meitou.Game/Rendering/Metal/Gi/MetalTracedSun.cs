@@ -69,9 +69,9 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
 
         /// <summary>
         /// The eye relative to the traced origin (w the sun's tangent), towards the sun (w the ray's length), the size (w a pixel's width per unit of
-        /// depth), the grass's ray constants.
+        /// depth), the grass's ray constants, the foliage's generated levels, the fine and the middle terrain grids' squares.
         /// </summary>
-        public Vector4 Eye, Sun, Size, Grass;
+        public Vector4 Eye, Sun, Size, Grass, Lod, Fine, Mid;
     }
 
     /// <summary>
@@ -94,18 +94,6 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         /// The cells worked on (unused over the whole picture).
         /// </summary>
         public fixed uint Cells[64];
-    }
-
-    /// <summary>
-    /// The sun map kernel's constants (<see cref="TracedSunVolume"/>'s <c>Params</c>).
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential)]
-    struct VolumeParams
-    {
-        /// <summary>
-        /// The eye relative to the traced origin, towards the sun, the plane's axes, the three layers, the texels and the layers traced.
-        /// </summary>
-        public Vector4 Eye, Sun, Right, Up, Layer0, Layer1, Layer2, Size;
     }
 
     #endregion
@@ -159,6 +147,9 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
             Sun = new Vector4(Vector3.Normalize(toSun), RayLength),
             Size = new Vector4(width, height, 0, pixelSlope),
             Grass = scene.GrassRayParams,
+            Lod = scene.FoliageLodParams,
+            Fine = scene.FineTerrainSquare,
+            Mid = scene.MidTerrainSquare,
         };
         cmd.BindPipeline(_maskPass.Pipeline);
         var e = cmd.ComputeEncoder();
@@ -217,6 +208,16 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     #region Sun map
 
     /// <summary>
+    /// This frame's movers, as the scene gives them and as the sun map's cache takes them.
+    /// </summary>
+    readonly List<(Vector3 Centre, float Radius)> _movers = [];
+
+    /// <summary>
+    /// The same, as world spheres.
+    /// </summary>
+    readonly List<Vector4> _moverSpheres = [];
+
+    /// <summary>
     /// The shadow pass's sun map for what draws no traced pixel: rays from a plane towards the sun, one per texel of the nested squares, the distance
     /// to the first caster (<see cref="TracedSunVolume"/>).
     /// </summary>
@@ -225,18 +226,11 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (scene.Top is null || shadow.TracedVolume is not { } volume) return;
 
         Make();
-        var m = shadow.SunMap;
-        var p = new VolumeParams
-        {
-            Eye = new Vector4(shadow.VolumeEye - scene.Origin, 0),
-            Sun = new Vector4(m.ToSun, ShadowPass.SunMapRayLength),
-            Right = new Vector4(m.Right, ShadowPass.SunMapHeight),
-            Up = new Vector4(m.Up, 0),
-            Layer0 = m.Layers[0],
-            Layer1 = m.Layers[1],
-            Layer2 = m.Layers[2],
-            Size = new Vector4(ShadowPass.SunMapTexels, shadow.SunMapMask, 0, 0),
-        };
+        _movers.Clear();
+        _moverSpheres.Clear();
+        scene.CollectMovers(_movers);
+        foreach (var (centre, radius) in _movers) _moverSpheres.Add(new Vector4(centre, radius));
+        var p = TracedSunVolume.Params.For(shadow, scene.Origin, scene.GroundHash, scene.SunChanges, CollectionsMarshal.AsSpan(_moverSpheres));
 
         var cmd = (MetalCommandList)ctx.BeginNative("traced sun volume");
         cmd.BindPipeline(_volumePass.Pipeline);
@@ -245,6 +239,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         e.SetBuffer(scene.Records, 0, 1);
         SetConstants(e, p, 2);
         e.SetTexture(ctx.TextureAt(volume), 3);
+        e.SetTexture(ctx.TextureAt(shadow.SunMapCache!.Texture), 4);
         var program = _volumePass.Program;
         cmd.BindBindlessTable(new GpuProgram(program.Info.Index, program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
         cmd.UseResources(scene.Resident, scene.Resident.Length);

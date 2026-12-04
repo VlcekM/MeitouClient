@@ -10,10 +10,16 @@ namespace Meitou.Game.Rendering.Metal.Gi;
 /// <summary>
 /// A square height-field grid of <c>cells</c> x <c>cells</c> quads of <c>spacing</c> round a centre for the Metal traced scene, as
 /// <see cref="GiScene"/>'s grid (docs/render-gi.md "Scene and lifetime"): sampled on a worker (the fine grid along the drawn ground's smooth
-/// surface), then built into a bottom level; sampled again when the eye leaves the middle eighth.
+/// surface), then built into a bottom level; sampled again when the eye leaves the middle eighth, or when the finer grid <paramref name="holeOf"/>
+/// whose ground it leaves (its vertices there sunk, as <see cref="TerrainTiles"/>' are) moved.
 /// </summary>
-sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, float spacing) : IDisposable
+sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, float spacing, MetalTerrainGrid? holeOf = null) : IDisposable
 {
+    /// <summary>
+    /// The finer grid's square the last sampling was asked with.
+    /// </summary>
+    Vector4 _requestedHole;
+
     /// <summary>
     /// The grid's index buffer (the same triangles for every build; null until the first).
     /// </summary>
@@ -51,9 +57,27 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
     public Vector3 Centre { get; private set; }
 
     /// <summary>
-    /// Whether this is the fine grid (spacing under 100).
+    /// The traced sun's mask of the grid: the fine one's, or the coarse one's for the middle and the coarse grids.
     /// </summary>
-    public bool Fine => spacing < 100;
+    public byte Mask => spacing < TracedSunShaders.MidTerrainSpacing ? TracedSunShaders.TerrainFine : TracedSunShaders.TerrainCoarse;
+
+    /// <summary>
+    /// The grid follows the drawn ground's curved outline: the fine one; the others take the heights between the samples straight, as the far ground
+    /// is drawn.
+    /// </summary>
+    bool Smooth => spacing < TracedSunShaders.MidTerrainSpacing;
+
+    /// <summary>
+    /// The square, in world units, of the grid last asked for (x and z of its least corner, then of its greatest); zero before the first.
+    /// </summary>
+    public Vector4 Requested => _hasRequested
+        ? new Vector4(_requested.X - Side / 2, _requested.Z - Side / 2, _requested.X + Side / 2, _requested.Z + Side / 2)
+        : default;
+
+    /// <summary>
+    /// The finer grid's requested square less one of this grid's quads (the two overlap and leave no gap); zero without one.
+    /// </summary>
+    Vector4 Hole => holeOf?.Requested is { } s && s != default ? s + new Vector4(spacing, spacing, -spacing, -spacing) : default;
 
     /// <summary>
     /// Whether the last <see cref="Update"/> built a new bottom level.
@@ -66,6 +90,12 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
     float Side => cells * spacing;
 
     /// <summary>
+    /// The square the grid covers, relative to <paramref name="origin"/>: x and z of its least corner, then of its greatest (zero without a grid).
+    /// </summary>
+    public Vector4 Square(Vector3 origin) => Bottom is null ? default
+        : new Vector4(Centre.X - Side / 2 - origin.X, Centre.Z - Side / 2 - origin.Z, Centre.X + Side / 2 - origin.X, Centre.Z + Side / 2 - origin.Z);
+
+    /// <summary>
     /// Builds a finished grid into <paramref name="builds"/> and starts sampling a new one when the eye left the middle eighth of the last; the first
     /// grid is made at once.
     /// </summary>
@@ -75,14 +105,16 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
         if (_job is { IsCompleted: true }) Install(builds);
 
         var wanted = new Vector3(MathF.Round(eye.X / spacing) * spacing, 0, MathF.Round(eye.Z / spacing) * spacing);
-        bool far = !_hasRequested || heights.Version != _heightsVersion
+        var hole = Hole;
+        bool far = !_hasRequested || heights.Version != _heightsVersion || hole != _requestedHole
             || MathF.Max(MathF.Abs(wanted.X - _requested.X), MathF.Abs(wanted.Z - _requested.Z)) > Side / 8;
         if (!far || _job is not null) return;
 
         _hasRequested = true;
         _heightsVersion = heights.Version;
         _requested = wanted;
-        _job = Task.Run(() => (wanted, Sample(wanted, heights)));
+        _requestedHole = hole;
+        _job = Task.Run(() => (wanted, Sample(wanted, heights, hole)));
 
         // The first grid at once: the first frames see the terrain.
         if (Bottom is null) Install(builds);
@@ -101,7 +133,7 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
     /// <summary>
     /// The heights round <paramref name="centre"/>, a vertex per grid corner, relative to it.
     /// </summary>
-    Vector3[] Sample(Vector3 centre, HeightSnapshot heights)
+    Vector3[] Sample(Vector3 centre, HeightSnapshot heights, Vector4 hole)
     {
         int n = cells + 1;
         var p = new Vector3[n * n];
@@ -112,7 +144,8 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
             for (int i = 0; i < n; i++)
             {
                 float x = centre.X - half + i * spacing, z = centre.Z - half + j * spacing;
-                float y = Fine ? heights.SmoothHeightAt(x, z) : heights.HeightAt(x, z);
+                bool sunk = hole.Z > hole.X && x > hole.X && x < hole.Z && z > hole.Y && z < hole.W;
+                float y = sunk ? TracedSunShaders.SunkTerrainHeight : Smooth ? heights.SmoothHeightAt(x, z) : heights.HeightAt(x, z);
                 p[j * n + i] = new Vector3(x - centre.X, y, z - centre.Z);
             }
         }

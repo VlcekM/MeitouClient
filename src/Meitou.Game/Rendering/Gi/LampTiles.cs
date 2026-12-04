@@ -21,9 +21,15 @@ sealed unsafe class LampTiles : IDisposable
     #region Atlas
 
     /// <summary>
-    /// The atlas's side in texels.
+    /// The atlas's largest side in texels.
     /// </summary>
     public const int AtlasSize = 8192;
+
+    /// <summary>
+    /// The atlas's side when made: it doubles (<see cref="Grow"/>) when a tile finds no room, up to <see cref="AtlasSize"/>. At 8192 from the
+    /// start it held 128 MB of video memory by day with a handful of lamps; the carried lamps' slots take a quarter of 2048.
+    /// </summary>
+    const int StartSize = 2048;
 
     /// <summary>
     /// The smallest tile's side: the unit tile places are given in.
@@ -43,12 +49,17 @@ sealed unsafe class LampTiles : IDisposable
     /// <summary>
     /// The tiles: per texel the distance to the first hit over the lamp's reach (1: nothing).
     /// </summary>
-    readonly GpuTexture _atlas;
+    GpuTexture _atlas;
+
+    /// <summary>
+    /// The atlas's side now.
+    /// </summary>
+    int _size = StartSize;
 
     /// <summary>
     /// The atlas's free squares.
     /// </summary>
-    readonly Squares _squares = new(AtlasSize);
+    readonly Squares _squares = new(StartSize);
 
     /// <summary>
     /// The fill kernel, the atlas cleared to nothing hit and the carried lamps' slots taken.
@@ -64,16 +75,7 @@ sealed unsafe class LampTiles : IDisposable
             (3, DescriptorType.StorageImage),
         ], GpuSetLayout.Bindless);
         _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "lamp tile fill"));
-        var use = TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst;
-
-        // The atlas's move into the general layout goes on the clear's own buffer: made mid-frame (the first frame with tiled lamps), it went on the
-        // frame's pre-frame buffer, which runs after this one, and its move from the undefined layout let the driver drop the clear.
-        var cmd = ctx.Device.BeginImmediate();
-        _atlas = ctx.CreateTexture(new TextureDesc(InternalFormat.R16, AtlasSize, AtlasSize, Use: use, Name: "lamp tiles"), cmd);
-        var clear = new ClearColorValue(1f, 1f, 1f, 1f);
-        var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1);
-        ctx.Device.Vk.CmdClearColorImage(cmd, ctx.Device.NativeImage(_atlas), ImageLayout.General, &clear, 1, &range);
-        ctx.Device.EndImmediate(cmd);
+        _atlas = MakeAtlas(StartSize, null);
 
         for (int i = 0; i < MovingSlots; i++)
         {
@@ -86,6 +88,53 @@ sealed unsafe class LampTiles : IDisposable
     /// The tiles' atlas.
     /// </summary>
     public GpuTexture Atlas => _atlas;
+
+    /// <summary>
+    /// An atlas of <paramref name="size"/> cleared to nothing hit, with <paramref name="from"/>'s texels copied into its corner. The move into the
+    /// general layout goes on the clear's own buffer: made mid-frame (the first frame with tiled lamps), it went on the frame's pre-frame buffer,
+    /// which runs after this one, and its move from the undefined layout let the driver drop the clear.
+    /// </summary>
+    GpuTexture MakeAtlas(int size, GpuTexture? from)
+    {
+        var use = TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst | TextureUse.TransferSrc;
+        var cmd = _ctx.Device.BeginImmediate();
+        var atlas = _ctx.CreateTexture(new TextureDesc(InternalFormat.R16, size, size, Use: use, Name: "lamp tiles"), cmd);
+        var clear = new ClearColorValue(1f, 1f, 1f, 1f);
+        var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1);
+        _ctx.Device.Vk.CmdClearColorImage(cmd, _ctx.Device.NativeImage(atlas), ImageLayout.General, &clear, 1, &range);
+        if (from is not null) CopyCorner(cmd, from, atlas);
+        _ctx.Device.EndImmediate(cmd);
+
+        return atlas;
+    }
+
+    /// <summary>
+    /// <paramref name="from"/>'s texels into the same places of <paramref name="to"/>, after the clear before it.
+    /// </summary>
+    void CopyCorner(CommandBuffer cmd, GpuTexture from, GpuTexture to)
+    {
+        var after = AccessFlags.TransferWriteBit | AccessFlags.TransferReadBit;
+        var barrier = new MemoryBarrier(StructureType.MemoryBarrier, null, AccessFlags.TransferWriteBit, after);
+        _ctx.Device.Vk.CmdPipelineBarrier(cmd, PipelineStageFlags.TransferBit, PipelineStageFlags.TransferBit, 0, 1, &barrier, 0, null, 0, null);
+        var layers = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, 0, 1);
+        var region = new ImageCopy(layers, default, layers, default, new Extent3D((uint)from.Desc.Width, (uint)from.Desc.Height, 1));
+        _ctx.Device.Vk.CmdCopyImage(cmd, _ctx.Device.NativeImage(from), ImageLayout.General, _ctx.Device.NativeImage(to), ImageLayout.General, 1,
+            &region);
+    }
+
+    /// <summary>
+    /// The atlas twice as wide, the tiles kept where they are: the device is let finish what it was writing into the old one (the frames in
+    /// flight), which is copied into the new one's corner and freed after them.
+    /// </summary>
+    void Grow()
+    {
+        _ctx.Device.WaitIdle();
+        var old = _atlas;
+        _size *= 2;
+        _atlas = MakeAtlas(_size, old);
+        _squares.Grow();
+        old.Dispose();
+    }
 
     /// <summary>
     /// The tiles held and last frame's fill, for the console.
@@ -119,14 +168,38 @@ sealed unsafe class LampTiles : IDisposable
         readonly HashSet<(int X, int Y)>[] _free;
 
         /// <summary>
+        /// The level of the whole atlas now.
+        /// </summary>
+        int _top;
+
+        /// <summary>
         /// One free square of <paramref name="size"/>.
         /// </summary>
         public Squares(int size)
         {
             int levels = Level(size) + 1;
-            _free = new HashSet<(int, int)>[levels];
-            for (int i = 0; i < levels; i++) _free[i] = [];
+            _free = new HashSet<(int, int)>[Level(AtlasSize) + 1];
+            for (int i = 0; i < _free.Length; i++) _free[i] = [];
             _free[levels - 1].Add((0, 0));
+            _top = levels - 1;
+        }
+
+        /// <summary>
+        /// The atlas doubled: the old one is the new one's first quarter, the three others free (joined with it when it was free whole).
+        /// </summary>
+        public void Grow()
+        {
+            int side = MinTile << _top;
+            _top++;
+            if (_free[_top - 1].Remove((0, 0)))
+            {
+                _free[_top].Add((0, 0));
+                return;
+            }
+
+            _free[_top - 1].Add((side, 0));
+            _free[_top - 1].Add((0, side));
+            _free[_top - 1].Add((side, side));
         }
 
         /// <summary>
@@ -136,8 +209,8 @@ sealed unsafe class LampTiles : IDisposable
         {
             (x, y) = (0, 0);
             int want = Level(size), at = want;
-            while (at < _free.Length && _free[at].Count == 0) at++;
-            if (at == _free.Length) return false;
+            while (at <= _top && _free[at].Count == 0) at++;
+            if (at > _top) return false;
 
             var pick = _free[at].First();
             _free[at].Remove(pick);
@@ -159,7 +232,7 @@ sealed unsafe class LampTiles : IDisposable
         public void Release(int x, int y, int size)
         {
             int level = Level(size);
-            while (level + 1 < _free.Length)
+            while (level + 1 <= _top)
             {
                 int parent = MinTile << (level + 1), px = x & ~(parent - 1), py = y & ~(parent - 1), s = MinTile << level;
                 (int, int)[] siblings = [(px, py), (px + s, py), (px, py + s), (px + s, py + s)];
@@ -651,6 +724,13 @@ sealed unsafe class LampTiles : IDisposable
         foreach (var e in _stale)
         {
             Clear(e);
+            if (_squares.Allocate(size, out x, out y)) return true;
+        }
+
+        // Full of tiles this frame's lamps use: the atlas grows while it can.
+        while (_size < AtlasSize)
+        {
+            Grow();
             if (_squares.Allocate(size, out x, out y)) return true;
         }
 

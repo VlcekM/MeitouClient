@@ -53,6 +53,15 @@ public sealed unsafe partial class FoliageRenderer
     public const float DefaultLodTolerance = 4f;
 
     /// <summary>
+    /// What the traced sun's rays need of the generated levels (<see cref="Gi.TracedSunShaders"/> <c>lod</c>): x the most pixels a drawn level may
+    /// deviate from the mesh the rays see (the tolerance, times <see cref="ScreenLodMultiple"/> with <see cref="ScreenLod"/>; 0 without levels),
+    /// y where that grows with the distance (<see cref="LodFarDistance"/>; 0: never).
+    /// </summary>
+    internal Vector4 RayLodParams => Lod && LodPixelsPerRadian > 0 && LodTolerance > 0
+        ? new Vector4(LodTolerance * (ScreenLod ? ScreenLodMultiple : 1), LodFar ? LodFarDistance : 0, 0, 0)
+        : default;
+
+    /// <summary>
     /// How many radii of the mesh one radian of shading deviation (<see cref="FoliageLodSet.NormalAngles"/>) counts as in a level's deviation.
     /// </summary>
     public float LodNormalWeight { get; set; } = 0.02f;
@@ -171,7 +180,7 @@ public sealed unsafe partial class FoliageRenderer
                     count[l] = levels[l - 1].Length;
                     total += count[l];
                 }
-                var indices = DeviceBuffer.Create(Gpu, (ulong)total * sizeof(uint), BufferUse.Index, MeshAllocationName);
+                var indices = DeviceBuffer.Create(Gpu, (ulong)total * sizeof(uint), BufferUse.Index | _rays.Input, MeshAllocationName);
                 ulong at = 0;
                 for (int l = 1; l < set.Levels; l++)
                 {
@@ -268,6 +277,26 @@ public sealed unsafe partial class FoliageRenderer
             return _lodView.Ortho ? g.MaxRadius * relative[level + 1] * scale <= tolerance * 0.99f : near >= g.MaxRadius * (1 + need) * 1.01f;
         }
         return Allowed(e.Level) && !Surpassed(e.Level);
+    }
+
+    /// <summary>
+    /// The generated level the main view draws an instance of <paramref name="g"/> at, its bounding sphere <paramref name="sphere"/>, seen from
+    /// <paramref name="eye"/>: the cull kernel's choice (<c>LodSelected</c>), the coarsest level whose deviation in pixels stays within the tolerance
+    /// (grown past <see cref="LodFarDistance"/>); 0 without levels. The traced sun takes the rocks at it: traced whole, a far rock's shadow and its
+    /// drawn level's sides did not meet.
+    /// </summary>
+    int RayLevel(FoliageGroup g, Vector4 sphere)
+    {
+        if (!LodWanted || !g.Asset.Terrain || g.Asset.Lod is not { } lod || !(LodPixelsPerRadian > 0) || !(LodTolerance > 0)) return 0;
+
+        var errors = ScreenLod ? lod.Effective(LodTolerance, ScreenLodTriPixels, ScreenLodMultiple) : lod.Relative;
+        float distance = MathF.Max(Vector3.Distance(new Vector3(sphere.X, sphere.Y, sphere.Z), _rayEye) - sphere.W, 1);
+        float pixels = sphere.W * LodPixelsPerRadian / distance;
+        float tolerance = LodTolerance * (LodFar && LodFarDistance > 0 ? MathF.Max(1, distance / LodFarDistance) : 1);
+        int level = 0;
+        while (level + 1 < lod.Levels && errors[level + 1] * pixels <= tolerance) level++;
+
+        return level;
     }
 
     /// <summary>

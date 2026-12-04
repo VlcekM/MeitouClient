@@ -2099,12 +2099,16 @@ static partial class TerrainShaders
                 // The coarsest level has none to blend towards: the layers' share rises over its edge instead.
                 if (k == uBakeLevels - 1) cacheLive = max(cacheLive, bakeEdge(k, texWorld.xz));
                 if (cacheLive >= 1.0) k = uBakeLevels;
-                // Only a level at most twice as coarse as the biased footprint is read (the layers' sampler takes the bias, so a coarser cache is the blurry patch beside
-                // sharp layers: a close ground beyond the fine levels' square, a raised eye): beyond that the layers are shaded, mixed in over the next half level
-                // (cacheLive) so the cache does not end in a line against sharp layers.
-                float tooCoarse = float(k) - level - 1.0;
-                if (k < uBakeLevels && tooCoarse >= 0.5) k = uBakeLevels;
-                else if (k < uBakeLevels) cacheLive = max(cacheLive, smoothstep(0.0, 0.5, tooCoarse));
+                // The cache is read no coarser than the layers' sampler takes them (with the bias): the level read (k, blended towards k + 1 by t) past the
+                // biased footprint's level is blur the layers have not. A level's square is 2048 texels, so beyond the fine squares the held level is coarser:
+                // read there up to 1.5 levels over, the ground was blurred in bands at those squares' edges, which a camera moving forward drew the ground
+                // through (Observed, 1440p DLSS 0.67). Over a quarter level past the footprint's the layers are mixed in (cacheLive), so the cache does not end
+                // in a line against sharp layers; beyond it the layers are shaded.
+                const float BakeExcess = 0.25;
+                float read = float(k) + (k + 1 < uBakeLevels && bakeHolds(k + 1, texWorld.xz) ? t : 0.0);
+                float excess = read - level;
+                if (k < uBakeLevels && excess >= BakeExcess) k = uBakeLevels;
+                else if (k < uBakeLevels) cacheLive = max(cacheLive, smoothstep(0.0, BakeExcess, excess));
                 if (k < uBakeLevels)
                 {
                     #ifdef RELIEF_PASS

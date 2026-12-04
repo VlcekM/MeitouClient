@@ -110,11 +110,22 @@ static class TracedSunShaders
     /// </summary>
     const byte Solids = Objects | Foliage | SmallFoliage | Characters | Moving;
 
+
     /// <summary>
     /// What the visibility volume's rays see besides the terrain (<see cref="TracedSunVolume"/>): every solid the surfaces' rays see; no grass (a ray
     /// from the air).
     /// </summary>
     public const byte VolumeSolids = Solids;
+
+    /// <summary>
+    /// What of <see cref="VolumeSolids"/> stands still, which the sun map keeps from frame to frame (<see cref="TracedSunCache"/>).
+    /// </summary>
+    public const byte VolumeStill = Objects | Foliage | SmallFoliage;
+
+    /// <summary>
+    /// What of <see cref="VolumeSolids"/> moves, which the sun map traces every frame.
+    /// </summary>
+    public const byte VolumeMovers = Characters | Moving;
 
     /// <summary>
     /// The fine terrain grid (smooth, 8 apart: <see cref="GiScene"/>) is asked from a point this many units above the surface, plus a share of the
@@ -125,14 +136,52 @@ static class TracedSunShaders
     const float FineTerrainLift = 3;
 
     /// <summary>
-    /// The fine terrain grid's lift per unit of distance from the eye.
+    /// The fine terrain grid's lift per unit of distance from the eye. At 0.002 (11 units at 4000) a far hill's or rock's shadow came loose from its
+    /// foot: the lifted rays saw over the ridge that cast it, and the shadow broke into pieces with lit gaps.
     /// </summary>
-    const float FineTerrainLiftPerUnit = 0.002f;
+    const float FineTerrainLiftPerUnit = 0.0005f;
 
     /// <summary>
-    /// The coarse terrain grid (160 apart) is asked from this far along the ray.
+    /// The coarse terrain grid's quads a side and their spacing (the grid is 40960 units across; the fine one, <see cref="FineTerrainCells"/> quads 8 apart, covers
+    /// 4096 round the eye). At 160 apart (256 quads) it held no ridge or dune smaller than its blind range, so past the fine grid the hills lost the shadows the
+    /// cascades gave them; at 40 apart, asked from 80, the heightmap's slope stood in front of the cliffs' rocks and shadowed their faces in wedges
+    /// (docs/render-shadows.md "Traced sun").
     /// </summary>
-    const float CoarseTerrainBlind = 320;
+    internal const int CoarseTerrainCells = 512;
+
+    /// <summary>
+    /// The fine terrain grid's quads a side, 8 apart (8192 across, 4096 round the eye). With 512 (2048 round the eye) a hill 3000 units off cast
+    /// its shadow from the coarse grid's 80-unit facets, a triangle with straight edges where the drawn hill is round.
+    /// </summary>
+    internal const int FineTerrainCells = 1024;
+
+    /// <summary>
+    /// The coarse terrain grid's spacing (see <see cref="CoarseTerrainCells"/>).
+    /// </summary>
+    internal const float CoarseTerrainSpacing = 80;
+
+    /// <summary>
+    /// The middle terrain grid's quads a side and their spacing (24576 across, at least 10240 round the eye): past the fine grid, over the streamed
+    /// heights (18 apart) and the world grid's (144 apart) beyond them, taken straight between the samples as the far ground is drawn; the coarse
+    /// grid is sunk under it (<see cref="TerrainTiles"/>' hole). Under the coarse mask (no mask bit is free). The coarse grid, asked from one of its
+    /// quads on, missed a far hill's shadow on its own foot that the ground itself casts (docs/render-shadows.md "Traced sun").
+    /// </summary>
+    internal const int MidTerrainCells = 768;
+
+    /// <summary>
+    /// The middle terrain grid's spacing (see <see cref="MidTerrainCells"/>).
+    /// </summary>
+    internal const float MidTerrainSpacing = 32;
+
+    /// <summary>
+    /// A vertex of a grid inside a finer grid's square takes this height: its triangles lie far under the ground, where no ray from it goes.
+    /// </summary>
+    internal const float SunkTerrainHeight = -20000;
+
+    /// <summary>
+    /// The coarse terrain grid is asked from this far along the ray (two of its quads: its facets' error from the fine grid).
+    /// </summary>
+    internal const float CoarseTerrainBlind = 2 * CoarseTerrainSpacing;
 
     /// <summary>
     /// World units: the most the drawn ground's relief displaces it from the heightmap (GroundRelief's max depth at the deepest setting), what
@@ -221,6 +270,9 @@ static class TracedSunShaders
             vec4 sun;          // xyz: towards the sun, w: the ray's length
             vec4 size;         // width, height, the frame, a pixel's width per unit of depth
             vec4 grass;        // x: how far from the eye grass is traced (0: none), y: the blades' tallest, z: what a blade's own ray does not see of other blades, w: the fade past that
+            vec4 lod;          // x: the most pixels a drawn rock level may deviate from the mesh the rays see (0: no levels), y: past which distance that grows with it (0: never)
+            vec4 fine;         // the fine terrain grid's square relative to the traced origin: x and z of its least corner, then of its greatest (zero: no grid)
+            vec4 mid;          // the middle terrain grid's square, the same way
         } p;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
@@ -267,7 +319,8 @@ static class TracedSunShaders
         // starts in or right under such a part (one within 12 units): the ground where a hidden wall stands, the foot of a wall under hidden eaves, which
         // were a dark band round a viewed building's floor. Asked only of a ray a hidden part blocks.
         // street: a face of a viewed building's shell turned to the outside (surface bit 30): every hidden part is passed.
-        float solidBlocks(vec3 o, vec3 dir, float tMin, bool open, bool street)
+        // inside: how far a ray may leave a rock from within before that rock counts (see visibility).
+        float solidBlocks(vec3 o, vec3 dir, float tMin, bool open, bool street, float inside)
         {
             rayQueryEXT q;
             if (street)
@@ -278,6 +331,12 @@ static class TracedSunShaders
             }
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, tMin, dir, p.sun.w);
             while (rayQueryProceedEXT(q)) if (CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+            if (inside > 0.0 && BLOCKED(q) && rayQueryGetIntersectionTEXT(q, true) < inside && !rayQueryGetIntersectionFrontFaceEXT(q, true)
+                && geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true)].kind == {{GeometryRecord.Terrain}}u)
+            {
+                rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, inside, dir, p.sun.w);
+                while (rayQueryProceedEXT(q)) if (CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+            }
             if (!open || !BLOCKED(q)
                 || !RECORD_HIDDEN(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true))) return HIT_T(q);
 
@@ -301,7 +360,7 @@ static class TracedSunShaders
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsCullFrontFacingTrianglesEXT, {{(int)Solids}}, o, 0.0, dir, {{F(BodyChord)}});
             while (rayQueryProceedEXT(q)) { }
             float leaves = HIT_T(q);
-            return solidBlocks(o, dir, leaves > 0.0 ? leaves + 0.002 : 0.0, false, false);
+            return solidBlocks(o, dir, leaves > 0.0 ? leaves + 0.002 : 0.0, false, false, 0.0);
         }
 
         // The ground's height fields. Their back faces are skipped as the probes' rays skip them (the drawn ground lies under the grid in a hollow), but an interior's are not: a room
@@ -329,6 +388,22 @@ static class TracedSunShaders
             // holds, and lifted onto it would see over the cliff.
             float grid = o.y + {{F(ReliefAmplitude)}} - rayQueryGetIntersectionTEXT(q, true);
             return vec3(o.x, min(grid, o.y), o.z) + lift;
+        }
+
+        // Where the middle and coarse grids (one mask) start to count along a ray: where the ray leaves the fine grid's square, whose ground they hold
+        // again coarser (their facets above the drawn ground in a hollow shadowed it); one quad of the grid that shades a point past the square on. With
+        // two coarse quads everywhere, the ground at a far ridge's foot saw the sun under the ridge: its shadow came loose in triangles with lit bands
+        // between them and the dark slope. From the start, a grid filling a cliff's notch narrower than its quads shadowed the notch's back.
+        float coarseStart(vec3 o, vec3 dir)
+        {
+            vec4 f = p.fine, m = p.mid;
+            if (f.z <= f.x) return {{F(CoarseTerrainBlind)}};
+            if (o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w)
+                return m.z > m.x && o.x >= m.x && o.x <= m.z && o.z >= m.y && o.z <= m.w ? {{F(MidTerrainSpacing)}} : {{F(CoarseTerrainSpacing)}};
+
+            float tx = dir.x > 0.0 ? (f.z - o.x) / dir.x : dir.x < 0.0 ? (f.x - o.x) / dir.x : 1e9;
+            float tz = dir.z > 0.0 ? (f.w - o.z) / dir.z : dir.z < 0.0 ? (f.y - o.z) / dir.z : 1e9;
+            return min(tx, tz);
         }
 
         // Grass: only as far as a ray can stay under the tallest blade. A blade's own ray (card) does not see the blades within the blind range, where the drawn card has swayed from
@@ -372,12 +447,16 @@ static class TracedSunShaders
             bool worn = receiver == 3u && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
             bool street = receiver != 3u && (surface.w & 1073741824u) != 0u;
             bool inside = street && side.y > 0.5 && enclosed(p.eye.xyz + at);
-            float t = receiver == 3u && dot(side, dir) < 0.0 ? (worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir)) : solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside);
+            // A rock drawn at a generated level (FoliageLod) lies up to the level's tolerance off the full rock the rays see: from under it a ray left
+            // through the full rock and shadowed its own surface, in dark caps and patches on far rocks the cascades never had (they draw the level). A rock
+            // left by a back face within that deviation is passed; one met by its front (the ground at its foot) still shadows.
+            float levelled = p.lod.x > 0.0 ? pixel * p.lod.x * (p.lod.y > 0.0 ? max(1.0, dist / p.lod.y) : 1.0) * slope : 0.0;
+            float t = receiver == 3u && dot(side, dir) < 0.0 ? (worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir)) : solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside, levelled);
             if (t <= 0.0)
             {
                 vec3 ground = terrainOrigin(o, dist);
                 t = terrainBlocks(ground, dir, {{(int)TerrainFine}}u, 0.0, interior);
-                if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, {{F(CoarseTerrainBlind)}}, interior);
+                if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, coarseStart(ground, dir), interior);
             }
             // Grass fades out over the last quarter of its reach, by how much it takes, not by noise.
             if (t <= 0.0 && dist < p.grass.x)

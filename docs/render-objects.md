@@ -84,6 +84,24 @@ biome pairs and foliage layouts rank by distance from the arrival, and what is o
 (`WorldTextureCache.Urgent`, `BackgroundWork.RunUrgent`). The terrain height window and the grass pages still follow only the eye.
 The simulation focus moves to the landing character at once, so its towns populate during the flight. On budgets up to 4, 6 and 8 GiB the world keeps at most zero, one and two other areas respectively.
 
+## Arriving buildings
+
+**Verified** (decompile): a building part's entity is made through the resource loader with its mesh loading in the background
+(`FUN_140449e60`, called from the part builder `FUN_14055e150`), hidden at once (`setVisible(false)`), and the building's count of loading
+parts (+0x230) goes up. The loader (`FUN_14044bf40`, each update) initialises up to 20 entities whose mesh is in and calls their callback; a
+part's (`FUN_140558b40`) counts it down, shows the part and sets its material (`Entity::setMaterial` → `SubEntity::setMaterial` →
+`Material::load(false)` → `Technique::_load` → `Pass::_load` → `TextureUnitState::_load`, OgreMain): the textures load on the main thread before
+the part is ever drawn. At 0 the building is marked loaded (+0x234) and its virtual +0x490 runs (`FUN_140559320`, navmesh/link upkeep). Each
+part shows when its own mesh is in; furniture, items and characters are separate objects with no wait on the building.
+
+Meitou (`LoadingBuildings`, `WorldObjectRenderer.Arriving`): an instance is not drawn (nor in shadows or the rays) until its textures are
+resident or known missing, as the game's part never shows untextured. Engine choice: a building with a part in range still waiting for its mesh
+or textures is held whole, with its layout's furniture, the items and contained buildings in its hull, the characters standing in it (not the
+player's, `InteriorView.HideInArriving`) and its interior mask (`MaskUsed`, which cut the ground to an untextured hole). Meitou's streaming
+orders meshes by distance and loads textures apart, so without this a town's small pieces and NPCs stood for seconds in the dark over bare,
+cut-away ground before the walls. **Observed** (new game, Stack's bar, tp from Spring, interior view held): before, NPCs, mugs, furniture and a
+grey hole for ~3 s; after, nothing of the bar until it appears whole.
+
 ## Shared texture images
 
 The object, foliage and character texture caches share images (`TextureShare`, per GPU context): a file one cache holds at the current quality

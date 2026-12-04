@@ -2634,15 +2634,14 @@ msgstr "Die Kamera im freien Kameramodus anheben."
 msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
 msgstr "Den nahen Boden zu echten Unebenheiten und Graten anheben, die Schatten werfen."
 
-msgid "Ray traced + cascades"
-msgstr "Raytracing + Kaskaden"
+msgid "Ray traced"
+msgstr "Raytracing"
 
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "Raytracing-Sonden oder die aus Wänden gerückten Sonden mit einem feinen Cache verfolgter Strahlen nahe der Kamera."
 
-#. machine-translated
-msgid "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. Needs ray tracing."
-msgstr "Raytracing-Sonnenschatten nahe der Kamera, scharf am Kontakt und weich mit der Entfernung; weiter weg weiche Kaskaden. Benötigt Raytracing."
+msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgstr "Raytracing-Sonnenschatten: scharf am Kontakt, weich mit der Entfernung. Benötigt Raytracing."
 
 msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
 msgstr "Strahlen sammeln das reflektierte Licht an jeder Figur statt der Sonden. Benötigt GTAO."
@@ -3073,9 +3072,8 @@ msgstr "Glättet Kanten und skaliert das Bild hoch. Aktiv: {1}"
 msgid "Sneak attack"
 msgstr "Hinterhältiger Angriff"
 
-#. machine-translated
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass shadows too, and soft cascades further away (needs ray tracing, turns on indirect light)."
-msgstr "Weiche Kaskadenkarten bis zum Horizont oder ein Strahl zur Sonne von jedem Pixel nahe der Kamera, so scharf, wie der Werfer nah ist, auch Grasschatten, und weiche Kaskaden weiter weg (benötigt Raytracing, schaltet indirektes Licht ein)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "Weiche Kaskadenkarten bis zum Horizont oder ein Strahl zur Sonne von jedem Pixel: so scharf, wie der Werfer nah ist, auch Grasschatten (benötigt Raytracing)."
 
 msgid "Soft cascades"
 msgstr "Weiche Kaskaden"
@@ -3350,9 +3348,8 @@ msgstr "Die Spielgeschwindigkeit der zweiten Geschwindigkeitstaste (zwei Pfeile)
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "Die Spielgeschwindigkeit der dritten Geschwindigkeitstaste (drei Pfeile) und ihrer Taste (im Spiel: 5x). Hohe Geschwindigkeiten brauchen einen schnellen Prozessor; kommt er nicht mit, läuft das Spiel langsamer als gewählt."
 
-#. machine-translated
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades further away (needs ray tracing and turns on global illumination)."
-msgstr "Die Kaskaden des Spiels, Meitous weiche Kaskaden bis zum Horizont oder Raytracing nah und weiche Kaskaden weiter weg (benötigt Raytracing und schaltet globale Beleuchtung ein)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "Die Kaskaden des Spiels, Meitous weiche Kaskaden bis zum Horizont oder Raytracing-Schatten (benötigen Raytracing)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "Die grüne Markierung am Drehpunkt der Kamera, während du sie drehst (im Spiel: an)."
@@ -3429,9 +3426,8 @@ msgstr "Die Größe, in der die Szene im Vollbild gerendert wird, auf den Bildsc
 msgid "The sky's light in shade, at night and indoors."
 msgstr "Das Himmelslicht im Schatten, nachts und in Innenräumen."
 
-#. machine-translated
-msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
-msgstr "Die Sonnenschatten: aus, die Kaskaden des Spiels oder die von Meitou, weich bis zum Horizont oder per Raytracing nahe der Kamera. Die Lampenschatten sind darin enthalten."
+msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
+msgstr "Die Sonnenschatten: aus, die Kaskaden des Spiels oder die von Meitou, weich bis zum Horizont oder per Raytracing. Die Lampenschatten sind darin enthalten."
 
 #. machine-translated
 msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
@@ -3506,11 +3502,11 @@ msgstr "Städte halten ihren Tagesablauf"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "Stadtbewohner, zu denen du nach einer Stunde oder mehr zurückkehrst, sind dort, wo ihr Tag sie hinführt: nachts im Bett, an der Theke, auf ihren Posten und Plätzen. Im Spiel sind sie dort, wo sie standen, als du gegangen bist."
 
+msgid "Traced (ray tracing)"
+msgstr "Verfolgt (Raytracing)"
+
 msgid "Traced grass shadows"
 msgstr "Verfolgte Grasschatten"
-
-msgid "Traced near, cascades far"
-msgstr "Nah verfolgt, Kaskaden fern"
 
 msgid "Traced sun shadows"
 msgstr "Verfolgte Sonnenschatten"
@@ -3999,9 +3995,6 @@ msgstr "luckyren-Modus"
 msgid "metal textures"
 msgstr "Metalltexturen"
 
-msgid "near, cascades far"
-msgstr "nah, Kaskaden fern"
-
 msgid "night only"
 msgstr "nur nachts"
 
@@ -4155,9 +4148,8 @@ msgstr "das Hitzeflimmern des Spiels verschiebt ferne Objekte bei heißem Wetter
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
 msgstr "die Schatten des Spiels enden bei der Auflösung der Kaskaden, sodass kleine Objekte schweben; Meitou fügt kurze Sonnenschatten aus der Tiefe hinzu, in voller Auflösung, ohne Rauschen, auch auf Charakteren (Panzerplatten, Riemen, Füße auf dem Boden). Standardmäßig aus: was der Bildschirm nicht zeigt, wirft nichts; für die Kaskaden behalten die Verfolgten Sonnenschatten ihre"
 
-#. machine-translated
-msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray tracing and Indirect light; off by default)"
-msgstr "die Sonnenschatten des Spiels stammen aus kaskadierten Maps, weich oder klotzig je nach ihren Texeln; Meitou verfolgt aus jedem beleuchteten Pixel nahe der Kamera einen Strahl zur Sonne, weichgezeichnet durch die wahre Größe der Sonne, in jedem Bild gleich: ein Schatten ist so scharf, wie er nah an seinem Werfer ist, Charaktere beschatten sich exakt selbst und Gras beschattet den Boden; weiter weg übernehmen weiche Kaskaden (braucht eine GPU mit Raytracing und Indirektes Licht; standardmäßig aus)"
+msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by default)"
+msgstr "die Sonnenschatten des Spiels stammen aus kaskadierten Maps, weich oder klotzig je nach ihren Texeln; Meitou verfolgt aus jedem beleuchteten Pixel in jeder Entfernung einen Strahl zur Sonne, weichgezeichnet durch die wahre Größe der Sonne, in jedem Bild gleich: ein Schatten ist so scharf, wie er nah an seinem Werfer ist, Charaktere beschatten sich exakt selbst und Gras beschattet den Boden (braucht eine GPU mit Raytracing und Indirektes Licht; standardmäßig aus)"
 
 msgid "the game's water is a flat plane with scrolled normal maps; Meitou adds wind-driven waves, breakers that roll in along the depth, break into foam and run up the beach, and foam on the crests (visual only: the water stays at its height for the game)"
 msgstr "das Wasser des Spiels ist eine flache Ebene mit verschobenen Normal Maps; Meitou fügt windgetriebene Wellen hinzu, Brecher, die mit der Tiefe heranrollen, zu Schaum brechen und den Strand hinauflaufen, und Schaum auf den Kämmen (nur optisch: für das Spiel bleibt das Wasser auf seiner Höhe)"

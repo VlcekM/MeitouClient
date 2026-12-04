@@ -537,6 +537,14 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     /// <summary>
     /// A line for the log.
     /// </summary>
+    /// <summary>
+    /// The characters in the scene now, as the spheres they fit in.
+    /// </summary>
+    public void CollectSpheres(List<(Vector3 Centre, float Radius)> into)
+    {
+        foreach (var (c, _, _, _) in _shown) into.Add((c.Centre, c.Radius));
+    }
+
     public string Describe() => $"{_shown.Count} characters ({_entries.Count} structures)";
 
     /// <summary>

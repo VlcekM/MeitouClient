@@ -167,7 +167,8 @@ sealed class QualityTiers(SettingsMenu menu)
     internal static IReadOnlyList<PresetToggle> PresetToggles => MetalTiers ? AllPresetToggles : VulkanPresetToggles;
 
     /// <summary>
-    /// The tier switches that need the indirect light's traced scene: off, whatever the tier, while it is off (no ray tracing on the device).
+    /// The tier switches that need the traced scene: off, whatever the tier, without ray tracing on the device; the traced sun also while the
+    /// shadows are the game's, the others while the indirect light is off (the Faithful look keeps them off).
     /// </summary>
     internal static readonly string[] TracedSwitches =
         ["Hybrid GI", "Traced sun shadows", "Lamp shadows", WorldFrame.GiCharactersSwitch];
@@ -347,15 +348,26 @@ sealed class QualityTiers(SettingsMenu menu)
 
     /// <summary>
     /// <see cref="SwitchTarget"/> on this device: the GI's own switches (<see cref="GiSwitches"/>) are off without the GI, and a switch that needs
-    /// the traced scene (<see cref="TracedSwitches"/>) is off while the indirect light is.
+    /// the traced scene (<see cref="TracedSwitches"/>) is off where <see cref="TracedSceneHere"/> says.
     /// </summary>
     internal bool SwitchTargetHere(PresetToggle p, bool start, int preset) =>
         SwitchTarget(p, start, preset)
         && (!GiSwitches.Contains(p.Label) || GiHere)
-        && (!TracedSwitches.Contains(p.Label) || menu.Values.Toggles.Any(t => t.Label == "Indirect light" && t.Get()));
+        && (!TracedSwitches.Contains(p.Label) || TracedSceneHere(p.Label));
 
     /// <summary>
-    /// Sets the tier switches that need the traced scene, once the look has set the indirect light (<see cref="LookPresets.SetFaithful"/>).
+    /// Whether the traced switch <paramref name="label"/> can be on: the traced sun with ray tracing on the device and the Meitou shadows (it
+    /// replaces their cascades), the others with the indirect light on (which reads off without ray tracing).
+    /// </summary>
+    bool TracedSceneHere(string label) => label == "Traced sun shadows" ? GiHere && SwitchOn("Shadows") : SwitchOn("Indirect light");
+
+    /// <summary>
+    /// Whether the switch <paramref name="label"/> is on.
+    /// </summary>
+    bool SwitchOn(string label) => menu.Values.Toggles.Any(t => t.Label == label && t.Get());
+
+    /// <summary>
+    /// Sets the tier switches that need the traced scene, once the look has set the indirect light and the shadows (<see cref="LookPresets.SetFaithful"/>).
     /// </summary>
     internal void ApplyTracedSwitches(int preset)
     {
