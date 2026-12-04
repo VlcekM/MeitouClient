@@ -562,6 +562,8 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             var spot = TreatSpot(world, table.Cold(t)!, next[t]);
             if (t == i || InReach(next[i], table.Cold(t)!, spot, next[t].Position))
             {
+                PutWeaponAway(cold);
+
                 // In reach (or treating itself): stand still and let the Act step work, and ask the patient to stand still too. The medic kneels only
                 // while the patient keeps still (the original plays the clip in the first aid task's update, which runs once the target stands still,
                 // row 25's state 42).
@@ -611,6 +613,17 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             n.Flags |= (ushort)MoveFlags.NeedPath;
             n.TaskTime = PursuitSystem.RepathSeconds;
         }
+    }
+
+    /// <summary>
+    /// Row 7 Sheathing weapon at the patient (docs/game/ai-tasks.md "Medic jobs", weapon away): the treatment rows 25, 249 and 60 end their list B
+    /// in <c>isAtLocation</c> then !157 (no weapon of either kind in hand, the fists included), which only row 7 gives, so the medic walks up with
+    /// its weapon out and puts it away there before treating. A treatment started straight from an order, a job or the NPC Medic goal runs no
+    /// planned row 7 of its own, so it is put away here.
+    /// </summary>
+    static void PutWeaponAway(CharacterCold cold)
+    {
+        if (cold.DrawnWeapon != WeaponKinds.None || cold.FistsDrawn) cold.DrawnWeapon = WeaponKinds.None;
     }
 
     /// <summary>
