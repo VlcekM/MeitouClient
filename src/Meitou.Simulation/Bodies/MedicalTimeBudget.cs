@@ -94,13 +94,22 @@ public sealed class MedicalTimeBudget
             if (flag) flagged++;
             if (turn && cold.Medical is { Dead: false }) cold.MedicalBudgetSeconds += world.TickSeconds;
             if (turn) TopSpeedDelay.MedicalTurn(world, cold, table.Previous[i].Position);
-            if (periodicRound.Take(position, listed)) TopSpeedDelay.PeriodicTurn(cold);
+            if (periodicRound.Take(position, listed)) PeriodicTurn(cold);
             position++;
         }
         _unflaggedCursor = unflaggedRound.NextCursor;
         _flaggedCursor = flaggedRound.NextCursor;
         _periodicCursor = periodicRound.NextCursor;
         _flaggedLastFrame = flagged;
+    }
+
+    /// <summary>
+    /// A periodic update (<c>threadedUpdatePeriodic</c>, <c>FUN_1405d00b0</c>): the top speed's step, and the movement XP the next body step trains.
+    /// </summary>
+    static void PeriodicTurn(CharacterCold cold)
+    {
+        TopSpeedDelay.PeriodicTurn(cold);
+        cold.PeriodicDue = true;
     }
 
     /// <summary>

@@ -36,8 +36,8 @@
     "areas": "Benchmark results, Animal hunger"
   },
   "dxseba": {
-    "commits": 88,
-    "areas": "Mod hooks, effects, blood prints"
+    "commits": 94,
+    "areas": "Code mod API, Gear blood"
   },
   "dfdffish": {
     "commits": 17,
@@ -48,8 +48,8 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 343,
-    "areas": "Navmesh, Hauling, Shown text"
+    "commits": 350,
+    "areas": "Navmesh, Shown text, Hauling"
   },
   "robgreen490": {
     "commits": 4,
@@ -64,8 +64,8 @@
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 22,
-    "areas": "Mod hooks, Settings window"
+    "commits": 24,
+    "areas": "Meitou.Lua, Code mod hooks"
   },
   "dk853": {
     "commits": 3,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 26,
-    "areas": "Builders, Medic, Saves, Turrets"
+    "commits": 29,
+    "areas": "Medic, Builders, Saves"
   },
   "leviathanu158": {
     "commits": 1,
@@ -96,7 +96,15 @@
     "areas": ""
   },
   "theonlyjoeenderman": {
-    "commits": 14,
-    "areas": "Factions, Saves, Control channel"
+    "commits": 17,
+    "areas": "Control channel, Factions, Save loading"
+  },
+  "damageomran-dotcom": {
+    "commits": 17,
+    "areas": "Crafting, Furniture, Vulkan"
+  },
+  "pizzy00": {
+    "commits": 1,
+    "areas": "Rock tessellation"
   }
 }
