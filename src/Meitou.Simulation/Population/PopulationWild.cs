@@ -345,34 +345,24 @@ public sealed partial class PopulationSystem
     sealed record WildHold(int Squads, int Members, Dictionary<string, int> Templates);
 
     /// <summary>
-    /// What the homeless maker reads of the world: the living platoons per template, and the zones loaded (<c>FUN_1408f8060</c>,
-    /// <c>FUN_1406b9d10</c>).
+    /// What the homeless maker reads of the world: the loaded squads with someone alive per template and faction, and the zones loaded
+    /// (<c>FUN_1408f8060</c>, <c>FUN_1406b9d10</c>).
     /// </summary>
-    sealed record WorldShare(Dictionary<string, int> Counts, int Zones);
+    sealed record WorldShare(Dictionary<(string Template, int Faction), int> Counts, int Zones);
 
     /// <summary>
-    /// The world's share now: the living squads and the unmade or saved platoons per template, the wild squads kept for unloaded sites, and the
-    /// zones loaded (the active ones, at least the sectors loaded or loading).
+    /// The world's share now: the squads in the world with someone alive, per template and faction, and the zones loaded (the active ones, at least
+    /// the sectors loaded or loading). Unloaded platoons (a save's, a nest's kept squads) do not count: the original counts only a faction's platoons
+    /// with a squad object (+0x1d8; #1969: counting the nests' kept squads all over the map held their templates back, so the rare soldiers won).
     /// </summary>
     WorldShare WorldShareOf(World world)
     {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        void Add(string id) => counts[id] = counts.GetValueOrDefault(id) + 1;
-
+        var counts = new Dictionary<(string, int), int>();
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Members.Any(m => Living(world, m))) Add(squad.TemplateId);
-        }
-
-        foreach (var p in world.Platoons.All)
-        {
-            if (p.SquadId >= 0 || p.Dead) continue;
-            if (p.Stored is not null || p.Saved is { } sp && sp.Members.Any(m => !m.Dead && !m.Gone)) Add(p.TemplateId);
-        }
-
-        foreach (var list in _keptWild.Values)
-        {
-            foreach (var k in list) Add(k.TemplateId);
+            if (!squad.Members.Any(m => Living(world, m))) continue;
+            var key = (squad.TemplateId, squad.Faction);
+            counts[key] = counts.GetValueOrDefault(key) + 1;
         }
 
         // The zone manager's loaded zones: the active ones, at least the sectors loaded (or loading) now.
@@ -1061,8 +1051,8 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The template weights of 6.2's homeless branch for one sector (<c>FUN_1408f7e80</c>, <b>Verified</b>): <c>max(0, v0 - k x count)</c>, k = (sum
-    /// of v0) / (zones x P x amount) with <paramref name="zones"/> the zones loaded and <paramref name="counts"/> the living platoons of each entry's
-    /// template in the whole world; entries that are no template or are gated get 0.
+    /// of v0) / (zones x P x amount) with <paramref name="zones"/> the zones loaded and <paramref name="counts"/> the loaded squads with someone
+    /// alive of each entry's template and spawn faction; entries that are no template or are gated get 0.
     /// </summary>
     public static float[] HomelessWeights(
         BiomeGroupData group, float populationMultiplier, IReadOnlyList<int> counts, Func<string, bool> usable, int zones = 1)
@@ -1136,8 +1126,8 @@ public sealed partial class PopulationSystem
         int n = HomelessCount(group, _settings.PopulationMultiplier);
         var counts = new int[group.HomelessSpawns.Count];
 
-        // The maker counts the living platoons of each entry's template in the whole world (FUN_1406b9d10, Verified), loaded or not.
-        for (int i = 0; i < counts.Length; i++) counts[i] = worldShare.Counts.GetValueOrDefault(group.HomelessSpawns[i].Id);
+        // The maker counts the faction's platoons of each entry's template that have a squad in the world (FUN_1406b9d10, Verified).
+        for (int i = 0; i < counts.Length; i++) counts[i] = LoadedCount(worldShare, group.HomelessSpawns[i].Id);
         int first = hold?.Squads ?? 0;
 
         // At load no more than the island has room for (IslandRoom).
@@ -1162,6 +1152,17 @@ public sealed partial class PopulationSystem
         return topUp >= 0
             ? new BuiltWild(site.Index, loadId, centre, squads, Rolls: 1, TopUp: true)
             : new BuiltWild(site.Index, loadId, centre, squads);
+    }
+
+    /// <summary>
+    /// The squads in the world of template <paramref name="id"/> and the faction it spawns for (the spawn entry's faction); 0 when it is no template.
+    /// </summary>
+    int LoadedCount(WorldShare share, string id)
+    {
+        if (_data.Db.Find(id) is not { } record || !SquadFactory.IsTemplate(record)) return 0;
+
+        int faction = _data.SpawnFactionOf(SquadTemplate.From(record));
+        return share.Counts.GetValueOrDefault((id, faction));
     }
 
     /// <summary>
