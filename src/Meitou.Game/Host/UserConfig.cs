@@ -550,6 +550,16 @@ sealed class UserConfig
     /// </summary>
     public bool AdvancedRagdolls { get; set; } = true;
     /// <summary>
+    /// A right drag on open ground with two or more characters selected lays them out along it, facing its front, and each squad keeps the drag's
+    /// spacing while it follows (Advanced settings, off by default; docs/game/formations.md).
+    /// </summary>
+    public bool FormationDrag { get; set; }
+    /// <summary>
+    /// With <see cref="FormationDrag"/>, each squad's shape and leader-ahead choice on the Squads tab (Advanced settings, off by default; off: every
+    /// squad is a line).
+    /// </summary>
+    public bool SquadFormations { get; set; }
+    /// <summary>
     /// What the XP gains of the player's characters and faction are multiplied by (Advanced settings "Squad XP"; 1, as in the game;
     /// docs/game/character-stats.md "Levelling (XP)").
     /// </summary>

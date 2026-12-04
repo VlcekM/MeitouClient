@@ -6274,3 +6274,39 @@ msgstr "노예 배고픔 수치 안정화"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "배고픔 100의 노예나 200의 죄수처럼 게임이 자동으로 먹이를 주는 캐릭터가 매 틱마다 기준 아래로 살짝 떨어졌다가 되돌아오는 대신 그 수치를 유지합니다. 게임에서는 노예의 상태가 굶주림과 배고픔 또는 부상 사이에서 깜빡입니다."
+
+msgid "Formation drag"
+msgstr "대형 드래그"
+
+msgid "Advanced squad formations"
+msgstr "분대별 대형"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "캐릭터를 두 명 이상 선택한 채 트인 땅에서 오른쪽 마우스 버튼을 누르고 끌면, 그린 선을 따라 늘어서고, 길게 끌수록 간격이 넓어지며, 도착하면 앞쪽을 향합니다. 놓기 전에 왼쪽 클릭하면 취소됩니다. 각 분대는 리더를 따라가는 동안에도 그 간격을 유지하며, 불러온 뒤에도 유지됩니다. 그냥 오른쪽 클릭은 게임처럼 이동입니다."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "분대 탭의 각 분대 칸에 대형 선택(횡대, 방진, 원진, 쐐기, 종대)과 리더를 혼자 앞에 세우는 체크 상자가 생기며, 그 분대를 끌 때와 리더를 따라갈 때 쓰입니다. AI 탭에서 모든 분대에 정하는 대형 대신입니다. 대형 드래그가 필요합니다. 끄면 모든 분대가 횡대로 끌립니다."
+
+msgid "FORMATION: {1}"
+msgstr "대형: {1}"
+
+msgid "LINE"
+msgstr "횡대"
+
+msgid "BOX"
+msgstr "방진"
+
+msgid "CIRCLE"
+msgstr "원진"
+
+msgid "WEDGE"
+msgstr "쐐기"
+
+msgid "COLUMN"
+msgstr "종대"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "이 분대를 오른쪽 드래그할 때와 리더를 따라갈 때의 대형입니다. 클릭해서 고릅니다."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "리더 앞장: 분대가 리더를 따라갈 때 리더가 혼자 앞서 걷고 대형은 그 뒤를 따라갑니다."

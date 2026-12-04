@@ -6277,3 +6277,39 @@ msgstr "Faim stable des esclaves"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "Les personnages nourris par le jeu, comme les esclaves à 100 de faim et les prisonniers à 200, restent à ce niveau au lieu de descendre juste en dessous et de remonter à chaque tick. Dans le jeu, l'état d'un esclave clignote entre Affamé et Faim ou Blessé."
+
+msgid "Formation drag"
+msgstr "Glisser en formation"
+
+msgid "Advanced squad formations"
+msgstr "Formations d'escouade avancées"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Maintenez le bouton droit de la souris sur un terrain dégagé avec au moins deux personnages sélectionnés et faites glisser : ils s'alignent le long de la ligne tracée, d'autant plus espacés que vous glissez loin, et se tournent vers l'avant à l'arrivée. Un clic gauche avant de relâcher annule. Chaque escouade garde cet espacement en suivant son chef, même après un chargement. Un simple clic droit reste un déplacement, comme dans le jeu."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Chaque cadre d'escouade de l'onglet Escouades reçoit une liste de formation (ligne, carré, cercle, coin ou colonne) et une case qui place le chef seul devant, pour le glisser de cette escouade et quand elle suit son chef, au lieu de la formation unique que l'onglet IA fixe pour toutes. Nécessite Glisser en formation. Désactivé, chaque escouade est glissée en ligne."
+
+msgid "FORMATION: {1}"
+msgstr "FORMATION : {1}"
+
+msgid "LINE"
+msgstr "LIGNE"
+
+msgid "BOX"
+msgstr "CARRÉ"
+
+msgid "CIRCLE"
+msgstr "CERCLE"
+
+msgid "WEDGE"
+msgstr "COIN"
+
+msgid "COLUMN"
+msgstr "COLONNE"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Formation de cette escouade pour un glisser au clic droit et quand elle suit son chef. Cliquez pour choisir."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Chef devant : quand l'escouade suit son chef, celui-ci marche seul devant et la formation le suit derrière."

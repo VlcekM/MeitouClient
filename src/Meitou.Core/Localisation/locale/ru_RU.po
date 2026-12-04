@@ -6280,3 +6280,39 @@ msgstr "Стабильный голод рабов"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "Персонажи, которых кормит игра, такие как рабы при 100 сытости и пленники при 200, остаются на этом уровне вместо того, чтобы каждый тик опускаться чуть ниже и возвращаться обратно. В игре статус раба мигает между Голодает и Голоден или Ранен."
+
+msgid "Formation drag"
+msgstr "Построение протяжкой"
+
+msgid "Advanced squad formations"
+msgstr "Строй для каждого отряда"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Удерживайте правую кнопку мыши на открытой земле, выбрав двух или более персонажей, и тяните: они выстраиваются вдоль проведённой линии, тем шире, чем дальше вы тянете, и по прибытии поворачиваются лицом вперёд. Левый щелчок до отпускания отменяет. Каждый отряд сохраняет этот интервал, следуя за своим лидером, и после загрузки тоже. Обычный правый щелчок по-прежнему отдаёт приказ идти, как в игре."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Каждая рамка отряда на вкладке «Отряды» получает выбор строя (шеренга, каре, круг, клин или колонна) и флажок, ставящий лидера одного впереди, — для протяжки этого отряда и пока он следует за лидером, вместо единого строя, который вкладка ИИ задаёт для всех. Требует «Построение протяжкой». Если выключено, каждый отряд строится шеренгой."
+
+msgid "FORMATION: {1}"
+msgstr "СТРОЙ: {1}"
+
+msgid "LINE"
+msgstr "ШЕРЕНГА"
+
+msgid "BOX"
+msgstr "КАРЕ"
+
+msgid "CIRCLE"
+msgstr "КРУГ"
+
+msgid "WEDGE"
+msgstr "КЛИН"
+
+msgid "COLUMN"
+msgstr "КОЛОННА"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Строй этого отряда при протяжке правой кнопкой и пока он следует за лидером. Щёлкните, чтобы выбрать."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Лидер впереди: когда отряд следует за лидером, лидер идёт один впереди, а строй следует позади."

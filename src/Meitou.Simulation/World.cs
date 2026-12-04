@@ -520,6 +520,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CagedAnimalFix { get; set; } = true;
     /// <summary>
+    /// Formation drag (Advanced settings, Meitou): a squad a right drag spaced keeps that spacing while it follows its leader (docs/game/formations.md
+    /// "Following"); off, every squad follows in its faction's formation, as the game does.
+    /// </summary>
+    public bool FormationDrag { get; set; }
+    /// <summary>
+    /// Advanced squad formations (Advanced settings, Meitou; with <see cref="FormationDrag"/>): each player squad follows in its own shape and
+    /// leader-ahead choice (<see cref="Factions.Squad.Shape"/>, <see cref="Factions.Squad.LeaderAhead"/>); off, every squad is a line.
+    /// </summary>
+    public bool SquadFormations { get; set; }
+    /// <summary>
     /// Guards' smuggling search and starving looters' food take reach into bags carried in the inventory grid (Fixes settings, Meitou); off, only
     /// the grid and the worn backpack, as the game does (docs/game/dialogue.md "Conditions", docs/game/carry-loot.md "NPC looting").
     /// </summary>

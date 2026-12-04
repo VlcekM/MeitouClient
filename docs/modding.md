@@ -1488,7 +1488,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`ModFrame.Held(MouseButton.Right)`, `Pointer`, `MovePoint`) and gives the move itself on the release.
 - <a id="formation-moves"></a>**Formation moves:** `MoveOrder.Points` (init, a dictionary by character) gives some of the order's characters
   points of their own: each walks to its point and draws no scatter, the rest scatter around `Target` as without it, and the one order keeps them
-  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. Engine API, not in the original.
+  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. `MoveOrder.Facings` (init, a yaw in
+  radians, `atan2(x, z)`, by character) turns each listed character to its yaw when its walk arrives; the rest keep the way they walked. Facings
+  are not saved. Engine API, not in the original.
+- <a id="squad-formation-slots"></a>**Squad formation slots:** `SquadFormationSlots(squad, slots)` (a command, `context.Enqueue`) gives a squad's
+  followers stations of the mod's: each listed member keeps station at its slot, in the faction formation's frame (X behind the head, Y across,
+  world units; turned with the head's heading as the faction's slots are), instead of the faction formation's; the head and members not listed
+  keep the faction formation's. Followers use it while they follow the head (a Follow order on the leader, a squad mate's follow). Null or empty
+  slots give the faction formation back; a slot not finite refuses the command; at most 256 slots are kept. Not saved: a mod sends it again after
+  a load. Beside a standing head a follower at a mod's slot walks on to within 2 of it (`MovementSystem.ModSlotSettle`, at 10) where the
+  original's follower stops within 20 of its aim, so a tight shape closes round the head instead of resting a stand-off short of its places.
+  Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
   `CloseWindow` and `IsWindowOpen` work it; a throw closes it.

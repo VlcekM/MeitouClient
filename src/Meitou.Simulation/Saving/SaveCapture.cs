@@ -959,6 +959,7 @@ public static partial class SaveCapture
         kept.Add(platoon.Name);
         NoteMemory(platoon.Record, MemoryOf(world)?.Snapshot(squad.Id));
         AutonomySave.Write(platoon.Record, squad);
+        FormationSave.Write(platoon.Record, squad);
         ModSquadSave.Write(platoon.Record, squad);
         ShopSave.WritePlayer(platoon.Record, squad, world);
         ModTagSave.Write(platoon.Record, squad.ModTags);

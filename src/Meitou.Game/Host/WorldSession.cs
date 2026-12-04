@@ -162,6 +162,8 @@ public sealed class WorldSession : IDisposable
         next.WokenCarryFix = World.WokenCarryFix;
         next.PrisonPoseFix = World.PrisonPoseFix;
         next.CagedAnimalFix = World.CagedAnimalFix;
+        next.FormationDrag = World.FormationDrag;
+        next.SquadFormations = World.SquadFormations;
         next.BagSearchFix = World.BagSearchFix;
         next.PickUpTheftFix = World.PickUpTheftFix;
         next.MissingMaterialsFix = World.MissingMaterialsFix;

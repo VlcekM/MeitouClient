@@ -122,6 +122,11 @@ public sealed class InputState
     /// </summary>
     readonly bool[] _buttonHeld = new bool[Enum.GetValues<MouseButton>().Length];
     /// <summary>
+    /// Each mouse button's physical state, also for a press the interface took (which never reaches <see cref="_buttonHeld"/>, so the camera
+    /// does not see it).
+    /// </summary>
+    readonly bool[] _pointerHeld = new bool[Enum.GetValues<MouseButton>().Length];
+    /// <summary>
     /// The mouse position last reported.
     /// </summary>
     Vector2 _mousePosition;
@@ -152,6 +157,17 @@ public sealed class InputState
     /// The binding's key or button is down as the host has reported so far (not as the last tick saw it).
     /// </summary>
     public bool IsHeld(Binding b) => b.IsMouse ? _buttonHeld[(int)b.Button] : _keyHeld[(int)b.Key];
+
+    /// <summary>
+    /// A mouse button physically went down or up, whoever takes the press (the interface, the camera or nothing): <see cref="IsPointerHeld"/>.
+    /// </summary>
+    public void SetPointer(MouseButton button, bool down) => _pointerHeld[(int)button] = down;
+
+    /// <summary>
+    /// Whether the mouse button is physically down (<see cref="SetPointer"/>), also when the interface took its press and <see cref="IsHeld"/>
+    /// never saw it.
+    /// </summary>
+    public bool IsPointerHeld(MouseButton button) => _pointerHeld[(int)button];
 
     /// <summary>
     /// Adds mouse movement since the last report.

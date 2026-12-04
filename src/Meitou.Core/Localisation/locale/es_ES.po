@@ -6277,3 +6277,39 @@ msgstr "Hambre estable de esclavos"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "Los personajes alimentados por el juego, como los esclavos con 100 de hambre y los prisioneros con 200, se mantienen en ese nivel en lugar de caer justo por debajo y volver a subir en cada tick. En el juego el estado de un esclavo parpadea entre Muriendo de hambre y Hambriento o Herido."
+
+msgid "Formation drag"
+msgstr "Arrastrar formación"
+
+msgid "Advanced squad formations"
+msgstr "Formaciones avanzadas de escuadrón"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Mantén pulsado el botón derecho del ratón en terreno despejado con dos o más personajes seleccionados y arrastra: se colocan a lo largo de la línea que trazas, más separados cuanto más arrastras, y al llegar se giran hacia su frente. Un clic izquierdo antes de soltar lo cancela. Cada escuadrón mantiene esa separación mientras sigue a su líder, también tras cargar. Un simple clic derecho sigue siendo un movimiento, como en el juego."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Cada recuadro de escuadrón de la pestaña Escuadrones recibe un desplegable de formación (línea, bloque, círculo, cuña o columna) y una casilla que pone al líder solo delante, para el arrastre de ese escuadrón y mientras sigue a su líder, en lugar de la formación única que la pestaña IA fija para todos. Requiere Arrastrar formación. Desactivado, todos los escuadrones se arrastran en línea."
+
+msgid "FORMATION: {1}"
+msgstr "FORMACIÓN: {1}"
+
+msgid "LINE"
+msgstr "LÍNEA"
+
+msgid "BOX"
+msgstr "BLOQUE"
+
+msgid "CIRCLE"
+msgstr "CÍRCULO"
+
+msgid "WEDGE"
+msgstr "CUÑA"
+
+msgid "COLUMN"
+msgstr "COLUMNA"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Formación de este escuadrón al arrastrar con el botón derecho y mientras sigue a su líder. Haz clic para elegir."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Líder delante: cuando el escuadrón sigue a su líder, el líder camina solo delante y la formación lo sigue detrás."

@@ -25,6 +25,15 @@ public sealed record NewSquadCommand(Vector3 At) : SquadCommand;
 public sealed record RenameSquadCommand(int Squad, string Name) : SquadCommand;
 
 /// <summary>
+/// Sets a player squad's formation (docs/game/formations.md): its <paramref name="Shape"/> and whether its leader walks ahead
+/// (<paramref name="LeaderAhead"/>; the Squads tab, Advanced squad formations), and the gap between bodies its last formation drag gave it
+/// (<paramref name="Gap"/>, clamped to 0..<see cref="Movement.Formations.SquadSpacing.MaxGap"/>; Formation drag). Null leaves that part. Applied at
+/// once while paused. <b>Engine</b>, not in the original.
+/// </summary>
+public sealed record SquadShapeCommand(int Squad, Movement.Formations.FormationShape? Shape = null, bool? LeaderAhead = null, float? Gap = null)
+    : SquadCommand;
+
+/// <summary>
 /// DELETE: removes an empty squad that is not the player's last.
 /// </summary>
 public sealed record RemoveSquadCommand(int Squad) : SquadCommand;
@@ -217,6 +226,13 @@ public static class SquadManagement
             case RenameSquadCommand rename:
                 if (Own(world, rename.Squad) is { } named)
                     named.Name = rename.Name.Length > NameLength ? rename.Name[..NameLength] : rename.Name;
+                break;
+            case SquadShapeCommand shape:
+                if (Own(world, shape.Squad) is not { } shaped) return;
+
+                if (shape.Shape is { } chosen && Enum.IsDefined(chosen)) shaped.Shape = chosen;
+                if (shape.LeaderAhead is { } ahead) shaped.LeaderAhead = ahead;
+                if (shape.Gap is { } gap && float.IsFinite(gap)) shaped.FormationGap = Math.Clamp(gap, 0, Movement.Formations.SquadSpacing.MaxGap);
                 break;
             case RemoveSquadCommand remove:
                 if (Own(world, remove.Squad) is not { } doomed) return;
