@@ -2,11 +2,12 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Ai;
 
 /// <summary>
-/// A town's public buildings with a general node by zone, its shops, its public bars, its outdoor tables and the guard posts of its
+/// A town's public buildings with a general node by zone, its shops, its public bars, its outdoor tables and the guard posts off the doors of its
 /// standing buildings, as <see cref="TownPlaceIndex.Refresh"/> last found them.
 /// </summary>
 sealed record TownPlaces(IReadOnlyDictionary<ZoneCoordinate, TownBuilding[]> Wander, IReadOnlyList<TownBuilding> Shops,
@@ -472,8 +473,28 @@ sealed class TownPlaceIndex(PopulationData data)
                 [.. buildings.Where(b => !world.Fixtures.IsDestroyed(b) && b.Function is >= 0 and var fn && (WorkFunctions >> fn & 1) != 0)],
                 stock, seats, seatOwners,
                 [.. buildings.Where(b => b.HasInterior && !b.IsWall && !world.Fixtures.IsDestroyed(b) && IsPublic(b))],
-                [.. buildings.Where(b => !world.Fixtures.IsDestroyed(b)).SelectMany(TownPlaceClaims.GuardPosts)]);
+                TownPosts(buildings));
             index._realWork[site] = [.. index._places[site].Workplaces.Where(b => AiSystem.RealWork(world, b))];
+        }
+
+        /// <summary>
+        /// The town's list of guard posts 157 Static town guard draws from (docs/game/ai-tasks.md "Town goals"): the two made off each door of its
+        /// standing buildings other than gates (<see cref="TownGuardNodes.Posts"/>), outdoors; a layout's guard nodes are filed under their own
+        /// building, never here. Each is numbered among its building's.
+        /// </summary>
+        List<SeatClaim> TownPosts(IReadOnlyList<TownBuilding> buildings)
+        {
+            var standing = buildings.Where(b => !world.Fixtures.IsDestroyed(b));
+            var posts = new List<SeatClaim>();
+            var counts = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
+            foreach (var (building, spot) in TownGuardNodes.Posts(data.Db, standing, world.Walkability))
+            {
+                int index = counts.GetValueOrDefault(building);
+                counts[building] = index + 1;
+                posts.Add(new SeatClaim(building, index) { Post = spot });
+            }
+
+            return posts;
         }
 
         /// <summary>

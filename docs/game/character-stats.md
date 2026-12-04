@@ -363,7 +363,7 @@ skill x 0.8 when treating oneself and q = min(skill, kit quality):
   takes the item of that function with 0 < charges < 99999 and the fewest charges (the first of equals). No squad mates, no buildings.
   The task keeps the kit it found (task `+0x80`, **Verified**: `FUN_14033c7e0`, called from `FUN_1403563a0`): it searches again only when the stored kit is null or of another
   function (`+0x124`); a found kit that `FUN_14032dff0` calls invalid (not an item, or no charges: it is then removed from its holder) is dropped and the search runs once more, firing event 0x16 (EV_FIRSTAID_KIT_EMPTY)
-  when that finds none (a first search that finds none is left to `FUN_1403563a0`: the robot phase, else the end); `FUN_14033c5a0` clears it when it is used up. Meitou: `CharacterCold.TreatKit` (`FirstAidSystem.KitOf`; runtime, derived), also dropped when no longer held. A used-up kit leaves its stack and the next unit starts with full charges (`FirstAidSystem.Drain`), as an eaten stack's does; a save holding a stack at no charges (older Meitou) loads with that unit gone and the next full (`SavedKit.DropSpentUnit`).
+  when that finds none. A search finds only items with charges above zero, which that check passes, so the event is not said in play: a search that finds none (null passes the check too) is left to `FUN_1403563a0`, the robot phase, else the task ends with no line (**Verified**, `FUN_14033c7e0`, `FUN_14032dff0`, `FUN_140746480`); `FUN_14033c5a0` clears the kit when it is used up. Meitou never says it (#2006). Meitou: `CharacterCold.TreatKit` (`FirstAidSystem.KitOf`; runtime, derived), also dropped when no longer held. A used-up kit leaves its stack and the next unit starts with full charges (`FirstAidSystem.Drain`), as an eaten stack's does; a save holding a stack at no charges (older Meitou) loads with that unit gone and the next full (`SavedKit.DropSpentUnit`).
 - **Stuck bolts.** The same function sets the patient's bolt-clear flag whenever it runs with no open wound (see [Bolt visuals](combat.md#bolt-visuals)).
 - **Unknown**: while no wound is open but bleeding (medical +0x78) is positive, `FUN_14064d800` bandages an extra time and lowers it
   by q x 0.01 x dt; it is recomputed every medical tick, so Meitou leaves it out.
@@ -376,7 +376,7 @@ the HUD's yellow layer shows the treated damage awaiting passive recovery.
 **Observed** (play, 2026-10-21): a first-aid order (self included) given to a character without a medkit is refused before
 any movement or animation, with the bubble "I don't have a medkit." Whether a squad mate's kit nearby or a robot repair kit
 avoids the refusal: the kit search ([below](#first-aid-update)) reads only the medic's own inventory and backpack, so a squad
-mate's kit should not (**Observed**: the same vtable slot). Meitou: the order's check (`FirstAidSystem.CanRun`) and the running treatment (`KitOf`) use this search alone (`OwnKit`), so a medic whose kit runs out stops with the empty-kit line even when the patient or a mate carries one (#1407).
+mate's kit should not (**Observed**: the same vtable slot). Meitou: the order's check (`FirstAidSystem.CanRun`) and the running treatment (`KitOf`) use this search alone (`OwnKit`), so a medic whose kit runs out stops, with no line, even when the patient or a mate carries one (#1407).
 
 **Verified** carried person adds CONSTANTS weight30, independent of body/race/inventory.
 **Verified** in game (1.0.65, scripted harness, issue #45; strength -20..45, W 15/16.4/46.4 kg, torso wounds, hunger):
@@ -409,7 +409,8 @@ counts as health in the fraction, the down (h-s+rig<0) and sever tests, so a spl
   that a kit is held (`FUN_14034ef20`, **Verified**). Ends when no part qualifies.
 - No time decay and hits do not touch rig. **Observed** (`FUN_14064f5c0`): once h-s+rig>50, rig=max(0, 50-(h-s)).
 - Kit: the rig task takes a splint kit (function 2) from the medic's own inventory or backpack by the [kit search](#first-aid-update),
-  keeps it until empty, removes it then and searches again; with none left it says event 22 (**Verified**, `FUN_14034ef20`, `FUN_14032dff0`).
+  keeps it until empty, removes it then and searches again; with none left the task ends with no line (event 22 only for an invalid found kit, as
+  in [Kit search](#first-aid-update)) (**Verified**, `FUN_14034ef20`, `FUN_14032dff0`).
 - Order 249 refuses without such a kit ("I don't have a splint kit."). The job 250 "Splint Rigging" (finder `FUN_14099e240`, may pick the medic
   itself): [perma-jobs](ai-tasks.md#perma-jobs); Meitou runs it as a splint treatment (`FirstAidSystem.FindSplint`, the decision step's job).
 - Meitou: `SplintOrder` (the Treat task with `TreatSplint`), `MedicalState.NeedsSplint` / `Splint`, `FirstAidSystem.OwnKit` (own kit,

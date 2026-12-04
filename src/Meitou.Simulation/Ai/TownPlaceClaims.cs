@@ -30,6 +30,7 @@ sealed class TownPlaceClaims(PopulationData data)
         _turretTaken.Clear();
         _seatTaken.Clear();
         _postTaken.Clear();
+        _townPostTaken.Clear();
         _gatePostTaken.Clear();
         ReserveSeats(world);
         ReservePosts(world);
@@ -132,6 +133,12 @@ sealed class TownPlaceClaims(PopulationData data)
     /// The guard posts of each building held in the current cadence pass, by spot index (derived, not hashed).
     /// </summary>
     readonly Dictionary<TownBuilding, HashSet<int>> _postTaken = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The town guard posts off each building's doors held in the current cadence pass, by their index (<see cref="SeatClaim.Post"/>; derived, not
+    /// hashed).
+    /// </summary>
+    readonly Dictionary<TownBuilding, HashSet<int>> _townPostTaken = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The positions of the town training dummies a character trains on by an order or job (<see cref="CharacterTask.Operate"/>) in the current
@@ -497,7 +504,7 @@ sealed class TownPlaceClaims(PopulationData data)
             bool keeps = TownGuardOpen(world, board, squad, s, id, cold, mind, hour);
             if (mind.TownPost is { } held && (!keeps || world.Fixtures.IsDestroyed(held.Building)))
             {
-                PostsTakenOf(held.Building).Remove(held.Index);
+                TownPostsTakenOf(held.Building).Remove(held.Index);
                 mind.TownPost = null;
             }
 
@@ -506,7 +513,7 @@ sealed class TownPlaceClaims(PopulationData data)
             if (KeepsGatePost(world, board, mind)) continue;
 
             mind.TownPost = DrawPost(world, s, id, posts);
-            if (mind.TownPost is { } got) PostsTakenOf(got.Building).Add(got.Index);
+            if (mind.TownPost is { } got) TownPostsTakenOf(got.Building).Add(got.Index);
         }
     }
 
@@ -604,7 +611,7 @@ sealed class TownPlaceClaims(PopulationData data)
                 if (mind.TownPost is { } post && !world.Fixtures.IsDestroyed(post.Building)
                     && TownGuardOpen(world, board, squad, s, id, cold, mind, hour))
                 {
-                    PostsTakenOf(post.Building).Add(post.Index);
+                    TownPostsTakenOf(post.Building).Add(post.Index);
                 }
 
                 if (mind.HomeGuardPost is { } homePost
@@ -828,24 +835,20 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Whether someone holds <paramref name="post"/> in this cadence pass.
+    /// Whether someone holds the town post <paramref name="post"/> in this cadence pass.
     /// </summary>
-    bool PostHeld(SeatClaim post) => _postTaken.TryGetValue(post.Building, out var taken) && taken.Contains(post.Index);
+    bool PostHeld(SeatClaim post) => _townPostTaken.TryGetValue(post.Building, out var taken) && taken.Contains(post.Index);
 
     /// <summary>
     /// The guard posts of <paramref name="building"/> held in this cadence pass.
     /// </summary>
     HashSet<int> PostsTakenOf(TownBuilding building) => _postTaken.TryGetValue(building, out var taken) ? taken : _postTaken[building] = [];
 
-
     /// <summary>
-    /// The guard posts of a building (its spots of kind <see cref="HomeSpotKind.Guard"/>), numbered as its spots.
+    /// The town guard posts off <paramref name="building"/>'s doors held in this cadence pass.
     /// </summary>
-    internal static IEnumerable<SeatClaim> GuardPosts(TownBuilding building)
-    {
-        for (int i = 0; i < building.Spots.Count; i++)
-            if (building.Spots[i].Kind == HomeSpotKind.Guard) yield return new SeatClaim(building, i);
-    }
+    HashSet<int> TownPostsTakenOf(TownBuilding building) =>
+        _townPostTaken.TryGetValue(building, out var taken) ? taken : _townPostTaken[building] = [];
 
     /// <summary>
     /// The town a member standing at <paramref name="at"/> sits around in: the placed town it stands in (<see cref="PopulationData.TownAt"/>),

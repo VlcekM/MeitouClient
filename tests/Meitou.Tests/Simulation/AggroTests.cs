@@ -899,9 +899,10 @@ public class AggroTests
         CharacterId member = squad.Members[1];
         Lists(squad, [], [Goal(TaskType.FollowSquadleader, 0.5f, target: TaskTargetType.Leader)]);
         Think(a);
-        var bandit = a.SquadOf(Bandits, o, true, (o + new Vector2(5, 30), MathF.PI)).Members[0];
-        a.World.RunTicks(2 * 15 + 5);   // its looks have sensed the bandit (an entry before the attack); its next look is 10 ticks off
+        a.World.RunTicks(2 * 15);   // it walks to its formation slot and stops there
         var table = a.World.Characters;
+        var bandit = a.SquadOf(Bandits, o, true, InFrontOf(table.Previous[member.Slot], 30)).Members[0];
+        a.World.RunTicks(2 * 15 + 5);   // its looks have sensed the bandit (an entry before the attack); its next look is 10 ticks off
 
         Assert.True(a.Aggro.SensesOf(member.Slot)!.IndexOf(bandit.Slot, bandit.Generation) >= 0, "the bandit is sensed before the attack");
         Assert.False(a.Fighting(member));
@@ -926,6 +927,17 @@ public class AggroTests
             Assert.True(a.Fighting(member), $"its fight ended at tick {a.World.Tick}");
             Assert.Equal(from, cold.Running!.Tick);
         }
+    }
+
+    /// <summary>
+    /// A spot <paramref name="distance"/> ahead of a character, facing it.
+    /// </summary>
+    static (Vector2 At, float Yaw) InFrontOf(in CharacterHot c, float distance)
+    {
+        var ahead = new Vector2(StrictMathF.Sin(c.Yaw), StrictMathF.Cos(c.Yaw));
+        var at = new Vector2(c.Position.X, c.Position.Z) + distance * ahead;
+
+        return (at, c.Yaw + MathF.PI);
     }
 
     /// <summary>
