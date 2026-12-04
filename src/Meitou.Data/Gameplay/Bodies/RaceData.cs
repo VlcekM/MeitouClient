@@ -49,6 +49,11 @@ public sealed record class RaceData
     public string Name { get; init; } = "";
 
     /// <summary>
+    /// The RACE_GROUP the race belongs to (<see cref="RaceGroups"/>: the editor's race, this RACE its subrace); empty for none.
+    /// </summary>
+    public string GroupId { get; init; } = "";
+
+    /// <summary>
     /// <c>heal rate</c>: multiplier of part healing and blood recovery.
     /// </summary>
     public float HealRate { get; init; } = 1;
@@ -316,6 +321,7 @@ public sealed record class RaceData
         {
             StringId = r.StringId,
             Name = r.Name,
+            GroupId = RaceGroups.Of(db, r.StringId),
             HealRate = RecordReading.Float(r, "heal rate", 1),
             BleedRate = RecordReading.Float(r, "bleed rate", 1),
             BloodColour = unchecked((uint)RecordReading.Int(r, "blood colour", 0x800000)) & 0xFFFFFF,

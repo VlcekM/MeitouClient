@@ -179,7 +179,7 @@ sealed class ModifierTerms
 
     /// <summary>
     /// One target's modifiers combined: sums and products in the given order (key order within each scope), the override of the highest priority
-    /// (ties: the greater key, ordinal; one key in both scopes: the later scope's, the character's).
+    /// (ties: the greater key, ordinal; one key in several scopes: the later scope's, the more specific).
     /// </summary>
     static TargetTerms Combine(IEnumerable<Modifier> modifiers)
     {

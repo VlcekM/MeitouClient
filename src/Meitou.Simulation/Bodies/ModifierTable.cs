@@ -4,7 +4,8 @@ namespace Meitou.Simulation.Bodies;
 
 /// <summary>
 /// The code mods' modifiers on a world (docs/modding.md "Modifiers"): keyed modifiers on stats (code mods' skills included), body numbers and
-/// race traits, for every character of a race (<see cref="ForRace"/>) or for one character (<see cref="ForCharacter"/>). They stack whatever the
+/// race traits, for every character of a race group (<see cref="ForRaceGroup"/>), of a race (<see cref="ForRace"/>) or for one character
+/// (<see cref="ForCharacter"/>), the three combined as one list in that order. They stack whatever the
 /// order mods set them (<see cref="ModifierOp"/>). A character's race numbers and traits are read through a copy of its race with the modifiers
 /// applied (<see cref="CharacterCold.Race"/>), its stats through <see cref="CharacterStats"/>, carrying capacity and damage taken where they are
 /// worked out. Sets are got and changed only from serial phases (a system's serial step or inputs, <c>IWorldReady</c>); what they give is read
@@ -19,6 +20,11 @@ public sealed class ModifierTable
     readonly World _world;
 
     /// <summary>
+    /// The race group scope's sets by RACE_GROUP string id (ordinal order, for the hash).
+    /// </summary>
+    readonly SortedDictionary<string, ModifierSet> _groups = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The race scope's sets by RACE string id (ordinal order, for the hash).
     /// </summary>
     readonly SortedDictionary<string, ModifierSet> _races = new(StringComparer.Ordinal);
@@ -29,7 +35,7 @@ public sealed class ModifierTable
     bool _active;
 
     /// <summary>
-    /// Counts the race scope's changes (<see cref="CharacterCold.ModifierStamp"/>).
+    /// Counts the race group and race scopes' changes (<see cref="CharacterCold.ModifierStamp"/>).
     /// </summary>
     int _revision;
 
@@ -44,15 +50,28 @@ public sealed class ModifierTable
     public bool Active => _active;
 
     /// <summary>
-    /// The modifiers on every character of race <paramref name="raceId"/> (its RACE string id), made on first use; they reach characters made
-    /// later too. Serial phases only.
+    /// The modifiers on every character of every race in race group <paramref name="groupId"/> (its RACE_GROUP string id, not its name: the
+    /// editor's race, the races a mod adds to it included), made on first use; they reach characters made later too. Serial phases only.
+    /// </summary>
+    public ModifierSet ForRaceGroup(string groupId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(groupId);
+        if (_groups.TryGetValue(groupId, out var set)) return set;
+
+        _groups[groupId] = set = new ModifierSet(_ => RaceChanged(race => race.GroupId == groupId));
+        return set;
+    }
+
+    /// <summary>
+    /// The modifiers on every character of race <paramref name="raceId"/> (its RACE string id: the editor's subrace), made on first use; they
+    /// reach characters made later too. Serial phases only.
     /// </summary>
     public ModifierSet ForRace(string raceId)
     {
         ArgumentException.ThrowIfNullOrEmpty(raceId);
         if (_races.TryGetValue(raceId, out var set)) return set;
 
-        _races[raceId] = set = new ModifierSet(_ => RaceChanged(raceId));
+        _races[raceId] = set = new ModifierSet(_ => RaceChanged(race => race.StringId == raceId));
         return set;
     }
 
@@ -85,17 +104,27 @@ public sealed class ModifierTable
     }
 
     /// <summary>
-    /// Adds the race sets to <paramref name="h"/> (state hash; the character sets are hashed with their bodies). Nothing until a modifier is set.
+    /// Adds the race group and race sets to <paramref name="h"/> (state hash; the character sets are hashed with their bodies). Nothing until a
+    /// modifier is set.
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
         if (!_active) return;
 
         h.Add(0x4D6F6454);
-        h.Add(_races.Count);
-        foreach (var (race, set) in _races)
+        Hash(ref h, _groups);
+        Hash(ref h, _races);
+    }
+
+    /// <summary>
+    /// Adds one scope's sets to <paramref name="h"/>, by id.
+    /// </summary>
+    static void Hash(ref StateHasher h, SortedDictionary<string, ModifierSet> scope)
+    {
+        h.Add(scope.Count);
+        foreach (var (id, set) in scope)
         {
-            h.Add(Rng.StableHash(race));
+            h.Add(Rng.StableHash(id));
             set.AddTo(ref h);
         }
     }
@@ -111,13 +140,13 @@ public sealed class ModifierTable
     }
 
     /// <summary>
-    /// <paramref name="race"/> as the race scope modifies it, for a character not in the world (a saved platoon's member healing before it is
-    /// made); the race itself while no race modifier reaches its body numbers or traits.
+    /// <paramref name="race"/> as the race group and race scopes modify it, for a character not in the world (a saved platoon's member healing
+    /// before it is made); the race itself while no such modifier reaches its body numbers or traits.
     /// </summary>
     internal RaceData RaceOf(RaceData race)
     {
-        if (!_active || !_races.TryGetValue(race.StringId, out var set)) return race;
-        return ModifierTerms.Of(set) is { ChangesRace: true } terms ? RaceModifiers.Modified(race, terms) : race;
+        if (!_active) return race;
+        return ModifierTerms.Of(GroupSet(race), RaceSet(race)) is { ChangesRace: true } terms ? RaceModifiers.Modified(race, terms) : race;
     }
 
     /// <summary>
@@ -136,17 +165,27 @@ public sealed class ModifierTable
     bool Behind(CharacterCold cold) => cold.ModifierStamp != _revision || cold.Stats?.TableModifiers is { Stale: true };
 
     /// <summary>
-    /// A race set changed: refreshes every character on the map whose race as loaded is <paramref name="raceId"/>; the others catch up in
-    /// <see cref="Step"/> or <see cref="RaceOf(CharacterCold)"/>.
+    /// A race group or race set changed: refreshes every character on the map whose race as loaded <paramref name="reaches"/>; the others catch
+    /// up in <see cref="Step"/> or <see cref="RaceOf(CharacterCold)"/>.
     /// </summary>
-    void RaceChanged(string raceId)
+    void RaceChanged(Func<RaceData, bool> reaches)
     {
         _active = true;
         _revision++;
         var table = _world.Characters;
         for (int slot = 0; slot < table.HighWater; slot++)
-            if (table.Next[slot].Alive && table.Cold(slot) is { } cold && cold.BaseRace?.StringId == raceId) Refresh(table, slot, cold);
+            if (table.Next[slot].Alive && table.Cold(slot) is { BaseRace: { } race } cold && reaches(race)) Refresh(table, slot, cold);
     }
+
+    /// <summary>
+    /// The set of <paramref name="race"/>'s group, or null.
+    /// </summary>
+    ModifierSet? GroupSet(RaceData? race) => race is { GroupId.Length: > 0 } ? _groups.GetValueOrDefault(race.GroupId) : null;
+
+    /// <summary>
+    /// The set of <paramref name="race"/>, or null.
+    /// </summary>
+    ModifierSet? RaceSet(RaceData? race) => race is null ? null : _races.GetValueOrDefault(race.StringId);
 
     /// <summary>
     /// A character set changed: marks it stale and refreshes the character on the map whose body holds it (found by its stats, since a
@@ -185,8 +224,7 @@ public sealed class ModifierTable
         if (cold.Stats?.TableModifiers is { } own) own.Stale = false;
 
         var race = cold.BaseRace;
-        var raceSet = race is null ? null : _races.GetValueOrDefault(race.StringId);
-        var terms = ModifierTerms.Of(raceSet, cold.Stats?.TableModifiers);
+        var terms = ModifierTerms.Of(GroupSet(race), RaceSet(race), cold.Stats?.TableModifiers);
         var was = cold.Stats?.Terms;
 
         if (cold.Stats is { } stats) stats.Terms = terms;
