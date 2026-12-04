@@ -123,6 +123,36 @@ public class MovementTests
     }
 
     /// <summary>
+    /// Engine: a player character's order step pops its move once the walker is within 12 of the point (PlayerOrders.PopDone) while the walk goes
+    /// on; the move's facing is still applied when the walk really ends, with Hold on or off.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_player_move_popped_short_of_its_point_still_turns_to_its_facing_at_the_walks_end(bool hold)
+    {
+        using var w = Flat();
+        var id = Add(w, new(0, 300, 160), max: 8, walk: 4);   // slow: the order step's look comes within 12 of the point
+        var cold = w.Characters.Cold(id.Slot)!;
+        cold.IsPlayer = true;
+        if (hold) cold.Orders |= Meitou.Simulation.Player.CharacterOrders.Hold;
+        float back = MathF.PI;
+
+        w.Commands.Enqueue(new MoveOrder([id], new Vector3(0, 300, 200))
+        {
+            Tick = 0,
+            Points = new Dictionary<CharacterId, Vector3> { [id] = new(0, 300, 200) },
+            Facings = new Dictionary<CharacterId, float> { [id] = back },
+        });
+        w.RunTicks(30 * 15);
+
+        Assert.Null(cold.OrderQueue.Front);
+        Assert.Null(cold.ArrivalFacing);
+        Assert.InRange(Vector2.Distance(new(Where(w, id).X, Where(w, id).Z), new(0, 200)), 0, MovementSystem.ArriveRadius + 1);
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[id.Slot].Yaw - back, MathF.Tau), 0.01f);
+    }
+
+    /// <summary>
     /// FUN_1405c9410: a character whose zone is not loaded is deactivated and takes no step; one in a loaded zone does.
     /// </summary>
     [Fact]
