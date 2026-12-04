@@ -7,6 +7,7 @@ using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Crime;
 
@@ -108,9 +109,9 @@ public sealed partial class ArrestSystem : IOrderOwner
 
     /// <summary>
     /// The prisoners <paramref name="speaker"/>'s bail list offers (<c>DA_CHOOSE_PRISONER_BAIL</c>'s <c>CharacterTrading_PrisonerBailout</c>,
-    /// economy.md 11.5, <b>Observed</b>): the living occupants of cages in the speaker's home town (<b>engine reading</b>: within
-    /// <see cref="ArrestSettings.TownSlack"/> times its resident squad's home radius) that are of the player's faction or not hostile to the
-    /// speaker's, with their bail (<see cref="BailFor"/>). Empty when the speaker has no town.
+    /// economy.md 11.5, <b>Observed</b>): the living occupants of cages in the buildings of the speaker's home town (its resident squad's town,
+    /// <see cref="FixtureRegistry.TownOfFixture"/>; no radius: Rebirth's police station stands about 1300 from the town centre, #1966) that are of the
+    /// player's faction or not hostile to the speaker's, with their bail (<see cref="BailFor"/>). Empty when the speaker has no town.
     /// </summary>
     public List<(CharacterId Prisoner, string Name, int Price)> BailOffers(World world, CharacterId speaker)
     {
@@ -121,7 +122,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         {
             return offers;
         }
-        float r = squad.HomeRadius * Settings.TownSlack;
+        var town = CampaignTown.OfSite(squad.Town);
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsImprisoned: true, Medical.Dead: false, InWhat: { } where } pc
@@ -129,7 +130,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             {
                 continue;
             }
-            if (Vector2.DistanceSquared(new Vector2(cage.Position.X, cage.Position.Z), squad.HomeCentre) > r * r) continue;
+            if (world.Fixtures.TownOfFixture(world, cage) != town) continue;
             if (pc.Faction != world.Player.Faction && Crimes.Relations.Contains(pc.Faction) && Crimes.Relations.Contains(sc.Faction)
                 && Crimes.Relations.IsHostile(pc.Faction, sc.Faction))
             {
