@@ -185,6 +185,11 @@ public interface ILuaWorldBridge
     /// Whether the key with this Meitou key name is held now; false for an unknown name, while the player types, or without a host.
     /// </summary>
     bool IsKeyDown(string keyName) => false;
+
+    /// <summary>
+    /// Where the mods' <c>settings</c> values live; null without a game host (<c>settings.get</c> then gives the defaults and sets are refused).
+    /// </summary>
+    ILuaSettingsStore? Settings => null;
 }
 
 /// <summary>
@@ -247,6 +252,11 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     /// The host's key state query by key name; null until the game host sets one, and then every key reads as up.
     /// </summary>
     Func<string, bool>? _keyDown;
+
+    /// <summary>
+    /// Where the mods' <c>settings</c> values live; set by the game host, null in headless tests.
+    /// </summary>
+    public ILuaSettingsStore? Settings { get; set; }
 
     /// <summary>
     /// Creates a simulation bridge backed by the active database and faction relations.

@@ -125,13 +125,25 @@ public sealed class ModSetting
     public const int MaxTextLength = 4096;
 
     /// <summary>
-    /// The object the mod registered, whose property this is.
+    /// The object the mod registered, whose property this is; null for a setting without a property (a Lua mod's).
     /// </summary>
-    readonly object _target;
+    readonly object? _target;
     /// <summary>
-    /// The marked property, read and written by reflection.
+    /// The value's key: the property's name, or the key the setting was made with.
     /// </summary>
-    readonly PropertyInfo _property;
+    readonly string _key;
+    /// <summary>
+    /// The value's type: the property's, or the type the setting was made with.
+    /// </summary>
+    readonly Type _type;
+    /// <summary>
+    /// Reads the value: the property by reflection, or the getter the setting was made with.
+    /// </summary>
+    readonly Func<object?> _read;
+    /// <summary>
+    /// Writes the value: the property by reflection, or the setter the setting was made with.
+    /// </summary>
+    readonly Action<object?> _write;
     /// <summary>
     /// The list's choices (an enum's names or the attribute's options); empty for the other kinds.
     /// </summary>
@@ -150,30 +162,51 @@ public sealed class ModSetting
     /// cannot be a setting, a list's value is not one of its options, or a <c>VisibleWhen</c> is not a public <c>bool</c> property.
     /// </summary>
     internal ModSetting(ModSettingsGroup group, object target, PropertyInfo property, SettingAttribute about)
+        : this(group, property.Name, property.PropertyType, () => property.GetValue(target), v => property.SetValue(target, v), about,
+            target)
+    {
+    }
+
+    /// <summary>
+    /// A setting kept outside a property (a Lua mod's, docs/modding.md "Lua settings"): <paramref name="read"/> and <paramref name="write"/> hold
+    /// a value of <paramref name="type"/> under <paramref name="key"/>; the value <paramref name="read"/> gives now becomes <see cref="Default"/>.
+    /// Throws as the property constructor does, and for a <c>VisibleWhen</c>, which needs a property.
+    /// </summary>
+    internal ModSetting(ModSettingsGroup group, string key, Type type, Func<object?> read, Action<object?> write, SettingAttribute about)
+        : this(group, key, type, read, write, about, null)
+    {
+    }
+
+    /// <summary>
+    /// The shared constructor: reads the attribute and the value's type; <paramref name="target"/> is the property's object, or null.
+    /// </summary>
+    ModSetting(ModSettingsGroup group, string key, Type type, Func<object?> read, Action<object?> write, SettingAttribute about, object? target)
     {
         Group = group;
         this._target = target;
-        this._property = property;
+        this._key = key;
+        this._type = type;
+        this._read = read;
+        this._write = write;
         Label = about.Label;
         Hint = about.Hint;
         Button = about.Button.Length > 0 ? about.Button : about.Label;
         SubGroup = about.SubGroup.Trim();
         VisibleWhen = about.VisibleWhen.Trim();
         Look = about.Look;
-        Tab = about.Tab != GraphicsTab.None ? about.Tab : target.GetType().GetCustomAttribute<SettingsTabAttribute>()?.Tab ?? GraphicsTab.None;
-        var type = property.PropertyType;
-        Kind = KindOf(property, type, about);
+        Tab = about.Tab != GraphicsTab.None ? about.Tab : target?.GetType().GetCustomAttribute<SettingsTabAttribute>()?.Tab ?? GraphicsTab.None;
+        Kind = KindOf(key, type, about);
         _options = type.IsEnum ? Enum.GetNames(type) : about.Options;
-        if (Kind == ModSettingKind.Slider) (Min, Max, Step) = Range(property, type, about);
-        if (Kind == ModSettingKind.Text) MaxLength = TextLength(property, about);
-        if (VisibleWhen.Length > 0) _visibleWhen = VisibleProperty(target, property, VisibleWhen);
+        if (Kind == ModSettingKind.Slider) (Min, Max, Step) = Range(key, type, about);
+        if (Kind == ModSettingKind.Text) MaxLength = TextLength(key, about);
+        if (VisibleWhen.Length > 0) _visibleWhen = VisibleProperty(target, key, VisibleWhen);
         Default = Get();
         if (Kind == ModSettingKind.List && Choice < 0)
-            throw new ArgumentException($"Setting '{property.Name}': its value '{Format(Default)}' is not one of its options.");
+            throw new ArgumentException($"Setting '{key}': its value '{Format(Default)}' is not one of its options.");
 
         Header = about.Header;
         if (Header && (SubGroup.Length == 0 || Kind is not (ModSettingKind.Switch or ModSettingKind.List)))
-            throw new ArgumentException($"Setting '{property.Name}': Header needs a SubGroup and a bool or a list.");
+            throw new ArgumentException($"Setting '{key}': Header needs a SubGroup and a bool or a list.");
     }
 
     /// <summary>
@@ -184,7 +217,7 @@ public sealed class ModSetting
     /// <summary>
     /// The property's name: keys the saved value.
     /// </summary>
-    public string Key => _property.Name;
+    public string Key => _key;
 
     /// <summary>
     /// The setting's name on the Mods page.
@@ -281,12 +314,12 @@ public sealed class ModSetting
     /// <summary>
     /// True for an <c>int</c> slider.
     /// </summary>
-    public bool Whole => _property.PropertyType == typeof(int);
+    public bool Whole => _type == typeof(int);
 
     /// <summary>
     /// The property's value now.
     /// </summary>
-    public object? Get() => _property.GetValue(_target);
+    public object? Get() => _read();
 
     /// <summary>
     /// Sets the property (a number clamped to the range and to the step, a list value by name) and tells the group's
@@ -335,7 +368,7 @@ public sealed class ModSetting
     void Apply(object? next)
     {
         if (Equals(next, Get())) return;
-        _property.SetValue(_target, next);
+        _write(next);
         Group.RaiseChanged(this);
     }
 
@@ -361,54 +394,56 @@ public sealed class ModSetting
     {
         object? value = Parse(text);
         if (value is null) return false;
-        _property.SetValue(_target, Convert(value));
+        _write(Convert(value));
         return true;
     }
 
     /// <summary>
     /// The kind a property's type makes; throws for a type that cannot be a setting.
     /// </summary>
-    static ModSettingKind KindOf(PropertyInfo property, Type type, SettingAttribute about)
+    static ModSettingKind KindOf(string key, Type type, SettingAttribute about)
     {
         if (type == typeof(Action)) return ModSettingKind.Action;
         if (type == typeof(bool)) return ModSettingKind.Switch;
         if (type == typeof(int) || type == typeof(float) || type == typeof(double)) return ModSettingKind.Slider;
         if (type.IsEnum || type == typeof(string) && about.Options.Length > 0) return ModSettingKind.List;
         if (type == typeof(string)) return ModSettingKind.Text;
-        throw new ArgumentException($"Setting '{property.Name}': {type.Name} is none of bool, int, float, double, an enum, a string or an Action.");
+        throw new ArgumentException($"Setting '{key}': {type.Name} is none of bool, int, float, double, an enum, a string or an Action.");
     }
 
     /// <summary>
     /// A free text's longest length from the attribute; throws for one outside 0 to <see cref="MaxTextLength"/>.
     /// </summary>
-    static int TextLength(PropertyInfo property, SettingAttribute about)
+    static int TextLength(string key, SettingAttribute about)
     {
         if (about.MaxLength is < 0 or > MaxTextLength)
-            throw new ArgumentException($"Setting '{property.Name}': MaxLength must be 0 to {MaxTextLength}.");
+            throw new ArgumentException($"Setting '{key}': MaxLength must be 0 to {MaxTextLength}.");
         return about.MaxLength == 0 ? DefaultTextLength : about.MaxLength;
     }
 
     /// <summary>
-    /// The public <c>bool</c> property a <c>VisibleWhen</c> names; throws when the object has no such property.
+    /// The public <c>bool</c> property a <c>VisibleWhen</c> names; throws when the object has no such property, or there is no object.
     /// </summary>
-    static PropertyInfo VisibleProperty(object target, PropertyInfo property, string name)
+    static PropertyInfo VisibleProperty(object? target, string key, string name)
     {
+        if (target is null) throw new ArgumentException($"Setting '{key}': VisibleWhen needs a settings object.");
+
         var type = target.GetType();
         var visible = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
         bool usable = visible is not null && visible.PropertyType == typeof(bool) && visible.CanRead && visible.GetIndexParameters().Length == 0;
         if (usable) return visible!;
 
-        throw new ArgumentException($"Setting '{property.Name}': VisibleWhen '{name}' is not a public bool property of {type.Name}.");
+        throw new ArgumentException($"Setting '{key}': VisibleWhen '{name}' is not a public bool property of {type.Name}.");
     }
 
     /// <summary>
     /// A slider's range and step from the attribute; throws without a finite <see cref="SettingAttribute.Min"/> below
     /// <see cref="SettingAttribute.Max"/>.
     /// </summary>
-    static (double Min, double Max, double Step) Range(PropertyInfo property, Type type, SettingAttribute about)
+    static (double Min, double Max, double Step) Range(string key, Type type, SettingAttribute about)
     {
         if (!double.IsFinite(about.Min) || !double.IsFinite(about.Max) || about.Max <= about.Min)
-            throw new ArgumentException($"Setting '{property.Name}': a number needs Min and Max, with Max above Min.");
+            throw new ArgumentException($"Setting '{key}': a number needs Min and Max, with Max above Min.");
         double step = about.Step > 0 ? about.Step : type == typeof(int) ? 1 : (about.Max - about.Min) / 100;
         return (about.Min, about.Max, type == typeof(int) ? Math.Max(1, Math.Round(step)) : step);
     }
@@ -430,7 +465,7 @@ public sealed class ModSetting
     /// </summary>
     object Convert(object value)
     {
-        var type = _property.PropertyType;
+        var type = _type;
         if (Kind == ModSettingKind.Action)
             throw new InvalidOperationException($"Setting '{Key}' is a button: it has no value to set.");
         if (Kind == ModSettingKind.Switch) return (bool)value;
@@ -497,8 +532,21 @@ public sealed class ModSettingsGroup
             .Select(p => Read(target, p))];
         if (Settings.Count == 0) throw new ArgumentException($"{target.GetType().Name} has no property marked [Setting].");
 
-        var twice = Settings.Where(s => s.Header).GroupBy(s => s.SubGroup).FirstOrDefault(headers => headers.Count() > 1);
-        if (twice is not null) throw new ArgumentException($"Sub-group '{twice.Key}' has more than one Header setting.");
+        CheckHeaders();
+    }
+
+    /// <summary>
+    /// A group of settings kept outside properties (a Lua mod's): <paramref name="make"/> builds them for this group, in their order. Throws when
+    /// it builds none, or as the settings' own constructor does.
+    /// </summary>
+    internal ModSettingsGroup(string modId, string name, Func<ModSettingsGroup, IEnumerable<ModSetting>> make)
+    {
+        ModId = modId;
+        Name = name;
+        Settings = [.. make(this)];
+        if (Settings.Count == 0) throw new ArgumentException($"{modId}: no settings to show.");
+
+        CheckHeaders();
     }
 
     /// <summary>
@@ -525,6 +573,15 @@ public sealed class ModSettingsGroup
     /// Tells <see cref="Changed"/> that a setting was changed.
     /// </summary>
     internal void RaiseChanged(ModSetting setting) => Changed?.Invoke(setting);
+
+    /// <summary>
+    /// Throws when a sub-group has more than one header setting.
+    /// </summary>
+    void CheckHeaders()
+    {
+        var twice = Settings.Where(s => s.Header).GroupBy(s => s.SubGroup).FirstOrDefault(headers => headers.Count() > 1);
+        if (twice is not null) throw new ArgumentException($"Sub-group '{twice.Key}' has more than one Header setting.");
+    }
 
     /// <summary>
     /// The setting of one marked property; throws unless it has a public get and set and no index.

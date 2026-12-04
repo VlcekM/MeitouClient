@@ -76,6 +76,7 @@ internal sealed class KenshiLuaBindings
         RegisterWorldQueries();
         RegisterCamera();
         RegisterInput();
+        new LuaSettingsBindings(_sandbox, _modId, _bridge).Register();
         RegisterActions();
     }
 

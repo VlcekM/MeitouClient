@@ -410,6 +410,22 @@ function input.isKeyDown(name)
   return __kl_key_down(name) == true
 end
 
+-- This mod's own settings, kept with the code mods' settings; register shows them on Settings > Mods.
+settings = {}
+
+-- The value under key, or default when there is none.
+function settings.get(key, default)
+  local v = __kl_settings_get(key)
+  if v == nil then return default end
+  return v
+end
+
+-- Sets the value under key (a boolean, a number or a short string): true, or false and why not.
+function settings.set(key, value) return __kl_settings_set(key, value) end
+
+-- Shows the declared settings on Settings > Mods: true, or false and why not.
+function settings.register(schema) return __kl_settings_register(schema) end
+
 local PlayerInterfaceMT = {
   __index = function(self, k)
     if k == "money" then return __kl_player_cats() or 0 end

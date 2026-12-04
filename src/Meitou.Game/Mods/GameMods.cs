@@ -243,7 +243,8 @@ sealed class GameMods(GameHost host)
         var replaced = (Mods?.Mods ?? [])
             .SelectMany(m => m.Manifest.ReplacesScripts)
             .ToHashSet(StringComparer.Ordinal);
-        Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced);
+        LuaSettingsStore luaSettings = new(host.Config, KeepLuaSettings, NoteSettingsChanged);
+        Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced, luaSettings);
     }
 
     /// <summary>
@@ -297,6 +298,27 @@ sealed class GameMods(GameHost host)
             group.UsePresets(host.Config.ModSettingPresets.GetValueOrDefault(group.ModId));
             group.PresetsChanged += host.Config.KeepModPresets;
         }
+    }
+
+    /// <summary>
+    /// Keeps a Lua mod's setting presets as a code mod's are; its values the store keeps itself (<see cref="LuaSettingsStore"/>).
+    /// </summary>
+    void KeepLuaSettings(ModSettingsGroup group)
+    {
+        group.PresetsChanged += _ => NoteSettingsChanged();
+        group.UsePresets(host.Config.ModSettingPresets.GetValueOrDefault(group.ModId));
+        group.PresetsChanged += host.Config.KeepModPresets;
+    }
+
+    /// <summary>
+    /// The settings groups the Mods page shows: the code mods', then the Lua mods' declared ones.
+    /// </summary>
+    internal IReadOnlyList<ModSettingsGroup> SettingsGroups()
+    {
+        IReadOnlyList<ModSettingsGroup> code = Mods?.Settings ?? [];
+        if (Lua?.Settings.Groups is not { Count: > 0 } lua) return code;
+
+        return [.. code, .. lua];
     }
 
     /// <summary>

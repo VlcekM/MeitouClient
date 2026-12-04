@@ -53,6 +53,11 @@ sealed class LuaMods
     World? _lastWorld;
 
     /// <summary>
+    /// Where the mods' <c>settings</c> values live, and the groups their declared settings are shown in.
+    /// </summary>
+    internal LuaSettingsStore Settings { get; }
+
+    /// <summary>
     /// The game host of the frame being run; null before the first frame. <c>input.isKeyDown</c> reads its key state.
     /// </summary>
     GameHost? _frameHost;
@@ -60,8 +65,9 @@ sealed class LuaMods
     /// <summary>
     /// Wraps the started <paramref name="host"/> with its bridge, HUD state and overlay.
     /// </summary>
-    LuaMods(SimulationLuaBridge bridge, LuaHudState hud, KenshiLuaHost host)
+    LuaMods(SimulationLuaBridge bridge, LuaHudState hud, KenshiLuaHost host, LuaSettingsStore settings)
     {
+        Settings = settings;
         _bridge = bridge;
         _hud = hud;
         _host = host;
@@ -82,10 +88,10 @@ sealed class LuaMods
     /// <summary>
     /// Discovers and starts enabled mods that contain <c>scripts/init/*.lua</c>.
     /// Returns null when no enabled mod has Lua scripts so vanilla runs pay zero cost. The mods named in <paramref name="replaced"/> (a loaded
-    /// code mod's <c>replacesScripts</c>) are left out.
+    /// code mod's <c>replacesScripts</c>) are left out. The mods' <c>settings</c> live in <paramref name="settings"/>.
     /// </summary>
     public static LuaMods? TryStart(GameInstall install, GameDatabase db, Data.Gameplay.FactionRelations? relations,
-        IReadOnlySet<string> replaced)
+        IReadOnlySet<string> replaced, LuaSettingsStore settings)
     {
         Dictionary<string, ModInfo>? onDisk = TryDiscover(install);
         if (onDisk is null) return null;
@@ -93,7 +99,7 @@ sealed class LuaMods
         List<(string ModId, string ModFolder)> enabled = EnabledMods(install, onDisk, replaced);
         if (enabled.Count == 0) return null;
 
-        SimulationLuaBridge bridge = new(db, relations);
+        SimulationLuaBridge bridge = new(db, relations) { Settings = settings };
         LuaHudState hud = new();
         KenshiLuaHost luaHost = new(bridge, hud, log: Console.WriteLine);
         if (luaHost.DiscoverEnabledMods(enabled) == 0) return null;
@@ -103,7 +109,7 @@ sealed class LuaMods
 
         luaHost.EnableHotReload();
         Console.WriteLine($"lua       started {started.Count} KenshiLua mod(s): {string.Join(", ", started)}");
-        return new LuaMods(bridge, hud, luaHost);
+        return new LuaMods(bridge, hud, luaHost, settings);
     }
 
     /// <summary>
