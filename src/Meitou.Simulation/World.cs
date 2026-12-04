@@ -258,12 +258,14 @@ public sealed partial class World : IDisposable
             ItemUseObservers.Register(this._systems[k], k);
             GoodsTakenObservers.Register(this._systems[k], k);
             TownSwitchObservers.Register(this._systems[k], k);
+            RaidObservers.Register(this._systems[k], k);
             RelationObservers.Register(this._systems[k], k);
             DeathObservers.Register(this._systems[k], k);
             PlatoonObservers.Register(this._systems[k], k);
             OffscreenFightRules.Register(this._systems[k], k);
             ExperienceFilters.Register(this._systems[k], k);
             CrimeObservers.Register(this._systems[k], k);
+            BountyPaymentObservers.Register(this._systems[k], k);
             NeedRateFilters.Register(this._systems[k], k);
             HealthObservers.Register(this._systems[k], k);
             StateObservers.Register(this._systems[k], k);
@@ -637,6 +639,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Population.TownSwitchObservers TownSwitchObservers { get; } = new();
     /// <summary>
+    /// The systems hearing how raids on player towns ended (<see cref="Population.IRaidObserver"/>).
+    /// </summary>
+    internal RaidObservers RaidObservers { get; } = new();
+    /// <summary>
     /// The systems filtering hits before they land (<see cref="Combat.ICombatHitFilter"/>).
     /// </summary>
     internal Combat.CombatHitFilters CombatHitFilters { get; } = new();
@@ -697,6 +703,11 @@ public sealed partial class World : IDisposable
     /// The systems told of crimes (<see cref="Crime.ICrimeObserver"/>).
     /// </summary>
     internal Crime.CrimeObservers CrimeObservers { get; } = new();
+
+    /// <summary>
+    /// The systems told of native bounty payments (<see cref="Crime.IBountyPaymentObserver"/>).
+    /// </summary>
+    internal Crime.BountyPaymentObservers BountyPaymentObservers { get; } = new();
     /// <summary>
     /// The systems asked about the rates of characters' needs (<see cref="Bodies.INeedRateFilter"/>).
     /// </summary>
@@ -1094,6 +1105,7 @@ public sealed partial class World : IDisposable
         OffscreenFightRules.Register(system, _systems.Count - 1);
         ExperienceFilters.Register(system, _systems.Count - 1);
         CrimeObservers.Register(system, _systems.Count - 1);
+        BountyPaymentObservers.Register(system, _systems.Count - 1);
         NeedRateFilters.Register(system, _systems.Count - 1);
         HealthObservers.Register(system, _systems.Count - 1);
         StateObservers.Register(system, _systems.Count - 1);
@@ -1838,12 +1850,14 @@ public sealed partial class World : IDisposable
         ItemUseObservers.HashFaults(ref h);
         GoodsTakenObservers.HashFaults(ref h);
         TownSwitchObservers.HashFaults(ref h);
+        RaidObservers.HashFaults(ref h);
         RelationObservers.HashFaults(ref h);
         DeathObservers.HashFaults(ref h);
         PlatoonObservers.HashFaults(ref h);
         OffscreenFightRules.HashFaults(ref h);
         ExperienceFilters.HashFaults(ref h);
         CrimeObservers.HashFaults(ref h);
+        BountyPaymentObservers.HashFaults(ref h);
         NeedRateFilters.HashFaults(ref h);
         HealthObservers.HashFaults(ref h);
         StateObservers.HashFaults(ref h);

@@ -1247,7 +1247,8 @@ public sealed partial class PopulationSystem : IStateHashed
         int phase = assault && c.HasPt2 ? 1 : 2;
         if (inst.Phase == phase) return false;
 
-        StartPhase(world, inst, phase);
+        if (phase == 2) EndRaid(world, c, inst, world.GameHours, assault ? RaidOutcome.NoAssault : RaidOutcome.Retreated);
+        else StartPhase(world, inst, phase);
         return true;
     }
 
@@ -1268,7 +1269,8 @@ public sealed partial class PopulationSystem : IStateHashed
         var status = ac.StatusTown.IsNone ? AiSystem.StatusTownAt(_data, world, table.Next[attacker].Position, CampaignTown.None) : ac.StatusTown;
         if (status != inst.Target || CampaignOf(inst.CampaignId) is not { } c) return;
 
-        StartPhase(world, inst, c.HasPt2 ? 1 : 2);
+        if (c.HasPt2) StartPhase(world, inst, 1);
+        else EndRaid(world, c, inst, world.GameHours, RaidOutcome.NoAssault);
     }
 
     /// <summary>
@@ -1528,9 +1530,13 @@ public sealed partial class PopulationSystem : IStateHashed
         }
         else world.Post(Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
-        inst.Phase = c.HasPt2 ? 1 : 2;
-        inst.PhaseStart = now;
-        inst.FightStart = -1;
+        if (!c.HasPt2) EndRaid(world, c, inst, now, RaidOutcome.NoAssault);
+        else
+        {
+            inst.Phase = 1;
+            inst.PhaseStart = now;
+            inst.FightStart = -1;
+        }
         return false;
     }
 
@@ -1567,7 +1573,7 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         if (leaderTown == inst.Home)
         {
-            Victory(world, m, c, inst, now);
+            Victory(world, m, c, inst, now, RaidOutcome.ReturnedHome);
             return false;
         }
 
@@ -1575,36 +1581,34 @@ public sealed partial class PopulationSystem : IStateHashed
         // first did.
         if (c.LeaderPackages[1] is { } pt2 && _data.Ai.Package(pt2) is { Signal: 32 } && CannibalsLoaded(world, inst, now))
         {
-            inst.Phase = 2;
-            inst.PhaseStart = now;
-            inst.FightStart = -1;
+            EndRaid(world, c, inst, now, RaidOutcome.Retreated);
             return false;
         }
 
-        bool won = false;
+        RaidOutcome? victory = null;
         switch (c.Key)
         {
             case CampaignKey.AssaultTown:
-                if (hours > 4) won = true;
+                if (hours > 4) victory = RaidOutcome.AssaultTimedOut;
                 else if (PlayersHold(world, inst.Target)) return false;
                 else if (inst.FightStart < 0)
                 {
                     if (AnyFighting(world, inst)) inst.FightStart = now;   // armed only past the players' hold test, FUN_1409c70f0
                 }
                 else if (now - inst.FightStart > 0.2 && (!AnyFighting(world, inst) || !PlayersStanding(world, inst.Target))
-                    && DoorsOpen(world, inst.Target) && !WallsLockedUp(world, inst.Target)) won = true;
+                    && DoorsOpen(world, inst.Target) && !WallsLockedUp(world, inst.Target)) victory = RaidOutcome.WonWithOpenDefences;
                 break;
             case CampaignKey.DefendTown:
-                won = hours > 12 && !HostileAgainstPlayer(world);
+                if (hours > 12 && !HostileAgainstPlayer(world)) victory = RaidOutcome.Won;
                 break;
             case CampaignKey.TraderVisit:
-                won = hours > 1;   // trading holds it in the original (an open trade window); not modelled, engine choice
+                if (hours > 1) victory = RaidOutcome.Won;   // trading holds it in the original (an open trade window); not modelled, engine choice
                 break;
         }
 
-        if (won)
+        if (victory is { } outcome)
         {
-            Victory(world, m, c, inst, now);
+            Victory(world, m, c, inst, now, outcome);
             return false;
         }
 
@@ -1690,13 +1694,23 @@ public sealed partial class PopulationSystem : IStateHashed
         squad.Ai is { Roles: { } roles } ? roles[(int)role] : null;
 
     /// <summary>
+    /// A campaign enters its final phase and reports its outcome if it is a raid on a player town.
+    /// </summary>
+    static void EndRaid(World world, CampaignData campaign, CampaignInstance instance, double now, RaidOutcome outcome)
+    {
+        instance.Phase = 2;
+        instance.PhaseStart = now;
+        instance.FightStart = -1;
+
+        if (campaign.IsHostile) world.RaidObservers.Ended(world, instance, outcome);
+    }
+
+    /// <summary>
     /// A campaign won: it ends (phase 2), a hostile one posts its end, and the victory triggers follow up.
     /// </summary>
-    void Victory(World world, WarManager m, CampaignData c, CampaignInstance inst, double now)
+    void Victory(World world, WarManager m, CampaignData c, CampaignInstance inst, double now, RaidOutcome outcome)
     {
-        inst.Phase = 2;
-        inst.PhaseStart = now;
-        inst.FightStart = -1;
+        EndRaid(world, c, inst, now, outcome);
         if (c.IsHostile) world.Post(Loc.Tr("{1} against {2} has ended", Shown(c), ShownNameOf(world, inst.Target)));
 
         Log($"{_data.Factions[m.Faction].Name}: {c.Name} against {NameOf(world, inst.Target)} won");
@@ -1709,9 +1723,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     void Defeat(World world, WarManager m, CampaignData c, CampaignInstance inst, double now)
     {
-        inst.Phase = 2;
-        inst.PhaseStart = now;
-        inst.FightStart = -1;
+        EndRaid(world, c, inst, now, RaidOutcome.Defeated);
         string target = NameOf(world, inst.Target), shown = ShownNameOf(world, inst.Target);
         string message = !c.IsHostile ? Loc.Tr("{1} was defeated on their way to {2}", Shown(c), shown)
             : inst.FoughtPlayer ? Loc.Tr("{1} against {2} has been defeated", Shown(c), shown)

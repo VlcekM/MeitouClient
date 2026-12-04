@@ -219,10 +219,16 @@ public sealed partial class LockSystem
     /// player-faction releaser frees stops obeying its owner (a player-faction slave has no thanks-and-escape dialogue and keeps its Obedient Slave
     /// job).
     /// </summary>
-    internal static bool FreeBy(World world, CharacterId releaser, int faction, CharacterId prisoner, CrimeSystem? crimes)
+    internal static bool FreeBy(World world, CharacterId releaser, int faction, CharacterId prisoner, CrimeSystem? crimes) =>
+        FreeBy(world, releaser, faction, prisoner, crimes, CrimeEndReason.Released);
+
+    /// <summary>
+    /// Frees a prisoner, carrying the cause through to any bounty clearing.
+    /// </summary>
+    internal static bool FreeBy(World world, CharacterId releaser, int faction, CharacterId prisoner, CrimeSystem? crimes, CrimeEndReason reason)
     {
         if (world.Characters.TryResolveNext(prisoner, out int p) && world.Characters.Cold(p) is { } pc) pc.Freed = true;
-        if (!world.Fixtures.Release(world, prisoner, faction, crimes, jailer: true)) return false;
+        if (!world.Fixtures.Release(world, prisoner, faction, crimes, jailer: true, reason)) return false;
         world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
         if (faction == world.Player.Faction && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)

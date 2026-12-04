@@ -2,6 +2,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Crime;
 
@@ -461,6 +462,57 @@ public enum CrimeEventKind
 }
 
 /// <summary>
+/// Why a crime stopped being pending or a bounty was cleared. The reason describes the operation that actually changed the ledger.
+/// </summary>
+public enum CrimeEndReason
+{
+    /// <summary>
+    /// No ending reason was reported.
+    /// </summary>
+    None,
+    /// <summary>
+    /// A code mod pardoned the bounty.
+    /// </summary>
+    Pardoned,
+    /// <summary>
+    /// A dialogue effect cleared the bounty.
+    /// </summary>
+    Dialogue,
+    /// <summary>
+    /// A dialogue effect cleared the bounty after deducting money on the same line.
+    /// </summary>
+    PaidFine,
+    /// <summary>
+    /// Bail removed the jail's bounty.
+    /// </summary>
+    Bailed,
+    /// <summary>
+    /// A warden released the prisoner at the end of the sentence.
+    /// </summary>
+    SentenceServed,
+    /// <summary>
+    /// Another release from a cage cleared the bounty.
+    /// </summary>
+    Released,
+    /// <summary>
+    /// A debug command cleared the bounty.
+    /// </summary>
+    Debug,
+    /// <summary>
+    /// The pending crime's timer ran out.
+    /// </summary>
+    TimerElapsed,
+    /// <summary>
+    /// A different pending crime replaced it.
+    /// </summary>
+    Replaced,
+    /// <summary>
+    /// The character's pending crime was dropped on a change of side or when stored off screen.
+    /// </summary>
+    Dropped,
+}
+
+/// <summary>
 /// One crime log line (and a crime observer's report, <see cref="ICrimeObserver"/>): the tick, what happened, the culprit, the crime code (none
 /// for an expiry or a clearing, whose entry holds several), the faction (the victim's for <see cref="CrimeEventKind.Pending"/> and
 /// <see cref="CrimeEventKind.Lapsed"/>, the witness's for <see cref="CrimeEventKind.Witnessed"/>, the booking faction's for
@@ -484,6 +536,14 @@ public readonly record struct CrimeEvent(long Tick, CrimeEventKind Kind, Charact
     /// otherwise.
     /// </summary>
     public string? VictimHolder { get; init; }
+    /// <summary>
+    /// The reason for a clearing or lapse, when the engine knows it.
+    /// </summary>
+    public CrimeEndReason EndReason { get; init; }
+    /// <summary>
+    /// Where the clearing or lapse happened, when known. This is the place of the ending, rather than the original crime.
+    /// </summary>
+    public CampaignTown EndTown { get; init; } = CampaignTown.None;
 }
 
 /// <summary>

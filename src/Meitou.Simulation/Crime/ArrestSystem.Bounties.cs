@@ -223,7 +223,8 @@ public sealed partial class ArrestSystem : IOrderOwner
         var prisoner = table.IdOf(p);
         world.Player.Money -= price;
         if (pc.Bounties is { } ledger && ledger.BookedFor(Crimes.Factions.Relations, cage.Owner) is { } entry)
-            CrimeSystem.ClearBounty(world, p, pc, ledger, entry);
+            CrimeSystem.ClearBounty(world, p, pc, ledger, entry, CrimeEndReason.Bailed,
+                cage.Site >= 0 ? CampaignTown.OfSite(cage.Site) : null);
         string payerName = world.ShownName(table.Cold(payer)!, ShownPlace.Notice);
         world.Post(Loc.Tr("{1} paid a bail of c.{2} for {3}", payerName, price, world.ShownName(pc, ShownPlace.Notice)));
         FixtureRegistry.ClearSlave(world, pc);   // bail frees a slave (FUN_1406ae170)
@@ -445,7 +446,9 @@ public sealed partial class ArrestSystem : IOrderOwner
         entry.Claimed = true;
         world.Post(Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, carrier, table.Next[carrier].Position);
-        Note(world, ArrestEventKind.Claimed, table.IdOf(carrier), captive, owner, amount);
+        var claimant = table.IdOf(carrier);
+        Note(world, ArrestEventKind.Claimed, claimant, captive, owner, amount);
+        world.BountyPaymentObservers.Report(world, claimant, captive, owner, amount);
         return amount;
     }
 
@@ -494,6 +497,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         world.Post(Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);
         Note(world, ArrestEventKind.Claimed, carrier, cc.Carrying, booking, amount);
+        world.BountyPaymentObservers.Report(world, carrier, cc.Carrying, sc.Faction, amount);
         return amount;
     }
 
