@@ -28,13 +28,15 @@ Always welcome, no need to ask first:
 - Tests, tooling, docs, translations
 - Platform specific bugs or features - stuff like making Vulkan-only features available on the Metal renderer
 
-Ask first (open an issue or ping `_sashkaa` on Discord), and expect
+Ask first (ping/DM `_sashkaa` on Discord), and expect
 a "not now" to be possible:
 
 - Anything new in core gameplay or simulation
 - Optional extras and mode toggles (postfx, bloom-style effects, UI skins).
   These are welcome if they're self-contained: own files, off by default,
   no changes to core systems.
+- A new code hook for mods - if proposing one, please do explain why it shouldn't be done thru harmony patching. Hate to be a killjoy, but each code hook
+  adds more API surface and complexity - the enemy of any long-running project.
 
 Not accepted at the moment:
 
