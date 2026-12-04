@@ -89,6 +89,26 @@ public static class OgreMeshArmourFit
         return moved;
     }
 
+    /// <summary>
+    /// Pulls the parts of a leg prosthetic <paramref name="limb"/> that <paramref name="trousers"/> cover to <paramref name="margin"/> behind the
+    /// trousers' surface. A prosthetic leg replaces the whole leg from the hip, and its socket, brackets and knee plates stand up to 0.7 units
+    /// off the flesh leg trousers are cut for. Only vertices whose closest trouser point lies within a face move (a shin below a cuff stays);
+    /// nothing clamps against the body, whose replaced leg is not drawn. The fit is made in the bind pose, so the margin is deep: a socket
+    /// bracket behind a belt slides out under it in a stride (the bracket follows the thigh, the belt the pelvis); 0.06 left it showing, 0.20 does
+    /// not. Returns the number of vertices moved.
+    /// </summary>
+    public static int TuckUnderTrousers(OgreMesh limb, OgreMesh trousers, float margin = 0.20f, int passes = 4)
+    {
+        var cloth = TrouserSurface.Read(trousers);
+        if (cloth is null) return 0;
+
+        int moved = 0;
+        foreach (var (data, tris) in GeometryBlocks(limb))
+            moved += TuckBlockUnderTrousers(data, tris, cloth, margin, passes);
+
+        return moved;
+    }
+
     #endregion
 
     #region Push-out step
@@ -398,6 +418,218 @@ public static class OgreMeshArmourFit
 
     #endregion
 
+    #region Limb-under-trousers step
+
+    /// <summary>
+    /// Moves one prosthetic geometry block's covered vertices behind the trousers and writes changed positions back into its vertex buffer.
+    /// </summary>
+    static int TuckBlockUnderTrousers(OgreVertexData data, uint[] tris, TrouserSurface cloth, float margin, int passes)
+    {
+        if (!TryLocatePositions(data, out var buf, out int stride, out int offset)) return 0;
+
+        int n = (int)data.VertexCount;
+        var orig = ReadVertexPositions(buf, stride, offset, n);
+        var welded = Weld(orig, tris);
+        var w = welded.Positions;
+
+        for (int pass = 0; pass < passes; pass++)
+        {
+            bool any = false;
+            for (int i = 0; i < w.Length; i++)
+            {
+                if (!cloth.Covers(w[i], out float s, out var normal) || s <= -margin) continue;
+                w[i] -= normal * (s + margin);
+                any = true;
+            }
+
+            if (!any) break;
+        }
+
+        return WriteMovedPositions(buf, stride, offset, orig, w, welded.Inverse);
+    }
+
+    /// <summary>
+    /// A trousers mesh as one triangle surface with its authored vertex normals, for "does this face cover that point" queries.
+    /// </summary>
+    sealed class TrouserSurface
+    {
+        /// <summary>
+        /// Farthest a point may be from the closest trouser point and still count as covered, in model units.
+        /// </summary>
+        const float Reach = 0.6f;
+
+        /// <summary>
+        /// Smallest cosine between a layer's normal and the nearest layer's for both to count as layers over the same point (a stack, not the
+        /// other side of a leg or the other leg).
+        /// </summary>
+        const float SameWay = 0.5f;
+
+        /// <summary>
+        /// Largest sideways offset from the closest face point (along the face) for a point to lie within that face, in model units.
+        /// </summary>
+        const float Within = 0.02f;
+
+        /// <summary>
+        /// Surface points of all drawable submeshes.
+        /// </summary>
+        readonly Vector3[] _pts;
+
+        /// <summary>
+        /// Unit vertex normals as authored, parallel to <see cref="_pts"/>.
+        /// </summary>
+        readonly Vector3[] _normals;
+
+        /// <summary>
+        /// Triangles as point indices, three per triangle.
+        /// </summary>
+        readonly int[] _tris;
+
+        /// <summary>
+        /// The triangles using each point.
+        /// </summary>
+        readonly int[][] _trisOf;
+
+        /// <summary>
+        /// Nearest-point lookup over <see cref="_pts"/>.
+        /// </summary>
+        readonly SpatialGrid _grid;
+
+        /// <summary>
+        /// Keeps the flattened surface and builds its lookups.
+        /// </summary>
+        TrouserSurface(Vector3[] pts, Vector3[] normals, int[] tris)
+        {
+            _pts = pts;
+            _normals = normals;
+            _tris = tris;
+            var lists = new List<int>[pts.Length];
+            for (int i = 0; i < pts.Length; i++) lists[i] = [];
+            for (int t = 0; t < tris.Length / 3; t++)
+                for (int k = 0; k < 3; k++) lists[tris[t * 3 + k]].Add(t);
+
+            _trisOf = Array.ConvertAll(lists, l => l.ToArray());
+            _grid = new SpatialGrid(pts, GridCell);
+        }
+
+        /// <summary>
+        /// Flattens <paramref name="mesh"/>'s drawable geometry; null when it has no triangles.
+        /// </summary>
+        public static TrouserSurface? Read(OgreMesh mesh)
+        {
+            var surface = ReadSurface(mesh);
+            var tris = new List<int>();
+            int baseIndex = 0;
+            foreach (var (data, blockTris) in GeometryBlocks(mesh))
+            {
+                if (data.ReadPositions() is not { } p) continue;
+                foreach (uint t in blockTris) tris.Add(baseIndex + (int)t);
+                baseIndex += p.Length;
+            }
+
+            return tris.Count < 3 ? null : new TrouserSurface(surface.Positions, surface.Normals, tris.ToArray());
+        }
+
+        /// <summary>
+        /// Whether the trousers cover <paramref name="p"/>, and by how much it pokes out: of the faces that have a corner within <see cref="Reach"/>,
+        /// those whose closest point to <paramref name="p"/> lies within the face (no more than <see cref="Within"/> to the side) and that face the
+        /// same way as the nearest such face are the layers over it (a belt over the cloth); <paramref name="s"/> is <paramref name="p"/>'s largest
+        /// offset along their normals (turned to the authored vertex normals; positive: outside), <paramref name="normal"/> that layer's. Every
+        /// layer counts: a point behind a belt but outside the cloth under it shows once a stride lifts the belt.
+        /// </summary>
+        public bool Covers(Vector3 p, out float s, out Vector3 normal)
+        {
+            s = float.MinValue;
+            normal = Vector3.Zero;
+            var layers = LayersOver(p);
+            if (layers.Count == 0) return false;
+
+            var nearest = layers.MinBy(l => l.Distance);
+            foreach (var l in layers)
+            {
+                if (Vector3.Dot(l.Normal, nearest.Normal) < SameWay || l.Offset <= s) continue;
+                s = l.Offset;
+                normal = l.Normal;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Every face with a corner within <see cref="Reach"/> of <paramref name="p"/> whose closest point to it lies within the face: its normal,
+        /// <paramref name="p"/>'s offset along it and their distance.
+        /// </summary>
+        List<(Vector3 Normal, float Offset, float Distance)> LayersOver(Vector3 p)
+        {
+            var near = new List<int>();
+            _grid.Within(p, Reach, near);
+            var tried = new HashSet<int>();
+            var layers = new List<(Vector3, float, float)>();
+            foreach (int v in near)
+            {
+                foreach (int t in _trisOf[v])
+                {
+                    if (!tried.Add(t)) continue;
+                    var q = ClosestOnTriangle(p, _pts[_tris[t * 3]], _pts[_tris[t * 3 + 1]], _pts[_tris[t * 3 + 2]]);
+                    var dv = p - q;
+                    float dist = dv.Length();
+                    if (dist > Reach) continue;
+                    var n = FaceNormal(t);
+                    float offset = Vector3.Dot(dv, n);
+                    if ((dv - offset * n).Length() <= Within) layers.Add((n, offset, dist));
+                }
+            }
+
+            return layers;
+        }
+
+        /// <summary>
+        /// Triangle <paramref name="t"/>'s unit normal, turned to the side its authored vertex normals point to.
+        /// </summary>
+        Vector3 FaceNormal(int t)
+        {
+            int a = _tris[t * 3], b = _tris[t * 3 + 1], c = _tris[t * 3 + 2];
+            var n = Vector3.Cross(_pts[b] - _pts[a], _pts[c] - _pts[a]);
+            float len = n.Length();
+            if (len < 1e-12f) return _normals[a];
+
+            n /= len;
+            return Vector3.Dot(n, _normals[a] + _normals[b] + _normals[c]) < 0 ? -n : n;
+        }
+    }
+
+    /// <summary>
+    /// The point of triangle (<paramref name="a"/>, <paramref name="b"/>, <paramref name="c"/>) closest to <paramref name="p"/> (by its Voronoi
+    /// regions: a corner, an edge or the face).
+    /// </summary>
+    static Vector3 ClosestOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 ab = b - a, ac = c - a, ap = p - a;
+        float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+        if (d1 <= 0 && d2 <= 0) return a;
+
+        var bp = p - b;
+        float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+        if (d3 >= 0 && d4 <= d3) return b;
+
+        float vc = d1 * d4 - d3 * d2;
+        if (vc <= 0 && d1 >= 0 && d3 <= 0) return a + ab * (d1 / (d1 - d3));
+
+        var cp = p - c;
+        float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+        if (d6 >= 0 && d5 <= d6) return c;
+
+        float vb = d5 * d2 - d1 * d6;
+        if (vb <= 0 && d2 >= 0 && d6 <= 0) return a + ac * (d2 / (d2 - d6));
+
+        float va = d3 * d6 - d5 * d4;
+        if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return b + (c - b) * ((d4 - d3) / (d4 - d3 + (d5 - d6)));
+
+        float denom = 1f / (va + vb + vc);
+        return a + ab * (vb * denom) + ac * (vc * denom);
+    }
+
+    #endregion
+
     #region Mesh helpers
 
     /// <summary>
@@ -546,6 +778,24 @@ public static class OgreMeshArmourFit
         /// </summary>
         (int, int, int) CellOf(Vector3 p) =>
             ((int)MathF.Floor(p.X * _invCell), (int)MathF.Floor(p.Y * _invCell), (int)MathF.Floor(p.Z * _invCell));
+
+        /// <summary>
+        /// Adds to <paramref name="found"/> the index of every point within <paramref name="radius"/> of <paramref name="p"/>.
+        /// </summary>
+        public void Within(Vector3 p, float radius, List<int> found)
+        {
+            var (lx, ly, lz) = CellOf(p - new Vector3(radius));
+            var (hx, hy, hz) = CellOf(p + new Vector3(radius));
+            float r2 = radius * radius;
+            for (int x = lx; x <= hx; x++)
+                for (int y = ly; y <= hy; y++)
+                    for (int z = lz; z <= hz; z++)
+                    {
+                        if (!_cells.TryGetValue((x, y, z), out var list)) continue;
+                        foreach (int idx in list)
+                            if (Vector3.DistanceSquared(p, _pts[idx]) <= r2) found.Add(idx);
+                    }
+        }
 
         /// <summary>
         /// Index of the point nearest <paramref name="p"/> and its Euclidean distance.

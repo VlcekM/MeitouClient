@@ -8,7 +8,8 @@ namespace Meitou.Game.Rendering.Characters;
 
 /// <summary>
 /// Optional load-time armour clipping fixes (Fixes page, on by default): fits female-worn male armour meshes (<c>mesh female == mesh</c>) clear of
-/// the female body (leaving out the skin the worn items hide), and tucks bulky leg armour under long coats when no <c>overlap mesh</c> is supplied.
+/// the female body (leaving out the skin the worn items hide), tucks bulky leg armour under long coats when no <c>overlap mesh</c> is supplied,
+/// and pulls a leg prosthetic's parts that the worn trousers cover behind them.
 /// </summary>
 public static class ArmourClipFix
 {
@@ -37,9 +38,10 @@ public static class ArmourClipFix
     /// One procedural fit to run on an armour mesh: <see cref="PushOut"/> pushes a female-worn male mesh clear of <see cref="BodyPath"/>, but
     /// not of its skin in the <see cref="HiddenParts"/> of the race's <see cref="PartMap"/>; <see cref="CoatPath"/> tucks leg armour under the outer
     /// coat while keeping clearance from <see cref="BodyPath"/>, reading the coat without its vertices on the <see cref="ArmBones"/> (bit n:
-    /// handle n of the body's skeleton).
+    /// handle n of the body's skeleton); <see cref="TrousersPath"/> pulls a leg prosthetic's parts the worn trousers cover behind them.
     /// </summary>
-    internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0, ulong ArmBones = 0);
+    internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0, ulong ArmBones = 0,
+        string? TrousersPath = null);
 
     /// <summary>
     /// Returns the procedural fit to apply to <paramref name="part"/> on <paramref name="c"/>, or null when <see cref="Enabled"/> is off, the
@@ -50,11 +52,13 @@ public static class ArmourClipFix
     internal static Spec? ForPart(CharacterAppearance c, CharacterPart part, Func<string, string?> findMesh, string? partMap,
         Func<string, ulong> armBonesOf)
     {
-        if (!Enabled || c.Animal is not null || part.Mode != AttachMode.SharedSkeleton || part.Record.Type != FcsRecordType.Armour)
-            return null;
+        if (!Enabled || c.Animal is not null || part.Mode != AttachMode.SharedSkeleton) return null;
 
         var bodyPath = findMesh(c.BodyMesh);
         if (bodyPath is null) return null;
+
+        if (part.Record.Type == FcsRecordType.LimbReplacement) return ForLegLimb(c, part, findMesh, bodyPath);
+        if (part.Record.Type != FcsRecordType.Armour) return null;
 
         // 1. Female slot pointing straight at the male mesh file: push penetrating vertices clear of the female body.
         bool pushOut = false;
@@ -93,6 +97,24 @@ public static class ArmourClipFix
     }
 
     /// <summary>
+    /// The fit of a leg prosthetic (<c>slot</c> 52 left, 53 right) worn under trousers: their mesh as <see cref="Spec.TrousersPath"/>; null
+    /// for an arm or with no trousers on.
+    /// </summary>
+    static Spec? ForLegLimb(CharacterAppearance c, CharacterPart part, Func<string, string?> findMesh, string bodyPath)
+    {
+        if (part.Record.GetInt("slot") is not (52 or 53)) return null;
+
+        foreach (var other in c.Parts)
+        {
+            if (other.Mode != AttachMode.SharedSkeleton || other.Slot != AttachSlot.Legs || other.Record.Type != FcsRecordType.Armour) continue;
+            if (findMesh(other.Mesh) is not { } trousers) continue;
+            return new Spec(bodyPath.ToLowerInvariant(), false, null, TrousersPath: trousers.ToLowerInvariant());
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Applies <paramref name="spec"/> to <paramref name="mesh"/> in place before welding and GPU upload.
     /// </summary>
     internal static void Apply(OgreMesh mesh, Spec spec)
@@ -104,6 +126,9 @@ public static class ArmourClipFix
 
         if (spec.CoatPath is not null && ReferenceMesh(spec.CoatPath) is { } coat)
             OgreMeshArmourFit.TuckUnderCoat(mesh, coat, body, bone => bone < 64 && (spec.ArmBones & (1UL << bone)) != 0);
+
+        if (spec.TrousersPath is not null && ReferenceMesh(spec.TrousersPath) is { } trousers)
+            OgreMeshArmourFit.TuckUnderTrousers(mesh, trousers);
     }
 
     #endregion
