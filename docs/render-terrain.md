@@ -305,6 +305,12 @@ are then shaded at the point the march gives, as after their own march, so colou
 - **Cost** (**Observed**, the same views, terrain GPU ms, layers' march -> cache): 2.67 -> 1.62, 3.25 -> 1.99, 3.17 -> 2.51, 3.97 -> 2.86,
   2.07 -> 1.49, 3.17 -> 2.45. A step costs by its reads, not its order: batching the layers' reads, one layer, or the march in a pass of its
   own gained nothing; three passes (cache march, layers' march, resolve) cost 0.3 ms more than one.
+- **Relief only**: the pages hold no albedo or normals. **Observed** (the same views, albedo + gloss and normal + absorbance in two more RGBA8
+  layers a page, read once at the marched point with the level taken from the distance so every pixel has its page): 1.31, 1.93, 3.00, 2.76,
+  1.06, 2.61 ms, the close low views slower than with the layers shaded, for 1.25 GiB instead of 512 MiB. The reads cost by the texels a pixel
+  touches (uncompressed, no mips): half a level coarser 1.13, 1.89, 2.20, 2.54, 1.19, 2.40 ms with 8 to 18 % less of the picture's Laplacian
+  energy on the ground. A pixel without a page next to pixels with one costs both paths (the same views with 15 to 25 % of the ground
+  uncovered, in specks: 1.50 and 4.24 ms): a level taken from the footprint differs from one displaced triangle to the next.
 - **Metal**: the same code, untested there.
 
 ## Simple material
