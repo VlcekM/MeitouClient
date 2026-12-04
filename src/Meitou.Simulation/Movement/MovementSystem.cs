@@ -1974,8 +1974,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             s.Finished = true;
         }
         else if (n.Task == (byte)CharacterTask.Follow && ((MoveFlags)n.Flags & MoveFlags.AnyPath) == 0 && cold.FollowPathTime <= 0
-            && cold.FollowSpeed > 0)
+            && cold.FollowSpeed > 0 && cold.FollowDirect)
         {
+            // Only a follower near its aim steers straight (Task_Follow's +0xac); one farther off waits for its path, else it steered at the
+            // goal of its last path or its saved spot, and two whose spots lay together jammed there shoulder to shoulder (#1980).
             SteerToAim(p, n, cold, ref s);
         }
 
