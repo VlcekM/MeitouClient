@@ -792,9 +792,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     static readonly (string Choice, int First, string Label, string[] Options, string Hint, string Section)[] Techniques =
     [
-        (WorldFrame.SunShadowsChoice, 2, "Sun shadow technique", ["Soft cascades", "Ray traced + cascades"],
-            "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass "
-                + "shadows too, and soft cascades further away (needs ray tracing, turns on indirect light).",
+        (WorldFrame.SunShadowsChoice, 2, "Sun shadow technique", ["Soft cascades", "Ray traced"],
+            "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too "
+                + "(needs ray tracing).",
             "Lighting"),
         (WorldFrame.OcclusionChoice, 1, "Ambient occlusion technique", ["SSAO", "GTAO"],
             "SSAO is a cheap estimate; GTAO measures how much sky each pixel sees and keeps the colour of the light bounced in corners. Costs more.",
@@ -1037,9 +1037,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
     /// <summary>
     /// Whether a Graphics row acts now: a setting of an effect shows only while that effect is on, and one of a technique only with that technique
-    /// (the cascades' map size with any cascades, the traced shadows' far ones too, their filter with Meitou's, their count without the traced
-    /// shadows, whose far cascades are four; the grass shadows with them; the screen-space contact shadows without them; the cache's parts with
-    /// the hybrid indirect light).
+    /// (the cascades' map size, filter and count without the traced shadows, which draw no cascade, the size and filter also with their far
+    /// cascades; the grass shadows with them; the screen-space contact shadows with the cascades; the cache's parts
+    /// with the hybrid indirect light).
     /// </summary>
     bool RowShown(string label)
     {
@@ -1048,11 +1048,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         return label switch
         {
             WorldFrame.ShadowDistanceSlider => sun != 0,
-            WorldFrame.ShadowMapSlider => sun != 0,
-            WorldFrame.ShadowFilterSlider => sun is -1 or 2 or 3,
+            WorldFrame.ShadowMapSlider => sun is not (0 or 3),
+            WorldFrame.ShadowFilterSlider => sun is -1 or 2 or 4,
             WorldFrame.ShadowCascadesSlider => sun is -1 or 2,
-            "Contact shadows" => sun != 3,
-            WorldFrame.TracedGrassSwitch => sun is -1 or 3,
+            "Contact shadows" => sun is not (3 or 4),
+            WorldFrame.TracedGrassSwitch => sun is -1 or 3 or 4,
             "Indoor GI" or WorldFrame.GiRaysSwitch => gi != 0,
             WorldFrame.GiCharactersSwitch => gi != 0 && occlusion is -1 or 2,
             WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch => gi is -1 or 2,
@@ -1104,8 +1104,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     Entry SunShadowsRow(Slider choice)
     {
-        const string hint = "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the "
-            + "camera. The lamps' shadows are inside.";
+        const string hint = "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. "
+            + "The lamps' shadows are inside.";
         var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i => SetEffect(choice, 2, i));
 
         return new("Shadows", hint, Segmented: true, Choice: shadows, Raw: choice.Label);

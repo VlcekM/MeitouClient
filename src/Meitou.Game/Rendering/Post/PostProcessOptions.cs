@@ -918,7 +918,7 @@ public sealed class PostOptions
         string lamps = LampShadows ? "on" : "off";
         string contact = ContactShadows ? "on" : "off";
         string reflections = Ssr ? "on" : "off";
-        string traced = TracedSun ? "near, cascades far" : "off";
+        string traced = TracedSun ? "on" : "off";
         return $"{Preset}: aa {aa}, heat haze {heatHaze}, ssao {ssao}, contact {contact}, reflections {reflections}, " +
             $"traced sun {traced}, shafts {shafts}, exposure x{Exposure:0.##}, tonemap {tonemap}{mix}, grade {grade}, night grade {nightGrade}, " +
             $"bloom {bloom}, depth of field {focus}, lamp shadows {lamps}, gi hybrid {(GiHybrid ? GiHybridParts : "off")}, " +

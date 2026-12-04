@@ -140,7 +140,7 @@ static class LauncherSchema
         Graphics(WorldFrame.WaterClearDistanceSlider, 1000, 100000, 100, 10000) with { Logarithmic = true },
         // Lighting: the technique choices first (WorldFrame.AddChoiceSliders), their defaults as a fresh WorldOptions' switches have them
         Graphics(WorldFrame.SunShadowsChoice, 0, 3, 1, ChoiceDefault(WorldFrame.SunShadowsChoice)) with
-            { Labels = ["Off", "Faithful cascades", "Meitou cascades", "Traced near, cascades far"] },
+            { Labels = ["Off", "Faithful cascades", "Meitou cascades", "Traced (ray tracing)"] },
         Graphics(WorldFrame.OcclusionChoice, 0, 2, 1, ChoiceDefault(WorldFrame.OcclusionChoice)) with
             { Name = "Ambient occlusion", Labels = ["Off", "SSAO", "GTAO"] },
         Graphics(WorldFrame.GiChoice, 0, 2, 1, ChoiceDefault(WorldFrame.GiChoice)) with

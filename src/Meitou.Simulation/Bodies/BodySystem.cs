@@ -323,6 +323,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         bool carrying = !cold.Carrying.IsNone;
         float encumbrance = EncumbranceOf(world, cold, medical, stats, carrying);
         var ctx = ContextOf(world, i, cold, medical, race, stats, in n, encumbrance);
+        float senseDt = SenseTime(cold, dt);
         cold.MedicalBudgetSeconds = 0;
 
         // The combat system's own context (hits) reads the encumbrance from the fighter, so it matches the one used here.
@@ -341,7 +342,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         TopSpeedDelay.Stats(cold, now);
         n.MaxSpeed = TopSpeedDelay.Mover(cold);
 
-        TrainOnTheStep(world, i, cold, stats, race, medical, in n, carrying, encumbrance, dt);
+        TrainOnTheStep(world, i, cold, stats, race, medical, in n, carrying, encumbrance, dt, senseDt);
 
         // The panel reads the stats' S (CharStats +0x17c), which takes a change one periodic update before the mover does.
         if (cold.IsPlayer || table.IdOf(i) == world.Player.Inspected)
@@ -445,11 +446,28 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     }
 
     /// <summary>
-    /// The XP of one character's step: moving (on its periodic update), the listeners' hearing checks, and sneaking.
+    /// The time the sense update's sneak XP pays this step (<c>FUN_1405cf130</c> hands it Character <c>+0xc8</c>, the medical clock's running sum,
+    /// <b>Verified</b>): this step's time, its medical turn's extra time, and what gathered since the last turn, which that turn clears
+    /// (<c>FUN_1405c7d40</c>, after the update has read it). With a turn every P steps a call pays ((P + 1) / 2 + 1 / P) steps on average, 2 with a
+    /// turn every step; one step's gain of a high stealth is under half a float step and rounds away (docs/game/character-stats.md "XP below a float
+    /// step").
+    /// </summary>
+    static float SenseTime(CharacterCold cold, float dt)
+    {
+        float time = cold.SenseSeconds + dt + cold.MedicalBudgetSeconds;
+
+        cold.SenseSeconds = cold.MedicalBudgetSeconds > 0 ? 0 : time;
+
+        return time;
+    }
+
+    /// <summary>
+    /// The XP of one character's step: moving (on its periodic update), the listeners' hearing checks, and sneaking (on <paramref name="senseDt"/>,
+    /// <see cref="SenseTime"/>).
     /// </summary>
     void TrainOnTheStep(
         World world, int i, CharacterCold cold, CharacterStats stats, RaceData race, MedicalState medical, in CharacterHot n, bool carrying,
-        float encumbrance, float dt)
+        float encumbrance, float dt, float senseDt)
     {
         MovementXp(world, cold, stats, race, medical, in n, carrying, encumbrance, dt);
 
@@ -468,7 +486,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             && (cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction)
             && cold.InSomething == Locks.HeldState.None && cold.CarriedBy.IsNone)
         {
-            SneakXp(world, i, cold, stats, race, n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z > SneakMoving * SneakMoving, dt);
+            SneakXp(world, i, cold, stats, race, n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z > SneakMoving * SneakMoving, senseDt);
         }
     }
 

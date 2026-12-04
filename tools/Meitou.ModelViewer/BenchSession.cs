@@ -746,11 +746,6 @@ sealed class BenchSession
                 AbToggles.Register("gi-top-shared", () => sharedScene.SharedTop, v => sharedScene.SharedTop = v,
                     "one top-level structure for all frame slots, built once per change of the scene; B: one per slot");
             }
-            if (gpu.Gi is { } refitScene)
-            {
-                AbToggles.Register("gi-terrain-refit", () => refitScene.RefitTerrain, v => refitScene.RefitTerrain = v,
-                    "the traced terrain grids refitted in place when they follow the eye; B: rebuilt into a new structure");
-            }
             if (gpu.Gi is { } topScene)
             {
                 AbToggles.Register("gi-top-reuse", () => topScene.ReuseTop, v => topScene.ReuseTop = v,

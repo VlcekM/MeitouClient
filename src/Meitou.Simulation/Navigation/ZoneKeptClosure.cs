@@ -60,7 +60,7 @@ internal static class ZoneKeptClosure
                     var b = new ZoneCoordinate(a.X + dx, a.Y + dz);
                     if (!full.TryGetValue(b, out var mb)) continue;
 
-                    grew |= SeedPruner.ExtendAcross(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz), s);
+                    grew |= SeedPruner.ExtendAcross(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz, s.SeedDistance), s);
                 }
             }
         }
@@ -98,9 +98,13 @@ internal static class ZoneKeptClosure
     }
 
     /// <summary>
-    /// The ends (moved in by a unit) and the middle of each kept edge of <paramref name="mesh"/> on its border facing (dx, dz).
+    /// The middle of each kept edge of <paramref name="mesh"/> on its border facing (dx, dz) and two points <paramref name="reach"/> (the claim's
+    /// <see cref="NavBuildSettings.SeedDistance"/>) in from its ends (all three at the middle on an edge under twice that), so on an edge of 2 x
+    /// reach or more an end point no longer claims past its own edge's end: one a unit in claimed the floor behind the Ancient Lab's base wall in
+    /// Heft, 2.7 past the end of the ramp's edge on the 46.16/47.16 border, which the original's tile lacks, and a guard pushed there could leave
+    /// it no more (#1971).
     /// </summary>
-    static List<Vector3> BorderSeeds(ZoneNavMesh mesh, bool[] keep, int dx, int dz)
+    static List<Vector3> BorderSeeds(ZoneNavMesh mesh, bool[] keep, int dx, int dz, float reach)
     {
         var seeds = new List<Vector3>();
         foreach (var (p, k) in mesh.BorderEdges(dx, dz, skipLinked: true, keep))
@@ -111,7 +115,7 @@ internal static class ZoneKeptClosure
             float length = Vector3.Distance(va, vb);
             if (length < 1e-3f) continue;
 
-            float t = Math.Min(0.5f, 1 / length);
+            float t = Math.Min(0.5f, reach / length);
             seeds.Add(Vector3.Lerp(va, vb, t));
             seeds.Add(Vector3.Lerp(va, vb, 0.5f));
             seeds.Add(Vector3.Lerp(va, vb, 1 - t));

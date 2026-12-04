@@ -440,15 +440,16 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     public int Listed { get; private set; }
 
     /// <summary>
-    /// <c>uGiParams</c>: x on and filled, y the strength, z bits 1 the resolve, 2 the reflections, 4 the traced sun and 16 the lamps' receivers, w the
-    /// indoor gain (0 bypasses indoor GI).
+    /// <c>uGiParams</c>: x on and filled, y the strength, z bits 1 the resolve, 2 the reflections, 4 the traced sun, 16 the lamps' receivers and 64
+    /// the probes not lighting while they are traced (<see cref="GiProbes.SurfaceOnlyBit"/>), w the indoor gain (0 bypasses indoor GI).
     /// </summary>
     Vector4 Params
     {
         get
         {
             float on = Enabled && Active && Shade && !InReflection && _updated ? 1 : 0;
-            int bits = (Resolve ? 1 : 0) + (Reflections && !InReflection ? 2 : 0) + (Resolve && Traced ? 4 : 0) + (Resolve && LampReceivers ? 16 : 0);
+            int bits = (Resolve ? 1 : 0) + (Reflections && !InReflection ? 2 : 0) + (Resolve && Traced ? 4 : 0) + (Resolve && LampReceivers ? 16 : 0)
+                + (Resolve && LampReceivers && !(Enabled && Active && Shade) ? GiProbes.SurfaceOnlyBit : 0);
             float indoor = InteriorEnabled ? MathF.Max(1, InteriorGain) : 0;
 
             return new Vector4(on, Strength, bits, indoor);

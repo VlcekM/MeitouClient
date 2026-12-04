@@ -326,10 +326,10 @@ it steers straight (**Observed**, 1.0.68 `FUN_14065ffa0` mode 2: the nav agent a
 while it moved more than its speed² since the last update; otherwise it paths to the aim. Followers copy an allied leader's sneaking. (**Verified**: the two directions are the movement vectors +0xd0/+0xd8 normalised, not the facings; the 100 limit is the squared constant 10000 read as such, **Observed**.) Meitou: `MovementSystem.FollowDirect` (`CharacterCold.FollowDirect` / `FollowLast`) and `Direction(velocity)`; a follower without the flag and without a path yet stands until its path comes (**Observed**, #1980: it steered at its last path's goal or its saved spot, and two squad mates whose spots lay together jammed there, walking on the spot).
 Engine choice: a follower whose own floor under the leader is over 20 off the leader's height paths to
 the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad under its boss on the Hub Storm
-House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim ends on the
-surface there within reach of the aim's height (the leader's, or the door point's; `MovementSystem.PinFollowFloor`), else on its own level
-(**Observed**, #1951: resolved from the follower's height, a guard's slot in Slave Master Haga's sunken house was taken on the ground above it,
-and the guard ran up and down the ramp outside, the 20 test flipping at its top).
+House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim is asked at the aim's height (the leader's, or the door point's; `MovementSystem.AskFollowPath`), so it
+ends on the surface there within reach of that height, else on the surface nearest it, never on the follower's own level (**Observed**, #1951,
+#1981: resolved from the follower's height, guards' slots in or beside Slave Master Haga's sunken house, one over no navmesh, were taken on the
+ground above it, and the guards ran up and down the ramp outside, the 20 test flipping at its top).
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
@@ -828,7 +828,16 @@ resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an o
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
 neighbour is not loaded, plus what the loaded neighbours' kept border edges reach (points on them seed the neighbour's full mesh, and back, until nothing
 grows; interiors cut by a border need it). A border point claims a polygon within `SeedDistance` 4 in plan and in height, the original's
-`minDistanceToSeedPoints` (`SeedPruner.ExtendAcross`), not the authored seeds' 18 (and 54) height slack. **Observed** (#1871 save, a player's
+`minDistanceToSeedPoints` (`SeedPruner.ExtendAcross`), not the authored seeds' 18 (and 54) height slack. The points are each kept border edge's
+middle and two points 4 (that reach) in from its ends, all three at the middle on an edge under 8 (`ZoneKeptClosure.BorderSeeds`), so on a longer
+edge an end point no longer claims past its edge's end. **Observed** (#1971's save, Heft, border 46.16/47.16 at x 69120; `navmesh --zone 47,16 --around 1
+--path ... --from-y` for ours, `--probe` for the original's 47.16 tile): with the end points 1 in, the Ancient Lab Ramp's edge claimed a strip of the
+ramp 2.7 past its end, behind the face of the Ancient Lab base's collision (`Outpost01_Concrete_BASE_C__COL.xml`); 47.16's own seeds prune it, and
+neither the original's 47.16 tile nor its 37.35 tile, where the same pair stands, has floor there. A Samurai Elite shoved onto it reached neither its
+post nor the player; the original, loading the save in the harness, stood it on the ramp outside the face. Scratch probe (the 3 x 3 blocks round
+47.16, 25.33, 20.32, 35.42, 26.13, 18.35, 33.29 and 14.26 built and resolved together, each centre zone sampled against the original's tile): samples on
+both meshes and on the original's only unchanged, 47.16's on ours only 7,205 → 7,137; 35.42, 33.29 and 14.26 keep 1-2 polygons fewer with no sample
+changed. **Observed** (#1871 save, a player's
 Stationhouse `4078-D-TwoStorey` straddling 25.33/26.33 at x −27648): with the slack a point on its hall floor's border edge (1799) claimed the sloped
 top of the balustrade along the hall (1806..1814, `Storm_House_08_base`, area 1), 8 polygons joined to nothing, and a walker lifted onto its lip
 could not path off it; with the claim it is pruned and that walker walks down off it to the street. Off a border Meitou prunes it too (24.22 `409471-`), and the original's 23.22 and 24.22 tiles have no face on it. Over 63 zones

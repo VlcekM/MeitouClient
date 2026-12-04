@@ -2634,15 +2634,14 @@ msgstr "Поднять камеру в режиме свободной каме�
 msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
 msgstr "Поднять ближнюю землю настоящими буграми и гребнями, отбрасывающими тени."
 
-msgid "Ray traced + cascades"
-msgstr "Трассировка лучей + каскады"
+msgid "Ray traced"
+msgstr "Трассировка лучей"
 
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "Трассированные пробы или пробы, вынесенные из стен, с точным кэшем трассированных лучей у камеры."
 
-#. machine-translated
-msgid "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. Needs ray tracing."
-msgstr "Трассированные тени от солнца вблизи камеры: резкие в месте контакта, мягкие с расстоянием; дальше мягкие каскады. Требуется трассировка лучей."
+msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgstr "Трассированные тени от солнца: резкие в месте контакта, мягкие с расстоянием. Требуется трассировка лучей."
 
 msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
 msgstr "Лучи собирают отражённый свет на каждом персонаже вместо проб. Требуется GTAO."
@@ -3073,9 +3072,8 @@ msgstr "Сглаживает края и масштабирует рендер. 
 msgid "Sneak attack"
 msgstr "Скрытная атака"
 
-#. machine-translated
-msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel near the camera, as sharp as the caster is close, grass shadows too, and soft cascades further away (needs ray tracing, turns on indirect light)."
-msgstr "Мягкие каскадные карты до горизонта или луч к солнцу из каждого пикселя вблизи камеры: тень тем резче, чем ближе объект, включая тени травы, а дальше мягкие каскады (нужна трассировка лучей, включает непрямой свет)."
+msgid "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too (needs ray tracing)."
+msgstr "Мягкие каскадные карты до горизонта или луч к солнцу из каждого пикселя: тень тем резче, чем ближе объект, включая тени травы (нужна трассировка лучей)."
 
 msgid "Soft cascades"
 msgstr "Мягкие каскады"
@@ -3350,9 +3348,8 @@ msgstr "Скорость игры второй кнопки скорости (д
 msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
 msgstr "Скорость игры третьей кнопки скорости (три стрелки) и её клавиши (в игре: 5x). Высокие скорости требуют быстрого процессора; если он не успевает, игра идёт медленнее выбранного."
 
-#. machine-translated
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades further away (needs ray tracing and turns on global illumination)."
-msgstr "Каскады игры, мягкие каскады Meitou до горизонта или трассировка вблизи и мягкие каскады дальше (нужна трассировка лучей, включает глобальное освещение)."
+msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgstr "Каскады игры, мягкие каскады Meitou до горизонта или трассированные тени (нужна трассировка лучей)."
 
 msgid "The green marker on the camera's pivot while you turn it (the game: on)."
 msgstr "Зелёная метка на оси камеры во время поворота (в игре: вкл)."
@@ -3429,9 +3426,8 @@ msgstr "Размер рендера сцены в полноэкранном р�
 msgid "The sky's light in shade, at night and indoors."
 msgstr "Свет неба в тени, ночью и в помещениях."
 
-#. machine-translated
-msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
-msgstr "Тени от солнца: выкл, каскады игры или Meitou — мягкие до горизонта или трассированные вблизи камеры. Тени ламп — на вкладке помещений."
+msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
+msgstr "Тени от солнца: выкл, каскады игры или Meitou — мягкие до горизонта или трассированные. Тени ламп — на вкладке помещений."
 
 #. machine-translated
 msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
@@ -3506,11 +3502,11 @@ msgstr "Города живут по расписанию"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "Горожане, к которым вы возвращаетесь через час и больше, находятся там, куда их привёл распорядок дня: ночью в постели, за прилавком, на постах и местах. В оригинальной игре они там, где стояли, когда вы ушли."
 
+msgid "Traced (ray tracing)"
+msgstr "Трассировка (трассировка лучей)"
+
 msgid "Traced grass shadows"
 msgstr "Трассированные тени травы"
-
-msgid "Traced near, cascades far"
-msgstr "Трассировка вблизи, каскады вдали"
 
 msgid "Traced sun shadows"
 msgstr "Трассированные тени от солнца"
@@ -3999,9 +3995,6 @@ msgstr "режим luckyren"
 msgid "metal textures"
 msgstr "металлические текстуры"
 
-msgid "near, cascades far"
-msgstr "вблизи, каскады вдали"
-
 msgid "night only"
 msgstr "только ночью"
 
@@ -4155,9 +4148,8 @@ msgstr "марево игры в жаркую погоду смещает дал
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
 msgstr "тени игры ограничены разрешением каскадов, поэтому мелкие объекты парят; Meitou добавляет короткие тени от солнца по глубине, в полном разрешении, без шума, и на персонажах (броневые пластины, ремни, ноги на земле). По умолчанию выключено: то, чего нет на экране, тени не отбрасывает; для каскадов свои тени держат трассированные тени от солнца"
 
-#. machine-translated
-msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel near the camera, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground; soft cascades take over further away (needs a GPU with ray tracing and Indirect light; off by default)"
-msgstr "тени от солнца в игре берутся из каскадных карт, мягких или блочных из-за текселей; Meitou трассирует луч к солнцу из каждого освещённого пикселя вблизи камеры, смягчённый реальным размером солнца, одинаково в каждом кадре: тень тем резче, чем ближе к объекту, персонажи точно затеняют сами себя, а трава отбрасывает тень на землю; дальше их сменяют мягкие каскады (нужен GPU с трассировкой лучей и непрямой свет; по умолчанию выключено)"
+msgid "the game's sun shadows come from cascaded maps, soft or blocky by their texels; Meitou traces a ray to the sun from every lit pixel at every distance, softened by the sun's real size, the same every frame: a shadow is as sharp as it is close to its caster, characters shadow themselves exactly and grass shadows the ground (needs a GPU with ray tracing and Indirect light; off by default)"
+msgstr "тени от солнца в игре берутся из каскадных карт, мягких или блочных из-за текселей; Meitou трассирует луч к солнцу из каждого освещённого пикселя на любом расстоянии, смягчённый реальным размером солнца, одинаково в каждом кадре: тень тем резче, чем ближе к объекту, персонажи точно затеняют сами себя, а трава отбрасывает тень на землю (нужен GPU с трассировкой лучей и непрямой свет; по умолчанию выключено)"
 
 msgid "the game's water is a flat plane with scrolled normal maps; Meitou adds wind-driven waves, breakers that roll in along the depth, break into foam and run up the beach, and foam on the crests (visual only: the water stays at its height for the game)"
 msgstr "вода в игре — плоскость с прокручивающимися картами нормалей; Meitou добавляет волны от ветра, буруны, которые накатывают по глубине, разбиваются в пену и взбегают на пляж, и пену на гребнях (только визуально: для игры вода остаётся на своей высоте)"

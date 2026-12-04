@@ -32,9 +32,9 @@ the tab's own rows, the mod's name on a plate beside it ([modding](modding.md), 
 from a line) sit at the title's right end; Display and each Graphics tab with features to fold have them too.
 
 Graphics techniques that exclude each other are one list each on the Lighting tab (`WorldFrame.AddChoiceSliders`), heading their feature group:
-Sun shadows (Off / Faithful cascades / Meitou cascades / Traced near, cascades far: Off is the shadow distance at its left end, the traced
-position turns the global illumination on, whose rays it uses), Ambient occlusion (Off / SSAO / GTAO), Global illumination (Off / Probes /
-Probes + hybrid; Off leaves the cascades). Each reads and writes the switches it stands for, which keep their saved keys and get no rows of
+Sun shadows (Off / Faithful cascades / Meitou cascades / Traced: Off is the shadow distance at its left end; Traced and the
+global illumination are independent), Ambient occlusion (Off / SSAO / GTAO), Global illumination (Off / Probes /
+Probes + hybrid). Each reads and writes the switches it stands for, which keep their saved keys and get no rows of
 their own; the screen-space contact shadows, in the Shadows group, have no row where the device traces rays. The looks and the tiers set the switches, not the choices.
 
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.

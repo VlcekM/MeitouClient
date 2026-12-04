@@ -366,14 +366,54 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The wheel away from the panels zooms the camera.
+    /// The wheel over a list row (face, hair, beard) steps its choice, as its arrows do (Meitou); away from the panels it zooms the camera.
     /// </summary>
     internal bool EditorWheel(Vector2 p, float steps)
     {
-        if (!EditorOpen || Editor is not { } s || !OverEditorScene(p)) return false;
+        if (!EditorOpen || Editor is not { } s) return false;
+        if (PickerWheel(s, p, steps)) return true;
+        if (!OverEditorScene(p)) return false;
+
         s.Orbit.Zoom(steps);
         return true;
     }
+
+    /// <summary>
+    /// Steps the list row under <paramref name="p"/> one choice: back for the wheel up, on for the wheel down (as a bar moves); false off a list row.
+    /// </summary>
+    bool PickerWheel(EditorSession s, Vector2 p, float steps)
+    {
+        if (steps == 0 || Draft(s.Current) is not { } draft || EditorRowAt(p) is not { } row) return false;
+        if (draft.Controls(s.Tab).ElementAtOrDefault(row) is not { IsPicker: true } control) return false;
+
+        draft.Step(control, steps > 0 ? -1 : 1);
+        return true;
+    }
+
+    /// <summary>
+    /// The control of the row under <paramref name="p"/> (its widget or one of its template's parts, inside the rows' clip); null when the editor is
+    /// not the top screen or no row is there.
+    /// </summary>
+    int? EditorRowAt(Vector2 p)
+    {
+        if (player.FaithfulScreens.OpenScreens[^1] != "editor" || player.FaithfulScreens.HitTest(p) is not { Screen: "editor" }) return null;
+        if (player.FaithfulScreens.LastFrame.FirstOrDefault(f => f.Id == "editor") is not { } frame) return null;
+
+        foreach (var (owner, control) in _editorRows)
+        {
+            if (frame.Controls.Any(c => InEditorRow(c, owner, p))) return control;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is row <paramref name="owner"/>'s widget or a part of it, and shows at <paramref name="p"/>.
+    /// </summary>
+    static bool InEditorRow(UiControl c, string owner, Vector2 p) =>
+        (c.Name == owner || c.Properties.GetValueOrDefault("TemplateOwner") == owner)
+        && c.Bounds.Contains(p.X, p.Y)
+        && (c.Clip is not { } clip || clip.Contains(p.X, p.Y));
 
     /// <summary>
     /// A widget's event in the editor's window: the tab and draft buttons, the arrows, CONFIRM, IMPORT and EXPORT; an animal's own handling for one.

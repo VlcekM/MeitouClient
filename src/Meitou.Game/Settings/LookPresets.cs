@@ -429,7 +429,7 @@ sealed class LookPresets(SettingsMenu menu)
     #region Look toggles and sliders
 
     /// <summary>
-    /// The technique choices in the order they are set: the indirect light before the traced sun that needs it.
+    /// The technique choices in the order they are set.
     /// </summary>
     static readonly string[] ChoiceOrder = [WorldFrame.GiChoice, WorldFrame.OcclusionChoice, WorldFrame.SunShadowsChoice];
 

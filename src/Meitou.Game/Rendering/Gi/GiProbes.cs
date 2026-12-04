@@ -250,7 +250,8 @@ internal sealed unsafe class GiProbes : IDisposable
 
     /// <summary>
     /// Render globals: x on/filled, y strength, z bits: 1 resolve, 2 reflections, 4 the traced sun, 8 the sun written apart with its cascades, 16
-    /// the traced lamps (all three with the resolve), 32 the normals stored for a mod's post pass; w indoor gain (0 bypasses indoor GI). The compute block carries hysteresis.
+    /// the traced lamps (all three with the resolve), 32 the normals stored for a mod's post pass, 64 the probes not lighting while the lamps are
+    /// traced (<see cref="SurfaceOnlyBit"/>); w indoor gain (0 bypasses indoor GI). The compute block carries hysteresis.
     /// </summary>
     Vector4 Params => new(Enabled && Active && Shade && !InReflection && _updated ? 1 : 0, Strength, ParamsBits,
         InteriorEnabled ? MathF.Max(1, InteriorGain) : 0);
@@ -263,12 +264,19 @@ internal sealed unsafe class GiProbes : IDisposable
         + (Resolve && Traced ? 4 : 0)
         + (Resolve && SunApart ? 8 : 0)
         + (Resolve && LampReceivers ? 16 : 0)
-        + (SurfaceNormals && !InReflection ? SurfaceNormalsBit : 0);
+        + (SurfaceNormals && !InReflection ? SurfaceNormalsBit : 0)
+        + (Resolve && LampReceivers && !(Enabled && Active && Shade) ? SurfaceOnlyBit : 0);
 
     /// <summary>
     /// <c>uGiParams.z</c>'s bit for <see cref="SurfaceNormals"/>, also set without probes (<c>WorldGpuBuilder</c>).
     /// </summary>
     internal const int SurfaceNormalsBit = 32;
+
+    /// <summary>
+    /// <c>uGiParams.z</c>'s bit for the traced lamps with the probes not lighting the world: no resolve runs, so the lit fragments store their
+    /// surface marked as the resolve's (bit 8 of the surface target), the lamps' receivers.
+    /// </summary>
+    internal const int SurfaceOnlyBit = 64;
 
     /// <summary>
     /// True while a code mod's post pass reads the surfaces' normals (<c>uGiParams.z</c> bit 32, docs/modding.md "Post passes"): every lit

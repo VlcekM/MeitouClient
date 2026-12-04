@@ -86,14 +86,9 @@ static class MeitouShadowShaders
 
         // The traced sun's map (ShadowPass.PutSunMap), on while the sun is traced (uMsLandmark.z 1); its tiles and slices from ShadowPass.SunMapSlot (msSun). Tile msSun + l takes the
         // position relative to the eye to layer l's (u, v, distance from its plane), uMsSlice[msSun].x the layers, uMsSlice[msSun + 1].xyz towards the sun and w the view depth the rays
-        // end at, uMsSlice[msSun + 2] each layer's texel. With no cascade (uShadowForward.w 0) it serves every depth, else the depths before cascade 0's. Outside its squares: lit.
+        // end at, uMsSlice[msSun + 2] each layer's texel. It serves every depth (no cascade is drawn with it). Outside its squares: lit.
         const int msSun = {{ShadowPass.SunMapSlot}};
         bool msVolumeOn() { return uMsLandmark.z > 0.5 && uShadowOrigin.w > 0.5; }
-        float msHandoff() { return uMsSlice[msSun + 1].w; }
-        bool msVolumeServes(vec3 world)
-        {
-            return msVolumeOn() && (int(uShadowForward.w) == 0 || dot(world - uShadowOrigin.xyz, uShadowForward.xyz) < uMsSlice[0].x);
-        }
         float msVolumeAt(vec3 world)
         {
             vec3 rel = world - uShadowOrigin.xyz;
@@ -284,14 +279,9 @@ static class MeitouShadowShaders
             // The traced sun's term (ShadowPass.Traced) takes no cascade: the rays hold everything the cascades held, the terrain and landmark maps stay.
             if (depth < uMsParams.y && !msTraced)
             {
-                // Traced, what draws no traced pixel (impostors, the reflection, foam, skin entry) reads the sun map: at every depth with no cascade,
-                // else handed to the cascades over the band from cascade 0's first depth to where the rays end, as the traced share is (atmoTracedShare).
-                float cascades = 1.0;
-                if (msVolumeOn() && !msCascadesOnly)
-                    cascades = int(uShadowForward.w) == 0 ? 0.0 : smoothstep(uMsSlice[0].x, msHandoff(), depth);
-
-                if (cascades < 1.0) csm = msVolumeSurface(world, depth);
-                if (cascades > 0.0) csm = mix(csm, msCascades(world, depth, ng, nl, noise), cascades);
+                // Traced, what draws no traced pixel (impostors, the reflection, foam, skin entry) reads the sun map at every depth.
+                if (msVolumeOn() && !msCascadesOnly) csm = msVolumeSurface(world, depth);
+                else csm = msCascades(world, depth, ng, nl, noise);
                 csm = mix(csm, 1.0, smoothstep(uMsParams.z, uMsParams.y, depth));   // no hard edge where the range ends
             }
             return min(csm, min(msTerrain(world, depth), msLandmark(world, ng, depth, noise)));

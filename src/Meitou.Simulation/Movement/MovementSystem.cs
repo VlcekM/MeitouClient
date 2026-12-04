@@ -1289,7 +1289,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         bool direct = FollowDirect(cold, away, n.Position, new Vector2(prev[i].Velocity.X, prev[i].Velocity.Z).Length());
 
         if (direct && !otherFloor && cold.FollowPathTime <= 0) SteerStraight(ref n, cold, slotPos, busy);
-        else AskFollowPath(world.Walkability, ref n, cold, flags, busy, slotPos, away, otherFloor, otherFloor ? lead.Position.Y : aimHeight);
+        else AskFollowPath(ref n, cold, flags, busy, slotPos, away, otherFloor ? lead.Position.Y : aimHeight);
     }
 
     /// <summary>
@@ -1403,33 +1403,23 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// A follower on paths farther than <see cref="FollowSlack"/> from its aim asks for a path to it, at most every <see cref="RepathSeconds"/> and
-    /// when its goal moved: on the leader's floor when the leader is on another storey, else on the aim's (<see cref="PinFollowFloor"/>).
+    /// when its goal moved, on the aim's floor (<paramref name="floorY"/>: the leader's height, or the door point's), as the original's aim is the
+    /// leader's position plus a flat offset. A goal with no surface within reach of that floor ends on the surface nearest it (<see cref="GoalHeight"/>),
+    /// not on the follower's level: resolved from the follower's height, a slot in the sunken building its leader stands in was taken on the ground or
+    /// roof above it, the follower climbed towards it until the leader counted as on another storey, walked back down towards the leader and turned
+    /// round again (engine choice; <b>Observed</b>, #1951 and #1981: Traders Guild guards outside Slave Master Haga's house).
     /// </summary>
-    static void AskFollowPath(IWalkability walk, ref CharacterHot n, CharacterCold cold, MoveFlags flags, bool busy, Vector2 slotPos, float away,
-        bool otherFloor, float floorY)
+    static void AskFollowPath(ref CharacterHot n, CharacterCold cold, MoveFlags flags, bool busy, Vector2 slotPos, float away, float floorY)
     {
         if (away > FollowSlack && (flags & (MoveFlags.NeedPath | MoveFlags.Pending)) == 0 && n.TaskTime <= 0
             && (!busy || Vector2.DistanceSquared(slotPos, n.Goal) > 20 * 20))
         {
             n.Goal = slotPos;
-            if (otherFloor) (cold.GoalHeight, cold.GoalHeightAt) = (floorY, slotPos);
-            else PinFollowFloor(walk, cold, slotPos, floorY);
+            (cold.GoalHeight, cold.GoalHeightAt) = (floorY, slotPos);
 
             n.Flags |= (ushort)MoveFlags.NeedPath;
             n.TaskTime = RepathSeconds;
         }
-    }
-
-    /// <summary>
-    /// A follow path ends on the aim's floor: the surface at the aim within reach of <paramref name="floorY"/> (the leader's height, or the door
-    /// point's), else the follower's own level. Resolved from the follower's height, a slot in the sunken building its leader stands in was taken on
-    /// the ground or roof above it: the follower climbed towards it until the leader counted as on another storey, walked back down towards the
-    /// leader and turned round again (engine choice; <b>Observed</b>, #1951: a Traders Guild guard outside Slave Master Haga's house).
-    /// </summary>
-    static void PinFollowFloor(IWalkability walk, CharacterCold cold, Vector2 aim, float floorY)
-    {
-        float y = walk.TryStand(aim.X, aim.Y, floorY, out float stand) ? stand : float.NaN;
-        (cold.GoalHeight, cold.GoalHeightAt) = (y, aim);
     }
 
     /// <summary>

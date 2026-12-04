@@ -93,7 +93,8 @@ sealed partial class GameHost
             + "character inside (off: back to the characters' own view); state lists the view", ControlInteriorView);
         add("interior-hide", "interior-hide <mesh text | off>", "debug: building parts whose mesh path contains the text count as hidden by the floor "
             + "view (colour and shadow passes), to find which part draws a surface", ControlInteriorHide);
-        add("vram", "vram", "debug: device-local memory in use and the budget (MB), as the memory guard samples it", ControlVram);
+        add("vram", "vram [dump <file>]", "debug: device-local memory in use and the budget (MB), as the memory guard samples it; dump writes what "
+            + "is in video memory by owner to the file (Ctrl+Shift+F12's report)", ControlVram);
         add("object-sort", "object-sort <on|off>", "debug: colour batches of the objects are drawn nearest first (on, the default with the reach "
             + "switch) or in the order met (off)", ControlObjectSort);
         add("gpu-times", "gpu-times [frames]", "debug: the GPU's mean ms per frame stage over the newest frames (default 60, at most 300), largest "
@@ -154,6 +155,19 @@ sealed partial class GameHost
         if (Gpu.Guard is not { } g)
         {
             con.Error("no memory guard");
+            return;
+        }
+
+        if (args.Count >= 2 && args[0] == "dump")
+        {
+            if (DebugMenu.Profiler is not { } profiler)
+            {
+                con.Error("no profiler (Vulkan only)");
+                return;
+            }
+
+            profiler.DumpVram(args[1]);
+            con.Print("vram written to " + args[1]);
             return;
         }
 

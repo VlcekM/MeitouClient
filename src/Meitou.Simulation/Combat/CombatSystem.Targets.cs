@@ -182,14 +182,14 @@ public sealed partial class CombatSystem
     static bool Crippled(CharacterTable table, int c) => table.Cold(c)?.Medical is { Crawling: true };
 
     /// <summary>
-    /// Whether a fighter without a target leaves its fight (docs/game/combat.md "Leaving a fight"). The AI's own fight (<see cref="OwnFight"/>) and
-    /// an arrest's fight (<see cref="ArrestFight"/>) end at once. Any other one by <c>Task_MeleeAttack</c>'s test (update <c>FUN_14034ca40</c>,
-    /// <b>Verified</b>): its senses count no enemy (<see cref="SenseBlock.Enemies"/>) and no threat to its allies
-    /// (<see cref="SenseBlock.ThreatToAllies"/>), nobody fights it (<see cref="AttackerCount"/>, the engaged list), and its task target
-    /// (<see cref="CombatSlot.TaskSlot"/>) is gone or down (dead or knocked out; carried too, engine reading). Engine choice: a task target its
-    /// senses hold no entry of counts as gone, so a fighter does not wait for ever on a live target it lost (the entry decays 30 to 120 sense units
-    /// after it was last sensed); a world without senses never holds it. Engine choice: an enemy in a cage is not counted and a task target in a cage
-    /// counts as gone. The original ends such a fight through its goal (an arrest's effect 129 holds once the target is imprisoned), which the
+    /// Whether a fighter without a target leaves its fight (docs/game/combat.md "Leaving a fight"). The AI's own fight (<see cref="OwnFight"/>), an
+    /// arrest's fight (<see cref="ArrestFight"/>) and an Assault order's (<see cref="AssaultOrderFight"/>) end at once. Any other one by
+    /// <c>Task_MeleeAttack</c>'s test (update <c>FUN_14034ca40</c>, <b>Verified</b>): its senses count no enemy (<see cref="SenseBlock.Enemies"/>)
+    /// and no threat to its allies (<see cref="SenseBlock.ThreatToAllies"/>), nobody fights it (<see cref="AttackerCount"/>, the engaged list), and
+    /// its task target (<see cref="CombatSlot.TaskSlot"/>) is gone or down (dead or knocked out; carried too, engine reading). Engine choice: a task
+    /// target its senses hold no entry of counts as gone, so a fighter does not wait for ever on a live target it lost (the entry decays 30 to 120
+    /// sense units after it was last sensed); a world without senses never holds it. Engine choice: an enemy in a cage is not counted and a task
+    /// target in a cage counts as gone. The original ends such a fight through its goal (an arrest's effect 129 holds once the target is imprisoned), which the
     /// engine's own fights (a joiner's) do not have: left in it, guards stood in combat mode at the cage and turned on the prisoner once it was let
     /// out (#629). A follow row's fight skips the enemy count (<see cref="FollowStep"/>). Reads the last tick's fights and the senses of the last
     /// look.
@@ -197,7 +197,7 @@ public sealed partial class CombatSystem
     bool NothingLeft(World world, int i, in CombatSlot s)
     {
         var cold = world.Characters.Cold(i)!;
-        if (OwnFight(cold) || ArrestFight(cold)) return true;
+        if (OwnFight(cold) || ArrestFight(cold) || AssaultOrderFight(cold)) return true;
         if (AttackerCount(world, i) > 0) return false;
 
         var senses = CharacterFacts.Senses(world, i);
@@ -243,6 +243,18 @@ public sealed partial class CombatSystem
             }
         || cold.Running is { Source: Ai.TaskSource.Goal, Row: Data.Gameplay.Ai.TaskType.MeleeAttack or Data.Gameplay.Ai.TaskType.RangedAttack }
             && cold.Ai is { Goal.Task.Type: Data.Gameplay.Ai.TaskType.HuntBounties };
+
+    /// <summary>
+    /// Whether the fight is the step of an NPC's Assault order (101, 248: the dialogue's attack, <see cref="Ai.EngineOrders"/>). The order plans its
+    /// fight again on the member its finder picks, or leaves the queue when it picks no one; left running without a target, a speaker whose target
+    /// ran out of its sight stood still in <see cref="Movement.CharacterTask.Attack"/> until the target's sense entry decayed (#1970).
+    /// </summary>
+    static bool AssaultOrderFight(CharacterCold cold) =>
+        cold.Running is
+        {
+            Source: Ai.TaskSource.Order,
+            Row: Data.Gameplay.Ai.TaskType.DefeatSquad or Data.Gameplay.Ai.TaskType.DefeatSquadLimitChaseRange,
+        };
 
     /// <summary>
     /// Whether the fight is a step of a follow row (45 Bodyguard, 31 Staying close, 289) for its job or order (<see cref="Ai.FollowDefence"/>). Such a

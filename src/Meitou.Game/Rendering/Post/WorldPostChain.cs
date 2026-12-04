@@ -98,6 +98,11 @@ interface IWorldPostChain
     int GiResolve { get; set; }
 
     /// <summary>
+    /// Whether the probes light the world: without them the scene targets serve the traced sun and lamps alone and the resolve does not run.
+    /// </summary>
+    bool GiShade { get; set; }
+
+    /// <summary>
     /// This frame's sun is traced (set before <see cref="Begin"/>; needs <see cref="GiResolve"/>): the scene targets carry the sun term's target.
     /// </summary>
     bool TracedSun { get; set; }

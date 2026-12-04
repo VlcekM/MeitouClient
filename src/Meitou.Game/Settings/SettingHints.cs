@@ -66,8 +66,8 @@ static class SettingHints
         "Far water clarity" => "Adjust underwater visibility at a distance.",
         "Water see-through distance" => "Distance over which submerged scenery stays visible.",
         "Shadow distance" => "How far shadows are drawn; zero disables them.",
-        WorldFrame.SunShadowsChoice => "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced near and soft cascades "
-            + "further away (needs ray tracing and turns on global illumination).",
+        WorldFrame.SunShadowsChoice => "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray "
+            + "tracing).",
         "Ambient occlusion type" => "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate).",
         WorldFrame.GiChoice => "Bounced light: the game's flat ambient, ray-traced probes, or probes with a fine cache near the camera. "
             + "Needs ray tracing.",
@@ -189,8 +189,7 @@ static class SettingHints
         "Blood on weapons and gear" => "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them.",
         "Soft grazing sun" => "Fade surface bumps where the sun only grazes, so the ground does not break into bright and black patches.",
         "Reflections" => "Glossy and wet surfaces mirror their surroundings instead of one sky picture.",
-        "Traced sun shadows" => "Ray-traced sun shadows near the camera, sharp at contact and soft with distance; soft cascades further away. "
-            + "Needs ray tracing.",
+        "Traced sun shadows" => "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing.",
         "Portrait and editor sun" => "Light portraits and the character editor with a fixed warm sun and its shadows.",
         "Character editor bar" => "Edit characters in a bar at night instead of on the platform.",
         _ => $"Enable {SettingsMenu.Label(label).ToLowerInvariant()}.",
