@@ -178,10 +178,14 @@ probe of the same fight gives 1.4 a game hour.
 Character state 1 (in something): degeneration 0 for every part. A BF_BED (6) scales the organic rate by the Building's
 +0x3c0 = `output rate` x the functionality's `production mult` x the research production multiplier (`FUN_140297b30`; base
 data: Bed 8, Camp Bed 4, Fish Bed 2, Old Bed 1); a BF_SKELETON_BED (25) the robotic rate and the repair rate by that value
-times a slot 0x368 of its slot-0x300 object (taken as 1). Blood recovers x `resting heal rate mult` only in
+times slot 0x368 of its slot-0x300 object: the factory (`FUN_14057cc70`) makes function 25 a `UseableStuff`, whose slot 0x300 is itself and 0x368
+`FUN_140296e00`, condition x power share ([buildings](buildings-production.md#construction-state)), so a damaged bed repairs slower and an unpowered
+one not at all (UWE's Prototype Skeleton Repair Bed has `output rate` 0.13, `power output` -3, #1997). Its draw is |`power output`| x occupants /
+`max operators` (`FUN_140299630`, +0x3e0 the occupant set's count), so only while someone lies in it. Blood recovers x `resting heal rate mult` only in
 state 1; hunger takes `bed hunger rate` in state 1 or KO or dead. State 2 (held in a cage) doubles the organic rate; a
 third x2 (both rates) needs a character slot 0x248 that returns 0 for `Character` and `CharacterHuman`.
-Meitou: `BodySystem.BedOf`, the bed fixture a character is held in (`BedSystem`) or an AI sleeps at.
+Meitou: `BodySystem.BedOf`, the bed fixture a character is held in (`BedSystem`) or an AI sleeps at; `RepairShare` the bed machine's
+`Health` x `Power` (1 for a town's placed bed, which has no machine).
 
 ### Blood and KO
 

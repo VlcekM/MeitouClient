@@ -1125,8 +1125,23 @@ public sealed partial class ProductionSystem
     {
         if (!m.Active) return 0;
 
-        float share = m.Data.Farm is null && m.Data.PowerOperators > 0 ? (float)m.LastOperators / m.Data.PowerOperators : 1;
+        float share = m.Data.Farm is null && m.Data.PowerOperators > 0 ? (float)Users(world, m) / m.Data.PowerOperators : 1;
         return MathF.Abs(Rated(world, m)) * share;
+    }
+
+    /// <summary>
+    /// The count the draw shares by (<c>+0x3e0</c>, <b>Verified</b>): a bed's occupants (the set slot 158 <c>FUN_1400f7bf0</c> tests against
+    /// <c>max operators</c>), so a powered bed draws only while someone lies in it; any other machine's operators of the last tick.
+    /// </summary>
+    static int Users(World world, Machine m)
+    {
+        if (m.Data.Function is not (TownBuildings.BedFunction or TownBuildings.SkeletonBedFunction)) return m.LastOperators;
+
+        int held = 0;
+        foreach (var f in world.Fixtures.OfBuilding(m.Site))
+            if (f.Kind == Locks.FixtureKind.Bed) held += Locks.FixtureRegistry.HeldCount(world.Characters, f);
+
+        return held;
     }
 
     /// <summary>

@@ -1243,7 +1243,7 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
   Section 6 (stats): `Wind Speed` `{1,num=fix,p=1} mph` of the region's wind at the building, tooltip "The current wind speed". Meitou
   (`PlayerInterface`): the same for the player's built wind generators, both bars in the yellow layer (the original's layer colours not seen), the rows after
   the condition row (order **Observed**), the state words and tooltips per [ui-screens](ui-screens.md#selected-building) (slot 114).
-- **Demand** (`vfunc_163`, `FUN_140299630`): a consumer's |output + increase|, x operators / raw `max operators` when that is above 0, only while slot 164 holds (a
+- **Demand** (`vfunc_163`, `FUN_140299630`): a consumer's |output + increase|, x operators (+0x3e0; a bed's occupants, **Verified** `FUN_1400f7bf0`; Meitou `ProductionSystem.Users`) / raw `max operators` when that is above 0, only while slot 164 holds (a
   lamp outdoors by day wants nothing); a farm (`FUN_1400df330`, **Verified**) always its whole |output + increase|, no operator share and not
   asking `power on` (Meitou the same); a
   battery's rate while below its capacity health x (capacity + increase) (`FUN_140297650`).

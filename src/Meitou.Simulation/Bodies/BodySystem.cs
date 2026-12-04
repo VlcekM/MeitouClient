@@ -104,7 +104,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// The bed a character lies in (character state 1; <c>FUN_140652000</c>, character-stats.md "Beds"): the one it is held in (the player's beds,
     /// <see cref="Locks.BedSystem"/>), else for an AI asleep at its home's bed spot the bed fixture there. Its kind is the functionality's
     /// <c>function</c> (6 BF_BED, 25 BF_SKELETON_BED) and its factor the Building's <c>+0x3c0</c>: <c>output rate</c> x <c>production mult</c> x the
-    /// research production multiplier. None outside a bed.
+    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>). None outside a bed.
     /// </summary>
     (BedKind Kind, float Factor) BedOf(World world, CharacterCold cold, in CharacterHot n)
     {
@@ -120,8 +120,18 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                     return ((BedKind)f.GetInt("function"), bed.GetFloat("output rate", 1) * f.GetFloat("production mult", 1));
             return (BedKind.Bed, bed.GetFloat("output rate", 1));
         });
-        return (kind, factor * world.Research.Upgrade(world, fixture.RecordId, fixture.Owner).ProductionMult);
+        factor *= world.Research.Upgrade(world, fixture.RecordId, fixture.Owner).ProductionMult;
+        if (kind == BedKind.RepairBed) factor *= RepairShare(world, fixture);
+        return (kind, factor);
     }
+
+    /// <summary>
+    /// A repair bed's slot 0x368 (<c>FUN_140296e00</c> of the <c>UseableStuff</c> the factory makes for function 25, <b>Verified</b>): its
+    /// condition (construction progress / target, at most 1) x the granted share of its draw, 1 with no draw; so a damaged bed repairs slower and an
+    /// unpowered one not at all. A bed with no machine (a town's placed one) reads 1.
+    /// </summary>
+    static float RepairShare(World world, Locks.Fixture bed) =>
+        world.Machines.Find(bed.Building) is { } m ? m.Health * m.Power : 1;
 
     /// <summary>
     /// A living animal grows (<c>CharacterAnimal</c> slot 0xe8, <c>FUN_1405cdf00</c>, docs/game/animals.md "Ageing", <b>Observed</b>): while its age
