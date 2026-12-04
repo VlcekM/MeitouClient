@@ -333,7 +333,8 @@ public sealed partial class PopulationSystem
         ulong n = 0;
         ulong Roll() => Rng.Hash(world.Seed, key, RngPurpose.Wander, n++);
         var (cx, cz) = WeatherAreas.CellOf(at.X, at.Y);
-        if (!_homelessHomes.TryGetValue(squad.Id, out var home)) _homelessHomes[squad.Id] = home = HomeCell(squad, zone, at);
+        if (!_homelessHomes.TryGetValue(squad.Id, out var home))
+            _homelessHomes[squad.Id] = home = SavedHomeless(world, squad) ? null : HomeCell(squad, zone, at);
         Span<(int X, int Z)> near = stackalloc (int, int)[4];
         Span<float> weight = stackalloc float[4];
         bool diagonal = Rng.Float(Roll()) < 0.5f;
@@ -422,7 +423,7 @@ public sealed partial class PopulationSystem
     /// Every non-persistent platoon not homed to a nest counts in the area sector of its place (<c>FUN_1407ebd00</c> -> <c>FUN_1408f6c80</c> /
     /// <c>FUN_1408f68a0</c>, <b>Verified</b>), town roamers, stand-ins and a save's homeless platoons too: 1 when intact, 0.5 when not
     /// (<c>FUN_1408f6d20</c>). The homeless squads the wild sites made are added by the callers; the platoons made for a wild site are not
-    /// counted twice.
+    /// counted twice. An unloaded platoon held only by a Meitou keep switch does not count: the original destroyed it as it left.
     /// </summary>
     void AddPlatoonLoad(World world, Dictionary<ZoneCoordinate, float> load, Dictionary<ZoneCoordinate, int>? intactIn)
     {
@@ -431,12 +432,24 @@ public sealed partial class PopulationSystem
             // A save's homeless platoon counts like any other; a nest's is homed to its nest.
             if (p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p)) continue;
 
+            // One out of the world that only a Meitou keep switch holds (KeepWild, KeepRoamers) is one the original destroyed as it left (#1969:
+            // a save's desert squads kept at the edge of the loaded block filled the island, and no new squad came).
+            if (p.State == PlatoonState.Unloaded && !OriginalKeeps(p) && Kept(p)) continue;
+
             var zone = WorldLayout.ZoneOf(p.Position.X, p.Position.Y);
             bool intact = Intact(world, p);
             load[zone] = load.GetValueOrDefault(zone) + (intact ? 1 : 0.5f);
             if (intact && intactIn is not null) intactIn[zone] = intactIn.GetValueOrDefault(zone) + 1;
         }
     }
+
+    /// <summary>
+    /// Whether the squad is a save's homeless platoon: the original writes such a platoon with no <c>hometown</c> and reads none back, so its
+    /// patrol has no home and no tether (<c>Task_Patrol</c>'s start, range (1, 2) without one) and it wanders out of the loaded sectors, which
+    /// makes room for new squads (#1969: tethered to a home round the loaded block, a save's squads filled the island for hours).
+    /// </summary>
+    static bool SavedHomeless(World world, Squad squad) =>
+        squad.Town < 0 && squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId)?.Saved is { Wild: WildKind.Sector };
 
     /// <summary>
     /// The sector of the home town a patrol is tethered to. A squad with a town of its own (a town's squad, a platoon out of one) has that town's
