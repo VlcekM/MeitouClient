@@ -1059,13 +1059,13 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// his squad (the melee and ranged attack tasks call no squad tag, <b>Verified</b>): his mates join only through their own goals (a protect
     /// goal once the target fights him, an attack-on-sight goal on a target their senses call an enemy).
     /// </summary>
-    static void Attack(World world, int g, int t)
+    static void Attack(World world, int g, int t, bool resumes = false)
     {
         var table = world.Characters;
         var guard = new List<CharacterId> { table.IdOf(g) };
         world.Defer(new AttackOrder(guard, table.IdOf(t))
         {
-            Tick = world.Tick + 1, Source = TaskSource.Order, Row = TaskType.MeleeAttack, Cause = "an arrest",
+            Tick = world.Tick + 1, Source = TaskSource.Order, Row = TaskType.MeleeAttack, Cause = "an arrest", Resumes = resumes,
         });
     }
 
@@ -1208,7 +1208,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (LostTarget(world, g, a.Target)) return End(world, a, ArrestEventKind.GaveUp);
 
         a.Time = 0;
-        Attack(world, g, t);
+        Attack(world, g, t, resumes: true);
         return true;
     }
 
