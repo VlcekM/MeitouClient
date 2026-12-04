@@ -662,7 +662,6 @@ sealed partial class GameHost(
         var settings = new WorldSettings
         {
             Seed = GameOptions.Seed,
-            MinPartitionSize = 32,
             Threads = Math.Max(1, Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
             Sunrise = (float)clock.Sunrise,
             Sunset = (float)clock.Sunset,

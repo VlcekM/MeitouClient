@@ -863,6 +863,11 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
+    /// Bumped whenever a placed town's level is recalculated (<see cref="TownLevels.Version"/>).
+    /// </summary>
+    internal int TownLevelVersion => _levels.Version;
+
+    /// <summary>
     /// The placed town <paramref name="town"/> stands for (<see cref="TownTwins.SiteOf"/>); -1 for an outpost the player built.
     /// </summary>
     internal int TwinSite(Construction.PlayerTown town) => TownTwins.SiteOf(_data, town);

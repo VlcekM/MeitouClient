@@ -531,35 +531,25 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// </summary>
     static Vector3 BestCrossing(Vector3 prev, Vector3 left, Vector3 right, Vector3 goal)
     {
-        // Golden-section search (the detour is convex along the portal): each step keeps one of its two probes, so 12 steps cost 14 detours and
-        // narrow the interval to 0.3 % as the 14 ternary steps (28 detours) before did; the A* spends most of its time here (docs/game/pathfinding.md
-        // "Search cost").
-        const float invPhi = 0.618034f;
-        float lo = 0, hi = 1;
-        float a = hi - invPhi * (hi - lo), b = lo + invPhi * (hi - lo);
-        float fa = Detour(prev, Vector3.Lerp(left, right, a), goal), fb = Detour(prev, Vector3.Lerp(left, right, b), goal);
-        for (int i = 0; i < 12; i++)
-        {
-            if (fa < fb)
-            {
-                (hi, b, fb) = (b, a, fa);
-                a = hi - invPhi * (hi - lo);
-                fa = Detour(prev, Vector3.Lerp(left, right, a), goal);
-            }
-            else
-            {
-                (lo, a, fa) = (a, b, fb);
-                b = lo + invPhi * (hi - lo);
-                fb = Detour(prev, Vector3.Lerp(left, right, b), goal);
-            }
-        }
-        return Vector3.Lerp(left, right, (lo + hi) / 2);
-    }
+        // Exact 3D minimum of |P(t) - prev| + |P(t) - goal| along the portal line: projecting both points onto the edge yields two right triangles
+        // of perpendicular distances h1 and h2 whose legs along the edge balance at t = (t1 * h2 + t2 * h1) / (h1 + h2), clamped to [0, 1] because
+        // the sum of distances is convex along the line (docs/game/pathfinding.md "Search cost").
+        var edge = right - left;
+        float e2 = edge.LengthSquared();
+        if (e2 < 1e-12f) return left;
 
-    /// <summary>
-    /// The length of the way from <paramref name="a"/> through <paramref name="p"/> to <paramref name="b"/>.
-    /// </summary>
-    static float Detour(Vector3 a, Vector3 p, Vector3 b) => Vector3.Distance(a, p) + Vector3.Distance(p, b);
+        float invE2 = 1f / e2;
+        var d1 = prev - left;
+        var d2 = goal - left;
+        float t1 = Vector3.Dot(d1, edge) * invE2;
+        float t2 = Vector3.Dot(d2, edge) * invE2;
+        float h1 = (d1 - edge * t1).Length();
+        float h2 = (d2 - edge * t2).Length();
+        float denom = h1 + h2;
+        float t = denom > 1e-12f ? (t1 * h2 + t2 * h1) / denom : 0.5f * (t1 + t2);
+
+        return Vector3.Lerp(left, right, Math.Clamp(t, 0f, 1f));
+    }
 
     /// <summary>
     /// The cost factor of a polygon of <paramref name="area"/> for <paramref name="agent"/>: its water cost for the polygon's wet state, 1 on

@@ -1244,11 +1244,10 @@ once when it starts holding (`MovementSystem.LogHeld`).
 ### Search cost
 
 Engine facts (our A*, not the original's Havok query). Each expanded polygon relaxes its neighbours; a relaxation places the crossing on the shared edge
-that makes the detour to the goal shortest (`BestCrossing`, a golden-section search: 12 steps, 14 detours, the interval narrowed to 0.3 %). The game's
-exit log prints the searches, the polygons each expanded on average and how many ran to `NavQuery.MaxIterations`. **Observed** (save with five
-player characters apart, ~1,400 characters loaded, 75 s of flights between them): ~12,000 searches of ~11,000 polygons each, under 1 % at the limit;
-the search was 77 % of the simulation's busy CPU. The golden section (was 14 ternary steps, 28 detours) answered 14 % more searches in the same
-time and moved pinned path points by about a unit.
+that makes the detour to the goal shortest (`BestCrossing`, solved in closed form in 3D by projecting `prev` and `goal` onto the portal edge and
+weighting their parameters by the opposite perpendicular distances, clamped to `[0, 1]`). The game's exit log prints the searches, the polygons each
+expanded on average and how many ran to `NavQuery.MaxIterations`. **Observed** (save with five player characters apart, ~1,400 characters loaded, 75 s of
+flights between them): ~12,000 searches of ~11,000 polygons each, under 1 % at the limit; the search was 77 % of the simulation's busy CPU.
 
 A polygon keeps one entry point (engine choice). Of two entries the one kept has the lower cost so far plus the straight way on to the goal at
 the polygon's own cost factor, not the lower cost so far: across a large water polygon the cheaper entry can lie much farther from the goal, and

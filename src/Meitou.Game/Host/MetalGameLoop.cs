@@ -820,7 +820,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             simulation: host.Duel.WorldSettings = new Meitou.Simulation.WorldSettings
             {
                 Seed = host.GameOptions.Seed,
-                MinPartitionSize = 128,
                 Threads = Math.Max(1, host.Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
                 FarTickPeriod = GameHost.FarTickPeriod,
             },

@@ -85,6 +85,11 @@ sealed class TownLevels(PopulationData data)
     readonly Dictionary<int, int> _levels = [];
 
     /// <summary>
+    /// Bumped whenever <see cref="Recalculate"/> updates a placed town's level, so view caches skip recomputing levels while unchanged.
+    /// </summary>
+    public int Version { get; private set; }
+
+    /// <summary>
     /// The level of placed town <paramref name="site"/>: the one last recalculated, else its saved <c>plevel</c> (<c>FUN_1403715c0</c> reads it for
     /// every town, 0 when the key is missing, <b>Verified</b>), else 0.
     /// </summary>
@@ -109,6 +114,7 @@ sealed class TownLevels(PopulationData data)
         var centre = new Vector2(town.Position.X, town.Position.Z);
         float r2 = town.Town.Radius * town.Town.Radius;
         _levels[site] = Level(data.Db, OwnBuildings(world, town, faction).Concat(BuiltBuildings(world, centre, r2, faction)));
+        Version++;
     }
 
     /// <summary>

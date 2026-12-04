@@ -16,15 +16,15 @@ sealed class OutpostViews
     OutpostSnapshot[] _published = [];
 
     /// <summary>
-    /// Each town's level and twin site by town number, worked out once a tick (<see cref="_levelsTick"/>), so a paused publish does not walk the
-    /// buildings again.
+    /// Each town's level and twin site by town number, rebuilt only when buildings, player faction, placed town levels or town count change
+    /// (<see cref="_levelsKey"/>).
     /// </summary>
     readonly Dictionary<int, (int Level, int Site)> _levels = [];
 
     /// <summary>
-    /// The tick <see cref="_levels"/> was worked out at (-1: never).
+    /// The building version, player faction, placed town level version and town count <see cref="_levels"/> was built for.
     /// </summary>
-    long _levelsTick = -1;
+    (long BuildingsVersion, int PlayerFaction, int TownLevelVersion, int TownCount) _levelsKey = (-1, int.MinValue, -1, -1);
 
     /// <summary>
     /// The outposts of <paramref name="towns"/> with their grids' totals from <paramref name="power"/> and their levels from
@@ -48,13 +48,14 @@ sealed class OutpostViews
     }
 
     /// <summary>
-    /// Works out <see cref="_levels"/> again when the tick moved on.
+    /// Works out <see cref="_levels"/> again only when buildings, player faction, placed town levels or the town count changed.
     /// </summary>
     void UpdateLevels(World world, IReadOnlyList<PlayerTown> towns, PopulationSystem? population)
     {
-        if (_levelsTick == world.Tick) return;
+        var key = (world.Buildings.Version, world.Player.Faction, population?.TownLevelVersion ?? 0, towns.Count);
+        if (_levelsKey == key) return;
 
-        _levelsTick = world.Tick;
+        _levelsKey = key;
         _levels.Clear();
         foreach (var t in towns)
             _levels[t.Number] = population is null ? (0, -1) : (population.TownLevel(world, t.Number), population.TwinSite(t));

@@ -422,7 +422,6 @@ public sealed class StressBaseFixture : IDisposable
         var settings = new WorldSettings
         {
             Seed = seed,
-            MinPartitionSize = 128,
             Threads = Math.Max(1, threads ?? DefaultThreads),
             PublishSnapshots = publishSnapshots,
         };

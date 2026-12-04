@@ -105,7 +105,7 @@ public sealed record WorldSettings
     /// <summary>
     /// Fewest slots in a partition (small worlds are not cut into crumbs).
     /// </summary>
-    public int MinPartitionSize { get; init; } = 16;
+    public int MinPartitionSize { get; init; } = 32;
     /// <summary>
     /// The game hours at tick 0 (day x 24 + hour; the default is day 1 at 13:00, the host's new game): <see cref="World.GameHours"/> starts there.
     /// </summary>
