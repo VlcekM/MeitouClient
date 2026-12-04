@@ -561,7 +561,10 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         {
             case RoundKind.Release:
                 world.Fixtures.SetLocked(f, false);
-                FreeBy(world, r.Worker, r.Faction, r.Prisoner, Crimes);
+                var reason = world.Characters.TryResolveNext(r.Prisoner, out int prisoner)
+                    && world.Characters.Cold(prisoner) is { } captive && FixtureRegistry.SentenceServed(captive, world.GameHours)
+                    ? Crime.CrimeEndReason.SentenceServed : Crime.CrimeEndReason.Released;
+                FreeBy(world, r.Worker, r.Faction, r.Prisoner, Crimes, reason);
                 break;
             case RoundKind.LockDoors:
                 LockDoor(world, r, f, worker);

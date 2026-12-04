@@ -1208,7 +1208,7 @@ static class DebugCheats
             {
                 var e = ledger.Entries[k];
                 if (clear.Faction is { } only && e.Faction != only) continue;
-                Crime.CrimeSystem.ClearBounty(world, slot, c, ledger, e);
+                Crime.CrimeSystem.ClearBounty(world, slot, c, ledger, e, Crime.CrimeEndReason.Debug);
                 removed++;
             }
 

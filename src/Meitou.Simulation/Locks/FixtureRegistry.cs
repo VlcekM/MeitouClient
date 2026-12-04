@@ -2259,7 +2259,13 @@ public sealed partial class FixtureRegistry
     /// <c>FUN_1405c8aa0</c>, <b>Verified</b>); bail, trade, recruiting and liberators post nothing. The prisoner is put in front of the cage
     /// (<see cref="ExitSpot"/>). False when the character is not imprisoned.
     /// </summary>
-    public bool Release(World world, CharacterId prisoner, int releaserFaction = -1, CrimeSystem? crimes = null, bool jailer = false)
+    public bool Release(World world, CharacterId prisoner, int releaserFaction = -1, CrimeSystem? crimes = null, bool jailer = false) =>
+        Release(world, prisoner, releaserFaction, crimes, jailer, CrimeEndReason.Released);
+
+    /// <summary>
+    /// Releases the prisoner with the reason known by the caller, for any bounties the release clears.
+    /// </summary>
+    internal bool Release(World world, CharacterId prisoner, int releaserFaction, CrimeSystem? crimes, bool jailer, CrimeEndReason reason)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(prisoner, out int s) || table.Cold(s) is not { IsImprisoned: true } c) return false;
@@ -2273,10 +2279,11 @@ public sealed partial class FixtureRegistry
 
         if (releaserFaction >= 0 && crimes is not null && crimes.Factions.Books(releaserFaction) && c.Bounties is { } ledger)
         {
+            CampaignTown? town = cage is { Site: >= 0 } ? CampaignTown.OfSite(cage.Site) : null;
             if (ledger.BookedFor(crimes.Factions.Relations, releaserFaction) is { } a)
-                CrimeSystem.ClearBounty(world, s, c, ledger, a);
+                CrimeSystem.ClearBounty(world, s, c, ledger, a, reason, town);
             if (cage is not null && ledger.BookedFor(crimes.Factions.Relations, cage.Owner) is { } b)
-                CrimeSystem.ClearBounty(world, s, c, ledger, b);
+                CrimeSystem.ClearBounty(world, s, c, ledger, b, reason, town);
         }
 
         Clear(c);
