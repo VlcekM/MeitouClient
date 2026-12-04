@@ -36,7 +36,9 @@ an unloaded platoon's file is written only with its loaded flag set (`FUN_14036b
 another folder, the working folder, then the loaded save's folder without overwriting (fail-if-exists). So a file the session did not rewrite
 reaches the new save byte for byte. An NPC platoon made with no members is declared dead on its next step, unless its template `regenerates`
 and its town is not `ded` (then remade at its next activation, [declareDead](../game/factions-squads-towns.md)); a zone made fresh is written
-from its state.
+from its state. Meitou: a save's platoon whose characters all left the world or joined other squads (recruited, split off) and that does
+not regenerate is declared dead and left out of the next save (`PopulationRoaming.RemoveWiped`), so the load
+after does not make it afresh from its template.
 
 Meitou: `SaveGame.Load` keeps a platoon or zone file whose type is outside 8..17 or that is under 4 bytes in `RejectedFiles`, adds the
 `Problems` entry "File rejected, loaded as none (...): <name>" and loads the platoon or zone as having no file: a zone as fresh, a platoon by

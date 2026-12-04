@@ -707,7 +707,9 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A platoon with no member left (wiped out, removed, or all split off): the pool is free to make another (a saved platoon's characters are
-    /// marked, for the next save).
+    /// marked, for the next save). A saved one none of whose characters is left, and that does not regenerate, is declared dead as the original's
+    /// <c>declareDead</c> does with a platoon of no living member, so a save leaves its record out: written with no characters, it was made afresh
+    /// from its template at the next load: a recruited captive's old squad stood at the cage.
     /// </summary>
     void RemoveWiped(World world, Platoon p, Squad? squad)
     {
@@ -715,6 +717,7 @@ public sealed partial class PopulationSystem
         {
             if (p.Stored is null) Saving.SavedCharacters.Store(world, gone, p.Position, leavingWorld: false);
             gone.PlatoonId = -1;
+            if (!Regenerates(p) && gone.Members.All(m => m.Gone)) gone.Despawned = true;
         }
 
         if (squad is not null) { world.Squads.Remove(squad.Id); ForgetSquad(squad.Id); }
