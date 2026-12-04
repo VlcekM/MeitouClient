@@ -463,23 +463,6 @@ sealed partial class GameHost(
     double _effectHeld, _effectAt;
 
     /// <summary>
-    /// The clock of the ambient motion drawn outside the simulation (the foliage's sway, the birds): the frames' clock (real time without one) at the
-    /// simulation's rate, still while that is paused and faster or slower with its speed, as the water and the particles are (the frame's game time).
-    /// The title screen feeds the sway its own clock.
-    /// </summary>
-    internal double EffectSeconds
-    {
-        get
-        {
-            double now = AnimClock ? AnimSeconds : RealTime.Elapsed.TotalSeconds;
-            double rate = Session.Simulation.IsPaused ? 0 : Session.Simulation.Speed;
-            _effectHeld += (now - _effectAt) * (1 - rate);
-            _effectAt = now;
-            return now - _effectHeld;
-        }
-    }
-
-    /// <summary>
     /// The next frame is saved as a screenshot (the Screenshot action).
     /// </summary>
     internal bool ScreenshotRequested;
@@ -500,16 +483,6 @@ sealed partial class GameHost(
     /// </summary>
     internal bool AnimClock;
 
-    /// <summary>
-    /// Notifies the Metal platform split after a new world settled.
-    /// </summary>
-    internal void NotifyWorldSettled() => OnWorldSettled();
-
-    /// <summary>
-    /// The Metal host's hook after a new world settled (GameHost.Metal.cs); nothing elsewhere.
-    /// </summary>
-    partial void OnWorldSettled();
-
     // Profile of the interactive run (printed by --quit-after).
     /// <summary>
     /// The world's advance summed (ms).
@@ -525,6 +498,33 @@ sealed partial class GameHost(
     /// The menu frames, and those that were slow.
     /// </summary>
     internal long MenuFrames, MenuSlowFrames;
+
+    /// <summary>
+    /// The clock of the ambient motion drawn outside the simulation (the foliage's sway, the birds): the frames' clock (real time without one) at the
+    /// simulation's rate, still while that is paused and faster or slower with its speed, as the water and the particles are (the frame's game time).
+    /// The title screen feeds the sway its own clock.
+    /// </summary>
+    internal double EffectSeconds
+    {
+        get
+        {
+            double now = AnimClock ? AnimSeconds : RealTime.Elapsed.TotalSeconds;
+            double rate = Session.Simulation.IsPaused ? 0 : Session.Simulation.Speed;
+            _effectHeld += (now - _effectAt) * (1 - rate);
+            _effectAt = now;
+            return now - _effectHeld;
+        }
+    }
+
+    /// <summary>
+    /// Notifies the Metal platform split after a new world settled.
+    /// </summary>
+    internal void NotifyWorldSettled() => OnWorldSettled();
+
+    /// <summary>
+    /// The Metal host's hook after a new world settled (GameHost.Metal.cs); nothing elsewhere.
+    /// </summary>
+    partial void OnWorldSettled();
 
     #endregion
 

@@ -44,15 +44,6 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
-    /// Drops the indexed previous snapshot when the world is replaced.
-    /// </summary>
-    internal void ClearPrevious()
-    {
-        IndexedFor = null;
-        PreviousById.Clear();
-    }
-
-    /// <summary>
     /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder).
     /// </summary>
     internal Vector3 DrawnPosition(CharacterSnapshot c)
