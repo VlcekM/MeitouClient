@@ -6274,3 +6274,39 @@ msgstr "奴隷の空腹度を安定させる"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "空腹度100の奴隷や200の囚人など、ゲームから自動で食事を与えられるキャラクターが、毎ティックわずかに下回って元に戻るのを防ぎ、その値に保ちます。ゲーム本編では奴隷の状態が餓死寸前と空腹または負傷の間でちらつきます。"
+
+msgid "Formation drag"
+msgstr "隊形ドラッグ"
+
+msgid "Advanced squad formations"
+msgstr "部隊ごとの隊形"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "2人以上のキャラクターを選択した状態で、開けた地面で右ボタンを押したままドラッグすると、描いた線に沿って並び、長くドラッグするほど間隔が広がり、到着すると前方を向きます。離す前に左クリックすると取り消せます。各部隊はリーダーについて行く間もその間隔を保ち、ロード後も保たれます。普通の右クリックはゲームと同じく移動です。"
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "部隊タブの各部隊欄に隊形の選択（横隊、方陣、円陣、楔形、縦隊）と、リーダーを単独で先頭に立たせるチェックボックスが加わり、その部隊のドラッグとリーダーについて行く間に使われます。AIタブで全部隊に設定する隊形の代わりです。隊形ドラッグが必要です。オフにすると全部隊が横隊でドラッグされます。"
+
+msgid "FORMATION: {1}"
+msgstr "隊形: {1}"
+
+msgid "LINE"
+msgstr "横隊"
+
+msgid "BOX"
+msgstr "方陣"
+
+msgid "CIRCLE"
+msgstr "円陣"
+
+msgid "WEDGE"
+msgstr "楔形"
+
+msgid "COLUMN"
+msgstr "縦隊"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "この部隊を右ドラッグしたときと、リーダーについて行く間の隊形です。クリックして選択します。"
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "リーダーが先頭: 部隊がリーダーについて行くとき、リーダーが単独で前を歩き、隊形はその後ろについて行きます。"

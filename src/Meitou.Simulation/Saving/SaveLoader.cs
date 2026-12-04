@@ -612,6 +612,7 @@ public static class SaveLoader
             HomeRadius = 100,
         };
         AutonomySave.Read(platoon.Record, squad);
+        FormationSave.Read(platoon.Record, squad);
         ModSquadSave.Read(platoon.Record, squad);
         if (squad.OwnOptions is not null) world.Squads.OwnOptionsSeen = true;
         squad.Shop = ShopSave.ReadPlayer(world, squad, platoon.Record, data);

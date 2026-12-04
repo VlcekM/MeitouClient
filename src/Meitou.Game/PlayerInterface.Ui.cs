@@ -661,6 +661,7 @@ sealed partial class PlayerInterface
         _dragFrom = null;
         Dragging = false;
         Steering = false;
+        Formations.Cancel();
         WorldMap.MapDrag = null;
         InventoryWindows.CancelInventoryDrag();
         UpdateMenuPause();

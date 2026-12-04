@@ -407,6 +407,40 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public bool FixDyingLabel { get; set; } = true;
 
     /// <summary>
+    /// Formation drag (<see cref="UserConfig.FormationDrag"/>, docs/game/formations.md): a right drag on open ground lays the selection out along
+    /// it (<see cref="Formations"/>), and the world keeps each squad's spacing while it follows (<see cref="Simulation.World.FormationDrag"/>).
+    /// </summary>
+    public bool FormationDrag
+    {
+        get;
+        set
+        {
+            field = value;
+            Session.World.FormationDrag = value;
+            if (!value) Formations.Cancel();
+        }
+    }
+
+    /// <summary>
+    /// Advanced squad formations (<see cref="UserConfig.SquadFormations"/>): each squad's shape and leader-ahead choice on the Squads tab, used by
+    /// the drag and the world (<see cref="Simulation.World.SquadFormations"/>).
+    /// </summary>
+    public bool SquadFormations
+    {
+        get;
+        set
+        {
+            field = value;
+            Session.World.SquadFormations = value;
+        }
+    }
+
+    /// <summary>
+    /// The formation drag (<see cref="FormationDrag"/>).
+    /// </summary>
+    internal Formations.FormationInput Formations => field ??= new(this);
+
+    /// <summary>
     /// A selected building's own window opens above the information panel extended, and follows its ^ button, instead of over its state lines
     /// (<see cref="UserConfig.FixBuildingWindowClear"/>); off, it sits above the collapsed panel as in the original.
     /// </summary>
@@ -978,6 +1012,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         UiInput++;
         (InventoryWindows.PressShift, InventoryWindows.PressCtrl, InventoryWindows.PressAlt) = (shift, ctrl, alt);
         TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
+        if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
         if (CharacterEditor.EditorPointerDown(button, p)) return true;
         if (button != MouseButton.Left && ModButtonDown(button, p)) return true;
@@ -1091,6 +1126,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (kind == WorldPicking.Picked.TownMachine && TownMachines.Press(p)) return;
         if (kind == WorldPicking.Picked.ModObject && ModPicks.Press(p)) return;
         if (kind is WorldPicking.Picked.None && ModPicks.GroundPress(p, shift)) return;
+        if (kind is WorldPicking.Picked.None && Formations.Press(p, shift)) return;
         if (kind == WorldPicking.Picked.Rock && Furniture.RockPress(p)) return;
         if (kind is WorldPicking.Picked.Site or WorldPicking.Picked.None && Build.SitePress(p)) return;
         if (Ray(p) is { } ray && Picking.MoveHit(ray.Origin, ray.Direction) is { } hit)
@@ -1440,6 +1476,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         Furniture.UpdateSeat();
         WorldMap.UpdateMap();
         if (!final) Build.UpdateBuild();
+        if (!final) Formations.Update();
         if (!Steering || Session.World.Player.InstantMove || OverHud(Mouse)) return;   // a teleport happens on the press, not every frame
         if (Ray(Mouse) is not { } ray || Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return;
         MoveMarker.PlaceMarker(hit);   // the marker follows the cursor every frame; the order only once a tick
@@ -1526,6 +1563,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         _dragFrom = null;
         Dragging = false;
         Steering = false;
+        Formations.Cancel();
         WorldMap.MapDrag = null;
         (InventoryWindows.Held, InventoryWindows.LiftPress, InventoryWindows.Lifting, InventoryWindows.HeldSerial) = (null, null, null, 0);
         _selectedFor = null;

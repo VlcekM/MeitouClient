@@ -7107,3 +7107,39 @@ msgstr "奴隶饥饿度保持稳定"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "由游戏自动供食的角色（例如饥饿度100的奴隶和200的囚犯）会保持在该数值，而不会每帧略微跌破后又弹回。原版游戏中，奴隶的状态会在饥饿至死与饥饿或受伤之间不停闪烁。"
+
+msgid "Formation drag"
+msgstr "拖动布阵"
+
+msgid "Advanced squad formations"
+msgstr "分队独立阵型"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "选中两名或更多角色后，在空地上按住鼠标右键拖动：他们会沿你画出的线排开，拖得越长间隔越大，到达后转向正前方。松开前左键单击可取消。每支小队跟随队长时会保持这个间隔，读档后也一样。普通的右键单击仍是移动，与原版游戏相同。"
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "小队页签上的每个小队框会多出一个阵型下拉框（横队、方阵、圆阵、楔形或纵队）和一个让队长独自走在最前的勾选框，用于该小队的拖动布阵和跟随队长时，取代AI页签为所有小队设定的统一阵型。需要开启拖动布阵。关闭时每支小队都按横队拖动。"
+
+msgid "FORMATION: {1}"
+msgstr "阵型：{1}"
+
+msgid "LINE"
+msgstr "横队"
+
+msgid "BOX"
+msgstr "方阵"
+
+msgid "CIRCLE"
+msgstr "圆阵"
+
+msgid "WEDGE"
+msgstr "楔形"
+
+msgid "COLUMN"
+msgstr "纵队"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "该小队右键拖动时以及跟随队长时使用的阵型。单击选择。"
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "队长在前：小队跟随队长时，队长独自走在前面，阵型跟在其后。"

@@ -1340,6 +1340,14 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     /// The SQUAD_TEMPLATE the squad was made from ("" none), for showing its name through the mods' text sources.
     /// </summary>
     public string TemplateId { get; init; } = "";
+    /// <summary>
+    /// The squad's formation shape (<see cref="Factions.Squad.Shape"/>).
+    /// </summary>
+    public Movement.Formations.FormationShape Shape { get; init; }
+    /// <summary>
+    /// Whether the squad's leader walks ahead of its shape (<see cref="Factions.Squad.LeaderAhead"/>).
+    /// </summary>
+    public bool LeaderAhead { get; init; }
 }
 
 /// <summary>

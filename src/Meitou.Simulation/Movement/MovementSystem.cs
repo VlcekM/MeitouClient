@@ -6,6 +6,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Movement.Formations;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Movement;
@@ -613,6 +614,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
+        var follow = ShapeFollow(world, squad);
+        if (follow is { } shaped) key = Rng.Mix(key ^ ShapeKey(table, squad, shaped));
         if (key == squad.FormationKey) return;
 
         squad.FormationKey = key;
@@ -646,7 +649,61 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ulong draws = 0, seed = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Formation, key);
         squad.FormationSlots = Formation.Layout((SquadFormation)type, Of(head), others, slaves,
             () => Rng.Float(Rng.Hash(seed, 0, RngPurpose.Formation, draws++)));
+        LayShapeSlots(table, squad, head, follow);
         LayModSlots(squad, head);
+    }
+
+    /// <summary>
+    /// How a player squad follows in its own shape (docs/game/formations.md "Following"), null when it follows in the faction formation: with
+    /// Formation drag on, a squad a drag spaced follows at that gap, and with Advanced squad formations also one whose shape is not a line or
+    /// whose leader walks ahead.
+    /// </summary>
+    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
+    {
+        if (!world.FormationDrag || squad.Faction != world.Player.Faction || squad.Faction < 0) return null;
+
+        bool own = world.SquadFormations && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
+        if (!own && squad.FormationGap < 0) return null;
+
+        var shape = world.SquadFormations ? squad.Shape : FormationShape.Line;
+        float gap = squad.FormationGap >= 0 ? Math.Min(squad.FormationGap, SquadSpacing.MaxGap) : FollowSlots.Gap;
+        return (shape, world.SquadFormations && squad.LeaderAhead, gap);
+    }
+
+    /// <summary>
+    /// A key of a squad's shape, gap (to 0.1) and leader-ahead choice and its members' body radii (to 0.1), so its formation is rebuilt when one
+    /// changes.
+    /// </summary>
+    static ulong ShapeKey(CharacterTable table, Squad squad, (FormationShape Shape, bool Ahead, float Gap) follow)
+    {
+        ulong key = Rng.Mix(0x5ca1ab1eUL ^ (ulong)follow.Shape << 8 ^ (follow.Ahead ? 1UL : 0) << 16 ^ (ulong)(int)MathF.Round(follow.Gap * 10) << 24);
+        foreach (var m in squad.Members)
+            if (table.IsAlive(m)) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(int)MathF.Round(BodyRadius(table, m) * 10) << 48);
+        return key;
+    }
+
+    /// <summary>
+    /// A character's body radius in a shape: its footprint times its size (<see cref="Combat.CombatSteering.Radius"/>).
+    /// </summary>
+    static float BodyRadius(CharacterTable table, CharacterId id) => Combat.CombatSteering.Radius(table.Cold(id.Slot));
+
+    /// <summary>
+    /// Lays a squad's own shape (<see cref="ShapeFollow"/>) over the faction formation's: the head at the origin, each other living member at its
+    /// slot of <see cref="FollowSlots"/>, in squad order; <see cref="Squad.ShapeSlots"/> names them. Without a shape, none.
+    /// </summary>
+    static void LayShapeSlots(CharacterTable table, Squad squad, CharacterId head, (FormationShape Shape, bool Ahead, float Gap)? follow)
+    {
+        squad.ShapeSlots = null;
+        if (follow is not { } shaped) return;
+
+        var members = new List<CharacterId> { head };
+        foreach (var m in squad.Members)
+            if (m != head && table.IsAlive(m) && squad.FormationSlots.ContainsKey(m)) members.Add(m);
+        if (members.Count < 2) return;
+
+        var slots = FollowSlots.Of(shaped.Shape, [.. members.Select(m => BodyRadius(table, m))], 0, shaped.Ahead, shaped.Gap);
+        for (int i = 1; i < members.Count; i++) squad.FormationSlots[members[i]] = slots[i];
+        squad.ShapeSlots = members.Skip(1).ToHashSet();
     }
 
     /// <summary>
@@ -1343,7 +1400,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // The catch-up factor reads the two movement vectors (+0xd0 / +0xd8 normalised), not the facings (FUN_14033b350, Verified).
         cold.FollowSpeed = FollowSpeedFor(away, leadSpeed > StandingSpeed, leadDir, Direction(prev[i].Velocity));
-        if (formation?.ModFormationSlots?.ContainsKey(self) == true)
+        if (formation?.HasOwnSlot(self) == true)
             cold.FollowSpeed = ModSlotSpeed(cold.FollowSpeed, away, leadSpeed > StandingSpeed);
         n.Mode = lead.Mode;
         CopySneak(table, lead, leader.Slot, cold);

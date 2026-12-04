@@ -442,7 +442,8 @@ public sealed partial class World
     /// The sneaker's watchers of the last <see cref="AggroSystem.WatcherSeconds"/> that are still about, where they stand now.
     /// </summary>
     SquadView[] PublishSquads() =>
-        [.. SquadManagement.LedSquads(this).Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId })];
+        [.. SquadManagement.LedSquads(this)
+            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead })];
 
     /// <summary>
     /// The player's squads the player does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.

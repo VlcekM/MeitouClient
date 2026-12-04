@@ -951,6 +951,7 @@ sealed class GamePages(SettingsMenu menu)
         AddFightRows(result);
         AddOffscreenRows(result);
         AddWorldRows(result);
+        AddFormationRows(result);
         AddOptionalRows(result);
         AddSceneRows(result);
         result.Insert(0, menu.PageSidesEntry(result, "All gameplay changes", "Every change on this page as the game plays, or every Meitou change.",
@@ -1020,6 +1021,26 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game they stop while their area is unloaded, and only farms catch up when you come back.",
             Toggle: new("Production far away", () => menu.Config.UnloadedProduction,
                 v => { menu.Config.UnloadedProduction = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// The formation rows (docs/game/formations.md): the drag, then the per-squad shapes it uses.
+    /// </summary>
+    void AddFormationRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Formation drag",
+            "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further "
+            + "apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps "
+            + "that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game.",
+            Toggle: new("Formation drag", () => menu.Config.FormationDrag,
+                v => menu.Player.FormationDrag = menu.Config.FormationDrag = v, Remaster: true, OnOff: true)));
+        result.Add(new("Advanced squad formations",
+            "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader "
+            + "alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs "
+            + "Formation drag. Off, every squad is dragged as a line.",
+            Toggle: new("Advanced squad formations", () => menu.Config.SquadFormations,
+                v => menu.Player.SquadFormations = menu.Config.SquadFormations = v, Remaster: true, OnOff: true),
+            Depth: 1));
     }
 
     /// <summary>

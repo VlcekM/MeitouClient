@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Movement.Formations;
 using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Simulation;
@@ -211,6 +212,81 @@ public class MovementTests
         w.RunTicks(2);
 
         Assert.Null(squad.ModFormationSlots);
+    }
+
+    /// <summary>
+    /// Engine (docs/game/formations.md "Following"): with Formation drag and Advanced squad formations on, a player squad's own shape lays its
+    /// followers' slots (<see cref="FollowSlots"/>: here a line behind a leader walking ahead, at the drag's gap); with Formation drag off they
+    /// keep the faction formation's again.
+    /// </summary>
+    [Fact]
+    public void A_player_squads_own_shape_sets_where_its_followers_keep_station()
+    {
+        using var w = Flat(extra: new Meitou.Simulation.Player.PlayerSystem());
+        var (squad, leader, left, right) = FollowingTrio(w);
+        w.Player.Faction = squad.Faction;
+        (w.FormationDrag, w.SquadFormations) = (true, true);
+        (squad.Shape, squad.LeaderAhead, squad.FormationGap) = (FormationShape.Line, true, 10);
+        w.RunTicks(30);
+
+        float[] radii = [.. new[] { leader, left, right }.Select(id => Meitou.Simulation.Combat.CombatSteering.Radius(w.Characters.Cold(id.Slot)))];
+        var expected = FollowSlots.Of(FormationShape.Line, radii, 0, true, 10);
+        Assert.Equal(expected[1], squad.FormationSlots[left]);
+        Assert.Equal(expected[2], squad.FormationSlots[right]);
+        Assert.True(squad.HasOwnSlot(left) && squad.HasOwnSlot(right));
+
+        w.FormationDrag = false;
+        w.RunTicks(2);
+
+        Assert.Null(squad.ShapeSlots);
+        Assert.NotEqual(expected[1], squad.FormationSlots[left]);
+    }
+
+    /// <summary>
+    /// Engine: with only Formation drag on, a squad a drag spaced follows as a line at that gap, whatever shape it holds; one no drag spaced keeps
+    /// the faction formation.
+    /// </summary>
+    [Fact]
+    public void With_only_formation_drag_a_spaced_squad_follows_as_a_line_at_its_gap()
+    {
+        using var w = Flat(extra: new Meitou.Simulation.Player.PlayerSystem());
+        var (squad, leader, left, right) = FollowingTrio(w);
+        w.Player.Faction = squad.Faction;
+        w.FormationDrag = true;
+        squad.Shape = FormationShape.Circle;
+        w.RunTicks(30);
+
+        Assert.Null(squad.ShapeSlots);
+
+        squad.FormationGap = 6;
+        w.RunTicks(2);
+
+        float[] radii = [.. new[] { leader, left, right }.Select(id => Meitou.Simulation.Combat.CombatSteering.Radius(w.Characters.Cold(id.Slot)))];
+        var expected = FollowSlots.Of(FormationShape.Line, radii, 0, false, 6);
+        Assert.Equal(expected[1], squad.FormationSlots[left]);
+        Assert.Equal(expected[2], squad.FormationSlots[right]);
+    }
+
+    /// <summary>
+    /// A squad of three awake player characters, the two behind following the leader.
+    /// </summary>
+    static (Squad Squad, CharacterId Leader, CharacterId Left, CharacterId Right) FollowingTrio(SimWorld w)
+    {
+        var leader = Add(w, new(0, 300, 0));
+        var left = Add(w, new(-10, 300, -10));
+        var right = Add(w, new(10, 300, -10));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+        foreach (var id in new[] { left, right }) Join(w, squad, id);
+        foreach (var id in new[] { leader, left, right })
+        {
+            var cold = w.Characters.Cold(id.Slot)!;
+            cold.IsPlayer = true;
+            cold.Medical = new Meitou.Simulation.Bodies.MedicalState([]);
+        }
+
+        if (squad.Faction < 0) squad.SetFaction(0);
+        w.Commands.Enqueue(new FollowOrder([left, right], leader) { Tick = 0 });
+        return (squad, leader, left, right);
     }
 
     /// <summary>
