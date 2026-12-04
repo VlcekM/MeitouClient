@@ -17,6 +17,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Code mods' character panel lines use the stats lines' label and value columns instead of cutting the label at a third of the row
 - The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
 - Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
+- Big player bases no longer go dark at night when the camera is over them: a crowded lamp grid leaves out its farthest lamps, not all
 
 ## v0.26.2
 
