@@ -4991,7 +4991,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// squad has, the nearest of the template's <c>building</c>; else by <c>building designation</c> a shop (SHOP) or the bar (BAR, or one of the
     /// town's bar squads; shared); else the nearest with beds, else the nearest at all. None for a squad without a town or a town without building
     /// data. A squad not of the player's faction is never given a building the player owns (the original's housing leaves player-owned buildings out,
-    /// docs/game/factions-squads-towns.md "Town residents").
+    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into, one the player was given,
+    /// <see cref="FixtureRegistry.KeepsResidentsOut"/>).
     /// </summary>
     TownBuilding? AssignHome(World world, Squad squad, SquadTemplate? template)
     {
@@ -4999,7 +5000,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool players = squad.Faction == player;
         if (squad.HomeBuilding is { } given)
         {
-            if (players || !world.Fixtures.OwnsBuilding(given.Key, player)) return given;
+            if (players || !world.Fixtures.KeepsResidentsOut(data, squad.Town, given.Key, player)) return given;
             return squad.HomeBuilding = HouseForSale(world, squad);   // a save from before a bought house's squads moved out (Evict)
         }
 
@@ -5014,7 +5015,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (!accept(b) || (!shared && taken.Contains(b)) || !players && world.Fixtures.OwnsBuilding(b.Key, player)) continue;
+                if (!accept(b) || (!shared && taken.Contains(b)) || !players && world.Fixtures.KeepsResidentsOut(data, squad.Town, b.Key, player))
+                    continue;
+
                 float d = Vector2.DistanceSquared(at, Flat(b.Position));
                 if (d < bestD) (best, bestD) = (b, d);
             }
