@@ -631,7 +631,7 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   hunger, degeneration or death. Faithful: it comes back as it left.
 - **Wild squads stay** (`KeepWild`). Meitou: a wild site (sector or nest) that unloads keeps each squad with someone alive as a `StoredSquad`
   (nothing leaves a nest's pool) and makes them first, where they stood, when it loads; they count against the site like a save's wild
-  platoons, heal as above, and a save writes them as wild platoons. Faithful (the original): dropped, a nest paying for its hurt squads, and a
+  platoons (but not in the area tick's load while out of the world, so the loaded sectors still refill as the original's do), heal as above, and a save writes them as wild platoons. Faithful (the original): dropped, a nest paying for its hurt squads, and a
   save's wild platoon despawned on leaving (the orphan timer); an occupier is kept either way ([occupation](#package-classes)). **Observed** (headless, synthetic sectors and nests): Meitou keeps 12 squads and
   brings back a renamed character; Faithful remakes the squads from the seed.
 - **Towns keep their schedule** (`ResidentSchedule`). Meitou: a town squad that comes back after at least an hour unloaded (`ScheduleAfterHours`) is
