@@ -76,6 +76,12 @@ public sealed unsafe class SkyRenderer : IDisposable
     readonly SkyProg _simple, _sky;
 
     /// <summary>
+    /// The physical sky program with <see cref="HighClouds"/> compiled in; created lazily when <see cref="HighClouds.Enabled"/> is turned on so
+    /// the default sky shader stays small and avoids compiling the high-cloud noise tree when unused.
+    /// </summary>
+    SkyProg? _skyHighClouds;
+
+    /// <summary>
     /// The sky's textures and the game's lighting textures.
     /// </summary>
     readonly SkyTextures _textures;
@@ -402,10 +408,20 @@ public sealed unsafe class SkyRenderer : IDisposable
         """;
 
     /// <summary>
-    /// SkyX's skydome per pixel (HDR): the scattered light, its night glow and starfield, the clouds and planets; no sun disc (the game's sun is the
-    /// Mie lobe).
+    /// SkyX's skydome per pixel (HDR) without the optional high clouds: the scattered light, its night glow and starfield, the clouds and planets;
+    /// no sun disc (the game's sun is the Mie lobe).
     /// </summary>
-    static readonly string SkyFragment = "#version 330 core\n" + DepthConvention.Glsl + AtmosphereShaders.Functions + StarShader + $$"""
+    static readonly string SkyFragment = BuildSkyFragment(highClouds: false);
+
+    /// <summary>
+    /// SkyX's skydome per pixel (HDR) with <see cref="HighClouds"/> included.
+    /// </summary>
+    static readonly string SkyHighCloudsFragment = BuildSkyFragment(highClouds: true);
+
+    /// <summary>
+    /// Builds the physical sky's fragment GLSL, optionally including <see cref="HighClouds.Functions"/>.
+    /// </summary>
+    static string BuildSkyFragment(bool highClouds) => "#version 330 core\n" + DepthConvention.Glsl + AtmosphereShaders.Functions + StarShader + $$"""
 
         in vec2 vNdc;
         out vec4 fragColour;
@@ -456,7 +472,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         vec3 cloudsNormal(vec2 uv) { return texture(uCloudsNormal, uv).rgb; }
         float cloudsSmooth(vec2 uv) { return texture(uCloudsSmooth, uv).r; }
         {{CloudLayerShaders.Dome}}
-        {{HighClouds.Functions}}
+        {{(highClouds ? HighClouds.Functions : "")}}
         void main()
         {
             vec4 a = uInverseViewProjection * vec4(vNdc, DEPTH_NEAREST, 1.0);   // the near plane, then the far one, under either depth convention
@@ -528,7 +544,7 @@ public sealed unsafe class SkyRenderer : IDisposable
                 col = mix(col, p.rgb * (1.0 - veil) + air, p.a);
             }
             // The Meitou high clouds (HighClouds), under the cloud layer below.
-            col = highClouds(dir, col, skyBehind, uCloudKey.rgb, uCloudKeyDir.xyz, uCloudAmbient.rgb);
+            {{(highClouds ? "col = highClouds(dir, col, skyBehind, uCloudKey.rgb, uCloudKeyDir.xyz, uCloudAmbient.rgb);" : "")}}
             // Clouds: SkyX's cloud layer on the dome (SkyX_Clouds.hlsl, docs/formats/clouds.md), after the sky, the stars and the planets;
             // alpha-blended over them in HDR. The dome direction below the horizon is evaluated at a hair above it (alpha is then the horizon value).
             if (uCloudMeitou.x > 1.5)
@@ -1325,7 +1341,11 @@ public sealed unsafe class SkyRenderer : IDisposable
         if (!Matrix4x4.Invert(viewProjection, out var inverse)) return;
         Poll();   // a timestamp pair is readable only for a few frames after its own (the arena's ring), so collect them as they come
         _skyTimer.Begin();
-        var program = Physical && _state.Valid ? _sky : _simple;
+        var program = !Physical || !_state.Valid
+            ? _simple
+            : HighClouds.Enabled
+                ? (_skyHighClouds ??= new SkyProg(Gpu, Vertex, SkyHighCloudsFragment, "sky high clouds"))
+                : _sky;
         Prepare(program, inverse, colours);
         Record(program, behind);
         _skyTimer.End();
@@ -1339,7 +1359,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         var p = program.P;
         p.Set(program.InverseViewProjection, in inverse);
         program.Colours.Set(p, colours);
-        if (program == _sky) SetSkyUniforms(program);
+        if (program != _simple) SetSkyUniforms(program);
         p.ApplyGlobals();   // the atmosphere's uniforms and textures, through the frame globals
     }
 
@@ -1349,7 +1369,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// </summary>
     void Record(SkyProg program, bool behind)
     {
-        var cmd = Gpu.BeginGuest(program == _sky ? "sky" : "sky simple");
+        var cmd = Gpu.BeginGuest(program == _simple ? "sky simple" : "sky");
         var targets = Gpu.CurrentTargets();
         // What the GL code's Disable(DepthTest) and DepthMask(false) made of the pass's state; behind the scene: only where the depth is still the
         // cleared one.
@@ -1527,6 +1547,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         Clouds.Dispose();
         _simple.Dispose();
         _sky.Dispose();
+        _skyHighClouds?.Dispose();
     }
 
     #endregion
