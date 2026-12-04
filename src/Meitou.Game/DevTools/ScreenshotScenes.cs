@@ -41,7 +41,7 @@ sealed class ScreenshotScenes(GameHost host)
                 host.Session.World.Commands.Enqueue(new Simulation.Trading.OpenTrade(leader.Id, trader.Id) { Tick = host.Session.World.Tick });
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
-            host.UpdateNav(wait: true);
+            host.NavStreamer.UpdateNav(wait: true);
         }
         Console.WriteLine(host.Session.CurrentSnapshot.Trade is { } t
             ? $"showcase  trading with {t.TraderName}: {t.Stock.Count} stock items"
@@ -89,7 +89,7 @@ sealed class ScreenshotScenes(GameHost host)
                 }
                 host.Session.Tick();
                 host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
-                host.UpdateNav(wait: true);
+                host.NavStreamer.UpdateNav(wait: true);
                 foreach (string message in host.Session.World.TakeMessages())
                 {
                     Console.WriteLine($"message   {message}");
@@ -154,7 +154,7 @@ sealed class ScreenshotScenes(GameHost host)
         {
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);   // one control tick of real time, at speed 1
-            host.UpdateNav(wait: true);
+            host.NavStreamer.UpdateNav(wait: true);
             host.Duel.DuelHoldClock();
             if (host.Player is not null) host.Duel.DuelFrame(false);   // the duel's laps run on in a long still too
             host.Battle.BattleFrame();
@@ -190,7 +190,7 @@ sealed class ScreenshotScenes(GameHost host)
         using var display = new VulkanDisplay(null, vsync: false, dlss: true);
         host.Streamline = display.Streamline;
         host.Ngx = display.Ngx;
-        host.Boot(display, interactive: false);
+        host.BootHost.Boot(display, interactive: false);
         PrepareStill(display.Context);
         var context = display.Context;
         int w = host.WorldOptions.Width, h = host.WorldOptions.Height;
@@ -201,11 +201,11 @@ sealed class ScreenshotScenes(GameHost host)
         // a temporal upscaler converges first
         for (int i = 0; i < host.Gpu.Post.WarmupFrames; i++)
         {
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             display.EndFrame();
         }
 
-        host.DrawWorld(w, h);
+        host.FrameRunner.DrawWorld(w, h);
         display.EndFrame();
         using var overlay = DebugOverlay.TryCreate(context, host.Assets.Find);
         if (overlay is not null)
@@ -293,7 +293,7 @@ sealed class ScreenshotScenes(GameHost host)
             || host.CharacterEditor.Bar.EditorBar is not null && !host.CharacterEditor.Bar.EditorBarReady
             || host.Gpu.Objects is { PendingBuildingIcons: > 0 } || host.Player.ItemCells.PendingIconFiles > 0); frames++)
         {
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             overlay.Target = target;
             host.CameraSync.UpdateView(w, h);
             if (host.GameOptions.TitlePreview) host.Player.Frontend.ShowTitle();
@@ -303,7 +303,7 @@ sealed class ScreenshotScenes(GameHost host)
             display.EndFrame();
             Thread.Sleep(5);
         }
-        host.DrawWorld(w, h);
+        host.FrameRunner.DrawWorld(w, h);
         if (overlay is not null)
         {
             overlay.Target = target;
@@ -518,7 +518,7 @@ sealed class ScreenshotScenes(GameHost host)
         {
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
-            host.UpdateNav(wait: true);
+            host.NavStreamer.UpdateNav(wait: true);
         }
     }
 
@@ -580,7 +580,7 @@ sealed class ScreenshotScenes(GameHost host)
             host.BuildingSync.UpdateBuildings();
             host.Gpu.Characters?.Settle(host.Camera.Eye);
             host.Gpu.Objects?.Settle(host.Camera.Eye);
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             if (overlay is not null)
             {
                 overlay.Target = target;
@@ -619,7 +619,7 @@ sealed class ScreenshotScenes(GameHost host)
             setup?.Invoke();
             for (int f = 0; f < 40; f++)   // the menu's open and tab animations settle
             {
-                host.DrawWorld(w, h);
+                host.FrameRunner.DrawWorld(w, h);
                 overlay.Target = target;
                 host.CameraSync.UpdateView(w, h);
                 host.Player.Draw(overlay, w, h);
@@ -668,11 +668,11 @@ sealed class ScreenshotScenes(GameHost host)
             string name = menu.LookPresets.ShowcaseLook(i);
             for (int f = 0; f < Math.Max(host.Gpu.Post!.WarmupFrames, 8); f++)
             {
-                host.DrawWorld(w, h);
+                host.FrameRunner.DrawWorld(w, h);
                 display.EndFrame();
             }
 
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             display.EndFrame();
             display.Context.Finish();
             string output = Path.Combine(Path.GetDirectoryName(host.WorldOptions.Screenshot!) ?? "",

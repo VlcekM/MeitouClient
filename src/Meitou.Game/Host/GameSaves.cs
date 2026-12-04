@@ -334,7 +334,7 @@ sealed class GameSaves(GameHost host)
     internal int WorldEpoch;
 
     /// <summary>
-    /// Starts loading a save under the loading screen (GameHost.Transition.cs): the files are read on a worker, the new world is made, the navmesh
+    /// Starts loading a save under the loading screen (<see cref="SceneTransitions"/>): the files are read on a worker, the new world is made, the navmesh
     /// round the player waits. With <paramref name="resetSquads"/> the player's squads start at the saved camera's pivot (<see cref="SquadReset"/>).
     /// </summary>
     void BeginQuickLoad(string? source = null, bool resetSquads = false)
@@ -499,7 +499,7 @@ sealed class GameSaves(GameHost host)
     internal sealed record PreparedSystems(StandardSystemSet Built, PopulationData Data, NewGameSettings Difficulty);
 
     /// <summary>
-    /// The worker's hand-off of the save's hour to the sky arrival (GameHost.Transition.cs).
+    /// The worker's hand-off of the save's hour to the sky arrival (<see cref="SceneTransitions"/>).
     /// </summary>
     void ReadArrivalHour(SaveCamera saved)
     {
@@ -709,7 +709,7 @@ sealed class GameSaves(GameHost host)
             return Task.CompletedTask;
         }
 
-        host.FinishNavUnload();
+        host.NavStreamer.FinishNavUnload();
         rollback = new NavRollback(nav.CaptureRuntime(), TerrainEditLayer.Shared.Current);
         try
         {
@@ -747,7 +747,7 @@ sealed class GameSaves(GameHost host)
             return;
         }
 
-        host.FinishNavUnload();
+        host.NavStreamer.FinishNavUnload();
         var changed = nav.ChangedRuntimeZones(runtime.Buildings, runtime.FoliageTowns, runtime.Shapes, rollback.Terrain);
         UnloadChangedZones(nav, changed);
 
@@ -756,7 +756,7 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Drops any zone in <paramref name="changed"/> that is currently loaded or tracked in <see cref="GameHost.NavZones"/> so it is never rebuilt
+    /// Drops any zone in <paramref name="changed"/> that is currently loaded or tracked in <see cref="WorldSync.NavStreamer.NavZones"/> so it is never rebuilt
     /// under another world's runtime state (preserving its on-disk cache file) and any stale pending build of it is cancelled before the new load.
     /// </summary>
     void UnloadChangedZones(Simulation.Navigation.NavSystem nav, HashSet<ZoneCoordinate> changed)
@@ -766,7 +766,7 @@ sealed class GameSaves(GameHost host)
         var loaded = new List<ZoneCoordinate>();
         foreach (var zone in changed)
         {
-            if (host.NavZones.Remove(zone) || nav.Walkability.World.Contains(zone)) loaded.Add(zone);
+            if (host.NavStreamer.NavZones.Remove(zone) || nav.Walkability.World.Contains(zone)) loaded.Add(zone);
         }
 
         if (loaded.Count > 0) nav.UnloadZones(loaded);
@@ -813,13 +813,13 @@ sealed class GameSaves(GameHost host)
     internal Task NavmeshAround(Vector3 at)
     {
         if (host.Nav is null) return Task.CompletedTask;
-        host.FinishNavUnload();
+        host.NavStreamer.FinishNavUnload();
         long now = Stopwatch.GetTimestamp();
         var pending = new List<Task>();
         foreach (var z in ZoneActivation.ZonesAround(at, 0))
         {
-            if (!host.NavZones.ContainsKey(z)) pending.Add(host.Nav.LoadZone(z));
-            host.NavZones[z] = now;
+            if (!host.NavStreamer.NavZones.ContainsKey(z)) pending.Add(host.Nav.LoadZone(z));
+            host.NavStreamer.NavZones[z] = now;
         }
         if (pending.Count == 0) return Task.CompletedTask;
         var all = Task.WhenAll(pending);

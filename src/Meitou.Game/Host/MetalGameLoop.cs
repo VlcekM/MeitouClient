@@ -802,7 +802,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // On a worker (it makes no GPU resource), the loading screen drawn meanwhile.
         var heights = _heights;
         host.Loader.LoadingStep("people");
-        var (walkability, systems, constants) = host.Loader.AwaitLoading(Task.Run(() => host.BootSimulation(heights, interactive: true)));
+        var (walkability, systems, constants) = host.Loader.AwaitLoading(Task.Run(() => host.BootHost.BootSimulation(heights, interactive: true)));
 
         host.Loader.LoadingStep("world");
         (host.Camera, host.Render) = WorldFrame.Setup(host.Scene, host.WorldOptions);
@@ -814,14 +814,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         host.Session = new WorldSession(host.Scene.Focus, (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1), _heights.HeightAt,
             host.WorldOptions.Hour, host.Config.TickRate,
-            clock: GameHost.GameClockFor(
+            clock: GameBoot.GameClockFor(
                 constants ??= host.Scene.Database is { } clockDb ? Meitou.Data.Gameplay.GameConstants.FromDatabase(clockDb) : null,
                 host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay),
             simulation: host.Duel.WorldSettings = new Meitou.Simulation.WorldSettings
             {
                 Seed = host.GameOptions.Seed,
                 Threads = Math.Max(1, host.Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
-                FarTickPeriod = GameHost.FarTickPeriod,
+                FarTickPeriod = GameBoot.FarTickPeriod,
             },
             systems: systems, walkability: walkability);
         if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
@@ -847,7 +847,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
         host.Session.World.DropFromLoot = host.Config.DropFromLoot;
         host.Session.World.ActionLog = host.ActionLogs.Log;
-        host.FollowTerrainGround();
+        host.BootHost.FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
         host.Render.Grid = host.Sandbox.IsSandbox;
         host.Session.Camera.Place(new Vector2((float)(host.WorldOptions.X ?? host.Scene.Focus.X), (float)(host.WorldOptions.Z ?? host.Scene.Focus.Z)),
@@ -863,7 +863,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void StartPlayerSquad()
     {
         // The saved key bindings feed the same settings dialog and camera/order input as Vulkan.
-        GameHost.UseSavedBindings(host.Session.Bindings, host.Install, host.Config, host.Modding.KeyActions);
+        GameBoot.UseSavedBindings(host.Session.Bindings, host.Install, host.Config, host.Modding.KeyActions);
         // The game's new-game shortcut: the player's squad in the simulation, which the world draw list then shows.
         if (start is not null && host.Population is not null)
         {
@@ -905,7 +905,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             var watch = Stopwatch.StartNew();
             host.Loader.LoadingStep("navmesh");
             host.Loader.AwaitLoading(Task.WhenAll(zones.Select(z => (Task)host.Nav.LoadZone(z))));
-            foreach (var z in zones) host.NavZones[z] = Stopwatch.GetTimestamp();
+            foreach (var z in zones) host.NavStreamer.NavZones[z] = Stopwatch.GetTimestamp();
             Console.WriteLine($"metal     navmesh {zones.Count} zone(s) round the start ready in {watch.ElapsedMilliseconds} ms");
         }
     }
@@ -1201,7 +1201,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         _hud.CreateUiPainter(overlay, host.Assets.Find);
-        host.ConfigurePlayerInterface(_hud);
+        host.InterfaceServices.Configure(_hud);
         if (host.Sandbox.IsSandbox)
             _hud.ReservedKeys.UnionWith([Meitou.Game.Host.Input.Key.Z, Meitou.Game.Host.Input.Key.X, Meitou.Game.Host.Input.Key.C,
                 Meitou.Game.Host.Input.Key.Y, Meitou.Game.Host.Input.Key.P, Meitou.Game.Host.Input.Key.G]);
@@ -2581,7 +2581,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool ShowStillPanel(Vector2D<int> size)
     {
         // A still freezes the simulation after PrepareStill: only the panel and the warm-up frames change, never the tick.
-        host.TickAhead = false;
+        host.FrameRunner.TickAhead = false;
         if (_hud is not null)
         {
             _hud.Width = size.X;
@@ -3141,7 +3141,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (!host.Transitions.Covered) host.Sound.UpdateAudio(dt);
         _bench.Lap(4);
-        host.UpdateNav();
+        host.NavStreamer.UpdateNav();
         host.DebugOverlays.UpdateNavOverlay();
         if (_hud is not null) host.DebugOverlays.UpdateInspectorOverlay();
         if (_hud is not null) host.TownRangeRing.Update();
@@ -3151,8 +3151,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // It must run before the character draw list (which carries aboveFloor) and before the shadow casters.
         host.Interiors.UpdateInteriorView();
         // The next world tick may run on its own thread while the frame is drawn, as in the Vulkan loop (docs/simulation.md "Tick ahead").
-        host.TickAhead = !host.Transitions.Covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !host.TitleScreen.TitleVisible
-            && !host.Player.CharacterEditor.EditorOpen && host.GameOptions.PlayBench is null && host.TickAheadWanted();
+        host.FrameRunner.TickAhead = !host.Transitions.Covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !host.TitleScreen.TitleVisible
+            && !host.Player.CharacterEditor.EditorOpen && host.GameOptions.PlayBench is null && host.FrameRunner.TickAheadWanted();
     }
 
     /// <summary>
@@ -3293,9 +3293,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         // The title's animation runs on real time; the world's (and the editor bar's) on the shown game time, still while paused, as on Vulkan.
-        float time = titleLook ? (float)now / 600f : host.ShownGameTime();
+        float time = titleLook ? (float)now / 600f : host.FrameRunner.ShownGameTime();
 
-        if (host.TickAhead) host.Session.BeginTickAhead();
+        if (host.FrameRunner.TickAhead) host.Session.BeginTickAhead();
         try
         {
             // Photo mode draws its own hour; the weather schedule keeps the game's.
@@ -3304,7 +3304,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         finally
         {
-            if (host.TickAhead) host.Session.EndTickAhead();
+            if (host.FrameRunner.TickAhead) host.Session.EndTickAhead();
             host.Gpu.Weather = savedWeather;
             (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles) = (savedParticles, savedDensity, savedWeatherParticles);
             if (titleLook)

@@ -1,0 +1,577 @@
+using System.Diagnostics;
+using System.Numerics;
+using Meitou.Content;
+using Meitou.Data;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Save;
+using Meitou.Data.World;
+using Meitou.Game.Host.Input;
+using Meitou.Game.Rendering.Characters;
+using Meitou.Game.Rendering.Display;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Rendering.Particles;
+using Meitou.Game.Rendering.Upscalers;
+using Meitou.Game.Settings;
+using Meitou.Modding;
+using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Editing;
+using Meitou.Simulation.Population;
+using Meitou.Simulation.Saving;
+using Meitou.Simulation.Session;
+using EngineButton = Meitou.Game.Host.Input.MouseButton;
+using EngineKey = Meitou.Game.Host.Input.Key;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// Boots the world, renderers, session, bindings, player interface, character renderer and initial start or save (docs/engine.md "Host and loading").
+/// </summary>
+sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
+{
+    #region Boot
+
+    /// <summary>
+    /// The far cadence (docs/simulation.md "Far cadence"): a character far from the camera and from every player character steps once in this
+    /// many ticks.
+    /// </summary>
+    internal const int FarTickPeriod = 4;
+
+    /// <summary>
+    /// The install's heightmap as the world was made, which the world in play reads when a terrain patch changes the ground under its characters;
+    /// opened on the first change.
+    /// </summary>
+    TerrainHeightmap? _terrainGround;
+
+    /// <summary>
+    /// Boots the world: the simulation's data read on a worker while the renderers are made a step at a time, then the session and the player.
+    /// </summary>
+    internal void Boot(VulkanDisplay display, bool interactive)
+    {
+        host.WorldOptions.Day ??= (int)GameClock.DefaultStartDay;   // the weather schedule starts on the clock's first day (--day moves both)
+
+        // --crowd in the game: simulated characters (SpawnCrowd), not the viewer's posed harness, which would take the renderer's place.
+        host.Sandbox.Crowd = host.WorldOptions.Crowd;
+        host.WorldOptions.Crowd = 0;
+
+        // The simulation's data (the navmesh system, the towns' homes, the population's data and systems) is read on a worker while the renderer is
+        // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
+        var simulation = Task.Run(() =>
+        {
+            var grid = new GroundHeights(host.Scene.Window, host.Scene.Coarse, host.Scene.CoarseSize, WorldFrame.CoarseStep,
+                TerrainEditLayer.Shared);
+            return (Grid: grid, Parts: BootSimulation(grid, interactive));
+        });
+        CreateRenderer(display, interactive);
+
+        host.Loader.LoadingStep("people");
+        var (_, (walkability, systems, constants)) = host.Loader.AwaitLoading(simulation);
+
+        host.Loader.LoadingStep("world");
+        CreateSession(walkability, systems, constants);
+        BootPlayer(display, interactive);
+    }
+
+    /// <summary>
+    /// Lets the session's world move the characters standing on ground a terrain patch changes (docs/game/terrain-patches.md,
+    /// <see cref="Simulation.Ground.WorldTerrain.Ground"/>); the worlds loaded after it keep the reader.
+    /// </summary>
+    internal void FollowTerrainGround() =>
+        host.Session!.World.Terrain.Ground = (x, z, patches) => (_terrainGround ??= OpenTerrainGround()).HeightAt(x, z, patches);
+
+    /// <summary>
+    /// The simulation's side of <see cref="Boot"/>, on a worker (it reads the game data and the scene's level data and makes no GPU resource): the
+    /// world's content (<see cref="WorldBoot"/>), the code mods and the systems. Returns the walkability, the systems and the game constants for
+    /// the session.
+    /// </summary>
+    internal (IWalkability Walkability, IReadOnlyList<ITickSystem> Systems, GameConstants? Constants) BootSimulation(
+        GroundHeights heights, bool interactive)
+    {
+        // The simulation samples the CPU heightmap (immutable, any thread), not the renderer's terrain.
+        IWalkability walkability = new OpenGroundWalkability(heights.HeightAt);
+        IReadOnlyList<ITickSystem> systems = [];
+        GameConstants? constants = null;   // parsed once: the body factory's, else for the clock alone
+
+        if (!host.GameOptions.NoPopulation && host.Scene.Database is { } gameDb)
+        {
+            // The sandbox, the duel and the battle walk on open ground (the heightmap): the sandbox has no world, and the duel's spot may be a
+            // navmesh island the build prunes. None has towns: their own characters are the only ones.
+            bool ownCharactersOnly = host.Sandbox.IsSandbox || host.Duel.IsDuel || host.Battle.IsBattle;
+            var levels = ownCharactersOnly ? null : host.Scene.Objects?.Levels ?? WorldBoot.LoadLevels(host.Install, gameDb);
+            var boot = WorldBoot.Load(BootOptions(gameDb, heights, levels));
+            KeepWorldContent(boot, levels);
+            host.Modding.StartMods(gameDb, boot.Data);
+            walkability = host.SimWalkability = boot.Walkability;
+
+            var built = host.Saves.BuildSystems(interactive);
+            host.Population = built.Population;
+            if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
+
+            host.Saves.SnapshotPlayerTowns();
+            systems = built.Systems;
+            constants = boot.Data.Bodies.Constants;
+        }
+
+        host.Modding.StartDeferredWarmup();
+        return (walkability, systems, constants);
+    }
+
+    /// <summary>
+    /// The game clock with sunrise, sunset and days per year from the CONSTANTS record (defaults without data).
+    /// </summary>
+    internal static GameClock GameClockFor(GameConstants? c, double startHour, long startDay)
+    {
+        if (c is null) return new GameClock(startHour, startDay);
+
+        return new GameClock(startHour, startDay, sunrise: c.Sunrise, sunset: c.Sunset, daysPerYear: c.DaysPerYear);
+    }
+
+    /// <summary>
+    /// The install's controls.cfg as the defaults, then the config's changes over them, then the code mods' key actions; skipped lines are reported on
+    /// the console.
+    /// </summary>
+    internal static void UseSavedBindings(InputBindings bindings, GameInstall install, UserConfig config, IReadOnlyList<ModKeyAction> modActions)
+    {
+        bindings.UseGameControls(GameControls.Read(install.Root, out var problems));
+        foreach (var problem in problems) Console.Error.WriteLine($"controls.cfg binding skipped: {problem}");
+        foreach (var problem in bindings.ApplySaved(config.Bindings)) Console.Error.WriteLine($"config    binding skipped: {problem}");
+        foreach (var problem in bindings.UseModActions(modActions, config.ModBindings)) Console.WriteLine($"mods      key action: {problem}");
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _terrainGround?.Dispose();
+
+    /// <summary>
+    /// Makes the world's renderers (a step at a time between loading frames), the camera and the render options.
+    /// </summary>
+    void CreateRenderer(VulkanDisplay display, bool interactive)
+    {
+        var context = display.Context;
+        host.Gpu = WorldFrame.CreateGpu(context, host.Install, host.Scene, host.Assets, host.WorldOptions, interactive,
+            host.Loader.LoadingStep, host.Loader.AwaitLoading);
+        if (!host.WorldOptions.NoParticles)
+            host.TitleScreen.TitleParticleFactory = () => ParticleRenderer.Create(context, host.Assets, host.Gpu.Particles?.Library);
+        if (host.Gpu.Post is { } vendorPost)
+            vendorPost.UpscalerFactory = VendorUpscalers.Factory(context, host.Streamline, host.Ngx);
+
+        (host.Camera, host.Render) = WorldFrame.Setup(host.Scene, host.WorldOptions);
+        host.Render.Grid = host.Battle.IsFlat;
+    }
+
+    /// <summary>
+    /// Opens the install's heightmap without patches.
+    /// </summary>
+    TerrainHeightmap OpenTerrainGround() => TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(host.Install));
+
+    /// <summary>
+    /// Makes the world session: its clock from the game constants (read from the data when the population did not), its simulation settings
+    /// and systems.
+    /// </summary>
+    void CreateSession(IWalkability walkability, IReadOnlyList<ITickSystem> systems, GameConstants? constants)
+    {
+        constants ??= host.Scene.Database is { } clockDb ? GameConstants.FromDatabase(clockDb) : null;
+        var clock = GameClockFor(constants, host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay);
+
+        var settings = new WorldSettings
+        {
+            Seed = host.GameOptions.Seed,
+            Threads = Math.Max(1, host.Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
+            Sunrise = (float)clock.Sunrise,
+            Sunset = (float)clock.Sunset,
+            FarTickPeriod = FarTickPeriod,
+        };
+        host.Duel.WorldSettings = settings;
+
+        var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
+        host.Session = new WorldSession(host.Scene.Focus, bounds, host.Gpu.Terrain.HeightAt, host.WorldOptions.Hour, host.Config.TickRate,
+            clock: clock, simulation: settings, systems: systems, walkability: walkability);
+        if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
+
+        host.Session.World.BenchFacingFix = host.Config.FixBenchFacing;
+        host.Session.World.SeatBedFix = host.Config.FixSeatBeds;
+        host.Session.World.WokenCarryFix = host.Config.FixWokenCarry;
+        host.Session.World.PrisonPoseFix = host.Config.FixPrisonPose;
+        host.Session.World.CagedAnimalFix = host.Config.FixCagedAnimals;
+        host.Session.World.BagSearchFix = host.Config.FixBagSearch;
+        host.Session.World.PickUpTheftFix = host.Config.FixPickUpTheft;
+        host.Session.World.MissingMaterialsFix = host.Config.FixMissingMaterials;
+        host.Session.World.FetchAllFix = host.Config.FixFetchAll;
+        host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
+        host.Session.World.CoveredUpgradeFix = host.Config.FixCoveredUpgrade;
+        host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
+        host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
+        host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
+        host.Session.World.AnimalStayCloseFix = host.Config.FixAnimalStayClose;
+        host.Session.World.TalkOverStarterFix = host.Config.FixTalkOverStarter;
+        host.Session.World.HungerFloorFix = host.Config.FixHungerFloor;
+        host.Session.World.CounterTalk = host.Config.CounterTalk;
+        host.Session.World.AnimalsEatLimbs = host.Config.AnimalsEatLimbs;
+        host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
+        host.Session.World.DropFromLoot = host.Config.DropFromLoot;
+        host.Session.World.ActionLog = host.ActionLogs.Log;
+        FollowTerrainGround();
+        host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
+        if (host.Gpu.Characters is { } nearChars)
+            host.Session.World.NearRadius = nearChars.NearReach;   // every drawn character steps every tick (docs/simulation.md "Far cadence")
+    }
+
+    /// <summary>
+    /// Keeps what the world was loaded with for the renderers, the saves and the next world of a quickload.
+    /// </summary>
+    void KeepWorldContent(WorldBoot boot, WorldLevelData? levels)
+    {
+        host.Nav = boot.Nav;
+        if (host.Nav is not null) host.Nav.Walkability.StreamsZones = true;   // LoadWantedZones streams in the zones routes ask for
+        host.RagdollGeometry = boot.RagdollGeometry;
+        host.CharacterRigs = boot.Rigs;
+        host.AnimationLengths = boot.AnimationLengths;
+        host.AnimationLibrary = boot.AnimationLibrary;
+        host.PopData = boot.Data;
+        host.TownPlacements = boot.Towns;
+        host.SaveLevels = levels;
+    }
+
+    /// <summary>
+    /// The world's content as this scene loads it: its levels and the renderer's layouts, the body settings, and the nav zones reported to the host.
+    /// </summary>
+    WorldBootOptions BootOptions(GameDatabase gameDb, GroundHeights heights, WorldLevelData? levels) =>
+        new(host.Install, gameDb, heights, host.Assets)
+        {
+            Levels = levels,
+            Layouts = host.Scene.Objects?.Layouts,
+            Bodies = BodyOptions.Default with
+            {
+                Dismemberment = host.Saves.Gameplay.Dismemberment,
+                Decapitation = host.Config.Decapitation,
+                AdvancedRagdolls = host.Config.AdvancedRagdolls,
+                SquadXp = host.Config.SquadXp,
+                SquadSkillXp = SkillXp.Rates(host.Config.SquadSkillXp),
+                OthersXp = host.Config.OthersXp,
+                MaxFactionSize = host.Config.MaxFactionSize,
+                MaxSquadSize = host.Config.MaxSquadSize,
+                MaxSquads = host.Config.MaxSquads,
+            },
+            ZoneReady = ready => host.NavStreamer.NoteZoneReady(ready.Zone),
+        };
+
+    #endregion
+
+    #region Boot: the player
+
+    /// <summary>
+    /// The rest of <see cref="Boot"/> once the session exists: bindings, the player's interface, the start (a new game's squad, the sandbox, the
+    /// duel), the camera, a <c>--load</c> save.
+    /// </summary>
+    void BootPlayer(VulkanDisplay display, bool interactive)
+    {
+        var context = display.Context;
+        var target = host.Camera.Target;
+        MigrateBindings();
+
+        host.Loader.LoadingStep("interface");
+        CreatePlayer(context);
+        ConnectPicking();
+        host.InterfaceServices.Configure(host.Player);
+        host.Player.LevelEditorPanel.LevelHost = host.LevelEditorHost.MakeLevelEditorServices();
+        ConfigureFrontend(interactive);
+
+        LoadStartZones(interactive);
+        target = PlaceStart(target, interactive);
+
+        host.Loader.LoadingStep("characters");
+        CreateCharacterRenderer(context);
+        PlaceCamera(target);
+        LoadStartSave(interactive);
+
+        if (interactive)
+        {
+            host.Loader.LoadingStep("finishing");
+            WorldFrame.FinishLoading(context);
+            host.Loader.ReportLoading("start");
+        }
+    }
+
+    /// <summary>
+    /// Takes the install's controls.cfg and the config's bindings, then moves those of older saved configs off the keys the game has since given
+    /// to other actions.
+    /// </summary>
+    void MigrateBindings()
+    {
+        var bindings = host.Session.Bindings;
+        UseSavedBindings(bindings, host.Install, host.Config, host.Modding.KeyActions);
+
+        // Right is the command button by default; older saved configs bound it to orbit (kept when Command has moved off it).
+        if (bindings.Get(InputAction.Command).Contains(Binding.Of(EngineButton.Right)))
+            bindings.Set(InputAction.Orbit, [.. bindings.Get(InputAction.Orbit).Where(b => !(b.IsMouse && b.Button == EngineButton.Right))]);
+
+        // Left Control orbits as the middle button does (mouse_rotate, FUN_1403636c0: only code 0x1d); older saved configs had the middle
+        // button alone.
+        if (BoundOnlyTo(InputAction.Orbit, Binding.Of(EngineButton.Middle)))
+            bindings.Set(InputAction.Orbit, EngineButton.Middle, EngineKey.LeftControl);
+
+        // F12 is the profiler now (as in the viewer); older saved configs took it for the screenshot.
+        if (BoundOnlyTo(InputAction.Screenshot, Binding.Of(EngineKey.F12)))
+            bindings.Set(InputAction.Screenshot, EngineKey.F8, EngineKey.PrintScreen);
+
+        // The profiler and debug menu were briefly on F10 and Insert; configs saved then go back to F12 and F10.
+        if (BoundOnlyTo(InputAction.CycleProfiler, Binding.Of(EngineKey.F10))
+                && BoundOnlyTo(InputAction.ToggleDebugMenu, Binding.Of(EngineKey.Insert)))
+        {
+            bindings.Set(InputAction.CycleProfiler, EngineKey.F12);
+            bindings.Set(InputAction.ToggleDebugMenu, EngineKey.F10);
+        }
+
+        // F9 is the game's quickload now (F5 quicksave); older saved configs took F9 for the fps counter, which is on Shift+F9 and unbound here.
+        if (BoundOnlyTo(InputAction.ToggleFps, Binding.Of(EngineKey.F9))) bindings.Set(InputAction.ToggleFps);
+
+        // Tab is the game's change_squad, not the settings (they open from the Esc menu); older saved configs bound Tab to them.
+        if (BoundOnlyTo(InputAction.ToggleSettings, Binding.Of(EngineKey.Tab)))
+            bindings.Set(InputAction.ToggleSettings);
+    }
+
+    /// <summary>
+    /// Whether an action is bound to that one binding alone.
+    /// </summary>
+    bool BoundOnlyTo(InputAction action, Binding binding) => host.Session.Bindings.Get(action).SequenceEqual([binding]);
+
+    /// <summary>
+    /// Makes the player's interface with the config's settings, and the overlays it draws with.
+    /// </summary>
+    void CreatePlayer(GpuContext context)
+    {
+        // Picks against the drawn terrain (the streamed fine window): the boot window's heights fall back to a 144-unit grid away from the start.
+        host.Player = new PlayerInterface(host.Session, host.Gpu.Terrain.HeightAt, host.Characters.DrawnPosition);
+        host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
+        host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
+        host.Player.SpeedUnit = host.Config.SpeedUnit;
+        host.Player.ShowNames = host.Config.ShowNames;
+        host.Player.Floaters = host.Config.Floaters;
+        host.Player.GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs;
+        host.Player.FixLockpickLabel = host.Config.FixLockpickLabel;
+        host.Player.FixDyingLabel = host.Config.FixDyingLabel;
+        host.Player.FixBuildingWindowClear = host.Config.FixBuildingWindowClear;
+        host.Player.FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow;
+        host.Player.FeedbackButtonInPlay = host.Config.FeedbackButton;
+        host.Player.MemoryWarning.GuardActive = () => host.Gpu.Guard?.Active == true;
+        host.Player.MemoryWarning.Enabled = host.Config.MemoryWarning;
+        host.Player.Frontend.FixLoadButton = host.Config.FixLoadButton;
+        host.Player.BuildingSelection.DeselectBuildings = host.Config.DeselectBuildings;
+        host.Player.InventoryWindows.RotateItems = host.Config.RotateItems;
+        host.Player.InventoryWindows.AutoOpenBags = host.Config.AutoOpenBags;
+        GearBlood.KeptStains = host.Config.KeptStains;
+
+        // The region (BIOME_GROUP) under a point, for the biome banner.
+        host.Player.BiomeBanner.RegionAt = (x, z) => host.Gpu.Weather?.World.RegionAt(x, z).Def is { } def ? (def.StringId, def.Name) : null;
+
+        host.Player.Markers = host.Gpu.Markers ??= MarkerRenderer.Create(context, host.Assets.Find);
+        host.BloodDecals.SetUpBlood(context);
+        host.Trails.SetUpTrails(context);
+        host.Gpu.HoverOutline ??= new HoverOutlineRenderer(context);
+        host.Gpu.NavmeshOverlay ??= new NavmeshOverlayRenderer(context);
+        host.DebugOverlays.NavOverlayRenderer = host.Gpu.NavmeshOverlay;
+        host.Gpu.InspectorOverlay ??= new NavmeshOverlayRenderer(context);
+        host.Gpu.TownRangeOverlay ??= new NavmeshOverlayRenderer(context);
+    }
+
+    /// <summary>
+    /// What the interface's picks and visibility tests ask the drawn world: character meshes and heads, buildings, floors, doors, ground items.
+    /// </summary>
+    void ConnectPicking()
+    {
+        host.Player.Picking.MeshHit = (id, origin, direction) => host.Gpu.Characters?.RayHit(host.Characters.DrawKey(id), origin, direction);
+        host.Player.Picking.BuildingMoveHit = (origin, direction, distance) =>
+            host.Gpu.Objects?.MoveHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
+        host.Player.Picking.CutGroundReach = (origin, direction, ground) => host.Gpu.Objects?.CutGroundReach(origin, direction, ground);
+        host.Player.Picking.SurfaceMoveHit = host.Interiors.SurfaceMoveHit;
+        host.Player.Picking.InteriorFaceHit = (origin, direction, distance) =>
+            host.Gpu.Objects?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
+        host.Player.Picking.HasRooms = key => host.Gpu.Objects?.InteriorFor(key) is not null;
+        host.Player.Picking.SurfaceBelow = host.Interiors.SurfaceBelow;
+        host.Player.Picking.ClosedBuildingHit = (origin, direction, distance, drawn) =>
+            host.Gpu.Objects?.ClosedBuildingHit(origin, direction, distance, drawn);
+        host.Player.Picking.ShownInteriorHit = (origin, direction, distance) => host.Gpu.Objects?.ShownInteriorHit(origin, direction, distance);
+
+        host.Player.Floor = (() => host.Interiors.ViewedFloorValue, host.Interiors.StepFloor);
+        host.Player.StealthView.HiddenInWorld = host.Interiors.HiddenIndoors.Contains;
+        host.Player.StealthView.DrawnHead = id => host.Gpu.Characters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
+        host.Player.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
+        host.Player.Furniture.FloorAboveViewed = host.Interiors.FloorAboveViewed;
+        host.Player.Furniture.FloorHidden = host.Interiors.FloorHidden;
+        host.Player.Furniture.DoorShape = (record, door) => host.Nav?.Walkability.DoorGeometry?.Shape(record, door) ?? [];
+
+        host.Player.GroundItemPicks.GroundItemShape = host.GroundItemSync.GroundShape;
+        host.Player.GroundItemPicks.GroundItemHidden = host.GroundItemSync.HiddenGround.Contains;
+    }
+
+    /// <summary>
+    /// The title and menus: the save list, the credits, the data problems and mod list, and the title itself when the run opens on it.
+    /// </summary>
+    void ConfigureFrontend(bool interactive)
+    {
+        if (host.Sandbox.IsSandbox) host.Player.ReservedKeys.UnionWith([Key.Z, Key.X, Key.C, Key.Y, Key.P, Key.G]);
+
+        string credits = host.Assets.Find("credits.txt") is { } creditsFile ? File.ReadAllText(creditsFile) : "";
+        host.Player.Frontend.ConfigureFrontend(host.Scene.Database,
+            () => SaveCatalog.Scan(QuickSave.DefaultRoot, [host.Install.SaveDirectory, .. host.Install.UserSaveDirectories]), credits,
+            () => host.Config.ContinueFolder(host.Install));
+
+        // A record defined again, or changed with nothing to change, is how mods are built and what the game itself merges
+        // (docs/formats/fcs-mod.md): logged, not a problem.
+        int dataIssues = host.Scene.Database?.Issues.Count(IsDataProblem) ?? 0;
+        host.Player.TitleMenu.DataProblems = dataIssues + (host.Scene.Objects?.Levels.Problems().Count ?? 0);
+        if (host.Scene.Database is { } db)
+        {
+            host.Player.TitleMenu.Mods = ModReport.Build(host.Install, db, host.Modding.Mods?.Refused, host.Loader.Pictures);
+            LogMods(host.Player.TitleMenu.Mods);
+        }
+
+        if (host.OpensOnTitle(interactive)) host.Player.Frontend.ShowTitle();
+    }
+
+    /// <summary>
+    /// Whether a data issue counts as a problem on the title screen: any but a record defined again or one changed with nothing to change.
+    /// </summary>
+    static bool IsDataProblem(GameDataIssue i) =>
+        i.Kind is not (GameDataIssueKind.RecordAlreadyDefined or GameDataIssueKind.ModifiedRecordNotFound);
+
+    /// <summary>
+    /// Logs the mod list the game data was loaded from: enabled (the names the list file gives), loaded (those whose .mod file was found), problems.
+    /// </summary>
+    static void LogMods(ModReport report)
+    {
+        string file = ModList.ModsCfgOverride ?? "data/mods.cfg";
+        string problems = report.Problems == 1 ? "problem" : "problems";
+        Console.WriteLine($"mods      {report.Enabled} enabled, {report.Loaded} loaded, {report.Problems} {problems}, from {file}");
+    }
+
+    /// <summary>
+    /// Waits for the navmesh round the start when a new game's squad is placed on it or a still is taken: the squad stands on the mesh, and a still
+    /// has its town at once (a cold build is about 2 s, then cached).
+    /// </summary>
+    void LoadStartZones(bool interactive)
+    {
+        if (host.Nav is null || host.StartSave is not null || start is null && interactive) return;
+
+        var watch = Stopwatch.StartNew();
+        var zones = ZoneActivation.ZonesAround(host.Scene.Focus, 0);
+        host.Loader.LoadingStep("navmesh");
+        host.Loader.AwaitLoading(Task.WhenAll(zones.Select(z => (Task)host.Nav.LoadZone(z))));
+
+        foreach (var z in zones)
+            host.NavStreamer.NavZones[z] = Stopwatch.GetTimestamp();
+        Console.WriteLine($"navmesh   {zones.Count} zone(s) round the start ready in {watch.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>
+    /// Places the start's characters (a new game's squad, the sandbox, the duel, the battle, a <c>--crowd</c>) and returns where the camera
+    /// looks first.
+    /// </summary>
+    Vector3 PlaceStart(Vector3 target, bool interactive)
+    {
+        if (host.Population is null) return target;
+
+        if (start is not null)
+        {
+            host.PlayerSquad = host.Population.StartPlayer(host.Session.World, start);
+            host.Session.World.TellReady(new WorldStart(WorldStartKind.NewGame));
+            var lead = host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
+            target = lead;
+            Console.WriteLine($"player    {host.PlayerSquad.Members.Count} characters, leader at {lead.X:0}, {lead.Z:0}");
+
+            // --new-game is a shortcut past the menus: the start's characters stay as rolled (the menu's New game opens the character editor); a
+            // still keeps the creation open for the showcase's editor pictures.
+            if (interactive)
+                host.Session.World.Commands.Enqueue(new FinishCreation { Tick = host.Session.World.Tick });
+        }
+
+        if (host.Sandbox.IsSandbox) target = host.Sandbox.SandboxSpawn();
+        if (host.Duel.IsDuel) target = host.Duel.DuelStart();
+        if (host.Battle.IsBattle) target = host.Battle.BattleStart();
+        if (!host.Sandbox.IsSandbox && host.Sandbox.Crowd > 0) host.Sandbox.SpawnCrowd(target, host.Sandbox.Crowd);
+
+        return target;
+    }
+
+    /// <summary>
+    /// Makes the character renderer (with population data and none yet).
+    /// </summary>
+    void CreateCharacterRenderer(GpuContext context)
+    {
+        if (host.Scene.Database is not { } characterDb || host.GameOptions.NoPopulation || host.Gpu.Characters is not null) return;
+
+        host.Gpu.Characters = new CharacterRenderer(context, host.Install, characterDb, host.Assets, host.CharacterRigs)
+        {
+            DrawDistance = GameplaySettings.NpcRange(host.Install),
+            Source = host.Characters.FillDrawList,
+            Guard = host.Gpu.Guard,
+            GeneratedLod = host.WorldOptions.CharacterLod,
+            SkinShading = host.WorldOptions.SkinShading,
+            Chars2 = host.WorldOptions.Chars2,
+            SurfaceParts = host.WorldOptions.Chars2Parts,
+            SkinRaces = host.Config.SkinRaces,
+            EnhancedIcons = host.WorldOptions.MeitouIcons,
+            // The frame clock DrawWorld gives the foliage sway: a recorded flight poses the same every take.
+            PoseClock = () => host.AnimClock ? host.AnimSeconds : host.RealTime.Elapsed.TotalSeconds,
+            SoakClock = () => host.Session.Clock.GameSeconds,
+            MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
+            RainWetness = () => host.Gpu.Surfaces?.Wetness ?? 0,
+        };
+    }
+
+    /// <summary>
+    /// Places the strategy camera on <paramref name="target"/> with the command line's yaw, pitch and distance (else the game's start view), and
+    /// sends the focus.
+    /// </summary>
+    void PlaceCamera(Vector3 target)
+    {
+        var yaw = (host.WorldOptions.Yaw ?? 30) * MathF.PI / 180;
+        var pitch = (host.WorldOptions.Pitch ?? KenshiCamera.InitialPitchDegrees) * MathF.PI / 180;
+        var distance = host.WorldOptions.Distance ?? KenshiCamera.InitialDistance;
+        host.Session.Camera.Place(new Vector2(target.X, target.Z), yaw, pitch, distance, target.Y);
+
+        host.CameraSync.SendFocus();
+        host.CameraSync.ApplyCamera(host.Session.Camera.Current);
+        if (host.TitleScreen.TitleVisible) host.TitleScreen.ApplyTitleCamera();
+        host.CameraSync.SendView();
+    }
+
+    /// <summary>
+    /// Swaps in the <c>--load</c> save through the menu's load path and waits for its navmesh.
+    /// </summary>
+    void LoadStartSave(bool interactive)
+    {
+        if (host.StartSave is not { } save || host.GameOptions.Load is not { } folder) return;
+
+        host.Saves.ReadingFolder = folder;
+        var read = Task.FromResult(save);
+
+        // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading the mesh round the player so the
+        // initial load hits the on-disk cache with the final hash and seats characters on the real mesh.
+        host.Loader.LoadingStep("navmesh");
+        GameSaves.NavRollback? rollback = null;
+        Task initialNav = host.PopData is not null
+            ? host.Saves.PrepareSaveNavmesh(read, host.PopData, GameSaves.FirstPlayerPosition(save), out rollback)
+            : host.Saves.NavmeshOfPlayer(read);
+        host.Loader.AwaitLoading(initialNav);
+
+        Task navmesh;
+        string summary;
+        try
+        {
+            navmesh = host.Saves.SwapInSave(read, interactive, out summary, rollback: rollback);
+        }
+        catch (SceneTransitions.SceneLoadFailed e)
+        {
+            throw new InvalidDataException($"--load {folder}: {e.Message}");
+        }
+
+        host.Loader.LoadingStep("navmesh");
+        host.Loader.AwaitLoading(navmesh);
+        host.Transitions.SettleNewWorld();
+        host.Saves.FinishLoadNotice(summary);
+    }
+
+    #endregion
+}

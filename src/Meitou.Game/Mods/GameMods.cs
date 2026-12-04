@@ -13,7 +13,7 @@ using Meitou.Simulation.Population;
 namespace Meitou.Modding;
 
 /// <summary>
-/// Code mods (docs/modding.md): loaded and initialized once in <see cref="GameHost.BootSimulation"/>, after the data and before the first world's
+/// Code mods (docs/modding.md): loaded and initialized once in <see cref="GameBoot.BootSimulation"/>, after the data and before the first world's
 /// systems; their simulation extensions go into every <see cref="GameSaves.BuildSystems"/>, their interface extensions and notices to the interface,
 /// their debug rows to the F10 menu, and their systems' save data into and out of the save's sidecar files.
 /// </summary>
@@ -683,7 +683,7 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
-    /// The mods' key actions, in load order (none without code mods), for the bindings (<see cref="GameHost.UseSavedBindings"/>).
+    /// The mods' key actions, in load order (none without code mods), for the bindings (<see cref="GameBoot.UseSavedBindings"/>).
     /// </summary>
     internal IReadOnlyList<Game.Host.Input.ModKeyAction> KeyActions => Mods?.KeyActions ?? [];
 

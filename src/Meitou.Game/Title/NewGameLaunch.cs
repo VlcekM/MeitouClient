@@ -26,7 +26,7 @@ sealed class NewGameLaunch(GameHost host)
     /// <summary>
     /// Leaves the game for the main menu: a new world with the town population and no player squad (what a run without a start has behind the title),
     /// the camera where it is; the faithful mode then shows the title screen, the Meitou mode its game menu. Under the loading screen
-    /// (GameHost.Transition.cs).
+    /// (<see cref="Host.SceneTransitions"/>).
     /// </summary>
     internal void HandleMainMenu()
     {

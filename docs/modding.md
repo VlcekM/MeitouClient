@@ -371,7 +371,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `meitou.user.json`'s `graphics` and of the look presets, a slider's label or `Meitou: ` and a switch's. The settings are the post chain's
   look (`GraphicsOverrides`): `Exposure` (0.05 to 4), the sliders of tone map, grading, heat haze, bloom, vignette, film grain, depth of field aperture, night
   grading and adaptive exposure, and the Letterbox aspect, and the switches `Bloom`, `Depth of field`, `Vignette`, `Film grain`,
-  `Letterbox`, `Camera effects in the strategy camera`, `Tone map and grade`, `Night grading` and `Adaptive exposure`. The overrides are in the options only while the world is drawn (`GameHost.DrawWorld`
+  `Letterbox`, `Camera effects in the strategy camera`, `Tone map and grade`, `Night grading` and `Adaptive exposure`. The overrides are in the options only while the world is drawn (`WorldFrameRunner.DrawWorld`
   lays them on before and puts the player's values back after), so the settings menu shows the player's values, a change made there stays,
   and nothing of a mod's reaches `meitou.user.json` or a preset. Of two mods overriding one setting the one that set its override last wins;
   a mod that fails in `Initialize` or in a frame callback loses its own. An override lasts until released, across a load. Call on the host's thread. Both

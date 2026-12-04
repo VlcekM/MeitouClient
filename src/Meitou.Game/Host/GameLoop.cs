@@ -457,7 +457,7 @@ sealed class GameLoop(GameHost host)
                 if (host.Loader.AwaitLoading(_sceneRead) is not { } loaded) return 1;
                 host.Scene = host.OwnedScene = loaded;
             }
-            host.Boot(_display, interactive: true);
+            host.BootHost.Boot(_display, interactive: true);
             host.Sound.AttachAudio();
             host.Transitions.BeginWarm();
             return null;
@@ -1638,7 +1638,7 @@ sealed class GameLoop(GameHost host)
         host.Transitions.StepSceneLoad();
         host.AnimSeconds += frameDt;
         host.AnimClock = true;
-        host.UpdateNav();
+        host.NavStreamer.UpdateNav();
         host.DebugOverlays.UpdateNavOverlay();
         host.DebugOverlays.UpdateInspectorOverlay();
         host.TownRangeRing.Update();
@@ -2008,15 +2008,15 @@ sealed class GameLoop(GameHost host)
         {
             // The duel's laps and recorded flights replay exactly, and the play benchmark is deterministic from its save: their ticks stay in step
             // with the frame.
-            host.TickAhead = !covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !_cinema.Recording
-                && host.GameOptions.PlayBench is null && host.TickAheadWanted();
-            host.DrawWorld(size.X, size.Y);
-            host.TickAhead = false;
+            host.FrameRunner.TickAhead = !covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !_cinema.Recording
+                && host.GameOptions.PlayBench is null && host.FrameRunner.TickAheadWanted();
+            host.FrameRunner.DrawWorld(size.X, size.Y);
+            host.FrameRunner.TickAhead = false;
         }
     }
 
     /// <summary>
-    /// Black in place of the world, for a frame the interface covers whole (<see cref="GameHost.TitleHidesWorld"/>).
+    /// Black in place of the world, for a frame the interface covers whole (<see cref="SceneTransitions.TitleHidesWorld"/>).
     /// </summary>
     void ClearBackbuffer(Vector2D<int> size)
     {
@@ -2400,7 +2400,7 @@ sealed class GameLoop(GameHost host)
                     post.ResetHistory();
                     for (int i = 0; i <= warm; i++)
                     {
-                        host.DrawWorld(tw, th);
+                        host.FrameRunner.DrawWorld(tw, th);
                         context.EndFrame();   // headless frames: the window's own frame was presented already
                     }
                     context.Finish();
@@ -2460,7 +2460,7 @@ sealed class GameLoop(GameHost host)
             post.ResetHistory();
             for (int i = 0; i <= warm; i++)
             {
-                host.DrawWorld(width, height);
+                host.FrameRunner.DrawWorld(width, height);
                 context.EndFrame();   // headless frames: the window's own frame was presented already
             }
             context.Finish();

@@ -1,0 +1,236 @@
+using System.Diagnostics;
+using Meitou.Data.World;
+using Meitou.Simulation;
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Navigation;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Game.Host.WorldSync;
+
+/// <summary>
+/// Streams navmesh zones around active population and long routes, caches left zones, coalesces repath commands and keeps the simulation's gate
+/// region codes up to date (docs/simulation.md, docs/game/pathfinding.md "Gate codes").
+/// </summary>
+sealed class NavStreamer(GameHost host)
+{
+    #region Nav streaming
+
+    /// <summary>
+    /// Seconds between <see cref="RepathCommand"/>s at least: zones go live in runs along a long walk, and are sent together (engine choice).
+    /// </summary>
+    const double RepathCoalesceSeconds = 1;
+
+    // Meitou's asset cache (engine choice): a left zone's mesh stays NavCacheSeconds, at most NavCacheZones zones, the oldest dropped first, so a
+    // return within two minutes rebuilds nothing.
+    /// <summary>
+    /// The seconds a left zone's mesh stays.
+    /// </summary>
+    const double NavCacheSeconds = 120;
+
+    /// <summary>
+    /// At most this many left zones' meshes stay cached.
+    /// </summary>
+    const int NavCacheZones = 60;
+
+    /// <summary>
+    /// Zones whose mesh went live since the last <see cref="RepathCommand"/> (filled on the nav thread, under its own lock).
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _navReady = [];
+
+    /// <summary>
+    /// When the last <see cref="RepathCommand"/> was sent (a <see cref="Stopwatch"/> timestamp).
+    /// </summary>
+    long _lastRepath;
+
+    /// <summary>
+    /// The task dropping a batch of stale zones on the pool.
+    /// </summary>
+    Task _navUnload = Task.CompletedTask;
+
+    /// <summary>
+    /// The zones being dropped on the pool.
+    /// </summary>
+    HashSet<ZoneCoordinate> _navUnloading = [];
+
+    /// <summary>
+    /// The loaded zones and when each was last wanted (a <see cref="Stopwatch"/> timestamp).
+    /// </summary>
+    internal readonly Dictionary<ZoneCoordinate, long> NavZones = [];
+
+    /// <summary>
+    /// Records a zone whose navmesh just went live (called from the nav thread).
+    /// </summary>
+    internal void NoteZoneReady(ZoneCoordinate zone)
+    {
+        lock (_navReady)
+            _navReady.Add(zone);
+    }
+
+    /// <summary>
+    /// Waits for the zones being dropped (a load right after must not be undone by it).
+    /// </summary>
+    internal void FinishNavUnload()
+    {
+        if (_navUnloading.Count == 0) return;
+
+        _navUnload.Wait();
+        _navUnloading = [];
+        _relabelGates = true;
+    }
+
+    /// <summary>
+    /// Keeps the navmesh on the zones the population has active (built on the nav thread in the order the player's characters reach them, cached),
+    /// drops the ones idle too long, and has the characters whose way leads through a zone whose mesh arrived ask for their paths again (their first
+    /// path may have crossed a building), at most every <see cref="RepathCoalesceSeconds"/>.
+    /// </summary>
+    internal void UpdateNav(bool wait = false)
+    {
+        if (host.Nav is null || host.Population is null) return;
+        if (!wait && host.Transitions.ActiveSceneLoad is not null) return;   // scene loads stage and await their own zones without pulling the old world's back in
+
+        host.Nav.FollowTerrain();
+        UpdateGateRegions(host.Nav);
+        long now = Stopwatch.GetTimestamp();
+
+        // Dropping zones republishes the whole mesh (tens of ms): it runs on the pool, one batch at a time, and a zone being dropped is loaded again
+        // once that is done.
+        if (_navUnloading.Count > 0 && _navUnload.IsCompleted)
+        {
+            _navUnloading = [];
+            _relabelGates = true;
+        }
+        if (wait) FinishNavUnload();
+
+        host.Nav.Favour(host.Session.World);
+        host.Nav.Walkability.GameSpeed = host.Session.World.PhysicsSpeed;
+        var pending = LoadWantedZones(host.Nav, host.Population, now);
+        DropStaleZones(host.Nav, now);
+        if (wait) Task.WaitAll([.. pending]);
+
+        SendRepath(pending, wait, now);
+    }
+
+    /// <summary>
+    /// Starts loading the population's zones and those the walkers' long routes lead into (NavmeshWalkability.RouteZones), and marks them wanted now.
+    /// </summary>
+    List<Task<NavZoneReady>> LoadWantedZones(NavSystem nav, PopulationSystem population, long now)
+    {
+        var pending = new List<Task<NavZoneReady>>();
+        foreach (var z in population.ActiveZones.Concat(nav.Walkability.RouteZones(TimeSpan.FromSeconds(30))))
+        {
+            if (_navUnloading.Contains(z)) continue;
+            if (!NavZones.ContainsKey(z)) pending.Add(nav.LoadZone(z));
+
+            NavZones[z] = now;
+        }
+
+        return pending;
+    }
+
+    /// <summary>
+    /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest left ones past <see cref="NavCacheZones"/>, once no other batch
+    /// is being dropped. A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
+    /// asks for more than the cache holds, and dropping wanted zones left them unloaded, their characters dormant).
+    /// </summary>
+    void DropStaleZones(NavSystem nav, long now)
+    {
+        var stale = NavZones.Where(e => Stopwatch.GetElapsedTime(e.Value, now).TotalSeconds > NavCacheSeconds).Select(e => e.Key).ToList();
+        var cached = NavZones.Where(e => e.Value != now && !stale.Contains(e.Key)).OrderBy(e => e.Value).ToList();
+        int overCache = cached.Count - NavCacheZones;
+        if (overCache > 0) stale.AddRange(cached.Take(overCache).Select(e => e.Key));
+
+        if (stale.Count == 0 || _navUnloading.Count > 0) return;
+
+        foreach (var z in stale)
+            NavZones.Remove(z);
+        _navUnloading = [.. stale];
+        _navUnload = Task.Run(() => nav.UnloadZones(stale));
+    }
+
+    /// <summary>
+    /// Sends the zones gone live as one <see cref="RepathCommand"/>, at most every <see cref="RepathCoalesceSeconds"/> unless waited for.
+    /// </summary>
+    void SendRepath(List<Task<NavZoneReady>> pending, bool wait, long now)
+    {
+        HashSet<ZoneCoordinate> zones;
+        lock (_navReady)
+        {
+            // The event follows the task's completion, so zones waited for are added here.
+            if (wait)
+            {
+                foreach (var task in pending)
+                    _navReady.Add(task.Result.Zone);
+            }
+
+            bool coalescing = !wait && Stopwatch.GetElapsedTime(_lastRepath, now).TotalSeconds < RepathCoalesceSeconds;
+            if (_navReady.Count == 0 || coalescing) return;
+
+            zones = [.. _navReady];
+            _navReady.Clear();
+        }
+
+        _lastRepath = now;
+        _relabelGates = true;
+        host.Session.World.Commands.Enqueue(new RepathCommand { Tick = host.Session.World.Tick, Zones = zones });
+    }
+
+    #endregion
+
+    #region Gate codes
+
+    /// <summary>
+    /// The navmesh changed since the gate codes were made (a zone went live or was dropped).
+    /// </summary>
+    bool _relabelGates;
+
+    /// <summary>
+    /// The labelling running on the pool; null when none.
+    /// </summary>
+    Task<NavGateRegions>? _gateLabelling;
+
+    /// <summary>
+    /// The last gate codes made; null before the first.
+    /// </summary>
+    NavGateRegions? _gateRegions;
+
+    /// <summary>
+    /// The world <see cref="_gateRegions"/> was last handed to: a new world is handed them again.
+    /// </summary>
+    object? _gateRegionsFor;
+
+    /// <summary>
+    /// Keeps the simulation's gate codes (docs/game/pathfinding.md "Gate codes") up to date: labels the loaded meshes on the pool after they changed,
+    /// one labelling at a time, and hands each result to the world (again to a new world) as a <see cref="GateRegionsCommand"/>.
+    /// </summary>
+    void UpdateGateRegions(NavSystem navSystem)
+    {
+        if (_gateLabelling is { IsCompleted: true } done)
+        {
+            if (done.Status == TaskStatus.RanToCompletion)
+            {
+                _gateRegions = done.Result;
+                _gateRegionsFor = null;
+            }
+            else
+            {
+                Console.Error.WriteLine($"nav       gate codes failed: {done.Exception?.GetBaseException().Message}");
+            }
+
+            _gateLabelling = null;
+        }
+
+        if (_relabelGates && _gateLabelling is null)
+        {
+            _relabelGates = false;
+            _gateLabelling = Task.Run(navSystem.LabelGates);
+        }
+
+        if (_gateRegions is { } regions && !ReferenceEquals(_gateRegionsFor, host.Session.World))
+        {
+            _gateRegionsFor = host.Session.World;
+            host.Session.World.Commands.Enqueue(new GateRegionsCommand(regions) { Tick = host.Session.World.Tick });
+        }
+    }
+
+    #endregion
+}

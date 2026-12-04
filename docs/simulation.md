@@ -150,7 +150,7 @@ Async path and population results enter at tick boundaries and a navmesh zone go
 timing is not repeatable in play. What play reads that no tick decides (**Observed**, code reading, #1056):
 - Services on their own threads: `PopulationSettings.Background` (town, wild and roamer builds), `PathService` without `SynchronousPaths`,
   `RagdollGeometry` without `Synchronous` (zone gathers; `ZoneRead` gates a zone's loading), `NavMeshService` (zone builds).
-- The host's frame loop (`GameHost.UpdateNav`): it asks for the navmesh of `PopulationSystem.ActiveZones` and `NavmeshWalkability.RouteZones`
+- The host's frame loop (`NavStreamer.UpdateNav`): it asks for the navmesh of `PopulationSystem.ActiveZones` and `NavmeshWalkability.RouteZones`
   (aged 30 real seconds), drops zones unwanted for 120 real seconds, and sends `RepathCommand` at most once a real second. The population's
   `ZoneGate` (the zone's mesh is live) therefore follows frame and build timing; it is read by the zone loading (`PopulationSystem.Accepted`),
   the town and wild loads and the roamers' `Ready`.
@@ -2813,7 +2813,7 @@ A counter at the top middle (with the interface, stills too) gives each side's f
 
 ## The game host
 
-`Meitou.Game/GameHost*.cs` adapts input to commands, drives WorldSession, navmesh upkeep,
+`Meitou.Game/GameHost.cs` and `Host/` adapts input to commands, drives WorldSession, navmesh upkeep,
 interpolated CharacterDrawList, HUD, loading/transitions and saves. It does not duplicate system
 order. Renderer state lives in Rendering; snapshots are the simulation-to-host boundary.
 
