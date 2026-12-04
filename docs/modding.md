@@ -678,6 +678,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `EndReason` distinguishes ended pending crimes and cleared bounties. A fine is reported when the dialogue line already
   deducted its full payment. `EndTown` is the jail or local town when known, otherwise the culprit's status town, or
   `CampaignTown.None`. It describes where the ending happened. Witness death does not itself clear a crime.
+- **Bounty payments:** a registered system implementing `IBountyPaymentObserver` (`Meitou.Simulation.Crime`) receives
+  `BountyPaid(World, in BountyPayment)` once for a positive native payout, after the money reaches the player and the bounty is marked
+  claimed. It applies to a desk claim or a cage handover. The event gives the tick, claimant, target, paying faction (the desk
+  speaker's or cage owner's faction), and actual cats paid. Observers run serially in system order. They may read the world and
+  update their own hashed state. Gameplay changes go through commands. A throwing observer is disabled for that world and the
+  fault enters its state hash.
 - **Items used up:** a registered system implementing `IItemUseObserver` receives `ItemUsedUp(World, in ItemUsed)` inside the step that
   used an item, once the item has changed: the tick, the `ItemUseKind`, the item record's string id, the user (none for a machine, a
   research order or an upgrade pulling from the building's own stock), the building it went into or came from (a construction, machine or

@@ -446,7 +446,9 @@ public sealed partial class ArrestSystem : IOrderOwner
         entry.Claimed = true;
         world.Post(Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, carrier, table.Next[carrier].Position);
-        Note(world, ArrestEventKind.Claimed, table.IdOf(carrier), captive, owner, amount);
+        var claimant = table.IdOf(carrier);
+        Note(world, ArrestEventKind.Claimed, claimant, captive, owner, amount);
+        world.BountyPaymentObservers.Report(world, claimant, captive, owner, amount);
         return amount;
     }
 
@@ -495,6 +497,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         world.Post(Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);
         Note(world, ArrestEventKind.Claimed, carrier, cc.Carrying, booking, amount);
+        world.BountyPaymentObservers.Report(world, carrier, cc.Carrying, sc.Faction, amount);
         return amount;
     }
 
