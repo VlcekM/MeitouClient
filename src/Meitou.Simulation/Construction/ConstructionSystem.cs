@@ -2285,8 +2285,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// One deliverer's step: the delivery bar fills, and when full one of each owed material carried goes into the site; the bar fills again while
-    /// an owed material is still carried, then back to building (docs/game/buildings-production.md "Material delivery").
+    /// One deliverer's step: the delivery bar fills, and when full one of each owed material carried goes into the site (with
+    /// <see cref="World.FetchAllFix"/> all it carries of each, <see cref="Give"/>); the bar fills again while an owed material is still carried, then
+    /// back to building (docs/game/buildings-production.md "Material delivery").
     /// </summary>
     void DeliverStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
@@ -2297,13 +2298,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         cold.BuildBar = 0;
         int given = 0;
         foreach (var m in site.Materials)
-        {
-            if (m.Required <= m.Delivered || Find(cold.Inventory, m.Item) is not { } found) continue;
-            found.Owner.RemoveOne(found.Item);
-            m.Delivered += 1;
-            given++;
-            ItemUseObservers.Report(world, ItemUseKind.BuildingMaterial, m.Item, table.IdOf(slot), site.Id, 1, true);
-        }
+            given += Give(world, slot, cold, site, m);
 
         if (given > 0) world.Buildings.Touch();
 
@@ -2312,6 +2307,26 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         // On with building; with nothing handed over the planner's next step is the building task's own (fetch or end when stalled).
         TaskStart.Step(table, slot, CharacterTask.Build);
+    }
+
+    /// <summary>
+    /// Hands one full delivery bar's worth of material slot <paramref name="m"/> over: one unit while it is owed and carried
+    /// (<b>Verified</b>, <c>FUN_14054a3a0</c>), or with <see cref="World.FetchAllFix"/> every carried unit while it is owed, since a builder that
+    /// fetched the whole load would otherwise feed it in one unit per 5 s, each unit un-stalling the site for a moment and sending the other engineers
+    /// there and back (#1999). The units given.
+    /// </summary>
+    static int Give(World world, int slot, CharacterCold cold, BuildSite site, MaterialSlot m)
+    {
+        int given = 0;
+        while (m.Required > m.Delivered && (given == 0 || world.FetchAllFix) && Find(cold.Inventory, m.Item) is { } found)
+        {
+            found.Owner.RemoveOne(found.Item);
+            m.Delivered += 1;
+            given++;
+        }
+
+        if (given > 0) ItemUseObservers.Report(world, ItemUseKind.BuildingMaterial, m.Item, world.Characters.IdOf(slot), site.Id, given, true);
+        return given;
     }
 
     #endregion

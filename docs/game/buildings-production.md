@@ -114,7 +114,9 @@ while the character has room, then ends. Meitou takes the material instead of th
 `Builders fetch all they need`, on by default; `World.FetchAllFix`, #1545): the builder takes the units of the material the site still owes
 (required - delivered over its entries of that record, rounded up), less what it already carries, while it has room, so a farm upgrade or an
 Iron Plates wall is one trip instead of one per 2 units; builders sharing a site each take the full amount (engine choice), the surplus staying
-in their inventories.
+in their inventories. Under the same fix a full delivery bar hands over every carried unit the site owes, not one per material (#1999): fed
+one unit per 5 s, the load un-stalled the site for a moment after each unit, and the other Engineer-job characters, the storage emptied for them,
+walked to it and back each time (`ConstructionSystem.Give`).
 **No room** (**Verified**, the TaskData rows and `FUN_14059bd80`): 247's list B needs 82 `gotInventoryRoomForResources`, which no row provides
 (no list A holds it). At a building target 82 asks room in the inventory, else the worn backpack, for the storage's record (vfunc `0x550`), or Raw
 Stone (`1515-gamedata.base`) at a building that is no storage; at a loose item, for its record. So a builder that carries nothing for a stalled

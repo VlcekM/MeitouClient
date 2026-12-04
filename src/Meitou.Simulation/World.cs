@@ -536,8 +536,9 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool MissingMaterialsFix { get; set; } = true;
     /// <summary>
-    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits (Fixes settings, Meitou); off, it
-    /// takes 2 units a trip, as the game does (docs/game/buildings-production.md "Material delivery").
+    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits, and one delivery hands over all it
+    /// carries that is owed (Fixes settings, Meitou, #1999); off, it takes 2 units a trip and delivers one unit of each material per 5 s, as the game
+    /// does (docs/game/buildings-production.md "Material delivery").
     /// </summary>
     public bool FetchAllFix { get; set; } = true;
     /// <summary>

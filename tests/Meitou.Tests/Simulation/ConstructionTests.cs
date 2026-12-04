@@ -369,8 +369,9 @@ public class ConstructionTests
         Assert.True(rig.World.Snapshot.BuildingsRevision > 0);
         Assert.Contains(Hut, rig.World.Snapshot.UnlockedBuildings);
 
-        // One builder, engineering factor 1: three 5 s deliveries (planks and iron one unit per action) and 5 units of work at
-        // build speed mult 2 x build speed 6 / (1200/11) = 0.11 units per second, i.e. 1364 ticks.
+        // One builder, engineering factor 1, the game's delivery (no fetch-all fix): three 5 s deliveries (planks and iron one unit per action) and
+        // 5 units of work at build speed mult 2 x build speed 6 / (1200/11) = 0.11 units per second, i.e. 1364 ticks.
+        rig.World.FetchAllFix = false;
         rig.Say(new BuildOrder([builder], site.Id) { Tick = rig.World.Tick });
         long started = rig.World.Tick;
         for (int t = 0; t < 4000 && !site.Complete; t++) rig.World.RunTick();

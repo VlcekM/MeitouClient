@@ -837,7 +837,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Builders name missing materials", () => menu.Config.FixMissingMaterials,
                 v => { menu.Config.FixMissingMaterials = v; menu.MissingMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Builders fetch all they need",
-            "A builder fetching materials from a storage takes all the building still needs of them that it has room for. "
+            "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. "
             + "The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops.",
             Toggle: new("Builders fetch all they need", () => menu.Config.FixFetchAll,
                 v => { menu.Config.FixFetchAll = v; menu.FetchAllChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
