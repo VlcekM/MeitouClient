@@ -98,6 +98,31 @@ public class MovementTests
     }
 
     /// <summary>
+    /// Engine: a character on Hold turns to its move's facing on arrival too (its hold point follows the move, Task_Move FUN_140354600).
+    /// </summary>
+    [Fact]
+    public void A_character_on_hold_turns_to_its_facing_on_arrival()
+    {
+        using var w = Flat();
+        var id = Add(w, new(0, 300, 0));
+        var cold = w.Characters.Cold(id.Slot)!;
+        cold.Orders |= Meitou.Simulation.Player.CharacterOrders.Hold;
+        float back = MathF.PI;
+
+        w.Commands.Enqueue(new MoveOrder([id], new Vector3(0, 0, 200))
+        {
+            Tick = 0,
+            Points = new Dictionary<CharacterId, Vector3> { [id] = new(0, 0, 200) },
+            Facings = new Dictionary<CharacterId, float> { [id] = back },
+        });
+        w.RunTicks(30 * 15);
+
+        Assert.True(Meitou.Simulation.Player.Orders.Holding(cold));
+        Assert.InRange(Vector2.Distance(new(Where(w, id).X, Where(w, id).Z), new(0, 200)), 0, MovementSystem.ArriveRadius + 1);
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[id.Slot].Yaw - back, MathF.Tau), 0.01f);
+    }
+
+    /// <summary>
     /// FUN_1405c9410: a character whose zone is not loaded is deactivated and takes no step; one in a loaded zone does.
     /// </summary>
     [Fact]
