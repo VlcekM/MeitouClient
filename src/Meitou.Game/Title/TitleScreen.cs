@@ -353,7 +353,7 @@ sealed class TitleScreen(GameHost host)
         // full face so they read by day, and thicker morning air so the hill the sun peeks over casts rays through it.
         var sky = host.Gpu.Sky;
         var (weather, coverage, regions, clock, wind) = (sky.Weather, sky.CloudCoverage, host.Gpu.Weather, host.Scene.Clock, sky.CloudWind);
-        float hour = host.PresentationHour ?? TitleHour;
+        float hour = host.Transitions.PresentationHour ?? TitleHour;
         // Fade the staged fill with the sun, reaching zero at the horizon.
         float fill = Math.Clamp(clock.SunDirection(hour).Y / MathF.Max(clock.SunDirection(TitleHour).Y, 1e-3f), 0, 1);
         fill = fill * fill * (3 - 2 * fill);

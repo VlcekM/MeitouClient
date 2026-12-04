@@ -102,6 +102,22 @@ sealed partial class GameHost(
     /// </summary>
     internal GameLoop GameLoop = null!;
     /// <summary>
+    /// Loading screens, step progress and background-load frames.
+    /// </summary>
+    internal LoadingHost Loader = null!;
+    /// <summary>
+    /// Scene load staging, warm-up pacing, sky arrival and new-world settle.
+    /// </summary>
+    internal SceneTransitions Transitions = null!;
+    /// <summary>
+    /// Shared input helpers for both loops.
+    /// </summary>
+    internal HostInput Input = null!;
+    /// <summary>
+    /// Between-tick world notices, event logs and ahead-tick spike notes.
+    /// </summary>
+    internal WorldNews News = null!;
+    /// <summary>
     /// The game's sound.
     /// </summary>
     internal GameSound Sound = null!;
@@ -276,6 +292,10 @@ sealed partial class GameHost(
     void CreateFeatures()
     {
         GameLoop = new(this);
+        Loader = new(this);
+        Transitions = new(this);
+        Input = new(this);
+        News = new(this);
         Sound = new(this);
         TitleScreen = new(this);
         NewGame = new(this);
@@ -398,6 +418,19 @@ sealed partial class GameHost(
     /// </summary>
     internal WorldRenderOptions Render = null!;
     /// <summary>
+    /// Photo mode's hour of day, drawn in place of the game clock's (the sun, sky, stars and lamps follow it; the clock, the weather and the
+    /// simulation do not); null outside photo mode or while it shows the game's own time.
+    /// </summary>
+    internal float? PhotoHour;
+    /// <summary>
+    /// Photo mode is on: the right button turns the view like the Orbit action.
+    /// </summary>
+    internal bool PhotoLook;
+    /// <summary>
+    /// The photo mode (null before the interactive loop makes it).
+    /// </summary>
+    internal Host.Photo.PhotoMode? Photo;
+    /// <summary>
     /// The real time since the host was made.
     /// </summary>
     internal readonly Stopwatch RealTime = Stopwatch.StartNew();
@@ -462,6 +495,21 @@ sealed partial class GameHost(
     /// A camera focus was sent to the world.
     /// </summary>
     bool _sentFocus;
+
+    /// <summary>
+    /// Clears the focus-sent latch so the next <see cref="SendFocus"/> pushes the new world's camera target.
+    /// </summary>
+    internal void ResetFocusSent() => _sentFocus = false;
+
+    /// <summary>
+    /// Notifies the Metal platform split after a new world settled.
+    /// </summary>
+    internal void NotifyWorldSettled() => OnWorldSettled();
+
+    /// <summary>
+    /// The Metal host's hook after a new world settled (GameHost.Metal.cs); nothing elsewhere.
+    /// </summary>
+    partial void OnWorldSettled();
 
     // Profile of the interactive run (printed by --quit-after).
     /// <summary>
@@ -638,10 +686,10 @@ sealed partial class GameHost(
         });
         CreateRenderer(display, interactive);
 
-        LoadingStep("people");
-        var (_, (walkability, systems, constants)) = AwaitLoading(simulation);
+        Loader.LoadingStep("people");
+        var (_, (walkability, systems, constants)) = Loader.AwaitLoading(simulation);
 
-        LoadingStep("world");
+        Loader.LoadingStep("world");
         CreateSession(walkability, systems, constants);
         BootPlayer(display, interactive);
     }
@@ -652,7 +700,7 @@ sealed partial class GameHost(
     void CreateRenderer(VulkanDisplay display, bool interactive)
     {
         var context = display.Context;
-        Gpu = WorldFrame.CreateGpu(context, Install, Scene, Assets, WorldOptions, interactive, LoadingStep, AwaitLoading);
+        Gpu = WorldFrame.CreateGpu(context, Install, Scene, Assets, WorldOptions, interactive, Loader.LoadingStep, Loader.AwaitLoading);
         if (!WorldOptions.NoParticles)
             TitleScreen.TitleParticleFactory = () => ParticleRenderer.Create(context, Assets, Gpu.Particles?.Library);
         if (Gpu.Post is { } vendorPost)
@@ -836,7 +884,7 @@ sealed partial class GameHost(
         var target = Camera.Target;
         MigrateBindings();
 
-        LoadingStep("interface");
+        Loader.LoadingStep("interface");
         CreatePlayer(context);
         ConnectPicking();
         ConfigurePlayerInterface(Player);
@@ -846,16 +894,16 @@ sealed partial class GameHost(
         LoadStartZones(interactive);
         target = PlaceStart(target, interactive);
 
-        LoadingStep("characters");
+        Loader.LoadingStep("characters");
         CreateCharacterRenderer(context);
         PlaceCamera(target);
         LoadStartSave(interactive);
 
         if (interactive)
         {
-            LoadingStep("finishing");
+            Loader.LoadingStep("finishing");
             WorldFrame.FinishLoading(context);
-            ReportLoading("start");
+            Loader.ReportLoading("start");
         }
     }
 
@@ -997,7 +1045,7 @@ sealed partial class GameHost(
         Player.TitleMenu.DataProblems = dataIssues + (Scene.Objects?.Levels.Problems().Count ?? 0);
         if (Scene.Database is { } db)
         {
-            Player.TitleMenu.Mods = ModReport.Build(Install, db, Modding.Mods?.Refused, LoadingPictures);
+            Player.TitleMenu.Mods = ModReport.Build(Install, db, Modding.Mods?.Refused, Loader.Pictures);
             LogMods(Player.TitleMenu.Mods);
         }
 
@@ -1030,8 +1078,8 @@ sealed partial class GameHost(
 
         var watch = Stopwatch.StartNew();
         var zones = Simulation.Population.ZoneActivation.ZonesAround(Scene.Focus, 0);
-        LoadingStep("navmesh");
-        AwaitLoading(Task.WhenAll(zones.Select(z => (Task)Nav.LoadZone(z))));
+        Loader.LoadingStep("navmesh");
+        Loader.AwaitLoading(Task.WhenAll(zones.Select(z => (Task)Nav.LoadZone(z))));
 
         foreach (var z in zones)
             NavZones[z] = Stopwatch.GetTimestamp();
@@ -1123,12 +1171,12 @@ sealed partial class GameHost(
 
         // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading the mesh round the player so the
         // initial load hits the on-disk cache with the final hash and seats characters on the real mesh.
-        LoadingStep("navmesh");
+        Loader.LoadingStep("navmesh");
         GameSaves.NavRollback? rollback = null;
         Task initialNav = PopData is not null
             ? Saves.PrepareSaveNavmesh(read, PopData, GameSaves.FirstPlayerPosition(save), out rollback)
             : Saves.NavmeshOfPlayer(read);
-        AwaitLoading(initialNav);
+        Loader.AwaitLoading(initialNav);
 
         Task navmesh;
         string summary;
@@ -1136,14 +1184,14 @@ sealed partial class GameHost(
         {
             navmesh = Saves.SwapInSave(read, interactive, out summary, rollback: rollback);
         }
-        catch (SceneLoadFailed e)
+        catch (SceneTransitions.SceneLoadFailed e)
         {
             throw new InvalidDataException($"--load {folder}: {e.Message}");
         }
 
-        LoadingStep("navmesh");
-        AwaitLoading(navmesh);
-        SettleNewWorld();
+        Loader.LoadingStep("navmesh");
+        Loader.AwaitLoading(navmesh);
+        Transitions.SettleNewWorld();
         Saves.FinishLoadNotice(summary);
     }
 
@@ -1525,7 +1573,7 @@ sealed partial class GameHost(
     internal void UpdateNav(bool wait = false)
     {
         if (Nav is null || Population is null) return;
-        if (!wait && ActiveSceneLoad is not null) return;   // scene loads stage and await their own zones without pulling the old world's back in
+        if (!wait && Transitions.ActiveSceneLoad is not null) return;   // scene loads stage and await their own zones without pulling the old world's back in
 
         Nav.FollowTerrain();
         UpdateGateRegions(Nav);
@@ -1752,7 +1800,7 @@ sealed partial class GameHost(
         {
             var sim = Session.Simulation;
             weather.Day = (int)Session.Clock.Day;
-            weather.Paused = sim.IsPaused || SkyArrival is not null;
+            weather.Paused = sim.IsPaused || Transitions.SkyArrival is not null;
             weather.GameSpeed = (float)(sim.Speed > 0 ? sim.Speed : sim.LastNonZeroSpeed);
         }
     }
@@ -1800,14 +1848,15 @@ sealed partial class GameHost(
         try
         {
             WorldFrame.Draw(
-                Gpu, Scene, Camera, Render, width, height, PhotoHour ?? PresentationHour ?? hour, gameTime, WorldOptions.FogDistance, weatherHour: hour);
+                Gpu, Scene, Camera, Render, width, height, PhotoHour ?? Transitions.PresentationHour ?? hour, gameTime, WorldOptions.FogDistance,
+                weatherHour: hour);
         }
         finally
         {
             Session.EndTickAhead();
         }
 
-        if (TickAhead) NoteAheadTick();
+        if (TickAhead) News.NoteAheadTick();
     }
 
     /// <summary>

@@ -696,7 +696,7 @@ sealed class GameMods(GameHost host)
         var keyActions = KeyActions;
         if (keyActions.Count == 0) return;
 
-        bool playing = host.Player is { TitleOpen: false } && !host.Covered;
+        bool playing = host.Player is { TitleOpen: false } && !host.Transitions.Covered;
         Game.Host.Input.ModKeyContext? context = null;
         foreach (var action in keyActions)
         {

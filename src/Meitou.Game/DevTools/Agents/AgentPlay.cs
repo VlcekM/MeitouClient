@@ -469,7 +469,7 @@ sealed class AgentPlay(GameHost host)
     /// </summary>
     internal void ControlResearch(IReadOnlyList<string> args, DevConsole con)
     {
-        if (host.Covered || host.Player.TitleOpen)
+        if (host.Transitions.Covered || host.Player.TitleOpen)
         {
             con.Error("no world is loaded yet");
             return;

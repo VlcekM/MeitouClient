@@ -86,7 +86,7 @@ sealed class GameSaves(GameHost host)
         }
 
         // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen).
-        if (PreparedBase is null && !host.Warming && host.ActiveSceneLoad is null && SavesAvailable(out _) && host.Session.World.Player.Exists)
+        if (PreparedBase is null && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _) && host.Session.World.Player.Exists)
         {
             var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
             (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
@@ -110,7 +110,7 @@ sealed class GameSaves(GameHost host)
             QuickSaveNow(QuickSave.AutosaveFolder(host.Config.AutosaveIndex));
             return;
         }
-        if (!Gameplay.AutoSave || host.Covered || host.Session.Simulation.IsPaused || !host.Session.World.Player.Exists || !SavesAvailable(out _))
+        if (!Gameplay.AutoSave || host.Transitions.Covered || host.Session.Simulation.IsPaused || !host.Session.World.Player.Exists || !SavesAvailable(out _))
             return;
         _autosaveSeconds += realDt;
         if (_autosaveSeconds < Gameplay.AutoSaveMinutes * 60 || Busy()) return;
@@ -130,9 +130,9 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Whether a save's write is still running or the host is covered (<see cref="GameHost.Covered"/>).
+    /// Whether a save's write is still running or the host is covered (<see cref="SceneTransitions.Covered"/>).
     /// </summary>
-    internal bool Busy() => SaveWrite is { IsCompleted: false } || host.Covered;
+    internal bool Busy() => SaveWrite is { IsCompleted: false } || host.Transitions.Covered;
 
     #endregion
 
@@ -362,35 +362,35 @@ sealed class GameSaves(GameHost host)
         host.Sound.AudioGameStarts();
         PreparedSystems? prepared = null;
         NavRollback? rollback = null;
-        host.StartSceneLoad(host.Player.TitleOpen, null,
-            GameHost.Stage("read", () => read = Task.Run(() =>
+        host.Transitions.StartSceneLoad(host.Player.TitleOpen, null,
+            SceneTransitions.Stage("read", () => read = Task.Run(() =>
             {
                 var save = SaveGame.Load(SaveFolder.Open(folder), ReadArrivalHour);
                 if (resetSquads) resetAt = ResetSquads(save);
                 return save;
             })),
-            GameHost.Stage("systems", () =>
+            SceneTransitions.Stage("systems", () =>
             {
                 prepared = PrepareSystems(read!, interactive: true);
                 return null;
             }, duringAscent: true),
             // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading zones so the initial load hits
             // the on-disk cache with the final BuildingHash and seats characters on the real mesh.
-            GameHost.Stage("navmesh", () =>
+            SceneTransitions.Stage("navmesh", () =>
             {
                 var target = resetAt ?? FirstPlayerPosition(read!);
                 var task = PrepareSaveNavmesh(read!, prepared!.Data, target, out rollback);
-                if (host.ActiveSceneLoad is { } load) load.Rollback = () => RestoreNavmesh(rollback);
+                if (host.Transitions.ActiveSceneLoad is { } load) load.Rollback = () => RestoreNavmesh(rollback);
                 return task;
             }),
-            GameHost.Stage("build", () =>
+            SceneTransitions.Stage("build", () =>
             {
                 if (resetAt is { } at) GroundResetSquads(read!.Result, at);
                 return SwapInSave(read!, interactive: true, out summary, prepared: prepared, rollback: rollback);
             }),
-            GameHost.Stage("finishing", () =>
+            SceneTransitions.Stage("finishing", () =>
             {
-                host.SettleNewWorld();
+                host.Transitions.SettleNewWorld();
                 host.Player.FollowSelected();
                 FinishLoadNotice(summary);
                 PauseAfterLoad();
@@ -452,8 +452,8 @@ sealed class GameSaves(GameHost host)
         NavRollback? rollback = null;
         string summary = "";
         host.Sound.AudioGameStarts();
-        host.StartSceneLoad(host.Player.TitleOpen, null,
-            GameHost.Stage("read", () => read = Task.Run(() =>
+        host.Transitions.StartSceneLoad(host.Player.TitleOpen, null,
+            SceneTransitions.Stage("read", () => read = Task.Run(() =>
             {
                 var save = SaveGame.Load(SaveFolder.Open(folder), ReadArrivalHour);
                 // A save older than 0.90.0 imports without the reset, buildings, research and dead-NPC ticks (the window's rule).
@@ -462,20 +462,20 @@ sealed class GameSaves(GameHost host)
                 settings.Write(game.Camera);
                 return game;
             })),
-            GameHost.Stage("systems", () =>
+            SceneTransitions.Stage("systems", () =>
             {
                 prepared = PrepareSystems(read!, interactive: true);
                 return null;
             }, duringAscent: true),
             // Seed the imported save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading zones.
-            GameHost.Stage("navmesh", () =>
+            SceneTransitions.Stage("navmesh", () =>
             {
                 var target = ImportTarget(read!, options);
                 var task = PrepareSaveNavmesh(read!, prepared!.Data, target, out rollback);
-                if (host.ActiveSceneLoad is { } load) load.Rollback = () => RestoreNavmesh(rollback);
+                if (host.Transitions.ActiveSceneLoad is { } load) load.Rollback = () => RestoreNavmesh(rollback);
                 return task;
             }),
-            GameHost.Stage("build", () =>
+            SceneTransitions.Stage("build", () =>
             {
                 if ((options & ImportOptions.ResetPositions) != 0 && host.Nav is not null && read!.IsCompletedSuccessfully)
                     SaveImport.PlaceOnGround(read.Result, host.Nav.Walkability.GroundHeight);
@@ -483,9 +483,9 @@ sealed class GameSaves(GameHost host)
                     new SaveLoadOptions { Appearances = data.Appearances, ResetRelations = (options & ImportOptions.Relations) == 0 }, prepared,
                     WorldStartKind.Import, rollback);
             }),
-            GameHost.Stage("finishing", () =>
+            SceneTransitions.Stage("finishing", () =>
             {
-                host.SettleNewWorld();
+                host.Transitions.SettleNewWorld();
                 host.Player.FollowSelected();
                 FinishLoadNotice(summary, imported: true);
                 PauseAfterLoad();
@@ -503,20 +503,20 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     void ReadArrivalHour(SaveCamera saved)
     {
-        Volatile.Write(ref host.ReadHour, saved.Hour + saved.Minute / 60f);
-        if (saved.HasView) Volatile.Write(ref host.ReadView, new System.Runtime.CompilerServices.StrongBox<Vector3>(saved.Position));
+        Volatile.Write(ref host.Transitions.ReadHour, saved.Hour + saved.Minute / 60f);
+        if (saved.HasView) Volatile.Write(ref host.Transitions.ReadView, new System.Runtime.CompilerServices.StrongBox<Vector3>(saved.Position));
     }
 
     /// <summary>
     /// The systems of the world the save will be loaded into, with its difficulty: made apart from the swap, so a load builds them while the old
-    /// world still shows. Throws <see cref="GameHost.SceneLoadFailed"/> when the save was not read.
+    /// world still shows. Throws <see cref="SceneTransitions.SceneLoadFailed"/> when the save was not read.
     /// </summary>
     PreparedSystems PrepareSystems(Task<SaveGame> read, bool interactive)
     {
         if (read.IsFaulted || read.IsCanceled)
         {
             Console.Error.WriteLine($"load      read failed: {read.Exception?.GetBaseException()}");
-            throw new GameHost.SceneLoadFailed($"Load failed: {read.Exception?.GetBaseException().Message ?? "cancelled"}");
+            throw new SceneTransitions.SceneLoadFailed($"Load failed: {read.Exception?.GetBaseException().Message ?? "cancelled"}");
         }
         var nextDifficulty = NewGameSettings.Read(read.Result.Camera);
         var nextData = nextDifficulty.Apply(host.PopData!, Gameplay.Dismemberment);
@@ -527,7 +527,7 @@ sealed class GameSaves(GameHost host)
         catch (Exception e)
         {
             Console.Error.WriteLine($"load      failed: {e}");
-            throw new GameHost.SceneLoadFailed($"Load failed: {e.Message}");
+            throw new SceneTransitions.SceneLoadFailed($"Load failed: {e.Message}");
         }
     }
 
@@ -538,8 +538,8 @@ sealed class GameSaves(GameHost host)
 
     /// <summary>
     /// Swaps in a world made from the save (at a tick boundary, the frame loop's) and hooks the host to it: the game clock, the camera on the
-    /// player's squad. Returns the navmesh of the zones round the player to wait for before the first tick (<see cref="GameHost.SettleNewWorld"/>);
-    /// throws <see cref="GameHost.SceneLoadFailed"/> when the save does not load (the old world stays).
+    /// player's squad. Returns the navmesh of the zones round the player to wait for before the first tick (<see cref="SceneTransitions.SettleNewWorld"/>);
+    /// throws <see cref="SceneTransitions.SceneLoadFailed"/> when the save does not load (the old world stays).
     /// </summary>
     internal Task SwapInSave(Task<SaveGame> read, bool interactive, out string summary, SaveLoadOptions? loadOptions = null,
         PreparedSystems? prepared = null, WorldStartKind start = WorldStartKind.Load, NavRollback? rollback = null)
@@ -563,16 +563,16 @@ sealed class GameSaves(GameHost host)
                 }
             });
         }
-        catch (Exception e) when (e is not GameHost.SceneLoadFailed)
+        catch (Exception e) when (e is not SceneTransitions.SceneLoadFailed)
         {
             // The old world runs on: restore its navmesh runtime overlay and ground patches (PrepareSaveNavmesh).
             RestoreNavmesh(rollback);
-            if (host.ActiveSceneLoad is { } load) load.Rollback = null;
+            if (host.Transitions.ActiveSceneLoad is { } load) load.Rollback = null;
             Console.Error.WriteLine($"load      failed: {e}");
-            throw new GameHost.SceneLoadFailed($"Load failed: {e.Message}");
+            throw new SceneTransitions.SceneLoadFailed($"Load failed: {e.Message}");
         }
 
-        if (host.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
+        if (host.Transitions.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
         if (rollback is not null) host.BuildingSync.AdoptPreparedNav(host.Session.World);
 
         // After the swap, so a mod's Ready that queues a command or reads the tick reaches this world, not the one it replaced.
