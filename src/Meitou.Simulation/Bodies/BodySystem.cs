@@ -447,14 +447,17 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// The time the sense update's sneak XP pays this step (<c>FUN_1405cf130</c> hands it Character <c>+0xc8</c>, the medical clock's running sum,
-    /// <b>Verified</b>): this step's time, its medical turn's extra time, and what gathered since the last turn, which only that turn clears
-    /// (<c>FUN_1405c7d40</c>, after the update has read it). A call so pays (k + 1) steps after k without a turn, 2 with a turn every step; one
-    /// step's gain of a high stealth is under half a float step and rounds away (docs/game/character-stats.md "XP below a float step").
+    /// <b>Verified</b>): this step's time, its medical turn's extra time, and what gathered since the last turn, which that turn clears
+    /// (<c>FUN_1405c7d40</c>, after the update has read it). With a turn every P steps a call pays ((P + 1) / 2 + 1 / P) steps on average, 2 with a
+    /// turn every step; one step's gain of a high stealth is under half a float step and rounds away (docs/game/character-stats.md "XP below a float
+    /// step").
     /// </summary>
     static float SenseTime(CharacterCold cold, float dt)
     {
         float time = cold.SenseSeconds + dt + cold.MedicalBudgetSeconds;
+
         cold.SenseSeconds = cold.MedicalBudgetSeconds > 0 ? 0 : time;
+
         return time;
     }
 
