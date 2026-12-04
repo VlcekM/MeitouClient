@@ -86,7 +86,7 @@ public interface IItemCreatedObserver : ITickSystem
 /// <summary>
 /// The world's item-created observers (<see cref="IItemCreatedObserver"/>); serial phases only.
 /// </summary>
-sealed class ItemCreatedObservers
+sealed class ItemCreatedObservers : IHookHolder
 {
     /// <summary>
     /// The registered observers.
@@ -101,12 +101,12 @@ sealed class ItemCreatedObservers
     /// <summary>
     /// Registers <paramref name="system"/> when it is an observer.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled observers to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Tells every enabled observer of <paramref name="item"/>; nothing without one. Serial phases.

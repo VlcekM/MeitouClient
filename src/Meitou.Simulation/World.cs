@@ -143,6 +143,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly List<ITickSystem> _systems;
     /// <summary>
+    /// The code mod hooks' holders: every system is registered with each, and their faults hashed, in this order.
+    /// </summary>
+    readonly IHookHolder[] _hookHolders;
+    /// <summary>
     /// The worker threads of the parallel phases.
     /// </summary>
     readonly WorkerPool _pool;
@@ -244,45 +248,16 @@ public sealed partial class World : IDisposable
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
         Claims.Configure(settings.TickSeconds);
-        for (int k = 0; k < this._systems.Count; k++)
-        {
-            RegisterCombatHitObserver(this._systems[k], k);
-            CombatHitFilters.Register(this._systems[k], k);
-            TradePriceFilters.Register(this._systems[k], k);
-            TradeObservers.Register(this._systems[k], k);
-            CombatSpeedFilters.Register(this._systems[k], k);
-            ArmourFilters.Register(this._systems[k], k);
-            CombatDefenceObservers.Register(this._systems[k], k);
-            StorageFilters.Register(this._systems[k], k);
-            StoragePriorities.Register(this._systems[k], k);
-            ItemUseObservers.Register(this._systems[k], k);
-            GoodsTakenObservers.Register(this._systems[k], k);
-            TownSwitchObservers.Register(this._systems[k], k);
-            RaidObservers.Register(this._systems[k], k);
-            RelationObservers.Register(this._systems[k], k);
-            DeathObservers.Register(this._systems[k], k);
-            PlatoonObservers.Register(this._systems[k], k);
-            OffscreenFightRules.Register(this._systems[k], k);
-            ExperienceFilters.Register(this._systems[k], k);
-            CrimeObservers.Register(this._systems[k], k);
-            BountyPaymentObservers.Register(this._systems[k], k);
-            NeedRateFilters.Register(this._systems[k], k);
-            HealthObservers.Register(this._systems[k], k);
-            StateObservers.Register(this._systems[k], k);
-            DialogueChoiceObservers.Register(this._systems[k], k);
-            RemovalVetoes.Register(this._systems[k], k);
-            ItemCreatedObservers.Register(this._systems[k], k);
-            CombatEngageFilters.Register(this._systems[k], k);
-            BlowReactionFilters.Register(this._systems[k], k);
-            CombatDefenceFilters.Register(this._systems[k], k);
-            ArrangeFilters.Register(this._systems[k], k);
-            TargetScoreFilters.Register(this._systems[k], k);
-            DitchItemFilters.Register(this._systems[k], k);
-            BedFilters.Register(this._systems[k], k);
-            InventoryAccessFilters.Register(this._systems[k], k);
-            JobScoreFilters.Register(this._systems[k], k);
-            PartMaxFilters.Register(this._systems[k], k);
-        }
+        _hookHolders =
+        [
+            CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
+            CombatDefenceObservers, StorageFilters, StoragePriorities, ItemUseObservers, GoodsTakenObservers, TownSwitchObservers,
+            RaidObservers, RelationObservers, DeathObservers, PlatoonObservers, OffscreenFightRules, ExperienceFilters,
+            CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
+            RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
+            TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
+        ];
+        for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
         foreach (var owner in this._systems.OfType<IDecisionOwner>()) Decisions.RegisterFrom(owner);
         BindChooser();
@@ -1098,47 +1073,21 @@ public sealed partial class World : IDisposable
         _trades ??= system as Trading.ITradeSource;
         _dialogues ??= system as Dialogue.IDialogueSource;
         _ragdolls ??= system as Ragdolls.IRagdollSource;
-        RegisterCombatHitObserver(system, _systems.Count - 1);
-        CombatHitFilters.Register(system, _systems.Count - 1);
-        TradePriceFilters.Register(system, _systems.Count - 1);
-        TradeObservers.Register(system, _systems.Count - 1);
-        CombatSpeedFilters.Register(system, _systems.Count - 1);
-        ArmourFilters.Register(system, _systems.Count - 1);
-        CombatDefenceObservers.Register(system, _systems.Count - 1);
-        StorageFilters.Register(system, _systems.Count - 1);
-        StoragePriorities.Register(system, _systems.Count - 1);
-        ItemUseObservers.Register(system, _systems.Count - 1);
-        GoodsTakenObservers.Register(system, _systems.Count - 1);
-        TownSwitchObservers.Register(system, _systems.Count - 1);
-        RelationObservers.Register(system, _systems.Count - 1);
-        DeathObservers.Register(system, _systems.Count - 1);
-        PlatoonObservers.Register(system, _systems.Count - 1);
-        OffscreenFightRules.Register(system, _systems.Count - 1);
-        ExperienceFilters.Register(system, _systems.Count - 1);
-        CrimeObservers.Register(system, _systems.Count - 1);
-        BountyPaymentObservers.Register(system, _systems.Count - 1);
-        NeedRateFilters.Register(system, _systems.Count - 1);
-        HealthObservers.Register(system, _systems.Count - 1);
-        StateObservers.Register(system, _systems.Count - 1);
-        DialogueChoiceObservers.Register(system, _systems.Count - 1);
-        RemovalVetoes.Register(system, _systems.Count - 1);
-        ItemCreatedObservers.Register(system, _systems.Count - 1);
-        CombatEngageFilters.Register(system, _systems.Count - 1);
-        BlowReactionFilters.Register(system, _systems.Count - 1);
-        CombatDefenceFilters.Register(system, _systems.Count - 1);
-        ArrangeFilters.Register(system, _systems.Count - 1);
-        TargetScoreFilters.Register(system, _systems.Count - 1);
-        DitchItemFilters.Register(system, _systems.Count - 1);
-        BedFilters.Register(system, _systems.Count - 1);
-        InventoryAccessFilters.Register(system, _systems.Count - 1);
-        JobScoreFilters.Register(system, _systems.Count - 1);
-        PartMaxFilters.Register(system, _systems.Count - 1);
+        RegisterHooks(system, _systems.Count - 1);
         RegisterTasks(system, _systems.Count - 1);
         if (system is IDecisionOwner owner) Decisions.RegisterFrom(owner);
         Ai.ChooserRegistry.Collect(this, system, _systems.Count - 1, Extensions(), [], goalsOpen: false);
         if (DecidesAfter(system)) _decideAfter = _systems.Count - 1;
         WatchCharacters();
         Platoons.SetNoting(PlatoonObservers.Active);
+    }
+
+    /// <summary>
+    /// Registers <paramref name="system"/>, at <paramref name="systemIndex"/>, with every code mod hook's holder.
+    /// </summary>
+    void RegisterHooks(ITickSystem system, int systemIndex)
+    {
+        foreach (var holder in _hookHolders) holder.Register(system, systemIndex);
     }
 
     /// <summary>
@@ -1853,42 +1802,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     void HashHookFaults(ref StateHasher h)
     {
-        HashCombatHitObserverFaults(ref h);
-        CombatHitFilters.HashFaults(ref h);
-        TradePriceFilters.HashFaults(ref h);
-        TradeObservers.HashFaults(ref h);
-        CombatSpeedFilters.HashFaults(ref h);
-        ArmourFilters.HashFaults(ref h);
-        CombatDefenceObservers.HashFaults(ref h);
-        StorageFilters.HashFaults(ref h);
-        StoragePriorities.HashFaults(ref h);
-        ItemUseObservers.HashFaults(ref h);
-        GoodsTakenObservers.HashFaults(ref h);
-        TownSwitchObservers.HashFaults(ref h);
-        RaidObservers.HashFaults(ref h);
-        RelationObservers.HashFaults(ref h);
-        DeathObservers.HashFaults(ref h);
-        PlatoonObservers.HashFaults(ref h);
-        OffscreenFightRules.HashFaults(ref h);
-        ExperienceFilters.HashFaults(ref h);
-        CrimeObservers.HashFaults(ref h);
-        BountyPaymentObservers.HashFaults(ref h);
-        NeedRateFilters.HashFaults(ref h);
-        HealthObservers.HashFaults(ref h);
-        StateObservers.HashFaults(ref h);
-        DialogueChoiceObservers.HashFaults(ref h);
-        RemovalVetoes.HashFaults(ref h);
-        ItemCreatedObservers.HashFaults(ref h);
-        CombatEngageFilters.HashFaults(ref h);
-        BlowReactionFilters.HashFaults(ref h);
-        CombatDefenceFilters.HashFaults(ref h);
-        ArrangeFilters.HashFaults(ref h);
-        TargetScoreFilters.HashFaults(ref h);
-        DitchItemFilters.HashFaults(ref h);
-        BedFilters.HashFaults(ref h);
-        InventoryAccessFilters.HashFaults(ref h);
-        JobScoreFilters.HashFaults(ref h);
-        PartMaxFilters.HashFaults(ref h);
+        foreach (var holder in _hookHolders) holder.HashFaults(ref h);
         Decisions.HashFaults(ref h);
         ModFaults.HashFaults(ref h);
     }
