@@ -1,4 +1,5 @@
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Production;
 
@@ -15,12 +16,26 @@ sealed class OutpostViews
     OutpostSnapshot[] _published = [];
 
     /// <summary>
-    /// The outposts of <paramref name="towns"/> with their grids' totals from <paramref name="power"/>: the last list while nothing in it changed.
+    /// Each town's level and twin site by town number, worked out once a tick (<see cref="_levelsTick"/>), so a paused publish does not walk the
+    /// buildings again.
     /// </summary>
-    public IReadOnlyList<OutpostSnapshot> Of(IReadOnlyList<PlayerTown> towns, Dictionary<int, TownPower> power)
+    readonly Dictionary<int, (int Level, int Site)> _levels = [];
+
+    /// <summary>
+    /// The tick <see cref="_levels"/> was worked out at (-1: never).
+    /// </summary>
+    long _levelsTick = -1;
+
+    /// <summary>
+    /// The outposts of <paramref name="towns"/> with their grids' totals from <paramref name="power"/> and their levels from
+    /// <paramref name="population"/> (0 without one): the last list while nothing in it changed.
+    /// </summary>
+    public IReadOnlyList<OutpostSnapshot> Of(World world, IReadOnlyList<PlayerTown> towns, Dictionary<int, TownPower> power,
+        PopulationSystem? population)
     {
         if (towns.Count == 0) return [];
 
+        UpdateLevels(world, towns, population);
         var published = _published;
         if (Same(published, towns, power)) return published;
 
@@ -33,15 +48,36 @@ sealed class OutpostViews
     }
 
     /// <summary>
+    /// Works out <see cref="_levels"/> again when the tick moved on.
+    /// </summary>
+    void UpdateLevels(World world, IReadOnlyList<PlayerTown> towns, PopulationSystem? population)
+    {
+        if (_levelsTick == world.Tick) return;
+
+        _levelsTick = world.Tick;
+        _levels.Clear();
+        foreach (var t in towns)
+            _levels[t.Number] = population is null ? (0, -1) : (population.TownLevel(world, t.Number), population.TwinSite(t));
+    }
+
+    /// <summary>
     /// The snapshot of town <paramref name="t"/>.
     /// </summary>
-    static OutpostSnapshot SnapshotOf(PlayerTown t, Dictionary<int, TownPower> power) =>
-        new(t.Number, t.Name, t.Position, t.Radius, t.Owner, t.Public, power.GetValueOrDefault(t.Number)) { Twin = t.Twin };
+    OutpostSnapshot SnapshotOf(PlayerTown t, Dictionary<int, TownPower> power)
+    {
+        var (level, site) = _levels.GetValueOrDefault(t.Number, (0, -1));
+        return new(t.Number, t.Name, t.Position, t.Radius, t.Owner, t.Public, power.GetValueOrDefault(t.Number))
+        {
+            Twin = t.Twin,
+            Level = level,
+            Site = site,
+        };
+    }
 
     /// <summary>
     /// Whether <paramref name="published"/> holds exactly the snapshots <paramref name="towns"/> would give now.
     /// </summary>
-    static bool Same(OutpostSnapshot[] published, IReadOnlyList<PlayerTown> towns, Dictionary<int, TownPower> power)
+    bool Same(OutpostSnapshot[] published, IReadOnlyList<PlayerTown> towns, Dictionary<int, TownPower> power)
     {
         if (published.Length != towns.Count) return false;
 
@@ -54,7 +90,7 @@ sealed class OutpostViews
     /// <summary>
     /// Whether snapshot <paramref name="o"/> is the one town <paramref name="t"/> would give now.
     /// </summary>
-    static bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
+    bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
-        && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number);
+        && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number) && (o.Level, o.Site) == _levels.GetValueOrDefault(t.Number, (0, -1));
 }

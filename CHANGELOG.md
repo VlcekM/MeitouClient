@@ -12,6 +12,8 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Wall and gate lines close on the wall end they snap to instead of leaving a gap; a leftover too short for a piece gets the shortest one (#1942)
 - The jobs list names the carrying-out jobs of Throw out of town and home (Throwing out, Intruder out) instead of their internal names (#1943)
 - Medics put their weapon away once they reach their patient instead of treating with a blade in hand (#1946)
+- Player towns can reach levels 2 and 3 (for dialogue and raids): wall gates count as gates, walls not as houses, unfinished buildings count (#1945)
+- The world map shows a player town's marker by its level (Village, Outpost, Town) at every zoom, as the original does (#1945)
 - Code mods' character panel lines use the stats lines' label and value columns instead of cutting the label at a third of the row
 - The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
 - Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels

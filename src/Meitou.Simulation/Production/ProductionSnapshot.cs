@@ -644,4 +644,12 @@ public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Ve
     /// Whether it is a placed town's twin (<see cref="Construction.PlayerTown.Twin"/>), which the world map shows as that town, not as an outpost.
     /// </summary>
     public bool Twin { get; init; }
+    /// <summary>
+    /// Its town level (Town +0x388, <see cref="Population.PopulationSystem.TownLevel"/>), which picks its world map marker.
+    /// </summary>
+    public int Level { get; init; }
+    /// <summary>
+    /// The placed town a twin stands for (its site index), -1 for an outpost the player built.
+    /// </summary>
+    public int Site { get; init; } = -1;
 }

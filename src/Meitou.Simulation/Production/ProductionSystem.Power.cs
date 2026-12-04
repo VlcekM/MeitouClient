@@ -136,9 +136,11 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The player outposts with their grids' totals, for the town panel (docs/game/ui-screens.md "Town panel"); the same list while unchanged.
+    /// The player outposts with their grids' totals and levels, for the town panel (docs/game/ui-screens.md "Town panel") and the world map; the
+    /// same list while unchanged.
     /// </summary>
-    public IReadOnlyList<OutpostSnapshot> OutpostView(World world) => _outposts.Of(world.Buildings.Towns, _townPower);
+    public IReadOnlyList<OutpostSnapshot> OutpostView(World world) =>
+        _outposts.Of(world, world.Buildings.Towns, _townPower, world.SystemOf<PopulationSystem>());
 
     /// <summary>
     /// The level-data (NPC) towns where the player owns at least one house (<see cref="Locks.FixtureRegistry.OwnedProperties"/>), with their power

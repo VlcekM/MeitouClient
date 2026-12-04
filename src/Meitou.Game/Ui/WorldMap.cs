@@ -597,7 +597,7 @@ sealed class WorldMap(PlayerInterface player)
                 {
                     var town = towns[i].Town;
                     AddPlace(ref frame, "map-town-" + i, town.Type, town.ShownName(), town.ShownName(unexplored: true), town.Faction,
-                        towns[i].Position, snapshot.Towns[i]);
+                        towns[i].Position, snapshot.Towns[i], TwinLevel(snapshot, i));
                 }
             }
         }
@@ -605,7 +605,7 @@ sealed class WorldMap(PlayerInterface player)
         foreach (var camp in snapshot.Camps)
         {
             if ((camp.Known & TownKnowledge.Discovered) != 0 && camp.Position is { } at)
-                AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known);
+                AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known, level: null);
         }
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
@@ -616,9 +616,48 @@ sealed class WorldMap(PlayerInterface player)
 
             AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
                 player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
-                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored);
+                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level);
         }
     }
+
+    /// <summary>
+    /// The level of placed town <paramref name="site"/>: its twin's (every placed town of the player's faction has one), 0 without.
+    /// </summary>
+    static int TwinLevel(WorldSnapshot snapshot, int site)
+    {
+        foreach (var outpost in snapshot.Outposts)
+        {
+            if (outpost.Twin && outpost.Site == site) return outpost.Level;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// The marker group of a town whose faction is the player's, by its level (Town slot 111 <c>FUN_14048d970</c> with its jump table, read from the
+    /// exe): 1 Village, 2 Outpost, 3 Town, any other SmallPlace.
+    /// </summary>
+    static string PlayerTownGroup(int level) => level switch
+    {
+        1 => "Village",
+        2 => "Outpost",
+        3 => "Town",
+        _ => "SmallPlace",
+    };
+
+    /// <summary>
+    /// The marker group of a town of type <paramref name="type"/> (Town slot 111, a nest's <c>FUN_14048d900</c>).
+    /// </summary>
+    static string TownGroup(TownType type, MapFaction? faction) => type switch
+    {
+        TownType.Nest => faction?.Wildlife == true ? "Nest" : "Camp",
+        TownType.Outpost or TownType.Military or TownType.Prison => "Outpost",
+        TownType.Town => "Town",
+        TownType.Village => "Village",
+        TownType.Ruins => "Ruin",
+        TownType.SlaveCamp => "Workcamp",
+        _ => "SmallPlace",
+    };
 
     /// <summary>
     /// Whether a player character stands within <see cref="NestShowRange"/> of <paramref name="at"/> (a nest shows only then).
@@ -628,27 +667,21 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// One place: its marker when the zoom level shows its kind, sized and coloured by the faction's standing, a New Discovered mark and its label.
+    /// A town (<paramref name="level"/> not null; a nest has none) of the player's faction shows at every zoom level with its level's group
+    /// (<c>FUN_14048bcb0</c>, <see cref="PlayerTownGroup"/>), sized by its type all the same (<c>FUN_14048fd10</c>).
     /// </summary>
     void AddPlace(ref MapFrame frame, string name, TownType type, string townName, string unexploredName, string? factionId, Vector3 position,
-        TownKnowledge known)
+        TownKnowledge known, int? level)
     {
         bool nest = type == TownType.Nest, recent = (known & TownKnowledge.Recent) != 0, explored = (known & TownKnowledge.Explored) != 0;
         if (nest && !PlayerNear(frame.Players, position)) return;
 
-        int least = nest ? 2 : recent || type == TownType.Town ? 0 : type == TownType.PointOfInterest ? 2 : 1;
+        var faction = MapFactionOf?.Invoke(factionId);
+        bool players = level is not null && faction?.Standing == MapStanding.Player;
+        int least = nest ? 2 : players || recent || type == TownType.Town ? 0 : type == TownType.PointOfInterest ? 2 : 1;
         if (frame.Level < least) return;
 
-        var faction = MapFactionOf?.Invoke(factionId);
-        string group = type switch
-        {
-            TownType.Nest => faction?.Wildlife == true ? "Nest" : "Camp",
-            TownType.Outpost or TownType.Military or TownType.Prison => "Outpost",
-            TownType.Town => "Town",
-            TownType.Village => "Village",
-            TownType.Ruins => "Ruin",
-            TownType.SlaveCamp => "Workcamp",
-            _ => "SmallPlace",
-        };
+        string group = players ? PlayerTownGroup(level!.Value) : TownGroup(type, faction);
         float factor = frame.Level == 0 ? 0.5f : type == TownType.Town ? (frame.Level == 1 ? 0.75f : 1) : 0.85f;
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);

@@ -1019,15 +1019,19 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
 - Meitou (`PopulationSystem`: `EnemyTowns`, `OfPlayerFaction`, `LevelOf`, `TownLevels`): the player's outposts and the placed towns whose faction is
   the player's are its towns in the target, gone, redirect and level tests and the dialogue target. An outpost's level is worked out live; a
   placed town's is its saved `plevel`, recalculated at the close of build mode (`BuildModeClosed`) over its level buildings the player's faction
-  owns and the player's finished buildings within its radius. Its twin ([player-faction towns](#player-faction-towns)) is the same
+  owns and the player's buildings within its radius. Its twin ([player-faction towns](#player-faction-towns)) is the same
   town: it has the placed town's level, and the town lists take the placed one.
 - Player town level (+0x388, `FUN_14048c200`, **Verified** by code; 0 for a new outpost; recomputed when towns merge, `FUN_140931840`, and at
   the close of build mode, `FUN_1404d1870`: for the town nearest the camera focus (GameWorld +0x580) at any distance whose faction is the
   player's or whose purchase flag +0x3d0 is set, `FUN_140927e40` with 1e8; **Verified** by disassembly). Every town's state saves it as `plevel`
   and a load reads it when present (`FUN_140376b80`, `FUN_1403715c0`), so a level town keeps its level until the next recalculation. Placement-time reassessment merges overlapping same-owner towns: the larger-radius town survives (ties keep the reassessed one) and receives the other town's buildings (`FUN_14054d080`, `FUN_140931840`, `FUN_140927060`):
-  over the player-faction buildings of a building query at the town (its filter keeps a building of the player's faction that the town's
-  area test passes, **Observed**) H = with an interior (Building +0x1f0) that are neither parts nor gateways, T = turrets (BF 12), G = gates (BF 21), R = the
-  highest research functionality `tech level` (BF 3). 1 when R > 1, H > 1, G > 0 or T > 3; with G > 0, 2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Sources: own towns except nests (and, for
+  over the town's buildings of the player's faction (a `BuildingFinderNearestAllies` through Town slot 89 `FUN_1408d10f0`: every key in the
+  town's zones whose Building +0x1d0 town is this one, kept on the faction alone; no construction, damage or ruin test, so foundations and
+  wrecks count; **Verified** by code) H = with an interior (Building +0x1f0) that are neither walls (slot 89 non-null: WallBuilding only) nor gates
+  (slot 123: GatewayBuilding), T = turrets (key 12), G = gates (key 21), R = the highest research `tech level` (key 3). The key is slot 94's
+  ([classes](buildings-production.md#classes-and-functions)): `is wall gate` is 21 and `links together` 20 whatever the functionality, so
+  Defensive Gate II, with no functionality, is a gate (**Verified**, vtables and gamedata). 1 when R > 1, H > 1, G > 0 or T > 3; with G > 0,
+  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Level`, an outpost over its sites the player's faction owns. Sources: own towns except nests (and, for
   factions with `fundamental type` 1 or `offers bounties`, villages, points of interest, prisons, slave camps); the first source in list
   order with one of its 5 nearest candidates within `range far` is the home (**Observed**).
 - World states (`vfunc_2`): every `world state` query equals its val0, and no `special leader` or one with unique state 1 (**Observed**).

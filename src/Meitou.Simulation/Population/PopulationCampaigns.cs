@@ -848,18 +848,24 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// A player outpost's level (Town +0x388, the save's <c>plevel</c>; <see cref="TownLevels.Level"/>, recomputed by the original when towns merge
-    /// and at the close of build mode; Meitou works it out live) over its finished buildings that stand; a part is a site with a parent. An outpost
-    /// standing for a placed town (<see cref="TownTwins"/>) has the placed town's level.
+    /// and at the close of build mode; Meitou works it out live) over its buildings of the player's faction, finished, damaged or not (the original's
+    /// query tests only the faction). An outpost standing for a placed town (<see cref="TownTwins"/>) has the placed town's level.
     /// </summary>
     internal int TownLevel(World world, int number)
     {
         var town = world.Buildings.FindTown(number);
         if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.Of(world, site);
 
+        int player = PlayerFactionOf(world);
         return TownLevels.Level(_data.Db, world.Buildings.All
-            .Where(b => b.Town == number && b.Complete && !b.Destroyed && !b.Ruined)
-            .Select(static b => (b.Record, b.Parent is not null)));
+            .Where(b => b.Town == number && b.Owner == player)
+            .Select(static b => b.Record));
     }
+
+    /// <summary>
+    /// The placed town <paramref name="town"/> stands for (<see cref="TownTwins.SiteOf"/>); -1 for an outpost the player built.
+    /// </summary>
+    internal int TwinSite(Construction.PlayerTown town) => TownTwins.SiteOf(_data, town);
 
     #endregion
 

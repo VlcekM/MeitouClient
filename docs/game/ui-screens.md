@@ -1152,13 +1152,17 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   hides it.
 - **Towns** (`140491700`, `14048e230`): every placed TOWN except type 8 (NestMarker) and 10, only when its state is `discovered`. Group by type: Outpost
   (also Military, Prison), Town, Village, Ruin (Ruins), Workcamp (SlaveCamp), SmallPlace (POI). Levels shown: Town and recently discovered ones always,
-  types 1 and 3–7 from level 1, POI at level 2. Size: group size × UI scale × 0.5 at level 0; Town × 0.75 / 1.0 at levels 1 / 2, others × 0.85.
+  types 1 and 3–7 from level 1, POI at level 2 (slot 112 `14048bcb0`). A town whose faction is the player's (+0x250) shows at every level and takes its group from
+  its [town level](factions-squads-towns.md#campaigns) (+0x388) instead: 1 Village, 2 Outpost, 3 Town, any other SmallPlace (Town slot 111
+  `14048d970`, its jump table read from the exe; **Verified**); its marker is made again at every refresh (`140491700`), so it follows the level.
+  Size (`14048fd10`, by the TOWN's type, not the group): group size × UI scale × 0.5 at level 0; type Town × 0.75 / 1.0 at levels 1 / 2, others × 0.85.
   Explored: faction colour and the name; unexplored: Neutral and `unexplored name` (the name when empty). Label: `Kenshi_StandardFont_Medium`, black
   shadow, the marker's colour, centred round(3.2 × UI scale) below the icon, none at level 0. A `recently discovered` one gets a `NewDiscovered` child
   icon; closing the Overview on the map clears the flag (`14049c210`). Player outposts are towns of
   the same list (TownList slot 5 returns its base container's objects of the type, then the nest list; slot 2, which `FUN_140934e10` calls,
   puts a `Town` (slot `0x268` `isTown`) in the base container, a nest in the nest list via `FUN_14092d4b0`; the base container's own pick is not read,
-  **Observed**), made `discovered` and `explored`, so they show from their creation as an Outpost marker in the Player colour with their name. Meitou: `WorldSnapshot.Outposts`.
+  **Observed**), made `discovered` and `explored`, so they show from their creation in the Player colour with their name, the marker of their level
+  (a new outpost's 0: SmallPlace). Meitou: `WorldSnapshot.Outposts` (`OutpostSnapshot.Level`; a placed town of the player's faction takes its twin's).
 - **Camps and nests:** a TOWN of type 0 is a `Nest` object (factory `140581770`), made by the area spawner (`1408f7310`) from the BIOME_GROUP `nests`
   (Meitou: the wild nests, [factions-squads-towns.md](factions-squads-towns.md) 6.3). Group "Nest" when the TOWN's faction is `not real`, else "Camp"
   (`14004bc6d`). Shown only when discovered and a player character is within √10616832 ≈ 3258; always level 2 (recently discovered does not lower it),

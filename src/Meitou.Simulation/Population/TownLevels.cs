@@ -16,30 +16,63 @@ sealed class TownLevels(PopulationData data)
     #region Formula
 
     /// <summary>
-    /// The level of a town holding <paramref name="buildings"/> (each building's record id and whether it is a part) (<c>FUN_14048c200</c>, Verified by
-    /// code): H = those with an interior that are neither a part nor a gate, T = turrets (function 12), G = gates (21), R = the highest research
-    /// <c>tech level</c> (function 3). 1 when R &gt; 1, H &gt; 1, G &gt; 0 or T &gt; 3; with a gate, 2 when R &gt; 3, H &gt; 4 or T &gt; 4, and 3 when
-    /// R &gt; 3, H &gt; 4 and T &gt; 6. Engine reading: "an interior" is the BUILDING's <c>interior</c> list (the original's Building +0x1f0).
+    /// The building function key (<c>BuildingFunction</c>) of a research bench.
     /// </summary>
-    public static int Level(GameDatabase db, IEnumerable<(string Record, bool Part)> buildings)
+    const int ResearchFunction = 3;
+
+    /// <summary>
+    /// The key of a turret.
+    /// </summary>
+    const int TurretFunction = 12;
+
+    /// <summary>
+    /// The key of a wall (WallBuilding).
+    /// </summary>
+    const int WallFunction = 20;
+
+    /// <summary>
+    /// The key of a gate (GatewayBuilding).
+    /// </summary>
+    const int GateFunction = 21;
+
+    /// <summary>
+    /// The level of a town holding the buildings of record ids <paramref name="records"/>, whatever their state (<c>FUN_14048c200</c>, Verified by
+    /// code): H = those with an interior that are neither a wall nor a gate, T = turrets, G = gates, R = the highest research <c>tech level</c>, a
+    /// building's kind as <see cref="KindOf"/> gives it. 1 when R &gt; 1, H &gt; 1, G &gt; 0 or T &gt; 3; with a gate, 2 when R &gt; 3, H &gt; 4 or
+    /// T &gt; 4, and 3 when R &gt; 3, H &gt; 4 and T &gt; 6. Engine reading: "an interior" is the BUILDING's <c>interior</c> list (Building +0x1f0).
+    /// </summary>
+    public static int Level(GameDatabase db, IEnumerable<string> records)
     {
         int houses = 0, turrets = 0, gates = 0, research = 0;
-        foreach (var (record, part) in buildings)
+        foreach (string record in records)
         {
             if (db.Find(record) is not { } r) continue;
 
-            var f = r.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
-            int function = f?.GetInt("function") ?? 0;
-            if (function == 12) turrets++;
-            else if (function == 21) gates++;
-            else if (function == 3) research = Math.Max(research, f!.GetInt("tech level"));
-            if (function != 21 && !part && r.GetReferences("interior").Count > 0) houses++;
+            var (function, functionality) = KindOf(db, r);
+            if (function == TurretFunction) turrets++;
+            else if (function == GateFunction) gates++;
+            else if (function == ResearchFunction) research = Math.Max(research, functionality!.GetInt("tech level"));
+            if (function is not (GateFunction or WallFunction) && r.GetReferences("interior").Count > 0) houses++;
         }
 
         int level = research > 1 || houses > 1 || gates > 0 || turrets > 3 ? 1 : 0;
         if (gates > 0 && (research > 3 || houses > 4 || turrets > 4)) level = 2;
         if (gates > 0 && research > 3 && houses > 4 && turrets > 6) level = 3;
         return level;
+    }
+
+    /// <summary>
+    /// Building <paramref name="r"/>'s function key and functionality record in the order the original's factory picks its class
+    /// (<c>FUN_14057cc70</c>, docs/game/buildings-production.md "Classes and functions"): <c>is wall gate</c> a gate, else <c>links together</c> a
+    /// wall, else its functionality's <c>function</c> (0 without one). So a gate counts without a functionality (Defensive Gate II has none).
+    /// </summary>
+    static (int Function, GameRecord? Functionality) KindOf(GameDatabase db, GameRecord r)
+    {
+        if (r.GetBool("is wall gate")) return (GateFunction, null);
+        if (r.GetBool("links together")) return (WallFunction, null);
+
+        var f = r.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
+        return (f?.GetInt("function") ?? 0, f);
     }
 
     #endregion
@@ -67,8 +100,8 @@ sealed class TownLevels(PopulationData data)
 
     /// <summary>
     /// Recalculates placed town <paramref name="site"/>'s level (<c>FUN_14048c200</c>): over the buildings of <paramref name="faction"/> in the town's
-    /// area (Meitou: within its radius of its centre, X/Z), its own level buildings that faction owns and the finished buildings it built there that
-    /// stand.
+    /// area (Meitou: within its radius of its centre, X/Z), its own level buildings that faction owns and the buildings it built there, finished,
+    /// damaged or not (the original's query, a <c>BuildingFinderNearestAllies</c> over the town's buildings, tests only the faction).
     /// </summary>
     public void Recalculate(World world, int site, int faction)
     {
@@ -79,32 +112,28 @@ sealed class TownLevels(PopulationData data)
     }
 
     /// <summary>
-    /// The level buildings of <paramref name="town"/> that <paramref name="faction"/> owns and that stand (a building inside another counts as a part,
-    /// engine reading).
+    /// The level buildings of <paramref name="town"/> that <paramref name="faction"/> owns.
     /// </summary>
-    IEnumerable<(string, bool)> OwnBuildings(World world, TownSite town, int faction)
+    IEnumerable<string> OwnBuildings(World world, TownSite town, int faction)
     {
         int townFaction = data.SiteFactions[town.Index];
         foreach (var b in town.Buildings)
         {
-            if ((world.Fixtures.PropertyOwner(b.Key) ?? data.LevelOwnerOf(b, townFaction)) != faction) continue;
-            if (world.Fixtures.IsDestroyed(b)) continue;
-
-            yield return (b.BuildingId, b.InsideOf is not null);
+            if ((world.Fixtures.PropertyOwner(b.Key) ?? data.LevelOwnerOf(b, townFaction)) == faction) yield return b.BuildingId;
         }
     }
 
     /// <summary>
-    /// The finished buildings <paramref name="faction"/> built within <paramref name="r2"/> (squared) of <paramref name="centre"/> that stand.
+    /// The buildings <paramref name="faction"/> built within <paramref name="r2"/> (squared) of <paramref name="centre"/>.
     /// </summary>
-    static IEnumerable<(string, bool)> BuiltBuildings(World world, Vector2 centre, float r2, int faction)
+    static IEnumerable<string> BuiltBuildings(World world, Vector2 centre, float r2, int faction)
     {
         foreach (var b in world.Buildings.All)
         {
-            if (b.Owner != faction || !b.Complete || b.Destroyed || b.Ruined) continue;
+            if (b.Owner != faction) continue;
             if (Vector2.DistanceSquared(centre, new Vector2(b.Position.X, b.Position.Z)) > r2) continue;
 
-            yield return (b.Record, b.Parent is not null);
+            yield return b.Record;
         }
     }
 
