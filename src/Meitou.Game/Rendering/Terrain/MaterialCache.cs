@@ -5,50 +5,101 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Terrain;
 
 /// <summary>
-/// The terrain material cache's switch (docs/render-terrain.md "Material cache"): the A/B <c>terrain-material-cache</c> (B: every pixel
-/// shades the layers);
+/// The terrain material cache's switch (docs/render-terrain.md "Material cache"): the A/B <c>terrain-material-cache</c> (B: the layers'
+/// relief march everywhere);
 /// <c>MEITOU_DIAG_NO_MATERIAL_CACHE=1</c> starts it off.
 /// </summary>
 public static class TerrainMaterialCache
 {
     /// <summary>
-    /// The cache is used (false: every pixel shades the layers and the cache levels are freed).
+    /// The cache is used (false: the layers' march runs everywhere and the pool is freed).
     /// </summary>
     public static bool Enabled { get; set; } = !GpuContext.DiagNoMaterialCache;
 }
 
+
 /// <summary>
-/// The material cache (docs/render-terrain.md "Material cache"): the terrain's layered material (the biomes' layers blended, tinted, with their
-/// normal maps) baked into world-space levels round the eye, so a patch pixel near the eye reads two textures instead of shading up to five biomes of
-/// up to 14 layer samples. <see cref="CacheLevels"/> levels of <see cref="CacheSide"/>² texels, level k's texel <see cref="CacheTexel"/> × 2^k, each
-/// addressed toroidally: as the eye moves a level keeps its texels and bakes the strips it gains (every frame, as needed; it is built again only when
-/// it moved a whole side). Besides those, a level's first bake gets <see cref="CacheBuildRows"/> rows a frame (until it is whole its pixels shade the
-/// layers; fewer and a moving eye outran it), and a refresh after the material's inputs changed (<see cref="CacheKey"/>: a biome loaded, a pair's
-/// near slot, the overlay window, the arrays) <see cref="CacheRows"/> rows, the finest level first, drawn from meanwhile.
+/// The material cache (docs/render-terrain.md "Material cache"): the ground's relief height baked into world-space pages, so the relief march
+/// of a patch pixel reads one texture a step instead of up to five layers' heights; the layers are then shaded at the point it gives.
+/// <see cref="CacheLevels"/> levels, level k's texel <see cref="CacheTexel"/> × 2^k, each cut into pages of <see cref="PageInner"/>² texels with a
+/// border of <see cref="PageBorder"/> (the neighbours' texels, so a filtered read and a short march stay in the page). Only the pages the view
+/// reads are baked (<see cref="CollectWanted"/>): a level's texels are as dense as the screen's pixels, so whole levels round the eye (the cache
+/// before) held the fine ones over a few metres only, and at 1440p native no pixel read them. Where a page is not baked yet the layers' march
+/// runs. A table per level (<see cref="TableSide"/>² pages round the eye, addressed toroidally) gives a page's slot in the pool.
 /// </summary>
 sealed class MaterialCache : IDisposable
 {
-    /// <summary>
-    /// The levels (at most the 8 of <see cref="BakeOrigins"/>), the snap step of a level's origin in texels, the rows a refresh bakes a frame and the
-    /// rows a first bake bakes a frame.
-    /// </summary>
-    const int CacheLevels = 7, CacheStep = 64, CacheRows = 64, CacheBuildRows = 256;
+    #region Pool and tables
 
     /// <summary>
-    /// Level 0's texel (world units); level k's is this × 2^k. Finer than a layer's texel (about 0.049: 2048 over 100 units), so a close pixel
-    /// reads the cache as sharp as the layers; at 0.25 every pixel within about 23 m of a 1080p camera shaded the layers live.
+    /// The levels (at most 7: <see cref="BakeOrigins"/>' last entry carries the table's index), a page's texels without and with its border, the
+    /// border, a level's table side in pages, the pages a frame bakes anew and again, the frames an unread page is kept, and the side of the
+    /// deviation passes' first step.
     /// </summary>
-    const float CacheTexel = 0.03125f;
+    const int CacheLevels = 7, PageInner = 224, PageBorder = 16, PageSide = PageInner + 2 * PageBorder, TableSide = 64, PageBakes = 8,
+        PageRefreshes = 4, KeepFrames = 90, DevSide = 16;
 
     /// <summary>
-    /// The levels' albedo and normal (2D arrays of RGBA8, one layer per level; null until the first <see cref="Record"/> with the biomes loaded).
+    /// Level 0's texel (world units); level k's is this × 2^k: half a pixel of a 1440p view from 1.2 m, so a close view has its level.
     /// </summary>
-    GpuTexture? _cacheAlbedo, _cacheNormal;
+    const float CacheTexel = 0.0078125f;
+
+    /// <summary>
+    /// How much coarser than the layers' sampler the cache's level is chosen (levels). Verified (the Hub at 10:24, six views from 1.8 m to 15 m and
+    /// pitches 8 to 55, 2560x1440 DLAA, the layers read half a level coarser against as they are): the pictures differ by more than 3 % on 0.1 to
+    /// 1.9 % of the pixels, the difference between two runs of the same; a whole level coarser differed on 9.7 % in the widest view.
+    /// </summary>
+    const float BiasSlack = 0.5f;
+
+    /// <summary>
+    /// A page: its level and its column and row in that level's pages.
+    /// </summary>
+    readonly record struct PageKey(int Level, int X, int Z);
+
+    /// <summary>
+    /// A pool slot: the page it holds, the frame that last wanted it and the material version it was baked from (-1: its ground changed).
+    /// </summary>
+    struct Slot
+    {
+        /// <summary>
+        /// The page held.
+        /// </summary>
+        public PageKey Key;
+
+        /// <summary>
+        /// The frame that last wanted the page.
+        /// </summary>
+        public int Wanted;
+
+        /// <summary>
+        /// The <see cref="_version"/> it was baked from.
+        /// </summary>
+        public int Version;
+
+        /// <summary>
+        /// The sun's direction its shade was baked for.
+        /// </summary>
+        public Vector3 Sun;
+
+        /// <summary>
+        /// The slot holds a page.
+        /// </summary>
+        public bool Used;
+    }
+
+    /// <summary>
+    /// The pool (2D arrays, a layer per page): the whole height (R8), the fine relief (R16: the height less its level at the displaced mesh's
+    /// spacing), the relief's shadow on the sun (R8), the fine relief's largest deviation per page (R8, one texel) and per block (R8, the
+    /// deviation passes' first step); and the tables (a layer per level, RGBA8: red and green the slot + 1, 0 none). Null until the first
+    /// <see cref="Record"/> with the biomes loaded.
+    /// </summary>
+    GpuTexture? _cacheHeight, _cacheFine, _cacheShade, _cacheDev, _cacheDevBlocks, _cacheTable;
 
     /// <summary>
     /// Their bindless indices (<see cref="uint.MaxValue"/>: none).
     /// </summary>
-    uint _cacheAlbedoIndex = uint.MaxValue, _cacheNormalIndex = uint.MaxValue;
+    uint _cacheHeightIndex = uint.MaxValue, _cacheFineIndex = uint.MaxValue, _cacheShadeIndex = uint.MaxValue, _cacheDevIndex = uint.MaxValue, _cacheDevBlocksIndex = uint.MaxValue,
+        _cacheTableIndex = uint.MaxValue;
 
     /// <summary>
     /// The bake program.
@@ -61,39 +112,85 @@ sealed class MaterialCache : IDisposable
     GpuPipeline? _cachePipeline;
 
     /// <summary>
-    /// The memory budget refused the levels (they are never made).
+    /// The deviation passes' program (TerrainShaders.MaterialDeviationFragmentNative).
+    /// </summary>
+    TerrainProgram? _devProgram;
+
+    /// <summary>
+    /// The deviation passes' pipeline (made on the first bake).
+    /// </summary>
+    GpuPipeline? _devPipeline;
+
+    /// <summary>
+    /// The slots baked this frame, whose deviation is still to measure.
+    /// </summary>
+    readonly List<int> _baked = [];
+
+
+    /// <summary>
+    /// The memory budget refused the pool (it is never made).
     /// </summary>
     bool _cacheRefused;
 
     /// <summary>
-    /// Per level: the origin drawn from (x, z, texel, side; w 0: not valid).
+    /// The pool's slots, the slot of each page held and the free slots.
     /// </summary>
-    readonly Vector4[] _cacheOrigin = new Vector4[CacheLevels];
+    readonly Slot[] _slots;
 
     /// <summary>
-    /// Per level: the origin a first bake draws to, or will once it starts (the eye's, followed each frame until then).
+    /// The slot of each page held.
     /// </summary>
-    readonly Vector2[] _cacheTarget = new Vector2[CacheLevels];
+    readonly Dictionary<PageKey, int> _held = [];
 
     /// <summary>
-    /// Per level: a first bake's rows done (-1: none running).
+    /// The free slots.
     /// </summary>
-    readonly int[] _cacheBuilt = [.. Enumerable.Repeat(-1, CacheLevels)];
+    readonly Stack<int> _free = new();
 
     /// <summary>
-    /// Per level: a refresh's next row, and its rows left.
+    /// Per level: the table's bytes as uploaded, whether they changed, and the first page column and row of the window it addresses.
     /// </summary>
-    readonly int[] _cacheCursor = new int[CacheLevels], _cacheStale = new int[CacheLevels];
+    readonly byte[][] _tables = [.. Enumerable.Range(0, CacheLevels).Select(_ => new byte[TableSide * TableSide * 4])];
 
     /// <summary>
-    /// The <see cref="CacheKey"/> of the inputs the levels were baked from.
+    /// Per level: the table changed since its upload.
+    /// </summary>
+    readonly bool[] _tableDirty = new bool[CacheLevels];
+
+    /// <summary>
+    /// Per level: the first page column and row of the window the table addresses (null: none yet).
+    /// </summary>
+    readonly (int X, int Z)?[] _window = new (int, int)?[CacheLevels];
+
+    /// <summary>
+    /// The pages this frame's view reads, each with its distance from the focus, and the same as a set.
+    /// </summary>
+    readonly List<(PageKey Key, float Distance)> _wanted = [];
+
+    /// <summary>
+    /// The pages of <see cref="_wanted"/>.
+    /// </summary>
+    readonly HashSet<PageKey> _wantedSet = [];
+
+    /// <summary>
+    /// The frame's number, and the version of the material's inputs (a page of an older one is baked again while it is read).
+    /// </summary>
+    int _frame, _version;
+
+    /// <summary>
+    /// The <see cref="CacheKey"/> of the inputs the pages were baked from.
     /// </summary>
     int _cacheKey;
 
     /// <summary>
-    /// World rectangles (x0, z0, x1, z1) whose ground changed (<see cref="GroundChanged"/>), each with the level still to bake there.
+    /// The displaced mesh's spacing near the eye, in world units (PatchControl: 0.6 over the detail; -1: the ground is not displaced).
     /// </summary>
-    readonly List<(Vector4 Rect, int Level)> _groundChanged = [];
+    float _meshSpacing = -1;
+
+    /// <summary>
+    /// The distance a pixel reads a page from, over the page's texel: the mesh's spacing there follows from it.
+    /// </summary>
+    float _texelDistance;
 
     /// <summary>
     /// Within this distance of the eye (0.3 × the least biome fade distance) the biomes' distance fade has not begun; the bake has none.
@@ -101,12 +198,33 @@ sealed class MaterialCache : IDisposable
     float _cacheReach;
 
     /// <summary>
+    /// Where the relief's march ends: past it the layers cost what the cache does, so no page is kept there.
+    /// </summary>
+    float _marchEnd = float.MaxValue;
+
+    /// <summary>
+    /// The sun's direction this frame: a page's shade is baked for it.
+    /// </summary>
+    Vector3 _sun = Vector3.UnitY;
+
+    /// <summary>
+    /// The cosine of the angle the sun may move from a page's bake before the page is baked again (1.5 degrees: the shade is soft and a
+    /// few centimetres long).
+    /// </summary>
+    const float SunKept = 0.99966f;
+
+    /// <summary>
+    /// How far from the eye the cache is read.
+    /// </summary>
+    float Reach => MathF.Min(_cacheReach, _marchEnd);
+
+    /// <summary>
     /// The renderer whose material is baked: its textures, options and constants.
     /// </summary>
     readonly TerrainRenderer _terrain;
 
     /// <summary>
-    /// The context the levels and their program are made on.
+    /// The context the pool and its program are made on.
     /// </summary>
     readonly IGpuContext _gpu;
 
@@ -126,243 +244,32 @@ sealed class MaterialCache : IDisposable
     readonly ulong _uniformAlign;
 
     /// <summary>
-    /// A cache for <paramref name="terrain"/>'s material; the levels are made on the first <see cref="Record"/> that needs them.
+    /// A cache for <paramref name="terrain"/>'s material; the pool is made on the first <see cref="Record"/> that needs it.
     /// </summary>
     public MaterialCache(TerrainRenderer terrain, IGpuContext gpu, NativeFrame nativeFrame, GpuSetLayout constantsLayout, ulong uniformAlign)
     {
         _terrain = terrain;
         _gpu = gpu;
-        CacheSide = gpu.VideoMemoryBudget is > 0 and <= (6ul << 30) ? 1024 : 2048;
+        int pages = gpu.VideoMemoryBudget is > 0 and <= (6ul << 30) ? 512 : gpu.VideoMemoryBudget is > 0 and <= (12ul << 30) ? 1024 : 2048;
+        _slots = new Slot[pages];
         _nativeFrame = nativeFrame;
         _constantsLayout = constantsLayout;
         _uniformAlign = uniformAlign;
     }
 
     /// <summary>
-    /// The cache resolution selected for this device.
+    /// The pool's bytes: the height and the shadow, R8, and the fine relief, R16, a page a slot (512 MiB at 2048 pages).
     /// </summary>
-    int CacheSide { get; }
+    long CacheBytes => 4L * _slots.Length * PageSide * PageSide;
 
     /// <summary>
-    /// The levels' bytes: albedo and normal, RGBA8, <see cref="CacheLevels"/> × <see cref="CacheSide"/>² each (224 MB at 2048²).
+    /// A page's side in world units at level <paramref name="k"/>.
     /// </summary>
-    long CacheBytes => 2L * CacheLevels * CacheSide * CacheSide * 4;
+    static float PageWorld(int k) => CacheTexel * (1 << k) * PageInner;
 
     /// <summary>
-    /// Bakes what the cache levels need this frame round <paramref name="eye"/>, each level's square moved towards <paramref name="focus"/> (what the camera
-    /// looks at) by up to a quarter of its side (before the scene, outside a pass).
-    /// </summary>
-    public void Record(Vector3 eye, Vector3 focus)
-    {
-        if (!TerrainMaterialCache.Enabled || TerrainSimpleShading.Enabled || _terrain.TextureSet?.Guard?.Pressure == true)
-        {
-            ReleaseCache();
-            return;
-        }
-        if (_cacheRefused && _terrain.TextureSet?.Guard?.Active != true) _cacheRefused = false;
-        if (_cacheRefused || _terrain.TextureSet is not { HasBiomes: true, MapState: 2 } t || _terrain.FrameOptions is not { Textures: true })
-        {
-            Array.Clear(_cacheOrigin);
-            Array.Fill(_cacheBuilt, -1);
-            return;
-        }
-        if (_cacheAlbedo is null && !CreateCache(t)) return;
-
-        var c = _terrain.MaterialConstants();
-        // The bake has no march (its program is built without it); uParallax gives the relief height's depth.
-        (c.Displace, c.FarStart, c.FarEnd, c.Debug, c.Grid) = (0, 1e9f, 2e9f, 0, 0);
-        (c.InteriorCut, c.BloodCount, c.FieldCount, c.BakeLevels) = (0, 0, 0, 0);
-        int key = CacheKey(in c, t.MaterialVersion);
-        if (key != _cacheKey) ResetCacheInputs(key, t);
-
-        IGpuCommandList? cmd = null;
-        Span<(int X, int Y, int W, int H)> rects = stackalloc (int, int, int, int)[9];
-        int budget = CacheRows, build = CacheBuildRows;
-        for (int k = 0; k < CacheLevels; k++)
-            BakeLevel(k, Centre(k, eye, focus), ref cmd, ref c, rects, ref budget, ref build);
-        BakeGroundChanged(ref cmd, ref c, rects);
-        if (cmd is not null)
-        {
-            cmd.Order();
-            _gpu.EndNative(cmd);
-        }
-    }
-
-    /// <summary>
-    /// The ground over world rectangle <paramref name="rect"/> (x0, z0, x1, z1) changed (a terrain patch, docs/game/terrain-patches.md): every level
-    /// bakes it again over the next frames, as many texels a frame as a first bake's chunk.
-    /// </summary>
-    public void GroundChanged(Vector4 rect)
-    {
-        if (_cacheAlbedo is null) return;
-
-        for (int k = 0; k < CacheLevels; k++) _groundChanged.Add((rect, k));
-    }
-
-    /// <summary>
-    /// Bakes this frame's share of <see cref="_groundChanged"/>: a level being built starts again, one not baked has nothing to do, a baked one bakes
-    /// the rows of the rectangle it holds that the budget reaches.
-    /// </summary>
-    void BakeGroundChanged(ref IGpuCommandList? cmd, ref TerrainConstants c, Span<(int X, int Y, int W, int H)> rects)
-    {
-        long budget = (long)CacheBuildRows * CacheSide;
-        int n = 0;
-        while (n < _groundChanged.Count && budget > 0)
-        {
-            var (rect, k) = _groundChanged[n];
-            if (_cacheBuilt[k] >= 0) _cacheBuilt[k] = 0;
-
-            var origin = _cacheOrigin[k];
-            float texel = origin.Z, side = texel * CacheSide;
-            float x0 = MathF.Max(rect.X, origin.X), x1 = MathF.Min(rect.Z, origin.X + side);
-            float z0 = MathF.Max(rect.Y, origin.Y), z1 = MathF.Min(rect.W, origin.Y + side);
-            if (origin.W <= 0 || x0 >= x1 || z0 >= z1)
-            {
-                _groundChanged.RemoveAt(n);
-                continue;
-            }
-
-            long columns = (long)MathF.Ceiling((x1 - x0) / texel);
-            long rows = Math.Max(1, Math.Min((long)MathF.Ceiling((z1 - z0) / texel), budget / columns));
-            float end = MathF.Min(z1, z0 + rows * texel);
-            Bake(ref cmd, k, new Vector2(origin.X, origin.Y), texel, ref c, rects[..Wrapped(rects, 0, x0, x1, z0, end, texel)]);
-            budget -= columns * rows;
-            if (end >= z1) _groundChanged.RemoveAt(n);
-            else _groundChanged[n++] = (rect with { Y = end }, k);
-        }
-    }
-
-    /// <summary>
-    /// The inputs changed: a level being built starts again, a whole one is refreshed row by row while it is drawn from.
-    /// </summary>
-    void ResetCacheInputs(int key, TerrainTextures t)
-    {
-        _cacheKey = key;
-        for (int k = 0; k < CacheLevels; k++)
-        {
-            if (_cacheBuilt[k] >= 0) _cacheBuilt[k] = 0;
-            _cacheStale[k] = CacheSide;
-        }
-        // Within this the biomes' distance fade (far = distance / fade distance − 0.3) has not begun: the bake has none.
-        _cacheReach = 0.3f * t.Resident.Select(b => b.FadeDistance).Where(f => f > 0).DefaultIfEmpty(float.MaxValue).Min();
-    }
-
-    /// <summary>
-    /// The centre of level <paramref name="k"/>'s square: the eye, moved towards the focus by at most a quarter of the side, so the eye stays well inside.
-    /// A camera that orbits a point some way off (the game's) sees most of the picture beyond that point, not round its own feet; a square centred on the
-    /// eye put the focus at the finest level's edge, where the pixels fell to the next coarser level in a hard step.
-    /// </summary>
-    Vector2 Centre(int k, Vector3 eye, Vector3 focus)
-    {
-        var toFocus = new Vector2(focus.X - eye.X, focus.Z - eye.Z);
-        float reach = CacheTexel * (1 << k) * CacheSide / 4, length = toFocus.Length();
-        if (length > reach) toFocus *= reach / length;
-
-        return new Vector2(eye.X, eye.Z) + toFocus;
-    }
-
-    /// <summary>
-    /// Bakes what level <paramref name="k"/> needs this frame: its strips when it moved, else its first bake's next chunk.
-    /// </summary>
-    void BakeLevel(int k, Vector2 centre, ref IGpuCommandList? cmd, ref TerrainConstants c, Span<(int X, int Y, int W, int H)> rects,
-        ref int budget, ref int build)
-    {
-        float texel = CacheTexel * (1 << k), side = texel * CacheSide, step = texel * CacheStep;
-        var want = new Vector2(MathF.Floor((centre.X - side / 2) / step) * step, MathF.Floor((centre.Y - side / 2) / step) * step);
-        var current = _cacheOrigin[k];
-        if (current.W > 0)
-        {
-            var have = new Vector2(current.X, current.Y);
-            if (Apart(want, have, side))
-            {
-                // Nothing of it is still in place (a jump): built again.
-                _cacheOrigin[k] = default;
-                _cacheBuilt[k] = -1;
-            }
-            else
-            {
-                BakeStrips(k, want, have, texel, rects, ref cmd, ref c, ref budget);
-                return;
-            }
-        }
-
-        // A first bake the eye has left by a whole side starts again round it: finished, it would hold none of what is drawn.
-        if (_cacheBuilt[k] >= 0 && Apart(want, _cacheTarget[k], side)) _cacheBuilt[k] = -1;
-
-        // Until its first bake starts, the square it will bake follows the eye: Apply passes it as pending, so its pixels shade the layers.
-        if (_cacheBuilt[k] < 0) _cacheTarget[k] = want;
-
-        if (build <= 0) return;
-        BakeFirstChunk(k, want, texel, rects, ref cmd, ref c, ref build);
-    }
-
-    /// <summary>
-    /// Whether two origins of a level of side <paramref name="side"/> share no texel.
-    /// </summary>
-    static bool Apart(Vector2 a, Vector2 b, float side) => MathF.Abs(a.X - b.X) >= side || MathF.Abs(a.Y - b.Y) >= side;
-
-    /// <summary>
-    /// The strips a level gained as it moved from <paramref name="have"/> to <paramref name="want"/>, and its share of the refresh rows.
-    /// </summary>
-    void BakeStrips(int k, Vector2 want, Vector2 have, float texel, Span<(int X, int Y, int W, int H)> rects, ref IGpuCommandList? cmd,
-        ref TerrainConstants c, ref int budget)
-    {
-        float side = texel * CacheSide;
-        int n = 0;
-        // The strips the level gains: along x, then along z, each as texel ranges of the wrapped image.
-        if (want.X != have.X)
-        {
-            float x0 = want.X > have.X ? have.X + side : want.X, x1 = want.X > have.X ? want.X + side : have.X;
-            n = Wrapped(rects, n, x0, x1, want.Y, want.Y + side, texel);
-        }
-        if (want.Y != have.Y)
-        {
-            float z0 = want.Y > have.Y ? have.Y + side : want.Y, z1 = want.Y > have.Y ? want.Y + side : have.Y;
-            n = Wrapped(rects, n, want.X, want.X + side, z0, z1, texel);
-        }
-        _cacheOrigin[k] = new Vector4(want, texel, CacheSide);
-        if (budget > 0 && _cacheStale[k] > 0)
-        {
-            int rows = Math.Min(Math.Min(budget, _cacheStale[k]), CacheSide - _cacheCursor[k]);
-            rects[n++] = (0, _cacheCursor[k], CacheSide, rows);
-            _cacheCursor[k] = (_cacheCursor[k] + rows) % CacheSide;
-            _cacheStale[k] -= rows;
-            budget -= rows;
-        }
-        if (n > 0) Bake(ref cmd, k, want, texel, ref c, rects[..n]);
-    }
-
-    /// <summary>
-    /// The next chunk of a level's first bake (its rows done so far in <see cref="_cacheBuilt"/>); whole, the level is ready.
-    /// </summary>
-    void BakeFirstChunk(int k, Vector2 want, float texel, Span<(int X, int Y, int W, int H)> rects, ref IGpuCommandList? cmd,
-        ref TerrainConstants c, ref int build)
-    {
-        // A first bake, towards the origin it started with; the strips catch up once it is whole.
-        if (_cacheBuilt[k] < 0)
-        {
-            _cacheBuilt[k] = 0;
-            _cacheTarget[k] = want;
-        }
-        int chunk = Math.Min(build, CacheSide - _cacheBuilt[k]);
-        rects[0] = (0, _cacheBuilt[k], CacheSide, chunk);
-        _cacheBuilt[k] += chunk;
-        build -= chunk;
-        Bake(ref cmd, k, _cacheTarget[k], texel, ref c, rects[..1]);
-        if (_cacheBuilt[k] < CacheSide) return;
-        _cacheBuilt[k] = -1;
-        _cacheStale[k] = 0;
-        _cacheOrigin[k] = new Vector4(_cacheTarget[k], texel, CacheSide);
-        Vector2 target = _cacheTarget[k];
-        float side = texel * CacheSide;
-        string round = $"{target.X + side / 2:0}, {target.Y + side / 2:0}";
-        Console.WriteLine($"terrain   material cache level {k} baked ({texel * CacheSide / 10:0} m square round {round})");
-
-    }
-
-    /// <summary>
-    /// Makes the levels, their bindless entries and the bake program, unless the memory budget refuses them (then never again). Not while the
-    /// guard clamps the ranges (<see cref="VramGuard.Active"/>): it is asked again once they are back.
+    /// Makes the pool, the tables, their bindless entries and the bake program, unless the memory budget refuses them (then never again). Not while
+    /// the guard clamps the ranges (<see cref="VramGuard.Active"/>): it is asked again once they are back.
     /// </summary>
     bool CreateCache(TerrainTextures t)
     {
@@ -373,82 +280,463 @@ sealed class MaterialCache : IDisposable
             Console.WriteLine($"terrain   material cache not made: memory budget (VramGuard, {CacheBytes >> 20} MB)");
             return false;
         }
-        var desc = new TextureDesc(InternalFormat.Rgba8, CacheSide, CacheSide, Layers: CacheLevels, Kind: TextureKind.Texture2DArray,
-            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "terrain material cache albedo");
-        _cacheAlbedo = _gpu.CreateTexture(desc);
-        _cacheNormal = _gpu.CreateTexture(desc with { Name = "terrain material cache normal" });
-        var sampler = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Linear, TextureMagFilter.Linear, TextureWrapMode.Repeat,
-            TextureWrapMode.Repeat, TextureWrapMode.ClampToEdge, false, DepthFunction.Lequal, false, 8, false, 0));
-        _cacheAlbedoIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheAlbedo.View()));
-        _cacheNormalIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheNormal.View()));
+        var desc = new TextureDesc(InternalFormat.R8, PageSide, PageSide, Layers: _slots.Length, Kind: TextureKind.Texture2DArray,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "terrain relief cache height");
+        _cacheHeight = _gpu.CreateTexture(desc);
+        _cacheShade = _gpu.CreateTexture(desc with { Name = "terrain relief cache shade" });
+        _cacheFine = _gpu.CreateTexture(desc with { Format = InternalFormat.R16, Name = "terrain relief cache fine relief" });
+        _cacheDevBlocks = _gpu.CreateTexture(desc with { Width = DevSide, Height = DevSide, Name = "terrain relief cache deviation blocks" });
+        _cacheDev = _gpu.CreateTexture(desc with { Width = 1, Height = 1, Name = "terrain relief cache deviation" });
+        _cacheTable = _gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba8, TableSide, TableSide, Layers: CacheLevels,
+            Kind: TextureKind.Texture2DArray, Name: "terrain material cache tables"));
+        var clamp = TextureWrapMode.ClampToEdge;
+        var sampler = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Linear, TextureMagFilter.Linear, clamp, clamp, clamp, false,
+            DepthFunction.Lequal, false, 8, false, 0));
+        var nearest = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, clamp, clamp, clamp, false,
+            DepthFunction.Lequal, false, 1, false, 0));
+        _cacheHeightIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheHeight.View()));
+        _cacheShadeIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheShade.View()));
+        _cacheFineIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheFine.View()));
+        _cacheDevIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheDev.View()));
+        _cacheDevBlocksIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheDevBlocks.View()));
+        _cacheTableIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheTable.View()));
         GpuSetLayout[] sets = [_nativeFrame.SetLayout, GpuSetLayout.Bindless, _constantsLayout];
         _cacheProgram ??= new TerrainProgram(_gpu, sets, TerrainShaders.MaterialBakeVertexNative(), TerrainShaders.MaterialBakeFragmentNative(),
             "terrain material bake");
+        _devProgram ??= new TerrainProgram(_gpu, sets, TerrainShaders.MaterialBakeVertexNative(), TerrainShaders.MaterialDeviationFragmentNative(),
+            "terrain relief cache deviation");
+        ForgetPages();
+        Console.WriteLine($"terrain   material cache made: {_slots.Length} pages ({CacheBytes >> 20} MB)");
         return true;
     }
 
     /// <summary>
-    /// Frees the cache levels and their bindless entries without touching the bake program; rebuilt if re-enabled.
+    /// Frees the pool, the tables and their bindless entries without touching the bake program; made again if re-enabled.
     /// </summary>
     void ReleaseCache()
     {
-        if (_cacheAlbedo is null && _cacheNormal is null) return;
+        if (_cacheHeight is null) return;
 
-        if (_cacheAlbedoIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheAlbedoIndex);
-        if (_cacheNormalIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheNormalIndex);
-        _cacheAlbedoIndex = _cacheNormalIndex = uint.MaxValue;
-        _cacheAlbedo?.Dispose();
-        _cacheNormal?.Dispose();
-        _cacheAlbedo = _cacheNormal = null;
-        Array.Clear(_cacheOrigin);
-        Array.Fill(_cacheBuilt, -1);
-        Array.Clear(_cacheStale);
-        Array.Clear(_cacheCursor);
-        _groundChanged.Clear();
+        if (_cacheHeightIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheHeightIndex);
+        if (_cacheShadeIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheShadeIndex);
+        if (_cacheFineIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheFineIndex);
+        if (_cacheDevIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheDevIndex);
+        if (_cacheDevBlocksIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheDevBlocksIndex);
+        if (_cacheTableIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheTableIndex);
+        _cacheHeightIndex = _cacheFineIndex = _cacheShadeIndex = _cacheDevIndex = _cacheDevBlocksIndex = _cacheTableIndex = uint.MaxValue;
+        _cacheHeight?.Dispose();
+        _cacheFine?.Dispose();
+        _cacheShade?.Dispose();
+        _cacheDev?.Dispose();
+        _cacheDevBlocks?.Dispose();
+        _cacheTable?.Dispose();
+        _cacheHeight = _cacheFine = _cacheShade = _cacheDev = _cacheDevBlocks = _cacheTable = null;
+        ForgetPages();
     }
 
     /// <summary>
-    /// The world rectangle [x0, x1) × [z0, z1) as texel rectangles of a level's wrapped image (up to four).
+    /// Empties the pool and the tables.
     /// </summary>
-    int Wrapped(Span<(int X, int Y, int W, int H)> rects, int n, float x0, float x1, float z0, float z1, float texel)
+    void ForgetPages()
     {
-        int tx0 = (int)MathF.Round(x0 / texel), tx1 = (int)MathF.Round(x1 / texel), tz0 = (int)MathF.Round(z0 / texel),
-            tz1 = (int)MathF.Round(z1 / texel);
-        Span<(int A, int L)> xs = stackalloc (int, int)[2], zs = stackalloc (int, int)[2];
-        int nx = Split(xs, tx0, tx1), nz = Split(zs, tz0, tz1);
-        for (int i = 0; i < nx; i++)
-            for (int j = 0; j < nz; j++)
-                rects[n++] = (xs[i].A, zs[j].A, xs[i].L, zs[j].L);
-        return n;
-
-        int Split(Span<(int, int)> parts, int t0, int t1)
+        _held.Clear();
+        _free.Clear();
+        for (int i = _slots.Length - 1; i >= 0; i--)
         {
-            int length = Math.Min(t1 - t0, CacheSide), start = ((t0 % CacheSide) + CacheSide) % CacheSide;
-            if (start + length <= CacheSide)
-            {
-                parts[0] = (start, length);
-                return 1;
-            }
-            parts[0] = (start, CacheSide - start);
-            parts[1] = (0, length - (CacheSide - start));
-            return 2;
+            _slots[i] = default;
+            _free.Push(i);
+        }
+        for (int k = 0; k < CacheLevels; k++)
+        {
+            Array.Clear(_tables[k]);
+            _tableDirty[k] = true;
+            _window[k] = null;
         }
     }
 
     /// <summary>
-    /// Bakes <paramref name="rects"/> of level <paramref name="level"/> for its origin <paramref name="origin"/>: albedo and normal in one pass.
+    /// Writes <paramref name="value"/> (a slot + 1, 0 none) at <paramref name="key"/>'s place in its level's table.
     /// </summary>
-    void Bake(ref IGpuCommandList? cmd, int level, Vector2 origin, float texel, ref TerrainConstants c,
-        ReadOnlySpan<(int X, int Y, int W, int H)> rects)
+    void SetEntry(PageKey key, int value)
+    {
+        int at = (((key.Z % TableSide) + TableSide) % TableSide * TableSide + ((key.X % TableSide) + TableSide) % TableSide) * 4;
+        _tables[key.Level][at] = (byte)(value & 255);
+        _tables[key.Level][at + 1] = (byte)(value >> 8);
+        _tableDirty[key.Level] = true;
+    }
+
+    /// <summary>
+    /// Takes the page out of <paramref name="slot"/>: its table entry and the slot are free again.
+    /// </summary>
+    void Release(int slot)
+    {
+        var key = _slots[slot].Key;
+        _held.Remove(key);
+        SetEntry(key, 0);
+        _slots[slot] = default;
+        _free.Push(slot);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> lies in its level's window.
+    /// </summary>
+    bool InWindow(PageKey key) =>
+        _window[key.Level] is { } w && key.X >= w.X && key.X < w.X + TableSide && key.Z >= w.Z && key.Z < w.Z + TableSide;
+
+    /// <summary>
+    /// Moves each level's window round <paramref name="eye"/> (in steps of 8 pages, so it moves seldom) and frees the pages it left: a table
+    /// entry is a page's column and row modulo the side, so a page outside the window would answer for another.
+    /// </summary>
+    void MoveWindows(Vector3 eye)
+    {
+        const int step = 8;
+        for (int k = 0; k < CacheLevels; k++)
+        {
+            float page = PageWorld(k);
+            var want = ((int)MathF.Floor(eye.X / page / step) * step - TableSide / 2 + step / 2,
+                (int)MathF.Floor(eye.Z / page / step) * step - TableSide / 2 + step / 2);
+            if (_window[k] == want) continue;
+
+            _window[k] = want;
+            for (int i = 0; i < _slots.Length; i++)
+                if (_slots[i].Used && _slots[i].Key.Level == k && !InWindow(_slots[i].Key)) Release(i);
+        }
+    }
+
+    /// <summary>
+    /// Uploads the tables that changed.
+    /// </summary>
+    void UploadTables()
+    {
+        if (!_tableDirty.Contains(true)) return;
+
+        using var batch = _gpu.Uploads.Begin();
+        for (int k = 0; k < CacheLevels; k++)
+        {
+            if (!_tableDirty[k]) continue;
+
+            batch.Write(_cacheTable!, 0, k, new PixelRect(0, 0, TableSide, TableSide), _tables[k]);
+            _tableDirty[k] = false;
+        }
+    }
+
+    #endregion
+
+    #region The pages a view reads
+
+    /// <summary>
+    /// The view a frame's pages are chosen for: the eye, what it looks at, its axes, the tangents of half its field of view and a pixel's angle.
+    /// </summary>
+    readonly record struct CacheView(Vector3 Eye, Vector3 Focus, Vector3 Forward, Vector3 Right, Vector3 Up, float TanX, float TanY,
+        float PixelAngle, float Bias);
+
+    /// <summary>
+    /// The level a pixel <paramref name="distance"/> from the eye reads (not clamped), its ground seen at <paramref name="sine"/> of elevation: the
+    /// resolve's choice (the footprint's short axis, the long one at most 8 times it, with the bias).
+    /// </summary>
+    static float LevelAt(in CacheView v, float distance, float sine) =>
+        MathF.Log2(MathF.Max(distance * v.PixelAngle * MathF.Max(1, 1 / (8 * MathF.Max(sine, 1e-3f))), 1e-6f) / CacheTexel) + v.Bias;
+
+    /// <summary>
+    /// Whether a sphere is at least partly in the view.
+    /// </summary>
+    static bool InView(in CacheView v, Vector3 centre, float radius)
+    {
+        var p = centre - v.Eye;
+        float z = Vector3.Dot(p, v.Forward), x = MathF.Abs(Vector3.Dot(p, v.Right)), y = MathF.Abs(Vector3.Dot(p, v.Up));
+
+        return z > -radius && x - z * v.TanX <= radius * MathF.Sqrt(1 + v.TanX * v.TanX) && y - z * v.TanY <= radius * MathF.Sqrt(1 + v.TanY * v.TanY);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="key"/> to the frame's pages, once, where its level's window holds it.
+    /// </summary>
+    void Want(PageKey key, float distance)
+    {
+        if (!InWindow(key) || !_wantedSet.Add(key)) return;
+
+        _wanted.Add((key, distance));
+        if (_held.TryGetValue(key, out int slot)) _slots[slot].Wanted = _frame;
+    }
+
+    /// <summary>
+    /// The page of level <paramref name="k"/> that holds <paramref name="xz"/>.
+    /// </summary>
+    static PageKey PageAt(int k, Vector2 xz) => new(k, (int)MathF.Floor(xz.X / PageWorld(k)), (int)MathF.Floor(xz.Y / PageWorld(k)));
+
+    /// <summary>
+    /// The pages <paramref name="v"/> reads, into <see cref="_wanted"/>: of each level, those in the view whose pixels read it or the level under it
+    /// (a pixel blends its level with the next coarser), with the coarser pages the sun's march reads there (two levels up).
+    /// </summary>
+    void CollectWanted(in CacheView v)
+    {
+        _wanted.Clear();
+        _wantedSet.Clear();
+        for (int k = 0; k < CacheLevels; k++)
+        {
+            // Beyond the distance where a pixel looking straight down reads the level over this one, no pixel reads this one.
+            float page = PageWorld(k), reach = MathF.Min(CacheTexel * MathF.Pow(2, k + 1 - v.Bias) / v.PixelAngle, Reach) + page;
+            int x0 = (int)MathF.Floor((v.Eye.X - reach) / page), x1 = (int)MathF.Floor((v.Eye.X + reach) / page);
+            int z0 = (int)MathF.Floor((v.Eye.Z - reach) / page), z1 = (int)MathF.Floor((v.Eye.Z + reach) / page);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    WantPage(in v, new PageKey(k, x, z), page);
+        }
+    }
+
+    /// <summary>
+    /// Adds page <paramref name="key"/> (its side <paramref name="page"/>) to the frame's pages when the view reads it.
+    /// </summary>
+    void WantPage(in CacheView v, PageKey key, float page)
+    {
+        int k = key.Level;
+        var xz = new Vector2((key.X + 0.5f) * page, (key.Z + 0.5f) * page);
+        float radius = 0.71f * page + PageBorder * CacheTexel * (1 << k);
+
+        // First against the focus's height with room for the relief, then at the ground's own height.
+        if (!InView(in v, new Vector3(xz.X, v.Focus.Y, xz.Y), radius + 300)) return;
+
+        var centre = new Vector3(xz.X, _terrain.HeightAt(xz.X, xz.Y), xz.Y);
+        if (!InView(in v, centre, radius + MathF.Min(0.5f * page, 20))) return;
+
+        float d = Vector3.Distance(centre, v.Eye), near = MathF.Max(d - radius, 1e-3f), far = d + radius;
+        float sine = MathF.Abs(v.Eye.Y - centre.Y) / MathF.Max(d, 1e-3f);
+        float low = MathF.Max(MathF.Min(LevelAt(in v, near, sine), LevelAt(in v, near, 1)), 0);
+        float high = MathF.Min(MathF.Max(LevelAt(in v, far, sine), 0), CacheLevels - 1);
+        if (high < k || low >= k + 1 || near > Reach) return;
+
+        float priority = Vector3.Distance(centre, v.Focus);
+        Want(key, priority);
+    }
+
+    #endregion
+
+    #region Baking
+
+    /// <summary>
+    /// World rectangles (x0, z0, x1, z1) whose ground changed (<see cref="GroundChanged"/>) since the last <see cref="Record"/>.
+    /// </summary>
+    readonly List<Vector4> _groundChanged = [];
+
+    /// <summary>
+    /// Bakes the pages the view reads that the pool has not, the nearest to <paramref name="focus"/> first, a few a frame (before the scene, outside
+    /// a pass). <paramref name="fieldOfView"/> is the vertical one, <paramref name="height"/> the picture's in rendered pixels.
+    /// </summary>
+    public void Record(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height)
+    {
+        if (!TerrainMaterialCache.Enabled || TerrainSimpleShading.Enabled || _terrain.TextureSet?.Guard?.Pressure == true)
+        {
+            ReleaseCache();
+            return;
+        }
+        if (_cacheRefused && _terrain.TextureSet?.Guard?.Active != true) _cacheRefused = false;
+        if (_cacheRefused || _terrain.TextureSet is not { HasBiomes: true, MapState: 2 } t || _terrain.FrameOptions is not { Textures: true })
+        {
+            if (_held.Count > 0) ForgetPages();
+            return;
+        }
+        if (_cacheHeight is null && !CreateCache(t)) return;
+
+        var c = _terrain.MaterialConstants();
+        var view = View(eye, focus, fieldOfView, aspect, height, in c);
+        // The bake has no march (its program is built without it); uParallax gives the relief height's depth.
+        (c.Displace, c.FarStart, c.FarEnd, c.Debug, c.Grid) = (0, 1e9f, 2e9f, 0, 0);
+        (c.InteriorCut, c.BloodCount, c.FieldCount, c.BakeLevels) = (0, 0, 0, 0);
+        int key = HashCode.Combine(CacheKey(in c, t.MaterialVersion), _meshSpacing, MathF.Round(_texelDistance / 64));
+        if (key != _cacheKey) ResetCacheInputs(key, t);
+
+        _frame++;
+        _sun = Vector3.Normalize(_terrain.SunDirection);
+        MarkGroundChanged();
+        MoveWindows(eye);
+        CollectWanted(in view);
+        BakeWanted(ref c);
+        UploadTables();
+    }
+
+    /// <summary>
+    /// The view the pages are chosen for.
+    /// </summary>
+    CacheView View(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height, in TerrainConstants c)
+    {
+        var forward = focus - eye;
+        forward = forward.LengthSquared() > 1e-6f ? Vector3.Normalize(forward) : -Vector3.UnitY;
+        var side = Vector3.Cross(forward, Vector3.UnitY);
+        var right = side.LengthSquared() > 1e-6f ? Vector3.Normalize(side) : Vector3.UnitX;
+        float tanY = MathF.Tan(fieldOfView / 2);
+        _meshSpacing = c.Displace > 0 && c.TessDetail > 0 ? 0.6f / c.TessDetail : -1;
+        _texelDistance = Math.Max(height, 1) / (2 * tanY * MathF.Pow(2, Bias));
+        _marchEnd = c.ParallaxEnd > 0 ? c.ParallaxEnd : float.MaxValue;
+
+        return new CacheView(eye, focus, forward, right, Vector3.Cross(right, forward), tanY * aspect, tanY, 2 * tanY / Math.Max(height, 1),
+            Bias);
+    }
+
+    /// <summary>
+    /// The bias of the cache's level: the upscaler's texture bias (negative), which the layers' sampler takes, less <see cref="BiasSlack"/>.
+    /// </summary>
+    float Bias => MathF.Min(_gpu.LodBias + BiasSlack, 0);
+
+    /// <summary>
+    /// The ground over world rectangle <paramref name="rect"/> (x0, z0, x1, z1) changed (a terrain patch, docs/game/terrain-patches.md): the
+    /// pages over it are baked again over the next frames.
+    /// </summary>
+    public void GroundChanged(Vector4 rect)
+    {
+        if (_cacheHeight is not null) _groundChanged.Add(rect);
+    }
+
+    /// <summary>
+    /// Marks the pages over <see cref="_groundChanged"/> as baked from an older ground.
+    /// </summary>
+    void MarkGroundChanged()
+    {
+        if (_groundChanged.Count == 0) return;
+
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            if (!_slots[i].Used) continue;
+
+            var key = _slots[i].Key;
+            float texel = CacheTexel * (1 << key.Level), page = texel * PageInner, border = texel * PageBorder;
+            float x0 = key.X * page - border, z0 = key.Z * page - border, x1 = (key.X + 1) * page + border, z1 = (key.Z + 1) * page + border;
+            foreach (var r in _groundChanged)
+                if (r.X < x1 && r.Z > x0 && r.Y < z1 && r.W > z0) _slots[i].Version = -1;
+        }
+        _groundChanged.Clear();
+    }
+
+    /// <summary>
+    /// The inputs changed: every page is baked again while it is read.
+    /// </summary>
+    void ResetCacheInputs(int key, TerrainTextures t)
+    {
+        _cacheKey = key;
+        _version++;
+        // Within this the biomes' distance fade (far = distance / fade distance − 0.3) has not begun: the bake has none.
+        _cacheReach = 0.3f * t.Resident.Select(b => b.FadeDistance).Where(f => f > 0).DefaultIfEmpty(float.MaxValue).Min();
+    }
+
+    /// <summary>
+    /// Bakes this frame's share of <see cref="_wanted"/>: pages the pool has not (<see cref="PageBakes"/>, the nearest to the focus first, the
+    /// coarser level first among equals so a page's next coarser one is there with it), then pages of older inputs (<see cref="PageRefreshes"/>).
+    /// </summary>
+    void BakeWanted(ref TerrainConstants c)
+    {
+        _wanted.Sort(static (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : b.Key.Level.CompareTo(a.Key.Level));
+        IGpuCommandList? cmd = null;
+        int bakes = PageBakes, refreshes = PageRefreshes;
+        foreach (var (key, _) in _wanted)
+        {
+            if (bakes <= 0 && refreshes <= 0) break;
+
+            if (_held.TryGetValue(key, out int held))
+            {
+                bool current = _slots[held].Version == _version && Vector3.Dot(_slots[held].Sun, _sun) >= SunKept;
+                if (current || refreshes <= 0) continue;
+
+                refreshes--;
+                Bake(ref cmd, held, ref c);
+                continue;
+            }
+            if (bakes <= 0 || Take() is not { } slot) continue;
+
+            bakes--;
+            _slots[slot] = new Slot { Key = key, Wanted = _frame, Used = true };
+            _held[key] = slot;
+            Bake(ref cmd, slot, ref c);
+            SetEntry(key, slot + 1);
+        }
+        if (cmd is null) return;
+
+        cmd.Order();
+        _gpu.EndNative(cmd);
+
+        // The fine relief's deviation over the pages just baked, each step in a list of its own: it reads what the one before drew.
+        BakeDeviation(ref c, _cacheDevBlocks!, DevSide, 0);
+        BakeDeviation(ref c, _cacheDev!, 1, 1);
+        _baked.Clear();
+    }
+
+    /// <summary>
+    /// One step of the deviation passes over <see cref="_baked"/>, into <paramref name="target"/> (<paramref name="side"/> texels a page):
+    /// <paramref name="step"/> 0 the blocks from the fine relief, 1 the page from the blocks.
+    /// </summary>
+    void BakeDeviation(ref TerrainConstants c, GpuTexture target, int side, int step)
+    {
+        var cmd = _gpu.BeginNative("terrain relief cache deviation");
+        var p = _devProgram!;
+        foreach (int slot in _baked)
+        {
+            c.BakeOrigin[1] = new Vector4(0, slot, step, 0);
+            c.BakeOrigin[7] = new Vector4(_cacheTableIndex, _cacheFineIndex, _cacheDevIndex, _cacheDevBlocksIndex);
+            var t = PassTargets.Of(target, null);
+            t = t with { Colour = new RenderTarget(target.Attachment(0, slot), LoadOp.DontCare, default) };
+            cmd.BeginRendering(t.Rendering);
+            var state = DrawState.For(t.Formats, _gpu.DepthClamp);
+            state.Record(cmd, t);
+            cmd.BindPipeline(_devPipeline ??=
+                _gpu.Pipelines.Get(state.Pipeline(p.P, new VertexLayout(), PrimitiveType.Triangles, t.Formats, "terrain relief cache deviation")));
+            var view = new ViewConstants { ViewProjection = Matrix4x4.Identity, Eye = Vector3.Zero, LightDir = Vector3.UnitY, FogDistance = 0 };
+            var binding = _nativeFrame.Prepare(in view);
+            NativeFrame.Record(cmd, p.P, in binding);
+            var slice = _gpu.Frame.WriteConstants(System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<TerrainConstants>(in c)),
+                _uniformAlign);
+            var set = _terrain.ConstantSetOf(slice.Handle);
+            uint offset = (uint)slice.Offset;
+            cmd.BindSets(p.P, TerrainShaders.ConstantsSet, new ReadOnlySpan<GpuSet>(in set), new ReadOnlySpan<uint>(in offset));
+            var push = new TerrainBakePush { Pass = 0 };
+            cmd.PushConstants(p.P, GpuStage.Vertex | GpuStage.Fragment, in push);
+            cmd.SetViewport(new PixelViewport(0, 0, side, side));
+            cmd.SetScissor(new PixelRect(0, 0, (uint)side, (uint)side));
+            cmd.Draw(3, 1);
+            cmd.EndRendering();
+        }
+        cmd.Order();
+        _gpu.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// A slot for a new page: a free one, else that of the page longest unread, when no frame of the last <see cref="KeepFrames"/> read it.
+    /// </summary>
+    int? Take()
+    {
+        if (_free.TryPop(out int free)) return free;
+
+        int oldest = -1;
+        for (int i = 0; i < _slots.Length; i++)
+            if (oldest < 0 || _slots[i].Wanted < _slots[oldest].Wanted) oldest = i;
+        if (oldest < 0 || _slots[oldest].Wanted > _frame - KeepFrames) return null;
+
+        Release(oldest);
+        return _free.Pop();
+    }
+
+    /// <summary>
+    /// Bakes the page of <paramref name="slot"/>, its border with it: the height, the fine relief and the shadow in one pass.
+    /// </summary>
+    void Bake(ref IGpuCommandList? cmd, int slot, ref TerrainConstants c)
     {
         cmd ??= _gpu.BeginNative("terrain material cache");
-        c.BakeOrigin[level] = new Vector4(origin, texel, CacheSide);
+        _baked.Add(slot);
+        var key = _slots[slot].Key;
+        float texel = CacheTexel * (1 << key.Level), page = texel * PageInner;
+        _slots[slot].Version = _version;
+        _slots[slot].Sun = _sun;
+        c.BakeOrigin[2] = new Vector4(_sun, 0);
+        // The bake reads its page here (MaterialBakeFragmentNative): x, z of the first inner texel's corner and the texel.
+        c.BakeOrigin[0] = new Vector4(key.X * page, key.Z * page, texel, PageBorder);
+        // The fine relief is the height less its level at the mesh's spacing where a pixel reads this page (the layers' march: a segment
+        // max(0.6, 0.004 x distance) over the detail; 0: the ground is not displaced), the distance being the middle of those the level is read from:
+        float segment = _meshSpacing * MathF.Max(1, 1.41f * texel * _texelDistance * 0.004f / 0.6f);
+        c.BakeOrigin[1] = new Vector4(_meshSpacing < 0 ? 0 : segment, 0, 0, 0);
         var p = _cacheProgram!;
-        var t = PassTargets.Of(_cacheAlbedo, null, _cacheNormal);
+        var t = PassTargets.Of(_cacheHeight, null, _cacheFine, _cacheShade);
         t = t with
         {
-            Colour = new RenderTarget(_cacheAlbedo!.Attachment(0, level), LoadOp.Load, default),
-            Extra = new RenderTarget(_cacheNormal!.Attachment(0, level), LoadOp.Load, default),
+            Colour = new RenderTarget(_cacheHeight!.Attachment(0, slot), LoadOp.DontCare, default),
+            Extra = new RenderTarget(_cacheFine!.Attachment(0, slot), LoadOp.DontCare, default),
+            Extra2 = new RenderTarget(_cacheShade!.Attachment(0, slot), LoadOp.DontCare, default),
         };
         cmd.BeginRendering(t.Rendering);
         var state = DrawState.For(t.Formats, _gpu.DepthClamp);
@@ -463,16 +751,43 @@ sealed class MaterialCache : IDisposable
         var set = _terrain.ConstantSetOf(slice.Handle);
         uint offset = (uint)slice.Offset;
         cmd.BindSets(p.P, TerrainShaders.ConstantsSet, new ReadOnlySpan<GpuSet>(in set), new ReadOnlySpan<uint>(in offset));
-        var push = new TerrainBakePush { Pass = level };
+        var push = new TerrainBakePush { Pass = 0 };
         cmd.PushConstants(p.P, GpuStage.Vertex | GpuStage.Fragment, in push);
-        cmd.SetViewport(new PixelViewport(0, 0, CacheSide, CacheSide));
-        foreach (var r in rects)
-        {
-            if (r.W <= 0 || r.H <= 0) continue;
-            cmd.SetScissor(new PixelRect(r.X, r.Y, (uint)r.W, (uint)r.H));
-            cmd.Draw(3, 1);
-        }
+        cmd.SetViewport(new PixelViewport(0, 0, PageSide, PageSide));
+        cmd.SetScissor(new PixelRect(0, 0, PageSide, PageSide));
+        cmd.Draw(3, 1);
         cmd.EndRendering();
+    }
+
+    #endregion
+
+    /// <summary>
+    /// The cache's tables for the patches' colour programs (<see cref="TerrainRenderer.MaterialConstants"/>); none in the texture field (its tiles
+    /// are not blended) or a debug view. Per level: x, z of its window's first page corner, the texel, the window's side in pages; the last entry's
+    /// x and y are the tables' and the fine relief's bindless indices.
+    /// </summary>
+    public void Apply(ref TerrainConstants c)
+    {
+        if (!TerrainMaterialCache.Enabled || TerrainSimpleShading.Enabled || _cacheHeight is null || c.FieldCount > 0 || c.Debug != 0) return;
+        if (_held.Count == 0) return;
+
+        for (int k = 0; k < CacheLevels; k++)
+        {
+            float page = PageWorld(k);
+            c.BakeOrigin[k] = _window[k] is { } w ? new Vector4(w.X * page, w.Z * page, CacheTexel * (1 << k), TableSide) : default;
+        }
+        c.BakeOrigin[7] = new Vector4(_cacheTableIndex, _cacheFineIndex, _cacheDevIndex, _cacheDevBlocksIndex);
+        (c.BakeAlbedo, c.BakeNormal, c.BakeLevels, c.BakeReach, c.BakeBias) = (_cacheShadeIndex, _cacheHeightIndex, CacheLevels, Reach, Bias);
+    }
+
+    /// <summary>
+    /// Frees the pool, its bindless entries and the program.
+    /// </summary>
+    public void Dispose()
+    {
+        ReleaseCache();
+        _cacheProgram?.Dispose();
+        _devProgram?.Dispose();
     }
 
     /// <summary>
@@ -512,35 +827,5 @@ sealed class MaterialCache : IDisposable
         h.Add(c.Parallax);
         h.Add(c.CliffScale);
         return h.ToHashCode();
-    }
-
-    /// <summary>
-    /// The cache's levels for the patches' colour programs (<see cref="TerrainRenderer.MaterialConstants"/>); none in the texture field (its tiles
-    /// are not blended) or a debug view. A level not yet whole goes as pending (the square its first bake is for, the side negated): a pixel there
-    /// shades the layers. Read from the next coarser level instead, the ground went blurred and flat for every frame of the bake (issue #1614:
-    /// a zoom moved the eye a whole side of the finer levels).
-    /// </summary>
-    public void Apply(ref TerrainConstants c)
-    {
-        if (!TerrainMaterialCache.Enabled || TerrainSimpleShading.Enabled || _cacheAlbedo is null || c.FieldCount > 0 || c.Debug != 0) return;
-        bool any = false;
-        for (int k = 0; k < CacheLevels; k++)
-        {
-            bool whole = _cacheOrigin[k].W > 0;
-            c.BakeOrigin[k] = whole ? _cacheOrigin[k] : new Vector4(_cacheTarget[k], CacheTexel * (1 << k), -CacheSide);
-            any |= whole;
-        }
-        if (!any) return;
-        (c.BakeAlbedo, c.BakeNormal, c.BakeLevels, c.BakeReach, c.BakeBias) =
-            (_cacheAlbedoIndex, _cacheNormalIndex, CacheLevels, _cacheReach, MathF.Min(_gpu.LodBias, 0));
-    }
-
-    /// <summary>
-    /// Frees the levels, their bindless entries and the program.
-    /// </summary>
-    public void Dispose()
-    {
-        ReleaseCache();
-        _cacheProgram?.Dispose();
     }
 }

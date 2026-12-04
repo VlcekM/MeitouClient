@@ -1801,10 +1801,21 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly MaterialCache _materialCache;
 
     /// <summary>
-    /// Bakes what the material cache's levels need this frame round <paramref name="eye"/>, moved towards <paramref name="focus"/> (before the scene,
-    /// outside a pass; <see cref="MaterialCache.Record"/>).
+    /// The sun's direction of the frame being drawn (the relief cache bakes its shade for it).
     /// </summary>
-    public void RecordMaterialCache(Vector3 eye, Vector3 focus) => _materialCache.Record(eye, focus);
+    internal Vector3 SunDirection => _frame.Light.SunDirection;
+
+    /// <summary>
+    /// Bakes the material cache's pages that the view from <paramref name="eye"/> towards <paramref name="focus"/> reads (before the scene, outside a
+    /// pass; <see cref="MaterialCache.Record"/>): its vertical field of view, its aspect and its height in rendered pixels.
+    /// </summary>
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height) =>
+        _materialCache.Record(eye, focus, fieldOfView, aspect, height);
+
+    /// <summary>
+    /// <see cref="RecordMaterialCache(Vector3, Vector3, float, float, int)"/> for a 50 degree view of 1920 by 1080.
+    /// </summary>
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus) => RecordMaterialCache(eye, focus, 50 * MathF.PI / 180, 16f / 9, 1080);
 
     /// <summary>
     /// The terrain set of the constants chunk <paramref name="buffer"/>, made the first time (the bakes' own constants).
