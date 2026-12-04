@@ -303,7 +303,7 @@ literally reads `CARAVAN. MILITARY`). Random draws are uniform (`rand()`).
   SQUAD_1 member (gap 10..20, also after the head) followed by its own slaves (gap 5..10). If any member is SQUAD_2, the other
   non-animals take a random x near the front (head r + 5..10 up to 20..40) and step out to one random side by 10..50 until they
   touch nobody; the other animals start diagonally beside column entry i (± the radius sum) and step 2..5 outward until free.
-- RANDOM: everyone at angle 2πu, distance u × 10√n (n = records), then pushed out of earlier circles with a 5 gap (`FUN_140268b70`);
+- RANDOM: a circle at the origin of the head's plain movement radius (no 1.5) goes first; then everyone (the head too) at angle 2πu, distance u × 10√n (n = records), then pushed out of earlier circles with a 5 gap (`FUN_140268b70`);
   slaves (k) the same within √(50k) around (front-most x + √(50k), 0); then up to ceil(n/5) non-animals from the end of the list
   move to x = front-most x + 25 + r as a rear guard.
 

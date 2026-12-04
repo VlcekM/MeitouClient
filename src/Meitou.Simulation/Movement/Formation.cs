@@ -230,7 +230,10 @@ public static class Formation
     {
         var all = new List<FormationMember>(others.Count + 1) { head };
         all.AddRange(others);
-        var circles = new List<(Vector2 At, float R)>();
+
+        // The head's own circle at the origin, of its plain movement radius, comes first (Verified, buildFormation 14026db30): the followers keep
+        // clear of where the head actually is, not only of its scattered record.
+        var circles = new List<(Vector2 At, float R)> { (Vector2.Zero, head.Radius / RadiusScale) };
         Vector2 Polar(float radius)
         {
             float u = draw();
@@ -265,6 +268,8 @@ public static class Formation
             circles.Add((at, s.Radius));
         }
 
+        // The original indexes the circles by the member's index, so with the head's circle first it moves the previous member's circle and
+        // gives that spot to this member (Verified, buildFormation 14026db30).
         int last = all.Count - 1;
         for (int guard = (int)MathF.Ceiling(all.Count / 5f); guard > 0; guard--)
         {
