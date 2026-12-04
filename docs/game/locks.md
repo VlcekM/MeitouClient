@@ -343,7 +343,8 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   Meitou applies the same state to lock-up, opening up and secure bedtime (239).
   **Secure bedtime** (239, list B `!strangers in house, 87`): 87's only provider is 155 Locking up, whose finder (`FUN_1408cb1c0`, **Verified**) ignores
   the hand it is given and takes the first door of the building the character stands in (its faction's), else of its home, that needs locking; so a
-  sleeper whose home is not locked plans `[163, 162, 155, 239]` and locks the door itself before it goes to bed, whatever its package lists. Meitou
+  sleeper whose home is not locked plans `[163, 162, 155, 239]` and locks the door itself before it goes to bed, whatever its package lists
+  (**Observed**: read from the row table and the planner's rules, not run in the original). Meitou
   (`PlanContext.LockUpBeforeBed`): such a 239 wins as the lock-up goal (`WardenGoals`' act-out) under 239's hours, tier and weight; once the house
   flag is set, 239 plans to the bed. **Observed** (#1992's save, Slave Mistress Grace's noble house, `noble house` package: 239 23-8 for Leader
   and Squad, no 155): before, nobody planned 239 and the house stood open all night; after, a member locked the door and Grace and her four

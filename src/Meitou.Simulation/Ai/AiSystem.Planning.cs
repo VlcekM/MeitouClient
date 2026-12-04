@@ -298,8 +298,10 @@ public sealed partial class AiSystem
         /// </summary>
         public AiGoal? LockUpBeforeBed(AiGoal goal, float desire)
         {
-            if (goal.Task.Type != TaskType.GoHomeAndGoToBedSecure || _system._duties?.Has(TaskType.LockAllMyDoors) != true) return null;
-            if (_world.Characters.Cold(_slot) is not { } cold || Locks.WardenGoals.AllDoorsLocked(_world, _slot, cold, _board)) return null;
+            if (goal.Task.Type != TaskType.GoHomeAndGoToBedSecure || _system._duties?.Has(TaskType.LockAllMyDoors) != true)
+                return null;
+            if (_world.Characters.Cold(_slot) is not { } cold || Locks.WardenGoals.AllDoorsLocked(_world, _slot, cold, _board))
+                return null;
             if (_mind.BackedOff(TaskType.LockAllMyDoors, _world.Tick)) return null;
 
             var lockUp = LockUpOf(goal);
