@@ -227,10 +227,10 @@ public class AiTests(ITestOutputHelper output)
 
     static SimWorld Town(int threads, out PopulationData data, PopulationData? given, AiSettings? settings, double startHours = 24 + 13,
             ITickSystem? extra = null,
-        StandardParts more = StandardParts.None)
+        StandardParts more = StandardParts.None, IWalkability? ground = null)
     {
         data = given ?? SyntheticTown.Data(Database());
-        var walk = new OpenGroundWalkability(Ground);
+        var walk = ground ?? new OpenGroundWalkability(Ground);
         var systems = StandardSystems.Build(data, walk, new StandardSystemOptions
         {
             Parts = StandardParts.Population | StandardParts.Movement | StandardParts.Ai | more, SynchronousPaths = true, Ai = settings,
@@ -571,7 +571,7 @@ public class AiTests(ITestOutputHelper output)
     [Fact]
     public void A_town_guard_keeps_its_gate_post_while_the_node_exists()
     {
-        using var world = Town(1, out var data, WithPosts(8, 0, out _), null);
+        using var world = Town(1, out var data, WithPosts(4, 0, out _), null, ground: new DoorGround());
         world.RunTicks(600);
         var (_, mind) = TownGuards(world).First(g => g.Mind.TownPost is not null);
         var board = mind.Squad.Ai!;
@@ -601,7 +601,8 @@ public class AiTests(ITestOutputHelper output)
 
     /// <summary>
     /// The synthetic town for 157 Static town guard: one resident squad whose package gives every member 157 from 6 to 22, a house with beds, and two
-    /// towers north of it with <paramref name="west"/> and <paramref name="east"/> guard posts, 30 apart.
+    /// towers north of it with <paramref name="west"/> and <paramref name="east"/> doors (<see cref="DoorGround"/>), each making two town guard
+    /// posts outside it.
     /// </summary>
     static PopulationData WithPosts(int west, int east, out TownBuilding[] towers)
     {
@@ -609,16 +610,50 @@ public class AiTests(ITestOutputHelper output)
         var package = Rec("116-t", FcsRecordType.AiPackage, "Town guards");
         package.References["Leader AI Goals"] = [Ref("130-t", 6, 22, 0)];
         package.References["Squad AI Goals"] = [Ref("130-t", 6, 22, 0)];
-        var db = SyntheticTown.Database(1, extra: [.. Records(), guard, package], changePatrol: p => p.References["AI packages"] = [Ref("116-t", 0)]);
+        // One door record per door: a building's references to one record count once.
+        var doors = Enumerable.Range(0, Math.Max(west, east)).Select(i => Rec($"door-{i}", FcsRecordType.Building, "Door")).ToArray();
+        FcsRecord TowerRecord(string id, int count)
+        {
+            var record = Rec("b-" + id, FcsRecordType.Building, "Tower");
+            record.References["doors"] = [.. doors.Take(count).Select(d => Ref(d.StringId))];
+            return record;
+        }
+
+        FcsRecord[] extra = [.. Records(), guard, package, .. doors, TowerRecord("tower-w", west), TowerRecord("tower-e", east)];
+        var db = SyntheticTown.Database(1, extra: extra,
+                changePatrol: p => p.References["AI packages"] = [Ref("116-t", 0)]);
         Vector3 At(float dx, float dz) => new(Centre.X + dx, 300, Centre.Z + dz);
-        TownBuilding Tower(string id, float dx, int posts) => new(id, "b-" + id, "Tower", At(dx, 60), 0, false, false,
-            [.. Enumerable.Range(0, posts).Select(i => new HomeSpot(HomeSpotKind.Guard, At(dx + 30 * i, 70), 0) { NodeType = 2 })]);
-        towers = [Tower("tower-w", -150, west), Tower("tower-e", 30, east)];
+        TownBuilding Tower(string id, float dx) => new(id, "b-" + id, "Tower", At(dx, 60), 0, false, false, []);
+        towers = [Tower("tower-w", -150), Tower("tower-e", 30)];
         var house = new TownBuilding("house", "b-house", "House", At(0, -80), 0, false, false,
             [new HomeSpot(HomeSpotKind.Bed, At(-10, -90), 0), new HomeSpot(HomeSpotKind.Bed, At(0, -90), 0),
                     new HomeSpot(HomeSpotKind.Bed, At(10, -90), 0)]);
         return PopulationData.Create(db, [new TownPlacement("inst", "30-t", Centre, null)],
             buildings: new Dictionary<string, List<TownBuilding>> { ["inst"] = [house, .. towers] });
+    }
+
+    /// <summary>
+    /// The open ground of <see cref="Ground"/> with door leaves: door <c>i</c> of any building 10 north of its origin and 60 x <c>i</c> east,
+    /// facing north, so each door's two town guard posts lie 58 north of the building, 60 apart from the next door's.
+    /// </summary>
+    sealed class DoorGround : IWalkability, IDoorGate
+    {
+        /// <summary>
+        /// The ground walked on.
+        /// </summary>
+        readonly OpenGroundWalkability _ground = new(Ground);
+
+        public float GroundHeight(float x, float z) => _ground.GroundHeight(x, z);
+
+        public bool IsWalkable(float x, float z) => _ground.IsWalkable(x, z);
+
+        public PathResult FindPath(Vector3 from, Vector3 to) => _ground.FindPath(from, to);
+
+        public void SetDoorsBlocked(string buildingInstance, bool blocked) { }
+
+        public void ResetDoors() { }
+
+        public DoorSpot? DoorSpotOf(string buildingRecordId, int doorIndex) => new(new Vector3(60 * doorIndex, 0, 10), Vector3.UnitZ, 15);
     }
 
     /// <summary>
@@ -635,24 +670,24 @@ public class AiTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// 157 Static town guard holds a guard post of its town (docs/game/ai-tasks.md "Town goals"): of a squad of four or more on 157, three draw the
-    /// town's three posts, one each, and stand at them; the others hold none. Catches the goal aimed at the home building's spots (the members stayed
+    /// 157 Static town guard holds a guard post of its town (docs/game/ai-tasks.md "Town goals"): of a squad of three or more on 157, two draw
+    /// the town's two posts (one door's), one each, and stand at them; the others hold none. Catches the goal aimed at the home building's spots (the members stayed
     /// at their own posts, as a gate's stayed at its gate) and two members drawn onto one post.
     /// </summary>
     [Fact]
     public void Town_guards_take_different_free_posts_of_their_town()
     {
-        using var world = Town(1, out _, WithPosts(2, 1, out var towers), null);
+        using var world = Town(1, out _, WithPosts(1, 0, out var towers), null, ground: new DoorGround());
         world.RunTicks(900);
         var guards = TownGuards(world);
 
-        Assert.True(guards.Count >= 4, $"{guards.Count} members on 157");
+        Assert.True(guards.Count >= 3, $"{guards.Count} members on 157");
 
         var holders = guards.Where(g => g.Mind.TownPost is not null).ToList();
         var posts = holders.Select(g => g.Mind.TownPost!.Value).ToList();
 
-        Assert.Equal(3, posts.Distinct().Count());
-        Assert.Equal(3, holders.Count);
+        Assert.Equal(2, posts.Distinct().Count());
+        Assert.Equal(2, holders.Count);
         Assert.All(posts, p => Assert.Contains(p.Building, towers));
         Assert.All(holders, g => Assert.InRange(Off(world, g.Id, g.Mind.TownPost!.Value.Spot.Position), 0, 13));
     }
@@ -666,7 +701,7 @@ public class AiTests(ITestOutputHelper output)
     [Fact]
     public void A_town_guard_keeps_its_post_until_its_goal_ends()
     {
-        using var world = Town(1, out _, WithPosts(4, 4, out _), null);
+        using var world = Town(1, out _, WithPosts(2, 2, out _), null, ground: new DoorGround());
         world.RunTicks(300);
         var held = TownGuards(world).ToDictionary(g => g.Id, g => g.Mind.TownPost);
 
@@ -698,7 +733,7 @@ public class AiTests(ITestOutputHelper output)
     [Fact]
     public void A_carrying_town_guard_puts_the_body_down_first_and_then_guards_its_post()
     {
-        using var world = Town(1, out _, WithPosts(2, 1, out _), null, more: StandardParts.Carry);
+        using var world = Town(1, out _, WithPosts(1, 1, out _), null, more: StandardParts.Carry, ground: new DoorGround());
         world.RunTicks(600);
         var (guard, mind) = TownGuards(world).First(g => g.Mind.TownPost is not null);
         var post = mind.TownPost!.Value.Spot.Position;
