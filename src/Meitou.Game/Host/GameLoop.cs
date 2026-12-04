@@ -1335,6 +1335,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void PointerDown(EngineButton? physical, Vector2 at)
     {
+        if (physical is { } down) host.Session.Input.SetPointer(down, true);
         if (_photo.Active)
         {
             PhotoPointerDown(physical, at);
@@ -1411,6 +1412,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void PointerUp(EngineButton? physical, Vector2 at)
     {
+        if (physical is { } up) host.Session.Input.SetPointer(up, false);
         if (_photo.Active)
         {
             _photo.Panel.MouseUp();

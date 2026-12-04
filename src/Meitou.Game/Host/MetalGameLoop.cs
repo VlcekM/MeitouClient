@@ -2300,6 +2300,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             if (host.Covered) return;
             if (KeyMap.Map(button) is not { } mapped) return;
+            host.Session.Input.SetPointer(mapped, true);
             var at = Pixels(mouse.Position);
             if (_settings?.MouseDown(at, mapped) == true) return;
             if (_settings?.Contains(at) == true) return;
@@ -2332,6 +2333,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         };
         mouse.MouseUp += (_, button) =>
         {
+            if (KeyMap.Map(button) is { } up) host.Session.Input.SetPointer(up, false);
             if (host.Covered) return;
             bool menuClick = _debugMenuClick;
             _debugMenuClick = false;
