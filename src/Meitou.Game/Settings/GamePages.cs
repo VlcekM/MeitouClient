@@ -308,22 +308,9 @@ sealed class GamePages(SettingsMenu menu)
     Slider SquadXpSlider => _squadXpSlider ??= XpRate("Squad XP", () => menu.Config.SquadXp, SetSquadXp);
 
     /// <summary>
-    /// Sets Squad XP and the label that shows it (<see cref="PlayerInterface.XpLabel"/>).
+    /// Sets Squad XP.
     /// </summary>
-    void SetSquadXp(float value)
-    {
-        menu.Config.SquadXp = value;
-        menu.Player.XpLabel = SkillXp.Label(menu.Config);
-    }
-
-    /// <summary>
-    /// Shows or hides the Squad XP label (<see cref="UserConfig.ShowSquadXp"/>).
-    /// </summary>
-    void ShowSquadXp(bool on)
-    {
-        menu.Config.ShowSquadXp = on;
-        menu.Player.XpLabel = SkillXp.Label(menu.Config);
-    }
+    void SetSquadXp(float value) => menu.Config.SquadXp = value;
 
     /// <summary>
     /// The others' XP slider, marked at the game's rate.
@@ -1063,9 +1050,6 @@ sealed class GamePages(SettingsMenu menu)
                 "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP.",
                 Slider: slider, Raw: SkillXp.Raw(skill.Stat)));
         }
-
-        result.Add(new("Show Squad XP", "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play.",
-            Toggle: new("Show Squad XP", () => menu.Config.ShowSquadXp, ShowSquadXp, OnOff: true)));
 
         result.Add(new(OthersXpSlider.Label,
             "The same for everyone outside your faction: other factions, enemies and wild animals (the game: 1x).", Slider: OthersXpSlider));

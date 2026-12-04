@@ -5481,12 +5481,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "原版（与原版游戏一致）：要与柜台后的店主交谈或交易时，你的角色常常会绕过柜台走到店主身后。Meitou：可以从柜台的顾客一侧与店主交谈。"
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "其倍率现已移至高级设置中的 Squad XP（展开可为每项技能单独设置）以及“显示 Squad XP”"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "其倍率现已移至高级设置中的 Squad XP（展开可为每项技能单独设置）"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "其各技能倍率现位于高级设置中的 Squad XP 下，其 XP 标签则为“显示 Squad XP”"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "其各技能倍率现位于高级设置中的 Squad XP 下"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -5495,14 +5495,6 @@ msgstr "你的角色及派系其他成员的学习速度：每项技能和属性
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "此技能对你的派系单独生效的倍率，取代 Squad XP。拖到最左侧（Squad XP）时跟随 Squad XP。"
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "显示 Squad XP"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "游戏中在屏幕左上角显示 Squad XP 倍率（“XP x10”）。"
 
 #. machine-translated
 msgid "STRENGTH"

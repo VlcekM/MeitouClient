@@ -8,7 +8,7 @@ namespace Meitou.Modding;
 
 /// <summary>
 /// The settings of the two Player-Only XP mods as Meitou's Squad XP takes them in (<see cref="BuiltInMods"/>, docs/formats/rekenshi.md): the main
-/// multiplier, each skill's own (<see cref="UserConfig.SquadSkillXp"/>) and the "XP x10" label (<see cref="UserConfig.ShowSquadXp"/>).
+/// multiplier and each skill's own (<see cref="UserConfig.SquadSkillXp"/>).
 /// </summary>
 static class XpModSettings
 {
@@ -41,39 +41,33 @@ static class XpModSettings
     }
 
     /// <summary>
-    /// The mods' defaults: the main multiplier 10 (when <paramref name="main"/>), every skill following it, the label on.
+    /// The mods' defaults: the main multiplier 10 (when <paramref name="main"/>), every skill following it.
     /// </summary>
     static void Defaults(UserConfig config, bool main)
     {
         if (main) config.SquadXp = DefaultXpMod;
         config.SquadSkillXp.Clear();
-        config.ShowSquadXp = true;
     }
 
     /// <summary>
-    /// Takes in the port's saved settings where they have a value: <c>Multiplier</c>, each skill's own (0 or more; below follows) and
-    /// <c>ShowIndicator</c>.
+    /// Takes in the port's saved settings where they have a value: <c>Multiplier</c> and each skill's own (0 or more; below follows).
     /// </summary>
     static void AdoptSaved(UserConfig config, Dictionary<string, string> saved, bool main)
     {
         if (main && Number(saved.GetValueOrDefault("Multiplier")) is { } multiplier) config.SquadXp = Clamped(multiplier);
         foreach (var (_, stat, portSetting, _) in SkillXp.Skills)
             if (Number(saved.GetValueOrDefault(portSetting)) is { } own) SetSkill(config, stat, own);
-
-        if (bool.TryParse(saved.GetValueOrDefault("ShowIndicator"), out bool show)) config.ShowSquadXp = show;
     }
 
     /// <summary>
     /// Takes in the plugin's file where it has a value: <c>xp_multiplier</c>, each skill's <c>stat_&lt;SKILL&gt;</c> (0 or more, as the port wrote
-    /// them; below follows) and <c>show_hud</c> (0 is off).
+    /// them; below follows).
     /// </summary>
     static void AdoptFile(UserConfig config, Dictionary<string, float> file, bool main)
     {
         if (main && file.TryGetValue("xp_multiplier", out float multiplier)) config.SquadXp = Clamped(multiplier);
         foreach (var (_, stat, _, pluginKey) in SkillXp.Skills)
             if (file.TryGetValue("stat_" + pluginKey, out float own)) SetSkill(config, stat, own);
-
-        if (file.TryGetValue("show_hud", out float show)) config.ShowSquadXp = show != 0;
     }
 
     /// <summary>

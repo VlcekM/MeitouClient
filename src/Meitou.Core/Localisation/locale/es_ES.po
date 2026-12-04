@@ -4635,12 +4635,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "Original, como en el juego: para hablar o comerciar con un tendero que está tras un mostrador, tu personaje suele rodear el mostrador para ponerse detrás de él. Meitou: se puede llegar a los tenderos desde el lado del cliente del mostrador."
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "sus multiplicadores ahora son XP del escuadrón en los ajustes avanzados (ábrelo para ver el de cada habilidad) y Mostrar XP del escuadrón"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "sus multiplicadores ahora son XP del escuadrón en los ajustes avanzados (ábrelo para ver el de cada habilidad)"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "sus multiplicadores por habilidad ahora están en XP del escuadrón en los ajustes avanzados, y su etiqueta de XP es Mostrar XP del escuadrón"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "sus multiplicadores por habilidad ahora están en XP del escuadrón en los ajustes avanzados"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -4649,14 +4649,6 @@ msgstr "Lo rápido que aprenden tus personajes y el resto de tu facción: cada g
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "El multiplicador propio de esta habilidad para tu facción, en lugar de XP del escuadrón. Totalmente a la izquierda (XP del escuadrón) sigue a XP del escuadrón."
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "Mostrar XP del escuadrón"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "Muestra el multiplicador de XP del escuadrón (\"XP x10\") en la parte superior izquierda de la pantalla durante la partida."
 
 #. machine-translated
 msgid "STRENGTH"

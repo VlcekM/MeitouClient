@@ -27,12 +27,12 @@ static class BuiltInMods
     /// <summary>
     /// What the XP mods' notice says became of their settings.
     /// </summary>
-    const string XpTaken = "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP";
+    const string XpTaken = "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)";
 
     /// <summary>
     /// What the XP mods' second notice says (their settings were taken in before Squad XP had a multiplier per skill).
     /// </summary>
-    const string XpTakenAgain = "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP";
+    const string XpTakenAgain = "its per-skill multipliers are now under Squad XP in the Advanced settings";
 
     /// <summary>
     /// The mods Meitou covers.
