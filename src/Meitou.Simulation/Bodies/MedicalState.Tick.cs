@@ -335,9 +335,9 @@ public sealed partial class MedicalState
         // R: M / 100 x the organic or robotic rate; a stump's is twice the organic rate, without M / 100.
         float r = p.Limb == LimbState.Stump ? rates.Organic * 2 : m / 100 * (isRobotic ? rates.Robotic : rates.Organic);
 
-        // The hit-focus multiplier decays towards 1 while the flesh is not negative, and is reset once it is.
-        if (p.Flesh < 0) p.HitMult = 1;
-        else if (p.HitMult > 1) p.HitMult = MathF.Max(1, p.HitMult - 0.01f * dtb);
+        // The hit-focus multiplier (FUN_14064f5c0, Verified decompile): only while above 1, it falls 0.01 a second (no floor) while the flesh is not
+        // negative, and is reset to 1 once it is. A part a blow left at 0 (flesh gone) stays out of the hit roll even after it heals.
+        if (p.HitMult > 1) p.HitMult = p.Flesh < 0 ? 1 : p.HitMult - 0.01f * dtb;
 
         // Self healing (the race's): untreated damage becomes treated at 0.4 of the heal speed, in place of degenerating.
         if (p.SelfHealing && rates.Conscious && p.Flesh - p.Stun < m - p.Bandage)
