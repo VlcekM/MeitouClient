@@ -890,9 +890,10 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   floors over it (a ruin's storeys, a rock's top) is refused and drawn again rather than moved (engine choice), and each member is made on the ground
   surface at its own offset (`BuiltSquad.Grounded`). **Observed** headless (#731 save, `Nest of Beak Things` beside the Crater's Ancient Citadel): a
   spot under the citadel has navmesh only at 1910 and 1969 over terrain 1606.
-  Weight of a `homeless spawns` entry: `max(0, v0 - k x n)` (times `FUN_1402dd530`, a constant 1), n = the living platoons of that faction and template in the **whole world**,
-  loaded or not (`FUN_1406b9d10`), k = (sum of the list's v0) / (loaded zones x P x `homeless spawn amount`), the zone count being the size of the zone manager's loaded-zone map
-  (`+0x168128`, read by the zone loops; Meitou divides by ceil(P x amount) instead of P x amount, since a sector makes that many at once: engine choice). So a template is held to its share v0 / sum of the loaded world's squads. Meitou: `WorldShareOf` (living squads, unloaded platoons, kept wild squads, town residents of the same template included as in the original; the zones are the active ones).
+  Weight of a `homeless spawns` entry: `max(0, v0 - k x n)` (times `FUN_1402dd530`, a constant 1), n = the platoons in that faction's list of that template with a squad object
+  (`+0x1d8`, so loaded: an unloaded one, a nest's kept squad included, does not count) that `FUN_140793160(squad, 0)` does not pass (`FUN_1406b9d10`;
+  the keep-test argument is 0, the town argument null), k = (sum of the list's v0) / (loaded zones x P x `homeless spawn amount`), the zone count being the size of the zone manager's loaded-zone map
+  (`+0x168128`, read by the zone loops; Meitou divides by ceil(P x amount) instead of P x amount, since a sector makes that many at once: engine choice). So a template is held to its share v0 / sum of the loaded world's squads. Meitou: `WorldShareOf` (the squads in the world with someone alive, town residents of the same template and faction included as in the original; the zones are the active ones).
   Frequency of a kind is therefore its share of the list: on the Leviathan Coast with the user's mods the five leviathan templates are 11 of 138 (**Observed**, data).
 - **Patrol task** (`Task_Patrol`, loaded; **Verified** by code and disassembly unless marked): the platoon's `PatrolInfo` (+0x1e8: biome
   group, has-home flag and home town position, sector range near/far, `patrol approaches towns`, a smell factor) is made once; the
