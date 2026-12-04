@@ -264,6 +264,7 @@ public sealed partial class World : IDisposable
             OffscreenFightRules.Register(this._systems[k], k);
             ExperienceFilters.Register(this._systems[k], k);
             CrimeObservers.Register(this._systems[k], k);
+            BountyPaymentObservers.Register(this._systems[k], k);
             NeedRateFilters.Register(this._systems[k], k);
             HealthObservers.Register(this._systems[k], k);
             StateObservers.Register(this._systems[k], k);
@@ -697,6 +698,11 @@ public sealed partial class World : IDisposable
     /// The systems told of crimes (<see cref="Crime.ICrimeObserver"/>).
     /// </summary>
     internal Crime.CrimeObservers CrimeObservers { get; } = new();
+
+    /// <summary>
+    /// The systems told of native bounty payments (<see cref="Crime.IBountyPaymentObserver"/>).
+    /// </summary>
+    internal Crime.BountyPaymentObservers BountyPaymentObservers { get; } = new();
     /// <summary>
     /// The systems asked about the rates of characters' needs (<see cref="Bodies.INeedRateFilter"/>).
     /// </summary>
@@ -1094,6 +1100,7 @@ public sealed partial class World : IDisposable
         OffscreenFightRules.Register(system, _systems.Count - 1);
         ExperienceFilters.Register(system, _systems.Count - 1);
         CrimeObservers.Register(system, _systems.Count - 1);
+        BountyPaymentObservers.Register(system, _systems.Count - 1);
         NeedRateFilters.Register(system, _systems.Count - 1);
         HealthObservers.Register(system, _systems.Count - 1);
         StateObservers.Register(system, _systems.Count - 1);
@@ -1844,6 +1851,7 @@ public sealed partial class World : IDisposable
         OffscreenFightRules.HashFaults(ref h);
         ExperienceFilters.HashFaults(ref h);
         CrimeObservers.HashFaults(ref h);
+        BountyPaymentObservers.HashFaults(ref h);
         NeedRateFilters.HashFaults(ref h);
         HealthObservers.HashFaults(ref h);
         StateObservers.HashFaults(ref h);
