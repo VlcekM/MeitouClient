@@ -1175,13 +1175,35 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
-    /// The finder of a 58, 57 or 250 entry and its value: <c>FUN_14099f690</c> with flag 0 or 1 (<see cref="FindPatient"/>), the splint finder
-    /// <c>FUN_14099e240</c> (<see cref="SplintPick"/>).
+    /// The finder of a 58, 57 or 250 entry and its value: <c>FUN_14099f690</c> with flag 0 (<see cref="FindPatient"/>), Robotics'
+    /// (<see cref="RoboticsPick"/>), the splint finder <c>FUN_14099e240</c> (<see cref="SplintPick"/>).
     /// </summary>
-    (int Slot, float Score) JobEntryPick(World world, int slot, SquadGoals taken, TaskType row) =>
-        row == TaskType.SplintJob
-            ? SplintPick(world, slot, taken)
-            : FindPatient(world, slot, taken, robotics: row == TaskType.JobRepairRobot);
+    (int Slot, float Score) JobEntryPick(World world, int slot, SquadGoals taken, TaskType row) => row switch
+    {
+        TaskType.SplintJob => SplintPick(world, slot, taken),
+        TaskType.JobRepairRobot => RoboticsPick(world, slot, taken),
+        _ => FindPatient(world, slot, taken, robotics: false),
+    };
+
+    /// <summary>
+    /// The Robotics job's pick: <c>FUN_14099f690</c> with flag 1 takes organic patients too (with a first aid kit held), but the job's effect is
+    /// <c>!133</c> (60 Repairing), which an organic patient already meets, so the job treats only a pick that needs robot first aid
+    /// (<see cref="NeedsRobotAid"/>); none otherwise (<b>Observed</b>, the original 1.0.65 through the Kenshi harness, #1962: a skeleton with
+    /// Robotics then Operating machine, a first aid kit and a repair kit went to its machine past a knocked-out human squad mate 8 units away).
+    /// </summary>
+    (int Slot, float Score) RoboticsPick(World world, int slot, SquadGoals taken)
+    {
+        var pick = FindPatient(world, slot, taken, robotics: true);
+        if (pick.Slot < 0 || !NeedsRobotAid(world.Characters.Cold(pick.Slot)!)) return (-1, 0);
+
+        return pick;
+    }
+
+    /// <summary>
+    /// State 133 <c>needsFirstAid_robot</c> (<c>FUN_14099da00</c>, <b>Verified</b>): a patient of a robot race whose robot first aid need is above
+    /// <see cref="MedicalState.AidNeedFloor"/>.
+    /// </summary>
+    bool NeedsRobotAid(CharacterCold c) => c.Race is { IsRobot: true } && AidNeed(c, robotKit: true) > MedicalState.AidNeedFloor;
 
     /// <summary>
     /// The row providing a medic job row's effect (TaskData lists, <c>FUN_140319a60</c>): 58's <c>!22</c> is 25 First aid's, 57's <c>!133</c> 60
@@ -1295,15 +1317,9 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
-    /// The patient a medic job's finder picks now (<see cref="FindSplint"/> for Splint Rigging, else <see cref="FindPatient"/>); -1 for none.
+    /// The patient a medic job's finder picks now (<see cref="JobEntryPick"/>); -1 for none.
     /// </summary>
-    int JobPick(World world, int slot, TaskType type)
-    {
-        var taken = SquadGoals.Of(world);
-        if (type == TaskType.SplintJob) return FindSplint(world, slot, taken);
-
-        return FindPatient(world, slot, taken, robotics: type == TaskType.JobRepairRobot).Slot;
-    }
+    int JobPick(World world, int slot, TaskType type) => JobEntryPick(world, slot, SquadGoals.Of(world), type).Slot;
 
     /// <summary>
     /// Whether a running job's treatment goes on with the finder's <paramref name="pick"/>: it is the patient treated, or the patient treated
