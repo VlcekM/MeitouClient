@@ -612,12 +612,15 @@ public static class PlayerOrders
 
     /// <summary>
     /// A move's walk reached its point (the character's own partition): the character turns to the move's <see cref="OrderEntry.Facing"/> if it
-    /// has one, and the move leaves the queue; a queued move after it starts at once, as the move-only queue did (the path is asked for next tick).
+    /// has one (or to <see cref="CharacterCold.ArrivalFacing"/>, kept when the order step popped the move short of its point), and the move leaves
+    /// the queue; a queued move after it starts at once, as the move-only queue did (the path is asked for next tick).
     /// False when the walk was no queued order's move.
     /// </summary>
     internal static bool Arrived(CharacterCold cold, ref CharacterHot n)
     {
         var q = cold.OrderQueue;
+        if (cold.ArrivalFacing is { } kept && cold.OrderMove) n.Yaw = kept;   // its move left the queue within 12 of its point (PopDone)
+        cold.ArrivalFacing = null;
         if (!cold.OrderMove || q.Front is not { IsMove: true, Started: true } done) return false;
 
         if (done.Facing is { } facing) n.Yaw = facing;
@@ -747,7 +750,12 @@ public static class PlayerOrders
         if (Step(world, slot) is not { } step) return;
 
         if (step.EndsTask && !step.Front.IsMove) TaskStart.End(world, slot, TaskEnd.Done);
-        if (q.Front == step.Front) q.PopFront();
+        if (q.Front != step.Front) return;
+
+        // A move popped within 12 of its point walks on (above): its facing waits for the walk's end (Arrived).
+        if (step.Front is { IsMove: true, Started: true, Facing: { } facing } && world.Characters.Cold(slot)!.OrderMove)
+            world.Characters.Cold(slot)!.ArrivalFacing = facing;
+        q.PopFront();
     }
 
     /// <summary>

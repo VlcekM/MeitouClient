@@ -1158,6 +1158,11 @@ public sealed class CharacterCold
     /// set for tasks 29 and 40 only): cleared by any other <see cref="MovementSystem.GoTo"/>. Runtime only.
     /// </summary>
     public bool OrderMove { get; set; }
+    /// <summary>
+    /// The yaw the running order walk turns to at its end (<see cref="MoveOrder.Facings"/>), kept here when the order step pops the move within 12 of
+    /// its point while the walk goes on (<see cref="PlayerOrders.Arrived"/>); null: none. Cleared by any other walk. <b>Engine</b>, runtime only.
+    /// </summary>
+    public float? ArrivalFacing { get; set; }
 
     /// <summary>
     /// The tick its stumble clip ends (combat's StunUntil, set at each interrupting hit): until then it neither walks nor works (docs/game/combat.md

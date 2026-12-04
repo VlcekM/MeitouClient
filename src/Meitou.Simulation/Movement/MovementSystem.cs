@@ -281,6 +281,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ref var n = ref table.Next[slot];
         var cold = table.Cold(slot)!;
         cold.OrderMove = false;
+        cold.ArrivalFacing = null;
         cold.ArriveWithin = 0;
         cold.BlockedRepaths = 0;
         cold.BlockedRetryTick = 0;
