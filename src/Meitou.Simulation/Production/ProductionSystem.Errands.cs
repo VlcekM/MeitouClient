@@ -261,7 +261,8 @@ public sealed partial class ProductionSystem
         /// An intruder job of a character that carries a body with no carrying out under way (it was broken off, or the body was lifted otherwise):
         /// the desire of 224 / 274 is 2.0 for any carried character the carrier does not regard as friendly (<c>FUN_1405a13a0</c>, <b>Verified</b>),
         /// so the carrying out starts again from where the carrier stands (<see cref="CarryOutGoal"/>), unless a gate shuts its walk
-        /// (<see cref="CarryOutShut"/>).
+        /// (<see cref="CarryOutShut"/>). 274 does not run for a body in no town: its list A 164 (<c>FUN_140598fa0</c>, <b>Verified</b>) holds then, so
+        /// the carrier keeps it (#2001).
         /// </summary>
         DecisionCheck CarriedOut(World world, int slot, int k, CharacterCold cold, ErrandKind kind)
         {
@@ -270,7 +271,7 @@ public sealed partial class ProductionSystem
             if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { } body) return DecisionCheck.No("carrying");
             if (owner.Carry!.Friendly(cold, body)) return DecisionCheck.No("carrying a friend");
 
-            var goal = owner.CarryOutGoal(world, slot, kind);
+            if (owner.CarryOutGoal(world, slot, kind) is not { } goal) return DecisionCheck.No("in no town");
             if (CarryOutShut(world, slot, cold, kind, goal)) return DecisionCheck.No("shut out by a gate");
 
             _found = (world.Tick, slot, k, cold.Carrying, goal);
@@ -917,15 +918,15 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The goal of a carrying out started again by a carrier already holding the body: outside the player's building or town it stands in, as the
-    /// finders' goals; where it stands when it is in none, so the body is let go at once (engine choice: Meitou's home building is the one the
-    /// carrier stands in).
+    /// finders' goals. Out of a building, where it stands when it is in none, so the body is let go at once (engine choice: Meitou's home building
+    /// is the one the carrier stands in); out of a town, null when it is in no town of the player's (274's list A 164 holds for a body in no town).
     /// </summary>
-    Vector2 CarryOutGoal(World world, int slot, ErrandKind kind)
+    Vector2? CarryOutGoal(World world, int slot, ErrandKind kind)
     {
         var at = world.Characters.Next[slot].Position;
         var here = new Vector2(at.X, at.Z);
         var cold = world.Characters.Cold(slot)!;
-        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold) is { } town ? OutsideTownGoal(world, town) : here;
+        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold) is { } town ? OutsideTownGoal(world, town) : null;
         return EnclosedAt(world, at) is { } site ? OutsideGoal(world, site, kind) : here;
     }
 
