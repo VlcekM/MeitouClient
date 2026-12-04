@@ -560,10 +560,6 @@ sealed class UserConfig
     /// </summary>
     public Dictionary<string, float> SquadSkillXp { get; set; } = [];
     /// <summary>
-    /// The Squad XP multiplier ("XP x10") at the top left of the screen during play (Advanced settings "Show Squad XP"; off).
-    /// </summary>
-    public bool ShowSquadXp { get; set; }
-    /// <summary>
     /// What every other character's XP gains are multiplied by (Advanced settings "Others' XP"; 1, as in the game).
     /// </summary>
     public float OthersXp { get; set; } = 1;

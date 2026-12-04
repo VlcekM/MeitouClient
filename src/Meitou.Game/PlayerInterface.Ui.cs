@@ -52,10 +52,6 @@ sealed partial class PlayerInterface
     /// </summary>
     IDisposable? _uiRegistration;
     /// <summary>
-    /// The Squad XP label's registration (<see cref="SquadXpLabel"/>), removed in <see cref="DisposeUi"/>.
-    /// </summary>
-    IDisposable? _xpLabelRegistration;
-    /// <summary>
     /// Paints the arranged controls; null before <see cref="CreateUiPainter"/> or after <see cref="DisposeUi"/>.
     /// </summary>
     internal UiPainter? UiPainter;
@@ -231,7 +227,6 @@ sealed partial class PlayerInterface
         _uiHost.Diagnostic += d => Console.Error.WriteLine($"ui        {d.Extension} {d.Operation}: {d.Error.Message}");
         _uiHost.Measurer = MeasureCaption;
         _uiRegistration = _uiHost.Register(new PlayerUiExtension(ExecuteUiAction));
-        _xpLabelRegistration = _uiHost.Register(new SquadXpLabel(() => XpLabel));
     }
 
     /// <summary>
@@ -277,8 +272,6 @@ sealed partial class PlayerInterface
         UiPainter = null;
         _uiRegistration?.Dispose();
         _uiRegistration = null;
-        _xpLabelRegistration?.Dispose();
-        _xpLabelRegistration = null;
         ShownText.Remove(_uiHost);
     }
 

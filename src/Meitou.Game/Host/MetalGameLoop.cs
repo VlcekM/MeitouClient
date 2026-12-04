@@ -1194,7 +1194,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
             FeedbackButtonInPlay = host.Config.FeedbackButton,
-            XpLabel = Settings.SkillXp.Label(host.Config),
         };
         _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;
         _hud.MemoryWarning.Enabled = host.Config.MemoryWarning;

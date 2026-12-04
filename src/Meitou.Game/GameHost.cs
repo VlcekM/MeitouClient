@@ -933,7 +933,6 @@ sealed partial class GameHost(
         Player.FeedbackButtonInPlay = Config.FeedbackButton;
         Player.MemoryWarning.GuardActive = () => Gpu.Guard?.Active == true;
         Player.MemoryWarning.Enabled = Config.MemoryWarning;
-        Player.XpLabel = SkillXp.Label(Config);
         Player.Frontend.FixLoadButton = Config.FixLoadButton;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings;
         Player.InventoryWindows.RotateItems = Config.RotateItems;

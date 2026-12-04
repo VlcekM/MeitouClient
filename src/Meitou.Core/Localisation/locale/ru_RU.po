@@ -4637,12 +4637,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "Оригинал, как в игре: чтобы поговорить или поторговать с торговцем за прилавком, ваш персонаж часто обходит прилавок и встаёт позади него. Meitou: к торговцам можно обратиться со стороны покупателя."
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "его множители теперь — «Опыт отряда» в расширенных настройках (откройте его, чтобы задать свой для каждого навыка) и «Показывать опыт отряда»"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "его множители теперь — «Опыт отряда» в расширенных настройках (откройте его, чтобы задать свой для каждого навыка)"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "его множители для отдельных навыков теперь находятся в разделе «Опыт отряда» расширенных настроек, а его метка опыта — «Показывать опыт отряда»"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "его множители для отдельных навыков теперь находятся в разделе «Опыт отряда» расширенных настроек"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -4651,14 +4651,6 @@ msgstr "Как быстро учатся ваши персонажи и оста
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "Собственный множитель этого навыка для вашей фракции вместо опыта отряда. В крайнем левом положении (Опыт отряда) он следует опыту отряда."
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "Показывать опыт отряда"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "Показывает множитель опыта отряда («XP x10») в левом верхнем углу экрана во время игры."
 
 #. machine-translated
 msgid "STRENGTH"
