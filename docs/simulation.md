@@ -1823,6 +1823,8 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   weight 1.4 (0.42 for a player dog of 0.4-0.95), the chooser weighs every urgent goal before the job list (`chooseGoal` `FUN_140510ef0`, **Verified**), and Protect allies for a
   charge more than 32 away is near 0 (its distance weighing, [precedence](game/ai-tasks.md#precedence)); only an attack on the dog itself (32 Self preservation, 0.7 to 1) beats it
   (**Observed**, headless probe of a feedback report's save: the dog sprinted off with a limb while its charge was knocked out 220 away, #1593).
+  An NPC squad's bonedog (such as `Bounty hunters wandering between towns`, spawned at age 0.7-0.9 under `Wandering from town to town`, whose `141 Follow leader` is non-urgent at weight 1 and desire 0.5)
+  likewise falls behind its travelling squad to fetch and play with limbs (urgent 277/278; 277's hunger gate starts only above age 0.9) and to eat corpses in sight (non-urgent 230 at weight 1 and desire 1 with no hunger check, beating 141's 0.5; **Verified**, merged base data and decompiled desires; **Observed**, headless probe of a feedback save where the dog ate a corpse 5536 behind its leader, #1958).
 - **Food on the ground** (259, a player-faction animal's own goal, [eating](game/character-stats.md#eating)): AI slot 25's desire, the nearest free food within 100, then 277's
   pick-up of it, marked fetched to eat (`CharacterCold.FetchingFood`), done once it ends. Meitou also offers a player animal a severed limb when no food lies near
   (`World.AnimalsEatLimbs`, [eating](game/character-stats.md#eating)).
