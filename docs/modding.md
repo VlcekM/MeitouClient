@@ -669,6 +669,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   pending crime is touched and no message posted. It returns the entry's new amount, -1 for an amount of 0 or less, a character not in the world
   or a faction with no booking faction. `CrimeSystem.ClearBounty(world, character, faction)` removes that entry and returns its amount (0:
   none); relations and recognition stay. Both are for serial phases and `IWorldReady`, once per event. Engine API, not in the original.
+- **Bounty payments:** a registered system implementing `IBountyPaymentObserver` (`Meitou.Simulation.Crime`) receives
+  `BountyPaid(World, in BountyPayment)` once for a positive native payout, after the money reaches the player and the bounty is marked
+  claimed. It applies to a desk claim or a cage handover. The event gives the tick, claimant, target, paying faction (the desk
+  speaker's or cage owner's faction), and actual cats paid. Observers run serially in system order. They may read the world and
+  update their own hashed state. Gameplay changes go through commands. A throwing observer is disabled for that world and the
+  fault enters its state hash.
 - **Items used up:** a registered system implementing `IItemUseObserver` receives `ItemUsedUp(World, in ItemUsed)` inside the step that
   used an item, once the item has changed: the tick, the `ItemUseKind`, the item record's string id, the user (none for a machine, a
   research order or an upgrade pulling from the building's own stock), the building it went into or came from (a construction, machine or
