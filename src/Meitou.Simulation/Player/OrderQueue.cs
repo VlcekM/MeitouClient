@@ -186,6 +186,11 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// </summary>
     public Vector3 TaskPoint { get; init; }
     /// <summary>
+    /// The yaw a move turns the character to when its walk reaches <see cref="Point"/> (<see cref="MoveOrder.Facings"/>); null: the way it walked.
+    /// Not saved. <b>Engine</b>, not in the original.
+    /// </summary>
+    public float? Facing { get; init; }
+    /// <summary>
     /// The owner's own data for the order (null: none); see <see cref="IOrderOwner.SaveKind"/> for how it is saved.
     /// </summary>
     public object? Detail { get; init; }
@@ -326,6 +331,7 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
             hasher.Add(e.Site is { } site ? Rng.StableHash(site) : 0UL);
             hasher.Add(e.Point);
             if (e.Reach is { } reach) hasher.Add(reach);
+            if (e.Facing is { } facing) hasher.Add(facing);
         }
     }
 }
@@ -605,13 +611,16 @@ public static class PlayerOrders
     }
 
     /// <summary>
-    /// A move's walk reached its point (the character's own partition): the move leaves the queue; a queued move after it starts at once, as the
-    /// move-only queue did (the path is asked for next tick). False when the walk was no queued order's move.
+    /// A move's walk reached its point (the character's own partition): the character turns to the move's <see cref="OrderEntry.Facing"/> if it
+    /// has one, and the move leaves the queue; a queued move after it starts at once, as the move-only queue did (the path is asked for next tick).
+    /// False when the walk was no queued order's move.
     /// </summary>
     internal static bool Arrived(CharacterCold cold, ref CharacterHot n)
     {
         var q = cold.OrderQueue;
-        if (!cold.OrderMove || q.Front is not { IsMove: true, Started: true }) return false;
+        if (!cold.OrderMove || q.Front is not { IsMove: true, Started: true } done) return false;
+
+        if (done.Facing is { } facing) n.Yaw = facing;
         q.PopFront();
         if (q.Front is not { IsMove: true } next) return false;
         next.Started = next.Tried = true;

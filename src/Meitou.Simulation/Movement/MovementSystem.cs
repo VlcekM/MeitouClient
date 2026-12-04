@@ -473,8 +473,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// <see cref="MoveOrder"/>: each of the characters (the selection when empty) gets a move to its point (<see cref="MovePoints"/>); a prisoner
-    /// keeps it queued, a sleeper gets up.
+    /// <see cref="MoveOrder"/>: each of the characters (the selection when empty) gets a move to its point (<see cref="MovePoints"/>), with its
+    /// facing on arrival when <see cref="MoveOrder.Facings"/> lists it; a prisoner keeps it queued, a sleeper gets up.
     /// </summary>
     void GiveMove(World world, MoveOrder order)
     {
@@ -484,6 +484,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var who = order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray();
         var slots = new List<int>();
         var own = new List<Vector3?>();
+        var facings = new List<float?>();
 
         foreach (var id in who)
         {
@@ -492,13 +493,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             slots.Add(found);
             own.Add(order.Points is { } given && given.TryGetValue(id, out var mine) ? mine : null);
+            facings.Add(FacingOf(order, id));
         }
 
         var points = MovePoints(world, slots, order.Target, own);
 
         if (world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
-        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued);
+        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued, facings[k]);
     }
+
+    /// <summary>
+    /// The yaw <paramref name="order"/> turns <paramref name="id"/> to on arrival (<see cref="MoveOrder.Facings"/>); null: none.
+    /// </summary>
+    static float? FacingOf(MoveOrder order, CharacterId id) =>
+        order.Facings is { } facings && facings.TryGetValue(id, out float yaw) && float.IsFinite(yaw) ? yaw : null;
 
     /// <summary>
     /// Where <paramref name="order"/> sends <paramref name="id"/>: its own point (<see cref="MoveOrder.Points"/>), else the order's target.
@@ -527,18 +535,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The move to <paramref name="point"/> (shift + right click: after the order in hand); the character follows no one from then.
+    /// The move to <paramref name="point"/> (shift + right click: after the order in hand), turning to <paramref name="facing"/> there when given;
+    /// the character follows no one from then.
     /// </summary>
-    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued)
+    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null)
     {
         world.Characters.Cold(slot)!.FollowOrder = CharacterId.None;
-        return PlayerOrders.Give(world, slot, MoveEntry(point), queued);
+        return PlayerOrders.Give(world, slot, MoveEntry(point, facing), queued);
     }
 
     /// <summary>
-    /// A move order's entry: the point is both its goal and its task point.
+    /// A move order's entry: the point is both its goal and its task point; <paramref name="facing"/> the yaw it turns to there.
     /// </summary>
-    OrderEntry MoveEntry(Vector3 point) => new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point };
+    OrderEntry MoveEntry(Vector3 point, float? facing = null) =>
+        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing };
 
     /// <summary>
     /// The characters' points of a move order (order 0x1d in <c>FUN_1407f9e20</c>, <b>Verified</b>): an animal that the building the order is on

@@ -1488,7 +1488,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`ModFrame.Held(MouseButton.Right)`, `Pointer`, `MovePoint`) and gives the move itself on the release.
 - <a id="formation-moves"></a>**Formation moves:** `MoveOrder.Points` (init, a dictionary by character) gives some of the order's characters
   points of their own: each walks to its point and draws no scatter, the rest scatter around `Target` as without it, and the one order keeps them
-  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. Engine API, not in the original.
+  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. `MoveOrder.Facings` (init, a yaw in
+  radians, `atan2(x, z)`, by character) turns each listed character to its yaw when its walk arrives; the rest keep the way they walked. Facings
+  are not saved. Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
   `CloseWindow` and `IsWindowOpen` work it; a throw closes it.

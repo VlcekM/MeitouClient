@@ -27,6 +27,12 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     /// scatter around <see cref="Target"/> as without it. One order keeps them in one speed group. <b>Engine</b>, not in the original.
     /// </summary>
     public IReadOnlyDictionary<CharacterId, Vector3>? Points { get; init; }
+
+    /// <summary>
+    /// The yaw (radians, <c>atan2(x, z)</c>) some of the characters turn to when their walk reaches its point (a formation's front); the others
+    /// keep the way they walked. Not saved. <b>Engine</b>, not in the original.
+    /// </summary>
+    public IReadOnlyDictionary<CharacterId, float>? Facings { get; init; }
 }
 
 /// <summary>

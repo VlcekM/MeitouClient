@@ -73,6 +73,31 @@ public class MovementTests
     }
 
     /// <summary>
+    /// Engine: a move order's facing turns the listed character to its yaw once its walk arrives, and keeps it standing; one not listed keeps the
+    /// way it walked.
+    /// </summary>
+    [Fact]
+    public void A_move_order_with_facings_turns_each_listed_character_on_arrival()
+    {
+        using var w = Flat();
+        var turned = Add(w, new(0, 300, 0));
+        var plain = Add(w, new(20, 300, 0));
+        var points = new Dictionary<CharacterId, Vector3> { [turned] = new(0, 0, 200), [plain] = new(20, 0, 200) };
+        float west = -MathF.PI / 2;
+
+        w.Commands.Enqueue(new MoveOrder([turned, plain], new Vector3(10, 0, 200))
+        {
+            Tick = 0,
+            Points = points,
+            Facings = new Dictionary<CharacterId, float> { [turned] = west },
+        });
+        w.RunTicks(30 * 15);
+
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[turned.Slot].Yaw - west, MathF.Tau), 0.01f);
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[plain.Slot].Yaw, MathF.Tau), 0.2f);
+    }
+
+    /// <summary>
     /// FUN_1405c9410: a character whose zone is not loaded is deactivated and takes no step; one in a loaded zone does.
     /// </summary>
     [Fact]
