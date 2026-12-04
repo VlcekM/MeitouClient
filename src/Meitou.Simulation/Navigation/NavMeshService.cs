@@ -74,7 +74,7 @@ internal sealed class NavMeshService : IDisposable
     /// </summary>
     readonly ConcurrentDictionary<ZoneCoordinate, TaskCompletionSource<NavZoneReady>> _pending = new();
     /// <summary>
-    /// The worker thread that loads and builds the queued zones (<see cref="Work"/>), below normal priority.
+    /// The worker thread that loads and builds the queued zones (<see cref="Work"/>), at normal priority (not below: see NavBuildScheduler).
     /// </summary>
     readonly Thread _worker;
     /// <summary>
@@ -121,7 +121,7 @@ internal sealed class NavMeshService : IDisposable
         Settings = settings ?? new NavBuildSettings();
         Cache = cache ?? new NavMeshCache();
         _collisions = new CollisionCache(install);
-        _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.BelowNormal };
+        _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.Normal };
         _worker.Start();
     }
 

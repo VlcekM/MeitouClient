@@ -182,10 +182,10 @@ public sealed class EffectSet
 }
 
 /// <summary>
-/// The thread that warms <see cref="EffectSet"/>s made in the background: one thread for the life of the renderer, at below-normal priority, made at
+/// The thread that warms <see cref="EffectSet"/>s made in the background: one thread for the life of the renderer, at normal priority, made at
 /// start-up. A thread made for each weather change cost the render thread 3 to 73 ms in a fast flight (Observed, 2026-10-10, while other programs
 /// kept the cores busy): <c>Thread.Start</c> does not return before the new thread has run its first instruction, and a below-normal thread waits for
-/// a core. Queuing a set only signals a thread that waits. Sets are warmed one after the other; one that was cancelled meanwhile is passed over in an
+/// a core. Not below normal: a starved below-normal thread stalls every garbage collection (docs/engine.md "GC"). Queuing a set only signals a thread that waits. Sets are warmed one after the other; one that was cancelled meanwhile is passed over in an
 /// instant.
 /// </summary>
 public sealed class EffectWarmer : IDisposable
@@ -196,7 +196,7 @@ public sealed class EffectWarmer : IDisposable
     readonly BlockingCollection<EffectSet> _queue = [];
 
     /// <summary>
-    /// Starts the warming thread (background, below-normal priority).
+    /// Starts the warming thread (background, normal priority).
     /// </summary>
     public EffectWarmer()
     {
@@ -204,7 +204,7 @@ public sealed class EffectWarmer : IDisposable
         {
             foreach (var set in _queue.GetConsumingEnumerable()) set.Warm();
         })
-        { IsBackground = true, Name = "meitou-particle-warmup", Priority = ThreadPriority.BelowNormal }.Start();
+        { IsBackground = true, Name = "meitou-particle-warmup", Priority = ThreadPriority.Normal }.Start();
     }
 
     /// <summary>

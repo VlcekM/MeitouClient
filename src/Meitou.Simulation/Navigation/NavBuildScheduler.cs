@@ -3,9 +3,9 @@ using System.Collections.Concurrent;
 namespace Meitou.Simulation.Navigation;
 
 /// <summary>
-/// Where the navmesh and foliage builds' parallel loops run: dedicated threads below normal priority. On the default thread pool (normal
-/// priority) a background zone build preempted the simulation's workers in the middle of a tick phase, and every phase then waited for the one
-/// preempted. Loops take it through <see cref="Options"/>; nested loops are safe, because a waiting loop runs queued items itself.
+/// Where the navmesh and foliage builds' parallel loops run: dedicated threads at normal priority, below the simulation's workers (above normal).
+/// On the default thread pool a background zone build preempted the simulation's workers in the middle of a tick phase, and every phase then
+/// waited for the one preempted. Not below normal: a starved below-normal thread stalls every garbage collection (docs/engine.md "GC"). Loops take it through <see cref="Options"/>; nested loops are safe, because a waiting loop runs queued items itself.
 /// </summary>
 sealed class NavBuildScheduler : TaskScheduler
 {
@@ -25,13 +25,13 @@ sealed class NavBuildScheduler : TaskScheduler
     readonly int _threads;
 
     /// <summary>
-    /// Starts <paramref name="threads"/> background threads below normal priority that run the queued items until the process ends.
+    /// Starts <paramref name="threads"/> background threads at normal priority that run the queued items until the process ends.
     /// </summary>
     NavBuildScheduler(int threads)
     {
         _threads = threads;
         for (int i = 0; i < threads; i++)
-            new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = $"meitou-navbuild-{i}" }.Start();
+            new Thread(Work) { IsBackground = true, Priority = ThreadPriority.Normal, Name = $"meitou-navbuild-{i}" }.Start();
     }
 
     /// <summary>

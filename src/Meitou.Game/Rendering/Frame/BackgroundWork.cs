@@ -3,9 +3,10 @@ using System.Collections.Concurrent;
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
-/// Where the world view's streaming work runs (file reads, decodes, layout): a few dedicated threads at below-normal priority, so that on a busy
-/// machine the render thread is never the one preempted by a burst of decoding (the default thread pool runs at normal priority, one thread per
-/// core, and a streaming burst then cost the render thread whole time slices: frames of 40 ms and more).
+/// Where the world view's streaming work runs (file reads, decodes, layout): a few dedicated threads at normal priority, below the render thread
+/// and its job threads (above normal), so a burst of decoding never takes the render thread's time slices (frames of 40 ms and more when the
+/// render thread was at normal priority too). Not below normal: a starved below-normal thread stalls every garbage collection, which waits for
+/// each thread running managed code to stop (docs/engine.md "GC").
 /// </summary>
 public static class BackgroundWork
 {
@@ -54,7 +55,7 @@ public static class BackgroundWork
                         }
                     }
                 })
-                { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = $"meitou-stream-{i}" }.Start();
+                { IsBackground = true, Priority = ThreadPriority.Normal, Name = $"meitou-stream-{i}" }.Start();
             }
         }
 

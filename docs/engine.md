@@ -88,6 +88,14 @@ counted; play benchmark from an empty navmesh cache with DotRecast's own tile he
 and 0 of 10. The heap count and `ConserveMemory` stay as they are: **Observed** (same benchmark, pooled heightfields, one run each) 8 heaps halve
 the gen0 collections (330 for 699) for 2.2 s of pauses against 2.9 s, with longer single ones (gen0 21 ms for 14, gen1 52 for 42) and frame times
 within the runs' spread; `ConserveMemory` 5 changed nothing (2.9 s of pauses, no blocking gen2 either way).
+**Thread priorities and GC:** no game thread runs below normal (the streaming, navmesh build, JIT warm-up and particle warm-up threads are normal;
+the render, render job, tick, simulation, particle and audio threads above normal). A collection first stops every thread running managed code
+(GC events `SuspendEEStart` to `SuspendEEStop`), and a below-normal thread that a busy CPU does not schedule holds that stop, every thread frozen
+meanwhile. **Observed** (#1949's save, play benchmark with a GC trace, RTX 4070, 12 logical cores, a CPU load of 8-12 normal-priority spinning
+threads beside it; below-normal against normal, interleaved): suspensions up to 264, 598 and 1355 ms against 33, 21 and 30 ms; under 12 spinning
+threads 48 suspensions of 0.4-2.9 s (92 s in all) against none over 32 ms. Without the load the same build still had single 0.87-1.05 s ones. On
+4 cores (affinity) without the load neither had any over 15 ms, frame times equal. Which thread held the stop was inferred (every thread's stack
+frozen at once, the streaming threads below normal), not seen.
 **Metal idle trim** (`MetalGameLoop.TrimManagedHeap`, at most once a minute, after 2 s of quiet streaming or with the heap past 4 GB): a blocking,
 compacting collection (LOH too) only where the title, a menu, a loading screen or the exit covers it; in play a background one. **Observed**
 (2026-11-25, Mac mini M6, Metal, save `bench-bases-2026-10-27`, High): with the heap past 4 GB compacting in play, the heap sat at 4.1-4.6 GB

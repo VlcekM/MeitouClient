@@ -120,7 +120,7 @@ public static class RenderJobs
 
     /// <summary>
     /// Raises the calling (render) thread above normal priority, level with the job threads: at normal priority a busy machine's other processes
-    /// took whole time slices from it, frames of 8-16 ms in the middle of a cheap draw. The streaming threads stay below normal.
+    /// took whole time slices from it, frames of 8-16 ms in the middle of a cheap draw. The streaming threads stay at normal.
     /// </summary>
     public static void RaiseRenderThread() => Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
 

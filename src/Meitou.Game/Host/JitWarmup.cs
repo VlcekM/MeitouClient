@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// Compiles the Meitou assemblies' methods ahead of their first call, on three background threads below normal priority from the start of the game
+/// Compiles the Meitou assemblies' methods ahead of their first call, on three background threads at normal priority from the start of the game
 /// (docs/bench.md "Play benchmark"). The game runs without tiering (DECISIONS 19): a method is compiled once, fully optimised, when first called, and
 /// in play that landed in frames (the AI's first act, a screen's first binding, 20-80 ms each). Compiled here the code is the same, and the frame
 /// finds it ready. Generic methods and methods of generic types are left out (their instantiations are only known when used); so is code already
@@ -66,10 +66,10 @@ static class JitWarmup
     }
 
     /// <summary>
-    /// Starts a background thread below normal priority.
+    /// Starts a background thread at normal priority (not below: a starved below-normal thread stalls every garbage collection).
     /// </summary>
     static void Spawn(ThreadStart body) =>
-        new Thread(body) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "jit warm-up" }.Start();
+        new Thread(body) { IsBackground = true, Priority = ThreadPriority.Normal, Name = "jit warm-up" }.Start();
 
     /// <summary>
     /// Lists the methods, then compiles with the other threads. Nothing may leave these threads: an exception unhandled on one would end the game. A
