@@ -2598,11 +2598,18 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
 
     /// <summary>
     /// Whether a building part takes the cut over the mask of a building in the interior view (<see cref="CutIntoViewed"/>): it overlaps one of those
-    /// masks and its own building drew none.
+    /// masks, its own building drew none and it is no interior furniture.
     /// </summary>
     bool CutsIntoViewed(ObjectStreamer.Instance inst, InteriorMaskRenderer mask) =>
         CutIntoViewed && InteriorView.Count > 0 && Cuttable(inst) && mask.Overlaps(inst.Centre, inst.Radius, InteriorView)
-        && !mask.Drew(inst.Placed.PlacementId);
+        && !mask.Drew(inst.Placed.PlacementId) && !InteriorFurniture(inst);
+
+    /// <summary>
+    /// A building of its own with <c>is interior furniture</c>: made to stand in a building, so the cut, which keeps neighbours' walls out of a viewed
+    /// building, leaves it drawn. Tested last, after the bounds, as it reads the record. Level-editor furniture in a house has no parent and was cut
+    /// away with its room in view (docs/render-interior-cut.md, #1964).
+    /// </summary>
+    static bool InteriorFurniture(ObjectStreamer.Instance inst) => inst.Placed.Owner.GetBool("is interior furniture");
 
     /// <summary>
     /// A part the cut may leave out: a building's own part, not a door, layout object, contained building or distant stand-in.
@@ -2612,13 +2619,13 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
 
     /// <summary>
     /// Whether a building part casts nothing inside the viewed buildings' hulls in a shadow pass: cuttable, not itself viewed or drawn with a mask,
-    /// and its bounds reach a hull.
+    /// its bounds reach a hull and it is no interior furniture.
     /// </summary>
     bool CutsShadow(ObjectStreamer.Instance inst)
     {
         if (!Cuttable(inst) || InteriorView.ContainsKey(inst.Placed.PlacementId) || Masks?.Drew(inst.Placed.PlacementId) == true) return false;
         foreach (var v in _shadowCuts)
-            if (v.Distance(inst.Centre) <= inst.Radius) return true;
+            if (v.Distance(inst.Centre) <= inst.Radius) return !InteriorFurniture(inst);
         return false;
     }
 
