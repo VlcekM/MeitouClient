@@ -160,13 +160,14 @@ public abstract class EffectGroup
     }
 
     /// <summary>
-    /// What the units' simulations read this frame: the wind, the effect's wind settings and the emission scale (the wind span times the
-    /// world's density).
+    /// What the units' simulations read this frame: the wind, the effect's wind settings and the emission scale (the wind span, times the
+    /// world's density for a weather effect: a placed one, a building's fire or smoke, emits few particles and a fraction of them is none).
     /// </summary>
     protected ParticleEnvironment Environment(WeatherEffectInput weather)
     {
         var e = Effect;
-        float windSpan = WindSpanScale(e, weather.Wind.Length()) * _world.Density;
+        float windSpan = WindSpanScale(e, weather.Wind.Length());
+        if (Entry is not null) windSpan *= _world.Density;
         return new ParticleEnvironment(weather.Wind, e.WindSpeedMultiplier, windSpan, e.WindAffected, e.WindDirectionEmission);
     }
 
