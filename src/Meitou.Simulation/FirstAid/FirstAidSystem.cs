@@ -114,9 +114,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         public CharacterId Last { get; set; } = CharacterId.None;
     }
     /// <summary>
-    /// Dialogue events 18-22 (EV_HEALING_OTHER_START ... EV_FIRSTAID_KIT_EMPTY).
+    /// Dialogue events 18-21 (EV_HEALING_OTHER_START ... EV_BEING_HEALED_FINISHED). Event 22 (EV_FIRSTAID_KIT_EMPTY) is never said: a kit search
+    /// that finds none ends the treatment silently (docs/game/character-stats.md "Kit search", #2006).
     /// </summary>
-    const int HealingOtherStart = 18, BeingHealedStart = 19, HealingOtherFinished = 20, BeingHealedFinished = 21, KitEmpty = 22;
+    const int HealingOtherStart = 18, BeingHealedStart = 19, HealingOtherFinished = 20, BeingHealedFinished = 21;
 
     /// <summary>
     /// The first-aid orders: treat, splint, rest and the medic job commands.
@@ -794,8 +795,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         bool robot = !organic || KitOf(medicCold, FunctionOf(false)) is null;
         if (robot && RoomLeft(body, race, true) <= Done)
         {
-            if (organic) Say(world, m, medicCold.TreatTarget, KitEmpty);   // organic parts left, no first aid kit
-            else Finish(world, m, p, medicCold, patientCold);
+            if (!organic) Finish(world, m, p, medicCold, patientCold);   // organic parts left without a first aid kit end silently
 
             End(world, m);
             return;
@@ -803,7 +803,6 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
         if (KitOf(medicCold, FunctionOf(robot)) is not { } kit)
         {
-            Say(world, m, medicCold.TreatTarget, KitEmpty);   // Task_FirstAidRig's empty kit (FUN_14034ef20)
             End(world, m);   // no kit of the right kind of its own
             return;
         }
@@ -866,7 +865,6 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         var woundKit = kitless ? null : KitOf(medicCold, FunctionOf(race.IsRobot));
         if (woundKit is null && !kitless)
         {
-            Say(world, m, medicCold.TreatTarget, KitEmpty);
             End(world, m);
             return;
         }
@@ -935,8 +933,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         var table = world.Characters;
         if (OwnKit(medicCold, ItemInfo.SplintKitFunction) is not { } kit)
         {
-            Say(world, m, medicCold.TreatTarget, KitEmpty);   // the rig task's kit search finds none (FUN_14034ef20, event 22)
-            End(world, m);
+            End(world, m);   // the rig task's kit search finds none: no event (FUN_14034ef20)
             return;
         }
 
