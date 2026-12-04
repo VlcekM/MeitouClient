@@ -53,6 +53,11 @@ sealed class LuaMods
     World? _lastWorld;
 
     /// <summary>
+    /// The game host of the frame being run; null before the first frame. <c>input.isKeyDown</c> reads its key state.
+    /// </summary>
+    GameHost? _frameHost;
+
+    /// <summary>
     /// Wraps the started <paramref name="host"/> with its bridge, HUD state and overlay.
     /// </summary>
     LuaMods(SimulationLuaBridge bridge, LuaHudState hud, KenshiLuaHost host)
@@ -61,6 +66,7 @@ sealed class LuaMods
         _hud = hud;
         _host = host;
         _overlay = new LuaHudOverlay(hud, host.DispatchHudClick);
+        bridge.SetKeyQuery(IsKeyHeld);
     }
 
     /// <summary>
@@ -132,6 +138,7 @@ sealed class LuaMods
     {
         if (!_host.HasRunningMods) return;
 
+        _frameHost = host;
         StepWorld(host);
         IReadOnlyList<LuaGameEvent>? events = _pendingEvents.Count > 0 ? _pendingEvents : null;
 
@@ -303,6 +310,20 @@ sealed class LuaMods
         if (!w.Characters.TryResolveNext(selected[0], out int slot)) return null;
 
         return w.Characters.Cold(slot)?.Name;
+    }
+
+    /// <summary>
+    /// Whether the key named <paramref name="keyName"/> (a <see cref="Key"/> name, any case) is held; false for another name, while the
+    /// player types in a text box or the console, and before a frame or a session. Reads only the input state: never changes it.
+    /// </summary>
+    bool IsKeyHeld(string keyName)
+    {
+        if (_frameHost is not { } host || host.Player is not { } ui) return false;
+        if (ui.UiEditing || host.DevConsoleHost.ConsoleOpen || host.Session is not { } session) return false;
+        if (keyName.Length == 0 || !char.IsLetter(keyName[0])) return false;
+        if (!Enum.TryParse(keyName, ignoreCase: true, out Key key) || !Enum.IsDefined(key)) return false;
+
+        return session.Input.IsHeld(Binding.Of(key));
     }
 
     /// <summary>

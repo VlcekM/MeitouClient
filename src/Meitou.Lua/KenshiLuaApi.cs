@@ -390,6 +390,26 @@ local CameraMT = {
   }
 }
 
+-- Meitou extras: read-only presentation queries, no simulation state.
+camera = {}
+
+-- The pixel position of a world point in the current viewport and whether it is on screen; nil without a camera or behind it.
+function camera.worldToScreen(x, y, z)
+  if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return nil end
+  local p = __kl_cam_project(x, y, z)
+  if p == nil or p.dist == nil or p.dist <= 0.1 then return nil end
+  local w, h = __kl_view_size()
+  return p.x * w, p.y * h, p.visible == true
+end
+
+input = {}
+
+-- Whether the named key (a Meitou key name such as "LeftShift" or "O") is held; false for an unknown name or while typing.
+function input.isKeyDown(name)
+  if type(name) ~= "string" then return false end
+  return __kl_key_down(name) == true
+end
+
 local PlayerInterfaceMT = {
   __index = function(self, k)
     if k == "money" then return __kl_player_cats() or 0 end
