@@ -23,7 +23,10 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   - Lanterns characters carry (`CharacterAppearance.Lights`, [lights](formats/lights.md#carried-lanterns)) are posed with the character each frame
     (`CharacterRenderer.CollectLamps`) and binned after the others as `WorldLamps.Moving`; they are night-only.
 - **Binning.** Each frame, the lights whose reach overlaps a 64 × 64 grid of 128-unit cells around the eye (8192 units across, at most
-  1024 lights) are written to three textures, one set per frame slot:
+  1024 lights) are written to three textures, one set per frame slot. The nearest come first (by how far the eye is outside a light's reach,
+  X/Z), kept while fewer than 1024 and while their cells still fit the index (16384 entries, `WorldLamps.CollectNear`), so a crowded grid
+  leaves out its farthest lights, not all of them (**Observed**: a player outpost of about 1,700 lamps, among them 115 Searchlights, drew no
+  lamp at all while the eye was over it, before):
   - `uLightCells` (RG32F): each cell's first entry and count;
   - `uLightIndex` (R32F): the light numbers, 1024 per row;
   - `uLightData` (RGBA32F): a row of37 texels per light: position/radius; radiance/type; spot direction/outer cosine;

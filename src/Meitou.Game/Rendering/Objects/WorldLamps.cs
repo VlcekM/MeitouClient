@@ -129,6 +129,16 @@ internal sealed class WorldLamps : IDisposable
     readonly List<(int Lamp, InteriorVolume? Room)> _near = [];
 
     /// <summary>
+    /// This frame's candidates before the caps (<see cref="CollectNear"/>): lamp, room, how far the eye is outside its reach, grid cells it covers.
+    /// </summary>
+    readonly List<(int Lamp, InteriorVolume? Room, float Distance, int CellCount)> _candidates = [];
+
+    /// <summary>
+    /// This frame's rooms by owner (<see cref="WorldObjectRenderer.InteriorFor"/> walks every loaded zone, so each owner is looked up once a frame).
+    /// </summary>
+    readonly Dictionary<string, InteriorVolume?> _rooms = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// This frame's emitter ids by building (1 on, one per interior building with a binned lamp).
     /// </summary>
     readonly Dictionary<string, uint> _emitters = new(StringComparer.Ordinal);
@@ -462,7 +472,7 @@ internal sealed class WorldLamps : IDisposable
 
         float x0 = MathF.Floor(eye.X / CellSize) * CellSize - Cells / 2 * CellSize;
         float z0 = MathF.Floor(eye.Z / CellSize) * CellSize - Cells / 2 * CellSize;
-        CollectNear(x0, z0, count, objects, daylight);
+        CollectNear(eye, x0, z0, count, objects, daylight);
         if (_near.Count == 0) return;
 
         FillLampRows();
@@ -478,15 +488,26 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// The lamps that reach the grid of <paramref name="count"/> lamps around the eye (from <paramref name="x0"/>, <paramref name="z0"/>) and are lit
-    /// now; an interior lamp or an indoor fixture (<see cref="WorldLight.ContainerId"/>) is kept only with its room, and each such lamp gets an
-    /// emitter id.
+    /// The lamps that reach the grid of <paramref name="count"/> lamps around <paramref name="eye"/> (from <paramref name="x0"/>,
+    /// <paramref name="z0"/>) and are lit now, the nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room
+    /// gets an emitter id.
     /// </summary>
-    void CollectNear(float x0, float z0, int count, WorldObjectRenderer? objects, float daylight)
+    void CollectNear(Vector3 eye, float x0, float z0, int count, WorldObjectRenderer? objects, float daylight)
+    {
+        GatherCandidates(eye, x0, z0, count, objects, daylight);
+        KeepNearest();
+    }
+
+    /// <summary>
+    /// Every lamp that reaches the grid and is lit now into <see cref="_candidates"/>, with how far the eye is outside its reach (X/Z) and its
+    /// cells; an interior lamp or an indoor fixture (<see cref="WorldLight.ContainerId"/>) only with its room.
+    /// </summary>
+    void GatherCandidates(Vector3 eye, float x0, float z0, int count, WorldObjectRenderer? objects, float daylight)
     {
         float x1 = x0 + Cells * CellSize, z1 = z0 + Cells * CellSize;
-        _near.Clear();
-        for (int i = 0; i < count && _near.Count < MaxLamps; i++)
+        _candidates.Clear();
+        _rooms.Clear();
+        for (int i = 0; i < count; i++)
         {
             if (DebugOff.Contains(i)) continue;
             var l = Lamp(i);
@@ -494,13 +515,70 @@ internal sealed class WorldLamps : IDisposable
                 || l.Position.Z + l.Radius < z0 || l.Position.Z - l.Radius > z1) continue;
             if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) continue;
             string? owner = l.Interior ? l.PlacementId : l.ContainerId;
-            var room = owner is null ? null : objects?.InteriorFor(owner);
+            var room = owner is null ? null : RoomOf(owner, objects);
 
             // An unloaded or unrepresentable room must not turn its lights into unbounded outdoor lamps.
             if (owner is not null && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) continue;
-            _near.Add((i, room));
-            if (room is not null && !_emitters.ContainsKey(l.PlacementId)) _emitters.Add(l.PlacementId, (uint)_emitters.Count + 1);
+
+            float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
+            float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
+            _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
         }
+    }
+
+    /// <summary>
+    /// The loaded room of <paramref name="owner"/>, looked up once a frame (<see cref="_rooms"/>).
+    /// </summary>
+    InteriorVolume? RoomOf(string owner, WorldObjectRenderer? objects)
+    {
+        if (_rooms.TryGetValue(owner, out var room)) return room;
+
+        room = objects?.InteriorFor(owner);
+        _rooms[owner] = room;
+        return room;
+    }
+
+    /// <summary>
+    /// <see cref="_candidates"/> nearest first into <see cref="_near"/>, while fewer than <see cref="MaxLamps"/> and while their cells fit the index
+    /// (<see cref="BinIntoCells"/>): a crowded grid leaves out its farthest lamps instead of all of them.
+    /// </summary>
+    void KeepNearest()
+    {
+        _candidates.Sort(CompareCandidates);
+        _near.Clear();
+        int entries = 0;
+        foreach (var (lamp, room, _, cells) in _candidates)
+        {
+            if (_near.Count >= MaxLamps) break;
+            if (entries + cells > IndexWidth * IndexRows) continue;
+
+            entries += cells;
+            _near.Add((lamp, room));
+            string placement = Lamp(lamp).PlacementId;
+            if (room is not null && !_emitters.ContainsKey(placement)) _emitters.Add(placement, (uint)_emitters.Count + 1);
+        }
+    }
+
+    /// <summary>
+    /// Nearest first (how far the eye is outside the reach), then by lamp number, so equal distances keep a stable order.
+    /// </summary>
+    static int CompareCandidates((int Lamp, InteriorVolume? Room, float Distance, int CellCount) a,
+        (int Lamp, InteriorVolume? Room, float Distance, int CellCount) b)
+    {
+        int byDistance = a.Distance.CompareTo(b.Distance);
+        return byDistance != 0 ? byDistance : a.Lamp.CompareTo(b.Lamp);
+    }
+
+    /// <summary>
+    /// The grid cells (from <paramref name="x0"/>, <paramref name="z0"/>) a lamp's reach overlaps: its entries in the index (<see cref="BinIntoCells"/>).
+    /// </summary>
+    static int CellCount(WorldLight l, float x0, float z0)
+    {
+        int cx0 = Math.Max((int)MathF.Floor((l.Position.X - l.Radius - x0) / CellSize), 0);
+        int cx1 = Math.Min((int)MathF.Floor((l.Position.X + l.Radius - x0) / CellSize), Cells - 1);
+        int cz0 = Math.Max((int)MathF.Floor((l.Position.Z - l.Radius - z0) / CellSize), 0);
+        int cz1 = Math.Min((int)MathF.Floor((l.Position.Z + l.Radius - z0) / CellSize), Cells - 1);
+        return cx1 < cx0 || cz1 < cz0 ? 0 : (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
     }
 
     /// <summary>
