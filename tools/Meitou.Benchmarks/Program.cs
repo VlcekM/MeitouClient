@@ -14,8 +14,8 @@ static class Program
     const string Usage = """
         meitou-benchmarks - headless CPU benchmarks on stress-base-2026-11-26
 
-        Fast inner-loop breakdown (no BenchmarkDotNet overhead, ~3-5s):
-          dotnet run -c Release --project tools/Meitou.Benchmarks -- --profile [idle|fight|paths] [--ticks 300] [--threads 6] [--save <dir>]
+        Fast inner-loop breakdown (no BenchmarkDotNet overhead, ~2s after load):
+          dotnet run -c Release --project tools/Meitou.Benchmarks -- --profile [idle|fight|paths] [--ticks 300] [--threads 6] [--save-baseline] [--save <dir>]
 
         BenchmarkDotNet statistical runs (default):
           dotnet run -c Release --project tools/Meitou.Benchmarks -- --filter *StressBaseHotspotBenchmarks*
@@ -63,6 +63,7 @@ static class Program
         int ticks = 300;
         int threads = StressBaseFixture.DefaultThreads;
         string? saveFolder = null;
+        bool saveBaseline = false;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -86,6 +87,9 @@ static class Program
                 case "--save" when i + 1 < args.Length:
                     saveFolder = args[++i];
                     break;
+                case "--save-baseline":
+                    saveBaseline = true;
+                    break;
                 default:
                     Console.Error.WriteLine($"Unknown --profile option: {args[i]}");
                     Console.Error.WriteLine(Usage);
@@ -93,7 +97,7 @@ static class Program
             }
         }
 
-        return ProfileRunner.Run(scenario, ticks, threads, saveFolder);
+        return ProfileRunner.Run(scenario, ticks, threads, saveFolder, saveBaseline);
     }
 
     /// <summary>
