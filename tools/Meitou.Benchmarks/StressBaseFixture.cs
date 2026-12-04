@@ -209,7 +209,8 @@ public sealed class StressBaseFixture : IDisposable
         var start = SavedStart(save);
         var zones = ZoneActivation.ZonesAround(start, 1);
 
-        var nav = BenchProgress.Step("setup", "navmesh (3x3 zones)...", () => LoadNavmesh(install, db, levels, layouts, data, zones, height));
+        var nav = BenchProgress.Step("setup", "navmesh (3x3 zones + base buildings)...",
+            () => LoadNavmesh(install, db, levels, layouts, data, save, zones, height));
         var (buildings, rigs, lengths) = BenchProgress.Step("setup", "building collision, rigs & animations...", () =>
         {
             var col = LoadCollision(install, db, levels, height, nav, start);
@@ -222,9 +223,7 @@ public sealed class StressBaseFixture : IDisposable
         });
 
         string? banditId = FindBanditRecordId(db);
-        var fixture = new StressBaseFixture(db, data, save, nav, buildings, rigs, lengths, banditId);
-        BenchProgress.Step("setup", "baking base buildings into navmesh...", fixture.SeedNavmeshBuildings);
-        return fixture;
+        return new StressBaseFixture(db, data, save, nav, buildings, rigs, lengths, banditId);
     }
 
     /// <summary>
@@ -293,17 +292,19 @@ public sealed class StressBaseFixture : IDisposable
     }
 
     /// <summary>
-    /// Loads the 3x3 zone navmeshes around the base and wires building sight.
+    /// Seeds the save's player buildings into <see cref="NavSystem.Runtime"/> before loading the 3x3 zone navmeshes so each zone hits the on-disk
+    /// cache with the final building hash instead of building twice, and wires building sight.
     /// </summary>
     static NavSystem LoadNavmesh(GameInstall install, GameDatabase db, WorldLevelData levels, BuildingLayouts layouts,
-        PopulationData data, IEnumerable<ZoneCoordinate> zones, Func<float, float, float> height)
+        PopulationData data, SaveGame save, IEnumerable<ZoneCoordinate> zones, Func<float, float, float> height)
     {
         var nav = new NavSystem(install, db, levels, height);
         nav.Walkability.Roads = data.Roads;
-        foreach (var zone in zones) nav.LoadZone(zone).Wait();
-
         data.Layouts = layouts;
         data.Sight = new BuildingSight(install, db, levels, layouts);
+
+        SeedNavmeshBuildings(db, data, save, nav);
+        Task.WhenAll(zones.Select(z => (Task)nav.LoadZone(z))).Wait();
         return nav;
     }
 
@@ -333,19 +334,36 @@ public sealed class StressBaseFixture : IDisposable
     }
 
     /// <summary>
-    /// Adds the save's player buildings to the shared navmesh once so subsequent worlds start with them baked in.
+    /// Registers the save's player buildings on <paramref name="nav"/> before any zone loads so the initial zone load matches the cached
+    /// building hash on disk without a second rebuild pass.
     /// </summary>
-    void SeedNavmeshBuildings()
+    static void SeedNavmeshBuildings(GameDatabase db, PopulationData data, SaveGame save, NavSystem nav)
     {
-        using var probe = CreateWorld(publishSnapshots: false, synchronousPaths: true, threads: 1);
-        var build = BuildingBuildData.LoadAll(_db)
+        var walk = new NavAdapter(nav.Walkability);
+        var options = new StandardSystemOptions
+        {
+            SynchronousPaths = true,
+            Population = new PopulationSettings { Background = false },
+        };
+
+        using var probe = new World(new WorldSettings { Threads = 1, PublishSnapshots = false }, walk,
+            StandardSystems.Build(data, walk, options).Systems);
+        probe.Fixtures.Doors = walk;
+        SaveLoader.Load(probe, save, data, new SaveLoadOptions
+        {
+            ResetRelations = true,
+            ApplyRelations = true,
+            Appearances = data.Appearances,
+        });
+
+        var build = BuildingBuildData.LoadAll(db)
             .GroupBy(b => b.Id, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var placements = probe.Buildings.All
             .Where(site => InNavmesh(site, build))
             .Select(site => SitePlacement(site, probe.Player.Faction))
             .ToList();
-        _nav.AddRuntimeBuildings(placements).Wait();
+        nav.AddRuntimeBuildings(placements).Wait();
     }
 
     /// <summary>
