@@ -96,6 +96,7 @@ public sealed partial class DialogueSystem
     bool RunActions(World world, Conversation c, DialogueNode line, CharacterId me, CharacterCold? mc, CharacterId target, CharacterCold? tc)
     {
         bool takeOver = false;
+        bool paid = false;
         foreach (var effect in line.Effects)
         {
             switch (effect.Action)
@@ -115,11 +116,11 @@ public sealed partial class DialogueSystem
                     HostileEffect(world, effect, me, mc, target, tc);
                     break;
                 case DialogueActions.TakeMoney or DialogueActions.GiveMoney:
-                    MoneyEffect(world, effect, tc);
+                    paid |= MoneyEffect(world, effect, tc);
                     break;
                 case DialogueActions.AssignBounty or DialogueActions.CrimeAlarm or DialogueActions.PayBounty
                     or DialogueActions.ArrestTargetsCarriedPerson or DialogueActions.EnslaveTargetsCarriedPerson or DialogueActions.ClearBounty:
-                    LawEffect(world, effect, me, mc, target, tc, ref takeOver);
+                    LawEffect(world, effect, me, mc, target, tc, ref takeOver, paid);
                     break;
                 case DialogueActions.ArrestTarget:
                     if (tc is not null) ArrestEffect(world, me, mc, target, tc);
@@ -267,26 +268,32 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// <c>DA_TAKE_MONEY</c> (paid, and posted) and <c>DA_GIVE_MONEY</c> on the target's faction.
     /// </summary>
-    static void MoneyEffect(World world, DialogueEffect effect, CharacterCold? tc)
+    static bool MoneyEffect(World world, DialogueEffect effect, CharacterCold? tc)
     {
         switch (effect.Action)
         {
             case DialogueActions.TakeMoney when tc is not null:
+                long before = Balance();
                 Pay(world, tc, -effect.Value);
                 world.Post(effect.Value > 100000
                     ? Loc.Tr("Paid c.{1}k", effect.Value / 1000) : Loc.Tr("Paid c.{1}", effect.Value.ToString("N0", CultureInfo.InvariantCulture)));
-                break;
+                return effect.Value > 0 && before - Balance() == effect.Value;
             case DialogueActions.GiveMoney when tc is not null:
                 Pay(world, tc, effect.Value);
                 break;
         }
+        return false;
+
+        long Balance() => tc is null ? 0 : tc.IsPlayer || tc.Faction == world.Player.Faction ? world.Player.Money
+            : world.Squads.Find(tc.SquadId)?.Money ?? 0;
     }
 
     /// <summary>
     /// The law effects: bounties assigned, paid and cleared, the crime alarm, arrests, and the carried person handed over (set in
     /// <paramref name="takeOver"/>, done after the line's other effects).
     /// </summary>
-    void LawEffect(World world, DialogueEffect effect, CharacterId me, CharacterCold? mc, CharacterId target, CharacterCold? tc, ref bool takeOver)
+    void LawEffect(World world, DialogueEffect effect, CharacterId me, CharacterCold? mc, CharacterId target, CharacterCold? tc, ref bool takeOver,
+        bool paid)
     {
         switch (effect.Action)
         {
@@ -323,7 +330,7 @@ public sealed partial class DialogueSystem
                 break;
             case DialogueActions.ClearBounty when tc?.Bounties is { } ledger && mc is not null
                 && world.Characters.TryResolveNext(target, out int wanted):
-                ClearBounties(world, me, mc, target, wanted, tc, ledger);
+                ClearBounties(world, me, mc, target, wanted, tc, ledger, paid ? Crime.CrimeEndReason.PaidFine : Crime.CrimeEndReason.Dialogue);
                 break;
         }
     }
@@ -352,20 +359,21 @@ public sealed partial class DialogueSystem
     /// <see cref="Forgive"/>), and the target's squad drops TEMP_ENEMY on them, so tags left by an arrest attempt do not start a fight after the fine
     /// is paid.
     /// </summary>
-    void ClearBounties(World world, CharacterId me, CharacterCold mc, CharacterId target, int wanted, CharacterCold tc, Crime.BountyLedger ledger)
+    void ClearBounties(World world, CharacterId me, CharacterCold mc, CharacterId target, int wanted, CharacterCold tc, Crime.BountyLedger ledger,
+        Crime.CrimeEndReason reason)
     {
         int clearedSpeaker = -1;
         if (ledger.BookedFor(_data.Relations, mc.Faction) is { } entry)
         {
             clearedSpeaker = entry.Faction;
-            Crime.CrimeSystem.ClearBounty(world, wanted, tc, ledger, entry);
+            Crime.CrimeSystem.ClearBounty(world, wanted, tc, ledger, entry, reason);
             ForgiveBookingFaction(world, entry.Faction, target);
         }
 
         if (Position(world, target) is { } at && TownAt(at) is >= 0 and var town && town < _data.SiteFactions.Count
             && ledger.BookedFor(_data.Relations, _data.SiteFactions[town]) is { } local)
         {
-            Crime.CrimeSystem.ClearBounty(world, wanted, tc, ledger, local);
+            Crime.CrimeSystem.ClearBounty(world, wanted, tc, ledger, local, reason, Population.CampaignTown.OfSite(town));
             if (local.Faction != clearedSpeaker) ForgiveBookingFaction(world, local.Faction, target);
         }
 

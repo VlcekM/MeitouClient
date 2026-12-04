@@ -638,6 +638,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and gameplay changes go through commands.
   One that throws is disabled for that world and the fault enters the state hash. Without an observer nothing is built. Engine API, not in
   the original.
+- **Raid endings:** a system implementing `IRaidObserver` (`Meitou.Simulation.Population`) receives `RaidEnded(World, in RaidEnd)`
+  once when a hostile campaign against a player town enters its final phase. The notice names the target town, attacker faction,
+  campaign record and faction-local instance id. It distinguishes defeat, retreat, victory with open defences, assault time limit,
+  return home, and a campaign ending without an assault phase. The existing `Reached` and `FoughtPlayer` flags distinguish a
+  fight at the target from a march that failed before arriving. Open defences describe the engine's victory condition. They do not
+  report whether a unit crossed a wall or gate. The notice runs in serial phases and is not saved or replayed after a load.
 - **Crimes:** a registered system implementing `ICrimeObserver` (`Meitou.Simulation.Crime`) receives `CrimeNoted(World, in CrimeEvent)` for each
   change the crime rules make to a character's pending crime or bounties ([rules](simulation.md#crimes-and-bounties)), by `CrimeEventKind`:
   `Pending`, a crime set on a culprit (every code the game sets, among them the assaults it notices: an unprovoked attack order, an NPC's landed
@@ -669,6 +675,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   pending crime is touched and no message posted. It returns the entry's new amount, -1 for an amount of 0 or less, a character not in the world
   or a faction with no booking faction. `CrimeSystem.ClearBounty(world, character, faction)` removes that entry and returns its amount (0:
   none); relations and recognition stay. Both are for serial phases and `IWorldReady`, once per event. Engine API, not in the original.
+  `EndReason` distinguishes ended pending crimes and cleared bounties. A fine is reported when the dialogue line already
+  deducted its full payment. `EndTown` is the jail or local town when known, otherwise the culprit's status town, or
+  `CampaignTown.None`. It describes where the ending happened. Witness death does not itself clear a crime.
 - **Items used up:** a registered system implementing `IItemUseObserver` receives `ItemUsedUp(World, in ItemUsed)` inside the step that
   used an item, once the item has changed: the tick, the `ItemUseKind`, the item record's string id, the user (none for a machine, a
   research order or an upgrade pulling from the building's own stock), the building it went into or came from (a construction, machine or

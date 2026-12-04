@@ -258,6 +258,7 @@ public sealed partial class World : IDisposable
             ItemUseObservers.Register(this._systems[k], k);
             GoodsTakenObservers.Register(this._systems[k], k);
             TownSwitchObservers.Register(this._systems[k], k);
+            RaidObservers.Register(this._systems[k], k);
             RelationObservers.Register(this._systems[k], k);
             DeathObservers.Register(this._systems[k], k);
             PlatoonObservers.Register(this._systems[k], k);
@@ -636,6 +637,8 @@ public sealed partial class World : IDisposable
     /// The systems that hear of towns changing version (<see cref="Population.ITownSwitchObserver"/>).
     /// </summary>
     internal Population.TownSwitchObservers TownSwitchObservers { get; } = new();
+    /// <summary>The systems hearing how raids on player towns ended.</summary>
+    internal RaidObservers RaidObservers { get; } = new();
     /// <summary>
     /// The systems filtering hits before they land (<see cref="Combat.ICombatHitFilter"/>).
     /// </summary>
@@ -1838,6 +1841,7 @@ public sealed partial class World : IDisposable
         ItemUseObservers.HashFaults(ref h);
         GoodsTakenObservers.HashFaults(ref h);
         TownSwitchObservers.HashFaults(ref h);
+        RaidObservers.HashFaults(ref h);
         RelationObservers.HashFaults(ref h);
         DeathObservers.HashFaults(ref h);
         PlatoonObservers.HashFaults(ref h);
