@@ -186,7 +186,10 @@ of the sun: `GiScene.AddObject` writes `WorldObjectRenderer.RayWeight` (the rang
 of its records' `Interior` (`GeometryRecord.Fade`, 0: whole) and makes the instance report candidates; the mask's ray (`casterBlocks`) passes
 such a caster, keeps the largest share met with its distance, and a ray nothing whole blocks returns 1 less that share. No noise: the share is
 the same on every pixel of the shadow. The records are not in the top level or the sun map's keys, so a fade rebuilds nothing; the instance's
-flag changes when the fade starts and ends. The sun map, the lamps and the GI take such a caster whole.
+flag changes when the fade starts and ends. The sun map, the lamps and the GI take such a caster whole. A tree, bush or rock fading in
+([render-foliage](render-foliage.md#fade-in)) does the same: the foliage block is gathered again within 6 updates of a new group or mesh
+(`FoliageRenderer.AppearGeneration`, `AppearRebuildFrames`), so the plant is in the scene as it starts to show, and `FadeFoliage` writes each
+fading instance's share into the frame's copy of its records.
 
 **Not traced** (they cast no sun shadow while traced): construction sites (drawn clipped by their progress; the whole mesh would cast the finished building), debris
 (bolts, dropped items) and birds (no caster in any mode; the mods' moving meshes are world objects and cast, [modding](modding.md#moving-meshes)), particles, objects past the range or their own part distance (`ObjectStreamer.Instance.Limit`, which the frame does not draw either) or drawn only as impostors, foliage past the shadows' range (nearest first within the instance budget; small foliage and characters under 3 pixels across), grass

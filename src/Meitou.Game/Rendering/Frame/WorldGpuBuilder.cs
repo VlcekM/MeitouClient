@@ -372,6 +372,7 @@ static class WorldGpuBuilder
         var levels = b.Scene.Objects?.Levels ?? WorldLevelData.Load(b.Install);
         var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets);
         if (!interactive) f.SwaySeconds = 0;   // offscreen pictures and benchmarks: the grass holds still, so a picture repeats exactly
+        if (interactive) f.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
         f.Terrain = terrain;
         f.MeitouRange = o.MeitouRange;
 

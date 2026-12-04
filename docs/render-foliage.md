@@ -26,6 +26,17 @@ Stable selection and complementary
 mesh/impostor splits are tested against CPU reference. Prepare resources/constants before parallel
 recording; workers record immutable draw jobs, never upload/allocate or mutate render globals.
 
+## Fade in
+
+Engine choice (the original shows a laid-out plant at once). In the game a tree, bush or rock fades in over 0.5 s (`FoliageRenderer.AppearFade`)
+from the moment it is drawable (`AppearedAt`): its group first laid out (`FoliageGroup.LaidOut`; a zone laid out again at another tier gives
+the groups it already had their first time, `FirstLaidOut`) or its mesh come in (`FoliageMeshAsset.ResidentAt`), the later. The gain
+(`AppearGain`, a smoothstep) multiplies the range fade in both culls (`FoliageGroupRange.Gain`, `FoliageCullChunk.Gain`), so the mesh's dither
+shows it; a TERRAIN-mode rock, which has no dither, comes at the middle of it. In the cascades a group casts whole from the middle of the fade
+(`CollectWork`). The traced sun takes each plant's share: [render-shadows](render-shadows.md#traced-sun). The offscreen pictures have no fade.
+**Observed** (a hidden session, a new game, a tree and rocks on open ground at 16:00 with the traced sun, every group marked as just laid out
+and the fade stretched to 6 s to capture it): the tree and its ground shadow rise together, the rocks arrive halfway.
+
 ## Grass
 
 Worker-built 576-unit pages (8x8 per zone) use placement density and terrain rules from research. A page's blades are generated into pooled arrays

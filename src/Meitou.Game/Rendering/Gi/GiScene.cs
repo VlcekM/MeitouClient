@@ -286,7 +286,28 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// The foliage the block is rebuilt from, nearest first (reused between rebuilds).
     /// </summary>
-    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> _rayFoliage = [];
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
+
+    /// <summary>
+    /// When each instance of the foliage block became drawable (<c>FoliageRenderer.AppearedAt</c>), the latest of them, and the foliage's appear
+    /// generation the block was gathered at.
+    /// </summary>
+    readonly List<long> _foliageAppeared = [];
+
+    /// <summary>
+    /// The latest of <see cref="_foliageAppeared"/>: no instance fades in once it is older than the fade.
+    /// </summary>
+    long _foliageNewest;
+
+    /// <summary>
+    /// The foliage's <c>AppearGeneration</c> the block was gathered at.
+    /// </summary>
+    int _foliageAppearGeneration = -1;
+
+    /// <summary>
+    /// The fewest updates between two gatherings that only new plants ask for (a zone's meshes come in over several frames).
+    /// </summary>
+    const int AppearRebuildFrames = 6;
 
     /// <summary>
     /// The traced sun's grass (<see cref="TracedGrass"/>), made the first frame that traces it.
@@ -815,6 +836,31 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         if (Traced) NoteFoliage(_instances.Count - count, count, firstRecord);
+        if (Casters) FadeFoliage(_instances.Count - count, count, firstRecord, foliage);
+    }
+
+    /// <summary>
+    /// The plants of the block still fading in (<c>FoliageRenderer.AppearGain</c>) block their drawn share of the sun, as an object does
+    /// (<see cref="GeometryRecord.Fade"/>): their instances report candidates and their records hold the share. After the sun map's keys, which
+    /// take such a caster whole.
+    /// </summary>
+    void FadeFoliage(int start, int count, int firstRecord, FoliageRenderer foliage)
+    {
+        long now = Environment.TickCount64;
+        if (foliage.AppearGain(_foliageNewest, now) >= 1) return;
+
+        var instances = CollectionsMarshal.AsSpan(_instances);
+        var records = CollectionsMarshal.AsSpan(_records);
+        for (int i = 0; i < count; i++)
+        {
+            uint fade = GeometryRecord.Fade(foliage.AppearGain(_foliageAppeared[i], now));
+            if (fade == 0) continue;
+
+            instances[start + i].OffsetAndFlags |= (uint)GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr << 24;
+            int first = (int)(_foliageBlock[i].CustomIndexAndMask & 0xFFFFFF);
+            int end = i + 1 < _foliageBlock.Count ? (int)(_foliageBlock[i + 1].CustomIndexAndMask & 0xFFFFFF) : _foliageRecords.Count;
+            for (int k = first; k < end; k++) records[firstRecord + k].Interior |= fade;
+        }
     }
 
     /// <summary>
@@ -1376,6 +1422,7 @@ internal sealed unsafe class GiScene : IDisposable
         || (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle)
         || (lazy ? commit : Vector3.DistanceSquared(eye, _foliageEye) > 250f * 250f)
         || foliage.RayGeneration != _foliageGeneration
+        || foliage.AppearGeneration != _foliageAppearGeneration && _frame - _foliageFrame >= AppearRebuildFrames
         || !_foliageComplete && _frame - _foliageFrame >= 2;
 
     /// <summary>
@@ -1389,6 +1436,8 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageSources.Clear();
         _foliageSpheres.Clear();
         _foliageCasterList.Clear();
+        _foliageAppeared.Clear();
+        (_foliageNewest, _foliageAppearGeneration) = (0, foliage.AppearGeneration);
         _rayFoliage.Clear();
 
         // The traced sun's trees reach as far as its shadows, nearest first while the budget lasts; the probes' rays are shorter than either.
@@ -1399,10 +1448,10 @@ internal sealed unsafe class GiScene : IDisposable
 
         // Room for the terrain and the objects.
         int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
-        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room) break;
-            AddFoliage(mesh, transform, sphere, TracedSunShaders.Foliage);
+            AddFoliage(mesh, transform, sphere, TracedSunShaders.Foliage, appeared);
         }
 
         if (Casters) AddSmallFoliage(eye, foliage, room + SmallFoliageInstances);
@@ -1419,17 +1468,17 @@ internal sealed unsafe class GiScene : IDisposable
         // The largest on screen first while the budget lasts (the list's distance is the distance over the radius).
         foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize, _foliageAngle = CasterAngle);
         _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
-            AddFoliage(mesh, transform, sphere, TracedSunShaders.SmallFoliage);
+            AddFoliage(mesh, transform, sphere, TracedSunShaders.SmallFoliage, appeared);
         }
     }
 
     /// <summary>
     /// A foliage instance into the block, unless its structure is not built yet (the block is then incomplete).
     /// </summary>
-    void AddFoliage(FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask)
+    void AddFoliage(FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask, long appeared)
     {
         var entry = FoliageEntryFor(mesh);
         if (entry is null)
@@ -1445,6 +1494,8 @@ internal sealed unsafe class GiScene : IDisposable
         world.Translation -= _foliageOrigin;
         _foliageBlock.Add(InstanceRecord.Of(world, (uint)_foliageRecords.Count, mask, entry.Blas.Address));
         _foliageSpheres.Add(sphere);
+        _foliageAppeared.Add(appeared);
+        _foliageNewest = Math.Max(_foliageNewest, appeared);
         for (int k = 0; k < entry.Records.Length; k++)
         {
             _foliageRecords.Add(entry.Records[k]);

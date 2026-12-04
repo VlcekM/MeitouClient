@@ -1207,6 +1207,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool filter = MeitouRange && tier != FoliageZoneTier.Whole;
         var groups = new List<FoliageGroup>(prepared.Groups.Count);
         bool unknown = false;
+        long now = Environment.TickCount64;
         foreach (var g in prepared.Groups)
         {
             var asset = AssetFor(g.Mesh);
@@ -1217,6 +1218,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             {
                 Asset = asset,
                 BaseRange = g.Layer.Range,
+                LaidOut = FirstLaidOut(state.Groups, asset, g.Layer.Range, now),
                 Transition = g.Layer.Transition,
                 Far = FoliageLayout.IsFarLayer(g.Layer),
                 MaxScale = g.MaxScale,
@@ -1291,6 +1293,51 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             }
             state.NeedsPrune = false;
         }
+    }
+
+    /// <summary>
+    /// How long a plant takes to fade in once its zone is laid out and its mesh is in, in seconds (0: at once; the offscreen pictures). Engine
+    /// choice, as the objects' (docs/render-foliage.md "Fade in").
+    /// </summary>
+    public float AppearFade;
+
+    /// <summary>
+    /// Counts the groups first laid out and the meshes come in: the traced scene gathers its foliage again when it changes, so a new plant's
+    /// shadow comes with it.
+    /// </summary>
+    internal int AppearGeneration { get; private set; }
+
+    /// <summary>
+    /// When the group of <paramref name="asset"/> and <paramref name="baseRange"/> a layout brings was first laid out: the time of the same group
+    /// among the zone's groups of <paramref name="before"/>, else <paramref name="now"/> (a new one, counted in <see cref="AppearGeneration"/>).
+    /// </summary>
+    long FirstLaidOut(List<FoliageGroup> before, FoliageMeshAsset asset, float baseRange, long now)
+    {
+        foreach (var g in before)
+            if (ReferenceEquals(g.Asset, asset) && g.BaseRange == baseRange) return g.LaidOut;
+
+        AppearGeneration++;
+        return now;
+    }
+
+    /// <summary>
+    /// When a group's plants became drawable: laid out and their mesh in, the later.
+    /// </summary>
+    internal static long AppearedAt(FoliageGroup g) => Math.Max(g.LaidOut, g.Asset.ResidentAt);
+
+    /// <summary>
+    /// How much of a plant that became drawable at <paramref name="appeared"/> shows <paramref name="now"/>: 0 then, 1 from
+    /// <see cref="AppearFade"/> on, smooth between.
+    /// </summary>
+    internal float AppearGain(long appeared, long now)
+    {
+        if (AppearFade <= 0) return 1;
+
+        float x = (now - appeared) / (AppearFade * 1000);
+        if (x >= 1) return 1;
+
+        x = Math.Max(x, 0);
+        return x * x * (3 - 2 * x);
     }
 
     /// <summary>
@@ -1913,6 +1960,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Bytes = bytesTotal[0];
             a.LastUsed = Environment.TickCount64;
             a.Resident = true;
+            a.ResidentAt = Environment.TickCount64;
+            AppearGeneration++;
             a.Uploading = false;
             _residentStamp++;
             _residentMeshBytes += a.Bytes;
@@ -2541,6 +2590,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     void CollectWork(Vector3 eye, float maxRange, bool boxTest)
     {
         var frustum = _cullView.Planes;
+        long now = Environment.TickCount64;
 
         // Impostors in colour views, and as casters in the cascades (docs/impostors.md "Shadows").
         bool impostorView = Impostors;
@@ -2577,7 +2627,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     if (!g.Asset.Failed) NearestMissingMesh = Math.Min(NearestMissingMesh, zoneDistance);
                     continue;
                 }
-                var (withImpostor, parts) = WithImpostor(FoliageGroupRange.Of(range, band), g, range, band, state, eye, impostorView);
+
+                // The fade in: the colour views dither it; a caster in the cascades has no dither, so it casts whole from the middle of it.
+                float gain = AppearGain(AppearedAt(g), now);
+                if (_depthPass && gain < 0.5f) continue;
+                var whole = FoliageGroupRange.Of(range, band) with { Gain = _depthPass ? 1 : gain };
+                var (withImpostor, parts) = WithImpostor(whole, g, range, band, state, eye, impostorView);
                 _cullWork.Add((g, withImpostor, parts));
             }
         }
@@ -3049,6 +3104,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         InverseTransitionBand = range.InverseTransitionBand,
                         LodError = lodError,
                         LodNextError = lodNext,
+                        Gain = range.Gain,
                     };
                 }
             }
@@ -4571,7 +4627,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
     /// </summary>
     internal void RayInstances(Vector3 eye, float range, float minRadius,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0)
     {
         _rayEye = eye;
