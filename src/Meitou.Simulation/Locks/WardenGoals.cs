@@ -38,7 +38,7 @@ internal sealed class WardenGoals(LockSystem locks)
     /// </summary>
     readonly SortedDictionary<int, Pick> _prisoners = [];
     /// <summary>
-    /// The door each member weighing 155 or 197 found (their shared finder <c>FUN_1408cb1c0</c>), by slot (hashed).
+    /// The door each member weighing 155, 197 or 239 found (155 and 197's shared finder <c>FUN_1408cb1c0</c>; 239 plans through 155), by slot (hashed).
     /// </summary>
     readonly SortedDictionary<int, Pick> _toLock = [];
     /// <summary>
@@ -84,7 +84,8 @@ internal sealed class WardenGoals(LockSystem locks)
         }
 
         var id = table.IdOf(s);
-        bool locking = AiSystem.WeighsGoal(world, s, TaskType.LockAllMyDoors) || AiSystem.WeighsGoal(world, s, TaskType.LockAllMyDoorsFromOutside);
+        bool locking = AiSystem.WeighsGoal(world, s, TaskType.LockAllMyDoors) || AiSystem.WeighsGoal(world, s, TaskType.LockAllMyDoorsFromOutside)
+            || AiSystem.WeighsGoal(world, s, TaskType.GoHomeAndGoToBedSecure);
         Keep(_prisoners, s, id, AiSystem.WeighsGoal(world, s, TaskType.PoliceFreePrisonersWhenDone) ? PrisonerToFree(world, s, cold) : default);
         Keep(_toLock, s, id, locking ? DoorToLock(world, s, cold, board) : default);
         Keep(_toOpen, s, id, AiSystem.WeighsGoal(world, s, TaskType.OpenUpShopDoors) ? DoorToOpen(world, s, cold, board) : default);

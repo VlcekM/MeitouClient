@@ -341,6 +341,13 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
 - **Residents** (`allDoorsLocked` 87, **Verified**, `FUN_140596bd0`): true in bed. A character inside its own home reads its squad's
   "house locked" flag (+0xe8, saved `homelok`). Everywhere else it checks whether the lock-up finder `FUN_1408cb1c0` finds no door.
   Meitou applies the same state to lock-up, opening up and secure bedtime (239).
+  **Secure bedtime** (239, list B `!strangers in house, 87`): 87's only provider is 155 Locking up, whose finder (`FUN_1408cb1c0`, **Verified**) ignores
+  the hand it is given and takes the first door of the building the character stands in (its faction's), else of its home, that needs locking; so a
+  sleeper whose home is not locked plans `[163, 162, 155, 239]` and locks the door itself before it goes to bed, whatever its package lists. Meitou
+  (`PlanContext.LockUpBeforeBed`): such a 239 wins as the lock-up goal (`WardenGoals`' act-out) under 239's hours, tier and weight; once the house
+  flag is set, 239 plans to the bed. **Observed** (#1992's save, Slave Mistress Grace's noble house, `noble house` package: 239 23-8 for Leader
+  and Squad, no 155): before, nobody planned 239 and the house stood open all night; after, a member locked the door and Grace and her four
+  bodyguards went to bed, the Squad2 guards stayed on `Static guard- building`.
   Dialogue condition 11 `BUILDING_IS_CLOSED_AND_SECURED` reads the flag directly (**Verified**, `FUN_140676950` case 0xb).
   Task_LockDoor sets it after locking a door of the worker's faction, and Task_CloseDoor after closing a door with a working lock, when no door
   of the home is open or opening (**Verified**, `FUN_1407933a0`; one locked door is enough). Unlocking or picking a door of the worker's own home

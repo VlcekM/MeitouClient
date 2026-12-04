@@ -421,7 +421,7 @@ internal sealed class TierRungs : ITierRungs
     /// <summary>
     /// The pick (<c>FUN_140510650</c>): the candidates highest first; a source or a second-list entry wins as it is (the look found it can run, its
     /// code in <paramref name="source"/>); the current goal with a step running is kept as it is (<see cref="AiSystem.Kept"/>), else the first whose
-    /// plan succeeds wins.
+    /// plan succeeds wins; a secure bedtime whose home is not locked wins as its lock-up (<see cref="AiSystem.PlanContext.LockUpBeforeBed"/>).
     /// </summary>
     AiGoal? PickGoal(List<(AiGoal? Goal, float Score, float Desire, int Source)> candidates, out int source)
     {
@@ -436,6 +436,7 @@ internal sealed class TierRungs : ITierRungs
             }
 
             if (AiSystem.Kept(_mind, g!) || _plans.TryPlan(g!, desire)) return g;
+            if (_plans.LockUpBeforeBed(g!, desire) is { } lockUp) return lockUp;
         }
 
         return null;
