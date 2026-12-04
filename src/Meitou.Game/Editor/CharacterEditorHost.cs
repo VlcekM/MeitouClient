@@ -97,7 +97,7 @@ sealed class CharacterEditorHost(GameHost host)
         if (host.Player.CharacterEditor.EditorFocus is not { } focus
                 || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == focus.Character) is not { } c)
             return;
-        host.Camera.Target = host.DrawnPosition(c) + new Vector3(0, 10, 0);
+        host.Camera.Target = host.Characters.DrawnPosition(c) + new Vector3(0, 10, 0);
     }
 
     #endregion
@@ -137,10 +137,10 @@ sealed class CharacterEditorHost(GameHost host)
             characters.StageRequest = null;
             return;
         }
-        characters.StageRequest = new EditorStageRequest(host.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance,
+        characters.StageRequest = new EditorStageRequest(host.Characters.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance,
             view.Head, host.Camera.FieldOfView, EditorStageShift);
         characters.SetView(width, height, host.Camera.FieldOfView);
-        if (!posed) characters.Update(host.DrawnPosition(c));
+        if (!posed) characters.Update(host.Characters.DrawnPosition(c));
 
         // The platform casts into the studio's maps (Meitou, previewsun), as the character does.
         characters.StageCasters = host.ActiveObjects is { } caster

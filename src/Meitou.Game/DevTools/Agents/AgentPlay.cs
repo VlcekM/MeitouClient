@@ -352,7 +352,7 @@ sealed class AgentPlay(GameHost host)
 
         foreach (var id in who)
         {
-            for (int i = 0; i < hits; i++) crowd.WeaponHit(host.DrawKey(id), colour, 0.3f);
+            for (int i = 0; i < hits; i++) crowd.WeaponHit(host.Characters.DrawKey(id), colour, 0.3f);
         }
 
         con.Print($"bloodied the weapons of {who.Length}");

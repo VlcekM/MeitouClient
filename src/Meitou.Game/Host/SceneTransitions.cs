@@ -375,16 +375,16 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     internal void SettleNewWorld()
     {
-        host.ResetFocusSent();
-        host.SendFocus();
-        host.SendView();
+        host.CameraSync.ResetFocusSent();
+        host.CameraSync.SendFocus();
+        host.CameraSync.SendView();
         host.Session.World.GameHours = host.Session.Clock.TotalHours;
         host.Session.World.Daytime = host.Session.Clock.IsDaytime;
         host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
         host.Session.World.StorageLevelsApply = host.Session.StorageLevelsApply;
         host.Session.World.RunTick();
-        host.IndexedFor = null;
-        host.PreviousById.Clear();
+        host.Characters.IndexedFor = null;
+        host.Characters.PreviousById.Clear();
         host.Player.Reset();
         host.Player.Frontend.CloseFrontend();
         host.NotifyWorldSettled();
@@ -426,7 +426,7 @@ sealed class SceneTransitions(GameHost host)
         if (c.Appearance is null || !InLoadingReach(c)) return false;
 
         // The drawn look may be the one without its hat (Hide hats).
-        var look = host.HatLooks.WorldLook(c, out _);
-        return !characters.IsPrepared(look) && !host.HeldLooks.HeldPrepared(look, c.HeldTool, characters);
+        var look = host.Characters.HatLooks.WorldLook(c, out _);
+        return !characters.IsPrepared(look) && !host.Characters.HeldLooks.HeldPrepared(look, c.HeldTool, characters);
     }
 }

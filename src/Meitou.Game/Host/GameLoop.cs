@@ -763,7 +763,7 @@ sealed class GameLoop(GameHost host)
     /// Where a character is drawn now (the tracked position, which photo mode freezes); null when it is not in the snapshot.
     /// </summary>
     Vector3? TourPosition(CharacterId id) => host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { } c
-        ? host.TrackedPosition(c) : null;
+        ? host.Characters.TrackedPosition(c) : null;
 
     /// <summary>
     /// Ends the tour or flight: the rig takes the drawn camera back (as the strategy camera), and a flown-to member is followed.
@@ -1534,14 +1534,14 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.BenchLap(4);
         AdvanceTitleAndArrival(frameDt);
         KeepEyeAboveGround();
-        host.SendView();
+        host.CameraSync.SendView();
         var size = FramebufferSizeNow();
         // Until the warm-up's frames run smoothly the water reflection draws everything and the sky its cloud volume, so their pipelines are made
         // under the cover (ReflectionPass.Warm, SkyClouds.Warm).
         bool warmPasses = host.Transitions.Warming && host.Transitions.SmoothSeconds == 0;
         if (host.Gpu.Reflection is { } reflection) reflection.Warm = warmPasses;
         host.Gpu.Sky.Clouds.Warm = warmPasses;
-        host.UpdateView(size.X, size.Y);
+        host.CameraSync.UpdateView(size.X, size.Y);
         FollowFrameGeneration();
         var pointer = PreparePointer(takeFile);
         host.PlayBench.BenchLap(5);
@@ -1617,10 +1617,10 @@ sealed class GameLoop(GameHost host)
         bool edgeOff = host.Transitions.Covered || host.TitleScreen.TitleVisible || _panel?.Modal == true || host.AgentChannel.InterfaceHidden
             || _cinemaHolds || _cinema.EditorVisible;
         host.Session.Camera.Strategy.EdgePointer = edgeOff ? null : _window is null ? null : WindowPointer.InWindow(_window);
-        host.UpdateCameraLeash(_cinemaHolds || _tour.Active);
+        host.CameraSync.UpdateCameraLeash(_cinemaHolds || _tour.Active);
         host.Session.World.Profile.Enabled = host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off }
             || host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
-        host.UpdateLoadingPause();
+        host.CameraSync.UpdateLoadingPause();
 
         // TICKS HAPPEN HERE!
         if (!host.Transitions.Covered) host.Session.Advance(frameDt);   // loading and arrival preserve the loaded world's exact time
@@ -1653,7 +1653,7 @@ sealed class GameLoop(GameHost host)
     {
         host.AgentWorld.ControlCameraMoveTick();   // a timed `camera ... --over` move, before the camera is drawn
         if (_photo.Active && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
-        if (!_cinemaHolds) host.ApplyCamera(host.Session.CameraAt());
+        if (!_cinemaHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
         ResetLensOnLeavingFree();
         _cinema.Advance(_cinema.FrameTime(dt));   // a flight through the keys moves the camera (and takes it from the rig)
         // The camera effects (docs/render-post.md "Camera effects order"): for these cameras, never over the title.
@@ -1675,7 +1675,7 @@ sealed class GameLoop(GameHost host)
             : [.. host.Player.PortraitBar.SquadBarMembers().Select(c => TourPosition(c.Id)).OfType<Vector3>()];
         // A load's destination is a kept point too: the grass walk follows the eye and the kept points only, and its pages can be made during the climb.
         if (host.Transitions.LoadAhead is { } destination) host.Gpu.Kept = [.. host.Gpu.Kept, destination];
-        host.ViewAspect = FramebufferSizeNow().X / (float)Math.Max(FramebufferSizeNow().Y, 1);   // headless: no window, the size asked for
+        host.CameraSync.ViewAspect = FramebufferSizeNow().X / (float)Math.Max(FramebufferSizeNow().Y, 1);   // headless: no window, the size asked for
     }
 
     /// <summary>
@@ -1695,7 +1695,7 @@ sealed class GameLoop(GameHost host)
     void PlaceSceneCameras()
     {
         // A flight puts the focus on where it lands from the first frame (the towns there populate during the flight), not on the arc.
-        host.SendFocus(_tour.Active && _tour.Current is { } landing && TourPosition(landing) is { } landingAt ? landingAt
+        host.CameraSync.SendFocus(_tour.Active && _tour.Current is { } landing && TourPosition(landing) is { } landingAt ? landingAt
             : _cinemaHolds ? host.Camera.Target : null);
         if (!_cinemaHolds) host.Sandbox.SandboxFollowCamera();
         if (!_cinemaHolds) host.Sandbox.FollowCamera();
@@ -1713,7 +1713,7 @@ sealed class GameLoop(GameHost host)
         if (host.TitleScreen.TitleVisible && !host.Transitions.Warming) host.TitleScreen.TitleBattle?.Advance(frameDt);
         if (host.Transitions.SkyArrival is not null)
         {
-            host.ApplyCamera(host.Session.Camera.Current);
+            host.CameraSync.ApplyCamera(host.Session.Camera.Current);
             host.TitleScreen.ApplyTitleCamera();
             host.Transitions.ApplySkyArrival();
         }
@@ -1852,14 +1852,14 @@ sealed class GameLoop(GameHost host)
         bool outlining = host.Config.HoverOutline && outlines;
         if (outlining && highlighting)
             host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, PointerView.HighlightRadius)
-                .Select(t => (host.DrawKey(t.Id), t.Colour))];
+                .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
         else
             host.Gpu.HoverKeys = outlining && pointerWorld && host.Player.PointerPanel.HoverTarget is { } hover
-                ? [(host.DrawKey(hover.Id), hover.Colour)] : [];
+                ? [(host.Characters.DrawKey(hover.Id), hover.Colour)] : [];
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
-            host.Gpu.HoverKeys = [(host.DrawKey(chosen), PhotoPanel.ChosenOutline)];
+            host.Gpu.HoverKeys = [(host.Characters.DrawKey(chosen), PhotoPanel.ChosenOutline)];
         host.Gpu.OutlinedBuildings = outlines && host.Config.BuildingOutline
             ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
     }
@@ -2074,7 +2074,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void DrawHud(Vector2D<int> size, bool ui, bool covered, bool take)
     {
-        if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.DrawMarkers(_overlay, size.X, size.Y);
+        if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.Characters.DrawMarkers(_overlay, size.X, size.Y);
         StageClock.UiPart(StageClock.UiMarkers);
         if (!host.GameOptions.NoPopulation && !covered && _panel?.Modal != true) host.Player.Steer();
         StageClock.UiPart(StageClock.UiSteer);
@@ -2315,7 +2315,7 @@ sealed class GameLoop(GameHost host)
             + $"{snapshot.Characters.Count(c => c.Appearance is not null)} drawable; "
             + $"per frame: simulation advance {host.AdvanceTotal / Math.Max(_totalFrames, 1):0.000} ms ({host.Session.Simulation.TotalTicks} ticks, "
             + $"{host.AdvanceTotal / Math.Max(host.Session.Simulation.TotalTicks, 1):0.000} ms per tick), "
-            + $"host draw-list fill {host.FillTotal / Math.Max(host.FillCalls, 1):0.000} ms, "
+            + $"host draw-list fill {host.Characters.FillTotal / Math.Max(host.Characters.FillCalls, 1):0.000} ms, "
             + $"world draw cpu {_drawTotal / Math.Max(_totalFrames, 1):0.00} ms, "
             + $"{characters}");
         if (host.Sound.Audio is not null)

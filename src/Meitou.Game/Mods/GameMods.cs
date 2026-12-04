@@ -508,7 +508,7 @@ sealed class GameMods(GameHost host)
         glows.Current(_frameGlows);
         foreach (var (target, glow) in _frameGlows)
         {
-            long key = host.DrawKey(target.On);
+            long key = host.Characters.DrawKey(target.On);
             crowd.SetGlow(key, target, glow.Colour, glow.Strength, glow.Mode);
             if (glow.ThroughWalls) host.Gpu.ThroughKeys.Add((key, new Vector4(glow.Colour, Math.Clamp(glow.Strength, 0, 1))));
         }

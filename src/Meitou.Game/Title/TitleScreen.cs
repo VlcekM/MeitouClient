@@ -307,7 +307,7 @@ sealed class TitleScreen(GameHost host)
             // The world's characters beyond reach are kept across frames and only the gameplay source empties them: left in, the title's view
             // waited forever for looks it never builds (out of its reach). The gameplay source fills them again when it returns.
             characters.Draws.BeginDistant();
-            host.DistantFor = default;
+            host.Characters.DistantFor = default;
         }
 
         if (host.ActiveFoliage is { } foliage && foliage.Shift != title.Ruins) foliage.Shift = title.Ruins;

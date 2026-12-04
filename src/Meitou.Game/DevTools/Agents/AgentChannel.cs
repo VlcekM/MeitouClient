@@ -638,7 +638,7 @@ sealed class AgentChannel(GameHost host)
         w.WriteNumber("tick", host.Session.ShownTick);   // wait-ready --world: the world has run
         if (first is not null)
         {
-            var at = host.DrawnPosition(first);
+            var at = host.Characters.DrawnPosition(first);
             w.WriteStartObject("player");
             w.WriteString("id", $"c:{first.Id.Slot}.{first.Id.Generation}");
             w.WriteNumber("x", Math.Round(at.X, 1));

@@ -118,6 +118,10 @@ sealed partial class GameHost(
     /// </summary>
     internal WorldNews News = null!;
     /// <summary>
+    /// Drawn camera sync, picking view, simulation focus/view cone and camera leash.
+    /// </summary>
+    internal CameraSync CameraSync = null!;
+    /// <summary>
     /// The game's sound.
     /// </summary>
     internal GameSound Sound = null!;
@@ -178,6 +182,10 @@ sealed partial class GameHost(
     /// The item icons Meitou draws.
     /// </summary>
     internal ItemIconFiles ItemIconFiles = null!;
+    /// <summary>
+    /// The character draw list, portrait requests and interpolated character places.
+    /// </summary>
+    internal CharacterFeed Characters = null!;
 
     /// <summary>
     /// The blood on the ground.
@@ -296,6 +304,7 @@ sealed partial class GameHost(
         Transitions = new(this);
         Input = new(this);
         News = new(this);
+        CameraSync = new(this);
         Sound = new(this);
         TitleScreen = new(this);
         NewGame = new(this);
@@ -312,6 +321,7 @@ sealed partial class GameHost(
         Interiors = new(this);
         WeatherFeed = new(this);
         ItemIconFiles = new(this);
+        Characters = new(this);
 
         BloodDecals = new(this);
         Birds = new(this);
@@ -478,29 +488,6 @@ sealed partial class GameHost(
     /// </summary>
     internal bool AnimClock;
 
-    // Draw-list state (GameHost.Characters.cs): the previous snapshot indexed by id, and the last camera focus sent to the world.
-    /// <summary>
-    /// The previous snapshot indexed.
-    /// </summary>
-    internal WorldSnapshot? IndexedFor;
-    /// <summary>
-    /// The previous snapshot's characters by id (<see cref="IndexPrevious"/>).
-    /// </summary>
-    internal readonly Dictionary<CharacterId, CharacterSnapshot> PreviousById = [];
-    /// <summary>
-    /// The camera focus last sent to the world.
-    /// </summary>
-    Vector3 _lastFocus;
-    /// <summary>
-    /// A camera focus was sent to the world.
-    /// </summary>
-    bool _sentFocus;
-
-    /// <summary>
-    /// Clears the focus-sent latch so the next <see cref="SendFocus"/> pushes the new world's camera target.
-    /// </summary>
-    internal void ResetFocusSent() => _sentFocus = false;
-
     /// <summary>
     /// Notifies the Metal platform split after a new world settled.
     /// </summary>
@@ -513,13 +500,9 @@ sealed partial class GameHost(
 
     // Profile of the interactive run (printed by --quit-after).
     /// <summary>
-    /// The world's advance and the draw list's fill, summed (ms).
+    /// The world's advance summed (ms).
     /// </summary>
-    internal double AdvanceTotal, FillTotal;
-    /// <summary>
-    /// The draw list's fills.
-    /// </summary>
-    internal long FillCalls;
+    internal double AdvanceTotal;
 
     // --quit-after keeps the exposed menu's frame pacing separate from covered loading work.
     /// <summary>
@@ -967,7 +950,7 @@ sealed partial class GameHost(
     void CreatePlayer(Rendering.Gpu.GpuContext context)
     {
         // Picks against the drawn terrain (the streamed fine window): the boot window's heights fall back to a 144-unit grid away from the start.
-        Player = new PlayerInterface(Session, Gpu.Terrain.HeightAt, DrawnPosition);
+        Player = new PlayerInterface(Session, Gpu.Terrain.HeightAt, Characters.DrawnPosition);
         Player.LoadUi(GameOptions.UiMode ?? Config.UiMode, Assets.Find);
         Player.MeitouMainMenu = GameOptions.MeitouMainMenu ?? Config.MeitouMainMenu;
         Player.SpeedUnit = Config.SpeedUnit;
@@ -1005,7 +988,7 @@ sealed partial class GameHost(
     /// </summary>
     void ConnectPicking()
     {
-        Player.Picking.MeshHit = (id, origin, direction) => Gpu.Characters?.RayHit(DrawKey(id), origin, direction);
+        Player.Picking.MeshHit = (id, origin, direction) => Gpu.Characters?.RayHit(Characters.DrawKey(id), origin, direction);
         Player.Picking.BuildingMoveHit = (origin, direction, distance) => Gpu.Objects?.MoveHit(origin, direction, Interiors.ViewedFloorValue, distance);
         Player.Picking.CutGroundReach = (origin, direction, ground) => Gpu.Objects?.CutGroundReach(origin, direction, ground);
         Player.Picking.SurfaceMoveHit = Interiors.SurfaceMoveHit;
@@ -1017,7 +1000,7 @@ sealed partial class GameHost(
 
         Player.Floor = (() => Interiors.ViewedFloorValue, Interiors.StepFloor);
         Player.StealthView.HiddenInWorld = Interiors.HiddenIndoors.Contains;
-        Player.StealthView.DrawnHead = id => Gpu.Characters?.BonePosition(DrawKey(id), "Bip01 Head");
+        Player.StealthView.DrawnHead = id => Gpu.Characters?.BonePosition(Characters.DrawKey(id), "Bip01 Head");
         Player.Furniture.AboveViewedFloor = Interiors.AboveViewedFloor;
         Player.Furniture.FloorAboveViewed = Interiors.FloorAboveViewed;
         Player.Furniture.FloorHidden = Interiors.FloorHidden;
@@ -1126,7 +1109,7 @@ sealed partial class GameHost(
         Gpu.Characters = new CharacterRenderer(context, Install, characterDb, Assets, CharacterRigs)
         {
             DrawDistance = GameplaySettings.NpcRange(Install),
-            Source = FillDrawList,
+            Source = Characters.FillDrawList,
             Guard = Gpu.Guard,
             GeneratedLod = WorldOptions.CharacterLod,
             SkinShading = WorldOptions.SkinShading,
@@ -1153,10 +1136,10 @@ sealed partial class GameHost(
         var distance = WorldOptions.Distance ?? Data.World.KenshiCamera.InitialDistance;
         Session.Camera.Place(new Vector2(target.X, target.Z), yaw, pitch, distance, target.Y);
 
-        SendFocus();
-        ApplyCamera(Session.Camera.Current);
+        CameraSync.SendFocus();
+        CameraSync.ApplyCamera(Session.Camera.Current);
         if (TitleScreen.TitleVisible) TitleScreen.ApplyTitleCamera();
-        SendView();
+        CameraSync.SendView();
     }
 
     /// <summary>
@@ -1475,38 +1458,6 @@ sealed partial class GameHost(
         Quantity = tip.Quantity,
         StolenFrom = tip.StolenFrom,
     };
-
-    #endregion
-
-    #region Camera
-
-    /// <summary>
-    /// The drawn camera from a rig state.
-    /// </summary>
-    internal void ApplyCamera(CameraState s)
-    {
-        Camera.Target = s.Target;
-        Camera.Yaw = s.Yaw;
-        Camera.Pitch = s.Pitch;
-        Camera.Distance = s.Distance;
-        // The free camera is placed by its eye, in double precision (after the pose, which clears it).
-        if (s.IsFree)
-            Camera.PreciseEye = (s.Eye.X + (double)s.EyeResidual.X, s.Eye.Y + (double)s.EyeResidual.Y, s.Eye.Z + (double)s.EyeResidual.Z);
-
-        // A cinema key's lens goes with the camera it held; the roll is photo mode's, which sets it again after this.
-        (Camera.FocusDistance, Camera.Aperture, Camera.Roll) = (null, null, 0);
-    }
-
-    /// <summary>
-    /// Gives the player interface the camera it picks with.
-    /// </summary>
-    internal void UpdateView(int width, int height)
-    {
-        Player.ViewProjection = Camera.View * Camera.Projection(width / (float)Math.Max(height, 1), Camera.Near, Camera.ViewDistance);
-        Player.Eye = Camera.Eye;
-        Player.Width = width;
-        Player.Height = height;
-    }
 
     #endregion
 

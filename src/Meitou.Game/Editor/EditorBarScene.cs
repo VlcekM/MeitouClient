@@ -228,7 +228,7 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
     void PlaceEditorCamera(EditorBar bar, int width, int height)
     {
         if (host.Player.CharacterEditor.EditorView() is not { } view) return;
-        var request = new EditorStageRequest(host.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance, view.Head,
+        var request = new EditorStageRequest(host.Characters.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance, view.Head,
             host.Camera.FieldOfView, CharacterEditorHost.EditorStageShift);
         var (eye, pivot) = host.Gpu.Characters?.EditorCamera(request.Key, in request) ?? StandCamera(bar, in request);
         var back = eye - pivot;
