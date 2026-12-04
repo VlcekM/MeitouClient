@@ -866,11 +866,6 @@ sealed class AgentOrders(PlayerInterface player)
     }
 
     /// <summary>
-    /// The stance names the play API takes.
-    /// </summary>
-    public static IReadOnlyList<string> StanceWords => [.. StanceNames.Select(s => s.Name)];
-
-    /// <summary>
     /// The stance toggles on: <c>on</c> true/false sets, null flips (the orders panel's click).
     /// </summary>
     public bool ControlStance(string name, bool? on, out string message)

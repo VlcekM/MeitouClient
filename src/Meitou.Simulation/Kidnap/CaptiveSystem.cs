@@ -634,11 +634,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     #region Jobs
 
     /// <summary>
-    /// The goal rows of the job kinds.
-    /// </summary>
-    static readonly HashSet<TaskType> JobRows = [.. Enum.GetValues<CaptiveJobKind>().Select(RowOf)];
-
-    /// <summary>
     /// The ANIMATION records the jobs hold (<c>Task_KillPrisoner</c>, <c>Task_EatPrisoner</c>, <c>Task_ProcessNewSlave</c>, <b>Observed</b>).
     /// </summary>
     public const string ChopClip = "chop down static", EatClip = "eat", ProcessClip = "medic";
@@ -682,12 +677,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// </summary>
     static bool WalksOwn(CharacterTable table, int w, CaptiveJob j) =>
         table.Next[w].Task == (byte)CharacterTask.GoTo && table.Cold(w)?.Running?.Row == RowOf(j.Kind);
-
-    /// <summary>
-    /// Whether a walk's row is a job's (<see cref="RowOf"/>): a fight may interrupt a player animal's job walking it (<see cref="Ai.AiSystem"/>'s
-    /// pre-emption).
-    /// </summary>
-    internal static bool IsJobRow(TaskType row) => JobRows.Contains(row);
 
     /// <summary>
     /// The row a job's walks act out (<see cref="TaskStart.Walk(World, int, Vector3, byte, TaskType, TaskSource)"/>): the task its goal plans to
