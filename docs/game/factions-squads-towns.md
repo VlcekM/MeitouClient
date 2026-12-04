@@ -514,6 +514,9 @@ Meitou: [ground items](../simulation.md#items-and-eating).
   **Verified** (base data under these rules; the original 1.0.65 in a new game, KenshiHarness): the Grid's Workshop Complex (rebirth) has three
   Metal Warehouses, `workshop empty` v0 2 and no default resident, so the highest-serial one, `15.47:4-rebirth-INGAME` at the map marker, keeps
   its level state's empty interior and stands bare while `15.47:2` is furnished (#730).
+  **Verified** (the original 1.0.65, a new game's first visit, KenshiHarness; Meitou's boot housing gives the same): the east Fishing Village
+  (zone 55.31) houses only two `deadcat fish shop` Small Shacks and the `Deadcat big bar` Old Storm House; none of its buildings offers
+  `Residential`, so `deadcat civilian` (v0 7, also its default resident) houses nobody and the village has no civilians or guards (#1992).
 - **Layouts** (**Verified**, decompile): housing (`FUN_14092e4b0`, called only by the driver, → `FUN_140552140`, called only by it) re-owns the home
   to the template's `faction` (else the town's), clears its interior and exterior objects, sets the interior layout name (LayoutInterior vfunc 12
   `FUN_14054c420`, a name only) to the template's `layout interior` and the exterior one to `layout exterior`, empty ones included, whatever the level
