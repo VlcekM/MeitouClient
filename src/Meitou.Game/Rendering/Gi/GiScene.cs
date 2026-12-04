@@ -68,9 +68,14 @@ public struct GeometryRecord
     /// <summary>
     /// Bit 0: an object lit as an interior (<c>WorldObjectRenderer.RayInterior</c>): a ray's hit on it takes the probes' light in full, none of the
     /// sky's. Bit 1: the floor view hides it (<c>WorldObjectRenderer.RayHidden</c>): what lies under it is a room seen through the cut
-    /// (<see cref="RoomMaskPass"/>).
+    /// (<see cref="RoomMaskPass"/>). Bits 8 to 15: how much of a caster not wholly shown the sun's rays take (<see cref="Fade"/>; 0: all of it).
     /// </summary>
     public uint Interior;
+
+    /// <summary>
+    /// <see cref="Interior"/>'s bits for a caster shown by <paramref name="weight"/> (0 to 1): none when whole, else 1 to 254 of 255 in bits 8 to 15.
+    /// </summary>
+    public static uint Fade(float weight) => weight >= 0.999f ? 0 : (uint)Math.Clamp((int)(weight * 255), 1, 254) << 8;
 
     /// <summary>
     /// The record's size in bytes.
@@ -605,6 +610,11 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
+    /// The eye of this <see cref="Update"/>: the casters' shown share is measured from it (<c>WorldObjectRenderer.RayWeight</c>).
+    /// </summary>
+    Vector3 _eye;
+
+    /// <summary>
     /// Records this frame's builds into a native command list: the terrain grids that finished on their worker, new object structures, and the
     /// top-level structure over the terrain and the objects of <paramref name="objects"/> near <paramref name="eye"/>. Ends with a barrier to the
     /// tracing shaders.
@@ -614,6 +624,7 @@ internal sealed unsafe class GiScene : IDisposable
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         _frame++;
+        _eye = eye;
         FoliageLodParams = foliage?.RayLodParams ?? default;
 
         // The scene's step (LazyScene): commit is true on the frames where the eye is in another cell than on the last commit (always, with the old
@@ -865,13 +876,16 @@ internal sealed unsafe class GiScene : IDisposable
         bool moving = NoteObjectCaster(inst, entry, world);
         world.Translation -= Origin;
         uint first = (uint)_records.Count;
-        bool cut = false;
+
+        // A caster not wholly shown (fading in, or at its range's edge) reports candidates too: the sun's ray takes its share (GeometryRecord.Fade).
+        uint fade = Casters ? GeometryRecord.Fade(objects.RayWeight(inst, _eye)) : 0;
+        bool cut = fade != 0;
         for (int k = 0; k < entry.Records.Length; k++)
         {
             var record = entry.Records[k];
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
-            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u);
+            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u) | fade;
             if (Casters) (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);

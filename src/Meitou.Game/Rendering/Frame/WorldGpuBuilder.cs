@@ -62,6 +62,7 @@ static class WorldGpuBuilder
         if (waterSource is not null) CreateWater(b, gpu, waterSource);
         if (scene.Objects is not null)
             CreateObjects(b, gpu, objectLoadBudget >= 0 ? objectLoadBudget : interactive ? 8 : 0);
+        if (interactive && gpu.Objects is { } shown) shown.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
         if (!o.NoFoliage && scene.Database is not null) CreateFoliage(b, gpu, terrain, interactive);
         CreateShadows(b, gpu);
 
