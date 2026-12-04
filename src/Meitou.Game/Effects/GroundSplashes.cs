@@ -1,38 +1,29 @@
-using Meitou.Game.Audio;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Particles;
 using Meitou.Data.World;
+using Meitou.Game.Audio;
 using Meitou.Game.Rendering.Characters;
-using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
-using Meitou.Game.Rendering.Gi;
-using Meitou.Game.Rendering.Impostors;
-using Meitou.Game.Rendering.Objects;
-using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Rendering.Particles;
-using Meitou.Game.Rendering.Post;
-using Meitou.Game.Rendering.Profiling;
-using Meitou.Game.Rendering.Shadows;
 using Meitou.Game.Rendering.Sky;
-using Meitou.Game.Rendering.Terrain;
-using Meitou.Game.Rendering.Ui;
-using Meitou.Game.Rendering.Upscalers;
 using Meitou.Game.Rendering.Water;
 using Meitou.Simulation;
+using Meitou.Simulation.Session;
 
-namespace Meitou.Game;
+namespace Meitou.Game.Effects;
 
 /// <summary>
 /// The animations' ground effects in the water (docs/audio.md "Ground effect"): an ANIMATION_EVENT with <c>ground effect</c> set fires, at its time in
 /// the clip, the BIOMES record's <c>water effects</c> entry for the bone's depth and the character's speed at the water surface, as the original does.
 /// With the <c>contactfoam</c> switch a foot that lands in the water also splashes the wave field (a crown, rings and foam), and one in water too
 /// shallow to cover its ankle bone throws the shallow splash the game leaves out there. On dry ground it fires the biome's <c>ground effects</c>
-/// (the dust kicks, <see cref="Effects.DryGroundEffects"/>). A machine's ground events ride on the clip its operator works with. Display only.
+/// (the dust kicks, <see cref="DryGroundEffects"/>). A machine's ground events ride on the clip its operator works with. Display only.
 /// </summary>
-sealed partial class GameHost
+sealed class GroundSplashes(GameHost host)
 {
     /// <summary>
     /// The camera's frustum is widened by this (units) for the test (<c>FUN_1406ae7b0</c> with the constant 100 at <c>DAT_141683250</c>,
@@ -136,32 +127,32 @@ sealed partial class GameHost
     }
 
     /// <summary>
-    /// Once a frame, after the wave field's bodies (<see cref="UpdateWakes"/>): the ground events the characters' dominant clips passed since the last
-    /// frame.
+    /// Once a frame, after the wave field's bodies (<see cref="WaterWakes.UpdateWakes"/>): the ground events the characters' dominant clips passed
+    /// since the last frame.
     /// </summary>
-    internal void UpdateSplashes()
+    internal void UpdateSplashes(float aspect)
     {
-        if (Gpu.Particles is not { } particles || Scene.Database is not { } db || AnimationLibrary is not { } library
-            || Gpu.Characters is not { } characters)
+        if (host.Gpu.Particles is not { } particles || host.Scene.Database is not { } db || host.AnimationLibrary is not { } library
+            || host.Gpu.Characters is not { } characters)
             return;
 
         if (_definitionGround is null) LoadGroundEvents(db, library, particles);
-        if (!ReferenceEquals(_splashesFor, Session.World))
+        if (!ReferenceEquals(_splashesFor, host.Session.World))
         {
-            _splashesFor = Session.World;
+            _splashesFor = host.Session.World;
             _splashers.Clear();
         }
 
         _splashFrame++;
-        DryGround.Advance();
-        PrepareSplashFrustum();
-        IndexPrevious();
-        var eye = Camera.Eye;
+        host.DryGround.Advance();
+        PrepareSplashFrustum(aspect);
+        host.IndexPrevious();
+        var eye = host.Camera.Eye;
 
         // The speed is the distance between the two snapshots over the time between them: a frame can follow more than one tick.
-        long ticks = Math.Max(Session.CurrentSnapshot.Tick - Session.PreviousSnapshot.Tick, 1);
-        float alpha = Session.SimulationAlpha, tick = Session.World.TickSeconds * ticks;
-        foreach (var c in Session.CurrentSnapshot.Characters) SplashCharacter(particles, characters, library, c, eye, alpha, tick);
+        long ticks = Math.Max(host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick, 1);
+        float alpha = host.Session.SimulationAlpha, tick = host.Session.World.TickSeconds * ticks;
+        foreach (var c in host.Session.CurrentSnapshot.Characters) SplashCharacter(particles, characters, library, c, eye, alpha, tick);
 
         if (_splashFrame % 256 == 0)
             foreach (var (key, s) in _splashers)
@@ -169,12 +160,47 @@ sealed partial class GameHost
     }
 
     /// <summary>
+    /// A point on the ground (a foot, a character's position) lies in one of the wet world's puddles: the row is on, the ground is wet, above the water
+    /// line, the point within 4 units of the terrain (not on a floor), and <see cref="WetPuddles.Under"/> finds water there. The footsteps' sound asks
+    /// too.
+    /// </summary>
+    internal bool InPuddle(Vector3 point)
+    {
+        if (host.Gpu?.Surfaces is not { WetWorld: true } wet || wet.Wetness <= 0.2f || point.Y <= WorldWater.Height + 2)
+            return false;
+
+        float ground = host.Gpu.Terrain.HeightAt(point.X, point.Z);
+        if (!float.IsFinite(ground) || MathF.Abs(point.Y - ground) > 4) return false;
+
+        const float step = 2;
+        float dx = (host.Gpu.Terrain.HeightAt(point.X + step, point.Z) - host.Gpu.Terrain.HeightAt(point.X - step, point.Z)) / (2 * step);
+        float dz = (host.Gpu.Terrain.HeightAt(point.X, point.Z + step) - host.Gpu.Terrain.HeightAt(point.X, point.Z - step)) / (2 * step);
+        return float.IsFinite(dx) && float.IsFinite(dz)
+            && WetPuddles.Under(
+                point.X, point.Z, wet.Wetness, 1 / MathF.Sqrt(1 + dx * dx + dz * dz),
+                WetPuddles.Hollow(host.Gpu.Terrain.HeightAt, point.X, point.Z));
+    }
+
+    /// <summary>
+    /// The particle system of the dry ground's dust at <paramref name="at"/> (a code mod's lookup, <see cref="Modding.ModContext.GroundEffect"/>):
+    /// the ground type's there, as a footstep on it kicks up. Null under water, on a building's floor, where the ground has none, with the Dry
+    /// ground effect off or before the ground maps load.
+    /// </summary>
+    internal string? GroundEffectAt(Vector3 at)
+    {
+        if (host.Gpu.Particles is null || host.Sound.Ground is not { } ground || !host.DryGround.Enabled) return null;
+        if (at.Y < WorldWater.Height || host.Sound.Characters.FloorSurface(at) >= 0) return null;
+
+        return host.DryGround.SlotAt(ground, at.X, at.Z)?.System;
+    }
+
+    /// <summary>
     /// The camera's frustum planes for this frame, each normalised by the length of its normal.
     /// </summary>
-    void PrepareSplashFrustum()
+    void PrepareSplashFrustum(float aspect)
     {
-        var viewProjection = Camera.View * Camera.Projection(_frameAspect, Camera.Near, Camera.ViewDistance);
-        _splashPlanes = Meitou.Game.Rendering.Frame.WorldCamera.FrustumPlanes(viewProjection);
+        var viewProjection = host.Camera.View * host.Camera.Projection(aspect, host.Camera.Near, host.Camera.ViewDistance);
+        _splashPlanes = WorldCamera.FrustumPlanes(viewProjection);
         for (int i = 0; i < _splashPlanes.Length; i++)
             _splashPlanes[i] /= new Vector3(_splashPlanes[i].X, _splashPlanes[i].Y, _splashPlanes[i].Z).Length();
     }
@@ -184,20 +210,20 @@ sealed partial class GameHost
     /// ground events at its interpolated position and ground speed; drops the cursors of clips it no longer plays.
     /// </summary>
     void SplashCharacter(
-        ParticleRenderer particles, Meitou.Game.Rendering.Characters.CharacterRenderer characters,
-        Meitou.Data.Gameplay.AnimationLibrary library, CharacterSnapshot c, Vector3 eye, float alpha, float tick)
+        ParticleRenderer particles, CharacterRenderer characters,
+        AnimationLibrary library, CharacterSnapshot c, Vector3 eye, float alpha, float tick)
     {
         if (c.Appearance is null || Vector3.DistanceSquared(c.Position, eye) > SplashReach * SplashReach) return;
 
         var position = c.Position;
         float speed = 0;
-        if (PreviousById.TryGetValue(c.Id, out var before))
+        if (host.PreviousById.TryGetValue(c.Id, out var before))
         {
-            position = Meitou.Simulation.Session.Interp.Lerp(before.Position, c.Position, alpha);
+            position = Interp.Lerp(before.Position, c.Position, alpha);
             speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / tick;
         }
 
-        long key = DrawKey(c.Id);
+        long key = host.DrawKey(c.Id);
         ref var s = ref CollectionsMarshal.GetValueRefOrAddDefault(_splashers, key, out _);
         s ??= new Splasher();
         s.Frame = _splashFrame;
@@ -218,7 +244,7 @@ sealed partial class GameHost
             var cursor = s.Cursors[at].Cursor;
             if (!ReferenceEquals(s.Cursors[at].Events, events)) cursor.Rebase(events);
 
-            float fraction = Math.Clamp(Audio.GameSound.ClipFraction(layer, library.Definitions[layer.Definition].Loop), 0, 1);
+            float fraction = Math.Clamp(GameSound.ClipFraction(layer, library.Definitions[layer.Definition].Loop), 0, 1);
             cursor.Update(events, fraction, k == dominant, ev => GroundEffect(particles, characters, key, ev, position, speed));
             s.Cursors[at] = (layer.Definition, cursor, _splashFrame, events);
         }
@@ -285,7 +311,7 @@ sealed partial class GameHost
     /// speed, at the surface; only inside the frustum (<c>FUN_140a08c00</c>). With <c>contactfoam</c> a foot on wet ground splashes the wave field too.
     /// </summary>
     void GroundEffect(
-        ParticleRenderer particles, Meitou.Game.Rendering.Characters.CharacterRenderer characters, long key, GroundEvent ev, Vector3 position,
+        ParticleRenderer particles, CharacterRenderer characters, long key, GroundEvent ev, Vector3 position,
         float speed)
     {
         var point = ev.Bone.Length > 0 && characters.BonePosition(key, ev.Bone) is { } bone && bone.Y != 0 ? bone : position;
@@ -309,7 +335,7 @@ sealed partial class GameHost
         if (!foam) return;
 
         float strength = Math.Clamp(speed / 50, 0.5f, 1) * Math.Clamp(1 - depth / SplashDeepest, 0.3f, 1);
-        Gpu.Water?.Ripples?.AddSplash(new Vector2(point.X, point.Z), strength);
+        host.Gpu.Water?.Ripples?.AddSplash(new Vector2(point.X, point.Z), strength);
 
         // Water too shallow to reach the ankle bone: the game shows nothing; the biome's shallowest splash.
         if (fired is null && WaterEffectAt(point, 0, speed) is { } shallow)
@@ -321,18 +347,18 @@ sealed partial class GameHost
     /// </summary>
     bool WetGroundUnder(Vector3 point)
     {
-        float ground = Gpu.Terrain.HeightAt(point.X, point.Z);
+        float ground = host.Gpu.Terrain.HeightAt(point.X, point.Z);
         return float.IsFinite(ground) && ground <= WorldWater.Height - WetGround && point.Y - ground <= 4;
     }
 
     /// <summary>
-    /// A ground event above the water: the biome's dust kick there (<see cref="Effects.DryGroundEffects.Pick"/>), only inside the widened frustum
+    /// A ground event above the water: the biome's dust kick there (<see cref="DryGroundEffects.Pick"/>), only inside the widened frustum
     /// (<c>FUN_140a08c00</c>).
     /// </summary>
     void DryKick(ParticleRenderer particles, Vector3 point, bool bone, Vector3 position, float speed)
     {
-        if (DryGround.Pick(point, bone, position, speed) is { } kick && InSplashFrustum(kick.At))
-            DryGround.Fire(particles, kick.System, kick.At);
+        if (host.DryGround.Pick(point, bone, position, speed) is { } kick && InSplashFrustum(kick.At))
+            host.DryGround.Fire(particles, kick.System, kick.At);
     }
 
     /// <summary>
@@ -341,9 +367,9 @@ sealed partial class GameHost
     /// </summary>
     bool PuddleSplash(ParticleRenderer particles, Vector3 point, float speed)
     {
-        if (!InPuddle(point) || Gpu.Surfaces is not { } wet) return false;
+        if (!InPuddle(point) || host.Gpu.Surfaces is not { } wet) return false;
 
-        var at = new Vector3(point.X, Gpu.Terrain.HeightAt(point.X, point.Z), point.Z);
+        var at = new Vector3(point.X, host.Gpu.Terrain.HeightAt(point.X, point.Z), point.Z);
         if (!InSplashFrustum(at)) return true;
 
         wet.AddSplash(new Vector2(point.X, point.Z), Math.Clamp(speed / 50, 0.5f, 1));
@@ -352,32 +378,12 @@ sealed partial class GameHost
     }
 
     /// <summary>
-    /// A point on the ground (a foot, a character's position) lies in one of the wet world's puddles: the row is on, the ground is wet, above the water
-    /// line, the point within 4 units of the terrain (not on a floor), and <see cref="WetPuddles.Under"/> finds water there. The footsteps' sound asks
-    /// too.
-    /// </summary>
-    internal bool InPuddle(Vector3 point)
-    {
-        if (Gpu?.Surfaces is not { WetWorld: true } wet || wet.Wetness <= 0.2f || point.Y <= WorldWater.Height + 2) return false;
-
-        float ground = Gpu.Terrain.HeightAt(point.X, point.Z);
-        if (!float.IsFinite(ground) || MathF.Abs(point.Y - ground) > 4) return false;
-
-        const float step = 2;
-        float dx = (Gpu.Terrain.HeightAt(point.X + step, point.Z) - Gpu.Terrain.HeightAt(point.X - step, point.Z)) / (2 * step);
-        float dz = (Gpu.Terrain.HeightAt(point.X, point.Z + step) - Gpu.Terrain.HeightAt(point.X, point.Z - step)) / (2 * step);
-        return float.IsFinite(dx) && float.IsFinite(dz)
-            && WetPuddles.Under(
-                point.X, point.Z, wet.Wetness, 1 / MathF.Sqrt(1 + dx * dx + dz * dz), WetPuddles.Hollow(Gpu.Terrain.HeightAt, point.X, point.Z));
-    }
-
-    /// <summary>
     /// The biome's <c>water effects</c> entry with the greatest depth at most <paramref name="depth"/>, then the greatest speed at most
     /// <paramref name="speed"/>; null for none.
     /// </summary>
     string? WaterEffectAt(Vector3 point, float depth, float speed)
     {
-        var effects = Sound.Ground?.BiomeAt(point.X, point.Z) is { } biome && _waterEffects!.TryGetValue(biome, out var found)
+        var effects = host.Sound.Ground?.BiomeAt(point.X, point.Z) is { } biome && _waterEffects!.TryGetValue(biome, out var found)
             ? found
             : _emptyBiomeWater;
         int bestDepth = -1, bestSpeed = -1;
@@ -409,10 +415,10 @@ sealed partial class GameHost
     /// <c>ground effect</c>, with its <c>bone</c>; <c>FUN_140064e10</c> / <c>FUN_140064d30</c>) and the biomes' water effects (the record without a
     /// biome colour: <c>EMPTY</c>, <c>FUN_140a0ac00</c>).
     /// </summary>
-    void LoadGroundEvents(GameDatabase db, Meitou.Data.Gameplay.AnimationLibrary library, ParticleRenderer particles)
+    void LoadGroundEvents(GameDatabase db, AnimationLibrary library, ParticleRenderer particles)
     {
-        var animationSounds = Sound.AnimationSoundsOf(db);
-        Sound.GroundSurfacesOf(db);
+        var animationSounds = host.Sound.AnimationSoundsOf(db);
+        host.Sound.GroundSurfacesOf(db);
         var ground = new GroundEvent[]?[library.Definitions.Count];
         var any = new bool[ground.Length];
         for (int i = 0; i < ground.Length; i++)
@@ -425,7 +431,7 @@ sealed partial class GameHost
         (_definitionGround, _definitionAnyEvents) = (ground, any);
 
         var systems = LoadWaterEffects(db);
-        systems.UnionWith(DryGround.Load(db));
+        systems.UnionWith(host.DryGround.Load(db));
         _workGround = LoadWorkGround(db);
         _mergedGround.Clear();
         particles.PrepareBursts([.. systems]);
@@ -440,7 +446,7 @@ sealed partial class GameHost
     /// <summary>
     /// One clip's ground events in time order; null when its record has none.
     /// </summary>
-    static List<GroundEvent>? ClipGroundEvents(GameDatabase db, Meitou.Data.Gameplay.AnimationDefinition definition)
+    static List<GroundEvent>? ClipGroundEvents(GameDatabase db, AnimationDefinition definition)
     {
         List<GroundEvent>? list = null;
         if (db.Find(definition.Id) is not { } record) return list;
@@ -502,18 +508,5 @@ sealed partial class GameHost
         }
 
         return systems;
-    }
-
-    /// <summary>
-    /// The particle system of the dry ground's dust at <paramref name="at"/> (a code mod's lookup, <see cref="Modding.ModContext.GroundEffect"/>):
-    /// the ground type's there, as a footstep on it kicks up. Null under water, on a building's floor, where the ground has none, with the Dry
-    /// ground effect off or before the ground maps load.
-    /// </summary>
-    internal string? GroundEffectAt(Vector3 at)
-    {
-        if (Gpu.Particles is null || Sound.Ground is not { } ground || !DryGround.Enabled) return null;
-        if (at.Y < Data.World.WorldWater.Height || Sound.Characters.FloorSurface(at) >= 0) return null;
-
-        return DryGround.SlotAt(ground, at.X, at.Z)?.System;
     }
 }

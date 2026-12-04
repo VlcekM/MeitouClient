@@ -703,7 +703,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.TitleScreen.TitleParticleFactory = () => ParticleRenderer.Create(_ctx, host.Assets, _worldGpu.Particles?.Library);
         // The combat aftermath's renderers and store exist before a loaded save's decals are read and before the first frame.
         host.BloodDecals.SetUpBlood(_ctx);
-        host.SetUpTrails(_ctx);
+        host.Trails.SetUpTrails(_ctx);
     }
 
     /// <summary>
@@ -3369,9 +3369,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
         host.BloodDecals.UpdateBlood();
-        host.UpdateTrails();
-        host.UpdateWakes();
-        host.UpdateSplashes();
+        host.Trails.UpdateTrails();
+        host.Wakes.UpdateWakes();
+        host.Splashes.UpdateSplashes(host.ViewAspect);
         host.Modding.UpdateModHits();
         host.Modding.UpdateModFrames();
         host.Modding.UpdateModProjectiles();

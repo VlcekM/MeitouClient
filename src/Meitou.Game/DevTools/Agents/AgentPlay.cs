@@ -101,7 +101,7 @@ sealed class AgentPlay(GameHost host)
 
         RegisterControlPlayMoreCommands(add);
         RegisterControlCombatCommands(add);
-        host.RegisterControlSpawnCommands(add, Loaded);
+        host.AgentSpawns.RegisterControlSpawnCommands(add, Loaded);
         RegisterControlAskCommands(add);
         RegisterControlPersonaCommands(add);
     }

@@ -1,16 +1,14 @@
-using Meitou.Game.DevTools;
 using System.Globalization;
-using System.Numerics;
 using System.Text;
-using Meitou.Simulation;
+using Meitou.Data.World;
 using SpawnTraceEntry = Meitou.Simulation.Population.PopulationSystem.SpawnTraceEntry;
 
-namespace Meitou.Game;
+namespace Meitou.Game.DevTools.Agents;
 
 /// <summary>
 /// Debug aids of the control channel for the spawn rules (docs/agent-playtest.md): <c>spawn-trace</c> and <c>birds</c>.
 /// </summary>
-sealed partial class GameHost
+sealed class AgentSpawns(GameHost host)
 {
     /// <summary>
     /// Registers <c>spawn-trace</c> and <c>birds</c>; <paramref name="loaded"/> tells whether a world is on screen (else prints the error).
@@ -34,37 +32,37 @@ sealed partial class GameHost
     /// </summary>
     void ControlSpawnTrace(IReadOnlyList<string> args, DevConsole con, Func<DevConsole, bool> loaded)
     {
-        if (!loaded(con) || Population is null) return;
+        if (!loaded(con) || host.Population is null) return;
 
         string verb = args.Count > 0 ? args[0].ToLowerInvariant() : "summary";
         switch (verb)
         {
             case "on":
-                Population.SpawnTrace ??= [];
+                host.Population.SpawnTrace ??= [];
                 con.Print("{\"trace\":\"on\"}");
                 return;
             case "off":
-                Population.SpawnTrace = null;
+                host.Population.SpawnTrace = null;
                 con.Print("{\"trace\":\"off\"}");
                 return;
             case "clear":
-                Population.SpawnTrace?.Clear();
+                host.Population.SpawnTrace?.Clear();
                 con.Print("{\"cleared\":true}");
                 return;
         }
 
-        var rows = Population.SpawnTrace;
+        var rows = host.Population.SpawnTrace;
         if (rows is null)
         {
             con.Error("spawn-trace: not on");
             return;
         }
 
-        var walk = Session.World.Walkability;
+        var walk = host.Session.World.Walkability;
         var lines = rows.Select(r =>
         {
             float h = walk.TerrainHeight(r.X, r.Z);
-            return (Row: r, Height: h, Depth: Meitou.Data.World.WorldWater.Height - h, Walk: walk.IsWalkable(r.X, r.Z));
+            return (Row: r, Height: h, Depth: WorldWater.Height - h, Walk: walk.IsWalkable(r.X, r.Z));
         }).ToList();
         if (verb == "dump" && args.Count == 2)
         {
@@ -107,16 +105,16 @@ sealed partial class GameHost
     /// </summary>
     void ControlBirds(IReadOnlyList<string> args, DevConsole con)
     {
-        if (Birds?.Flocks is not { } flocks)
+        if (host.Birds?.Flocks is not { } flocks)
         {
             con.Error("birds: not made yet");
             return;
         }
 
-        float near = args.Count == 2 && DevTools.Agents.AgentWorld.Num(args[1], out float n) ? n : 5000;
-        var rows = flocks.Stats(Camera.Eye, near).Select(k =>
+        float near = args.Count == 2 && AgentWorld.Num(args[1], out float n) ? n : 5000;
+        var rows = flocks.Stats(host.Camera.Eye, near).Select(k =>
             $"{{\"kind\":\"{k.Kind}\",\"alive\":{k.Alive},\"near\":{k.Near},\"sum\":{k.Total},\"cells\":{k.Cells},"
             + $"\"distance\":{k.Distance.ToString(CultureInfo.InvariantCulture)},\"spawnCount\":{k.SpawnCount}}}");
-        con.Print($"{{\"total\":{flocks.BirdCount},\"eye\":[{Camera.Eye.X:0},{Camera.Eye.Z:0}],\"kinds\":[{string.Join(",", rows)}]}}");
+        con.Print($"{{\"total\":{flocks.BirdCount},\"eye\":[{host.Camera.Eye.X:0},{host.Camera.Eye.Z:0}],\"kinds\":[{string.Join(",", rows)}]}}");
     }
 }

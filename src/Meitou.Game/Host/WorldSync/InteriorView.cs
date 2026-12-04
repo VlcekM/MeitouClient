@@ -165,11 +165,11 @@ sealed partial class InteriorView(GameHost host)
                     && InteriorFloors.TryAdd(building.PlacementId, 0))
                 _viewed.Add(building);
         OpenForFurniture(objects);
-        host.ApplyForcedInteriorView(objects);
+        host.AgentInterior.ApplyForcedInteriorView(objects);
         HoldLeftOpen(objects);
         UpdateFloorBounds(objects);
         FollowFloor(objects);
-        host.ApplyForcedFloor();
+        host.AgentInterior.ApplyForcedFloor();
         ShowViewedFloor();
         ShowHiddenSurface(objects);
         PublishShown();

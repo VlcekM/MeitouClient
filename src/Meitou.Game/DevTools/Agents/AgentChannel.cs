@@ -651,7 +651,7 @@ sealed class AgentChannel(GameHost host)
         w.WriteNumber("x", Math.Round(host.Camera.Target.X, 1));
         w.WriteNumber("z", Math.Round(host.Camera.Target.Z, 1));
         w.WriteEndObject();
-        host.WriteInteriorState(w);
+        host.AgentInterior.WriteInteriorState(w);
     }
 
     /// <summary>

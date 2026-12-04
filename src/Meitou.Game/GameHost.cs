@@ -187,6 +187,18 @@ sealed partial class GameHost(
     /// The animations' dust kicks on dry ground.
     /// </summary>
     internal DryGroundEffects DryGround = null!;
+    /// <summary>
+    /// The animations' ground effects in the water and puddles.
+    /// </summary>
+    internal GroundSplashes Splashes = null!;
+    /// <summary>
+    /// The ground trails and real body-contact imprints.
+    /// </summary>
+    internal GroundTrails Trails = null!;
+    /// <summary>
+    /// The posed bodies' water wakes.
+    /// </summary>
+    internal WaterWakes Wakes = null!;
 
     /// <summary>
     /// The character editor's host side.
@@ -234,6 +246,18 @@ sealed partial class GameHost(
     /// </summary>
     internal AgentWorld AgentWorld = null!;
     /// <summary>
+    /// The agent control channel's graphics commands.
+    /// </summary>
+    internal AgentGraphics AgentGraphics = null!;
+    /// <summary>
+    /// The agent control channel's interior view, lamp and render debug commands.
+    /// </summary>
+    internal AgentInterior AgentInterior = null!;
+    /// <summary>
+    /// The agent control channel's spawn debug commands.
+    /// </summary>
+    internal AgentSpawns AgentSpawns = null!;
+    /// <summary>
     /// The play benchmark (<c>--play-bench</c>).
     /// </summary>
     internal PlayBench PlayBench = null!;
@@ -275,6 +299,9 @@ sealed partial class GameHost(
         Decapitation = new(this);
         CorpseFlies = new(this);
         DryGround = new(this);
+        Splashes = new(this);
+        Trails = new(this);
+        Wakes = new(this);
 
         CharacterEditor = new(this);
         LevelEditorHost = new(this);
@@ -288,6 +315,9 @@ sealed partial class GameHost(
         AgentPlay = new(this);
         AgentTowns = new(this);
         AgentWorld = new(this);
+        AgentGraphics = new(this);
+        AgentInterior = new(this);
+        AgentSpawns = new(this);
         PlayBench = new(this);
         ScreenshotScenes = new(this);
         FeedbackCapture = new(this);
@@ -915,7 +945,7 @@ sealed partial class GameHost(
 
         Player.Markers = Gpu.Markers ??= MarkerRenderer.Create(context, Assets.Find);
         BloodDecals.SetUpBlood(context);
-        SetUpTrails(context);
+        Trails.SetUpTrails(context);
         Gpu.HoverOutline ??= new HoverOutlineRenderer(context);
         Gpu.NavmeshOverlay ??= new NavmeshOverlayRenderer(context);
         DebugOverlays.NavOverlayRenderer = Gpu.NavmeshOverlay;
@@ -1646,11 +1676,6 @@ sealed partial class GameHost(
     #region Frame
 
     /// <summary>
-    /// The frame's aspect ratio, kept by <see cref="UpdateFrameEffects"/> for the splashes' frustum.
-    /// </summary>
-    float _frameAspect = 16f / 9;
-
-    /// <summary>
     /// Draws one frame of the world with the mods' overrides of the look settings laid over the options for the time of the draw alone
     /// (docs/modding.md "Graphics overrides").
     /// </summary>
@@ -1739,13 +1764,12 @@ sealed partial class GameHost(
     /// </summary>
     void UpdateFrameEffects(float aspect)
     {
-        _frameAspect = aspect;
         // The profiler: the host's frame so far, then the blood marks apart from the terrain's update.
         Rendering.Profiling.StageClock.Lap(Rendering.Profiling.StageClock.Host);
         BloodDecals.UpdateBlood();
-        UpdateTrails();
-        UpdateWakes();
-        UpdateSplashes();
+        Trails.UpdateTrails();
+        Wakes.UpdateWakes();
+        Splashes.UpdateSplashes(aspect);
         Modding.UpdateModHits();
         Modding.UpdateModFrames();
         Modding.UpdateModProjectiles();

@@ -262,8 +262,8 @@ sealed class AgentWorld(GameHost host)
         host.AgentPlay.RegisterControlPlayCommands(Add);
         host.AgentTowns.RegisterControlTownCommands(Add);
         RegisterControlNavCommands(Add);
-        host.RegisterControlGraphicsCommands(Add);
-        host.RegisterControlInteriorCommands(Add);
+        host.AgentGraphics.RegisterControlGraphicsCommands(Add);
+        host.AgentInterior.RegisterControlInteriorCommands(Add);
 
         Add("terrain-height", "terrain-height <x> <z> [radius step]", "terrain height at X Z; with a radius and step, the min, "
             + "max and spread over the square around it (to find flat ground)", ControlTerrainHeight);
