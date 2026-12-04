@@ -1404,7 +1404,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             DisplayRowShown = DisplayRowShown,
             RenderResolutionLabels = RenderResolutionLabels,
             GameplayChanged = host.Saves.ApplyGameplay,
-            ModSettings = () => host.Modding.Mods?.Settings ?? [],
+            ModSettings = () => host.Modding.SettingsGroups(),
             ModFolders = host.Modding.EnabledModFolders,
             AttackSlotsChanged = slots =>
             {

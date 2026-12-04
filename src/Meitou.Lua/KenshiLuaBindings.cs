@@ -75,6 +75,8 @@ internal sealed class KenshiLuaBindings
         RegisterEnvironment();
         RegisterWorldQueries();
         RegisterCamera();
+        RegisterInput();
+        new LuaSettingsBindings(_sandbox, _modId, _bridge).Register();
         RegisterActions();
     }
 
@@ -567,6 +569,28 @@ internal sealed class KenshiLuaBindings
         if (!double.IsFinite(fovRad) || fovRad <= 0.05) fovRad = Math.PI / 3.0;
 
         return fovRad;
+    }
+
+    #endregion
+
+    #region Input
+
+    /// <summary>
+    /// Installs the read-only key state query.
+    /// </summary>
+    private void RegisterInput()
+    {
+        _sandbox.Expose("", "__kl_key_down", KeyDown);
+    }
+
+    /// <summary>
+    /// Whether the key named by the first argument is held, as the bridge reports it; false without a string.
+    /// </summary>
+    private DynValue KeyDown(CallbackArguments a)
+    {
+        if (a.Count < 1 || a[0].Type != DataType.String) return DynValue.False;
+
+        return DynValue.NewBoolean(_bridge.IsKeyDown(a[0].String));
     }
 
     #endregion

@@ -180,6 +180,16 @@ public interface ILuaWorldBridge
     /// Enqueues a world action to be applied on the next simulation tick.
     /// </summary>
     void EnqueueAction(LuaWorldAction action);
+
+    /// <summary>
+    /// Whether the key with this Meitou key name is held now; false for an unknown name, while the player types, or without a host.
+    /// </summary>
+    bool IsKeyDown(string keyName) => false;
+
+    /// <summary>
+    /// Where the mods' <c>settings</c> values live; null without a game host (<c>settings.get</c> then gives the defaults and sets are refused).
+    /// </summary>
+    ILuaSettingsStore? Settings => null;
 }
 
 /// <summary>
@@ -239,6 +249,16 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     (int Width, int Height) _viewSize = (1920, 1080);
 
     /// <summary>
+    /// The host's key state query by key name; null until the game host sets one, and then every key reads as up.
+    /// </summary>
+    Func<string, bool>? _keyDown;
+
+    /// <summary>
+    /// Where the mods' <c>settings</c> values live; set by the game host, null in headless tests.
+    /// </summary>
+    public ILuaSettingsStore? Settings { get; set; }
+
+    /// <summary>
     /// Creates a simulation bridge backed by the active database and faction relations.
     /// </summary>
     public SimulationLuaBridge(GameDatabase? database = null, FactionRelations? relations = null)
@@ -281,6 +301,14 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     /// track the active frame camera even when <see cref="World.View"/> is not populated.
     /// </summary>
     public void SetCamera(LuaCameraSnap camera) => _camera = camera;
+
+    /// <summary>
+    /// Sets the query <see cref="IsKeyDown"/> answers with: the game host's read-only key state, already false while the player types.
+    /// </summary>
+    public void SetKeyQuery(Func<string, bool>? keyDown) => _keyDown = keyDown;
+
+    /// <inheritdoc />
+    public bool IsKeyDown(string keyName) => _keyDown is { } query && query(keyName);
 
     /// <inheritdoc />
     public LuaGameDataRecord? LookupGameData(string name, int? kind)
