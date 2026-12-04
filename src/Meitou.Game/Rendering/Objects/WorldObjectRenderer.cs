@@ -1980,9 +1980,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     }
 
     /// <summary>
-    /// Meitou's shadows: the parts the floor view hides still cast (<c>docs/render-objects.md</c> "Closed interiors"). The original's do not:
-    /// <c>Building::setFloorVisibility</c> hides the floor's scene nodes, which leaves them out of every camera's queue, the shadows' too. Faithful
-    /// shadows keep that.
+    /// The parts the floor view hides still cast, in both shadow modes as in the game (<c>docs/render-objects.md</c> "Closed interiors"): a lower
+    /// floor stays shaded under its hidden ceiling (#1977).
     /// </summary>
     public bool HiddenFloorsCast { get; set; } = true;
 
