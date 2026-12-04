@@ -246,7 +246,7 @@ public static class Formation
             if (at.X > front) front = at.X;
 
             at = PushApart(circles, at, m.Radius, draw);
-            if (m.Id != head.Id) slots[m.Id] = at;
+            if (m.Id != head.Id) slots[m.Id] = at = ClearOfHead(at, m.Radius, head.Radius);
 
             circles.Add((at, m.Radius));
         }
@@ -260,7 +260,7 @@ public static class Formation
         {
             var at = centre + Polar(cluster);
             front = MathF.Max(front, at.X);
-            at = PushApart(circles, at, s.Radius, draw);
+            at = ClearOfHead(PushApart(circles, at, s.Radius, draw), s.Radius, head.Radius);
             slots[s.Id] = at;
             circles.Add((at, s.Radius));
         }
@@ -278,6 +278,22 @@ public static class Formation
             slots[all[last].Id] = at;
             last--;
         }
+    }
+
+    /// <summary>
+    /// A RANDOM slot moved straight out from the head until it clears the head's own place, (0, 0), by the layout's gap (<see cref="ScatterGap"/>);
+    /// one already clear is kept. The original lays the head's circle at its drawn spot, not at the place it walks, so a follower could be given a
+    /// slot on the head; with solid bodies (docs/simulation.md "Body contact") that follower walks into the head (engine choice, #1994). Takes no
+    /// draws, so the other slots stay as the original lays them.
+    /// </summary>
+    static Vector2 ClearOfHead(Vector2 at, float radius, float headRadius)
+    {
+        float reach = headRadius + radius + ScatterGap;
+        float distance = at.Length();
+        if (distance >= reach) return at;
+
+        var away = distance > 1e-4f ? at / distance : Vector2.UnitX;   // straight behind when it is on the head
+        return away * reach;
     }
 
     /// <summary>
