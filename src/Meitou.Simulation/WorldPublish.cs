@@ -161,7 +161,7 @@ public sealed partial class World
     /// had it, the same object.</param>
     /// <param name="views">False: only what the host interpolates from is new (the characters, the projectiles); the other views are the last
     /// snapshot's (<see cref="MotionOf"/>).</param>
-    void Publish(TickProfile? prof = null, bool farShared = false, bool views = true)
+    internal void Publish(TickProfile? prof = null, bool farShared = false, bool views = true)
     {
         var table = Characters;
         var state = table.Previous;
