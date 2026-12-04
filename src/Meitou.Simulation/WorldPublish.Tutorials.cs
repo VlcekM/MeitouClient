@@ -25,6 +25,11 @@ public sealed partial class World
     const int BlueprintFunction = 11;
 
     /// <summary>
+    /// The towns one of the player's characters can stand in this publish (<see cref="GatherTownsNearPlayers"/>); a field for its storage only.
+    /// </summary>
+    readonly List<TownSite> _tutorialTowns = [];
+
+    /// <summary>
     /// What the tutorial triggers read this tick (<see cref="TutorialFacts"/>). A fact already found is not looked for again, and the walk ends once
     /// every one is found.
     /// </summary>
@@ -32,11 +37,12 @@ public sealed partial class World
     {
         var facts = new TutorialFacts();
         var table = Characters;
+        if (population is not null) GatherTownsNearPlayers(population);
 
         for (int i = 0; i < table.HighWater && !AllFound(facts); i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true } c) continue;
-            if (!facts.InTown && population is not null && InTown(population, table.Next[i].Position))
+            if (!facts.InTown && population is not null && InTown(_tutorialTowns, table.Next[i].Position))
                 facts = facts with { InTown = true };
 
             if (c.Inventory is { } inv) facts = ItemFacts(facts, c, inv, population);
@@ -45,6 +51,39 @@ public sealed partial class World
         }
 
         return facts;
+    }
+
+    /// <summary>
+    /// Fills <see cref="_tutorialTowns"/> with the towns whose radius reaches the box around the player's characters, in the order of
+    /// <see cref="PopulationData.Sites"/>: the only towns one of them can stand in, so each character is tested against these few and not against
+    /// every town of the world (a base of 160 characters outside any town walked all of them for each character, every tick).
+    /// </summary>
+    void GatherTownsNearPlayers(PopulationData population)
+    {
+        _tutorialTowns.Clear();
+        var table = Characters;
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+
+        // Compared, not Math.Min: a position that is not a number leaves the box as it is.
+        for (int i = 0; i < table.HighWater; i++)
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true }) continue;
+
+            var p = table.Next[i].Position;
+            if (p.X < minX) minX = p.X;
+            if (p.X > maxX) maxX = p.X;
+            if (p.Z < minZ) minZ = p.Z;
+            if (p.Z > maxZ) maxZ = p.Z;
+        }
+
+        var sites = population.Sites;
+
+        for (int s = 0; s < sites.Count; s++)
+        {
+            var at = sites[s].Position;
+            float r = MathF.Abs(sites[s].Town.Radius);   // the test below squares the radius, so its sign does not count
+            if (at.X + r >= minX && at.X - r <= maxX && at.Z + r >= minZ && at.Z - r <= maxZ) _tutorialTowns.Add(sites[s]);
+        }
     }
 
     /// <summary>
@@ -98,18 +137,18 @@ public sealed partial class World
     /// <summary>
     /// Whether <paramref name="p"/> lies in an outpost or a town (<see cref="TownSiteAt"/>).
     /// </summary>
-    static bool InTown(PopulationData population, System.Numerics.Vector3 p) =>
-        TownSiteAt(population, p) is { Town.Type: TownType.Outpost or TownType.Town };
+    static bool InTown(List<TownSite> towns, System.Numerics.Vector3 p) =>
+        TownSiteAt(towns, p) is { Town.Type: TownType.Outpost or TownType.Town };
 
     /// <summary>
-    /// The town whose radius holds <paramref name="p"/>, the nearest such (the character's current town).
+    /// The town of <paramref name="towns"/> whose radius holds <paramref name="p"/>, the nearest such (the character's current town).
     /// </summary>
-    static TownSite? TownSiteAt(PopulationData population, System.Numerics.Vector3 p)
+    static TownSite? TownSiteAt(List<TownSite> towns, System.Numerics.Vector3 p)
     {
         TownSite? best = null;
         float bestD = float.MaxValue;
 
-        foreach (var site in population.Sites)
+        foreach (var site in towns)
         {
             float dx = p.X - site.Position.X, dz = p.Z - site.Position.Z, d = dx * dx + dz * dz, r = site.Town.Radius;
             if (d <= r * r && d < bestD) (best, bestD) = (site, d);
