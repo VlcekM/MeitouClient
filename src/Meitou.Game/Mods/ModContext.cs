@@ -952,7 +952,7 @@ public sealed class ModContext
     /// <see cref="EffectAnchor.Lit"/>). Null under water, on a building's floor, where the ground has none, or with the Dry ground effect off.
     /// Host thread.
     /// </summary>
-    public string? GroundEffect(System.Numerics.Vector3 at) => _registry.Meshes.Host?.GroundEffectAt(at);
+    public string? GroundEffect(System.Numerics.Vector3 at) => _registry.Meshes.Host?.Splashes?.GroundEffectAt(at);
 
     /// <summary>
     /// Claims the WORLD_EVENT_STATE <paramref name="record"/> (docs/modding.md "World states"): while the mod has set a value on it in a world

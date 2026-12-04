@@ -328,7 +328,7 @@ built lean ([render-objects](render-objects.md#lean-lighting)).
 ## Ground trails
 
 Meitou look, not in the game; the `trails` switch (Tab "Ground trails"), off by default, not yet seen on a GPU. Render side only: no gameplay
-or save change, and marks are lost when the window moves past them. Both hosts make the renderer (`GameHost.SetUpTrails`); its stamp quads put the
+or save change, and marks are lost when the window moves past them. Both hosts make the renderer (`GroundTrails.SetUpTrails`); its stamp quads put the
 image's row 0 at clip -1 and turn the clip y round on top-down targets (Metal's, `IGpuContext.RenderTargetsBottomUp`), so the terrain's lookup finds a mark
 where it was made. The footfall detection also runs without the renderer while the bloody footprints want it, on both hosts, and hands each human footfall to them ([blood-decals.md](game/blood-decals.md#bloody-footprints-meitou)).
 
@@ -339,7 +339,7 @@ Cost and the marks' grid: the colour programs read the two images at every step 
   window's outer tenth. **Fine**: RG16F (16 MB), texel 0.0625 units (a sole is about 40 texels), 60 units from the target; its y says a mark was recorded there, and the programs blend it over the coarse by
   that (fading at its window's edge), read through a cubic B-spline (four bilinear reads) so no texel shows in the normals. Every mark is stamped into both, with the same shape and noise (sizes scale
   by the texel); the columns and rows a window gains are wiped (the fine image then falls back on the coarse where it recorded nothing); all of it after a jump. A frame with nothing to change records nothing.
-- **Marks** (`GameHost.Trails`, within that reach, not carried, in bed or caged): every character with a pose leaves marks from its **posed body as capsules**
+- **Marks** (`GroundTrails`, within that reach, not carried, in bed or caged): every character with a pose leaves marks from its **posed body as capsules**
   (`CharacterRenderer.ContactCapsules`: one per skinned bone, round the vertices it moves most, from the mesh's bone boxes; boxes under 0.5 units, fingers and toes, are left out).
   A capsule whose underside is within 0.5 units (5 cm) of the terrain under its ends and under 2.5 cm (sink over 0.5 of 1) is cut at that plane. Its speed over the ground, per second
   (frame rate does not matter), against the body's own: over 1.2 times (+3 units/s) it **swings**: nothing; over 0.4 times (+1 unit/s) it **slides**; else it is **planted**.

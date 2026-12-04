@@ -354,7 +354,7 @@ through one helper (`FUN_1405c9a70(char, event, maxSqDist)`): **dropped when the
   crowns, 7 to 14 units, standing on the surface, gone in 0.2 to 0.5 s), `WadingFoam` is `WadingFoam` (flat foam on the water: a base for 1 s, splashes for 0.8 to 2 s, a residue
   for 11 s that wanders 0.4 units a tenth of a second and turns; each emitter is forced, one burst at its start, the 0.4 to 2.5 s `duration` only ends it). So a foot whose ankle bone
   stays above the water (ankle-deep water) shows no water effect; it takes the dry half.
-  **Meitou** (`GameHost.Splashes`): the water half, as above, on the snapshot's dominant layer with the sounds' cursor; the system is fired with `ParticleRenderer.Burst` for 3 s
+  **Meitou** (`GroundSplashes`): the water half, as above, on the snapshot's dominant layer with the sounds' cursor; the system is fired with `ParticleRenderer.Burst` for 3 s
   (its emitters stop at their own `duration`); the speed is the shown snapshots' horizontal distance over the ticks between them. The dry half is `Effects.DryGroundEffects`: the
   biome's slots, a character on a building floor refused (`CharacterAudio.FloorSurface`, the null-handle test), the 100-instance pool kept by counting kicks for 10 s of the frame
   clock, `Dustkick01` fired with `Burst` for 0.25 s (its emitters are forced). With `contactfoam` a foot over wet ground takes the shallow splash instead of dust. A machine's ground

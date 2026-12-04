@@ -159,7 +159,7 @@ public sealed class CharacterSounds
     public const float WaterHeight = 100;
 
     /// <summary>
-    /// Meitou's puddles (the wet world, <c>GameHost.InPuddle</c>): a character standing in one walks on the Water surface. Null: none.
+    /// Meitou's puddles (the wet world, <c>GroundSplashes.InPuddle</c>): a character standing in one walks on the Water surface. Null: none.
     /// </summary>
     public Func<Vector3, bool>? Puddle { get; init; }
 

@@ -2595,12 +2595,13 @@ sealed class GameLoop(GameHost host)
         {
             foreach (var slider in _panel.Sliders)
             {
-                if (!_runOnly.Contains(slider.Label) && !host.GfxRunOnly.Contains(slider.Label)) host.Config.Graphics[slider.Label] = slider.Get();
+                if (!_runOnly.Contains(slider.Label) && !host.AgentGraphics.GfxRunOnly.Contains(slider.Label))
+                    host.Config.Graphics[slider.Label] = slider.Get();
             }
 
             foreach (var toggle in _panel.Toggles)
             {
-                if (!_runOnly.Contains(SwitchKey(toggle.Label)) && !host.GfxRunOnly.Contains(toggle.Label))
+                if (!_runOnly.Contains(SwitchKey(toggle.Label)) && !host.AgentGraphics.GfxRunOnly.Contains(toggle.Label))
                     host.Config.Graphics[SwitchKey(toggle.Label)] = toggle.Get() ? 1 : 0;
             }
 

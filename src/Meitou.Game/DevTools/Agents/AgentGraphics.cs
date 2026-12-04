@@ -1,32 +1,16 @@
-using EngineKey = Meitou.Game.Host.Input.Key;
-using Meitou.Game.DevTools;
 using System.Globalization;
 using System.Text.Json;
-using Meitou.Game.Rendering.Characters;
-using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
-using Meitou.Game.Rendering.Gi;
-using Meitou.Game.Rendering.Impostors;
-using Meitou.Game.Rendering.Objects;
-using Meitou.Game.Rendering.Overlays;
-using Meitou.Game.Rendering.Particles;
-using Meitou.Game.Rendering.Post;
-using Meitou.Game.Rendering.Profiling;
-using Meitou.Game.Rendering.Shadows;
-using Meitou.Game.Rendering.Sky;
-using Meitou.Game.Rendering.Terrain;
-using Meitou.Game.Rendering.Ui;
-using Meitou.Game.Rendering.Upscalers;
-using Meitou.Game.Rendering.Water;
+using EngineKey = Meitou.Game.Host.Input.Key;
 
-namespace Meitou.Game;
+namespace Meitou.Game.DevTools.Agents;
 
 /// <summary>
 /// The agent control channel's graphics layer (docs/agent-playtest.md): <c>gfx</c> lists the settings window's graphics switches and sliders with
 /// their values; <c>gfx &lt;label&gt; &lt;value&gt;</c> sets one through the window's own setter, as a click or a drag would (so an A/B of an effect
 /// needs no restart). Not saved: a label set here is left out of the settings file the run writes (<see cref="GfxRunOnly"/>).
 /// </summary>
-sealed partial class GameHost
+sealed class AgentGraphics(GameHost host)
 {
     /// <summary>
     /// The settings window labels <c>gfx</c> changed this run, which the settings save leaves as they were saved.
@@ -51,7 +35,7 @@ sealed partial class GameHost
     /// </summary>
     void ControlGfx(IReadOnlyList<string> args, DevConsole con)
     {
-        if (AgentChannel.SettingsPanel is not { } panel)
+        if (host.AgentChannel.SettingsPanel is not { } panel)
         {
             con.Error("gfx: no settings window in this mode");
             return;
@@ -107,7 +91,7 @@ sealed partial class GameHost
             .Where(s => filter is null || s.Label.Contains(filter, StringComparison.OrdinalIgnoreCase))
             .Select(s => new { label = s.Label, value = s.Get(), min = s.Min, max = s.Max })
             .ToList();
-        AgentChannel.ControlData = JsonSerializer.Serialize(new { toggles, sliders });
+        host.AgentChannel.ControlData = JsonSerializer.Serialize(new { toggles, sliders });
         foreach (var t in toggles) con.Print($"{(t.on ? "on " : "off")}  {t.label}");
         foreach (var row in sliders) con.Print(FormattableString.Invariant($"{row.value,10:0.###}  {row.label}  [{row.min} .. {row.max}]"));
     }
@@ -132,7 +116,7 @@ sealed partial class GameHost
         t.Set(v);
         GfxRunOnly.Add(t.Label);
         con.Print($"{t.Label}: {(t.Get() ? "on" : "off")}");
-        AgentChannel.ControlData = JsonSerializer.Serialize(new { label = t.Label, on = t.Get() });
+        host.AgentChannel.ControlData = JsonSerializer.Serialize(new { label = t.Label, on = t.Get() });
     }
 
     /// <summary>
@@ -149,7 +133,7 @@ sealed partial class GameHost
         s.Set(Math.Clamp(f, s.Min, s.Max));
         GfxRunOnly.Add(s.Label);
         con.Print(FormattableString.Invariant($"{s.Label}: {s.Get():0.###}"));
-        AgentChannel.ControlData = JsonSerializer.Serialize(new { label = s.Label, value = s.Get() });
+        host.AgentChannel.ControlData = JsonSerializer.Serialize(new { label = s.Label, value = s.Get() });
     }
 
     /// <summary>
@@ -176,52 +160,59 @@ sealed partial class GameHost
         switch (args[0].ToLowerInvariant())
         {
             case "open":
-                if (!DebugMenu.DebugMenuAvailable)
+                if (!host.DebugMenu.DebugMenuAvailable)
                 {
                     con.Error("debug-menu: load a game to the world first");
                     return;
                 }
 
-                DebugMenu.DebugMenuOpen = true;
+                host.DebugMenu.DebugMenuOpen = true;
                 break;
             case "close":
-                DebugMenu.DebugMenuOpen = false;
+                host.DebugMenu.DebugMenuOpen = false;
                 break;
             case "key" when args.Count >= 2 && Enum.TryParse<EngineKey>(args[1], true, out var key):
                 int count = args.Count >= 3 && int.TryParse(args[2], out int n) ? Math.Clamp(n, 1, 200) : 1;
-                if (!DebugMenu.DebugMenuOpen)
+                if (!host.DebugMenu.DebugMenuOpen)
                 {
                     con.Error("debug-menu: open it first");
                     return;
                 }
 
-                for (int i = 0; i < count; i++) DebugMenu.DebugMenuKey(key);
+                for (int i = 0; i < count; i++) host.DebugMenu.DebugMenuKey(key);
                 break;
             default:
                 con.Error("usage: debug-menu open|close|key <name> [count]");
                 return;
         }
 
-        string category = DebugMenu.DebugCategoryTitle;
-        bool atCategories = DebugMenu.DebugAtCategories;
+        string category = host.DebugMenu.DebugCategoryTitle;
+        bool atCategories = host.DebugMenu.DebugAtCategories;
         string label = atCategories ? "" : DebugMenuRowLabel();
-        string value = !atCategories && DebugMenu.DebugIsTool(DebugMenu.RowIndex)
-            ? DebugMenu.DebugTools[DebugMenu.RowIndex - Modding.DebugRowCount].State()
+        string value = !atCategories && host.DebugMenu.DebugIsTool(host.DebugMenu.RowIndex)
+            ? host.DebugMenu.DebugTools[host.DebugMenu.RowIndex - host.Modding.DebugRowCount].State()
             : "";
         string where = label.Length > 0 ? $"{category} > {label}" : category;
-        con.Print($"{(DebugMenu.DebugMenuOpen ? "open" : "closed")}: {where} = {value}  {DebugMenu.DebugStatus}");
-        var reply = new { open = DebugMenu.DebugMenuOpen, category, row = atCategories ? -1 : DebugMenu.RowIndex, label, value,
-            status = DebugMenu.DebugStatus };
-        AgentChannel.ControlData = JsonSerializer.Serialize(reply);
+        con.Print($"{(host.DebugMenu.DebugMenuOpen ? "open" : "closed")}: {where} = {value}  {host.DebugMenu.DebugStatus}");
+        var reply = new
+        {
+            open = host.DebugMenu.DebugMenuOpen,
+            category,
+            row = atCategories ? -1 : host.DebugMenu.RowIndex,
+            label,
+            value,
+            status = host.DebugMenu.DebugStatus,
+        };
+        host.AgentChannel.ControlData = JsonSerializer.Serialize(reply);
     }
 
     /// <summary>
     /// The label of the debug menu's highlighted row: a tool's, a built-in row's, or the mod row's number.
     /// </summary>
     string DebugMenuRowLabel() =>
-        DebugMenu.DebugIsTool(DebugMenu.RowIndex)
-            ? DebugMenu.DebugTools[DebugMenu.RowIndex - Modding.DebugRowCount].Label
-            : DebugMenu.RowIndex < DebugMenu.DebugLabels.Length
-                ? DebugMenu.DebugLabels[DebugMenu.RowIndex]
-                : $"mod row {DebugMenu.RowIndex}";
+        host.DebugMenu.DebugIsTool(host.DebugMenu.RowIndex)
+            ? host.DebugMenu.DebugTools[host.DebugMenu.RowIndex - host.Modding.DebugRowCount].Label
+            : host.DebugMenu.RowIndex < DebugMenu.DebugLabels.Length
+                ? DebugMenu.DebugLabels[host.DebugMenu.RowIndex]
+                : $"mod row {host.DebugMenu.RowIndex}";
 }
