@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Items;
 /// that throws is answered as allowing for the rest of the tick it threw in, so every partition of that tick sees the same answers at any thread
 /// count, and is not asked from the next tick on.
 /// </summary>
-sealed class StorageFilters
+sealed class StorageFilters : IHookHolder
 {
     /// <summary>
     /// The filters in system order, each with its system index.
@@ -20,7 +20,7 @@ sealed class StorageFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
+    public void Register(ITickSystem system, int systemIndex)
     {
         if (system is IStorageFilter filter) (_filters ??= []).Add(new StorageHook<IStorageFilter>(filter, systemIndex, "storage filter"));
     }
@@ -52,7 +52,7 @@ sealed class StorageFilters
     /// <summary>
     /// Adds the filters that threw to the world's state hash. Successful filters add nothing.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
+    public void HashFaults(ref StateHasher hash)
     {
         if (_filters is not { } filters || !filters.Any(f => f.Faulted)) return;
 

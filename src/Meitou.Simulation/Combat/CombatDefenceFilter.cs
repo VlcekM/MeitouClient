@@ -31,7 +31,7 @@ public interface ICombatDefenceFilter : ITickSystem
 /// <summary>
 /// The world's defence choice filters (<see cref="ICombatDefenceFilter"/>); any thread.
 /// </summary>
-sealed class CombatDefenceFilters
+sealed class CombatDefenceFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -46,15 +46,12 @@ sealed class CombatDefenceFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is ICombatDefenceFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// The technique after every filter not faulted before this tick, each seeing the earlier one's answer. <paramref name="canBlock"/>: the defender

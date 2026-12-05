@@ -3,47 +3,27 @@ namespace Meitou.Simulation.Combat;
 /// <summary>
 /// The world's systems that filter hits before they land (<see cref="ICombatHitFilter"/>).
 /// </summary>
-sealed class CombatHitFilters
+sealed class CombatHitFilters : IHookHolder
 {
     /// <summary>
-    /// The filtering systems, each with its index and whether it is still asked.
+    /// The registered hooks, each disabled for this world once it fails.
     /// </summary>
-    List<(ICombatHitFilter Filter, int SystemIndex, bool Enabled)>? _filters;
-    /// <summary>
-    /// The filters still asked, and the ones disabled after a failure.
-    /// </summary>
-    int _active, _faulted;
+    readonly SerialHooks<ICombatHitFilter> _hooks = new(0x48495446, "hit filter");
 
     /// <summary>
     /// Whether any filter is asked; a hit site can skip building the payload without one.
     /// </summary>
-    internal bool Active => _active > 0;
+    internal bool Active => _hooks.Active;
 
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is not ICombatHitFilter filter) return;
-
-        (_filters ??= []).Add((filter, systemIndex, true));
-        _active++;
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled filters to the world's state hash: a failed filter no longer changes hits. Working filters add nothing.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
-    {
-        if (_faulted == 0) return;
-
-        hash.Add(0x48495446);
-        hash.Add(_faulted);
-        foreach (var entry in _filters!)
-        {
-            if (!entry.Enabled) hash.Add(entry.SystemIndex);
-        }
-    }
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Asks the filters about a hit about to land at the world's tick, in system order, until one cancels it; <paramref name="packet"/> comes back
@@ -52,17 +32,16 @@ sealed class CombatHitFilters
     internal bool Pass(World world, CombatHitSource source, CharacterId attacker, CharacterId victim, int sequence, int blow, bool intended,
         ref DamagePacket packet)
     {
-        if (_active == 0) return true;
+        if (!_hooks.Active) return true;
 
         var hit = new PendingHit
         {
             Tick = world.Tick, Source = source, Attacker = attacker, Victim = victim, Sequence = sequence, Blow = blow, Intended = intended,
             Packet = packet,
         };
-        var filters = _filters!;
-        for (int i = 0; i < filters.Count && !hit.Cancelled; i++)
+        for (int i = 0; i < _hooks.Count && !hit.Cancelled; i++)
         {
-            if (filters[i].Enabled) hit = Ask(world, i, hit);
+            if (_hooks.Enabled(i)) hit = Ask(world, i, hit);
         }
 
         packet = hit.Packet;
@@ -76,26 +55,22 @@ sealed class CombatHitFilters
     /// </summary>
     PendingHit Ask(World world, int i, PendingHit before)
     {
-        var entry = _filters![i];
         var hit = before;
         string? fault;
         try
         {
-            entry.Filter.HitLanding(world, ref hit);
+            _hooks[i].HitLanding(world, ref hit);
             fault = Valid(hit.Packet, before.Packet) ? null : $"packet {hit.Packet} has a changed value not finite or below 0";
         }
         catch (Exception e)
         {
-            fault = $"{e.GetType().Name}: {e.Message}";
-            SimulationExtensions.TellOutdated(entry.Filter, e);
+            _hooks.Threw(i, e);
+            return before;
         }
 
         if (fault is null) return before with { Packet = hit.Packet, Cancelled = hit.Cancelled };
 
-        _filters[i] = (entry.Filter, entry.SystemIndex, false);
-        _active--;
-        _faulted++;
-        LogFault(entry.Filter, fault);
+        _hooks.Disable(i, fault);
         return before;
     }
 
@@ -110,15 +85,4 @@ sealed class CombatHitFilters
     /// An unchanged value, or a finite one that is not negative.
     /// </summary>
     static bool Fine(float v, float was) => v.Equals(was) || float.IsFinite(v) && v >= 0;
-
-    /// <summary>
-    /// A disabled filter's log line: the mod and the name it registered the system under, as the mods' other log lines; else its type.
-    /// </summary>
-    static void LogFault(ICombatHitFilter filter, string fault)
-    {
-        if (SimulationExtensions.FactoryOf(filter) is { } factory)
-            Console.Error.WriteLine($"mod       {factory.Owner}: hit filter '{factory.Name}' disabled for this world: {fault}");
-        else
-            Console.Error.WriteLine($"hit filter '{filter.GetType().FullName}' disabled for this world: {fault}");
-    }
 }
