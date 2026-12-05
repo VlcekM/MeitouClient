@@ -21,8 +21,8 @@ public sealed class LuaLimits
 
 /// <summary>
 /// Isolated, instruction-budgeted MoonSharp Lua 5.2 sandbox for a single KenshiLua mod.
-/// Strips unsafe host libraries (io, os, debug, package, loadfile, dofile) and replaces
-/// <c>math.random</c> with a deterministic per-mod PRNG.
+/// Strips unsafe host libraries (io, os, debug, loadfile, dofile) and replaces <c>math.random</c> with a deterministic per-mod PRNG.
+/// <c>package</c> stays as MoonSharp's bare table holding only <c>loaded</c>: no loaders, path, cpath or loadlib.
 /// </summary>
 public sealed class LuaSandbox
 {
@@ -161,7 +161,8 @@ public sealed class LuaSandbox
     }
 
     /// <summary>
-    /// The MoonSharp modules a mod may use: no io, os, debug or package.
+    /// The MoonSharp modules a mod may use: no io, os or debug.
+    /// The Basic module still registers a bare <c>package</c> table with only <c>loaded</c>.
     /// </summary>
     static CoreModules SafeModules() =>
         CoreModules.Basic
@@ -266,7 +267,7 @@ public sealed class LuaSandbox
 
     /// <summary>
     /// Whether an existing entry from the first segment below <paramref name="fullRoot"/> down to <paramref name="candidate"/>
-    /// is a symlink or junction. The root itself, and anything above it, may be a link.
+    /// is any reparse point (symlink, junction, ...). The root itself, and anything above it, may be a link.
     /// </summary>
     static bool HasLinkBelow(string fullRoot, string candidate)
     {
