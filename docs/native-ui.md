@@ -22,7 +22,8 @@ custom value. A row its effect hides is not found. The box (`TextField`) selects
 End and Ctrl+A, and cuts, copies and pastes with Ctrl+X / C / V; focusing it selects its text. Esc in the box empties it, then leaves it; outside it, Esc ends the search before
 closing; a page button ends it too.
 
-Mods (`ModsPage`): the mods of the load order with each `.mod` header and its game data problems (`ModReport`), a Copy
+Mods (`ModsPage`): the mods of the load order with each `.mod` header and its game data problems (`ModReport`; as on the title, a record defined again or changed before any file defines it is only
+logged: `GameDataIssue.IsProblem`), a Copy
 button for the selected mod and one for all problems; a summary line under the version text opens it. Separator files (`[1]---[...]---.mod`) are listed without detail.
 Under a mod's row, a Settings group holds the settings its code registered (`ModSettingsRows`, [modding](modding.md), "Settings"),
 open the first time it is shown, its rows the page's own switches, sliders and lists; a changed row is brass with a Reset link. A setting's

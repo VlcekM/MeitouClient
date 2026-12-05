@@ -993,9 +993,7 @@ sealed partial class GameHost(
             () => Data.Save.SaveCatalog.Scan(Simulation.Saving.QuickSave.DefaultRoot, [Install.SaveDirectory, .. Install.UserSaveDirectories]), credits,
             () => Config.ContinueFolder(Install));
 
-        // A record defined again, or changed with nothing to change, is how mods are built and what the game itself merges
-        // (docs/formats/fcs-mod.md): logged, not a problem.
-        int dataIssues = Scene.Database?.Issues.Count(IsDataProblem) ?? 0;
+        int dataIssues = Scene.Database?.Issues.Count(i => i.IsProblem) ?? 0;
         Player.TitleMenu.DataProblems = dataIssues + (Scene.Objects?.Levels.Problems().Count ?? 0);
         if (Scene.Database is { } db)
         {
@@ -1005,12 +1003,6 @@ sealed partial class GameHost(
 
         if (OpensOnTitle(interactive)) Player.Frontend.ShowTitle();
     }
-
-    /// <summary>
-    /// Whether a data issue counts as a problem on the title screen: any but a record defined again or one changed with nothing to change.
-    /// </summary>
-    static bool IsDataProblem(Data.GameDataIssue i) =>
-        i.Kind is not (Data.GameDataIssueKind.RecordAlreadyDefined or Data.GameDataIssueKind.ModifiedRecordNotFound);
 
     /// <summary>
     /// Logs the mod list the game data was loaded from: enabled (the names the list file gives), loaded (those whose .mod file was found), problems.
