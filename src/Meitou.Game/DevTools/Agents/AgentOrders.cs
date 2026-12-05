@@ -1167,7 +1167,7 @@ sealed class AgentOrders(PlayerInterface player)
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
         var at = new Vector2(x, z);
         var normal = PlacementCheck.SnappingGhost(data) ? Vector3.UnitY : PlacementCheck.GroundNormal(host.Placement.Ground, at, yaw, box);
-        float angle = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (data.MatchSlope ? 1 : BuildMode.DefaultTilt);
+        float angle = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (data.GhostMatchesSlope ? 1 : BuildMode.DefaultTilt);
         if (data.MaxSlope > 0) angle = MathF.Min(angle, data.MaxSlope * MathF.PI / 180);
         var axis = Vector3.Cross(Vector3.UnitY, normal);
         var tilt = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
