@@ -48,8 +48,8 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 350,
-    "areas": "Navmesh, Shown text, Hauling"
+    "commits": 357,
+    "areas": "Code mods, Shown text, Hauling"
   },
   "robgreen490": {
     "commits": 4,
@@ -64,8 +64,8 @@
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 24,
-    "areas": "Meitou.Lua, Code mod hooks"
+    "commits": 27,
+    "areas": "Meitou.Lua, Code mods, Settings window"
   },
   "dk853": {
     "commits": 3,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 29,
-    "areas": "Medic, Builders, Saves"
+    "commits": 35,
+    "areas": "Formations, Construction, Medic"
   },
   "leviathanu158": {
     "commits": 1,
@@ -92,7 +92,7 @@
     "areas": "Jobs HUD, phase barriers"
   },
   "maybe1026": {
-    "commits": 1,
+    "commits": 2,
     "areas": ""
   },
   "theonlyjoeenderman": {
@@ -106,5 +106,9 @@
   "pizzy00": {
     "commits": 1,
     "areas": "Rock tessellation"
+  },
+  "aaallleeeccc": {
+    "commits": 3,
+    "areas": "Bounties, crime outcomes"
   }
 }
