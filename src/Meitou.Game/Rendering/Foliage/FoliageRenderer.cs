@@ -378,6 +378,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     public bool GpuCull { get; set; } = true;
     /// <summary>
+    /// How long a plant takes to fade in once its zone is laid out and its mesh is in, in seconds (0: at once; the offscreen pictures). Engine
+    /// choice, as the objects' (docs/render-foliage.md "Fade in").
+    /// </summary>
+    public float AppearFade;
+
+    /// <summary>
+    /// Counts the groups first laid out and the meshes come in: the traced scene gathers its foliage again when it changes, so a new plant's
+    /// shadow comes with it.
+    /// </summary>
+    internal int AppearGeneration { get; private set; }
+
+    /// <summary>
     /// settings.cfg <c>foliage range</c>, <c>grass range</c> and <c>grass density</c> (the game's defaults are 1; the viewer draws foliage 4x and
     /// grass 8x as far by default).
     /// </summary>
@@ -1207,6 +1219,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool filter = MeitouRange && tier != FoliageZoneTier.Whole;
         var groups = new List<FoliageGroup>(prepared.Groups.Count);
         bool unknown = false;
+        long now = Environment.TickCount64;
         foreach (var g in prepared.Groups)
         {
             var asset = AssetFor(g.Mesh);
@@ -1217,6 +1230,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             {
                 Asset = asset,
                 BaseRange = g.Layer.Range,
+                LaidOut = FirstLaidOut(state.Groups, asset, g.Layer.Range, now),
                 Transition = g.Layer.Transition,
                 Far = FoliageLayout.IsFarLayer(g.Layer),
                 MaxScale = g.MaxScale,
@@ -1291,6 +1305,45 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             }
             state.NeedsPrune = false;
         }
+    }
+
+    /// <summary>
+    /// How far below the ground a page's blades of at most <paramref name="tallest"/> still stand while they rise in (0 once in): the rest of the
+    /// tallest blade (the GPU path: <see cref="FoliageGrassShaders.OrderCompute"/>).
+    /// </summary>
+    float GrassSunk(FoliageGrassPage page, float tallest) => (1 - AppearGain(page.Born, Environment.TickCount64)) * tallest;
+
+    /// <summary>
+    /// When the group of <paramref name="asset"/> and <paramref name="baseRange"/> a layout brings was first laid out: the time of the same group
+    /// among the zone's groups of <paramref name="before"/>, else <paramref name="now"/> (a new one, counted in <see cref="AppearGeneration"/>).
+    /// </summary>
+    long FirstLaidOut(List<FoliageGroup> before, FoliageMeshAsset asset, float baseRange, long now)
+    {
+        foreach (var g in before)
+            if (ReferenceEquals(g.Asset, asset) && g.BaseRange == baseRange) return g.LaidOut;
+
+        AppearGeneration++;
+        return now;
+    }
+
+    /// <summary>
+    /// When a group's plants became drawable: laid out and their mesh in, the later.
+    /// </summary>
+    internal static long AppearedAt(FoliageGroup g) => Math.Max(g.LaidOut, g.Asset.ResidentAt);
+
+    /// <summary>
+    /// How much of a plant that became drawable at <paramref name="appeared"/> shows <paramref name="now"/>: 0 then, 1 from
+    /// <see cref="AppearFade"/> on, smooth between.
+    /// </summary>
+    internal float AppearGain(long appeared, long now)
+    {
+        if (AppearFade <= 0) return 1;
+
+        float x = (now - appeared) / (AppearFade * 1000);
+        if (x >= 1) return 1;
+
+        x = Math.Max(x, 0);
+        return x * x * (3 - 2 * x);
     }
 
     /// <summary>
@@ -1913,6 +1966,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Bytes = bytesTotal[0];
             a.LastUsed = Environment.TickCount64;
             a.Resident = true;
+            a.ResidentAt = Environment.TickCount64;
+            AppearGeneration++;
             a.Uploading = false;
             _residentStamp++;
             _residentMeshBytes += a.Bytes;
@@ -2541,6 +2596,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     void CollectWork(Vector3 eye, float maxRange, bool boxTest)
     {
         var frustum = _cullView.Planes;
+        long now = Environment.TickCount64;
 
         // Impostors in colour views, and as casters in the cascades (docs/impostors.md "Shadows").
         bool impostorView = Impostors;
@@ -2577,7 +2633,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     if (!g.Asset.Failed) NearestMissingMesh = Math.Min(NearestMissingMesh, zoneDistance);
                     continue;
                 }
-                var (withImpostor, parts) = WithImpostor(FoliageGroupRange.Of(range, band), g, range, band, state, eye, impostorView);
+
+                // The fade in: the colour views dither it; a caster in the cascades has no dither, so it casts whole from the middle of it.
+                float gain = AppearGain(AppearedAt(g), now);
+                if (_depthPass && gain < 0.5f) continue;
+
+                var whole = FoliageGroupRange.Of(range, band) with { Gain = _depthPass ? 1 : gain };
+                var (withImpostor, parts) = WithImpostor(whole, g, range, band, state, eye, impostorView);
                 _cullWork.Add((g, withImpostor, parts));
             }
         }
@@ -3049,6 +3111,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         InverseTransitionBand = range.InverseTransitionBand,
                         LodError = lodError,
                         LodNextError = lodNext,
+                        Gain = range.Gain,
                     };
                 }
             }
@@ -4093,7 +4156,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     {
                         Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
                         ColourBounds = new Vector4(patch.X0, patch.Z0, patch.X1, patch.Z1),
-                        PageBounds = new Vector4(x0, page.MinY, z0, page.MaxY - page.MinY),
+                        PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                         PageSize = PageSize,
                         Sway = patch.Layer.Wind ? g.SwayLength : 0f,
                         Range = range,
@@ -4404,7 +4467,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         Push = new GrassPush
                         {
                             Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
-                            PageBounds = new Vector4(x0, page.MinY, z0, page.MaxY - page.MinY),
+                            PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                             PageSize = PageSize,
                             Sway = g.SwayLength,
                             Range = range,
@@ -4571,7 +4634,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
     /// </summary>
     internal void RayInstances(Vector3 eye, float range, float minRadius,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0)
     {
         _rayEye = eye;
@@ -4596,10 +4659,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// A grass page's patch for the traced sun (<see cref="Gi.TracedGrass"/>): its identity (a dropped page's buffer is never seen again), where its
     /// blades are in the arena, those the density shows, the page's corner (<c>x0, yMin, z0</c>) and height span (<c>yMax - yMin</c>), the patch's
-    /// card sizes (min width, max width, min height, max height), and this frame's sprite.
+    /// card sizes (min width, max width, min height, max height), this frame's sprite, and how far its blades still stand below the ground while
+    /// they rise in (<see cref="GrassSunk"/>).
     /// </summary>
     internal readonly record struct RayGrassPatch(object Key, uint FirstBlade, int Blades, Vector3 Corner, float YSpan, Vector4 Size, bool Cross,
-        uint Sprite, float Distance, float Sway);
+        uint Sprite, float Distance, float Sway, float Sunk = 0);
 
     /// <summary>
     /// The arena holding the blades (read by <see cref="Gi.TracedGrass"/>'s kernel).
@@ -4658,7 +4722,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
             into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, _rays.Texture(sprite), distance,
-                sway));
+                sway, GrassSunk(page, g.QuadMaxHeight)));
         }
     }
 

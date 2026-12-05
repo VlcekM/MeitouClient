@@ -442,12 +442,14 @@ sealed class FoliageGrassStore
                 ReleaseBuffers(buffers);   // the page went out of range while its blades were being written
                 return;
             }
+            float born = FoliageGrassGpu.Clock;
+            page.Born = Environment.TickCount64;
             for (int i = 0; i < buffers.Length; i++)
             {
                 var b = buffers[i];
                 if (b.Slot < 0) continue;
                 store.WriteSlot(b.Slot, new GrassSlot { X0 = x0, Z0 = z0, YMin = pageMinY, YMax = pageMaxY, FirstBlade = b.FirstBlade,
-                    Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i }, b.Prefixes);
+                    Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i, Born = born }, b.Prefixes);
             }
             page.Buffers = buffers;
             Version++;
