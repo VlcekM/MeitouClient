@@ -791,6 +791,18 @@ public sealed partial class PopulationSystem
     static bool InView(World world, Vector3 at) => world.View is { } view && Bodies.MedicalClock.OnScreen(view, at);
 
     /// <summary>
+    /// Debug (the save probe's <c>cycle</c> mode): takes a loaded platoon's squad out of the world now, as its unload timer running out does. False
+    /// when the platoon has no squad in the world. Serial phases only.
+    /// </summary>
+    internal bool ForceUnload(World world, Platoon p)
+    {
+        if (p.State != PlatoonState.Loaded || world.Squads.Find(p.SquadId) is not { } squad) return false;
+
+        Unload(world, p, squad);
+        return true;
+    }
+
+    /// <summary>
     /// The platoon leaves the world: its prisoners split off, its package and target kept, its characters kept or despawned (Faithful: a
     /// platoon the original does not keep), the squad released; the platoon goes on as a stand-in.
     /// </summary>
