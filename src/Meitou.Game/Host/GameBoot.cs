@@ -189,27 +189,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             clock: clock, simulation: settings, systems: systems, walkability: walkability);
         if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
 
-        host.Session.World.BenchFacingFix = host.Config.FixBenchFacing;
-        host.Session.World.SeatBedFix = host.Config.FixSeatBeds;
-        host.Session.World.WokenCarryFix = host.Config.FixWokenCarry;
-        host.Session.World.PrisonPoseFix = host.Config.FixPrisonPose;
-        host.Session.World.CagedAnimalFix = host.Config.FixCagedAnimals;
-        host.Session.World.BagSearchFix = host.Config.FixBagSearch;
-        host.Session.World.PickUpTheftFix = host.Config.FixPickUpTheft;
-        host.Session.World.MissingMaterialsFix = host.Config.FixMissingMaterials;
-        host.Session.World.FetchAllFix = host.Config.FixFetchAll;
-        host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
-        host.Session.World.CoveredUpgradeFix = host.Config.FixCoveredUpgrade;
-        host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
-        host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
-        host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
-        host.Session.World.AnimalStayCloseFix = host.Config.FixAnimalStayClose;
-        host.Session.World.TalkOverStarterFix = host.Config.FixTalkOverStarter;
-        host.Session.World.HungerFloorFix = host.Config.FixHungerFloor;
-        host.Session.World.CounterTalk = host.Config.CounterTalk;
-        host.Session.World.AnimalsEatLimbs = host.Config.AnimalsEatLimbs;
-        host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
-        host.Session.World.DropFromLoot = host.Config.DropFromLoot;
+        WorldSwitch.ApplyAll(host.Config, host.Session.World);
         host.Session.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
