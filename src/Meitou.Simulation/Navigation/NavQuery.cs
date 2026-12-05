@@ -586,12 +586,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// <summary>
     /// The shared segment between a polygon's edge and the polygon behind it: the overlap of the two collinear edges. Left and right are as seen when
     /// walking from <paramref name="from"/> into <paramref name="to"/> (polygons are counter-clockwise on the X/Z plane, so the edge's end is on the
-    /// left).
-    /// </summary>
-    bool Portal(NavRef from, int edge, NavRef to, out Vector3 left, out Vector3 right) => Portal(from, edge, to, out left, out right, out _, out _);
-
-    /// <summary>
-    /// As the other overload, also telling whether each end of the portal is a wall vertex (where the radius must be left clear).
+    /// left); also whether each end of the portal is a wall vertex (where the radius must be left clear).
     /// </summary>
     bool Portal(NavRef from, int edge, NavRef to, out Vector3 left, out Vector3 right, out bool leftWall, out bool rightWall)
     {

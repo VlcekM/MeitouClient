@@ -191,7 +191,7 @@ public sealed unsafe class ImpostorBaker : IDisposable
     /// <summary>
     /// The bake program (<see cref="ImpostorShaders.BakeVertexNative"/>, <see cref="ImpostorShaders.BakeFragmentNative"/>).
     /// </summary>
-    readonly NativeProg _program;
+    readonly ReflectedProgram _program;
     /// <summary>
     /// The stand-in texture's bindless index (<see cref="StandIn"/>; 0: not made yet).
     /// </summary>
@@ -223,7 +223,8 @@ public sealed unsafe class ImpostorBaker : IDisposable
         this._textures = textures;
         _ownsTextures = owns;
         _frame = new NativeFrame(gpu, extraStorage: 1);
-        _program = new NativeProg(gpu, _frame, ImpostorShaders.BakeVertexNative(), ImpostorShaders.BakeFragmentNative(), "impostor bake");
+        _program = new ReflectedProgram(gpu, _frame, ImpostorShaders.BakeVertexNative(), ImpostorShaders.BakeFragmentNative(),
+            "impostor bake", FoliageShaders.InstanceLocation);
     }
 
     /// <summary>

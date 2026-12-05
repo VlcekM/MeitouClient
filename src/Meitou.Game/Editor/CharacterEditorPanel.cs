@@ -289,15 +289,6 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         EditorOpen && !Editor!.Animals.Contains(id) && Editor.Drafts.TryGetValue(id, out var draft)
             && draft.Record.Strings.GetValueOrDefault("idle stance") is { Length: > 0 } stance ? stance : null;
 
-    /// <summary>
-    /// Debug: turns the open editor's camera (false when it is closed).
-    /// </summary>
-    public bool EditorSettled()
-    {
-        if (!EditorOpen || !Editor!.Drafts.ContainsKey(Editor.Current)) return false;
-        return Previews.EditorPending(Editor.Current) is null && Previews.EditorBlend(Editor.Current) is null;
-    }
-
     public bool TurnEditor(float yaw, float? elevation = null, float? distance = null)
     {
         if (EditorView() is null) return false;

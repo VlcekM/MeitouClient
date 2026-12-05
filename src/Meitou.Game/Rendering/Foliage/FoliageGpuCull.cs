@@ -47,11 +47,15 @@ public struct FoliageCullChunk
     /// out solid first, then the fading ones).
     /// </summary>
     public uint BatchStart, BatchEnd;
+    /// <summary>
+    /// What multiplies the range fade (<see cref="FoliageGroupRange.Gain"/>).
+    /// </summary>
+    public float Gain;
 
     /// <summary>
     /// The chunk's size in bytes (std430).
     /// </summary>
-    public const int Size = 48;
+    public const int Size = 52;
     /// <summary>
     /// <see cref="ImpostorMesh"/>: the meshes of a group with an impostor (before its transition); <see cref="Impostor"/>: its impostors.
     /// </summary>

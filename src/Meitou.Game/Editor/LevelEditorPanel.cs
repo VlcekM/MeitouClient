@@ -61,10 +61,6 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// What the editor needs from the host (the host sets it).
     /// </summary>
     public LevelEditorServices? LevelHost { get => Services; set => Services = value; }
-    /// <summary>
-    /// Whether the top bar is open.
-    /// </summary>
-    public bool LevelEditorOpen => LevelEditor;
 
     /// <summary>
     /// Opens the top bar (the F10 menu's Tools); the game keeps running under it.

@@ -260,12 +260,6 @@ sealed class PointerView(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the character's faction is hostile to the player's, or it is fighting one of the player's characters (a neutral squad robbing them):
-    /// only a hostile one gets the attack pointer, the red outline and the quick-attack right click.
-    /// </summary>
-    bool Hostile(CharacterId id) => player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || Hostile(c);
-
-    /// <summary>
     /// Whether <paramref name="c"/> is hostile to the player.
     /// </summary>
     internal bool Hostile(CharacterSnapshot c) => c.HostileToPlayer;

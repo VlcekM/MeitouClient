@@ -19,9 +19,51 @@ sealed class LoadingBuildings
     readonly List<ObjectStreamer.Instance> _untextured = [];
 
     /// <summary>
+    /// The buildings of the update before, to tell which were let go.
+    /// </summary>
+    readonly HashSet<string> _before = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// When each building let go lately stopped loading (<see cref="Environment.TickCount64"/>), kept <see cref="ReleasedKeep"/> ms: its parts and
+    /// what stands in it fade in from then.
+    /// </summary>
+    readonly Dictionary<string, long> _released = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// When each building's shell (a part with no draw distance of its own) became drawable lately, kept <see cref="ReleasedKeep"/> ms: a building
+    /// whose parts all resolve in one frame is never loading, and still fades in.
+    /// </summary>
+    readonly Dictionary<string, long> _shells = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// How long a building's release is remembered, in ms: longer than any fade in.
+    /// </summary>
+    const long ReleasedKeep = 4000;
+
+    /// <summary>
     /// Some building is still loading (the draw's tests are skipped otherwise).
     /// </summary>
     public bool Any => _loading.Count > 0;
+
+    /// <summary>
+    /// Some building was let go lately (<see cref="ReleasedAt"/> is asked only then).
+    /// </summary>
+    public bool AnyReleased => _released.Count > 0;
+
+    /// <summary>
+    /// When building <paramref name="placementId"/> stopped loading, if lately (0: not).
+    /// </summary>
+    public long ReleasedAt(string placementId) => _released.GetValueOrDefault(placementId);
+
+    /// <summary>
+    /// A shell part of building <paramref name="placementId"/> became drawable.
+    /// </summary>
+    public void NoteShell(string placementId, long now) => _shells[placementId] = now;
+
+    /// <summary>
+    /// When building <paramref name="placementId"/> began to show, if lately (0: not): its release or its shell's arrival, the later.
+    /// </summary>
+    public long ShownAt(string placementId) => Math.Max(_released.GetValueOrDefault(placementId), _shells.GetValueOrDefault(placementId));
 
     /// <summary>
     /// Whether building <paramref name="placementId"/> has a part still loading.
@@ -44,17 +86,46 @@ sealed class LoadingBuildings
     /// </summary>
     public void Update(IEnumerable<ObjectStreamer.Zone> zones)
     {
+        long now = Environment.TickCount64;
+        _before.Clear();
+        _before.UnionWith(_loading);
         _loading.Clear();
         foreach (var zone in zones)
             foreach (var inst in zone.Unresolved)
                 Note(inst);
-        Sweep();
+        Sweep(now);
+        NoteReleased(now);
+    }
+
+    /// <summary>
+    /// Stamps the buildings that loaded in the update before and no longer do, and forgets the old stamps.
+    /// </summary>
+    void NoteReleased(long now)
+    {
+        foreach (string id in _before)
+            if (!_loading.Contains(id)) _released[id] = now;
+
+        Forget(_released, now);
+        Forget(_shells, now);
+    }
+
+    /// <summary>
+    /// Drops the stamps older than <see cref="ReleasedKeep"/>.
+    /// </summary>
+    static void Forget(Dictionary<string, long> stamps, long now)
+    {
+        if (stamps.Count == 0) return;
+
+        List<string>? old = null;
+        foreach (var (id, at) in stamps)
+            if (now - at > ReleasedKeep) (old ??= []).Add(id);
+        if (old is not null) foreach (string id in old) stamps.Remove(id);
     }
 
     /// <summary>
     /// Lets go of the instances whose textures came in (or which were unresolved meanwhile); the rest keep their buildings loading.
     /// </summary>
-    void Sweep()
+    void Sweep(long now)
     {
         for (int i = _untextured.Count - 1; i >= 0; i--)
         {
@@ -66,6 +137,7 @@ sealed class LoadingBuildings
             }
 
             inst.TexturesPending = false;
+            if (inst.Gpu is not null) inst.Appeared = now;
             _untextured[i] = _untextured[^1];
             _untextured.RemoveAt(_untextured.Count - 1);
         }
