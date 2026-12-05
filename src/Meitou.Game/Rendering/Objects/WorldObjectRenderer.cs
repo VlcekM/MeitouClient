@@ -262,6 +262,22 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     #region Ranges and switches
 
     /// <summary>
+    /// How long an object takes to fade in once it is drawable, in seconds (0: at once; the offscreen pictures, which wait for what streams in and
+    /// must repeat). Docs/render-objects.md "Fade in".
+    /// </summary>
+    public float AppearFade;
+
+    /// <summary>
+    /// <see cref="AppearFade"/> in the game (Engine choice: the original shows a streamed object at once).
+    /// </summary>
+    public const float InteractiveAppearFade = 0.5f;
+
+    /// <summary>
+    /// An instance whose mesh comes back within this many ms of leaving (a mesh remade at other levels) does not fade in again.
+    /// </summary>
+    const long RemadeWithin = 300;
+
+    /// <summary>
     /// The guard behind <see cref="Guard"/> (null: no clamp).
     /// </summary>
     VramGuard? _guard;
@@ -1139,6 +1155,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// </summary>
     static void Unresolve(ObjectStreamer.Zone zone, ObjectStreamer.Instance inst)
     {
+        inst.Left = Environment.TickCount64;
         inst.Gpu = null;
         zone.Unresolved.Add(inst);
     }
@@ -1212,6 +1229,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
             }
         }
         inst.Gpu = gpu;
+        long now = Environment.TickCount64;
+        bool appears = inst.Appeared == 0 || now - inst.Left > RemadeWithin;
+        if (appears) inst.Appeared = now;
         inst.Centre = centre;
         inst.DoorOpen = -1;   // a door part is posed again from its placement (DoorPoses.Pose)
         inst.TurretStamp = -1;   // a turret part is posed again (JointPoses.Pose)
@@ -1221,6 +1241,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
             ? ObjectRanges.PartRenderingDistance(gpu.Radius, inst.Placed.Owner.GetInt("function"), ObjectRanges.ObjectsViewRange,
                 isWall: inst.Placed.Owner.GetBool("links together") && !inst.Placed.Owner.GetBool("is wall gate"))
             : float.MaxValue;
+        var placed = inst.Placed;
+        if (appears && !inst.Stand && placed.Kind == PlacedKind.BuildingPart && placed.ParentPlacementId is null && inst.Limit == float.MaxValue)
+            _loadingBuildings.NoteShell(placed.PlacementId, now);
         if (inst.Stand)
         {
             inst.Materials = _distantMaterial;
@@ -1703,7 +1726,15 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// Whether a building's mask meshes cut: it has some, they do not hold its own ground while <see cref="KeepHeldGround"/>, and the building is
     /// drawn (one still streaming in would open a hole in the ground with no floor over it, <see cref="Arriving"/>).
     /// </summary>
-    bool MaskUsed(InteriorVolume v) => v.MaskMeshes.Count > 0 && !(KeepHeldGround && v.MaskHoldsGround) && !BuildingArriving(v.PlacementId);
+    bool MaskUsed(InteriorVolume v) => v.MaskMeshes.Count > 0 && !(KeepHeldGround && v.MaskHoldsGround) && !BuildingArriving(v.PlacementId)
+        && !BuildingFadingIn(v.PlacementId);
+
+    /// <summary>
+    /// Whether building <paramref name="placementId"/> is still fading in (<see cref="AppearWeight"/>): its mask does not cut the ground yet, which
+    /// would show as a hole through its half-drawn floor.
+    /// </summary>
+    bool BuildingFadingIn(string placementId) =>
+        AppearFade > 0 && Environment.TickCount64 - _loadingBuildings.ShownAt(placementId) < (long)(AppearFade * 1000);
 
     /// <summary>
     /// The loaded buildings with interior mask meshes whose footprint comes within <paramref name="range"/> of <paramref name="eye"/> (X/Z), into
@@ -1877,6 +1908,47 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (inst.Placed.OutsideWhenUncovered && !answer.Covered) return false;
         return answer.Building is { } holder && holder != inst.Placed.PlacementId && !InteriorView.ContainsKey(holder)
             && _construction?.ContainsKey(holder) != true;
+    }
+
+    /// <summary>
+    /// How much of the instance shows <paramref name="now"/> (<see cref="Environment.TickCount64"/>): 0 when it became drawable, 1 from
+    /// <see cref="AppearFade"/> on, smooth between. A building held back until its last part was in (<see cref="Arriving"/>) counts from its
+    /// release, with what stands in it.
+    /// </summary>
+    internal float AppearWeight(ObjectStreamer.Instance inst, long now)
+    {
+        if (AppearFade <= 0) return 1;
+
+        long since = inst.Appeared;
+        if (_loadingBuildings.AnyReleased) since = Math.Max(since, BuildingReleased(inst));
+        float x = (now - since) / (AppearFade * 1000);
+        if (x >= 1) return 1;
+
+        x = Math.Max(x, 0);
+        return x * x * (3 - 2 * x);
+    }
+
+    /// <summary>
+    /// When the building that held the instance back (<see cref="Arriving"/>'s cases) was let go, if lately (0: not).
+    /// </summary>
+    long BuildingReleased(ObjectStreamer.Instance inst)
+    {
+        var p = inst.Placed;
+        if (p.Kind == PlacedKind.BuildingPart && p.ParentPlacementId is null) return _loadingBuildings.ReleasedAt(p.PlacementId);
+        if (p.ParentPlacementId is { } parent) return _loadingBuildings.ReleasedAt(parent);
+        if (p.Kind != PlacedKind.Item && !p.Contained) return 0;
+        return InteriorOf(inst).Building is { } holder && holder != p.PlacementId ? _loadingBuildings.ReleasedAt(holder) : 0;
+    }
+
+    /// <summary>
+    /// How much of the instance the sun's rays take as a caster: what the colour pass draws of it from <paramref name="eye"/>, its range's edge
+    /// (<see cref="DrawReal"/>'s weight) times its fade in.
+    /// </summary>
+    internal float RayWeight(ObjectStreamer.Instance inst, Vector3 eye)
+    {
+        float limit = Math.Min(inst.Landmark ? LandmarkReach : RealRange, inst.Limit);
+        float edge = ObjectRanges.EdgeWeight(Vector3.Distance(inst.Centre, eye) - inst.Radius, limit, Math.Clamp(limit * 0.1f, 50, 1500));
+        return edge * AppearWeight(inst, Environment.TickCount64);
     }
 
     /// <summary>
@@ -2291,7 +2363,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
             if (value >= inst.Limit && value < range) PartLimited++;   // stopped by the game's part distance, not the object distance (benchmark)
             return;
         }
-        float w = ObjectRanges.EdgeWeight(value, limit, Math.Clamp(limit * 0.1f, 50, 1500));
+        float w = ObjectRanges.EdgeWeight(value, limit, Math.Clamp(limit * 0.1f, 50, 1500)) * AppearWeight(inst, now);
         if (w <= 0) return;
         // a far shadow cascade: no finer a level than ShadowLod.ObjectLodFloor; a farm plant always at its finest (the game's farm batch has
         // no levels)

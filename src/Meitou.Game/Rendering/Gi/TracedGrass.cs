@@ -144,10 +144,11 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     readonly List<FoliageRenderer.RayGrassPatch> _patches = [];
 
-    /// <summary>
+    /// The patches in this frame's scene, with their sprites and how far they still stand below the ground
+    /// (<see cref="FoliageRenderer.RayGrassPatch.Sunk"/>).
     /// The patches in this frame's scene, with their sprites.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, float Sunk)> _shown = [];
 
     /// <summary>
     /// The keys of the entries unused for too long.
@@ -441,7 +442,7 @@ sealed unsafe class TracedGrass : IDisposable
         var key = new HashCode();
         key.Add(origin);
         key.Add(widen);
-        foreach (var (entry, _) in _shown)
+        foreach (var (entry, _, _) in _shown)
         {
             key.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry));
             key.Add(entry.Built);
@@ -463,7 +464,7 @@ sealed unsafe class TracedGrass : IDisposable
         var upload = _mapPatches[_ctx.Frame.Slot];
         var patches = new Span<MapPatch>(upload.Mapped, MaxInstances);
         int count = 0, most = 0;
-        foreach (var (entry, _) in _shown)
+        foreach (var (entry, _, _) in _shown)
         {
             int cards = (int)(entry.Vertices.Size / (VerticesPerQuad * 12));
             if (cards == 0 || count >= MaxInstances) continue;
@@ -744,11 +745,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     public void Emit(List<InstanceRecord> instances, List<GeometryRecord> records, Vector3 origin, int maxInstances, int maxRecords)
     {
-        foreach (var (entry, sprite) in _shown)
+        foreach (var (entry, sprite, sunk) in _shown)
         {
             if (instances.Count >= maxInstances || records.Count >= maxRecords) break;
 
-            var world = Matrix4x4.CreateTranslation(entry.Corner - origin);
+            // A page rising in stands lower by what the drawn blades do, so the shadow grows with them.
+            var world = Matrix4x4.CreateTranslation(entry.Corner - origin - new Vector3(0, sunk, 0));
             instances.Add(InstanceRecord.Of(world, (uint)records.Count, TracedSunShaders.Grass, entry.Blas.Address));
             var record = entry.Record;
             record.AlphaTexture = sprite;
@@ -834,7 +836,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (entry is null) continue;
 
             entry.LastUsed = frame;
-            _shown.Add((entry, patch.Sprite));
+            _shown.Add((entry, patch.Sprite, patch.Sunk));
             if (patch.Blades > 0) _pages.Add(new Vector2(patch.Corner.X, patch.Corner.Z));
             _tallest = MathF.Max(_tallest, patch.Size.W);
             _widest = MathF.Max(_widest, patch.Size.Y);

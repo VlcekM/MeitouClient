@@ -475,7 +475,7 @@ public sealed partial class UiHost
     /// <summary>
     /// The extensions whose town panel lines were left out past <see cref="MaxTownLines"/>, each reported once.
     /// </summary>
-    readonly HashSet<string> _townLinesCut = new(StringComparer.Ordinal);
+    readonly HashSet<(string Owner, string What)> _townLinesCut = [];
 
     /// <summary>
     /// The extensions' character panel line and job panel button sources (<see cref="UiRegistration.AddCharacterPanelLines"/>,
@@ -759,6 +759,45 @@ public sealed partial class UiHost
     #region Lookup
 
     /// <summary>
+    /// Diagnostic texts for character right-click menu row sources.
+    /// </summary>
+    static readonly UiHookDiagnostic MenuVerbsDiagnostic = new("menu verbs")
+    {
+        Invalid = static () => new InvalidOperationException("A menu row needs a caption and an action."),
+    };
+
+    /// <summary>
+    /// Diagnostic label for world map marker sources.
+    /// </summary>
+    static readonly UiHookDiagnostic MapMarkersDiagnostic = new("map markers");
+
+    /// <summary>
+    /// Diagnostic texts for squad AI tab option sources.
+    /// </summary>
+    static readonly UiHookDiagnostic SquadAiOptionsDiagnostic = new("squad AI options")
+    {
+        Invalid = static () => new InvalidOperationException("A squad AI option needs a caption and a press."),
+    };
+
+    /// <summary>
+    /// Diagnostic texts for building panel button sources.
+    /// </summary>
+    static readonly UiHookDiagnostic BuildingActionsDiagnostic = new("building panel buttons")
+    {
+        Invalid = static () => new InvalidOperationException("A building panel button needs a caption and a press."),
+    };
+
+    /// <summary>
+    /// Diagnostic texts for town panel line sources.
+    /// </summary>
+    static readonly UiHookDiagnostic TownLinesDiagnostic = new("town panel lines")
+    {
+        Invalid = static () => new InvalidOperationException("A town panel line needs a label."),
+        Cut = static () =>
+            new InvalidOperationException($"The town panel holds {MaxTownLines} lines of all extensions together; the rest are left out."),
+    };
+
+    /// <summary>
     /// Whether any extension adds rows to the right-click menu (<see cref="CharacterMenuVerbs"/>).
     /// </summary>
     public bool HasMenuVerbs => _menuVerbs.Count > 0;
@@ -768,28 +807,11 @@ public sealed partial class UiHost
     /// register or dispose). A source that throws, or names a row without a caption or action, is reported once as a <see cref="Diagnostic"/> and
     /// dropped (it is asked every frame a character is under the cursor). A row's action that throws is reported each time.
     /// </summary>
-    public IReadOnlyList<UiMenuVerb> CharacterMenuVerbs(UiMenuContext context)
-    {
-        var rows = new List<UiMenuVerb>();
-        foreach (var entry in _menuVerbs.ToArray())
-        {
-            try
-            {
-                var added = entry.Verbs(context).ToList();
-                if (added.Any(v => v is null || string.IsNullOrWhiteSpace(v.Caption) || v.Choose is null))
-                    throw new InvalidOperationException("A menu row needs a caption and an action.");
-
-                rows.AddRange(added.Select(v => v with { Caption = ModText(entry.Owner, v.Caption), Choose = Guarded(entry.Owner, v) }));
-            }
-            catch (Exception e)
-            {
-                _menuVerbs.Remove(entry);
-                Diagnostic?.Invoke(new UiDiagnostic(entry.Owner, "menu verbs (dropped)", e));
-            }
-        }
-
-        return rows;
-    }
+    public IReadOnlyList<UiMenuVerb> CharacterMenuVerbs(UiMenuContext context) =>
+        UiHookSources.Collect(_menuVerbs, context, MenuVerbsDiagnostic,
+            static v => v is not null && !string.IsNullOrWhiteSpace(v.Caption) && v.Choose is not null,
+            (owner, v) => v with { Caption = ModText(owner, v.Caption), Choose = Guarded(owner, v) },
+            Diagnostic);
 
     /// <summary>
     /// Whether any extension adds rows to the right-click menus of any target (<see cref="MenuVerbs"/>).
@@ -939,27 +961,19 @@ public sealed partial class UiHost
         Func<string, string?>? imageProblem)
     {
         var markers = new List<(string Owner, UiMapMarker Marker)>();
-        foreach (var entry in _mapMarkers.ToArray())
+        UiHookSources.Walk(_mapMarkers, MapMarkersDiagnostic, Diagnostic, entry =>
         {
-            try
+            var added = entry.Source(context).ToList();
+            int bad = added.FindIndex(m => !ValidMarker(m, knownGroup));
+            if (bad >= 0)
             {
-                var added = entry.Markers(context).ToList();
-                int bad = added.FindIndex(m => !ValidMarker(m, knownGroup));
-                if (bad >= 0)
-                {
-                    throw new InvalidOperationException(
-                        $"A map marker needs a known group or an image, a finite point and tint, and a size: {added[bad]}.");
-                }
+                throw new InvalidOperationException(
+                    $"A map marker needs a known group or an image, a finite point and tint, and a size: {added[bad]}.");
+            }
 
-                foreach (var m in added)
-                    if (Shown(entry.Owner, m, imageProblem) is { } shown) markers.Add((entry.Owner, shown));
-            }
-            catch (Exception e)
-            {
-                _mapMarkers.Remove(entry);
-                Diagnostic?.Invoke(new UiDiagnostic(entry.Owner, "map markers (dropped)", e));
-            }
-        }
+            foreach (var m in added)
+                if (Shown(entry.Owner, m, imageProblem) is { } shown) markers.Add((entry.Owner, shown));
+        });
 
         return markers;
     }
@@ -1002,33 +1016,16 @@ public sealed partial class UiHost
     /// dispose). A source that throws, or names an option without a caption or press, is reported once as a <see cref="Diagnostic"/> and dropped
     /// (it is asked on every layout pass while the tab is open). An option's press that throws is reported each time.
     /// </summary>
-    public IReadOnlyList<UiSquadAiOption> SquadAiOptions(UiSquadAiContext context)
-    {
-        var options = new List<UiSquadAiOption>();
-        foreach (var entry in _squadAiOptions.ToArray())
-        {
-            try
+    public IReadOnlyList<UiSquadAiOption> SquadAiOptions(UiSquadAiContext context) =>
+        UiHookSources.Collect(_squadAiOptions, context, SquadAiOptionsDiagnostic,
+            static o => o is not null && !string.IsNullOrWhiteSpace(o.Caption) && o.Press is not null,
+            (owner, o) => o with
             {
-                var added = entry.Options(context).ToList();
-                if (added.Any(o => o is null || string.IsNullOrWhiteSpace(o.Caption) || o.Press is null))
-                    throw new InvalidOperationException("A squad AI option needs a caption and a press.");
-
-                options.AddRange(added.Select(o => o with
-                {
-                    Caption = ModText(entry.Owner, o.Caption),
-                    Tooltip = ModText(entry.Owner, o.Tooltip ?? ""),
-                    Press = GuardedPress(entry.Owner, $"squad AI option {o.Caption}", o.Press),
-                }));
-            }
-            catch (Exception e)
-            {
-                _squadAiOptions.Remove(entry);
-                Diagnostic?.Invoke(new UiDiagnostic(entry.Owner, "squad AI options (dropped)", e));
-            }
-        }
-
-        return options;
-    }
+                Caption = ModText(owner, o.Caption),
+                Tooltip = ModText(owner, o.Tooltip ?? ""),
+                Press = GuardedPress(owner, $"squad AI option {o.Caption}", o.Press),
+            },
+            Diagnostic);
 
     /// <summary>
     /// Whether any extension adds building panel buttons (<see cref="BuildingActions"/>).
@@ -1040,33 +1037,16 @@ public sealed partial class UiHost
     /// register or dispose). A source that throws, or names a button without a caption or press, is reported once as a <see cref="Diagnostic"/>
     /// and dropped (it is asked whenever the panel is laid out). A press that throws is reported each time.
     /// </summary>
-    public IReadOnlyList<UiBuildingAction> BuildingActions(UiBuildingContext context)
-    {
-        var actions = new List<UiBuildingAction>();
-        foreach (var entry in _buildingActions.ToArray())
-        {
-            try
+    public IReadOnlyList<UiBuildingAction> BuildingActions(UiBuildingContext context) =>
+        UiHookSources.Collect(_buildingActions, context, BuildingActionsDiagnostic,
+            static a => a is not null && !string.IsNullOrWhiteSpace(a.Caption) && a.Press is not null,
+            (owner, a) => a with
             {
-                var added = entry.Actions(context).ToList();
-                if (added.Any(a => a is null || string.IsNullOrWhiteSpace(a.Caption) || a.Press is null))
-                    throw new InvalidOperationException("A building panel button needs a caption and a press.");
-
-                actions.AddRange(added.Select(a => a with
-                {
-                    Caption = ModText(entry.Owner, a.Caption),
-                    Tooltip = ModTextOrNull(entry.Owner, a.Tooltip),
-                    Press = GuardedPress(entry.Owner, $"building panel button {a.Caption}", a.Press),
-                }));
-            }
-            catch (Exception e)
-            {
-                _buildingActions.Remove(entry);
-                Diagnostic?.Invoke(new UiDiagnostic(entry.Owner, "building panel buttons (dropped)", e));
-            }
-        }
-
-        return actions;
-    }
+                Caption = ModText(owner, a.Caption),
+                Tooltip = ModTextOrNull(owner, a.Tooltip),
+                Press = GuardedPress(owner, $"building panel button {a.Caption}", a.Press),
+            },
+            Diagnostic);
 
     /// <summary>
     /// The lines the extensions add to an item's tooltip (<see cref="ItemTooltipLines.For"/>); a failing source is reported as a
@@ -1202,34 +1182,10 @@ public sealed partial class UiHost
     /// label, is reported once as a <see cref="Diagnostic"/> and dropped (it is asked whenever the panel is laid out); one whose lines pass the limit
     /// keeps the lines that fit, the rest left out and reported once. A press that throws is reported each time.
     /// </summary>
-    public IReadOnlyList<UiTownLine> TownLines(UiTownContext context)
-    {
-        var lines = new List<UiTownLine>();
-        foreach (var entry in _townLines.ToArray())
-        {
-            try
-            {
-                var added = entry.Lines(context)
-                    .Take(MaxTownLines + 1)
-                    .ToList();
-                if (added.Any(l => l is null || string.IsNullOrWhiteSpace(l.Label)))
-                    throw new InvalidOperationException("A town panel line needs a label.");
-
-                int room = MaxTownLines - lines.Count;
-                if (added.Count > room) ReportTownLinesCut(entry.Owner);
-                lines.AddRange(added
-                    .Take(room)
-                    .Select(l => ShownTownLine(entry.Owner, l)));
-            }
-            catch (Exception e)
-            {
-                _townLines.Remove(entry);
-                Diagnostic?.Invoke(new UiDiagnostic(entry.Owner, "town panel lines (dropped)", e));
-            }
-        }
-
-        return lines;
-    }
+    public IReadOnlyList<UiTownLine> TownLines(UiTownContext context) =>
+        UiHookSources.Collect(_townLines, context, MaxTownLines, TownLinesDiagnostic,
+            static l => l is not null && !string.IsNullOrWhiteSpace(l.Label),
+            ShownTownLine, _townLinesCut, Diagnostic);
 
     /// <summary>
     /// <paramref name="line"/> as the panel shows it: its label and value cut and on one line each (<see cref="OneLine"/>), a blank value none, its
@@ -1272,17 +1228,6 @@ public sealed partial class UiHost
 
         int length = char.IsHighSurrogate(text[max - 1]) ? max - 1 : max;
         return text[..length];
-    }
-
-    /// <summary>
-    /// Reports once per extension that some of its town panel lines were left out past <see cref="MaxTownLines"/>.
-    /// </summary>
-    void ReportTownLinesCut(string owner)
-    {
-        if (!_townLinesCut.Add(owner)) return;
-
-        var error = new InvalidOperationException($"The town panel holds {MaxTownLines} lines of all extensions together; the rest are left out.");
-        Diagnostic?.Invoke(new UiDiagnostic(owner, "town panel lines (past the limit, left out)", error));
     }
 
     /// <summary>
