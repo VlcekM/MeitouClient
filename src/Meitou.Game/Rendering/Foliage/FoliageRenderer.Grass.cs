@@ -179,7 +179,7 @@ public sealed unsafe partial class FoliageRenderer
     /// The depth draw of the depth-first pair (<see cref="GrassDepthFirst"/>): the blades with the colour masked, the fragment stopping after its
     /// cut (the view's PreviousTime -1 is its uGrassDepthOnly).
     /// </summary>
-    void RecordGrassDepth(NativeProg gp, PassTargets targets, DrawState state, ViewConstants view, in GrassTables tables, GrassResult result)
+    void RecordGrassDepth(ReflectedProgram gp, PassTargets targets, DrawState state, ViewConstants view, in GrassTables tables, GrassResult result)
     {
         var p = gp.P;
         var depthState = state with { ColourMask = 0 };

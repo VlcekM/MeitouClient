@@ -41,7 +41,7 @@ internal sealed class ImpostorPreview : IDisposable
     /// <summary>
     /// The world's foliage mesh program.
     /// </summary>
-    readonly NativeProg _meshProgram;
+    readonly ReflectedProgram _meshProgram;
     /// <summary>
     /// The impostor programs.
     /// </summary>
@@ -67,7 +67,8 @@ internal sealed class ImpostorPreview : IDisposable
         this._gpu = gpu;
         _textures = new WorldTextureCache(gpu, assets, "impostor textures") { IdleSeconds = double.MaxValue, HighWaterMb = double.MaxValue };
         _frame = new NativeFrame(gpu);
-        _meshProgram = new NativeProg(gpu, _frame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(), "impostor preview meshes");
+        _meshProgram = new ReflectedProgram(gpu, _frame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(),
+            "impostor preview meshes", FoliageShaders.InstanceLocation);
         _impostors = new ImpostorDraw(gpu, _frame);
     }
 

@@ -484,7 +484,7 @@ public sealed partial class PopulationSystem
         bool far = d > _settings.StandInFarDistance;
         float speed = p.Job switch
         {
-            PlatoonJob.TravelTarget => 25,
+            PlatoonJob.TravelTarget => TravelTargetSpeed,
             PlatoonJob.TravelTargetFast => far ? 90 : 60,
             PlatoonJob.PatrolShortRange => _settings.StandInSpeed,
             _ => far ? _settings.StandInFarSpeed : _settings.StandInSpeed,

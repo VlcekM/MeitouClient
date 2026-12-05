@@ -94,7 +94,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The mesh programs (colour, colour without discards, depth, prepass with and without discards) and the CPU path's grass programs.
     /// colourSolidMesh: colourMesh without the discards (EarlyDepth).
     /// </summary>
-    readonly NativeProg _colourMesh, _colourSolidMesh, _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
+    readonly ReflectedProgram _colourMesh, _colourSolidMesh, _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
 
     /// <summary>
     /// The foliage textures (meshes, leaves, grass sprites and colour maps).
@@ -328,17 +328,20 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LayoutCache = null; }
         }
         _nativeFrame = new NativeFrame(gpu);
-        _colourMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(), "foliage meshes");
-        _colourSolidMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(solid: true),
-            "foliage meshes solid");
-        _depthMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(), "foliage mesh depth");
-        _prepassMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
-            "foliage mesh prepass");
-        _prepassSolidMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(solid: true),
-            "foliage mesh prepass solid");
-        _grassProgram = new NativeProg(gpu, _nativeFrame, FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(), "foliage grass");
-        _grassMotionProgram = new NativeProg(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(), FoliageShaders.GrassMotionFragmentNative(),
-            "foliage grass motion");
+        _colourMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(),
+            "foliage meshes", FoliageShaders.InstanceLocation);
+        _colourSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(solid: true),
+            "foliage meshes solid", FoliageShaders.InstanceLocation);
+        _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(),
+            "foliage mesh depth", FoliageShaders.InstanceLocation);
+        _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
+            "foliage mesh prepass", FoliageShaders.InstanceLocation);
+        _prepassSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(solid: true),
+            "foliage mesh prepass solid", FoliageShaders.InstanceLocation);
+        _grassProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(),
+            "foliage grass", FoliageShaders.InstanceLocation);
+        _grassMotionProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(),
+            FoliageShaders.GrassMotionFragmentNative(), "foliage grass motion", FoliageShaders.InstanceLocation);
         _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu) };
         _rays = new FoliageRayScene(gpu, _textures, _zones);
         NearFade = new FoliageNearFade(gpu);
@@ -3343,7 +3346,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// A mesh part's native state for <paramref name="p"/>, made on first use from its native buffers (they never change while the part lives). The
     /// batch matrices are four per-instance rows of 64 bytes at locations 7 to 10 (bound once per segment).
     /// </summary>
-    static void Current(ref FoliageNativeMesh n, FoliageGpuPart part, NativeProg p)
+    static void Current(ref FoliageNativeMesh n, FoliageGpuPart part, ReflectedProgram p)
     {
         if (n.Layout is not null) return;
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
@@ -3360,7 +3363,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The pipeline of a part for <paramref name="segment"/>, from the part's two-entry cache (the last two segments), else made.
     /// </summary>
-    GpuPipeline PipelineFor(ref FoliageNativeMesh n, NativeProg p, int segment, DrawState state, AttachmentFormats formats, string label)
+    GpuPipeline PipelineFor(ref FoliageNativeMesh n, ReflectedProgram p, int segment, DrawState state, AttachmentFormats formats, string label)
     {
         if (n.SegA == segment) return n.PipeA!.Value;
         if (n.SegB == segment) return n.PipeB!.Value;
@@ -3561,7 +3564,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The mesh draw list in one native segment (<paramref name="pass"/>), back faces culled unless the material is double-sided.
     /// </summary>
-    void RecordMeshes(NativeProg mp, MeshPass pass, Matrix4x4 viewProjection, Vector3 eye, Vector3 light, Vector3 fogColour, float fogDistance,
+    void RecordMeshes(ReflectedProgram mp, MeshPass pass, Matrix4x4 viewProjection, Vector3 eye, Vector3 light, Vector3 fogColour, float fogDistance,
         bool coverage)
     {
         var p = mp.P;
@@ -3605,8 +3608,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The mesh draw list into <paramref name="job"/>: per draw its material's push block and its pipeline, a part without a cut-out twice in the
     /// split (<see cref="AddSolidDraw"/>).
     /// </summary>
-    void AddMeshDraws(MeshJob job, NativeProg mp, MeshPass pass, (PassTargets Targets, DrawState State, int Segment) at, bool indirect, bool coverage,
-        string label)
+    void AddMeshDraws(MeshJob job, ReflectedProgram mp, MeshPass pass, (PassTargets Targets, DrawState State, int Segment) at, bool indirect,
+        bool coverage, string label)
     {
         var (targets, state, segment) = at;
         bool depth = pass == MeshPass.Depth, prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
@@ -3710,7 +3713,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The split's first draw of a part without a cut-out: its fully visible instances with the solid program (<paramref name="cull"/>: the side
     /// culled and whether the raster state is set; <paramref name="solid"/>: the solid program and its segment).
     /// </summary>
-    void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, (CullMode Want, bool Raster) cull, (NativeProg Mesh, int Segment) solid,
+    void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, (CullMode Want, bool Raster) cull, (ReflectedProgram Mesh, int Segment) solid,
         (DrawState State, PassTargets Targets) at, bool prepass, int drawIndex)
     {
         var (want, raster) = cull;

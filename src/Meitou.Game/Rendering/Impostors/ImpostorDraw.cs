@@ -49,7 +49,7 @@ internal sealed class ImpostorDraw : IDisposable
     /// <summary>
     /// The five programs (<see cref="ImpostorProgram"/>).
     /// </summary>
-    readonly NativeProg _plain, _caster, _rock, _prepass, _afterPrepass;
+    readonly ReflectedProgram _plain, _caster, _rock, _prepass, _afterPrepass;
     /// <summary>
     /// The shared six-entry index buffer (<see cref="Quad"/>).
     /// </summary>
@@ -70,12 +70,16 @@ internal sealed class ImpostorDraw : IDisposable
     public ImpostorDraw(IGpuContext gpu, NativeFrame frame)
     {
         this._gpu = gpu;
-        _plain = new NativeProg(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.FragmentNative(), "impostors");
-        _caster = new NativeProg(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.DepthFragmentNative(), "impostor casters");
-        _rock = new NativeProg(gpu, frame, ImpostorShaders.RockVertexNative(), ImpostorShaders.RockFragmentNative(), "impostors of rocks");
-        _prepass = new NativeProg(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.PrepassFragmentNative(), "impostor prepass");
-        _afterPrepass = new NativeProg(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.FragmentAfterPrepassNative(),
-            "impostors after prepass");
+        _plain = new ReflectedProgram(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.FragmentNative(),
+            "impostors", FoliageShaders.InstanceLocation);
+        _caster = new ReflectedProgram(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.DepthFragmentNative(),
+            "impostor casters", FoliageShaders.InstanceLocation);
+        _rock = new ReflectedProgram(gpu, frame, ImpostorShaders.RockVertexNative(), ImpostorShaders.RockFragmentNative(),
+            "impostors of rocks", FoliageShaders.InstanceLocation);
+        _prepass = new ReflectedProgram(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.PrepassFragmentNative(),
+            "impostor prepass", FoliageShaders.InstanceLocation);
+        _afterPrepass = new ReflectedProgram(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.FragmentAfterPrepassNative(),
+            "impostors after prepass", FoliageShaders.InstanceLocation);
         _quad = DeviceBuffer.Create(gpu, 6 * sizeof(uint), BufferUse.Index, "impostor quad");
         using var batch = gpu.Uploads.Begin();
         batch.Write(_quad, 0, System.Runtime.InteropServices.MemoryMarshal.AsBytes<uint>([0, 1, 2, 3, 4, 5]));
@@ -112,7 +116,7 @@ internal sealed class ImpostorDraw : IDisposable
     /// <summary>
     /// The program of <paramref name="which"/>.
     /// </summary>
-    NativeProg ProgramOf(ImpostorProgram which) => which switch
+    ReflectedProgram ProgramOf(ImpostorProgram which) => which switch
     {
         ImpostorProgram.Caster => _caster,
         ImpostorProgram.Rock => _rock,
