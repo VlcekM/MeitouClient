@@ -6316,12 +6316,3 @@ msgstr "Строй этого отряда при протяжке правой 
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Лидер впереди: когда отряд следует за лидером, лидер идёт один впереди, а строй следует позади."
-
-msgid "Fade in"
-msgstr "Плавное появление"
-
-msgid "at once"
-msgstr "сразу"
-
-msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
-msgstr "игра показывает объект, растение или участок травы сразу после подгрузки; Meitou проявляет их за полсекунды вместе с трассированной тенью (docs/render-objects.md \"Fade in\")"

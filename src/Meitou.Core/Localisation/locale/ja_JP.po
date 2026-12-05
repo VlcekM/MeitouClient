@@ -6310,12 +6310,3 @@ msgstr "この部隊を右ドラッグしたときと、リーダーについて
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "リーダーが先頭: 部隊がリーダーについて行くとき、リーダーが単独で前を歩き、隊形はその後ろについて行きます。"
-
-msgid "Fade in"
-msgstr "フェードイン"
-
-msgid "at once"
-msgstr "即時"
-
-msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
-msgstr "ゲームは読み込まれたオブジェクト、植物、草を即座に表示します。Meitou は 0.5 秒かけてフェードインさせ、レイトレースの影も一緒に現れます (docs/render-objects.md \"Fade in\")"

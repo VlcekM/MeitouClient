@@ -346,10 +346,6 @@ public static class Enhancements
             footprints ?? (() => false), setFootprints ?? (_ => { }),
             "the game leaves no tracks; Meitou lets a character who walks through a wet pool or splash carry its colour "
                 + "and leave a few fading prints on the terrain (docs/game/blood-decals.md \"Bloody footprints\")"),
-        new("fadein", "Fade in", "at once", "0.5 s",
-            () => StreamFade.Active, v => StreamFade.Active = v,
-            "the game shows an object, a plant or a patch of grass at once when it streams in; "
-                + "Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"),
         // The ground relief's settings are static (GroundRelief), so these two need no delegates. The labels are the saved keys of the on/off toggles
         // they replace.
         new("parallax", "Ground parallax", "off", "relief march",
