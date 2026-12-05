@@ -344,7 +344,10 @@ through the job giver `1407f5a90` and regroup nobody). When the selected already
 keep it; otherwise, when someone selected is in mode 3 or in a group, each selected character leaves its group and the selection gets one new
 group, so a character ordered alone that was in a group gets a group of its own and, its group's slowest being itself, moves at its own max
 speed. With nobody in a group, nobody in mode 3 or fewer than two selected with none in a group get no group (**Verified** against the
-original's `assignSpeedGroup` and `SpeedGroup::getSpeed`, Steam 1.0.68 and 1.0.65 alike, names KenshiLib). Furthermore,
+original's `assignSpeedGroup` and `SpeedGroup::getSpeed`, Steam 1.0.68 and 1.0.65 alike, names KenshiLib). In 1.0.65 a squad
+leader set to Group speed with a slower mate and then ordered alone ran at its own speed (~120 units/s against the pair's ~45), with that mate
+following it or not: Group speed never holds a leader to the followers' pace (**Observed**, Kenshi harness, two members of a player squad in
+their base's open yard, the slower 44% encumbered; #729, #2036). Furthermore,
 `CharBody::setCurrentAction` (`1405c6ec0`:48-50, **Verified** by decompile) calls `AbstractMovementBase::leaveSpeedGroup` (`140662b90`) whenever
 any task other than row 29 (`0x1d`, `MoveCusOrdered`) becomes the current action: a character starting Follow (31), combat, a job, or any other
 non-move-order walk leaves its speed group and moves at its own speed, and a follower is never in the group of the leader it was ordered to

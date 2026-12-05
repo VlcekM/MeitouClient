@@ -157,29 +157,9 @@ public sealed class WorldSession : IDisposable
         var next = new World(_worldSettings, _worldWalkability, list);
         next.Floaters = World.Floaters;   // the host keeps drawing the floaters across the swap
         next.NearRadius = World.NearRadius;   // the host's: the character draw distance and its margin (GameBoot.CreateSession)
-        next.BenchFacingFix = World.BenchFacingFix;
-        next.SeatBedFix = World.SeatBedFix;
-        next.WokenCarryFix = World.WokenCarryFix;
-        next.PrisonPoseFix = World.PrisonPoseFix;
-        next.CagedAnimalFix = World.CagedAnimalFix;
         next.FormationDrag = World.FormationDrag;
         next.SquadFormations = World.SquadFormations;
-        next.BagSearchFix = World.BagSearchFix;
-        next.PickUpTheftFix = World.PickUpTheftFix;
-        next.MissingMaterialsFix = World.MissingMaterialsFix;
-        next.FetchAllFix = World.FetchAllFix;
-        next.KeepMaterialsFix = World.KeepMaterialsFix;
-        next.CoveredUpgradeFix = World.CoveredUpgradeFix;
-        next.FreedSlaveFix = World.FreedSlaveFix;
-        next.SleepersStayFix = World.SleepersStayFix;
-        next.ResearchOrderFix = World.ResearchOrderFix;
-        next.AnimalStayCloseFix = World.AnimalStayCloseFix;
-        next.TalkOverStarterFix = World.TalkOverStarterFix;
-        next.HungerFloorFix = World.HungerFloorFix;
-        next.CounterTalk = World.CounterTalk;
-        next.AnimalsEatLimbs = World.AnimalsEatLimbs;
-        next.TakeIntoBackpack = World.TakeIntoBackpack;
-        next.DropFromLoot = World.DropFromLoot;
+        WorldSwitch.CopyAll(World, next);
         next.ActionLog = World.ActionLog;
         next.Terrain.Ground = World.Terrain.Ground;   // the host's heightmap, which moves the characters standing on patched ground
         try

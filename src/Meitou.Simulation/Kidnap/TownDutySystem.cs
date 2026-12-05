@@ -1326,7 +1326,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (register && search.Site >= 0) world.Fixtures.RegisterSite(world, data, search.Site);
         int townOwner = search.Owner(world, data);
         bool Usable(int owner) => listed || owner == cold.Faction || townOwner < 0 || owner == townOwner;
-        string? record = world.StorageFilters.Active || world.StoragePriorities.Active ? Items.StorageFilters.OneRecord(carried) : null;
+        string? record = world.StorageHooks.Active ? Items.StorageHooks.OneRecord(carried) : null;
         (string, Vector2)? best = null;
         float bestD = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;

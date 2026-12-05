@@ -298,22 +298,27 @@ public sealed partial class CarrySystem
     }
 
     /// <summary>
+    /// Whether an armour piece's record lists part coverage (the size of the original's coverage map, Armour <c>+0x2c8</c>).
+    /// </summary>
+    bool HasCoverage(ItemInstance piece) => Data?.Combat.Armour(piece.Record) is { Coverage.Count: > 0 };
+
+    /// <summary>
     /// Food the take finds in a bag: items of <c>item function</c> 3 only (the original's backpack pass).
     /// </summary>
     static bool IsBagFood(ItemInstance x) => x.Type == FcsRecordType.Item && x.ItemFunction == FeedSystem.FoodFunction;
 
     /// <summary>
-    /// A taken armour piece that was not worn replaces a worn non-uniform piece of its section with a lower level (<c>FUN_140342de0</c> mode 3,
-    /// :128-157; the worn piece's unknown +0x2c8 term is taken as false): the old piece goes into the looter's inventory.
+    /// A taken armour piece that lists part coverage and was not worn replaces a worn non-uniform piece of its section that has a lower level or
+    /// lists no coverage (<c>FUN_140342de0</c> mode 3, :128-157): the old piece goes into the looter's inventory.
     /// </summary>
     void WearIfBetter(CharacterCold looter, ItemInstance piece)
     {
         var inv = looter.Inventory!;
         if (!inv.Items.Contains(piece) || InventoryCommands.IsEquipmentSection(piece.Section)
-            || !InventoryCommands.IsEquipmentSection(piece.EquipmentSection))
+            || !InventoryCommands.IsEquipmentSection(piece.EquipmentSection) || !HasCoverage(piece))
             return;
         var worn = inv.Items.FirstOrDefault(i => i.Section == piece.EquipmentSection);
-        if (worn is null || worn.Uniform.Length > 0 || worn.LockedOn || worn.Level >= piece.Level) return;
+        if (worn is null || worn.Uniform.Length > 0 || worn.LockedOn || worn.Level >= piece.Level && HasCoverage(worn)) return;
 
         var ask = WearAsks.Of(looter, piece.Record, piece.EquipmentSection) with { Animal = false };
         if (!piece.WearableBy(ask)) return;

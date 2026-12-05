@@ -225,7 +225,9 @@ body gives its own owner; for a BUILDING source a hand kept on the building (`+0
 (**Observed**, plain game: a town mine's ore has no fencing chance). Meitou: `CrimeSystem.GoodsMark` (the resident squad's leader, whatever its faction; none without residents). **Verified** (harness, 1.0.65, Stack): the building's hand names a character (item `+0x148` type 1 after
 the take): a clothes shop's goods read "Stolen from: Clothing trader holy", a home's chest "Stolen from: Holy Citizen", a knocked-out guard's kit
 "Stolen from: Holy Sentinel"; the player's own clean item put into such a container shows no owner there and is marked the same way when taken back.
-How the marks stack: [stack test](ui-screens.md#6-inventory-trade-dialogue-build).
+How the marks stack: [stack test](ui-screens.md#6-inventory-trade-dialogue-build). Meitou's mark (`StolenMark.Of`) names the robbed character by its
+state, which it keeps while its squad is out of the world and comes back under a new id, so goods taken from the same shopkeeper before and after
+the town unloads still stack (#2037), and a save writes the owner's handle even while its squad is away.
 Right click and drag mark only an item with no owner yet; a give to a portrait (`FUN_140712490`) calls `notifyTheftFrom` whatever the owner (**Verified** call sites).
 `isStealing` also holds for a move out of the player's window into another faction's (a container, #851); the crime and roll are skipped for a source of
 the player's faction (`FUN_1407916d0`), an ownerless item stays unmarked, and a marked one put into the window of its from-owner, or of an owner of the
@@ -334,7 +336,7 @@ leader package `Cannibal Raid Retreat` lists 112 and 130, so they walk home and 
   2. Food: items of type 4 with `item function` 3, then 15, repeated until none moves; then the same from the target's worn backpack (function 3).
      A bag carried in the grid is not searched (**Observed**, player report 2026-11-15); Meitou fix "Bags in the inventory" (on by default,
      `World.BagSearchFix`) also takes the function 3 food of carried bags, and in step 3 their items.
-  3. With `notPlayerSide` and not `foodOnly`: every item (type 4) and armour (type 3), and every item of the backpack. An armour piece with the uniform field set (`+0x1e8`) is skipped outright; one taken and not worn replaces a worn non-uniform piece of its section when the worn level is lower (the worn piece's unknown `+0x2c8` term taken as false), the old one going into the inventory (**Verified** `FUN_140342de0`:128-157; Meitou `CarrySystem.WearIfBetter`).
+  3. With `notPlayerSide` and not `foodOnly`: every item (type 4) and armour (type 3), and every item of the backpack. An armour piece with the uniform field set (`+0x1e8`) is skipped outright; one taken and not worn that lists `part coverage` replaces a worn non-uniform piece of its section whose level is lower or that lists no coverage (Armour `+0x2c8`, the size of the piece's coverage map, filled from `part coverage` by the loader `FUN_140898e90`), the old one going into the inventory (**Verified** `FUN_140342de0`:128-157; Meitou `CarrySystem.WearIfBetter`).
   An item goes into the looter's inventory, else its worn backpack, else back. Then the looter's squad tags the target short-term 6 (`FUN_1406744a0`) and the task ends.
 - **Confiscation** (the update with the confiscate flag, **Observed**): an animal target waits the 20 s and gets the take above (weapons, food); otherwise past 0.8 s
   `Inventory::getAllStolenItems(target's inventory, includeUnknown 0)` (`FUN_140748bc0`: the inventory's whole item list, then its equipped weapons and armour, each passing

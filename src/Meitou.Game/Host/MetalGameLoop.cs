@@ -825,27 +825,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             },
             systems: systems, walkability: walkability);
         if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
-        host.Session.World.BenchFacingFix = host.Config.FixBenchFacing;
-        host.Session.World.SeatBedFix = host.Config.FixSeatBeds;
-        host.Session.World.WokenCarryFix = host.Config.FixWokenCarry;
-        host.Session.World.PrisonPoseFix = host.Config.FixPrisonPose;
-        host.Session.World.CagedAnimalFix = host.Config.FixCagedAnimals;
-        host.Session.World.BagSearchFix = host.Config.FixBagSearch;
-        host.Session.World.PickUpTheftFix = host.Config.FixPickUpTheft;
-        host.Session.World.MissingMaterialsFix = host.Config.FixMissingMaterials;
-        host.Session.World.FetchAllFix = host.Config.FixFetchAll;
-        host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
-        host.Session.World.CoveredUpgradeFix = host.Config.FixCoveredUpgrade;
-        host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
-        host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
-        host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
-        host.Session.World.AnimalStayCloseFix = host.Config.FixAnimalStayClose;
-        host.Session.World.TalkOverStarterFix = host.Config.FixTalkOverStarter;
-        host.Session.World.HungerFloorFix = host.Config.FixHungerFloor;
-        host.Session.World.CounterTalk = host.Config.CounterTalk;
-        host.Session.World.AnimalsEatLimbs = host.Config.AnimalsEatLimbs;
-        host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
-        host.Session.World.DropFromLoot = host.Config.DropFromLoot;
+        WorldSwitch.ApplyAll(host.Config, host.Session.World);
         host.Session.World.ActionLog = host.ActionLogs.Log;
         host.BootHost.FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
@@ -1420,27 +1400,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             {
                 foreach (var players in host.Session.World.Systems.OfType<Meitou.Simulation.Player.PlayerSystem>()) players.AnimalsPickUp = on;
             },
-            BenchFacingChanged = on => host.Session.World.BenchFacingFix = on,
-            SeatBedsChanged = on => host.Session.World.SeatBedFix = on,
-            WokenCarryChanged = on => host.Session.World.WokenCarryFix = on,
-            PrisonPoseChanged = on => host.Session.World.PrisonPoseFix = on,
-            CagedAnimalsChanged = on => host.Session.World.CagedAnimalFix = on,
-            BagSearchChanged = on => host.Session.World.BagSearchFix = on,
-            PickUpTheftChanged = on => host.Session.World.PickUpTheftFix = on,
-            MissingMaterialsChanged = on => host.Session.World.MissingMaterialsFix = on,
-            FetchAllChanged = on => host.Session.World.FetchAllFix = on,
-            KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
-            CoveredUpgradeChanged = on => host.Session.World.CoveredUpgradeFix = on,
-            FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
-            SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
-            ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
-            AnimalStayCloseChanged = on => host.Session.World.AnimalStayCloseFix = on,
-            TalkOverStarterChanged = on => host.Session.World.TalkOverStarterFix = on,
-            HungerFloorChanged = on => host.Session.World.HungerFloorFix = on,
-            CounterTalkChanged = on => host.Session.World.CounterTalk = on,
-            AnimalsEatLimbsChanged = on => host.Session.World.AnimalsEatLimbs = on,
-            TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,
-            DropFromLootChanged = on => host.Session.World.DropFromLoot = on,
+            WorldSwitchChanged = (s, on) => s.Set(host.Session.World, on),
             TutorialsChanged = on => { if (host.Saves.Tutorials is { } t) t.Enabled = on; },
             ResetTutorials = () => host.Saves.Tutorials?.Reset(),
             OffscreenChanged = () =>

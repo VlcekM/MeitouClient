@@ -1110,12 +1110,14 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         var combat = CombatOf?.Invoke();
         var armour = type == Data.Fcs.FcsRecordType.Armour ? combat?.Armour(t.Record) : null;
-        var armourHead = armour is not null ? ArmourTooltip.Head(armour, t.Level).Select(ArmourRow).ToList() : null;
+        var armourLines = armour is not null ? ArmourTooltip.Head(armour, t.Level) : null;
+        var armourHead = armourLines?.Select(ArmourRow).ToList();
         var limbRows = type == Data.Fcs.FcsRecordType.LimbReplacement ? LimbRows(LimbReplacement.From(record!), t.Level).ToList() : null;
 
-        if (armourHead is not null)
+        // The grade line sits under the name; the rest of the head goes above the weight.
+        if (armourLines is [{ Kind: ArmourTooltip.LineKind.Grade }, ..])
         {
-            lines.Add(armourHead[0]);
+            lines.Add(armourHead![0]);
             armourHead.RemoveAt(0);
         }
 

@@ -82,27 +82,43 @@ public static class ArmourTooltip
     /// <summary>
     /// The lines above the weight: grade, class and material, resistances. <paramref name="quality"/> is the item's <c>level</c> (0 to 100), the
     /// grade's quality (95 for Masterwork): a saved item has <c>quality</c> 100 whatever its grade, and the original's numbers follow the level
-    /// (<b>Observed</b>: the Samurai Legplates, level 95, resistances of 0.95).
+    /// (<b>Observed</b>: the Samurai Legplates, level 95, resistances of 0.95). A piece that lists no coverage (sandals, goggles) gets none of them
+    /// (<see cref="ShowsGrade"/>, <c>FUN_1407a1650</c>).
     /// </summary>
     public static IReadOnlyList<Line> Head(ArmourData a, float quality)
     {
+        var lines = new List<Line>();
+        if (ShowsGrade(a, quality)) lines.Add(GradeLine(quality));
+        if (a.Coverage.Count == 0) return lines;
+
         // level x 0.01 in single precision, as the original (80 x 0.01 is just below 0.8: 71 pts, not 72)
         var piece = ArmourPiece.Create(a, ArmourPiece.QualityOf(a, quality), ArmourPiece.Graded(a, quality));
-        int grade = GradeOf(quality);
         string material = a.Material == ArmourType.MetalPlate ? "Metal Plate" : a.Material.ToString();
-        var lines = new List<Line>
-        {
-            new("[" + Loc.Tr("{1} Grade", Loc.Tr(GradeNames[grade])) + "]", "", LineKind.Grade, grade),
-            new($"[{a.Class} Armour Class]", $"[{material}]"),
-            new("-Blunt resistance", Percent(piece.BluntDefence), LineKind.Stat),
-            new("-Cut resistance", Percent(piece.CutDefence), LineKind.Stat),
-            new("-Harpoon resistance", ((int)piece.PierceDefence).ToString(CultureInfo.InvariantCulture) + " pts", LineKind.Stat),
-        };
+        lines.Add(new($"[{a.Class} Armour Class]", $"[{material}]"));
+        lines.Add(new("-Blunt resistance", Percent(piece.BluntDefence), LineKind.Stat));
+        lines.Add(new("-Cut resistance", Percent(piece.CutDefence), LineKind.Stat));
 
         // The efficiency line only appears below 100 per cent (<b>Observed</b>: the wiki's vanilla Legplates print 90 %, the same item with cut into
         // stun 0 prints none).
-        if (piece.CutIntoStun > 0) lines.Insert(4, new("-Cut resistance efficiency", Percent(1 - piece.CutIntoStun), LineKind.Stat));
+        if (piece.CutIntoStun > 0) lines.Add(new("-Cut resistance efficiency", Percent(1 - piece.CutIntoStun), LineKind.Stat));
+
+        lines.Add(new("-Harpoon resistance", ((int)piece.PierceDefence).ToString(CultureInfo.InvariantCulture) + " pts", LineKind.Stat));
         return lines;
+    }
+
+    /// <summary>
+    /// Whether the tooltip names the piece's grade (<c>FUN_1407a1650</c>, <b>Verified</b> in the decompile): its coverage map holds a part and its
+    /// level is above 0 and below 100.
+    /// </summary>
+    public static bool ShowsGrade(ArmourData a, float quality) => a.Coverage.Count > 0 && quality is > 0 and < 100;
+
+    /// <summary>
+    /// The <c>[&lt;Grade&gt; Grade]</c> line of <paramref name="quality"/>, in the colour of its grade.
+    /// </summary>
+    static Line GradeLine(float quality)
+    {
+        int grade = GradeOf(quality);
+        return new("[" + Loc.Tr("{1} Grade", Loc.Tr(GradeNames[grade])) + "]", "", LineKind.Grade, grade);
     }
 
     /// <summary>

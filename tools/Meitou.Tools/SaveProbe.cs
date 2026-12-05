@@ -192,6 +192,10 @@ static class SaveProbe
             case ("heights", >= 2) when probe.Nav is not null: HeightsAt(probe, a); return true;
             case ("path", >= 3) when probe.Nav is not null: PathTo(probe, a); return true;
             case ("walk", >= 1) when probe.Nav is not null: Walk(probe, a); return true;
+            case ("cycle", >= 1):
+                CycleProbe.Run(probe, a[0], a.Count > 1 ? double.Parse(a[1]) : 0, a.Count > 2 ? float.Parse(a[2]) : 0,
+                    a.Count > 3 ? int.Parse(a[3]) : 2000);
+                return true;
             case ("ray", >= 6) when probe.Nav is not null: Ray(probe, Point(a, 0), Point(a, 3)); return true;
             case ("sees", >= 1) when probe.Nav is not null: SeesLeader(probe, float.Parse(a[0])); return true;
             case ("light", _): LeaderLight(probe); return true;
@@ -2465,6 +2469,8 @@ static class SaveProbe
               places <radius> [step]   the place test over the walkable surface round the leader (needs --nav): outdoor-mesh points it puts indoors, and the reverse
               path [x y z] <x y z>     the path a walker gets from the leader (or a point) to a point (needs --nav): points, end, provisional part; short of it, the polygon chain
               walk <name> [x y z] [rounds]  a character walks (to a point, at its height): position, goal, goal height, walk end (needs --nav)
+              cycle <squad> [hours] [away] [ticks]  a loaded squad out of the world at once, hours on (the player's squad away along X meanwhile),
+                           back in: its stand-in against its anchor, its members each tick round the return (#2024)
               pick <eye x y z> [radius]  the mouse ray from a camera eye to each player site near it (needs --nav): the site's and the terrain's
                                        distance, and its house's mask cut, box exit, shown floors' first hit and the site's floor (#1049); then each
                                        character near it with the building masks before its middle and whether it is in the open (#1750)
