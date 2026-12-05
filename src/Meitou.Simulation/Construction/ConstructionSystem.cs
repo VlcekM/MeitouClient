@@ -1283,22 +1283,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (goal.Site is not { } site)
             return SiteReach.Within(n, Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach);
 
-        var edge = InSiteRoom(world, site, world.Sight.LocationOf(slot)) ? Settings.EdgeGap : null;
+        // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).
+        var edge = world.Sight.InRoomOfSite(site, world.Sight.LocationOf(slot)) ? Settings.EdgeGap : null;
         return SiteReach.Within(n, SiteReach.Gap(edge, site, n.Position), goal.Reach) && OnSiteFloor(world, slot, n, site);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="place"/> (<see cref="Perception.SightMap.PlaceAt"/>'s numbering) is the room of the building holding the site; true
-    /// for a site outside any building or in one the sight map holds no room for. The footprint hull stands in for the original's touching its
-    /// collision (<see cref="SiteReach.Gap"/>), which cannot happen through a wall: a builder outside a house counts only the site's position, and
-    /// the walk's ring search keeps to the room (#2038: builders built a piece inside a house from outside its wall).
-    /// </summary>
-    static bool InSiteRoom(World world, BuildSite site, int place)
-    {
-        if (!SiteReach.InBuilding(site)) return true;
-
-        int room = world.Sight.RoomOfSite(site);
-        return room < 0 || place == room;
     }
 
     /// <summary>
@@ -1332,7 +1319,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
             float floorY = FloorHeight(world, site);
-            bool InRoom(Vector3 at) => InSiteRoom(world, site, world.Sight.PlaceAt(at));
+            bool InRoom(Vector3 at) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(at));
             spot = SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, floorY, limit, goal.Reach, n.Position, InRoom);
         }
 
