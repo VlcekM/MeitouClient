@@ -140,7 +140,7 @@ sealed class Decapitation(GameHost host)
     internal void CutHead(CharacterSnapshot c, CharacterAppearance look)
     {
         if (!look.Headless || host.Gpu.Characters is not { } characters || !_headsSeen.Add(c.Id)) return;
-        long from = host.DrawKey(c.Id), key = from ^ (1L << 54);
+        long from = host.Characters.DrawKey(c.Id), key = from ^ (1L << 54);
         if (characters.LastDrawn(from, "Bip01 Head") is not ({ } world, { Headless: false } before, var start) || !characters.HoldPose(key, from))
             return;
         // A look, not the simulation's: no world roll.
@@ -280,7 +280,7 @@ sealed class Decapitation(GameHost host)
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (Vector2.DistanceSquared(new Vector2(c.Position.X, c.Position.Z), at) > 30 * 30) continue;
-            long key = host.DrawKey(c.Id);
+            long key = host.Characters.DrawKey(c.Id);
             foreach (var (bone, radius) in BodyBones)
             {
                 if (key == head.From && bone is "Bip01 Neck" or "Bip01 Head") continue;

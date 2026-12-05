@@ -89,13 +89,13 @@ sealed class ModEffectPlayer(GameHost host) : IModEffectSink, IEffectFrameSource
     /// The character's bone as last drawn (<see cref="Rendering.Characters.CharacterRenderer.BoneFrame"/>).
     /// </summary>
     public EffectFrame? Bone(CharacterId on, string bone, Vector3 offset, Quaternion turn) =>
-        host.Gpu?.Characters?.BoneFrame(host.DrawKey(on), bone, offset, turn) is var (at, rotation) ? new EffectFrame(at, rotation, 1) : null;
+        host.Gpu?.Characters?.BoneFrame(host.Characters.DrawKey(on), bone, offset, turn) is var (at, rotation) ? new EffectFrame(at, rotation, 1) : null;
 
     /// <summary>
     /// The character's held blade <paramref name="index"/> as last drawn (<see cref="Rendering.Characters.CharacterRenderer.HeldBladeFrame"/>).
     /// </summary>
     public EffectFrame? Weapon(CharacterId on, int index) =>
-        host.Gpu?.Characters?.HeldBladeFrame(host.DrawKey(on), index) is { } b ? new EffectFrame(b.Base, b.Turn, b.Stretch) : null;
+        host.Gpu?.Characters?.HeldBladeFrame(host.Characters.DrawKey(on), index) is { } b ? new EffectFrame(b.Base, b.Turn, b.Stretch) : null;
 
     /// <summary>
     /// A bolt where it is drawn this frame (<see cref="Debris.DrawnBolt"/>), else where the snapshot has it: its nose, +Y along its flight.

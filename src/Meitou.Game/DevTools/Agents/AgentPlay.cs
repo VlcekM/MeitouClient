@@ -352,7 +352,7 @@ sealed class AgentPlay(GameHost host)
 
         foreach (var id in who)
         {
-            for (int i = 0; i < hits; i++) crowd.WeaponHit(host.DrawKey(id), colour, 0.3f);
+            for (int i = 0; i < hits; i++) crowd.WeaponHit(host.Characters.DrawKey(id), colour, 0.3f);
         }
 
         con.Print($"bloodied the weapons of {who.Length}");
@@ -469,7 +469,7 @@ sealed class AgentPlay(GameHost host)
     /// </summary>
     internal void ControlResearch(IReadOnlyList<string> args, DevConsole con)
     {
-        if (host.Covered || host.Player.TitleOpen)
+        if (host.Transitions.Covered || host.Player.TitleOpen)
         {
             con.Error("no world is loaded yet");
             return;

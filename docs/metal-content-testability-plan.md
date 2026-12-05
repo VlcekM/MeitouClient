@@ -82,7 +82,7 @@ Still absent or only partly wired:
 ### Why
 
 These modes are the fastest way to inspect animation, combat, character rendering, equipment and
-NPC scale. Vulkan sets them up in `GameHost.BootPlayer`; Metal does not.
+NPC scale. Vulkan sets them up in `GameBoot.BootPlayer`; Metal does not.
 
 ### Changes
 
@@ -226,7 +226,7 @@ optional luckyren check.
 
 Ground severed limbs, stuck bolts and an animal's held limb (`mouth` point) are not Metal code: `WorldFrame.Draw` (`CollectBolts`, `DrawSceneLate`),
 `UpdateBlood`/`UpdateBuildings` and `DebrisRenderer` are shared. Both draw-list sources (`FillDrawList`, the no-HUD `FillWorldDrawList`) build each
-`CharacterInstance` through `GameHost.Drawn`, so they carry the same bolts, mouth, stance, build and blood. **Observed** in code only; not run on macOS.
+`CharacterInstance` through `CharacterFeed.Drawn`, so they carry the same bolts, mouth, stance, build and blood. **Observed** in code only; not run on macOS.
 
 ### Changes
 

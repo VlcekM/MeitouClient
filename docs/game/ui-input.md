@@ -121,7 +121,7 @@ outside the build map (these, the time controls or any other) is the game's, not
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
 follow the game's rows and share its rule of one action per key ([modding](../modding.md), "Key actions").
 
-Mouse buttons (Meitou only, **Observed**; `GameHost.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
+Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
 right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button.

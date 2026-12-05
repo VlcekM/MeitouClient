@@ -126,7 +126,7 @@ Mode dispatch: `--world`, `--view`, and `--bench-compare` launch the world viewe
 
 Parsed in `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs`, `PostProcessOptions.cs`, and `Enhancements.cs`. Supported by both the game and the viewer.
 
-When an option maps to a settings row, it overrides that setting for the current session only without reading or overwriting `meitou.user.json` (`GameHost.RunOnlyKeys`). Startup-only settings (like water grid and ocean FFT resolution) are read before loading the world; all others can change live.
+When an option maps to a settings row, it overrides that setting for the current session only without reading or overwriting `meitou.user.json` (`RunOnlySettings.Keys`). Startup-only settings (like water grid and ocean FFT resolution) are read before loading the world; all others can change live.
 
 ### Location, camera, and window
 
