@@ -453,12 +453,13 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="who"/> is either side of a bubble conversation or of the open player conversation.
+    /// Whether <paramref name="who"/> is either side of a bubble conversation or of the open player conversation; a held one (<see cref="Hold"/>)
+    /// lives on its owner's dialogue state alone, so its target is not talking.
     /// </summary>
     internal bool Talking(CharacterId who)
     {
         foreach (var b in _bubbles)
-            if (b.C.Npc == who || b.C.Player == who) return true;
+            if (b.C.Npc == who || !b.Held && b.C.Player == who) return true;
 
         return _open?.Npc == who || _open?.Player == who;
     }
@@ -584,8 +585,8 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// The line said after <paramref name="line"/> (<c>FUN_140684720</c>): the best of its children with their speakers resolved (the owner, its
-    /// target, an interjector), as in a choice; none when the root is not a monologue (a non-monologue root in bubble mode ends after its first line,
-    /// <c>FUN_140685090</c>) or the speaker is busy elsewhere.
+    /// target, an interjector), as in a choice; none when the root is not a monologue (a non-monologue root in bubble mode, an event-1 Talk's
+    /// closing line, ends after it, <c>FUN_140685090</c>) or the speaker is busy elsewhere.
     /// </summary>
     Picked? NextBubble(World world, Conversation c, DialogueNode line)
     {

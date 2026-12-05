@@ -437,15 +437,16 @@ no stop, pause or AI call, so both sides keep running their AI and walking (**Ve
 **Chain** (`FUN_140684720`, **Observed**): when a bubble ends, the owner's state picks the best child of the said line with full
 speaker resolution (owner, target, interjector), copies its target to that speaker's state, and that speaker says it; a line said by
 someone else hands back to the owner's state, so the tree stays rooted at the owner. This is how two NPCs talk: the target says the
-T_TARGET lines. A non-monologue root in bubble mode ends after its first line (root flag `+0x1e1`, `FUN_140685090`). **Verified** (base
+T_TARGET lines. A non-monologue root in bubble mode (an event-1 Talk's closing line) ends after that line (root flag `+0x1e1`, `FUN_140685090`). **Verified** (base
 data probe): every root used for events 2, 3, 13, 18 and 66, every campaign announcement and every crowd trigger is a monologue.
 **Non-monologue root outside event 1** (**Verified**, 1.0.68 decompile): `FUN_1406839a0` gives the bubble (`FUN_140683910`) only to a monologue
 root (`+0x1e1`, the DIALOGUE's `monologue`, `FUN_14067b070`) outside event 1. Any other line is said as a window line: its text into the dialogue log
 and the window's NPC text (`FUN_140674170`), its effects, then its choices (`FUN_140680130`: the passing children, a T_ME one as `[...]`, a reply only
 with text; none ends the conversation at once). The window opens only through `FUN_1406746a0(state, 1)`, called by the player conversation's start
-`FUN_140684320`, so nothing shows those choices. With no bubble the update never ends it, so the owner stays talking: `FUN_140684990` refuses its
-other events and a DA 16 follower keeps following. It ends on a Talk (event 1), a crime cut-in, an attack (`FUN_1406855c0`) or the owner going down
-(`FUN_1407a6200`). In the base data the only non-monologue roots are `trader1` (event 1) and one no one uses (**Verified**, probe), so this is mods' data: Kaizo Expanded's
+`FUN_140684320`, and by the close and its own deferred queue, so nothing shows those choices (`FUN_1406e2030` only destroys the old buttons). With no
+bubble the update never ends it, so the owner stays talking: `FUN_140684990` refuses its other events and a DA 16 follower keeps following. It ends
+on a Talk (event 1), a crime cut-in, an attack (`FUN_1406855c0`) or the owner going down (`FUN_1407a6200`) (**Observed**: some other callers of the end
+`FUN_140674830` are not identified). In the base data the only non-monologue roots are `trader1` (event 1) and one no one uses (**Verified**, probe), so this is mods' data: Kaizo Expanded's
 Wandering Assassin event-67 root "Can I talk with you?" (#2019). Meitou: `DialogueSystem.Hold`.
 **Effects of a chained line run on its speaker** (**Verified**): the chain calls `FUN_1406839a0(speaker's state, line)` → `FUN_140680560`
 with that state, and the lock/unlock/interrupt writes go to the state passed in (`+0x30` lock map, `+0xc8` interrupt); the first line of
