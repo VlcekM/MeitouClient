@@ -42,7 +42,7 @@ public interface IJobScoreFilter : ITickSystem
 /// <summary>
 /// The world's job score filters (<see cref="IJobScoreFilter"/>); any thread.
 /// </summary>
-sealed class JobScoreFilters
+sealed class JobScoreFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -57,15 +57,12 @@ sealed class JobScoreFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is IJobScoreFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// The score of a candidate after every filter not faulted before this tick, starting from <paramref name="score"/>. Any thread.

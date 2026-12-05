@@ -292,8 +292,36 @@ public sealed record LookTint(LookArea Area, Vector2 Centre, float Radius, Vecto
 }
 
 /// <summary>
+/// A body a code mod draws in place of the race's (<see cref="LookExtras.Body"/>): its mesh and the files that go with that mesh's uv layout, each
+/// an FCS path found as a race's own (null: none). The race's strong and skinny normal maps are left out with it, being made for the race's mesh.
+/// </summary>
+/// <param name="Mesh">The body mesh, linked to the gender's skeleton as a race's body is.</param>
+public sealed record LookBody(string Mesh)
+{
+    /// <summary>
+    /// The colour texture (a race's <c>body texture male</c> / <c>female</c>).
+    /// </summary>
+    public string? Texture { get; init; }
+
+    /// <summary>
+    /// The normal map (a race's <c>nm male</c> / <c>female</c>).
+    /// </summary>
+    public string? Normal { get; init; }
+
+    /// <summary>
+    /// The skin-tone mask (a race's <c>body mask male</c> / <c>female</c>).
+    /// </summary>
+    public string? Mask { get; init; }
+
+    /// <summary>
+    /// The part map worn items' <c>hide parts</c> read (a race's <c>part map male</c> / <c>female</c>).
+    /// </summary>
+    public string? PartMap { get; init; }
+}
+
+/// <summary>
 /// What a code mod adds to how a look is drawn (<see cref="LookExtrasSource"/>): pose weights (face and body shape keys, by pose name, set over the
-/// look's own) and colour tints.
+/// look's own), colour tints and a body in place of the race's.
 /// </summary>
 public sealed record LookExtras
 {
@@ -306,7 +334,20 @@ public sealed record LookExtras
     /// Colour tints, drawn in order.
     /// </summary>
     public IReadOnlyList<LookTint> Tints { get; init; } = [];
+
+    /// <summary>
+    /// The body drawn in place of the race's, or null to keep it.
+    /// </summary>
+    public LookBody? Body { get; init; }
 }
+
+/// <summary>
+/// Every mod's extras for one look, merged (<see cref="ModLooks.Merged"/>).
+/// </summary>
+/// <param name="PoseWeights">Pose weights by name, later mods' set over earlier ones'.</param>
+/// <param name="Tints">The tints in order, at most <see cref="ModLooks.MaxTints"/>.</param>
+/// <param name="Body">The last mod's body that names one, or null.</param>
+internal sealed record MergedLookExtras(Dictionary<string, float> PoseWeights, List<LookTint> Tints, LookBody? Body);
 
 /// <summary>
 /// What an extras source is asked with (<see cref="LookExtrasSource"/>): a person's look as it is built.
@@ -565,27 +606,43 @@ public static class ModLooks
     public const int MaxTints = 4;
 
     /// <summary>
-    /// Every mod's extras for <paramref name="context"/>, merged in registration order: pose weights set over one another, tints in order, at most
-    /// <see cref="MaxTints"/>; null without a source. A source that throws or answers a tint that is not valid (<see cref="Problem(LookTint)"/>)
-    /// adds nothing for that look and is logged once; it stays, so the same look always gets the same extras whichever thread builds it.
+    /// Every mod's pose weights and tints for <paramref name="context"/> (<see cref="Merged"/>); null without a source.
     /// </summary>
-    public static (Dictionary<string, float> PoseWeights, List<LookTint> Tints)? Extras(LookExtrasContext context)
+    public static (Dictionary<string, float> PoseWeights, List<LookTint> Tints)? Extras(LookExtrasContext context) =>
+        Merged(context) is { } merged ? (merged.PoseWeights, merged.Tints) : null;
+
+    /// <summary>
+    /// Every mod's extras for <paramref name="context"/>, merged in registration order (<see cref="Merge"/>); null without a source. A source that
+    /// throws or answers extras that are not valid (<see cref="ExtrasProblem"/>) adds nothing for that look and is logged once; it stays, so the
+    /// same look always gets the same extras whichever thread builds it.
+    /// </summary>
+    internal static MergedLookExtras? Merged(LookExtrasContext context)
     {
         var entries = s_extras;
         if (entries.Length == 0) return null;
 
+        return Merge(entries.Select(entry => AskExtras(entry, context)).OfType<LookExtras>());
+    }
+
+    /// <summary>
+    /// <paramref name="answers"/> merged in order: pose weights set over one another, tints in order, at most <see cref="MaxTints"/>, and the last
+    /// body named.
+    /// </summary>
+    internal static MergedLookExtras Merge(IEnumerable<LookExtras> answers)
+    {
         var poses = new Dictionary<string, float>(StringComparer.Ordinal);
         var tints = new List<LookTint>();
-        foreach (var entry in entries)
+        LookBody? body = null;
+        foreach (var extras in answers)
         {
-            if (AskExtras(entry, context) is not { } extras) continue;
             foreach (var (name, weight) in extras.PoseWeights) poses[name] = weight;
             tints.AddRange(extras.Tints);
+            body = extras.Body ?? body;
         }
 
         if (tints.Count > MaxTints) tints.RemoveRange(MaxTints, tints.Count - MaxTints);
 
-        return (poses, tints);
+        return new MergedLookExtras(poses, tints, body);
     }
 
     /// <summary>
@@ -614,12 +671,13 @@ public static class ModLooks
     }
 
     /// <summary>
-    /// What makes a source's extras unusable, or null: a pose weight that is not a number, or a tint that is not valid.
+    /// What makes a source's extras unusable, or null: a pose weight that is not a number, a body without a mesh, or a tint that is not valid.
     /// </summary>
-    static string? ExtrasProblem(LookExtras extras)
+    internal static string? ExtrasProblem(LookExtras extras)
     {
         if (extras.PoseWeights is null || extras.Tints is null) return "no pose weights or tints list";
         if (extras.PoseWeights.Any(p => !float.IsFinite(p.Value))) return "a pose weight that is not a number";
+        if (extras.Body is { } body && string.IsNullOrWhiteSpace(body.Mesh)) return "a body without a mesh";
         return extras.Tints.Select(t => t is null ? "a null tint" : Problem(t)).FirstOrDefault(p => p is not null);
     }
 

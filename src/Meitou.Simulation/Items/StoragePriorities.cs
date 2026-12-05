@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Items;
 /// threads too: one that throws is answered as <see cref="StoragePriority.Normal"/> for the rest of the tick it threw in and is not asked from the
 /// next tick on.
 /// </summary>
-sealed class StoragePriorities
+sealed class StoragePriorities : IHookHolder
 {
     /// <summary>
     /// The priority systems in system order, each with its system index.
@@ -20,7 +20,7 @@ sealed class StoragePriorities
     /// <summary>
     /// Registers <paramref name="system"/> when it is a priority system.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
+    public void Register(ITickSystem system, int systemIndex)
     {
         if (system is IStoragePriority hook) (_hooks ??= []).Add(new StorageHook<IStoragePriority>(hook, systemIndex, "storage priority"));
     }
@@ -47,7 +47,7 @@ sealed class StoragePriorities
     /// <summary>
     /// Adds the priority systems that threw to the world's state hash. Successful ones add nothing.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
+    public void HashFaults(ref StateHasher hash)
     {
         if (_hooks is not { } hooks || !hooks.Any(h => h.Faulted)) return;
 

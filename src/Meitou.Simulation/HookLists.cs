@@ -1,6 +1,24 @@
 namespace Meitou.Simulation;
 
 /// <summary>
+/// The holder of one code mod hook's registrations, as the world keeps it: the world registers every system with each holder in one list
+/// (<see cref="World"/>'s hook holders) and hashes their faults in the same order.
+/// </summary>
+interface IHookHolder
+{
+    /// <summary>
+    /// Registers <paramref name="system"/>, at <paramref name="systemIndex"/> in the world's systems, when it implements the hook. Serial, before
+    /// the first tick.
+    /// </summary>
+    void Register(ITickSystem system, int systemIndex);
+
+    /// <summary>
+    /// Adds the hooks that faulted to the world's state hash; nothing while none has.
+    /// </summary>
+    void HashFaults(ref StateHasher hash);
+}
+
+/// <summary>
 /// The registrations of one code mod hook that is asked from the parallel phases (docs/modding.md "Registration surface"): each hook with the system
 /// that registered it and that system's index, and the first tick each faulted in, kept as a lock-free minimum so every thread of that tick still
 /// asks it and none does from the next tick. Faults enter the state hash under <paramref name="tag"/>; <paramref name="what"/> names the hook in the
@@ -32,6 +50,14 @@ sealed class ParallelHooks<T>(uint tag, string what) where T : class
     /// Hook <paramref name="i"/>.
     /// </summary>
     internal T this[int i] => _hooks[i].Hook;
+
+    /// <summary>
+    /// Registers <paramref name="system"/> when it is a <typeparamref name="T"/>.
+    /// </summary>
+    internal void Register(ITickSystem system, int systemIndex)
+    {
+        if (system is T hook) Add(hook, system, systemIndex);
+    }
 
     /// <summary>
     /// Registers <paramref name="hook"/>, made by <paramref name="system"/> at <paramref name="systemIndex"/>. Serial, before the first tick.
