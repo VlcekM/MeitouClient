@@ -137,6 +137,58 @@ public sealed class LuaSandboxTests
     }
 
     /// <summary>
+    /// A Lua error sets <see cref="LuaSandbox.LastError"/> and returns nil without faulting; the next successful call clears it.
+    /// </summary>
+    [Fact]
+    public void LuaError_SetsLastError_WithoutFaulting()
+    {
+        var box = NewSandbox();
+
+        var failed = box.Eval("error('boom')");
+
+        Assert.True(failed.IsNil());
+        Assert.Contains("boom", box.LastError);
+        Assert.False(box.Faulted);
+
+        var sum = box.Eval("return 1 + 1");
+
+        Assert.Equal(2, sum.Number);
+        Assert.Null(box.LastError);
+    }
+
+    /// <summary>
+    /// Every call starts a fresh instruction budget, so many calls that each fit the budget never fault the sandbox.
+    /// </summary>
+    [Fact]
+    public void Budget_ResetsEveryCall()
+    {
+        var box = NewSandbox(budget: 5000);
+        box.Load("step", "function step() for i = 1, 200 do end end");
+
+        for (var i = 0; i < 100; i++) box.CallGlobal("step");
+
+        Assert.False(box.Faulted);
+    }
+
+    /// <summary>
+    /// A callback exposed as a global or into a table is callable from Lua; an existing table keeps its members and a missing one is created.
+    /// </summary>
+    [Fact]
+    public void Expose_AddsGlobalAndTableFunctions_KeepingTableMembers()
+    {
+        var box = NewSandbox();
+        box.Load("t", "Mod = { keep = 7 }");
+
+        box.Expose("", "twice", a => DynValue.NewNumber(a[0].Number * 2));
+        box.Expose("Mod", "add", a => DynValue.NewNumber(a[0].Number + a[1].Number));
+        box.Expose("Fresh", "one", a => DynValue.NewNumber(1));
+
+        var total = box.Eval("return twice(4) + Mod.add(1, 2) + Mod.keep + Fresh.one()");
+
+        Assert.Equal(19, total.Number);
+    }
+
+    /// <summary>
     /// A fresh folder under the temp directory that is deleted, with its contents, when disposed.
     /// </summary>
     sealed class TempFolder : IDisposable
