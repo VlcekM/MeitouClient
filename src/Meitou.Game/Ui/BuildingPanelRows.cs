@@ -23,9 +23,24 @@ sealed class BuildingPanelRows
     public const int MaxText = 80;
 
     /// <summary>
+    /// Diagnostic texts for building panel bars.
+    /// </summary>
+    static readonly UiHookDiagnostic BarsDiagnostic = new("building panel bars")
+    {
+        Invalid = static () => new InvalidOperationException("A building panel bar needs a name."),
+        Cut = static () =>
+            new InvalidOperationException($"The building panel holds {MaxRows} bars of all extensions together; the rest are left out."),
+    };
+
+    /// <summary>
     /// The sources, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiBuildingContext, IEnumerable<UiBuildingRow>> Rows)> _sources = [];
+
+    /// <summary>
+    /// The extensions whose bars were left out past <see cref="MaxRows"/>, each reported once.
+    /// </summary>
+    readonly HashSet<(string Owner, string What)> _cut = [];
 
     /// <summary>
     /// Whether any extension adds bars.
@@ -45,34 +60,13 @@ sealed class BuildingPanelRows
     /// <summary>
     /// The bars for the building in <paramref name="context"/>, in registration order, at most <see cref="MaxRows"/> of all sources together (a copy
     /// of the sources is walked). Fractions are clamped to 0 to 1 (NaN is 0), texts put on one line and cut to <see cref="MaxText"/>. A source that
-    /// throws, or names a bar without a name, is reported once through <paramref name="report"/> and dropped.
+    /// throws, or names a bar without a name, is reported once through <paramref name="report"/> and dropped; one whose bars pass the limit keeps
+    /// those that fit, the rest left out and reported once.
     /// </summary>
-    public IReadOnlyList<UiBuildingRow> For(UiBuildingContext context, Action<UiDiagnostic>? report)
-    {
-        var rows = new List<UiBuildingRow>();
-        foreach (var source in _sources.ToArray())
-        {
-            if (rows.Count >= MaxRows) break;
-
-            try
-            {
-                var added = source.Rows(context)
-                    .Take(MaxRows - rows.Count)
-                    .ToList();
-                if (added.Any(r => r is null || string.IsNullOrWhiteSpace(r.Name)))
-                    throw new InvalidOperationException("A building panel bar needs a name.");
-
-                rows.AddRange(added.Select(Shown));
-            }
-            catch (Exception e)
-            {
-                _sources.Remove(source);
-                report?.Invoke(new UiDiagnostic(source.Owner, "building panel bars (dropped)", e));
-            }
-        }
-
-        return rows;
-    }
+    public IReadOnlyList<UiBuildingRow> For(UiBuildingContext context, Action<UiDiagnostic>? report) =>
+        UiHookSources.Collect(_sources, context, MaxRows, BarsDiagnostic,
+            static r => r is not null && !string.IsNullOrWhiteSpace(r.Name),
+            static (_, r) => Shown(r), _cut, report);
 
     /// <summary>
     /// A bar as the panel shows it: the fraction clamped, the texts on one line and cut, a blank tooltip none.
