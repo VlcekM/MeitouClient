@@ -27,7 +27,7 @@ Algorithm verification does not establish screenshot parity for complete generat
   - `meshes` are child meshes that cluster around the parent.
   - `building type` makes the rock a production building: Iron/Copper Resource, mines (**Verified**).
 - **GRASS**: sprite, colour map, size, density, slope, altitude, wind, and the coverage noise (`noise scale`,
-  `zero cutoff`, `brightness boost`, `cap`, `blackout*`).
+  `zero cutoff`, `brightness boost`, `blackout*`); `cap` is never read (see Noise).
 - **TOWN** `no-foliage range` (default 2000): meshes with `avoid towns` are rejected within it, measured to the
   nearest town that is not a nest marker (type 8). **Verified (decompiled)**.
   Exception (**Verified**, `FUN_1406d2410` at the town test, `FUN_140927f10` the nearest town): a mesh with a non-empty `building type` list (the resource rocks) is **not**
@@ -55,7 +55,10 @@ layer using leading numeric StringId minus zone-noise transform; layers are inde
 (n*(n²*60493+19990303)+1376312589)&0x7fffffff. These differ from textbook multipliers.
 Value1-h/2^30; smoothing sides/8,corners/16,centre/4, cosine interpolation pi3.1415927.
 Grass five octaves scale=noise-scale*72, amplitudes0.5^o; remap0.5+0.5sum, cutoff/rescale,
-brightness/cap; blackout multiplies shifted(50007,50007) noise.
+times `brightness boost` (global DAT_141f12ce0, set per GRASS record in FUN_1406cd970), clamped to [0, DAT_141f12ce4];
+blackout multiplies shifted(50007,50007) noise. **Verified (decompiled)**: DAT_141f12ce4 starts at 1.0 and FUN_1406cc0e0's
+read is its only reference, and no function holds the string "cap", so the GRASS `cap` (above 1 in vanilla, e.g. Grass_Spikey01 4)
+is unread and coverage never exceeds 1. The coverage byte is (byte)(noise × 255 × dirt × altitude fade) (DAT_141683b84 = 255.0).
 
 **Verified decompiled** ground129² float grid,36-unit spacing, bilinear clamped height. Slope
 is height difference per36, not degrees. Overlay RGBA: R coverage,G grass spots,B dirt,A road.

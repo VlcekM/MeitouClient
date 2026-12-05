@@ -68,7 +68,17 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// <summary>
     /// The view block of the kernels: the planes, the eye and the counts (160 bytes), then the depth pyramid's vectors.
     /// </summary>
-    const int ViewBytes = 160 + HizPyramid.ViewVectors * 16;
+    const int ViewBytes = 160 + HizPyramid.ViewVectors * 16 + 16;
+
+    /// <summary>
+    /// The tick <see cref="Clock"/> counts from.
+    /// </summary>
+    static readonly long ClockStart = Environment.TickCount64;
+
+    /// <summary>
+    /// The seconds the slots' <see cref="GrassSlot.Born"/> and the cull's view count in (since the first use).
+    /// </summary>
+    public static float Clock => (Environment.TickCount64 - ClockStart) / 1000f;
 
     /// <summary>
     /// Whether the cull kernels exist (<see cref="Supported"/>): without them the store is only the blade arena and the CPU chooses the draws.
@@ -384,7 +394,15 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// occlusion test). The draws are read by this frame's draw.
     /// </summary>
     public GrassResult Dispatch(ReadOnlySpan<Vector4> planes, Vector2 eye, float pageSize, int prefixIndex, float fraction, in GrassTables tables,
-        float motionScale = 0, in OcclusionView occlusion = default)
+        float motionScale = 0, in OcclusionView occlusion = default) =>
+        Dispatch(planes, eye, pageSize, prefixIndex, fraction, in tables, motionScale, in occlusion, 0);
+
+    /// <summary>
+    /// <see cref="Dispatch(ReadOnlySpan{Vector4}, Vector2, float, int, float, in GrassTables, float, in OcclusionView)"/> with
+    /// <paramref name="appearFade"/>: the seconds a page's blades take to rise once they are in (0: at once).
+    /// </summary>
+    public GrassResult Dispatch(ReadOnlySpan<Vector4> planes, Vector2 eye, float pageSize, int prefixIndex, float fraction, in GrassTables tables,
+        float motionScale, in OcclusionView occlusion, float appearFade)
     {
         int n = SlotHigh;
         if (n == 0 || tables.PatchCount == 0) return default;
@@ -404,6 +422,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         var counters = (Buffer: countersBuffer, Offset: countersOffset);
         var boundsBinding = new GpuBufferBinding(boundsBuffer, boundsOffset, (ulong)n * 16);
         var viewData = WriteCullView(planes, eye, n, pageSize, prefixIndex, fraction, motionScale, in occlusion);
+        *(Vector4*)(viewData.Pointer + ViewBytes - 16) = new Vector4(Clock, appearFade, 0, 0);
 
         Span<GpuBufferBinding> b = stackalloc GpuBufferBinding[11];
         b[0] = new GpuBufferBinding(viewData.Handle, viewData.Offset, ViewBytes);

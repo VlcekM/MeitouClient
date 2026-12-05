@@ -146,7 +146,7 @@ sealed class GroundSplashes(GameHost host)
         _splashFrame++;
         host.DryGround.Advance();
         PrepareSplashFrustum(aspect);
-        host.IndexPrevious();
+        host.Characters.IndexPrevious();
         var eye = host.Camera.Eye;
 
         // The speed is the distance between the two snapshots over the time between them: a frame can follow more than one tick.
@@ -217,13 +217,13 @@ sealed class GroundSplashes(GameHost host)
 
         var position = c.Position;
         float speed = 0;
-        if (host.PreviousById.TryGetValue(c.Id, out var before))
+        if (host.Characters.PreviousById.TryGetValue(c.Id, out var before))
         {
             position = Interp.Lerp(before.Position, c.Position, alpha);
             speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / tick;
         }
 
-        long key = host.DrawKey(c.Id);
+        long key = host.Characters.DrawKey(c.Id);
         ref var s = ref CollectionsMarshal.GetValueRefOrAddDefault(_splashers, key, out _);
         s ??= new Splasher();
         s.Frame = _splashFrame;

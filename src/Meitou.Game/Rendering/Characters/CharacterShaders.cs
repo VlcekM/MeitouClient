@@ -149,11 +149,6 @@ static class CharacterShaders
         """;
 
     /// <summary>
-    /// A program's head: the version, the native prelude with the push block and the material structs, before <paramref name="stage"/>.
-    /// </summary>
-    static string Head(string stage) => "#version 450\n" + NativeShaders.Prelude(PushMembers) + Structs + stage;
-
-    /// <summary>
     /// Debug (<c>studio metalsource estimate</c>): held items ignore their metalness map and take the estimate, to compare the two.
     /// </summary>
     internal static bool IgnoreMetalMaps;

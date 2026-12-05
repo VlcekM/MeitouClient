@@ -40,7 +40,7 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
   chance above 0, found none and built no look: the animal was invisible (a blue square far off). Now `CharacterAppearance.AnimalRaceId`: first entry with a chance above 0, else the
   first entry. **Verified** (decompile, `Faction::chooseARace` `FUN_1407ff1a0`, whose `param_2 + 0x50 == 0x4c` test is the ANIMAL_CHARACTER type 76): the weighted map is built by
   `FUN_1409b9400`, which adds only entries with a value above 0; with the map empty and the list non-empty, `FUN_1400b64b0(record, "race", 0, ...)` returns the list's entry 0
-  (no draw), and only if that does not resolve does it fall back to the faction's races. No race at all: Greenlander by id (the person rule). A character with no look draws as a faction-coloured square (`GameHost.DrawMarkers`),
+  (no draw), and only if that does not resolve does it fall back to the faction's races. No race at all: Greenlander by id (the person rule). A character with no look draws as a faction-coloured square (`CharacterFeed.DrawMarkers`),
   so a failed look is logged once (`warning   no appearance for ...`); an animal without a race now takes the Greenlander RACE instead of a square.
 - The `race` is an ordinary RACE record (Beak Thing, Bonedog, Garru, Bull, Goat, Leviathan, Spider, Crab...), with
   the anatomy, blood, speeds and footprint of [character-stats.md "Races"](character-stats.md#races); the

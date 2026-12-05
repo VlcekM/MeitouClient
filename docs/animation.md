@@ -28,11 +28,11 @@ forward, `mid blow drop` 6.57 s ~4 back, `back blow high` has no clip. When they
 
 ### Clip times between ticks
 
-Engine choice (`GameHost.LayerTime`): the host draws a layer's clip time from the last tick's towards this one's by the shorter way round the clip (by the layer's
+Engine choice (`CharacterPoseBlending.LayerTime`): the host draws a layer's clip time from the last tick's towards this one's by the shorter way round the clip (by the layer's
 length), so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
 through 0 once per cycle). Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
 
-Layer weights between ticks (`GameHost.BlendLayers`): the host interpolates the **whole** weight vector of the last two snapshots. The renderer adds layers up without normalising (the rest of
+Layer weights between ticks (`CharacterPoseBlending.BlendLayers`): the host interpolates the **whole** weight vector of the last two snapshots. The renderer adds layers up without normalising (the rest of
 the weight is the binding pose) and the simulation keeps each body half's weights at a total of 1, so a layer that is only drawn while it exists in the current snapshot drops the total for the
 span after it fades out (a gait change: `jog lower` leaving at weight ~0.25) and the pose lurches towards the binding pose for a frame; a new layer drawn at its full weight from the start of
 the span has the same fault. A layer new this tick fades in from 0, one gone fades out to 0 at its last clip time, keeping its place in the layer order. **Verified** (probe of the drawn
@@ -125,7 +125,7 @@ its head; without, the body turns only when the head returned false. Animals: no
   sites; `hkbLookAtModifier` is only Havok Behavior class data, not used for this.
 
 Meitou: the simulation publishes the point (`CharacterSnapshot.LookAt`, `LookTargets`: the Talk order's walk, NPC approaches, talk followers and stalkers standing, Shout and
-Shoo jobs, investigators within 100; not hashed); the host adds the `head turning` pose per frame from the drawn place and facing (`HeadTurning`, `GameHost.HeadPose`), so the
+Shoo jobs, investigators within 100; not hashed); the host adds the `head turning` pose per frame from the drawn place and facing (`HeadTurning`, `CharacterFeed.HeadPose`), so the
 angle follows between ticks (the original sets it per task update). Engine choices: released (fading) while down, carried or in a ragdoll; not built: `Task_StandAtNode` (Meitou
 has no node look objects) and the ranged finder's unseen target. Fixes option **Head turns back** (`FixHeadTurnBack`, off by default) fades the head out once nothing is looked at.
 

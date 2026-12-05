@@ -1,6 +1,7 @@
 using Meitou.Game.Rendering.Post;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
 
@@ -101,7 +102,7 @@ internal sealed class MotionMeshes : IDisposable
     /// <summary>
     /// The motion program.
     /// </summary>
-    readonly NativeProg _program;
+    readonly ReflectedProgram _program;
 
     /// <summary>
     /// The program's vertex layout: the object layout's position (location 0) and uv (location 2).
@@ -132,7 +133,7 @@ internal sealed class MotionMeshes : IDisposable
         _frame = frame;
         string vertex = NativeShaders.Port(Vertex, NativeShaders.Map(Own), PushMembers);
         string fragment = NativeShaders.Port(Fragment, NativeShaders.Map(Own), PushMembers);
-        _program = new NativeProg(gpu, frame, vertex, fragment, "mesh motion");
+        _program = new ReflectedProgram(gpu, frame, vertex, fragment, "mesh motion", FoliageShaders.InstanceLocation);
         _layout = _program.Layout(
         [
             new LegacyProgram.Attribute(default, InternalFormat.Rgb32F, stride, false),

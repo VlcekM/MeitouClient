@@ -1006,18 +1006,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Debug (<c>studio reload</c>): the colour program made again from <c>MEITOU_SURFACE_FILE</c>. The old one stays alive: frames in flight still hold it.
-    /// </summary>
-    internal void ReloadSurface()
-    {
-        string fragment = Gi.GiResolveShaders.WithAlbedo(CharacterShaders.Fragment(Gpu.Shaders.DiscardNeedsLateDepth), inShader: true);
-        _colourProg = new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, "characters", CharacterShaders.InstanceLocation);
-        _colourLean = null;   // made again from the new text when next used, as the visibility below
-        (_colourEarly, _colourEarlyLean) = (null, null);
-        _visibility = null;   // made again from the new text when next used; the old one stays alive as the old colour program does
-    }
-
-    /// <summary>
     /// The VRAM guard the character texture cache answers to (null: none).
     /// </summary>
     public VramGuard? Guard { get => _content.Textures.Guard; set => _content.Textures.Guard = value; }
