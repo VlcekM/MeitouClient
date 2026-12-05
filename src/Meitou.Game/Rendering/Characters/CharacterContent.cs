@@ -556,6 +556,10 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     readonly MaterialResolver _resolver;
     /// <summary>
+    /// The arm bones (clavicle to hand, both sides) of the skeleton each body mesh file links, as a bit per handle below 64, by file.
+    /// </summary>
+    readonly ConcurrentDictionary<string, ulong> _armBones = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
     /// The cache every character texture is loaded through (streamed, shared with the other renderers per <see cref="TextureShare"/>).
     /// </summary>
     public WorldTextureCache Textures { get; }
@@ -636,6 +640,36 @@ internal sealed class CharacterContent : IDisposable
     /// The skeleton a body mesh file links (null: none), read from the file once per path; throws what the reader throws.
     /// </summary>
     string? BodySkeletonName(string path) => Rigs.BodySkeletonName(path);
+
+    /// <summary>
+    /// The arm bones of the skeleton body mesh <paramref name="bodyPath"/> links (bit n: handle n), 0 when it links none that loads.
+    /// </summary>
+    ulong ArmBones(string bodyPath) => _armBones.GetOrAdd(bodyPath, ReadArmBones);
+
+    /// <summary>
+    /// Looks up <see cref="ArmBones"/> for one body mesh file.
+    /// </summary>
+    ulong ReadArmBones(string bodyPath)
+    {
+        SkeletonRig? rig;
+        try
+        {
+            rig = BodySkeletonName(bodyPath) is { } name ? Rig(name) : null;
+        }
+        catch (Exception e) when (e is OgreFormatException or IOException or EndOfStreamException or InvalidDataException)
+        {
+            return 0;
+        }
+
+        if (rig is null) return 0;
+
+        ulong mask = 0;
+        foreach (string side in (ReadOnlySpan<string>)["L", "R"])
+            foreach (string bone in (ReadOnlySpan<string>)["Clavicle", "UpperArm", "Forearm", "Hand"])
+                if (rig.Handle($"Bip01 {side} {bone}") is int h && h < 64) mask |= 1UL << h;
+
+        return mask;
+    }
 
     #endregion
 
@@ -1159,7 +1193,9 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
         FindMesh(p.Mesh) is not { } path
-        || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c)) is { } fit ? IsFittedPrepared(path, close, fit) : IsPrepared(path, close));
+        || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
+            ? IsFittedPrepared(path, close, fit)
+            : IsPrepared(path, close));
 
     /// <summary>
     /// Whether a mesh file has been prepared (for any skeleton), as a close-up or with its levels.
@@ -1190,7 +1226,7 @@ internal sealed class CharacterContent : IDisposable
         if (bodyPath is null) return null;
         var partMap = PartMapPath(c);
         var parts = c.Parts.Select(p => (Path: FindMesh(p.Mesh), Shared: p.Mode == AttachMode.SharedSkeleton, Scale: PartLodScale(c,
-            p), Pack: PackSways(c, p), Fit: ArmourClipFix.ForPart(c, p, FindMesh, partMap))).Where(p => p.Path is not null).ToList();
+            p), Pack: PackSways(c, p), Fit: ArmourClipFix.ForPart(c, p, FindMesh, partMap, ArmBones))).Where(p => p.Path is not null).ToList();
         float pixels = LodPixelsPerRadian;
         Interlocked.Increment(ref _fetchesRunning);
         bool Fetch()
@@ -2028,7 +2064,7 @@ internal sealed class CharacterContent : IDisposable
             // An animal's fur is a shell over the whole body (5.5k triangles on the bonedog, more than its body), not a few hair cards: it takes the
             // rule's own distances.
             var sway = PackSways(c, part) ? PackBake(rig) : null;
-            var fit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c));
+            var fit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones);
             var loaded = fit is not null
                 ? FittedMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, sway, fit)
                 : Mesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs: limbs, close: close, worn: shared, sway: sway);

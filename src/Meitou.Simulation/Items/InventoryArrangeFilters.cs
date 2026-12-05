@@ -3,57 +3,36 @@ namespace Meitou.Simulation.Items;
 /// <summary>
 /// The world's systems that replace inventory arranges (<see cref="IInventoryArrangeFilter"/>).
 /// </summary>
-sealed class InventoryArrangeFilters
+sealed class InventoryArrangeFilters : IHookHolder
 {
     /// <summary>
-    /// The filtering systems, each with its index and whether it is still asked.
+    /// The registered hooks, each disabled for this world once it fails.
     /// </summary>
-    List<(IInventoryArrangeFilter Filter, int SystemIndex, bool Enabled)>? _filters;
-    /// <summary>
-    /// The filters still asked, and the ones disabled after a failure.
-    /// </summary>
-    int _active, _faulted;
+    readonly SerialHooks<IInventoryArrangeFilter> _hooks = new(0x49415246, "arrange filter");
 
     /// <summary>
     /// Whether any filter is asked; an arrange builds no ask without one.
     /// </summary>
-    internal bool Active => _active > 0;
+    internal bool Active => _hooks.Active;
 
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is not IInventoryArrangeFilter filter) return;
-
-        (_filters ??= []).Add((filter, systemIndex, true));
-        _active++;
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled filters to the world's state hash. Working filters add nothing.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
-    {
-        if (_faulted == 0) return;
-
-        hash.Add(0x49415246);
-        hash.Add(_faulted);
-        foreach (var entry in _filters!)
-        {
-            if (!entry.Enabled) hash.Add(entry.SystemIndex);
-        }
-    }
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Asks the enabled filters in system order until one arranges; true when one did (its arrangement applied), false when all left it to the game.
     /// </summary>
     internal bool Arrange(World world, InventoryArrangeAsk ask)
     {
-        var filters = _filters!;
-        for (int i = 0; i < filters.Count; i++)
+        for (int i = 0; i < _hooks.Count; i++)
         {
-            if (filters[i].Enabled && Ask(world, i, ask)) return true;
+            if (_hooks.Enabled(i) && Ask(world, i, ask)) return true;
         }
 
         return false;
@@ -73,14 +52,15 @@ sealed class InventoryArrangeFilters
         }
         catch (Exception e)
         {
-            fault = $"{e.GetType().Name}: {e.Message}";
-            SimulationExtensions.TellOutdated(_filters![i].Filter, e);
+            snapshot.Restore();
+            _hooks.Threw(i, e);
+            return false;
         }
 
         if (fault is null) return true;
 
         snapshot.Restore();
-        if (fault.Length > 0) Disable(i, fault);
+        if (fault.Length > 0) _hooks.Disable(i, fault);
         return false;
     }
 
@@ -90,7 +70,7 @@ sealed class InventoryArrangeFilters
     /// </summary>
     string? Answer(World world, int i, InventoryArrangeAsk ask)
     {
-        var filter = _filters![i].Filter;
+        var filter = _hooks[i];
         var items = ArrangePlacements.Items(ask.Grids);
         var answer = filter.Arrange(world, ask);
         if (answer is { Merge: true })
@@ -123,29 +103,6 @@ sealed class InventoryArrangeFilters
                 if (!grid.TopUpIn(section, item)) grid.Items.Add(item);
             }
         }
-    }
-
-    /// <summary>
-    /// Disables filter <paramref name="i"/> for this world and logs why.
-    /// </summary>
-    void Disable(int i, string fault)
-    {
-        var entry = _filters![i];
-        _filters[i] = (entry.Filter, entry.SystemIndex, false);
-        _active--;
-        _faulted++;
-        LogFault(entry.Filter, fault);
-    }
-
-    /// <summary>
-    /// A disabled filter's log line: the mod and the name it registered the system under, as the mods' other log lines; else its type.
-    /// </summary>
-    static void LogFault(IInventoryArrangeFilter filter, string fault)
-    {
-        if (SimulationExtensions.FactoryOf(filter) is { } factory)
-            Console.Error.WriteLine($"mod       {factory.Owner}: arrange filter '{factory.Name}' disabled for this world: {fault}");
-        else
-            Console.Error.WriteLine($"arrange filter '{filter.GetType().FullName}' disabled for this world: {fault}");
     }
 }
 
