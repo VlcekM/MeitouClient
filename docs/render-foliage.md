@@ -37,6 +37,12 @@ shows it; a TERRAIN-mode rock, which has no dither, comes at the middle of it. I
 **Observed** (a hidden session, a new game, a tree and rocks on open ground at 16:00 with the traced sun, every group marked as just laid out
 and the fade stretched to 6 s to capture it): the tree and its ground shadow rise together, the rocks arrive halfway.
 
+Grass rises instead: a page whose blades came in less than the fade ago (`GrassSlot.Born` on `FoliageGrassGpu.Clock`; `FoliageGrassPage.Born`
+on the CPU path) is drawn lower by the rest of its patch's tallest blade (`OrderCompute` lowers the draw's page bounds, `GrassSunk` the push's),
+in the colour, depth and motion passes alike, and its traced cards stand lower by the same (`RayGrassPatch.Sunk`, `TracedGrass.Emit`), so the
+shadow grows with the blades. **Observed** (the same session on a grassy slope, every page marked as just come in): tufts and their shadows grow
+out of the ground together.
+
 ## Grass
 
 Worker-built 576-unit pages (8x8 per zone) use placement density and terrain rules from research. A page's blades are generated into pooled arrays
