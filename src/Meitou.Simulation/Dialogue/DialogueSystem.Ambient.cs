@@ -214,6 +214,24 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
+    /// The arrival banter's score of <paramref name="root"/> said by <paramref name="npc"/> to <paramref name="whom"/> (<c>scoreCustomDialog</c>
+    /// <c>FUN_14067e060</c>, docs/game/dialogue.md "Arrival banter"): -1 for a speaker that is not free or a root that fails the line check or has no
+    /// line; else the root's score plus the chosen line's plus the best score among that line's children (0 without any). The line is chosen by a
+    /// walk of its own, so <see cref="StartBubbles"/> may say another of equal standing, as the original walks again when it runs the dialogue.
+    /// </summary>
+    internal int ArrivalScore(World world, CharacterId npc, CharacterId whom, DialogueNode root)
+    {
+        if (!world.Characters.TryResolveNext(npc, out int n) || !Awake(world.Characters, n) || BubbleOf(npc)) return -1;
+
+        var c = new Conversation { Npc = npc, Player = whom, Event = 0, DryRun = true };
+        if (Pick(world, c, [root]) is not { } picked) return -1;
+
+        var line = picked.Line;
+        int bestChild = line.Children.Count == 0 ? 0 : Math.Max(0, line.Children.Max(child => child.Score));
+        return root.Score + line.Score + bestChild;
+    }
+
+    /// <summary>
     /// Drops what <paramref name="npc"/> is saying: its bubble chains, the chains it speaks in and its shown bubble, without the end step (no
     /// counter), as when the original overwrites the character's one dialogue state with a new start.
     /// </summary>
