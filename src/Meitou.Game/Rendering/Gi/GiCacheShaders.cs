@@ -306,6 +306,7 @@ static class GiCacheShaders
         {
             vec4 uGiParams;
             vec4 uGiGrid[4];
+            vec4 uGiRoom[2];
             mat4 rotation;
             vec4 origin;        // xyz: the traced scene's origin
             vec4 sunLight;

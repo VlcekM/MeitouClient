@@ -16,7 +16,7 @@ namespace Meitou.Game.Rendering.Metal.Gi;
 /// The probe GI on Metal (docs/render-gi.md "Metal"): Vulkan's probes (<see cref="GiProbes"/>) over the Metal traced scene
 /// (<see cref="MetalGiScene"/>), with the same shaders (<see cref="GiShaders.ProbeTrace(int, bool, bool)"/>, <see cref="GiShaders.ProbeBlend"/>,
 /// <see cref="GiShaders.ProbeInvalidate"/>) translated with their set 0 as plain bindings (<see cref="MetalShaders.ComputeDiscrete"/>): the further
-/// bounces, the lamps, the textures and the foliage at the hits, the interior grid, the sleeping and fog-hidden probes' slower updates. Render
+/// bounces, the lamps, the textures and the foliage at the hits, the room grid, the sleeping and fog-hidden probes' slower updates. Render
 /// thread only.
 /// </summary>
 internal sealed unsafe class MetalProbeGi : IProbeGi
@@ -24,15 +24,17 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     #region Constants and state
 
     /// <summary>
-    /// The probe grid (<see cref="GiProbes"/>'): columns, layers, the octahedral tiles' texels, the cascades and all probes.
+    /// The probe grid (<see cref="GiProbes"/>'): columns, layers, the octahedral tiles' texels, the cascades, the room grid's index after them,
+    /// the grids in all and all their probes.
     /// </summary>
     const int Columns = GiProbes.Columns, Layers = GiProbes.Layers, IrradianceTexels = GiProbes.IrradianceTexels,
-        DistanceTexels = GiProbes.DistanceTexels, Cascades = GiProbes.Cascades, Probes = GiProbes.Probes;
+        DistanceTexels = GiProbes.DistanceTexels, Cascades = GiProbes.Cascades, RoomGrid = GiProbes.RoomGrid, Grids = GiProbes.Grids,
+        Probes = GiProbes.GridProbes;
 
     /// <summary>
-    /// Per cascade: the spacing across, the spacing up, the rays' length (<see cref="GiProbes"/>' grid).
+    /// Per grid (the cascades, then the room grid): the spacing across, the spacing up, the rays' length (<see cref="GiProbes"/>' grid).
     /// </summary>
-    static readonly (float Spacing, float SpacingY, float RayLength)[] Grid = [(128, 96, 4000), (512, 384, 16000)];
+    static readonly (float Spacing, float SpacingY, float RayLength)[] Grid = [(128, 96, 4000), (512, 384, 16000), (32, 24, 4000)];
 
     /// <summary>
     /// The per-frame hysteresis of 64 rays, the update phases, the far cascade's period, the sleepers' and the hidden probes' periods
@@ -108,19 +110,24 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     readonly Vector4[] _grid = new Vector4[Cascades * 2];
 
     /// <summary>
-    /// The columns' base heights by cascade and toroidal row and column.
+    /// The room grid's two vectors (<c>uGiRoom</c>), as a cascade's in <see cref="_grid"/>; zero (spacing 0) while none is placed.
     /// </summary>
-    readonly float[] _baseHeights = new float[Columns * Columns * Cascades];
+    readonly Vector4[] _room = new Vector4[2];
 
     /// <summary>
-    /// The grid origin each cascade was last placed at, in columns, and whether its bases were sampled.
+    /// The columns' base heights by grid and toroidal row and column.
     /// </summary>
-    readonly (int X, int Z)[] _placed = new (int, int)[Cascades];
+    readonly float[] _baseHeights = new float[Columns * Columns * Grids];
+
+    /// <summary>
+    /// The grid origin each grid was last placed at, in columns, and whether its bases were sampled (the room grid's again each time it is placed).
+    /// </summary>
+    readonly (int X, int Z)[] _placed = new (int, int)[Grids];
 
     /// <summary>
     /// See <see cref="_placed"/>.
     /// </summary>
-    readonly bool[] _basesPlaced = new bool[Cascades];
+    readonly bool[] _basesPlaced = new bool[Grids];
 
     /// <summary>
     /// The layers the fog hides per probe column.
@@ -138,14 +145,14 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     object? _placedHeights;
 
     /// <summary>
-    /// Whether the first cascade is the interior grid (32 across, 24 up round the interior's focus), and the focus's storey.
+    /// Whether the room grid is placed this frame (round the interior's focus), and the focus's storey.
     /// </summary>
-    bool _interiorGrid;
+    bool _roomPlaced;
 
     /// <summary>
-    /// See <see cref="_interiorGrid"/>.
+    /// See <see cref="_roomPlaced"/>.
     /// </summary>
-    int _interiorLevel;
+    int _roomLevel;
 
     /// <summary>
     /// The lamps of the last update, for a later pass that shades ray hits as the trace does (<see cref="Cache"/>).
@@ -233,7 +240,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         _invalidate = ctx.Pipelines.Get(new ComputePipelineDesc(invalidate, "metal gi probe invalidate"));
         _invalidateProgram = shaders.Backend(invalidate);
 
-        int rows = Cascades * Columns * Layers;
+        int rows = Grids * Columns * Layers;
         var use = TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst;
         _irradiance = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, Columns * (IrradianceTexels + 2), rows * (IrradianceTexels + 2),
             Use: use, Name: "metal gi irradiance"));
@@ -245,7 +252,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         _bases = new GpuTexture[MetalContext.FrameRingDepth];
         for (int i = 0; i < _bases.Length; i++)
         {
-            var desc = new TextureDesc(InternalFormat.R32F, Columns, Columns * Cascades * (1 + Layers), Use: use, Name: "metal gi bases");
+            var desc = new TextureDesc(InternalFormat.R32F, Columns, Columns * Grids * (1 + Layers), Use: use, Name: "metal gi bases");
             _bases[i] = ctx.CreateTexture(desc);
         }
 
@@ -262,6 +269,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         var g = ctx.Globals;
         g.PublishUniform("uGiParams", () => Params);
         g.PublishUniformArray("uGiGrid", _grid, () => _grid.Length);
+        g.PublishUniformArray("uGiRoom", _room, () => _room.Length);
         g.Publish("uGiIrradiance", () => new SampledTexture(_linear, _irradiance.View()));
         g.Publish("uGiDistance", () => new SampledTexture(_linear, _distance.View()));
         g.Publish("uGiBase", () => new SampledTexture(_nearest, _bases[_slot].View()));
@@ -457,12 +465,6 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     }
 
     /// <summary>
-    /// Cascade <paramref name="cascade"/>'s spacing across, up and rays' length: the interior grid's for the first while it is placed.
-    /// </summary>
-    (float Spacing, float SpacingY, float RayLength) Layout(int cascade) =>
-        cascade == 0 && _interiorGrid ? (32, 24, Grid[0].RayLength) : Grid[cascade];
-
-    /// <summary>
     /// A line for the log: the probes and the scene.
     /// </summary>
     public string Describe() => $"metal probes {Probes} ({Rays} rays, {Listed} listed), scene {_scene.Describe()}";
@@ -472,8 +474,8 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     #region Update
 
     /// <summary>
-    /// This frame's scene, the grids placed round the eye (the first round <paramref name="interiorFocus"/> when set), the list, the constants and
-    /// the probe passes.
+    /// This frame's scene, the cascades placed round the eye and the room grid round <paramref name="interiorFocus"/> when set, the list, the
+    /// constants and the probe passes.
     /// </summary>
     public void Update(Vector3 eye, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage, WorldLamps? lamps,
         FogVolumes? fog, Vector3? interiorFocus, Characters.CharacterRenderer? characters)
@@ -486,7 +488,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         bool moved = PlaceGrids(eye, heights, interiorFocus);
         BuildList(phase, fog, eye, moved);
         using (var batch = _ctx.Uploads.Begin())
-            batch.Write(_bases[_slot], 0, 0, new PixelRect(0, 0, Columns, Columns * Cascades), MemoryMarshal.AsBytes(_baseHeights.AsSpan()));
+            batch.Write(_bases[_slot], 0, 0, new PixelRect(0, 0, Columns, Columns * Grids), MemoryMarshal.AsBytes(_baseHeights.AsSpan()));
         WriteConstants(phase, lamps);
 
         Dispatch(moved, lamps);
@@ -498,42 +500,66 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     }
 
     /// <summary>
-    /// Places each cascade's grid round <paramref name="eye"/> and samples the bases of the columns that scrolled in (<see cref="GiProbes"/>'
-    /// placement); true when any grid moved or took new bases.
+    /// Places each cascade's grid round <paramref name="eye"/> and the room grid round <paramref name="interiorFocus"/> when set, and samples the
+    /// bases of the columns that scrolled in (<see cref="GiProbes"/>' placement); true when any grid moved or took new bases.
     /// </summary>
     bool PlaceGrids(Vector3 eye, HeightSnapshot heights, Vector3? interiorFocus)
     {
+        bool sameHeights = ReferenceEquals(_placedHeights, heights.Fine);
         bool moved = false;
-        int level = interiorFocus is { } focus ? (int)MathF.Floor(focus.Y / 96) : 0;
-        bool layoutChanged = _interiorGrid != interiorFocus.HasValue || _interiorLevel != level;
-        (_interiorGrid, _interiorLevel) = (interiorFocus.HasValue, level);
+        for (int c = 0; c < Cascades; c++) moved |= PlaceGrid(c, eye, heights, sameHeights, _grid.AsSpan(c * 2, 2));
 
-        for (int c = 0; c < Cascades; c++)
-        {
-            var (s, sy, _) = Layout(c);
-            var centre = c == 0 ? interiorFocus ?? eye : eye;
-            int ox = (int)MathF.Floor(centre.X / s) - Columns / 2, oz = (int)MathF.Floor(centre.Z / s) - Columns / 2;
-            _grid[c * 2] = new Vector4(ox * s, oz * s, s, sy);
-            _grid[c * 2 + 1] = new Vector4(Mod(ox, Columns), Mod(oz, Columns), 2 * s, Relocate ? 1 : 0);
-
-            bool sameHeights = ReferenceEquals(_placedHeights, heights.Fine) && (c != 0 || !layoutChanged);
-            if (_placed[c] == (ox, oz) && sameHeights) continue;
-
-            var (oldX, oldZ) = _placed[c];
-            bool keep = sameHeights && _basesPlaced[c];
-            _placed[c] = (ox, oz);
-            _basesPlaced[c] = true;
-            moved = true;
-            SampleBases(heights, c, s, ox, oz, keep, oldX, oldZ);
-        }
-
+        moved |= PlaceRoomGrid(interiorFocus, heights, sameHeights);
         _placedHeights = heights.Fine;
         return moved;
     }
 
     /// <summary>
-    /// The bases of cascade <paramref name="c"/>'s columns: the lowest ground under each column's cell (raised to the storey below the interior's
-    /// focus on the interior grid); with <paramref name="keep"/> the columns also in the old window keep theirs.
+    /// The room grid round <paramref name="focus"/>, its bases raised to the storey below the focus; none placed without a focus: the shaders then
+    /// read no room grid (spacing 0) and its tiles keep their light, so placed again where it was its probes go on from it. True when it moved or
+    /// took new bases.
+    /// </summary>
+    bool PlaceRoomGrid(Vector3? focus, HeightSnapshot heights, bool sameHeights)
+    {
+        _roomPlaced = focus.HasValue;
+        if (focus is not { } at)
+        {
+            _room[0] = _room[1] = default;
+            _basesPlaced[RoomGrid] = false;
+            return false;
+        }
+
+        // The bases follow the storey: sampled again when it changes, and when the grid is placed again (the heights may have changed meanwhile).
+        int level = (int)MathF.Floor(at.Y / 96);
+        if (level != _roomLevel) _basesPlaced[RoomGrid] = false;
+
+        _roomLevel = level;
+        return PlaceGrid(RoomGrid, at, heights, sameHeights, _room);
+    }
+
+    /// <summary>
+    /// Grid <paramref name="c"/> round <paramref name="centre"/>: its two vectors into <paramref name="vectors"/>, and the bases of the columns
+    /// that scrolled in. True when it moved or took new bases.
+    /// </summary>
+    bool PlaceGrid(int c, Vector3 centre, HeightSnapshot heights, bool sameHeights, Span<Vector4> vectors)
+    {
+        var (s, sy, _) = Grid[c];
+        int ox = (int)MathF.Floor(centre.X / s) - Columns / 2, oz = (int)MathF.Floor(centre.Z / s) - Columns / 2;
+        vectors[0] = new Vector4(ox * s, oz * s, s, sy);
+        vectors[1] = new Vector4(Mod(ox, Columns), Mod(oz, Columns), 2 * s, Relocate ? 1 : 0);
+        if (_basesPlaced[c] && _placed[c] == (ox, oz) && sameHeights) return false;
+
+        var (oldX, oldZ) = _placed[c];
+        bool keep = sameHeights && _basesPlaced[c];
+        _placed[c] = (ox, oz);
+        _basesPlaced[c] = true;
+        SampleBases(heights, c, s, ox, oz, keep, oldX, oldZ);
+        return true;
+    }
+
+    /// <summary>
+    /// The bases of grid <paramref name="c"/>'s columns: the lowest ground under each column's cell (the room grid's raised to the storey below
+    /// the interior's focus); with <paramref name="keep"/> the columns also in the old window keep theirs.
     /// </summary>
     void SampleBases(HeightSnapshot heights, int c, float s, int ox, int oz, bool keep, int oldX, int oldZ)
     {
@@ -547,7 +573,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
                 float h = heights.HeightAt(x, z);
                 h = MathF.Min(h, MathF.Min(heights.HeightAt(x + s * 0.4f, z), heights.HeightAt(x - s * 0.4f, z)));
                 h = MathF.Min(h, MathF.Min(heights.HeightAt(x, z + s * 0.4f), heights.HeightAt(x, z - s * 0.4f)));
-                if (c == 0 && _interiorGrid) h = MathF.Max(h, (_interiorLevel - 1) * 96);
+                if (c == RoomGrid) h = MathF.Max(h, (_roomLevel - 1) * 96);
 
                 _baseHeights[(c * Columns + Mod(oz + k, Columns)) * Columns + Mod(ox + i, Columns)] = h;
             }
@@ -560,17 +586,19 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     static int Mod(int a, int n) => (a % n + n) % n;
 
     /// <summary>
-    /// This frame's share of the probes into the slot's list; a probe the fog hides is listed only on every <see cref="HiddenPeriod"/>-th round.
+    /// This frame's share of the probes into the slot's list: the cascades', and the room grid's while it is placed; a cascade's probe the fog
+    /// hides is listed only on every <see cref="HiddenPeriod"/>-th round.
     /// </summary>
     void BuildList(int phase, FogVolumes? fog, Vector3 eye, bool scrolled)
     {
         bool hide = fog is { CullActive: true };
-        if (hide) _fogCache.Update(fog!, eye, scrolled, _grid, _baseHeights, c => (Layout(c).Spacing, Layout(c).SpacingY));
+        if (hide) _fogCache.Update(fog!, eye, scrolled, _grid, _baseHeights, c => (Grid[c].Spacing, Grid[c].SpacingY));
         else _fogCache.Invalidate();
 
         var list = new Span<uint>((void*)_lists[_slot].Contents, Probes);
-        ReadOnlySpan<float> offsets = [_grid[1].X, _grid[1].Y, _grid[3].X, _grid[3].Y];
-        Listed = GiFogHide.List(list, Phases, phase, (uint)(Updates / Phases), hide ? HiddenPeriod : 0, FarPeriod, _fogCache.HiddenLayers, offsets);
+        ReadOnlySpan<float> offsets = [_grid[1].X, _grid[1].Y, _grid[3].X, _grid[3].Y, _room[1].X, _room[1].Y];
+        Listed = GiFogHide.List(list, Phases, phase, (uint)(Updates / Phases), hide ? HiddenPeriod : 0, FarPeriod, _fogCache.HiddenLayers,
+            _roomPlaced ? offsets : offsets[..(Cascades * 2)]);
     }
 
     /// <summary>
@@ -597,6 +625,8 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             Grid1 = _grid[1],
             Grid2 = _grid[2],
             Grid3 = _grid[3],
+            Room0 = _room[0],
+            Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(_scene.Origin, Updates),
             SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
@@ -605,7 +635,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             Albedo = new Vector4(ObjectAlbedo, ground ? 1 : 0),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(_interiorGrid ? 1 : 0, FarPeriod, 0, 0),
+            Extra = new Vector4(0, FarPeriod, 0, 0),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),

@@ -66,16 +66,28 @@ static class GiShaders
         """;
 
     /// <summary>
+    /// A grid's two vectors by its index, for a shader that declares <c>uGiGrid[4]</c> and <c>uGiRoom[2]</c>: the two outdoor cascades, then the
+    /// room grid (<see cref="GiProbes.RoomGrid"/>; its spacing 0 while none is placed).
+    /// </summary>
+    internal static readonly string GridLookup = $$"""
+        const int GI_ROOM = {{GiProbes.RoomGrid}};
+        vec4 giGridPlace(int c) { return c == GI_ROOM ? uGiRoom[0] : uGiGrid[c * 2]; }
+        vec4 giGridWindow(int c) { return c == GI_ROOM ? uGiRoom[1] : uGiGrid[c * 2 + 1]; }
+        """;
+
+    /// <summary>
     /// The probe volume's layout and how a surface reads it (docs/render-gi.md "Probes"), shared by every world shader (through
     /// <see cref="AtmosphereShaders.Functions"/>, GLSL 330) and the probe trace (the bounces beyond the first). Needs <c>uGiParams</c>,
-    /// <c>uGiGrid[4]</c>, <c>uGiIrradiance</c>, <c>uGiDistance</c> and <c>uGiBase</c> declared before it. Per cascade c: <c>uGiGrid[2c]</c> = the
-    /// world x and z of window column 0, the spacing across and up; <c>uGiGrid[2c + 1]</c> = the toroidal offset of window column 0 in x and z, the
-    /// distance atlas's normalisation, 0. A probe of window column (i, k), layer l stands at (x0 + i·s, base + (l + 0.5)·sy, z0 + k·s), base the
-    /// terrain height of its column (<c>uGiBase</c>).
+    /// <c>uGiGrid[4]</c>, <c>uGiRoom[2]</c>, <c>uGiIrradiance</c>, <c>uGiDistance</c> and <c>uGiBase</c> declared before it. Per grid c (the two
+    /// cascades in <c>uGiGrid[2c]</c> and <c>[2c + 1]</c>, the room grid in <c>uGiRoom</c>, <see cref="GridLookup"/>): the world x and z of window
+    /// column 0, the spacing across and up; then the toroidal offset of window column 0 in x and z, the distance atlas's normalisation, 0. A probe
+    /// of window column (i, k), layer l stands at (x0 + i·s, base + (l + 0.5)·sy, z0 + k·s), base the terrain height of its column
+    /// (<c>uGiBase</c>).
     /// </summary>
     public static readonly string ProbeSampling = $$"""
 
-        const int GI_N = {{GiProbes.Columns}}, GI_NY = {{GiProbes.Layers}}, GI_IRR = {{GiProbes.IrradianceTexels}}, GI_DIST = {{GiProbes.DistanceTexels}}, GI_CASCADES = {{GiProbes.Cascades}};
+        const int GI_N = {{GiProbes.Columns}}, GI_NY = {{GiProbes.Layers}}, GI_IRR = {{GiProbes.IrradianceTexels}}, GI_DIST = {{GiProbes.DistanceTexels}}, GI_GRIDS = {{GiProbes.Grids}};
+        {{GridLookup}}
         const float GI_MIN_WEIGHT = 0.02;   // the smallest trilinear weight a probe is read at
         // Octahedral mapping about y: the upper hemisphere in the inner diamond.
         vec2 giOct(vec3 d)
@@ -92,7 +104,7 @@ static class GiShaders
         {
             return (vec2(tile) * float(inner + 2) + 1.0 + oct * float(inner)) * invSize;
         }
-        // One cascade: rgb the irradiance (the lighting pass's envDiffuse), a how much of it to take (0 outside, 1 a cell inside its edge).
+        // One grid: rgb the irradiance (the lighting pass's envDiffuse), a how much of it to take (0 outside, 1 a cell inside its edge).
         // push: how many cells further along the normal to look up (a retry when every probe round the point is inside geometry).
         // How much of the last lookup's trilinear weight its probes kept after the back-face term, the visibility test and their validity: near 0, the
         // light is that of probes the point barely sees (the ones past a wall, when the room's own are in the floor or the ground), normalised to full
@@ -104,7 +116,7 @@ static class GiShaders
         float giPlaced = 0.0;
         vec4 giCascade(int c, vec3 p, vec3 n, vec3 v, float push)
         {
-            vec4 g0 = uGiGrid[c * 2], g1 = uGiGrid[c * 2 + 1];
+            vec4 g0 = giGridPlace(c), g1 = giGridWindow(c);
             float s = g0.z, sy = g0.w;
             vec3 q = p + (n * 0.2 + v * 0.8) * (0.3 * min(s, sy)) + n * (push * min(s, sy));
             vec2 cell = (q.xz - g0.xy) / s;
@@ -113,8 +125,8 @@ static class GiShaders
             if (edge <= 0.0) return vec4(0.0);
             ivec2 i0 = ivec2(floor(cell));
             vec2 f = cell - vec2(i0);
-            const vec2 irrInv = 1.0 / vec2(float(GI_N * (GI_IRR + 2)), float(GI_CASCADES * GI_N * GI_NY * (GI_IRR + 2)));
-            const vec2 distInv = 1.0 / vec2(float(GI_N * (GI_DIST + 2)), float(GI_CASCADES * GI_N * GI_NY * (GI_DIST + 2)));
+            const vec2 irrInv = 1.0 / vec2(float(GI_N * (GI_IRR + 2)), float(GI_GRIDS * GI_N * GI_NY * (GI_IRR + 2)));
+            const vec2 distInv = 1.0 / vec2(float(GI_N * (GI_DIST + 2)), float(GI_GRIDS * GI_N * GI_NY * (GI_DIST + 2)));
             // The normal's octahedral position is the same in every probe's tile: once per point, not per probe.
             vec2 octN = giOct(n) * 0.5 + 0.5;
             uvec2 offset = uvec2(g1.xy);
@@ -170,24 +182,25 @@ static class GiShaders
             giPlaced = clamp(edge, 0.0, 1.0) * coverage;
             return total > 1e-5 ? vec4(sum / total, giPlaced) : vec4(0.0);
         }
-        // A room's point (lit as an interior) takes the room grid's probes alone (32 across while an interior is in view; the outdoor near grid is 128,
-        // GiProbes): the outer cascades' probes stand outside in the sky's light or in the walls and the ground round the room. Taken by their trust
-        // (giTrust), the few such a point barely sees left black blotches that changed with every probe update (Observed, the Hub's bar seen from 450
-        // units off, the room grid elsewhere: 35 to 300 pixels a frame changing by over 30 levels; the foot of a tower's wall read a pale band of the far
-        // cascade at night). Where the room grid does not reach (another building, the window's edge, above its top layer) the point keeps the room's
-        // fill alone (giSurfaceIrradiance); a = 1. The hybrid cache gives such a point its own light.
+        // A room's point (lit as an interior) takes the room grid's probes alone (32 apart, placed round the camera target in a viewed room,
+        // GiProbes; the outdoor near cascade is 128): the cascades' probes stand outside in the sky's light or in the walls and the ground round the
+        // room. Taken by their trust (giTrust), the few such a point barely sees left black blotches that changed with every probe update (Observed,
+        // the Hub's bar seen from 450 units off, the room grid elsewhere: 35 to 300 pixels a frame changing by over 30 levels; the foot of a tower's
+        // wall read a pale band of the far cascade at night). Where the room grid does not reach (none placed, another building, the window's edge,
+        // above its top layer) the point keeps the room's fill alone (giSurfaceIrradiance); a = 1. The hybrid cache gives such a point its own light.
         vec4 giRoomIrradiance(vec3 p, vec3 n, vec3 v)
         {
             giKept = 0.0;
-            if (uGiGrid[0].z >= 64.0) return vec4(0.0, 0.0, 0.0, 1.0);
-            vec4 a = giCascade(0, p, n, v, 0.0);
+            if (uGiRoom[0].z <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
+            vec4 a = giCascade(GI_ROOM, p, n, v, 0.0);
             // The room grid's probes in the walls, floor and furniture are invalid: next to them the point can have none valid round it. Look again a
             // cell into the room.
-            if (a.a <= 0.0) a = giCascade(0, p, n, v, 1.0);
+            if (a.a <= 0.0) a = giCascade(GI_ROOM, p, n, v, 1.0);
             return vec4(a.rgb * a.a, 1.0);
         }
         // The probes' irradiance at a surface (p: world position, n: its normal, v: towards the eye): rgb, a the share to take (0: none cover it).
-        // room: the point is lit as an interior (giRoomIrradiance).
+        // room: the point is lit as an interior (giRoomIrradiance). Any other point reads the two cascades and never the room grid: the cascades stay
+        // where they are while the room grid comes and goes with the camera target, so the street's light does not change with it.
         vec4 giIrradiance(vec3 p, vec3 n, vec3 v, bool room)
         {
             if (room) return giRoomIrradiance(p, n, v);
@@ -431,13 +444,14 @@ static class GiShaders
         {
             vec4 uGiParams;
             vec4 uGiGrid[4];
+            vec4 uGiRoom[2];
             mat4 rotation;      // the frame's random rotation of the ray directions
             vec4 origin;        // xyz: the traced scene's origin, w: the frame
             vec4 sunLight;      // rgb: uAtmoSunLight
             vec4 lightDir;      // uAtmoLight (xyz the lighting direction, w the environment light's factor)
             vec4 maps;          // uAtmoMaps
             vec4 albedo;        // rgb: the objects' albedo, w: the terrain ground colour map present
-            vec4 rayLength;     // x per cascade 0, y cascade 1, z the sleepers' period
+            vec4 rayLength;     // x the near cascade's and the room grid's, y the far cascade's, z the sleepers' period
             vec4 uLightGrid;    // the lamps (WorldLamps; w 0: none)
             vec4 extra;         // y: the far cascade's period
         };
@@ -489,13 +503,14 @@ static class GiShaders
         {
             vec4 uGiParams;
             vec4 uGiGrid[4];
+            vec4 uGiRoom[2];
             mat4 rotation;      // the frame's random rotation of the ray directions
             vec4 origin;        // xyz: the traced scene's origin, w: the frame
             vec4 sunLight;      // rgb: uAtmoSunLight
             vec4 lightDir;      // uAtmoLight (xyz the lighting direction, w the environment light's factor)
             vec4 maps;          // uAtmoMaps
             vec4 albedo;        // rgb: the objects' albedo, w: the terrain ground colour map present
-            vec4 rayLength;     // x per cascade 0, y cascade 1, z the sleepers' period
+            vec4 rayLength;     // x the near cascade's and the room grid's, y the far cascade's, z the sleepers' period
             vec4 uLightGrid;    // the lamps (WorldLamps; w 0: none)
             vec4 extra;         // y: the far cascade's period
         };
@@ -516,8 +531,8 @@ static class GiShaders
         // The bounces read the probes without the visibility test: a quarter of the fetches, and the light seen in a bounce is blurred anyway.
         #define GI_NO_VISIBILITY
         {{ProbeSampling}}
-        // A room grid's probe (cascade 0 while an interior is in view, extra.x) is in the room: what its rays hit is lit by the room, a hidden upper floor's underside too.
-        #define HIT_INTERIOR ((g.interior & 1u) != 0u || (c == 0 && extra.x > 0.5))
+        // A room grid's probe is in the room: what its rays hit is lit by the room, a hidden upper floor's underside too.
+        #define HIT_INTERIOR ((g.interior & 1u) != 0u || c == GI_ROOM)
         {{HitFunctions}}
 
         vec3 fibonacci(uint i, uint n)
@@ -536,14 +551,14 @@ static class GiShaders
             // probe = ((cascade · N + window row) · N + window column) · layers + layer
             int layer = int(probe % uint(GI_NY)), rest = int(probe / uint(GI_NY));
             int wx = rest % GI_N, wz = (rest / GI_N) % GI_N, c = rest / (GI_N * GI_N);
-            vec4 g0 = uGiGrid[c * 2], g1 = uGiGrid[c * 2 + 1];
+            vec4 g0 = giGridPlace(c), g1 = giGridWindow(c);
             int colX = (int(g1.x) + wx) % GI_N, colZ = (int(g1.y) + wz) % GI_N;
             float base = texelFetch(uGiBase, ivec2(colX, c * GI_N + colZ), 0).r;
             vec3 world = vec3(g0.x + float(wx) * g0.z, base + (float(layer) + 0.5) * g0.w, g0.y + float(wz) * g0.z);
             uint stateSlot = uint((c * GI_N + colZ) * GI_N + colX) * uint(GI_NY) + uint(layer);
             if (giAsleep(positions[stateSlot], world, stateSlot)) return;   // the whole workgroup: the blend skips it too
             vec3 dir = normalize(mat3(rotation) * fibonacci(ray, gl_WorkGroupSize.x));
-            float tMax = c == 0 ? rayLength.x : rayLength.y;
+            float tMax = c == 1 ? rayLength.y : rayLength.x;
 
             rayQueryEXT rq;
             rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}}, world - origin.xyz, 0.0, dir, tMax);
@@ -586,6 +601,7 @@ static class GiShaders
         {
             vec4 uGiParams;     // y: this frame's phase, z: the phases, w: the hysteresis per update
             vec4 uGiGrid[4];
+            vec4 uGiRoom[2];
             mat4 rotation;
             vec4 origin;
             vec4 sunLight;
@@ -601,6 +617,7 @@ static class GiShaders
         layout(set = 0, binding = 5) uniform sampler2D uGiBase;
         layout(set = 0, binding = 6, std430) readonly buffer ProbeList { uint probeList[]; };
         {{Sleep}}
+        {{GridLookup}}
         shared vec4 sRays[{{rays}}];
         shared vec3 sDirs[{{rays}}];
         shared uint sBack, sNear;
@@ -640,7 +657,7 @@ static class GiShaders
             uint entry = probeList[gl_WorkGroupID.x], probe = entry & 0x3FFFFFFFu, id = gl_LocalInvocationID.x, count = gl_WorkGroupSize.x;
             int layer = int(probe % uint(GI_NY)), rest = int(probe / uint(GI_NY));
             int wx = rest % GI_N, wz = (rest / GI_N) % GI_N, c = rest / (GI_N * GI_N);
-            vec4 g0 = uGiGrid[c * 2], g1 = uGiGrid[c * 2 + 1];
+            vec4 g0 = giGridPlace(c), g1 = giGridWindow(c);
             int colX = (int(g1.x) + wx) % GI_N, colZ = (int(g1.y) + wz) % GI_N;
             float base = texelFetch(uGiBase, ivec2(colX, c * GI_N + colZ), 0).r;
             vec3 world = vec3(g0.x + float(wx) * g0.z, base + (float(layer) + 0.5) * g0.w, g0.y + float(wz) * g0.z);
@@ -733,23 +750,26 @@ static class GiShaders
     /// The probe invalidation, run before the trace on a frame whose grids scrolled (or whose bases changed): one invocation per probe. A probe
     /// whose tile still holds another position (the column that left the grid on the far side) gets alpha 0 over its irradiance tile, so neither
     /// the surfaces nor the bounces read the old values until its own update starts it over (with the round robin, up to Phases − 1 frames later).
+    /// The room grid's tiles are left alone while none is placed: placed again where it was, its probes go on from the light they held.
     /// </summary>
     public static readonly string ProbeInvalidate = $$"""
         #version 460
         layout(local_size_x = 64) in;
         const int GI_N = {{GiProbes.Columns}}, GI_NY = {{GiProbes.Layers}}, GI_IRR = {{GiProbes.IrradianceTexels}};
         layout(set = 0, binding = 0, std430) readonly buffer ProbeState { vec4 positions[]; };
-        layout(set = 0, binding = 1, std140) uniform Params { vec4 uGiParams; vec4 uGiGrid[4]; };
+        layout(set = 0, binding = 1, std140) uniform Params { vec4 uGiParams; vec4 uGiGrid[4]; vec4 uGiRoom[2]; };
         layout(set = 0, binding = 2, rgba16f) uniform image2D uIrradiance;
         layout(set = 0, binding = 3) uniform sampler2D uGiBase;
+        {{GridLookup}}
 
         void main()
         {
             uint probe = gl_GlobalInvocationID.x;
             int layer = int(probe % uint(GI_NY)), rest = int(probe / uint(GI_NY));
             int wx = rest % GI_N, wz = (rest / GI_N) % GI_N, c = rest / (GI_N * GI_N);
-            if (c >= {{GiProbes.Cascades}}) return;
-            vec4 g0 = uGiGrid[c * 2], g1 = uGiGrid[c * 2 + 1];
+            if (c >= {{GiProbes.Grids}}) return;
+            vec4 g0 = giGridPlace(c), g1 = giGridWindow(c);
+            if (g0.z <= 0.0) return;
             int colX = (int(g1.x) + wx) % GI_N, colZ = (int(g1.y) + wz) % GI_N;
             float base = texelFetch(uGiBase, ivec2(colX, c * GI_N + colZ), 0).r;
             vec3 world = vec3(g0.x + float(wx) * g0.z, base + (float(layer) + 0.5) * g0.w, g0.y + float(wz) * g0.z);
@@ -788,7 +808,7 @@ static class GiShaders
     const string OffsetLookup = """
         vec3 giProbeOffset(ivec2 tile, float s, float sy)
         {
-            uint code = uint(texelFetch(uGiBase, ivec2(tile.x, GI_CASCADES * GI_N + tile.y), 0).r);
+            uint code = uint(texelFetch(uGiBase, ivec2(tile.x, GI_GRIDS * GI_N + tile.y), 0).r);
             return (vec3(float(code & 255u), float((code >> 8) & 255u), float(code >> 16)) / 127.0 - 1.0) * 0.5 * vec3(s, sy, s);
         }
 
@@ -866,19 +886,22 @@ static class GiShaders
     public static readonly string ProbeOffsetPublish = $$"""
         #version 460
         layout(local_size_x = 64) in;
-        const int GI_N = {{GiProbes.Columns}}, GI_NY = {{GiProbes.Layers}}, GI_CASCADES = {{GiProbes.Cascades}};
+        const int GI_N = {{GiProbes.Columns}}, GI_NY = {{GiProbes.Layers}}, GI_GRIDS = {{GiProbes.Grids}};
         layout(set = 0, binding = 0, std430) readonly buffer ProbeState { vec4 positions[]; };
-        layout(set = 0, binding = 1, std140) uniform Params { vec4 uGiParams; vec4 uGiGrid[4]; };
+        layout(set = 0, binding = 1, std140) uniform Params { vec4 uGiParams; vec4 uGiGrid[4]; vec4 uGiRoom[2]; };
         layout(set = 0, binding = 2, r32f) uniform image2D uBases;
         layout(set = 0, binding = 3, std430) buffer ProbeOffsets { vec4 offsets[]; };
+        {{GridLookup}}
 
         void main()
         {
             uint probe = gl_GlobalInvocationID.x;
             int layer = int(probe % uint(GI_NY)), rest = int(probe / uint(GI_NY));
             int wx = rest % GI_N, wz = (rest / GI_N) % GI_N, c = rest / (GI_N * GI_N);
-            if (c >= GI_CASCADES) return;
-            vec4 g0 = uGiGrid[c * 2], g1 = uGiGrid[c * 2 + 1];
+            if (c >= GI_GRIDS) return;
+            vec4 g0 = giGridPlace(c), g1 = giGridWindow(c);
+            // No room grid placed: its probes keep their offsets for when it is placed there again.
+            if (g0.z <= 0.0) return;
             int colX = (int(g1.x) + wx) % GI_N, colZ = (int(g1.y) + wz) % GI_N;
             float base = imageLoad(uBases, ivec2(colX, c * GI_N + colZ)).r;
             vec3 world = vec3(g0.x + float(wx) * g0.z, base + (float(layer) + 0.5) * g0.w, g0.y + float(wz) * g0.z);
@@ -887,7 +910,7 @@ static class GiShaders
             if (last.w < 0.5 || distance(last.xyz, world) > 0.5) offsets[stateSlot] = vec4(0.0);
             vec3 share = clamp(offsets[stateSlot].xyz / (0.5 * vec3(g0.z, g0.w, g0.z)), -1.0, 1.0);
             uvec3 code = uvec3(round((share + 1.0) * 127.0));
-            imageStore(uBases, ivec2(colX, GI_CASCADES * GI_N + (c * GI_N + colZ) * GI_NY + layer), vec4(float(code.x | (code.y << 8) | (code.z << 16))));
+            imageStore(uBases, ivec2(colX, GI_GRIDS * GI_N + (c * GI_N + colZ) * GI_NY + layer), vec4(float(code.x | (code.y << 8) | (code.z << 16))));
         }
         """;
 
@@ -908,6 +931,7 @@ static class GiShaders
         {
             vec4 uGiParams;
             vec4 uGiGrid[4];
+            vec4 uGiRoom[2];
             mat4 rotation;
             vec4 origin;
             vec4 sunLight;
@@ -920,6 +944,7 @@ static class GiShaders
         layout(set = 0, binding = 4, std430) readonly buffer ProbeList { uint probeList[]; };
         layout(set = 0, binding = 5, std430) buffer ProbeOffsets { vec4 offsets[]; };
         {{Sleep}}
+        {{GridLookup}}
         const float BACK_SHARE = 0.25, MAX_OFFSET = 0.45;
 
         vec3 fibonacci(uint i, uint n)
@@ -969,7 +994,7 @@ static class GiShaders
             uint entry = gl_GlobalInvocationID.x, probe = probeList[entry] & 0x3FFFFFFFu;
             int layer = int(probe % uint(GI_NY)), rest = int(probe / uint(GI_NY));
             int wx = rest % GI_N, wz = (rest / GI_N) % GI_N, c = rest / (GI_N * GI_N);
-            vec4 g0 = uGiGrid[c * 2], g1 = uGiGrid[c * 2 + 1];
+            vec4 g0 = giGridPlace(c), g1 = giGridWindow(c);
             int colX = (int(g1.x) + wx) % GI_N, colZ = (int(g1.y) + wz) % GI_N;
             float base = texelFetch(uGiBase, ivec2(colX, c * GI_N + colZ), 0).r;
             vec3 world = vec3(g0.x + float(wx) * g0.z, base + (float(layer) + 0.5) * g0.w, g0.y + float(wz) * g0.z);

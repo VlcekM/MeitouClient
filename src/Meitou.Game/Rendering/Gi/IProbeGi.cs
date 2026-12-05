@@ -125,8 +125,8 @@ internal interface IProbeGi : IDisposable
 
     /// <summary>
     /// Updates the traced scene and the probes for the eye at <paramref name="eye"/> from the terrain heights, the objects, the foliage, the lamps
-    /// and the fog volumes; the first cascade is the interior grid round <paramref name="interiorFocus"/> when set; <paramref name="characters"/> go
-    /// into the traced scene while it holds the casters.
+    /// and the fog volumes; the room grid is placed round <paramref name="interiorFocus"/> when set; <paramref name="characters"/> go into the
+    /// traced scene while it holds the casters.
     /// </summary>
     void Update(Vector3 eye, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage, WorldLamps? lamps, FogVolumes? fog,
         Vector3? interiorFocus, Characters.CharacterRenderer? characters);

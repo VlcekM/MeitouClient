@@ -14,11 +14,11 @@ namespace Meitou.Game.Rendering.Gi;
 
 /// <summary>
 /// The probe GI (docs/render-gi.md "Probes"): <see cref="Cascades"/> camera-centred grids of <see cref="Columns"/> × <see cref="Columns"/> probe
-/// columns, each <see cref="Layers"/> probes high, standing on the terrain. Every frame each probe traces <see cref="Rays"/> rays into the
-/// <see cref="GiScene"/> and blends them into its tiles of an octahedral irradiance atlas and distance atlas. The world shaders' lighting
-/// (<c>kenshiLight</c>) takes its ambient from them instead of the sky's flat irradiance while <see cref="Enabled"/>. The grids scroll in whole
-/// cells: a probe's tile is its world column modulo the grid (toroidal), so nothing is copied, and a probe that moved starts over. Render thread
-/// only.
+/// columns, each <see cref="Layers"/> probes high, standing on the terrain, and a room grid of the same size round the camera target while it is
+/// in a viewed room. Every frame each probe traces <see cref="Rays"/> rays into the <see cref="GiScene"/> and blends them into its tiles of an
+/// octahedral irradiance atlas and distance atlas. The world shaders' lighting (<c>kenshiLight</c>) takes its ambient from them instead of the
+/// sky's flat irradiance while <see cref="Enabled"/>. The grids scroll in whole cells: a probe's tile is its world column modulo the grid
+/// (toroidal), so nothing is copied, and a probe that moved starts over. Render thread only.
 /// </summary>
 internal sealed unsafe class GiProbes : IDisposable
 {
@@ -41,24 +41,32 @@ internal sealed unsafe class GiProbes : IDisposable
     public const int MaxRays = 64;
 
     /// <summary>
-    /// The probes of a cascade, and of all cascades.
+    /// The room grid's index among the grids (after the cascades), and the grids in all. The room grid is a grid of its own, not the near cascade
+    /// moved into the room: the cascades then stay where they are while it comes and goes with the camera target. As the near cascade's other
+    /// layout, every crossing of a viewed building's edge started all the near probes over, and for the frames until their first blend the street's
+    /// shaded points took the far cascade's probes in the buildings: black wall feet that flickered while the camera panned along the building.
     /// </summary>
-    public const int ProbesPerCascade = Columns * Columns * Layers, Probes = ProbesPerCascade * Cascades;
+    public const int RoomGrid = Cascades, Grids = Cascades + 1;
 
     /// <summary>
-    /// Per cascade: the spacing across, the spacing up, the rays' length.
+    /// The probes of a grid, of the cascades, and of all the grids.
     /// </summary>
-    static readonly (float Spacing, float SpacingY, float RayLength)[] Grid = [(128, 96, 4000), (512, 384, 16000)];
+    public const int ProbesPerCascade = Columns * Columns * Layers, Probes = ProbesPerCascade * Cascades, GridProbes = ProbesPerCascade * Grids;
 
     /// <summary>
-    /// Whether the first cascade's grid is the interior one (32 apart across, 24 up, around the interior's focus).
+    /// Per grid (the cascades, then the room grid): the spacing across, the spacing up, the rays' length.
     /// </summary>
-    bool _interiorGrid;
+    static readonly (float Spacing, float SpacingY, float RayLength)[] Grid = [(128, 96, 4000), (512, 384, 16000), (32, 24, 4000)];
 
     /// <summary>
-    /// The storey (96 units) of the interior's focus; the first cascade's bases are raised to the storey below it.
+    /// Whether the room grid is placed this frame (round the interior's focus).
     /// </summary>
-    int _interiorLevel;
+    bool _roomPlaced;
+
+    /// <summary>
+    /// The storey (96 units) of the interior's focus; the room grid's bases are raised to the storey below it.
+    /// </summary>
+    int _roomLevel;
 
     /// <summary>
     /// The device the probes are traced on.
@@ -94,8 +102,8 @@ internal sealed unsafe class GiProbes : IDisposable
     readonly GpuTexture[] _bases;
 
     /// <summary>
-    /// The rays' results (16 bytes a ray, <see cref="MaxRays"/> per probe) and each probe's state (16 bytes; w 0: unplaced, its first blend starts
-    /// over).
+    /// The rays' results (16 bytes a ray, <see cref="MaxRays"/> per probe of a frame's list) and each probe's state (16 bytes; w 0: unplaced, its
+    /// first blend starts over).
     /// </summary>
     readonly DeviceBuffer _rays, _state;
 
@@ -122,19 +130,24 @@ internal sealed unsafe class GiProbes : IDisposable
     readonly Vector4[] _grid = new Vector4[Cascades * 2];
 
     /// <summary>
-    /// The columns' base heights, by cascade and toroidal row and column: the lowest ground under each column's cell.
+    /// The room grid's two vectors (<c>uGiRoom</c>), as a cascade's in <see cref="_grid"/>; zero (spacing 0) while none is placed.
     /// </summary>
-    readonly float[] _baseHeights = new float[Columns * Columns * Cascades];
+    readonly Vector4[] _room = new Vector4[2];
 
     /// <summary>
-    /// The grid origin each cascade was last placed at, in columns.
+    /// The columns' base heights, by grid and toroidal row and column: the lowest ground under each column's cell.
     /// </summary>
-    readonly (int X, int Z)[] _placed = new (int, int)[Cascades];
+    readonly float[] _baseHeights = new float[Columns * Columns * Grids];
 
     /// <summary>
-    /// Whether each cascade's bases were sampled already.
+    /// The grid origin each grid was last placed at, in columns.
     /// </summary>
-    readonly bool[] _basesPlaced = new bool[Cascades];
+    readonly (int X, int Z)[] _placed = new (int, int)[Grids];
+
+    /// <summary>
+    /// Whether each grid's bases were sampled already; the room grid's are sampled again each time it is placed.
+    /// </summary>
+    readonly bool[] _basesPlaced = new bool[Grids];
 
     /// <summary>
     /// The terrain's fine window the bases were sampled from.
@@ -170,13 +183,6 @@ internal sealed unsafe class GiProbes : IDisposable
     /// The lamps' tiles as the traced light binds them (set with the frame's hit images).
     /// </summary>
     internal DescriptorImageInfo TileImage { get; private set; }
-
-    /// <summary>
-    /// Cascade <paramref name="cascade"/>'s spacing across, spacing up and rays' length: the interior grid's for the first while it is placed, else
-    /// <see cref="Grid"/>'s.
-    /// </summary>
-    (float Spacing, float SpacingY, float RayLength) Layout(int cascade) =>
-        cascade == 0 && _interiorGrid ? (32, 24, Grid[0].RayLength) : Grid[cascade];
 
     #endregion
 
@@ -382,7 +388,7 @@ internal sealed unsafe class GiProbes : IDisposable
         ]);
         _invalidatePipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_invalidateProgram, "gi probe invalidate"));
         Variant(Rays, false, false);
-        int rows = Cascades * Columns * Layers;
+        int rows = Grids * Columns * Layers;
         _irradiance = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, Columns * (IrradianceTexels + 2), rows * (IrradianceTexels + 2),
             Use: TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst | TextureUse.TransferSrc, Name: "gi probe irradiance"));
         _distance = ctx.CreateTexture(new TextureDesc(InternalFormat.Rg16F, Columns * (DistanceTexels + 2), rows * (DistanceTexels + 2),
@@ -392,15 +398,16 @@ internal sealed unsafe class GiProbes : IDisposable
         _bases = new GpuTexture[_ctx.Device.Frames.Count];
         for (int i = 0; i < _bases.Length; i++)
         {
-            _bases[i] = _ctx.CreateTexture(new TextureDesc(InternalFormat.R32F, Columns, Columns * Cascades * (1 + Layers),
+            _bases[i] = _ctx.CreateTexture(new TextureDesc(InternalFormat.R32F, Columns, Columns * Grids * (1 + Layers),
                 Use: TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst, Name: "gi probe bases"));
         }
 
-        _rays = DeviceBuffer.Create(_ctx, (ulong)Probes * MaxRays * 16, BufferUse.Storage, "gi probe rays");
-        _state = DeviceBuffer.Create(_ctx, (ulong)Probes * 16, BufferUse.Storage | BufferUse.TransferDst, "gi probe state");
+        _rays = DeviceBuffer.Create(_ctx, (ulong)GridProbes * MaxRays * 16, BufferUse.Storage, "gi probe rays");
+        _state = DeviceBuffer.Create(_ctx, (ulong)GridProbes * 16, BufferUse.Storage | BufferUse.TransferDst, "gi probe state");
         _lists = new BufferAllocation[_ctx.Device.Frames.Count];
+        const BufferUsageFlags listUse = BufferUsageFlags.StorageBufferBit;
         for (int i = 0; i < _lists.Length; i++)
-            _lists[i] = _ctx.Device.Allocator.CreateBuffer((ulong)Probes * 4, BufferUsageFlags.StorageBufferBit, MemoryKind.Upload, "gi probe list");
+            _lists[i] = _ctx.Device.Allocator.CreateBuffer((ulong)GridProbes * 4, listUse, MemoryKind.Upload, "gi probe list");
 
         // Every probe starts invalid (alpha 0: no surface reads it, no bounce sees it) and unplaced (state w 0: its first blend starts over).
         var cmd = ctx.Device.BeginImmediate();
@@ -416,6 +423,7 @@ internal sealed unsafe class GiProbes : IDisposable
         var g = ctx.Globals;
         g.PublishUniform("uGiParams", () => Params);
         g.PublishUniformArray("uGiGrid", _grid, () => _grid.Length);
+        g.PublishUniformArray("uGiRoom", _room, () => _room.Length);
         g.Publish("uGiIrradiance", () => new SampledTexture(_linear, _irradiance.View()));
         g.Publish("uGiDistance", () => new SampledTexture(_linear, _distance.View()));
         g.Publish("uGiBase", () => new SampledTexture(_nearest, _bases[_slot].View()));
@@ -426,19 +434,21 @@ internal sealed unsafe class GiProbes : IDisposable
     #region Probe lists
 
     /// <summary>
-    /// This frame's share of the probes (every <paramref name="phases"/>-th from <paramref name="phase"/>) into the slot's list. A probe the fog
-    /// hides (<see cref="GiFogHide"/>) is listed only on every <see cref="HiddenPeriod"/>-th of its rounds, with <see cref="GiFogHide.SlowBit"/> set
-    /// (the blend then uses the hysteresis of that many updates).
+    /// This frame's share of the probes (every <paramref name="phases"/>-th from <paramref name="phase"/>) into the slot's list: the cascades',
+    /// and the room grid's while it is placed. A cascade's probe the fog hides (<see cref="GiFogHide"/>) is listed only on every
+    /// <see cref="HiddenPeriod"/>-th of its rounds, with <see cref="GiFogHide.SlowBit"/> set (the blend then uses the hysteresis of that many
+    /// updates).
     /// </summary>
     void BuildList(int phases, int phase, FogVolumes? fog, Vector3 eye, bool scrolled)
     {
         bool hide = HiddenPeriod > 0 && fog is { CullActive: true };
-        if (hide) _fogCache.Update(fog!, eye, scrolled, _grid, _baseHeights, c => (Layout(c).Spacing, Layout(c).SpacingY));
+        if (hide) _fogCache.Update(fog!, eye, scrolled, _grid, _baseHeights, c => (Grid[c].Spacing, Grid[c].SpacingY));
         else _fogCache.Invalidate();
 
-        var list = new Span<uint>((void*)_lists[_slot].Mapped, Probes);
+        var list = new Span<uint>((void*)_lists[_slot].Mapped, GridProbes);
+        Span<float> offsets = [_grid[1].X, _grid[1].Y, _grid[3].X, _grid[3].Y, _room[1].X, _room[1].Y];
         Listed = GiFogHide.List(list, phases, phase, (uint)(Updates / phases), hide ? HiddenPeriod : 0, FarPeriod, _fogCache.HiddenLayers,
-            [_grid[1].X, _grid[1].Y, _grid[3].X, _grid[3].Y]);
+            _roomPlaced ? offsets : offsets[..(Cascades * 2)]);
     }
 
     /// <summary>
@@ -501,14 +511,19 @@ internal sealed unsafe class GiProbes : IDisposable
         public Vector4 Grid0, Grid1, Grid2, Grid3;
 
         /// <summary>
+        /// <see cref="_room"/>: the room grid.
+        /// </summary>
+        public Vector4 Room0, Room1;
+
+        /// <summary>
         /// The frame's random rotation of the ray directions.
         /// </summary>
         public Matrix4x4 Rotation;
 
         /// <summary>
         /// The traced scene's origin (w: the updates so far), the sun's light, the lighting direction, the atmosphere's maps, the objects' albedo (w:
-        /// a ground colour map present), the rays' lengths per cascade with the sleep and hidden periods, the lamps' grid and the far cascade's
-        /// period (y).
+        /// a ground colour map present), the rays' lengths (x the near cascade's and the room grid's, y the far cascade's) with the sleep and hidden
+        /// periods, the lamps' grid and the far cascade's period (y).
         /// </summary>
         public Vector4 Origin, SunLight, LightDir, Maps, Albedo, RayLength, LightGrid, Extra;
 
@@ -540,7 +555,7 @@ internal sealed unsafe class GiProbes : IDisposable
         BuildList(phases, phase, fog, eye, moved);
         int listed = Listed;
         var bases = _bases[_slot];
-        _ctx.Uploads.Write(bases, 0, 0, new PixelRect(0, 0, Columns, Columns * Cascades), MemoryMarshal.AsBytes(_baseHeights.AsSpan()));
+        _ctx.Uploads.Write(bases, 0, 0, new PixelRect(0, 0, Columns, Columns * Grids), MemoryMarshal.AsBytes(_baseHeights.AsSpan()));
 
         var g = _ctx.Globals;
         var block = WriteConstants(scene, g, phases, phase, lamps, out var ground);
@@ -580,44 +595,68 @@ internal sealed unsafe class GiProbes : IDisposable
     }
 
     /// <summary>
-    /// Places each cascade's grid around <paramref name="eye"/> (the first around <paramref name="interiorFocus"/> when set, its bases raised
-    /// to the floor's level) and samples the bases of the columns that scrolled in. True when any grid moved or took new bases.
+    /// Places each cascade's grid around <paramref name="eye"/> and the room grid around <paramref name="interiorFocus"/> when set, and samples the
+    /// bases of the columns that scrolled in. True when any grid moved or took new bases.
     /// </summary>
     bool PlaceGrids(Vector3 eye, HeightSnapshot heights, Vector3? interiorFocus)
     {
+        // The bases only change when a grid scrolls or the terrain's fine window is swapped.
+        bool sameHeights = ReferenceEquals(_placedHeights, heights.Fine);
         bool moved = false;
-        int level = interiorFocus is { } focus ? (int)MathF.Floor(focus.Y / 96) : 0;
-        bool layoutChanged = _interiorGrid != interiorFocus.HasValue || _interiorLevel != level;
-        _interiorGrid = interiorFocus.HasValue;
-        _interiorLevel = level;
-        for (int c = 0; c < Cascades; c++)
-        {
-            var (s, sy, _) = Layout(c);
-            var centre = c == 0 ? interiorFocus ?? eye : eye;
-            int ox = (int)MathF.Floor(centre.X / s) - Columns / 2, oz = (int)MathF.Floor(centre.Z / s) - Columns / 2;
-            _grid[c * 2] = new Vector4(ox * s, oz * s, s, sy);
-            _grid[c * 2 + 1] = new Vector4(Mod(ox, Columns), Mod(oz, Columns), 2 * s, Relocate ? 1 : 0);
+        for (int c = 0; c < Cascades; c++) moved |= PlaceGrid(c, eye, heights, sameHeights, _grid.AsSpan(c * 2, 2));
 
-            // The bases only change when the grid scrolls or the terrain's fine window is swapped.
-            bool sameHeights = ReferenceEquals(_placedHeights, heights.Fine) && (c != 0 || !layoutChanged);
-            if (_placed[c] == (ox, oz) && sameHeights) continue;
-
-            // A column that stays in the window keeps its tile (toroidal) and its height (the snapshot is immutable): only the columns that scrolled
-            // in are sampled.
-            var (oldX, oldZ) = _placed[c];
-            bool keep = sameHeights && _basesPlaced[c];
-            _placed[c] = (ox, oz);
-            _basesPlaced[c] = true;
-            moved = true;
-            SampleBases(heights, c, s, ox, oz, keep, oldX, oldZ);
-        }
-
+        moved |= PlaceRoomGrid(interiorFocus, heights, sameHeights);
         _placedHeights = heights.Fine;
         return moved;
     }
 
     /// <summary>
-    /// The bases of cascade <paramref name="c"/>'s columns at grid origin (<paramref name="ox"/>, <paramref name="oz"/>); with
+    /// The room grid around <paramref name="focus"/>, its bases raised to the storey below the focus; none placed without a focus: the shaders
+    /// then read no room grid (spacing 0) and its tiles keep their light, so placed again where it was its probes go on from it. True when it moved
+    /// or took new bases.
+    /// </summary>
+    bool PlaceRoomGrid(Vector3? focus, HeightSnapshot heights, bool sameHeights)
+    {
+        _roomPlaced = focus.HasValue;
+        if (focus is not { } at)
+        {
+            _room[0] = _room[1] = default;
+            _basesPlaced[RoomGrid] = false;
+            return false;
+        }
+
+        // The bases follow the storey: sampled again when it changes, and when the grid is placed again (the heights may have changed meanwhile).
+        int level = (int)MathF.Floor(at.Y / 96);
+        if (level != _roomLevel) _basesPlaced[RoomGrid] = false;
+
+        _roomLevel = level;
+        return PlaceGrid(RoomGrid, at, heights, sameHeights, _room);
+    }
+
+    /// <summary>
+    /// Grid <paramref name="c"/> around <paramref name="centre"/>: its two vectors into <paramref name="vectors"/>, and the bases of the columns
+    /// that scrolled in. True when it moved or took new bases.
+    /// </summary>
+    bool PlaceGrid(int c, Vector3 centre, HeightSnapshot heights, bool sameHeights, Span<Vector4> vectors)
+    {
+        var (s, sy, _) = Grid[c];
+        int ox = (int)MathF.Floor(centre.X / s) - Columns / 2, oz = (int)MathF.Floor(centre.Z / s) - Columns / 2;
+        vectors[0] = new Vector4(ox * s, oz * s, s, sy);
+        vectors[1] = new Vector4(Mod(ox, Columns), Mod(oz, Columns), 2 * s, Relocate ? 1 : 0);
+        if (_basesPlaced[c] && _placed[c] == (ox, oz) && sameHeights) return false;
+
+        // A column that stays in the window keeps its tile (toroidal) and its height (the snapshot is immutable): only the columns that scrolled
+        // in are sampled.
+        var (oldX, oldZ) = _placed[c];
+        bool keep = sameHeights && _basesPlaced[c];
+        _placed[c] = (ox, oz);
+        _basesPlaced[c] = true;
+        SampleBases(heights, c, s, ox, oz, keep, oldX, oldZ);
+        return true;
+    }
+
+    /// <summary>
+    /// The bases of grid <paramref name="c"/>'s columns at grid origin (<paramref name="ox"/>, <paramref name="oz"/>); with
     /// <paramref name="keep"/> the columns also in the old window (<paramref name="oldX"/>, <paramref name="oldZ"/>) are left as they are.
     /// </summary>
     void SampleBases(HeightSnapshot heights, int c, float s, int ox, int oz, bool keep, int oldX, int oldZ)
@@ -633,7 +672,7 @@ internal sealed unsafe class GiProbes : IDisposable
                 float h = heights.HeightAt(x, z);
                 h = MathF.Min(h, MathF.Min(heights.HeightAt(x + s * 0.4f, z), heights.HeightAt(x - s * 0.4f, z)));
                 h = MathF.Min(h, MathF.Min(heights.HeightAt(x, z + s * 0.4f), heights.HeightAt(x, z - s * 0.4f)));
-                if (c == 0 && _interiorGrid) h = MathF.Max(h, (_interiorLevel - 1) * 96);
+                if (c == RoomGrid) h = MathF.Max(h, (_roomLevel - 1) * 96);
                 _baseHeights[(c * Columns + Mod(oz + k, Columns)) * Columns + Mod(ox + i, Columns)] = h;
             }
         }
@@ -653,6 +692,8 @@ internal sealed unsafe class GiProbes : IDisposable
             Grid1 = _grid[1],
             Grid2 = _grid[2],
             Grid3 = _grid[3],
+            Room0 = _room[0],
+            Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(scene.Origin, Updates),
             SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
@@ -660,7 +701,7 @@ internal sealed unsafe class GiProbes : IDisposable
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(_interiorGrid ? 1 : 0, FarPeriod > 1 ? FarPeriod : 1, 0, 0),
+            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, 0, 0),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),
@@ -709,7 +750,7 @@ internal sealed unsafe class GiProbes : IDisposable
         writes[3] = Sampled(3, &images[1]);
         cmd.BindPipeline(_invalidatePipeline);
         cmd.PushDescriptors(_invalidateProgram, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 4), GpuBindPoint.Compute);
-        cmd.Dispatch((uint)(Probes / 64));
+        cmd.Dispatch((uint)(GridProbes / 64));
         cmd.Barrier(ComputeAfterCompute);
     }
 
@@ -846,7 +887,7 @@ internal sealed unsafe class GiProbes : IDisposable
     {
         if (_offsets is not null) return;
 
-        _offsets = DeviceBuffer.Create(_ctx, (ulong)Probes * 16, BufferUse.Storage | BufferUse.TransferDst, "gi probe offsets");
+        _offsets = DeviceBuffer.Create(_ctx, (ulong)GridProbes * 16, BufferUse.Storage | BufferUse.TransferDst, "gi probe offsets");
         var cmd = _ctx.Device.BeginImmediate();
         _ctx.Device.Vk.CmdFillBuffer(cmd, _ctx.Device.BufferAt(_offsets.Handle.Index), 0, _offsets.Size, 0);
         _ctx.Device.EndImmediate(cmd);
@@ -873,7 +914,7 @@ internal sealed unsafe class GiProbes : IDisposable
         writes[3] = Buffer(3, DescriptorType.StorageBuffer, &offsetInfo);
         cmd.BindPipeline(_publishPipeline);
         cmd.PushDescriptors(_publishProgram, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 4), GpuBindPoint.Compute);
-        cmd.Dispatch((uint)(Probes / 64));
+        cmd.Dispatch((uint)(GridProbes / 64));
         cmd.Barrier(ComputeAfterCompute);
     }
 
@@ -1282,8 +1323,8 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     public string Describe()
     {
-        string state = $"{Cascades} cascades of {Columns}×{Layers}×{Columns} probes ({Layout(0).Spacing:0} and {Grid[1].Spacing:0} apart), "
-            + $"{Rays} rays each, 1/{Phases} a frame, {(Enabled ? "lighting" : "not lighting")}";
+        string state = $"{Cascades} cascades of {Columns}×{Layers}×{Columns} probes ({Grid[0].Spacing:0} and {Grid[1].Spacing:0} apart) "
+            + $"and a room grid ({Grid[RoomGrid].Spacing:0} apart), {Rays} rays each, 1/{Phases} a frame, {(Enabled ? "lighting" : "not lighting")}";
         string hidden = _fogCache.Valid
             ? $"; fog hides {Hidden[0]} + {Hidden[1]} probes (each updated every {HiddenPeriod}th round; "
                 + $"solved {Solves} times, {SolveMs / Math.Max(Solves, 1):0.00} ms each), {Listed} listed this frame"

@@ -131,6 +131,7 @@ static class AtmosphereShaders
         uniform sampler2D uWeatherGround;      // the terrain's whole-world ground colour map: the dust colour (the BIOMES `ground colour` where the object is)
         uniform vec4 uGiParams;       // Meitou probe GI: x on, y strength, z 1 post resolve + 2 reflections, w indoor surface gain (0 bypasses indoor GI; compute has its own params)
         uniform vec4 uGiGrid[4];      // per cascade: the grid's place and spacing (Gi.GiShaders.ProbeSampling)
+        uniform vec4 uGiRoom[2];      // the room grid's place and spacing, as a cascade's (its spacing 0: none placed)
         uniform sampler2D uGiIrradiance, uGiDistance, uGiBase;
         {{Gi.GiShaders.ProbeSampling}}
         uniform vec4 uLightGrid;      // the lamps (docs/render-lights.md): the grid's corner x, z, its cell size, cells per side (0: no lamps)
