@@ -79,7 +79,7 @@ sealed class BuildingSync(GameHost host)
     {
         // Wait while a scene load is in flight: between SwapInSave and SettleNewWorld the new world's snapshot is still empty, and during navmesh
         // staging the runtime overlay already belongs to the incoming world.
-        if (host.ActiveSceneLoad is not null) return;
+        if (host.Transitions.ActiveSceneLoad is not null) return;
 
         if (!ReferenceEquals(_buildingsWorld, host.Session.World))
         {
@@ -739,7 +739,7 @@ sealed class BuildingSync(GameHost host)
     {
         if (host.PopData is not { } d || owner < 0 || owner >= d.Factions.Count) return null;
         if (owner == host.Session.World.Player.Faction)
-            return host.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
+            return host.InterfaceServices.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
 
         var snapshot = host.Session.CurrentSnapshot;
         bool shown = town switch

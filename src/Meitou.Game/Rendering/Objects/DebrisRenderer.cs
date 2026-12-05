@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
+using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
@@ -241,7 +242,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
     /// <summary>
     /// The debris program, both stages native.
     /// </summary>
-    readonly NativeProg _program;
+    readonly ReflectedProgram _program;
 
     /// <summary>
     /// The vertex layout of <see cref="GpuVertex.ObjectSize"/>-byte object vertices: five streams of one buffer.
@@ -261,7 +262,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
         _frame = new NativeFrame(gpu);
         string vertex = NativeShaders.Port(Vertex, NativeShaders.Map(NativeOwn), PushMembers);
         string fragment = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(Fragment, NativeShaders.Map(NativeOwn), PushMembers));
-        _program = new NativeProg(gpu, _frame, vertex, fragment, "debris");
+        _program = new ReflectedProgram(gpu, _frame, vertex, fragment, "debris", FoliageShaders.InstanceLocation);
 
         // The object layout (GpuVertex), its colour at 3 and tangent at 4.
         uint stride = GpuVertex.ObjectSize;

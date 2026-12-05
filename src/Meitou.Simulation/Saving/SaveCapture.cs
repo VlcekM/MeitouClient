@@ -135,40 +135,59 @@ public static partial class SaveCapture
         var builder = prepared ?? PrepareBase(data, loaded, options);
         var game = builder.Game;
         VariableSave.Strip(game);
-        s_memoryPass = new MemoryPass();
-        SavedKit.OwnerNotes = s_memoryPass.Owners;
-        SavedKit.Factions = data.Factions;
+        try
+        {
+            s_memoryPass = new MemoryPass();
+            SavedKit.OwnerNotes = s_memoryPass.Owners;
+            SavedKit.Factions = data.Factions;
 
-        WriteCamera(game, world, data, clock, options);
-        var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
-        WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
-        var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
-        s_memoryPass.TownHands = TownHands(game, data, outposts);
-        var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
-        var written = WritePlayerSquads(builder, world, data, loaded, options, clock, buildings, races);
-        WriteSelection(game, world, written);
-        WriteUniques(game, world, written);
+            WriteCamera(game, world, data, clock, options);
+            var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
+            WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
+            var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
+            s_memoryPass.TownHands = TownHands(game, data, outposts);
+            var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
+            var written = WritePlayerSquads(builder, world, data, loaded, options, clock, buildings, races);
+            WriteSelection(game, world, written);
+            WriteUniques(game, world, written);
 
-        // The NPC platoons: the save's as they are now, and the population's own squads in the world as new platoons (docs/simulation.md "Saves").
-        var fresh = WriteNpcPlatoons(builder, world, data, loaded, options, clock, buildings, races);
+            // The NPC platoons: the save's as they are now, and the population's own squads in the world as new platoons
+            // (docs/simulation.md "Saves").
+            var fresh = WriteNpcPlatoons(builder, world, data, loaded, options, clock, buildings, races);
 
-        // The war states name the campaign platoons by the handles they were just written with.
-        WriteWars(game, world, data, loaded, fresh, outposts);
-        WriteSeparated(game, world, loaded, fresh);
+            // The war states name the campaign platoons by the handles they were just written with.
+            WriteWars(game, world, data, loaded, fresh, outposts);
+            WriteSeparated(game, world, loaded, fresh);
 
-        // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
-        // or sector.
-        WriteWild(builder, world, data, options, clock, buildings, races, campItems);
-        WriteNestTowns(factionsPopulation);
+            // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
+            // or sector.
+            WriteWild(builder, world, data, options, clock, buildings, races, campItems);
+            WriteNestTowns(factionsPopulation);
 
-        options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
-        game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
-        game.TerrainPatches = world.Terrain.Write();
-        WriteMemories(game);
+            options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
+            game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
+            game.TerrainPatches = world.Terrain.Write();
+            WriteMemories(game);
 
-        // Last, as the variables keep their data string ids, whose numbers no later record may count from.
-        VariableSave.Write(game, world, data.Db);
-        return game;
+            // Last, as the variables keep their data string ids, whose numbers no later record may count from.
+            VariableSave.Write(game, world, data.Db);
+            return game;
+        }
+        finally
+        {
+            // A step that throws must not leave this thread's capture context to a later save or item write.
+            ClearCaptureContext();
+        }
+    }
+
+    /// <summary>
+    /// Drops the capture's thread-static context: the memory pass and the item writes' owner notes and factions.
+    /// </summary>
+    static void ClearCaptureContext()
+    {
+        s_memoryPass = null;
+        SavedKit.OwnerNotes = null;
+        SavedKit.Factions = null;
     }
 
     /// <summary>

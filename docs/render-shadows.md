@@ -181,6 +181,16 @@ characters (a longer range filled the instances and cut the trees). A foliage gr
 only for groups they drew): **Observed** (Obedience, 08:00, offscreen) the block held no foliage until its 120-frame rebuild, so the trees cast neither shadows nor beams in the
 fog. The fine terrain grid's ray origin is taken down to the grid under displaced ground, never up onto it (a wall's foot against a cliff the grid passes above).
 
+**Casters not wholly shown.** An object fading in or at its range's edge ([render-objects](render-objects.md#fade-in)) blocks its drawn share
+of the sun: `GiScene.AddObject` writes `WorldObjectRenderer.RayWeight` (the range edge's weight from the eye times the fade in) into bits 8 to 15
+of its records' `Interior` (`GeometryRecord.Fade`, 0: whole) and makes the instance report candidates; the mask's ray (`casterBlocks`) passes
+such a caster, keeps the largest share met with its distance, and a ray nothing whole blocks returns 1 less that share. No noise: the share is
+the same on every pixel of the shadow. The records are not in the top level or the sun map's keys, so a fade rebuilds nothing; the instance's
+flag changes when the fade starts and ends. The sun map, the lamps and the GI take such a caster whole. A tree, bush or rock fading in
+([render-foliage](render-foliage.md#fade-in)) does the same: the foliage block is gathered again within 6 updates of a new group or mesh
+(`FoliageRenderer.AppearGeneration`, `AppearRebuildFrames`), so the plant is in the scene as it starts to show, and `FadeFoliage` writes each
+fading instance's share into the frame's copy of its records.
+
 **Not traced** (they cast no sun shadow while traced): construction sites (drawn clipped by their progress; the whole mesh would cast the finished building), debris
 (bolts, dropped items) and birds (no caster in any mode; the mods' moving meshes are world objects and cast, [modding](modding.md#moving-meshes)), particles, objects past the range or their own part distance (`ObjectStreamer.Instance.Limit`, which the frame does not draw either) or drawn only as impostors, foliage past the shadows' range (nearest first within the instance budget; small foliage and characters under 3 pixels across), grass
 past the reach, characters past the 128 nearest. Landmarks keep their map.

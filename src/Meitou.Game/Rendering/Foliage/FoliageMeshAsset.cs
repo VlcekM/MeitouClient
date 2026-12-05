@@ -37,6 +37,12 @@ sealed class FoliageMeshAsset
     public bool Resident, Failed, Uploading;
 
     /// <summary>
+    /// When it last became <see cref="Resident"/> (<see cref="Environment.TickCount64"/>): the plants of a mesh that comes in after its zone fade
+    /// in from then.
+    /// </summary>
+    public long ResidentAt;
+
+    /// <summary>
     /// When it was last drawn (tick), and the GPU bytes it holds.
     /// </summary>
     public long LastUsed, Bytes;

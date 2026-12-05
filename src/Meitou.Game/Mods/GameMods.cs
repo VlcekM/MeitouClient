@@ -13,7 +13,7 @@ using Meitou.Simulation.Population;
 namespace Meitou.Modding;
 
 /// <summary>
-/// Code mods (docs/modding.md): loaded and initialized once in <see cref="GameHost.BootSimulation"/>, after the data and before the first world's
+/// Code mods (docs/modding.md): loaded and initialized once in <see cref="GameBoot.BootSimulation"/>, after the data and before the first world's
 /// systems; their simulation extensions go into every <see cref="GameSaves.BuildSystems"/>, their interface extensions and notices to the interface,
 /// their debug rows to the F10 menu, and their systems' save data into and out of the save's sidecar files.
 /// </summary>
@@ -508,7 +508,7 @@ sealed class GameMods(GameHost host)
         glows.Current(_frameGlows);
         foreach (var (target, glow) in _frameGlows)
         {
-            long key = host.DrawKey(target.On);
+            long key = host.Characters.DrawKey(target.On);
             crowd.SetGlow(key, target, glow.Colour, glow.Strength, glow.Mode);
             if (glow.ThroughWalls) host.Gpu.ThroughKeys.Add((key, new Vector4(glow.Colour, Math.Clamp(glow.Strength, 0, 1))));
         }
@@ -694,7 +694,7 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
-    /// The mods' key actions, in load order (none without code mods), for the bindings (<see cref="GameHost.UseSavedBindings"/>).
+    /// The mods' key actions, in load order (none without code mods), for the bindings (<see cref="GameBoot.UseSavedBindings"/>).
     /// </summary>
     internal IReadOnlyList<Game.Host.Input.ModKeyAction> KeyActions => Mods?.KeyActions ?? [];
 
@@ -707,7 +707,7 @@ sealed class GameMods(GameHost host)
         var keyActions = KeyActions;
         if (keyActions.Count == 0) return;
 
-        bool playing = host.Player is { TitleOpen: false } && !host.Covered;
+        bool playing = host.Player is { TitleOpen: false } && !host.Transitions.Covered;
         Game.Host.Input.ModKeyContext? context = null;
         foreach (var action in keyActions)
         {

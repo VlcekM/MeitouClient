@@ -287,7 +287,7 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     bool SetupSettled()
     {
-        if (host.Covered || host.Player.TitleOpen)
+        if (host.Transitions.Covered || host.Player.TitleOpen)
         {
             _setupLoadedAt = 0;
             return false;
@@ -367,7 +367,7 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     ControlSnap ControlSnapshot()
     {
-        bool loaded = !host.Covered && !host.Player.TitleOpen;
+        bool loaded = !host.Transitions.Covered && !host.Player.TitleOpen;
         return new ControlSnap(string.Join(',', ControlScreenSet()), ControlScreen(), SettingsPanel is { Visible: true } p ? p.PageName : "", loaded,
             host.Player.UiMode.ToString(), loaded ? host.Session.World.Player.Selection.Count() : 0);
     }
@@ -593,7 +593,7 @@ sealed class AgentChannel(GameHost host)
     string ControlScreen()
     {
         if (SettingsPanel?.Visible == true) return "settings";
-        if (host.Covered) return "loading";
+        if (host.Transitions.Covered) return "loading";
         if (host.Player.TitleOpen) return "title";
         if (host.DebugMenu.DebugMenuOpen) return "debug-menu";
         return host.Player.OpenScreens.Count > 0 ? host.Player.OpenScreens[^1] : "world";
@@ -616,7 +616,7 @@ sealed class AgentChannel(GameHost host)
             w.WriteBoolean("consoleOpen", host.DevConsoleHost.DevConsole.Open);
             if (SettingsPanel is { Visible: true } panel) w.WriteString("settingsPage", panel.PageName);
             else w.WriteNull("settingsPage");
-            if (!host.Covered && !host.Player.TitleOpen) WriteWorldState(w);
+            if (!host.Transitions.Covered && !host.Player.TitleOpen) WriteWorldState(w);
             w.WriteBoolean("paused", host.Session.Simulation.IsPaused);
             w.WriteNumber("speed", host.Session.Simulation.Speed);
             w.WriteString("save", string.IsNullOrEmpty(host.Saves.ReadingFolder) ? null : Path.GetFileName(host.Saves.ReadingFolder.TrimEnd('/',
@@ -638,7 +638,7 @@ sealed class AgentChannel(GameHost host)
         w.WriteNumber("tick", host.Session.ShownTick);   // wait-ready --world: the world has run
         if (first is not null)
         {
-            var at = host.DrawnPosition(first);
+            var at = host.Characters.DrawnPosition(first);
             w.WriteStartObject("player");
             w.WriteString("id", $"c:{first.Id.Slot}.{first.Id.Generation}");
             w.WriteNumber("x", Math.Round(at.X, 1));

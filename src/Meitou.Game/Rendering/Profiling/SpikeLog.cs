@@ -34,11 +34,6 @@ public static class SpikeLog
     static readonly object Gate = new();
 
     /// <summary>
-    /// An empty note list (used nowhere at present).
-    /// </summary>
-    static readonly string[] NoNotes = [];
-
-    /// <summary>
     /// The run's totals per kind of note, for the summary.
     /// </summary>
     static readonly Dictionary<string, Total> Totals = [];

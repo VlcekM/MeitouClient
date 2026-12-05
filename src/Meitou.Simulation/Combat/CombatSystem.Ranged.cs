@@ -390,13 +390,6 @@ public sealed partial class CombatSystem : IProjectileSource
         return scan.Hit;
     }
 
-    /// <summary>
-    /// The gap between two bodies (centre distance minus both footprints), from the last tick's positions.
-    /// </summary>
-    static float Gap(ReadOnlySpan<CharacterHot> prev, CharacterTable table, int a, int b) =>
-        Vector2.Distance(new(prev[a].Position.X, prev[a].Position.Z), new(prev[b].Position.X, prev[b].Position.Z))
-        - CombatTuning.Footprint(table.Cold(a)) - CombatTuning.Footprint(table.Cold(b));
-
     #endregion
 
     #region Controller

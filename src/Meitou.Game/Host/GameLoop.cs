@@ -415,17 +415,17 @@ sealed class GameLoop(GameHost host)
         else if (fullScreen) _screen!.Apply(_screen.ChosenFullScreen, monitor, followWindow: false);
         else if (!host.WorldOptions.SizeGiven && !host.WorldOptions.HiddenWindow)
             ScreenModes.SizeWindow(_window, monitor, _screen!.Resolution);   // maximising would show a hidden window
-        host.BeginLoadingScreen(_display);   // its textures and fonts are made before the window shows
+        host.Loader.BeginLoadingScreen(_display);   // its textures and fonts are made before the window shows
         // The Faithful start shows the original's splash, as the game does before its title, instead of the loading screen (unless the Interface
         // setting turns it off).
-        if (host.Loading is { Faithful: true } && host.Config.SplashScreens && host.OpensOnTitle(interactive: true) && !_headless)
-            host.Loading.StartSplash();
+        if (host.Loader.Screen is { Faithful: true } && host.Config.SplashScreens && host.OpensOnTitle(interactive: true) && !_headless)
+            host.Loader.Screen.StartSplash();
         // The first loading frame is in the swapchain when the window shows, and on screen before the splash closes. Not on Wayland: a window gets
         // its shell role when it shows, and a buffer attached to the surface before that makes the compositor drop the client ("attached a buffer
         // before configure event"), so there the window shows first and takes the compositor's configure before anything is drawn. --hidden-window:
         // drawn and presented as usual, never shown (an unattended run).
         if (_window is null) { }
-        else if (host.WorldOptions.HiddenWindow) host.LoadingFrame();
+        else if (host.WorldOptions.HiddenWindow) host.Loader.LoadingFrame();
         else if (_window.Native?.Wayland is not null)
         {
             _window.IsVisible = true;
@@ -433,10 +433,10 @@ sealed class GameLoop(GameHost host)
         }
         else
         {
-            host.LoadingFrame();
+            host.Loader.LoadingFrame();
             _window.IsVisible = true;
         }
-        host.LoadingFrame();
+        host.Loader.LoadingFrame();
         host.Splash?.Dispose();
 
         // On Windows GLFW's full screen shows the window itself, before the first frame and without focus: borderless until it shows, then the
@@ -453,19 +453,19 @@ sealed class GameLoop(GameHost host)
         {
             if (_sceneRead is not null)
             {
-                host.LoadingStep("scene");
-                if (host.AwaitLoading(_sceneRead) is not { } loaded) return 1;
+                host.Loader.LoadingStep("scene");
+                if (host.Loader.AwaitLoading(_sceneRead) is not { } loaded) return 1;
                 host.Scene = host.OwnedScene = loaded;
             }
-            host.Boot(_display, interactive: true);
+            host.BootHost.Boot(_display, interactive: true);
             host.Sound.AttachAudio();
-            host.BeginWarm();
+            host.Transitions.BeginWarm();
             return null;
         }
-        catch (GameHost.LoadingCancelledException)
+        catch (LoadingHost.LoadingCancelledException)
         {
             Console.WriteLine("loading   cancelled: the window was closed");
-            host.EndLoadingScreen();
+            host.Loader.EndLoadingScreen();
             return 0;
         }
     }
@@ -505,7 +505,7 @@ sealed class GameLoop(GameHost host)
         _meitou = new MeitouToggle(_switches);
         _lowEnd = Environment.GetCommandLineArgs().Contains("--low-end") || host.GameOptions.BenchmarkBaseline
             || host.GameOptions.Benchmark is not null;
-        _runOnly = GameHost.RunOnlyKeys();
+        _runOnly = RunOnlySettings.Keys();
         if (_overlay is null) return;
         var values = WorldFrame.CreateSettingsPanel(_overlay, host.Gpu, host.Render,
             getHour: () => (float)host.Session.Clock.HourOfDay,
@@ -756,14 +756,14 @@ sealed class GameLoop(GameHost host)
     /// <summary>
     /// Photo mode starts only over a running game scene: not the title, a loading cover, a duel, a flight of the cinema or a squad tour.
     /// </summary>
-    bool PhotoAllowed() => !host.Covered && !host.TitleScreen.TitleVisible && !host.Duel.IsDuel && host.SkyArrival is null
+    bool PhotoAllowed() => !host.Transitions.Covered && !host.TitleScreen.TitleVisible && !host.Duel.IsDuel && host.Transitions.SkyArrival is null
         && !host.GameOptions.NoPopulation && !_cinema.Playing && !_cinema.Recording && !_tour.Active;
 
     /// <summary>
     /// Where a character is drawn now (the tracked position, which photo mode freezes); null when it is not in the snapshot.
     /// </summary>
     Vector3? TourPosition(CharacterId id) => host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { } c
-        ? host.TrackedPosition(c) : null;
+        ? host.Characters.TrackedPosition(c) : null;
 
     /// <summary>
     /// Ends the tour or flight: the rig takes the drawn camera back (as the strategy camera), and a flown-to member is followed.
@@ -872,8 +872,8 @@ sealed class GameLoop(GameHost host)
             host.DebugMenu.Profiler.Showing = (FrameProfiler.Mode)(((int)host.DebugMenu.Profiler.Showing + 1) % 3);
         // The camera the cinema left (a cut, a scrub, the end of a flight) goes back to the rig at the first camera input: the free camera at
         // that eye (only it can stand anywhere), or with ; the strategy camera where the view meets the ground. A flight in progress keeps it.
-        if (_tour.Active && GameHost.CameraInput(actions)) EndTour();
-        else if (_cinemaHolds && !_cinema.Playing && GameHost.CameraInput(actions))
+        if (_tour.Active && HostInput.CameraInput(actions)) EndTour();
+        else if (_cinemaHolds && !_cinema.Playing && HostInput.CameraInput(actions))
         {
             _cinemaHolds = false;
             host.Session.Camera.TakeOver(new CameraState(host.Camera.Eye, host.Camera.Forward, Vector3.UnitY, host.Camera.Target, host.Camera.Yaw,
@@ -1014,7 +1014,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnKeyChar(char value)
     {
-        if (host.Covered) return;
+        if (host.Transitions.Covered) return;
         if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DevConsole.Type(value);
         else if (_panel?.Modal == true) _panel.TextInput(value);
         else if (host.Sandbox.SandboxPicker is { Open: true }) host.Sandbox.SandboxPicker.TextInput(value);
@@ -1038,10 +1038,10 @@ sealed class GameLoop(GameHost host)
             ToggleFullScreen();
             return;
         }
-        if (host.Covered)
+        if (host.Transitions.Covered)
         {
-            if (k is SilkKey.Escape or SilkKey.Space) host.SkyArrival?.Skip();
-            host.Loading?.SkipSplash();
+            if (k is SilkKey.Escape or SilkKey.Space) host.Transitions.SkyArrival?.Skip();
+            host.Loader.Screen?.SkipSplash();
             return;
         }
         if (ModalKey(keyboard, k) || ChordKey(keyboard, k) || PhotoKey(k) || InterfaceKey(keyboard, k)) return;
@@ -1297,9 +1297,9 @@ sealed class GameLoop(GameHost host)
     {
         mouse.MouseDown += (m, b) =>
         {
-            if (host.Covered)
+            if (host.Transitions.Covered)
             {
-                host.Loading?.SkipSplash();
+                host.Loader.Screen?.SkipSplash();
                 return;
             }
             PointerDown(KeyMap.Map(b), Pixels(_orbitAnchor ?? m.Position));
@@ -1308,7 +1308,7 @@ sealed class GameLoop(GameHost host)
         mouse.MouseMove += OnMouseMove;
         mouse.Scroll += (m, wheel) =>
         {
-            if (host.Covered || PanelLive() && _panel?.Scroll(wheel.Y) == true) return;
+            if (host.Transitions.Covered || PanelLive() && _panel?.Scroll(wheel.Y) == true) return;
             if (_photo.Active)
             {
                 // Over the panel the wheel steps the setting under it; over the picture it zooms, or sets the fly speed with Alt.
@@ -1343,7 +1343,7 @@ sealed class GameLoop(GameHost host)
         }
 
         host.Player.UiVisible = PanelLive() && !host.GameOptions.NoPopulation;
-        bool select = physical is { } pressed && host.PlayerButton(pressed) == EngineButton.Left;   // the Select button, whichever it is bound to
+        bool select = physical is { } pressed && host.Input.PlayerButton(pressed) == EngineButton.Left;   // the Select button, whichever it is bound to
         if (PanelLive() && physical is { } settingsButton && _panel?.MouseDown(at, settingsButton) == true)
         {
             _panelDrag = true;
@@ -1378,7 +1378,7 @@ sealed class GameLoop(GameHost host)
         {
             // Ctrl and Highlight (Alt) with the right button: pick up / put down and loot (docs/game/ui-input.md, Meitou's carry bindings).
             bool ctrl = Held(SilkKey.ControlLeft, SilkKey.ControlRight);
-            if (host.Player.MouseDown(host.PlayerButton(button), at, _shiftDown, ctrl, host.HighlightHeld())) return;
+            if (host.Player.MouseDown(host.Input.PlayerButton(button), at, _shiftDown, ctrl, host.Input.HighlightHeld())) return;
             host.Session.Input.SetMouseButton(button, true);
         }
     }
@@ -1427,8 +1427,8 @@ sealed class GameLoop(GameHost host)
         }
 
         bool cinemaDrag = _cinema.MouseUp();
-        if (!host.Covered && !cinemaDrag && !_panelDrag && !_profilerClick && !_debugMenuClick && _panel?.Modal != true && physical is { } released)
-            host.Player.MouseUp(host.PlayerButton(released), at, _shiftDown);
+        if (!host.Transitions.Covered && !cinemaDrag && !_panelDrag && !_profilerClick && !_debugMenuClick && _panel?.Modal != true && physical is { } released)
+            host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
         _profilerClick = false;
         _debugMenuClick = false;
         _panel?.MouseUp();
@@ -1445,13 +1445,13 @@ sealed class GameLoop(GameHost host)
         if (_orbitAnchor is not null)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
-            if (_lastMouse is { } prev && !host.Covered && !host.Player.UiCapturesPointer && !host.Player.ModalOpen)
+            if (_lastMouse is { } prev && !host.Transitions.Covered && !host.Player.UiCapturesPointer && !host.Player.ModalOpen)
                 host.Session.Input.AddMouseDelta(p.X - prev.X, p.Y - prev.Y);
             _lastMouse = p;
             return;
         }
         host.Session.Input.SetMousePosition(p.X, p.Y);
-        if (host.Covered)
+        if (host.Transitions.Covered)
         {
             _lastMouse = p;
             return;
@@ -1466,13 +1466,13 @@ sealed class GameLoop(GameHost host)
         if (_photo.Active && _photo.Lights.Dragging) _photo.Lights.Drag(host.Player, Pixels(p));
         if (_photo.Active && _photo.Gizmo.Dragging) _photo.Gizmo.Drag(host.Player, Pixels(p));
         if (_cinema.MouseMove(Pixels(p))
-            || _photo.Active && !host.OrbitHeld()
+            || _photo.Active && !host.Input.OrbitHeld()
                 && (_photo.Poses.Dragging || _photo.Lights.Dragging || _photo.Gizmo.Dragging || _photo.Panel.MouseMove(Pixels(p))))
         {
             _lastMouse = p;
             return;
         }
-        bool hold = _lastMouse is not null && host.MouseLook();
+        bool hold = _lastMouse is not null && host.Input.MouseLook();
         host.Player.MouseMove(Pixels(hold ? _lastMouse!.Value : p));
         if (host.Player.UiCapturesPointer || host.Player.ModalOpen)
         {
@@ -1494,7 +1494,7 @@ sealed class GameLoop(GameHost host)
         }
         if (hold)
         {
-            host.HoldPointer(m, _lastMouse!.Value);
+            host.Input.HoldPointer(m, _lastMouse!.Value);
             return;
         }
         _lastMouse = p;
@@ -1536,14 +1536,14 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.BenchLap(4);
         AdvanceTitleAndArrival(frameDt);
         KeepEyeAboveGround();
-        host.SendView();
+        host.CameraSync.SendView();
         var size = FramebufferSizeNow();
         // Until the warm-up's frames run smoothly the water reflection draws everything and the sky its cloud volume, so their pipelines are made
         // under the cover (ReflectionPass.Warm, SkyClouds.Warm).
-        bool warmPasses = host.Warming && host.SmoothSeconds == 0;
+        bool warmPasses = host.Transitions.Warming && host.Transitions.SmoothSeconds == 0;
         if (host.Gpu.Reflection is { } reflection) reflection.Warm = warmPasses;
         host.Gpu.Sky.Clouds.Warm = warmPasses;
-        host.UpdateView(size.X, size.Y);
+        host.CameraSync.UpdateView(size.X, size.Y);
         FollowFrameGeneration();
         var pointer = PreparePointer(takeFile);
         host.PlayBench.BenchLap(5);
@@ -1559,7 +1559,7 @@ sealed class GameLoop(GameHost host)
             _quit = true;
         }
         // The limit is on presented frames: with frame generation on every rendered frame brings a generated one, so the render rate is half of it.
-        if (!_display.VSync && _fpsLimit > 0) GameHost.Limit(_frame, now, (_frameGen is { Enabled: true } ? 2.0 : 1.0) / _fpsLimit);
+        if (!_display.VSync && _fpsLimit > 0) GameLoop.Limit(_frame, now, (_frameGen is { Enabled: true } ? 2.0 : 1.0) / _fpsLimit);
         return true;
     }
 
@@ -1570,9 +1570,9 @@ sealed class GameLoop(GameHost host)
     double BeginFrameTime(double dt)
     {
         // The last frame was drawn under the loading screen: a scene load's next stage may run, the warm-up counts it.
-        if (host.Covered) host.CoveredFrame(dt);
-        host.AdvanceSkyArrival(dt);
-        if (host.GameOptions.QuitAfter is not null && host.TitleScreen.TitleVisible && !host.Covered)
+        if (host.Transitions.Covered) host.Transitions.CoveredFrame(dt);
+        host.Transitions.AdvanceSkyArrival(dt);
+        if (host.GameOptions.QuitAfter is not null && host.TitleScreen.TitleVisible && !host.Transitions.Covered)
         {
             host.MenuFrames++;
             host.MenuFrameSeconds += dt;
@@ -1616,16 +1616,16 @@ sealed class GameLoop(GameHost host)
         }
         // Edge scrolling (the game's default): the pointer at the edge of the window pans the camera, unless something else has the pointer.
         host.Session.Camera.Settings.EdgeScroll = host.Config.EdgeScroll != false;
-        bool edgeOff = host.Covered || host.TitleScreen.TitleVisible || _panel?.Modal == true || host.AgentChannel.InterfaceHidden
+        bool edgeOff = host.Transitions.Covered || host.TitleScreen.TitleVisible || _panel?.Modal == true || host.AgentChannel.InterfaceHidden
             || _cinemaHolds || _cinema.EditorVisible;
         host.Session.Camera.Strategy.EdgePointer = edgeOff ? null : _window is null ? null : WindowPointer.InWindow(_window);
-        host.UpdateCameraLeash(_cinemaHolds || _tour.Active);
+        host.CameraSync.UpdateCameraLeash(_cinemaHolds || _tour.Active);
         host.Session.World.Profile.Enabled = host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off }
             || host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
-        host.UpdateLoadingPause();
+        host.CameraSync.UpdateLoadingPause();
 
         // TICKS HAPPEN HERE!
-        if (!host.Covered) host.Session.Advance(frameDt);   // loading and arrival preserve the loaded world's exact time
+        if (!host.Transitions.Covered) host.Session.Advance(frameDt);   // loading and arrival preserve the loaded world's exact time
 
         host.Duel.DuelHoldClock();
         double advanceMs = Stopwatch.GetElapsedTime(a0).TotalMilliseconds;
@@ -1633,14 +1633,14 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.PlayBenchUpdated(advanceMs);   // before SimProfile, which clears the world's tick profile
         if (host.DebugMenu.Profiler is not null) _simProfile.SimProfile(host.DebugMenu.Profiler, advanceMs);   // F12's sim row and its parts
         host.PlayBench.BenchLap(1);
-        host.WorldNews();
+        host.News.Pump();
         host.Saves.HandleSaves(frameDt);   // a quicksave or quickload asked for by a key, the autosave: between ticks, none in flight
         host.NewGame.HandleNewGame();
         host.NewGame.HandleMainMenu();
-        host.StepSceneLoad();
+        host.Transitions.StepSceneLoad();
         host.AnimSeconds += frameDt;
         host.AnimClock = true;
-        host.UpdateNav();
+        host.NavStreamer.UpdateNav();
         host.DebugOverlays.UpdateNavOverlay();
         host.DebugOverlays.UpdateInspectorOverlay();
         host.TownRangeRing.Update();
@@ -1654,8 +1654,8 @@ sealed class GameLoop(GameHost host)
     void MoveCamera(double dt)
     {
         host.AgentWorld.ControlCameraMoveTick();   // a timed `camera ... --over` move, before the camera is drawn
-        if (_photo.Active && (host.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
-        if (!_cinemaHolds) host.ApplyCamera(host.Session.CameraAt());
+        if (_photo.Active && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
+        if (!_cinemaHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
         ResetLensOnLeavingFree();
         _cinema.Advance(_cinema.FrameTime(dt));   // a flight through the keys moves the camera (and takes it from the rig)
         // The camera effects (docs/render-post.md "Camera effects order"): for these cameras, never over the title.
@@ -1667,7 +1667,7 @@ sealed class GameLoop(GameHost host)
             foliage.NearFade.Gameplay = !host.WorldOptions.Post.CinematicView && !host.TitleScreen.TitleVisible && !_photo.Active;
         _photo.Apply();
         if (_tour.Active && !_tour.Advance(dt, host.Camera, TourPosition)) EndTour();
-        host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.LoadAhead;   // the streaming loads the landing view during the flight or the load
+        host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.Transitions.LoadAhead;   // the streaming loads the landing view during the flight or the load
         host.Session.ViewEye = _cinemaHolds ? host.Camera.Eye : null;   // the simulation's far cadence follows the flying camera, not the rig it left
         host.Session.StorageLevelsApply = host.Player.UiMode == Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
         host.Gpu.CameraFlying = _tour.Moving;   // the far shadow cascades wait for the landing (docs/render-shadows.md "Flights")
@@ -1676,8 +1676,8 @@ sealed class GameLoop(GameHost host)
                 ? [.. host.Session.CurrentSnapshot.PlayerSquads.SelectMany(s => s.Members).Select(TourPosition).OfType<Vector3>()]
             : [.. host.Player.PortraitBar.SquadBarMembers().Select(c => TourPosition(c.Id)).OfType<Vector3>()];
         // A load's destination is a kept point too: the grass walk follows the eye and the kept points only, and its pages can be made during the climb.
-        if (host.LoadAhead is { } destination) host.Gpu.Kept = [.. host.Gpu.Kept, destination];
-        host.ViewAspect = FramebufferSizeNow().X / (float)Math.Max(FramebufferSizeNow().Y, 1);   // headless: no window, the size asked for
+        if (host.Transitions.LoadAhead is { } destination) host.Gpu.Kept = [.. host.Gpu.Kept, destination];
+        host.CameraSync.ViewAspect = FramebufferSizeNow().X / (float)Math.Max(FramebufferSizeNow().Y, 1);   // headless: no window, the size asked for
     }
 
     /// <summary>
@@ -1697,7 +1697,7 @@ sealed class GameLoop(GameHost host)
     void PlaceSceneCameras()
     {
         // A flight puts the focus on where it lands from the first frame (the towns there populate during the flight), not on the arc.
-        host.SendFocus(_tour.Active && _tour.Current is { } landing && TourPosition(landing) is { } landingAt ? landingAt
+        host.CameraSync.SendFocus(_tour.Active && _tour.Current is { } landing && TourPosition(landing) is { } landingAt ? landingAt
             : _cinemaHolds ? host.Camera.Target : null);
         if (!_cinemaHolds) host.Sandbox.SandboxFollowCamera();
         if (!_cinemaHolds) host.Sandbox.FollowCamera();
@@ -1712,12 +1712,12 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void AdvanceTitleAndArrival(double frameDt)
     {
-        if (host.TitleScreen.TitleVisible && !host.Warming) host.TitleScreen.TitleBattle?.Advance(frameDt);
-        if (host.SkyArrival is not null)
+        if (host.TitleScreen.TitleVisible && !host.Transitions.Warming) host.TitleScreen.TitleBattle?.Advance(frameDt);
+        if (host.Transitions.SkyArrival is not null)
         {
-            host.ApplyCamera(host.Session.Camera.Current);
+            host.CameraSync.ApplyCamera(host.Session.Camera.Current);
             host.TitleScreen.ApplyTitleCamera();
-            host.ApplySkyArrival();
+            host.Transitions.ApplySkyArrival();
         }
     }
 
@@ -1727,7 +1727,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void KeepEyeAboveGround()
     {
-        if (host.SkyArrival is not null || host.TitleScreen.TitleVisible || !(_tour.Active || !host.Session.Camera.IsFree && !_cinemaHolds)) return;
+        if (host.Transitions.SkyArrival is not null || host.TitleScreen.TitleVisible || !(_tour.Active || !host.Session.Camera.IsFree && !_cinemaHolds)) return;
         var eye = host.Camera.Eye;
         float shortfall = host.Session.Camera.EyeGroundAt(eye.X, eye.Z, eye.Y) + Data.World.KenshiCamera.EyeClearance(host.Camera.Distance) - eye.Y;
         // Over a hair only: at the clearance's edge the ground read under the eye wavers by a few ten-thousandths frame to frame, and lifting by
@@ -1750,7 +1750,7 @@ sealed class GameLoop(GameHost host)
         StepControlPointer();
         // Rotation over on Linux: the pointer is let go where it was locked, in the cursor mode it had before, and before its position is read
         // (still locked, GLFW reports its virtual position, and the pointer was drawn there for a frame). The next move starts afresh.
-        if (_orbitAnchor is not null && !host.MouseLook())
+        if (_orbitAnchor is not null && !host.Input.MouseLook())
         {
             _orbitAnchor = null;
             _lastMouse = null;
@@ -1760,15 +1760,15 @@ sealed class GameLoop(GameHost host)
             : Pixels(_orbitAnchor ?? pointerMouse.Position);
         host.DevConsoleHost.ConsolePointer = pointerAt;
         host.Player.CtrlHeld = Held(SilkKey.ControlLeft, SilkKey.ControlRight);
-        host.Player.AltHeld = host.HighlightHeld();
+        host.Player.AltHeld = host.Input.HighlightHeld();
         host.ScreenshotRequested = host.Player.GateScreenshot(host.ScreenshotRequested);
         bool highlighting = Highlight(takeFile);
-        bool pointerWorld = (pointerMouse is not null || _headless && host.DevConsoleHost.HeadlessMouse is not null) && !host.Covered
+        bool pointerWorld = (pointerMouse is not null || _headless && host.DevConsoleHost.HeadlessMouse is not null) && !host.Transitions.Covered
             && !host.GameOptions.NoPopulation
             && !(PanelLive() && _panel?.Contains(pointerAt) == true) && !_cinema.Contains(pointerAt);
         // Photo mode flies the free camera too, but its panel is worked with the pointer: hidden only while the view is turned or the panel is.
         bool freeLook = pointerWorld && host.Session.Camera.IsFree && !host.Player.ModalOpen
-            && (!_photo.Active || !_photo.PanelShown || host.OrbitHeld());
+            && (!_photo.Active || !_photo.PanelShown || host.Input.OrbitHeld());
         Outline(takeFile, highlighting, pointerWorld);
         return new FramePointer(pointerMouse, pointerAt, pointerWorld, freeLook);
     }
@@ -1782,8 +1782,8 @@ sealed class GameLoop(GameHost host)
         if (_itemLabelGrab is not { } grab) return;
 
         var labels = host.Player.GroundItemPicks;
-        bool enabled = _windowFocused && !host.Covered && PanelLive() && !host.GameOptions.NoPopulation && !_photo.Active
-            && _orbitAnchor is null && !host.MouseLook() && _panel?.Modal != true && !host.Player.ModalOpen && !host.Player.TitleOpen
+        bool enabled = _windowFocused && !host.Transitions.Covered && PanelLive() && !host.GameOptions.NoPopulation && !_photo.Active
+            && _orbitAnchor is null && !host.Input.MouseLook() && _panel?.Modal != true && !host.Player.ModalOpen && !host.Player.TitleOpen
             && labels.HighlightFocus is not null && ItemLabelModifierHeld();
         bool overLabel = enabled && labels.LabelAt(at) is not null && _panel?.Contains(at) != true && !_cinema.Contains(at)
             && !host.Player.OverHud(at);
@@ -1795,7 +1795,7 @@ sealed class GameLoop(GameHost host)
     /// <summary>
     /// A physical Alt key is down and the player's bound Highlight action is held.
     /// </summary>
-    bool ItemLabelModifierHeld() => host.HighlightHeld() && Held(SilkKey.AltLeft, SilkKey.AltRight);
+    bool ItemLabelModifierHeld() => host.Input.HighlightHeld() && Held(SilkKey.AltLeft, SilkKey.AltRight);
 
     /// <summary>
     /// Headless: the pointer is the control channel's <c>mouse &lt;x&gt; &lt;y&gt;</c> (none until it is given).
@@ -1805,7 +1805,7 @@ sealed class GameLoop(GameHost host)
         if (!_headless || host.DevConsoleHost.HeadlessMouse is not { } fedMouse || _appliedHeadlessMouse == fedMouse) return;
         _appliedHeadlessMouse = fedMouse;
         host.Session.Input.SetMousePosition(fedMouse.X, fedMouse.Y);
-        if (!host.Covered && !(PanelLive() && _panel?.MouseMove(fedMouse) == true) && !_cinema.MouseMove(fedMouse)) host.Player.MouseMove(fedMouse);
+        if (!host.Transitions.Covered && !(PanelLive() && _panel?.MouseMove(fedMouse) == true) && !_cinema.MouseMove(fedMouse)) host.Player.MouseMove(fedMouse);
     }
 
     /// <summary>
@@ -1821,13 +1821,13 @@ sealed class GameLoop(GameHost host)
             case 'm':
                 if (_headless) host.DevConsoleHost.HeadlessMouse = at;
                 host.Session.Input.SetMousePosition(at.X, at.Y);
-                if (!host.Covered && !(PanelLive() && _panel?.MouseMove(at) == true) && !_cinema.MouseMove(at)) host.Player.MouseMove(at);
+                if (!host.Transitions.Covered && !(PanelLive() && _panel?.MouseMove(at) == true) && !_cinema.MouseMove(at)) host.Player.MouseMove(at);
                 break;
             case 'd':
-                if (!host.Covered) PointerDown(KeyMap.Map(right ? SilkButton.Right : SilkButton.Left), at);
+                if (!host.Transitions.Covered) PointerDown(KeyMap.Map(right ? SilkButton.Right : SilkButton.Left), at);
                 break;
             case 'u':
-                if (!host.Covered) PointerUp(KeyMap.Map(right ? SilkButton.Right : SilkButton.Left), at);
+                if (!host.Transitions.Covered) PointerUp(KeyMap.Map(right ? SilkButton.Right : SilkButton.Left), at);
                 break;
         }
     }
@@ -1837,7 +1837,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool Highlight(string? takeFile)
     {
-        bool highlighting = _highlightHeld && _windowFocused && !host.Covered && !host.Session.Camera.IsFree &&
+        bool highlighting = _highlightHeld && _windowFocused && !host.Transitions.Covered && !host.Session.Camera.IsFree &&
             _panel?.Modal != true && !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinemaHolds && !_cinema.EditorVisible;
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
         host.Player.GroundItemPicks.HighlightFocus = highlighting && !host.ScreenshotRequested && takeFile is null ? host.Camera.Target : null;
@@ -1854,14 +1854,14 @@ sealed class GameLoop(GameHost host)
         bool outlining = host.Config.HoverOutline && outlines;
         if (outlining && highlighting)
             host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, PointerView.HighlightRadius)
-                .Select(t => (host.DrawKey(t.Id), t.Colour))];
+                .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
         else
             host.Gpu.HoverKeys = outlining && pointerWorld && host.Player.PointerPanel.HoverTarget is { } hover
-                ? [(host.DrawKey(hover.Id), hover.Colour)] : [];
+                ? [(host.Characters.DrawKey(hover.Id), hover.Colour)] : [];
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
-            host.Gpu.HoverKeys = [(host.DrawKey(chosen), PhotoPanel.ChosenOutline)];
+            host.Gpu.HoverKeys = [(host.Characters.DrawKey(chosen), PhotoPanel.ChosenOutline)];
         host.Gpu.OutlinedBuildings = outlines && host.Config.BuildingOutline
             ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
     }
@@ -1884,13 +1884,13 @@ sealed class GameLoop(GameHost host)
         var backbuffer = PrepareTargets(size, takeFile, out var uiTarget);
         host.DebugMenu.Profiler?.BeginFrame();
         // A scene load draws only the loading screen; the warm-up draws whole frames under it (the first frames of a new place build what it needs).
-        bool covered = host.Covered;
+        bool covered = host.Transitions.Covered;
         DrawWorldOrSky(size, covered);
         StageClock.UiPart(StageClock.UiWorldEnd);
         // MEITOU_DIAG_SUBMIT=1 (issue #108): the world submitted and finished before the interface draws, and the interface before the present.
         if (GpuContext.DiagSubmit) _display.Context.SubmitAndWait();
         // The sky arrival's fade to and from black, over the world and under everything else.
-        if (host.SkyArrival is { Fade: > 0 } fading && _overlay is not null)
+        if (host.Transitions.SkyArrival is { Fade: > 0 } fading && _overlay is not null)
         {
             _overlay.Rect(0, 0, size.X, size.Y, new Vector4(0, 0, 0, fading.Fade));
             _overlay.Flush(size.X, size.Y);
@@ -1972,7 +1972,7 @@ sealed class GameLoop(GameHost host)
             _frameGen = FrameGenerationSetup.CreateFrameGenerator(_display);
         }
         bool frameGenWanted = _frameGenerationLoaded != FrameGenerationMethod.Off
-            && !host.Covered && !host.TitleHidesWorld && !host.ScreenshotRequested && !host.FeedbackCapture.FeedbackShotRequested && takeFile is null
+            && !host.Transitions.Covered && !host.Transitions.TitleHidesWorld && !host.ScreenshotRequested && !host.FeedbackCapture.FeedbackShotRequested && takeFile is null
             && !_photo.WorldMarksShown;   // photo mode's marks and gizmos follow the real frames only (PhotoMode.WorldMarksShown)
         _frameGen?.BeginFrame(frameGenWanted, size.X, size.Y);
         host.Gpu.Post!.FrameGen = _frameGen;
@@ -1988,10 +1988,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void DrawWorldOrSky(Vector2D<int> size, bool covered)
     {
-        bool sceneLoading = host.ActiveSceneLoad is not null;
+        bool sceneLoading = host.Transitions.ActiveSceneLoad is not null;
         // Under the cover the streams take bigger shares of a frame (smooth frames do not matter there), until the warm-up's content is ready: its
         // run of smooth frames is then measured at the play budgets.
-        bool streamsCovered = covered && !(host.Warming && host.ReadySeconds > 0);
+        bool streamsCovered = covered && !(host.Transitions.Warming && host.Transitions.ReadySeconds > 0);
         if (host.Gpu.Characters is { } coveredCharacters) coveredCharacters.Covered = streamsCovered;
         if (host.Gpu.Foliage is { } coveredFoliage) coveredFoliage.Covered = streamsCovered;
         if (host.Gpu.Objects is { } coveredObjects) coveredObjects.Covered = streamsCovered;
@@ -1999,26 +1999,26 @@ sealed class GameLoop(GameHost host)
         // The loading screen follows the interface's mode as it is now (the settings can switch it at any time); only the Faithful mode counts loads.
         bool faithfulUi = host.Player.UiMode == Data.Ui.UiMode.Faithful;
         // Behind the Faithful title nothing is drawn, so nothing loads: the waiting requests would hold an empty bar up.
-        host.LoadBar.Update(faithfulUi && !host.TitleHidesWorld ? host.PendingLoads() : 0);
-        host.Player.LoadBar = host.LoadBar;
-        if (host.Loading is not null) (host.Loading.LoadBar, host.Loading.Faithful) = (host.LoadBar, faithfulUi);
-        if (sceneLoading && host.SkyArrival is { AtStars: true })
-            WorldFrame.DrawLoadingSky(host.Gpu, host.Scene, host.Camera, size.X, size.Y, host.PresentationHour ?? 0, (float)host.AnimSeconds,
+        host.Loader.LoadBar.Update(faithfulUi && !host.Transitions.TitleHidesWorld ? host.Loader.PendingLoads() : 0);
+        host.Player.LoadBar = host.Loader.LoadBar;
+        if (host.Loader.Screen is not null) (host.Loader.Screen.LoadBar, host.Loader.Screen.Faithful) = (host.Loader.LoadBar, faithfulUi);
+        if (sceneLoading && host.Transitions.SkyArrival is { AtStars: true })
+            WorldFrame.DrawLoadingSky(host.Gpu, host.Scene, host.Camera, size.X, size.Y, host.Transitions.PresentationHour ?? 0, (float)host.AnimSeconds,
                 host.WorldOptions.FogDistance);
-        else if (host.TitleHidesWorld) ClearBackbuffer(size);
-        else if (!sceneLoading || host.SkyArrival is not null)
+        else if (host.Transitions.TitleHidesWorld) ClearBackbuffer(size);
+        else if (!sceneLoading || host.Transitions.SkyArrival is not null)
         {
             // The duel's laps and recorded flights replay exactly, and the play benchmark is deterministic from its save: their ticks stay in step
             // with the frame.
-            host.TickAhead = !covered && host.SkyArrival is null && !host.Duel.IsDuel && !_cinema.Recording
-                && host.GameOptions.PlayBench is null && host.TickAheadWanted();
-            host.DrawWorld(size.X, size.Y);
-            host.TickAhead = false;
+            host.FrameRunner.TickAhead = !covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !_cinema.Recording
+                && host.GameOptions.PlayBench is null && host.FrameRunner.TickAheadWanted();
+            host.FrameRunner.DrawWorld(size.X, size.Y);
+            host.FrameRunner.TickAhead = false;
         }
     }
 
     /// <summary>
-    /// Black in place of the world, for a frame the interface covers whole (<see cref="GameHost.TitleHidesWorld"/>).
+    /// Black in place of the world, for a frame the interface covers whole (<see cref="SceneTransitions.TitleHidesWorld"/>).
     /// </summary>
     void ClearBackbuffer(Vector2D<int> size)
     {
@@ -2035,9 +2035,9 @@ sealed class GameLoop(GameHost host)
     void DrawInterface(Vector2D<int> size, bool covered, bool shot, bool take, bool feedbackShot)
     {
         // Hidden by F7, the cinema's clean picture and in recorded frames.
-        bool revealing = host.Loading is { Exiting: true } && host.ActiveSceneLoad is null && !host.Warming && host.SkyArrival is null;
+        bool revealing = host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming && host.Transitions.SkyArrival is null;
         // Bake/upload menu surfaces, fonts and pipelines behind the opaque cover, before timing the reveal.
-        bool warmTitleUi = host.Warming && host.Player.TitleOpen && host.SkyArrival is null;
+        bool warmTitleUi = host.Transitions.Warming && host.Player.TitleOpen && host.Transitions.SkyArrival is null;
         bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmTitleUi);
         host.Player.UiVisible = ui && !host.GameOptions.NoPopulation;
         host.ScreenshotRequested = false;
@@ -2076,7 +2076,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void DrawHud(Vector2D<int> size, bool ui, bool covered, bool take)
     {
-        if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.DrawMarkers(_overlay, size.X, size.Y);
+        if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.Characters.DrawMarkers(_overlay, size.X, size.Y);
         StageClock.UiPart(StageClock.UiMarkers);
         if (!host.GameOptions.NoPopulation && !covered && _panel?.Modal != true) host.Player.Steer();
         StageClock.UiPart(StageClock.UiSteer);
@@ -2150,15 +2150,15 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void DrawLoadingCover(Vector2D<int> size, bool covered, GpuTexture uiTarget)
     {
-        if (covered && host.Loading is not null && host.LoadingOverlay is not null)
+        if (covered && host.Loader.Screen is not null && host.Loader.Overlay is not null)
         {
-            host.LoadingOverlay.Target = uiTarget;
-            if (host.SkyArrival is null) host.Loading.Draw(size.X, size.Y);
-            else if (host.Loading.Exiting
-                    || host.SkyArrival is { AtStars: true, Arriving: false } && host.ActiveSceneLoad?.Clock.Elapsed.TotalSeconds >= 2)
-                host.Loading.Draw(size.X, size.Y, background: false);
+            host.Loader.Overlay.Target = uiTarget;
+            if (host.Transitions.SkyArrival is null) host.Loader.Screen.Draw(size.X, size.Y);
+            else if (host.Loader.Screen.Exiting
+                    || host.Transitions.SkyArrival is { AtStars: true, Arriving: false } && host.Transitions.ActiveSceneLoad?.Clock.Elapsed.TotalSeconds >= 2)
+                host.Loader.Screen.Draw(size.X, size.Y, background: false);
         }
-        else host.Loading?.ReleaseWhenGone();
+        else host.Loader.Screen?.ReleaseWhenGone();
     }
 
     /// <summary>
@@ -2317,7 +2317,7 @@ sealed class GameLoop(GameHost host)
             + $"{snapshot.Characters.Count(c => c.Appearance is not null)} drawable; "
             + $"per frame: simulation advance {host.AdvanceTotal / Math.Max(_totalFrames, 1):0.000} ms ({host.Session.Simulation.TotalTicks} ticks, "
             + $"{host.AdvanceTotal / Math.Max(host.Session.Simulation.TotalTicks, 1):0.000} ms per tick), "
-            + $"host draw-list fill {host.FillTotal / Math.Max(host.FillCalls, 1):0.000} ms, "
+            + $"host draw-list fill {host.Characters.FillTotal / Math.Max(host.Characters.FillCalls, 1):0.000} ms, "
             + $"world draw cpu {_drawTotal / Math.Max(_totalFrames, 1):0.00} ms, "
             + $"{characters}");
         if (host.Sound.Audio is not null)
@@ -2402,7 +2402,7 @@ sealed class GameLoop(GameHost host)
                     post.ResetHistory();
                     for (int i = 0; i <= warm; i++)
                     {
-                        host.DrawWorld(tw, th);
+                        host.FrameRunner.DrawWorld(tw, th);
                         context.EndFrame();   // headless frames: the window's own frame was presented already
                     }
                     context.Finish();
@@ -2462,7 +2462,7 @@ sealed class GameLoop(GameHost host)
             post.ResetHistory();
             for (int i = 0; i <= warm; i++)
             {
-                host.DrawWorld(width, height);
+                host.FrameRunner.DrawWorld(width, height);
                 context.EndFrame();   // headless frames: the window's own frame was presented already
             }
             context.Finish();
@@ -2571,7 +2571,7 @@ sealed class GameLoop(GameHost host)
         _itemLabelGrab?.Update(false);
         host.DebugMenu.Profiler?.Dispose();
         host.Player.DisposeUi();
-        host.EndLoadingScreen();
+        host.Loader.EndLoadingScreen();
         _overlay?.Dispose();
         if (host.Gpu.Post is { } postChain) postChain.FrameGen = null;
         _frameGen?.Dispose();   // before the display: it configures the layer's swapchain
@@ -2620,6 +2620,17 @@ sealed class GameLoop(GameHost host)
     /// The config key of a look switch's label.
     /// </summary>
     static string SwitchKey(string label) => SettingsMenu.SwitchKeyPrefix + label;
+
+    /// <summary>
+    /// Waits until <paramref name="period"/> has passed since <paramref name="start"/>: sleeps most of it, spins the last 1.5 ms.
+    /// </summary>
+    internal static void Limit(Stopwatch clock, double start, double period)
+    {
+        double end = start + period;
+        double remaining = end - clock.Elapsed.TotalSeconds;
+        if (remaining > 0.002) Thread.Sleep(TimeSpan.FromSeconds(remaining - 0.0015));
+        while (clock.Elapsed.TotalSeconds < end) Thread.SpinWait(64);
+    }
     #endregion
 
 }

@@ -22,6 +22,12 @@ sealed class FoliageGroup
     public required float BaseRange, Transition;
 
     /// <summary>
+    /// When the group's plants were first laid out (<see cref="Environment.TickCount64"/>): they fade in from then
+    /// (<c>FoliageRenderer.AppearGain</c>). A zone laid out again gives the groups it already had their first time.
+    /// </summary>
+    public long LaidOut;
+
+    /// <summary>
     /// Placed by a FAR layer (<see cref="FoliageLayout.IsFarLayer"/>).
     /// </summary>
     public required bool Far;
