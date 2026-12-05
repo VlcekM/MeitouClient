@@ -48,8 +48,8 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 357,
-    "areas": "Code mods, Shown text, Hauling"
+    "commits": 364,
+    "areas": "GameHost, Shown text, Code mods"
   },
   "robgreen490": {
     "commits": 4,
@@ -64,8 +64,8 @@
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 27,
-    "areas": "Meitou.Lua, Code mods, Settings window"
+    "commits": 30,
+    "areas": "Meitou.Lua, Armour clipping, Settings window"
   },
   "dk853": {
     "commits": 3,
