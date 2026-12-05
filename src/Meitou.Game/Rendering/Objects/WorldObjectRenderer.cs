@@ -1697,6 +1697,26 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     }
 
     /// <summary>
+    /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
+    /// a town building records), the nearest to <paramref name="near"/> of the buildings with that id (instance ids repeat between zone files).
+    /// </summary>
+    internal InteriorVolume? ContainerFor(string parent, Vector3 near)
+    {
+        InteriorVolume? best = null;
+        float bestDistance = float.MaxValue;
+        foreach (var zone in _streamer.AllZones)
+            foreach (var room in zone.Interiors)
+            {
+                if (!IsKeyOf(room.PlacementId, parent)) continue;
+
+                float distance = room.Distance(near);
+                if (distance < bestDistance) (best, bestDistance) = (room, distance);
+            }
+
+        return best;
+    }
+
+    /// <summary>
     /// Whether a building's mask meshes cut: it has some, they do not hold its own ground while <see cref="KeepHeldGround"/>, and the building is
     /// drawn (one still streaming in would open a hole in the ground with no floor over it, <see cref="Arriving"/>).
     /// </summary>
