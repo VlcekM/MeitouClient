@@ -227,7 +227,7 @@ internal sealed partial class ZoneGeometryGatherer
         AddBuilding(g, site.Record, site.Placement.Key, site.Position, site.Placement.Rotation, site.Destroyed,
                 new InteriorContext(site.Placement.Key, site.Destroyed, mask, Own: true));
         if (!ownOnly) AddFurniture(g, site, mask);
-        if (!ownOnly) AddBuildingsInside(g, site, mask, yMin, yMax);
+        if (!ownOnly) AddBuildingsInside(g, site, mask);
 
         // Its walls cut the interior too.
         if (boundary is not null)
@@ -357,18 +357,42 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Other buildings standing inside the interior mask (furniture placed in the zone file): walkable ones give floor, the rest cut.
+    /// Other buildings placed in this one (<see cref="StandsIn"/>: furniture of the zone file or the player's): walkable ones give floor, the rest cut.
     /// </summary>
-    void AddBuildingsInside(ZoneGeometry g, InteriorSite site, uint mask, float yMin, float yMax)
+    void AddBuildingsInside(ZoneGeometry g, InteriorSite site, uint mask)
     {
+        var own = HandleOf(StateOf(site.Placement), "handle");
         var (ox, oz) = WorldLayout.ZoneOrigin(site.Placement.Zone);
         var zmin = new Vector2((float)ox, (float)oz);
         foreach (var (b, record, position, destroyed) in NearBuildings(site.Placement.Zone, zmin, zmin + new Vector2(WorldLayout.ZoneSize), 0))
         {
-            if (b.Key == site.Placement.Key || position.Y < yMin - 30 || position.Y > yMax + 30) continue;
-            if (!InsideMask(g, new Vector2(position.X, position.Z), 5)) continue;
+            if (b.Key == site.Placement.Key || !StandsIn(g, site, own, b, position)) continue;
             AddBuilding(g, record, b.Key, position, b.Rotation, destroyed, new InteriorContext(site.Placement.Key, destroyed, mask, Own: false));
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="b"/> is placed in the site's building, as the original's interior job takes another building's shapes
+    /// (FUN_1403c79b0): by its parent, not by where it stands, so a town wall running into a tower stays out (#2033). A level placement's state's
+    /// <c>isInsideBuilding</c> handle names the building (<paramref name="own"/>, its state's handle); a player's site names it as its parent: the
+    /// site's key, or a level building's bare instance id (ids repeat between zones, so its origin must lie inside the mask too).
+    /// </summary>
+    bool StandsIn(ZoneGeometry g, InteriorSite site, (int C, int I)? own, BuildingPlacement b, Vector3 position)
+    {
+        if (b.ContainerId is { } parent)
+            return parent == site.Placement.Key || parent == site.Placement.InstanceId && InsideMask(g, new Vector2(position.X, position.Z), 5);
+
+        return own is { } handle && HandleOf(StateOf(b), "isInsideBuilding") == handle;
+    }
+
+    /// <summary>
+    /// A building state's handle <paramref name="name"/> (container and index) when it names a building; null when it is null or missing.
+    /// </summary>
+    static (int C, int I)? HandleOf(GameRecord? state, string name)
+    {
+        if (state is null || state.GetInt(name + "TYPE", -1) != (int)FcsRecordType.Building || !state.Ints.ContainsKey(name + "I")) return null;
+
+        return (state.GetInt(name + "C"), state.GetInt(name + "I"));
     }
 
     /// <summary>

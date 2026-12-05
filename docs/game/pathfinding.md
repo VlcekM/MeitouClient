@@ -1165,8 +1165,12 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     +0x50, **Verified** against the reflection table), added as a carver, so everything **outside** the hull is
     removed, under it too (Carvers above: the same 3D hull builder). Meitou clips a multi-shape mask to the union of its shapes' plan polygons
     instead, matching the per-shape exterior carvers so non-convex buildings' interiors and exteriors meet at doorways, and drops what lies
-    under each shape's cut (Carvers above); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it (furniture: its children or buildings inside it) give material
-    1 for WALKABLE and 0 otherwise; IGNORE ones are skipped. Vertices closer than 0.05 (squared, Havok) are merged. A
+    under each shape's cut (Carvers above); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it give material
+    1 for WALKABLE and 0 otherwise; IGNORE ones are skipped. Belonging is by parent, not position (**Verified**, decompile): its layout's
+    building (+0x238's +0x90), else the building its `isInsideBuilding` hand names, else its indoors building (slot 59: only for `is interior
+    furniture`, adds a turret's mount). Meitou `ZoneGeometryGatherer.StandsIn` (a player's site by its parent); a town wall whose end lies in
+    a tower's hull stays out (#2033: Clownsteady's Watchtower `18.52:74-Newwworld-INGAME`, cut off above floor 0 by the position rule; now
+    556/556 of the original's interior faces in 18.52, `--compare-interiors`). Vertices closer than 0.05 (squared, Havok) are merged. A
     destroyed building (virtual slot 0x330, below) adds the triangle meshes of its `destroyed boundary` XML to the geometry (fcs.def calls it the
     "Navmesh cutter for destroyed interior") with material 0, cutting (**Verified**: the triangle adder FUN_1403c0e80 writes its fifth argument
     as each triangle's material; the boundary call at 0x1403c84a8 passes 0). 23 of the 68 buildings with `interior` parts have collision on them; `interior terrain` is set on 3
