@@ -3,7 +3,7 @@ using Silk.NET.Windowing;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// The window the start's loading frames are drawn in (<see cref="GameHost.LoadingFrame"/>): the backend's frame begun at the window's size with
+/// The window the start's loading frames are drawn in (<see cref="LoadingHost.LoadingFrame"/>): the backend's frame begun at the window's size with
 /// the loading screen's overlay drawing into it, then presented.
 /// </summary>
 interface ILoadingCanvas

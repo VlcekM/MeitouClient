@@ -60,10 +60,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// The body options every character's medical tick gets.
     /// </summary>
     public BodyOptions Options { get; } = options ?? BodyOptions.Default;
-    /// <summary>
-    /// The last camera view the client sent (also put in <see cref="World.View"/>).
-    /// </summary>
-    CameraViewCommand? _view;
 
     /// <summary>
     /// Takes the camera view commands: the last one is kept and set as the world's view.
@@ -71,7 +67,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         foreach (var c in commands)
-            if (c is CameraViewCommand v) (_view, world.View) = (v, v);
+            if (c is CameraViewCommand v) world.View = v;
     }
 
     /// <summary>
@@ -181,11 +177,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// How often a character playing dead looks again whether it is safe (engine choice, in ticks; the first test, as its knockout ends, is at once).
     /// </summary>
     const int PlayDeadRecheckTicks = 15;
-
-    /// <summary>
-    /// The vision range inside a building (<c>FUN_140851bc0</c>, Verified literal, no race multiplier).
-    /// </summary>
-    const float InsideSight = 500;
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> had an update budget's turn this tick (<see cref="MedicalTimeBudget.HadTurn"/>): its sight

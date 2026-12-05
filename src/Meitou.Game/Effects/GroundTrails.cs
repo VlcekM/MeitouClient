@@ -141,7 +141,7 @@ sealed class GroundTrails(GameHost host)
         }
 
         AdvanceTrailClock();
-        host.IndexPrevious();
+        host.Characters.IndexPrevious();
         MarkNearCharacters(trails, ground, marks);
 
         if (_trailFrame % 256 == 0)
@@ -176,7 +176,7 @@ sealed class GroundTrails(GameHost host)
             if (!c.CarriedBy.IsNone || c.InBed || c.Imprisoned) continue;
             if (!marks && !host.BloodDecals.WantsFootfallsOf(c)) continue;
 
-            var shown = host.PreviousById.TryGetValue(c.Id, out var before)
+            var shown = host.Characters.PreviousById.TryGetValue(c.Id, out var before)
                 ? Interp.Lerp(before.Position, c.Position, alpha)
                 : c.Position;
             WalkTrail(trails, ground, c, shown);
@@ -188,7 +188,7 @@ sealed class GroundTrails(GameHost host)
     /// </summary>
     void WalkTrail(TerrainTrailRenderer? trails, GroundSurfaces ground, CharacterSnapshot c, Vector3 body)
     {
-        long key = host.DrawKey(c.Id);
+        long key = host.Characters.DrawKey(c.Id);
         ref var w = ref CollectionsMarshal.GetValueRefOrAddDefault(_walkers, key, out bool known);
         _trailCharacter = c;
         bool continues = known && w.Frame == _trailFrame - 1;
