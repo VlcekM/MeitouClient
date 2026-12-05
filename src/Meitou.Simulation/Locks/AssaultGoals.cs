@@ -405,11 +405,44 @@ internal sealed class AssaultGoals(LockSystem locks)
         if (isWall && LockSystem.LineOf(world, id) is not { Destroyed: false }) return false;
 
         LockSystem.DrawWeaponForBash(c);
-        TaskStart.Become(world, ask.Slot, CharacterTask.GoTo, TaskType.SmashBuilding, TaskSource.Goal);
+        WalkThere(world, ask.Slot, c, id, isWall);
         (c.Bashing, c.BashWall, c.BashErrand, c.BashTime) = (id, isWall, true, 0);
         _acting[ask.Slot] = new ActOut(ask.Id, target, isWall);
         return true;
     }
+
+    /// <summary>
+    /// Starts 272's walk (as 67 Running) to where the bash loop swings from: the gate leaf's stand spot on the walker's side, or the wall. The walk
+    /// needs its goal: a GoTo without one walks to the world's origin, and the bash loop, seeing a path, never sets its own (#2026).
+    /// </summary>
+    static void WalkThere(World world, int slot, CharacterCold c, string id, bool isWall)
+    {
+        var from = Flat(world.Characters.Next[slot].Position);
+        var goal = isWall ? WallGoal(world, id, from) : GateGoal(world, id, from);
+        var walk = new TaskRequest(CharacterTask.GoTo, TaskType.SmashBuilding, TaskSource.Goal)
+        {
+            Goal = goal,
+            Mode = MoveStart.Start(c, MoveStart.Running)
+        };
+
+        if (TaskStart.Start(world, slot, walk) == StartResult.NotEligible)
+            TaskStart.Become(world, slot, CharacterTask.Idle, TaskType.Idle, TaskSource.Goal);
+    }
+
+    /// <summary>
+    /// The stand spot <see cref="LockSystem.BashStandOff"/> out from gate door <paramref name="id"/>'s leaf on the side of
+    /// <paramref name="from"/>, as the bash loop walks to; the door's position without a leaf.
+    /// </summary>
+    static Vector2 GateGoal(World world, string id, Vector2 from)
+    {
+        var door = world.Fixtures.Find(id)!;
+        return world.Fixtures.DoorSpotOf(door) is { } spot ? LockSystem.GateStandSpot(spot, from) : Flat(door.Position);
+    }
+
+    /// <summary>
+    /// Wall <paramref name="id"/>'s position, as the smash loop walks to; <paramref name="from"/> when the wall is gone.
+    /// </summary>
+    static Vector2 WallGoal(World world, string id, Vector2 from) => world.Buildings.Find(id) is { } wall ? Flat(wall.Position) : from;
 
     /// <summary>
     /// Extracts the gate/wall target from the plan (prefers 272's target, else the first found target).

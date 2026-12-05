@@ -415,7 +415,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// The spot <see cref="BashStandOff"/> out from a gate's leaf on the walker's side (a gate has no inside to be away from).
     /// </summary>
-    static Vector2 GateStandSpot(DoorSpot spot, Vector2 walker)
+    internal static Vector2 GateStandSpot(DoorSpot spot, Vector2 walker)
     {
         var n = new Vector2(spot.Normal.X, spot.Normal.Z);
         if (n.LengthSquared() < 1e-6f) n = Vector2.UnitY;
