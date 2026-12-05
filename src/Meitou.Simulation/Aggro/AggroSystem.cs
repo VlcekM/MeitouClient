@@ -1280,7 +1280,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // A full block may refuse it (SenseBlock.Cap, an engine choice): then there is no new entry to update. The witness function's
         // reaction forces this sense again (React → AttackTarget → Witness → Threaten), which without the entry recursed until the stack overflowed.
-        if (!Insert(b, b.LowerBound(target), entry, world.Tick)) return;
+        if (!Insert(b, b.LowerBound(target), entry, world.Tick, world.Characters.Previous[looker].Position)) return;
 
         // The new entry's perception update runs the witness function (FUN_140858f40 → FUN_1408580d0 → FUN_140854d10).
         world.SystemOf<Crime.CrimeSystem>()?.Sensed(world, looker, target);
@@ -1459,7 +1459,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = other.Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        Insert(s.Block, at, e, (long)s.Tick);
+        Insert(s.Block, at, e, (long)s.Tick, s.Eye);
         if (s.NewEnemy < 0 && IsEnemy(e)) s.NewEnemy = slot;
     }
 
@@ -1496,7 +1496,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        bool kept = Insert(s.Block, at, e, (long)s.Tick, kin);
+        bool kept = Insert(s.Block, at, e, (long)s.Tick, s.Eye, kin);
         enemy = IsEnemy(e);
         if (s.NewEnemy < 0 && enemy) s.NewEnemy = slot;
 
@@ -1542,29 +1542,24 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             if (s.Squad >= 0 && c.SquadId == s.Squad || onlyEnemies && c.Faction == s.Faction) continue;
             if (!VisitKin(ref s, slot, prev[slot].Generation, out bool enemy)) continue;
 
-            // Refused: an enemy finds the block full of enemies and knocked-out characters, so no one else has room; after anyone else only an
-            // enemy may still get in, and the looker's own faction never is one.
+            // Refused: an enemy finds the block full of standing enemies, so no one else has room; after anyone else only an enemy may still get
+            // in, and the looker's own faction never is one.
             if (enemy) break;
             onlyEnemies = true;
         }
     }
 
     /// <summary>
-    /// Puts a new entry at <paramref name="at"/>; with the block full the entry sensed longest ago (before <paramref name="tick"/>) makes room, else
-    /// the new one is not kept. With every entry sensed at this look, a kin or enemy entry takes the place of a neutral stranger and an enemy that
-    /// of an ally (the first one, in slot order; engine choice, docs/game/perception.md "Senses": a squad of more than <see cref="SenseBlock.Cap"/>
-    /// would otherwise fill its mates' blocks with one another and never sense the enemy it fights).
+    /// Puts a new entry at <paramref name="at"/>; with the block full another entry makes room (<see cref="Room"/>), else the new one is not kept.
+    /// <paramref name="eye"/>: the looker's position, which the room's choice measures the entries from.
     /// </summary>
-    static bool Insert(SenseBlock b, int at, in SenseEntry e, long tick, bool kin = false)
+    static bool Insert(SenseBlock b, int at, in SenseEntry e, long tick, Vector3 eye, bool kin = false)
     {
         var list = b.EntryList;
 
         if (list.Count >= SenseBlock.Cap)
         {
-            int room = Oldest(list, tick);
-            bool enemy = IsEnemy(e);
-            if (room < 0 && (kin || enemy)) room = FirstTagged(list, SenseTag.Ally | SenseTag.Enemy | SenseTag.Ko, SenseTag.None);
-            if (room < 0 && enemy) room = FirstTagged(list, SenseTag.Enemy, SenseTag.Ally);
+            int room = Room(list, e, tick, eye, kin);
             if (room < 0) return false;
 
             list.RemoveAt(room);
@@ -1573,6 +1568,26 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         list.Insert(at, e);
         return true;
+    }
+
+    /// <summary>
+    /// The entry a new one replaces in a full block (engine choice, docs/game/perception.md "Senses"): the one sensed longest ago (before
+    /// <paramref name="tick"/>); with every entry sensed at this look, for a kin or enemy entry the farthest bystander (a neutral stranger, or a
+    /// knocked-out character that is no ally), then for an enemy the farthest ally and for a kin the farthest ally farther than itself. -1: none.
+    /// A squad of more than <see cref="SenseBlock.Cap"/> would otherwise fill its mates' blocks with one another and never sense the enemy it
+    /// fights; and in a battle the enemies would push out the nearest squad mates while far allies and downed enemies kept their places, so nobody
+    /// came to a mate's fight (#2041).
+    /// </summary>
+    static int Room(List<SenseEntry> list, in SenseEntry e, long tick, Vector3 eye, bool kin)
+    {
+        int room = Oldest(list, tick);
+        bool enemy = IsEnemy(e);
+        if (room >= 0 || !kin && !enemy) return room;
+
+        room = Farthest(list, eye, allies: false, beyond: -1);
+        if (room >= 0) return room;
+
+        return Farthest(list, eye, allies: true, beyond: enemy ? -1 : Vector3.DistanceSquared(e.Place, eye));
     }
 
     /// <summary>
@@ -1593,15 +1608,28 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// The index of the first entry with none of the tags <paramref name="none"/> and, unless <paramref name="any"/> is empty, one of
-    /// <paramref name="any"/>; -1 when there is none.
+    /// The index of the entry farthest from <paramref name="eye"/> (by where it was last sensed) among the allies, or with <paramref name="allies"/>
+    /// false the bystanders (no ally and no enemy that stands: a neutral stranger, or anyone knocked out who is no ally), whose squared distance is
+    /// above <paramref name="beyond"/>; -1 when there is none.
     /// </summary>
-    static int FirstTagged(List<SenseEntry> list, SenseTag none, SenseTag any)
+    static int Farthest(List<SenseEntry> list, Vector3 eye, bool allies, float beyond)
     {
+        int farthest = -1;
+        float best = beyond;
         for (int k = 0; k < list.Count; k++)
-            if ((list[k].Tags & none) == 0 && (any == SenseTag.None || (list[k].Tags & any) != 0)) return k;
+        {
+            var tags = list[k].Tags;
+            bool ally = (tags & SenseTag.Ally) != 0;
+            if (allies ? !ally : ally || IsEnemy(list[k])) continue;
 
-        return -1;
+            float d2 = Vector3.DistanceSquared(list[k].Place, eye);
+            if (d2 <= best) continue;
+
+            farthest = k;
+            best = d2;
+        }
+
+        return farthest;
     }
 
     #endregion
