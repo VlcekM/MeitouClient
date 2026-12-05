@@ -58,6 +58,11 @@ public sealed partial class CombatSystem
         /// </summary>
         public bool Player, Hold, Prone, Animal;
         /// <summary>
+        /// The range of the chooser's crossbow while the shooting gate holds (<see cref="CanShoot"/>), the player's clamp then reaching it; 0 while it
+        /// cannot shoot.
+        /// </summary>
+        public float ShotRange;
+        /// <summary>
         /// The current target is the player's pick (asked of the engagement filters).
         /// </summary>
         public bool Picked;
@@ -126,6 +131,7 @@ public sealed partial class CombatSystem
             Picked = s.Picked,
             Cold = cold,
             Player = cold.IsPlayer,
+            ShotRange = cold.IsPlayer ? ShotRangeOf(in s, cold) : 0,
             Hold = hold,
             Prone = cold.Medical!.Prone,
             Animal = cold.Fighter!.IsAnimal,
@@ -418,12 +424,38 @@ public sealed partial class CombatSystem
             return;
 
         var candidate = CandidateOf(world, in q, c, tc, protect);
-        float? score = TargetScore.Score(candidate, q.Player, q.Hold, q.Prone, q.Animal, q.Cold.Manoeuvre);
+        float? limit = q.Player ? PlayerLimit(world, in q, c) : null;
+        float? score = TargetScore.Score(candidate, limit, q.Hold, q.Prone, q.Animal, q.Cold.Manoeuvre);
         if (world.TargetScoreFilters.Pass(world, i, c, q.Kind, candidate, score) is { } kept && kept > q.BestScore)
         {
             q.Best = c;
             q.BestScore = kept;
         }
+    }
+
+    /// <summary>
+    /// The range of <paramref name="cold"/>'s crossbow and loaded ammunition while the shooting gate holds (<see cref="CanShoot"/>), else 0.
+    /// </summary>
+    static float ShotRangeOf(in CombatSlot s, CharacterCold cold)
+    {
+        if (cold.Fighter?.Crossbow is not { } x || !CanShoot(s, cold, x)) return 0;
+
+        return Flight(x, s.LoadedKind).Range;
+    }
+
+    /// <summary>
+    /// How far a player-faction chooser's in-fight choice reaches for candidate <paramref name="c"/> (<c>FUN_14059e300</c> with the clamp flag,
+    /// <b>Verified</b>): <see cref="TargetScore.PlayerRange"/> while it cannot shoot; while it can (<c>FUN_1407f2840</c>), its crossbow's range times
+    /// the height factor from its barrel to the candidate (<c>FUN_140436910</c>), so a shooter keeps a target it can hit beyond 400 (#2042: one on
+    /// Hold dropped its target 700 away every re-pick and never fired).
+    /// </summary>
+    static float PlayerLimit(World world, in Choice q, int c)
+    {
+        if (q.ShotRange <= 0) return TargetScore.PlayerRange;
+
+        var prev = world.Characters.Previous;
+        float h = RangedFormulas.HeightFactor(Barrel(prev[q.Self]).Y, prev[c].Position.Y);
+        return q.ShotRange * h;
     }
 
     /// <summary>

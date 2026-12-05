@@ -98,7 +98,8 @@ public static class TargetScore
     public const float Murderous = -2;
 
     /// <summary>
-    /// A player-faction chooser drops candidates beyond this (its crossbow range with Ranged on).
+    /// A player-faction chooser drops candidates beyond this in the in-fight choice while it cannot shoot (<c>DAT_1416abf04</c>); while it can, the
+    /// limit is its crossbow's range (<see cref="CombatSystem"/>'s player limit).
     /// </summary>
     public const float PlayerRange = 400;
 
@@ -128,10 +129,19 @@ public static class TargetScore
         candidate.SlaveState == 1 && FirstAid.FirstAidSystem.OwnedChained(chooser, candidate) && Kidnap.ObedientSlave.HasJob(candidate);
 
     /// <summary>
-    /// The score of <paramref name="c"/> (higher is better), null when dropped. <paramref name="prone"/>: the chooser crawls (stubbornness x4, range
-    /// term x20). The range term is the chooser's manoeuvre mode's (<see cref="RangeOf"/>).
+    /// The score of <paramref name="c"/> (higher is better), null when dropped; <paramref name="player"/>: the player's clamp at
+    /// <see cref="PlayerRange"/> applies.
     /// </summary>
-    public static float? Score(in TargetCandidate c, bool player, bool hold, bool prone, bool animal, ManoeuvreMode mode = ManoeuvreMode.RoamFar)
+    public static float? Score(in TargetCandidate c, bool player, bool hold, bool prone, bool animal, ManoeuvreMode mode = ManoeuvreMode.RoamFar) =>
+        Score(c, player ? PlayerRange : null, hold, prone, animal, mode);
+
+    /// <summary>
+    /// The score of <paramref name="c"/> (higher is better), null when dropped: farther than <paramref name="playerLimit"/> when there is one (the
+    /// player's clamp, <c>FUN_14059e300</c> param_7). <paramref name="prone"/>: the chooser crawls (stubbornness x4, range term x20). The range term
+    /// is the chooser's manoeuvre mode's (<see cref="RangeOf"/>).
+    /// </summary>
+    public static float? Score(in TargetCandidate c, float? playerLimit, bool hold, bool prone, bool animal,
+        ManoeuvreMode mode = ManoeuvreMode.RoamFar)
     {
         float s = 0;
         if (c.Current) s += Stubbornness * (prone ? 4 : 1);
@@ -147,7 +157,7 @@ public static class TargetScore
         s += crowd;
         if (c.Passive) s -= 1;
         if (c.Protect) s += 10;
-        if (player && c.Distance > PlayerRange) return null;
+        if (c.Distance > playerLimit) return null;
         if (hold && c.Distance > HoldNear) s *= 0.01f;
 
         s += (1 - c.Distance / RangeOf(mode)) * Immediacy * (prone ? 20 : 1);
