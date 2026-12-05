@@ -120,6 +120,23 @@ public sealed class LuaSandboxTests
     }
 
     /// <summary>
+    /// A file reached through a symlinked folder that points outside the mod folder resolves to nothing.
+    /// </summary>
+    [Fact]
+    public void SafePath_RejectsFileThroughSymlinkedFolder()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symlinks needs elevation on Windows.");
+        using TempFolder root = new();
+        using TempFolder outside = new();
+        File.WriteAllText(Path.Combine(outside.Path, "secret.txt"), "secret");
+        Directory.CreateSymbolicLink(Path.Combine(root.Path, "linkdir"), outside.Path);
+
+        var path = LuaSandbox.SafePath(root.Path, "linkdir/secret.txt");
+
+        Assert.Null(path);
+    }
+
+    /// <summary>
     /// A fresh folder under the temp directory that is deleted, with its contents, when disposed.
     /// </summary>
     sealed class TempFolder : IDisposable
