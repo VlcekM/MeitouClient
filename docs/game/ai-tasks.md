@@ -1899,7 +1899,15 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   from the player's complete, standing buildings whose `BuildSite.Town` names it.
 - Chairs (**Verified**, BUILDING_FUNCTIONALITY records of gamedata.base / rebirth.mod / the install's mods, dumped): BuildingFunction 17 BF_CHAIR
   `chair`, `chair-fixed`, `chair-fixed 180` (animation "sitting chair"; Stool, Old Stool, Bench, Sitting Box) and `sit on floor (no chair)`
-  ("sitting idle"; Sitting Pillow, Sitting spot (invisible)); 24 BF_THRONE `throne chair` ("sitting chair"); all `max operators` 1.
+  ("sitting idle"; Sitting Pillow, Sitting spot (invisible)); 24 BF_THRONE `throne chair` ("sitting chair"); all `max operators` 1, all `use range` 10.
+- Reaching a seat (**Verified**, `FUN_1405a2450`: a target that is not a point, hand type 0xb, goes to `AI::isWithinChoppingRange` `FUN_14059c6d0`):
+  the seat is a building target, so the finished-path shortcut of a point target does not apply. The sitter arrives within the seat's reach
+  (`use range` 10, 20 when stopped) of its position marker and on its floor, or within 15 in height inside a building
+  ([Work distance](buildings-production.md#work-distance)); a path that ended elsewhere is "Task impossible", not a sit. Meitou (`AiSystem.AtSeat`, `InReach`):
+  a chair or throne walk that ended on its own arrives only within that reach of the seat's origin (the walk's goal) and within `FloorSlack` 6 of
+  the floor under it (engine choice: the floor test in place of the floor number); else it is a failed walk, and three give the seat up
+  (`SeatUnreachable`). Before, a walk whose path ended on the floor above sat the walker down through the floor (#2024, **Observed** headless on
+  the report's save: a Shek Golem moved 78 down onto an Admag Stationhouse chair in one tick).
 - Sitting (**Observed**, decompile and disassembly of `Task_OperateMachine` slots 1 `FUN_14035b430` and 2 `FUN_14035bc90`): for a BF_CHAIR or BF_THRONE
   the sitter's body is put on the seat building's own position (vtable `+0x40`, its node origin, height included) with no offset, then turned to a look
   point. The look point starts as position + orientation × +Z (`UNIT_Z`):
