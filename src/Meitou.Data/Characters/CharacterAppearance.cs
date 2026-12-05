@@ -320,41 +320,41 @@ public sealed class CharacterAppearance
     public GameRecord? Faction { get; private init; }
 
     /// <summary>
-    /// Race <c>male mesh</c> / <c>female mesh</c>, or CHARACTER <c>mesh</c>.
+    /// Race <c>male mesh</c> / <c>female mesh</c>, or CHARACTER <c>mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>).
     /// </summary>
-    public string BodyMesh { get; private init; } = "";
+    public string BodyMesh { get; private set; } = "";
 
     /// <summary>
     /// Race <c>body texture male</c> / <c>body texture female</c>.
     /// </summary>
-    public string? BodyTexture { get; private init; }
+    public string? BodyTexture { get; private set; }
 
     /// <summary>
     /// Race <c>nm male</c> / <c>nm female</c>: the body normal map.
     /// </summary>
-    public string? BodyNormal { get; private init; }
+    public string? BodyNormal { get; private set; }
 
     /// <summary>
     /// Race <c>nm male strong</c> / <c>nm male skinny</c> (female: <c>nm female ...</c>): the body normal maps a well-defined or a starving body
     /// blends towards.
     /// </summary>
-    public string? BodyNormalStrong { get; private init; }
+    public string? BodyNormalStrong { get; private set; }
 
     /// <summary>
     /// Race <c>nm male skinny</c> / <c>nm female skinny</c> (see <see cref="BodyNormalStrong"/>).
     /// </summary>
-    public string? BodyNormalSkinny { get; private init; }
+    public string? BodyNormalSkinny { get; private set; }
 
     /// <summary>
     /// Race <c>body mask male</c> / <c>body mask female</c>.
     /// </summary>
-    public string? BodyMask { get; private init; }
+    public string? BodyMask { get; private set; }
 
     /// <summary>
     /// Race <c>part map male</c> / <c>part map female</c>: the image whose colours mark the body regions worn items' <c>hide parts</c> hide
     /// (<see cref="HiddenParts"/>).
     /// </summary>
-    public string? PartMap { get; private init; }
+    public string? PartMap { get; private set; }
 
     /// <summary>
     /// The head: the body file's when the race lists it, else the race's first (or rolled) <c>heads male</c> / <c>heads female</c>.
@@ -655,13 +655,13 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// The code mods' extras for a person's look (docs/modding.md "Look extras"): their pose weights set over the body's (0 takes one off), and
-    /// their tints.
+    /// The code mods' extras for a person's look (docs/modding.md "Look extras"): their pose weights set over the body's (0 takes one off), their
+    /// tints and their body in place of the race's.
     /// </summary>
     static void AddExtras(CharacterAppearance result, AppearanceFile body, GameRecord race, bool female)
     {
         var context = new LookExtrasContext(body.Record, race, female, result.Head);
-        if (ModLooks.Extras(context) is not { } extras) return;
+        if (ModLooks.Merged(context) is not { } extras) return;
 
         foreach (var (name, weight) in extras.PoseWeights)
         {
@@ -670,6 +670,22 @@ public sealed class CharacterAppearance
         }
 
         result.Tints = extras.Tints;
+        if (extras.Body is { } swapped) result.UseBody(swapped);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="body"/> in place of the race's body: its mesh and files, without the race's strong and skinny normal maps, which are
+    /// made for the race's mesh.
+    /// </summary>
+    internal void UseBody(LookBody body)
+    {
+        BodyMesh = body.Mesh;
+        BodyTexture = body.Texture;
+        BodyNormal = body.Normal;
+        BodyNormalStrong = null;
+        BodyNormalSkinny = null;
+        BodyMask = body.Mask;
+        PartMap = body.PartMap;
     }
 
     /// <summary>
