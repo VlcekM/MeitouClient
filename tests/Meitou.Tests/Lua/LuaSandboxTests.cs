@@ -4,7 +4,7 @@ using MoonSharp.Interpreter;
 namespace Meitou.Tests.Lua;
 
 /// <summary>
-/// Tests for the <see cref="LuaSandbox"/> walls: which globals a mod can reach and what a faulted sandbox still runs.
+/// Tests for the <see cref="LuaSandbox"/>: reachable globals, faults, SafePath, errors, budget, Expose and seeded random.
 /// </summary>
 public sealed class LuaSandboxTests
 {
@@ -18,17 +18,21 @@ public sealed class LuaSandboxTests
         new("test", new LuaLimits { InstructionsPerCall = budget }, seed, _ => { }, _ => { });
 
     /// <summary>
-    /// File, process and debug globals, and the <c>package</c> members that load from disk, are not reachable from a mod's script.
+    /// Eight <c>math.random()</c> draws from a sandbox seeded with <paramref name="seed"/>, joined with commas.
     /// </summary>
-    /// <param name="name">The global or package member that must be nil.</param>
+    /// <param name="seed">Seed of the sandbox's random generator.</param>
+    /// <returns>The draws as one string.</returns>
+    static string Draws(ulong seed) =>
+        NewSandbox(seed).Eval("local t = {} for i = 1, 8 do t[i] = math.random() end return table.concat(t, ',')").String;
+
+    /// <summary>
+    /// File, process and debug globals are not reachable from a mod's script.
+    /// </summary>
+    /// <param name="name">The global that must be nil.</param>
     [Theory]
     [InlineData("io")]
     [InlineData("os")]
     [InlineData("debug")]
-    [InlineData("package.loadlib")]
-    [InlineData("package.path")]
-    [InlineData("package.cpath")]
-    [InlineData("package.searchers")]
     [InlineData("dofile")]
     [InlineData("loadfile")]
     public void Sandbox_HidesFileAndProcessGlobals(string name)
@@ -38,6 +42,24 @@ public sealed class LuaSandboxTests
         var type = box.Eval("return type(" + name + ")");
 
         Assert.Equal("nil", type.String);
+    }
+
+    /// <summary>
+    /// The <c>package</c> members that load from disk are unreachable: absent, or <c>package</c> itself absent.
+    /// </summary>
+    /// <param name="member">The <c>package</c> member that must not exist.</param>
+    [Theory]
+    [InlineData("loadlib")]
+    [InlineData("path")]
+    [InlineData("cpath")]
+    [InlineData("searchers")]
+    public void Sandbox_HidesPackageLoaders(string member)
+    {
+        var box = NewSandbox();
+
+        var unreachable = box.Eval("return type(package) ~= 'table' or type(package." + member + ") == 'nil'");
+
+        Assert.True(unreachable.Boolean);
     }
 
     /// <summary>
@@ -108,6 +130,7 @@ public sealed class LuaSandboxTests
     public void SafePath_RejectsSymlinkedFileOutsideRoot()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symlinks needs elevation on Windows.");
+
         using TempFolder root = new();
         using TempFolder outside = new();
         var secret = Path.Combine(outside.Path, "secret.txt");
@@ -126,6 +149,7 @@ public sealed class LuaSandboxTests
     public void SafePath_RejectsFileThroughSymlinkedFolder()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symlinks needs elevation on Windows.");
+
         using TempFolder root = new();
         using TempFolder outside = new();
         File.WriteAllText(Path.Combine(outside.Path, "secret.txt"), "secret");
@@ -181,20 +205,12 @@ public sealed class LuaSandboxTests
 
         box.Expose("", "twice", a => DynValue.NewNumber(a[0].Number * 2));
         box.Expose("Mod", "add", a => DynValue.NewNumber(a[0].Number + a[1].Number));
-        box.Expose("Fresh", "one", a => DynValue.NewNumber(1));
+        box.Expose("Fresh", "one", _ => DynValue.NewNumber(1));
 
         var total = box.Eval("return twice(4) + Mod.add(1, 2) + Mod.keep + Fresh.one()");
 
         Assert.Equal(19, total.Number);
     }
-
-    /// <summary>
-    /// Eight <c>math.random()</c> draws from a sandbox seeded with <paramref name="seed"/>, joined with commas.
-    /// </summary>
-    /// <param name="seed">Seed of the sandbox's random generator.</param>
-    /// <returns>The draws as one string.</returns>
-    static string Draws(ulong seed) =>
-        NewSandbox(seed).Eval("local t = {} for i = 1, 8 do t[i] = math.random() end return table.concat(t, ',')").String;
 
     /// <summary>
     /// The same seed gives the same sequence, including seed 0 (which selects a fixed state), and different seeds give different ones.
