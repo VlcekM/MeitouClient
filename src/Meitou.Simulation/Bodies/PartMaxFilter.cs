@@ -26,7 +26,7 @@ public interface IPartMaxFilter : ITickSystem
 /// <summary>
 /// The world's part maximum filters (<see cref="IPartMaxFilter"/>); any thread.
 /// </summary>
-sealed class PartMaxFilters
+sealed class PartMaxFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -36,15 +36,12 @@ sealed class PartMaxFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is IPartMaxFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Sets each part's <see cref="HealthPart.MaxFactor"/> of the character in <paramref name="slot"/> from the filters; nothing without one.

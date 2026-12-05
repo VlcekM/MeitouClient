@@ -25,7 +25,7 @@ public interface IBedFilter : ITickSystem
 /// <summary>
 /// The world's bed filters (<see cref="IBedFilter"/>); any thread.
 /// </summary>
-sealed class BedFilters
+sealed class BedFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -40,15 +40,12 @@ sealed class BedFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is IBedFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Whether the sleeper in <paramref name="slot"/> may take <paramref name="bed"/>: <paramref name="allowed"/> (the game's verdict) after every

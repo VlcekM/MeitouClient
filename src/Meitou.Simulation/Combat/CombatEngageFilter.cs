@@ -42,7 +42,7 @@ public interface ICombatEngageFilter : ITickSystem
 /// <summary>
 /// The world's engagement filters (<see cref="ICombatEngageFilter"/>); any thread.
 /// </summary>
-sealed class CombatEngageFilters
+sealed class CombatEngageFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -57,15 +57,12 @@ sealed class CombatEngageFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is ICombatEngageFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Whether every filter not faulted before this tick allows the slot <paramref name="attacker"/> to take on <paramref name="target"/>; true

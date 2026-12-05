@@ -68,7 +68,7 @@ sealed class CharacterStateWatch
 /// equipment change and character removal. Zero cost when no observer is registered; swept serially in slot order after the slow world and when a
 /// character leaves the table (<see cref="CharacterWatch"/>), so event order never depends on thread count.
 /// </summary>
-sealed class CharacterStateObservers
+sealed class CharacterStateObservers : IHookHolder
 {
     /// <summary>
     /// Knockout / wake-up observers.
@@ -129,7 +129,7 @@ sealed class CharacterStateObservers
     /// <summary>
     /// Registers <paramref name="system"/> against every observer interface it implements.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
+    public void Register(ITickSystem system, int systemIndex)
     {
         _knockout.Register(system, systemIndex);
         _limb.Register(system, systemIndex);
@@ -144,7 +144,7 @@ sealed class CharacterStateObservers
     /// <summary>
     /// Adds any disabled observers to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
+    public void HashFaults(ref StateHasher hash)
     {
         _knockout.HashFaults(ref hash);
         _limb.HashFaults(ref hash);

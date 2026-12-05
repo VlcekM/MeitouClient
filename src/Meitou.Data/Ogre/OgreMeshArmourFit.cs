@@ -61,9 +61,18 @@ public static class OgreMeshArmourFit
     /// radially inward while keeping <paramref name="bodyClearance"/> outside <paramref name="body"/>. Returns the number of vertices moved.
     /// </summary>
     public static int TuckUnderCoat(OgreMesh legs, OgreMesh coat, OgreMesh body, float coatMargin = 0.16f, float islandMargin = 0.30f,
-        float bodyClearance = 0.06f, float maxShrink = 1.20f, int smoothRings = 2)
+        float bodyClearance = 0.06f, float maxShrink = 1.20f, int smoothRings = 2) =>
+        TuckUnderCoat(legs, coat, body, null, coatMargin, islandMargin, bodyClearance, maxShrink, smoothRings);
+
+    /// <summary>
+    /// <see cref="TuckUnderCoat(OgreMesh, OgreMesh, OgreMesh, float, float, float, float, int)"/>, with the coat read without its vertices
+    /// whose strongest bone weight is on a bone <paramref name="skipCoatBone"/> names (the arms): a sleeve or hanging arm guard follows the arm,
+    /// not the hips, so it neither makes a short top count as a coat nor shapes the profile the legs are tucked under.
+    /// </summary>
+    public static int TuckUnderCoat(OgreMesh legs, OgreMesh coat, OgreMesh body, Func<ushort, bool>? skipCoatBone, float coatMargin = 0.16f,
+        float islandMargin = 0.30f, float bodyClearance = 0.06f, float maxShrink = 1.20f, int smoothRings = 2)
     {
-        var coatPts = ReadPositions(coat);
+        var coatPts = skipCoatBone is null ? ReadPositions(coat) : ReadPositionsOffBones(coat, skipCoatBone);
         if (coatPts.Length == 0) return 0;
 
         var profile = CoatProfile.Build(coatPts);
@@ -76,6 +85,28 @@ public static class OgreMeshArmourFit
         int moved = 0;
         foreach (var (data, tris) in GeometryBlocks(legs))
             moved += TuckBlockUnderCoat(data, tris, profile, surface, grid, coatMargin, islandMargin, bodyClearance, maxShrink, smoothRings);
+
+        return moved;
+    }
+
+    /// <summary>
+    /// Hides the parts of a leg prosthetic <paramref name="limb"/> that <paramref name="trousers"/> cover. A prosthetic leg replaces the whole leg
+    /// from the hip, and its socket, brackets, rods and knee plates stand up to 0.7 units off the flesh leg trousers are cut for. A prosthetic
+    /// vertex is covered when the ray out of the nearest point of <paramref name="body"/> (along its normal) meets the trousers; a covered vertex
+    /// goes to <paramref name="depth"/> inside the flesh leg under that point. That leg is not drawn but is skinned to the same bones as the
+    /// trousers, which are made to stay outside it in every pose; a fixed depth behind the cloth, chosen in the bind pose, was outrun by a
+    /// stride. Vertices whose nearest body point the trousers leave bare (a shin below a cuff) stay. Returns the number of vertices moved.
+    /// </summary>
+    public static int TuckUnderTrousers(OgreMesh limb, OgreMesh trousers, OgreMesh body, float depth = 0.12f)
+    {
+        var cloth = TrouserSurface.Read(trousers);
+        var flesh = ReadSurface(body);
+        if (cloth is null || flesh.Positions.Length == 0) return 0;
+
+        var grid = new SpatialGrid(flesh.Positions, GridCell);
+        int moved = 0;
+        foreach (var (data, tris) in GeometryBlocks(limb))
+            moved += TuckBlockUnderTrousers(data, tris, cloth, flesh, grid, depth);
 
         return moved;
     }
@@ -389,6 +420,120 @@ public static class OgreMeshArmourFit
 
     #endregion
 
+    #region Limb-under-trousers step
+
+    /// <summary>
+    /// Moves one prosthetic geometry block's covered vertices inside the flesh leg and writes changed positions back into its vertex buffer.
+    /// </summary>
+    static int TuckBlockUnderTrousers(OgreVertexData data, uint[] tris, TrouserSurface cloth, BodySurface flesh, SpatialGrid grid, float depth)
+    {
+        if (!TryLocatePositions(data, out var buf, out int stride, out int offset)) return 0;
+
+        int n = (int)data.VertexCount;
+        var orig = ReadVertexPositions(buf, stride, offset, n);
+        var welded = Weld(orig, tris);
+        var w = welded.Positions;
+        var covered = new Dictionary<int, bool>();
+
+        for (int i = 0; i < w.Length; i++)
+        {
+            int j = grid.Nearest(w[i], out _);
+            if (!covered.TryGetValue(j, out bool c))
+                covered[j] = c = cloth.HitsFrom(flesh.Positions[j], flesh.Normals[j]);
+
+            if (c) w[i] = flesh.Positions[j] - flesh.Normals[j] * depth;
+        }
+
+        return WriteMovedPositions(buf, stride, offset, orig, w, welded.Inverse);
+    }
+
+    /// <summary>
+    /// A trousers mesh as one triangle soup, for "does the ray out of this body point meet the trousers" queries.
+    /// </summary>
+    sealed class TrouserSurface
+    {
+        /// <summary>
+        /// Farthest the trousers may stand off the body and still cover it, in model units (baggy legs, flaps).
+        /// </summary>
+        const float Reach = 2.0f;
+
+        /// <summary>
+        /// Points of all drawable submeshes.
+        /// </summary>
+        readonly Vector3[] _pts;
+
+        /// <summary>
+        /// Triangles as point indices, three per triangle.
+        /// </summary>
+        readonly int[] _tris;
+
+        /// <summary>
+        /// Keeps the flattened geometry.
+        /// </summary>
+        TrouserSurface(Vector3[] pts, int[] tris)
+        {
+            _pts = pts;
+            _tris = tris;
+        }
+
+        /// <summary>
+        /// Flattens <paramref name="mesh"/>'s drawable geometry; null when it has no triangles.
+        /// </summary>
+        public static TrouserSurface? Read(OgreMesh mesh)
+        {
+            var pts = new List<Vector3>();
+            var tris = new List<int>();
+            foreach (var (data, blockTris) in GeometryBlocks(mesh))
+            {
+                if (data.ReadPositions() is not { } p) continue;
+                foreach (uint t in blockTris) tris.Add(pts.Count + (int)t);
+                pts.AddRange(p);
+            }
+
+            return tris.Count < 3 ? null : new TrouserSurface(pts.ToArray(), tris.ToArray());
+        }
+
+        /// <summary>
+        /// Whether the ray from <paramref name="origin"/> along <paramref name="dir"/> meets a trouser face within <see cref="Reach"/>.
+        /// </summary>
+        public bool HitsFrom(Vector3 origin, Vector3 dir)
+        {
+            for (int t = 0; t + 2 < _tris.Length; t += 3)
+            {
+                float hit = RayHit(origin, dir, _pts[_tris[t]], _pts[_tris[t + 1]], _pts[_tris[t + 2]]);
+                if (hit >= 0 && hit <= Reach) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Distance along the ray (<paramref name="o"/>, unit <paramref name="d"/>) to triangle (<paramref name="a"/>, <paramref name="b"/>,
+        /// <paramref name="c"/>), or -1 when it misses (Moller-Trumbore).
+        /// </summary>
+        static float RayHit(Vector3 o, Vector3 d, Vector3 a, Vector3 b, Vector3 c)
+        {
+            var e1 = b - a;
+            var e2 = c - a;
+            var pv = Vector3.Cross(d, e2);
+            float det = Vector3.Dot(e1, pv);
+            if (MathF.Abs(det) < 1e-12f) return -1;
+
+            float inv = 1f / det;
+            var tv = o - a;
+            float u = Vector3.Dot(tv, pv) * inv;
+            if (u < 0 || u > 1) return -1;
+
+            var qv = Vector3.Cross(tv, e1);
+            float v = Vector3.Dot(d, qv) * inv;
+            if (v < 0 || u + v > 1) return -1;
+
+            return Vector3.Dot(e2, qv) * inv;
+        }
+    }
+
+    #endregion
+
     #region Mesh helpers
 
     /// <summary>
@@ -655,6 +800,42 @@ public static class OgreMeshArmourFit
             if (data.ReadPositions() is { } p) pts.AddRange(p);
 
         return pts.ToArray();
+    }
+
+    /// <summary>
+    /// Reads the vertex positions of <paramref name="mesh"/>'s drawable geometry, leaving out each vertex whose strongest bone weight is on a bone
+    /// <paramref name="skip"/> names (a vertex without weights is kept).
+    /// </summary>
+    static Vector3[] ReadPositionsOffBones(OgreMesh mesh, Func<ushort, bool> skip)
+    {
+        var pts = new List<Vector3>();
+        if (mesh.SharedVertexData?.ReadPositions() is { } shared && mesh.SubMeshes.Any(s => s.UseSharedVertices))
+            AddOffBones(pts, shared, mesh.BoneAssignments, skip);
+
+        foreach (var sub in mesh.SubMeshes)
+        {
+            if (!sub.UseSharedVertices && sub.VertexData?.ReadPositions() is { } own)
+                AddOffBones(pts, own, sub.BoneAssignments, skip);
+        }
+
+        return pts.ToArray();
+    }
+
+    /// <summary>
+    /// Adds the <paramref name="positions"/> whose strongest weight in <paramref name="weights"/> is not on a bone <paramref name="skip"/> names.
+    /// </summary>
+    static void AddOffBones(List<Vector3> pts, Vector3[] positions, List<OgreBoneAssignment> weights, Func<ushort, bool> skip)
+    {
+        var strongest = new (ushort Bone, float Weight)[positions.Length];
+        Array.Fill(strongest, (ushort.MaxValue, -1f));
+        foreach (var a in weights)
+        {
+            if (a.VertexIndex < positions.Length && a.Weight > strongest[a.VertexIndex].Weight)
+                strongest[a.VertexIndex] = (a.BoneIndex, a.Weight);
+        }
+
+        for (int i = 0; i < positions.Length; i++)
+            if (strongest[i].Weight < 0 || !skip(strongest[i].Bone)) pts.Add(positions[i]);
     }
 
     /// <summary>
