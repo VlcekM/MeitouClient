@@ -1772,7 +1772,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         }
 
         var inputs = (_content.Textures.Version, textureBias: _textureBias, textureStandIn: _textureStandIn, Gpu.Samplers.Generation,
-            VisibilityBuffer);
+            VisibilityOn);
         if (inputs != _materialInputs) (_materialInputs, _materialEpoch) = (inputs, _materialEpoch + 1);
         var table = _content.Materials;
         table.BeginFrame();
