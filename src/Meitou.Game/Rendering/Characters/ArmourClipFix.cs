@@ -38,7 +38,8 @@ public static class ArmourClipFix
     /// One procedural fit to run on an armour mesh: <see cref="PushOut"/> pushes a female-worn male mesh clear of <see cref="BodyPath"/>, but
     /// not of its skin in the <see cref="HiddenParts"/> of the race's <see cref="PartMap"/>; <see cref="CoatPath"/> tucks leg armour under the outer
     /// coat while keeping clearance from <see cref="BodyPath"/>, reading the coat without its vertices on the <see cref="ArmBones"/> (bit n:
-    /// handle n of the body's skeleton); <see cref="TrousersPath"/> pulls a leg prosthetic's parts the worn trousers cover behind them.
+    /// handle n of the body's skeleton); <see cref="TrousersPath"/> moves a leg prosthetic's parts the worn trousers cover inside the flesh leg it
+    /// replaces.
     /// </summary>
     internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0, ulong ArmBones = 0,
         string? TrousersPath = null);
@@ -128,7 +129,7 @@ public static class ArmourClipFix
             OgreMeshArmourFit.TuckUnderCoat(mesh, coat, body, bone => bone < 64 && (spec.ArmBones & (1UL << bone)) != 0);
 
         if (spec.TrousersPath is not null && ReferenceMesh(spec.TrousersPath) is { } trousers)
-            OgreMeshArmourFit.TuckUnderTrousers(mesh, trousers);
+            OgreMeshArmourFit.TuckUnderTrousers(mesh, trousers, body);
     }
 
     #endregion
