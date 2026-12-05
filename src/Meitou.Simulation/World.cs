@@ -251,7 +251,7 @@ public sealed partial class World : IDisposable
         _hookHolders =
         [
             CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
-            CombatDefenceObservers, StorageFilters, StoragePriorities, ItemUseObservers, GoodsTakenObservers, TownSwitchObservers,
+            CombatDefenceObservers, StorageHooks, ItemUseObservers, GoodsTakenObservers, TownSwitchObservers,
             RaidObservers, RelationObservers, DeathObservers, PlatoonObservers, OffscreenFightRules, ExperienceFilters,
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
@@ -667,14 +667,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Combat.CombatDefenceObservers CombatDefenceObservers { get; } = new();
     /// <summary>
-    /// The systems asked about a storage the game picks for a character (<see cref="Items.IStorageFilter"/>).
+    /// The systems asked about a storage the game picks for a character: filters and priority systems (<see cref="Items.IStorageFilter"/>,
+    /// <see cref="Items.IStoragePriority"/>).
     /// </summary>
-    internal Items.StorageFilters StorageFilters { get; } = new();
+    internal Items.StorageHooks StorageHooks { get; } = new();
 
-    /// <summary>
-    /// The systems asked how much a character prefers a storage the game picks for it (<see cref="Items.IStoragePriority"/>).
-    /// </summary>
-    internal Items.StoragePriorities StoragePriorities { get; } = new();
     /// <summary>
     /// The systems observing changed faction relations (<see cref="IRelationChangeObserver"/>).
     /// </summary>
@@ -914,12 +911,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Items.StoragePriority StorageRank(CharacterId who, string storage, Items.StorageUse use, string? record)
     {
-        if (StorageFilters.Active && !StorageFilters.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
+        if (!StorageHooks.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
 
         var own = OwnStorageLevels && Machines.Find(storage) is { } m ? m.PriorityFor(use) : Items.StoragePriority.Normal;
         if (own == Items.StoragePriority.Forbidden) return own;
 
-        var modded = StoragePriorities.Of(this, who, storage, use, record);
+        var modded = StorageHooks.Of(this, who, storage, use, record);
         return modded == Items.StoragePriority.Forbidden || own == Items.StoragePriority.Normal ? modded : own;
     }
 
@@ -935,7 +932,7 @@ public sealed partial class World : IDisposable
     /// nearest-first shortcuts.
     /// </summary>
     internal bool StorageMayOutrank(Items.StoragePriority best) =>
-        (StoragePriorities.Active || OwnStorageLevels) && best < Items.StoragePriority.Critical;
+        (StorageHooks.Ranks || OwnStorageLevels) && best < Items.StoragePriority.Critical;
 
     /// <summary>
     /// Whether the storages' own put and take levels rank the searches: the host allows them and some storage has one.
