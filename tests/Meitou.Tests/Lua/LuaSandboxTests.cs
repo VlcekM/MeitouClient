@@ -189,6 +189,85 @@ public sealed class LuaSandboxTests
     }
 
     /// <summary>
+    /// Eight <c>math.random()</c> draws from a sandbox seeded with <paramref name="seed"/>, joined with commas.
+    /// </summary>
+    /// <param name="seed">Seed of the sandbox's random generator.</param>
+    /// <returns>The draws as one string.</returns>
+    static string Draws(ulong seed) =>
+        NewSandbox(seed).Eval("local t = {} for i = 1, 8 do t[i] = math.random() end return table.concat(t, ',')").String;
+
+    /// <summary>
+    /// The same seed gives the same sequence, including seed 0 (which selects a fixed state), and different seeds give different ones.
+    /// </summary>
+    [Fact]
+    public void MathRandom_SameSeedRepeats_DifferentSeedsDiffer()
+    {
+        Assert.Equal(Draws(7), Draws(7));
+        Assert.NotEqual(Draws(7), Draws(8));
+        Assert.Equal(Draws(0), Draws(0));
+    }
+
+    /// <summary>
+    /// Over 1000 draws every form of <c>math.random</c> stays in its range, and <c>random(-3, 3)</c> reaches both ends. The sequence is
+    /// deterministic for the default seed 42, so the run that sees -3 and 3 once always does.
+    /// </summary>
+    [Fact]
+    public void MathRandom_StaysInRange()
+    {
+        var box = NewSandbox();
+
+        var result = box.Eval("""
+            local sawLow, sawHigh = false, false
+            for i = 1, 1000 do
+              local u = math.random()
+              if u < 0 or u >= 1 then return false end
+
+              local d = math.random(6)
+              if d ~= math.floor(d) or d < 1 or d > 6 then return false end
+
+              local r = math.random(-3, 3)
+              if r ~= math.floor(r) or r < -3 or r > 3 then return false end
+              if r == -3 then sawLow = true end
+              if r == 3 then sawHigh = true end
+            end
+            return sawLow and sawHigh
+            """);
+
+        Assert.True(result.Boolean);
+    }
+
+    /// <summary>
+    /// An empty interval is a Lua error the sandbox reports, returning nil, and does not fault the sandbox.
+    /// </summary>
+    [Fact]
+    public void MathRandom_EmptyRange_IsLuaErrorNotFault()
+    {
+        var box = NewSandbox();
+
+        var reversed = box.Eval("return math.random(5, 1)");
+        var reversedError = box.LastError;
+        var zero = box.Eval("return math.random(0)");
+
+        Assert.True(reversed.IsNil());
+        Assert.Contains("interval is empty", reversedError);
+        Assert.True(zero.IsNil());
+        Assert.Contains("interval is empty", box.LastError);
+        Assert.False(box.Faulted);
+    }
+
+    /// <summary>
+    /// <c>math.randomseed</c> restarts the sequence from the given seed whatever the sandbox was constructed with.
+    /// </summary>
+    [Fact]
+    public void MathRandomSeed_RestartsSequence()
+    {
+        var first = NewSandbox(1).Eval("math.randomseed(99) return math.random()");
+        var second = NewSandbox(2).Eval("math.randomseed(99) return math.random()");
+
+        Assert.Equal(first.Number, second.Number);
+    }
+
+    /// <summary>
     /// A fresh folder under the temp directory that is deleted, with its contents, when disposed.
     /// </summary>
     sealed class TempFolder : IDisposable
