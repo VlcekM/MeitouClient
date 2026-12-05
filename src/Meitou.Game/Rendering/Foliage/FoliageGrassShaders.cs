@@ -35,11 +35,11 @@ public static partial class FoliageGrassShaders
     const string Common = """
         #version 450
         layout(local_size_x = 256) in;
-        struct Slot { float x0; float z0; float yMin; float yMax; uint firstBlade; uint count; uint zone; uint local; uint tie; };
+        struct Slot { float x0; float z0; float yMin; float yMax; uint firstBlade; uint count; uint zone; uint local; uint tie; float born; };
         struct Zone { uint patchBase; uint patchCount; };
         struct Patch { vec4 size; vec4 colourBounds; float sway; float range; float frequency; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
         struct Draw { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
-        layout(std430, set = 0, binding = 0) readonly buffer View { vec4 planes[8]; vec2 eye; uint planeCount; uint slotCount; float pageSize; float fraction; uint prefixIndex; float motionScale; vec4 hz[6]; uvec4 hzOff[3]; } view;
+        layout(std430, set = 0, binding = 0) readonly buffer View { vec4 planes[8]; vec2 eye; uint planeCount; uint slotCount; float pageSize; float fraction; uint prefixIndex; float motionScale; vec4 hz[6]; uvec4 hzOff[3]; vec4 appear; } view;
         layout(std430, set = 0, binding = 1) readonly buffer Slots { Slot slots[]; };
         layout(std430, set = 0, binding = 3) readonly buffer Zones { Zone zones[]; };
         layout(std430, set = 0, binding = 4) readonly buffer Patches { Patch patches[]; };
@@ -198,7 +198,11 @@ public static partial class FoliageGrassShaders
             if (!valid) return;
             Slot sl = slots[firsts[s]];
             draws[rank] = Draw(patches[mine.w].vertexCount, mine.z, mine.w << 4, sl.firstBlade);
-            drawBounds[rank] = vec4(sl.x0, sl.yMin, sl.z0, sl.yMax - sl.yMin);
+            // The fade in (view.appear: the clock and the fade's length, 0 none): a page whose blades came in less than that ago stands lower by the
+            // rest of its tallest blade, so the blades rise out of the ground.
+            float shown = view.appear.y > 0.0 ? clamp((view.appear.x - sl.born) / view.appear.y, 0.0, 1.0) : 1.0;
+            shown = shown * shown * (3.0 - 2.0 * shown);
+            drawBounds[rank] = vec4(sl.x0, sl.yMin - (1.0 - shown) * patches[mine.w].size.w, sl.z0, sl.yMax - sl.yMin);
         }
         """;
 
@@ -326,7 +330,7 @@ public static partial class FoliageGrassShaders
 }
 
 /// <summary>
-/// One slot of the slot table (std430, 36 bytes): a page's blades of one patch. <see cref="X0"/>, <see cref="Z0"/> are the page's corner,
+/// One slot of the slot table (std430, 40 bytes): a page's blades of one patch. <see cref="X0"/>, <see cref="Z0"/> are the page's corner,
 /// <see cref="YMin"/> and <see cref="YMax"/> the heights its blades span (the lowest root to the highest tip), as <c>PrepareGrass</c> reads them
 /// from the page; <see cref="FirstBlade"/> the index of its first blade in the arena (the draw's first instance); <see cref="Zone"/> and
 /// <see cref="Local"/> reach its patch (the zone's patches change when a zone is laid out again); <see cref="Tie"/> orders pages of equal
@@ -343,11 +347,15 @@ public struct GrassSlot
     /// The first blade in the arena, the blade count, the zone, the patch within it and the tie order.
     /// </summary>
     public uint FirstBlade, Count, Zone, Local, Tie;
+    /// <summary>
+    /// When the page's blades came in (<see cref="FoliageGrassGpu.Clock"/>, seconds): they rise out of the ground from then.
+    /// </summary>
+    public float Born;
 
     /// <summary>
     /// The slot's size in bytes.
     /// </summary>
-    public const int Size = 36;
+    public const int Size = 40;
 }
 
 /// <summary>

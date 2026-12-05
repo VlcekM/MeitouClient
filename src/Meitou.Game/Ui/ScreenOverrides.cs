@@ -104,23 +104,18 @@ sealed class ScreenOverrides
     /// Applies the sources of <paramref name="view"/>'s screen (or its kind) to its arranged <paramref name="controls"/>, in registration order. A
     /// source that throws or gives an invalid override changes nothing this frame and is reported once and dropped.
     /// </summary>
-    public void Apply(ScreenView view, List<UiControl> controls, UiFrameContext frame, Action<UiDiagnostic>? report)
-    {
-        foreach (var entry in _entries.ToArray())
+    public void Apply(ScreenView view, List<UiControl> controls, UiFrameContext frame, Action<UiDiagnostic>? report) =>
+        UiHookSources.Walk(_entries, static e => e.Owner, DiagnosticOperation, report, entry =>
         {
-            if (entry.Screen != view.Screen && entry.Screen != view.Kind) continue;
+            if (entry.Screen != view.Screen && entry.Screen != view.Kind) return;
 
-            try
-            {
-                Commit(controls, Ask(entry, view, controls, frame));
-            }
-            catch (Exception e)
-            {
-                _entries.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, $"screen overrides {entry.Screen}/{entry.Pattern} (dropped)", e));
-            }
-        }
-    }
+            Commit(controls, Ask(entry, view, controls, frame));
+        });
+
+    /// <summary>
+    /// Diagnostic operation label for <paramref name="entry"/>.
+    /// </summary>
+    static string DiagnosticOperation(Entry entry) => $"screen overrides {entry.Screen}/{entry.Pattern}";
 
     /// <summary>
     /// <paramref name="entry"/>'s overrides for the matching widgets, at most <see cref="MaxWidgets"/>, each checked.

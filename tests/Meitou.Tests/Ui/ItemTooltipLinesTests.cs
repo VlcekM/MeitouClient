@@ -44,7 +44,7 @@ public class ItemTooltipLinesTests
         var lines = host.ItemTooltipLines(Sword);
         host.ItemTooltipLines(Sword);
 
-        Assert.Equal(["broken", "blank"], reports.Select(r => r.Extension));
+        Assert.Equal(["broken", "blank", "many"], reports.Select(r => r.Extension));
         Assert.Equal(ItemTooltipLines.MaxLines, lines.Count);
         Assert.All(lines, l => Assert.Equal(ItemTooltipLines.MaxText, l.Label.Length));
         Assert.All(lines, l => Assert.Equal("line break", l.Value));

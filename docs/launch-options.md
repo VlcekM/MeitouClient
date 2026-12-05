@@ -176,7 +176,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--clouds <0..1>` | density | from weather | Overrides cloud cover density. |
 | `--no-particles` | | off | Disables weather particles. |
 | `--particle-prewarm <s>` | seconds | longest particle life | Simulates particles for `s` seconds before the first frame (`0` starts empty). |
-| `--particle-density <x>` | `0.1` to `1` | `1` | Scales weather particle emission rate. |
+| `--particle-density <x>` | `0.1` to `1` | `1` | Scales weather particle emission rate (effects placed on the map and on buildings keep theirs). |
 | `--no-audio` | | off | Disables all audio. |
 | `--audio-gain <dB>` | dB | `0` | Adjusts overall audio mix volume (`0` = default game level). |
 | `--no-objects` | | off | Hides buildings and map features. |

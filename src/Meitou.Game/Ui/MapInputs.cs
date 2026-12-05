@@ -147,6 +147,11 @@ public sealed class UiMapInput(UiMapInputKind kind, UiWorldMapView? view, WorldS
 sealed class MapInputs
 {
     /// <summary>
+    /// Diagnostic label for world map input handlers.
+    /// </summary>
+    static readonly UiHookDiagnostic InputDiagnostic = new("map input");
+
+    /// <summary>
     /// The handlers, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiMapInput, bool> Handle)> _handlers = [];
@@ -170,21 +175,6 @@ sealed class MapInputs
     /// Hands <paramref name="input"/> to the handlers in registration order until one takes it (true); every handler sees
     /// <see cref="UiMapInputKind.Closed"/>. A handler that throws is reported once and dropped.
     /// </summary>
-    public bool Handle(UiMapInput input, Action<UiDiagnostic>? report)
-    {
-        foreach (var entry in _handlers.ToArray())
-        {
-            try
-            {
-                if (entry.Handle(input) && input.Kind != UiMapInputKind.Closed) return true;
-            }
-            catch (Exception e)
-            {
-                _handlers.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, "map input (dropped)", e));
-            }
-        }
-
-        return false;
-    }
+    public bool Handle(UiMapInput input, Action<UiDiagnostic>? report) =>
+        UiHookSources.Any(_handlers, InputDiagnostic, report, handle => handle(input) && input.Kind != UiMapInputKind.Closed);
 }

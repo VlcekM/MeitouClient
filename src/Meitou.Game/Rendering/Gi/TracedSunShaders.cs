@@ -314,6 +314,19 @@ static class TracedSunShaders
         // Each query returns how far along the ray its blocker is (the penumbra filter's width), 0 when nothing blocks.
         #define HIT_T(q) (BLOCKED(q) ? rayQueryGetIntersectionTEXT(q, true) : 0.0)
         #define RECORD_HIDDEN(r) ((geometries[r].interior & 2u) != 0u)
+
+        // A caster not wholly shown (fading in, or at its range's edge: GeometryRecord.Fade) blocks its share of the sun and the ray goes on: the
+        // largest share met and how far that caster is.
+        float fadeShare = 0.0, fadeT = 0.0;
+        bool casterBlocks(int record, float t)
+        {
+            uint f = (geometries[record].interior >> 8u) & 255u;
+            if (f == 0u) return true;
+            float share = float(f) / 255.0;
+            if (share > fadeShare) { fadeShare = share; fadeT = t; }
+            return false;
+        }
+        #define CANDIDATE_BLOCKS(q) (CANDIDATE_KEPT(q) && casterBlocks(CANDIDATE_RECORD(q), rayQueryGetIntersectionTEXT(q, false)))
 """ + "\n" + Enclosed + "\n" + $$"""
         // open: the receiver is no interior's and no character. What the floor view hides (GeometryRecord.Interior bit 1) does not shade it when its ray
         // starts in or right under such a part (one within 12 units): the ground where a hidden wall stands, the foot of a wall under hidden eaves, which
@@ -326,11 +339,11 @@ static class TracedSunShaders
             if (street)
             {
                 rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, tMin, dir, p.sun.w);
-                while (rayQueryProceedEXT(q)) if (!RECORD_HIDDEN(CANDIDATE_RECORD(q)) && CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+                while (rayQueryProceedEXT(q)) if (!RECORD_HIDDEN(CANDIDATE_RECORD(q)) && CANDIDATE_BLOCKS(q)) rayQueryConfirmIntersectionEXT(q);
                 return HIT_T(q);
             }
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, tMin, dir, p.sun.w);
-            while (rayQueryProceedEXT(q)) if (CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+            while (rayQueryProceedEXT(q)) if (CANDIDATE_BLOCKS(q)) rayQueryConfirmIntersectionEXT(q);
             if (inside > 0.0 && BLOCKED(q) && rayQueryGetIntersectionTEXT(q, true) < inside && !rayQueryGetIntersectionFrontFaceEXT(q, true)
                 && geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true)].kind == {{GeometryRecord.Terrain}}u)
             {
@@ -464,7 +477,8 @@ static class TracedSunShaders
                 float g = grassBlocks(o, dir, tMin, blade);
                 if (g > 0.0) return vec2(1.0 - clamp((p.grass.x - dist) / (p.grass.x * 0.25), 0.0, 1.0), g);
             }
-            return t > 0.0 ? vec2(0.0, t) : vec2(1.0, 0.0);
+            if (t > 0.0) return vec2(0.0, t);
+            return fadeShare > 0.0 ? vec2(1.0 - fadeShare, fadeT) : vec2(1.0, 0.0);
         }
 
         void main()

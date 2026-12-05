@@ -49,7 +49,7 @@ public interface IBlowReactionFilter : ITickSystem
 /// <summary>
 /// The world's hit reaction filters (<see cref="IBlowReactionFilter"/>); serial phases only.
 /// </summary>
-sealed class BlowReactionFilters
+sealed class BlowReactionFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -64,12 +64,12 @@ sealed class BlowReactionFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// The reaction after every enabled filter, each seeing the earlier one's answer; <paramref name="ask"/>'s own without one. Serial phases.

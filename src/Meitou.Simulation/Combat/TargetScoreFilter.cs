@@ -67,7 +67,7 @@ public interface ITargetScoreFilter : ITickSystem
 /// <summary>
 /// The world's target score filters (<see cref="ITargetScoreFilter"/>); any thread.
 /// </summary>
-sealed class TargetScoreFilters
+sealed class TargetScoreFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -77,15 +77,12 @@ sealed class TargetScoreFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is ITargetScoreFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// The score of the slot <paramref name="target"/> for the slot <paramref name="chooser"/> after every filter not faulted before this tick;

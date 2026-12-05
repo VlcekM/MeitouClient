@@ -356,27 +356,24 @@ sealed class ScreenControls
         }
         var added = new List<UiControl>();
         var pointer = new Dictionary<string, (ScreenNode, string?)>(StringComparer.Ordinal);
-        foreach (var entry in _entries.ToArray())
+        UiHookSources.Walk(_entries, static e => e.Owner, DiagnosticOperation, report, entry =>
         {
-            if (entry.Screen != view.Screen && entry.Screen != view.Kind) continue;
+            if (entry.Screen != view.Screen && entry.Screen != view.Kind) return;
 
             var local = new BuildOutput([], new(StringComparer.Ordinal));
-            try
-            {
-                BuildEntry(host, entry, view, controls, frame, local);
-                added.AddRange(local.Controls);
-                foreach (var (name, node) in local.Nodes) pointer[name] = node;
-            }
-            catch (Exception e)
-            {
-                _entries.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, $"screen controls {entry.Screen}/{entry.Anchor} (dropped)", e));
-            }
-        }
+            BuildEntry(host, entry, view, controls, frame, local);
+            added.AddRange(local.Controls);
+            foreach (var (name, node) in local.Nodes) pointer[name] = node;
+        });
 
         Commit(view.Screen, controls, added, report);
         _nodes[view.Screen] = pointer;
     }
+
+    /// <summary>
+    /// Diagnostic operation label for <paramref name="entry"/>.
+    /// </summary>
+    static string DiagnosticOperation(Entry entry) => $"screen controls {entry.Screen}/{entry.Anchor}";
 
     /// <summary>
     /// Where one source's build puts its controls and their nodes.

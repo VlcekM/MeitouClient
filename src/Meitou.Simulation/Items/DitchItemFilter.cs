@@ -36,7 +36,7 @@ public interface IDitchItemFilter : ITickSystem
 /// <summary>
 /// The world's ditch item filters (<see cref="IDitchItemFilter"/>); asked from the parallel phases.
 /// </summary>
-sealed class DitchItemFilters
+sealed class DitchItemFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -51,15 +51,12 @@ sealed class DitchItemFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is IDitchItemFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Whether a filter not faulted before this tick keeps <paramref name="item"/> with <paramref name="character"/>; the first that keeps it
