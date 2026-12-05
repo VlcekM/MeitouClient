@@ -128,6 +128,14 @@ public sealed class UiMenuTargetContext(UiMenuTarget target, IReadOnlyList<Chara
 sealed class MenuTargetVerbs
 {
     /// <summary>
+    /// Diagnostic texts for right-click menu row sources.
+    /// </summary>
+    static readonly UiHookDiagnostic VerbsDiagnostic = new("menu verbs")
+    {
+        Invalid = static () => new InvalidOperationException("A menu row needs a caption and an action."),
+    };
+
+    /// <summary>
     /// The sources, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiMenuTargetContext, IEnumerable<UiMenuVerb>> Verbs)> _sources = [];
@@ -153,29 +161,11 @@ sealed class MenuTargetVerbs
     /// or gives a row without a caption or action, is reported once and dropped.
     /// </summary>
     public IReadOnlyList<UiMenuVerb> For(UiMenuTargetContext context, Func<string, UiMenuVerb, Action> guard, Action<UiDiagnostic>? report,
-        Func<string, string, string>? text = null)
-    {
-        var rows = new List<UiMenuVerb>();
-        foreach (var entry in _sources.ToArray())
-        {
-            try
-            {
-                var added = entry.Verbs(context).ToList();
-                if (added.Any(v => v is null || string.IsNullOrWhiteSpace(v.Caption) || v.Choose is null))
-                    throw new InvalidOperationException("A menu row needs a caption and an action.");
-
-                string Shown(string caption) => text?.Invoke(entry.Owner, caption) ?? caption;
-                rows.AddRange(added.Select(v => v with { Caption = Shown(v.Caption), Choose = guard(entry.Owner, v) }));
-            }
-            catch (Exception e)
-            {
-                _sources.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, "menu verbs (dropped)", e));
-            }
-        }
-
-        return rows;
-    }
+        Func<string, string, string>? text = null) =>
+        UiHookSources.Collect(_sources, context, VerbsDiagnostic,
+            static v => v is not null && !string.IsNullOrWhiteSpace(v.Caption) && v.Choose is not null,
+            (owner, v) => v with { Caption = text?.Invoke(owner, v.Caption) ?? v.Caption, Choose = guard(owner, v) },
+            report);
 }
 
 /// <summary>
@@ -221,6 +211,11 @@ sealed class MenuRowOverrides
     public const int MaxCaption = 200;
 
     /// <summary>
+    /// Diagnostic label for right-click menu row overrides.
+    /// </summary>
+    static readonly UiHookDiagnostic OverridesDiagnostic = new("menu row overrides");
+
+    /// <summary>
     /// The sources, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiMenuRowContext, UiMenuRowOverride?> Override)> _sources = [];
@@ -247,22 +242,14 @@ sealed class MenuRowOverrides
     public UiMenuRowOverride? For(UiMenuRowContext row, Action<UiDiagnostic>? report)
     {
         UiMenuRowOverride? result = null;
-        foreach (var entry in _sources.ToArray())
+        UiHookSources.Walk(_sources, OverridesDiagnostic, report, entry =>
         {
-            try
-            {
-                var context = result?.Caption is { } caption ? row with { Caption = caption } : row;
-                if (entry.Override(context) is not { } over) continue;
+            var context = result?.Caption is { } caption ? row with { Caption = caption } : row;
+            if (entry.Source(context) is not { } over) return;
 
-                Validate(over);
-                result = Merge(result, over);
-            }
-            catch (Exception e)
-            {
-                _sources.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, "menu row overrides (dropped)", e));
-            }
-        }
+            Validate(over);
+            result = Merge(result, over);
+        });
 
         return result;
     }

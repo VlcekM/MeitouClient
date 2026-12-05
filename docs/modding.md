@@ -1661,7 +1661,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   complete building, placed piece or piece of furniture, right under its Condition (and a farm's crop bars), drawn as the Condition bar is.
   Each `UiBuildingRow` has a name on the bar, a fraction (0 to 1, clamped) for how full it is, a number-column value ("" none) and a tooltip
   or null; texts are shown as given, put on one line and cut to 80 characters. At most 6 bars from all sources together, in registration
-  order. The source gets the same `UiBuildingContext` as the buttons and the same rules (host thread, possibly every frame, cheap, never
+  order (the rest left out, logged once per extension). The source gets the same `UiBuildingContext` as the buttons and the same rules (host thread, possibly every frame, cheap, never
   touches the world); bars show state and have no press. A source that throws, or returns a bar without a name, is logged once and dropped
   for the session. Engine API, not in the original.
 - **Item tooltip lines:** in `Register`, `registration.AddItemTooltipLines(context => lines)` adds `UiItemTooltipLine`s (a label and an
@@ -1674,7 +1674,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `First`, true for the first build of the tooltip for the item as it is (another item shown before, or the item changed, its tag included),
   false while the same tooltip is built again each frame. So a mod rolls state on the first tooltip by queueing its own command when `First`
   is true and the item has no tag of its; its system tags the item (`ItemInstance.ModTag`) in a serial step. `Style` colours a line (see
-  "Line style"). At most 8 lines from all sources together; a label or value is put on one line and cut to 80
+  "Line style"). At most 8 lines from all sources together (the rest left out, logged once per extension); a label or value is put on one line and cut to 80
   characters, a blank value is none. A source that throws or gives a line without a label is reported once and dropped for the session.
   **Verified** by `ItemTooltipLinesTests` (order, the context, disposal, the cap and cut, a throwing and an unlabelled source dropped).
   `After` (an init property) places a line right after the game's row with that label: the row's key as the tooltip builds it, its English
@@ -1764,7 +1764,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   id, faction, name; null when not in the snapshot), the `Snapshot`, `Tick`, `Enqueue` and `Leave()` (queues `EndConversation`). Answer the
   `UiDialogueReply`s (text, press) to offer for that line, or none; the source is asked again only when the NPC, the line or the choices
   change, so it must not decide by time. A chosen reply runs its press on the host thread (it may open the mod's own window, queue commands
-  or `Leave()`); the conversation goes on unless the press ends it. At most four replies of all mods together; a text is put on one line and
+  or `Leave()`); the conversation goes on unless the press ends it. At most four replies of all mods together (the rest left out, logged once per extension); a text is put on one line and
   cut to 200 characters. A source that throws or gives a reply without a text or press is logged once and dropped; a press that throws is
   logged. Without a source the conversation window is as before. Engine API, not in the original.
 - **Settings:** `AddSettings(object)`, once per mod: the object's public get/set properties marked
