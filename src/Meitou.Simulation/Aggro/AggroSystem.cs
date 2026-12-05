@@ -1465,9 +1465,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The kin of a look: the looker's squad mates, and every other character of the player for one of the player's, are sensed at each look outside
-    /// the gather's quota and may take the place of a stranger's entry in a full block (<see cref="Insert"/>). The original's sensed map has no bound
-    /// and no quota (<b>Verified</b>), and its protect goals (143, 15) read their mates in it; Meitou's engine caps would otherwise leave a mate
-    /// unsensed among the first strangers the grid hands the gather in a town, and nobody would come to its fight.
+    /// the gather's quota and may take the place of a bystander's or a farther ally's entry in a full block (<see cref="Room"/>). The original's
+    /// sensed map has no bound and no quota (<b>Verified</b>), and its protect goals (143, 15) read their mates in it; Meitou's engine caps would
+    /// otherwise leave a mate unsensed among the first strangers the grid hands the gather in a town, and nobody would come to its fight.
     /// </summary>
     static void VisitKin(ref Scan s)
     {
@@ -1523,7 +1523,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The fights of a look: every character in a fight within the look's reach (the sight range, or the noise reach) is sensed at each look outside
-    /// the gather's quota and may take the place of a stranger's entry in a full block, an enemy also an ally's (<see cref="Insert"/>). The original's
+    /// the gather's quota and may take the place of a bystander's entry in a full block, an enemy also an ally's (<see cref="Room"/>). The original's
     /// sensed map has no bound (<b>Verified</b>), and the goals that join other people's fights (34, 15, 288, 143's attacker test, the attack on sight
     /// of a fighter) read the fighter and its victim in it; with Meitou's caps both could be missed among the first strangers of a crowd. The looker's
     /// own squad mates were visited as kin already.
