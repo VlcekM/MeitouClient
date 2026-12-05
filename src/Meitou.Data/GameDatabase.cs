@@ -554,5 +554,11 @@ public sealed record FileHeader(int Version, string Author, string Description);
 /// </summary>
 public sealed record GameDataIssue(GameDataIssueKind Kind, string File, string? StringId, string Message)
 {
+    /// <summary>
+    /// Whether the issue is a problem to show the player: any but a record defined again or one changed before any file defines it, which is how
+    /// mods are built and what the game itself merges without a word (docs/formats/fcs-mod.md); those are only logged.
+    /// </summary>
+    public bool IsProblem => Kind is not (GameDataIssueKind.RecordAlreadyDefined or GameDataIssueKind.ModifiedRecordNotFound);
+
     public override string ToString() => StringId is null ? $"{File}: {Message}" : $"{File}: {StringId} {Message}";
 }

@@ -761,7 +761,7 @@ public sealed class ResourceField
         if (resource == StoneResource)
         {
             float zoom = r.GetFloat("stone noise zoom") * 1000;
-            return World.FoliageNoise.Coverage(at.X, at.Z, zoom, r.GetFloat("stone noise cutoff"), 3, 1) * r.GetFloat("stone mult");
+            return World.FoliageNoise.Coverage(at.X, at.Z, zoom, r.GetFloat("stone noise cutoff"), 3) * r.GetFloat("stone mult");
         }
 
         return resource is MachineData.WaterResource or MachineData.GroundResource ? Value(r, resource, at.Y) : 0;

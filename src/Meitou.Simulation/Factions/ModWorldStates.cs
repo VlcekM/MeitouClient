@@ -103,11 +103,6 @@ public sealed class ModWorldStates
     internal static bool IsClaimedBy(ModWorldState state) => Claims.TryGetValue(state.Record, out var claim) && ReferenceEquals(claim, state);
 
     /// <summary>
-    /// Forgets every claim (tests).
-    /// </summary>
-    internal static void ClearClaims() => Claims.Clear();
-
-    /// <summary>
     /// How many states have a value.
     /// </summary>
     public int Count => _values.Count;

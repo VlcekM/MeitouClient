@@ -92,7 +92,8 @@ sealed class ModReport(List<ModRow> rows, List<string> otherIssues, int enabled,
     public static ModReport Build(GameInstall install, GameDatabase db, IReadOnlyDictionary<string, string>? refused = null,
         Meitou.Game.Host.LoadingPictures? pictures = null)
     {
-        var issues = db.Issues.ToLookup(i => i.File, StringComparer.Ordinal);
+        var problems = db.Issues.Where(i => i.IsProblem).ToList();
+        var issues = problems.ToLookup(i => i.File, StringComparer.Ordinal);
         var rows = new List<ModRow>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var path = ModList.ModsCfgPath(install);
@@ -106,7 +107,7 @@ sealed class ModReport(List<ModRow> rows, List<string> otherIssues, int enabled,
         }
 
         var shown = rows.Where(r => !r.Separator).Select(r => r.Name + ".mod").ToHashSet(StringComparer.Ordinal);
-        var other = db.Issues.Where(i => !shown.Contains(i.File)).Select(i => i.ToString()).ToList();
+        var other = problems.Where(i => !shown.Contains(i.File)).Select(i => i.ToString()).ToList();
 
         // A refused mod that mods.cfg does not list has no row: its reason goes with the problems no row owns.
         foreach (var (mod, reason) in refused ?? new Dictionary<string, string>())

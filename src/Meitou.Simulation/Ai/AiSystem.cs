@@ -1010,8 +1010,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (mind.Goal is not { } current || !PlanContext.Stepped(current)) return;
         if (Displaced(world, slot, mind)
             || current.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
-            && NodeGoalFindsNothing(mind, board, current.Task.Type))
+            && (mind.HomeGuardPostLost || NodeGoalFindsNothing(mind, board, current.Task.Type)))
         {
+            mind.HomeGuardPostLost = false;
             mind.Plan.Clear();
             mind.Goal = null;
             return;
@@ -2405,6 +2406,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.GuardVisitorHeld = type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
             ? mind.GuardVisitorAt
             : null;
+        mind.HomeGuardPostLost = false;
 
         // A spot given up is tried again from wherever the character is now (engine choice: the walk may have failed from the old place only).
         mind.HomeUnreachable = false;
@@ -4209,7 +4211,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         FindGate(world, board, squad);
         _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         _claims.ClaimGatePosts(world, board, squad);
-        _claims.ClaimHomeGuardPosts(world, board, squad);
+        _claims.ClaimHomeGuardPosts(world, board, squad, Settings.PostSlack);
     }
 
     /// <summary>
