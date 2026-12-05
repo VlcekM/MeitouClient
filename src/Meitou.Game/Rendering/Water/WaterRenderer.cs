@@ -6,6 +6,7 @@ using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
 using Meitou.Data.World;
 
+using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
@@ -1702,7 +1703,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// <summary>
         /// The native program.
         /// </summary>
-        public readonly NativeProg Program;
+        public readonly ReflectedProgram Program;
 
         /// <summary>
         /// The vertex layout of its one stream.
@@ -1730,7 +1731,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         public WaterProgram(IGpuContext gpu, NativeFrame frame, string vertex, string fragment, string name, PrimitiveType topology,
             ReadOnlySpan<LegacyProgram.Attribute?> attributes, GpuSetLayout constants)
         {
-            Program = new NativeProg(gpu, frame, vertex, fragment, name, constants);
+            Program = new ReflectedProgram(gpu, frame, vertex, fragment, name, FoliageShaders.InstanceLocation, constants);
             Layout = Program.Layout(attributes);
             Vertices = Program.Buffers(attributes, attributes.Length);
             Topology = topology;

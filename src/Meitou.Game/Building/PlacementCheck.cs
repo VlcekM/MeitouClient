@@ -813,7 +813,7 @@ public static class PlacementCheck
         float slope = SlopeDegrees(q.GroundAt, at, q.Yaw, bounds, out float normalY);
         // max slope fails a ghost only when it matches the slope (FUN_1404daa20, Verified); any other, and a snapping ghost, is only refused by
         // the steepness test.
-        if (normalY < SteepestNormalY || !snapping && b.MatchSlope && b.MaxSlope > 0 && slope > b.MaxSlope) return PlacementFailure.NotLevel;
+        if (normalY < SteepestNormalY || !snapping && b.GhostMatchesSlope && b.MaxSlope > 0 && slope > b.MaxSlope) return PlacementFailure.NotLevel;
         return PlacementFailure.None;
     }
 

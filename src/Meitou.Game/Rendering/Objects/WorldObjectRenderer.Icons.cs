@@ -196,7 +196,7 @@ public sealed unsafe partial class WorldObjectRenderer
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         GpuVertex.ObjectFormats().AsSpan().CopyTo(attributes);
         AddRows(attributes);
-        foreach (var p in (ReadOnlySpan<ObjProg>)[_colourProg, solid])
+        foreach (var p in (ReadOnlySpan<ReflectedProgram>)[_colourProg, solid])
             Gpu.Pipelines.Get(state.Pipeline(p.P, p.Layout(attributes), PrimitiveType.Triangles, formats, "objects"));
     }
 

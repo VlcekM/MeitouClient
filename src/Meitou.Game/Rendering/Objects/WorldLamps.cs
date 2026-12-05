@@ -134,7 +134,8 @@ internal sealed class WorldLamps : IDisposable
     readonly List<(int Lamp, InteriorVolume? Room, float Distance, int CellCount)> _candidates = [];
 
     /// <summary>
-    /// This frame's rooms by owner (<see cref="WorldObjectRenderer.InteriorFor"/> walks every loaded zone, so each owner is looked up once a frame).
+    /// This frame's rooms by lamp placement (<see cref="WorldObjectRenderer.InteriorFor"/> walks every loaded zone, so each is looked up once a
+    /// frame).
     /// </summary>
     readonly Dictionary<string, InteriorVolume?> _rooms = new(StringComparer.Ordinal);
 
@@ -515,7 +516,7 @@ internal sealed class WorldLamps : IDisposable
                 || l.Position.Z + l.Radius < z0 || l.Position.Z - l.Radius > z1) continue;
             if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) continue;
             string? owner = l.Interior ? l.PlacementId : l.ContainerId;
-            var room = owner is null ? null : RoomOf(owner, objects);
+            var room = owner is null ? null : RoomOf(l, objects);
 
             // An unloaded or unrepresentable room must not turn its lights into unbounded outdoor lamps.
             if (owner is not null && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) continue;
@@ -527,14 +528,16 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// The loaded room of <paramref name="owner"/>, looked up once a frame (<see cref="_rooms"/>).
+    /// The loaded room of lamp <paramref name="l"/>, looked up once a frame per placement (<see cref="_rooms"/>): an interior lamp's is the building
+    /// prefix of its placement id, an indoor fixture's its parent (<see cref="WorldLight.ContainerId"/>), which in a town building is the level
+    /// building's bare instance id.
     /// </summary>
-    InteriorVolume? RoomOf(string owner, WorldObjectRenderer? objects)
+    InteriorVolume? RoomOf(WorldLight l, WorldObjectRenderer? objects)
     {
-        if (_rooms.TryGetValue(owner, out var room)) return room;
+        if (_rooms.TryGetValue(l.PlacementId, out var room)) return room;
 
-        room = objects?.InteriorFor(owner);
-        _rooms[owner] = room;
+        room = l.Interior ? objects?.InteriorFor(l.PlacementId) : objects?.ContainerFor(l.ContainerId!, l.Position);
+        _rooms[l.PlacementId] = room;
         return room;
     }
 

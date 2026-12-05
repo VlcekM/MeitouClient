@@ -161,7 +161,7 @@ sealed partial class InteriorView(GameHost host)
         HiddenIndoors.Clear();
         var characters = host.Session.CurrentSnapshot.Characters;
         foreach (var c in characters)
-            if (c.IsPlayer && objects.InteriorAt(host.DrawnPosition(c), InsideMargin) is { } building
+            if (c.IsPlayer && objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin) is { } building
                     && InteriorFloors.TryAdd(building.PlacementId, 0))
                 _viewed.Add(building);
         OpenForFurniture(objects);
@@ -183,7 +183,7 @@ sealed partial class InteriorView(GameHost host)
         host.Session.Camera.Features ??= CameraFeature;
         foreach (var c in characters)
         {
-            var at = host.TrackedPosition(c);
+            var at = host.Characters.TrackedPosition(c);
             if (ViewedAt(at) is not { } inView) continue;
 
             int shown = InteriorFloors[inView.PlacementId];
@@ -202,7 +202,7 @@ sealed partial class InteriorView(GameHost host)
         if (!objects.AnyArriving) return;
         foreach (var c in characters)
         {
-            if (c.IsPlayer || objects.InteriorAt(host.TrackedPosition(c), InsideMargin) is not { } building) continue;
+            if (c.IsPlayer || objects.InteriorAt(host.Characters.TrackedPosition(c), InsideMargin) is not { } building) continue;
             if (objects.BuildingArriving(building.PlacementId)) HiddenIndoors.Add(c.Id);
         }
     }
@@ -250,7 +250,7 @@ sealed partial class InteriorView(GameHost host)
         if (host.Player?.Follow is not { } id) return null;
 
         foreach (var c in host.Session.CurrentSnapshot.Characters)
-            if (c.Id == id) return objects.InteriorAt(host.DrawnPosition(c), InsideMargin);
+            if (c.Id == id) return objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin);
 
         return null;
     }
@@ -498,7 +498,7 @@ sealed partial class InteriorView(GameHost host)
             (_floorFollow, _followedFloor) = (null, NoFloor);
             return;
         }
-        var at = host.DrawnPosition(c);
+        var at = host.Characters.DrawnPosition(c);
         int floor = objects.InteriorAt(at, InsideMargin) is { } building ? building.FloorAt(at) : 0;
         if (_floorFollow != id || floor != _followedFloor) ViewedFloor = floor;
         (_floorFollow, _followedFloor) = (id, floor);

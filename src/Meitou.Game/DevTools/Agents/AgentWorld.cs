@@ -206,7 +206,7 @@ sealed class AgentWorld(GameHost host)
     /// </summary>
     internal bool Loaded(DevConsole con)
     {
-        if (!host.Covered && !host.Player.TitleOpen) return true;
+        if (!host.Transitions.Covered && !host.Player.TitleOpen) return true;
         con.Error("no world is loaded yet (state.screen is not world)");
         return false;
     }
@@ -1212,7 +1212,7 @@ sealed class AgentWorld(GameHost host)
         {
             case "camera-settled": return CameraSettled == !value.Equals("false", StringComparison.OrdinalIgnoreCase);
             case "selected":
-                return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && !host.Covered && !host.Player.TitleOpen
+                return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && !host.Transitions.Covered && !host.Player.TitleOpen
                     && host.Session.World.Player.Selection.Count() == n;
             case "pos-near":
                 {

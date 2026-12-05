@@ -42,15 +42,6 @@ sealed class LevelEditorHost(GameHost host)
     }
 
     /// <summary>
-    /// Shift+F12, the original's <c>editor_toggle</c>.
-    /// </summary>
-    void ToggleLevelEditor()
-    {
-        host.DebugMenu.DebugMenuOpen = false;
-        host.Player.LevelEditorPanel.ToggleLevelEditor();
-    }
-
-    /// <summary>
     /// The services the level editor's bar runs on: placing, the edits so far, clearing, the cleared test and the save, all on this world's edits.
     /// </summary>
     internal LevelEditorServices MakeLevelEditorServices() => new()

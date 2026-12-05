@@ -45,6 +45,11 @@ public readonly record struct FoliageGroupRange(float Range, float RangeSquared,
     float InverseTransitionBand = 0)
 {
     /// <summary>
+    /// What multiplies the range fade: the group's fade in (<c>FoliageRenderer.AppearGain</c>; 1: whole).
+    /// </summary>
+    public float Gain { get; init; } = 1;
+
+    /// <summary>
     /// A range of <paramref name="range"/> with a fade band of <paramref name="band"/>, without an impostor.
     /// </summary>
     public static FoliageGroupRange Of(float range, float band) => new(range, range * range, 1 / band);
@@ -224,7 +229,7 @@ public static class FoliageCull
             float d2 = dx * dx + dz * dz;
             if (d2 >= range.RangeSquared) continue;
             float d = MathF.Sqrt(d2);
-            float w = Fade(range, d);
+            float w = Fade(range, d) * range.Gain;
             float mesh = Pack(w), impostor = Hidden;
             if (split)
             {
