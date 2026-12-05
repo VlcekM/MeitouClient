@@ -20,6 +20,11 @@ sealed class FoliageGrassPage
     public FoliageGrassBuffer[]? Buffers;
 
     /// <summary>
+    /// When <see cref="Buffers"/> came in (<see cref="Environment.TickCount64"/>): the blades rise out of the ground from then.
+    /// </summary>
+    public long Born;
+
+    /// <summary>
     /// The page went out of range (or the store was replaced): its pending upload steps do nothing and give its ranges back.
     /// </summary>
     public bool Dropped;

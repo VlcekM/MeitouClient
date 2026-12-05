@@ -1,0 +1,63 @@
+using System.Numerics;
+using EngineButton = Meitou.Game.Host.Input.MouseButton;
+
+namespace Meitou.Game.Host.Input;
+
+/// <summary>
+/// Input helpers shared by the Vulkan (<see cref="GameLoop"/>) and Metal (<see cref="MetalGameLoop"/>) loops: camera input, orbit/highlight holds,
+/// remapped interface mouse buttons and pointer pinning.
+/// </summary>
+sealed class HostInput(GameHost host)
+{
+    /// <summary>
+    /// The player moved, turned, zoomed or switched the camera this tick (what hands a camera the cinema left back to the rig).
+    /// </summary>
+    internal static bool CameraInput(ActionState a) =>
+        a.Held(InputAction.MoveForward) || a.Held(InputAction.MoveBack) || a.Held(InputAction.MoveLeft) || a.Held(InputAction.MoveRight) ||
+        a.Held(InputAction.MoveUp) || a.Held(InputAction.MoveDown) || a.Held(InputAction.RotateLeft) || a.Held(InputAction.RotateRight) ||
+        a.Held(InputAction.PitchUp) || a.Held(InputAction.PitchDown) || a.Held(InputAction.ZoomIn) || a.Held(InputAction.ZoomOut) ||
+        a.Held(InputAction.Orbit) && a.MouseDelta != Vector2.Zero || a.Wheel != 0 || a.Pressed(InputAction.ToggleFreeCamera);
+
+    /// <summary>
+    /// A key or button bound to Orbit (middle button or Ctrl by default) is down.
+    /// </summary>
+    internal bool OrbitHeld() => host.PhotoLook
+        // Photo mode's own: Orbit's key is its slow modifier.
+        ? host.Session.Input.IsHeld(Binding.Of(EngineButton.Right)) || host.Session.Input.IsHeld(Binding.Of(EngineButton.Middle))
+        : host.Session.Bindings.Get(InputAction.Orbit).Any(host.Session.Input.IsHeld);
+
+    /// <summary>
+    /// The mouse turns the camera and the pointer is pinned: Orbit is held, or the free camera flies outside photo mode (it looks around with the
+    /// mouse alone, engine choice) with no modal window open.
+    /// </summary>
+    internal bool MouseLook() => OrbitHeld() || host.Session.Camera.IsFree && !host.PhotoLook && !host.Player.ModalOpen;
+
+    /// <summary>
+    /// A key or button bound to Highlight (either Alt by default) is down: the original's steal, pick-lock and loot modifier is that action's held
+    /// flag (docs/game/ui-input.md "Building picking and selection").
+    /// </summary>
+    internal bool HighlightHeld() => host.Session.Bindings.Get(InputAction.Highlight).Any(host.Session.Input.IsHeld);
+
+    /// <summary>
+    /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own
+    /// default while unbound, so the interface stays reachable). Any other of the three, such as the Orbit button, is its middle (which the map pans
+    /// with and which stops no click reaching the world under the interface); the extra buttons stay as they are.
+    /// </summary>
+    internal EngineButton PlayerButton(EngineButton physical)
+    {
+        var select = host.Session.Bindings.Get(InputAction.Select);
+        var command = host.Session.Bindings.Get(InputAction.Command);
+        if (select.Count == 0 ? physical == EngineButton.Left : select.Contains(Binding.Of(physical))) return EngineButton.Left;
+        if (command.Count == 0 ? physical == EngineButton.Right : command.Contains(Binding.Of(physical))) return EngineButton.Right;
+        return physical is EngineButton.Left or EngineButton.Right ? EngineButton.Middle : physical;
+    }
+
+    /// <summary>
+    /// While the camera orbits the pointer stays where it was, as in the original: each movement turns the camera and the pointer is put back.
+    /// </summary>
+    internal void HoldPointer(Silk.NET.Input.IMouse mouse, Vector2 anchor)
+    {
+        mouse.Position = anchor;
+        host.Session.Input.SetMousePosition(anchor.X, anchor.Y);
+    }
+}

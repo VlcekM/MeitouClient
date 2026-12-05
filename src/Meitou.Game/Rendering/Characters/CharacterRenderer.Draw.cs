@@ -433,11 +433,17 @@ internal sealed unsafe partial class CharacterRenderer
     bool _visibilityPass;
 
     /// <summary>
+    /// <see cref="VisibilityBuffer"/> on this device: one lost by it (<see cref="CharacterVisibility.LosesDevice"/>) has it on only when told to
+    /// (<see cref="VisibilityMode"/> 1), as if the mode were 0 otherwise.
+    /// </summary>
+    bool VisibilityOn => VisibilityBuffer && (VisibilityMode == 1 || !CharacterVisibility.LosesDevice(Gpu));
+
+    /// <summary>
     /// Whether the main view's characters go through the visibility buffer this frame (<see cref="DrawVisible"/>): it is on, the device has it and
     /// <paramref name="post"/> is the Vulkan chain.
     /// </summary>
     public bool VisibilityWanted(IWorldPostChain post) =>
-        VisibilityBuffer && post is PostProcess && _portraitLive < 0 && CharacterVisibility.Supported(Gpu);
+        VisibilityOn && post is PostProcess && _portraitLive < 0 && CharacterVisibility.Supported(Gpu);
 
     /// <summary>
     /// <see cref="Draw"/> for the main view through the visibility buffer, outside the scene's pass (the caller closes it): the id pass over

@@ -73,6 +73,12 @@ sealed unsafe class CharacterVisibility : IDisposable
         && !gpu.Shaders.DiscardNeedsLateDepth;
 
     /// <summary>
+    /// Whether the device is lost drawing through the visibility buffer, so only <c>MEITOU_CHARACTER_VISIBILITY=1</c> turns it on there: Intel's
+    /// (**Observed**, VlcekM/MeitouClient#1973: an Arc B580 lost in the id pass or the resolve once a crowd turned the buffer on, never with it off).
+    /// </summary>
+    public static bool LosesDevice(IGpuContext gpu) => gpu is GpuContext { Device.IsIntel: true };
+
+    /// <summary>
     /// Compiles the resolve (the id programs follow when first drawn).
     /// </summary>
     public CharacterVisibility(GpuContext gpu, NativeFrame colourFrame)

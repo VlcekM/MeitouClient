@@ -557,7 +557,7 @@ static class FoliageShaders
         // 17 floats a record (FoliageInstanceRecord.Pack): rows 1 to 4 xyz at 0..11, the sphere at 12..15, a rock's bits at 16; std430 stride 68.
         struct Instance { float f[17]; };
         // batchStart and batchEnd: the chunk range of the chunk's batch (the split: a batch's visible instances are laid out solid first, then fading, see ScanCompute).
-        struct Chunk { uint first; uint count; float range; float rangeSquared; float inverseBand; uint flags; float transition; float inverseTransitionBand; float lodError; float lodNextError; uint batchStart; uint batchEnd; };
+        struct Chunk { uint first; uint count; float range; float rangeSquared; float inverseBand; uint flags; float transition; float inverseTransitionBand; float lodError; float lodNextError; uint batchStart; uint batchEnd; float gain; };
         // A TERRAIN-mode rock chunk (flags 1; with 2 its group's mirroring placements, else the others): ground.w is 1024 when the placement
         // mirrors, plus its biome map row + 1 (0: none). The view's biome rows switch (mode.x) and the resident biomes (a bit per row).
         // A mesh chunk of a group with an impostor (flags 4) keeps the instances before the transition, the group's impostor chunk (flags 8,
@@ -708,7 +708,7 @@ static class FoliageShaders
                 if (!(d2 >= k.rangeSquared))
                 {
                     precise float d = CrSqrt(d2);
-                    precise float w = clamp((k.range - d) * k.inverseBand, 0.0, 1.0);
+                    precise float w = clamp((k.range - d) * k.inverseBand, 0.0, 1.0) * k.gain;
                     bool visible = true;
                     for (uint p = 0u; p < pc.planeCount; p++)
                     {

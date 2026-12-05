@@ -1309,11 +1309,28 @@ public sealed class AiMind
     public SeatClaim? TownPost { get; set; }
 
     /// <summary>
-    /// The guard (or fallback general) post of its home building it holds for 38 / 268 Static guard
-    /// (<see cref="TownPlaceClaims.ClaimHomeGuardPosts"/>); null when another goal is active or when none was free. Not saved: a load draws again
-    /// (derived, not hashed).
+    /// The guard (or fallback general) post of its home building it goes to for 38 / 268 Static guard
+    /// (<see cref="TownPlaceClaims.ClaimHomeGuardPosts"/>); walkers may share one, only <see cref="HomeGuardHeld"/> holds it. Null when another
+    /// goal is active, when none was free or when another guard held it on arrival. Not saved: a load draws again (derived, not hashed).
     /// </summary>
     public SeatClaim? HomeGuardPost { get; set; }
+
+    /// <summary>
+    /// Whether it holds <see cref="HomeGuardPost"/>: it reached the post while nobody else held it (<c>Task_StandAtNode</c>'s update
+    /// <c>FUN_140354b90</c> writes the holder), until its goal ends (<c>FUN_140354d30</c> clears it). Derived, not hashed.
+    /// </summary>
+    public bool HomeGuardHeld { get; set; }
+
+    /// <summary>
+    /// The tick <see cref="HomeGuardPost"/> was chosen on for the current 38 / 268 goal; a goal taken up after it chooses again. Derived, not hashed.
+    /// </summary>
+    public long HomeGuardPostTick { get; set; } = -1;
+
+    /// <summary>
+    /// Set when it reached its home guard post and another guard held it (<c>FUN_140354b90</c> sets the task's failed flag): the next think ends the
+    /// goal (<see cref="AiSystem.EndStep"/>), which clears it. Derived, not hashed.
+    /// </summary>
+    public bool HomeGuardPostLost { get; set; }
 
     /// <summary>
     /// The post of its squad's gate it holds (an index of <see cref="GatePost.Posts"/>) for a guard post goal of a gate it lives in (the serial step

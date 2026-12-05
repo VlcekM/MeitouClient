@@ -460,11 +460,6 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
-    /// The page of level <paramref name="k"/> that holds <paramref name="xz"/>.
-    /// </summary>
-    static PageKey PageAt(int k, Vector2 xz) => new(k, (int)MathF.Floor(xz.X / PageWorld(k)), (int)MathF.Floor(xz.Y / PageWorld(k)));
-
-    /// <summary>
     /// The pages <paramref name="v"/> reads, into <see cref="_wanted"/>: of each level, those in the view whose pixels read it or the level under it
     /// (a pixel blends its level with the next coarser), with the coarser pages the sun's march reads there (two levels up).
     /// </summary>

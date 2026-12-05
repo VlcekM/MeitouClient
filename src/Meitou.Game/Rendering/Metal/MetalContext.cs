@@ -1662,12 +1662,6 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     }
 
     /// <summary>
-    /// Points an existing handle at another Metal buffer, labelled "frame constants" (nothing calls it now).
-    /// </summary>
-    internal void RebindBuffer(GpuBuffer handle, MTLBuffer buffer) =>
-        _buffers[handle.Index] = new MetalBuffer { Buffer = buffer, Name = "frame constants" };
-
-    /// <summary>
     /// The texture and sampler a combined binding reads.
     /// </summary>
     internal (MTLTexture Texture, MTLSamplerState Sampler) Sampled(SampledTexture sampled) =>

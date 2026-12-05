@@ -422,11 +422,6 @@ static partial class NativeShaders
     public static string AtmosphereFunctions => Port(AtmosphereShaders.Functions, Map());
 
     /// <summary>
-    /// <see cref="ShadowShaders.Functions"/> alone (the shadow receivers).
-    /// </summary>
-    public static string ShadowFunctions => Port(ShadowShaders.Functions, Map());
-
-    /// <summary>
     /// <see cref="ShadowShaders.DepthFragment"/> (the caster block at set 0, binding 2).
     /// </summary>
     public static string DepthFragment => Port(ShadowShaders.DepthFragment, Map());

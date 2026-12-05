@@ -149,16 +149,6 @@ sealed class TradeWindows(PlayerInterface player)
             .FirstOrDefault()?.Name;
 
     /// <summary>
-    /// The trader window's item grid widget, from an arrangement of the open screens.
-    /// </summary>
-    string? TraderGrid(string screen)
-    {
-        var frames = player.FaithfulScreens.Arrange(player.Width, player.Height, player.ScreenRouter.BindFaithfulScreen,
-            player.ScreenRouter.AddFaithfulContent);
-        return GridIn(frames.First(f => f.Id == screen).Controls);
-    }
-
-    /// <summary>
     /// The trader's name in the caption, its ARRANGE button; the money line is added after arranging.
     /// </summary>
     internal void BindTraderScreen(UiBindings b)

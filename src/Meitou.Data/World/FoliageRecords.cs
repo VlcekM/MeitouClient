@@ -368,7 +368,7 @@ public sealed class FoliageGrass
     /// </summary>
     public float BrightnessBoost { get; init; } = 3;
     /// <summary>
-    /// <c>cap</c> of the coverage noise.
+    /// <c>cap</c>: listed for the coverage noise, but the game never reads it (the noise clamps to 1; docs/formats/foliage.md, "Noise").
     /// </summary>
     public float Cap { get; init; } = 1;
     /// <summary>

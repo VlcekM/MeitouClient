@@ -27,9 +27,8 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
     /// <summary>
     /// <c>PlayerInterface::triggerAreaArrivalDialogue</c> (<c>FUN_1407ffe40</c>, docs/game/dialogue.md "Arrival banter"): with the active squad of at
     /// least 2, its members awake, not carried, not in a bed or cage, not animals, not fighting, not in a town and on screen are the candidates;
-    /// nothing when a member senses an enemy; with 2 or more, a line of the group's <c>arrival dialog</c> is said between two of them. Engine: the
-    /// original scores every candidate with every dialogue (<c>scoreCustomDialog</c>) and runs the best; here the first dialogue, speaker and partner
-    /// (squad order) that have a line win, and an enemy sensed is one hostile awake within sight range.
+    /// nothing when a member senses an enemy; with 2 or more, the best-scoring dialogue of the group's <c>arrival dialog</c> is said between two of
+    /// them (<see cref="Best"/>).
     /// </summary>
     public void Arrive(World world, AreaArrival a)
     {
@@ -61,7 +60,8 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
         if (data.Db.Find(a.GroupId) is not { } group) return false;
         var roots = group.GetReferences("arrival dialog")
             .Select(r => dialogue.Node(r.TargetStringId))
-            .Where(n => n is { IsRoot: true })
+            .OfType<DialogueNode>()
+            .Where(n => n.IsRoot)
             .ToList();
         if (roots.Count == 0) return false;
         var candidates = new List<CharacterId>();
@@ -79,20 +79,40 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
         }
 
         if (candidates.Count < 2) return false;
-        foreach (var root in roots)
+        if (Best(world, candidates, roots) is not { } best) return false;
+
+        return system.StartBubbles(world, best.Speaker, best.Partner, best.Root, 0, checkRoot: true);
+    }
+
+    /// <summary>
+    /// The banter to run (<c>FUN_1407ffe40</c> :160-200, <b>Verified</b>): every candidate (squad order) with every dialogue (data order) is scored
+    /// (<see cref="DialogueSystem.ArrivalScore"/>) and the first with the highest score above -1 wins. The partner is the first other candidate
+    /// the dialogue has a line with. Null: no candidate has a line.
+    /// </summary>
+    (CharacterId Speaker, CharacterId Partner, DialogueNode Root)? Best(World world, List<CharacterId> candidates, List<DialogueNode> roots)
+    {
+        (CharacterId, CharacterId, DialogueNode)? best = null;
+        int bestScore = -1;
+        foreach (var speaker in candidates)
         {
-            foreach (var speaker in candidates)
+            foreach (var root in roots)
             {
+                if (!MaySpeak(world, root, speaker)) continue;
+
                 foreach (var partner in candidates)
                 {
                     if (partner == speaker) continue;
-                    if (MaySpeak(world, root!, speaker) && system.StartBubbles(world, speaker, partner, root!, 0, checkRoot: true))
-                        return true;
+
+                    int score = system.ArrivalScore(world, speaker, partner, root);
+                    if (score < 0) continue;
+
+                    if (score > bestScore) (best, bestScore) = ((speaker, partner, root), score);
+                    break;
                 }
             }
         }
 
-        return false;
+        return best;
     }
 
     /// <summary>
