@@ -696,10 +696,11 @@ sealed class WorldOptions
     }
 
     /// <summary>
-    /// <c>--low-end</c>'s values, which the Low graphics preset sets too (<c>SettingsMenu.Presets</c>).
+    /// <c>--low-end</c>'s values, which the Low graphics preset sets too (<c>SettingsMenu.Presets</c>). The large impostor distance stays past the
+    /// camera's 2000 boom, or the boulders round the pivot are billboards (docs/impostors.md, #2044).
     /// </summary>
     public const float LowEndObjectDistance = 5000, LowEndObjectLod = 0.25f, LowEndLargeRange = 5050,
-        LowEndImpostorDistance = 1150, LowEndLargeImpostorDistance = 1100,
+        LowEndImpostorDistance = 1150, LowEndLargeImpostorDistance = 4000,
         LowEndGrassDensity = 0.1f, LowEndRenderScale = 0.83f, LowEndParticleDensity = 0.1f, LowEndMaterialDistance = 15000;
 
     /// <summary>
