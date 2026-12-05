@@ -50,8 +50,8 @@ public sealed class EffectWorld
     /// </summary>
     public Func<float, float, Vector3>? GroundColour { get; set; }
     /// <summary>
-    /// The Tab panel's "Particle density x" (Meitou setting, not in the game): multiplies every effect's emission rate, so fewer particles exist and
-    /// are drawn (a storm gets thinner, not cheaper per particle).
+    /// The Tab panel's "Particle density x" (Meitou setting, not in the game): multiplies every weather effect's emission rate, so fewer particles
+    /// exist and are drawn (a storm gets thinner, not cheaper per particle). Effects placed on the map and on buildings keep their rate.
     /// </summary>
     public float Density { get; set; } = 1;
 
