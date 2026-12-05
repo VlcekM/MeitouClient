@@ -62,4 +62,64 @@ public sealed class LuaSandboxTests
         Assert.True(box.CallGlobal("hit").IsNil());
         Assert.Equal(0, hits);
     }
+
+    /// <summary>
+    /// A path that climbs out of the mod folder, is rooted, names a drive, or is empty resolves to nothing.
+    /// </summary>
+    /// <param name="relative">The path a mod asked for.</param>
+    [Theory]
+    [InlineData("scripts/../../secret.txt")]
+    [InlineData("scripts/../ok.txt")]
+    [InlineData("scripts\\..\\..\\secret.txt")]
+    [InlineData("/etc/passwd")]
+    [InlineData("C:/Windows/win.ini")]
+    [InlineData("D:secret.txt")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void SafePath_RejectsEscapes(string relative)
+    {
+        using TempFolder root = new();
+
+        var path = LuaSandbox.SafePath(root.Path, relative);
+
+        Assert.Null(path);
+    }
+
+    /// <summary>
+    /// A nested path with either slash, or padded with spaces, resolves to its full path under the mod folder.
+    /// </summary>
+    [Fact]
+    public void SafePath_ResolvesNestedPathInsideRoot()
+    {
+        using TempFolder root = new();
+        var fullRoot = Path.GetFullPath(root.Path);
+
+        var nested = LuaSandbox.SafePath(root.Path, @"scripts\init/main.lua");
+        var padded = LuaSandbox.SafePath(root.Path, "  config.txt ");
+
+        Assert.Equal(Path.Combine(fullRoot, "scripts", "init", "main.lua"), nested);
+        Assert.Equal(Path.Combine(fullRoot, "config.txt"), padded);
+    }
+
+    /// <summary>
+    /// A fresh folder under the temp directory that is deleted, with its contents, when disposed.
+    /// </summary>
+    sealed class TempFolder : IDisposable
+    {
+        /// <summary>
+        /// The full path of the folder.
+        /// </summary>
+        public string Path { get; } =
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), "meitou_lua_sandbox_" + Guid.NewGuid().ToString("N")[..8]);
+
+        /// <summary>
+        /// Creates the folder.
+        /// </summary>
+        public TempFolder() => Directory.CreateDirectory(Path);
+
+        /// <summary>
+        /// Deletes the folder and everything in it.
+        /// </summary>
+        public void Dispose() => Directory.Delete(Path, true);
+    }
 }
