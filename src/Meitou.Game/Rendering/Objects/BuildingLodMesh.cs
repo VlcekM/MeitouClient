@@ -411,11 +411,6 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
     readonly List<ObjectMesh> _running = [];
 
     /// <summary>
-    /// The frames <see cref="Pump"/> has run.
-    /// </summary>
-    int _frame;
-
-    /// <summary>
     /// Decodes running at once.
     /// </summary>
     public int MaxJobs { get; set; } = 4;
@@ -646,7 +641,6 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
     /// </summary>
     public void Pump()
     {
-        _frame++;
         for (int i = 0; i < _running.Count; i++)
         {
             var m = _running[i];

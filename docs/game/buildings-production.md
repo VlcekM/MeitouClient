@@ -421,7 +421,8 @@ shows the first failing message in this order (**Verified** unless marked):
   (the nearest finished site standing in a building whose collision the ray meets before the floor; the ghost keeps the floor under the hit).
 - **Slope** (slot 31 `FUN_1404daa20`): ground normal from four rays at the rotated bounding-box corners (outdoors) or
   one ray (indoors); slope = angle from vertical, compared with `max slope` in degrees. With `match slope` (forced for
-  interior furniture and nodes) the ghost tilts to the ground and a slope over the limit fails; without it the tilt is
+  `is interior furniture` and `is node`, also when the item may stand outside: **Verified**, `FUN_1404debc0` sets ghost `+0x9d`;
+  Meitou `BuildingBuildData.GhostMatchesSlope`, #2014: UWE's Survival Tent) the ghost tilts to the ground and a slope over the limit fails; without it the tilt is
   blended by the player tilt factor and clamped, never failing. Also fails (`FUN_1404d5420`) when the cursor's hit has an object (any game
   object, a building's own floor too) and the angle between a vector turned by that object's orientation and the hit's vector is more than 5
   deg (`DAT_141685340`), for a ghost with at least one footprint group (ghost `+0x38` is the count of its `lektor<PreviewBuilding::Footprint>`

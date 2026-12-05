@@ -104,7 +104,7 @@ sealed partial class BloodDecals
             if (!table.Next[slot].Alive || table.Cold(slot)?.Save?.Source.Handle is not { IsNull: false } hand || !wanted.Remove(hand, out var e))
                 continue;
 
-            long key = host.DrawKey(table.IdOf(slot));
+            long key = host.Characters.DrawKey(table.IdOf(slot));
             if (e.Amount > 0) crowd.RestoreWeaponBlood(key, e.Amount, e.Wet, new Vector3(e.R, e.G, e.B), e.Back);
             if (e.Worn is { } worn) crowd.RestoreWornStain(key, worn);
         }

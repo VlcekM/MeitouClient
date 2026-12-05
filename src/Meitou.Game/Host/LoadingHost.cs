@@ -1,38 +1,18 @@
-using Meitou.Game.Host;
+using System.Diagnostics;
+using Meitou.Data;
+using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Overlays;
 
-namespace Meitou.Game;
+namespace Meitou.Game.Host;
 
 /// <summary>
 /// Loading without a frozen window (docs/engine.md "Loading"): the work that touches no GPU resource runs on workers, the renderer's set-up stays on
 /// this thread in steps, and between the steps and while a worker runs the window's events are handled and a <see cref="LoadingScreen"/> frame is
 /// drawn.
 /// </summary>
-sealed partial class GameHost
+sealed class LoadingHost(GameHost host)
 {
-    /// <summary>
-    /// The Vulkan display the loading frames are drawn on (the warm-up measures its frames); null on Metal and once the loading screen ended.
-    /// </summary>
-    VulkanDisplay? _loadingDisplay;
-    /// <summary>
-    /// The window the start's loading frames are drawn in; null without a window (headless), once the loading screen ended, and on Metal once the
-    /// start has loaded.
-    /// </summary>
-    ILoadingCanvas? _loadingCanvas;
-    /// <summary>
-    /// The overlay the loading screen draws with; null once it ended.
-    /// </summary>
-    internal DebugOverlay? LoadingOverlay;
-    /// <summary>
-    /// The loading screen; null once it ended.
-    /// </summary>
-    internal LoadingScreen? Loading;
-    /// <summary>
-    /// The Meitou loading screen's pictures and the mods they come from (the loading screen and the Mods page), found on first use.
-    /// </summary>
-    internal LoadingPictures LoadingPictures =>
-        field ??= LoadingPictures.Find(Assets.Find, LoadingPictures.Files(Assets.Configured), Data.LoadOrder.FromInstall(Install).Entries);
     /// <summary>
     /// The steps of a start, in order, with their shown names and about how many seconds each takes (measured 2026-10-14 on an RTX 4070 machine, a
     /// cold start at The Hub); the bar's share of a step is its time over the sum. The renderer's steps are named by WorldFrame.CreateGpu.
@@ -49,59 +29,92 @@ sealed partial class GameHost
         ("interface", "the interface", 0.3),
         ("navmesh", "paths", 0.5), ("characters", "characters", 0.2), ("finishing", "finishing", 0.4), ("view", "the view", 1.2),
     ];
+
     /// <summary>
-    /// The steps of a load between scenes (GameHost.Transition.cs).
+    /// The steps of a load between scenes (<see cref="SceneTransitions"/>).
     /// </summary>
     internal static readonly (string Step, string Label, double Seconds)[] SceneSteps =
     [
         ("read", "the save", 0.6), ("build", "the world", 0.5), ("people", "people", 0.3), ("finishing", "finishing", 0.2), ("view", "the view", 1.2),
     ];
-    /// <summary>
-    /// The steps of the load running: <see cref="StartSteps"/>, or <see cref="SceneSteps"/> between scenes.
-    /// </summary>
-    internal (string Step, string Label, double Seconds)[] LoadingSteps = StartSteps;
 
     /// <summary>
-    /// The original's background-loading bar (Faithful UI mode), stepped once a drawn frame.
+    /// The window the start's loading frames are drawn in; null without a window (headless), once the loading screen ended, and on Metal once the
+    /// start has loaded.
     /// </summary>
-    internal readonly ResourceLoadBar LoadBar = new();
+    ILoadingCanvas? _canvas;
+
     /// <summary>
-    /// When the last loading frame was drawn (a <see cref="System.Diagnostics.Stopwatch"/> timestamp); 0 before the first.
+    /// When the last loading frame was drawn (a <see cref="Stopwatch"/> timestamp); 0 before the first.
     /// </summary>
     long _lastLoadingFrame;
+
     /// <summary>
     /// The loading frames drawn since the last report.
     /// </summary>
     int _loadingFrames;
+
     /// <summary>
     /// The step running now, and the one the last frame was drawn in.
     /// </summary>
     string _currentStep = "", _lastFrameStep = "";
+
     /// <summary>
     /// The longest time without a loading frame since the last report, and its step.
     /// </summary>
     (double Ms, string Step) _longestGap;
 
     /// <summary>
+    /// The Vulkan display the loading frames are drawn on (the warm-up measures its frames); null on Metal and once the loading screen ended.
+    /// </summary>
+    internal VulkanDisplay? Display;
+
+    /// <summary>
+    /// The overlay the loading screen draws with; null once it ended.
+    /// </summary>
+    internal DebugOverlay? Overlay;
+
+    /// <summary>
+    /// The loading screen; null once it ended.
+    /// </summary>
+    internal LoadingScreen? Screen;
+
+    /// <summary>
+    /// The steps of the load running: <see cref="StartSteps"/>, or <see cref="SceneSteps"/> between scenes.
+    /// </summary>
+    internal (string Step, string Label, double Seconds)[] Steps = StartSteps;
+
+    /// <summary>
+    /// The original's background-loading bar (Faithful UI mode), stepped once a drawn frame.
+    /// </summary>
+    internal readonly ResourceLoadBar LoadBar = new();
+
+    /// <summary>
+    /// The Meitou loading screen's pictures and the mods they come from (the loading screen and the Mods page), found on first use.
+    /// </summary>
+    internal LoadingPictures Pictures =>
+        field ??= LoadingPictures.Find(host.Assets.Find, LoadingPictures.Files(host.Assets.Configured), LoadOrder.FromInstall(host.Install).Entries);
+
+    /// <summary>
     /// What the bar counts as the original's resource loader queue: the objects' and the characters' loads waiting (engine choice: the original's
     /// queue holds the meshes and textures it loads in the background; Meitou's terrain and foliage streaming are left out, as the original's are not
     /// in that queue).
     /// </summary>
-    internal int PendingLoads() => (ActiveObjects?.Pending ?? 0) + (ActiveCharacters?.PendingLoads ?? 0);
+    internal int PendingLoads() => (host.ActiveObjects?.Pending ?? 0) + (host.ActiveCharacters?.PendingLoads ?? 0);
 
     /// <summary>
     /// Opens the loading screen on the window (nothing without an overlay, e.g. headless).
     /// </summary>
     internal void BeginLoadingScreen(VulkanDisplay display)
     {
-        _loadingDisplay = display;
-        LoadingOverlay = DebugOverlay.TryCreate(display.Context, Assets.Find);
-        if (LoadingOverlay is not null)
-            Loading = LoadingScreen.Create(LoadingOverlay, Assets.Find, Install.DataDirectory,
-                (GameOptions.UiMode ?? Config.UiMode) == Data.Ui.UiMode.Faithful, LoadingPictures, Config.ShowsLoadingPicture);
-        if (display.Window is { } window && LoadingOverlay is not null)
-            _loadingCanvas = new VulkanLoadingCanvas(display, window, LoadingOverlay);
-        LoadingSteps = StartSteps;
+        Display = display;
+        Overlay = DebugOverlay.TryCreate(display.Context, host.Assets.Find);
+        if (Overlay is not null)
+            Screen = LoadingScreen.Create(Overlay, host.Assets.Find, host.Install.DataDirectory,
+                (host.GameOptions.UiMode ?? host.Config.UiMode) == UiMode.Faithful, Pictures, host.Config.ShowsLoadingPicture);
+        if (display.Window is { } window && Overlay is not null)
+            _canvas = new VulkanLoadingCanvas(display, window, Overlay);
+        Steps = StartSteps;
     }
 
     /// <summary>
@@ -110,8 +123,8 @@ sealed partial class GameHost
     /// </summary>
     internal void BeginLoadingFrames(ILoadingCanvas canvas)
     {
-        _loadingCanvas = canvas;
-        LoadingSteps = StartSteps;
+        _canvas = canvas;
+        Steps = StartSteps;
     }
 
     /// <summary>
@@ -120,7 +133,7 @@ sealed partial class GameHost
     internal void EndLoadingFrames()
     {
         ReportLoading("start");
-        _loadingCanvas = null;
+        _canvas = null;
     }
 
     /// <summary>
@@ -128,7 +141,7 @@ sealed partial class GameHost
     /// </summary>
     internal void LoadingStep(string step)
     {
-        if (Loading is null) return;
+        if (Screen is null) return;
         SetLoadingStep(step);
         if (!LoadingFrame()) throw new LoadingCancelledException();
     }
@@ -136,25 +149,35 @@ sealed partial class GameHost
     /// <summary>
     /// The bar moves to the step's share (no frame is drawn: the game loop draws the next one).
     /// </summary>
-    void SetLoadingStep(string step)
+    internal void SetLoadingStep(string step)
     {
-        if (Loading is null) return;
-        int i = Array.FindIndex(LoadingSteps, s => s.Step == step);
+        if (Screen is null) return;
+        int i = Array.FindIndex(Steps, s => s.Step == step);
         if (i < 0) return;
-        double total = LoadingSteps.Sum(s => s.Seconds), start = LoadingSteps.Take(i).Sum(s => s.Seconds) / total;
-        Loading.Step(LoadingSteps[i].Label, start, start + LoadingSteps[i].Seconds / total, LoadingSteps[i].Seconds);
+        double total = Steps.Sum(s => s.Seconds), start = Steps.Take(i).Sum(s => s.Seconds) / total;
+        Screen.Step(Steps[i].Label, start, start + Steps[i].Seconds / total, Steps[i].Seconds);
         _currentStep = step;
     }
+
+    /// <summary>
+    /// Counts one covered frame of <paramref name="seconds"/> for the loading smoothness report.
+    /// </summary>
+    internal void NoteCoveredFrame(double seconds)
+    {
+        _loadingFrames++;
+        if (seconds * 1000 > _longestGap.Ms) _longestGap = (seconds * 1000, _currentStep);
+    }
+
     /// <summary>
     /// Prints how smooth the load was and starts the count again.
     /// </summary>
-    void ReportLoading(string what)
+    internal void ReportLoading(string what)
     {
         if (_loadingFrames == 0) return;
         Console.WriteLine($"loading   {what}: {_loadingFrames} frames, the longest gap {_longestGap.Ms:0} ms (in the step {_longestGap.Step}); "
             + $"GCs so far {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}, "
             + $"paused {GC.GetTotalPauseDuration().TotalSeconds:0.0} s, "
-            + $"{System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0.0} CPU-s");
+            + $"{Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0.0} CPU-s");
         (_loadingFrames, _lastLoadingFrame, _longestGap) = (0, 0, default);
     }
 
@@ -163,13 +186,13 @@ sealed partial class GameHost
     /// </summary>
     internal bool LoadingFrame()
     {
-        if (_loadingCanvas is not { } canvas || Loading is null) return true;
+        if (_canvas is not { } canvas || Screen is null) return true;
         // The longest time the window went without a frame (the measure of a frozen screen), and the step it was in.
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        long now = Stopwatch.GetTimestamp();
         if (_lastLoadingFrame != 0
-                && System.Diagnostics.Stopwatch.GetElapsedTime(_lastLoadingFrame, now).TotalMilliseconds is var gap && gap > _longestGap.Ms)
+                && Stopwatch.GetElapsedTime(_lastLoadingFrame, now).TotalMilliseconds is var gap && gap > _longestGap.Ms)
             _longestGap = (gap, _lastFrameStep);
-        if (_lastLoadingFrame != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_lastLoadingFrame, now).TotalMilliseconds is var held && held > 250)
+        if (_lastLoadingFrame != 0 && Stopwatch.GetElapsedTime(_lastLoadingFrame, now).TotalMilliseconds is var held && held > 250)
             Console.WriteLine($"loading   no frame for {held:0} ms in the step {_lastFrameStep}");
         (_lastLoadingFrame, _lastFrameStep) = (now, _currentStep);
         _loadingFrames++;
@@ -178,9 +201,9 @@ sealed partial class GameHost
         var size = canvas.Window.FramebufferSize;
         if (canvas.BeginLoadingFrame(size.X, size.Y))
         {
-            LoadBar.Update(Loading.Faithful ? PendingLoads() : 0);
-            Loading.LoadBar = LoadBar;
-            Loading.Draw(size.X, size.Y);
+            LoadBar.Update(Screen.Faithful ? PendingLoads() : 0);
+            Screen.LoadBar = LoadBar;
+            Screen.Draw(size.X, size.Y);
             canvas.PresentLoadingFrame();
         }
         return true;
@@ -213,9 +236,9 @@ sealed partial class GameHost
     /// </summary>
     internal void EndLoadingScreen()
     {
-        Loading?.Dispose();
-        LoadingOverlay?.Dispose();
-        (Loading, LoadingOverlay, _loadingDisplay, _loadingCanvas) = (null, null, null, null);
+        Screen?.Dispose();
+        Overlay?.Dispose();
+        (Screen, Overlay, Display, _canvas) = (null, null, null, null);
     }
 
     /// <summary>

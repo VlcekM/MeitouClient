@@ -412,7 +412,7 @@ sealed class Debris(GameHost host)
     /// </summary>
     void SampleStump(FallingLimb f)
     {
-        if (host.Gpu?.Characters is not { } characters || characters.BonePosition(host.DrawKey(f.Stump.Character), f.Stump.Bone) is not { } start)
+        if (host.Gpu?.Characters is not { } characters || characters.BonePosition(host.Characters.DrawKey(f.Stump.Character), f.Stump.Bone) is not { } start)
             return;
         f.Start = start;
         f.Flight = MathF.Sqrt(2 * MathF.Max(start.Y - f.RestY, 0) / FallGravity);
@@ -516,7 +516,7 @@ sealed class Debris(GameHost host)
             {
                 if (!_boltLaunches.TryGetValue(p.Id, out var launch))
                     _boltLaunches[p.Id] = launch =
-                        (host.Gpu.Characters?.Muzzle(host.DrawKey(p.Shooter)) is { } muzzle ? muzzle - at : Vector3.Zero, at);
+                        (host.Gpu.Characters?.Muzzle(host.Characters.DrawKey(p.Shooter)) is { } muzzle ? muzzle - at : Vector3.Zero, at);
                 float left = 1 - Vector3.Distance(at, launch.From) / LaunchBlend;
                 if (left > 0) at += launch.Gap * left;
                 _boltHeads[p.Id] = (at, launch.From + launch.Gap);
@@ -600,13 +600,13 @@ sealed class Debris(GameHost host)
     }
 
     /// <summary>
-    /// A character's stuck bolts for the renderer, in its slot's array (<see cref="GameHost.BoltsBySlot"/>).
+    /// A character's stuck bolts for the renderer, in its slot's array (<see cref="CharacterFeed.BoltsBySlot"/>).
     /// </summary>
     internal IReadOnlyList<StuckBoltMesh> BoltsOf(CharacterSnapshot c)
     {
         var stuck = c.StuckBolts;
         if (stuck.Count == 0) return [];
-        ref var kept = ref GameHost.Slot(ref host.BoltsBySlot, c.Id.Slot);
+        ref var kept = ref CharacterPoseBlending.Slot(ref host.Characters.BoltsBySlot, c.Id.Slot);
         if (kept is null || kept.Length != stuck.Count) kept = new StuckBoltMesh[stuck.Count];
         for (int i = 0; i < stuck.Count; i++) kept[i] = new StuckBoltMesh(stuck[i].Id, stuck[i].Mesh, stuck[i].Bone, stuck[i].Direction);
         return kept;

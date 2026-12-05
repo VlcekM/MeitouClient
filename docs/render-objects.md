@@ -102,6 +102,19 @@ orders meshes by distance and loads textures apart, so without this a town's sma
 cut-away ground before the walls. **Observed** (new game, Stack's bar, tp from Spring, interior view held): before, NPCs, mugs, furniture and a
 grey hole for ~3 s; after, nothing of the bar until it appears whole.
 
+## Fade in
+
+Engine choice (the original shows a streamed object at once). In the game an object fades in over 0.5 s (`WorldObjectRenderer.AppearFade`,
+`InteractiveAppearFade`) from the moment it is drawable (`ObjectStreamer.Instance.Appeared`: its mesh resolved, or its textures came in); a
+building held back until its last part was in ([Arriving buildings](#arriving-buildings)) counts from its release, with what stands in it. The
+weight (`AppearWeight`, a smoothstep) multiplies the range edge's dither weight in `DrawReal`, so the colour pass, the prepass and the cascades
+(which cast from half) take it. A mesh remade at other levels comes back within 300 ms (`RemadeWithin`) and does not fade again. A building's
+mask does not cut the ground while its shell fades in (`BuildingFadingIn`): the hole would show through the half-drawn floor. The offscreen
+pictures have no fade (they wait for what streams in and must repeat). The traced sun takes the same weight:
+[render-shadows](render-shadows.md#traced-sun). **Observed** (a hidden session, a new game, a shack placed on open ground at 16:00 with the
+traced sun and DLSS at full resolution, the fade stretched to 3.5 s to capture it): the walls and the ground shadow rise together, no hole in
+the ground.
+
 ## Shared texture images
 
 The object, foliage and character texture caches share images (`TextureShare`, per GPU context): a file one cache holds at the current quality
