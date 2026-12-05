@@ -1278,11 +1278,28 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Whether the worker is near enough its goal (<see cref="SiteReach.Within"/>): a site by its footprint, a ground item by its position (within
     /// <see cref="PickUps.PickUpReach"/>, twice that once stopped); for a site also on its floor (<see cref="OnSiteFloor"/>).
     /// </summary>
-    bool Arrived(World world, int slot, in CharacterHot n, (Vector3 At, BuildSite? Site, float Reach) goal) =>
-        SiteReach.Within(n, goal.Site is { } site
-            ? SiteReach.Gap(Settings.EdgeGap, site, n.Position)
-            : Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach)
-        && (goal.Site is not { } high || OnSiteFloor(world, slot, n, high));
+    bool Arrived(World world, int slot, in CharacterHot n, (Vector3 At, BuildSite? Site, float Reach) goal)
+    {
+        if (goal.Site is not { } site)
+            return SiteReach.Within(n, Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach);
+
+        var edge = InSiteRoom(world, site, world.Sight.LocationOf(slot)) ? Settings.EdgeGap : null;
+        return SiteReach.Within(n, SiteReach.Gap(edge, site, n.Position), goal.Reach) && OnSiteFloor(world, slot, n, site);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="place"/> (<see cref="Perception.SightMap.PlaceAt"/>'s numbering) is the room of the building holding the site; true
+    /// for a site outside any building or in one the sight map holds no room for. The footprint hull stands in for the original's touching its
+    /// collision (<see cref="SiteReach.Gap"/>), which cannot happen through a wall: a builder outside a house counts only the site's position, and
+    /// the walk's ring search keeps to the room (#2038: builders built a piece inside a house from outside its wall).
+    /// </summary>
+    static bool InSiteRoom(World world, BuildSite site, int place)
+    {
+        if (!SiteReach.InBuilding(site)) return true;
+
+        int room = world.Sight.RoomOfSite(site);
+        return room < 0 || place == room;
+    }
 
     /// <summary>
     /// The floor half of <c>AI::isWithinChoppingRange</c>: the same floor whatever the height, else within <see cref="SiteReach.HeightLimit"/>
@@ -1314,7 +1331,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (goal.Site is { } site)
         {
             float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
-            spot = SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, FloorHeight(world, site), limit, goal.Reach, n.Position);
+            float floorY = FloorHeight(world, site);
+            bool InRoom(Vector3 at) => InSiteRoom(world, site, world.Sight.PlaceAt(at));
+            spot = SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, floorY, limit, goal.Reach, n.Position, InRoom);
         }
 
         n.Goal = new Vector2(spot.X, spot.Z);

@@ -131,20 +131,30 @@ public static class SiteReach
     /// beside it, where the arrival's height limit (<see cref="HeightLimit"/>, 15 inside a building) is never met.
     /// </summary>
     public static Vector3 WorkSpot(IWalkability walk, Func<BuildSite, Vector2, float?>? edge, BuildSite site, float floorY, float heightLimit,
-        float reach, Vector3 from)
+        float reach, Vector3 from) =>
+        WorkSpot(walk, edge, site, floorY, heightLimit, reach, from, null);
+
+    /// <summary>
+    /// <see cref="WorkSpot(IWalkability, Func{BuildSite, Vector2, float?}?, BuildSite, float, float, float, Vector3)"/> taking only spots that
+    /// <paramref name="inRoom"/> passes (all when null): for a site inside a building, its room's. The terrain outside a house's wall lies within a
+    /// few units of its ground floor, so the ring search sent builders to the outside of the wall, and they built the piece through it (#2038).
+    /// </summary>
+    public static Vector3 WorkSpot(IWalkability walk, Func<BuildSite, Vector2, float?>? edge, BuildSite site, float floorY, float heightLimit,
+        float reach, Vector3 from, Func<Vector3, bool>? inRoom)
     {
         var at = site.Position;
-        if (OnFloor(walk, at.X, at.Z, floorY, heightLimit, out float y)) return new Vector3(at.X, y, at.Z);
+        if (OnFloor(walk, at.X, at.Z, floorY, heightLimit, out float y) && inRoom?.Invoke(new Vector3(at.X, y, at.Z)) != false)
+            return new Vector3(at.X, y, at.Z);
 
-        return NearestOnFloor(walk, edge, site, floorY, heightLimit, reach, from) ?? at;
+        return NearestOnFloor(walk, edge, site, floorY, heightLimit, reach, from, inRoom) ?? at;
     }
 
     /// <summary>
-    /// <see cref="WorkSpot"/>'s ring search: the point on its rings nearest <paramref name="from"/> that lies on the floor and within the reach; null
-    /// when none does.
+    /// <see cref="WorkSpot"/>'s ring search: the point on its rings nearest <paramref name="from"/> that lies on the floor, within the reach and in
+    /// the room (<paramref name="inRoom"/>, any when null); null when none does.
     /// </summary>
     static Vector3? NearestOnFloor(IWalkability walk, Func<BuildSite, Vector2, float?>? edge, BuildSite site, float floorY, float heightLimit,
-        float reach, Vector3 from)
+        float reach, Vector3 from, Func<Vector3, bool>? inRoom)
     {
         var at = site.Position;
         Vector3? best = null;
@@ -158,6 +168,7 @@ public static class SiteReach
                 if (!OnFloor(walk, x, z, floorY, heightLimit, out float y)) continue;
                 var spot = new Vector3(x, y, z);
                 if (Gap(edge, site, spot) >= reach) continue;
+                if (inRoom?.Invoke(spot) == false) continue;
 
                 float d = Vector3.DistanceSquared(spot, from);
                 if (d >= bestDistance) continue;
