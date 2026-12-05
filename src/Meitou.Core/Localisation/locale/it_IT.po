@@ -6277,3 +6277,39 @@ msgstr "Fame stabile degli schiavi"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "I personaggi nutriti dal gioco, come gli schiavi a 100 di fame e i prigionieri a 200, restano a quel livello invece di scendere appena sotto e risalire a ogni tick. Nel gioco lo stato di uno schiavo sfarfalla tra Alla fame e Affamato o Ferito."
+
+msgid "Formation drag"
+msgstr "Trascina in formazione"
+
+msgid "Advanced squad formations"
+msgstr "Formazioni di squadra avanzate"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Tieni premuto il tasto destro del mouse su un terreno libero con due o più personaggi selezionati e trascina: si dispongono lungo la linea tracciata, tanto più distanziati quanto più trascini, e all'arrivo si girano verso il fronte. Un clic sinistro prima di rilasciare annulla. Ogni squadra mantiene questa distanza mentre segue il suo capo, anche dopo il caricamento. Un semplice clic destro resta uno spostamento, come nel gioco."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Ogni riquadro di squadra della scheda Squadre riceve un menu di formazione (linea, blocco, cerchio, cuneo o colonna) e una casella che mette il capo da solo davanti, per il trascinamento di quella squadra e mentre segue il suo capo, al posto dell'unica formazione che la scheda IA imposta per tutte. Richiede Trascina in formazione. Disattivato, ogni squadra viene trascinata in linea."
+
+msgid "FORMATION: {1}"
+msgstr "FORMAZIONE: {1}"
+
+msgid "LINE"
+msgstr "LINEA"
+
+msgid "BOX"
+msgstr "BLOCCO"
+
+msgid "CIRCLE"
+msgstr "CERCHIO"
+
+msgid "WEDGE"
+msgstr "CUNEO"
+
+msgid "COLUMN"
+msgstr "COLONNA"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Formazione di questa squadra per un trascinamento col tasto destro e mentre segue il suo capo. Clicca per scegliere."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Capo davanti: quando la squadra segue il suo capo, il capo cammina da solo davanti e la formazione lo segue dietro."

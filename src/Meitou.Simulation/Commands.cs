@@ -27,6 +27,12 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     /// scatter around <see cref="Target"/> as without it. One order keeps them in one speed group. <b>Engine</b>, not in the original.
     /// </summary>
     public IReadOnlyDictionary<CharacterId, Vector3>? Points { get; init; }
+
+    /// <summary>
+    /// The yaw (radians, <c>atan2(x, z)</c>) some of the characters turn to when their walk reaches its point (a formation's front); the others
+    /// keep the way they walked. Not saved. <b>Engine</b>, not in the original.
+    /// </summary>
+    public IReadOnlyDictionary<CharacterId, float>? Facings { get; init; }
 }
 
 /// <summary>
@@ -43,6 +49,14 @@ public sealed record FollowOrder(IReadOnlyList<CharacterId> Characters, Characte
     /// </summary>
     public bool Guard { get; init; }
 }
+
+/// <summary>
+/// A mod's formation for a squad's followers (<see cref="Factions.Squad.ModFormationSlots"/>): each listed member keeps station at its slot instead
+/// of the faction formation's, in the slot frame of <see cref="Movement.Formation.Layout"/> (X behind the head, Y across; world units); the head
+/// and members not listed keep the faction formation's. Null or empty slots give the squad back the faction formation. Not saved: a mod sends it
+/// again after a load. <b>Engine</b>, not in the original.
+/// </summary>
+public sealed record SquadFormationSlots(int Squad, IReadOnlyDictionary<CharacterId, Vector2>? Slots) : SimCommand;
 
 /// <summary>
 /// Sandbox only: fixes a character's speed mode (null: leave) and/or its walking speed in units per second (null: leave; 0: the speed chain's again).

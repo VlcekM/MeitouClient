@@ -1950,6 +1950,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             = Config.ResidentSchedule = Config.OffscreenOverrides = Config.UnloadedProduction = Config.KeepDowned = true;
         Config.Decapitation = true;
         Config.AdvancedRagdolls = true;
+        Player.FormationDrag = Config.FormationDrag = false;
+        Player.SquadFormations = Config.SquadFormations = false;
         Config.PauseOnLoad = true;
         Config.LoadingPause = false;
         Player.InventoryWindows.AutoOpenBags = Config.AutoOpenBags = true;

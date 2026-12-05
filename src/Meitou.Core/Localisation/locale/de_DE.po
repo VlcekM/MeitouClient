@@ -6277,3 +6277,39 @@ msgstr "Stabiler Sklavenhunger"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "Charaktere, die vom Spiel versorgt werden, wie Sklaven bei 100 Hunger und Gefangene bei 200, bleiben auf diesem Wert, statt in jedem Tick knapp darunter zu fallen und wieder zurückzuspringen. Im Spiel flackert der Status eines Sklaven zwischen Verhungert und Hungrig oder Verwundet."
+
+msgid "Formation drag"
+msgstr "Formation ziehen"
+
+msgid "Advanced squad formations"
+msgstr "Erweiterte Truppformationen"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Halte mit zwei oder mehr ausgewählten Charakteren die rechte Maustaste auf freiem Boden gedrückt und ziehe: Sie stellen sich entlang der gezogenen Linie auf, umso weiter auseinander, je länger du ziehst, und drehen sich bei der Ankunft zu ihrer Vorderseite. Ein Linksklick vor dem Loslassen bricht ab. Jeder Trupp behält diesen Abstand, während er seinem Anführer folgt, auch nach dem Laden. Ein einfacher Rechtsklick ist weiterhin eine Bewegung, wie im Spiel."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Jedes Truppfeld im Reiter Trupps erhält eine Formationsauswahl (Linie, Block, Kreis, Keil oder Kolonne) und ein Kästchen, das den Anführer allein nach vorne stellt, für das Ziehen dieses Trupps und während er seinem Anführer folgt, statt der einen Formation, die der KI-Reiter für alle festlegt. Erfordert Formation ziehen. Aus: Jeder Trupp wird als Linie gezogen."
+
+msgid "FORMATION: {1}"
+msgstr "FORMATION: {1}"
+
+msgid "LINE"
+msgstr "LINIE"
+
+msgid "BOX"
+msgstr "BLOCK"
+
+msgid "CIRCLE"
+msgstr "KREIS"
+
+msgid "WEDGE"
+msgstr "KEIL"
+
+msgid "COLUMN"
+msgstr "KOLONNE"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Formation für das Ziehen dieses Trupps mit der rechten Maustaste und während er seinem Anführer folgt. Zum Auswählen klicken."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Anführer vorne: Folgt der Trupp seinem Anführer, geht der Anführer allein voraus und die Formation folgt dahinter."

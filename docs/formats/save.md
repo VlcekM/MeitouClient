@@ -547,6 +547,8 @@ in cats) and `meitou purse owner` (string: the mod's manifest id), each only whi
 (float: the next restock in absolute game hours), `meitou shop owner` and `meitou shop template` (string, each while named), all only while it
 has one; its purse is `meitou purse`. Each code mod's tag on the squad (`Squad.ModTags`, `Saving/ModTagSave`):
 `meitou mod tag <mod id>` (string), one key per mod, only while set.
+A squad's [formation](../game/formations.md) (`Saving/FormationSave`): `meitou formation` (int: `FormationShape`, a value not known loads as a line),
+`meitou formation ahead` (bool) and `meitou formation gap` (float: 0 to 32), each only while not the default (Line, false, none).
 
 ### Missing character records
 

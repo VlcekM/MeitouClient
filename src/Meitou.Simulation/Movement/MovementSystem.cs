@@ -6,6 +6,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Movement.Formations;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Movement;
@@ -66,6 +67,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float OrderBuildingReach = 10;
 
     /// <summary>
+    /// The most slots a mod's formation keeps for one squad.
+    /// </summary>
+    public const int MaxModSlots = 256;
+
+    /// <summary>
     /// Takes the path answers in, then this tick's movement commands (repaths, sandbox settings, follow and move orders), and rebuilds the squads'
     /// formations that changed (serial).
     /// </summary>
@@ -80,6 +86,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else if (command is SandboxMovement sandbox) ApplySandbox(table, sandbox);
             else if (command is FollowOrder follow) GiveFollow(world, follow);
             else if (command is MoveOrder order) GiveMove(world, order);
+            else if (command is SquadFormationSlots slots) SetModSlots(world, slots);
         }
 
         var owned = OwnedSlaves(world);
@@ -281,6 +288,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ref var n = ref table.Next[slot];
         var cold = table.Cold(slot)!;
         cold.OrderMove = false;
+        cold.ArrivalFacing = null;
         cold.ArriveWithin = 0;
         cold.BlockedRepaths = 0;
         cold.BlockedRetryTick = 0;
@@ -473,8 +481,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// <see cref="MoveOrder"/>: each of the characters (the selection when empty) gets a move to its point (<see cref="MovePoints"/>); a prisoner
-    /// keeps it queued, a sleeper gets up.
+    /// <see cref="MoveOrder"/>: each of the characters (the selection when empty) gets a move to its point (<see cref="MovePoints"/>), with its
+    /// facing on arrival when <see cref="MoveOrder.Facings"/> lists it; a prisoner keeps it queued, a sleeper gets up.
     /// </summary>
     void GiveMove(World world, MoveOrder order)
     {
@@ -484,6 +492,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var who = order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray();
         var slots = new List<int>();
         var own = new List<Vector3?>();
+        var facings = new List<float?>();
 
         foreach (var id in who)
         {
@@ -492,13 +501,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             slots.Add(found);
             own.Add(order.Points is { } given && given.TryGetValue(id, out var mine) ? mine : null);
+            facings.Add(FacingOf(order, id));
         }
 
         var points = MovePoints(world, slots, order.Target, own);
 
         if (world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
-        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued);
+        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued, facings[k]);
     }
+
+    /// <summary>
+    /// The yaw <paramref name="order"/> turns <paramref name="id"/> to on arrival (<see cref="MoveOrder.Facings"/>); null: none.
+    /// </summary>
+    static float? FacingOf(MoveOrder order, CharacterId id) =>
+        order.Facings is { } facings && facings.TryGetValue(id, out float yaw) && float.IsFinite(yaw) ? yaw : null;
 
     /// <summary>
     /// Where <paramref name="order"/> sends <paramref name="id"/>: its own point (<see cref="MoveOrder.Points"/>), else the order's target.
@@ -527,18 +543,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The move to <paramref name="point"/> (shift + right click: after the order in hand); the character follows no one from then.
+    /// The move to <paramref name="point"/> (shift + right click: after the order in hand), turning to <paramref name="facing"/> there when given;
+    /// the character follows no one from then.
     /// </summary>
-    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued)
+    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null)
     {
         world.Characters.Cold(slot)!.FollowOrder = CharacterId.None;
-        return PlayerOrders.Give(world, slot, MoveEntry(point), queued);
+        return PlayerOrders.Give(world, slot, MoveEntry(point, facing), queued);
     }
 
     /// <summary>
-    /// A move order's entry: the point is both its goal and its task point.
+    /// A move order's entry: the point is both its goal and its task point; <paramref name="facing"/> the yaw it turns to there.
     /// </summary>
-    OrderEntry MoveEntry(Vector3 point) => new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point };
+    OrderEntry MoveEntry(Vector3 point, float? facing = null) =>
+        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing };
 
     /// <summary>
     /// The characters' points of a move order (order 0x1d in <c>FUN_1407f9e20</c>, <b>Verified</b>): an animal that the building the order is on
@@ -593,9 +611,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         int type = squad.Faction >= 0 && world.FactionFormations is { } formations && squad.Faction < formations.Count
             ? formations[squad.Faction]
             : (int)SquadFormation.Random;
-        ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2);
+        ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
+        var follow = ShapeFollow(world, squad);
+        if (follow is { } shaped) key = Rng.Mix(key ^ ShapeKey(table, squad, shaped));
         if (key == squad.FormationKey) return;
 
         squad.FormationKey = key;
@@ -629,6 +649,87 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ulong draws = 0, seed = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Formation, key);
         squad.FormationSlots = Formation.Layout((SquadFormation)type, Of(head), others, slaves,
             () => Rng.Float(Rng.Hash(seed, 0, RngPurpose.Formation, draws++)));
+        LayShapeSlots(table, squad, head, follow);
+        LayModSlots(squad, head);
+    }
+
+    /// <summary>
+    /// How a player squad follows in its own shape (docs/game/formations.md "Following"), null when it follows in the faction formation: with
+    /// Formation drag on, a squad a drag spaced follows at that gap, and with Advanced squad formations also one whose shape is not a line or
+    /// whose leader walks ahead.
+    /// </summary>
+    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
+    {
+        if (!world.FormationDrag || squad.Faction != world.Player.Faction || squad.Faction < 0) return null;
+
+        bool own = world.SquadFormations && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
+        if (!own && squad.FormationGap < 0) return null;
+
+        var shape = world.SquadFormations ? squad.Shape : FormationShape.Line;
+        float gap = squad.FormationGap >= 0 ? Math.Min(squad.FormationGap, SquadSpacing.MaxGap) : FollowSlots.Gap;
+        return (shape, world.SquadFormations && squad.LeaderAhead, gap);
+    }
+
+    /// <summary>
+    /// A key of a squad's shape, gap (to 0.1) and leader-ahead choice and its members' body radii (to 0.1), so its formation is rebuilt when one
+    /// changes.
+    /// </summary>
+    static ulong ShapeKey(CharacterTable table, Squad squad, (FormationShape Shape, bool Ahead, float Gap) follow)
+    {
+        ulong key = Rng.Mix(0x5ca1ab1eUL ^ (ulong)follow.Shape << 8 ^ (follow.Ahead ? 1UL : 0) << 16 ^ (ulong)(int)MathF.Round(follow.Gap * 10) << 24);
+        foreach (var m in squad.Members)
+            if (table.IsAlive(m)) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(int)MathF.Round(BodyRadius(table, m) * 10) << 48);
+        return key;
+    }
+
+    /// <summary>
+    /// A character's body radius in a shape: its footprint times its size (<see cref="Combat.CombatSteering.Radius"/>).
+    /// </summary>
+    static float BodyRadius(CharacterTable table, CharacterId id) => Combat.CombatSteering.Radius(table.Cold(id.Slot));
+
+    /// <summary>
+    /// Lays a squad's own shape (<see cref="ShapeFollow"/>) over the faction formation's: the head at the origin, each other living member at its
+    /// slot of <see cref="FollowSlots"/>, in squad order; <see cref="Squad.ShapeSlots"/> names them. Without a shape, none.
+    /// </summary>
+    static void LayShapeSlots(CharacterTable table, Squad squad, CharacterId head, (FormationShape Shape, bool Ahead, float Gap)? follow)
+    {
+        squad.ShapeSlots = null;
+        if (follow is not { } shaped) return;
+
+        var members = new List<CharacterId> { head };
+        foreach (var m in squad.Members)
+            if (m != head && table.IsAlive(m) && squad.FormationSlots.ContainsKey(m)) members.Add(m);
+        if (members.Count < 2) return;
+
+        var slots = FollowSlots.Of(shaped.Shape, [.. members.Select(m => BodyRadius(table, m))], 0, shaped.Ahead, shaped.Gap);
+        for (int i = 1; i < members.Count; i++) squad.FormationSlots[members[i]] = slots[i];
+        squad.ShapeSlots = members.Skip(1).ToHashSet();
+    }
+
+    /// <summary>
+    /// A mod's formation for a squad (<see cref="SquadFormationSlots"/>): kept on the squad when it exists and every slot is finite, a copy of at
+    /// most <see cref="MaxModSlots"/> slots; the formation is rebuilt with it at this step's refresh. Null or empty slots drop it.
+    /// </summary>
+    static void SetModSlots(World world, SquadFormationSlots command)
+    {
+        if (world.Squads.Find(command.Squad) is not { } squad) return;
+        if (command.Slots is { } given && given.Values.Any(v => !float.IsFinite(v.X) || !float.IsFinite(v.Y))) return;
+
+        var slots = command.Slots is { Count: > 0 } some ? some.Take(MaxModSlots).ToDictionary(p => p.Key, p => p.Value) : null;
+        squad.ModFormationSlots = slots;
+        squad.ModFormationVersion++;
+    }
+
+    /// <summary>
+    /// Lays a mod's slots (<see cref="Squad.ModFormationSlots"/>) over the faction formation's: each listed follower that has a slot takes the mod's;
+    /// the head stays at the formation's origin.
+    /// </summary>
+    static void LayModSlots(Squad squad, CharacterId head)
+    {
+        if (squad.ModFormationSlots is not { } mod) return;
+
+        foreach (var (id, slot) in mod)
+            if (id != head && squad.FormationSlots.ContainsKey(id)) squad.FormationSlots[id] = slot;
     }
 
     /// <summary>
@@ -1218,6 +1319,25 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
+    /// How near a follower at a mod's formation slot (<see cref="SquadFormationSlots"/>) closes on it beside a standing leader (engine choice).
+    /// </summary>
+    public const float ModSlotSettle = 2;
+
+    /// <summary>
+    /// The speed a follower at a mod's slot walks the last stretch to it (the standing bands' least, 10).
+    /// </summary>
+    public const float ModSlotSettleSpeed = 10;
+
+    /// <summary>
+    /// A follower's speed at a mod's formation slot: the original's (<paramref name="speed"/>, <see cref="FollowSpeedFor"/>), except that beside a
+    /// standing leader it does not stop within 20 of its aim but walks on at <see cref="ModSlotSettleSpeed"/> until within
+    /// <see cref="ModSlotSettle"/>. The original's stand-off suits its own formations, 22 or more apart; a mod's tighter shape (a box 12 apart)
+    /// came to rest a stand-off short of its places, the followers bunched behind the leader instead of round it (engine choice).
+    /// </summary>
+    public static float ModSlotSpeed(float speed, float away, bool leaderMoving) =>
+        !leaderMoving && speed <= 0 && away >= ModSlotSettle ? ModSlotSettleSpeed : speed;
+
+    /// <summary>
     /// A follower's step of <see cref="Think"/>: its aim by the one it follows, its speed and sneaking, and whether it steers straight there or
     /// asks for a path.
     /// </summary>
@@ -1280,6 +1400,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // The catch-up factor reads the two movement vectors (+0xd0 / +0xd8 normalised), not the facings (FUN_14033b350, Verified).
         cold.FollowSpeed = FollowSpeedFor(away, leadSpeed > StandingSpeed, leadDir, Direction(prev[i].Velocity));
+        if (formation?.HasOwnSlot(self) == true)
+            cold.FollowSpeed = ModSlotSpeed(cold.FollowSpeed, away, leadSpeed > StandingSpeed);
         n.Mode = lead.Mode;
         CopySneak(table, lead, leader.Slot, cold);
 

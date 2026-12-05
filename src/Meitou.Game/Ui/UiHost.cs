@@ -1116,7 +1116,7 @@ public sealed partial class UiHost
     public string? CharacterStatusValue(UiCharacterContext context) => CharacterPanel.Status(context, Diagnostic);
 
     /// <summary>
-    /// Whether any extension gives characters statuses of its own (<see cref="CharacterStatus"/>).
+    /// Whether any extension may give characters statuses of its own (<see cref="CharacterStatus"/>).
     /// </summary>
     public bool HasCharacterStatuses => CharacterPanel.AnyOwnStatuses;
 
@@ -1848,28 +1848,29 @@ public sealed class UiRegistration : IDisposable
     }
 
     /// <summary>
-    /// Gives characters a status of the extension's own in the HUD character panel's status box (docs/modding.md "Character panel status"), shown
-    /// only for a character the game shows no status, slave state, kidnapping or bounty for. <paramref name="status"/> runs on the host's thread
-    /// whenever the panel is arranged, so it must be cheap and must not touch the world; null is none, and the first registered source with a
-    /// status is shown.
+    /// Gives characters a status in the HUD character panel's status box (docs/modding.md "Character panel status"): a labelled status of the
+    /// extension's own, shown only for a character the game shows no status, slave state, kidnapping or bounty for, or a value only
+    /// (<see cref="UiCharacterStatus.Beside"/>) beside a game status without one of its own. <paramref name="status"/> runs on the host's thread
+    /// whenever the panel is arranged, so it must be cheap and must not touch the world; null is none, and of each kind the first registered source
+    /// with one is shown.
     /// </summary>
     public void AddCharacterStatus(Func<UiCharacterContext, UiCharacterStatus?> status)
     {
         Check();
         ArgumentNullException.ThrowIfNull(status);
-        _host.CharacterPanel.AddOwnStatus(Id, status);
+        _host.CharacterPanel.AddStatus(Id, status);
     }
 
     /// <summary>
-    /// Adds a value to the HUD character panel's status line (docs/modding.md "Character panel status value"): beside a status without one of its
-    /// own ("Slave", "Leader" and the like), in the value column. <paramref name="value"/> runs on the host's thread whenever the panel is
-    /// arranged, so it must be cheap and must not touch the world; null or blank is none, and the first registered source with a value is shown.
+    /// Adds a value beside the HUD character panel's status (docs/modding.md "Character panel status"): as <see cref="AddCharacterStatus"/> giving
+    /// <see cref="UiCharacterStatus.Beside"/>, in the same order as the other status sources, but asked only for a game status without a value of
+    /// its own. Null or blank is none.
     /// </summary>
     public void AddCharacterStatusValue(Func<UiCharacterContext, string?> value)
     {
         Check();
         ArgumentNullException.ThrowIfNull(value);
-        _host.CharacterPanel.AddStatus(Id, value);
+        _host.CharacterPanel.AddStatus(Id, context => value(context) is { } v ? UiCharacterStatus.Beside(v) : null, valueOnly: true);
     }
 
     /// <summary>

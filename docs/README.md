@@ -104,6 +104,7 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [dialogue](game/dialogue.md): packages, line choice, conditions, effects, conversation window
 - [economy](game/economy.md)
 - [factions-squads-towns](game/factions-squads-towns.md)
+- [formations](game/formations.md): Meitou's formation drag and per-squad shapes (Advanced settings)
 - [game-loop](game/game-loop.md)
 - [character-stats](game/character-stats.md)
 - [pathfinding](game/pathfinding.md)

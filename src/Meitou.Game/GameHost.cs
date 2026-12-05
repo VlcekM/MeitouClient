@@ -928,6 +928,8 @@ sealed partial class GameHost(
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs;
         Player.FixLockpickLabel = Config.FixLockpickLabel;
         Player.FixDyingLabel = Config.FixDyingLabel;
+        Player.FormationDrag = Config.FormationDrag;
+        Player.SquadFormations = Config.SquadFormations;
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow;
         Player.FeedbackButtonInPlay = Config.FeedbackButton;

@@ -1488,7 +1488,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`ModFrame.Held(MouseButton.Right)`, `Pointer`, `MovePoint`) and gives the move itself on the release.
 - <a id="formation-moves"></a>**Formation moves:** `MoveOrder.Points` (init, a dictionary by character) gives some of the order's characters
   points of their own: each walks to its point and draws no scatter, the rest scatter around `Target` as without it, and the one order keeps them
-  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. Engine API, not in the original.
+  in one speed group, as a right click does. A prisoner's order waits in its queue with its own point. `MoveOrder.Facings` (init, a yaw in
+  radians, `atan2(x, z)`, by character) turns each listed character to its yaw when its walk arrives; the rest keep the way they walked. Facings
+  are not saved. Engine API, not in the original.
+- <a id="squad-formation-slots"></a>**Squad formation slots:** `SquadFormationSlots(squad, slots)` (a command, `context.Enqueue`) gives a squad's
+  followers stations of the mod's: each listed member keeps station at its slot, in the faction formation's frame (X behind the head, Y across,
+  world units; turned with the head's heading as the faction's slots are), instead of the faction formation's; the head and members not listed
+  keep the faction formation's. Followers use it while they follow the head (a Follow order on the leader, a squad mate's follow). Null or empty
+  slots give the faction formation back; a slot not finite refuses the command; at most 256 slots are kept. Not saved: a mod sends it again after
+  a load. Beside a standing head a follower at a mod's slot walks on to within 2 of it (`MovementSystem.ModSlotSettle`, at 10) where the
+  original's follower stops within 20 of its aim, so a tight shape closes round the head instead of resting a stand-off short of its places.
+  Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
   `CloseWindow` and `IsWindowOpen` work it; a throw closes it.
@@ -1726,21 +1736,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   larger text makes the line's row as much taller (a divider's keeps the pitch). A `UiJobButton` takes `Skin` (a MyGUI skin the interface's
   resources hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's
   colour, `Icon` a marker in a square at the button's start). Not seen in a running game.
-- **Character panel status value:** `registration.AddCharacterStatusValue(context => value)` puts a value beside the character panel's status
-  ("Slave", "Leader", "Kidnapped" and the like, the bounty panel's `BountyText`), in its value column in the Main colour, while that status
-  has no value of its own (the crime timer and the bounty amount keep theirs). The source gets `UiCharacterContext` as a panel line's does;
-  null or blank is none. The first registered source with a value is shown; a later one that also gives one is left out and logged once. Cut
-  to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and
-  must not touch the world. **Verified** by `CharacterPanelLinesTests` (first value wins, blank skipped, cut, fault dropped; with the installed
-  HUD layout: beside "Slave" in `BountyText`). Engine API, not in the original.
-- **Character panel status:** `registration.AddCharacterStatus(context => new UiCharacterStatus(label, value, tooltip))` gives a character
-  the game shows no status, slave state, kidnapping or bounty for a status of the mod's own: the bounty panel shows, `BountyText` holds the
-  label in the Title colour and the value (null or blank: none) in Main, and the tooltip (null: none) is the panel's. A game status always wins.
-  Null is none; a blank label is logged once and dropped. The first registered source with a status is shown; a later one is left out and
-  logged once. Label and value cut to 64 characters on one line; a source that throws is logged once and dropped. It runs whenever the HUD is
-  arranged, so it must be cheap and must not touch the world. **Verified** by `CharacterPanelLinesTests` (first status wins, blank dropped,
-  cut, fault dropped; with the installed HUD layout: label and value in `BountyText` for a character with no game status). Engine API, not in
-  the original.
+- **Character panel status:** `registration.AddCharacterStatus(context => status)` gives the character panel's status box (the bounty panel's
+  `BountyText`) a `UiCharacterStatus` of two kinds. A labelled one, `new UiCharacterStatus(label, value, tooltip)`, is a status of the mod's own for a
+  character the game shows no status, slave state, kidnapping or bounty for: the bounty panel shows, the label in the Title colour, the value (null or
+  blank: none) in Main, the tooltip (null: none) the panel's; a game status always wins. A value only, `UiCharacterStatus.Beside(value)` (an empty
+  label), goes beside a game status that has no value of its own ("Slave", "Leader", "Kidnapped" and the like; the crime timer and the bounty amount
+  keep theirs), in its value column in the Main colour; its tooltip is not used. `registration.AddCharacterStatusValue(context => value)` gives
+  `Beside(value)` and is asked only for a game status without a value; an `AddCharacterStatus` source is asked for any character the panel shows. Null
+  is none, a value-only status with a null or blank value is none, and a label of blanks is logged once and dropped. All sources are one list in
+  registration order: of each kind, the first source that gives one is shown and a later one is left out and logged once; a source of the other kind
+  is passed over. The source gets `UiCharacterContext` as a panel line's does. Label and value cut to 64 characters on one line; a source that throws
+  is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and must not touch the world. **Verified** by
+  `CharacterPanelLinesTests` (first status and first value win, blank skipped or dropped, cut, fault dropped; with the installed HUD layout: label and
+  value in `BountyText` for a character with no game status, and a value beside "Slave"). Engine API, not in the original.
 - **Line style:** item tooltip lines, character panel lines and town panel lines take `Style = new UiLineStyle(Label, Value, Icon)` (an init
   property): `Label` and `Value` are text colours (RGB 0 to 1, alpha not used; not finite: none; clamped) over the panel's own (a button's
   caption takes the colour of the text it shows), and `Icon` an image file path (as a `UiNode`'s `Image`, e.g.

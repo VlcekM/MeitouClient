@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Movement.Formations;
 using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Simulation;
@@ -70,6 +71,233 @@ public class MovementTests
             var end = Where(w, id);
             Assert.InRange(Vector2.Distance(new(end.X, end.Z), new(point.X, point.Z)), 0, MovementSystem.ArriveRadius + 1);
         }
+    }
+
+    /// <summary>
+    /// Engine: a move order's facing turns the listed character to its yaw once its walk arrives, and keeps it standing; one not listed keeps the
+    /// way it walked.
+    /// </summary>
+    [Fact]
+    public void A_move_order_with_facings_turns_each_listed_character_on_arrival()
+    {
+        using var w = Flat();
+        var turned = Add(w, new(0, 300, 0));
+        var plain = Add(w, new(20, 300, 0));
+        var points = new Dictionary<CharacterId, Vector3> { [turned] = new(0, 0, 200), [plain] = new(20, 0, 200) };
+        float west = -MathF.PI / 2;
+
+        w.Commands.Enqueue(new MoveOrder([turned, plain], new Vector3(10, 0, 200))
+        {
+            Tick = 0,
+            Points = points,
+            Facings = new Dictionary<CharacterId, float> { [turned] = west },
+        });
+        w.RunTicks(30 * 15);
+
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[turned.Slot].Yaw - west, MathF.Tau), 0.01f);
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[plain.Slot].Yaw, MathF.Tau), 0.2f);
+    }
+
+    /// <summary>
+    /// Engine: a character on Hold turns to its move's facing on arrival too (its hold point follows the move, Task_Move FUN_140354600).
+    /// </summary>
+    [Fact]
+    public void A_character_on_hold_turns_to_its_facing_on_arrival()
+    {
+        using var w = Flat();
+        var id = Add(w, new(0, 300, 0));
+        var cold = w.Characters.Cold(id.Slot)!;
+        cold.Orders |= Meitou.Simulation.Player.CharacterOrders.Hold;
+        float back = MathF.PI;
+
+        w.Commands.Enqueue(new MoveOrder([id], new Vector3(0, 0, 200))
+        {
+            Tick = 0,
+            Points = new Dictionary<CharacterId, Vector3> { [id] = new(0, 0, 200) },
+            Facings = new Dictionary<CharacterId, float> { [id] = back },
+        });
+        w.RunTicks(30 * 15);
+
+        Assert.True(Meitou.Simulation.Player.Orders.Holding(cold));
+        Assert.InRange(Vector2.Distance(new(Where(w, id).X, Where(w, id).Z), new(0, 200)), 0, MovementSystem.ArriveRadius + 1);
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[id.Slot].Yaw - back, MathF.Tau), 0.01f);
+    }
+
+    /// <summary>
+    /// Engine: a player character's order step pops its move once the walker is within 12 of the point (PlayerOrders.PopDone) while the walk goes
+    /// on; the move's facing is still applied when the walk really ends, with Hold on or off.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_player_move_popped_short_of_its_point_still_turns_to_its_facing_at_the_walks_end(bool hold)
+    {
+        using var w = Flat();
+        var id = Add(w, new(0, 300, 160), max: 8, walk: 4);   // slow: the order step's look comes within 12 of the point
+        var cold = w.Characters.Cold(id.Slot)!;
+        cold.IsPlayer = true;
+        if (hold) cold.Orders |= Meitou.Simulation.Player.CharacterOrders.Hold;
+        float back = MathF.PI;
+
+        w.Commands.Enqueue(new MoveOrder([id], new Vector3(0, 300, 200))
+        {
+            Tick = 0,
+            Points = new Dictionary<CharacterId, Vector3> { [id] = new(0, 300, 200) },
+            Facings = new Dictionary<CharacterId, float> { [id] = back },
+        });
+        w.RunTicks(30 * 15);
+
+        Assert.Null(cold.OrderQueue.Front);
+        Assert.Null(cold.ArrivalFacing);
+        Assert.InRange(Vector2.Distance(new(Where(w, id).X, Where(w, id).Z), new(0, 200)), 0, MovementSystem.ArriveRadius + 1);
+        Assert.Equal(0, MathF.IEEERemainder(w.Characters.Previous[id.Slot].Yaw - back, MathF.Tau), 0.01f);
+    }
+
+    /// <summary>
+    /// Engine: a mod's formation slots (<see cref="SquadFormationSlots"/>) replace the faction formation's for the listed followers, so following
+    /// the leader they keep station at the mod's places, turned with the leader's heading; empty slots give the faction formation back.
+    /// </summary>
+    [Fact]
+    public void A_mods_formation_slots_set_where_followers_keep_station_behind_their_leader()
+    {
+        using var w = Flat(extra: new Meitou.Simulation.Player.PlayerSystem());
+        var leader = Add(w, new(0, 300, 0));
+        var left = Add(w, new(-10, 300, -10));
+        var right = Add(w, new(10, 300, -10));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+        foreach (var id in new[] { left, right }) Join(w, squad, id);
+        foreach (var id in new[] { leader, left, right })
+        {
+            var cold = w.Characters.Cold(id.Slot)!;
+            cold.IsPlayer = true;   // the order step runs their follow
+            cold.Medical = new Meitou.Simulation.Bodies.MedicalState([]);   // awake: a follow needs a free character
+        }
+        var slots = new Dictionary<CharacterId, Vector2> { [left] = new(0, -30), [right] = new(0, 30) };
+
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, slots) { Tick = 0 });
+        w.Commands.Enqueue(new FollowOrder([left, right], leader) { Tick = 0 });
+        w.Commands.Enqueue(new MoveOrder([leader], new Vector3(0, 300, 600)) { Tick = 1 });
+        w.RunTicks(30 * 25);
+
+        Assert.Equal(new Vector2(0, -30), squad.FormationSlots[left]);
+        Assert.Equal(new Vector2(0, 30), squad.FormationSlots[right]);
+        var lead = new Vector2(Where(w, leader).X, Where(w, leader).Z);
+        foreach (var (id, slot) in slots)
+        {
+            var expected = lead + Formation.ToWorld(slot, new Vector2(0, 1));
+            var at = new Vector2(Where(w, id).X, Where(w, id).Z);
+            Assert.InRange(at.X - expected.X, -2, 2);   // across: exactly the mod's slot
+            Assert.InRange(at.Y - expected.Y, -MovementSystem.ModSlotSettle - 1, 2);  // along: at its place, no stand-off short of it
+
+        }
+
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, null) { Tick = w.Tick });
+        w.RunTicks(2);
+
+        Assert.Null(squad.ModFormationSlots);
+        Assert.NotEqual(new Vector2(0, -30), squad.FormationSlots[left]);
+    }
+
+    /// <summary>
+    /// Engine: a mod's formation slot that is not finite leaves the squad's formation as it was.
+    /// </summary>
+    [Fact]
+    public void A_mods_formation_with_a_slot_not_finite_is_refused()
+    {
+        using var w = Flat();
+        var leader = Add(w, new(0, 300, 0));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, new Dictionary<CharacterId, Vector2> { [leader] = new(float.NaN, 0) }) { Tick = 0 });
+        w.RunTicks(2);
+
+        Assert.Null(squad.ModFormationSlots);
+    }
+
+    /// <summary>
+    /// Engine (docs/game/formations.md "Following"): with Formation drag and Advanced squad formations on, a player squad's own shape lays its
+    /// followers' slots (<see cref="FollowSlots"/>: here a line behind a leader walking ahead, at the drag's gap); with Formation drag off they
+    /// keep the faction formation's again.
+    /// </summary>
+    [Fact]
+    public void A_player_squads_own_shape_sets_where_its_followers_keep_station()
+    {
+        using var w = Flat(extra: new Meitou.Simulation.Player.PlayerSystem());
+        var (squad, leader, left, right) = FollowingTrio(w);
+        w.Player.Faction = squad.Faction;
+        (w.FormationDrag, w.SquadFormations) = (true, true);
+        (squad.Shape, squad.LeaderAhead, squad.FormationGap) = (FormationShape.Line, true, 10);
+        w.RunTicks(30);
+
+        float[] radii = [.. new[] { leader, left, right }.Select(id => Meitou.Simulation.Combat.CombatSteering.Radius(w.Characters.Cold(id.Slot)))];
+        var expected = FollowSlots.Of(FormationShape.Line, radii, 0, true, 10);
+        Assert.Equal(expected[1], squad.FormationSlots[left]);
+        Assert.Equal(expected[2], squad.FormationSlots[right]);
+        Assert.True(squad.HasOwnSlot(left) && squad.HasOwnSlot(right));
+
+        w.FormationDrag = false;
+        w.RunTicks(2);
+
+        Assert.Null(squad.ShapeSlots);
+        Assert.NotEqual(expected[1], squad.FormationSlots[left]);
+    }
+
+    /// <summary>
+    /// Engine: with only Formation drag on, a squad a drag spaced follows as a line at that gap, whatever shape it holds; one no drag spaced keeps
+    /// the faction formation.
+    /// </summary>
+    [Fact]
+    public void With_only_formation_drag_a_spaced_squad_follows_as_a_line_at_its_gap()
+    {
+        using var w = Flat(extra: new Meitou.Simulation.Player.PlayerSystem());
+        var (squad, leader, left, right) = FollowingTrio(w);
+        w.Player.Faction = squad.Faction;
+        w.FormationDrag = true;
+        squad.Shape = FormationShape.Circle;
+        w.RunTicks(30);
+
+        Assert.Null(squad.ShapeSlots);
+
+        squad.FormationGap = 6;
+        w.RunTicks(2);
+
+        float[] radii = [.. new[] { leader, left, right }.Select(id => Meitou.Simulation.Combat.CombatSteering.Radius(w.Characters.Cold(id.Slot)))];
+        var expected = FollowSlots.Of(FormationShape.Line, radii, 0, false, 6);
+        Assert.Equal(expected[1], squad.FormationSlots[left]);
+        Assert.Equal(expected[2], squad.FormationSlots[right]);
+    }
+
+    /// <summary>
+    /// A squad of three awake player characters, the two behind following the leader.
+    /// </summary>
+    static (Squad Squad, CharacterId Leader, CharacterId Left, CharacterId Right) FollowingTrio(SimWorld w)
+    {
+        var leader = Add(w, new(0, 300, 0));
+        var left = Add(w, new(-10, 300, -10));
+        var right = Add(w, new(10, 300, -10));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+        foreach (var id in new[] { left, right }) Join(w, squad, id);
+        foreach (var id in new[] { leader, left, right })
+        {
+            var cold = w.Characters.Cold(id.Slot)!;
+            cold.IsPlayer = true;
+            cold.Medical = new Meitou.Simulation.Bodies.MedicalState([]);
+        }
+
+        if (squad.Faction < 0) squad.SetFaction(0);
+        w.Commands.Enqueue(new FollowOrder([left, right], leader) { Tick = 0 });
+        return (squad, leader, left, right);
+    }
+
+    /// <summary>
+    /// Moves a character into another squad.
+    /// </summary>
+    static void Join(SimWorld w, Squad squad, CharacterId id)
+    {
+        var cold = w.Characters.Cold(id.Slot)!;
+        w.Squads.Find(cold.SquadId)!.Members.Remove(id);
+        cold.SquadId = squad.Id;
+        squad.Members.Add(id);
     }
 
     /// <summary>
