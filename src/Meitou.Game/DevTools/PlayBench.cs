@@ -274,7 +274,7 @@ sealed class PlayBench(GameHost host)
         if (_benchScript is null)
         {
             var players = host.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer).ToList();
-            if (host.Covered || host.TitleScreen.TitleVisible || players.Count == 0)
+            if (host.Transitions.Covered || host.TitleScreen.TitleVisible || players.Count == 0)
             {
                 _benchReadyFor = 0;
                 return true;

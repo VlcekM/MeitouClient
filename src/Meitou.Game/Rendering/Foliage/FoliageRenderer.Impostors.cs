@@ -1145,12 +1145,6 @@ public sealed partial class FoliageRenderer
     }
 
     /// <summary>
-    /// The top levels an atlas never needs at a transition distance (<see cref="SkipFor"/> with the atlas's own radius).
-    /// </summary>
-    internal static int LevelsToSkip(ImpostorAtlas atlas, float maxScale, float transition) => SkipFor(atlas.FramePixels, atlas.Levels,
-        atlas.Radius * maxScale, transition);
-
-    /// <summary>
     /// Makes the atlas's textures with <paramref name="skip"/> on a worker (<see cref="ImpostorTextures.MakeOffThread"/>); <see cref="TakeMade"/>
     /// takes them.
     /// </summary>

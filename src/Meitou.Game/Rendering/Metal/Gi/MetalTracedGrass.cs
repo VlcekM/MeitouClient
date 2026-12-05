@@ -29,9 +29,9 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     readonly List<FoliageRenderer.RayGrassPatch> _patches = [];
 
     /// <summary>
-    /// The patches in this frame's scene, with their sprites.
+    /// The patches in this frame's scene, with their sprites and how far they still stand below the ground.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, float Sunk)> _shown = [];
 
     /// <summary>
     /// This frame's expansions: the patch, its entry, the blades and cards, the sway (a length of 0: at rest), whether its structure is built
@@ -204,7 +204,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             if (entry is null) continue;
 
             entry.LastUsed = _frame;
-            _shown.Add((entry, patch.Sprite));
+            _shown.Add((entry, patch.Sprite, patch.Sunk));
             _tallest = MathF.Max(_tallest, patch.Size.W);
 
             int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
@@ -401,7 +401,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     public void Emit(Action<MetalBottomLevel, Matrix4x4, byte, uint> add, List<GeometryRecord> records, Vector3 origin, int maxInstances,
         int maxRecords, Func<int> instances, uint options)
     {
-        foreach (var (entry, sprite) in _shown)
+        foreach (var (entry, sprite, sunk) in _shown)
         {
             if (entry.Structure is not { } structure) continue;
             if (instances() >= maxInstances || records.Count >= maxRecords) break;
@@ -409,7 +409,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             var record = entry.Record;
             record.AlphaTexture = sprite;
             var level = new MetalBottomLevel(structure, [record], [], [structure.NativePtr, entry.Vertices.NativePtr, _indices.NativePtr], []);
-            add(level, Matrix4x4.CreateTranslation(entry.Corner - origin), TracedSunShaders.Grass, options);
+            add(level, Matrix4x4.CreateTranslation(entry.Corner - origin - new Vector3(0, sunk, 0)), TracedSunShaders.Grass, options);
             records.Add(record);
         }
     }

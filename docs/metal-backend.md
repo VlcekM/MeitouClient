@@ -368,7 +368,7 @@ draws its depth into the cascades. Metal vertex formats `Rgb32f`, `Rgba16f` and 
 building meshes. The buildings stand where Vulkan draws them; characters, foliage and the UI remain (steps 5, 7
 and 8).
 
-**Foliage, grass and rocks (step 5's first slice).** `FoliageRenderer`, `FoliageGrassGpu`, `NativeProg` and
+**Foliage, grass and rocks (step 5's first slice).** `FoliageRenderer`, `FoliageGrassGpu`, `ReflectedProgram` and
 `BufferArena` take `IGpuContext`; the seam gained `FramesInFlight`, `VideoMemoryBudget`, `DeferDelete` and `Finish`.
 The Vulkan-only pieces stay out of the Metal path for now: `FoliageGpuCull` (the compute cull), `FoliageGrassGpu`'s
 kernels and `ImpostorBaker`/`ImpostorDraw` (the billboard bakes). The host runs the CPU cull (A1), the CPU grass

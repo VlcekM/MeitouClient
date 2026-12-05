@@ -600,13 +600,6 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// State 82 <c>gotInventoryRoomForResources</c> of a machine (<c>FUN_14059bd80</c>, <b>Verified</b>): the inventory or the worn backpack has room
-    /// for a unit of its output item.
-    /// </summary>
-    internal bool RoomForOutput(CharacterCold cold, Machine m) =>
-        m.Output is { } o && cold.Inventory is { } inv && _items.Create(o.Recipe.Item, 1) is { } unit && inv.HasRoomFor(unit);
-
-    /// <summary>
     /// Whether a worker stands at the town building (<see cref="Ai.AiSystem.AtWorkplace"/>), idle or resting; in a world without the AI system
     /// (nothing reads the building's use nodes there), within <paramref name="reach"/> of the building's position.
     /// </summary>
