@@ -93,6 +93,9 @@ public class FoliageGrassGpuTests
             if (d >= p.Range) continue;
             int shown = FoliageGrassField.PrefixCount(p.Prefix, fraction);
             if (shown == 0) continue;
+
+            // The cull's far thinning (FoliageGrassShaders): past 1500 units fewer blades, one in eight at least.
+            shown = Math.Max((int)(shown * Math.Clamp(1500f / Math.Max(d, 1f), 0.125f, 1f)), 1);
             list.Add((s.FirstBlade, (uint)shown, p.Vertices, (uint)i, d, s.Tie));
         }
         _ = (index, frac);

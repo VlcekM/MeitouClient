@@ -65,14 +65,22 @@ public unsafe class PostProcessNativeTests
                 Assert.Equal((w, h), (post.RenderWidth, post.RenderHeight));
 
                 var names = device!.Allocator.Breakdown().Select(o => o.Name).ToList();
-                foreach (var name in new[] { "post scene colour", "post scene depth", "post ssao", "post luminance", "post exposure adapted" })
+                foreach (var name in new[] { "post scene colour", "post scene depth", "post luminance", "post exposure adapted" })
                     Assert.Contains(name, names);
-                // FXAA reads the LDR picture; a temporal upscaler bypasses it, so without haze its target is never made.
-                if (upscaler == UpscalerKind.Off)
+
+                // The SSAO and LDR targets are transients: aliased (the default) they are counted under the pool, not by their own names. FXAA
+                // reads the LDR picture; a temporal upscaler bypasses it, so without haze its target is never made.
+                bool aliased = device.Allocator.Transient.Enabled;
+                Assert.Contains(aliased ? "transient render targets" : "post ssao", names);
+                if (upscaler == UpscalerKind.Off && !aliased)
                     Assert.Contains("post ldr", names);
+
+                // TAA reads its reactive mask from motion.a: the reactive target is a vendor upscaler's alone.
                 if (upscaler != UpscalerKind.Off)
-                    foreach (var name in new[] { "post motion", "post upscale depth", "post reactive", "post taa history" })
+                    foreach (var name in new[] { "post motion", "post upscale depth", "post taa history" })
                         Assert.Contains(name, names);
+                if (upscaler is not (UpscalerKind.Off or UpscalerKind.Taa))
+                    Assert.Contains("post reactive", names);
 
                 var (adapted, mean) = post.ReadExposure();
                 Assert.Equal(0.5f, mean, 0.01f);

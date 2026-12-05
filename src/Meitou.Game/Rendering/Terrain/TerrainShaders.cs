@@ -3615,6 +3615,10 @@ struct TerrainConstants
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(836)] public float CliffScale;
     /// <summary>
+    /// <c>spare0</c>: unused, keeps the offsets of the members after it.
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(840)] public float Spare0;
+    /// <summary>
     /// <c>uPixelScale</c>: pixels per radian of the picture.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(844)] public float PixelScale;
