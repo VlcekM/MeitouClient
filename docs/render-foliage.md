@@ -28,7 +28,7 @@ recording; workers record immutable draw jobs, never upload/allocate or mutate r
 
 ## Fade in
 
-Engine choice (the original shows a laid-out plant at once). In the game a tree, bush or rock fades in over 0.5 s (`FoliageRenderer.AppearFade`)
+Under the `fadein` switch ([render-objects](render-objects.md#fade-in); the original shows a laid-out plant at once). In the game a tree, bush or rock fades in over 0.5 s (`FoliageRenderer.AppearFade`)
 from the moment it is drawable (`AppearedAt`): its group first laid out (`FoliageGroup.LaidOut`; a zone laid out again at another tier gives
 the groups it already had their first time, `FirstLaidOut`) or its mesh come in (`FoliageMeshAsset.ResidentAt`), the later. The gain
 (`AppearGain`, a smoothstep) multiplies the range fade in both culls (`FoliageGroupRange.Gain`, `FoliageCullChunk.Gain`), so the mesh's dither

@@ -104,7 +104,7 @@ grey hole for ~3 s; after, nothing of the bar until it appears whole.
 
 ## Fade in
 
-Engine choice (the original shows a streamed object at once). In the game an object fades in over 0.5 s (`WorldObjectRenderer.AppearFade`,
+Meitou's `fadein` switch (`StreamFade.Active`; Faithful: the original shows a streamed object at once). In the game an object fades in over 0.5 s (`WorldObjectRenderer.AppearFade`,
 `InteractiveAppearFade`) from the moment it is drawable (`ObjectStreamer.Instance.Appeared`: its mesh resolved, or its textures came in); a
 building held back until its last part was in ([Arriving buildings](#arriving-buildings)) counts from its release, with what stands in it. The
 weight (`AppearWeight`, a smoothstep) multiplies the range edge's dither weight in `DrawReal`, so the colour pass, the prepass and the cascades

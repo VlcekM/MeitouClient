@@ -6740,3 +6740,12 @@ msgstr "Formação deste esquadrão ao arrastar com o botão direito e enquanto 
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Líder à frente: quando o esquadrão segue seu líder, o líder anda sozinho à frente e a formação o segue atrás."
+
+msgid "Fade in"
+msgstr "Surgimento gradual"
+
+msgid "at once"
+msgstr "de uma vez"
+
+msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
+msgstr "o jogo mostra de uma vez um objeto, uma planta ou um trecho de grama quando é carregado; o Meitou o faz surgir em meio segundo, junto com a sombra traçada (docs/render-objects.md \"Fade in\")"

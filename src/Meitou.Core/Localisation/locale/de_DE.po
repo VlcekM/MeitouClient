@@ -6313,3 +6313,12 @@ msgstr "Formation f체r das Ziehen dieses Trupps mit der rechten Maustaste und w�
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Anf체hrer vorne: Folgt der Trupp seinem Anf체hrer, geht der Anf체hrer allein voraus und die Formation folgt dahinter."
+
+msgid "Fade in"
+msgstr "Einblenden"
+
+msgid "at once"
+msgstr "sofort"
+
+msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
+msgstr "das Spiel zeigt ein Objekt, eine Pflanze oder ein St체ck Gras sofort, wenn es nachgeladen wird; Meitou blendet es 체ber eine halbe Sekunde ein, seinen Raytracing-Schatten mit ihm (docs/render-objects.md \"Fade in\")"

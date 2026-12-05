@@ -1715,7 +1715,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// would show as a hole through its half-drawn floor.
     /// </summary>
     bool BuildingFadingIn(string placementId) =>
-        AppearFade > 0 && Environment.TickCount64 - _loadingBuildings.ShownAt(placementId) < (long)(AppearFade * 1000);
+        AppearFade > 0 && StreamFade.Active && Environment.TickCount64 - _loadingBuildings.ShownAt(placementId) < (long)(AppearFade * 1000);
 
     /// <summary>
     /// The loaded buildings with interior mask meshes whose footprint comes within <paramref name="range"/> of <paramref name="eye"/> (X/Z), into
@@ -1914,7 +1914,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// </summary>
     internal float AppearWeight(ObjectStreamer.Instance inst, long now)
     {
-        if (AppearFade <= 0) return 1;
+        if (AppearFade <= 0 || !StreamFade.Active) return 1;
 
         long since = inst.Appeared;
         if (_loadingBuildings.AnyReleased) since = Math.Max(since, BuildingReleased(inst));

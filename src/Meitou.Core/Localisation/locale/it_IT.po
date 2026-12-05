@@ -6313,3 +6313,12 @@ msgstr "Formazione di questa squadra per un trascinamento col tasto destro e men
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Capo davanti: quando la squadra segue il suo capo, il capo cammina da solo davanti e la formazione lo segue dietro."
+
+msgid "Fade in"
+msgstr "Comparsa graduale"
+
+msgid "at once"
+msgstr "di colpo"
+
+msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
+msgstr "il gioco mostra di colpo un oggetto, una pianta o una zona d'erba quando viene caricata; Meitou la fa comparire in mezzo secondo, insieme alla sua ombra tracciata (docs/render-objects.md \"Fade in\")"

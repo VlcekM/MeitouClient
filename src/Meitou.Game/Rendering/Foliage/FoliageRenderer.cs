@@ -1337,7 +1337,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     internal float AppearGain(long appeared, long now)
     {
-        if (AppearFade <= 0) return 1;
+        if (AppearFade <= 0 || !StreamFade.Active) return 1;
 
         float x = (now - appeared) / (AppearFade * 1000);
         if (x >= 1) return 1;

@@ -7143,3 +7143,12 @@ msgstr "该小队右键拖动时以及跟随队长时使用的阵型。单击选
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "队长在前：小队跟随队长时，队长独自走在前面，阵型跟在其后。"
+
+msgid "Fade in"
+msgstr "淡入"
+
+msgid "at once"
+msgstr "立即"
+
+msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
+msgstr "游戏在物体、植物或草地加载后立即显示；Meitou 让它们在半秒内淡入，光线追踪阴影也随之出现 (docs/render-objects.md \"Fade in\")"

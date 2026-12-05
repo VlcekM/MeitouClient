@@ -6310,3 +6310,12 @@ msgstr "이 분대를 오른쪽 드래그할 때와 리더를 따라갈 때의 �
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "리더 앞장: 분대가 리더를 따라갈 때 리더가 혼자 앞서 걷고 대형은 그 뒤를 따라갑니다."
+
+msgid "Fade in"
+msgstr "페이드 인"
+
+msgid "at once"
+msgstr "즉시"
+
+msgid "the game shows an object, a plant or a patch of grass at once when it streams in; Meitou fades it in over half a second, its traced shadow with it (docs/render-objects.md \"Fade in\")"
+msgstr "게임은 불러온 오브젝트, 식물, 풀을 즉시 표시합니다. Meitou는 0.5초에 걸쳐 서서히 나타나게 하며 레이 트레이싱 그림자도 함께 나타납니다 (docs/render-objects.md \"Fade in\")"
