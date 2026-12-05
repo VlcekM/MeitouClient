@@ -36,7 +36,7 @@ public interface INeedRateFilter : ITickSystem
 /// <summary>
 /// The world's need rate filters (<see cref="INeedRateFilter"/>); asked from the parallel phases.
 /// </summary>
-sealed class NeedRateFilters
+sealed class NeedRateFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -51,15 +51,12 @@ sealed class NeedRateFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is INeedRateFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// <paramref name="rate"/> after every filter not faulted before this tick, each seeing the one before's answer. Any thread.
