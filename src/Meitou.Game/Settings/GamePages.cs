@@ -542,7 +542,8 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Loot into backpack",
             "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag "
             + "window is open).",
-            Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack, SetTakeIntoBackpack, OnOff: true)));
+            Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack,
+                v => menu.SetWorldSwitch(WorldSwitch.TakeIntoBackpack, v), OnOff: true)));
         var shown = Enum.GetValues<InputAction>().Where(a => a != InputAction.Quit && a != InputAction.ToggleFps).ToArray();
         var mods = menu.Bindings.ModActions;
         foreach (var action in shown)
@@ -571,15 +572,6 @@ sealed class GamePages(SettingsMenu menu)
     {
         menu.Config.ShiftPanBoost = on;
         menu.CameraChanged?.Invoke();
-    }
-
-    /// <summary>
-    /// The Loot into backpack switch, into the config and the running world.
-    /// </summary>
-    void SetTakeIntoBackpack(bool on)
-    {
-        menu.Config.TakeIntoBackpack = on;
-        menu.TakeIntoBackpackChanged?.Invoke(on);
     }
 
     /// <summary>
@@ -772,27 +764,27 @@ sealed class GamePages(SettingsMenu menu)
             "A character on a bench with the table behind it sits facing away from the table. "
             + "The game mirrors the bench's look point through the middle of the world map, so the sitter faces an unrelated direction.",
             Toggle: new("Bench facing", () => menu.Config.FixBenchFacing,
-                v => { menu.Config.FixBenchFacing = v; menu.BenchFacingChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.BenchFacing, v), Remaster: true, OnOff: true)));
         result.Add(new("Beds used as seats",
             "A character sleeping on furniture that works as a seat, such as Bed (job), lies along the mattress as in a real bed. "
             + "The game seats it on the furniture's middle, so it lies across the foot of the bed.",
             Toggle: new("Beds used as seats", () => menu.Config.FixSeatBeds,
-                v => { menu.Config.FixSeatBeds = v; menu.SeatBedsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.SeatBeds, v), Remaster: true, OnOff: true)));
         result.Add(new("Carried squad mates are put down",
             "Someone carrying a member of their own squad puts them down once they have come round and can walk. "
             + "In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking.",
             Toggle: new("Carried squad mates are put down", () => menu.Config.FixWokenCarry,
-                v => { menu.Config.FixWokenCarry = v; menu.WokenCarryChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.WokenCarry, v), Remaster: true, OnOff: true)));
         result.Add(new("Prisoners hold still",
             "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. "
             + "In the game it clutches its wounds there instead.",
             Toggle: new("Prisoners hold still", () => menu.Config.FixPrisonPose,
-                v => { menu.Config.FixPrisonPose = v; menu.PrisonPoseChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.PrisonPose, v), Remaster: true, OnOff: true)));
         result.Add(new("Caged animals idle",
             "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. "
             + "In the game it stands frozen there, since the cage's poses are for people only.",
             Toggle: new("Caged animals idle", () => menu.Config.FixCagedAnimals,
-                v => { menu.Config.FixCagedAnimals = v; menu.CagedAnimalsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.CagedAnimals, v), Remaster: true, OnOff: true)));
         result.Add(new("Walls inside buildings",
             "Seen into a building your characters are in, parts of other buildings that run through it are left out, such as the Hub's town wall "
             + "in the Shinobi Thieves tower. The game's world places them there and draws them inside the room.",
@@ -812,22 +804,22 @@ sealed class GamePages(SettingsMenu menu)
             "Guards searching for smuggled or stolen goods and bandits after food or loot also look inside bags carried in the inventory, and guards "
             + "confiscating stolen goods inside the worn backpack. The game misses those bags, so goods hidden in them are never found.",
             Toggle: new("Bags in the inventory", () => menu.Config.FixBagSearch,
-                v => { menu.Config.FixBagSearch = v; menu.BagSearchChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.BagSearch, v), Remaster: true, OnOff: true)));
         result.Add(new("Pick-up thefts from the owner",
             "Taking someone else's item from the floor of a building is a theft from the item's owner. "
             + "The game counts it as stolen from whoever owns the building you stand in, even when the item belongs to someone else.",
             Toggle: new("Pick-up thefts from the owner", () => menu.Config.FixPickUpTheft,
-                v => { menu.Config.FixPickUpTheft = v; menu.PickUpTheftChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.PickUpTheft, v), Remaster: true, OnOff: true)));
         result.Add(new("Builders name missing materials",
             "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. "
             + "The game always says it has no building materials, even when it carries Building Materials and the site wants something else.",
             Toggle: new("Builders name missing materials", () => menu.Config.FixMissingMaterials,
-                v => { menu.Config.FixMissingMaterials = v; menu.MissingMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.MissingMaterials, v), Remaster: true, OnOff: true)));
         result.Add(new("Builders fetch all they need",
             "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. "
             + "The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops.",
             Toggle: new("Builders fetch all they need", () => menu.Config.FixFetchAll,
-                v => { menu.Config.FixFetchAll = v; menu.FetchAllChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.FetchAll, v), Remaster: true, OnOff: true)));
         result.Add(new("Builders keep what they fetch",
             "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, "
             + "and a hauling job puts them away once the building is done. "
@@ -835,42 +827,42 @@ sealed class GamePages(SettingsMenu menu)
             + "Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, "
             + "and a builder with a full inventory does its other jobs until something makes room.",
             Toggle: new("Builders keep what they fetch", () => menu.Config.FixKeepMaterials,
-                v => { menu.Config.FixKeepMaterials = v; menu.KeepMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.KeepMaterials, v), Remaster: true, OnOff: true)));
         result.Add(new("Builders finish free upgrades",
             "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. "
             + "In the game such an upgrade waits for materials that never come, so it stays unfinished.",
             Toggle: new("Builders finish free upgrades", () => menu.Config.FixCoveredUpgrade,
-                v => { menu.Config.FixCoveredUpgrade = v; menu.CoveredUpgradeChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.CoveredUpgrade, v), Remaster: true, OnOff: true)));
         result.Add(new("Freed slaves stay free",
             "A slave you set free from a cage stops obeying its owner, so it can run off. "
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
-                v => { menu.Config.FixFreedSlaves = v; menu.FreedSlavesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.FreedSlaves, v), Remaster: true, OnOff: true)));
         result.Add(new("Sleepers stay in bed",
             "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. "
             + "In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load.",
             Toggle: new("Sleepers stay in bed", () => menu.Config.FixSleepersStay,
-                v => { menu.Config.FixSleepersStay = v; menu.SleepersStayChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.SleepersStay, v), Remaster: true, OnOff: true)));
         result.Add(new("Reorder research freely",
             "You can drag research in the queue to a new place even when something queued needs research you have not queued. "
             + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
             Toggle: new("Reorder research freely", () => menu.Config.FixResearchOrder,
-                v => { menu.Config.FixResearchOrder = v; menu.ResearchOrderChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.ResearchOrder, v), Remaster: true, OnOff: true)));
         result.Add(new("Animal bodyguards keep following",
             "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. "
             + "In the game it stops following until its jobs are turned back on.",
             Toggle: new("Animal bodyguards keep following", () => menu.Config.FixAnimalStayClose,
-                v => { menu.Config.FixAnimalStayClose = v; menu.AnimalStayCloseChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.AnimalStayClose, v), Remaster: true, OnOff: true)));
         result.Add(new("Talk past ambient speech",
             "You can talk to someone even while a bystander is speaking a line at them. "
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",
             Toggle: new("Talk past ambient speech", () => menu.Config.FixTalkOverStarter,
-                v => { menu.Config.FixTalkOverStarter = v; menu.TalkOverStarterChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.TalkOverStarter, v), Remaster: true, OnOff: true)));
         result.Add(new("Steady slave hunger",
             "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below "
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",
             Toggle: new("Steady slave hunger", () => menu.Config.FixHungerFloor,
-                v => { menu.Config.FixHungerFloor = v; menu.HungerFloorChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.HungerFloor, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -1120,7 +1112,7 @@ sealed class GamePages(SettingsMenu menu)
             "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. "
             + "In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie.",
             Toggle: new("Animals eat severed limbs", () => menu.Config.AnimalsEatLimbs,
-                v => { menu.Config.AnimalsEatLimbs = v; menu.AnimalsEatLimbsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.AnimalsEatLimbs, v), Remaster: true, OnOff: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",
@@ -1130,12 +1122,12 @@ sealed class GamePages(SettingsMenu menu)
             "Faithful, as in the game: to talk or trade with a shopkeeper behind a counter, your character often walks round the counter to stand "
             + "behind them. Meitou: shopkeepers can be reached from the customer's side of the counter.",
             Toggle: new("Talk across shop counters", () => menu.Config.CounterTalk,
-                v => { menu.Config.CounterTalk = v; menu.CounterTalkChanged?.Invoke(v); }, Remaster: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.CounterTalk, v), Remaster: true)));
         result.Add(new("Drop from loot",
             "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: "
             + "it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body.",
             Toggle: new("Drop from loot", () => menu.Config.DropFromLoot,
-                v => { menu.Config.DropFromLoot = v; menu.DropFromLootChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+                v => menu.SetWorldSwitch(WorldSwitch.DropFromLoot, v), Remaster: true, OnOff: true)));
         result.Add(new("Hover outline", "Outline and tint the character under the cursor, in the colour of what a right click would do.",
             Toggle: new("Hover outline", () => menu.Config.HoverOutline, v => menu.Config.HoverOutline = v, Remaster: true, OnOff: true)));
         result.Add(new("Building outline",

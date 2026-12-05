@@ -8,6 +8,7 @@ using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using SquadMemoryData = Meitou.Simulation.Dialogue.SquadMemoryData;
@@ -400,9 +401,9 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(FcsRecord Record, string Prefix, CharacterId Target)> JobTargets = [];
         /// <summary>
-        /// The saved items whose <c>ownedby</c> names a character.
+        /// The saved items whose <c>ownedby</c> names a character, with their stolen marks.
         /// </summary>
-        public readonly List<(SaveItem Item, CharacterId Owner)> Owners = [];
+        public readonly List<(SaveItem Item, StolenMark Mark)> Owners = [];
         /// <summary>
         /// The handle a town of the world is written with (a placed town's as the save has it, a player town's as just written); null until the
         /// buildings are written.
@@ -518,10 +519,21 @@ public static partial class SaveCapture
         // Stolen items name the robbed character (`ownedby`); one not saved leaves the null handle the item was written with.
         SavedKit.OwnerNotes = null;
         SavedKit.Factions = null;
-        foreach (var (item, owner) in pass.Owners)
+        foreach (var (item, mark) in pass.Owners)
         {
-            if (item.Written is { } record && pass.Handles.TryGetValue(owner, out var hand)) hand.Write(record, "ownedby");
+            if (item.Written is { } record && OwnerHandle(pass, mark) is { } hand) hand.Write(record, "ownedby");
         }
+    }
+
+    /// <summary>
+    /// The handle of the character a stolen mark names: by its state when the mark has it (a stored member has no id), else by its id; null when
+    /// that character was not written.
+    /// </summary>
+    static Hand? OwnerHandle(MemoryPass pass, StolenMark mark)
+    {
+        if (mark.Robbed is { } robbed) return pass.ColdHandles.TryGetValue(robbed, out var kept) ? kept : null;
+
+        return pass.Handles.TryGetValue(mark.Owner, out var hand) ? hand : null;
     }
 
     /// <summary>

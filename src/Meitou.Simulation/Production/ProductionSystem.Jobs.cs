@@ -1029,8 +1029,8 @@ public sealed partial class ProductionSystem
     /// The record the storage filters are asked about for a ditch trip: the one every ditchable item shares, else null; none without a filter.
     /// </summary>
     static string? DitchRecord(World world, CharacterCold cold, Items.Inventory inv) =>
-        world.StorageFilters.Active || world.StoragePriorities.Active
-            ? Meitou.Simulation.Items.StorageFilters.OneRecord(Ditchable(world, cold, inv))
+        world.StorageHooks.Active
+            ? Meitou.Simulation.Items.StorageHooks.OneRecord(Ditchable(world, cold, inv))
             : null;
 
     /// <summary>

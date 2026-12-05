@@ -287,7 +287,8 @@ public sealed class ItemInstance
     /// </summary>
     public StolenMark Mark { get; set; } = StolenMark.None;
     /// <summary>
-    /// The character the item was stolen from (<see cref="CharacterId.None"/>: none known).
+    /// The character the item was stolen from (<see cref="CharacterId.None"/>: none known, or its squad is out of the world:
+    /// <see cref="StolenMark.KnowsOwner"/>).
     /// </summary>
     public CharacterId Owner => Mark.Owner;
     /// <summary>
@@ -423,7 +424,9 @@ public sealed class ItemInstance
 
 /// <summary>
 /// An item's stolen mark (<see cref="ItemInstance.Mark"/>): the faction it was stolen from (-1: not stolen), and when known the robbed character and
-/// its squad (the save's <c>ownedby</c> handle). Stacks merge only with the same mark.
+/// its squad (the save's <c>ownedby</c> handle). Stacks merge only with the same mark. A mark made by <see cref="Of"/> names the robbed character
+/// by its state, which it keeps when its squad leaves the world and comes back under a new id, as the original's owner handle names the same
+/// character across the unload (#2037): two such marks are equal when they name the same character.
 /// </summary>
 public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squad)
 {
@@ -431,6 +434,51 @@ public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squ
     /// Not stolen.
     /// </summary>
     public static readonly StolenMark None = new(-1, CharacterId.None, -1);
+
+    /// <summary>
+    /// The robbed character's id given when the mark was made (used while <see cref="Robbed"/> is null).
+    /// </summary>
+    readonly CharacterId _owner = Owner;
+
+    /// <summary>
+    /// The robbed character's squad given when the mark was made (used while <see cref="Robbed"/> is null or out of the world).
+    /// </summary>
+    readonly int _squad = Squad;
+
+    /// <summary>
+    /// The robbed character: its id now (<see cref="CharacterId.None"/> while its squad is out of the world), else the id the mark was made with.
+    /// </summary>
+    public CharacterId Owner { get => Robbed is { } r ? r.Id : _owner; init => _owner = value; }
+
+    /// <summary>
+    /// The robbed character's squad: its squad now while it is in the world, else the squad the mark was made with.
+    /// </summary>
+    public int Squad { get => Robbed is { Id.IsNone: false } r ? r.SquadId : _squad; init => _squad = value; }
+
+    /// <summary>
+    /// The robbed character's state (null: none known, or a mark made from ids alone).
+    /// </summary>
+    internal CharacterCold? Robbed { get; init; }
+
+    /// <summary>
+    /// Whether the mark names a robbed character, in the world or not.
+    /// </summary>
+    public bool KnowsOwner => Robbed is not null || !_owner.IsNone;
+
+    /// <summary>
+    /// Same faction and the same robbed character: its state when either mark has one, else the ids the marks were made with.
+    /// </summary>
+    public bool Equals(StolenMark other) => Faction == other.Faction
+        && (Robbed is not null || other.Robbed is not null
+            ? ReferenceEquals(Robbed, other.Robbed)
+            : _owner == other._owner && _squad == other._squad);
+
+    /// <summary>
+    /// A hash agreeing with <see cref="Equals(StolenMark)"/>.
+    /// </summary>
+    public override int GetHashCode() => Robbed is { } r
+        ? HashCode.Combine(Faction, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(r))
+        : HashCode.Combine(Faction, _owner, _squad);
     /// <summary>
     /// A mark naming only a faction (-1: none).
     /// </summary>
@@ -438,5 +486,5 @@ public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squ
     /// <summary>
     /// The mark of an item taken from <paramref name="victim"/> (id <paramref name="id"/>): its faction, itself and its squad.
     /// </summary>
-    public static StolenMark Of(CharacterCold victim, CharacterId id) => new(victim.Faction, id, victim.SquadId);
+    public static StolenMark Of(CharacterCold victim, CharacterId id) => new(victim.Faction, id, victim.SquadId) { Robbed = victim };
 }
