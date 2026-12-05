@@ -39,6 +39,12 @@ public sealed partial class DialogueSystem
         /// The interjection nodes the line's pick went through, stamped used with it (<see cref="MarkUsed"/>).
         /// </summary>
         public IReadOnlyList<DialogueNode> Through { get; init; } = [];
+
+        /// <summary>
+        /// A non-monologue root's first line said outside a player conversation, left waiting on choices no window shows (<see cref="Hold"/>):
+        /// never due again, it keeps its speaker talking until something ends the conversation.
+        /// </summary>
+        public bool Held { get; init; }
     }
 
     /// <summary>
@@ -577,6 +583,11 @@ public sealed partial class DialogueSystem
         for (int k = 0; k < _bubbles.Count; k++)
         {
             var current = _bubbles[k];
+            if (current.Held)
+            {
+                if (!StillHeld(world, current)) _bubbles.RemoveAt(k--);
+                continue;
+            }
             if (world.Tick < current.DueTick) continue;
             if (!world.Characters.TryResolveNext(current.Speaker, out int n) || !CanSpeak(world.Characters, n, current.AwakeAtSource))
             {
@@ -606,10 +617,8 @@ public sealed partial class DialogueSystem
         float seconds = 2 + 0.12f * text.Length;   // the game's text: the mods' text never changes how long a bubble stays
         if (text.Length > 0)
         {
-            long until = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
             string bubble = shown + cost;
-            _shown[speaker] = (bubble, until, IsLarge(c.Event), IsInterrupting(c.Event), c.Event, true, false);
-            _speechChanged = true;
+            if (!WindowLine(b)) ShowBubble(world, c, speaker, bubble, seconds);
             world.Said(world.ShownName(speaker, ShownPlace.Dialogue), bubble, world.Characters.Cold(n) is { IsPlayer: true });
         }
         LogBubble(world, c, line, speaker, text);
@@ -627,6 +636,11 @@ public sealed partial class DialogueSystem
     bool MoveOn(World world, int k, Bubble b, float seconds)
     {
         var (c, line, _, _, _) = b;
+        if (!c.Ended && WindowLine(b) && HasChoices(world, c, line))
+        {
+            Hold(world, k, b);
+            return false;
+        }
         if (!c.Ended && NextBubble(world, c, line) is { } next)
         {
             long due = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
@@ -641,6 +655,62 @@ public sealed partial class DialogueSystem
         EndBubbles(world, c);
         _bubbles.RemoveAt(k);
         return true;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> over <paramref name="speaker"/>'s head for <paramref name="seconds"/>.
+    /// </summary>
+    void ShowBubble(World world, Conversation c, CharacterId speaker, string text, float seconds)
+    {
+        long until = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
+        _shown[speaker] = (text, until, IsLarge(c.Event), IsInterrupting(c.Event), c.Event, true, false);
+        _speechChanged = true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="b"/> is the first line of a non-monologue root started outside a player conversation. The original says that one
+    /// as a window line (<c>FUN_1406839a0</c>, <b>Verified</b>: the bubble <c>FUN_140683910</c> only for a monologue root outside event 1): into
+    /// the dialogue log and the window's text, with no bubble, then its choices (<c>FUN_140680130</c>); the window itself opens only for a player
+    /// conversation (<c>FUN_1406746a0</c>, from <c>FUN_140684320</c>), so nothing shows them.
+    /// </summary>
+    static bool WindowLine(Bubble b) => !b.Chained && b.C.Event != DialogueEvents.PlayerTalkToMe && b.C.Root is { Monologue: false };
+
+    /// <summary>
+    /// Whether the window line <paramref name="line"/> leaves choices (<c>FUN_140680130</c>): a passing child the speaker itself says (the
+    /// <c>[...]</c>), or any other passing child with text. Without one the conversation ends at once.
+    /// </summary>
+    bool HasChoices(World world, Conversation c, DialogueNode line)
+    {
+        foreach (var child in line.Children)
+        {
+            if (!SpeakerOf(world, c, child, out var speaker)) continue;
+            if (!Check(world, c, child, IsNpcSide(child.Speaker) ? speaker : c.Npc, c.Player, retarget: false)) continue;
+            if (child.Speaker == Talker.Me || child.Texts.Any(t => t.Length > 0) || MoneySuffix(child).Length > 0) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Leaves bubble <paramref name="k"/>'s conversation waiting on its unseen choices: its owner stays talking, so it fires no other event
+    /// (<c>FUN_140684990</c>) and a DA_FOLLOW_WHILE_TALKING follower keeps following, until a Talk, a cut-in, an attack or a knock-out ends it.
+    /// </summary>
+    void Hold(World world, int k, Bubble b)
+    {
+        _bubbles[k] = b with { DueTick = long.MaxValue, Held = true };
+        world.DialogueLines.Line(world, "bubble", $"{EventLog.Who(world, b.C.Npc)}: {DialogueLog.Node(b.C.Root)} waits on choices no window shows");
+    }
+
+    /// <summary>
+    /// Whether the held conversation <paramref name="b"/> goes on: ended (<see cref="EndBubbles"/>) once its owner is dead or out cold, as going
+    /// down ends a character's conversation (<c>FUN_1407a6200</c> sets the down flag <c>+0x5bc</c> and calls <c>FUN_140674830</c>).
+    /// </summary>
+    bool StillHeld(World world, Bubble b)
+    {
+        if (world.Characters.TryResolveNext(b.C.Npc, out int n) && CanSpeak(world.Characters, n)) return true;
+
+        EndBubbles(world, b.C);
+        return false;
     }
 
     /// <summary>
