@@ -56,10 +56,11 @@ public sealed partial class AiSystem
 
         if (strangers.Count == 0) return 0.5f;
 
-        // FUN_14038ab50 scans only NODE_GUARD_POST held by no one or self; FUN_14099edd0 returns 0 when none is available.
+        // FUN_14038ab50 scans only NODE_GUARD_POST held by no one or self; FUN_14099edd0 returns 0 when none is available. A post is held only by
+        // the guard standing on it, not by one walking there.
         bool hasGuardPost = GuardsGatePost(board, TaskType.StandAtGuardNodeHomebuilding)
             ? mind.GatePost is not null || board.GatePostsFree > 0
-            : mind.HomeGuardPost is { Building: var held, Spot.Kind: HomeSpotKind.Guard } && held == home
+            : mind is { HomeGuardHeld: true, HomeGuardPost: { Building: var held, Spot.Kind: HomeSpotKind.Guard } } && held == home
                 || _claims.HasFreeSpot(home, HomeSpotKind.Guard);
         if (!hasGuardPost) return 0;
 
