@@ -4,6 +4,8 @@ using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
+using Meitou.Game.Host;
+
 namespace Meitou.Game.Title;
 
 /// <summary>
@@ -24,7 +26,7 @@ sealed class NewGameLaunch(GameHost host)
     /// <summary>
     /// Leaves the game for the main menu: a new world with the town population and no player squad (what a run without a start has behind the title),
     /// the camera where it is; the faithful mode then shows the title screen, the Meitou mode its game menu. Under the loading screen
-    /// (GameHost.Transition.cs).
+    /// (<see cref="Host.SceneTransitions"/>).
     /// </summary>
     internal void HandleMainMenu()
     {
@@ -42,11 +44,11 @@ sealed class NewGameLaunch(GameHost host)
 
     /// <summary>
     /// The main menu's load: the new world of <see cref="HandleMainMenu"/>, the title or game menu shown. Also where a load whose world was already
-    /// swapped in fails (GameHost.StepSceneLoad, #1198): that world is left half-ticked and must not run.
+    /// swapped in fails (SceneTransitions.StepSceneLoad, #1198): that world is left half-ticked and must not run.
     /// </summary>
     internal void LeaveForMainMenu()
     {
-        host.StartSceneLoad(mainMenuTransition: true, host.TitleScreen.TitleHour, GameHost.Stage("build", () =>
+        host.Transitions.StartSceneLoad(mainMenuTransition: true, host.TitleScreen.TitleHour, SceneTransitions.Stage("build", () =>
         {
             var built = host.Saves.BuildSystems(interactive: true);
             // Unload any loaded zones that held the old world's base before clearing Nav.Runtime so their on-disk cache files stay intact.
@@ -62,7 +64,7 @@ sealed class NewGameLaunch(GameHost host)
             host.Saves.PreparedBase = null;
             host.Saves.SaveInUse = null;
             host.Saves.WorldEpoch++;
-            host.SettleNewWorld();
+            host.Transitions.SettleNewWorld();
 
             // re-read the latest Continue save after the campaign or its character appearances changed
             host.TitleScreen.DisposeTitleScene();
@@ -70,7 +72,7 @@ sealed class NewGameLaunch(GameHost host)
             host.Sound.AudioMainMenu();
             return null;
         }));
-        host.ActiveSceneLoad!.ToMainMenu = true;
+        host.Transitions.ActiveSceneLoad!.ToMainMenu = true;
     }
 
     /// <summary>
@@ -102,18 +104,18 @@ sealed class NewGameLaunch(GameHost host)
         // A fresh seed per game, as the original rolls its names and squads anew each time (docs/characters.md "Names"); --seed keeps one.
         ulong seed = host.GameOptions.SeedGiven ? host.GameOptions.Seed : (ulong)Random.Shared.NextInt64(1, long.MaxValue);
         host.Sound.AudioGameStarts();
-        host.StartSceneLoad(host.Player.TitleOpen, null,
-            GameHost.Stage("build", () =>
+        host.Transitions.StartSceneLoad(host.Player.TitleOpen, null,
+            SceneTransitions.Stage("build", () =>
             {
                 built = host.Saves.BuildSystems(interactive: true, nextData, nextDifficulty);
 
                 // Clear the old world's navmesh overlay before loading the start's mesh, drawn with the same seed as StartPlayer.
                 var at = PopulationSystem.StartPlace(nextData, seed, chosen).Centre;
                 var task = host.Saves.PrepareEmptyNavmesh(new(at.X, 0, at.Y), out rollback);
-                if (host.ActiveSceneLoad is { } load) load.Rollback = () => host.Saves.RestoreNavmesh(rollback);
+                if (host.Transitions.ActiveSceneLoad is { } load) load.Rollback = () => host.Saves.RestoreNavmesh(rollback);
                 return task;
             }, duringAscent: true),
-            GameHost.Stage("people", () =>
+            SceneTransitions.Stage("people", () =>
             {
                 Squad? spawned = null;
                 try
@@ -128,12 +130,12 @@ sealed class NewGameLaunch(GameHost host)
                 catch (Exception e)
                 {
                     host.Saves.RestoreNavmesh(rollback);
-                    if (host.ActiveSceneLoad is { } load) load.Rollback = null;
+                    if (host.Transitions.ActiveSceneLoad is { } load) load.Rollback = null;
                     Console.Error.WriteLine($"new game  {e}");
-                    throw new GameHost.SceneLoadFailed($"New game failed: {e.Message}");
+                    throw new SceneTransitions.SceneLoadFailed($"New game failed: {e.Message}");
                 }
 
-                if (host.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
+                if (host.Transitions.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
                 host.BuildingSync.AdoptPreparedNav(host.Session.World);
 
                 host.Session.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));   // after the swap, as a load's (GameSaves.SwapInSave)
@@ -154,7 +156,7 @@ sealed class NewGameLaunch(GameHost host)
                 var lead = host.Session.World.Characters.Previous[spawned!.Leader.Slot].Position;
                 var view = host.Session.Camera.Current;
                 host.Session.Camera.Place(new Vector2(lead.X, lead.Z), view.Yaw, view.Pitch, view.Distance, lead.Y);
-                host.SettleNewWorld();
+                host.Transitions.SettleNewWorld();
                 host.Player.Notice(Loc.Tr("Started {1}", ShownText.Record(chosen.Id, chosen.Name)));
                 if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);
                 ShowStartHints();
@@ -162,7 +164,7 @@ sealed class NewGameLaunch(GameHost host)
                 host.CharacterEditor.PendingCreation = [.. SquadManagement.PlayerSquads(host.Session.World).SelectMany(s => s.Members)];
                 return null;
             }));
-        host.SkyArrival?.ClimbAtOnce();
+        host.Transitions.SkyArrival?.ClimbAtOnce();
     }
 
     /// <summary>

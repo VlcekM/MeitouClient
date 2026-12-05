@@ -38,7 +38,7 @@ sealed class DevConsoleHost(GameHost host)
     internal void PumpPendingSay()
     {
         if (_pendingVersionSay is not { } pending) return;
-        if (host.Covered || host.Player.TitleOpen)
+        if (host.Transitions.Covered || host.Player.TitleOpen)
         {
             _pendingVersionSay = null;
             return;
@@ -52,7 +52,7 @@ sealed class DevConsoleHost(GameHost host)
     }
 
     /// <summary>
-    /// The console that ran <c>explode</c> and waits for its result line (see <see cref="GameHost.WorldNews"/>).
+    /// The console that ran <c>explode</c> and waits for its result line (see <see cref="WorldNews.Pump"/>).
     /// </summary>
     internal DevConsole? ExplodeAsker;
 
@@ -266,7 +266,7 @@ sealed class DevConsoleHost(GameHost host)
     TownEntry? ConsoleTown(string typed, out List<string> others)
     {
         others = [];
-        if (host.Covered || host.Player.TitleOpen) return null;
+        if (host.Transitions.Covered || host.Player.TitleOpen) return null;
 
         return TownReport.Find(host.Session.World, host.PopData, typed, out others);
     }
@@ -495,7 +495,7 @@ sealed class DevConsoleHost(GameHost host)
         var names = d.Sites
             .Where(s => s.Town.Type is not (TownType.NestMarker or TownType.Null))
             .Select(s => s.Town.Name);
-        if (!host.Covered && !host.Player.TitleOpen) names = names.Concat(host.Session.World.Buildings.Towns.Select(t => t.Name));
+        if (!host.Transitions.Covered && !host.Player.TitleOpen) names = names.Concat(host.Session.World.Buildings.Towns.Select(t => t.Name));
 
         var unique = names
             .Where(n => n.Length > 0)
@@ -577,7 +577,7 @@ sealed class DevConsoleHost(GameHost host)
         string text = $"Meitou {BuildVersion.Tag} ({BuildVersion.Commit})";
         if (say)
         {
-            if (host.Covered || host.Player.TitleOpen)
+            if (host.Transitions.Covered || host.Player.TitleOpen)
             {
                 con.Error("version: load a game first (no world is loaded yet)");
                 return;
@@ -784,7 +784,7 @@ sealed class DevConsoleHost(GameHost host)
         }
 
         Send(t => new DebugAnimalAge(targets, age) { Tick = t });
-        if (host.Session.ApplyPausedCommandsNow()) host.WorldNews();
+        if (host.Session.ApplyPausedCommandsNow()) host.News.Pump();
         else con.Print("animalage: queued for the next simulation tick");
     }
 
@@ -1047,7 +1047,7 @@ sealed class DevConsoleHost(GameHost host)
         bool missing = args.Contains("--missing");
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
-            string what = host.Gpu?.Characters is { } r ? r.DrawReport(host.DrawKey(c.Id)) : "no renderer";
+            string what = host.Gpu?.Characters is { } r ? r.DrawReport(host.Characters.DrawKey(c.Id)) : "no renderer";
             if (missing && what.StartsWith("live ") && !what.Contains("FAILED") && what.Contains("inFrustum=True") && what.Contains("partsShown=")
                 && !what.Contains("partsShown=0/") && what.Contains("badBones=0/"))
             {

@@ -9,6 +9,8 @@ using Meitou.Simulation;
 using Meitou.Simulation.Editing;
 using Meitou.Simulation.Movement;
 
+using Meitou.Game.Host;
+
 namespace Meitou.Game.Editor;
 
 /// <summary>
@@ -30,7 +32,7 @@ sealed class CharacterEditorHost(GameHost host)
     internal List<CharacterId>? PendingCreation;
 
     /// <summary>
-    /// The world has not been warmed up yet: the new game's editor came first (see <see cref="GameHost.CoveredFrame"/>).
+    /// The world has not been warmed up yet: the new game's editor came first (see <see cref="SceneTransitions.CoveredFrame"/>).
     /// </summary>
     bool _creationWarmOwed;
 
@@ -55,7 +57,7 @@ sealed class CharacterEditorHost(GameHost host)
     /// </summary>
     internal void OpenPendingEditor()
     {
-        if (PendingCreation is not { } squad || host.ActiveSceneLoad is not null || host.Warming) return;
+        if (PendingCreation is not { } squad || host.Transitions.ActiveSceneLoad is not null || host.Transitions.Warming) return;
         if (!squad.All(id => host.Session.CurrentSnapshot.Characters.Any(c => c.Id == id))) return;
         PendingCreation = null;
         _creationWarmOwed = true;
@@ -69,7 +71,7 @@ sealed class CharacterEditorHost(GameHost host)
     /// </summary>
     internal void ResumeAfterCreation()
     {
-        if (!_creationWarmOwed || PendingCreation is not null || host.Player.CharacterEditor.EditorOpen || host.ActiveSceneLoad is not null) return;
+        if (!_creationWarmOwed || PendingCreation is not null || host.Player.CharacterEditor.EditorOpen || host.Transitions.ActiveSceneLoad is not null) return;
         _creationWarmOwed = false;
         if (host.PlayerSquad is { Leader.IsNone: false } squad)
             host.Player.Follow = squad.Leader;   // a new game starts with the camera locked to the leader
@@ -79,11 +81,11 @@ sealed class CharacterEditorHost(GameHost host)
             host.Session.World.RunTick();
             return;
         }
-        if (host.Loading is null) return;
+        if (host.Loader.Screen is null) return;
         host.Session.World.RunTick();
-        host.Loading.Restart();
-        host.LoadingSteps = GameHost.SceneSteps;
-        host.BeginWarm();
+        host.Loader.Screen.Restart();
+        host.Loader.Steps = LoadingHost.SceneSteps;
+        host.Transitions.BeginWarm();
     }
 
     /// <summary>
@@ -95,7 +97,7 @@ sealed class CharacterEditorHost(GameHost host)
         if (host.Player.CharacterEditor.EditorFocus is not { } focus
                 || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == focus.Character) is not { } c)
             return;
-        host.Camera.Target = host.DrawnPosition(c) + new Vector3(0, 10, 0);
+        host.Camera.Target = host.Characters.DrawnPosition(c) + new Vector3(0, 10, 0);
     }
 
     #endregion
@@ -135,10 +137,10 @@ sealed class CharacterEditorHost(GameHost host)
             characters.StageRequest = null;
             return;
         }
-        characters.StageRequest = new EditorStageRequest(host.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance,
+        characters.StageRequest = new EditorStageRequest(host.Characters.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance,
             view.Head, host.Camera.FieldOfView, EditorStageShift);
         characters.SetView(width, height, host.Camera.FieldOfView);
-        if (!posed) characters.Update(host.DrawnPosition(c));
+        if (!posed) characters.Update(host.Characters.DrawnPosition(c));
 
         // The platform casts into the studio's maps (Meitou, previewsun), as the character does.
         characters.StageCasters = host.ActiveObjects is { } caster

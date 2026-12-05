@@ -138,7 +138,7 @@ public sealed unsafe partial class FoliageRenderer
         var tables = BindRows(0);
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(Math.Min(GrassDensitySetting, MaxGrassDensity) / MaxGrassDensity);
         var result = _grass.Store.Dispatch(frustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables,
-            occlusion: FoliageGrassGpu.OcclusionCull ? Occlusion : default);
+            0, FoliageGrassGpu.OcclusionCull ? Occlusion : default, AppearFade);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
             FogDistance = fogDistance, Time = SwayPhase() };
         if (!_depthPass) InteriorMaskRenderer.Apply(ref view, InteriorCut);
@@ -179,7 +179,7 @@ public sealed unsafe partial class FoliageRenderer
     /// The depth draw of the depth-first pair (<see cref="GrassDepthFirst"/>): the blades with the colour masked, the fragment stopping after its
     /// cut (the view's PreviousTime -1 is its uGrassDepthOnly).
     /// </summary>
-    void RecordGrassDepth(NativeProg gp, PassTargets targets, DrawState state, ViewConstants view, in GrassTables tables, GrassResult result)
+    void RecordGrassDepth(ReflectedProgram gp, PassTargets targets, DrawState state, ViewConstants view, in GrassTables tables, GrassResult result)
     {
         var p = gp.P;
         var depthState = state with { ColourMask = 0 };
@@ -292,7 +292,8 @@ public sealed unsafe partial class FoliageRenderer
         NewTextureSegment();
         var tables = BindRows(NearDepthIndex(targets.Depth));
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(Math.Min(GrassDensitySetting, MaxGrassDensity) / MaxGrassDensity);
-        var result = _grass.Store.Dispatch(_motionFrustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables, _motionScale);
+        var result = _grass.Store.Dispatch(_motionFrustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables, _motionScale, default,
+            AppearFade);
         _grass.Frame!.Bind(cmd, p, in view, [tables.Patches.Binding, result.IsEmpty ? tables.Patches.Binding : result.Bounds]);
         if (!result.IsEmpty)
         {

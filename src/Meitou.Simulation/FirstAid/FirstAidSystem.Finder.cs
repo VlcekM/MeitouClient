@@ -158,11 +158,6 @@ public sealed partial class FirstAidSystem
     public FactionRelations? Relations { get; set; }
 
     /// <summary>
-    /// The squared speed of a character on the ground plane.
-    /// </summary>
-    static float Speed2(in CharacterHot a) => a.Velocity.X * a.Velocity.X + a.Velocity.Z * a.Velocity.Z;
-
-    /// <summary>
     /// "A regards B as friendly" (Character slot 126, <c>isAlly</c> <c>FUN_1407923d0</c>): the dialogue system's rule (same faction, squad memory
     /// tags, faction allies); without it the same faction or allied factions.
     /// </summary>

@@ -277,9 +277,15 @@ public static class FoliageNoise
     }
 
     /// <summary>
+    /// The grass coverage noise at world (x, z), clamped to [0, 1] as the original does: its ceiling is a global that stays 1.0, never a
+    /// record's <c>cap</c> (docs/formats/foliage.md, "Noise").
+    /// </summary>
+    public static float Coverage(double x, double z, double scale, float cutoff, float boost) => Coverage(x, z, scale, cutoff, boost, 1);
+
+    /// <summary>
     /// The grass coverage noise at world (x, z): five octaves (frequency 2^o / scale, amplitude 0.5^o) mapped to
     /// <c>0.5 + 0.5 n</c>, zero at or below <paramref name="cutoff"/> and rescaled above it, times
-    /// <paramref name="boost"/>, clamped to [0, <paramref name="cap"/>].
+    /// <paramref name="boost"/>, clamped to [0, <paramref name="cap"/>]. The game always clamps to 1: use the overload without a cap.
     /// </summary>
     public static float Coverage(double x, double z, double scale, float cutoff, float boost, float cap)
     {

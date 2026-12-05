@@ -561,11 +561,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     internal bool InConversation => _open is not null;
 
     /// <summary>
-    /// Whether the open player conversation is with <paramref name="npc"/>.
-    /// </summary>
-    internal bool TalksWith(CharacterId npc) => _open?.Npc == npc;
-
-    /// <summary>
     /// The farthest the talking player character may be from the camera for a player conversation to start (<c>FUN_140684320</c>, constant 9216).
     /// </summary>
     public const float CameraReach = 9216;

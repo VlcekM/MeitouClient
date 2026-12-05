@@ -275,7 +275,7 @@ appearance or camera still draws at once. **Observed** (same run, before -> afte
 31 -> 8, p99 55.7 -> 29.9 ms, 66 -> 72 fps (one pair; the simulation's own spikes differ from run to run).
 **Unknown:** a normal map that goes from none to loaded 53 times in the run (the cache unloading and reloading it for the far squad) still redraws its
 cells, one a frame. The original is event-driven too, with no periodic redraw (**Verified**, decompile): `FUN_140787550` sets a 1 s countdown on the character (a new request restarts it), `FUN_140788a00` counts it down by the frame time and draws at most one portrait a frame (`FUN_140414b40`). Requests come from registering a portrait (`FUN_1404139b0`), the whole world's list on a load (`FUN_1405f5d10` -> `FUN_140412870`), an appearance rebuild (`FUN_140539020`), and attaching or removing an item of some kinds only (`FUN_14052e0f0`, `FUN_14052e290`, filter `FUN_14052dff0`), plus `FUN_14052bba0`, `FUN_140538360`, `FUN_1405334d0`. Meitou has neither the delay nor the one-a-frame limit.
-Under the loading warm-up the portraits are requested though the interface is hidden (`GameHost.FillPortraits`): drawn under the cover, their pipelines
+Under the loading warm-up the portraits are requested though the interface is hidden (`CharacterFeed.FillPortraits`): drawn under the cover, their pipelines
 (the studio's 3 + 10 s with a cold NVIDIA cache, #1857) are not made when the screen lifts, and the bar has its pictures. Metal requests them from the first frame.
 
 ### Meitou stage and portraits

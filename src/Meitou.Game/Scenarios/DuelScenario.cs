@@ -237,8 +237,8 @@ sealed class DuelScenario(GameHost host)
 
         host.Session.Clock.Advance(host.Session.Simulation.TickSeconds);
         host.AnimSeconds = 0;
-        host.IndexedFor = null;
-        host.PreviousById.Clear();
+        host.Characters.IndexedFor = null;
+        host.Characters.PreviousById.Clear();
         host.Player.Reset();
         _duelLaps++;
     }

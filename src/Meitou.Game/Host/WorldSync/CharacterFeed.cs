@@ -1,0 +1,581 @@
+using System.Diagnostics;
+using System.Numerics;
+using Meitou.Data.Characters;
+using Meitou.Game.Editor;
+using Meitou.Game.Host.Photo;
+using Meitou.Game.Rendering.Characters;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Ui;
+using Meitou.Simulation;
+using Meitou.Simulation.Carrying;
+using Meitou.Simulation.Session;
+
+namespace Meitou.Game.Host.WorldSync;
+
+/// <summary>
+/// The character draw list from the last two simulation snapshots, portrait requests, interpolated character places and debug markers for characters
+/// whose look failed to build.
+/// </summary>
+sealed class CharacterFeed(GameHost host)
+{
+    #region Snapshot index and positions
+
+    /// <summary>
+    /// The previous snapshot indexed.
+    /// </summary>
+    internal WorldSnapshot? IndexedFor;
+
+    /// <summary>
+    /// The previous snapshot's characters by id (<see cref="IndexPrevious"/>).
+    /// </summary>
+    internal readonly Dictionary<CharacterId, CharacterSnapshot> PreviousById = [];
+
+    /// <summary>
+    /// Indexes the previous snapshot's characters by id (<see cref="PreviousById"/>), once per snapshot.
+    /// </summary>
+    internal void IndexPrevious()
+    {
+        var previous = host.Session.PreviousSnapshot;
+        if (ReferenceEquals(IndexedFor, previous)) return;
+        PreviousById.Clear();
+        foreach (var c in previous.Characters) PreviousById[c.Id] = c;
+        IndexedFor = previous;
+    }
+
+    /// <summary>
+    /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder).
+    /// </summary>
+    internal Vector3 DrawnPosition(CharacterSnapshot c)
+    {
+        IndexPrevious();
+        var at = PreviousById.TryGetValue(c.Id, out var before)
+            ? Interp.Lerp(before.Position, c.Position, host.Session.SimulationAlpha)
+            : c.Position;
+        return at + (c.Carry is { } carry
+            ? CharacterPoseBlending.MixCarry(before?.Carry, carry, host.Session.SimulationAlpha).World(Vector3.Zero, c.Yaw).Position
+            : Vector3.Zero);
+    }
+
+    /// <summary>
+    /// The character the camera tracks for <paramref name="c"/>: a carried body is tracked by its carrier's place, however deep the chain (the
+    /// original's position getter <c>FUN_1405ce680</c> answers the carrier's position for a carried character, docs/formats/camera.md "Focus and
+    /// tracking"); anyone else is tracked as itself.
+    /// </summary>
+    internal CharacterSnapshot Tracked(CharacterSnapshot c)
+    {
+        for (int depth = 0; depth < 8 && !c.CarriedBy.IsNone; depth++)
+        {
+            CharacterSnapshot? carrier = null;
+            foreach (var k in host.Session.CurrentSnapshot.Characters)
+            {
+                if (k.Id != c.CarriedBy) continue;
+
+                carrier = k;
+                break;
+            }
+
+            if (carrier is null) break;
+
+            c = carrier;
+        }
+
+        return c;
+    }
+
+    /// <summary>
+    /// Where the camera looks for <paramref name="c"/>: <see cref="Tracked"/>'s drawn position, with no carry offset (a carried body is looked at
+    /// where its carrier stands).
+    /// </summary>
+    internal Vector3 TrackedPosition(CharacterSnapshot c) => DrawnPosition(Tracked(c));
+
+    /// <summary>
+    /// The drawn facing of <paramref name="body"/>'s carrier between the last two snapshots (<paramref name="fallback"/> without it).
+    /// </summary>
+    float CarrierYaw(WorldSnapshot now, CharacterSnapshot body, float fallback, float alpha)
+    {
+        foreach (var k in now.Characters)
+        {
+            if (k.Id != body.CarriedBy) continue;
+            return PreviousById.TryGetValue(k.Id, out var before)
+                ? Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(before), CharacterPoseBlending.DrawnYaw(k), alpha)
+                : CharacterPoseBlending.DrawnYaw(k);
+        }
+        return fallback;
+    }
+
+    /// <summary>
+    /// The bone <paramref name="c"/> is drawn on (<see cref="CharacterInstance.Anchor"/>): a carried body's carrier's attach bone as the renderer
+    /// poses it, so the body follows the drawn shoulder between the ticks (none when the simulation had no skeleton for the carrier); else the one a
+    /// code mod gave it (<see cref="CharacterSnapshot.Anchor"/>). Null: none.
+    /// </summary>
+    CharacterAnchor? AnchorOf(CharacterSnapshot? before, CharacterSnapshot c, float alpha)
+    {
+        if (c.Carry is { } carry)
+        {
+            return CharacterPoseBlending.MixCarry(before?.Carry, carry, alpha).OnBone is { } on
+                ? new CharacterAnchor(DrawKey(c.CarriedBy), CarrySystem.AttachBone, on.Offset, on.Rotation)
+                : null;
+        }
+
+        if (c.Anchor is not { } anchor || anchor.Carrier == c.Id || anchor.Carrier.IsNone) return null;
+
+        return new CharacterAnchor(DrawKey(anchor.Carrier), anchor.Bone, anchor.Offset, anchor.Rotation);
+    }
+
+    #endregion
+
+    #region Draw list
+
+    /// <summary>
+    /// The characters the portrait bar draws at the full animation rate, filled every frame.
+    /// </summary>
+    readonly HashSet<CharacterId> _fullRate = [];
+
+    /// <summary>
+    /// The draw keys of the characters the portraits ask for: posed however far or hidden.
+    /// </summary>
+    readonly HashSet<long> _portraitKeys = [];
+
+    /// <summary>
+    /// The drawn head turning (<see cref="HeadTurning"/>), kept per character slot.
+    /// </summary>
+    readonly HeadTurning _headTurning = new();
+
+    /// <summary>
+    /// The poses by character slot, refilled every frame instead of made anew.
+    /// </summary>
+    CharacterPose[]?[] _posesBySlot = [];
+
+    /// <summary>
+    /// The ragdoll between ticks by character slot, in two alternating arrays, so a blended one is a new object to the renderer each frame (it poses
+    /// a ragdoll again only for other bones).
+    /// </summary>
+    BonePose?[] _ragdollsBySlot = [], _spareRagdollsBySlot = [];
+
+    /// <summary>
+    /// The snapshot the distant list was made from (<see cref="AddDistant"/>), its tick and the world.
+    /// </summary>
+    internal (WorldSnapshot?, long, int) DistantFor;
+
+    /// <summary>
+    /// The stuck bolts by character slot (<see cref="_posesBySlot"/>).
+    /// </summary>
+    internal StuckBoltMesh[]?[] BoltsBySlot = [];
+
+    /// <summary>
+    /// The draw list's fill time summed (ms), for the interactive run profile (<c>--quit-after</c>).
+    /// </summary>
+    internal double FillTotal;
+
+    /// <summary>
+    /// The count of draw-list fills, for the interactive run profile (<c>--quit-after</c>).
+    /// </summary>
+    internal long FillCalls;
+
+    /// <summary>
+    /// The edited character's idle stances, cross-faded.
+    /// </summary>
+    EditorStances EditorStances => field ??= new(host);
+
+    /// <summary>
+    /// The idle of the animal the editor shows, drawn when it is shown.
+    /// </summary>
+    EditorAnimalIdles EditorAnimalIdles => field ??= new(host);
+
+    /// <summary>
+    /// The looks with the tool an operator holds.
+    /// </summary>
+    internal HeldToolLooks HeldLooks => field ??= new(host);
+
+    /// <summary>
+    /// The looks without hats of the Hide hats setting.
+    /// </summary>
+    internal HiddenHatLooks HatLooks => field ??= new(host);
+
+    /// <summary>
+    /// The looks of the CHARACTER records whose portraits code mods show.
+    /// </summary>
+    RecordPortraitLooks RecordLooks => field ??= new(host);
+
+    /// <summary>
+    /// Whether this frame's portrait requests name the character, so it is posed however far.
+    /// </summary>
+    internal bool PortraitWanted(CharacterId id) => _portraitKeys.Contains(DrawKey(id));
+
+    /// <summary>
+    /// A character's key in the draw list: stable while it exists, new for every world (the renderer keeps its poses by it).
+    /// </summary>
+    internal long DrawKey(CharacterId id) => (((long)id.Slot << 32 | (uint)id.Generation) + 1) | (long)host.Saves.WorldEpoch << 56;
+
+    /// <summary>
+    /// The draw key a character's portrait is drawn from: its own, or its hatless instance's (Hide hats, portraits only).
+    /// </summary>
+    internal long PortraitKey(CharacterId id) => HatLooks.PortraitKey(DrawKey(id));
+
+    /// <summary>
+    /// Fills the renderer's list from the last two snapshots, interpolated by the simulation's alpha.
+    /// </summary>
+    internal void FillDrawList(CharacterDrawList list)
+    {
+        long f0 = Stopwatch.GetTimestamp();
+        // The portraits first: their characters are posed however far (FillDrawListCore).
+        try
+        {
+            FillPortraits();
+            FillDrawListCore(list);
+        }
+        finally
+        {
+            FillTotal += Stopwatch.GetElapsedTime(f0).TotalMilliseconds;
+            FillCalls++;
+        }
+    }
+
+    /// <summary>
+    /// The world's characters for a host without the player interface (the Metal loop): the same interpolation and ragdoll
+    /// blending as <see cref="FillDrawListCore"/>, without the editor previews; the loop fills the portrait requests itself.
+    /// </summary>
+    internal void FillWorldDrawList(CharacterDrawList list)
+    {
+        var current = host.Session.CurrentSnapshot;
+        IndexPrevious();
+        float alpha = host.Session.SimulationAlpha;
+        GatherPortraitKeys(host.Gpu.Characters);
+        HatLooks.Begin();
+        foreach (var c in current.Characters)
+        {
+            if (c.Appearance is null) continue;
+            var position = c.Position;
+            float yaw = CharacterPoseBlending.DrawnYaw(c);
+            CharacterSnapshot? before = null;
+            if (PreviousById.TryGetValue(c.Id, out var found))
+            {
+                before = found;
+                if (!CharacterPoseBlending.Reanchored(found, c))
+                {
+                    position = Interp.Lerp(found.Position, c.Position, alpha);
+                    yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
+                }
+            }
+            Quaternion? rotation = null;
+            if (c.Carry is { } carry)
+            {
+                yaw = CarrierYaw(current, c, yaw, alpha);
+                (position, rotation) = CharacterPoseBlending.MixCarry(before?.Carry, carry, alpha).World(position, yaw);
+            }
+            else
+            {
+                rotation = CharacterPoseBlending.Leaning(c, yaw);
+            }
+            var head = HeadPose(c, before, position, yaw, alpha);
+            var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c) + (head is null ? 0 : 1)];
+            CharacterPoseBlending.BlendLayers(before, c, alpha, poses);
+            if (head is { } turned) poses[^1] = turned;
+            var bones = CharacterPoseBlending.BlendRagdoll(before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll,
+                c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
+                ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
+            var look = HatLooks.WorldLook(c, out var hatless);
+            var instance = Drawn(c, look, position, yaw, poses, rotation, bones, host.Interiors.HiddenIndoors.Contains(c.Id), c.IsPlayer)
+                with { Anchor = AnchorOf(before, c, alpha) };
+            list.Add(instance);
+            if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
+        }
+    }
+
+    /// <summary>
+    /// Squares over the characters that have no drawing (a failed build, a world without looks), coloured by faction.
+    /// </summary>
+    internal void DrawMarkers(DebugOverlay overlay, int width, int height)
+    {
+        var view = host.Camera.View * host.Camera.Projection(width / (float)Math.Max(height, 1), host.Camera.Near, host.Camera.ViewDistance);
+        var current = host.Session.CurrentSnapshot;
+        foreach (var c in current.Characters)
+        {
+            // No look, or one the renderer could not build.
+            if (c.Appearance is not null && host.Gpu.Characters?.AssetState(c.Appearance) != "FAILED") continue;
+
+            var clip = Vector4.Transform(new Vector4(c.Position + new Vector3(0, 10, 0), 1), view);
+            if (clip.W <= 0.1f) continue;
+            float x = (clip.X / clip.W * 0.5f + 0.5f) * width, y = (0.5f - clip.Y / clip.W * 0.5f) * height;
+            if (x < -10 || y < -10 || x > width + 10 || y > height + 10) continue;
+            float hue = c.Faction < 0 ? 0 : (c.Faction * 0.618034f) % 1f;
+            var colour = new Vector4(0.5f + 0.5f * MathF.Sin(hue * MathF.Tau), 0.5f + 0.5f * MathF.Sin(hue * MathF.Tau + 2.1f),
+                0.5f + 0.5f * MathF.Sin(hue * MathF.Tau + 4.2f), 1);
+            overlay.Rect(x - 3, y - 3, x + 3, y + 3, colour);
+        }
+        overlay.Flush(width, height);
+    }
+
+    /// <summary>
+    /// A character as the renderer is handed it, by both draw-list sources (<see cref="FillDrawListCore"/>, the interface-less <see
+    /// cref="FillWorldDrawList"/> of the Metal loop): everything the snapshot says of its look, so a field is added here once (the stuck bolts, the
+    /// limb in an animal's mouth, the weapon stance, the build, the blood).
+    /// </summary>
+    CharacterInstance Drawn(CharacterSnapshot c, CharacterAppearance look, Vector3 position, float yaw,
+        IReadOnlyList<CharacterPose> poses, Quaternion? rotation, BonePose? bones, bool hidden, bool fullRate) =>
+        new(DrawKey(c.Id), look, position, yaw, poses)
+        {
+            WeaponDrawn = c.WeaponDrawn,
+            RangedDrawn = c.RangedDrawn,
+            BackDrawn = c.BackDrawn,
+            Shots = c.CrossbowShots,
+            Bolts = host.Debris.BoltsOf(c),
+            Mouth = host.Debris.MouthOf(c),
+            BoneMeshes = c.BoneMeshes,
+            Scale = c.Scale,
+            DrawDistanceScale = c.DrawDistanceScale,
+            Hidden = hidden,
+            FullRateAnimation = fullRate,
+            Bones = bones,
+            Build = c.Build,
+            Rotation = rotation,
+            Blood = c.BloodAmounts,
+        };
+
+    /// <summary>
+    /// The portraits for the renderer to draw this frame: the squad bar's and the squads screen's members, the character trading window's rows, the
+    /// code mods' live portraits and the conversation's two in their cells (docs/character-renderer.md "Portraits").
+    /// </summary>
+    void FillPortraits()
+    {
+        if (host.Gpu.Characters is not { } characters) return;
+        characters.PortraitRequests.Clear();
+        if (host.Player.TitleOpen) return;
+
+        // The serial turns each portrait's camera. Under the loading warm-up the interface is hidden, but the portraits are drawn all the same: their
+        // pipelines (the studio's took 3 + 10 s with a cold driver cache, #1857) are made under the cover, and the bar shows them when it lifts.
+        if (host.Player.UiVisible || host.Transitions.Warming)
+        {
+            var members = host.Player.PortraitBar.PortraitMembers();
+            for (int i = 0; i < members.Count; i++)
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(members[i].Id), i, members[i].PortraitSerial));
+            foreach (var (id, cell) in host.Player.TradeWindows.CharacterTradePortraits())
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
+            foreach (var (id, cell) in host.Player.RecordPortraits.Live)
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
+            RecordLooks.AddRequests(characters);
+        }
+        if (host.Player.PortraitBar.DialoguePortraitCharacters() is var (npc, talker))
+        {
+            if (!npc.IsNone)
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(npc), PortraitBar.DialogueNpcCell,
+                    host.Player.PortraitBar.PortraitSerial(npc)));
+            if (!talker.IsNone)
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(talker), PortraitBar.DialoguePlayerCell,
+                    host.Player.PortraitBar.PortraitSerial(talker)));
+        }
+    }
+
+    /// <summary>
+    /// A character beyond reach into the distant list: its look (with its tool), its snapshot place, and what loading and the kept textures read.
+    /// </summary>
+    void AddDistant(CharacterDrawList list, CharacterSnapshot c)
+    {
+        var look = HeldLooks.HeldLook(HatLooks.WorldLook(c, out var hatless), c.HeldTool, out var heldPending);
+        host.Decapitation.CutHead(c, look);
+        bool hidden = host.Interiors.HiddenIndoors.Contains(c.Id);
+        var instance = new CharacterInstance(DrawKey(c.Id), look, c.Position, CharacterPoseBlending.DrawnYaw(c), [])
+            { Scale = c.Scale, Hidden = hidden, Build = c.Build };
+        list.Distant.Add(instance);
+        if (hatless is not null) HatLooks.ListHidden(list.Distant, in instance, hatless);
+        if (heldPending is not null)
+            list.Distant.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, c.Position, CharacterPoseBlending.DrawnYaw(c), [])
+                { Hidden = true });
+    }
+
+    /// <summary>
+    /// Fills the list from the current and previous snapshots: in the editor only the character being edited, else every character in reach posed,
+    /// interpolated by the simulation's alpha, and those beyond it in the distant list.
+    /// </summary>
+    void FillDrawListCore(CharacterDrawList list)
+    {
+        var current = host.Session.CurrentSnapshot;
+        IndexPrevious();
+        float alpha = host.Session.SimulationAlpha;
+        // The character editor is a scene of its own (CharacterEditorHost): only the character being edited is posed and drawn.
+        var editing = host.Player.CharacterEditor.EditorFocus?.Character;
+        host.Player.PortraitBar.FullRateCharacters(_fullRate);
+        // Beyond the renderer's reach a character needs its look and place only (to load it), not its poses or ragdoll; those go in the distant list,
+        // made again only when the snapshot changes (CharacterDrawList.Distant). The editor's scene is listed whole every frame.
+        var reachOf = editing is null && !host.Player.CharacterEditor.EditorOpen ? host.Gpu.Characters : null;
+        var eye = host.Camera.Eye;
+        bool distant = BeginDistant(list, current, reachOf);
+        HatLooks.Begin();
+        foreach (var c in current.Characters)
+        {
+            var inBar = editing is { } shown ? host.CharacterEditor.Bar.EditorBarPlace(c.Id, shown) : null;
+            if (c.Appearance is null || editing is { } edited && c.Id != edited && inBar is null) continue;
+            // The snapshot's place: a tick's motion is well inside InReach's margin.
+            if (reachOf is not null && !reachOf.InReach(c.Position, eye, c.DrawDistanceScale) && !PortraitWanted(c.Id)
+                    && c.Id != host.Sandbox.SandboxHero)
+            {
+                if (distant) AddDistant(list, c);
+                continue;
+            }
+            AddCharacter(list, current, c, editing, reachOf, inBar, alpha);
+        }
+        if (editing is null)
+        {
+            host.Decapitation.AddHeads(list);
+            if (host.Player.UiVisible && !host.Player.TitleOpen) RecordLooks.AddInstances(list, eye);
+        }
+        else
+        {
+            host.CharacterEditor.Bar.AddEditorCrowd(list);
+        }
+    }
+
+    /// <summary>
+    /// The portrait requests' keys, and the distant list begun again when the snapshot changed (or emptied when everything is posed); whether
+    /// this frame lists the distant characters.
+    /// </summary>
+    bool BeginDistant(CharacterDrawList list, WorldSnapshot current, CharacterRenderer? reachOf)
+    {
+        GatherPortraitKeys(reachOf);
+        var distantKey = (current, current.Tick, worldEpoch: host.Saves.WorldEpoch);
+        bool distant = reachOf is not null && distantKey != DistantFor;
+        if (reachOf is null ? list.Distant.Count > 0 : distant) list.BeginDistant();
+        DistantFor = reachOf is null ? default : distantKey;
+        return distant;
+    }
+
+    /// <summary>
+    /// The keys of the characters <paramref name="characters"/>' portrait requests name (none without it); a portrait drawn from the character's
+    /// hatless instance (<see cref="HiddenHatLooks"/>) counts as the character's.
+    /// </summary>
+    void GatherPortraitKeys(CharacterRenderer? characters)
+    {
+        _portraitKeys.Clear();
+        if (characters is null) return;
+
+        foreach (var r in characters.PortraitRequests) _portraitKeys.Add(r.Key & ~HiddenHatLooks.KeyBit);
+    }
+
+    /// <summary>
+    /// Lists character <paramref name="c"/> within reach: its place and poses between the ticks, the editor's and sandbox's overrides, its look,
+    /// ragdoll and the hidden next looks.
+    /// </summary>
+    void AddCharacter(CharacterDrawList list, WorldSnapshot current, CharacterSnapshot c, CharacterId? editing, CharacterRenderer? reachOf,
+        (Vector3 Position, float Yaw, string? Clip)? inBar, float alpha)
+    {
+        var (position, yaw, rotation, before) = DrawnPlace(current, c, alpha);
+        // A character hidden indoors is not drawn (CharacterRenderer: as one out of reach) unless for its portrait: its poses are not read
+        // either.
+        bool posed = reachOf is null || !host.Interiors.HiddenIndoors.Contains(c.Id) || PortraitWanted(c.Id);
+        var poses = LayerPoses(c, before, alpha, posed, posed ? HeadPose(c, before, position, yaw, alpha) : null);
+        if (host.Player.CharacterEditor.EditorIdle(c.Id) is { } stance) poses = EditorStances.EditorStancePoses(c.Id, stance);
+        // The animal the editor shows plays an idle drawn when it was shown, in real time (the world stands paused behind the editor).
+        else if (host.Player.CharacterEditor.IsEditorAnimal(c.Id)) poses = EditorAnimalIdles.Poses(c.Id, c.RecordId, poses);
+        // The Meitou editor's bar (CharacterEditorHost): the shown character stands in it, the others sit on its seats.
+        if (inBar is { } place)
+        {
+            (position, yaw, rotation) = (place.Position, place.Yaw, null);
+            if (place.Clip is { } clip)
+                poses = [new CharacterPose(clip, host.CharacterEditor.Bar.EditorClipTime(clip, (float)host.RealTime.Elapsed.TotalSeconds), 1)];
+        }
+        if (c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Pose() is { } forced)
+            poses = forced;   // the sandbox drop-down loops a picked clip on the hero
+        // Photo mode's Pose tab: drawn elsewhere, turned, in another pose or hidden (the simulation keeps it as it is).
+        bool hidden = inBar is null && host.Interiors.HiddenIndoors.Contains(c.Id);
+        PhotoPoses.PosedLook photoLook = default;
+        bool photoPosed = inBar is null && posed && host.Photo is { Active: true } photo
+            && photo.Poses.Drawn(c, ref position, ref yaw, ref poses, ref hidden, out photoLook);
+        if (photoPosed && c.Carry is null) rotation = CharacterPoseBlending.Leaning(c, yaw);
+        // The editor shows the character as it is dressed; elsewhere the Hide hats setting may leave its hat out.
+        CharacterAppearance? hatless = null;
+        var worn = editing is null ? HatLooks.WorldLook(c, out hatless) : c.Appearance!;
+        var held = HeldLooks.HeldLook(worn, c.HeldTool, out var heldPending);
+        var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.Appearance) ?? held;
+        if (editing is null) host.Decapitation.CutHead(c, look);
+        var glide = host.Player.CharacterEditor.Previews.EditorBlend(c.Id);   // after the preview, which may just have swapped the look
+        // A posed character plays its pose, not its ragdoll.
+        var bones = !posed || photoPosed && host.Photo!.Poses.HasPose(c.Id) ? null
+            : CharacterPoseBlending.BlendRagdoll(before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll,
+                c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
+                ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
+        bool fullRated = editing is not null || _fullRate.Contains(c.Id) || photoPosed && !hidden
+            || c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Current is not null;
+        var instance = Drawn(c, look, position, yaw, poses, rotation, bones, hidden, fullRated)
+            with { Anchor = AnchorOf(before, c, alpha), UnitMovement = c.InBed };
+        if (photoLook.Weapon is { } weaponDrawn) instance = instance with { WeaponDrawn = weaponDrawn };
+        if (photoLook.NoWeapon || photoLook.HeadPitch != 0)
+            instance = instance with { WeaponsHidden = photoLook.NoWeapon, HeadPitch = photoLook.HeadPitch };
+        if (glide is { } mixed) instance = instance with { BlendFrom = mixed.From, Blend = mixed.Blend };
+        list.Add(instance);
+        if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
+        // The editor's next preview look, listed hidden so the renderer prepares it while the last one is still shown.
+        if (host.Player.CharacterEditor.Previews.EditorPending(c.Id) is { } pending)
+            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, position, yaw, poses) { Hidden = true });
+        else if (heldPending is not null)
+            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, position, yaw, poses) { Hidden = true });
+    }
+
+    /// <summary>
+    /// Where character <paramref name="c"/> is drawn between the last tick and this one (on its carrier's shoulder when carried), and its last
+    /// snapshot.
+    /// </summary>
+    (Vector3 Position, float Yaw, Quaternion? Rotation, CharacterSnapshot? Before) DrawnPlace(WorldSnapshot current, CharacterSnapshot c, float alpha)
+    {
+        var position = c.Position;
+        float yaw = CharacterPoseBlending.DrawnYaw(c);
+        CharacterSnapshot? before = null;
+        if (PreviousById.TryGetValue(c.Id, out var found))
+        {
+            before = found;
+            if (!CharacterPoseBlending.Reanchored(found, c))
+            {
+                position = Interp.Lerp(found.Position, c.Position, alpha);
+                yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
+            }
+        }
+        Quaternion? rotation = null;
+        if (c.Carry is { } carry)
+        {
+            // The body hangs on its carrier's drawn shoulder: the carrier's drawn facing (it turns at a limited rate), not the simulation's.
+            yaw = CarrierYaw(current, c, yaw, alpha);
+            (position, rotation) = CharacterPoseBlending.MixCarry(before?.Carry, carry, alpha).World(position, yaw);
+        }
+        else
+        {
+            rotation = CharacterPoseBlending.Leaning(c, yaw);
+        }
+        return (position, yaw, rotation, before);
+    }
+
+    /// <summary>
+    /// The poses of <paramref name="c"/>'s animation layers between the ticks (none when it is not <paramref name="posed"/>), in its kept
+    /// per-slot array.
+    /// </summary>
+    CharacterPose[] LayerPoses(CharacterSnapshot c, CharacterSnapshot? before, float alpha, bool posed, CharacterPose? head = null)
+    {
+        int layers = !posed ? 0 : CharacterPoseBlending.DrawnLayerCount(before, c);
+        int drawn = layers + (posed && head is not null ? 1 : 0);
+        var poses = !posed
+            ? []
+            : CharacterPoseBlending.Slot(ref _posesBySlot, c.Id.Slot) is { } kept && kept.Length == drawn
+                ? kept
+                : _posesBySlot[c.Id.Slot] = new CharacterPose[drawn];
+
+        // Between ticks the layers' clip times and weights move on from the last snapshot (BlendLayers).
+        if (posed) CharacterPoseBlending.BlendLayers(before, c, alpha, poses);
+        if (drawn > layers) poses[layers] = head!.Value;
+        return poses;
+    }
+
+    /// <summary>
+    /// The head layer of a person drawn at <paramref name="position"/> facing <paramref name="yaw"/> between the ticks (docs/animation.md "Head
+    /// turning"): toward the point its task looks at, between the last two snapshots' points; released (fading out) while it is down, carried or in a
+    /// ragdoll, and, with the Fixes option, once nothing is looked at. Null when none.
+    /// </summary>
+    CharacterPose? HeadPose(CharacterSnapshot c, CharacterSnapshot? before, Vector3 position, float yaw, float alpha)
+    {
+        if (c.Appearance is not { Animal: null }) return null;
+        Vector3? at = c.LookAt is { } now ? before?.LookAt is { } then ? Vector3.Lerp(then, now, alpha) : now : null;
+        bool released = c.Down || !c.CarriedBy.IsNone || c.Ragdoll is not null || host.Config.FixHeadTurnBack && at is null;
+        double clock = host.Session.Clock.GameSeconds + alpha * host.Session.Simulation.TickSeconds;
+        return _headTurning.Pose(c, at, position, yaw, clock, host.PopData?.Bodies.Constants.AnimationBlendRate ?? 4, released);
+    }
+
+    #endregion
+}

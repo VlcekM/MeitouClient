@@ -93,7 +93,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// generated level the frame draws it at (0: the mesh itself). Render thread (it may register bindless entries).
     /// </summary>
     public void Instances(Vector3 eye, float range, float minRadius,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0, Func<FoliageGroup, float>? drawn = null,
         Func<FoliageGroup, Vector4, int>? level = null)
     {
@@ -110,7 +110,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
                 float groupRange = drawn is null ? range : MathF.Min(range, drawn(g));
                 if (groupDistance > groupRange || (minAngle > 0 && g.MaxRadius < minAngle * groupDistance)) continue;
                 if (MeshFor(g.Asset) is not { } mesh) continue;
-                AddInstances(g, mesh, eye, (groupRange, minRadius, belowRadius, minAngle), into, level);
+                AddInstances(g, mesh, eye, (groupRange, minRadius, belowRadius, minAngle), into, level, FoliageRenderer.AppearedAt(g));
             }
         }
     }
@@ -120,7 +120,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// </summary>
     void AddInstances(FoliageGroup g, FoliageRayMesh mesh, Vector3 eye,
         (float Range, float MinRadius, float BelowRadius, float MinAngle) limits,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into, Func<FoliageGroup, Vector4, int>? level)
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into, Func<FoliageGroup, Vector4, int>? level,
+        long appeared)
     {
         var (range, minRadius, belowRadius, minAngle) = limits;
 
@@ -131,8 +132,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             if (d > range) continue;
 
             var drawn = level is null ? mesh : LevelMesh(g.Asset, level(g, r.Sphere)) ?? mesh;
-            if (minAngle <= 0) into.Add((drawn, r.Transform, d, r.Sphere));
-            else if (r.Sphere.W >= minAngle * d) into.Add((drawn, r.Transform, MathF.Max(d, 0) / r.Sphere.W, r.Sphere));
+            if (minAngle <= 0) into.Add((drawn, r.Transform, d, r.Sphere, appeared));
+            else if (r.Sphere.W >= minAngle * d) into.Add((drawn, r.Transform, MathF.Max(d, 0) / r.Sphere.W, r.Sphere, appeared));
         }
     }
 

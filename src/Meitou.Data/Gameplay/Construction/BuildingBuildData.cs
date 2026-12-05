@@ -85,6 +85,12 @@ public sealed record BuildingBuildData
     public bool MatchSlope { get; init; }
 
     /// <summary>
+    /// Whether the build ghost matches the slope: <c>match slope</c>, forced on for <c>is interior furniture</c> and <c>is node</c> even when the
+    /// item may also stand outside (<b>Verified</b>, <c>FUN_1404debc0</c>: ghost <c>+0x9d</c>).
+    /// </summary>
+    public bool GhostMatchesSlope => MatchSlope || IsInteriorFurniture || IsNode;
+
+    /// <summary>
     /// <c>vertical position tolerance</c> (default 0).
     /// </summary>
     public float VerticalPositionTolerance { get; init; }

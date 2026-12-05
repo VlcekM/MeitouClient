@@ -16,6 +16,8 @@ using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Editing;
 using EngineKey = Meitou.Game.Host.Input.Key;
 
+using Meitou.Game.Host;
+
 namespace Meitou.Game.DevTools;
 
 /// <summary>
@@ -249,7 +251,7 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// The menu is open; opening it shows the categories again. It only opens and shows with a game loaded to the world
-    /// (<see cref="DebugMenuAvailable"/>); a load between scenes closes it (<see cref="GameHost.StartSceneLoad"/>), so it does not come back after one.
+    /// (<see cref="DebugMenuAvailable"/>); a load between scenes closes it (<see cref="SceneTransitions.StartSceneLoad"/>), so it does not come back after one.
     /// </summary>
     internal bool DebugMenuOpen
     {
@@ -266,7 +268,7 @@ sealed class DebugMenu(GameHost host)
     /// <summary>
     /// The menu can be shown: a game is loaded to the world (not the title, not a loading screen).
     /// </summary>
-    internal bool DebugMenuAvailable => !host.Player.TitleOpen && !host.Covered;
+    internal bool DebugMenuAvailable => !host.Player.TitleOpen && !host.Transitions.Covered;
 
     /// <summary>
     /// The open flag behind <see cref="DebugMenuOpen"/>.
@@ -1393,7 +1395,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void ApplyWhilePaused()
     {
-        if (!host.Session.Simulation.IsPaused || host.Covered) return;
+        if (!host.Session.Simulation.IsPaused || host.Transitions.Covered) return;
         host.Session.Step(1);
     }
 

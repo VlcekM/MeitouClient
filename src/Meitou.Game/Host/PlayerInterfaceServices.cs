@@ -1,0 +1,296 @@
+using System.Collections.Concurrent;
+using Meitou.Data;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.Gameplay.Economy;
+using Meitou.Game.Ui;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Trading;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// Wires the callbacks <see cref="PlayerInterface"/> asks the host for: saves, info panel, factions, buildings, world map, items, tooltips and the
+/// character editor. Shared by the Vulkan and Metal loops so both expose the same interaction layer.
+/// </summary>
+sealed class PlayerInterfaceServices(GameHost host)
+{
+    /// <summary>
+    /// Connects the host's data and UI callbacks to <paramref name="ui"/>.
+    /// </summary>
+    internal void Configure(PlayerInterface ui)
+    {
+        host.Modding.ConnectModUi(ui);
+        ConnectSaves(ui);
+        ConnectInfoPanel(ui);
+        ui.InventoryWindows.SplitStacks = host.Config.SplitStacks;
+
+        // The region (BIOME_GROUP) under a point, for the biome banner.
+        ui.BiomeBanner.RegionAt = (x, z) => host.ActiveWeather?.World.RegionAt(x, z).Def is { } def ? (def.StringId, def.Name) : null;
+        ui.Build.BuildHost = host.BuildingSync.MakeBuildServices();
+        ui.SquadWindows.SquadLimits = () => host.PopData?.Bodies;
+        ui.Furniture.Rocks = () => host.PopData?.ResourceNodes;
+
+        ConnectFactions(ui);
+        ConnectBuildings(ui);
+        ConnectWorldMap(ui);
+        ConnectItems(ui);
+        host.CharacterEditor.ConfigureEditor(ui);
+    }
+
+    /// <summary>
+    /// A faction's name: the player's own as they renamed it, else the data's.
+    /// </summary>
+    internal string? FactionNameOf(int faction)
+    {
+        if (faction >= 0 && faction == host.Session.World.Player.Faction && host.Session.World.Player.FactionName is { } renamed)
+            return renamed;
+
+        return host.PopData is { } d && faction >= 0 && faction < d.Factions.Count ? d.Factions[faction].Name : null;
+    }
+
+    /// <summary>
+    /// The save windows' services: the Load button fix, the Hide Kenshi saves tick (kept in the config), the save in use and deleting a save.
+    /// </summary>
+    void ConnectSaves(PlayerInterface ui)
+    {
+        ui.Frontend.FixLoadButton = host.Config.FixLoadButton;
+        ui.Frontend.HideKenshiSaves = host.Config.HideKenshiSaves;
+        ui.Frontend.HideKenshiSavesChanged = KeepHideKenshiSaves;
+        ui.Frontend.SaveInUse = SaveInUse;
+        ui.Frontend.DeleteSave = DeleteSave;
+    }
+
+    /// <summary>
+    /// The information panel opens as it was last left while the fix keeps it (<see cref="UserConfig.KeepInfoPanel"/>); each press is kept.
+    /// </summary>
+    void ConnectInfoPanel(PlayerInterface ui)
+    {
+        ui.InfoExpanded = host.Config.KeepInfoPanel && host.Config.InfoPanelExtended;
+        ui.InfoExpandedChanged = KeepInfoPanelState;
+    }
+
+    /// <summary>
+    /// Writes the information panel's state to the config at once, so a quit or crash keeps it.
+    /// </summary>
+    void KeepInfoPanelState(bool extended)
+    {
+        host.Config.InfoPanelExtended = extended;
+        host.Config.Save();
+    }
+
+    /// <summary>
+    /// Writes the load window's Hide Kenshi saves tick to the config at once, so a closed window or crash keeps it.
+    /// </summary>
+    void KeepHideKenshiSaves(bool hide)
+    {
+        host.Config.HideKenshiSaves = hide;
+        host.Config.Save();
+    }
+
+    /// <summary>
+    /// The save folder is the one the running world was loaded from or last saved to.
+    /// </summary>
+    bool SaveInUse(string folder)
+    {
+        if (!host.Session.World.Player.Exists || host.Saves.SaveInUse is not { } used) return false;
+
+        return string.Equals(Path.GetFullPath(used), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Deletes a save folder; returns the message to show when that failed, else null.
+    /// </summary>
+    static string? DeleteSave(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return "Failed to delete save: " + e.Message;
+        }
+    }
+
+    /// <summary>
+    /// The faction services: names, the rename's test, the faction tab's list and its info panel.
+    /// </summary>
+    void ConnectFactions(PlayerInterface ui)
+    {
+        ui.FactionName = FactionNameOf;
+        ui.OwnerName = (faction, town) => host.BuildingSync.OwnerName(faction, town);
+        ui.PlayerFactionName = () => ui.ShownFactionName(host.Session.World.Player.Faction) ?? "";
+
+        // The rename's test (FUN_1402e7950, as RenameFactionCommand's): another faction of the data has the name.
+        ui.FactionWindow.FactionNameTaken = name =>
+            host.PopData is { } fd && fd.Factions.Where((f, i) => i != host.Session.World.Player.Faction).Any(f => f.Name == name);
+
+        // The faction tab's list (docs/game/ui-screens.md "Faction tab"): every faction the player has met but the player's, the `not real` ones and
+        // the generation template, with the player's relation towards it.
+        ui.FactionWindow.FactionRelations = () =>
+        {
+            if (host.PopData is not { } d || host.Session.World.Player.Faction is not (>= 0 and var own) || !d.Relations.Contains(own))
+                return [];
+
+            var known = host.Session.CurrentSnapshot.KnownFactions;
+            return [.. d.Relations.Factions
+                .Select((f, i) => (f, i))
+                .Where(p => p.i != own && known.Contains(p.i) && !p.f.NotReal && p.f.Id != "GENERATION_TEMPLATE_FACTION")
+                .Select(p => new FactionListRow(p.i, d.ShownFactionName(p.i), d.Relations.Get(own, p.i)))];
+        };
+
+        // Its info panel's contracts and events, read from the live world as the list above is (a collection changed mid-read shows the panel empty
+        // for that frame).
+        ui.FactionWindow.FactionInfo = () =>
+        {
+            try
+            {
+                return (host.Session.World.ActiveContracts(ui.FactionName),
+                    host.Population?.UpcomingEvents(host.Session.World, ui.FactionName) ?? []);
+            }
+            catch (InvalidOperationException)
+            {
+                return ([], []);
+            }
+        };
+    }
+
+    /// <summary>
+    /// The building panel's services: the build target, the upgrade chain, the build data and the power output.
+    /// </summary>
+    void ConnectBuildings(PlayerInterface ui)
+    {
+        var selection = ui.BuildingSelection;
+
+        // A BUILDING's construction target (its Condition rows): the sum of its materials' required amounts.
+        selection.BuildTarget = record => BuildingDataOf(record)?.Materials.Sum(m => m.Required);
+
+        // The upgrade chain of a BUILDING (the panel's [UPGRADE] / [DOWNGRADE]) and its build data (their tooltips' materials).
+        selection.UnlockedUpgradeOf = (record, wall, unlocked) =>
+            host.PopData is { } d ? BuildingUpgrades.UnlockedUpgradeOf(d.Db, record, wall, unlocked.Contains) : null;
+        selection.DowngradeOf = record => host.PopData is { } d ? BuildingUpgrades.DowngradeOf(d.Db, record) : null;
+        selection.BuildingData = BuildingDataOf;
+        selection.PowerOutput = record => host.PopData?.Db.Find(record)?.GetInt("power output");
+        selection.Useable.MachineData = record => host.PopData is { } d && d.Db.Find(record) is { Type: FcsRecordType.Building } r
+            ? MachineData.From(d.Db, r)
+            : null;
+    }
+
+    /// <summary>
+    /// The build data of a BUILDING record; null for another record or without data.
+    /// </summary>
+    BuildingBuildData? BuildingDataOf(string record) =>
+        host.PopData?.Db.Find(record) is { Type: FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
+
+    /// <summary>
+    /// The world map's services: the towns, their factions and the towns a map item reveals.
+    /// </summary>
+    void ConnectWorldMap(PlayerInterface ui)
+    {
+        ui.WorldMap.MapTowns = () => host.PopData?.Sites ?? [];
+        ui.WorldMap.MapFactionOf = MapFactionOf;
+        ui.WorldMap.MapFactionId = faction => host.PopData is { } d && faction >= 0 && faction < d.Factions.Count ? d.Factions[faction].Id : null;
+        ui.WorldMap.MapItemTowns = record =>
+        {
+            if (host.PopData is not { } d || d.Db.Find(record) is not { Type: FcsRecordType.MapItem } map)
+                return null;
+
+            var revealed = MapItems.Reveals(d, map, host.Session.CurrentSnapshot.Towns, host.Session.World.Seed);
+            return [.. revealed.Select(i => ShownText.Record(d.Sites[i].Town.Id, d.Sites[i].Town.Name))];
+        };
+    }
+
+    /// <summary>
+    /// A town's faction on the map, with the player's standing towards it.
+    /// </summary>
+    MapFaction? MapFactionOf(string? id)
+    {
+        if (host.PopData is not { } d || id is null || d.FactionIndex(id) is not (>= 0 and var town)) return null;
+
+        var faction = d.Factions[town];
+        if (host.Session.World.Player.Faction is not (>= 0 and var mine))
+            return new MapFaction(d.ShownFactionName(town), 0, MapStanding.Neutral, faction.NotReal);
+
+        float relation = d.Relations.Get(mine, town);
+        var standing = town == mine ? MapStanding.Player
+            : d.Relations.IsAlly(mine, town) ? MapStanding.Ally
+            : relation < -30 ? MapStanding.Enemy
+            : MapStanding.Neutral;
+        return new MapFaction(d.ShownFactionName(town, FactionNameOf(town)), relation, standing, faction.NotReal);
+    }
+
+    /// <summary>
+    /// The item services: armour, names, prices and the rest the interface asks of the data.
+    /// </summary>
+    void ConnectItems(PlayerInterface ui)
+    {
+        ui.ArmourOf = record => host.PopData?.Combat.Armour(record);
+        ui.RecordName = id => host.PopData?.Db.Find(id)?.ShownName();
+        ui.PopulationOf = () => host.PopData;
+        ui.PricesOf = PriceLookup();
+        ui.GroundItemPicks.ArtifactOf = id => host.PopData?.Db.Find(id)?.GetBool("artifact") == true;
+
+        // Kept per item with the shown text revision it was made at, since the race names in it are shown text.
+        var specialFoodRaces = new ConcurrentDictionary<string, (int Revision, string Text)>(StringComparer.Ordinal);
+        ui.TooltipRuntime.ItemRecordOf = id => host.PopData?.Db.Find(id);
+        ui.TooltipRuntime.RecordModsLine = record => host.PopData?.Db is { } db ? RecordModsText.Of(db, record) : "";
+        ui.TooltipRuntime.SpecialFoodRaces = id =>
+        {
+            if (host.PopData is not { } d) return "";
+            int revision = ShownText.Revision;
+            if (specialFoodRaces.TryGetValue(id, out var known) && known.Revision == revision) return known.Text;
+            string text = SpecialFood.EatenBy(d.Db, id);
+            specialFoodRaces[id] = (revision, text);
+            return text;
+        };
+        ui.TooltipRuntime.CombatOf = () => host.PopData?.Combat;
+        ui.TooltipRuntime.RangedDamageMultiplier = () => host.PopData?.BodyOptions.GlobalDamageMultiplier ?? 1;
+    }
+
+    /// <summary>
+    /// The tooltips' prices of an item: gear by its own price rules, anything else at a shelf with no trader. The price constants and the shelf are
+    /// made on first use.
+    /// </summary>
+    Func<TooltipRuntime.ItemTip, (int Value, int Sell, int? Average)?> PriceLookup()
+    {
+        PriceConstants? priceConstants = null;
+        Market? shelf = null;
+        return tip =>
+        {
+            if (host.PopData is not { } d || d.Db.Find(tip.Record) is not { } r) return null;
+
+            if (r.Type is FcsRecordType.Armour or FcsRecordType.Weapon or FcsRecordType.Crossbow)
+            {
+                priceConstants ??= PriceConstants.FromDatabase(d.Db);
+                return Market.GearPrices(d.Db, priceConstants, tip.Record, tip.Level, tip.Company) is { } gear
+                    ? (gear.Value, gear.Sell, null) : null;
+            }
+
+            // No trader, so no town or culture factor (the seed only rolls those).
+            var market = shelf ??= new Market(d, 0);
+            var item = ShelfItem(d.Db, r.Type, tip);
+            var none = Trader.None;
+            return (market.UnitPrice(item, false, none, -1), market.UnitPrice(item, true, none, -1), market.AveragePrice(item));
+        };
+    }
+
+    /// <summary>
+    /// The item a tooltip shows, as a shelf would hold it. StolenFrom is set only when the item is stolen for its holder; holder -1 keeps that.
+    /// </summary>
+    static ItemInstance ShelfItem(GameDatabase db, FcsRecordType type, TooltipRuntime.ItemTip tip) => new()
+    {
+        Record = tip.Record,
+        Type = db.Find(tip.Company) is { Type: FcsRecordType.Research } ? FcsRecordType.Blueprint : type,
+        Quality = tip.Quality,
+        CompanyId = tip.Company,
+        Level = tip.Level,
+        Charges = tip.Charges,
+        MaxCharges = tip.MaxCharges,
+        Quantity = tip.Quantity,
+        StolenFrom = tip.StolenFrom,
+    };
+}
