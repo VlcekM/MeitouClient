@@ -675,9 +675,10 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Snapshot of the running world's navmesh runtime state and terrain patches, kept until a load's world swap commits so a failure can restore it.
+    /// Snapshot of the running world's navmesh runtime state, terrain patches and map patches, kept until a load's world swap commits so a failure can
+    /// restore it.
     /// </summary>
-    internal sealed record NavRollback(Simulation.Navigation.NavRuntimeSnapshot? Runtime, TerrainPatches Terrain);
+    internal sealed record NavRollback(Simulation.Navigation.NavRuntimeSnapshot? Runtime, TerrainPatches Terrain, GroundMaps Maps);
 
     /// <summary>
     /// Seeds <see cref="GameHost.Nav"/> and <see cref="TerrainEditLayer.Shared"/> with the runtime buildings, player foliage towns, town overlays and
@@ -692,8 +693,9 @@ sealed class GameSaves(GameHost host)
 
         var save = read.Result;
         var terrain = SaveTerrainPatches.Read(save.TerrainPatches) ?? TerrainPatches.Empty;
+        var maps = SaveMapPatches.Read(save.MapPatches) ?? GroundMaps.Empty;
         var seed = SaveNavSeed.Extract(save, data, host.Scene.Objects?.Levels);
-        return ApplyPreparedNavmesh(seed.Buildings, seed.Towns, terrain, target, out rollback);
+        return ApplyPreparedNavmesh(seed.Buildings, seed.Towns, terrain, maps, target, out rollback);
     }
 
     /// <summary>
@@ -702,7 +704,7 @@ sealed class GameSaves(GameHost host)
     /// so their cached base files on disk are not overwritten.
     /// </summary>
     internal Task PrepareEmptyNavmesh(Vector3? target, out NavRollback? rollback) =>
-        ApplyPreparedNavmesh([], [], TerrainPatches.Empty, target, out rollback);
+        ApplyPreparedNavmesh([], [], TerrainPatches.Empty, GroundMaps.Empty, target, out rollback);
 
     /// <summary>
     /// Atomically transitions <see cref="GameHost.Nav"/> and <see cref="TerrainEditLayer.Shared"/> to the given runtime state, unloading changed
@@ -712,24 +714,28 @@ sealed class GameSaves(GameHost host)
         IReadOnlyCollection<BuildingPlacement> buildings,
         IReadOnlyList<FoliageTown> towns,
         TerrainPatches terrain,
+        GroundMaps maps,
         Vector3? target,
         out NavRollback? rollback)
     {
+        var layer = TerrainEditLayer.Shared;
         if (host.Nav is not { } nav)
         {
-            rollback = new NavRollback(null, TerrainEditLayer.Shared.Current);
-            TerrainEditLayer.Shared.Publish(terrain);
+            rollback = new NavRollback(null, layer.Current, layer.Maps);
+            layer.Publish(terrain);
+            layer.PublishMaps(maps);
             return Task.CompletedTask;
         }
 
         host.NavStreamer.FinishNavUnload();
-        rollback = new NavRollback(nav.CaptureRuntime(), TerrainEditLayer.Shared.Current);
+        rollback = new NavRollback(nav.CaptureRuntime(), layer.Current, layer.Maps);
         try
         {
             var changed = nav.ChangedRuntimeZones(buildings, towns, [], terrain);
             UnloadChangedZones(nav, changed);
 
-            TerrainEditLayer.Shared.Publish(terrain);
+            layer.Publish(terrain);
+            layer.PublishMaps(maps);
             nav.ReplaceRuntime(buildings, towns, [], rebuildLoaded: true);
             return target is { } at ? NavmeshAround(at) : Task.CompletedTask;
         }
@@ -742,13 +748,14 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Restores the running world's navmesh runtime state and terrain patches after a load fails before replacing <c>Session.World</c>.
+    /// Restores the running world's navmesh runtime state, terrain patches and map patches after a load fails before replacing <c>Session.World</c>.
     /// </summary>
     internal void RestoreNavmesh(NavRollback? rollback)
     {
         if (rollback is null)
         {
             TerrainEditLayer.Shared.Publish(host.Session.World.Terrain.Patches);
+            TerrainEditLayer.Shared.PublishMaps(host.Session.World.Maps.Patches);
             host.Nav?.FollowTerrain();
             return;
         }
@@ -756,6 +763,7 @@ sealed class GameSaves(GameHost host)
         if (host.Nav is not { } nav || rollback.Runtime is not { } runtime)
         {
             TerrainEditLayer.Shared.Publish(rollback.Terrain);
+            TerrainEditLayer.Shared.PublishMaps(rollback.Maps);
             host.Nav?.FollowTerrain();
             return;
         }
@@ -765,6 +773,7 @@ sealed class GameSaves(GameHost host)
         UnloadChangedZones(nav, changed);
 
         TerrainEditLayer.Shared.Publish(rollback.Terrain);
+        TerrainEditLayer.Shared.PublishMaps(rollback.Maps);
         nav.ReplaceRuntime(runtime.Buildings, runtime.FoliageTowns, runtime.Shapes, rebuildLoaded: true);
     }
 

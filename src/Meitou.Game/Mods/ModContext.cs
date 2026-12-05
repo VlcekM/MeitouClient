@@ -912,6 +912,11 @@ public sealed class ModContext
     public ModTerrain Terrain => field ??= new ModTerrain(_registry.Terrain, _world, Id);
 
     /// <summary>
+    /// The mod's map patches (docs/modding.md "Map patches"): painting the ground, the biomes and the areas, set from its frame or hooks.
+    /// </summary>
+    public ModMaps Maps => field ??= new ModMaps(_world, Id);
+
+    /// <summary>
     /// The mod's objects in the world under the pointer (docs/modding.md "World objects"): <paramref name="pick"/> answers the nearest of them along
     /// the context's ray (null: none) for a right click's target and the pointer, and for a left click's selection; the nearest of every mod's and
     /// the game's own targets takes the click. Host thread.

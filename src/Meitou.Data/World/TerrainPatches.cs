@@ -9,33 +9,17 @@ public sealed class TerrainPatches
     /// <summary>
     /// No patches.
     /// </summary>
-    public static readonly TerrainPatches Empty = new([]);
+    public static readonly TerrainPatches Empty = new(GridPatchList<TerrainPatch>.Empty);
 
     /// <summary>
     /// The patches, oldest first.
     /// </summary>
-    readonly TerrainPatch[] _patches;
+    readonly GridPatchList<TerrainPatch> _list;
 
     /// <summary>
-    /// The rectangle every patch lies in (ends excluded); empty when there are none.
+    /// A set of the patches of <paramref name="list"/>.
     /// </summary>
-    readonly (int Column0, int Row0, int Column1, int Row1) _bounds;
-
-    /// <summary>
-    /// <see cref="Hash"/> once worked out; 0 before.
-    /// </summary>
-    ulong _hash;
-
-    /// <summary>
-    /// A set of <paramref name="patches"/>, oldest first.
-    /// </summary>
-    TerrainPatches(TerrainPatch[] patches)
-    {
-        _patches = patches;
-        _bounds = patches.Length == 0
-            ? (0, 0, 0, 0)
-            : (patches.Min(p => p.Column0), patches.Min(p => p.Row0), patches.Max(p => p.Column1), patches.Max(p => p.Row1));
-    }
+    TerrainPatches(GridPatchList<TerrainPatch> list) => _list = list;
 
     /// <summary>
     /// A set of <paramref name="patches"/>, oldest first; a later patch of an id already given replaces the earlier in its place.
@@ -50,57 +34,40 @@ public sealed class TerrainPatches
     /// <summary>
     /// The patches, oldest first.
     /// </summary>
-    public IReadOnlyList<TerrainPatch> All => _patches;
+    public IReadOnlyList<TerrainPatch> All => _list.Items;
 
     /// <summary>
     /// The number of patches.
     /// </summary>
-    public int Count => _patches.Length;
+    public int Count => _list.Items.Length;
 
     /// <summary>
     /// Whether there are none.
     /// </summary>
-    public bool IsEmpty => _patches.Length == 0;
+    public bool IsEmpty => _list.Items.Length == 0;
 
     #region Changing
 
     /// <summary>
     /// This set with <paramref name="patch"/>: in place of the patch of its id, else after every other.
     /// </summary>
-    public TerrainPatches With(TerrainPatch patch)
-    {
-        ArgumentNullException.ThrowIfNull(patch);
-        int at = IndexOf(patch.Id);
-        if (at >= 0)
-        {
-            var replaced = (TerrainPatch[])_patches.Clone();
-            replaced[at] = patch;
-            return new TerrainPatches(replaced);
-        }
-
-        return new TerrainPatches([.. _patches, patch]);
-    }
+    public TerrainPatches With(TerrainPatch patch) => new(_list.With(patch));
 
     /// <summary>
     /// This set without the patch <paramref name="id"/> (this set when it has none): what lies under it shows again.
     /// </summary>
     public TerrainPatches Without(string id)
     {
-        int at = IndexOf(id);
-        if (at < 0) return this;
+        var list = _list.Without(id);
+        if (ReferenceEquals(list, _list)) return this;
 
-        return _patches.Length == 1 ? Empty : new TerrainPatches([.. _patches[..at], .. _patches[(at + 1)..]]);
+        return list.Items.Length == 0 ? Empty : new TerrainPatches(list);
     }
 
     /// <summary>
     /// The patch <paramref name="id"/>, or null.
     /// </summary>
-    public TerrainPatch? Find(string id) => IndexOf(id) is >= 0 and var at ? _patches[at] : null;
-
-    /// <summary>
-    /// The index of the patch <paramref name="id"/>, or -1.
-    /// </summary>
-    int IndexOf(string id) => Array.FindIndex(_patches, p => string.Equals(p.Id, id, StringComparison.Ordinal));
+    public TerrainPatch? Find(string id) => _list.Find(id);
 
     #endregion
 
@@ -114,9 +81,10 @@ public sealed class TerrainPatches
         value = 0;
         if (!Touches(column, row, column + 1, row + 1)) return false;
 
-        for (int k = _patches.Length - 1; k >= 0; k--)
+        var items = _list.Items;
+        for (int k = items.Length - 1; k >= 0; k--)
         {
-            if (_patches[k].TryGet(column, row, out value)) return true;
+            if (items[k].TryGet(column, row, out value)) return true;
         }
 
         return false;
@@ -128,61 +96,32 @@ public sealed class TerrainPatches
     /// </summary>
     public void ApplyRow(int row, Span<ushort> samples)
     {
-        if (row < _bounds.Row0 || row >= _bounds.Row1) return;
+        if (row < _list.Row0 || row >= _list.Row1) return;
 
-        foreach (var patch in _patches) patch.ApplyRow(row, samples);
+        foreach (var patch in _list.Items) patch.ApplyRow(row, samples);
     }
 
     /// <summary>
     /// Whether any patch overlaps heightmap columns <paramref name="column0"/>..<paramref name="column1"/> and rows <paramref name="row0"/>..
     /// <paramref name="row1"/> (ends excluded).
     /// </summary>
-    public bool Touches(int column0, int row0, int column1, int row1)
-    {
-        if (IsEmpty) return false;
-        if (column0 >= _bounds.Column1 || _bounds.Column0 >= column1 || row0 >= _bounds.Row1 || _bounds.Row0 >= row1) return false;
-
-        foreach (var patch in _patches)
-        {
-            if (patch.Touches(column0, row0, column1, row1)) return true;
-        }
-
-        return false;
-    }
+    public bool Touches(int column0, int row0, int column1, int row1) => _list.Touches(column0, row0, column1, row1);
 
     #endregion
 
     #region Hashes and changes
 
     /// <summary>
-    /// A hash of every patch in order (<see cref="TerrainPatch.Hash"/>), the same in every process; 0 for none.
+    /// A hash of every patch in order (<see cref="GridPatch.Hash"/>), the same in every process; 0 for none.
     /// </summary>
-    public ulong Hash
-    {
-        get
-        {
-            if (_hash == 0 && !IsEmpty) _hash = Stamp(0, 0, WorldLayout.HeightmapSize, WorldLayout.HeightmapSize);
-            return _hash;
-        }
-    }
+    public ulong Hash => _list.Hash(WorldLayout.HeightmapSize);
 
     /// <summary>
     /// A hash of the patches that overlap heightmap columns <paramref name="column0"/>..<paramref name="column1"/> and rows
     /// <paramref name="row0"/>..<paramref name="row1"/> (ends excluded), in order, for a cache of that rectangle; 0 when none does, so the cache's key
     /// stays as without patches.
     /// </summary>
-    public ulong Stamp(int column0, int row0, int column1, int row1)
-    {
-        ulong hash = 0;
-        foreach (var patch in _patches)
-        {
-            if (!patch.Touches(column0, row0, column1, row1)) continue;
-
-            hash = ((hash == 0 ? 14695981039346656037 : hash) ^ patch.Hash) * 1099511628211;
-        }
-
-        return hash;
-    }
+    public ulong Stamp(int column0, int row0, int column1, int row1) => _list.Stamp(column0, row0, column1, row1);
 
     /// <summary>
     /// The heightmap rectangles (ends excluded) where this set may read differently from <paramref name="previous"/>: each patch one of them has and
@@ -191,13 +130,7 @@ public sealed class TerrainPatches
     public IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> ChangedSince(TerrainPatches previous)
     {
         ArgumentNullException.ThrowIfNull(previous);
-        if (ReferenceEquals(previous, this)) return [];
-
-        var kept = _patches.Intersect(previous._patches).ToArray();
-        bool reordered = !kept.SequenceEqual(previous._patches.Intersect(_patches));
-        var changed = reordered ? _patches.Union(previous._patches) : _patches.Except(previous._patches).Union(previous._patches.Except(_patches));
-
-        return [.. changed.Select(p => (p.Column0, p.Row0, p.Column1, p.Row1))];
+        return _list.ChangedSince(previous._list);
     }
 
     #endregion

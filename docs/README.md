@@ -111,5 +111,6 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [perception](game/perception.md)
 - [ragdolls](game/ragdolls.md)
 - [terrain-patches](game/terrain-patches.md): code mods reshaping the ground at run time, kept per save (Meitou's)
+- [map-patches](game/map-patches.md): code mods painting the ground paint, biomes and areas at run time, kept per save (Meitou's)
 - [ui-input](game/ui-input.md)
 - [ui-screens](game/ui-screens.md)

@@ -1,0 +1,36 @@
+# Map patches
+
+Meitou's (the original has no such layer): code mods paint the world's maps at run time with patches of raw samples, kept per save, the way
+[terrain patches](terrain-patches.md) reshape the ground. Mod API: [modding](../modding.md#map-patches).
+
+## Maps
+
+Each map is a square grid over the whole world, column 0 at world X −147456 and row 0 at world Z −147456 (as the heightmap).
+
+| Kind | Stands in for | Grid | A sample |
+| --- | --- | --- | --- |
+| `Paint` | `new_overlay.X.Y.png` ([terrain](../formats/terrain.md)) | 8192 a side, 36 units | the pixel's R, G, B, A little-endian in a `uint` (R the low byte): R and G grass, B dirt, A road |
+| `Biome` | `biomemap.png`, `blendMap.png`, `blendinfo.dat` | 1024 a side, 288 units | the strength (0..255) the patch's BIOMES record is painted with |
+| `Area` | `areasmap.tga` | 64 a side (one zone each), 4608 units | the BIOME_GROUP colour `0xRRGGBB`; 0 is the unpainted area |
+
+## Contract
+
+- A patch (`MapPatch`) is a kind, an id, a rectangle of its map's grid (at most 2048 a side for paint, the whole map for the others) and a sample
+  per point; a biome patch also names its BIOMES record. An optional mask says which samples apply; the others show what lies under the patch.
+- Each map's patches in force (`MapPatches`) are ordered by when they were first set. Setting an id already in force over that map replaces that
+  patch in its place; removing one shows what lies under it again. Over the paint and area maps, where two cover a sample, the later one's applies.
+- The ordered set is shared with terrain patches (`GridPatch`, one list type for both).
+
+## State and timing
+
+- The world holds them (`World.Maps`). `SetMapPatch` and `RemoveMapPatch` are commands applied in the serial inputs of their tick, after the
+  terrain patches, or between ticks while paused (interface commands). At most 4096 patches per map; a new patch past that is not set.
+- The world's state hash adds them (each map's count and an FNV-1a of each patch in order) only while any is in force, so hashes without
+  patches are unchanged.
+- The world in play publishes them to `TerrainEditLayer.Shared.Maps`; a map whose patches are the same (count and hash) keeps its published set,
+  so reloading a save does not count as a change.
+- A load publishes the save's map patches with its terrain patches, before its navmesh stage; a failed load publishes the old world's again.
+
+## Save
+
+`meitou-maps.dat` at the save folder's root, written only while a map patch is in force ([save](../formats/save.md#map-patches)).

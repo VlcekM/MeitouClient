@@ -800,6 +800,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Ground.WorldTerrain Terrain { get; } = new();
     /// <summary>
+    /// The map patches in force (docs/game/map-patches.md): ground paint, biomes and areas, set by <see cref="Ground.SetMapPatch"/> and kept with the
+    /// save.
+    /// </summary>
+    public Ground.WorldMaps Maps { get; } = new();
+    /// <summary>
     /// The values code mods set on their world states (docs/modding.md "World states"), to read; null until the first, so a world without one is the
     /// game's. Values are set only through the claimed <see cref="ModWorldState"/> handles.
     /// </summary>
@@ -1250,17 +1255,18 @@ public sealed partial class World : IDisposable
 
     /// <summary>
     /// Applies the terrain commands among <paramref name="due"/> and moves the characters standing on the ground they changed with it
-    /// (<see cref="Ground.WorldTerrain.MoveStanding"/>). Serial phases only.
+    /// (<see cref="Ground.WorldTerrain.MoveStanding"/>), then the map commands (<see cref="Ground.WorldMaps.Take"/>). Serial phases only.
     /// </summary>
     void TakeTerrain(IReadOnlyList<SimCommand> due)
     {
         var before = Terrain.Patches;
         Terrain.Take(due);
         Terrain.MoveStanding(Characters, before);
+        Maps.Take(due);
     }
 
     /// <summary>
-    /// Phase 1: the due commands (the terrain patches first, so every system reads the ground they make), then each system's inputs.
+    /// Phase 1: the due commands (the terrain and map patches first, so every system reads the ground they make), then each system's inputs.
     /// </summary>
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
@@ -1742,6 +1748,9 @@ public sealed partial class World : IDisposable
 
         // only once a terrain patch is in force
         ("terrain patches", static (World w, ref StateHasher h) => { if (w.Terrain.Any) w.Terrain.Hash(ref h); }),
+
+        // only once a map patch is in force
+        ("map patches", static (World w, ref StateHasher h) => { if (w.Maps.Any) w.Maps.Hash(ref h); }),
 
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),

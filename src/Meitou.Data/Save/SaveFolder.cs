@@ -68,6 +68,11 @@ public sealed partial class SaveFolder
     public const string TerrainPatchesName = "meitou-terrain.dat";
 
     /// <summary>
+    /// Meitou's map patch file at the save's root (docs/game/map-patches.md, <see cref="SaveMapPatches"/>); the original ignores it.
+    /// </summary>
+    public const string MapPatchesName = "meitou-maps.dat";
+
+    /// <summary>
     /// The <c>\</c> character, which names are normalised from.
     /// </summary>
     const char Backslash = (char)92;

@@ -171,13 +171,15 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The terrain patches the save keeps (docs/game/terrain-patches.md), before anything is stood on the ground. A save without the file has none; an
+    /// The terrain and map patches the save keeps (docs/game/terrain-patches.md, docs/game/map-patches.md), before anything is stood on the ground. A save without the file has none; an
     /// unreadable file gives none, with a note.
     /// </summary>
     static void RestoreTerrain(World world, SaveGame save, LoadedSave loaded)
     {
         if (!world.Terrain.Load(save.TerrainPatches))
             loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
+        if (!world.Maps.Load(save.MapPatches))
+            loaded.Notes.Add($"{SaveFolder.MapPatchesName} could not be read; the maps are as the world was made.");
     }
 
     /// <summary>
