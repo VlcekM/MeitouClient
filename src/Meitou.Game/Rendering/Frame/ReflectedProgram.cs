@@ -7,7 +7,7 @@ namespace Meitou.Game.Rendering.Frame;
 /// <summary>
 /// A native program with its vertex inputs from the reflection: the layout and buffers a GL vertex array feeds it, as VkGl feeds a GL
 /// program (<see cref="LegacyProgram.VertexLayout"/>: a disabled attribute reads GL's constant through a stride-0 binding). Used by the
-/// character renderer; <c>WorldObjectRenderer</c> still has its own copy (<c>ObjProg</c>, same code), to be switched after the merge.
+/// characters, objects, foliage, grass, impostors, debris, water and the motion meshes.
 /// </summary>
 sealed class ReflectedProgram : IDisposable
 {
@@ -42,14 +42,15 @@ sealed class ReflectedProgram : IDisposable
     VertexLayout? _last;
 
     /// <summary>
-    /// Builds the program from <paramref name="vertex"/> and <paramref name="fragment"/> through the frame's cache and reads its vertex inputs'
-    /// locations and kinds.
+    /// Builds the program from <paramref name="vertex"/> and <paramref name="fragment"/> with descriptor set layouts <paramref name="own"/> through
+    /// the frame's cache and reads its vertex inputs' locations and kinds.
     /// </summary>
     /// <param name="rowLocation">The first per-instance input location; the inputs below it are the mesh's own.</param>
-    public ReflectedProgram(IGpuContext ctx, NativeFrame frame, string vertex, string fragment, string name, int rowLocation)
+    public ReflectedProgram(
+        IGpuContext ctx, NativeFrame frame, string vertex, string fragment, string name, int rowLocation, params GpuSetLayout[] own)
     {
         this._ctx = ctx;
-        P = frame.Program(vertex, fragment, name);
+        P = frame.Program(vertex, fragment, name, own);
         var inputs = P.Info.VertexReflection!.Inputs;
         _locations = [.. inputs.SelectMany(i => Enumerable.Range(i.Location, i.Slots))];
         _kinds = [.. inputs.SelectMany(i => Enumerable.Repeat(i.Kind, i.Slots))];

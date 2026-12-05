@@ -1039,15 +1039,6 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     }
 
     /// <summary>
-    /// Forgets every loose instance.
-    /// </summary>
-    public void ClearLoose()
-    {
-        Loose.Real.Clear();
-        Loose.Unresolved.Clear();
-    }
-
-    /// <summary>
     /// Forgets one loose instance.
     /// </summary>
     public void DropLoose(Instance inst)
