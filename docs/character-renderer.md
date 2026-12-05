@@ -134,6 +134,10 @@ desert 0.10 -> 0.17 ms. The main view's colour pass split in
 two so each character pixel is shaded once (Burns and Hunt 2013, JCGT 2(2)); every other view (shadows, reflection, motion, icons, portraits, stage, hover
 masks) draws forward. Needs Vulkan with ray query (meshes read by device address), `VK_KHR_fragment_shader_barycentric` and the geometry shader feature
 (`gl_PrimitiveID` in a fragment program), and no late-depth discard workaround.
+- **Intel**: off unless `MEITOU_CHARACTER_VISIBILITY=1` (`CharacterVisibility.LosesDevice`). **Observed** (VlcekM/MeitouClient#1973, Arc B580, driver
+  101.9175): `ErrorDeviceLost` in the id pass or the resolve (the pass markers of `MEITOU_DIAG_FAULT=1` name `characters resolve`) once a crowd turned
+  the buffer on, none with `MEITOU_CHARACTER_VISIBILITY=0`. On an RTX 4070 the same crowd with the buffer forced on passes core and synchronisation
+  validation with 0 errors.
 - **Id pass**: outside the scene's pass, the colour pass's vertex program (plus the instance row) over the scene's depth and its shading rate attachment, with
   the colour pass's discards at the same lookups. Per pixel: row + 1 (0: none), primitive, `gl_ShadingRateEXT`, facing, the perspective barycentrics and their
   fine and coarse derivatives (RGBA32UI + 2 x RGBA32F: 48 bytes a pixel, 177 MB at 2560x1440).

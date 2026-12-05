@@ -143,6 +143,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool IsSoftware => GpuChoice.IsSoftware(Properties.DeviceType, DeviceName);
     /// <summary>
+    /// The device in use is Intel's (PCI vendor 0x8086).
+    /// </summary>
+    public bool IsIntel => Properties.VendorID == 0x8086;
+    /// <summary>
     /// The driver's name and version as the driver reports them ("NVIDIA 581.80"); empty when it reports neither.
     /// </summary>
     public string DriverName { get; private set; } = "";
