@@ -121,14 +121,7 @@ sealed class WorldFrameRunner(GameHost host)
         host.Trails.UpdateTrails();
         host.Wakes.UpdateWakes();
         host.Splashes.UpdateSplashes(aspect);
-        host.Modding.UpdateModHits();
-        host.Modding.UpdateModFrames();
-        host.Modding.UpdateModProjectiles();
-        host.Modding.UpdateModEffects();
-        host.Modding.UpdateModTrails();
-        host.Modding.UpdateModGlows();
-        host.Modding.WriteModSettings();
-        host.Modding.UpdateModFaults();
+        host.Modding.UpdateModsFrame();
         StageClock.Lap(StageClock.Blood, "blood marks");
 
         host.Birds.UpdateBirds(aspect);

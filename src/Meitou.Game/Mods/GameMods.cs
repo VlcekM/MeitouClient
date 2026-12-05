@@ -340,7 +340,7 @@ sealed class GameMods(GameHost host)
     /// Once a frame: writes <c>meitou.user.json</c> when a mod's setting changed and none has for <see cref="SettingsWriteSeconds"/>, so a
     /// value a mod sets from its own window or key is on disk before the game closes (a crash loses no more than those seconds).
     /// </summary>
-    internal void WriteModSettings()
+    void WriteModSettings()
     {
         long changed = Volatile.Read(ref _settingsChangedAt);
         if (changed == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(changed).TotalSeconds < SettingsWriteSeconds) return;
@@ -385,10 +385,26 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
+    /// Once a frame before the draw, in both loops (after the blood, the trails and the wakes): the mods' hits, frames, projectiles, effects, trails
+    /// and glows, a pending write of their settings, and their faults' notices.
+    /// </summary>
+    internal void UpdateModsFrame()
+    {
+        UpdateModHits();
+        UpdateModFrames();
+        UpdateModProjectiles();
+        UpdateModEffects();
+        UpdateModTrails();
+        UpdateModGlows();
+        WriteModSettings();
+        UpdateModFaults();
+    }
+
+    /// <summary>
     /// Once a frame, after the blood: the combat hits the world published since the last frame to the mods' feeds (docs/modding.md "Hit feed"). A new
     /// world gets a new queue, so the old world's hits never reach it.
     /// </summary>
-    internal void UpdateModHits()
+    void UpdateModHits()
     {
         bool wantsCode = Mods is { WantsCombatHits: true };
         bool wantsLua = Lua is { HasRunningMods: true };
@@ -411,7 +427,7 @@ sealed class GameMods(GameHost host)
     /// Once a frame, after the hits: the bolts' changes between the shown snapshots to the mods' projectile feeds (docs/modding.md "Projectile
     /// feed"). Nothing without a feed; a new world is taken as it is, telling nothing of its bolts already there.
     /// </summary>
-    internal void UpdateModProjectiles()
+    void UpdateModProjectiles()
     {
         if (Mods is not { WantsProjectiles: true } || host.Session?.CurrentSnapshot is not { } snapshot) return;
 
@@ -434,7 +450,7 @@ sealed class GameMods(GameHost host)
     /// Once a frame, after the hits: the mods' queued effects start and the playing ones follow their characters (docs/modding.md "Visual
     /// effects"). Nothing without code mods; a new world drops the old world's effects.
     /// </summary>
-    internal void UpdateModEffects()
+    void UpdateModEffects()
     {
         if (Mods is null) return;
 
@@ -456,7 +472,7 @@ sealed class GameMods(GameHost host)
     /// Once a frame, after the effects: the mods' trails sample their anchors by the particles' frame clock and hand their quads to the particles
     /// (docs/modding.md "Trails"). Nothing without code mods; a new world drops the old world's trails.
     /// </summary>
-    internal void UpdateModTrails()
+    void UpdateModTrails()
     {
         if (Mods is null) return;
 
@@ -477,7 +493,7 @@ sealed class GameMods(GameHost host)
     /// Once a frame: ages the mods' glows by the game clock (pause and game speed hold and hasten them) and hands them to the character
     /// renderer by draw key (docs/modding.md "Glow"). Nothing without code mods; a new world drops the old world's glows.
     /// </summary>
-    internal void UpdateModGlows()
+    void UpdateModGlows()
     {
         if (Mods is null) return;
 
@@ -518,7 +534,7 @@ sealed class GameMods(GameHost host)
     /// Once a frame: a notice for each mod system the world stopped after a fault (docs/modding.md "Tick systems") and one for each mod that
     /// failed anywhere as built for another version of the game (<see cref="Content.CodeModFaults.Tell"/>).
     /// </summary>
-    internal void UpdateModFaults()
+    void UpdateModFaults()
     {
         if (Mods is null) return;
 
@@ -590,7 +606,7 @@ sealed class GameMods(GameHost host)
     /// drawn (the formation drag's figures, the mods'). Nothing over the title (no world shown). The built-in KenshiLua mods (<see cref="Lua"/>)
     /// step first, whether or not code mods want frames.
     /// </summary>
-    internal void UpdateModFrames()
+    void UpdateModFrames()
     {
         if (host.Player is null || host.Player.TitleOpen) return;
 

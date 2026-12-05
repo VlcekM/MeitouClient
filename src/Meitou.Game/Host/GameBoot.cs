@@ -70,7 +70,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         var (_, (walkability, systems, constants)) = host.Loader.AwaitLoading(simulation);
 
         host.Loader.LoadingStep("world");
-        CreateSession(walkability, systems, constants);
+        CreateSession(host.Gpu.Terrain.HeightAt, walkability, systems, constants);
         BootPlayer(display, interactive);
     }
 
@@ -166,10 +166,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     TerrainHeightmap OpenTerrainGround() => TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(host.Install));
 
     /// <summary>
-    /// Makes the world session: its clock from the game constants (read from the data when the population did not), its simulation settings
-    /// and systems.
+    /// Makes the world session on the ground <paramref name="heightAt"/> (both loops): its clock from the game constants (read from the data
+    /// when the population did not), its simulation settings and systems.
     /// </summary>
-    void CreateSession(IWalkability walkability, IReadOnlyList<ITickSystem> systems, GameConstants? constants)
+    internal void CreateSession(Func<float, float, float> heightAt, IWalkability walkability, IReadOnlyList<ITickSystem> systems,
+        GameConstants? constants)
     {
         constants ??= host.Scene.Database is { } clockDb ? GameConstants.FromDatabase(clockDb) : null;
         var clock = GameClockFor(constants, host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay);
@@ -185,7 +186,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Duel.WorldSettings = settings;
 
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
-        host.Session = new WorldSession(host.Scene.Focus, bounds, host.Gpu.Terrain.HeightAt, host.WorldOptions.Hour, host.Config.TickRate,
+        host.Session = new WorldSession(host.Scene.Focus, bounds, heightAt, host.WorldOptions.Hour, host.Config.TickRate,
             clock: clock, simulation: settings, systems: systems, walkability: walkability);
         if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
 
@@ -193,7 +194,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Session.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
-        if (host.Gpu.Characters is { } nearChars)
+        if (host.ActiveCharacters is { } nearChars)
             host.Session.World.NearRadius = nearChars.NearReach;   // every drawn character steps every tick (docs/simulation.md "Far cadence")
     }
 

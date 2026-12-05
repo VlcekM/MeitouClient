@@ -564,6 +564,26 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
+    /// Frames in a row that could not be drawn while a control screenshot waits; at 30 the screenshot is answered with an error.
+    /// </summary>
+    int _framesNotDrawn;
+
+    /// <summary>
+    /// The loop drew a frame.
+    /// </summary>
+    internal void FrameDrawn() => _framesNotDrawn = 0;
+
+    /// <summary>
+    /// The loop could not draw a frame (the window minimised or the device lost): a control screenshot waiting through 30 of them in a row is
+    /// answered with an error.
+    /// </summary>
+    internal void FrameNotDrawn()
+    {
+        if (!host.ScreenshotRequested || ShotPath is null || ++_framesNotDrawn < 30) return;
+        ControlShotFailed("the frame cannot be drawn (window minimised or device lost)");
+    }
+
+    /// <summary>
     /// A requested control screenshot could not be made: say why to the waiting client, and end a <c>--screenshot-after</c> run with exit 4.
     /// </summary>
     internal void ControlShotFailed(string why, string? id = null)

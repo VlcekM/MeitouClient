@@ -289,7 +289,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the same mod and anchor (scale aside) it takes the new style and scale in place; `StopTrail(anchor)` stops it taking places (what it drew
   fades out). While the anchor is not drawn the trail takes nothing and starts a new run when it is back (no piece across the gap). At most
   64 trails at once and 64 places each; drawn after the bolt tracers in the particles' pass (`ParticleRenderer.Ribbons`, a quad on its own
-  axes per piece), depth tested, unlit, Vulkan only (the Metal loop runs the mods' effects, not their trails). Host thread only, validated and logged once per
+  axes per piece), depth tested, unlit, on both backends. Host thread only, validated and logged once per
   mod and reason (anchor problems as `PlayEffect`'s, a style out of range, lifetime, more than 64, off the host's thread); the simulation
   never reads it; a new world drops all trails, a mod that fails its `Initialize` loses its own; nothing runs without code mods. Engine API,
   not in the original. **Observed** by a scratch program against a stand-in frame source (pieces per sample, band span, fade, gaps, stop,
@@ -1510,7 +1510,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   mod plays it as any effect (`PlayEffect`), on an anchor with `.Lit()`: the particles are then lit by the scene as dust and spray are, not by
   their own colour alone. The effect API does not cull: a mod leaves out what the camera does not see (`ModFrame.Project`).
   `EffectAnchor.Tracked(name, at)` is a point keyed by its name, so a kept effect follows a moving point.
-  Effects play on both backends (`GameMods.UpdateModEffects` in the Vulkan and the Metal loop).
+  Effects play on both backends (`GameMods.UpdateModsFrame` in the Vulkan and the Metal loop).
 - **Key actions:** `AddKeyAction(name, label, pressed, defaults)` (`ModKeyAction`, `src/Meitou.Game/Host/Input`) adds an action the player binds
   like the game's: a row `label [mod name]` on the settings' Controls page after the game's rows, in load order, rebound there as theirs are
   (a key taken from another action, the game's or a mod's, leaves it, with the same notice; Delete or Backspace unbinds). At start the game's

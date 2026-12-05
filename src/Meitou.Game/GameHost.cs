@@ -467,11 +467,6 @@ sealed partial class GameHost(
     /// </summary>
     internal bool ScreenshotRequested;
 
-    /// <summary>
-    /// Frames in a row that could not be drawn while a control screenshot waits; at 30 the screenshot is answered with an error.
-    /// </summary>
-    internal int ShotNoFrame;
-
     // The interactive run's animation clock (foliage sway, clouds, water): the frame steps, which are exact while the cinema records; off, the
     // real time.
     /// <summary>
