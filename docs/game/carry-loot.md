@@ -225,7 +225,9 @@ body gives its own owner; for a BUILDING source a hand kept on the building (`+0
 (**Observed**, plain game: a town mine's ore has no fencing chance). Meitou: `CrimeSystem.GoodsMark` (the resident squad's leader, whatever its faction; none without residents). **Verified** (harness, 1.0.65, Stack): the building's hand names a character (item `+0x148` type 1 after
 the take): a clothes shop's goods read "Stolen from: Clothing trader holy", a home's chest "Stolen from: Holy Citizen", a knocked-out guard's kit
 "Stolen from: Holy Sentinel"; the player's own clean item put into such a container shows no owner there and is marked the same way when taken back.
-How the marks stack: [stack test](ui-screens.md#6-inventory-trade-dialogue-build).
+How the marks stack: [stack test](ui-screens.md#6-inventory-trade-dialogue-build). Meitou's mark (`StolenMark.Of`) names the robbed character by its
+state, which it keeps while its squad is out of the world and comes back under a new id, so goods taken from the same shopkeeper before and after
+the town unloads still stack (#2037), and a save writes the owner's handle even while its squad is away.
 Right click and drag mark only an item with no owner yet; a give to a portrait (`FUN_140712490`) calls `notifyTheftFrom` whatever the owner (**Verified** call sites).
 `isStealing` also holds for a move out of the player's window into another faction's (a container, #851); the crime and roll are skipped for a source of
 the player's faction (`FUN_1407916d0`), an ownerless item stays unmarked, and a marked one put into the window of its from-owner, or of an owner of the
