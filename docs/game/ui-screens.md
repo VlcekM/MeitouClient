@@ -494,7 +494,10 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   0.5 s to its layout place when `ExtendedStatsButton` is pressed (**Verified**). Meitou fix (Fixes page `Information panel stays open`, on by default;
   `UserConfig.KeepInfoPanel`): it starts as last left, the state kept in the config at each press. `BountyPanel` shows only for one selected character
   (`MainBarGUI` `FUN_1407211b0`, **Verified**) that is Diplomatic Status, has a bounty (`FUN_140853740` 1 or more), a slave state, leads a war campaign, has a pending crime
-  (`+0x148`), the escaped flag or the bare kidnap victim flag (`+0xe9`, carried or not). Meitou: `TooltipRuntime.ShowsBountyPanel`.
+  (`+0x148`), the escaped flag or the bare kidnap victim flag (`+0xe9`, carried or not). The check (MainBarGUI vtable slot 13) first hides the
+  panel unless the HUD's focus hand (`0x1421345d0`) is of type 1, a character, so a focused building hides it (**Verified**, disassembly of
+  `FUN_1407211b0`); it runs when the focus changes (slot 11 hides the panel, then calls it) and on bounty and crime changes. Meitou:
+  `TooltipRuntime.ShowsBountyPanel`, `PlayerInterface.ShowsBountyPanel`.
 - Status rows (`FUN_1405d4260`, **Observed**; Meitou puts the slave rows ahead of the bounty rows): a character in slave state 1 / 2 / 3
   gets a title and a text, with `{1}` the owner's name ("someone" without one; the owner faction object's name `+0x1a8`, else the owner character's):
   "Slave" - "A slave belonging to {1}. Not considered a person with rights, a slave works for his master until death and nothing more. {2}"; "Escaped slave" - "A slave of {1} that has been seen
