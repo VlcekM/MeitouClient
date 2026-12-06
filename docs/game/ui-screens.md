@@ -253,8 +253,17 @@ starts from 0. Meitou: `SquadTabAlerts`.
 ### Portrait cells
 
 **Camera** (**Verified** by decompiling the portrait render `FUN_14084b890`). The character sits alone at the origin of a separate scene,
-unrotated (it faces +Z), in its `idle stance` at time 0 with the `postures`, `shoulder set` and `neck set` layers at the appearance's
-percentages. The camera looks at the `Bip01 Head` bone plus the race's `portrait offset x/y/z`. The offset is scaled by the character's
+unrotated (it faces +Z), on a skeleton of its own with the live one's bone sizes and a movement scale of 1 (the live body's is the shape's,
+[animation](../animation.md)). A humanoid (character vtable slot `+0x250`; an animal stays in the binding pose; Meitou plays an animal's idle)
+gets cumulative blending (**Verified**: the call is `Skeleton::setBlendMode(1)`, OgreMain's vtable slot `+0x208`; OgreMain's
+`Skeleton::setAnimationState` divides the weights by their sum only in mode 0) and four clips at weight 1, enabled in this order: the
+appearance's `idle stance` at time 0 (**Verified**: the routine's disassembly passes 0), `postures` at `Posture`, then the other two with their
+sliders exchanged, `shoulder set` at `Neck position` and `neck set` at `Shoulder set` (**Verified** in the disassembly too). The live body
+(`FUN_1405338f0` -> `FUN_14052cf80`) pairs them straight ([animation](../animation.md#posture-sliders)), so a portrait's neck and shoulders
+sit differently from the character's in the world. Meitou: `CharacterRenderer.AddPortraitPostures`.
+The camera has a 25 degree vertical field of view and the atlas's aspect, 1 (`FUN_140845f30`); the cell is the whole view (`rtt.compositor`:
+`RTT_Portrait` draws a 128 x 128 G-buffer that the lighting quad resolves into the cell's viewport).
+The camera looks at the `Bip01 Head` bone plus the race's `portrait offset x/y/z`. The offset is scaled by the character's
 size when it has a race. The eye is `(0, 0, portrait distance)` turned first about X by a pitch, then about Y by a yaw, both from the
 character's `portrait serial` `s` (an unsigned int):
 
