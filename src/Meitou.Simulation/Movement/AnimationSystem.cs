@@ -402,12 +402,14 @@ public sealed class AnimationSystem(
     static bool Swinging(CharacterCold cold, long tick) => cold.BashSwing >= 0 && cold.BashSwing >= tick - 1;
 
     /// <summary>
-    /// Whether the character picked a lock this update or the last: a cage's or a container's, a door's on the way, or shackles (its own or
-    /// another's).
+    /// Whether the character picked or cut a lock this update or the last: a cage's or a container's, a door's on the way, or shackles (its own
+    /// or another's). Cutting plays the pick's clip (FUN_140359f80, #2090).
     /// </summary>
     static bool Picking(CharacterCold cold, long tick)
     {
-        bool picks = cold.PickingLock is not null || cold.DoorWay is not null || cold.Shackles is { Work: Locks.ShackleWork.Pick };
+        bool picks = cold.PickingLock is not null || cold.DoorWay is not null
+            || cold is { ForcingLock: not null, Force: Locks.LockForce.Tools }
+            || cold.Shackles is { Work: Locks.ShackleWork.Pick or Locks.ShackleWork.Cut };
         return picks && cold.PickWork.Tick >= tick - 1;
     }
 

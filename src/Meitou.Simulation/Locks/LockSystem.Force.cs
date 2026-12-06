@@ -129,6 +129,7 @@ public sealed partial class LockSystem
                 continue;
             }
 
+            StampCutWork(world, c, f.Clips.Lockpick);
             if (Picking.CutLock(world, s, f, world.TickSeconds, Crimes))
             {
                 c.ForcingLock = null;
