@@ -742,13 +742,14 @@ sealed class HudPanels(PlayerInterface player)
 
     /// <summary>
     /// The rows of the HUD text panel <paramref name="panel"/>, a DatapanelGUI set to <paramref name="perScreen"/> lines a screen. The screen's
-    /// lines are the layouts' 1080 at the interface's scale, so the Interface scale setting keeps a panel's row count. Without the panel (a UI
-    /// mod's layout): one row of no height.
+    /// lines are the layouts' 1080 at the interface's scale, so the Interface scale setting keeps a panel's row count. The HUD makes its
+    /// DatapanelGUIs without the scroll flag (<c>FUN_14072d3b0</c>), so their canvas is as wide as the panel. Without the panel (a UI mod's
+    /// layout): one row of no height.
     /// </summary>
     DatapanelRows PanelRows(List<UiControl> controls, string panel, float perScreen)
     {
         float height = controls.FirstOrDefault(c => c.Name == panel)?.Bounds.Height ?? 0;
-        return DatapanelRows.For(height, perScreen, 1080 * player.UiScale);
+        return DatapanelRows.For(height, perScreen, 1080 * player.UiScale) with { PanelWideCanvas = true };
     }
 
     /// <summary>

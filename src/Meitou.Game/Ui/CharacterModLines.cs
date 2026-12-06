@@ -83,11 +83,13 @@ sealed class CharacterModLines(PlayerInterface player)
     {
         if (_shown.Count == 0 || controls.FirstOrDefault(c => c.Name == StatsTextScroll.Panel) is not { } host) return;
 
+        // The stats lines' columns (DatapanelRows.Text), so the mods' values end where the stats values above them do.
         var clip = host.Clip?.Intersect(view) ?? view;
+        var (left, width) = DatapanelRows.Text(view.Width);
         float y = view.Y + top;
         for (int k = 0; k < _shown.Count; k++)
         {
-            var line = new UiRect(view.X + view.Width * 0.03f, y, view.Width * 0.93f, RowHeight(_shown[k], row));
+            var line = new UiRect(view.X + left, y, width, RowHeight(_shown[k], row));
             y += line.Height;
             if (line.Y >= clip.Y + clip.Height || line.Y + line.Height <= clip.Y) continue;
 

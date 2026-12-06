@@ -132,7 +132,9 @@ against French 1440-line screenshots. Every caption the code sets is the catalog
 - **Start window**: "Choose your beginning", "Advanced options", "Begin", "Cancel"; the start's name. A DatapanelGUI in `DescriptionPanel`:
   "Difficulty:", "Cash:", "Play Style:" (not upper-cased) with the record's `difficulty`, "c."`money`, `style` as stored (French keeps "Default",
   "RPG"), then `description` as a wrapped line. Rows: pitch 0.94 / max(1, (int)(40 x panel height / screen height)) of the panel, from 0.03 of
-  it; label at 3 % of the width, 96 % wide; value right-aligned in 93 %. First start "1980-gamedata.base" (Wanderer); the arrows wrap.
+  it. The panel is made with the scroll flag (`FUN_140917530` passes 1 to `FUN_14073ffe0`), so its canvas is not the panel's width
+  ([text panel lines across](#4-hud-mainbargui)); Meitou puts the label at 3 % of the panel's width and the value right-aligned in 93 %.
+  First start "1980-gamedata.base" (Wanderer); the arrows wrap.
   The window's Advanced options keep their values between openings and after a load (**Verified**, [character-stats.md](character-stats.md#new-game-advanced-options-that-change-these-mechanics)).
 - **Load, save, import**: title "Load game" / "Save game" / "Import game"; buttons "Load", "Save", "Import", "Cancel"; column headers "Name" (fill)
   and "Date" (180 screen pixels, so 1440-line dates are cut off) and "Reset squad positions", not upper-cased. Rows: every folder holding
@@ -345,7 +347,7 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   `...Green` (current), `...Crushed`, `...Robot` (**Verified**, layout).
 - DatapanelGUI line types (**Verified**, exe scan 2026-11-04: calls, thunks and vtable words): the plain text-line adder `FUN_1406fdef0` (`DataPanelLine_Text`) and the slider-line adder `FUN_1406fe010` (`DataPanelLine_Slider`) have no caller and no table reference: unused in 1.0.68, nothing to build. The faction-line adder `FUN_1406feb40` (`DataPanelLine_Faction`: faction name, the relation number coloured below `DAT_1416ccd2c` / above `_DAT_141689854`, a centred bar growing left (negative) or right with the relation, and the faction record id in a user string) is called by `FUN_1407f4520` for every other faction of a relation map, which `FUN_1407f4b00` runs for panel type 9 of `Character::fillDataPanel` (`FUN_1405d4260`, the owner's faction `+0x58`; type 5 writes the faction's name line). The type (DatapanelGUI `+0xb0`, passed to the owner's slot 40 by `FUN_1406fa780`) is set by `FUN_1406fd7d0` (vtable `+0xc0`; the only direct caller is `MedicalDatapanel`, type 4) and by the tab button handler `FUN_1406fbd40` (the tab's user int, put there by `FUN_1406fc3a0`, vtable `+0x88`). **Verified** by an instruction scan of the exe for calls through `+0xc0`: the immediates are 1, 3, 5, 6, 7, 0xf (the four inventory windows, `FUN_14014eee0`, `FUN_14014f570`, `FUN_140150570`, `FUN_140151a30`), 0x10 (the HUD bounty text), 0x17 to 0x19, 0x1d, 0x22 (the options and editor panels); none is 9, 0x11, 0x12 or 0x15, and no tab call site passes them as an immediate (the addTab calls with a computed type were not traced). it is not the Overview Faction tab, which uses `Kenshi_FactionRelationsLine` ([Faction tab](#faction-tab)). The key-binding line `DataPanelLine_KeyConfig` is built only by the options builder; the dev actions it lists (`editor_toggle` Shift+F12 level / fog editor, Reload biome data, Rebuild navmesh, editor gizmo move / rotate / scale) have no Meitou counterpart.
 - Text panel rows (**Verified**, 2026-12-06): a line's top is `(int)(panel height x (index x spacing + 0.03))` below the panel's, in single
-  precision, and its left `(int)(width x 0.03)` (`FUN_1406f7cb0`, `FUN_1406f9ab0`); spacing is 0.94 / max(1, (int)(count x (panel height / screen
+  precision (`FUN_1406f7cb0`, `FUN_1406f9ab0`); spacing is 0.94 / max(1, (int)(count x (panel height / screen
   height))) (`FUN_1406f62a0`, the DatapanelGUI's vtable slot 28). The HUD constructor `FUN_14072d3b0` calls that slot with count 60 for the bounty,
   name and state panels and 55 for the two stats panels (disassembly: the float in `xmm1` at each call). The text is aligned left and top in its
   line. At 1080 lines `StatsText` is 136 px high and holds 6 rows, tops 4, 25, 46, 68, 89 and 110: 21, 21, 22, 21, 21 px apart; `StateText` is 80
@@ -355,9 +357,25 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   the same columns. Meitou: `DatapanelRows` (`HudPanels.PanelRows`; the screen's lines are 1080 x the interface scale, so the Interface scale
   setting keeps the row count); the Meitou interface draws the same rows in its own text look ([fonts](../formats/mygui.md)), whose glyphs are
   narrower (Max efficiency: 96 px for 101) and whose centred captions can stand a pixel lower.
+- Text panel lines across (**Verified**, 2026-12-06): every part is a share of the width W of the DatapanelGUI's canvas, the `PanelEmpty` that
+  `FUN_1406fb740` makes inside the panel's `Kenshi_ScrollViewEmpty`, cut to whole pixels. A panel made without the scroll flag (`+0x59`, the
+  fourth argument of `FUN_14073ffe0`) gets a canvas the size of the ScrollView, so W is the panel's width: the HUD's bounty, name, state and two
+  stats panels (`FUN_14072d3b0`, all 0, disassembly). With the flag the canvas is sized by the other branch, which takes off the VScroll's
+  width: the craft queue's ITEMS and two description panels (the three of `FUN_1402bf0f0`) and the start window's (`FUN_140917530`) pass 1.
+  A text line (`FUN_1406f9ab0`):
+  the label from `(int)(W x 0.03)`, `(int)(W x 0.96)` wide; the value is made at the same left `(int)(W x 0.93)` wide, aligned right (`0xc`),
+  then given the label's width and the taller text's height (its `setSize` gets the label's width: disassembly at `1406f9d84`), so a value
+  ends at 0.99 of W, not 0.96. A button line (`FUN_1406fa4a0`, `DataPanelLine_Button`): the button from `(int)(W x (0.99 - f))`, `(int)(W x f)`
+  wide, f the adder's width clamped to 0..0.98 (`FUN_1406f8390`); the `Kenshi_Button2` adder `FUN_1406ff0d0` passes 1, so a building's
+  Dismantle spans 0.01 to 0.99 of W. A progress line without a label (`FUN_1406fb1b0`): bar and centred text from `(int)(W x 0.02)`,
+  `(int)(W x 0.96)` wide. Checked against the original at 1920x1080 (the Grain Silo and its operator above): Dismantle's frame
+  x 8 to 228 (a pixel row through it), the Town value's ink ends at x 226, the stats values' at 224 to 225, the operator's State / Goal
+  values' at 227, the labels start at 13 and 14; Meitou's Faithful interface draws all of them at the same x. Meitou: `DatapanelRows.Text`,
+  `.Button` and `.Progress` for the HUD's text panels (`PanelWideCanvas`) and the code mods' lines under the stats; the other DatapanelGUIs
+  keep Meitou's label at 3 % and value right-aligned in 93 % of the panel.
 - Text panels (**Verified**, decompile of the HUD update and its line-panel class "DatapanelGUI", 2026-10-14): `NameText`, `StateText`, `StatsText`
-  and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label (from 3 % of the width, 96 % wide) and a value (same
-  start, 93 % wide, aligned right), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are
+  and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label and a value aligned right, both from 3 % of the
+  width and 96 % wide (see Text panel lines across), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are
   inline `#rrggbb` from `data/gui/colours/kenshi_colours.xml`: Main #afa68b, Title #492620, Bad #59231a, BadBright #bf4834, Good #a8b774, Alert #000000.
   Every DatapanelGUI line adder (`FUN_1406fe9f0`, which `Character::fillDataPanel` `FUN_1405d4260` calls, and the other thirteen) ends in
   `FUN_1406fd4e0` (**Verified**, call scan of the exe through its jump table, 2026-12-03), so these panels scroll as the crafting ITEMS list does
