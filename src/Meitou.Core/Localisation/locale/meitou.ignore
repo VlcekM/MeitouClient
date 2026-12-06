@@ -159,6 +159,7 @@ Cost to use:
 Cost:
 Crafted by the smith {1} of {2}.
 Crafted by {1}
+Crafting:
 Crawling:
 Credits
 Crippled
@@ -485,6 +486,8 @@ Normal Growth Time:
 Not Raining
 Not currently in disguise.
 Nothing
+Nothing Queued
+Nothing has been ordered for crafting.
 Notorious: The bounty will never expire.
 Now create your first character. Use the 'Confirm' button when finished.
 Num workers:

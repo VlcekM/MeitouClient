@@ -465,6 +465,7 @@ sealed class BuildingSelection(PlayerInterface player)
             ? ir : (Simulation.Production.RichnessView?)null;
 
         if ((focus.Town ?? SiteTown(site) ?? detail?.Bed?.Town ?? inspected?.TownName) is { Length: > 0 } town) state.Add(new("Town:", town));
+        if (PanelMachine(focus)?.Craft is { } craft) state.Add(ProductionWindows.CraftingLine(craft));
         Useable.AddEmptyLine(focus, site?.Record ?? focus.Record, detail, state);
         Useable.AddStateLine(site?.Record ?? focus.Record, state);
         if (InspectedTurret(focus) is { } turret) AddHeightLines(turret, state);

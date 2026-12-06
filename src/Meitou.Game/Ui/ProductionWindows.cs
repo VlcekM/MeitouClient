@@ -1014,6 +1014,18 @@ sealed class ProductionWindows(PlayerInterface player)
             : e.MaxOperators > 0 && e.Operators == 0 ? ("No workers", true) : ("Working", false);
 
     /// <summary>
+    /// A crafting bench's <c>Crafting:</c> line (CraftingBuilding slot 40 <c>FUN_1402ff070</c>, section 3, after Town): the label in Title, the value in
+    /// Main: the queue front's item, else <c>Nothing Queued</c> with the tooltip "Nothing has been ordered for crafting.".
+    /// </summary>
+    internal static PlayerInterface.HudLine CraftingLine(CraftView craft)
+    {
+        if (craft.Queue is [var front, ..]) return new("Crafting:", front.Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
+
+        return new("Crafting:", "Nothing Queued", PlayerInterface.TitleColour, PlayerInterface.MainColour,
+            Tooltip: "Nothing has been ordered for crafting.");
+    }
+
+    /// <summary>
     /// The Workers line (<c>FUN_1403075b0</c>): <c>-</c> for an automatic machine (raw <c>max operators</c> 0), else operators / max; the value in
     /// ink, Bad while nobody works it; the tooltip "fully staffed" when they match, "under-staffed" (Title) below.
     /// </summary>

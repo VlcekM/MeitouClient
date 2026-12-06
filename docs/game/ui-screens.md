@@ -726,6 +726,12 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     (`FUN_14054f4d0(+0x1f0, 1)`, by its string `_destroyAllInternalBuildings`), then slot 73 (`addDismantleProgress`) with `FLT_MAX`, so it is dismantled at once with the [refund](buildings-production.md#work-distance); then
     slot 25, each building of `FUN_14054b9d0`'s list is destroyed ("Building::confirmDismantle"), the selection is cleared if it held it, and the town update `FUN_14054d080` runs. Pause is slot 85 (`FUN_140546f40`): flips
     the paused byte, `General_Click`.
+  - 3 of a crafting bench (CraftingBuilding slot 40 `FUN_1402ff070`, **Verified** decompile; the colour tags are `DAT_141f49248` + 0x28 k, see Colour tags):
+    no `Type:`; `Town:` unless the town is NO_TOWN (the town list's `noTown`); then `Crafting:` (label Title) with the name of the bench's current
+    item record (+0x448, which the bench's update `FUN_1402b5680` sets to the queue front's record while the bench is complete and its queue not
+    empty, whatever its status or operator) in Main, no count, quality or progress; with none, `Nothing Queued` (Main) with the tooltip "Nothing has been
+    ordered for crafting."; then slots 116 and 117 as above. Its section 0xe is the same line as a progress line (`FUN_1406ff780`, green), filled
+    by that item's progress (0 with none). Meitou (`ProductionWindows.CraftingLine`): the line after `Town:`, the queue front's name.
   - 6: `Open to public:` (label Main) coloured `Public` (Good) / `Private` (Bad) for another faction's building; for the player's own building (owner
     +0x250 set) with an interior object (+0x1f0, **Verified** `FUN_140301840`; `FUN_140551b20` creates it only when the BUILDING's `interior` list is
     non-empty, so wind generators and benches get no line) a `Kenshi_Button2` toggle of width 0.3 (Public in Good, Private in BadBright; slot 83 `FUN_140546ef0` flips the byte +0xc8 read by slot
