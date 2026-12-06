@@ -185,7 +185,7 @@ sealed class ProspectingPanel(PlayerInterface player)
                 ["StateSelected"] = checkedRow ? "true" : "false",
                 ["TextAlign"] = "Center",
             };
-            controls.Add(new($"prospect-row-{i}", "Button", nameBox, line.Name, "prospect-row:" + N(i), "Kenshi_TickButton1Skin", true,
+            controls.Add(new($"prospect-row-{i}", "Button", nameBox, Loc.Tr(line.Name), "prospect-row:" + N(i), "Kenshi_TickButton1Skin", true,
                 rowStyle, Vector4.Zero, Pickable: true, Clip: list.Bounds));
 
             string colour = line.Value > 0.75f ? PlayerInterface.GoodColour : line.Value < 0.5f ? PlayerInterface.BadColour : valueInk;
