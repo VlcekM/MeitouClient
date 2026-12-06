@@ -922,6 +922,13 @@ public sealed class SightMap
     public bool HasRoom(string building) => _roomOf.ContainsKey(building);
 
     /// <summary>
+    /// Whether <paramref name="at"/> lies in the indoor volume of <paramref name="building"/>, widened by <paramref name="margin"/>
+    /// (<see cref="InteriorVolume.Contains"/>); false when the map holds none for it.
+    /// </summary>
+    public bool InRoomOf(string building, Vector3 at, float margin) =>
+        _roomOf.TryGetValue(building, out int room) && _rooms[room].Volume.Contains(at, margin);
+
+    /// <summary>
     /// The <see cref="TownBuilding.Key"/> of the building the character is <see cref="Inside"/>; null outdoors or on top.
     /// </summary>
     public string? BuildingOf(int slot) => Inside(slot) ? _rooms[_place[slot]].Key : null;
