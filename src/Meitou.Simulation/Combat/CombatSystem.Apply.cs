@@ -134,7 +134,7 @@ public sealed partial class CombatSystem
                 Record(now, a, d, blow, outcome, -1, default, false, false);
                 return;
             case BlowOutcome.Blocked:
-                ApplyBlocked(world, a, d, blow, ac, dc, tech, live, now);
+                ApplyBlocked(world, a, d, blow, ac, dc, tech, now);
                 ReportDefence(world, a, d, seq, blow, CombatDefenceKind.Blocked, ac, dc, tech);
                 return;
             case BlowOutcome.Dodged:
@@ -185,16 +185,18 @@ public sealed partial class CombatSystem
         !_techniques[_write[d].ReactTech].IsDodge && IsParry(ac, dc, tech, blow);
 
     /// <summary>
-    /// A blocked blow: the parry and block counts and XP, the block's sound and sparks (a dodge that counts as a block is silent), the swing stopped
-    /// while it is still the one, the puncher's own limb.
+    /// A blocked blow (<c>FUN_1404394f0</c> / <c>FUN_140665540</c>, <b>Verified</b>): the parry and block counts and XP, the block's sound and sparks
+    /// (a dodge that counts as a block is silent), the defender's 0.01 s side-recheck timer (+0x274), and the puncher's own limb. A blocked blow does
+    /// not cut the attacker's swing or multi-hit combo.
     /// </summary>
-    void ApplyBlocked(World world, int a, int d, int blow, CharacterCold ac, CharacterCold dc, CombatTechnique tech, bool live, int now)
+    void ApplyBlocked(World world, int a, int d, int blow, CharacterCold ac, CharacterCold dc, CombatTechnique tech, int now)
     {
         var prev = world.Characters.Previous;
         ref var aSlot = ref _write[a];
         ref var dSlot = ref _write[d];
         aSlot.Parried++;
         dSlot.Blocks++;
+        dSlot.ReactCheckTick = now + 1;
         GainCombatXp(world, a, d, ac, dc, XpEvent.GlancingHit, XpEvent.Defended);
 
         // A dodge technique that counts as a block (the base game's "Dodge back" rows are flagged both) is silent: it looks like a dodge, and
@@ -204,7 +206,6 @@ public sealed partial class CombatSystem
 
         // A parry throws sparks at the parrying weapon (FUN_1404394f0, IsParry); a fist blow of a plain hand-to-hand impact does not.
         if (!_techniques[dSlot.ReactTech].IsDodge && parry) world.BlockSparks?.Enqueue(Id(world, d));
-        if (live) Stop(ref aSlot, tech, blow);
 
         Punch(world, a, ac, dc, tech, blow, 5);
         Record(now, a, d, blow, BlowOutcome.Blocked, -1, default, false, false);
@@ -629,30 +630,11 @@ public sealed partial class CombatSystem
         // the swing ended with no pause of its own
         if (attacker.ReadyTick <= now) return;
 
-        float pause = outcome switch
-        {
-            BlowOutcome.Blocked => CombatTuning.BlockedPause,
-            BlowOutcome.Dodged => CombatTuning.DodgedPause,
-            BlowOutcome.Missed => CombatTuning.MissedPause,
-            _ => CombatTuning.HitPause,
-        };
         bool held = attacker.PauseUntil == attacker.ReadyTick;
-        attacker.ReadyTick = now + Math.Max(1, (int)MathF.Ceiling(pause / world.TickSeconds));
+        attacker.ReadyTick = now + PauseTicks(OutcomePause(outcome), world.TickSeconds);
         if (held) attacker.PauseUntil = attacker.ReadyTick;
 
         attacker.LastOutcome = outcome;
-    }
-
-    /// <summary>
-    /// Stops the swing at the blow's stop frame (a blocked blow: the rest of the combo is not thrown).
-    /// </summary>
-    static void Stop(ref CombatSlot attacker, CombatTechnique tech, int blow)
-    {
-        // A blocked blow stops the swing at its "stop frame": the rest of the combo is not thrown.
-        float stop = tech.StopProgress(blow);
-        if (stop < 1) attacker.AttackEnd = Math.Min(attacker.AttackEnd, attacker.AttackStart + (int)MathF.Ceiling(stop * attacker.AttackTicks));
-
-        attacker.NextBlow = 0;
     }
 
     #endregion

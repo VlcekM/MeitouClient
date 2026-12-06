@@ -26,6 +26,10 @@ public readonly record struct AnimationLayer(string Name, float Time, float Weig
     /// The animation library index of the record playing it (-1: none; see <see cref="Length"/>).
     /// </summary>
     public int Definition { get; init; } = -1;
+    /// <summary>
+    /// Whether the clip loops across <see cref="Length"/> (false for one-shot actions and combat techniques, which never wrap around their end).
+    /// </summary>
+    public bool Loops { get; init; } = true;
 }
 
 /// <summary>

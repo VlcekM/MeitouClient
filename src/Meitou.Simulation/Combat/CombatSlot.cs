@@ -77,11 +77,16 @@ public struct CombatSlot
     public int ReadyTick, StunUntil;
 
     /// <summary>
-    /// Until when the post-swing pause holds it (the original's +0x144 wait in state 6, <c>FUN_14060d6a0</c>): it starts no attack and no defence,
-    /// whoever swings at it, and only a hit reaction ends it. Set only when the swing ran to its end; a swing stopped at a stop frame decides again
-    /// at once.
+    /// Until when the post-swing or post-block wait holds it (the original's +0x144 wait in state 6, <c>FUN_14060d6a0</c>): it starts no attack and
+    /// no defence, whoever swings at it, and only a hit reaction ends it.
     /// </summary>
     public int PauseUntil;
+
+    /// <summary>
+    /// Ticks of dead-time (+0x148) stored when a fight ends (<c>FUN_1406659b0</c> mode 2) and armed as <see cref="PauseUntil"/> when the next fight
+    /// starts (mode 0), so cancelling a swing or dodge with Move or Stop skips the clip's tail without skipping the cooldown.
+    /// </summary>
+    public int DeadTicks;
 
     /// <summary>
     /// Knocked out or dead (a copy of <c>MedicalState.Incapacitated</c> that other characters can read).
@@ -292,6 +297,7 @@ public struct CombatSlot
         h.Add(ReadyTick);
         h.Add(StunUntil);
         h.Add(PauseUntil);
+        if (DeadTicks > 0) h.Add(DeadTicks);   // only once a fight left dead-time, so worlds without it hash as before
         h.Add(Down);
         h.Add(Thrown);
         h.Add(Landed);

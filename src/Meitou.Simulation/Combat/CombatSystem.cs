@@ -86,6 +86,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     bool _punchReachFix;
 
     /// <summary>
+    /// The tick whose schedule copied the state arrays last.
+    /// </summary>
+    long _scheduledTick = -1;
+    /// <summary>
     /// The tick whose slow world swapped the state arrays last.
     /// </summary>
     long _swappedTick = -1;
@@ -303,6 +307,13 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         id.Slot >= 0 && id.Slot < _read.Length && _read[id.Slot].Generation == id.Generation ? _read[id.Slot] : CombatSlot.Fresh(id.Generation);
 
     /// <summary>
+    /// The clip playback speed of <paramref name="tech"/> in clip seconds per second (<c>anim speed mult</c> x <see cref="PlayRate"/>; the layer's
+    /// +0x40 in <c>FUN_1405b7800</c> / <c>FUN_1405b7600</c>).
+    /// </summary>
+    internal float TechniqueSpeed(World world, CharacterId id, CharacterCold cold, CombatTechnique tech, bool attack) =>
+        MathF.Max(tech.AnimSpeedMult, 0.1f) * ((uint)id.Slot < (uint)world.Characters.Previous.Length ? PlayRate(world, id.Slot, cold, tech, attack) : 1);
+
+    /// <summary>
     /// The technique a character is playing and its progress (0 to 1), for the animation layer; null when it is not attacking or reacting.
     /// </summary>
     public (CombatTechnique Technique, float Progress, bool IsAttack)? Playing(CharacterId id, long tick)
@@ -454,18 +465,18 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                     ShootAtInput(world, table, shoot);
                     break;
                 case StopCommand stop:
-                    foreach (var id in stop.Characters) Disengage(table, id);
+                    foreach (var id in stop.Characters) Disengage(world, id);
                     break;
 
                 // A move or follow order replaces the fight (the original's new task drops the fight task, and a new movement goal clears the
                 // stance): the runner neither swings at a chaser that comes into reach nor defends; its weapon stays out until it idles
                 // (docs/game/combat.md "Fight lifecycle and orders").
-                case MoveOrder move:
-                    foreach (var id in move.Characters.Count > 0 ? move.Characters : world.Player.Selection.ToArray()) LeaveFight(table, id);
+                case MoveOrder { Queued: false } move:
+                    foreach (var id in move.Characters.Count > 0 ? move.Characters : world.Player.Selection.ToArray()) LeaveFight(world, id);
                     break;
-                case FollowOrder follow:
+                case FollowOrder { Queued: false } follow:
                     foreach (var id in follow.Characters.Count > 0 ? follow.Characters : world.Player.Selection.ToArray())
-                        if (id != follow.Target) LeaveFight(table, id);
+                        if (id != follow.Target) LeaveFight(world, id);
                     break;
             }
         }
@@ -745,28 +756,23 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// The fight's start (<c>initCombatMode</c>): the target set, kept by a player's pick (row 5 or 61), the weapon drawn.
+    /// The fight's start (<c>initCombatMode</c>, <c>FUN_1406659b0</c> mode 0): sets the target (kept by a player's pick, rows 5 and 61), arms any
+    /// stored <see cref="CombatSlot.DeadTicks"/> as <see cref="CombatSlot.PauseUntil"/>, and draws the weapon. Replacing a focused fight with another
+    /// target or mode stops the running fight first (<c>FUN_1405c6ec0</c> -> mode 2 then mode 0); re-ordering the same fight leaves it running
+    /// (<c>FUN_140506b10</c>).
     /// </summary>
     void ITaskHandler.Start(World world, int a, in TaskRequest request)
     {
         var table = world.Characters;
+        Sync(table);
         var cold = table.Cold(a)!;
         var target = request.Target;
         int t = target.Slot, now = (int)world.Tick;
         bool picked = request.Row is TaskType.FocusedMeleeAttack or TaskType.UnprovokedFocusedMeleeAttack;
-        ref var s = ref _read[a];
-        if (s.TargetSlot != t || s.TargetGeneration != target.Generation)
-        {
-            s.Engaged = false;
-            s.LastTech = -1;
-        }
-
-        s.TargetSlot = t;
-        s.TargetGeneration = target.Generation;
-        (s.TaskSlot, s.TaskGeneration) = (t, target.Generation);
-        s.Picked = picked;
-        s.PickTick = now + PickTicks(world, cold);
-        s.ReadyTick = now;   // no wait before the first swing (startupState enters the attack at once)
+        bool between = _scheduledTick == world.Tick && _swappedTick != world.Tick;
+        ref var s = ref (between ? ref _write[a] : ref _read[a]);
+        StartSlot(world, cold, ref s, t, target.Generation, picked, now);
+        if (between) _read[a] = s;
 
         // The fight's first path is asked for at once: the wait an idle or wandering character was in (3 to 10 s) is not the pursuit's repath timer
         // (PursuitSystem), and left in it the fighter stood there until it ran out.
@@ -778,60 +784,116 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
+    /// Updates <paramref name="s"/> for <see cref="ITaskHandler.Start"/>: keeps an identical running fight untouched, cancels and pauses when a
+    /// focused fight changes target or mode, or arms <see cref="CombatSlot.DeadTicks"/> when entering from out of combat.
+    /// </summary>
+    void StartSlot(World world, CharacterCold cold, ref CombatSlot s, int t, int generation, bool picked, int now)
+    {
+        if (cold.InCombat && s.Picked && picked && s.TaskSlot == t && s.TaskGeneration == generation) return;
+
+        bool replacedFocused = cold.InCombat && (s.Picked || picked);
+        if (replacedFocused)
+        {
+            int dead = DeadTicksOf(in s, now, world.TickSeconds);
+            s.ListEpoch++;
+            s.AttackTech = -1;
+            s.NextBlow = 0;
+            s.ReactTech = -1;
+            s.Engaged = false;
+            s.LastTech = -1;
+            s.PauseUntil = Math.Max(s.PauseUntil, now + dead);
+            s.ReadyTick = Math.Max(s.ReadyTick, s.PauseUntil);
+        }
+        else if (!cold.InCombat)
+        {
+            if (s.DeadTicks > 0)
+            {
+                s.PauseUntil = Math.Max(s.PauseUntil, now + s.DeadTicks);
+                s.ReadyTick = Math.Max(s.ReadyTick, s.PauseUntil);
+                s.DeadTicks = 0;
+            }
+            else
+            {
+                s.ReadyTick = now;   // no wait before the first swing (startupState enters the attack at once)
+            }
+        }
+
+        if (s.TargetSlot != t || s.TargetGeneration != generation)
+        {
+            s.Engaged = false;
+            s.LastTech = -1;
+        }
+
+        s.TargetSlot = t;
+        s.TargetGeneration = generation;
+        (s.TaskSlot, s.TaskGeneration) = (t, generation);
+        s.Picked = picked;
+        s.PickTick = now + PickTicks(world, cold);
+    }
+
+    /// <summary>
     /// The fight ends with any other task (a new task drops the fight task) and with the Stop order; nothing for a character not fighting.
     /// </summary>
     void ITaskHandler.End(World world, int slot, CharacterTask task, TaskEnd reason)
     {
         var live = Live(world);
-        if (world.Characters.Cold(slot)!.InCombat || slot < live.Length && live[slot].TargetSlot >= 0) Disengage(world.Characters, slot);
+        if (world.Characters.Cold(slot)!.InCombat || slot < live.Length && live[slot].TargetSlot >= 0) Disengage(world, slot);
     }
 
     /// <summary>
-    /// The end of the fight task (<c>Character::endCombatMode</c>), from any serial phase: the target and the swing dropped in both the last tick's
-    /// and this tick's combat state (the one a phase reads differs), then <see cref="EndFight(CharacterTable, int)"/>.
+    /// The end of the fight task (<c>Character::endCombatMode</c>, <c>FUN_1406659b0</c> mode 2), from any serial phase: the target, swing and
+    /// reaction dropped in both state arrays, remaining dead-time stored, then <see cref="EndFight(CharacterTable, int)"/>.
     /// </summary>
-    internal void Disengage(CharacterTable table, CharacterId id)
+    internal void Disengage(World world, CharacterId id)
     {
-        if (table.TryResolveNext(id, out int slot)) Disengage(table, slot);
+        if (world.Characters.TryResolveNext(id, out int slot)) Disengage(world, slot);
     }
 
     /// <summary>
-    /// Takes the character in <paramref name="slot"/> out of its fight: its target, technique and blow dropped in both state arrays (its engaged list
-    /// ended), and its fight task ended.
+    /// Takes the character in <paramref name="slot"/> out of its fight: its target, technique, reaction and blow dropped in both state arrays (its
+    /// engaged list ended and its remaining dead-time stored), and its fight task ended.
     /// </summary>
-    void Disengage(CharacterTable table, int slot)
+    void Disengage(World world, int slot)
     {
+        var table = world.Characters;
         if (slot < _read.Length)
         {
-            if (table.Cold(slot)!.InCombat)
+            var cold = table.Cold(slot)!;
+            ref readonly var live = ref (_scheduledTick == world.Tick && _swappedTick != world.Tick ? ref _write[slot] : ref _read[slot]);
+            bool fighting = cold.InCombat || live.TargetSlot >= 0;
+            int dead = fighting ? DeadTicksOf(in live, (int)world.Tick, world.TickSeconds) : live.DeadTicks;
+            if (cold.InCombat)
             {
                 _read[slot].ListEpoch++;
                 _write[slot].ListEpoch++;
             }
 
-            Drop(ref _read[slot]);
-            Drop(ref _write[slot]);
+            Drop(ref _read[slot], dead);
+            Drop(ref _write[slot], dead);
         }
 
         EndFight(table, slot);
 
-        static void Drop(ref CombatSlot s)
+        static void Drop(ref CombatSlot s, int dead)
         {
             s.TargetSlot = -1;
             s.TaskSlot = -1;
             s.AttackTech = -1;
             s.NextBlow = 0;
+            s.ReactTech = -1;
             s.Engaged = false;
             s.Picked = false;
+            s.DeadTicks = dead;
         }
     }
 
     /// <summary>
     /// Takes a character out of its fight when it is in one or still has a target.
     /// </summary>
-    void LeaveFight(CharacterTable table, CharacterId id)
+    void LeaveFight(World world, CharacterId id)
     {
-        if (table.TryResolveNext(id, out int slot) && (table.Cold(slot)!.InCombat || _read[slot].TargetSlot >= 0)) Disengage(table, slot);
+        var table = world.Characters;
+        if (table.TryResolveNext(id, out int slot) && (table.Cold(slot)!.InCombat || _read[slot].TargetSlot >= 0)) Disengage(world, slot);
     }
 
     /// <summary>
@@ -907,6 +969,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         Sync(world.Characters);
         Array.Copy(_read, _write, world.Characters.HighWater);
         _zones.Copy(world.Characters.HighWater);
+        _scheduledTick = world.Tick;
         _projectiles.Fly(world, this);
         TickTurrets(world);
         _index.Build(_read, world.Characters, world.Grid);

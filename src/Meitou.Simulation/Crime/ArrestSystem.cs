@@ -1181,7 +1181,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (!Fights(combat, m, target)) continue;
 
             if (Fights(combat, target, m)) free &= m != guard;
-            else combat.Disengage(table, m);
+            else combat.Disengage(world, m);
         }
 
         return free;

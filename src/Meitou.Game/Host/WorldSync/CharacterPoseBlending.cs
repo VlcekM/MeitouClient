@@ -14,19 +14,19 @@ namespace Meitou.Game.Host.WorldSync;
 static class CharacterPoseBlending
 {
     /// <summary>
-    /// A layer's clip time between two ticks: from the last tick's time towards this one's, by the shorter way round the clip, so a looping clip
-    /// wrapping (forwards, or backwards for the combat footwork clips whose play speed is negative) keeps moving through its end instead of holding
-    /// or sweeping the whole clip in one tick. Without the clip's length (0) a time that went back is shown as it is.
+    /// A layer's clip time between two ticks: for looping clips, by the shorter way round the clip so wrapping forwards or backwards keeps moving
+    /// through its end; for non-looping one-shots, linearly without wrapping across <see cref="AnimationLayer.Length"/>.
     /// </summary>
     internal static float LayerTime(in AnimationLayer old, in AnimationLayer layer, float alpha)
     {
         float delta = layer.Time - old.Time, length = layer.Length;
-        if (length > 0)
+        if (layer.Loops && length > 0)
         {
             if (delta > length * 0.5f) delta -= length;
             else if (delta < -length * 0.5f) delta += length;
         }
-        else if (delta < 0) return layer.Time;
+        else if (length <= 0 && delta < 0) return layer.Time;
+
         return old.Time + delta * alpha;
     }
 
@@ -39,7 +39,7 @@ static class CharacterPoseBlending
         if (before is null || before.Animations.Count == 0) return count;
 
         ulong used = 0;
-        for (int i = 0; i < count; i++) used |= MatchedBefore(before, c.Animations[i].Name, used, out int k) ? 1UL << k : 0;
+        for (int i = 0; i < count; i++) used |= MatchedBefore(before, c.Animations[i], used, out int k) ? 1UL << k : 0;
         for (int k = 0; k < Math.Min(before.Animations.Count, 64); k++)
         {
             if ((used >> k & 1) == 0 && before.Animations[k].Weight > 0) count++;
@@ -168,14 +168,20 @@ static class CharacterPoseBlending
     }
 
     /// <summary>
-    /// Finds the first of the last tick's layers (of its first 64) named <paramref name="name"/> and not yet in <paramref name="used"/>; its index
-    /// in <paramref name="index"/>, else the count searched.
+    /// Finds the first of the last tick's layers (of its first 64) matching <paramref name="layer"/> and not yet in <paramref name="used"/>; a
+    /// non-looping one-shot that restarted near 0 (time went back while its weight did not fall) is left unpaired so the old pose cross-fades into
+    /// the fresh start instead of rewinding.
     /// </summary>
-    static bool MatchedBefore(CharacterSnapshot before, string name, ulong used, out int index)
+    static bool MatchedBefore(CharacterSnapshot before, in AnimationLayer layer, ulong used, out int index)
     {
         for (index = 0; index < before.Animations.Count && index < 64; index++)
         {
-            if ((used >> index & 1) == 0 && before.Animations[index].Name == name) return true;
+            if ((used >> index & 1) != 0) continue;
+            var old = before.Animations[index];
+            if (old.Name != layer.Name) continue;
+            if (!layer.Loops && layer.Time < old.Time && layer.Weight >= old.Weight) continue;
+
+            return true;
         }
 
         return false;
@@ -193,7 +199,7 @@ static class CharacterPoseBlending
         anchors.Fill(-1);
         for (int i = 0; i < current.Length; i++)
         {
-            current[i] = MatchedBefore(before, c.Animations[i].Name, used, out int k) ? k : -1;
+            current[i] = MatchedBefore(before, c.Animations[i], used, out int k) ? k : -1;
             if (current[i] >= 0) used |= 1UL << k;
         }
 

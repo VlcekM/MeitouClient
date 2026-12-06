@@ -140,7 +140,8 @@ A blocked blow neither staggers nor pushes (`FUN_140665540`). A shackled defende
 (no stat or CONSTANTS factor) and the stumble state (8) lasts until the clip is past 0.98 of its length (`DAT_14168db34`), so
 `mid blow` holds about 4.5 s; nothing else times it. The clip pick weighs a record ×0.25 when it is the one playing (`FUN_14051f420`).
 Blocks: the defence update (`FUN_140609c70`) plays `<anim name> override` (the clone with right-arm override bones, `FUN_14086dfe0`)
-only when asked to; the defending state (`FUN_14060ce30`) and the stumble break-out both ask for the plain block (lower body deleted).
+when `param_2` is set (`CombatClassAI::blockState` `FUN_14060a190` sets `param_2 = 1` when the current technique has `is dodge`, `0` for a plain block;
+the stumble break-out passes `0`).
 
 ## Pacing
 
@@ -198,8 +199,7 @@ and the defender is in that attacker's attack zone list (`FUN_140608460` over +0
 starts **at once**: nothing times it so its blocked frame meets the impact; speed = CombatClass+400 +0x18c x technique +0x28. The chooser pools, on a passed roll, only rows of the blow's
 direction, on a failed one only rows of another direction in the same group (`FUN_140665630`); an empty pool returns none and the caller sets 1.2 s (+0x14c) either way, so "no row for that
 side" is the same as a failed roll. Each defence tick replays the technique through `FUN_1405b7600`, which finds the playing layer by name and continues it; a re-pick to the same technique
-continues it too, a different one clears the layers and starts fresh (`FUN_1405b7800`). A block is not ended by its clip: it lasts while any incoming swing has 0 < v < 1, then ends with the wait
-(+0x148); a dodge ends past 0.98 (state 4). A held block stays on its last frame (**Observed**, static reading of `FUN_1405b7600`'s stack arguments: its replay passes the loop flag
+continues it too, a different one clears the layers and starts fresh (`FUN_1405b7800`). **Verified** (`FUN_14060a190`, `FUN_140609c70`): `CombatClassAI::blockState` passes `param_2 = 1` when the current technique has `is dodge`, gating off both early-exit branches (`param_2 == 0`), so a dodge never ends when incoming blows pass and always plays until clip progress > 0.98 (`DAT_14168db34`, entering state 4 with no wait); a plain block (`param_2 = 0`) is held while any incoming swing has 0 < v < 1, then ends setting both `+0x148 = 0.2 s` (`calculateDeadTime(2)`) and `+0x144 = 1` (`CombatSlot.PauseUntil`). A held block stays on its last frame (**Observed**, static reading of `FUN_1405b7600`'s stack arguments: its replay passes the loop flag
 +0x5d off, so the layer's time clamps at the clip's end and its progress +0x54 stays 1). When a start from deciding fails on its outer path (no swing under 1, or the attacker
 itself blocking) with a plain block current, `FUN_140609200` replays that block at -0.3 x its speed (`DAT_1416f6648`), lowering it slowly (**Observed**, rarely reached; Meitou: not modelled).
 The front/rear heading is the movement object's current unit heading (+0x640 +0xd0, [fight steering](#fight-steering)).
@@ -230,10 +230,9 @@ the new target's place with the heading still on the old one: 4 of 16 blows foun
 **Observed** (decompiled, not measured in game), with several attackers: Deciding
 (`FUN_14060c8b0`) tries attacking first and defends only when that fails; a waiting fighter that is attacked goes
 to deciding, except in the wait after its own swing (above). During its own swing a fighter aborts to defend only while under 50% of it with an incoming blow past
-50% (`FUN_14060a970` → `FUN_1406083d0(0.5, 0.5)`); while anyone attacks it the swing ends at the current blow's stop
-frame (`FUN_14060a590`). The defence covers the most advanced incoming blow from anyone; a failed defence roll means
-no defence for 1.2 s (+0x14c). A dodge ends past 0.98 of its clip and decides at once; a defence with no swing left at it
-ends with 0.2 s (Pacing above).
+50% (`FUN_14060a970` -> `FUN_1406083d0(0.5, 0.5)`). **Verified** (`FUN_14060a970`, `FUN_14060a590`, `FUN_1404394f0`, `FUN_140665540`; base `COMBAT_TECHNIQUE` rows): blocked blows do not stop the attacker's swing or multi-hit combo (`_blockHit` `FUN_140665540` sets `+0x274 = 0.01 s` and `+0x148 = 0.2 s` on the defender); while anyone attacks the swinger (`+0x120 != 0`), `FUN_14060a590` checks `anim stop frame` (`+0xc` of the blow struct) every tick against `clamp(blowsPassed, 0, numBlows - 1)` after `FUN_140666520` updates `blowsPassed` (`+0x268`), calling `setCombatState(4)` (no `+0x144` wait) once reached. Thus 2-hit combos (`ma Double punch mid` stop frames 15/32 of 52, `ma Double strike` 19/38 of 57, `ma jump knee` 29/75 of 80, `Downward combo`) cut only at their final blow's stop frame, whereas `ground attack L/R` (stop frame 1 < strike frame 27 of 50) abort before striking (`CombatSystem.SwingOn`, `ApplyBlocked`). The defence covers the most advanced incoming blow from anyone; a failed defence roll means
+no defence for 1.2 s (+0x14c). A dodge ends past 0.98 of its clip and decides at once; a plain block with no swing left at it
+ends with the 0.2 s `+0x144` wait (Pacing above).
 
 **Verified** (decompile; the waits are `deadTimer` +0x148): there is no wait before the first swing (`startupState`, state 3, enters the
 planned state at once). Deciding sets the wait to 0.5 s before it asks; the impact check overwrites it by outcome, so a swing that finds
@@ -555,9 +554,8 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   weapon in one call, **Observed**; Meitou draws when the fight starts). Task start → `initCombatMode` (mode 0):
   CombatClass +0x130 on, state 4, attack start position, the technique cleared; the focused task also stores the target as CombatClassAI
   +0x2c8 and (with its +0x98 flag) marks the broadcast as aggressor (+0x114). **Verified** (`FUN_14032ebd0` builds the task through `FUN_14033c160` with flag 0 for row 5 and 1 for row 61; `FUN_14033c250` start runs the Assault booking `FUN_140334070` only with the flag; rows 4, 13, 16 and 227 build `Task_MeleeAttack`, whose flag is 0): only Attack Unprovoked (61) books an Assault and sets +0x114; Attack Target (5) and every AI fight do not. Row 61's intended aggression is 1, row 5's 0. The booking runs again on every update of the task (`FUN_14033c250` calls `FUN_140334070` each time; the victim's byte +0x114, the bounty, class 8, +0xdc and combat-mode gates apply each time), so the pending crime's timer is refreshed while the victim stays passive. Meitou: `AttackOrder.Unprovoked`, `CombatSystem.Assaulted` at the start and `CombatSystem.RepeatAssaults` each tick. Task end → `Character::endCombatMode` → mode 2: +0x130 off,
-  the target released, state 4, dead timer `calculateDeadTime(2)` = 0.2 s, the animation combat flag off, movement mode MOVE_NORMAL
-  (`CharMovement::setMovementMode`), engaged and
-  threat counts zeroed, focus cleared. `getTimeSinceLastCombatModeInHours` reads +0x138, stamped at start.
+  the target released, state 4, `+0x144 = 1`, dead timer `+0x148` kept when > 0 else `calculateDeadTime(2)` = 0.2 s, Manager 1's active combat clip moved to the fading list (`endCombatAnimation` `FUN_1405b3c60`, both attacks and dodges), the animation combat flag off, movement mode MOVE_NORMAL (`CharMovement::setMovementMode`), root-motion lock cleared, engaged and
+  threat counts zeroed, focus cleared (`FUN_1406659b0`, **Verified**). Mode 0 (`initCombatMode`) sets `+0x144 = 1` and keeps `+0x148 > 0` (zeroing negatives), and `CombatClass::go` does not tick while out of combat, so cancelling a swing or dodge with Move, Stop (`R`) or a target switch skips the clip's tail and root-motion lock while still waiting out `+0x148` (0.6 s hit, 0.5 s unlanded/missed, 0.3 s blocked, 0.2 s dodged or defence) in state 6 upon re-engaging; `CharBody::setCurrentAction` (`FUN_1405c6ec0` -> `FUN_140506b10`, **Verified**) leaves an identical running task and target untouched (`CombatSlot.DeadTicks`, `CombatSystem.Disengage`, `StartSlot`). `getTimeSinceLastCombatModeInHours` reads +0x138, stamped at start.
 - **Weapon away.** The fight's end sheathes nothing. Idleness (14), first aid, splinting, repair, lockpicking and patrols need
   `!hasWeaponEquipped`, so the planner puts 7 Sheathing weapon before them: a character stays armed while urgent goals run and sheathes when it
   drops to Idleness or is ordered to such a job. `Task_OperateMachine`'s start puts it away (vfunc 0x2d0, `FUN_14035b430`); a training dummy's start draws or sheathes
