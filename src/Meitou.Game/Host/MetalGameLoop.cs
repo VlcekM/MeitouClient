@@ -547,7 +547,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_overlay is not null) CreateInterface(_overlay);
         CreatePhotoMode();
         PlaceStartCamera();
-        ApplyUserConfig();
+        SettingsLink.ApplyUserConfig(host, _hud);
 
         // The shared settings layout: Metal supplies the settings it can change live (window, upscaler, distances,
         // shadows, sky and the composite); the Interface/Controls/Advanced/Audio pages are the game's own.
@@ -812,23 +812,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Render.NormalMaps = false;
             Console.WriteLine("metal     terrain normal maps off (MEITOU_TERRAIN_NO_NORMAL=1)");
         }
-        host.Session = new WorldSession(host.Scene.Focus, (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1), _heights.HeightAt,
-            host.WorldOptions.Hour, host.Config.TickRate,
-            clock: GameBoot.GameClockFor(
-                constants ??= host.Scene.Database is { } clockDb ? Meitou.Data.Gameplay.GameConstants.FromDatabase(clockDb) : null,
-                host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay),
-            simulation: host.Duel.WorldSettings = new Meitou.Simulation.WorldSettings
-            {
-                Seed = host.GameOptions.Seed,
-                Threads = Math.Max(1, host.Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
-                FarTickPeriod = GameBoot.FarTickPeriod,
-            },
-            systems: systems, walkability: walkability);
-        if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
-        WorldSwitch.ApplyAll(host.Config, host.Session.World);
-        host.Session.World.ActionLog = host.ActionLogs.Log;
-        host.BootHost.FollowTerrainGround();
-        host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
+        host.BootHost.CreateSession(_heights.HeightAt, walkability, systems, constants);
         host.Render.Grid = host.Sandbox.IsSandbox;
         host.Session.Camera.Place(new Vector2((float)(host.WorldOptions.X ?? host.Scene.Focus.X), (float)(host.WorldOptions.Z ?? host.Scene.Focus.Z)),
             (float)(host.WorldOptions.Yaw ?? 30) * MathF.PI / 180,
@@ -944,33 +928,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null && start is not null && host.StartSave is null && host.WorldOptions.Screenshot is null
                 && host.PlayerSquad is { Leader.IsNone: false } squad)
             _hud.Follow = squad.Leader;
-    }
-
-    /// <summary>
-    /// The camera rotation slider changes the same StrategyCamera settings the Vulkan host changes.
-    /// </summary>
-    void ApplyCameraRotateSpeed(float speed) => host.Session.Camera.Settings.RotateSpeedX = host.Session.Camera.Settings.RotateSpeedY =
-        Math.Clamp(speed, UserConfig.MinCameraRotateSpeed, UserConfig.MaxCameraRotateSpeed);
-
-    /// <summary>
-    /// The saved camera, input, marker and tutorial settings.
-    /// </summary>
-    void ApplyUserConfig()
-    {
-        ApplyCameraRotateSpeed(host.Config.CameraRotateSpeed);
-        host.Config.EdgeScroll ??= Meitou.Game.Audio.AudioSystem.Setting(host.Install, "Edge scrolling", 1) != 0;
-        host.Config.Tutorials ??= Meitou.Game.Audio.AudioSystem.Setting(host.Install, "tutorials", 1) != 0;
-        host.Config.SeedCamera(host.Install);
-        host.Config.ApplyCamera(host.Session.Camera.Settings);
-        KeyMap.SwapButtons = host.Config.SwapMouseButtons == true;
-        _hud?.FontSize = host.Config.FontSize ?? Meitou.Data.Ui.KenshiFontSize.DefaultSetting;
-        _hud?.InterfaceScale = Math.Clamp(host.Config.InterfaceScale, UserConfig.MinInterfaceScale, UserConfig.MaxInterfaceScale);
-        host.Config.MovementMarker ??= Meitou.Game.Audio.AudioSystem.Setting(host.Install, "Movement marker", 1) != 0;
-        host.Config.RotationMarker ??= Meitou.Game.Audio.AudioSystem.Setting(host.Install, "Rotation marker", 1) != 0;
-        if (_hud is not null) (_hud.MovementMarker, _hud.RotationMarker) = (host.Config.MovementMarker == true, host.Config.RotationMarker == true);
-        host.Saves.Tutorials ??= new TutorialManager(Path.Combine(Directory.GetCurrentDirectory(), TutorialManager.FileName));
-        host.Saves.Tutorials.Enabled = host.Config.Tutorials == true;
-        _hud?.TutorialWindow.ConfigureTutorials(host.Saves.Tutorials);
     }
 
     /// <summary>
@@ -1384,45 +1341,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             UpscalerStatus = _upscaling.UpscalerStatusText,
             DisplayRowShown = DisplayRowShown,
             RenderResolutionLabels = RenderResolutionLabels,
-            GameplayChanged = host.Saves.ApplyGameplay,
-            ModSettings = () => host.Modding.SettingsGroups(),
-            ModFolders = host.Modding.EnabledModFolders,
-            AttackSlotsChanged = slots =>
-            {
-                foreach (var combat in host.Session.World.Systems.OfType<Meitou.Simulation.Combat.CombatSystem>()) combat.UseAttackSlots(slots);
-            },
-            LateDefencesChanged = on =>
-            {
-                foreach (var combat in host.Session.World.Systems.OfType<Meitou.Simulation.Combat.CombatSystem>()) combat.LateDefences = on;
-            },
-            TimeSpeedsChanged = () => host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed),
-            AnimalsPickUpChanged = on =>
-            {
-                foreach (var players in host.Session.World.Systems.OfType<Meitou.Simulation.Player.PlayerSystem>()) players.AnimalsPickUp = on;
-            },
-            WorldSwitchChanged = (s, on) => s.Set(host.Session.World, on),
-            TutorialsChanged = on => { if (host.Saves.Tutorials is { } t) t.Enabled = on; },
-            ResetTutorials = () => host.Saves.Tutorials?.Reset(),
-            OffscreenChanged = () =>
-            {
-                foreach (var population in host.Session.World.Systems.OfType<Meitou.Simulation.Population.PopulationSystem>())
-                {
-                    (population.KeepRoamers, population.OffscreenFights, population.OffscreenHealing, population.CampaignAncestorsOnce,
-                        population.KeepWild, population.ResidentSchedule) = (host.Config.KeepRoamers, host.Config.OffscreenFights,
-                        host.Config.OffscreenHealing, host.Config.CampaignAncestorsOnce, host.Config.KeepWild, host.Config.ResidentSchedule);
-                    population.OffscreenOverrides = host.Config.OffscreenOverrides;
-                    population.KeepDowned = host.Config.KeepDowned;
-                }
-                foreach (var production in host.Session.World.Systems.OfType<Meitou.Simulation.Production.ProductionSystem>())
-                    production.UnloadedProduction = host.Config.UnloadedProduction;
-            },
-            CameraRotateSpeedChanged = ApplyCameraRotateSpeed,
-            CameraChanged = () => host.Config.ApplyCamera(host.Session.Camera.Settings),
-            AudioChanged = host.Sound.AudioSettingsChanged,
-            AudioDevices = host.Sound.AudioDevices,
-            AudioDeviceChanged = host.Sound.AudioDeviceChanged,
-            NoDiskWrites = host.GameOptions.Benchmark is not null,   // nor the look presets beside meitou.user.json
         };
+        SettingsLink.Connect(_settings, host);
         ApplySavedSettings(_settingsValues, _settings);
     }
 
@@ -1442,7 +1362,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var args = Environment.GetCommandLineArgs();
         foreach (var slider in settingsValues.Sliders)
             if (!RunOnlySettings.Keys().Contains(slider.Label) && !metalDisplayKeys.Contains(slider.Label)
-                    && !WorldFrame.ChoiceSliders.Contains(slider.Label) && !TextureQualityOverridden(slider.Label, args)
+                    && !WorldFrame.ChoiceSliders.Contains(slider.Label) && !GameLoop.TextureQualityOverridden(slider.Label, args)
                     && host.Config.Graphics.TryGetValue(slider.Label, out float value))
                 slider.Set(Math.Clamp(value, slider.Min, slider.Max));
 
@@ -1565,18 +1485,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Whether the command line overrode the texture quality slider <paramref name="label"/> for this run.
-    /// </summary>
-    static bool TextureQualityOverridden(string label, string[] args) => label switch
-    {
-        WorldFrame.CharacterTextureQualitySlider => args.Contains("--character-texture-quality") || args.Contains("--texture-quality"),
-        WorldFrame.TerrainTextureQualitySlider => args.Contains("--terrain-texture-quality") || args.Contains("--texture-quality"),
-        WorldFrame.ObjectTextureQualitySlider => args.Contains("--object-texture-quality") || args.Contains("--texture-quality"),
-        WorldFrame.TextureQualitySlider => args.Contains("--texture-quality"),
-        _ => false,
-    };
-
-    /// <summary>
     /// Whether a Display row of the Metal upscaling is shown: with the switch on the preset and the render scale, off the interface's size and, in a
     /// window the Retina resolution, in full screen the render resolution.
     /// </summary>
@@ -1620,48 +1528,17 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void AddWorldSettings(List<Slider> sliders, List<Toggle> toggles)
     {
         // World: the distances the Metal renderers actually read every frame.
-        if (_objects is not null)
-        {
-            sliders.Add(new Slider("Object draw distance", 1000, 400000, () => _objects.ObjectDistance, v => _objects.ObjectDistance = v, "0",
-                Logarithmic: true, Faithful: Enhancements.FaithfulObjectDistance, Meitou: Enhancements.MeitouObjectDistance));
-            if (_objects.HasLandmarks)
-                sliders.Add(new Slider("Landmark distance (Meitou)", 1000, 400000, () => _objects.LandmarkDistance,
-                    v => _objects.LandmarkDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
-            sliders.Add(new Slider("Distant towns (zones)", 0, ObjectRanges.MaxDistantTownRangeZones * 10,
-                () => _objects.DistantRange / Meitou.Data.World.WorldLayout.ZoneSize,
-                v => _objects.DistantRange = MathF.Round(v) * Meitou.Data.World.WorldLayout.ZoneSize, "0"));
-            sliders.Add(new Slider("Object LOD distance x", 0.25f, 4, () => 1 / _objects.LodBias,
-                v => _objects.LodBias = 1 / v, "0.00", Logarithmic: true));
-        }
+        if (_objects is not null) WorldFrame.AddObjectSliders(sliders, _objects);
         if (_characters is not null) sliders.Add(WorldFrame.CharacterDistance(_characters));
         if (_foliage is not null)
         {
-            sliders.Add(new Slider("Foliage draw distance x", 0.25f, 80, () => _foliage.RangeSetting,
-                v => _foliage.RangeSetting = v, "0.00", Logarithmic: true));
-            sliders.Add(new Slider("Grass draw distance x", 0.25f, 80, () => _foliage.GrassRangeSetting,
-                v => _foliage.GrassRangeSetting = v, "0.00", Logarithmic: true));
-            sliders.Add(new Slider("Grass density x", 0.1f, 2, () => _foliage.GrassDensitySetting,
-                v => _foliage.GrassDensitySetting = v, "0.00"));
-            sliders.Add(new Slider("Large foliage range (F6 Meitou)", 1000, 120000, () => _foliage.LargeRange,
-                v => _foliage.LargeRange = MathF.Round(v / 50) * 50, "0", Logarithmic: true));
-            sliders.Add(new Slider("Medium foliage range", 400, 80000, () => _foliage.MediumRange,
-                v => _foliage.MediumRange = MathF.Round(v / 50) * 50, "0", Logarithmic: true));
-            sliders.Add(new Slider("Small foliage range", 200, 40000, () => _foliage.SmallRange,
-                v => _foliage.SmallRange = MathF.Round(v / 50) * 50, "0", Logarithmic: true));
-            sliders.Add(new Slider("Foliage LOD distance x (lod Meitou)", 0.25f, 8,
-                () => FoliageRenderer.DefaultLodTolerance / _foliage.LodTolerance,
-                v => _foliage.LodTolerance = FoliageRenderer.DefaultLodTolerance / v, "0.00", Logarithmic: true));
-            toggles.Add(new Toggle("Foliage ranges", () => _foliage.MeitouRange, v => _foliage.MeitouRange = v));
+            WorldFrame.AddFoliageSliders(sliders, _foliage);
+            toggles.Add(SwitchToggle("range"));
             toggles.Add(new Toggle(WorldFrame.NearTreeFadeSwitch, () => _foliage.NearFade.Enabled, v => _foliage.NearFade.Enabled = v));
             toggles.Add(new Toggle(WorldFrame.GrassCoverSwitch, () => _foliage.GrassFarCover, v => _foliage.GrassFarCover = v));
-            toggles.Add(new Toggle("Far impostors", () => _foliage.Impostors, v => _foliage.Impostors = v));
-            sliders.Add(new Slider("Impostor distance (F7 Meitou)", 500, 40000, () => _foliage.ImpostorDistance,
-                v => _foliage.ImpostorDistance = MathF.Round(v / 50) * 50, "0", Logarithmic: true));
-            sliders.Add(new Slider("Large impostor distance (F7 Meitou)", 500, 40000, () => _foliage.LargeImpostorDistance,
-                v => _foliage.LargeImpostorDistance = MathF.Round(v / 50) * 50, "0", Logarithmic: true));
-            sliders.Add(WorldFrame.ImpostorBudget(_foliage));
+            toggles.Add(SwitchToggle("impostors"));
         }
-        sliders.Add(new Slider("Terrain detail: error px (less = finer)", 1, 32, () => host.Render.TerrainPixelError,
+        sliders.Add(new Slider(WorldFrame.TerrainErrorSlider, 1, 32, () => host.Render.TerrainPixelError,
             v => host.Render.TerrainPixelError = v, "0.0", Logarithmic: true,
             Faithful: WorldRenderOptions.DefaultTerrainPixelError, Meitou: Enhancements.MeitouTerrainPixelError));
         sliders.Add(WorldFrame.MaterialDistance(host.Render, _streamer, host.WorldOptions));
@@ -1673,51 +1550,17 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void AddLightingSettings(List<Slider> sliders, List<Toggle> toggles)
     {
         // Lighting: the same shadow controls the Vulkan settings expose, and the sky switches the Metal sky reads.
-        const float shadowsOff = Meitou.Data.World.KenshiShadows.MinRange * 0.9f;
-        sliders.Add(new Slider("Shadow distance (game 1k-9k, 0 off)", shadowsOff, 200000,
-            () => _shadow.Enabled ? _shadow.Settings.Range : shadowsOff, v =>
-            {
-                _shadow.Enabled = v >= Meitou.Data.World.KenshiShadows.MinRange;
-                if (_shadow.Enabled) _shadow.Settings = _shadow.Settings with { Range = MathF.Round(v / 100) * 100 };
-            }, "0", Logarithmic: true, Text: v => _shadow.Enabled ? v.ToString("0", CultureInfo.InvariantCulture) : "0 (off)",
-            Faithful: Meitou.Data.World.KenshiShadows.DefaultRange, Meitou: Enhancements.MeitouShadowRange));
-        sliders.Add(new Slider("Shadow map size (game quality 0-2)", 0, 2,
-            () => Array.IndexOf(Meitou.Data.World.KenshiShadows.QualitySizes, _shadow.Settings.MapSize),
-            v => _shadow.Settings = _shadow.Settings with { MapSize = Meitou.Data.World.KenshiShadows.MapSize((int)MathF.Round(v)) }, "0",
-            Text: v => Meitou.Data.World.KenshiShadows.MapSize((int)MathF.Round(v)).ToString(CultureInfo.InvariantCulture) + "²"));
+        WorldFrame.AddShadowSliders(sliders, _shadow);
         toggles.Add(SwitchToggle("shadows"));
-        if (_shadow.Meitou)
-        {
-            sliders.Add(new Slider("Shadow filter 0-2 (Meitou; 0 low-end)", 0, 2, () => _shadow.FilterQuality,
-                v => _shadow.FilterQuality = (int)MathF.Round(v), "0"));
-            sliders.Add(WorldFrame.ShadowCascades(_shadow));
-        }
-        sliders.Add(new Slider("Haze strength (1 = game)", 0, 3, () => _sky.HazeStrength,
-            v => _sky.HazeStrength = v, "0.00", Faithful: 1, Meitou: Enhancements.MeitouHazeStrength));
-        sliders.Add(WorldFrame.HazeDistance(host.WorldOptions));
-        sliders.Add(new Slider("Planetshine strength (x physical)", 0, 200, () => _sky.PlanetshineStrength,
-            v => _sky.PlanetshineStrength = MathF.Round(v), "0"));
-        sliders.Add(new Slider(WorldFrame.CloudHeightSlider, Meitou.Data.World.VolumetricClouds.MinBottom,
-            Meitou.Data.World.VolumetricClouds.MaxBottom, () => _sky.CloudHeight,
-            v => _sky.CloudHeight = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
-        WorldFrame.AddHighCloudSliders(sliders);
-        sliders.Add(new Slider("Ambient light strength (1 = game)", 0, 3, () => _sky.AmbientStrength,
-            v => _sky.AmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider("Night ambient light strength (1 = game)", 0, 5, () => _sky.NightAmbientStrength,
-            v => _sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
+        WorldFrame.AddSkySliders(sliders, _sky, host.WorldOptions);
         if (_worldGpu.ProbeGi is { } probeGi)
         {
-            toggles.Add(new Toggle("Indirect light", () => probeGi.Enabled, v => probeGi.Enabled = v));
-            toggles.Add(new Toggle("Indoor GI", () => probeGi.InteriorEnabled, v => probeGi.InteriorEnabled = v));
+            toggles.Add(SwitchToggle("gi"));
+            toggles.Add(SwitchToggle("interiorgi"));
             AddTracedSettings(toggles);
         }
         toggles.Add(SwitchToggle("ssr"));
-        toggles.Add(new Toggle("Cloud shadows", () => _sky.CloudShadows, v => _sky.CloudShadows = v));
-        toggles.Add(new Toggle("Night air", () => _sky.NightAir, v => _sky.NightAir = v));
-        toggles.Add(new Toggle("Planetshine", () => _sky.Planetshine, v => _sky.Planetshine = v));
-        toggles.Add(new Toggle("Night sky", () => _sky.MeitouStars, v => _sky.MeitouStars = v));
-        toggles.Add(new Toggle("Clouds", () => _sky.LitClouds, v => _sky.LitClouds = v));
-        toggles.Add(new Toggle("High Altitude Clouds", () => HighClouds.Enabled, v => HighClouds.Enabled = v));
+        foreach (string id in (string[])["cloudshadows", "night", "planetshine", "stars", "clouds", "highclouds"]) toggles.Add(SwitchToggle(id));
     }
 
     /// <summary>
@@ -1759,8 +1602,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The Meitou character, icon and audio switches from the Vulkan panel, which the shared renderers read.
         if (_characters is not null)
         {
-            toggles.Add(new Toggle("Skin", () => _characters.SkinShading, v => _characters.SkinShading = v));
-            toggles.Add(new Toggle("Item icons", () => _characters.EnhancedIcons, v => _characters.EnhancedIcons = v));
+            toggles.Add(SwitchToggle("skin"));
+            toggles.Add(SwitchToggle("icons"));
             toggles.Add(SwitchToggle("chars2"));
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
         }
@@ -1772,13 +1615,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             sliders.Add(new Slider(WorldFrame.GroundReliefQualitySlider, 0, 2, () => GroundRelief.Quality,
                 v => GroundRelief.Quality = Math.Clamp((int)MathF.Round(v), 0, 2), "0",
                 Text: v => GroundRelief.QualityName((int)MathF.Round(v))));
-            sliders.Add(new Slider("Ground relief depth (cm, typical ground)", 0, 40, () => GroundRelief.Depth * 10,
+            sliders.Add(new Slider(WorldFrame.GroundReliefDepthSlider, 0, 40, () => GroundRelief.Depth * 10,
                 v => GroundRelief.Depth = MathF.Round(v * 2) / 20, "0.0"));
             sliders.Add(new Slider(WorldFrame.GroundParallaxDepthSlider, 10, 200, () => GroundRelief.ParallaxScale * 100,
                 v => GroundRelief.ParallaxScale = MathF.Round(v / 5) / 20, "0"));
-            sliders.Add(new Slider("Ground parallax distance (m)", 10, 150, () => GroundRelief.ParallaxDistance / 10,
+            sliders.Add(new Slider(WorldFrame.GroundParallaxDistanceSlider, 10, 150, () => GroundRelief.ParallaxDistance / 10,
                 v => GroundRelief.ParallaxDistance = MathF.Round(v) * 10, "0"));
-            toggles.Add(new Toggle("Ground parallax", () => GroundRelief.ParallaxActive, v => GroundRelief.ParallaxActive = v, OnOff: true));
+            toggles.Add(SwitchToggle("parallax"));
         }
     }
 
@@ -1795,18 +1638,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 v => reflection.Level = (int)MathF.Round(v), "0",
                 Text: v => (int)MathF.Round(v) switch { 0 => "0 off", 1 => "1 landscape", 2 => "2 characters",
                     3 => "3 buildings", _ => "4 everything" }));
-            sliders.Add(new Slider("Reflection range x (game 0.6)", 0.1f, 50, () => reflection.Range,
+            sliders.Add(new Slider(WorldFrame.ReflectionRangeSlider, 0.1f, 50, () => reflection.Range,
                 v => reflection.Range = v, "0.00", Logarithmic: true));
             sliders.Add(WorldFrame.ReflectionSamples(reflection, host.WorldOptions));
         }
         // Water: the Meitou clarity controls only mean something on the Meitou surface; the faithful surface keeps them hidden.
         if (_water is { Meitou: true })
         {
-            sliders.Add(new Slider("Water clarity x (Meitou)", 0.25f, 8, () => _water.Clarity,
+            sliders.Add(new Slider(WorldFrame.WaterClaritySlider, 0.25f, 8, () => _water.Clarity,
                 v => _water.Clarity = v, "0.00", Logarithmic: true));
-            sliders.Add(new Slider("Far water clarity (Meitou)", 0, 1, () => _water.FarClarity,
+            sliders.Add(new Slider(WorldFrame.FarWaterClaritySlider, 0, 1, () => _water.FarClarity,
                 v => _water.FarClarity = v, "0.00", Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
-            sliders.Add(new Slider("Water see-through distance (Meitou, game 4000)", 1000, 100000,
+            sliders.Add(new Slider(WorldFrame.WaterClearDistanceSlider, 1000, 100000,
                 () => _water.ClearDistance, v => _water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
             WorldFrame.AddWaterSizeSliders(sliders, host.WorldOptions);
         }
@@ -1819,49 +1662,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         // Effects: the composite already supports the game's exposure/tone-map/grading path, even before the rest of
         // the Vulkan post chain is ported.
-        sliders.Add(new Slider("Tone map (0 = game)", 1, 3, () => (int)host.WorldOptions.Post.ToneMap,
-            v => host.WorldOptions.Post.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
-            Text: v => (ToneMapOperator)(int)MathF.Round(v) switch
-            {
-                ToneMapOperator.Shoulder => "shoulder",
-                ToneMapOperator.Aces => "ACES",
-                ToneMapOperator.Hybrid => "hybrid (clamp + ACES)",
-                _ => "clamp (as the game)",
-            }));
-        sliders.Add(new Slider("Hybrid tone map: ACES share", 0, 1, () => host.WorldOptions.Post.ToneMix,
-            v => host.WorldOptions.Post.ToneMix = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider("Grading (0 = game)", 0, 1, () => host.WorldOptions.Post.Grade ? 1 : 0,
-            v => host.WorldOptions.Post.Grade = v >= 0.5f,
-            Text: v => v >= 0.5f ? $"saturation {PostOptions.Saturation:0.00}, contrast {PostOptions.Contrast:0.00}" : "off (as the game)"));
-        sliders.Add(new Slider("Heat haze strength (1 = game)", 0, 3, () => host.WorldOptions.Post.HeatHazeStrength,
-            v => host.WorldOptions.Post.HeatHazeStrength = MathF.Round(v * 20) / 20, "0.00", Faithful: 1,
-                Meitou: Enhancements.MeitouHeatHazeStrength));
-        sliders.Add(new Slider(WorldFrame.ParticleSliders[0], 0, 4,
-            () => WorldFrame.WeatherParticlesSlider(_worldGpu.WeatherParticles, host.WorldOptions.Post), v =>
-            {
-                int i = (int)MathF.Round(v);
-                _worldGpu.WeatherParticles = i > 0;
-                if (i > 0)
-                    (host.WorldOptions.Post.LowResParticles, host.WorldOptions.Post.ParticleDivisor) = i switch { 1 => (true, 4), 2 => (true, 2),
-                        3 => (true, 0), _ => (false, 0) };
-            }, "0"));
-        sliders.Add(new Slider(WorldFrame.ParticleSliders[1], 0.1f, 1, () => _worldGpu.ParticleDensity,
-            v => _worldGpu.ParticleDensity = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider("Night grading strength (0 = game)", 0, 1, () => host.WorldOptions.Post.NightGradeStrength,
-            v => host.WorldOptions.Post.NightGradeStrength = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider(WorldFrame.AdaptiveExposureSlider, 1, 3, () => host.WorldOptions.Post.AdaptiveExposureStrength,
-            v => host.WorldOptions.Post.AdaptiveExposureStrength = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider("Light shafts strength", 0, 1, () => host.WorldOptions.Post.ShaftStrength,
-            v => host.WorldOptions.Post.ShaftStrength = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider("Light shafts air (0 = none)", 0, 4, () => host.WorldOptions.Post.ShaftAir,
-            v => host.WorldOptions.Post.ShaftAir = MathF.Round(v * 20) / 20, "0.00"));
-        sliders.Add(new Slider("Light shafts air at dawn and dusk (x)", 0, 6, () => host.WorldOptions.Post.ShaftAirDawn,
-            v => host.WorldOptions.Post.ShaftAirDawn = MathF.Round(v * 10) / 10, "0.0"));
-        sliders.Add(WorldFrame.ShaftQuality(host.WorldOptions.Post));
-        sliders.Add(WorldFrame.OcclusionQuality(host.WorldOptions.Post));
+        var post = host.WorldOptions.Post;
+        WorldFrame.AddToneSliders(sliders, post);
+        WorldFrame.AddParticleSliders(sliders, _worldGpu, post);
+        WorldFrame.AddLightSliders(sliders, post);
         toggles.Add(SwitchToggle("ao"));
         toggles.Add(SwitchToggle("gtao"));
-        toggles.Add(new Toggle("Dithering", () => host.WorldOptions.Post.Dither, v => host.WorldOptions.Post.Dither = v));
+        toggles.Add(SwitchToggle("dither"));
     }
 
     /// <summary>
@@ -2834,12 +2641,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 gpuCapture.Abort();
                 _gpuCaptureRequested = true;
             }
-            if (host.ScreenshotRequested && host.AgentChannel.ShotPath is not null && ++host.ShotNoFrame >= 30)
-                host.AgentChannel.ControlShotFailed("the frame cannot be drawn (window minimised or device lost)");
+            host.AgentChannel.FrameNotDrawn();
             Thread.Sleep(1);
             return true;
         }
-        host.ShotNoFrame = 0;
+        host.AgentChannel.FrameDrawn();
         (_shotFrame, host.ScreenshotRequested) = (host.ScreenshotRequested, false);
         _bench.FrameBegun();
         if (!_bench.Active) host.DebugMenu.Profiler?.BeginFrame();   // the play benchmark runs the stage clock itself
@@ -3335,11 +3141,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Trails.UpdateTrails();
         host.Wakes.UpdateWakes();
         host.Splashes.UpdateSplashes(host.CameraSync.ViewAspect);
-        host.Modding.UpdateModHits();
-        host.Modding.UpdateModFrames();
-        host.Modding.UpdateModProjectiles();
-        host.Modding.UpdateModEffects();
-        host.Modding.UpdateModFaults();
+        host.Modding.UpdateModsFrame();
         if (_characters is not null)
         {
             _characters.Look = Meitou.Game.Rendering.Characters.PreviewLook.Of(host.WorldOptions.Post);

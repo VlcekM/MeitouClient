@@ -326,7 +326,7 @@ sealed class GameLoop(GameHost host)
         // --log-spikes: the run's allocations by type (the runtime's samples, one per ~100 KB), printed with the summary.
         using var spikeGc = SpikeLog.Enabled ? new BenchGcListener() : null;
         CreateSettingsPanel();
-        ApplyUserConfig();
+        SettingsLink.ApplyUserConfig(host, host.Player);
         ApplySavedGraphics();
         host.AgentChannel.SettingsPanel = _panel;
         host.AgentChannel.InitControl();
@@ -534,92 +534,14 @@ sealed class GameLoop(GameHost host)
             // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
             FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGenerationLoaded,
                 host.Config.FrameGenerationMethod, _hdrAtStart),
-            ModSettings = () => host.Modding.SettingsGroups(),
-            ModFolders = host.Modding.EnabledModFolders,
-            AudioChanged = host.Sound.AudioSettingsChanged,
-            AudioDevices = host.Sound.AudioDevices,
-            AudioDeviceChanged = host.Sound.AudioDeviceChanged,
-            GameplayChanged = host.Saves.ApplyGameplay,
-            SkinRaceList = host.Scene.Database is { } raceDb ? CharacterRenderer.PersonRaces(raceDb) : [],
-            SkinRacesChanged = () => { if (host.Gpu.Characters is { } chars) chars.SkinRaces = host.Config.SkinRaces; },
-            CameraRotateSpeedChanged = ApplyCameraRotateSpeed,
-            CameraChanged = () => host.Config.ApplyCamera(host.Session.Camera.Settings),
-            TutorialsChanged = on => { if (host.Saves.Tutorials is { } t) t.Enabled = on; },
-            ResetTutorials = () => host.Saves.Tutorials?.Reset(),
-            // The settings that reach into the running world's systems.
-            AttackSlotsChanged = slots => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.UseAttackSlots(slots)),
-            LateDefencesChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.LateDefences = on),
-            GunnerFacingChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.GunnerFacesBarrel = on),
-            PunchReachChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.PunchReachFix = on),
-            AnimalMovesChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.AnimalMovesFix = on),
-            TurretAssaultChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.TurretAssault = on),
-            IndoorShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(combat => combat.IndoorTargetsNeedSight = on),
-            WorldSwitchChanged = (s, on) => s.Set(host.Session.World, on),
-            TimeSpeedsChanged = () => host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed),
-            AnimalsPickUpChanged = on => EachSystem<Simulation.Player.PlayerSystem>(players => players.AnimalsPickUp = on),
-            OffscreenChanged = ApplyOffscreenSettings,
-            NoDiskWrites = host.GameOptions.Benchmark is not null,   // nor the look presets beside meitou.user.json
         };
-    }
-
-    /// <summary>
-    /// Runs <paramref name="act"/> on each of the world's systems of type <typeparamref name="T"/>.
-    /// </summary>
-    void EachSystem<T>(Action<T> act)
-    {
-        foreach (var system in host.Session.World.Systems.OfType<T>()) act(system);
-    }
-
-    /// <summary>
-    /// The offscreen world's settings into the population and production systems.
-    /// </summary>
-    void ApplyOffscreenSettings()
-    {
-        foreach (var population in host.Session.World.Systems.OfType<Simulation.Population.PopulationSystem>())
-        {
-            (population.KeepRoamers, population.OffscreenFights, population.OffscreenHealing) =
-                (host.Config.KeepRoamers, host.Config.OffscreenFights, host.Config.OffscreenHealing);
-            (population.CampaignAncestorsOnce, population.KeepWild, population.ResidentSchedule) =
-                (host.Config.CampaignAncestorsOnce, host.Config.KeepWild, host.Config.ResidentSchedule);
-            population.OffscreenOverrides = host.Config.OffscreenOverrides;
-            population.KeepDowned = host.Config.KeepDowned;
-        }
-
-        foreach (var production in host.Session.World.Systems.OfType<Simulation.Production.ProductionSystem>())
-            production.UnloadedProduction = host.Config.UnloadedProduction;
-    }
-
-    /// <summary>
-    /// The strategy camera's turn and tilt rate (degrees per second per unit of input), clamped to the Controls slider's range.
-    /// </summary>
-    void ApplyCameraRotateSpeed(float speed) => host.Session.Camera.Settings.RotateSpeedX = host.Session.Camera.Settings.RotateSpeedY =
-        Math.Clamp(speed, UserConfig.MinCameraRotateSpeed, UserConfig.MaxCameraRotateSpeed);
-
-    /// <summary>
-    /// The camera, mouse, font, markers and tutorials as the user set them (the install's settings.cfg where meitou.user.json has none).
-    /// </summary>
-    void ApplyUserConfig()
-    {
-        ApplyCameraRotateSpeed(host.Config.CameraRotateSpeed);
-        host.Config.EdgeScroll ??= Audio.AudioSystem.Setting(host.Install, "Edge scrolling", 1) != 0;
-        host.Config.Tutorials ??= Audio.AudioSystem.Setting(host.Install, "tutorials", 1) != 0;
-        host.Config.SeedCamera(host.Install);
-        host.Config.ApplyCamera(host.Session.Camera.Settings);
-        KeyMap.SwapButtons = host.Config.SwapMouseButtons == true;
-        host.Player.FontSize = host.Config.FontSize ?? Data.Ui.KenshiFontSize.DefaultSetting;
-        host.Player.InterfaceScale = Math.Clamp(host.Config.InterfaceScale, UserConfig.MinInterfaceScale, UserConfig.MaxInterfaceScale);
-        host.Config.MovementMarker ??= Audio.AudioSystem.Setting(host.Install, "Movement marker", 1) != 0;
-        host.Config.RotationMarker ??= Audio.AudioSystem.Setting(host.Install, "Rotation marker", 1) != 0;
-        (host.Player.MovementMarker, host.Player.RotationMarker) = (host.Config.MovementMarker == true, host.Config.RotationMarker == true);
-        host.Saves.Tutorials ??= new TutorialManager(Path.Combine(Directory.GetCurrentDirectory(), TutorialManager.FileName));
-        host.Saves.Tutorials.Enabled = host.Config.Tutorials == true;
-        host.Player.TutorialWindow.ConfigureTutorials(host.Saves.Tutorials);
+        SettingsLink.Connect(_panel, host);
     }
 
     /// <summary>
     /// Whether the command line overrode the texture quality slider <paramref name="label"/> for this run.
     /// </summary>
-    static bool TextureQualityOverridden(string label, string[] args) => label switch
+    internal static bool TextureQualityOverridden(string label, string[] args) => label switch
     {
         WorldFrame.CharacterTextureQualitySlider => args.Contains("--character-texture-quality") || args.Contains("--texture-quality"),
         WorldFrame.TerrainTextureQualitySlider => args.Contains("--terrain-texture-quality") || args.Contains("--texture-quality"),
@@ -1528,8 +1450,7 @@ sealed class GameLoop(GameHost host)
         var pointer = PreparePointer(takeFile);
         host.PlayBench.BenchLap(5);
         if (_display.BeginFrame(size.X, size.Y)) DrawFrame(size, pointer, takeFile);
-        else if (host is { ScreenshotRequested: true, AgentChannel.ShotPath: not null } && ++host.ShotNoFrame >= 30)
-            host.AgentChannel.ControlShotFailed("the frame cannot be drawn (window minimised or device lost)");
+        else host.AgentChannel.FrameNotDrawn();
         if (pointer.Mouse is { } mouse) UpdateItemLabelGrab(mouse, pointer.At);
         UpdateStats(dt);
         _totalFrames++;
@@ -1858,7 +1779,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void DrawFrame(Vector2D<int> size, FramePointer pointer, string? takeFile)
     {
-        host.ShotNoFrame = 0;
+        host.AgentChannel.FrameDrawn();
         host.PlayBench.BenchLap(6);
         long t0 = Stopwatch.GetTimestamp();
         var backbuffer = PrepareTargets(size, takeFile, out var uiTarget);

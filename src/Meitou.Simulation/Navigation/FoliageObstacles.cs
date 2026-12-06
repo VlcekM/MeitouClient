@@ -12,9 +12,11 @@ namespace Meitou.Simulation.Navigation;
 internal sealed class FoliageObstacles : IDisposable
 {
     /// <summary>
-    /// What the navmesh needs of one placed foliage object: where it stands and its collision file or cutter size.
+    /// What the navmesh needs of one placed foliage object: where it stands and its collision file or cutter size; a cutter's mesh path too
+    /// (<see cref="ZoneGeometryGatherer.FoliageTriangles"/> ends its post at the mesh's top).
     /// </summary>
-    internal sealed record FoliageObstacle(Vector3 Position, Matrix4x4 Transform, string? Collision, bool Walkable, float Cutter);
+    internal sealed record FoliageObstacle(Vector3 Position, Matrix4x4 Transform, string? Collision, bool Walkable, float Cutter,
+        string? Mesh = null);
 
     /// <summary>
     /// Zones kept at most; when more would be, all are dropped but the kept ones of the ring being asked for.
@@ -227,7 +229,7 @@ internal sealed class FoliageObstacles : IDisposable
                 if (path.Length == 0)
                 {
                     // The cutter's half size is the record's radius times the instance's scale (FUN_1406cd7f0).
-                    if (cutter > 0) list.Add(new(inst.Position, inst.Transform, null, false, cutter * inst.Scale));
+                    if (cutter > 0) list.Add(new(inst.Position, inst.Transform, null, false, cutter * inst.Scale, inst.Mesh.MeshPath));
                 }
                 else if (path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
                 {

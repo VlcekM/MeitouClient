@@ -94,6 +94,11 @@ sealed class AgentChannel(GameHost host)
     readonly List<ControlSettle> _controlSettles = [];
 
     /// <summary>
+    /// Frames in a row that could not be drawn while a control screenshot waits; at 30 the screenshot is answered with an error.
+    /// </summary>
+    int _framesNotDrawn;
+
+    /// <summary>
     /// The small state diffed every poll tick for events and changed.
     /// </summary>
     sealed record ControlSnap(string Screens, string Screen, string Page, bool Loaded, string Mode, int Selected);
@@ -561,6 +566,21 @@ sealed class AgentChannel(GameHost host)
             ControlShotFailed(e.Message, id);
             return false;
         }
+    }
+
+    /// <summary>
+    /// The loop drew a frame.
+    /// </summary>
+    internal void FrameDrawn() => _framesNotDrawn = 0;
+
+    /// <summary>
+    /// The loop could not draw a frame (the window minimised or the device lost): a control screenshot waiting through 30 of them in a row is
+    /// answered with an error.
+    /// </summary>
+    internal void FrameNotDrawn()
+    {
+        if (!host.ScreenshotRequested || ShotPath is null || ++_framesNotDrawn < 30) return;
+        ControlShotFailed("the frame cannot be drawn (window minimised or device lost)");
     }
 
     /// <summary>

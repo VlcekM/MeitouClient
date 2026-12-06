@@ -379,7 +379,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// Set by the showcase: presets are neither read from nor written to disk.
     /// </summary>
-    internal bool NoDiskWrites { get; init; }
+    internal bool NoDiskWrites { get; set; }
 
     /// <summary>
     /// Opens the menu on the Graphics page's tab <paramref name="tab"/>.
@@ -488,118 +488,118 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// Applies a new attackers-per-target setting to the running combat system.
     /// </summary>
-    public Action<int?>? AttackSlotsChanged { get; init; }
+    public Action<int?>? AttackSlotsChanged { get; set; }
 
     /// <summary>
     /// Applies the late-dodges setting to the running combat system.
     /// </summary>
-    public Action<bool>? LateDefencesChanged { get; init; }
+    public Action<bool>? LateDefencesChanged { get; set; }
 
     /// <summary>
     /// Applies the turret gunner facing fix to the running combat system.
     /// </summary>
-    public Action<bool>? GunnerFacingChanged { get; init; }
+    public Action<bool>? GunnerFacingChanged { get; set; }
 
     /// <summary>
     /// Applies the punch reach fix (<see cref="UserConfig.FixPunchReach"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? PunchReachChanged { get; init; }
+    public Action<bool>? PunchReachChanged { get; set; }
 
     /// <summary>
     /// Applies the indoor shots fix (<see cref="UserConfig.FixIndoorShots"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? IndoorShotsChanged { get; init; }
+    public Action<bool>? IndoorShotsChanged { get; set; }
 
     /// <summary>
     /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? AnimalMovesChanged { get; init; }
+    public Action<bool>? AnimalMovesChanged { get; set; }
 
     /// <summary>
     /// Applies the turret assault fix (<see cref="UserConfig.FixTurretAssault"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? TurretAssaultChanged { get; init; }
+    public Action<bool>? TurretAssaultChanged { get; set; }
 
     /// <summary>
     /// Sets a switch of the world on the running world (<see cref="WorldSwitch"/>) when its toggle or Restore defaults changes it.
     /// </summary>
-    public Action<WorldSwitch, bool>? WorldSwitchChanged { get; init; }
+    public Action<WorldSwitch, bool>? WorldSwitchChanged { get; set; }
 
     /// <summary>
     /// Called when an off-screen switch changes (the config holds the new values).
     /// </summary>
-    public Action? OffscreenChanged { get; init; }
+    public Action? OffscreenChanged { get; set; }
 
     /// <summary>
     /// The Tutorials option changed (the config holds it).
     /// </summary>
-    public Action<bool>? TutorialsChanged { get; init; }
+    public Action<bool>? TutorialsChanged { get; set; }
 
     /// <summary>
     /// The Reset Tutorials button.
     /// </summary>
-    public Action? ResetTutorials { get; init; }
+    public Action? ResetTutorials { get; set; }
 
     /// <summary>
     /// The animals' pick-up switch changed (<see cref="UserConfig.AnimalsPickUp"/>).
     /// </summary>
-    public Action<bool>? AnimalsPickUpChanged { get; init; }
+    public Action<bool>? AnimalsPickUpChanged { get; set; }
 
     /// <summary>
     /// The fast speeds changed (<see cref="UserConfig.FastSpeed"/>, <see cref="UserConfig.FastestSpeed"/>).
     /// </summary>
-    public Action? TimeSpeedsChanged { get; init; }
+    public Action? TimeSpeedsChanged { get; set; }
 
     /// <summary>
     /// Applies a new camera rotation speed (<see cref="UserConfig.CameraRotateSpeed"/>) to the camera.
     /// </summary>
-    public Action<float>? CameraRotateSpeedChanged { get; init; }
+    public Action<float>? CameraRotateSpeedChanged { get; set; }
 
     /// <summary>
     /// A camera option other than the rotation speed changed (invert X / Y, smoothing, move speed, zoom speed; <see cref="UserConfig.ApplyCamera"/>).
     /// </summary>
-    public Action? CameraChanged { get; init; }
+    public Action? CameraChanged { get; set; }
 
     /// <summary>
     /// The person races of the loaded data with their skin default (<c>CharacterRenderer.PersonRaces</c>), listed on Graphics > Skin.
     /// </summary>
-    public IReadOnlyList<(string Id, string Name, bool Default)> SkinRaceList { get; init; } = [];
+    public IReadOnlyList<(string Id, string Name, bool Default)> SkinRaceList { get; set; } = [];
 
     /// <summary>
     /// A race's skin was turned on or off (the config's <see cref="UserConfig.SkinRaces"/> holds it); the game hands it to the character renderer.
     /// </summary>
-    public Action? SkinRacesChanged { get; init; }
+    public Action? SkinRacesChanged { get; set; }
 
     /// <summary>
     /// Called when a Gameplay setting changes (the config holds the new values); the game hands them to the running world.
     /// </summary>
-    public Action? GameplayChanged { get; init; }
+    public Action? GameplayChanged { get; set; }
 
     /// <summary>
     /// Called when an audio slider changes (the config holds the new values); the game applies them to the running sound.
     /// </summary>
-    public Action? AudioChanged { get; init; }
+    public Action? AudioChanged { get; set; }
 
     /// <summary>
     /// The Output device row's choices: the outputs the sound can play on (<see cref="Audio.AudioSystem.OutputDevices"/>); null or empty hides
     /// the row (a host without sound).
     /// </summary>
-    public Func<IReadOnlyList<string>>? AudioDevices { get; init; }
+    public Func<IReadOnlyList<string>>? AudioDevices { get; set; }
 
     /// <summary>
     /// Moves the sound to the newly chosen output (<see cref="UserConfig.AudioDevice"/>).
     /// </summary>
-    public Action? AudioDeviceChanged { get; init; }
+    public Action? AudioDeviceChanged { get; set; }
 
     /// <summary>
     /// The registered settings; read each time the page is drawn, since mods load after the menu may be made.
     /// </summary>
-    public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; init; } = () => [];
+    public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; set; } = () => [];
 
     /// <summary>
     /// The enabled mods' names and folders, in load order: where the look bar finds the look presets mods ship.
     /// </summary>
-    public Func<IReadOnlyList<(string Name, string Folder)>> ModFolders { get; init; } = () => [];
+    public Func<IReadOnlyList<(string Name, string Folder)>> ModFolders { get; set; } = () => [];
 
     #endregion
 
