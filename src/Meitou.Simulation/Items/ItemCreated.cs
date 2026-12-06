@@ -155,18 +155,6 @@ sealed class ItemCreatedObservers : IHookHolder
     /// </summary>
     void Observe(World world, in ItemCreated item)
     {
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].Created(world, item);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, item, static (hook, w, in value) => hook.Created(w, value));
     }
 }

@@ -83,18 +83,6 @@ sealed class RaidObservers : IHookHolder
 
         var raid = new RaidEnd(world.Tick, campaign.Target, campaign.Faction, campaign.Id, campaign.CampaignId,
             outcome, campaign.Reached, campaign.FoughtPlayer);
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].RaidEnded(world, raid);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, raid, static (hook, w, in value) => hook.RaidEnded(w, value));
     }
 }

@@ -47,18 +47,6 @@ sealed class RelationObservers : IHookHolder
     /// </summary>
     void Dispatch(World world, in RelationChange change)
     {
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].RelationChanged(world, change);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, change, static (hook, w, in value) => hook.RelationChanged(w, value));
     }
 }

@@ -44,18 +44,6 @@ sealed class GoodsTakenObservers : IHookHolder
     {
         if (!_hooks.Active) return;
 
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].GoodsTaken(world, take);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, take, static (hook, w, in value) => hook.GoodsTaken(w, value));
     }
 }

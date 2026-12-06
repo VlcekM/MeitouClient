@@ -114,18 +114,6 @@ sealed class DialogueChoiceObservers : IHookHolder
     /// </summary>
     void RunObservers(World world, in DialogueChoiceEvent choice)
     {
-        for (int i = 0; i < _observers.Count; i++)
-        {
-            if (!_observers.Enabled(i)) continue;
-
-            try
-            {
-                _observers[i].ChoicePicked(world, choice);
-            }
-            catch (Exception e)
-            {
-                _observers.Threw(i, e);
-            }
-        }
+        _observers.Notify(world, choice, static (hook, w, in value) => hook.ChoicePicked(w, value));
     }
 }

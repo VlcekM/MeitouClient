@@ -32,18 +32,6 @@ sealed class CombatDefenceObservers : IHookHolder
     {
         if (!_hooks.Active) return;
 
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].Defended(world, defence);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, defence, static (hook, w, in value) => hook.Defended(w, value));
     }
 }

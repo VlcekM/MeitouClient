@@ -32,18 +32,6 @@ sealed class CrimeObservers : IHookHolder
     {
         if (!_hooks.Active) return;
 
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].CrimeNoted(world, crime);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, crime, static (hook, w, in value) => hook.CrimeNoted(w, value));
     }
 }
