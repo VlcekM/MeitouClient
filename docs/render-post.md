@@ -261,11 +261,14 @@ Fire (`ParticleRenderer`'s `Fire`, "Colour, night and particles") takes no fade 
 inside its fuel, nearer to it than the fade's 2 units. **Observed** (the original through the harness against Meitou, the same save and
 camera, 1280x720: the Campfire of the camp at (-44036, -23221), yaw -71, pitch 29, 14.5 units away at 12:20 and 26.6 units away at 01:47):
 one log's inner end stands in the flame's middle, inside the flame emitter's sphere (radius 0.5). The original adds the whole flame over it:
-at noon the end face is (255, 175, 105) under the flame's core and (170, 119, 93) at the flame's edge. With the fade Meitou's flame was
+from 12 units away at 12:52 the end face is (255, 175, 105) under the flame's core and (170, 119, 93) at the flame's edge. With the fade Meitou's flame was
 taken off it and the lit end face showed as a flat (255, 220, 100) patch of 20 by 25 pixels, the same in every frame, by day and by night;
 without it there is no patch, the `fog` switch on or off, and the flame's mean colour (the pixels with red 215 or over and 60 or more over
 blue, six to eight frames) is (252, 208, 129) at noon and (245, 196, 103) at night against the original's (250, 203, 130) and
 (245, 190, 95); with the fade it was (252, 203, 125) and (244, 199, 107).
+Stack's Holy Sinner Torch and Holy Street Torch at 23:40 (the torch camera of [particle-universe](formats/particle-universe.md), eight
+frames with the fade and eight without): the flames keep their size over the bowls, the mean colour of the street torch's surroundings is
+(159, 131, 92) with and (157, 129, 92) without, the pot's (176, 145, 94) and (177, 146, 94).
 **Observed** (the Eye's storm, quarter-size particles): the row of dark beads where the dust meets a dune ridge is fainter.
 The game's sprites are flat (texture × colour × vertex colour × the material's ambient factor) and not fogged, so a dust cloud had one
 brightness in sun and in shade, near and far, and showed through fog banks. With the same switch Meitou lights alpha sprites
