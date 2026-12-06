@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation.Carriers;
 
 namespace Meitou.Game.Rendering.Objects;
 
@@ -24,6 +25,11 @@ sealed class MovingMeshes(ObjectStreamer streamer)
         /// One loose instance per mesh.
         /// </summary>
         public readonly List<ObjectStreamer.Instance> Instances = [];
+
+        /// <summary>
+        /// The carrier the meshes stand on (null: none): cut away with it (<see cref="CutAway"/>).
+        /// </summary>
+        public CarrierId? Carrier;
     }
 
     /// <summary>
@@ -37,6 +43,11 @@ sealed class MovingMeshes(ObjectStreamer streamer)
     readonly List<string> _gone = [];
 
     /// <summary>
+    /// The carriers last cut away (<see cref="CutAway"/>).
+    /// </summary>
+    IReadOnlySet<CarrierId>? _hidden;
+
+    /// <summary>
     /// The number of sets.
     /// </summary>
     public int Count => _slots.Count;
@@ -47,9 +58,10 @@ sealed class MovingMeshes(ObjectStreamer streamer)
     public Dictionary<string, Slot>.ValueCollection Slots => _slots.Values;
 
     /// <summary>
-    /// The set <paramref name="key"/>: <paramref name="meshes"/> (the same list keeps its instances) drawn at <paramref name="transforms"/> this frame.
+    /// The set <paramref name="key"/>: <paramref name="meshes"/> (the same list keeps its instances) drawn at <paramref name="transforms"/>
+    /// this frame, standing on <paramref name="carrier"/> (null: none).
     /// </summary>
-    public void Set(string key, IReadOnlyList<PlacedMesh> meshes, IReadOnlyList<Matrix4x4> transforms)
+    public void Set(string key, IReadOnlyList<PlacedMesh> meshes, IReadOnlyList<Matrix4x4> transforms, CarrierId? carrier = null)
     {
         if (!_slots.TryGetValue(key, out var slot)) _slots[key] = slot = new();
         if (!ReferenceEquals(slot.Meshes, meshes))
@@ -59,7 +71,29 @@ sealed class MovingMeshes(ObjectStreamer streamer)
             foreach (var p in meshes) slot.Instances.Add(streamer.MakeLoose(p));
         }
 
+        slot.Carrier = carrier;
         for (int i = 0; i < slot.Instances.Count; i++) Move(slot.Instances[i], transforms[i]);
+        Cut(slot);
+    }
+
+    /// <summary>
+    /// Once a frame, after the cutaway is worked out: the instances of the sets standing on a carrier in <paramref name="hidden"/> are cut away
+    /// (<see cref="ObjectStreamer.Instance.CutAway"/>), the others not; a set made later goes by the same set (the Metal loop works the cutaway out
+    /// before the mods' frames). Per set a carrier test; no allocation.
+    /// </summary>
+    public void CutAway(IReadOnlySet<CarrierId> hidden)
+    {
+        _hidden = hidden;
+        foreach (var slot in _slots.Values) Cut(slot);
+    }
+
+    /// <summary>
+    /// Cuts <paramref name="slot"/>'s instances away when it stands on a carrier last cut away.
+    /// </summary>
+    void Cut(Slot slot)
+    {
+        bool cut = slot.Carrier is { } carrier && _hidden is { Count: > 0 } hidden && hidden.Contains(carrier);
+        foreach (var inst in slot.Instances) inst.CutAway = cut;
     }
 
     /// <summary>
@@ -110,7 +144,12 @@ sealed class MovingMeshes(ObjectStreamer streamer)
     /// </summary>
     void Drop(Slot slot)
     {
-        foreach (var inst in slot.Instances) streamer.DropLoose(inst);
+        foreach (var inst in slot.Instances)
+        {
+            inst.CutAway = false;
+            streamer.DropLoose(inst);
+        }
+
         slot.Instances.Clear();
         slot.Meshes = null;
     }

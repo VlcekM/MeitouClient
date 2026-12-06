@@ -79,6 +79,11 @@ sealed partial class InteriorView(GameHost host)
     /// </summary>
     internal readonly HashSet<CharacterId> HiddenIndoors = [];
     /// <summary>
+    /// The carriers the mods cut away from view (<see cref="Modding.ModFrame.HiddenCarriers"/>): what stands on their floors is treated as what
+    /// stands above a building's shown floor.
+    /// </summary>
+    internal readonly CarrierCutaway Carriers = new();
+    /// <summary>
     /// The buildings last handed to the simulation as shown (<see cref="WorldSession.ShownInteriors"/>), a new set each time the view changes.
     /// </summary>
     HashSet<string> _published = new(StringComparer.Ordinal);
@@ -172,8 +177,11 @@ sealed partial class InteriorView(GameHost host)
         host.AgentInterior.ApplyForcedFloor();
         ShowViewedFloor();
         ShowHiddenSurface(objects);
+        Carriers.Update(host.Session.CurrentSnapshot);
         PublishShown();
         objects.InteriorView = InteriorFloors;
+        objects.HiddenCarrierSites = Carriers.Sites;
+        objects.Moving.CutAway(Carriers.Hidden);
         objects.CutIntoViewed = host.Config.FixPartsInBuildings;
         objects.CutRainOverViewed = host.Config.FixRainInBuildings;
         objects.KeepHeldGround = host.Config.FixRuinGround;
@@ -182,13 +190,7 @@ sealed partial class InteriorView(GameHost host)
         host.Session.Camera.BasementFloors ??= CameraBasementFloor;
         host.Session.Camera.Features ??= CameraFeature;
         foreach (var c in characters)
-        {
-            var at = host.Characters.TrackedPosition(c);
-            if (ViewedAt(at) is not { } inView) continue;
-
-            int shown = InteriorFloors[inView.PlacementId];
-            if (shown < inView.TopFloor && inView.FloorAt(at) > shown) HiddenIndoors.Add(c.Id);
-        }
+            if (FloorAboveViewed(host.Characters.TrackedPosition(c), null)) HiddenIndoors.Add(c.Id);
         HideInArriving(objects, characters);
         host.GroundItemSync.UpdateGroundVisibility();
     }
@@ -369,7 +371,8 @@ sealed partial class InteriorView(GameHost host)
     static float FlatLengthSquared(Vector3 v) => v.X * v.X + v.Z * v.Z;
 
     /// <summary>
-    /// Whether a place is above the shown floor of a building in the interior view, so what stands there is not drawn (as a character there).
+    /// Whether a place is above the shown floor of a building in the interior view, or on the floor of a carrier cut away from view
+    /// (<see cref="Carriers"/>), so what stands there is not drawn (as a character there).
     /// </summary>
     internal bool AboveViewedFloor(System.Numerics.Vector3 at) => FloorAboveViewed(at, null);
 
@@ -377,8 +380,12 @@ sealed partial class InteriorView(GameHost host)
     /// <see cref="AboveViewedFloor"/> for an object on <paramref name="floor"/> when it is known (a player building placed in another stores it, as
     /// the game tests it), else on the floor of where it stands.
     /// </summary>
-    internal bool FloorAboveViewed(System.Numerics.Vector3 at, int? floor) => ViewedAt(at) is { } inView
-        && InteriorFloors[inView.PlacementId] is var shown && shown < inView.TopFloor && (floor ?? inView.FloorAt(at)) > shown;
+    internal bool FloorAboveViewed(System.Numerics.Vector3 at, int? floor) =>
+        ViewedAt(at) is { } inView
+        && InteriorFloors[inView.PlacementId] is var shown
+        && shown < inView.TopFloor
+        && (floor ?? inView.FloorAt(at)) > shown
+        || Carriers.Hides(at);
 
     /// <summary>
     /// Whether a layout object on <paramref name="floor"/> of <paramref name="building"/> (its placement id) is not drawn, as the object renderer
@@ -552,7 +559,8 @@ sealed partial class InteriorView(GameHost host)
     /// Where a click ray first comes down onto a walkable navmesh surface clear of the terrain (a wall top, a ramp, a deck) within <paramref
     /// name="distance"/>; the terrain and room picks do not see those, so a click there went to the blocked ground under it. A surface inside a
     /// building's rooms and under its ceiling is left to the room pick (it honours the viewed floor); an open deck or roof walk, whether inside or
-    /// above its building's trigger hull, is picked here unless its building is opened and that floor hidden. Null when there is none.
+    /// above its building's trigger hull, is picked here unless its building is opened and that floor hidden, or it is the floor of a carrier cut
+    /// away from view. Null when there is none.
     /// </summary>
     internal System.Numerics.Vector3? SurfaceMoveHit(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float distance)
     {
@@ -573,6 +581,7 @@ sealed partial class InteriorView(GameHost host)
                 // Inside the rooms only under a ceiling: an open deck or roof walk is picked here, unless its building is opened with that floor
                 // hidden above the viewed one (including a deck whose trigger stops under it so standing on it counts as outdoors).
                 if (SurfaceHiddenAround is { } hidden && !hidden.SurfaceCull(at, 0)) continue;
+                if (Carriers.Hides(at)) continue;   // the floor of a carrier cut away from view
                 if (host.ActiveObjects?.InteriorAt(at, InsideMargin) is { } room && (room.Covered(at) || FloorHiddenAt(room, at))) continue;
                 if (!HiddenOpenedSurface(at)) return at;
             }

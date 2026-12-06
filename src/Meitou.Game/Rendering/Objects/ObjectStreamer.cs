@@ -151,6 +151,12 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         /// <c>FarmPlants.PackTint</c>; 0: none.
         /// </summary>
         public float Tint;
+
+        /// <summary>
+        /// A moving mesh on a carrier a code mod has cut away from view this frame (<see cref="MovingMeshes.CutAway"/>): not drawn nor picked, as
+        /// a building's floor above the viewed one; it still casts its shadow.
+        /// </summary>
+        public bool CutAway;
     }
 
     /// <summary>
