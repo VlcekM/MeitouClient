@@ -4605,9 +4605,6 @@ msgstr "Ocioso"
 msgid "Low power"
 msgstr "Pouca energia"
 
-msgid "This machine is switched Off"
-msgstr "Esta máquina está desligada"
-
 msgid "Time:"
 msgstr "Tempo:"
 

@@ -753,6 +753,7 @@ This machine is currently under construction.
 This machine is fully automatic.
 This machine is switched On
 This machine is switched off.
+This machine is switched {1}Off
 This machine is working fine, but due to low power is only operating at {1}{2,num}% {3}of its full potential.
 This machine is working fine.
 This machine will NOT run off of battery power if the main generators should run low or break down.

@@ -367,12 +367,35 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   then given the label's width and the taller text's height (its `setSize` gets the label's width: disassembly at `1406f9d84`), so a value
   ends at 0.99 of W, not 0.96. A button line (`FUN_1406fa4a0`, `DataPanelLine_Button`): the button from `(int)(W x (0.99 - f))`, `(int)(W x f)`
   wide, f the adder's width clamped to 0..0.98 (`FUN_1406f8390`); the `Kenshi_Button2` adder `FUN_1406ff0d0` passes 1, so a building's
-  Dismantle spans 0.01 to 0.99 of W. A progress line without a label (`FUN_1406fb1b0`): bar and centred text from `(int)(W x 0.02)`,
+  Dismantle spans 0.01 to 0.99 of W. Down, the button (`FUN_14073fcb0`, a MyGUI Button in the adder's skin) stands from the line's top,
+  `(int)(H x l x 1.2)` high: H the panel's height, l the panel's line height, which `FUN_1406f62a0` sets to 0.9 of the spacing (a double step),
+  1.2 the button line's +0x14c (`FUN_1406f8390`); so 1.08 of the pitch, taller than a line. A progress line without a label (`FUN_1406fb1b0`): bar and centred text from `(int)(W x 0.02)`,
   `(int)(W x 0.96)` wide. Checked against the original at 1920x1080 (the Grain Silo and its operator above): Dismantle's frame
   x 8 to 228 (a pixel row through it), the Town value's ink ends at x 226, the stats values' at 224 to 225, the operator's State / Goal
   values' at 227, the labels start at 13 and 14; Meitou's Faithful interface draws all of them at the same x. Meitou: `DatapanelRows.Text`,
   `.Button` and `.Progress` for the HUD's text panels (`PanelWideCanvas`) and the code mods' lines under the stats; the other DatapanelGUIs
   keep Meitou's label at 3 % and value right-aligned in 93 % of the panel.
+- Text panel lines down after a button (**Verified**, decompile, 2026-12-06): a DatapanelGUI stands its lines on the fixed rows while its flag
+  +0x130 is set (clearing the panel, `FUN_1406fd9a0`, sets it). Adding a line whose type (+0x118) is not 0, a text line's (`FUN_1406f7370`), clears
+  it (`FUN_1406fd4e0`): a button line is 4 (`FUN_1406f8390`), a progress line 0xb (`FUN_1406f8990`); so does a line whose label is over 1.5 row
+  pitches high. That line itself still takes its fixed row; from then on `FUN_1406f7cb0` places each line at the previous line's bottom (slot 11
+  `FUN_1406f6ae0`: its widgets' lowest bottom) as a share of the panel's height, which the line cuts back to whole pixels. A button line's
+  widgets are its button and its label, which `FUN_1406fa4a0` sizes to the button's height, so its bottom is its top plus the button's height;
+  a text line's is its top plus its text's height (`FUN_1406f9ab0` sizes the label to the taller text). **Observed** at 1920x1080 (an
+  unfinished Generator II in the player's outpost: Town, Dismantle, PAUSE CONSTRUCTION): Dismantle's frame y 851 to 870, PAUSE CONSTRUCTION's 871
+  to 890, 20 px apart where the rows are about 19; Dismantle on a Weapon Smith (Town, Crafting, Dismantle) 870 to 889; Meitou's Faithful
+  interface draws the same rows. Meitou: `DatapanelRows.ButtonHeight` and `.Tops` for the DatapanelGUIs' button lines; after a text line
+  that follows a button Meitou keeps the fixed rows' step instead of the text's height.
+- Switch lines (**Verified**, decompile and `data/gui`, 2026-12-06): `FUN_1406ff190` adds a button line in the template `Kenshi_TickButton2`
+  (`kenshi_templates.xml`: root skin `Kenshi_TickButton1Skin`, `Kenshi_StandardFont_Medium`, centred) at width 1, so it spans 0.01 to 0.99 of
+  the panel as Dismantle does, captioned with its text. Its only callers (call scan of the exe) are `UseableStuff::getGUIPower`
+  (`FUN_140307bf0`), for its Battery and Power lines, each then set to the selected state while `_recievesBatteryPower` (+0x3b4) / `power on`
+  (+0x3b5) is set; every other line adder of the panels (the furnace's `Active:`, `Open to public:`, Dismantle) passes `Kenshi_Button2`.
+  The skin (`kenshi_skins.xml`, 108 x 26, `Kenshi_UI.png`): a 20 px left column with the light, the rest a dark bar with 4 px borders;
+  `normal` the light dark and the caption 0.4 0.38 0.357 (#66615b), `normal_checked` the light lit and the caption 0.69 0.678 0.596
+  (#b0ad98), pushed the same piece in both. **Observed** at 1920x1080 (a finished Generator II and a Weapon Smith III in the player's outpost):
+  the switches' frames x 8 to 228, a Weapon Smith's Battery y 1003 to 1025 and Power 1026 to 1048, a generator's Power y 1003 to 1025, Meitou's
+  Faithful interface draws the generator's Power switch on and off at the same pixels. Meitou: `HudLine.Switched`, drawn by `PlayerInterface.AddLineSwitch`.
 - Text panels (**Verified**, decompile of the HUD update and its line-panel class "DatapanelGUI", 2026-10-14): `NameText`, `StateText`, `StatsText`
   and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label and a value aligned right, both from 3 % of the
   width and 96 % wide (see Text panel lines across), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are

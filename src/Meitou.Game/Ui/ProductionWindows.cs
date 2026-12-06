@@ -1371,23 +1371,23 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The player's machine's power buttons: a consumer's Battery toggle, then Power.
+    /// The player's machine's power switches (<c>UseableStuff::getGUIPower</c> <c>FUN_140307bf0</c>, section 6): a consumer's Battery, then Power, each a
+    /// full-width switch line (<see cref="PlayerInterface.HudLine.Switched"/>).
     /// </summary>
     static void AddPowerToggles(MachineSnapshot m, PowerView toggled, List<PlayerInterface.HudLine> stats)
     {
         if (toggled.Kind == PowerKind.Consumer)
         {
-            stats.Add(new("Battery", toggled.GetsBattery ? "On" : "Off", PlayerInterface.MainColour,
-                toggled.GetsBattery ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour,
-                Loc.Tr(toggled.GetsBattery
-                    ? "This machine will run off of battery power if the main generators should run low or break down."
-                    : "This machine will NOT run off of battery power if the main generators should run low or break down."),
-                "meitou:machine-battery", ButtonWidth: 0.3f));
+            var batteryTip = Loc.Tr(toggled.GetsBattery
+                ? "This machine will run off of battery power if the main generators should run low or break down."
+                : "This machine will NOT run off of battery power if the main generators should run low or break down.");
+            stats.Add(new("", "Battery", Tooltip: batteryTip, Action: "meitou:machine-battery") { Switched = toggled.GetsBattery });
         }
 
+        // Off, the tooltip's Off is in the Title colour (the tag DAT_141f49298).
         bool on = m.Wind?.PowerOn ?? toggled.PowerOn;
-        stats.Add(new("Power", on ? "On" : "Off", PlayerInterface.MainColour, on ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour,
-            Loc.Tr(on ? "This machine is switched On" : "This machine is switched Off"), "meitou:machine-power", ButtonWidth: 0.3f));
+        var powerTip = on ? Loc.Tr("This machine is switched On") : Loc.Tr("This machine is switched {1}Off", TooltipRuntime.TitleTag);
+        stats.Add(new("", "Power", Tooltip: powerTip, Action: "meitou:machine-power") { Switched = on });
     }
 
     /// <summary>

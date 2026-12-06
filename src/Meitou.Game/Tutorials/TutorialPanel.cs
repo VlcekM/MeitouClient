@@ -529,7 +529,7 @@ sealed class TutorialPanel(PlayerInterface player)
             TutorialHighlight.Portraits => Named("SquadPanel"),
             TutorialHighlight.PanelStats => Named("NamePanel"),
             TutorialHighlight.PanelStatsBottom => Named("StatsPanel"),
-            TutorialHighlight.PanelStatsBottomPowerButton => Line("Power"),
+            TutorialHighlight.PanelStatsBottomPowerButton => Where(c => c.Action == "meitou:machine-power"),
             TutorialHighlight.PanelStatsBottomWorkers => Line("Workers"),
             TutorialHighlight.PanelMedical => Named("MedicalPanel"),
             TutorialHighlight.PanelMedicalStatus => Named("StatusPanel"),

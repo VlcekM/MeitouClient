@@ -702,7 +702,7 @@ sealed class HudPanels(PlayerInterface player)
             var modButtons = player.BuildingSelection.ModButtons.Lines(focus);
             PlayerInterface.HudLine[] statsLines = modButtons.Length == 0 ? stats : [.. stats, .. modButtons];
             var rows = PanelRows(controls, StatsTextScroll.Panel, DatapanelRows.DefaultPerScreen);
-            var scrolled = StatsScroll.Arrange(controls, rows.Top(statsLines.Length));
+            var scrolled = StatsScroll.Arrange(controls, PlayerInterface.LineTops(rows, statsLines)[^1]);
             player.AddLines(controls, StatsTextScroll.Panel, statsLines, rows.Pitch, LinePixels, top: -(scrolled?.Scroll ?? 0),
                 view: scrolled?.View, rows: rows);
 

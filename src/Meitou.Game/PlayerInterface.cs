@@ -671,6 +671,12 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         public string? Argument { get; init; }
 
         /// <summary>
+        /// With a value, the button line is a switch: a <c>Kenshi_TickButton2</c> (the DatapanelGUI adder <c>FUN_1406ff190</c>) captioned
+        /// <see cref="Value"/>, its light lit and caption bright while true (MyGUI's selected state).
+        /// </summary>
+        public bool? Switched { get; init; }
+
+        /// <summary>
         /// The line's tooltip user strings (the HUD's Fixed tooltip), null for none; a text tooltip wins over rows.
         /// </summary>
         public Dictionary<string, string>? TipProperties => Tooltip is { Length: > 0 } tip ? UiTooltips.TextProperties(Loc.Tr(tip), "fixed")
@@ -715,12 +721,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         var clip = view is { } cut ? host.Clip?.Intersect(cut) ?? cut : host.Clip;
         var labelProperties = Face(font, fontPixels);
         var valueProperties = valueFont is null ? labelProperties : Face(valueFont, valuePixels);
+        var tops = rows is { } panelRows ? LineTops(panelRows, lines) : null;
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
             var tipProperties = line.TipProperties;
             // A DatapanelGUI's lines stand on whole pixels, down and across (FUN_1406f9ab0).
-            float rowTop = rows?.Top(i) ?? i * rowHeight;
+            float rowTop = tops?[i] ?? i * rowHeight;
             var row = new UiRect(area.X, area.Y + top + rowTop, area.Width, rowHeight);
             bool across = rows is { PanelWideCanvas: true };
             var text = TextBox(row, across, rows is not null);
@@ -730,7 +737,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
                 continue;
             }
 
-            var button = line.Action is null ? text : LineButtonBox(row, text, line, across);
+            var button = line.Action is null ? text : LineButtonBox(row, text, line, across, rows);
             if (line.Action is { } action)
             {
                 AddLineButton(controls, $"{panel}-button-{i}", button, line, action, valueProperties, tipProperties, clip);
@@ -754,6 +761,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             return properties;
         }
     }
+
+    /// <summary>
+    /// Each of <paramref name="lines"/>' tops in a DatapanelGUI's <paramref name="rows"/>, then the list's end
+    /// (<see cref="Ui.DatapanelRows.Tops"/>; a line with an action is a button line).
+    /// </summary>
+    internal static float[] LineTops(Ui.DatapanelRows rows, IReadOnlyList<HudLine> lines) =>
+        rows.Tops(lines.Count, i => lines[i].Action is not null);
 
     /// <summary>
     /// The first control named <paramref name="name"/>, or null.
@@ -794,21 +808,23 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// Where a button line's button stands in the panel-wide <paramref name="row"/>: as the original's button lines when
+    /// Where a button line's button stands in the panel-wide <paramref name="row"/>: across, as the original's button lines when
     /// <paramref name="across"/> (<see cref="Ui.DatapanelRows.Button"/>, the widest without a label), else across the line's
-    /// <paramref name="text"/> box without a label and over its right <see cref="HudLine.ButtonWidth"/> with one.
+    /// <paramref name="text"/> box without a label and over its right <see cref="HudLine.ButtonWidth"/> with one; down, from the row's top
+    /// <see cref="Ui.DatapanelRows.ButtonHeight"/> high in a DatapanelGUI's <paramref name="rows"/>, else inset a pixel in the row.
     /// </summary>
-    static UiRect LineButtonBox(UiRect row, UiRect text, HudLine line, bool across)
+    static UiRect LineButtonBox(UiRect row, UiRect text, HudLine line, bool across, Ui.DatapanelRows? rows)
     {
+        var box = rows is { } panelRows ? row with { Height = panelRows.ButtonHeight } : row with { Y = row.Y + 1, Height = row.Height - 2 };
         float share = line.Label.Length == 0 ? 1 : line.ButtonWidth;
         if (across)
         {
             var (left, width) = Ui.DatapanelRows.Button(row.Width, share);
-            return row with { X = row.X + left, Width = width };
+            return box with { X = row.X + left, Width = width };
         }
 
         float wide = Math.Clamp(share, 0.1f, 1);
-        return text with { X = text.X + text.Width * (1 - wide), Width = text.Width * wide };
+        return box with { X = text.X + text.Width * (1 - wide), Width = text.Width * wide };
     }
 
     /// <summary>
@@ -818,11 +834,31 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     void AddLineButton(List<UiControl> controls, string name, UiRect button, HudLine line, string action, Dictionary<string, string> face,
         Dictionary<string, string>? tipProperties, UiRect? clip)
     {
+        if (line.Switched is { } on)
+        {
+            AddLineSwitch(controls, name, button, line, action, on, face, tipProperties, clip);
+            return;
+        }
+
         var buttonProperties = LineProperties(face, "Center", line.ValueColour ?? MyGuiColours.InkText, tipProperties);
 
         // Kenshi_Button2 is a template (kenshi_templates.xml) whose root widget has the Kenshi_Button1Skin skin.
-        controls.Add(new(name, "Button", button with { Y = button.Y + 1, Height = button.Height - 2 }, Loc.Tr(line.Value), action,
-            "Kenshi_Button1Skin", true, buttonProperties, Vector4.Zero, Argument: line.Argument ?? "", Clip: clip));
+        controls.Add(new(name, "Button", button, Loc.Tr(line.Value), action, "Kenshi_Button1Skin", true, buttonProperties, Vector4.Zero,
+            Argument: line.Argument ?? "", Clip: clip));
+    }
+
+    /// <summary>
+    /// A switch line's button (<see cref="HudLine.Switched"/>): Kenshi_TickButton2 is a template whose root widget has the Kenshi_TickButton1Skin
+    /// skin; its light and caption colour are the skin's own (normal: dark, caption #66615b; normal_checked: lit, caption #b0ad98).
+    /// </summary>
+    void AddLineSwitch(List<UiControl> controls, string name, UiRect button, HudLine line, string action, bool on,
+        Dictionary<string, string> face, Dictionary<string, string>? tipProperties, UiRect? clip)
+    {
+        var properties = LineProperties(face, "Center", null, tipProperties);
+        properties["Checked"] = on ? "true" : "false";
+        properties["StateSelected"] = on ? "true" : "false";
+        controls.Add(new(name, "Button", button, Loc.Tr(line.Value), action, "Kenshi_TickButton1Skin", true, properties, Vector4.Zero,
+            Argument: line.Argument ?? "", Clip: clip));
     }
 
     /// <summary>
@@ -841,15 +877,16 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// A line part's properties: <paramref name="face"/>, its alignment and colour, then the line's tooltip, in one map sized for them all.
+    /// A line part's properties: <paramref name="face"/>, its alignment and colour (null: the skin's), then the line's tooltip, in one map sized for
+    /// them all.
     /// </summary>
-    static Dictionary<string, string> LineProperties(Dictionary<string, string> face, string align, string colour,
+    static Dictionary<string, string> LineProperties(Dictionary<string, string> face, string align, string? colour,
         Dictionary<string, string>? tipProperties)
     {
-        var properties = new Dictionary<string, string>(face.Count + 2 + (tipProperties?.Count ?? 0));
+        var properties = new Dictionary<string, string>(face.Count + 4 + (tipProperties?.Count ?? 0));
         foreach (var (key, value) in face) properties[key] = value;
         properties["TextAlign"] = align;
-        properties["TextColour"] = colour;
+        if (colour is not null) properties["TextColour"] = colour;
         if (tipProperties is not null) foreach (var (key, value) in tipProperties) properties[key] = value;
 
         return properties;

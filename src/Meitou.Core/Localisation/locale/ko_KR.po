@@ -3442,9 +3442,6 @@ msgstr "이 Meitou 버전에는 Metal이 포함되어 있지 않습니다. Vulka
 msgid "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
 msgstr "이 Meitou 버전에는 Metal 렌더러도 Vulkan 로더도 없습니다. 새 버전이나 MoltenVK를 설치하세요."
 
-msgid "This machine is switched Off"
-msgstr "이 기계는 꺼져 있습니다"
-
 msgid "This save file is currently in use and cannot be deleted"
 msgstr "이 저장 파일은 사용 중이라 삭제할 수 없습니다"
 

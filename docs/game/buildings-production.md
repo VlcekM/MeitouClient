@@ -1227,7 +1227,8 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
 - **Power toggles** (`UseableStuff::getGUIPower` `FUN_140307bf0`, **Verified**): for a player-owned machine whose power figure is not 0, the selection panel's bottom part (section 6)
   gets, for a consumer, a "Battery" toggle (`_recievesBatteryPower`, tooltip "This machine will run off of battery power if the main generators should run low or break down."
   / "...will NOT run off..."), then for every such machine a "Power" toggle (`powerOn`; "This machine is switched On" / "This machine is switched {1}Off"). A click
-  (vfunc 161 `FUN_140297a60`, shared by every machine class) flips `powerOn`, sets the Wwise switch `Generator` to `On` / `Off` and posts `UI_Generator` on the GUI object. Meitou: `SetMachinePower`; the bar's green/red On/Off look is an engine choice.
+  (vfunc 161 `FUN_140297a60`, shared by every machine class) flips `powerOn`, sets the Wwise switch `Generator` to `On` / `Off` and posts `UI_Generator` on the GUI object. Both toggles
+  are switch lines (`Kenshi_TickButton2`, [ui-screens](ui-screens.md) "Switch lines"); the `{1}` of the Off tooltip is the Title colour tag. Meitou: `SetMachinePower`.
 - **No outpost** (Meitou only): a consumer whose building is NO_TOWN (`Machine.NoTown`) shows `Outpost: None` (Bad) among its
   power lines, with a tooltip telling the player to rebuild it inside the town range ring. On no frame its demand stays 0, so the
   original draws no Power line and gives no hint.

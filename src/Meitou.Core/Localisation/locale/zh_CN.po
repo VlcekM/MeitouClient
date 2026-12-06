@@ -5140,9 +5140,6 @@ msgstr "闲置"
 msgid "Low power"
 msgstr "电力不足"
 
-msgid "This machine is switched Off"
-msgstr "此机器已关闭"
-
 msgid "Time:"
 msgstr "时间："
 
