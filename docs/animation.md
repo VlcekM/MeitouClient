@@ -298,6 +298,13 @@ game's own callers (talk tasks, town stalkers, alarm investigation) are not draw
 
 ## Shape notation and factors
 
+**30 bones only** (**Verified**, disassembly of `@ 14052e6c0`): after `Entity::getSkeleton`, the function compares `Skeleton::getNumBones`
+with 30 at `@ 14052e878`; any other count jumps to the epilogue (`@ 1405306b0`), so no bone is shaped. Every slider and stat value below
+needs a skeleton with exactly 30 bones (the human one). Posture, neck set and shoulder set are clips ([Posture sliders](#posture-sliders))
+and work on any skeleton (**Observed**, character editor with the 60-bone skeletons of
+[`Guild Escort Contracts.mod`](formats/ogre-skeleton.md#animation-links)). Meitou has the same gate: `CharacterRigs.Shape` and `Reshape`
+return no shape unless `SkeletonRig.BoneCount` is `CharacterShape.HumanBoneCount`.
+
 **Verified formula body** from14052e6c0; stat-field identity matching remains **Observed**.
 Sliders*0.01; lerp(a,t)=1+(a-1)*t, vector multiplication component-wise, bone-local XYZ.
 M=(max(strength,weapon-smith,armour-smith)/100-0.2)/0.79, unclamped. Starvation

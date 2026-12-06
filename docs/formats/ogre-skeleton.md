@@ -54,10 +54,13 @@ An `ANIMATION_LINK` names another skeleton file whose clips the skeleton plays: 
 links in order, tracks by bone handle (**Verified**, OgreMain `Skeleton::_getAnimationImpl`, [animation files](../animation.md#animation-files)).
 **Observed** (read with `OgreSkeletonReader`: base data and the 234 workshop items of #1418): every link has scale 1, and no linked skeleton
 found has links of its own.
-`Guild Escort Contracts.mod` (workshop 3798671709) gives Greenlanders and Scorchlanders `human_male_fingers.mesh` / `human_female_fingers.mesh`,
-whose 45-bone skeletons (the 30 body bones plus fingers) hold one animation and link `male_skeleton.skeleton` / `female_skeleton.skeleton` for
-the rest. Meitou (`SkeletonRig.Clip`) follows the links by file name as a body's own skeleton is found, and a linked skeleton's own links too, 8 deep
-at most (engine choice), at scale 1; without them those bodies have no clip at all (a carried one hangs straight off the shoulder, #1418).
+`Guild Escort Contracts.mod` (workshop 3798671709) gives Greenlanders and Scorchlanders `human_male_fingers.mesh` / `human_female_fingers.mesh`.
+Their skeletons have 60 bones: handles 0-29 named and parented as in `male_skeleton.skeleton` / `female_skeleton.skeleton`, then 30 finger
+bones, each parented to a lower handle. They hold three animations of their own and link that vanilla skeleton for the rest (**Verified**,
+`OgreSkeletonReader`, the item as installed in December 2026; earlier versions had 45 bones). With more than 30 bones they get no
+[body shape](../animation.md#shape-notation-and-factors) unless a plugin changes the count. Meitou (`SkeletonRig.Clip`) follows the links by
+file name as a body's own skeleton is found, and a linked skeleton's own links too, 8 deep at most (engine choice), at scale 1; without them
+those bodies have no clip at all (a carried one hangs straight off the shoulder, #1418).
 
 ### Meshes and skeletons
 
