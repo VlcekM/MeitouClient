@@ -64,9 +64,13 @@ static class ModWorldStateSave
     }
 
     /// <summary>
-    /// The values <paramref name="world"/> holds for the records of <paramref name="owned"/>, in string id order.
+    /// The values the mod set in <paramref name="world"/> on the records of <paramref name="owned"/> (its own, whether or not a later mod's answer
+    /// the state), in string id order.
     /// </summary>
     public static IEnumerable<KeyValuePair<string, bool>> ValuesOf(Simulation.World world,
-        IReadOnlyDictionary<string, Simulation.Factions.ModWorldState> owned) =>
-        world.ModStatesOrNull?.All.Where(v => owned.ContainsKey(v.Key)) ?? [];
+        IReadOnlyDictionary<string, Simulation.Factions.ModWorldState> owned)
+    {
+        foreach (var record in owned.Keys.Order(StringComparer.Ordinal))
+            if (owned[record].Value(world) is { } value) yield return new(record, value);
+    }
 }

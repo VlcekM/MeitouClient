@@ -463,29 +463,41 @@ public sealed partial class CombatSystem
     /// </summary>
     TargetCandidate CandidateOf(World world, in Choice q, int c, CharacterCold tc, bool protect)
     {
-        var prev = world.Characters.Previous;
-        int i = q.Self;
         ref readonly var o = ref _read[c];
         int attackers = AttackerCount(world, c) + (q.Pending is { } pending ? pending.GetValueOrDefault(c) : 0);
-        float dx = prev[c].Position.X - prev[i].Position.X;
-        float dz = prev[c].Position.Z - prev[i].Position.Z;
+
+        // +10 for one on the AI task's target (the protectee) that does not fight it back, with under two attackers (FUN_14059e300).
+        bool guards = (protect || q.Protectee >= 0 && o.TargetSlot == q.Protectee && _read[q.Protectee].TargetSlot != c) && attackers < 2;
+        return CandidateOf(world, q.Self, q.Cold, q.Current, c, tc, attackers, guards);
+    }
+
+    /// <summary>
+    /// The facts of candidate <paramref name="c"/> (<paramref name="tc"/>, fought by <paramref name="attackers"/>) for the chooser
+    /// <paramref name="chooser"/> (<paramref name="chooserCold"/>, whose current target is <paramref name="current"/>, -1 none), as a fighter's
+    /// choice and a turret's (<see cref="TargetChoiceKind.Turret"/>) give them to the target score filters.
+    /// </summary>
+    TargetCandidate CandidateOf(World world, int chooser, CharacterCold chooserCold, int current, int c, CharacterCold tc, int attackers,
+        bool protect)
+    {
+        var prev = world.Characters.Previous;
+        ref readonly var o = ref _read[c];
+        float dx = prev[c].Position.X - prev[chooser].Position.X;
+        float dz = prev[c].Position.Z - prev[chooser].Position.Z;
         return new TargetCandidate
         {
-            Current = c == q.Current,
-            ChooserHasTarget = q.Current >= 0,
+            Current = c == current,
+            ChooserHasTarget = current >= 0,
             Staggered = o.StumbleClip >= 0 && world.Tick < o.StunUntil,
             Attackers = attackers,
-            ChooserAttacks = c == q.Current,
+            ChooserAttacks = c == current,
             Taunt = Orders.Has(tc, CharacterOrders.Taunt),
             Passive = Orders.Has(tc, CharacterOrders.Passive),
-
-            // +10 for one on the AI task's target (the protectee) that does not fight it back, with under two attackers (FUN_14059e300).
-            Protect = (protect || q.Protectee >= 0 && o.TargetSlot == q.Protectee && _read[q.Protectee].TargetSlot != c) && attackers < 2,
+            Protect = protect,
             Distance = MathF.Sqrt(dx * dx + dz * dz),
             Fighting = o.TargetSlot >= 0,
             Gunner = tc.Gunning is not null,
             Crippled = IsCrippled(tc),
-            Peaceful = o.TargetSlot < 0 && Relations is { } relations && !AggroSystem.IsEnemy(relations, tc.Faction, q.Cold.Faction),
+            Peaceful = o.TargetSlot < 0 && Relations is { } relations && !AggroSystem.IsEnemy(relations, tc.Faction, chooserCold.Faction),
             GettingUp = CharacterFacts.GettingUp(tc, world.Tick),
         };
     }

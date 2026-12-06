@@ -394,10 +394,12 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// Tells every <see cref="IWorldReady"/> system, in system order, that the world is ready to run (<paramref name="fromSave"/>: loaded from a
     /// save, else a new game); one that throws is logged and the rest are still told, and a mod's is stopped with the player's notice
-    /// (<see cref="ModSystemFaults.Fault"/>). Between ticks, before the first.
+    /// (<see cref="ModSystemFaults.Fault"/>). Between ticks, before the first. The saved status effects' modifier terms are put back first
+    /// (<see cref="Bodies.StatusEffects.SetTerms(World)"/>), so the systems see them.
     /// </summary>
     public void TellReady(bool fromSave)
     {
+        Bodies.StatusEffects.SetTerms(this);
         for (int k = 0; k < _systems.Count; k++)
         {
             if (_systems[k] is not IWorldReady ready) continue;

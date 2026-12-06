@@ -112,7 +112,7 @@ sealed class ModRegistrations
     /// <summary>
     /// The status effects, in registration order, each with its stat amounts as copied when the mod asked.
     /// </summary>
-    public List<(StatusEffect Effect, StatusEffectModifier[] Modifiers)> StatusEffects { get; } = [];
+    public List<(StatusEffect Effect, StatusEffectModifier[] Modifiers, StatusEffectTerm[] Terms)> StatusEffects { get; } = [];
     /// <summary>
     /// The player interface extensions.
     /// </summary>
@@ -275,10 +275,6 @@ sealed class ModRegistry
     /// </summary>
     readonly Dictionary<(ModCodeKind Kind, int Code), string> _owners = BuiltInCodes();
     /// <summary>
-    /// The owner of each item record's use, by record string id.
-    /// </summary>
-    readonly Dictionary<string, string> _itemUseOwners = new(StringComparer.Ordinal);
-    /// <summary>
     /// The owner of each mod job type.
     /// </summary>
     readonly Dictionary<Data.Gameplay.Ai.TaskType, string> _jobTypeOwners = [];
@@ -289,7 +285,7 @@ sealed class ModRegistry
     /// <summary>
     /// The world states mods claimed, by WORLD_EVENT_STATE string id.
     /// </summary>
-    readonly Dictionary<string, Simulation.Factions.ModWorldState> _worldStates = new(StringComparer.Ordinal);
+    readonly List<Simulation.Factions.ModWorldState> _worldStates = [];
     /// <summary>
     /// The mod and name each world's mod system was made under (weakly held, gone with the world).
     /// </summary>
@@ -460,8 +456,8 @@ sealed class ModRegistry
         foreach (var source in r.CombatMoves) Simulation.CombatMoves.Add(new ModCombatMove(mod, source));
         foreach (var (record, handler) in r.ItemUses)
         {
-            _itemUseOwners[record] = mod;
-            Simulation.ItemUses[record] = Guarded(mod, record, handler);
+            var guarded = Guarded(mod, record, handler);
+            Simulation.ItemUses[record] = Simulation.ItemUses.TryGetValue(record, out var earlier) ? Chained(earlier, guarded) : guarded;
         }
         foreach (var (type, name) in r.JobTypes)
         {
@@ -490,7 +486,7 @@ sealed class ModRegistry
         foreach (var source in r.LookExtras) Data.Characters.ModLooks.AddExtras(mod, source);
         foreach (var meter in r.Meters) ModMeters.Add(meter);
         foreach (var skill in r.Skills) ModSkills.Add(skill);
-        foreach (var (effect, modifiers) in r.StatusEffects) StatusEffects.Add(effect, modifiers);
+        foreach (var (effect, modifiers, terms) in r.StatusEffects) StatusEffects.Add(effect, modifiers, terms);
         Ui.AddRange(r.Ui);
         foreach (var (extension, folder) in r.UiFolders) UiFolders[extension] = folder;
         foreach (var extension in r.Ui) UiOwners[extension] = mod;
@@ -500,7 +496,7 @@ sealed class ModRegistry
         Objects.Take(r.Objects);
         foreach (var state in r.WorldStates)
         {
-            _worldStates[state.Record] = state;
+            _worldStates.Add(state);
             global::Meitou.Simulation.Factions.ModWorldStates.Claim(state);
         }
         foreach (var action in r.KeyActions)
@@ -521,15 +517,14 @@ sealed class ModRegistry
     /// <summary>
     /// The world states mods claimed.
     /// </summary>
-    public IReadOnlyCollection<Simulation.Factions.ModWorldState> WorldStates => _worldStates.Values;
+    public IReadOnlyCollection<Simulation.Factions.ModWorldState> WorldStates => _worldStates;
 
     /// <summary>
-    /// Throws when another mod (or this one) claimed the world state <paramref name="record"/> already.
+    /// Throws when this mod claimed the world state <paramref name="record"/> already (other mods may: the latest in load order with a value
+    /// answers).
     /// </summary>
-    public void CheckWorldStateFree(string record, ModRegistrations pending, string mod)
+    public static void CheckWorldStateFree(string record, ModRegistrations pending, string mod)
     {
-        if (_worldStates.TryGetValue(record, out var owner))
-            throw new InvalidOperationException($"World state '{record}' is claimed by mod '{owner.Owner}'.");
         if (pending.WorldStates.Any(s => s.Record == record))
             throw new InvalidOperationException($"World state '{record}' is claimed twice by mod '{mod}'.");
     }
@@ -546,12 +541,10 @@ sealed class ModRegistry
     }
 
     /// <summary>
-    /// Throws when another mod (or this one) handles the use of <paramref name="record"/> already.
+    /// Throws when this mod handles the use of <paramref name="record"/> already (other mods may: <see cref="Chained"/>).
     /// </summary>
-    public void CheckItemUseFree(string record, ModRegistrations pending, string mod)
+    public static void CheckItemUseFree(string record, ModRegistrations pending, string mod)
     {
-        if (_itemUseOwners.TryGetValue(record, out var owner))
-            throw new InvalidOperationException($"The use of item '{record}' is taken by mod '{owner}'.");
         if (pending.ItemUses.ContainsKey(record))
             throw new InvalidOperationException($"The use of item '{record}' is registered twice by mod '{mod}'.");
     }
@@ -607,6 +600,13 @@ sealed class ModRegistry
         _owners[(kind, code)] = mod;
         add();
     }
+
+    /// <summary>
+    /// Two mods' uses of one record, the <paramref name="earlier"/> in load order first: the <paramref name="later"/> is asked only when the earlier
+    /// lets the click go on and the item is still in the inventory.
+    /// </summary>
+    static ItemUseHandler Chained(ItemUseHandler earlier, ItemUseHandler later) => use =>
+        earlier(use) || use.Inventory.All().Contains(use.Item) && later(use);
 
     /// <summary>
     /// The handler with its throws caught: a mod's fault is logged and the click counts as used, so the item stays where it is.

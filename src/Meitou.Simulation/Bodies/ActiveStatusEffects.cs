@@ -20,6 +20,12 @@ public sealed class ActiveStatusEffects
     public int Count => _effects.Count;
 
     /// <summary>
+    /// Whether the held effects' <see cref="StatusEffect.Terms"/> are on the character's modifier set: false when read from a save until
+    /// <see cref="SetTerms(World, CharacterId)"/> puts them there (a save keeps only the effects; the set is the world's).
+    /// </summary>
+    internal bool TermsSet { get; private set; } = true;
+
+    /// <summary>
     /// Every effect held, by id.
     /// </summary>
     public IEnumerable<ActiveStatusEffect> All => _effects.Values;
@@ -49,7 +55,35 @@ public sealed class ActiveStatusEffects
         if (!_effects.Remove(id)) return false;
 
         stats.ModifiersOrNull?.RemoveAll(StatusEffects.ModifierPrefix + id);
+        stats.TableModifiers?.RemoveAll(StatusEffects.ModifierPrefix + id);
         return true;
+    }
+
+    /// <summary>
+    /// Puts every held registered effect's terms on the modifier set of <paramref name="who"/>, this character (<see cref="TermsSet"/>); the set
+    /// is made only when an effect has terms. A character not in the world this tick is left for the next step.
+    /// </summary>
+    internal void SetTerms(World world, CharacterId who)
+    {
+        if (!world.Characters.TryResolveNext(who, out _)) return;
+
+        TermsSet = true;
+        ModifierSet? set = null;
+        foreach (var a in _effects.Values)
+        {
+            if (StatusEffects.EntryOf(a.Id) is not { Terms.Length: > 0 } entry) continue;
+
+            set ??= world.Modifiers.ForCharacter(who);
+            SetTerms(entry, a.Stacks, set);
+        }
+    }
+
+    /// <summary>
+    /// Sets <paramref name="entry"/>'s terms for <paramref name="stacks"/> stacks on <paramref name="set"/> under the effect's key.
+    /// </summary>
+    internal static void SetTerms(StatusEffectEntry entry, int stacks, ModifierSet set)
+    {
+        foreach (var t in entry.Terms) set.Set(entry.Effect.ModifierKey, t.Target, t.Op, t.At(stacks), t.Priority);
     }
 
     /// <summary>
@@ -180,10 +214,12 @@ public sealed class ActiveStatusEffects
     }
 
     /// <summary>
-    /// After a load: holds each registered effect's stacks to its rule and sets its stat amounts on <paramref name="stats"/>.
+    /// After a load: holds each registered effect's stacks to its rule and sets its stat amounts on <paramref name="stats"/>; its terms wait for the
+    /// world (<see cref="TermsSet"/>).
     /// </summary>
     void Settle(CharacterStats stats)
     {
+        TermsSet = false;
         for (int k = 0; k < _effects.Count; k++)
         {
             var a = _effects.GetValueAtIndex(k);
