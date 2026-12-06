@@ -331,7 +331,11 @@ the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad
 House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim is asked at the aim's height (the leader's, or the door point's; `MovementSystem.AskFollowPath`), so it
 ends on the surface there within reach of that height, else on the surface nearest it, never on the follower's own level (**Observed**, #1951,
 #1981: resolved from the follower's height, guards' slots in or beside Slave Master Haga's sunken house, one over no navmesh, were taken on the
-ground above it, and the guards ran up and down the ramp outside, the 20 test flipping at its top).
+ground above it, and the guards ran up and down the ramp outside, the 20 test flipping at its top). Engine choice: a slot whose surface there
+(`GroundHeight` from the leader's height) is over 20 off the leader's height is replaced by the leader's position (`MovementSystem.OffLeadersFloor`)
+(**Observed**, #2051's save, the Ancient Lab's ramp beside its shaft: a slot over the shaft had its path end on the level 31 below, within the goal's
+40 slack; followers walked down until the 20 test sent them back up, and the squad jostled on the ramp for good; one steering straight at the slot
+walked off the ramp's edge and stood on the level below, under its leader).
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),

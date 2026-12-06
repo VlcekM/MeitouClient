@@ -1388,6 +1388,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         bool shutOut = door is not null;
         if (door is { } outside) slotPos = outside;
 
+        // A slot with no surface on the leader's floor: the follower aims at the leader itself (see OffLeadersFloor).
+        if (!shutOut && OffLeadersFloor(world.Walkability, slotPos, aimHeight)) slotPos = leadAt;
+
         // A leader on another storey (the Hub Storm House's roof above it): the follower's own floor under its slot would be "there", so it
         // takes a path to the leader itself, on the leader's floor, and the climb counts in its distance (engine choice; the original's
         // Task_Follow on stacked floors is Unknown).
@@ -1413,6 +1416,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (direct && !otherFloor && cold.FollowPathTime <= 0) SteerStraight(ref n, cold, slotPos, busy);
         else AskFollowPath(ref n, cold, flags, busy, slotPos, away, otherFloor ? lead.Position.Y : aimHeight);
     }
+
+    /// <summary>
+    /// Whether a follower's slot has no surface within <see cref="FloorSlack"/> of the leader's floor (<paramref name="floorY"/>), the test the
+    /// other-storey rule makes (engine choice). A slot over a lab's shaft beside its ramp had its path end on the level below, 31 down: the follower
+    /// walked down until the leader counted as on another storey, climbed back towards it and turned again, and the squad jostled on the ramp for
+    /// good; steering straight at the slot, one walked off the ramp's edge (<b>Observed</b>, #2051's save, the Ancient Lab's ramp).
+    /// </summary>
+    static bool OffLeadersFloor(IWalkability walk, Vector2 slot, float floorY) =>
+        MathF.Abs(walk.GroundHeight(slot.X, slot.Y, floorY) - floorY) > FloorSlack;
 
     /// <summary>
     /// A plain follower keeps its drawn distance from the target, on its own side or behind the target when they coincide.
