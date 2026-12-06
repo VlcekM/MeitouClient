@@ -6123,6 +6123,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "기절한 아군을 데려가는 습격자나 노예상을 보면 캐릭터들이 맞서 싸웁니다. 게임에서는 아무도 반응하지 않아, 습격자가 기지에 들어와 모두가 보는 앞에서 부상당한 캐릭터를 데려갈 수 있습니다."
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "따라가는 동료도 반격함"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "누군가를 따라가라는 명령을 받은 캐릭터가 자신이 공격받으면 따라가기를 멈추고 반격합니다. 게임에서는 따라가는 대상이 공격받을 때까지 계속 따라가며 공격을 받기만 합니다."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "출혈 중일 때만 '죽어감'"
 

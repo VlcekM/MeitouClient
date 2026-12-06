@@ -6956,6 +6956,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "你的角色一旦看到劫掠者或奴隶贩子扛走你昏迷的角色，就会与之战斗。原版游戏中没有人会反应，劫掠者可以走进你的基地，当着所有人的面扛走受伤的角色。"
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "跟随者会还手"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "被命令跟随他人的角色在自己遭到攻击时会停止跟随并还手。原版游戏中，它会继续跟随并挨打，直到被跟随的人遭到攻击。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "仅在流血时显示“垂死”"
 

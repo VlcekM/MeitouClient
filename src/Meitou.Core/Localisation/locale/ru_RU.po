@@ -6129,6 +6129,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "Ваши персонажи нападают на налётчиков или работорговцев, уносящих одного из ваших персонажей без сознания, как только их заметят. В игре никто не реагирует, поэтому налётчик может зайти на вашу базу и унести раненого персонажа у всех на глазах."
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "Следующие за кем-то дают отпор"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Персонаж, которому велели следовать за кем-то, перестаёт следовать и даёт отпор, когда нападают на него самого. В игре он продолжает идти следом и пропускает удары, пока не нападут на того, за кем он идёт."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "«При смерти» только при кровотечении"
 

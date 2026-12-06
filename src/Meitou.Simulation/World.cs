@@ -493,6 +493,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool KidnapRescueFix { get; set; } = true;
     /// <summary>
+    /// A player character's follow order ends when the follower itself is under melee attack, so it fights back (Fixes settings, Meitou;
+    /// <see cref="Ai.FollowerSelfDefence"/>); off, only an attack on the followed character ends it, as in the game (docs/game/ai-tasks.md
+    /// "Precedence", #2062).
+    /// </summary>
+    public bool FollowerDefenceFix { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose, no hurt-part hold over it (Fixes settings, Meitou); off, it holds its wounds
     /// there as the game does (docs/animation.md "Injury holds").
     /// </summary>

@@ -690,6 +690,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixKidnapRescue { get; set; } = true;
     /// <summary>
+    /// A follower under attack ends its follow order and fights back (Fixes settings; off: it keeps following until the followed character is
+    /// attacked, as in the game; docs/game/ai-tasks.md "Precedence").
+    /// </summary>
+    public bool FixFollowerDefence { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose (Fixes settings; off: it holds its wounds there, as the game does;
     /// docs/animation.md "Injury holds").
     /// </summary>

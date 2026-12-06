@@ -780,6 +780,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone.",
             Toggle: new("Kidnappers are fought", () => menu.Config.FixKidnapRescue,
                 v => menu.SetWorldSwitch(WorldSwitch.KidnapRescue, v), Remaster: true, OnOff: true)));
+        result.Add(new("Followers fight back",
+            "A character told to follow someone stops following and fights back when it is attacked itself. "
+            + "In the game it keeps following and takes the hits until the one it follows is attacked.",
+            Toggle: new("Followers fight back", () => menu.Config.FixFollowerDefence,
+                v => menu.SetWorldSwitch(WorldSwitch.FollowerDefence, v), Remaster: true, OnOff: true)));
         result.Add(new("Prisoners hold still",
             "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. "
             + "In the game it clutches its wounds there instead.",

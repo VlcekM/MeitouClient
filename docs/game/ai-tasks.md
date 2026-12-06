@@ -1305,7 +1305,9 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   An attack on the follower alone does not end it (**Verified**, same harness, `kh track`: four of a ten-man squad on open desert ordered to
   Follow its leader, a spawned Dust Bandit squad provoked through its dialogue): a follower with 1 to 3 threats on its own list, taking hits,
   kept goal 31 and front 31/1 for about 9 s while the leader's list was empty, and for 3 s more after the leader's filled; then every
-  follower's deque emptied at once and it took 32 Self preservation or 15 Protect allies.
+  follower's deque emptied at once and it took 32 Self preservation or 15 Protect allies. Meitou fix (Fixes page `Followers fight back`, on by
+  default, `World.FollowerDefenceFix`, `Ai.FollowerSelfDefence`): a player character's running follow order also ends when the follower's own
+  `+0x2b0` is set, so it fights by 32 as when its leader is attacked (#2062).
 - **Threat tests of order rows** (**Verified** against the transcribed registry `TaskDataTable`, list B read row by row): of the player's order rows only 146 Turret gunner tests a
   threat (`!158`, its own +0x2b0; no row provides it, so the plan fails while a melee attacker is within 40 and the order waits in the queue). 225 / 246 lift, 2 Building, 95 Repairing,
   96 Demolishing, 87 Operating, 97 Training, 124 Hauling, 150 Prospecting, 25 / 249 First aid / Splinting, 26 Looting, 69 Putting down, 98 Sleeping, 76 / 201 Lockpicking, 108, 110,

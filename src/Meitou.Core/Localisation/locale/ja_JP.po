@@ -6123,6 +6123,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "気絶した仲間を運び去ろうとする襲撃者や奴隷商人を見つけると、あなたのキャラクターが戦います。ゲームでは誰も反応しないため、襲撃者が拠点に入り込み、皆の目の前で負傷したキャラクターを連れ去れてしまいます。"
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "追従中の仲間も反撃する"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "誰かに追従するよう命じられたキャラクターは、自分が攻撃されると追従をやめて反撃します。ゲームでは、追従している相手が攻撃されるまで、追従を続けて攻撃を受け続けます。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "出血中のみ「瀕死」"
 

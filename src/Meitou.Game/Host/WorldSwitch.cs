@@ -34,6 +34,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.KidnapRescueFix, (w, on) => w.KidnapRescueFix = on);
 
     /// <summary>
+    /// "Followers fight back" (<see cref="UserConfig.FixFollowerDefence"/>, <see cref="World.FollowerDefenceFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FollowerDefence = new(c => c.FixFollowerDefence, (c, on) => c.FixFollowerDefence = on,
+        w => w.FollowerDefenceFix, (w, on) => w.FollowerDefenceFix = on);
+
+    /// <summary>
     /// "Prisoners hold still" (<see cref="UserConfig.FixPrisonPose"/>, <see cref="World.PrisonPoseFix"/>).
     /// </summary>
     internal static readonly WorldSwitch PrisonPose = new(c => c.FixPrisonPose, (c, on) => c.FixPrisonPose = on,
@@ -152,7 +158,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch[] All =
     [
-        BenchFacing, SeatBeds, WokenCarry, KidnapRescue, PrisonPose, CagedAnimals, BagSearch,
+        BenchFacing, SeatBeds, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
         AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot,

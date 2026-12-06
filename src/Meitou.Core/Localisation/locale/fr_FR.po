@@ -6126,6 +6126,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "Tes personnages combattent les pillards ou les esclavagistes qui emportent l'un de tes personnages assommés, dès qu'ils les voient. Dans le jeu, personne ne réagit : un pillard peut entrer dans ta base et emporter un personnage blessé sous les yeux de tous."
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "Les suiveurs se défendent"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Un personnage à qui l'on a dit de suivre quelqu'un cesse de le suivre et se défend quand il est lui-même attaqué. Dans le jeu, il continue de suivre et encaisse les coups jusqu'à ce que celui qu'il suit soit attaqué."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Mourant seulement en cas de saignement"
 

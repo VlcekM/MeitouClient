@@ -774,7 +774,8 @@ public static class PlayerOrders
         if (q.Front is not { } front || front.Started && !Runs(world, slot, front)) return null;
 
         bool running = front.Started;
-        bool ends = running && (ListTests.OrderDone(world, slot, front, true) || RowEnds(world, slot, front));
+        bool ends = running && (ListTests.OrderDone(world, slot, front, true) || RowEnds(world, slot, front)
+            || FollowerSelfDefence.Ends(world, slot, front));
         if (ends) return (front, true);
 
         bool leaves = OrderDesire.Of(world, slot, front) is <= 0 || !running && ListTests.OrderDone(world, slot, front, false);
