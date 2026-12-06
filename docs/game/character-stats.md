@@ -734,8 +734,11 @@ Stomach, two arms, two legs, two forelegs):
 **Verified** (decompilation, `MedicalSystem` setup `FUN_14064e410`): the parts are gathered from a map keyed by their LOCATIONAL_DAMAGE record, each with a
 byte key = table[`body part type`] (`0x1416fc42c`: torso 10, leg 30, arm 20, head 0) + 1 when `collapse part` is 2 or 0x10 (right), sorted ascending
 (`FUN_14065d8e0`) into the part array. That array is the medical panel's row order, `parts[0]` the editor's "Hit Points", and the order saves write: head, torso,
-left then right arm (forelegs too), left then right leg. Parts with one key (chest, stomach) keep the map's order, which is keyed by pointer (vanilla shows stomach first). Meitou: `MedicalState.Create` and `ReadSave` sort the parts by `BodyPartTemplate.MedicalOrder`, ties in `combat anatomy` (or saved) order, so
-the stomach comes first; the panel, splinting's "first part", the hit table and saves all use that list.
+left then right arm (forelegs too), left then right leg. Parts with one key (chest, stomach) keep the map's order, which is keyed by pointer, so it differs per character: **Verified** by the `sid1` of every
+character in an original-written save (many towns): chest 1221, stomach 1067, both orders within one squad file. Meitou: `MedicalState.Create` and
+`ReadSave` sort the parts by `BodyPartTemplate.MedicalOrder`, ties in `combat anatomy` (or saved) order, so the stomach comes first; splinting's "first
+part", the hit table and saves use that list. The medical panel (`WorldPublish.HealthPartsOf`) shows ties with no `affects move speed` first: chest
+above stomach (#2080).
 
 #### Bodies of other shapes (Meitou)
 

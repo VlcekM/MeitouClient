@@ -181,6 +181,14 @@ public sealed record MachineData
     public bool IsStorageBuilding => IsStorage && Function == ResourceStorageFunction;
 
     /// <summary>
+    /// Whether the original makes this a <c>ProductionBuilding</c>, which its vfunc <c>0x2f8</c> cast returns (<b>Verified</b>, the building factory
+    /// <c>FUN_14057cc70</c> by <c>function</c> and the classes' vtables): 1 and 4 <c>ProductionBuilding</c>, 2 <c>StorageBuilding</c>, 10
+    /// <c>CraftingBuilding</c>, 14 <c>FurnaceBuilding</c>, 26 <c>RainCollectorBuilding</c>; a function 13 general storage or a research bench is not.
+    /// </summary>
+    public bool IsProductionBuilding => Function is MineFunction or RefineryFunction or ResourceStorageFunction or CraftBench.CraftingFunction
+        or ItemFurnaceFunction or RainCollectorFunction;
+
+    /// <summary>
     /// Whether the storage takes an item of this record and type when the AI looks for a storage to fill or haul to (<c>FUN_1402988c0</c>,
     /// <b>Verified</b>): the record type is <see cref="ItemTypeLimit"/>, and the item is listed when there is a <see cref="StorageLimit"/>.
     /// </summary>
