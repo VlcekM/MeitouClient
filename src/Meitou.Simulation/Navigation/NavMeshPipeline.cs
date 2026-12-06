@@ -36,6 +36,7 @@ internal static class NavMeshPipeline
         var exterior = ZoneNavMeshBuilder.Build(geometry, settings, out times);
         exterior.Surfaces = new NavSurfaces(NavSurfaces.From(geometry, geometry.ZoneMin, geometry.ZoneMax));
         exterior.Terrain ??= geometry.Ground;
+        exterior.PortalWidths = NavPortalMeasure.Measure(exterior, geometry, settings);
         if (!interiors) return exterior;
 
         var watch = Stopwatch.StartNew();

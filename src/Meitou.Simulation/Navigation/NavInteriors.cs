@@ -119,6 +119,7 @@ internal static class NavInteriors
             BuildingIds = buildingIds.Count > 0 ? [.. buildingIds] : null,
             BuildingOf = buildingIds.Count > 0 ? [.. buildingOf] : null,
             CodePoints = exterior.CodePoints,
+            PortalWidths = exterior.PortalWidths,
             Surfaces = new NavSurfaces([.. (exterior.Surfaces?.Corners ?? []).Concat(interiors.SelectMany(i => i.Mesh.Surfaces?.Corners ?? []))]),
             Terrain = exterior.Terrain,
             Heights = ZoneNavMesh.HeightsOf(heights),

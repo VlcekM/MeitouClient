@@ -216,8 +216,21 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   copies it as its radius. So a small animal (a Bonedog pup: footprint 10 x its size, 0.35..0.85 by age) passes stairs and doorways an adult of its race does not.
   Meitou: path requests (`MovementSystem`, `Fighting`) and the sweep take `CombatSteering.Radius` (footprint x `ScaleK`); **Observed** (#1006, `probe walk`):
   a Bonedog pup ordered to a shack's floor 1 stopped on floor 0 with the unscaled radius and climbs the stair with it.
+- <a id="measured-portals"></a>**Measured portals** (engine choice, `NavPortalMeasure`, `NavPortalWidths`): a triangle marks every cell it touches, so a
+  collision shape's hole in the mesh stands outside the shape by up to a cell x (|nx| + |nz|) of its face (2.8 at 45°) and a passage between two shapes
+  comes out narrower than it is; the original's generator cuts the triangles, and its search asks a diameter of 8 ("Gate codes"). For every exterior
+  portal shorter than 12 whose two ends are wall vertices within 1.5 cells of two different convex shapes (`NavSolid`; each shape's outline is that of
+  its part from 1 to the agent height over the vertex), the distance between the shapes is the portal's width when it is more than the edge's length (at
+  most the length + 3 cells). The widths are cached with the mesh; the search and the gate flood (`NavQuery.Clears`) read one where the edge's length is
+  too short for two wall ends. Measuring takes 13..25 ms of a zone's build (the six zones of #2039's save, 540..2100 ms each). **Observed** (#2039, the issue's save with its mods, zone 52.40, `meitou-tools probe --nav` and the gathered shapes): at
+  the west end of a player's wall line the box of wall piece `436-zone52.40-INGAME` and the box of a placed `Rock_MenhirType_01` (`446-`, a mod building
+  whose part takes `booze_barrels_three.xml` as its collision) stand 9.1 apart, and the portal between them, (93798,38278) to (93802,38284), is 7.2
+  long. No radius-4 walker passed, so the walled base read as sealed with no gate route (town centre code 7, outside 0) and raiders took goal 270 on
+  the nearest wall: 724 wall blows in 12 000 ticks. With the width 9.1 the flood joins inside and outside (code 0), raiders run goal 216 and no wall is
+  struck. In the original (harness, same save and mods) no raider took goal 270, and a Skeleton Bandit on its way in was tracked at (93947,38153)
+  outside the wall, (93801,38284) in that gap, then (93839,38329) inside.
 - <a id="wide-walkers"></a>**Wide walkers** (engine choice, `NavAgent.SqueezeRadius`, `NavAdapter.FindPath`): Meitou's portal test reads the edge's
-  length, which the triangulation sets, not the passage's width. A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path is asked again at 4.5, so it takes a route that fits it where there is one and
+  length, which the triangulation sets, not the passage's width (but for the [measured portals](#measured-portals)). A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path is asked again at 4.5, so it takes a route that fits it where there is one and
   every passage the kept mesh holds otherwise. **Observed** (#1367 save, zone 18.35, `probe path --nav`): the neck at the foot of the ramp up to Squin
   beside Bughouse `18.35:11-rebirth-INGAME` (-62208,16555) is 9.2 across from the steep hole's corner to the roof's edge in Meitou's mesh, 9.0 in the
   original's tile. Its edge there is 10.2 in Meitou's mesh (radius 5.0 at most), 13 in the original's. The player's Bonedog (radius 5.9) got no path to
@@ -511,7 +524,7 @@ no standing sample moves at a load (`SeatHeight`).
 **Interiors are one tile** (engine choice): in the zone's 48-cell tiles a stair across a tile line inside a building comes out cut (Stack's Longhouse
 `19.29:6-`; the two tiles' contours put their vertices at different heights along the ramp). <a id="interior-cells"></a>**Interior cells** (engine
 choice, `NavMeshPipeline.InteriorSettings`): interiors are built at half the zone's cell size (1 unit), the settings counted in cells scaled to keep their size
-in units (region areas, edge length, door inflation; the simplification error stays 1.3 cells, now 1.3 units). A triangle marks every cell it touches, so at 2 units furniture grew by up to 2 on each side; the original's generator works on the triangles and
+in units (region areas, edge length, door inflation; the simplification error stays 1.3 cells, now 1.3 units). A triangle marks every cell it touches, so at 2 units furniture grew by up to 2 on each side (2.8 across a face at 45°); the original's generator works on the triangles and
 does not shrink its mesh (`characterWidthUsage` BLOCK_EDGES, Generator table). **Observed** (#1340, the issue's save, Squin Watchtower `18.35:27-rebirth-INGAME`
 with the General Shop layout, `meitou-tools probe path --nav` and the gathered geometry): on floor 2 a safe and a chest stand 10.4 apart, but the portal
 between them came out 7.2 wide, under a radius-4 walker's 8; it and a wall-side strip cut floor 2 into pockets, so moves across the floor and from the
@@ -1412,7 +1425,7 @@ the rules above from the door's first collision box (`ZoneGeometryGatherer.AddGa
 triangles and the terrain) and the zone mesh keeps them (`ZoneNavMesh.GateSides`, cached). Faces are kept polygons, door faces `NavArea.Door`
 polygons, interior sections the interior polygons. Differences: the face at a point is the lowest polygon above it, which meets a polygon up to 5 under the point (Meitou's surfaces follow the
 ground within a few units either way); the connection test is `NavQuery`'s A* (100 000 iterations) for a `NavAgent` of the footprint radius with door polygons
-closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`); the flood applies the 100 000-step cap but not
+closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`, with the [measured portals](#measured-portals)); the flood applies the 100 000-step cap but not
 the byte caps; an unjoined border edge is open only toward a zone with no mesh loaded (Meitou's stitching leaves short gaps across loaded borders: Stack's
 yard on the 19.29 / 20.29 border); gates are listed by zone (X, then Z), then as gathered. `IGateRegions.CodeAt` reads an object's code at a
 position: `getGateCode`, except that every interior polygon takes its building's own code, as a character inside a building does (**Verified**,
