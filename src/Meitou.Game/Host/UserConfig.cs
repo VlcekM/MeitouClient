@@ -759,6 +759,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixTalkOverStarter { get; set; } = true;
     /// <summary>
+    /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
+    /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
+    /// </summary>
+    public bool FixFreedThanks { get; set; } = true;
+    /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
     /// docs/optional-fixes.md "Slave hunger flickers at the floor").

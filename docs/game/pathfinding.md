@@ -1416,7 +1416,11 @@ The original labels the walkable ground by the gates (**Verified** structure, de
   ([dialogue](dialogue.md#conditions), DC 58).
 - **Gate states** (`FUN_1402eebb0`, `FUN_1402eb070`): a map keyed by the pair (smaller code | larger << 8); several gates between one pair keep the lowest
   state (**Verified**); routes through several gates are as bad as their worst gate, best route kept (**Observed**). Same code → 0, either -1 → -1.
-  Gate state 1 open or broken, 2 closed, 3 locked (**Observed**). `FUN_1402ebdd0` finds the gate a route between two codes leaves by.
+  Gate state 1 open or broken, 2 closed, 3 locked (**Observed**). `FUN_1402ebdd0` finds the gate to deal with on a route between two codes
+  (**Verified**, decompile): with the codes linked directly, the nearest intact gate between them whose door is not open; else it searches back from
+  the target's code and recurses from the first code the walker reaches through open gates (state 1), so the gate it gives is the first one on the
+  route that is not open. Behind an open outer gate it gives the shut inner one (#2059: raiders stood outside an outpost whose outer gate was open
+  and inner gate locked). Meitou: `LockSystem.RouteState`'s `first` (on an open route, the gate it leaves by).
 - **Readers in play**: the spawn-inside-walls repair of a squad's activation (`FUN_1404ffad0`, **Verified**, [factions](factions-squads-towns.md#town-residents)); DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS ([gates](locks.md#cutting-and-breaking-285--185-cut-286--186-break)), the run-away score
   ([combat](combat.md)). Wall termites reads the pass's town list but is disabled ([walls](buildings-production.md#walls)).
 

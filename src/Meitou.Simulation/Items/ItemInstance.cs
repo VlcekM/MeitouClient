@@ -24,9 +24,9 @@ public sealed class ItemInstance
     public string Name { get; init; } = "";
     /// <summary>
     /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>, the record's name, for this item's
-    /// <see cref="ModTag"/>). Display only: anything the game decides reads <see cref="Name"/>.
+    /// <see cref="Tags"/>). Display only: anything the game decides reads <see cref="Name"/>.
     /// </summary>
-    public string ShownName() => ShownText.Record(Record, Name, ShownText.RecordName, ModTag);
+    public string ShownName() => ShownText.Record(Record, Name, ShownText.RecordName, Tags);
     /// <summary>
     /// The item's type: its record's, or <see cref="FcsRecordType.Blueprint"/> for a blueprint.
     /// </summary>
@@ -165,10 +165,31 @@ public sealed class ItemInstance
     /// </summary>
     public string Uniform { get; set; } = "";
     /// <summary>
-    /// A code mod's mark on this item (docs/modding.md "Item use"), such as the character a note names; empty: none. Saved, copied with the item,
-    /// and items with different marks never stack.
+    /// The code mods' marks on this item as stored (<see cref="Meitou.Content.ItemTags"/>): the shared <see cref="ModTag"/> and each mod's own
+    /// (<see cref="TagOf"/>); empty: none. Saved, copied with the item, and items whose marks differ never stack. Set only by the engine, so it
+    /// is always in the stored form; mods change it through <see cref="ModTag"/> and <see cref="SetTag"/>.
     /// </summary>
-    public string ModTag { get; set; } = "";
+    public string Tags { get; internal set; } = "";
+    /// <summary>
+    /// The shared mark on this item (docs/modding.md "Item use"), such as the character a note names; empty: none. Every mod reads and writes the
+    /// same one, so one mod's replaces another's; a mod's own mark is <see cref="TagOf"/> and <see cref="SetTag"/>.
+    /// </summary>
+    public string ModTag
+    {
+        get => Meitou.Content.ItemTags.Shared(Tags);
+        set => Tags = Meitou.Content.ItemTags.WithShared(Tags, value);
+    }
+
+    /// <summary>
+    /// The mark the mod <paramref name="mod"/> (its manifest id) put on this item; empty: none.
+    /// </summary>
+    public string TagOf(string mod) => Meitou.Content.ItemTags.Of(Tags, mod);
+
+    /// <summary>
+    /// Sets the mod <paramref name="mod"/>'s own mark on this item (empty removes it), beside the shared mark and other mods' marks; from the mod's
+    /// system outside the parallel phases, as <see cref="ModTag"/>.
+    /// </summary>
+    public void SetTag(string mod, string value) => Tags = Meitou.Content.ItemTags.With(Tags, mod, value);
     /// <summary>
     /// The COLOR_DATA it is dyed with (the save key <c>color sid</c>; empty: none): its record's <c>color</c> when made, else the scheme of the first
     /// wearer (<see cref="Meitou.Data.Gameplay.ItemColours"/>).
@@ -369,7 +390,7 @@ public sealed class ItemInstance
         Level = Level,
         Crafter = Crafter,
         Uniform = Uniform,
-        ModTag = ModTag,
+        Tags = Tags,
         ColourId = ColourId,
         ItemFunction = ItemFunction,
         Quality = Quality,

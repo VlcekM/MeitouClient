@@ -7110,6 +7110,12 @@ msgstr "无视环境台词直接交谈"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "即使旁人正在对某人说话，你也可以与其交谈。原版游戏中，在说话者讲完之前点击交谈没有任何反应。"
 
+msgid "Freed prisoners always thank you"
+msgstr "获释的囚犯总会道谢"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "刚和囚犯说完话就放他出来，他也会向你道谢，并在主动提出时加入你。原版游戏中，只要他的最后一句话还显示着，他就一言不发，被放出后呆站在原地。"
+
 msgid "Steady slave hunger"
 msgstr "奴隶饥饿度保持稳定"
 

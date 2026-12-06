@@ -6277,6 +6277,12 @@ msgstr "주변 대사 중에도 대화하기"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "주변 인물이 상대에게 대사를 말하고 있는 동안에도 말을 걸 수 있습니다. 게임에서는 말하는 사람이 끝낼 때까지 대화를 클릭해도 아무 일도 일어나지 않습니다."
 
+msgid "Freed prisoners always thank you"
+msgstr "풀려난 포로는 항상 감사 인사를 한다"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "대화한 직후에 풀어 준 포로도 감사 인사를 하고, 합류를 제안하면 동료가 됩니다. 게임에서는 마지막 대사가 아직 표시되는 동안 아무 말도 하지 않고, 풀려난 자리에 서 있기만 합니다."
+
 msgid "Steady slave hunger"
 msgstr "노예 배고픔 수치 안정화"
 
