@@ -30,11 +30,6 @@ namespace Meitou.Game.Ui;
 sealed class ProductionWindows(PlayerInterface player)
 {
     /// <summary>
-    /// A DatapanelGUI's rows per screen height: a panel of height h fits (int)(55 x h / the screen's) rows (FUN_1406fce20's default).
-    /// </summary>
-    internal const int DataRowsPerScreen = 55;
-
-    /// <summary>
     /// The site whose machine window is shown (null: none), and a site whose window the player closed (not reopened until the selection changes).
     /// </summary>
     internal string? ShownMachine, ClosedMachine;
@@ -1777,15 +1772,14 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A description DatapanelGUI's lines (<see cref="Title.FrontendScreens.AddDatapanel"/>'s geometry): rows of 0.94 / (int)(55 x its height / the
-    /// screen's) of its height from 0.03 of it down.
+    /// A description DatapanelGUI's lines, in its rows (<see cref="DatapanelRows"/>, the default count).
     /// </summary>
     void DatapanelLines(List<UiControl> controls, string panel, IReadOnlyList<PlayerInterface.HudLine> lines)
     {
         if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
 
-        float view = host.Bounds.Height;
-        player.AddLines(controls, panel, lines, 0.94f / Math.Max(1, (int)(DataRowsPerScreen * view / Math.Max(1, player.Height))) * view, top: 0.03f * view);
+        var rows = DatapanelRows.For(host.Bounds.Height, DatapanelRows.DefaultPerScreen, player.Height);
+        player.AddLines(controls, panel, lines, rows.Pitch, rows: rows);
     }
 
     /// <summary>

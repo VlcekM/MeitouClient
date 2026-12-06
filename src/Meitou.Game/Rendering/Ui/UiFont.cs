@@ -268,12 +268,13 @@ internal sealed unsafe class UiFont : IDisposable
         _tabWidth = resource?.TabWidth ?? 0;
         _pad = Math.Max(1, _faithful ? resource?.Distance ?? 1 : 1) * _oversample;
         var hinting = resource?.Hinting ?? MyGuiHinting.UseNative;
+
+        // use_native: the original's FreeType fits Exo2 with its auto-hinter, not the font's bytecode (docs/formats/mygui.md "Fonts").
         _loadFlags = !_faithful ? Snapped ? (FT_LOAD)FT_LOAD_TARGET_LIGHT : FT_LOAD.FT_LOAD_NO_HINTING : hinting switch
         {
-            MyGuiHinting.ForceAuto => FT_LOAD.FT_LOAD_FORCE_AUTOHINT,
             MyGuiHinting.DisableAuto => FT_LOAD.FT_LOAD_NO_AUTOHINT,
             MyGuiHinting.DisableAll => FT_LOAD.FT_LOAD_NO_HINTING,
-            _ => FT_LOAD.FT_LOAD_DEFAULT,
+            _ => FT_LOAD.FT_LOAD_FORCE_AUTOHINT,
         };
         _face = FreeTypeFace.Open(options.Path);
         Phases = !_faithful && Snapped && _face.Scalable ? SubPixelPhases : 1;

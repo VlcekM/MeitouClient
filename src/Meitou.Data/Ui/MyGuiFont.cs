@@ -9,7 +9,7 @@ namespace Meitou.Data.Ui;
 public enum MyGuiHinting
 {
     /// <summary>
-    /// <c>use_native</c>: FreeType's default loading, the font's bytecode hinting (<c>FT_LOAD_DEFAULT</c>).
+    /// <c>use_native</c>: FreeType's default loading (<c>FT_LOAD_DEFAULT</c>), which in the original's FreeType is the auto-hinter.
     /// </summary>
     UseNative,
 
