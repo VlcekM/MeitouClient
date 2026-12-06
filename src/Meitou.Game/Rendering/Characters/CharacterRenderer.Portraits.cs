@@ -451,6 +451,9 @@ internal sealed unsafe partial class CharacterRenderer
         Gpu.SetPassViewport(viewport, rect);
 
         // Both the portrait key and the studio are independent of the world sky. The enhanced resolve finishes the HDR view.
+        // A mod's glow or tint marks the character in the world (docs/modding.md "Glow"), not its portrait: Vital Sense turned the squad green.
+        var glow = _live[index].Glow;
+        _live[index].Glow = null;
         _portraitLive = index;
         try
         {
@@ -459,6 +462,7 @@ internal sealed unsafe partial class CharacterRenderer
         finally
         {
             _portraitLive = -1;
+            _live[index].Glow = glow;
         }
     }
 
