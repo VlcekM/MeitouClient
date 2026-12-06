@@ -774,29 +774,54 @@ public sealed partial class DialogueSystem
             case "PLAYERFACTION":
                 return BuiltIn(world, token, me, other, showing, out swapped);
         }
+
         if (_dialogue.WordSwap(token) is not { } swap)
         {
             if (showing && talk is not null) swapped = DialogueTokens.Resolve(token, line?.StringId ?? "", talk);
             return "";
         }
-        // The full line walk over the swap's lines (FUN_14067a530 :168-220 into FUN_14067a0c0): the target is the conversation's, or the passed one
-        // when that is the owner; run a second time when the first finds nothing; the picked line and its parents (the swap, a root it came through)
-        // are stamped used (FUN_140675630). The walk's line checks get the no-retarget flag, so a RACENAME line for another member's race never
-        // hands the conversation to that member (#567).
+
+        // The full line walk runs on the speaker's own dialogue state (FUN_140680130 :166, FUN_140684720 :71 -> FUN_14067fd80 :84 ->
+        // FUN_14067a530 :168-220 into FUN_14067a0c0): T_ME and interjections resolve against `me`, and the walk target is the conversation's, or
+        // `other` when that is `me`; retried once when the first walk finds nothing. The no-retarget flag keeps a RACENAME hit on another member
+        // from handing the conversation to that member (#567).
         var walkTarget = c.Player.IsNone || c.Player == me ? other : c.Player;
-        var picked = Pick(world, c, swap.Children, 0, walkTarget, retarget: false) ?? Pick(world, c, swap.Children, 0, walkTarget, retarget: false);
+        var swapTalk = SwapConversation(c, me, walkTarget);
+        var picked = Pick(world, swapTalk, swap.Children, 0, walkTarget, retarget: false)
+            ?? Pick(world, swapTalk, swap.Children, 0, walkTarget, retarget: false);
         if (picked is not { } p) return "";
+
+        StampSwapUse(world, swap, p);
+        string template = PickText(world, p.Speaker, p.Line);
+        if (!showing) return Expand(world, swapTalk, p.Line, template, me, other, depth + 1);
+
+        var inner = new List<(string Token, string Value, string Shown)>();
+        string value = Expand(world, swapTalk, p.Line, template, me, other, depth + 1, inner, talk);
+        swapped = ShownLine(p.Line, template, value, inner, talk);
+        return value;
+    }
+
+    /// <summary>
+    /// The dialogue state a word-swap walk runs on (<c>FUN_14067a530</c>): <paramref name="c"/> itself when <paramref name="me"/> is its owner with
+    /// the same target, else a state owned by <paramref name="me"/> aimed at <paramref name="walkTarget"/> (as player choices and chained bubble
+    /// lines expand on their speaker's own <c>Dialogue</c>, #2101).
+    /// </summary>
+    static Conversation SwapConversation(Conversation c, CharacterId me, CharacterId walkTarget) =>
+        me == c.Npc && c.Player == walkTarget
+            ? c
+            : new Conversation { Npc = me, Player = walkTarget, Event = 0, DryRun = c.DryRun };
+
+    /// <summary>
+    /// Stamps a chosen word-swap line and its parents (the swap, the interjection nodes and any root the walk went through) used at this game hour
+    /// (<c>FUN_140675630</c>).
+    /// </summary>
+    void StampSwapUse(World world, DialogueNode swap, Picked p)
+    {
         double now = world.GameHours;
         _lastUse[p.Line.StringId] = now;
         _lastUse[swap.StringId] = now;
         foreach (var node in p.Through) _lastUse[node.StringId] = now;
         if (p.Root is { } through) _lastUse[through.StringId] = now;
-        string template = PickText(world, p.Speaker, p.Line);
-        if (!showing) return Expand(world, c, p.Line, template, me, other, depth + 1);
-        var inner = new List<(string Token, string Value, string Shown)>();
-        string value = Expand(world, c, p.Line, template, me, other, depth + 1, inner, talk);
-        swapped = ShownLine(p.Line, template, value, inner, talk);
-        return value;
     }
 
     /// <summary>
