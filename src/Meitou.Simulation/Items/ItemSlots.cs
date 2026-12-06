@@ -274,7 +274,7 @@ public sealed class ItemSlots
         if (b.ItemSlots.Count == 0 || world.Fixtures.IsEmptied(b.Key)   // a bought house has none (EmptyBuilding)
             || world.Fixtures.IsDestroyed(b)   // nor a ruin, whose interior's item groups went with it
             || _all.Any(s => s.Id.StartsWith(b.Key + "/item", StringComparison.Ordinal))) return;
-        int townFaction = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int townFaction = data.FactionOfSite(site);
         int owner = data.LevelOwnerOf(b, townFaction);
         owner = world.Fixtures.PropertyOwner(b.Key) ?? owner;
         foreach (var s in b.ItemSlots)

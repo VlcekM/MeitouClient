@@ -127,7 +127,7 @@ public sealed partial class CaptiveSystem
     internal bool ExportTown(World world, CharacterCold cold, int site)
     {
         if (site < 0 || data.Sites[site].Town.Type is not (TownType.Town or TownType.Outpost)) return false;
-        int owner = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int owner = data.FactionOfSite(site);
         return owner < 0 || !(owner == world.Player.Faction || owner < data.Factions.Count && data.Factions[owner].AntiSlavery)
                 || Allied(cold.Faction, owner);
     }

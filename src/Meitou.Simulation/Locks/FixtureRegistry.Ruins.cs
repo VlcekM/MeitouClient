@@ -73,7 +73,7 @@ public sealed partial class FixtureRegistry
     void ApplyTownRuins(World world, PopulationData data, int site, HashSet<string> reset, bool housed = false)
     {
         var town = data.Sites[site];
-        int factionIndex = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int factionIndex = data.FactionOfSite(site);
         var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
         string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
         int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
@@ -150,15 +150,7 @@ public sealed partial class FixtureRegistry
             _byId.Remove(f.Id);
         }
 
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        DropDerivedLists();
         _doors?.SetDoorsBlocked(b.Key, false);
     }
 

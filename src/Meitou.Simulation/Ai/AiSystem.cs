@@ -5127,7 +5127,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     bool IsBarSquad(Squad squad)
     {
-        int f = squad.Town < data.SiteFactions.Count ? data.SiteFactions[squad.Town] : -1;
+        int f = data.FactionOfSite(squad.Town);
         return PopulationSystem.BarEntries(data.Sites[squad.Town].Town, f >= 0 ? data.Factions[f] : null).Any(e => e.Id == squad.TemplateId);
     }
 
@@ -5204,7 +5204,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (t == SquadTown.Home(_world, _squad, board)) return true;
             if (t.Site < 0) return false;
 
-            int theirs = t.Site < _system.Data.SiteFactions.Count ? _system.Data.SiteFactions[t.Site] : -1;
+            int theirs = _system.Data.FactionOfSite(t.Site);
             bool hostile = _squad.Faction >= 0 && theirs >= 0 && _system.Data.Relations.IsHostile(_squad.Faction, theirs);
             return !hostile && _system.Places(t.Site).Bars.Count > 0;
         }
@@ -5366,7 +5366,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     (TownBuilding Bar, int Table)? PickTable(World world, int site, Squad squad, bool outdoors)
     {
         var places = Places(site);
-        int townFaction = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int townFaction = data.FactionOfSite(site);
 
         // A table of a building whose faction is hostile to the squad's is skipped (the table finder's filter, FUN_1408ca670 / FUN_1406b26d0:
         // relation at most -30).

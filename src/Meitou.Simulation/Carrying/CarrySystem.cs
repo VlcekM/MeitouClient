@@ -1084,7 +1084,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             bool mutual = SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle) && partnerSave.CarryIsCarrier != link.CarryIsCarrier;
             var (carrier, body) = link.CarryIsCarrier ? (i, b) : (b, i);
             if (mutual) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
-            else if (PlayerSide(world, cold) || PlayerSide(world, partnerCold)) continue;
+            else if (world.Player.Includes(cold) || world.Player.Includes(partnerCold)) continue;
             else if (SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle)) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
 
             Relink(world, carrier, body);
@@ -1125,7 +1125,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var (carrier, body) = cold.CarryRelinkIsCarrier ? (i, p) : (p, i);
             cold.CarryRelink = null;
             if (mutual) partner.CarryRelink = null;
-            else if (PlayerSide(world, cold) || PlayerSide(world, partner)) continue;
+            else if (world.Player.Includes(cold) || world.Player.Includes(partner)) continue;
             else if (ReferenceEquals(partner.CarryRelink, cold)) partner.CarryRelink = null;
 
             Relink(world, carrier, body);

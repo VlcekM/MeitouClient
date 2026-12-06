@@ -95,11 +95,6 @@ public sealed class SquadMemory
     public bool IsEmpty => _entries.Count == 0 && _player.Count == 0 && _tempPlayerAlly.Count == 0;
 
     /// <summary>
-    /// A player character, or a character of the player's faction.
-    /// </summary>
-    static bool PlayerSide(World world, CharacterCold c) => c.IsPlayer || (world.Player.Faction >= 0 && c.Faction == world.Player.Faction);
-
-    /// <summary>
     /// The entry a lookup finds (<c>FUN_140673a90</c>): the squad's player entry for a player-faction character, else the character's own; null:
     /// never remembered.
     /// </summary>
@@ -115,7 +110,7 @@ public sealed class SquadMemory
         if (squad < 0 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return (0, null);
         _index.TryGetValue((squad, who), out var own);
         uint tags = own?.Short ?? 0;
-        if (!PlayerSide(world, c)) return (tags, own);
+        if (!world.Player.Includes(c)) return (tags, own);
         tags = tags & ~(1u << MemoryTag.TempAlly) | (_tempPlayerAlly.Contains(squad) ? 1u << MemoryTag.TempAlly : 0);
         return (tags, _player.GetValueOrDefault(squad));
     }
@@ -127,7 +122,7 @@ public sealed class SquadMemory
     public void Remember(World world, int squad, CharacterId who, int tag)
     {
         if (squad < 0 || (uint)tag > 31 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return;
-        var e = PlayerSide(world, c) ? Get(_player, squad) : Own(squad, who);
+        var e = world.Player.Includes(c) ? Get(_player, squad) : Own(squad, who);
         e.Long |= 1u << tag;
         e.Time = world.GameHours;
     }
@@ -144,7 +139,7 @@ public sealed class SquadMemory
         e.Short |= 1u << tag;
         e.Time = world.GameHours;
         if (tag == MemoryTag.TempEnemy) _tempEnemySquads.Add(squad);
-        if (!PlayerSide(world, c)) return;
+        if (!world.Player.Includes(c)) return;
         if (tag == MemoryTag.TempAlly) _tempPlayerAlly.Add(squad);
         if (_player.TryGetValue(squad, out var p)) p.Time = world.GameHours;
     }
@@ -167,7 +162,8 @@ public sealed class SquadMemory
     /// </summary>
     public void ClearTempAlly(World world, int squad, CharacterId who)
     {
-        if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && PlayerSide(world, c)) _tempPlayerAlly.Remove(squad);
+        if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && world.Player.Includes(c))
+            _tempPlayerAlly.Remove(squad);
         ClearShort(squad, who, MemoryTag.TempAlly);
     }
 

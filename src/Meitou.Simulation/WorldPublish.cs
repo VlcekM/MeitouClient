@@ -850,7 +850,7 @@ public sealed partial class World
     /// </summary>
     int LocalFaction(CharacterCold c, Vector3 at, PopulationData? data) =>
         c.IsImprisoned ? c.InWhat is { } cage && Fixtures.Find(cage) is { } f ? f.Owner : -1
-        : data is not null && data.TownAt(at) is >= 0 and var site && site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        : data is not null && data.TownAt(at) is >= 0 and var site ? data.FactionOfSite(site) : -1;
 
     /// <summary>
     /// The build a character is drawn with: the normal maps follow the live stats, the bone shape is made once and rebuilt only while the character

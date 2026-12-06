@@ -51,7 +51,7 @@ public sealed partial class PopulationSystem
         if (world.NestBuildings.RecordOf(camp) == town.Id) return;
 
         var at = new Vector2(site.Position.X, site.Position.Z);
-        int owner = site.Index < _data.SiteFactions.Count ? _data.SiteFactions[site.Index] : -1;
+        int owner = _data.FactionOfSite(site.Index);
         var layout = town.SpawnInTownCentre
             ? NestFurniture.Scatter(_data.Db, town, at, world.Walkability, world.Seed, $"town{site.Index}:")
             : new NestLayout([], [], []);

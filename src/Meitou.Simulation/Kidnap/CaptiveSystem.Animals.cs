@@ -140,18 +140,17 @@ public sealed partial class CaptiveSystem
     /// 0.3 for one of the player's squads over age 0.4; 0 for the player's adults (over 0.95). Any desire above 0 plays (it beats IDLE's 0.1).
     /// </summary>
     internal static float PlayDesire(World world, CharacterCold c) =>
-        c.Mouth is null || PlayerSquad(world, c) && c.Age > 0.95f ? 0 : PlayerSquad(world, c) && c.Age > 0.4f ? 0.3f : 1.1f;
+        c.Mouth is null || world.Player.Includes(c) && c.Age > 0.95f ? 0 : world.Player.Includes(c) && c.Age > 0.4f ? 0.3f : 1.1f;
 
     /// <summary>
     /// 279's desire (<c>AI::scoreDogPlayingChase</c>): 1.2 for an NPC animal; of the player's squads 0 for an adult (over 0.95), 0.3 over 0.2, 0.6
     /// younger.
     /// </summary>
-    internal static float ChaseDesire(World world, CharacterCold c) => !PlayerSquad(world, c) ? 1.2f : c.Age > 0.95f ? 0 : c.Age > 0.2f ? 0.3f : 0.6f;
-
-    /// <summary>
-    /// Whether a character is of the player's side: a player character or of the player's faction.
-    /// </summary>
-    static bool PlayerSquad(World world, CharacterCold c) => c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction;
+    internal static float ChaseDesire(World world, CharacterCold c) =>
+        !world.Player.Includes(c) ? 1.2f
+        : c.Age > 0.95f ? 0
+        : c.Age > 0.2f ? 0.3f
+        : 0.6f;
 
     /// <summary>
     /// <c>AI::findAllyAnimalWithFoodInMouth</c> (<c>FUN_14099ad40</c>): the first allied animal within sight, awake, with something in its mouth

@@ -257,7 +257,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SetStartSlaves(World world, Squad squad, TownSite? town)
     {
-        int owner = town is not null && town.Index < _data.SiteFactions.Count ? _data.SiteFactions[town.Index] : -1;
+        int owner = town is not null ? _data.FactionOfSite(town.Index) : -1;
         if (owner < 0) return;
 
         foreach (var id in squad.Members)

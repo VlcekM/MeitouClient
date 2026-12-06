@@ -53,7 +53,7 @@ public readonly record struct CampaignTown(int Site, int PlayerTown)
         if (Nest > 0) return world.SystemOf<PopulationSystem>()?.NestFaction(Nest - 1) ?? -1;
         if (Site < 0) return world.Buildings.FindTown(PlayerTown)?.Owner ?? -1;
 
-        return Site < data.SiteFactions.Count ? data.SiteFactions[Site] : -1;
+        return data.FactionOfSite(Site);
     }
 }
 

@@ -504,7 +504,7 @@ public sealed partial class FixtureRegistry
     public void RegisterSite(World world, PopulationData data, int site)
     {
         if (site < 0 || site >= data.Sites.Count || !_sites.Add(site)) return;
-        int townFaction = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int townFaction = data.FactionOfSite(site);
         foreach (var b in data.Sites[site].Buildings) RegisterWithSight(world, data, site, b, townFaction);
         Bind(world);
         EmptyPurchased(world, site);
@@ -549,7 +549,7 @@ public sealed partial class FixtureRegistry
         _editing = true;
         try
         {
-            RegisterWithSight(world, data, site, b, site < data.SiteFactions.Count ? data.SiteFactions[site] : -1);
+            RegisterWithSight(world, data, site, b, data.FactionOfSite(site));
         }
         finally
         {
@@ -719,7 +719,7 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Indexes the building's fixtures and drops the lists derived from them.
+    /// Indexes the building's fixtures and drops the lists derived from them (<see cref="DropDerivedLists"/>).
     /// </summary>
     void IndexBuilding(string building, List<Fixture> list)
     {
@@ -731,15 +731,7 @@ public sealed partial class FixtureRegistry
             _byId[f.Id] = f;
         }
 
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        DropDerivedLists();
     }
 
     /// <summary>
@@ -838,23 +830,7 @@ public sealed partial class FixtureRegistry
         }
 
         if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b));
-        _byBuilding[site.Id] = list;
-        _buildings.Add(site.Id);
-        foreach (var f in list)
-        {
-            _all.Add(f);
-            _byId[f.Id] = f;
-        }
-
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        IndexBuilding(site.Id, list);
         if (Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } state)
             Restore(StateKeys.Of(state), site.Id, list, level: false);
 
@@ -888,19 +864,7 @@ public sealed partial class FixtureRegistry
             f.Nest = site < 0;
             f.Wild = wild;
         }
-        _byBuilding[piece.Id] = list;
-        _buildings.Add(piece.Id);
-        foreach (var f in list)
-        {
-            _all.Add(f);
-            _byId[f.Id] = f;
-        }
-
-        _containerSpots = null;
-        _cageList = null;
-        _publishedCages = null;
-        _bedSpots = null;
-        _bedList = null;
+        IndexBuilding(piece.Id, list);
         Bind(world);
     }
 
@@ -1128,6 +1092,24 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Drops every list built from the fixtures and properties, each built again on its next read. Every step that adds, removes or re-owns
+    /// fixtures calls it, so none can leave one list stale (a stale door list once drew new doors shut while people walked through them).
+    /// </summary>
+    void DropDerivedLists()
+    {
+        _ownedProperties = null;
+        _containerSpots = null;
+        _doorPicks = null;
+        _doorsByBuilding = null;
+        _bedSpots = null;
+        _bedList = null;
+        _cageList = null;
+        _doorList = null;
+        _publishedCages = null;
+        _dummySpots = null;
+    }
+
+    /// <summary>
     /// Forgets a building's fixtures (a player building dismantled); its doors are opened in the navmesh.
     /// </summary>
     public void Unregister(string buildingInstance)
@@ -1141,15 +1123,7 @@ public sealed partial class FixtureRegistry
             _byId.Remove(f.Id);
         }
 
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        DropDerivedLists();
         _initialApplied.Remove(buildingInstance);
         _doors?.SetDoorsBlocked(buildingInstance, false);
     }
@@ -2581,7 +2555,7 @@ public sealed partial class FixtureRegistry
     static void SetSlave(World world, CharacterCold c, byte state, int owner)
     {
         byte before = c.SlaveState;
-        if (c.SlaveState == 0 && state == 1 && (c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction))
+        if (c.SlaveState == 0 && state == 1 && world.Player.Includes(c))
             world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
 
         if (state == 2) c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;

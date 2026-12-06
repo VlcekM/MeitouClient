@@ -110,7 +110,7 @@ internal static class SlaveShipping
     /// </summary>
     static bool HousesPens(PopulationData data, TownSite site)
     {
-        int f = site.Index < data.SiteFactions.Count ? data.SiteFactions[site.Index] : -1;
+        int f = data.FactionOfSite(site.Index);
         if (f < 0) return false;
 
         var residents = site.Town.ResidentsOverride ? site.Town.Residents : data.Factions[f].Residents.Concat(site.Town.Residents);

@@ -98,7 +98,7 @@ public sealed partial class FixtureRegistry
     void RelayTown(World world, PopulationData data, int site, IReadOnlySet<string> keys)
     {
         var town = data.Sites[site];
-        int factionIndex = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int factionIndex = data.FactionOfSite(site);
         var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
         string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
         int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
