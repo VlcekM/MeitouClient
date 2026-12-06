@@ -299,6 +299,13 @@ Squad formations: [squads travelling together](#squads-travelling-together). Off
 (material 3) cost by it at any depth, with no speed term; the factor is RACE `water avoidance` a + 1, or 1 / (1 − a) below 0, halved for the player faction. Meitou:
 `WaterCost.Of` gives every state that factor. The own builder still bands terrain water triangles by their shallowest corner's depth (`Speed.WetStateOfDepth`, size 1)
 into areas shallow 2, waist 4, deep 5 (`NavArea`), and `CoarseRoute` its cells by centre depth (never below 1); with one factor the bands cost alike.
+**Verified** (decompile): the factor is `CharMovement` +0x74, 1.0 when made (`FUN_1401468a0`), set by `FUN_140661f90` and copied into each request
+(`FUN_140145cf0`); a factor of exactly 1 sets no modifier. Before its A*, the request (`FUN_1403ae490`) tries the straight line to the goal over the navmesh
+(`FUN_1403aaa90`) with `WaterEdgeFilter`, which rejects face data 3 and 5; a line ending within 1 of the goal is the path. **Verified** (harness, `kh peek`
+of +0x74, game 1.0.65): a player Greenlander 3.5, a player Fogman (`Deadhive Worker`, a = 0) 0.5.
+**Observed** (harness, the bridge to Fishman Isle in zone 31.55, that Fogman): ordered along the bridge from either end, from the deck at its sagging
+middle and from the water beside its south end, it walks the deck, climbing out of the water at the south end. Meitou's search at factor 0.5 swims
+beside the deck (#2104). **Verified** (tile 31.55): the deck's edges round its holes, 5.3 over the water, are mesh ends.
 
 ## Squads travelling together
 
