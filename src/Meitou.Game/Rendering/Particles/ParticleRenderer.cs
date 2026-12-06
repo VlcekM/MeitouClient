@@ -1655,7 +1655,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         float lit = m.Ambient ? _frameAmbient : 1;
         _program.Set(_colourScale, m.ColourScale.X * lit, m.ColourScale.Y * lit, m.ColourScale.Z * lit, m.ColourScale.W);
         _program.Bind(_textureSlot, d.Texture.Sampled());
-        SetSoftAndLight(m, kind, softDepth, d.Scatter);
+        SetSoftAndLight(d, kind, softDepth);
         SetInteriorCut(d, m, targets, divisor);
     }
 
@@ -1696,32 +1696,47 @@ public sealed unsafe class ParticleRenderer : IDisposable
     }
 
     /// <summary>
-    /// The soft fade against the scene's depth and the Meitou sun lighting of a material's sprites.
+    /// The soft fade against the scene's depth and the Meitou sun lighting of a draw's sprites.
     /// </summary>
-    void SetSoftAndLight(ParticleMaterial m, Kind kind, SoftDepth? softDepth, bool scatter)
+    void SetSoftAndLight(in DrawItem d, Kind kind, SoftDepth? softDepth)
     {
-        // The soft fade by blend: an alpha sprite fades its alpha, an additive or colour-blended one its colour, a modulating one towards
-        // white. The streaks over the upscaler's output always have the depth, for their test (a material without depth_check takes neither
-        // the test nor the fade), and fade only with the Meitou fog.
+        var m = d.Material;
         int coverage = kind == Kind.Coverage ? 1 : 0;
+
+        // The streaks over the upscaler's output always have the depth, for their test (a material without depth_check does not take it).
         bool lateTest = kind == Kind.Late && m.DepthCheck;
-        bool fades = softDepth is not null && (kind != Kind.Late || (Lit && lateTest));
-        int fade = !fades ? 0 : m.Blend switch
+        int fade = softDepth is null ? 0 : SoftFadeOf(d);
+        var sd = softDepth.GetValueOrDefault();
+        _program.Set(_soft, fade, sd.Near, sd.Far, lateTest ? _lateDepthScale : 0f);
+
+        bool litOn = Lit && coverage == 0;
+        _program.Set(_litVertex, litOn ? 1 : 0, 0, SunGlow, 0);
+        _program.Set(_litFragment, litOn ? 1 : 0, Math.Clamp(SunShade, 0, 1),
+            m.Blend == ParticleBlend.Alpha ? 0 : m.Blend == ParticleBlend.Add ? 1 : 2, 0);
+
+        // Every pass of a lit scatterer, the reactive mask's too: what it adds is what it shows.
+        _program.Set(_dustLight, LitDust && d.Scatter ? 1 : 0, DustNoon.X, DustNoon.Y, 0);
+        _program.Bind(_softDepthSlot, softDepth is { } bound ? bound.Texture : _white.Sampled());
+    }
+
+    /// <summary>
+    /// The soft fade of a draw by its blend (the fragment stage's <c>uSoft.x</c>): an alpha sprite fades its alpha (1), an additive or
+    /// colour-blended one its colour (2), a modulating one towards white (3). Fire takes none (0), as the game draws it, and so the streaks
+    /// over the upscaler's output (fire all): a flame burns inside its fuel (a campfire's logs cross the flame's middle, a torch's bowl holds
+    /// it), nearer than the fade's shortest distance, so the fade took the flame off the wood and left the lit log end as a flat yellow patch
+    /// in the fire (docs/render-post.md "Fog").
+    /// </summary>
+    static int SoftFadeOf(in DrawItem d)
+    {
+        if (d.Fire) return 0;
+
+        return d.Material.Blend switch
         {
             ParticleBlend.Alpha => 1,
             ParticleBlend.Add or ParticleBlend.ColourBlend => 2,
             ParticleBlend.Modulate => 3,
             _ => 0,
         };
-        var sd = softDepth.GetValueOrDefault();
-        _program.Set(_soft, fade, sd.Near, sd.Far, lateTest ? _lateDepthScale : 0f);
-        bool litOn = Lit && coverage == 0;
-        _program.Set(_litVertex, litOn ? 1 : 0, 0, SunGlow, 0);
-        _program.Set(_litFragment, litOn ? 1 : 0, Math.Clamp(SunShade, 0, 1),
-            m.Blend == ParticleBlend.Alpha ? 0 : m.Blend == ParticleBlend.Add ? 1 : 2, 0);
-        // Every pass of a lit scatterer, the reactive mask's too: what it adds is what it shows.
-        _program.Set(_dustLight, LitDust && scatter ? 1 : 0, DustNoon.X, DustNoon.Y, 0);
-        _program.Bind(_softDepthSlot, softDepth is { } bound ? bound.Texture : _white.Sampled());
     }
 
     /// <summary>

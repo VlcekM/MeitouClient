@@ -47,6 +47,12 @@ target -56038, 1055, -13251 from -56214, 1159, -13188; eight screenshots in a ro
 same place and size in both; the street torch's tall flame is in four consecutive frames and in none of the other four, the pot's largest
 flames in the same four, as one `duration` shared by the three flame techniques gives; sparks rise in a column over the pot (kept through
 the upscalers: [render-post](../render-post.md), "Streaks").
+**Observed** (the original through the harness: the Campfire of the camp at (-44036, -23221), system `kenshi_fire1_small`, camera yaw -71,
+pitch 29, 14 units away at 12:20 and 26 units away at 01:47, ten screenshots, against Meitou at the same camera): the flame is a narrow
+column over the logs' crossing, about 0.15 of the logs' span wide and 0.55 high in a night frame (Meitou 0.155 and 0.52), a few sparks drift up, no
+smoke (the third technique is `enabled false`). The sprites are tested against the scene's depth and cut hard: the log end that stands in
+the flame shows through it with the whole flame added over it, never as a patch of its own
+([Meitou's soft fade leaves fire out](../render-post.md#fog)).
 Billboards/material alpha/additive/cutout/depth and weather
 wrapping differ from opaque world shading. Original particles are not fogged like opaque meshes.
 A material whose fragment program defines `CLIP_INTERIOR` is cut inside open buildings (**Verified**, installed `basic.hlsl`;

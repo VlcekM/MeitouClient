@@ -25,6 +25,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Holy Nation torch flames and sparks come and go in the original's rhythm, and corpse flies circle the original's way round (#1991)
 - Torch and campfire flames keep the original's orange and white core in the Meitou look instead of washing out pale
 - Sparks of torches and fires show with DLSS, FSR, MetalFX and TAA as in the original instead of nearly vanishing (#1991)
+- Campfire flames no longer show a flat yellow rectangle where a log end stands in the fire (Meitou look)
 
 ## v0.26.2
 
