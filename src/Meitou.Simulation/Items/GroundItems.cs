@@ -119,9 +119,9 @@ public sealed class GroundItems
     int _limit = DefaultLimit;
 
     /// <summary>
-    /// How many items dropped in play (not read from the save) lie in the world at most (an engine choice; the original's limbs carry a
-    /// <c>timeout</c>, meaning <b>Unknown</b>): 1 to <see cref="MaxLimit"/>, the host's "Dropped items kept" setting. Lowered, the oldest beyond it
-    /// go at the next drop.
+    /// How many items dropped in play (not read from the save) lie in the world at most (an engine choice beside the original's zone unload,
+    /// <see cref="GroundItemUnload"/>): 1 to <see cref="MaxLimit"/>, the host's "Dropped items kept" setting. Lowered, the oldest beyond it go at the
+    /// next drop.
     /// </summary>
     public int Limit { get => _limit; set => _limit = Math.Clamp(value, 1, MaxLimit); }
 
@@ -233,6 +233,17 @@ public sealed class GroundItems
         _items.RemoveAt(k);
         Revision++;
         return taken;
+    }
+
+    /// <summary>
+    /// Takes every item that <paramref name="match"/> picks off the ground (one <see cref="Revision"/> for them all); returns how many went.
+    /// </summary>
+    internal int RemoveAll(Predicate<GroundItem> match)
+    {
+        int gone = _items.RemoveAll(match);
+        if (gone > 0) Revision++;
+
+        return gone;
     }
 
     /// <summary>

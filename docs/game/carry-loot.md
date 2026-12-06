@@ -125,6 +125,24 @@ Meitou: `GroundItemSync.PlacedPose` (a limb keeps `GroundItemSync.LaidFlat`, eng
 writes a drop where it is drawn (`GroundItemSave.PoseOf`). A loaded WEAPON, ARMOUR or CONTAINER turned about Y only, a pose the placement never
 leaves, is placed again as a drop (`GroundItems.Load`).
 
+## Ground items and zone unload
+
+**Verified** (decompile of `ZoneMapContent::deactivate` `FUN_1409fe980`, its item list writer `FUN_14036b850`, the placement step `FUN_14075e5d0`, Item
+slot 68 of the `Item` and `SeveredLimbItem` vftables, and the setter `FUN_140336d10`): a zone that unloads writes its loose items to the zone file and
+then destroys every one of them. Only items whose `persist` handle (item `+0x198`, type `+0x1a0`) is not null are written (the full save,
+`FUN_14036e450`, writes them all), so every other item is gone for good. An item held by a building's item slot (`+0x188`) is neither written nor
+destroyed here.
+
+The handle is set when an item is put in the world, by its record's int `persistent`:
+- 3: the item's own handle (saved as `persistant` true);
+- 1: its own while it lies in a building (`insideBuilding` set), else null;
+- 2: its own while a town (not a nest; `FUN_140928890` answering a `Town`, player towns too) holds its position, else null;
+- any other value leaves the handle as it is: null for a drop. A handle naming another object (a nest's or town's debris and loot) is never changed.
+
+The merged base-game data has the key only on ITEM records: 307 with 0, the two rugs with 1. So a drop or severed limb vanishes when its zone
+unloads, wherever it lies, and a save's item does once its zone is loaded and unloaded again. Meitou: `GroundItemUnload` weighs each item once its
+zone is loaded and takes those not kept off the ground when their zone is no longer requested; slot and camp items stay.
+
 ## Theft and witnesses
 
 **Observed** pending crime stores code, victim faction/handle, timer and booked state. Own/lawless
@@ -531,7 +549,6 @@ Meitou: `FixtureRegistry.LayLow` runs from the crime sweep (engine choice) and a
    and the size of the sensed list, which is the search range of every finder.
 6. **Witness timing**: how often `FUN_1408580d0` runs per sensed character, with what range and line of sight, and how the pending timer `+0x90`
    counts down (`FUN_140851f40` sets it; the decrement was not found).
-9. A **despawn timer** for ground items.
 13. The put-down KO time: `FUN_140644980` has no roll and only the blood term (**Verified**, [character-stats](character-stats.md#cut-off-and-leg-loss)); Meitou's `PutDownKoSeconds` follows it (`MedicalState.KoBlood`). The relation test `FUN_1406b27b0` of "friendly".
 
 ## Expression reference

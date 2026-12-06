@@ -94,6 +94,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The zone the 3 x 3 block round the camera is centred on (null: none yet; recentred when the camera strays).
     /// </summary>
     ZoneCoordinate? _loadCentre;
+    /// <summary>
+    /// The loose items that go with their zone when it unloads.
+    /// </summary>
+    readonly Items.GroundItemUnload _itemUnload = new();
 
     /// <summary>
     /// The GAMESTATE_TOWN key of a town whose new residents are still to be made (the original makes them in the load that replaced the town, so it
@@ -407,6 +411,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         StepCampaigns(world);
         StepWarManager(world);
         world.ItemSlots.Step(world, _data);
+        _itemUnload.Step(world, _data, _active);
     }
 
     /// <summary>
