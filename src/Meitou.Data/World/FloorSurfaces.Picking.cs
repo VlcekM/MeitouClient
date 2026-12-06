@@ -32,7 +32,7 @@ public sealed partial class FloorSurfaces
 
                 var hit = origin + direction * t;
 
-                if (Walkable(a, b, c)) best = (t, hit);
+                if (Walkable(a, b, c, s.Stairs)) best = (t, hit);
                 else
                 {
                     // Move just inside the wall so round-off at its boundary does not drop the pick outside the floor.
@@ -72,7 +72,7 @@ public sealed partial class FloorSurfaces
                 // The same point just inside the wall as MoveHit drops to a floor.
                 var inside = origin + direction * t + new Vector3(direction.X, 0, direction.Z) * 0.1f;
                 nearest = t;
-                face = !Walkable(a, b, c) && FloorBelow(inside, floor) is null;
+                face = !Walkable(a, b, c, s.Stairs) && FloorBelow(inside, floor) is null;
             }
         }
 
@@ -164,7 +164,7 @@ public sealed partial class FloorSurfaces
                 var a = s.Corners[i];
                 var b = s.Corners[i + 1];
                 var c = s.Corners[i + 2];
-                if (!Walkable(a, b, c)) continue;
+                if (!Walkable(a, b, c, s.Stairs)) continue;
 
                 var q = new Vector2(point.X, point.Z);
                 Vector3 target;
@@ -204,12 +204,13 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
-    /// Whether the triangle slopes at most 40°, the navigation slope limit; collision meshes can have either winding.
+    /// Whether the triangle slopes at most 40°, the navigation slope limit, or 60° on <paramref name="stairs"/> (<see cref="NormalYLimit"/>);
+    /// collision meshes can have either winding.
     /// </summary>
-    static bool Walkable(Vector3 a, Vector3 b, Vector3 c)
+    static bool Walkable(Vector3 a, Vector3 b, Vector3 c, bool stairs)
     {
         var normal = Vector3.Cross(b - a, c - a);
-        return normal.LengthSquared() > 1e-12f && MathF.Abs(normal.Y) >= normal.Length() * FloorNormalY;
+        return normal.LengthSquared() > 1e-12f && MathF.Abs(normal.Y) >= normal.Length() * NormalYLimit(stairs);
     }
 
     /// <summary>

@@ -638,6 +638,12 @@ public sealed partial class FloorSurfaces
     static readonly float FloorNormalY = StrictMathF.Cos(40 * MathF.PI / 180);
 
     /// <summary>
+    /// The normal's minimum vertical fraction for a stairs face within 60 degrees of horizontal: the navmesh's building slope limit
+    /// (<c>ZoneGeometryGatherer.BuildingSlopeDegrees</c>), which keeps stairs steeper than 40 degrees walkable (the Metal Wallhouse's, about 47, #2089).
+    /// </summary>
+    static readonly float StairsNormalY = StrictMathF.Cos(60 * MathF.PI / 180);
+
+    /// <summary>
     /// One part's triangles (three corners each) with its floor, whether it is stairs, its height range, its X/Z box and its triangles binned by X/Z
     /// (<see cref="TriangleGrid"/>).
     /// </summary>
@@ -780,7 +786,7 @@ public sealed partial class FloorSurfaces
             var b = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 1]], node);
             var c = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 2]], node);
             var normal = Vector3.Cross(b - a, c - a);
-            bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * FloorNormalY;
+            bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * NormalYLimit(stairs);
             var list = underside ? under : kept;
             list.Add(a);
             list.Add(b);
@@ -790,6 +796,11 @@ public sealed partial class FloorSurfaces
         if (Of(floor, stairs, kept) is { } surface) (roof ? _roofs : _surfaces).Add(surface);
         if (Of(floor, false, under) is { } bottom) _undersides.Add(bottom);
     }
+
+    /// <summary>
+    /// The minimum vertical fraction of a floor face's normal: <see cref="StairsNormalY"/> on stairs, else <see cref="FloorNormalY"/>.
+    /// </summary>
+    static float NormalYLimit(bool stairs) => stairs ? StairsNormalY : FloorNormalY;
 
     /// <summary>
     /// The surface of <paramref name="kept"/>'s triangles (three corners each) with its height range and X/Z box; null when there are none.
