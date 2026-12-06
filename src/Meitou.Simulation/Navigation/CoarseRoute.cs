@@ -13,7 +13,8 @@ namespace Meitou.Simulation.Navigation;
 /// <see cref="SetPlayerObstacles"/>) costs <see cref="BuildingCost"/> times as much, so routes go round towns and walls where open ground allows and
 /// still through them where not (a coarse cell is wider than a gate). Foliage is not in it: the navmesh path near the walker refines the route as its
 /// zones load (<see cref="NavmeshWalkability"/>). Engine choice, not the original's (which routes over its pre-built navmesh tiles,
-/// docs/game/pathfinding.md). Thread-safety: the grid is built once on first use; queries are serialised (one search buffer).
+/// docs/game/pathfinding.md). Thread-safety: the grid is built once on first use; long queries are serialised on one search buffer, short ones
+/// (<see cref="ShortSearch"/>) on another.
 /// </summary>
 public sealed class CoarseRoute
 {
@@ -42,6 +43,12 @@ public sealed class CoarseRoute
     /// Cells expanded at most per search.
     /// </summary>
     public const int MaxExpanded = 3_000_000;
+    /// <summary>
+    /// The straight distance up to which a search is short and takes its own buffer (engine choice, the path service's short requests): a route
+    /// across the world held the one buffer 3.8 s, unreached with the slopes barred, and again without, and a 66-unit path asked meanwhile waited
+    /// for it while the squad's followers stood (<b>Observed</b>, #2052).
+    /// </summary>
+    public const float ShortSearch = 1000;
     /// <summary>
     /// The cost factor of a step across a building's footprint (engine choice: a 5.5k-unit wall is walked round, not crossed; finite, so a walled
     /// town is still reached).
@@ -106,21 +113,9 @@ public sealed class CoarseRoute
     volatile Vector2[][] _playerHulls = [];
 
     /// <summary>
-    /// Serialises the searches: there is one search buffer.
+    /// The search buffers of the long and the short searches (<see cref="ShortSearch"/>); each serialises its searches (locked on itself).
     /// </summary>
-    readonly object _searchLock = new();
-    /// <summary>
-    /// The search buffer's cost so far per cell, allocated by the first search.
-    /// </summary>
-    float[]? _g;
-    /// <summary>
-    /// The search buffer's parent cell per cell, and the generation each cell was last touched in (a cell of an older generation is unvisited).
-    /// </summary>
-    int[]? _parent, _stamp;
-    /// <summary>
-    /// The current search's generation in <see cref="_stamp"/>; at <see cref="int.MaxValue"/> the stamps are cleared and it starts again at 1.
-    /// </summary>
-    int _generation;
+    readonly SearchBuffer _longSearch = new(), _shortSearch = new();
 
     /// <param name="terrainHeight">Heights of the route's points; must be safe from any thread.</param>
     /// <param name="slopeTerrain">
@@ -437,10 +432,11 @@ public sealed class CoarseRoute
         int start = sz * Side + sx, goal = gz * Side + gx;
         // By wet state 1..3, never below dry ground.
         Span<float> waterCost = [1, MathF.Max(1, water[1]), MathF.Max(1, water[2]), MathF.Max(1, water[3])];
+        var buffer = Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= ShortSearch ? _shortSearch : _longSearch;
         List<int>? cellsOnRoute;
-        lock (_searchLock)
+        lock (buffer)
         {
-            cellsOnRoute = SearchCells(start, goal, gx, gz, map, crossing, waterCost, slopes);
+            cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes);
         }
 
         if (cellsOnRoute is null) return [];
@@ -450,24 +446,17 @@ public sealed class CoarseRoute
     }
 
     /// <summary>
-    /// The A* search (one search buffer: the caller holds <c>_searchLock</c>). The cells from the goal back to the start, or null when the goal is
-    /// not reached.
+    /// The A* search on <paramref name="b"/> (the caller holds its lock). The cells from the goal back to the start, or null when the goal is not
+    /// reached.
     /// </summary>
-    List<int>? SearchCells(int start, int goal, int gx, int gz, ushort[] map, byte[] crossing, Span<float> waterCost, bool slopes)
+    static List<int>? SearchCells(SearchBuffer b, int start, int goal, int gx, int gz, ushort[] map, byte[] crossing, Span<float> waterCost,
+        bool slopes)
     {
-        _g ??= new float[Side * Side];
-        _parent ??= new int[Side * Side];
-        _stamp ??= new int[Side * Side];
-        if (++_generation == int.MaxValue)
-        {
-            Array.Clear(_stamp);
-            _generation = 1;
-        }
-
+        int generation = b.Begin();
         var open = new PriorityQueue<int, float>();
-        _g[start] = 0;
-        _parent[start] = -1;
-        _stamp[start] = _generation;
+        b.G[start] = 0;
+        b.Parent[start] = -1;
+        b.Stamp[start] = generation;
         open.Enqueue(start, 0);
         int expanded = 0;
         bool found = false;
@@ -480,7 +469,7 @@ public sealed class CoarseRoute
             }
 
             int cx = cell % Side, cz = cell / Side;
-            float gc = _g[cell];
+            float gc = b.G[cell];
             if (f > gc + HeuristicWeight * Heuristic(cx, cz, gx, gz) + 1e-3f) continue;   // a stale entry
             if (++expanded > MaxExpanded) break;
             SafePoint.Every(expanded);
@@ -496,10 +485,10 @@ public sealed class CoarseRoute
                 float cost = step * 0.5f * (waterCost[(flags >> WetShift) & 3] + waterCost[(map[next] >> WetShift) & 3]);
                 if ((crossing[cell] & (1 << k)) != 0) cost *= BuildingCost;
                 float gn = gc + cost;
-                if (_stamp[next] == _generation && gn >= _g[next]) continue;
-                _stamp[next] = _generation;
-                _g[next] = gn;
-                _parent[next] = cell;
+                if (b.Stamp[next] == generation && gn >= b.G[next]) continue;
+                b.Stamp[next] = generation;
+                b.G[next] = gn;
+                b.Parent[next] = cell;
                 open.Enqueue(next, gn + HeuristicWeight * Heuristic(cx + dx, cz + dz, gx, gz));
             }
         }
@@ -507,7 +496,7 @@ public sealed class CoarseRoute
         if (!found) return null;
 
         var cellsOnRoute = new List<int>();
-        for (int c = goal; c >= 0; c = _parent[c]) cellsOnRoute.Add(c);
+        for (int c = goal; c >= 0; c = b.Parent[c]) cellsOnRoute.Add(c);
         return cellsOnRoute;
     }
 
@@ -585,5 +574,44 @@ public sealed class CoarseRoute
             (x, z) = (nx, nz);
         }
         return x == tx && z == tz;
+    }
+
+    /// <summary>
+    /// One search's working arrays over the whole grid, allocated by its first search (about 28 MB) and kept; one search at a time.
+    /// </summary>
+    sealed class SearchBuffer
+    {
+        /// <summary>
+        /// The cost so far per cell.
+        /// </summary>
+        public float[] G { get; private set; } = [];
+        /// <summary>
+        /// The parent cell per cell.
+        /// </summary>
+        public int[] Parent { get; private set; } = [];
+        /// <summary>
+        /// The generation each cell was last touched in: a cell of an older generation is unvisited.
+        /// </summary>
+        public int[] Stamp { get; private set; } = [];
+        /// <summary>
+        /// The current search's generation in <see cref="Stamp"/>; at <see cref="int.MaxValue"/> the stamps are cleared and it starts again at 1.
+        /// </summary>
+        int _generation;
+
+        /// <summary>
+        /// Starts a search: allocates the arrays on first use and returns the new generation.
+        /// </summary>
+        public int Begin()
+        {
+            if (G.Length == 0) (G, Parent, Stamp) = (new float[Side * Side], new int[Side * Side], new int[Side * Side]);
+
+            if (++_generation == int.MaxValue)
+            {
+                Array.Clear(Stamp);
+                _generation = 1;
+            }
+
+            return _generation;
+        }
     }
 }

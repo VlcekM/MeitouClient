@@ -16,10 +16,12 @@ public readonly record struct PathAnswer(long Id, CharacterId Character, PathRes
 
 /// <summary>
 /// Runs path queries off the tick (docs/simulation.md, "Threading": asynchronous services). In <c>synchronous</c> mode a query runs inside
-/// <see cref="Submit"/> and its answer is waiting at once, which is what the determinism tests use; otherwise <see cref="Threads"/> threads of its
-/// own answer, and an answer is taken in at the first tick after it is ready, so timing can differ between runs (as for the original, whose queries
-/// go to a NavMesh thread). A request the same character has replaced by a newer one before a thread took it up is dropped unanswered (the newer
-/// one's answer settles the walker). <see cref="IWalkability.FindPath"/> must be safe to call from several threads at once.
+/// <see cref="Submit"/> and its answer is waiting at once, which is what the determinism tests use; otherwise <see cref="Threads"/> threads and one
+/// for short requests answer, and an answer is taken in at the first tick after it is ready, so timing can differ between runs (as for the
+/// original, whose queries go to a NavMesh thread). A request the same character has replaced by a newer one before a thread took it up is dropped
+/// unanswered (the newer one's answer settles the walker). A short request (<see cref="NearDistance"/>) is taken before any long one and has a
+/// thread of its own, so a follower's path to its slot does not wait behind long routes. <see cref="IWalkability.FindPath"/> must be safe to call
+/// from several threads at once.
 /// </summary>
 public sealed class PathService : IDisposable
 {
@@ -29,13 +31,22 @@ public sealed class PathService : IDisposable
     const int ReportedFailures = 8;
 
     /// <summary>
+    /// The straight distance up to which a request is short (engine choice): a follower's catch-up to its slot, a fighter's way to its target.
+    /// </summary>
+    const float NearDistance = 1000;
+
+    /// <summary>
     /// The surface the paths are found on (its <c>FindPath</c> runs on the path threads).
     /// </summary>
     readonly IWalkability _walkability;
     /// <summary>
-    /// The requests waiting for a path thread; null for a synchronous service.
+    /// The short and the long requests waiting for a path thread (empty for a synchronous service), guarded by <see cref="_gate"/>.
     /// </summary>
-    readonly BlockingCollection<PathRequest>? _requests;
+    readonly Queue<PathRequest> _near = new(), _far = new();
+    /// <summary>
+    /// The lock over the two queues and <see cref="_closed"/>; the path threads wait on it for work.
+    /// </summary>
+    readonly object _gate = new();
     /// <summary>
     /// The answers ready, taken by <see cref="Drain"/>.
     /// </summary>
@@ -65,15 +76,21 @@ public sealed class PathService : IDisposable
     /// Set by <see cref="Dispose"/>, which runs once.
     /// </summary>
     bool _disposed;
+    /// <summary>
+    /// Set under <see cref="_gate"/> when the service stops: the threads answer what is queued and end.
+    /// </summary>
+    bool _closed;
 
     /// <summary>
-    /// The path threads of an asynchronous service (engine choice: a quarter of the cores, 2 to 4; the simulation's own workers take half).
+    /// The path threads of an asynchronous service that take any request, short ones first (engine choice: a quarter of the cores, 2 to 4; the
+    /// simulation's own workers take half); one more takes only short ones. Routes across the world kept every thread 5-7 s while a squad walked,
+    /// and its followers, out of steering range of their slots, stood until their short paths came (<b>Observed</b>, #2052).
     /// </summary>
     public static int Threads => Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
 
     /// <summary>
     /// A path service over <paramref name="walkability"/>: <paramref name="synchronous"/> answers each request at once on the caller's thread;
-    /// otherwise <see cref="Threads"/> background threads answer them.
+    /// otherwise <see cref="Threads"/> background threads and one for short requests answer them.
     /// </summary>
     public PathService(IWalkability walkability, bool synchronous)
     {
@@ -81,11 +98,11 @@ public sealed class PathService : IDisposable
         IsSynchronous = synchronous;
         if (synchronous) return;
 
-        _requests = new BlockingCollection<PathRequest>();
-        _threads = new Thread[Threads];
+        _threads = new Thread[Threads + 1];
         for (int i = 0; i < _threads.Length; i++)
         {
-            _threads[i] = new Thread(Work) { IsBackground = true, Name = $"Meitou.Sim paths {i + 1}" };
+            bool nearOnly = i == Threads;
+            _threads[i] = new Thread(() => Work(nearOnly)) { IsBackground = true, Name = $"Meitou.Sim paths {i + 1}" };
             _threads[i].Start();
         }
     }
@@ -125,8 +142,23 @@ public sealed class PathService : IDisposable
 
         _newest[character] = id;
         Interlocked.Increment(ref _pending);
-        _requests!.Add(request);
+        Enqueue(request);
         return id;
+    }
+
+    /// <summary>
+    /// Queues a request for the path threads on its lane (<see cref="NearDistance"/>) and wakes them.
+    /// </summary>
+    void Enqueue(PathRequest request)
+    {
+        var flat = new Vector2(request.To.X - request.From.X, request.To.Z - request.From.Z);
+        var lane = flat.LengthSquared() <= NearDistance * NearDistance ? _near : _far;
+
+        lock (_gate)
+        {
+            lane.Enqueue(request);
+            Monitor.PulseAll(_gate);
+        }
     }
 
     /// <summary>
@@ -144,11 +176,12 @@ public sealed class PathService : IDisposable
     }
 
     /// <summary>
-    /// A path thread's loop: answers each queued request unless the same character has asked again since.
+    /// A path thread's loop: answers each queued request it takes (only short ones when <paramref name="nearOnly"/>) unless the same character has
+    /// asked again since.
     /// </summary>
-    void Work()
+    void Work(bool nearOnly)
     {
-        foreach (var r in _requests!.GetConsumingEnumerable())
+        while (Take(nearOnly) is { } r)
         {
             if (_newest.TryGetValue(r.Character, out long latest) && latest != r.Id)
                 Interlocked.Increment(ref _skipped);
@@ -159,6 +192,25 @@ public sealed class PathService : IDisposable
             }
 
             Interlocked.Decrement(ref _pending);
+        }
+    }
+
+    /// <summary>
+    /// The next request for a path thread, short ones first (long ones not at all when <paramref name="nearOnly"/>); it waits for one, and gives
+    /// null once the service has stopped and nothing it takes is left.
+    /// </summary>
+    PathRequest? Take(bool nearOnly)
+    {
+        lock (_gate)
+        {
+            while (true)
+            {
+                if (_near.TryDequeue(out var near)) return near;
+                if (!nearOnly && _far.TryDequeue(out var far)) return far;
+                if (_closed) return null;
+
+                Monitor.Wait(_gate);
+            }
         }
     }
 
@@ -202,10 +254,13 @@ public sealed class PathService : IDisposable
         if (_disposed) return;
 
         _disposed = true;
-        _requests?.CompleteAdding();
+        lock (_gate)
+        {
+            _closed = true;
+            Monitor.PulseAll(_gate);
+        }
+
         foreach (var thread in _threads)
             thread.Join();
-
-        _requests?.Dispose();
     }
 }
