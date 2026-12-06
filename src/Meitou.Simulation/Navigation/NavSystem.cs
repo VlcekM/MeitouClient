@@ -75,7 +75,9 @@ public sealed class NavSystem : IDisposable
                 [.. _footprints.Value.Obstacles(levels.Buildings(), levels, _placementHeight),
                 .. _footprints.Value.FeatureObstacles(_placementHeight)]);
         _terrainSeen = TerrainEditLayer.Shared.Current;
+        _mapsSeen = TerrainEditLayer.Shared.Maps;
         Runtime.Terrain.Publish(_terrainSeen);
+        Runtime.Terrain.PublishMaps(_mapsSeen);
         _service = new NavMeshService(install, db, levels, Walkability, settings, cache, Runtime);
         Walkability.KeepStanding = _service.KeepAt;
         Walkability.DoorGeometry = new NavDoorGeometry(install, db);
@@ -180,6 +182,11 @@ public sealed class NavSystem : IDisposable
     TerrainPatches _terrainSeen;
 
     /// <summary>
+    /// The game's map patches <see cref="FollowTerrain"/> last took up (docs/game/map-patches.md).
+    /// </summary>
+    GroundMaps _mapsSeen;
+
+    /// <summary>
     /// Serialises the long-range grid's terrain reads and updates.
     /// </summary>
     readonly object _routeTerrainGate = new();
@@ -195,21 +202,17 @@ public sealed class NavSystem : IDisposable
     /// </summary>
     public void FollowTerrain()
     {
-        var current = TerrainEditLayer.Shared.Current;
-        TerrainPatches seen;
+        var layer = TerrainEditLayer.Shared;
         lock (_terrainGate)
         {
-            seen = _terrainSeen;
-            if (ReferenceEquals(seen, current)) return;
-
-            _terrainSeen = current;
-            Runtime.Terrain.Publish(current);
+            if (ReferenceEquals(_terrainSeen, layer.Current) && ReferenceEquals(_mapsSeen, layer.Maps)) return;
         }
 
-        var changed = current.ChangedSince(seen);
-        foreach (var zone in ZonesUnder(changed)) RebuildZone(zone);
+        var zones = new HashSet<ZoneCoordinate>();
+        if (!TakeSharedTerrain(zones, out bool terrainChanged)) return;
 
-        _ = Task.Run(UpdateRouteTerrain);
+        foreach (var zone in zones) RebuildZone(zone);
+        if (terrainChanged) _ = Task.Run(UpdateRouteTerrain);
     }
 
     /// <summary>
@@ -394,6 +397,23 @@ public sealed class NavSystem : IDisposable
         IReadOnlyCollection<NavRuntimeShape> shapes,
         TerrainPatches terrain)
     {
+        GroundMaps maps;
+        lock (_terrainGate)
+            maps = _mapsSeen;
+        return ChangedRuntimeZones(buildings, towns, shapes, terrain, maps);
+    }
+
+    /// <summary>
+    /// The zones whose mesh would change if the runtime buildings, player foliage towns, shapes, terrain patches and map patches were replaced by the
+    /// given ones, without mutating <see cref="Runtime"/>.
+    /// </summary>
+    public HashSet<ZoneCoordinate> ChangedRuntimeZones(
+        IReadOnlyCollection<BuildingPlacement> buildings,
+        IReadOnlyList<FoliageTown> towns,
+        IReadOnlyCollection<NavRuntimeShape> shapes,
+        TerrainPatches terrain,
+        GroundMaps maps)
+    {
         var zones = Runtime.DiffZones(buildings);
         var changedTowns = PlayerFoliageTowns.Difference(Runtime.FoliageTowns.Towns, towns);
         if (changedTowns.Count > 0)
@@ -404,9 +424,11 @@ public sealed class NavSystem : IDisposable
 
         zones.UnionWith(Runtime.Shapes.DiffZones(shapes));
         TerrainPatches seen;
+        GroundMaps mapsSeen;
         lock (_terrainGate)
-            seen = _terrainSeen;
+            (seen, mapsSeen) = (_terrainSeen, _mapsSeen);
         if (!ReferenceEquals(seen, terrain)) zones.UnionWith(ZonesUnder(terrain.ChangedSince(seen)));
+        if (!ReferenceEquals(mapsSeen, maps)) zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
 
         return zones;
     }
@@ -431,7 +453,7 @@ public sealed class NavSystem : IDisposable
         }
 
         zones.UnionWith(Runtime.Shapes.ReplaceAll(shapes));
-        bool terrainChanged = TakeSharedTerrain(zones);
+        TakeSharedTerrain(zones, out bool terrainChanged);
 
         if (rebuildLoaded)
         {
@@ -443,23 +465,29 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
-    /// Takes up <see cref="TerrainEditLayer.Shared"/> into <see cref="NavRuntimeBuildings.Terrain"/> and adds any zones under changed patches to
-    /// <paramref name="zones"/>; returns whether the patches changed.
+    /// Takes up <see cref="TerrainEditLayer.Shared"/>'s terrain and map patches into <see cref="NavRuntimeBuildings.Terrain"/> and adds the zones
+    /// under changed terrain patches and those changed map patches reach (<see cref="FoliageMapReach"/>) to <paramref name="zones"/>; returns whether
+    /// either changed, <paramref name="terrainChanged"/> whether the terrain patches did.
     /// </summary>
-    bool TakeSharedTerrain(HashSet<ZoneCoordinate> zones)
+    bool TakeSharedTerrain(HashSet<ZoneCoordinate> zones, out bool terrainChanged)
     {
         var current = TerrainEditLayer.Shared.Current;
+        var maps = TerrainEditLayer.Shared.Maps;
         TerrainPatches seen;
+        GroundMaps mapsSeen;
         lock (_terrainGate)
         {
-            seen = _terrainSeen;
-            if (ReferenceEquals(seen, current)) return false;
+            (seen, mapsSeen) = (_terrainSeen, _mapsSeen);
+            terrainChanged = !ReferenceEquals(seen, current);
+            if (!terrainChanged && ReferenceEquals(mapsSeen, maps)) return false;
 
-            _terrainSeen = current;
+            (_terrainSeen, _mapsSeen) = (current, maps);
             Runtime.Terrain.Publish(current);
+            Runtime.Terrain.PublishMaps(maps);
         }
 
         zones.UnionWith(ZonesUnder(current.ChangedSince(seen)));
+        zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
         return true;
     }
 

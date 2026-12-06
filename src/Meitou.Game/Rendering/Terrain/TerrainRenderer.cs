@@ -1806,10 +1806,24 @@ public sealed unsafe class TerrainRenderer : IDisposable
 
     /// <summary>
     /// Bakes the material cache's pages that the view from <paramref name="eye"/> towards <paramref name="focus"/> reads (before the scene, outside a
-    /// pass; <see cref="MaterialCache.Record"/>): its vertical field of view, its aspect and its height in rendered pixels.
+    /// pass; <see cref="MaterialCache.Record"/>): its vertical field of view, its aspect and its height in rendered pixels. Pages over ground paint
+    /// that changed (docs/game/map-patches.md, <see cref="TerrainTextures.TakePainted"/>) are baked again.
     /// </summary>
-    public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height) =>
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height)
+    {
+        if (_textures?.TakePainted(_painted) == true)
+        {
+            foreach (var rect in _painted) _materialCache.GroundChanged(rect);
+            _painted.Clear();
+        }
+
         _materialCache.Record(eye, focus, fieldOfView, aspect, height);
+    }
+
+    /// <summary>
+    /// The world rectangles whose drawn ground paint changed, taken from the textures for the material cache (reused).
+    /// </summary>
+    readonly List<Vector4> _painted = [];
 
     /// <summary>
     /// <see cref="RecordMaterialCache(Vector3, Vector3, float, float, int)"/> for a 50 degree view of 1920 by 1080.

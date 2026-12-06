@@ -155,10 +155,14 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     }
 
     /// <summary>
-    /// Takes the navmesh's terrain patches now in force (<see cref="NavRuntimeBuildings.Terrain"/>; none without a runtime overlay) for the reads of
-    /// the gather that follows.
+    /// Takes the navmesh's terrain and map patches now in force (<see cref="NavRuntimeBuildings.Terrain"/>; none without a runtime overlay) for the
+    /// reads of the gather that follows.
     /// </summary>
-    void TakeTerrain() => _gatherTerrain.Publish(_runtime?.Terrain.Current ?? TerrainPatches.Empty);
+    void TakeTerrain()
+    {
+        _gatherTerrain.Publish(_runtime?.Terrain.Current ?? TerrainPatches.Empty);
+        _gatherTerrain.PublishMaps(_runtime?.Terrain.Maps ?? GroundMaps.Empty);
+    }
 
     /// <summary>
     /// The terrain heightmap's height at world (<paramref name="x"/>, <paramref name="z"/>).

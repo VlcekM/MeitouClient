@@ -731,7 +731,7 @@ sealed class GameSaves(GameHost host)
         rollback = new NavRollback(nav.CaptureRuntime(), layer.Current, layer.Maps);
         try
         {
-            var changed = nav.ChangedRuntimeZones(buildings, towns, [], terrain);
+            var changed = nav.ChangedRuntimeZones(buildings, towns, [], terrain, maps);
             UnloadChangedZones(nav, changed);
 
             layer.Publish(terrain);
@@ -769,7 +769,7 @@ sealed class GameSaves(GameHost host)
         }
 
         host.NavStreamer.FinishNavUnload();
-        var changed = nav.ChangedRuntimeZones(runtime.Buildings, runtime.FoliageTowns, runtime.Shapes, rollback.Terrain);
+        var changed = nav.ChangedRuntimeZones(runtime.Buildings, runtime.FoliageTowns, runtime.Shapes, rollback.Terrain, rollback.Maps);
         UnloadChangedZones(nav, changed);
 
         TerrainEditLayer.Shared.Publish(rollback.Terrain);

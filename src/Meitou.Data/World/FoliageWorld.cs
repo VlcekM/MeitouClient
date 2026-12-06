@@ -209,8 +209,11 @@ public sealed class FoliageWorld : IDisposable
         var owned = PlayerTowns;
         Open();
         UseTowns(owned);
-        bool cached = !ExtraTownsReach(zone);
-        var (laid, ground) = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit ? (hit.Zone, hit.Ground) : Place(zone, farOnly, cached, owned);
+        var maps = Terrain?.Maps ?? GroundMaps.Empty;
+        bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
+        var (laid, ground) = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit
+            ? (hit.Zone, hit.Ground)
+            : Place(zone, farOnly, maps, cached, owned);
         return FollowGround(laid, ground);
     }
 
@@ -224,10 +227,11 @@ public sealed class FoliageWorld : IDisposable
         var owned = PlayerTowns;
         Open();
         UseTowns(owned);
-        bool cached = !ExtraTownsReach(zone);
+        var maps = Terrain?.Maps ?? GroundMaps.Empty;
+        bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
         if (cached && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
 
-        var (laid, ground) = FollowGround(Place(zone, farOnly, cached, owned));
+        var (laid, ground) = FollowGround(Place(zone, farOnly, maps, cached, owned));
         var grouped = FoliageGrouping.Group(laid, ground);
         laid.Instances.Clear();
         laid.Instances.TrimExcess();
@@ -258,9 +262,10 @@ public sealed class FoliageWorld : IDisposable
     }
 
     /// <summary>
-    /// Places one zone's foliage from the maps (and saves it to the layout cache when there is one and <paramref name="save"/> is set).
+    /// Places one zone's foliage from the maps with the map patches <paramref name="maps"/> (docs/game/map-patches.md), and saves it to the layout
+    /// cache when there is one and <paramref name="save"/> is set.
     /// </summary>
-    (FoliageZone Zone, FoliageGround? Ground) Place(ZoneCoordinate zone, bool farOnly, bool save = true, IReadOnlySet<(int X, int Z)>? owned = null)
+    (FoliageZone Zone, FoliageGround? Ground) Place(ZoneCoordinate zone, bool farOnly, GroundMaps maps, bool save, IReadOnlySet<(int X, int Z)>? owned)
     {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         Open();
@@ -278,7 +283,7 @@ public sealed class FoliageWorld : IDisposable
         {
             Zone = zone,
             Ground = ground,
-            Overlay = new FoliageOverlay(zone, tile),
+            Overlay = new FoliageOverlay(zone, tile, maps.Paint),
             Biomes = ZoneBiomes(zone),
             BiomeAt = _biomes!.At,
             NearestTown = NearestTown,
@@ -292,8 +297,10 @@ public sealed class FoliageWorld : IDisposable
     #region Terrain patches
 
     /// <summary>
-    /// The terrain patches the placed foliage stands on (docs/game/terrain-patches.md): the game's (<see cref="TerrainEditLayer.Shared"/>) by default;
-    /// null: none. The placement and the layout cache know nothing of them.
+    /// The terrain patches the placed foliage stands on (docs/game/terrain-patches.md) and the map patches it is placed with
+    /// (docs/game/map-patches.md): the game's (<see cref="TerrainEditLayer.Shared"/>) by default; null: none. The placement and the layout cache know
+    /// nothing of the terrain patches; a zone the map patches reach (<see cref="FoliageMapReach"/>) is placed with them and kept out of the layout
+    /// cache.
     /// </summary>
     public TerrainEditLayer? Terrain { get; set; } = TerrainEditLayer.Shared;
 

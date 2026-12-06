@@ -31,6 +31,20 @@ Each map is a square grid over the whole world, column 0 at world X −147456 an
   so reloading a save does not count as a change.
 - A load publishes the save's map patches with its terrain patches, before its navmesh stage; a failed load publishes the old world's again.
 
+## Followers
+
+What reads a map follows its published patches; a change redoes only what it reaches. **Observed** in game: a paint patch and its removal
+re-cut the ground, the foliage, the navmesh and the footsteps within a few ticks, and removal gives back the unpatched ground and foliage.
+
+- Paint, ground: the terrain's ground colour window re-cuts the changed rectangles (its standby windows are cut again) and the baked material
+  cache is redrawn there; footsteps and dust kick read the patched pixel (`GroundSurfaces.ChannelAt`).
+- Paint, foliage: a zone's placement reads the paint over its overlay window, the zone plus `FoliageOverlay.Margin` pixels round it (one more
+  on the high sides). Every keeper of placed foliage (the renderer, the navmesh's obstacles, whose zone is then built again, the resource rocks
+  and the foliage sound emitters) drops the zones a change reaches (`FoliageMapReach`) and places them again; such a zone is neither read from nor
+  saved to the layout cache, and its navmesh cache key mixes in the patches that reach it (unchanged where none does).
+- Cost: with no patch in force each reader checks one empty set; a change costs a re-placement and navmesh build of the zones it reaches, as a
+  terrain patch of that size does.
+
 ## Save
 
 `meitou-maps.dat` at the save folder's root, written only while a map patch is in force ([save](../formats/save.md#map-patches)).

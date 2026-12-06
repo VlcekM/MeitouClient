@@ -1775,6 +1775,17 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly List<MapStandby> _mapStandbys = [];
 
     /// <summary>
+    /// The ground paint patches the windows are composed with (docs/game/map-patches.md): the layer's, taken up by <see cref="FollowPaint"/>.
+    /// </summary>
+    MapPatches _paintSeen = MapPatches.Empty(MapKind.Paint);
+
+    /// <summary>
+    /// World rectangles (x0, z0, x1, z1) whose drawn ground paint changed since <see cref="TakePainted"/> last emptied it: the material baked from
+    /// the overlay there is stale.
+    /// </summary>
+    readonly List<Vector4> _painted = [];
+
+    /// <summary>
     /// The standby the running compose and its upload write, or null: the drawn pair.
     /// </summary>
     MapStandby? _mapTarget;
@@ -1875,6 +1886,8 @@ public sealed unsafe class TerrainTextures : IDisposable
             else BeginMapUpload(result, uploads, _mapTarget);
         }
         if (_mapJob is not null || _mapUploading) return;
+        if (MapState == 2 && FollowPaint()) return;
+
         var (px, pz) = _mapWindows.DesiredOrigin(eye.X, eye.Z);
         // In 64 bits: the unset origin is int.MinValue, and 0 - int.MinValue wraps back to it in 32 (Math.Abs then throws).
         static bool Near(int ax, int az, int bx, int bz, int reach) => Math.Abs((long)ax - bx) <= reach && Math.Abs((long)az - bz) <= reach;
@@ -1897,7 +1910,56 @@ public sealed unsafe class TerrainTextures : IDisposable
         }
         (int, int)? old = MapState == 2 ? (_validPx, _validPz) : null;
         _mapTarget = null;
-        _mapJob = BackgroundWork.Run(() => _mapWindows.Compose(px, pz, old));
+        var paint = _paintSeen;
+        _mapJob = BackgroundWork.Run(() => _mapWindows.Compose(px, pz, old, paint));
+    }
+
+    /// <summary>
+    /// Takes up the ground paint patches when they changed (docs/game/map-patches.md): the standbys are composed again when next wanted, the drawn
+    /// window's pixels a change reaches are cut again on a worker and uploaded, and the changed world rectangles go to <see cref="TakePainted"/>
+    /// once they are drawn. Whether a repaint started.
+    /// </summary>
+    bool FollowPaint()
+    {
+        var paint = TerrainEditLayer.Shared.Maps.Paint;
+        if (ReferenceEquals(paint, _paintSeen) || _mapWindows is not { } windows) return false;
+
+        var changed = paint.ChangedSince(_paintSeen);
+        _paintSeen = paint;
+        foreach (var standby in _mapStandbys) standby.Valid = false;
+
+        var world = changed.Select(PaintWorldRect).ToList();
+        if (windows.WindowRects(_validPx, _validPz, changed).Count == 0)
+        {
+            _painted.AddRange(world);
+            return false;
+        }
+
+        int px = _validPx, pz = _validPz;
+        _mapTarget = null;
+        _mapJob = BackgroundWork.Run(() => windows.Repaint(px, pz, changed, paint) with { Painted = world });
+        return true;
+    }
+
+    /// <summary>
+    /// A ground paint grid rectangle (ends excluded) in world units (x0, z0, x1, z1).
+    /// </summary>
+    static Vector4 PaintWorldRect((int Column0, int Row0, int Column1, int Row1) r)
+    {
+        float unit = MapPatch.SampleSize(MapKind.Paint), half = WorldLayout.HalfWorldSize;
+        return new Vector4(r.Column0 * unit - half, r.Row0 * unit - half, r.Column1 * unit - half, r.Row1 * unit - half);
+    }
+
+    /// <summary>
+    /// Moves the world rectangles whose drawn ground paint changed since the last call into <paramref name="into"/>; whether there were any.
+    /// </summary>
+    internal bool TakePainted(List<Vector4> into)
+    {
+        if (_painted.Count == 0) return false;
+
+        into.AddRange(_painted);
+        _painted.Clear();
+        return true;
     }
 
     /// <summary>
@@ -1949,7 +2011,8 @@ public sealed unsafe class TerrainTextures : IDisposable
             (int, int)? old = slot.Valid ? (slot.Px, slot.Pz) : null;
             slot.Valid = false;   // written from now on
             _mapTarget = slot;
-            _mapJob = BackgroundWork.Run(() => windows.Compose(kx, kz, old));
+            var paint = _paintSeen;
+            _mapJob = BackgroundWork.Run(() => windows.Compose(kx, kz, old, paint));
             return;
         }
     }
@@ -1985,6 +2048,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             }
         uploads.Add(() =>
         {
+            if (update.Painted is { } painted) _painted.AddRange(painted);
             if (target is not null) (target.Px, target.Pz, target.Valid) = (update.Px0, update.Pz0, true);
             else
             {
@@ -2577,13 +2641,18 @@ sealed class MapWindows
         /// Returns the levels (rented from <see cref="BoundedBytePool.Streaming"/>, sized at least as needed) once they are uploaded.
         /// </summary>
         public void Release() { foreach (var p in Pieces) foreach (var l in p.Levels) BoundedBytePool.Streaming.Return(l); }
+
+        /// <summary>
+        /// The world rectangles (x0, z0, x1, z1) of a repaint (<see cref="Repaint"/>), handed to the material cache once uploaded; null otherwise.
+        /// </summary>
+        public IReadOnlyList<Vector4>? Painted { get; init; }
     }
 
     /// <summary>
     /// The pixels of the window at (<paramref name="px0"/>, <paramref name="pz0"/>) that the window at
     /// <paramref name="old"/> (if any) does not hold, cut from the tiles with their mips (worker thread).
     /// </summary>
-    public Update Compose(int px0, int pz0, (int X, int Z)? old)
+    public Update Compose(int px0, int pz0, (int X, int Z)? old, MapPatches paint)
     {
         int size = OverlayPixels;
         var rects = new List<(int X, int Z, int W, int H)>();
@@ -2604,6 +2673,7 @@ sealed class MapWindows
                 foreach (var (sz, sh) in Wrap(rz, rh, size))
                 {
                     var data = Cut(_overlay, _overlayTile, sx, sz, sw, sh);
+                    PaintOver(data, sx, sz, sw, sh, paint);
                     pieces.Add(new Piece(false, sx % size, sz % size, sw, sh, TerrainTextures.Mips(data, sw, sh, 7, pooled: true)));
                     var clevels = _colourBlocks is not null
                         ? CutBlocks(_colourBlocks, _colourTile, sx * _ratio, sz * _ratio, sw * _ratio, sh * _ratio)
@@ -2618,6 +2688,99 @@ sealed class MapWindows
         _colour?.Clear();
         _colourBlocks?.Clear();
         return update;
+    }
+
+    /// <summary>
+    /// The overlay pieces of the window at (<paramref name="px0"/>, <paramref name="pz0"/>) over the ground paint <paramref name="changed"/> (paint
+    /// grid rectangles, ends excluded) cut again with <paramref name="paint"/> (worker thread); the colour window is left as it is. Empty when none
+    /// lies in the window.
+    /// </summary>
+    public Update Repaint(int px0, int pz0, IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> changed, MapPatches paint)
+    {
+        int size = OverlayPixels;
+        var pieces = new List<Piece>();
+        foreach (var (rx, rz, rw, rh) in WindowRects(px0, pz0, changed))
+            foreach (var (sx, sw) in Wrap(rx, rw, size))
+                foreach (var (sz, sh) in Wrap(rz, rh, size))
+                {
+                    var data = Cut(_overlay, _overlayTile, sx, sz, sw, sh);
+                    PaintOver(data, sx, sz, sw, sh, paint);
+                    pieces.Add(new Piece(false, sx % size, sz % size, sw, sh, TerrainTextures.Mips(data, sw, sh, 7, pooled: true)));
+                }
+
+        return new Update(px0, pz0, pieces);
+    }
+
+    /// <summary>
+    /// The overlay pixel rectangles (x, z, width, height) of the window at (<paramref name="px0"/>, <paramref name="pz0"/>) that paint grid
+    /// <paramref name="changed"/> reaches, widened to the window's alignment so every mip level stays whole.
+    /// </summary>
+    public List<(int X, int Z, int W, int H)> WindowRects(int px0, int pz0, IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> changed)
+    {
+        int size = OverlayPixels, grid = OverlayGrid;
+        var rects = new List<(int, int, int, int)>();
+        foreach (var (column0, row0, column1, row1) in changed)
+        {
+            int x0 = Math.Max(px0, AlignDown(Scale(column0, grid, floor: true))), z0 = Math.Max(pz0, AlignDown(Scale(row0, grid, floor: true)));
+            int x1 = Math.Min(px0 + size, AlignUp(Scale(column1, grid, floor: false)));
+            int z1 = Math.Min(pz0 + size, AlignUp(Scale(row1, grid, floor: false)));
+            if (x1 > x0 && z1 > z0) rects.Add((x0, z0, x1 - x0, z1 - z0));
+        }
+
+        return rects;
+    }
+
+    /// <summary>
+    /// Overlay pixels a side of the whole map (the tiles' size times <see cref="TerrainMaps.OverlayTiles"/>).
+    /// </summary>
+    public int OverlayGrid => _overlayTile * TerrainMaps.OverlayTiles;
+
+    /// <summary>
+    /// Ground paint grid point <paramref name="point"/> in overlay pixels of a <paramref name="grid"/>-pixel map (the same when the tiles are the
+    /// base game's size), rounded down or up.
+    /// </summary>
+    static int Scale(int point, int grid, bool floor)
+    {
+        int paintGrid = MapPatch.GridSize(MapKind.Paint);
+        if (grid == paintGrid) return point;
+
+        double scaled = (double)point * grid / paintGrid;
+        return floor ? (int)Math.Floor(scaled) : (int)Math.Ceiling(scaled);
+    }
+
+    /// <summary>
+    /// <paramref name="pixel"/> rounded down to the window's alignment.
+    /// </summary>
+    int AlignDown(int pixel) => pixel / _align * _align;
+
+    /// <summary>
+    /// <paramref name="pixel"/> rounded up to the window's alignment.
+    /// </summary>
+    int AlignUp(int pixel) => (pixel + _align - 1) / _align * _align;
+
+    /// <summary>
+    /// Writes <paramref name="paint"/>'s owned pixels over a cut <paramref name="w"/> × <paramref name="h"/> RGBA8 rectangle at overlay pixel
+    /// (<paramref name="x0"/>, <paramref name="z0"/>) (docs/game/map-patches.md): each overlay pixel takes the paint grid point it lies in.
+    /// </summary>
+    void PaintOver(byte[] data, int x0, int z0, int w, int h, MapPatches paint)
+    {
+        if (paint.IsEmpty) return;
+
+        int grid = OverlayGrid, paintGrid = MapPatch.GridSize(MapKind.Paint);
+        int c0 = (int)((long)x0 * paintGrid / grid), r0 = (int)((long)z0 * paintGrid / grid);
+        int c1 = (int)(((long)(x0 + w) * paintGrid + grid - 1) / grid), r1 = (int)(((long)(z0 + h) * paintGrid + grid - 1) / grid);
+        if (!paint.Touches(c0, r0, c1, r1)) return;
+
+        for (int z = 0; z < h; z++)
+        {
+            int row = (int)((long)(z0 + z) * paintGrid / grid);
+            for (int x = 0; x < w; x++)
+            {
+                int column = (int)((long)(x0 + x) * paintGrid / grid);
+                if (paint.TryGet(column, row, out uint rgba))
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan((z * w + x) * 4), rgba);
+            }
+        }
     }
 
     /// <summary>

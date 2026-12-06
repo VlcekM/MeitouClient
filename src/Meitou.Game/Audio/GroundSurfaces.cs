@@ -165,8 +165,18 @@ public sealed class GroundSurfaces
         int i = Math.Clamp((int)((x - x0) / FoliageOverlay.PixelSize), 0, FoliageOverlay.TilePixels - 1);
         int j = Math.Clamp((int)((z - z0) / FoliageOverlay.PixelSize), 0, FoliageOverlay.TilePixels - 1);
         int o = (j * FoliageOverlay.TilePixels + i) * 4;
-        return pixels[o + 3] > Threshold ? 4 : pixels[o + 2] > Threshold ? 3 : pixels[o + 1] > Threshold ? 2 : pixels[o] > Threshold ? 2 : 0;
+        var paint = TerrainEditLayer.Shared.Maps.Paint;
+        if (!paint.IsEmpty && paint.TryGet(tx * FoliageOverlay.TilePixels + i, tz * FoliageOverlay.TilePixels + j, out uint painted))
+            return Channel((byte)painted, (byte)(painted >> 8), (byte)(painted >> 16), (byte)(painted >> 24));
+
+        return Channel(pixels[o], pixels[o + 1], pixels[o + 2], pixels[o + 3]);
     }
+
+    /// <summary>
+    /// The overlay channel of a pixel's R, G, B, A (<see cref="ChannelAt"/>'s rule).
+    /// </summary>
+    static int Channel(byte r, byte g, byte b, byte a) =>
+        a > Threshold ? 4 : b > Threshold ? 3 : g > Threshold ? 2 : r > Threshold ? 2 : 0;
 
     /// <summary>
     /// The overlay tile under a world point, loading on a worker from its first use (the least recently used one goes past

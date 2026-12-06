@@ -172,6 +172,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     TerrainPatches _terrainSeen = TerrainEditLayer.Shared.Current;
 
     /// <summary>
+    /// The map patches the laid-out zones were placed with (docs/game/map-patches.md; <see cref="FollowTerrain"/>).
+    /// </summary>
+    GroundMaps _mapsSeen = TerrainEditLayer.Shared.Maps;
+
+    /// <summary>
     /// Layouts in flight at most, of each kind (a quarter of the cores, one to three).
     /// </summary>
     readonly int _workers;
@@ -873,29 +878,35 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             if (state.JobTowns is { } started && IsStale(state, started)) _dropping.Add(state);
             if (state.JobTerrain is { } ground && !ReferenceEquals(ground, _terrainSeen) && Touches(state.Zone, _terrainSeen.ChangedSince(ground)))
                 _dropping.Add(state);
+            if (state.JobMaps is { } maps && !ReferenceEquals(maps, _mapsSeen) && FoliageMapReach.ChangedSince(_mapsSeen, maps).Contains(state.Zone))
+                _dropping.Add(state);
 
             state.JobTowns = null;
             state.JobTerrain = null;
+            state.JobMaps = null;
             _grass.Changed();
         }
         foreach (var state in _dropping) Drop(state);
     }
 
     /// <summary>
-    /// The terrain patches changed (docs/game/terrain-patches.md): the laid-out zones a changed patch touches are dropped and laid out again, their
-    /// foliage on the new ground (FoliageWorld.Terrain). A zone whose layout is running is checked again when the job ends.
+    /// The terrain or map patches changed (docs/game/terrain-patches.md, docs/game/map-patches.md): the laid-out zones a changed patch touches or
+    /// reaches (<see cref="FoliageMapReach"/>) are dropped and laid out again, their foliage on the new ground and with the new maps
+    /// (FoliageWorld.Terrain). A zone whose layout is running is checked again when the job ends.
     /// </summary>
     void FollowTerrain()
     {
         var current = TerrainEditLayer.Shared.Current;
-        if (ReferenceEquals(current, _terrainSeen)) return;
+        var maps = TerrainEditLayer.Shared.Maps;
+        if (ReferenceEquals(current, _terrainSeen) && ReferenceEquals(maps, _mapsSeen)) return;
 
         var changed = current.ChangedSince(_terrainSeen);
-        _terrainSeen = current;
+        var reached = FoliageMapReach.ChangedSince(maps, _mapsSeen);
+        (_terrainSeen, _mapsSeen) = (current, maps);
         _dropping.Clear();
         foreach (var state in _zones.Values)
         {
-            if (state.Job is null && Touches(state.Zone, changed)) _dropping.Add(state);
+            if (state.Job is null && (Touches(state.Zone, changed) || reached.Contains(state.Zone))) _dropping.Add(state);
         }
 
         foreach (var state in _dropping) Drop(state);
@@ -1063,6 +1074,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             state.JobTier = tier;
             var towns = state.JobTowns = _playerTowns;
             state.JobTerrain = TerrainEditLayer.Shared.Current;
+            state.JobMaps = TerrainEditLayer.Shared.Maps;
             started++;
             if (forKept) keptWaiting--;
             bool farOnly = !whole;
