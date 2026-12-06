@@ -74,7 +74,7 @@ sealed class QuickMoves(PopulationData? data)
     internal static bool Clickable(Inventory root, ItemInstance? item, InventoryItemToken token, [NotNullWhen(true)] out Inventory? holder)
     {
         holder = null;
-        if (!HeldItems.Matches(item, token) || item!.ModTag != token.ModTag) return false;
+        if (!HeldItems.Matches(item, token) || !token.MarksOf(item!)) return false;
         if (!(InventoryCommands.IsMovableSection(item!.Section) || InventoryCommands.IsLimbSection(item.Section))) return false;
 
         holder = HeldItems.HolderOf(root, item);

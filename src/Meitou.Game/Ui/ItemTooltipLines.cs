@@ -20,12 +20,22 @@ public sealed record UiItemTooltipLine(string Label, string? Value = null)
 }
 
 /// <summary>
-/// What an extension's item tooltip lines get: the item's record string id, its name, its code-mod tag (<c>ItemInstance.ModTag</c>, "" none; a
-/// trader's stock item has none), its quantity, level and quality; who holds it and its index there, whether this is its tooltip's first build,
-/// the tick and the command queue.
+/// What an extension's item tooltip lines get: the item's record string id, its name, its shared code-mod mark (<c>ItemInstance.ModTag</c>, ""
+/// none) with every mod's own (<see cref="TagOf"/>), its quantity, level and quality; who holds it and its index there, whether this is its
+/// tooltip's first build, the tick and the command queue.
 /// </summary>
 public sealed record UiItemTooltipContext(string Record, string Name, string ModTag, int Quantity, int Level, float Quality)
 {
+    /// <summary>
+    /// The item's code-mod marks as stored (<c>ItemInstance.Tags</c>, <see cref="Meitou.Content.ItemTags"/>; "" none).
+    /// </summary>
+    public string Tags { get; init; } = "";
+
+    /// <summary>
+    /// The mark the mod <paramref name="mod"/> put on the item; "" none.
+    /// </summary>
+    public string TagOf(string mod) => Meitou.Content.ItemTags.Of(Tags, mod);
+
     /// <summary>
     /// Who holds the item (a character's inventory, a machine's or storage's site), which a command names it by with <see cref="Index"/>; null
     /// for an item no command can name (a trader's stock, a crafted product's preview).

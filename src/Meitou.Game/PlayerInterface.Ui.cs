@@ -337,7 +337,7 @@ sealed partial class PlayerInterface
     /// (<see cref="ShownItemName"/>); null when there is none.
     /// </summary>
     internal string? ShownBackpackName(CharacterSnapshot? lead) =>
-        lead?.ItemGrid?.Items.FirstOrDefault(i => i.Section == "backpack_attach") is { } bag ? ShownItemName(bag.Record, bag.Name, bag.ModTag) : null;
+        lead?.ItemGrid?.Items.FirstOrDefault(i => i.Section == "backpack_attach") is { } bag ? ShownItemName(bag.Record, bag.Name, bag.Tags) : null;
 
     /// <summary>
     /// Faction <paramref name="faction"/>'s name (<see cref="FactionName"/>: the player's as renamed, else the data's) as shown, with its record;
@@ -393,8 +393,9 @@ sealed partial class PlayerInterface
     {
         if (!_uiHost.ItemTips.Any) return [];
 
-        var item = new UiItemTooltipContext(t.Record, t.Name, t.ModTag, t.Quantity, t.Level, t.Quality)
+        var item = new UiItemTooltipContext(t.Record, t.Name, Meitou.Content.ItemTags.Shared(t.Tags), t.Quantity, t.Level, t.Quality)
         {
+            Tags = t.Tags,
             Owner = t.Owner,
             Index = t.Owner is null ? -1 : t.Index,
             First = first,
