@@ -14,17 +14,38 @@ namespace Meitou.Simulation.Items;
 public sealed record InventoryItemToken(int Index, string Record, string Section, int X, int Y, int Quantity, float Quality)
 {
     /// <summary>
-    /// The item's code-mod tag as the window showed it (<see cref="ItemInstance.ModTag"/>; "" none): a right click (a mod's item use or a quick
-    /// move) acts only on an item that still carries it, so a stale click never reaches a differently tagged item in the same cell. Two items with
-    /// the same tag and token fields are not told apart.
+    /// <see cref="Tags"/> as given; null when the token was made without it.
+    /// </summary>
+    readonly string? _tags;
+
+    /// <summary>
+    /// The item's shared code-mod mark as the window showed it (<see cref="ItemInstance.ModTag"/>; "" none); what a token made without
+    /// <see cref="Tags"/> checks.
     /// </summary>
     public string ModTag { get; init; } = "";
+
+    /// <summary>
+    /// The item's code-mod marks as the window showed them (<see cref="ItemInstance.Tags"/>; "" none): a right click (a mod's item use or a quick
+    /// move) acts only on an item that still carries them, so a stale click never reaches a differently tagged item in the same cell. Two items
+    /// with the same marks and token fields are not told apart. A token made without it checks <see cref="ModTag"/> alone.
+    /// </summary>
+    public string Tags
+    {
+        get => _tags ?? "";
+        init => _tags = value;
+    }
 
     /// <summary>
     /// The token of an item a window shows.
     /// </summary>
     public static InventoryItemToken Of(InventoryItemView item) =>
-        new(item.Index, item.Record, item.Section, item.X, item.Y, item.Quantity, item.Quality) { ModTag = item.ModTag };
+        new(item.Index, item.Record, item.Section, item.X, item.Y, item.Quantity, item.Quality) { ModTag = item.ModTag, Tags = item.Tags };
+
+    /// <summary>
+    /// Whether <paramref name="item"/> still carries the marks the window showed: all of them, or the shared one for a token made without
+    /// <see cref="Tags"/>.
+    /// </summary>
+    internal bool MarksOf(ItemInstance item) => _tags is null ? item.ModTag == ModTag : item.Tags == _tags;
 }
 /// <summary>
 /// The inventory window's ARRANGE (<c>FUN_14070f740</c>): <see cref="InventoryCommands.Arrange(Inventory, bool)"/> on the grid of the window
@@ -555,7 +576,7 @@ public static class InventoryCommands
     /// </summary>
     public static bool Stackable(ItemInstance a, ItemInstance b) => !NeverStacks(a.Type) && a.Record == b.Record && a.MaterialId == b.MaterialId
             && a.CompanyId == b.CompanyId
-        && a.ModTag == b.ModTag && a.Mark == b.Mark && a.Death == b.Death && a.Unique == b.Unique && a.Contents is null && b.Contents is null;
+        && a.Tags == b.Tags && a.Mark == b.Mark && a.Death == b.Death && a.Unique == b.Unique && a.Contents is null && b.Contents is null;
 
     /// <summary>
     /// The original's stack join (<c>FUN_14075e220</c>, <b>Verified</b> by decompile): <paramref name="from"/>'s units and charges go into

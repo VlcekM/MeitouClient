@@ -155,14 +155,45 @@ public sealed class SaveItem
     public const string ModRotatedKey = "GETROTATEDIDIOT_ROTATED_V1";
 
     /// <summary>
-    /// Meitou's string <see cref="ModTagKey"/>: a code mod's mark on the item (docs/modding.md "Item use"; empty: none).
+    /// The code mods' marks on the item as stored (<see cref="Meitou.Content.ItemTags"/>; empty: none): the shared mark under Meitou's string
+    /// <see cref="ModTagKey"/>, each mod's own under <see cref="ModTagKey"/>, a space and its mod id (<see cref="TagsOf"/>).
     /// </summary>
     public string ModTag { get; init; } = "";
 
     /// <summary>
-    /// The Meitou key of <see cref="ModTag"/>, written only when the tag is not empty (the original ignores it: keys are read by name).
+    /// The Meitou key of the shared mark, written only when it is not empty (the original ignores it: keys are read by name).
     /// </summary>
     public const string ModTagKey = "meitou mod tag";
+
+    /// <summary>
+    /// The marks record <paramref name="r"/> holds, as stored (<see cref="Meitou.Content.ItemTags"/>): the shared one and one key per mod.
+    /// </summary>
+    public static string TagsOf(FcsRecord r)
+    {
+        string tags = Meitou.Content.ItemTags.WithShared("", r.Strings.GetValueOrDefault(ModTagKey, ""));
+        foreach (var (key, mark) in r.Strings)
+        {
+            if (key.Length > ModTagKey.Length + 1 && key.StartsWith(ModTagKey + " ", StringComparison.Ordinal) && mark.Length > 0)
+                tags = Meitou.Content.ItemTags.With(tags, key[(ModTagKey.Length + 1)..], mark);
+        }
+
+        return tags;
+    }
+
+    /// <summary>
+    /// Writes the marks <paramref name="tags"/> (as stored) on record <paramref name="r"/>, replacing the ones it held; an empty mark is not written.
+    /// </summary>
+    public static void WriteTags(FcsRecord r, string tags)
+    {
+        var old = r.Strings.Keys.Where(k => k.StartsWith(ModTagKey + " ", StringComparison.Ordinal)).ToList();
+        foreach (string key in old) r.Strings.Remove(key);
+
+        string shared = Meitou.Content.ItemTags.Shared(tags);
+        if (shared.Length > 0) r.Strings[ModTagKey] = shared;
+        else r.Strings.Remove(ModTagKey);
+
+        foreach (var (mod, mark) in Meitou.Content.ItemTags.Entries(tags)) r.Strings[ModTagKey + " " + mod] = mark;
+    }
 
     /// <summary>
     /// The record the item was last written as, so a handle known only once every character has one can be put on it.
@@ -247,7 +278,7 @@ public static class SaveInventory
         Source = r,
         StolenFrom = r.Strings.GetValueOrDefault(SaveItem.StolenFromKey),
         Rotated = r.Bools.GetValueOrDefault(SaveItem.RotatedKey) || r.Bools.GetValueOrDefault(SaveItem.ModRotatedKey),
-        ModTag = r.Strings.GetValueOrDefault(SaveItem.ModTagKey, ""),
+        ModTag = SaveItem.TagsOf(r),
     };
 
     /// <summary>
@@ -369,8 +400,7 @@ public static class SaveInventory
         r.Bools.Remove(SaveItem.ModRotatedKey);
         if (item.Rotated) r.Bools[SaveItem.RotatedKey] = true;
         else r.Bools.Remove(SaveItem.RotatedKey);
-        if (item.ModTag.Length > 0) r.Strings[SaveItem.ModTagKey] = item.ModTag;
-        else r.Strings.Remove(SaveItem.ModTagKey);
+        SaveItem.WriteTags(r, item.ModTag);
         r.Bools["in inventory"] = true;
         return r;
     }

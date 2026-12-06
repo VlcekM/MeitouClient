@@ -136,6 +136,17 @@ public sealed record ShownTextContext(ShownTextKind Kind, string Key, string Tex
     /// (<see cref="ShownText.Add(object, string, Func{ShownTextContext, string?}, bool)"/>); null otherwise, and for every other kind.
     /// </summary>
     public ShownDialogue? Dialogue { get; init; }
+
+    /// <summary>
+    /// For an item's <see cref="ShownTextKind.Record"/> text, the item's code-mod marks as stored (<see cref="Meitou.Content.ItemTags"/>), of which
+    /// <see cref="Tag"/> is the shared one; "" otherwise.
+    /// </summary>
+    public string Tags { get; init; } = "";
+
+    /// <summary>
+    /// For an item's <see cref="ShownTextKind.Record"/> text, the mark the mod <paramref name="mod"/> put on the item; "" none.
+    /// </summary>
+    public string TagOf(string mod) => Meitou.Content.ItemTags.Of(Tags, mod);
 }
 
 /// <summary>
@@ -290,7 +301,8 @@ public static class ShownText
 
     /// <summary>
     /// Record <paramref name="record"/>'s <paramref name="field"/> (<see cref="RecordName"/> for its name), <paramref name="text"/>, as shown, for
-    /// one item tagged <paramref name="tag"/> ("" none); see <see cref="ShownTextKind.Record"/>.
+    /// one item with the code-mod marks <paramref name="tag"/> (as stored, <see cref="Meitou.Content.ItemTags"/>; "" none); see
+    /// <see cref="ShownTextKind.Record"/>.
     /// </summary>
     public static string Record(string record, string text, string field = RecordName, string tag = "") =>
         s_sources.Length == 0 ? text : Ask((ShownTextKind.Record, record ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
@@ -379,8 +391,10 @@ public static class ShownText
     /// </summary>
     static string AskSource(object host, string owner, Func<ShownTextContext, string?> source, Asked asked, string shown)
     {
-        var context = new ShownTextContext(asked.Kind, asked.Key, shown, asked.Tag, asked.Field)
+        bool item = asked.Kind == ShownTextKind.Record;
+        var context = new ShownTextContext(asked.Kind, asked.Key, shown, item ? Meitou.Content.ItemTags.Shared(asked.Tag) : asked.Tag, asked.Field)
         {
+            Tags = item ? asked.Tag : "",
             Character = asked.Character,
             Place = asked.Place,
             Dialogue = asked.Talk,
