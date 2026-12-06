@@ -65,9 +65,11 @@ public sealed partial class PopulationSystem
         }
 
         // A copy, as the tick's own loop: activating can change the registry (a town's squad that lost too many is made afresh as a new platoon).
+        // One held with only its dead (Platoon.AwaitsLeave) stays out, as in the tick: activated again it came back held each frame, so a save
+        // with one in the loaded area never left the loading screen.
         foreach (var platoon in world.Platoons.All.ToList())
         {
-            if (platoon.State == PlatoonState.Unloaded && !platoon.Unmade && Wanted(world, platoon) && Ready(world, platoon))
+            if (platoon.State == PlatoonState.Unloaded && !platoon.Unmade && !platoon.AwaitsLeave && Wanted(world, platoon) && Ready(world, platoon))
                 Activate(world, platoon);
         }
 

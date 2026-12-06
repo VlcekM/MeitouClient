@@ -159,7 +159,7 @@ Camera/hour overrides belong to presentation; simulation does not advance during
 and weather scheduling uses the actual game hour. Sky-only frames avoid world callbacks while
 loading; warm-up renders the destination before descent. Errors drop the flight and restore UI.
 `TitleComposition` shows the real world at a fixed spot near Okran's Shield (Okran's Pride),
-given as a viewer camera code (`TitleComposition.Spot`, 50° lens), just after sunrise (`Sunrise + 0.75` h,
+given as a viewer camera code (`TitleComposition.Spot`, the game's 45° lens), just after sunrise (`Sunrise + 0.75` h,
 the sun peeking over the hill right of the valley; clear weather, cloud coverage 0.38). The host's renderers stream round that camera as
 round any other; booting to the title starts the world there. Everything below is presentation only, set
 while the title draws or shows and cleared when it closes; simulation and saves never see it:
