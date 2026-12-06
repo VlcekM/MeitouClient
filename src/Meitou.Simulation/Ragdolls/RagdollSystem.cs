@@ -252,6 +252,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// The physics' thread dispatcher, made when a ragdoll first moves with more than one world thread.
     /// </summary>
     BepuUtilities.ThreadDispatcher? _threads;
+    /// <summary>
+    /// The characters whose ragdoll <see cref="DropUnfinite"/> dropped, each warned of once.
+    /// </summary>
+    readonly HashSet<CharacterId> _unfinite = [];
 
     /// <summary>
     /// A ragdoll system on <paramref name="rigs"/>; the physics are warmed up once per process.
@@ -583,6 +587,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     #endregion
 
     #region The tick
+
+    /// <summary>
+    /// The least radius of the sphere that stands in for a body whose own shape has no finite inertia (<see cref="StandIn"/>).
+    /// </summary>
+    const float MinRadius = 0.05f;
 
     /// <summary>
     /// What step 1's parallel look found for one slot (<see cref="Prepare"/>): whether the slot is set up this tick, the parts it wants, where a
@@ -968,10 +977,64 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             foreach (var id in _order) if (_ragdolls[id] is { Frozen: false, Mask: not RagdollPart.None } floating) Buoy(world, floating, _physicsDue);
             _obstacles?.Drive(_physicsDue);   // the moving obstacles swept to where they are now over the step, not put there
             ClearTouches(world.Tick);
+            DropUnfinite(world, "before");
             _physics.Step(_physicsDue, _physics.Simulation.Bodies.ActiveSet.Count >= ThreadedBodies ? _threads : null);
+            DropUnfinite(world, "after");
             _physicsDue = 0;
         }
     }
+
+    /// <summary>
+    /// Drops each ragdoll with a body whose pose or velocity is not finite (<paramref name="when"/>: "before" or "after" the step). Bepu does not check
+    /// its inputs: one such body corrupts its broad phase and constraint memory, and a later step reads past it (a crash in the island sleeper or the
+    /// tree refit, the place depending on the scene). A step makes a body's new bounds only at the start of the next, so a value gone bad in a step is
+    /// caught here before any is made from it. The ragdoll's bodies go and it is removed this tick; the character animates and a new ragdoll is built
+    /// as for any other.
+    /// </summary>
+    void DropUnfinite(World world, string when)
+    {
+        foreach (var id in _order)
+        {
+            var r = _ragdolls[id];
+            if (r.Bodies.Length == 0 || Finite(r)) continue;
+
+            if (_unfinite.Add(id))
+            {
+                Console.Error.WriteLine($"ragdoll   {world.Characters.NameOf(id)}: a body's pose or velocity is not a number {when} the physics step; "
+                    + "its ragdoll is dropped");
+            }
+
+            Clear(r);
+            (r.Mask, r.Frozen, r.Unloaded, r.Carrier, r.BlendLeft) = (RagdollPart.None, false, false, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Whether every body of <paramref name="r"/> in the scene has a finite pose and velocity.
+    /// </summary>
+    bool Finite(Ragdoll r)
+    {
+        foreach (var handle in r.Bodies)
+            if (handle is { } h && !Finite(_physics.Simulation.Bodies.GetBodyReference(h))) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="body"/>'s position, orientation and velocities are all finite.
+    /// </summary>
+    internal static bool Finite(BodyReference body)
+    {
+        var pose = body.Pose;
+        var velocity = body.Velocity;
+        var turn = pose.Orientation;
+        return Finite(pose.Position) && Finite(velocity.Linear) && Finite(velocity.Angular) && float.IsFinite(turn.X + turn.Y + turn.Z + turn.W);
+    }
+
+    /// <summary>
+    /// Whether all three components of <paramref name="v"/> are finite (their sum is not when any is NaN or infinite).
+    /// </summary>
+    static bool Finite(Vector3 v) => float.IsFinite(v.X + v.Y + v.Z);
 
     /// <summary>
     /// Step 3: the poses back, the whole body's position, freezing and publishing.
@@ -1458,9 +1521,32 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                     made[b] = (all.Add(box), box.ComputeInertia(body.Mass));
                     break;
             }
+
+            if (!Finite(made[b].Inertia)) made[b] = StandIn(all, made[b].Shape, body);
         }
 
         return _shapes[definition] = made;
+    }
+
+    /// <summary>
+    /// Whether a body of <paramref name="inertia"/> can be simulated: a shape of zero size in a mod's ragdoll file (a sphere or capsule of radius 0, a
+    /// box thin along two axes) has an infinite or NaN inverse inertia, which turns its velocity to NaN in the first step.
+    /// </summary>
+    internal static bool Finite(BodyInertia inertia)
+    {
+        var t = inertia.InverseInertiaTensor;
+        return float.IsFinite(inertia.InverseMass + t.XX + t.YX + t.YY + t.ZX + t.ZY + t.ZZ);
+    }
+
+    /// <summary>
+    /// A sphere of the body's reach (at least <see cref="MinRadius"/>) in place of <paramref name="shape"/>, which is removed.
+    /// </summary>
+    (TypedIndex Shape, BodyInertia Inertia) StandIn(Shapes all, TypedIndex shape, RagdollBody body)
+    {
+        all.RemoveAndDispose(shape, _physics.Pool);
+        float reach = Reach(body);
+        var sphere = new Sphere(float.IsFinite(reach) ? MathF.Max(reach, MinRadius) : MinRadius);
+        return (all.Add(sphere), sphere.ComputeInertia(body.Mass));
     }
 
     #endregion
