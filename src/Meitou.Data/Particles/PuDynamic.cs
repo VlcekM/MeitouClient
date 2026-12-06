@@ -36,7 +36,8 @@ public enum PuDynamicKind
 /// <summary>
 /// A ParticleUniverse "dynamic attribute" (docs/formats/particle-universe.md): a number, or <c>dyn_random</c> (uniform between <c>min</c> and
 /// <c>max</c>, drawn when read), <c>dyn_curved_linear</c> / <c>dyn_curved_spline</c> (control points (x, y), read at an x such as the particle's life
-/// fraction) or <c>dyn_oscillate</c> (<c>base + amplitude · wave(frequency · x + phase)</c>). Immutable; <see cref="Evaluate"/> takes the random
+/// fraction) or <c>dyn_oscillate</c> (<c>base + amplitude · sin(2π · frequency · x + phase)</c>, or that sine's sign). Immutable;
+/// <see cref="Evaluate"/> takes the random
 /// source so a seeded simulation stays deterministic.
 /// </summary>
 public sealed class PuDynamic
@@ -62,7 +63,7 @@ public sealed class PuDynamic
     /// </summary>
     public float Frequency { get; }
     /// <summary>
-    /// Oscillate: the wave's offset, in turns.
+    /// Oscillate: the wave's offset, in radians.
     /// </summary>
     public float Phase { get; }
     /// <summary>
@@ -125,9 +126,10 @@ public sealed class PuDynamic
             case PuDynamicKind.Random: return random is null ? (A + B) * 0.5f : A + (B - A) * random.NextSingle();
             case PuDynamicKind.Oscillate:
                 {
-                    float turns = Frequency * x + Phase;
-                    float wave = Square ? (turns - MathF.Floor(turns) < 0.5f ? 1 : -1) : MathF.Sin(MathF.Tau * turns);
-                    return A + B * wave;
+                    // The plugin's DynamicAttributeOscillate::getValue (Verified, disassembly): the phase is added in radians, outside the 2π
+                    // factor; a square wave is the sine's sign, 0 at its zeros (docs/formats/particle-universe.md).
+                    float sine = MathF.Sin(MathF.Tau * Frequency * x + Phase);
+                    return A + B * (Square ? MathF.Sign(sine) : sine);
                 }
             case PuDynamicKind.CurvedLinear:
                 {

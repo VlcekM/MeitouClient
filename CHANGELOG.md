@@ -22,6 +22,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
 - Big player bases no longer go dark at night when the camera is over them: a crowded lamp grid leaves out its farthest lamps, not all
 - Torches, braziers, campfires and other building fires burn again in a game loaded or started from the main menu (#1988)
+- Holy Nation torch flames and sparks come and go in the original's rhythm, and corpse flies circle the original's way round (#1991)
 
 ## v0.26.2
 

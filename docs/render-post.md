@@ -293,6 +293,10 @@ for its block, so reeds, grass and ruins' windows were cut in steps of 2 and 4 p
 ## Colour, night and particles
 
 Game HDR exposure is the reference; tone mapping/grading are Meitou controls, not original facts.
+**Observed** (Stack at 23:40, the Holy Sinner Torch and Holy Street Torch, the original through the harness against Meitou at the same camera):
+with the `tonemap` switch off the torch flames (one additive sprite a technique) have the original's orange and white; with it on they are
+pale, the brightest pixels of bowl and flame at most (249, 242, 223) where the original and the clamp reach white. The `fog` and `nightgrade`
+switches change nothing there.
 The hybrid tone map blends Narkowicz ACES (`0.7 * c`) with the game's clamp over `smoothstep(0, 0.25, c)` so ACES's linear-light toe does not crush dark values while mid-tones (`0.5 -> 0.495`) and highlight roll-off stay unchanged, and the grade's contrast uses a `0 -> 0, 1 -> 1` Hermite S-curve (`mix(t, 3t^2 - 2t^3, 2 * (uContrast - 1))`) instead of subtracting `(uContrast - 1) * 0.5` from black (the earlier curve and linear contrast crushed dark night terrain decals such as `Pool05.dds` human blood pools (`0x800000`) from `[6..16]`/255 dark red in the original game to solid `[0, 0, 0]`; **Observed** against the original game via `KenshiHarness` on a `Pool05.dds` pool on Shem sand at `(-21388, 312, 16283)` at `03:14`). Both backends share `PostProcessShaders.Composite` (`PostComposite` on Metal, untested).
 Both auto-exposure ping-pong targets are seeded before smoothing starts, and the adaptation reads
 the previous frame's output rather than the target it is writing; either mistake flickers dark/bright.
