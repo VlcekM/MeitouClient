@@ -687,18 +687,12 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Rename button's tooltip.
-    /// </summary>
-    static string RenameTip => Loc.Tr("Give the building a name of your own, shown on its panel, its inventory and the jobs that use it.");
-
-    /// <summary>
-    /// The construction buttons of a player's site without a level placement: Dismantle, Rename (Meitou), and while unfinished PAUSE CONSTRUCTION
+    /// The construction buttons of a player's site without a level placement: Dismantle, and while unfinished PAUSE CONSTRUCTION
     /// (or its [PAUSED] caption).
     /// </summary>
     static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, List<PlayerInterface.HudLine> state)
     {
         state.Add(new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle"));
-        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: "meitou:building-rename"));
         if (site.Complete) return;
 
         state.Add(site.Paused
@@ -1132,12 +1126,7 @@ sealed class BuildingSelection(PlayerInterface player)
             player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.World.Tick });
         }
 
-        if (action == "building-rename" && site is { LevelPlacement: null })
-        {
-            player.InterfaceSounds.Sound("General_Click");
-            player.RenameBuildingDialog.Ask(id, site.CustomName ?? player.Build.ShownSiteName(site));
-        }
-        else if (action == "building-dismantle" && site?.LevelPlacement is null)
+        if (action == "building-dismantle" && site?.LevelPlacement is null)
         {
             // Slot 84 (FUN_14054db30): with furniture in it the furniture warning, else "Are you sure?"; Yes dismantles it at once
             // (Building::confirmDismantle).
