@@ -6,7 +6,7 @@ Labels as in [../README.md](../README.md).
 
 Sources: `kenshi_x64.exe` (the camera rig's set-up, its input, zoom, pitch, pan and ground-clearance steps, the settings loader;
 decompiled outside the repository on 2026-10-05 and 2026-10-17), the install's `settings.cfg` and `controls.cfg`, `fcs.def`.
-Implemented as facts in `Meitou.Data.World.KenshiCamera` and `Meitou.Game.Host.Cameras.StrategyCamera`. Only the [lens](#lens) was compared
+Implemented as facts in `Meitou.Data.World.KenshiCamera` and `Meitou.Game.Host.Cameras.StrategyCamera`. Only the [lens](#lens) (with the eye and pivot it was measured from) was compared
 against the running game; the signs and rates come from reading the code.
 
 ## The strategy camera (Verified: `kenshi_x64.exe`)
@@ -33,16 +33,15 @@ against the running game; the signs and rates come from reading the code.
 
 ## Lens
 
-- **Vertical field of view 45°** (`KenshiCamera.FieldOfView`, the default of `WorldCamera.FieldOfView`): Ogre's default, which the game never
-  changes. **Verified** in the running game (1.0.65 through [KenshiHarness](../../tools/KenshiHarness/README.md), 1904x993 window): the camera
-  object's field that `Ogre::Frustum::getFOVy` returns (`+0x1CC`) holds 0.7853982 rad at every boom, beside near 5 and the window's aspect
+- **Vertical field of view 45°** (`KenshiCamera.FieldOfView`, the default of `WorldCamera.FieldOfView`): Ogre's default. **Verified** in the running game (1.0.65 through [KenshiHarness](../../tools/KenshiHarness/README.md), 1904x993 window): the camera
+  object's field that `Ogre::Frustum::getFOVy` returns (`+0x1CC`) holds 0.7853982 rad at every boom read (11.5 to 2000), beside near 5 and the window's aspect
   (`getAspectRatio`, `+0x1D8`); and the harness's `screen` points of the squad (the game's own view and projection matrices) are reproduced to
   0.5 px by a 45° vertical lens looking from `GameWorld::getCameraPos` at `getCameraCenter`, at booms 33, 67, 772, 1373 and 2000 (a 50° lens misses
   by up to 55 px). So the reported camera position is the render camera's eye, and the aspect follows the window (`setAutoAspectRatio`, set in
   the rig's constructor `FUN_1406afbf0`, which calls no field of view setter).
 - **Verified** against Meitou (the same save in both, two pack animals 18 units apart, paused; pitch 37.45°, boom 88.2, the same eye to 0.2
   units): their points are 178.9 px apart in the game and 179.6 px in Meitou at 45° (159.0 px at the 50° it had before: tan 25° / tan 22.5° =
-  1.126). The pivot's lift at close zoom agrees too (booms 11.5 and 19.4: pivot and eye within 0.5 units), so no other difference in the
+  1.126); at boom 50.4, 357.5 px and 360.0 px. The pivot's lift at close zoom agrees too (booms 11.5 and 19.4: pivot and eye within 0.5 units), so no other difference in the
   framing was found.
 - Meitou's title screen keeps its own 50° lens ([engine](../engine.md)), and the impostor bake's frame sizes are still chosen for a 50°
   reference camera (`ImpostorLayout`, [impostors](../impostors.md)): engine choices.

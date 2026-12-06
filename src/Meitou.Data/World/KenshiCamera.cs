@@ -13,7 +13,7 @@ public static class KenshiCamera
     /// </summary>
     public const float MinDistance = 10;
     /// <summary>
-    /// The game camera's vertical field of view, radians: 45 degrees, Ogre's default, which the game never changes (docs/formats/camera.md
+    /// The game camera's vertical field of view, radians: 45 degrees, Ogre's default, read from the running game (docs/formats/camera.md
     /// "Lens").
     /// </summary>
     public const float FieldOfView = 45 * MathF.PI / 180;
