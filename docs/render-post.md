@@ -435,7 +435,7 @@ minimum 0.8 holds nearly every daytime view: the new game's open desert at 10:00
 of a cliff canyon at 12:02 0.276 (0.311 with Indirect light off), so the game shows both at one fixed exposure and the canyon is
 near black (**Observed**, `ReadExposure` after offscreen shots). Meitou's adaptation target under the band's minimum is the mean times
 `Exposure.Min / ShadeExposureReference` (0.8 / 0.57: a scene darker than that desert is shown as bright as it), no lower than the daytime
-minimum over the **Adaptive exposure strength** slider (1 to 3x, default 1.7: 0.47) nor the night's minimum, the band's own at or above its
+minimum over the **Adaptive exposure strength** slider (1 to 3x, default 1.2: 0.67) nor the night's minimum, the band's own at or above its
 minimum. The adaptation is smoothed towards the target, not clamped after it, at `PostProcess.AdaptiveExposureRate` 2 / s (90 % of a change in
 1.2 s; the game's 0.5 / s took 4.6 s) (`PostProcessShaders.Adapt` `uShade`, `MergedKernels` `ShadeScale`,
 `PostComposite` on Metal). A held exposure and the unmerged pass with an interior in view keep the game's rule; the rooms' own exposure is

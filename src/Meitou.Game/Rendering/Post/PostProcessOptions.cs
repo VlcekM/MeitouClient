@@ -111,7 +111,7 @@ public sealed class PostOptions
 
     /// <summary>
     /// Meitou switch (<c>exposure</c>; docs/render-post.md "Adaptive exposure"): by day the exposure adapts below the game's daytime minimum, so a
-    /// scene in deep shade is exposed up to 1.7 times brighter; Faithful keeps the game's band, which leaves such a scene dark.
+    /// scene in deep shade is exposed up to 1.2 times brighter; Faithful keeps the game's band, which leaves such a scene dark.
     /// </summary>
     public bool AdaptiveExposure = true;
 
@@ -121,10 +121,9 @@ public sealed class PostOptions
     public float AdaptiveExposureStrength = MeitouAdaptiveExposureStrength;
 
     /// <summary>
-    /// The default <see cref="AdaptiveExposureStrength"/>: the daytime minimum 0.8 goes down to 0.47, about the geometric mean of the game's day
-    /// and night minimums.
+    /// The default <see cref="AdaptiveExposureStrength"/>: the daytime minimum 0.8 goes down to 0.67.
     /// </summary>
-    public const float MeitouAdaptiveExposureStrength = 1.7f;
+    public const float MeitouAdaptiveExposureStrength = 1.2f;
 
     /// <summary>
     /// Meitou switch (<c>gihybrid</c>; docs/render-gi.md "Hybrid GI"), off by default: nothing it holds has been seen on a GPU.
