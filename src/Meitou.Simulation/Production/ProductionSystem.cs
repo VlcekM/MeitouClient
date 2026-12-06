@@ -2017,9 +2017,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     Meitou.Data.World.ZoneCoordinate? _researchZone;
 
     /// <summary>
-    /// The research lists' sizes <see cref="_publishedResearch"/> was built with (<see cref="ResearchView"/>).
+    /// The research lists' sizes and queue reorders <see cref="_publishedResearch"/> was built with (<see cref="ResearchView"/>).
     /// </summary>
-    (int, int, int, int) _researchLists;
+    (int, int, int, int, long) _researchLists;
 
     /// <summary>
     /// The tick <see cref="_publishedResearch"/> was built at.
@@ -2444,7 +2444,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var zone = FocusZone();
         var machines = (world.Machines.Version, world.Machines.Worked);
-        var lists = (world.Research.Completed.Count, world.Research.Queue.Count, world.Research.Paid.Count, world.Research.BenchLevel);
+        var research = world.Research;
+        var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
         if (CurrentResearchView(world, zone, machines, lists) is { } current) return current;
 
         _researchLists = lists;
@@ -2461,13 +2462,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// machines, the focus zone <paramref name="zone"/> or the shown text, or only what moves often did within a second.
     /// </summary>
     ResearchSnapshot? CurrentResearchView(World world, Meitou.Data.World.ZoneCoordinate? zone, (long Version, long Worked) machines,
-        (int, int, int, int) lists)
+        (int, int, int, int, long) lists)
     {
         if (_publishedResearch is null || _shownRevision != ShownText.Revision) return null;
         if (_researchVersion == world.Research.Version && _machinesVersion == machines && _researchZone == zone) return _publishedResearch;
 
         // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        // queueing, reordering or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
         ulong since = (ulong)(world.Tick - _researchBuilt);
         bool recent = since is > 0 and < ResearchRefreshTicks;
         return _researchLists == lists && recent ? _publishedResearch : null;

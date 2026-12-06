@@ -1443,9 +1443,9 @@ sealed class ProductionWindows(PlayerInterface player)
     const string ResearchQueuedAction = "research-queued:";
 
     /// <summary>
-    /// A pressed queue entry, its starting point and whether it has crossed the drag threshold.
+    /// A pressed queue entry, its starting point, where in its row it was taken and whether it has crossed the drag threshold.
     /// </summary>
-    (string Id, Vector2 Start, bool Dragging)? _researchPress;
+    (string Id, Vector2 Start, Vector2 Grab, bool Dragging)? _researchPress;
 
     /// <summary>
     /// The research tab's selected category, and the blueprint whose description shows.
@@ -1494,7 +1494,7 @@ sealed class ProductionWindows(PlayerInterface player)
     {
         if (screen != OverviewScreen || QueuedResearchId(row) is not { } id) return false;
 
-        _researchPress = (id, p, false);
+        _researchPress = (id, p, p - new Vector2(row.Bounds.X, row.Bounds.Y), false);
         return true;
     }
 
@@ -1504,7 +1504,7 @@ sealed class ProductionWindows(PlayerInterface player)
     internal void ResearchPointerMove(Vector2 p)
     {
         if (_researchPress is { Dragging: false } press && Vector2.Distance(press.Start, p) >= PlayerInterface.DragThreshold)
-            _researchPress = (press.Id, press.Start, true);
+            _researchPress = press with { Dragging = true };
     }
 
     /// <summary>
@@ -1522,6 +1522,34 @@ sealed class ProductionWindows(PlayerInterface player)
 
         long tick = player.Session.World.Tick;
         if (press.Dragging && target != press.Id) player.Say(new MoveResearch(press.Id, target) { Tick = tick });
+    }
+
+    /// <summary>
+    /// The dragged queue row's copy under the pointer, held where it was taken, as MyGUI's <c>ItemBox</c> draws its drag item over everything; the
+    /// row itself stays in the queue until the drop (#2049).
+    /// </summary>
+    internal void AddResearchDrag(List<UiControl> controls)
+    {
+        if (_researchPress is not { Dragging: true } press) return;
+
+        int at = controls.FindIndex(c => c.Name.StartsWith("research-queue-", StringComparison.Ordinal) && QueuedResearchId(c) == press.Id);
+        if (at < 0) return;
+
+        var row = controls[at];
+        var shift = player.Mouse - press.Grab - new Vector2(row.Bounds.X, row.Bounds.Y);
+        string parts = row.Name + "-";
+        controls.Add(DraggedQueuePart(row, shift));
+        for (int i = at + 1; i < controls.Count && controls[i].Name.StartsWith(parts, StringComparison.Ordinal); i++)
+            controls.Add(DraggedQueuePart(controls[i], shift));
+    }
+
+    /// <summary>
+    /// A part of the dragged queue row's copy: moved by <paramref name="shift"/>, whole (not clipped to the queue's box), neither picked nor acting.
+    /// </summary>
+    static UiControl DraggedQueuePart(UiControl part, Vector2 shift)
+    {
+        var bounds = part.Bounds with { X = part.Bounds.X + shift.X, Y = part.Bounds.Y + shift.Y };
+        return part with { Name = "research-drag-" + part.Name, Bounds = bounds, Clip = bounds, Action = "", Pickable = false };
     }
 
     /// <summary>

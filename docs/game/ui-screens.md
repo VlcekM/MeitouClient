@@ -1258,6 +1258,10 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
   of the two endpoints against the dependents' original indexes, not that move, so it accepts dragging a research ahead of a queued prerequisite;
   every later drop then fails on that queue (#1861). Meitou's Fixes setting:
   [optional fixes](../optional-fixes.md#research-queue-stuck-by-a-missing-prerequisite-1703).
+- **Drag look** (**Verified**: the cell is a `wraps::BaseCellView` / `ReorderableListItem` whose draw `FUN_1404bbfe0` reads only the index from MyGUI's
+  draw info; the rest is MyGUI's `ItemBox` source): while dragging, a copy of the row (drawn as the row) follows the pointer, held where it was taken, over
+  everything; the row stays in place, nothing marks the target, and a refused drop only hides the copy. Meitou: `ProductionWindows.AddResearchDrag`
+  (#2049); the queue shows the new order at once.
 - `ResearchQueueList` (**Verified**, decompile): an `ItemBox` of `ReorderableListItem<TechItemViewData>` cells (`FUN_1404c72d0`, `Kenshi_ItemListItem.layout`): a
   `Kenshi_Button1` frame over 0.9 of the cell, `ItemName` (the research's name, left), `ItemValue` (its time left, `getValue` = `FUN_140831550` as above,
   right-aligned), `Progress` (`Kenshi_LifeBarSkin`) and `RemoveButton` ("X" in red, 0.9 to 1 of the cell). Each draw (`FUN_1404bbfe0`) cuts the name short of the

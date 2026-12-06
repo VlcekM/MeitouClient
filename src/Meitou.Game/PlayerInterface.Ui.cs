@@ -1090,6 +1090,7 @@ sealed partial class PlayerInterface
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
+        Production.AddResearchDrag(controls);
 
         AddUnderLayers(controls);
 
