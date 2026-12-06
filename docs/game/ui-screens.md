@@ -1017,6 +1017,12 @@ name; otherwise ghost none, `OutputText` `-`, bar 0 and `CraftingName` `#afa68b`
 `CraftingName` (so it shows only until the first update) and `OutputTitleText` the translated "Output" upper-cased.
 Meitou (`ProductionWindows`): these texts and ghosts for crafting benches; a section with [leftovers](buildings-production.md#crafting) shows the first leftover stack and "Invalid item!"; the output ghost is the queue front's item (its record and model); a section the bound craft takes nothing from (`InputSlot.Idle`) shows `-`, no status, bar 0 and no ghost, drawn disabled while empty, and takes no item (#951).
 
+Production window texts (**Verified**, the window constructors in vtable slot 48: `FUN_14029a1d0` for ProductionBuilding and FarmBuilding, and the setters
+`FUN_14014db60` / `FUN_14014dc70`, code read; and a 1920x1080 frame of the original with a Grain Silo holding
+wheatstraw and strawflour selected): `InputNText` is input N's item name and `InputNStatusText` an empty string, `OutputText` the output item's name alone.
+The update (slot 179, below) writes only the bars, so the window never shows a stock count; the stock is the item stack in the `inN` / `out` slot. Meitou: the same,
+for every production window (`ProductionWindows.BindInputs` / `BindOutput`).
+
 Production window bars (**Verified**, ProductionBuilding slot 179 `FUN_140298810`, also FarmBuilding's slot 179; setter `FUN_14014dd60`, x 100 (`DAT_141683250`) rounded):
 each `InputNProgressBar` is input N's level, `OutputProgressBar` the current output entry's progress (+0x448), 0 without one. On a farm that entry is
 the plant being harvested: its progress is the harvest progress `FUN_1400e59e0` adds to, reset to 0 per plant and at replanting (`FUN_1400e48e0`),

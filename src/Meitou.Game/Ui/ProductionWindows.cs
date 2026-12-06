@@ -529,7 +529,7 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The building window's two input panels: a furnace's grid, an input's name, status and bar, or the panel hidden.
+    /// The building window's two input panels: a furnace's grid, an input's name, a bench's status and bar, or the panel hidden.
     /// </summary>
     void BindInputs(MachineSnapshot m, UiBindings b)
     {
@@ -570,8 +570,9 @@ sealed class ProductionWindows(PlayerInterface player)
             }
             else
             {
-                b.Text[$"Input{n}StatusText"] =
-                    $"{input.Count.ToString(CultureInfo.InvariantCulture)}/{input.Capacity.ToString(CultureInfo.InvariantCulture)}";
+                // A production building's window (ProductionBuilding slot 48 FUN_14029a1d0) gets the ingredient's name and an empty status, and
+                // its update (slot 179) moves only the bars: no stock count is written.
+                b.Text[$"Input{n}StatusText"] = "";
             }
 
             b.Progress[$"Input{n}ProgressBar"] = input.Fill;
@@ -601,16 +602,15 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The building window's output: its stock and bar, a bench's current craft, or the column hidden. A farm's bar is the plant being harvested
+    /// The building window's output: its item's name and bar, a bench's current craft, or the column hidden. A farm's bar is the plant being harvested
     /// (ProductionBuilding slot 179 <c>FUN_140298810</c>: the output entry's progress, which <c>FUN_1400e59e0</c> works), so 0 while it grows.
     /// </summary>
     static void BindOutput(MachineSnapshot m, UiBindings b)
     {
         if (m.Output is { } output)
         {
-            string count = output.Count.ToString(CultureInfo.InvariantCulture);
-            string capacity = output.Capacity.ToString(CultureInfo.InvariantCulture);
-            b.Text["OutputText"] = $"{output.Name}\n{count}/{capacity}";
+            // The output item's name alone (FUN_14029a1d0), as the inputs.
+            b.Text["OutputText"] = output.Name;
             b.Progress["OutputProgressBar"] = m.Farm is { } farm ? farm.HarvestProgress : output.Fill;
         }
         else if (m.Craft is { } done)
