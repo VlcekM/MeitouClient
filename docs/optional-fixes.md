@@ -45,8 +45,12 @@ original's behaviour), or is to get one.
   (3470, 3472, 3474-dialogue-01.mod) carry `change AI` `Escaping slave- run away solo`, comes 2 + 0.12 x length seconds after "I'm free..."
   ([timing](game/dialogue.md)), when the slave is already locked in.
 - **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
-  slave's obedience (job 187, as DA 28's split does; a player-faction slave has no thanks-and-escape dialogue and keeps its job), and 172's finder
-  gives such a slave no cage while it is marked freed, so it stays out until its line runs. The finder half is for the slavers' shop slaves (Slave
+  slave's obedience and splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
+  dialogue and keeps its job), and 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
+  stays out until its line runs. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
+  and the freed slave stood still; a slaver who sees it while the `slave escape` dialogue's 0.33 h repetition limit runs tags it escaping in
+  silence (state 2 resets the obedience mark), and it walked back into a cage (#2054). **Observed** (headless probe of the #2054 save, a
+  Slave Traders' shop slave let out next to the Slaver Boss): with the fix it runs off out of town (goal 127 Run away hometown). The finder half is for the slavers' shop slaves (Slave
   Traders' `slaves` squads), whose own package `Slave only squad`
   (5344-gamedata.base) lists `Slave get in Cage` 0-24 in its Leader and Slave lists: **Observed** (headless probe of a player save, a Slave
   Traders' slave let out of its cage with obedience ended), it was back in the cage 17 ticks later, before its line switched its package to
