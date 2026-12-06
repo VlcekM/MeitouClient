@@ -2067,19 +2067,21 @@ public sealed partial class FixtureRegistry
         SetSentence(world, c, cage, prisonTime);
 
         // FUN_140330600 assigns the cage's owner handle as well as slave state 1. The resident squad stands in for that handle here.
-        if (TakesSlave(c, cage)) Enslave(world, c, cage.Owner, CageMaster(world, cage));
+        int master = CageMaster(world, cage);
+        if (TakesSlave(c, cage, master)) Enslave(world, c, cage.Owner, master);
 
         NoteCaging(world, prisoner, cage, carrier);
         return true;
     }
 
     /// <summary>
-    /// Whether caging <paramref name="c"/> makes it the cage owner's slave (<c>FUN_140330600</c>, <b>Observed</b>): it has an owner already, the
-    /// cage has one, and the cage's building (its parent, <c>+0xc4</c>) is no police station. A slaver's captive or an ex-slave jailed there keeps
-    /// its owner and state.
+    /// Whether caging <paramref name="c"/> makes it the cage owner's slave (<c>FUN_140330600</c>, <b>Verified</b>, docs/game/locks.md "Cages and
+    /// beds"): it has an owner already, the cage's building has residents (<paramref name="master"/>, <see cref="CageMaster"/>: the original's
+    /// <c>residents</c> hand must name a character or squad that resolves) and that building (<c>+0xc4</c>) is no police station. A slaver's captive
+    /// or an ex-slave jailed there keeps its owner and state, and so does one in a cage no squad lives at: a fog nest's Prisoner Pole (#2097).
     /// </summary>
-    bool TakesSlave(CharacterCold c, Fixture cage) =>
-        c.SlaveOwner >= 0 && cage.Owner >= 0 && RecordOf(cage.Building)?.Designation != PoliceDesignation;
+    bool TakesSlave(CharacterCold c, Fixture cage, int master) =>
+        c.SlaveOwner >= 0 && cage.Owner >= 0 && master >= 0 && RecordOf(cage.Building)?.Designation != PoliceDesignation;
 
     /// <summary>
     /// A caged character's sentence from the captor faction's booked bounty, or no sentence when it has none.
@@ -2115,7 +2117,8 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The resident squad that owns a cage's building; -1 when its owner has no loaded squad (the existing slave master is kept).
+    /// The resident squad that owns a cage's building; -1 when its owner has no squad living there (caging then changes no owner,
+    /// <see cref="TakesSlave"/>).
     /// </summary>
     static int CageMaster(World world, Fixture cage)
     {
