@@ -690,6 +690,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixKidnapRescue { get; set; } = true;
     /// <summary>
+    /// A follower under attack ends its follow order and fights back (Fixes settings; off: it keeps following until the followed character is
+    /// attacked, as in the game; docs/game/ai-tasks.md "Precedence").
+    /// </summary>
+    public bool FixFollowerDefence { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose (Fixes settings; off: it holds its wounds there, as the game does;
     /// docs/animation.md "Injury holds").
     /// </summary>
@@ -758,6 +763,11 @@ sealed class UserConfig
     /// docs/optional-fixes.md "Ambient lines block talking to their target").
     /// </summary>
     public bool FixTalkOverStarter { get; set; } = true;
+    /// <summary>
+    /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
+    /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
+    /// </summary>
+    public bool FixFreedThanks { get; set; } = true;
     /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;

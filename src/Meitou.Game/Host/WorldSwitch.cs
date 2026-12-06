@@ -34,6 +34,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.KidnapRescueFix, (w, on) => w.KidnapRescueFix = on);
 
     /// <summary>
+    /// "Followers fight back" (<see cref="UserConfig.FixFollowerDefence"/>, <see cref="World.FollowerDefenceFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FollowerDefence = new(c => c.FixFollowerDefence, (c, on) => c.FixFollowerDefence = on,
+        w => w.FollowerDefenceFix, (w, on) => w.FollowerDefenceFix = on);
+
+    /// <summary>
     /// "Prisoners hold still" (<see cref="UserConfig.FixPrisonPose"/>, <see cref="World.PrisonPoseFix"/>).
     /// </summary>
     internal static readonly WorldSwitch PrisonPose = new(c => c.FixPrisonPose, (c, on) => c.FixPrisonPose = on,
@@ -112,6 +118,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.TalkOverStarterFix, (w, on) => w.TalkOverStarterFix = on);
 
     /// <summary>
+    /// "Freed prisoners always thank you" (<see cref="UserConfig.FixFreedThanks"/>, <see cref="World.FreedThanksFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FreedThanks = new(c => c.FixFreedThanks, (c, on) => c.FixFreedThanks = on,
+        w => w.FreedThanksFix, (w, on) => w.FreedThanksFix = on);
+
+    /// <summary>
     /// "Steady slave hunger" (<see cref="UserConfig.FixHungerFloor"/>, <see cref="World.HungerFloorFix"/>).
     /// </summary>
     internal static readonly WorldSwitch HungerFloor = new(c => c.FixHungerFloor, (c, on) => c.FixHungerFloor = on,
@@ -146,9 +158,9 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch[] All =
     [
-        BenchFacing, SeatBeds, WokenCarry, KidnapRescue, PrisonPose, CagedAnimals, BagSearch,
+        BenchFacing, SeatBeds, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, ResearchOrder, AnimalStayClose, TalkOverStarter, HungerFloor, CounterTalk,
+        SleepersStay, ResearchOrder, AnimalStayClose, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
         AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot,
     ];
 

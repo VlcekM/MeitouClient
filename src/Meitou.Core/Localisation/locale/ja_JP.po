@@ -6123,6 +6123,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "気絶した仲間を運び去ろうとする襲撃者や奴隷商人を見つけると、あなたのキャラクターが戦います。ゲームでは誰も反応しないため、襲撃者が拠点に入り込み、皆の目の前で負傷したキャラクターを連れ去れてしまいます。"
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "追従中の仲間も反撃する"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "誰かに追従するよう命じられたキャラクターは、自分が攻撃されると追従をやめて反撃します。ゲームでは、追従している相手が攻撃されるまで、追従を続けて攻撃を受け続けます。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "出血中のみ「瀕死」"
 
@@ -6276,6 +6284,12 @@ msgstr "周囲の会話中でも話しかける"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "そばにいる人物が相手にセリフを話している最中でも話しかけられます。ゲームでは、話し手が話し終えるまで「話す」をクリックしても何も起きません。"
+
+msgid "Freed prisoners always thank you"
+msgstr "解放した捕虜は必ず礼を言う"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "話しかけた直後に解放した捕虜も礼を言い、申し出があれば仲間に加わります。ゲームでは最後の台詞が表示されている間は何も言わず、解放された場所に立ち尽くします。"
 
 msgid "Steady slave hunger"
 msgstr "奴隷の空腹度を安定させる"

@@ -137,6 +137,19 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Talk past ambient speech", `World.TalkOverStarterFix`, on by default): event 1 ignores an ambient starter on the
   target and refuses only when an open player conversation with that starter is active (`DialogueSystem.StarterRefuses`).
 
+## Freed prisoners talked to just before stay silent (#2060)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` `FUN_14067fd80`, `FUN_140685090`, `FUN_140671c60`, `FUN_140684990`): a line
+  said as a bubble, also a player conversation's childless last line, clears the owner's ended byte `+0x148` and holds its line object `+0x228`
+  until both line timers run out, so the owner counts as talking for the line's time; `FUN_140684990` refuses any event at a talking owner, the
+  interrupting set included ([firing an event](game/dialogue.md#firing-an-event)). Event 13, the freed prisoner's thanks, fires once at the
+  release, so a prisoner freed while its last line to the talker shows says nothing. Cat (45493-Dialogue.mod, Tower of the Dust King) joins only
+  through his event-13 lines (45343 / 45348, DA 18); freed within that line's time after "Then let's get you on that date!" he stands where he
+  was freed. **Observed** (headless, #2060's save, Cat put back on his pole): with the talk and Set Free 1 or 100 ticks apart he stayed silent;
+  300 or more ticks apart he thanked, followed and joined.
+- **Fix** (Fixes setting "Freed prisoners always thank you", `World.FreedThanksFix`, on by default): event 13 goes through the cut-in
+  (`DialogueSystem.ThanksCutIn`, `CutIn`), which ends the freed character's own conversation still running and then fires the event.
+
 ## Slave hunger flickers at the floor (#756, #1931)
 
 - **Original** (**Verified**, decompile of `FUN_14088a8f0` and `FUN_14064da70`, and in-game harness on 1.0.65,

@@ -493,6 +493,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool KidnapRescueFix { get; set; } = true;
     /// <summary>
+    /// A player character's follow order ends when the follower itself is under melee attack, so it fights back (Fixes settings, Meitou;
+    /// <see cref="Ai.FollowerSelfDefence"/>); off, only an attack on the followed character ends it, as in the game (docs/game/ai-tasks.md
+    /// "Precedence", #2062).
+    /// </summary>
+    public bool FollowerDefenceFix { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose, no hurt-part hold over it (Fixes settings, Meitou); off, it holds its wounds
     /// there as the game does (docs/animation.md "Injury holds").
     /// </summary>
@@ -580,6 +586,12 @@ public sealed partial class World : IDisposable
     /// (docs/optional-fixes.md "Ambient lines block talking to their target").
     /// </summary>
     public bool TalkOverStarterFix { get; set; } = true;
+    /// <summary>
+    /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
+    /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
+    /// Tower of the Dust King) stays where it was freed (docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
+    /// </summary>
+    public bool FreedThanksFix { get; set; } = true;
     /// <summary>
     /// Hunger drain stops at a character's free-food floor (<see cref="Bodies.MedicalContext.HoldHungerFloor"/>; Fixes settings, Meitou, #756,
     /// #1931) instead of dipping below it on one tick and bouncing back on the next, so a slave at 100 hunger does not flicker between Starving and

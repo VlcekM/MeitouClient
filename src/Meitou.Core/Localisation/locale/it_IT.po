@@ -6126,6 +6126,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "I tuoi personaggi combattono i predoni o gli schiavisti che portano via uno dei tuoi personaggi svenuti, appena li vedono. Nel gioco nessuno reagisce, quindi un predone può entrare nella tua base e portare via un personaggio ferito davanti a tutti."
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "I seguaci si difendono"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Un personaggio a cui hai detto di seguire qualcuno smette di seguirlo e si difende quando viene attaccato lui stesso. Nel gioco continua a seguire e incassa i colpi finché non viene attaccato chi segue."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Morente solo se sanguina"
 
@@ -6279,6 +6287,12 @@ msgstr "Parla nonostante i dialoghi ambientali"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Puoi parlare con qualcuno anche mentre un passante gli sta dicendo una battuta. Nel gioco, cliccare su Parla non fa nulla finché chi parla non ha finito."
+
+msgid "Freed prisoners always thank you"
+msgstr "I prigionieri liberati ringraziano sempre"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Un prigioniero che liberi subito dopo averci parlato ti ringrazia e si unisce a te se lo propone. Nel gioco resta in silenzio finché la sua ultima frase è ancora visibile, e rimane fermo dove è stato liberato."
 
 msgid "Steady slave hunger"
 msgstr "Fame stabile degli schiavi"

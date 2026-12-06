@@ -780,6 +780,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone.",
             Toggle: new("Kidnappers are fought", () => menu.Config.FixKidnapRescue,
                 v => menu.SetWorldSwitch(WorldSwitch.KidnapRescue, v), Remaster: true, OnOff: true)));
+        result.Add(new("Followers fight back",
+            "A character told to follow someone stops following and fights back when it is attacked itself. "
+            + "In the game it keeps following and takes the hits until the one it follows is attacked.",
+            Toggle: new("Followers fight back", () => menu.Config.FixFollowerDefence,
+                v => menu.SetWorldSwitch(WorldSwitch.FollowerDefence, v), Remaster: true, OnOff: true)));
         result.Add(new("Prisoners hold still",
             "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. "
             + "In the game it clutches its wounds there instead.",
@@ -863,6 +868,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",
             Toggle: new("Talk past ambient speech", () => menu.Config.FixTalkOverStarter,
                 v => menu.SetWorldSwitch(WorldSwitch.TalkOverStarter, v), Remaster: true, OnOff: true)));
+        result.Add(new("Freed prisoners always thank you",
+            "A prisoner you free right after talking to them thanks you, and joins you if they offer to. "
+            + "In the game they stay silent while their last line is still showing, and stand where they were freed.",
+            Toggle: new("Freed prisoners always thank you", () => menu.Config.FixFreedThanks,
+                v => menu.SetWorldSwitch(WorldSwitch.FreedThanks, v), Remaster: true, OnOff: true)));
         result.Add(new("Steady slave hunger",
             "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below "
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",

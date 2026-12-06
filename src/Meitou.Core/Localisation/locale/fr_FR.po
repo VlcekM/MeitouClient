@@ -6126,6 +6126,14 @@ msgid "Your characters fight raiders or slavers carrying one of your knocked-out
 msgstr "Tes personnages combattent les pillards ou les esclavagistes qui emportent l'un de tes personnages assommés, dès qu'ils les voient. Dans le jeu, personne ne réagit : un pillard peut entrer dans ta base et emporter un personnage blessé sous les yeux de tous."
 
 #. machine-translated
+msgid "Followers fight back"
+msgstr "Les suiveurs se défendent"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Un personnage à qui l'on a dit de suivre quelqu'un cesse de le suivre et se défend quand il est lui-même attaqué. Dans le jeu, il continue de suivre et encaisse les coups jusqu'à ce que celui qu'il suit soit attaqué."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Mourant seulement en cas de saignement"
 
@@ -6279,6 +6287,12 @@ msgstr "Parler malgré les répliques ambiantes"
 
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Vous pouvez parler à quelqu'un même pendant qu'un passant lui adresse une réplique. Dans le jeu, cliquer sur Parler ne fait rien tant que l'orateur n'a pas fini de parler."
+
+msgid "Freed prisoners always thank you"
+msgstr "Les prisonniers libérés remercient toujours"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Un prisonnier que vous libérez juste après lui avoir parlé vous remercie, et vous rejoint s'il le propose. Dans le jeu, il reste muet tant que sa dernière réplique est affichée, et reste planté là où il a été libéré."
 
 msgid "Steady slave hunger"
 msgstr "Faim stable des esclaves"
