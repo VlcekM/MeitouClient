@@ -2996,7 +2996,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     public bool ParticlesAfterUpscale => LowResParticles && ExternalFor(Options.Upscale.Kind) is not null;
 
     /// <summary>
-    /// Whether the particles' streaks (sparks) are drawn over the vendor upscaler's output instead of the scene it upscales
+    /// Whether the particles' streaks (sparks, rain, bolt tracers) are drawn over the vendor upscaler's output instead of the scene it upscales
     /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>, docs/render-post.md "Streaks"), at every particle setting. Only while the upscale
     /// runs (<see cref="Temporal"/>): nothing else draws the streaks that were kept.
     /// </summary>

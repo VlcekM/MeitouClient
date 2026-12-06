@@ -265,8 +265,8 @@ interface IWorldPostChain
     /// </summary>
     bool ParticlesAfterUpscale => false;
     /// <summary>
-    /// Whether the chain draws the particles' streaks (sparks) over its upscaler's output (<see cref="ParticleRenderer.StreaksAfterUpscale"/>);
-    /// a chain without it draws them in the scene.
+    /// Whether the chain draws the particles' streaks (sparks, rain, bolt tracers) over its upscaler's output
+    /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>); a chain without it draws them in the scene.
     /// </summary>
     bool StreaksAfterUpscale => false;
     /// <summary>

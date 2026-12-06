@@ -905,7 +905,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     }
 
     /// <summary>
-    /// Whether the particles' streaks (sparks) are drawn over MetalFX's output instead of the scene it upscales
+    /// Whether the particles' streaks (sparks, rain, bolt tracers) are drawn over MetalFX's output instead of the scene it upscales
     /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>, docs/render-post.md "Streaks").
     /// </summary>
     public bool StreaksAfterUpscale => !_noTaa() && _taa.External is not null;

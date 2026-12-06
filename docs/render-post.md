@@ -398,11 +398,14 @@ as it is, capped at 0.9 (AMD's guidance); the rest as it is. Rain and fire stay 
 without its gain rain's streaks fade; a distant torch a few pixels high flickers at 30x.
 Streaks: a fire draw whose particles travel their own larger side in under 0.1 s (`ParticleRenderer.StreakSeconds`;
 `ParticleSimulation.CrossingTime`, the sum of the larger sides over the sum of the speeds) is sparks, each in a pixel for one frame, which
-no temporal history holds. Under TAA it counts 30x as rain does. With a vendor upscaler (DLSS, FSR, MetalFX) it is left out of the scene
+no temporal history holds. Under TAA it counts 30x as rain does. With a vendor upscaler (DLSS, FSR, MetalFX) sparks, rain and the bolts'
+tracers (not the weapon trails) are left out of the scene
 and the mask and drawn over the upscaler's output, at the display's size with the unjittered projection, at every particle setting
 (`ParticleRenderer.DrawStreaks`, `PostProcess.DrawLateStreaks`; `MetalPostChain.DrawLateStreaks`, untested): no depth is attached there, so
 each fragment is tested against the nearest of the four scene depths round it; such sparks are not in the fire's light (`FireLight`, the
-scene's), so the curve applies to them. Without a temporal upscaler (no anti-aliasing, FXAA, SMAA) the sparks are drawn in the scene.
+scene's), so the curve applies to them. Rain's interior cut reads the same four depths for its open-building test, and rain and tracers
+fade into the surface behind them only with the Meitou `fog`, as in the scene. Without a temporal upscaler (no anti-aliasing, FXAA, SMAA)
+all three are drawn in the scene.
 **Observed** (the base game alone; Stack at 23:40, the Holy Sinner Torch's `Sparks`, 0.15 x 0.75 units, about 0.6 x 3 pixels at
 1280 x 720 from the camera of [particle-universe](formats/particle-universe.md)'s torch observation; Meitou's default look; the sparks of
 a screenshot are its pixels at least 40/255 redder than the median of the six to ten taken in a row): crossing time at most 0.020 s for
@@ -412,6 +415,18 @@ scale 0.67 before: DLSS 0.2 a screenshot, FSR 1.4, TAA 0.2, each about half as b
 (100, 54, 4), TAA 7 at (115, 54, 2). Seen over a roof's edge (DLSS), 10 a screenshot above the edge and none on the roof; behind a wall,
 none. FXAA and SMAA at scale 1 leave each spark about two thirds as bright ((65, 31, 0), (71, 37, 2)); with the `aa` switch off at render
 scale 0.67 (FXAA over the scene at the render size) 7 a screenshot, two pixels wide, at (75, 36, 1).
+**Observed** (the base game alone, headless at 30 fps, 1280 x 720, Meitou's default look; the Hub's square at 10:00, the camera 150 from
+its pivot at pitch 30; a screenshot's streak pixels are those at least 10/255 brighter than the median of the ten taken in a row). Rain
+(`Heavy_Rain` forced): no anti-aliasing at render scale 1 91000 to 96000 a screenshot, with the particles off about 1000 in every mode. At
+render scale 0.67 in the scene: DLSS 20600, FSR 87500, TAA 87800. Over the upscaler's output: DLSS 106000, FSR 92500; at 20/255 DLSS
+51000 and FSR 33600 against 32900 without anti-aliasing. From inside the Hub's bar (its
+roof hidden), no anti-aliasing against DLSS: 45 and 32 of the open room's 56000 pixels, 14900 and 14300 of the 129000 of the street beside
+it. Tracers: a scripted streak of a tracer's width, alpha and length rule (`Debris.AddTracers`) flown across the square at 450 units a
+second (the Ranger's `shot speed` 400 to 500) through the tracers' draw, clear weather, 30 screenshots a mode; the measure is the
+brightness over the median picture without the streak, each column's peak in the band along its line, the mean of the 200 brightest
+columns over the ten screenshots where it is highest (with the `tracers` switch off: 5 without anti-aliasing, 3 to 5 DLSS, 7 FSR and
+TAA). In the scene: no anti-aliasing 10.3/255, DLSS 4.3, FSR 9.9, TAA 10.4. Over the upscaler's output: DLSS 12.3, FSR 9.4 (no
+anti-aliasing 8.9 and TAA 9.8 in that run).
 
 ### Adaptive exposure
 
