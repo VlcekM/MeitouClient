@@ -62,6 +62,11 @@ public sealed class ChooserRegistry
     readonly List<TaskType> _jobsAdded = [];
 
     /// <summary>
+    /// The extra job work contributors this registry added, taken back when the system's registration throws.
+    /// </summary>
+    readonly List<(TaskType Type, IJobSource Wrapped)> _jobWorkAdded = [];
+
+    /// <summary>
     /// How many goals the world's systems had registered before this one: the goals from there on are taken back when its registration throws.
     /// </summary>
     int _goalsBefore;
@@ -128,6 +133,20 @@ public sealed class ChooserRegistry
 
         _decisions.RegisterModJob(type, jobs, _mod ?? "?");
         _jobsAdded.Add(type);
+    }
+
+    /// <summary>
+    /// Registers <paramref name="jobs"/> as extra work for the listed jobs of <paramref name="type"/> (any job type, a game job or a mod's;
+    /// docs/modding.md "Chooser goals and jobs"). The type's own contributor is always asked first; extra contributors are asked in registration
+    /// order only when it cannot run (or when the type has none), for any character with a job list.
+    /// </summary>
+    public void JobWork(TaskType type, IJobSource jobs)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        CheckOpen();
+
+        var wrapped = _decisions.RegisterModJobWork(type, jobs, _mod ?? "?");
+        _jobWorkAdded.Add((type, wrapped));
     }
 
     /// <summary>
@@ -217,6 +236,8 @@ public sealed class ChooserRegistry
         _goals.RemoveRange(_goalsBefore, _goals.Count - _goalsBefore);
         foreach (var type in _jobsAdded) _decisions.RemoveJob(type);
         _jobsAdded.Clear();
+        foreach (var (type, wrapped) in _jobWorkAdded) _decisions.RemoveJobWork(type, wrapped);
+        _jobWorkAdded.Clear();
         _decisions.DesireFilters.Hooks.TruncateTo(_filtersBefore);
     }
 

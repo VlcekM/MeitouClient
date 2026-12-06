@@ -71,6 +71,11 @@ sealed class OrdersPanel(PlayerInterface player)
     internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations>? JobTypeTexts;
 
     /// <summary>
+    /// Optional row label callbacks for custom job types (set by <see cref="Modding.GameMods.ConnectModUi"/>; null without custom labels).
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>>? JobTypeLabels;
+
+    /// <summary>
     /// The code mods' buttons beside the jobs list (docs/modding.md "Character panel lines and job panel buttons").
     /// </summary>
     internal JobModButtons ModButtons { get; } = new(player);
@@ -257,6 +262,9 @@ sealed class OrdersPanel(PlayerInterface player)
         string name = Simulation.Production.PermaJobs.Text(job.Type) ?? ModJobName(job.Type) ?? job.Type.ToString();
         string text = Loc.Tr(name);
         if (job.Type == Data.Gameplay.Ai.TaskType.JobBuilder) return text;
+
+        if (JobTypeLabels?.GetValueOrDefault(job.Type) is { } label && label(job) is { Length: > 0 } custom)
+            return text + ": " + custom;
 
         if (job.Site is { } id && player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == id) is { } site)
             return text + ": " + player.Build.ShownSiteName(site);

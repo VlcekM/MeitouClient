@@ -387,6 +387,12 @@ public sealed class UiNode(string id, UiNodeKind kind = UiNodeKind.Panel)
     public UiImageCrop? ImageCrop { get; init; }
 
     /// <summary>
+    /// Clockwise rotation of an image node's <see cref="Image"/> about its box's centre, in radians; 0 by default (upright). Finite; not for a
+    /// portrait.
+    /// </summary>
+    public float ImageAngle { get; init; }
+
+    /// <summary>
     /// On a contribution's root in <see cref="UiSlots.Overlay"/>: it is drawn also while the interface is hidden (F7), without input and
     /// portraits, laid out with no bindings (<see cref="UiFrameContext.Text"/> gives its fallback).
     /// </summary>

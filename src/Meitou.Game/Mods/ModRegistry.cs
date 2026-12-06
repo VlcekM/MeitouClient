@@ -66,6 +66,10 @@ sealed class ModRegistrations
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts { get; } = [];
     /// <summary>
+    /// Optional host-thread row label callbacks for the mod's job types (<see cref="ModContext.AddJobType(Data.Gameplay.Ai.TaskType, string, Func{Simulation.Production.PermaJob, string?}?)"/>).
+    /// </summary>
+    public Dictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>> JobTypeLabels { get; } = [];
+    /// <summary>
     /// The mod's offers of its job types on the player's buildings, in registration order.
     /// </summary>
     public List<ModJobOffer> JobOffers { get; } = [];
@@ -316,6 +320,10 @@ sealed class ModRegistry
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts { get; } = [];
     /// <summary>
+    /// The guarded host-thread row label callbacks of custom job types that registered one.
+    /// </summary>
+    public Dictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>> JobTypeLabels { get; } = [];
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public List<ModDebugCommand> DebugCommands { get; } = [];
@@ -465,6 +473,7 @@ sealed class ModRegistry
             Simulation.JobTypes[type] = name;
             Simulation.TaskOwners[type] = mod;
             if (r.JobTypeTexts.TryGetValue(type, out var texts)) JobTypeTexts[type] = texts;
+            if (r.JobTypeLabels.TryGetValue(type, out var label)) JobTypeLabels[type] = GuardedJobLabel(mod, type, label);
         }
         Simulation.JobOffers.AddRange(r.JobOffers);
         foreach (var (type, name) in r.GoalTypes)
@@ -607,6 +616,31 @@ sealed class ModRegistry
     /// </summary>
     static ItemUseHandler Chained(ItemUseHandler earlier, ItemUseHandler later) => use =>
         earlier(use) || use.Inventory.All().Contains(use.Item) && later(use);
+
+    /// <summary>
+    /// A custom job type's row label callback with its throws caught: a fault is logged once and stops the callback for the session, falling back to
+    /// the engine's default row text.
+    /// </summary>
+    static Func<Simulation.Production.PermaJob, string?> GuardedJobLabel(string mod, Data.Gameplay.Ai.TaskType type,
+        Func<Simulation.Production.PermaJob, string?> label)
+    {
+        bool faulted = false;
+        return job =>
+        {
+            if (faulted) return null;
+            try
+            {
+                return label(job);
+            }
+            catch (Exception e)
+            {
+                faulted = true;
+                Console.Error.WriteLine($"mod       {mod}: job label for type {(int)type} stopped after an error: {e}");
+                CodeModFaults.Tell(mod, e);
+                return null;
+            }
+        };
+    }
 
     /// <summary>
     /// The handler with its throws caught: a mod's fault is logged and the click counts as used, so the item stays where it is.
