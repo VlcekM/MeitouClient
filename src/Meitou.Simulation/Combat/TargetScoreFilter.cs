@@ -25,6 +25,12 @@ public enum TargetChoiceKind : byte
     /// An assault's choice of whom to attack (the AI's Assault orders and the assaults a think picks).
     /// </summary>
     Assault,
+
+    /// <summary>
+    /// A manned turret's gunner choosing whom to shoot (<c>CombatSystem</c>'s turret choice): the score is the turret's own (closeness x arc, its
+    /// weights for being seen and for the current target applied), on a scale of its own; at or below 0 the candidate is not taken.
+    /// </summary>
+    Turret,
 }
 
 /// <summary>
@@ -73,6 +79,11 @@ sealed class TargetScoreFilters : IHookHolder
     /// The registered filters.
     /// </summary>
     readonly ParallelHooks<ITargetScoreFilter> _hooks = new(0x54534346, "target score filter");
+
+    /// <summary>
+    /// Whether any filter is registered.
+    /// </summary>
+    internal bool Active => _hooks.Active;
 
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
