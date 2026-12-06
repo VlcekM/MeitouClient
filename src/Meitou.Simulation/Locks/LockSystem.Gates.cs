@@ -360,9 +360,9 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Gives the free NPC attackers whose target is in another region behind a route that is not open the first gate on that route to bash, when the
-    /// planner says so (<see cref="GatePlan"/>), or to unlock when it is their own faction's (<see cref="UnlocksOwn"/>); false when it gave none
-    /// (the house doors are looked at then).
+    /// Gives the free NPC attackers whose target is in another region behind a route that is not open the first gate on that route that is not
+    /// open to bash, when the planner says so (<see cref="GatePlan"/>), or to unlock when it is their own faction's (<see cref="UnlocksOwn"/>);
+    /// false when it gave none (the house doors are looked at then).
     /// </summary>
     bool FindGateBasher(World world, int s, int t, CharacterCold c)
     {
