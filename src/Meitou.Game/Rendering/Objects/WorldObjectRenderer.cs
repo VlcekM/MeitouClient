@@ -559,12 +559,19 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     readonly WorldTexture? _scaffoldGrid;
 
     /// <summary>
-    /// A building the player placed: part of its zone from now on (laid out apart from the rest of an already loaded zone).
+    /// A building the player placed (or replaced in place): part of its zone from now on (laid out apart from the rest of an already loaded zone).
+    /// Moving an existing placement into another zone removes its old parts from the previous zone; changing one within its zone replaces its parts
+    /// once the new layout is ready.
     /// </summary>
     public void AddRuntime(BuildingPlacement placement)
     {
-        _objects.AddRuntime(placement);
-        _streamer.AddRuntime(placement);
+        var previous = _objects.PutRuntime(placement);
+        if (previous is not null && previous.Zone != placement.Zone)
+        {
+            if (previous.DestroyedOverride is not null) _streamer.Reload([previous.Zone]);
+            else _streamer.RemoveRuntime(placement.Key, previous.InstanceId, previous.Zone);
+        }
+        _streamer.AddRuntime(placement, replace: previous is not null && previous.Zone == placement.Zone);
     }
 
     /// <summary>

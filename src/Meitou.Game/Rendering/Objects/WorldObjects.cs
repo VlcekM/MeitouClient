@@ -205,12 +205,20 @@ sealed class WorldObjects : IDisposable
     /// <summary>
     /// Adds (or replaces, by <see cref="BuildingPlacement.Key"/>) a runtime placement or town-house override; zones laid out from now on include it.
     /// </summary>
-    public void AddRuntime(BuildingPlacement placement)
+    public void AddRuntime(BuildingPlacement placement) => PutRuntime(placement);
+
+    /// <summary>
+    /// Adds (or replaces, by <see cref="BuildingPlacement.Key"/>) a runtime placement or town-house override, returning the replaced placement (null
+    /// when new).
+    /// </summary>
+    internal BuildingPlacement? PutRuntime(BuildingPlacement placement)
     {
         lock (_runtimeLock)
         {
+            _runtime.TryGetValue(placement.Key, out var previous);
             _runtime[placement.Key] = placement;
             Reindex(placement.Key);
+            return previous;
         }
     }
 
