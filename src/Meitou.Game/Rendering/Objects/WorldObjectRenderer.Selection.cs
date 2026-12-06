@@ -76,14 +76,21 @@ public sealed partial class WorldObjectRenderer
     }
 
     /// <summary>
-    /// The outlined building <paramref name="p"/> belongs to (<see cref="_selecting"/>), null: none. Its own placement id first, so a piece of
-    /// furniture outlined on its own keeps its outline when its house is outlined too.
+    /// The outlined building <paramref name="p"/> belongs to (<see cref="_selecting"/>), null: none. Its own placement id or a town layout
+    /// object's piece id first, so a piece of furniture outlined on its own keeps its outline when its house is outlined too.
     /// </summary>
-    string? SelectingKey(PlacedMesh p)
-    {
-        if (_selecting.Contains(p.PlacementId)) return p.PlacementId;
+    string? SelectingKey(PlacedMesh p) => SelectingKey(p, _selecting);
 
-        return p.ParentPlacementId is { } parent && _selecting.Contains(parent) ? parent : null;
+    /// <summary>
+    /// The key of <paramref name="selecting"/> that outlines <paramref name="p"/>: its placement id, its piece id, then its building's; null:
+    /// none.
+    /// </summary>
+    internal static string? SelectingKey(PlacedMesh p, IReadOnlySet<string> selecting)
+    {
+        if (selecting.Contains(p.PlacementId)) return p.PlacementId;
+        if (p.PieceId is { } piece && selecting.Contains(piece)) return piece;
+
+        return p.ParentPlacementId is { } parent && selecting.Contains(parent) ? parent : null;
     }
 
     /// <summary>

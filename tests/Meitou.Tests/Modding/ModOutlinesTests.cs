@@ -70,6 +70,27 @@ public class ModOutlinesTests
     }
 
     /// <summary>
+    /// A town layout object's mesh is outlined by the id the town's contents give its container or piece (TownBuildingContents), as well as by
+    /// its own placement id and its house's; its own ids win over the house's.
+    /// </summary>
+    [Fact]
+    public void Town_layout_objects_are_outlined_by_their_piece_id()
+    {
+        var record = Data.GameRecord.Synthetic("chest", Data.Fcs.FcsRecordType.Building, "Chest");
+        var chest = new Data.World.PlacedMesh("chest.mesh", Matrix4x4.Identity, record, record, "house/77-gamedata", Data.World.PlacedKind.BuildingPart)
+        {
+            ParentPlacementId = "house",
+            PieceId = "house/3",
+        };
+
+        Assert.Equal("house/3", WorldObjectRenderer.SelectingKey(chest, new HashSet<string> { "house/3" }));
+        Assert.Equal("house/3", WorldObjectRenderer.SelectingKey(chest, new HashSet<string> { "house", "house/3" }));
+        Assert.Equal("house/77-gamedata", WorldObjectRenderer.SelectingKey(chest, new HashSet<string> { "house/77-gamedata", "house/3" }));
+        Assert.Equal("house", WorldObjectRenderer.SelectingKey(chest, new HashSet<string> { "house" }));
+        Assert.Null(WorldObjectRenderer.SelectingKey(chest, new HashSet<string> { "house/2" }));
+    }
+
+    /// <summary>
     /// A mask's keys in order, joined with commas.
     /// </summary>
     static string Joined(HashSet<string> keys) => string.Join(",", keys.Order());

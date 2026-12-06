@@ -641,8 +641,13 @@ sealed class WorldObjects : IDisposable
             }
 
             Interlocked.Increment(ref _layouts);
+            int index = 0;
             foreach (var item in Layouts.Items(layout, b))
             {
+                // The town's contents name each layout object by its order in the layout (TownBuildingContents), so its container or piece is
+                // outlined by that id too.
+                string pieceId = exterior ? $"{b.Key}/exterior/{index}" : $"{b.Key}/{index}";
+                index++;
                 var (at, rotation) = BuildingLayouts.Place(position, b.Rotation, item);
                 var placed = WorldObjectLayout.Building(Database, item.Building, $"{b.InstanceId}/{item.InstanceId}", at, rotation,
                     new BuildingState(false, townMaterial) { Identity = $"{b.Key}/{item.InstanceId}" });
@@ -655,6 +660,7 @@ sealed class WorldObjects : IDisposable
                         IsBottomFloor = itemFloor == bottomFloor,
                         Interior = insideOnly,
                         ParentPlacementId = b.Key,
+                        PieceId = pieceId,
                     });
                 if (placed.Count > 0) Interlocked.Increment(ref _layoutObjects);
             }
