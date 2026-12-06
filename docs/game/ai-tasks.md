@@ -1302,6 +1302,10 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   ordered to attack a Dust Bandit; the frame Metaru's `+0x2b0` turned 1 while Molly's stayed 0, Molly's deque was empty and her replan asked, then she took
   15 Protect allies and fought; she did not follow again. Knocking out the followed character (Re_Dev damage) emptied the follower's deque the same way.
   Both match the plan step's (e) (`FUN_14050d970` → `FUN_14050d7d0`, which pops the front matching the running task and says nothing).
+  An attack on the follower alone does not end it (**Verified**, same harness, `kh track`: four of a ten-man squad on open desert ordered to
+  Follow its leader, a spawned Dust Bandit squad provoked through its dialogue): a follower with 1 to 3 threats on its own list, taking hits,
+  kept goal 31 and front 31/1 for about 9 s while the leader's list was empty, and for 3 s more after the leader's filled; then every
+  follower's deque emptied at once and it took 32 Self preservation or 15 Protect allies.
 - **Threat tests of order rows** (**Verified** against the transcribed registry `TaskDataTable`, list B read row by row): of the player's order rows only 146 Turret gunner tests a
   threat (`!158`, its own +0x2b0; no row provides it, so the plan fails while a melee attacker is within 40 and the order waits in the queue). 225 / 246 lift, 2 Building, 95 Repairing,
   96 Demolishing, 87 Operating, 97 Training, 124 Hauling, 150 Prospecting, 25 / 249 First aid / Splinting, 26 Looting, 69 Putting down, 98 Sleeping, 76 / 201 Lockpicking, 108, 110,
