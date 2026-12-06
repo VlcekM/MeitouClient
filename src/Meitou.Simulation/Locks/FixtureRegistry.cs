@@ -1062,6 +1062,28 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// The use node of a fixture's record (<see cref="UseNodes"/>, loaded only for cages, so read here from the record) nearest
+    /// <paramref name="from"/> (squared 3D distance) that <paramref name="stand"/> turns into a standing point; that point, null when none does.
+    /// </summary>
+    internal static Vector3? NodeNear(GameDatabase db, Fixture f, Vector3 from, Func<Vector3, Vector3?> stand)
+    {
+        if (db.Find(f.RecordId) is not { } record || UseNodes(db, record) is not { } nodes) return null;
+
+        var turn = NodeTurn(f);
+        Vector3? best = null;
+        float bestD = float.MaxValue;
+        foreach (var node in nodes)
+        {
+            var at = f.Position + Vector3.Transform(node.At, turn);
+            float d = Vector3.DistanceSquared(at, from);
+            if (d >= bestD || stand(at) is not { } spot) continue;
+            (best, bestD) = (spot, d);
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// How the fixture's use nodes are turned into the world: by its whole rotation where it is known (a bed in a tilted building has its nodes
     /// tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
     /// </summary>

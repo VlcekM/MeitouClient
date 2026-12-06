@@ -867,9 +867,9 @@ sealed class TooltipRuntime(PlayerInterface player)
         public int BagItems { get; init; } = -1;
 
         /// <summary>
-        /// The item's code-mod tag (<see cref="InventoryItemView.ModTag"/>; "" none), for the mods' tooltip lines.
+        /// The item's code-mod marks as stored (<see cref="InventoryItemView.Tags"/>; "" none), for the mods' tooltip lines and shown names.
         /// </summary>
-        public string ModTag { get; init; } = "";
+        public string Tags { get; init; } = "";
 
         /// <summary>
         /// Who holds the item and its index there (<see cref="InventoryItemView.Index"/>; -1 with no holder), for the mods' tooltip lines
@@ -919,7 +919,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 StealChance = v.StealChance,
                 StolenOwner = v.StolenOwner,
                 Uniform = v.Uniform,
-                ModTag = v.ModTag,
+                Tags = v.Tags,
             };
 
         /// <summary>
@@ -928,7 +928,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         public static ItemTip Of(TradeItemView v) =>
             new(v.Record, v.Material, v.Name, v.Quantity, v.Weight, v.Quality, v.Company, v.Level, v.Charges, v.MaxCharges, v.StolenFrom, v, null)
             {
-                ModTag = v.ModTag,
+                Tags = v.Tags,
                 Unique = v.Unique,
                 BagItems = v.BagItems,
                 StolenOwner = v.StolenOwner,
@@ -1095,7 +1095,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         // A blueprint is titled with its research (BlueprintItem's first tooltip function, FUN_1407ab430): the name, "Research Blueprint", its state
         // and Tech Level (BlueprintRows); the requirement and unlock rows follow the prices.
         var research = ItemRecordOf?.Invoke(t.Company) is { Type: Data.Fcs.FcsRecordType.Research } r ? r : null;
-        string itemName = player.ShownItemName(t.Record, t.Name, t.ModTag);
+        string itemName = player.ShownItemName(t.Record, t.Name, t.Tags);
         string name = research?.ShownName() ?? (t.Brief && model is not null ? model + " " + itemName : itemName);
 
         // An empty bag: " (" + "empty" + ")" after its name (FUN_1407aa090).

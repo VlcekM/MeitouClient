@@ -99,9 +99,15 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     float Quality, long Price, long UnitPrice, bool Stolen)
 {
     /// <summary>
-    /// The item's code-mod tag ("" none; the mods' shown text, docs/modding.md "Shown text").
+    /// The item's shared code-mod mark ("" none; the mods' shown text, docs/modding.md "Shown text").
     /// </summary>
     public string ModTag { get; init; } = "";
+
+    /// <summary>
+    /// The item's code-mod marks as stored (<see cref="Meitou.Content.ItemTags"/>: the shared <see cref="ModTag"/> and each mod's own; "" none),
+    /// which the engine copies, compares and passes on.
+    /// </summary>
+    public string Tags { get; init; } = "";
 
     /// <summary>
     /// The current transfer reverses a purchase or sale from this trade window at its original price.
@@ -2062,6 +2068,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 unitPrice, stolen)
             {
                 ModTag = item.ModTag,
+                Tags = item.Tags,
                 Buyback = buyback,
                 Container = item.Contents is not null,
                 BagItems = item.Contents?.Items.Count ?? -1,
