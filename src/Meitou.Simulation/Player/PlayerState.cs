@@ -27,6 +27,12 @@ public sealed class PlayerState
     public bool Exists => Faction >= 0;
 
     /// <summary>
+    /// Whether <paramref name="c"/> is of the player's side: one of the player's characters or of the player's faction (the original's
+    /// <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its owner path, a slave's or a pet's, is not modelled). False for none.
+    /// </summary>
+    public bool Includes(CharacterCold? c) => c is not null && (c.IsPlayer || Faction >= 0 && c.Faction == Faction);
+
+    /// <summary>
     /// The player faction's name once renamed (the faction tab's name box, <see cref="RenameFactionCommand"/>; docs/game/ui-screens.md "Faction
     /// tab"); null: the faction's own name from the data ("Nameless"). Saved as the CAMERA string <c>pfaction name</c>, the GAMESTATE_FACTION name
     /// and the player platoons' faction name. Hashed only while set.

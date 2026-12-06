@@ -1675,7 +1675,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (!wasDead) DeathObservers.Report(world, c, j.Worker, DeathSite.Eaten);   // the eater's bite killed it
 
         // "{1} has been eaten alive." for the player's own (FUN_140856bc0: of the player's faction, or of a squad that is).
-        if (eaten && (cc.IsPlayer || world.Player.Faction >= 0 && cc.Faction == world.Player.Faction))
+        if (eaten && world.Player.Includes(cc))
             world.Post(Loc.Tr("{1} has been eaten alive.", world.ShownName(cc, ShownPlace.Notice)));
 
         return wasDead ? eaten : medical.Dead;

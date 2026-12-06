@@ -445,7 +445,7 @@ sealed class TownPlaceClaims(PopulationData data)
                 continue;
             }
 
-            bool playerSide = PlayerSide(world, cold);
+            bool playerSide = world.Player.Includes(cold);
             var at = world.Characters.Next[s].Position;
             var town = SitTown(world, board, at);
             var seats = !town.IsNone && MaySitIn(world, board, squad, town, playerSide) ? places.Of(town) : TownPlaceIndex.None;
@@ -927,11 +927,6 @@ sealed class TownPlaceClaims(PopulationData data)
     /// </summary>
     internal static bool Sittable(HomeSpotKind kind, bool dummies) =>
         kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat || dummies && kind == HomeSpotKind.Training;
-
-    /// <summary>
-    /// Of the player's side: one of the player's characters or of the player's faction.
-    /// </summary>
-    static bool PlayerSide(World world, CharacterCold cold) => cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction;
 
     /// <summary>
     /// Marks every seat a squad's member holds from the last pass as taken, before any squad claims (the cadence pass; see <see cref="ClaimSeats"/>).

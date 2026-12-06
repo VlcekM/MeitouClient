@@ -52,7 +52,7 @@ public static class CorpseDisposal
         {
             if (!world.Fixtures.IsRegistered(town.Index)) continue;
 
-            int faction = town.Index < data.SiteFactions.Count ? data.SiteFactions[town.Index] : -1;
+            int faction = data.FactionOfSite(town.Index);
             foreach (var b in town.Buildings)
                 foreach (var machine in OfBuilding(world, data, b, town.Index, faction))
                     yield return machine;

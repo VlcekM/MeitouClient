@@ -476,7 +476,7 @@ sealed class ScreenshotScenes(GameHost host)
         // The spawned enemies' faction (the first one hostile to the player) need not be the town's enemy: the scene sets them at war, so
         // its guards see enemies.
         AdvanceScene(2);
-        int town = host.PopData is { } pd && bestSite >= 0 && bestSite < pd.SiteFactions.Count ? pd.SiteFactions[bestSite] : -1;
+        int town = host.PopData is { } pd ? pd.FactionOfSite(bestSite) : -1;
         var spawned = host.Session.CurrentSnapshot.Characters.Where(c => !c.IsPlayer
             && Vector2.Distance(new Vector2(c.Position.X, c.Position.Z), spot) < 80).ToList();
         if (town >= 0 && spawned.Count > 0 && host.PopData is { } rel)

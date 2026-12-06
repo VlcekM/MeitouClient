@@ -102,7 +102,7 @@ public static class DestinationAccess
         if (BuildingAt(world, point) is not { } building) return false;
 
         var cold = world.Characters.Cold(slot)!;
-        bool restricted = !PlayerSide(world, cold);
+        bool restricted = !world.Player.Includes(cold);
         return !Accessible(world, slot, building, animalDefault: false, restricted);
     }
 
@@ -110,7 +110,7 @@ public static class DestinationAccess
     /// Whether the character is of the player's side (one of the player's, or of the player's faction): the restricted rows are closed to its plans
     /// outside an order's search (<c>FUN_14051bae0</c>, <b>Verified</b>).
     /// </summary>
-    public static bool PlayerSide(World world, CharacterCold cold) => cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction;
+    public static bool PlayerSide(World world, CharacterCold cold) => world.Player.Includes(cold);
 
     /// <summary>
     /// Every row whose plan walks to a place (<see cref="Walks"/>).

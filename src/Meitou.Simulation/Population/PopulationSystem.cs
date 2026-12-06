@@ -2033,7 +2033,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         int state = record?.GetInt("slave") ?? 0;
         if (state is not (>= 1 and <= 3)) return;
         cold.SlaveState = (byte)state;
-        cold.SlaveOwner = site is not null && site.Index < _data.SiteFactions.Count ? _data.SiteFactions[site.Index] : -1;
+        cold.SlaveOwner = site is not null ? _data.FactionOfSite(site.Index) : -1;
         if (state == 1) ObedientSlave.StateChanged(world, cold, 1);
         if (state == 2) cold.RecentlyWanted = Crime.CrimeSystem.RecentlyWantedSeconds;
     }

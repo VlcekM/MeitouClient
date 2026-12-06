@@ -713,7 +713,7 @@ sealed class BuildingSync(GameHost host)
         Dictionary<(ZoneCoordinate, string), (string Town, int Owner, int Site, int Index)> townOf = [];
         foreach (var site in d.Sites)
         {
-            int townFaction = site.Index < d.SiteFactions.Count ? d.SiteFactions[site.Index] : -1;
+            int townFaction = d.FactionOfSite(site.Index);
             for (int i = 0; i < site.Buildings.Count; i++)
             {
                 var b = site.Buildings[i];

@@ -222,7 +222,7 @@ public sealed partial class ArrestSystem
         if (Towns is not { } data) return true;
         var town = Ai.AiSystem.TownAt(data, world, at);
         if (town.Site < 0 || data.Sites[town.Site].Town.Type == TownType.Nest) return false;
-        int owner = town.Site < data.SiteFactions.Count ? data.SiteFactions[town.Site] : -1;
+        int owner = data.FactionOfSite(town.Site);
         var relations = Crimes.Relations;
         if (!relations.Contains(owner) || owner == world.Player.Faction || relations.Factions[owner].NotReal) return false;
         return owner == faction || !relations.Contains(faction) || !relations.IsHostile(faction, owner);

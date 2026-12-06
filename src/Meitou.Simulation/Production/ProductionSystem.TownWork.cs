@@ -219,7 +219,7 @@ public sealed partial class ProductionSystem
             var pieces = new Dictionary<string, (TownBuilding House, TownLayoutBuilding Piece, int Owner, int Site)>(StringComparer.Ordinal);
             foreach (var site in data.Sites)
             {
-                int owner = site.Index < data.SiteFactions.Count ? data.SiteFactions[site.Index] : -1;
+                int owner = data.FactionOfSite(site.Index);
                 foreach (var b in site.Buildings)
                 {
                     buildings[b.Key] = (b, owner, site.Index);
@@ -358,7 +358,7 @@ public sealed partial class ProductionSystem
         {
             if (!world.Fixtures.IsRegistered(site.Index) || !_townSitesMade.Add(site.Index)) continue;
 
-            int owner = site.Index < data.SiteFactions.Count ? data.SiteFactions[site.Index] : -1;
+            int owner = data.FactionOfSite(site.Index);
             foreach (var b in site.Buildings) WaitForMachines(b, owner);
         }
 

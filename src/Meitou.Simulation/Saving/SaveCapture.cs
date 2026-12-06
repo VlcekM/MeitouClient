@@ -2155,7 +2155,7 @@ public static partial class SaveCapture
         void MarkPools(FcsRecord record, int town, TownSite site, string templateId, bool roaming, TownBuilding? homeBuilding, string? package,
             bool slaveCreated, bool canRegenerate)
         {
-            int siteFaction = _data.SiteFactions.Count > town ? _data.SiteFactions[town] : -1;
+            int siteFaction = _data.FactionOfSite(town);
 
             // `sqt` is the town pool it counts against: 1 residents, bar squads and child slave platoons (FUN_140583a10), 2 roaming
             // (docs/formats/save.md "NPC platoons"). A template with `roaming military` is made in mode 2 even from a town's resident or slave list

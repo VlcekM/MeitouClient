@@ -26,7 +26,7 @@ public sealed partial class AiSystem
     /// </summary>
     internal bool DrawFromInventory(World world, CharacterCold cold, bool ranged)
     {
-        if (cold.Inventory is not { } inventory || CarrySystem.PlayerSide(world, cold)) return false;
+        if (cold.Inventory is not { } inventory || world.Player.Includes(cold)) return false;
         var kind = ranged ? FcsRecordType.Crossbow : FcsRecordType.Weapon;
         if (FirstOfKind(inventory, inventory, kind) is not var (owner, item)) return false;
         owner.Items.Remove(item);

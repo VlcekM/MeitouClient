@@ -384,7 +384,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         {
             if (FindCageFor(world, s, c, k) is not { } other)
             {
-                if (DestinationAccess.PlayerSide(world, c))
+                if (world.Player.Includes(c))
                     world.Post(Loc.Tr("{1}: no free cage nearby", world.ShownName(c, ShownPlace.Notice)));
                 return false;
             }
@@ -402,7 +402,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             Carry!.LetGo(world, s);
             if (!world.Fixtures.Imprison(world, k.Captive, cage, constants.PrisonTime))
             {
-                if (DestinationAccess.PlayerSide(world, c))
+                if (world.Player.Includes(c))
                     world.Post(Loc.Tr("{1} could not put the captive in the cage", world.ShownName(c, ShownPlace.Notice)));
                 return false;
             }
@@ -429,7 +429,7 @@ public sealed partial class ArrestSystem : IOrderOwner
     public int Claim(World world, int carrier, CharacterId captive, Fixture cage)
     {
         var table = world.Characters;
-        if (table.Cold(carrier) is not { Escaped: false } cc || !(cc.IsPlayer || world.Player.Faction >= 0 && cc.Faction == world.Player.Faction)
+        if (table.Cold(carrier) is not { Escaped: false } cc || !world.Player.Includes(cc)
             || !table.TryResolveNext(captive, out int b) || table.Cold(b) is not { IsPlayer: false, Escaped: false } bc)
         {
             return 0;

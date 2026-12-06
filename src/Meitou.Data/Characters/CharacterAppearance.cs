@@ -1243,36 +1243,8 @@ public sealed class CharacterAppearance
     /// </summary>
     public CharacterAppearance SeveredHead()
     {
-        var copy = new CharacterAppearance
-        {
-            Character = Character,
-            Animal = Animal,
-            Shaved = Shaved,
-            Race = Race,
-            Female = Female,
-            Body = Body,
-            BodyFile = BodyFile,
-            Loadout = Loadout,
-            Faction = Faction,
-            BodyMesh = BodyMesh,
-            BodyTexture = BodyTexture,
-            BodyNormal = BodyNormal,
-            BodyNormalStrong = BodyNormalStrong,
-            BodyNormalSkinny = BodyNormalSkinny,
-            BodyMask = BodyMask,
-            PartMap = PartMap,
-            Head = Head,
-            Hair = Hair,
-            Shape = Shape,
-            Beard = Beard,
-            SkinToneParameter = SkinToneParameter,
-            Tints = Tints,
-            HairColour = HairColour,
-            HeadOnly = true,
-        };
-        copy.Parts.AddRange(Parts);
-        copy.BodyLayers.AddRange(BodyLayers);
-        foreach (var (name, weight) in PoseWeights) copy.PoseWeights[name] = weight;
+        var copy = CopyLook();
+        copy.HeadOnly = true;
         return copy;
     }
 
@@ -1283,43 +1255,16 @@ public sealed class CharacterAppearance
     public CharacterAppearance WithHeld(GameRecord item)
     {
         if (item.GetPath("mesh") is not { Length: > 0 } mesh) return this;
-        var copy = new CharacterAppearance
-        {
-            Character = Character,
-            Animal = Animal,
-            Shaved = Shaved,
-            Race = Race,
-            Female = Female,
-            Body = Body,
-            BodyFile = BodyFile,
-            Loadout = Loadout,
-            Faction = Faction,
-            BodyMesh = BodyMesh,
-            BodyTexture = BodyTexture,
-            BodyNormal = BodyNormal,
-            BodyNormalStrong = BodyNormalStrong,
-            BodyNormalSkinny = BodyNormalSkinny,
-            BodyMask = BodyMask,
-            PartMap = PartMap,
-            Head = Head,
-            Hair = Hair,
-            Shape = Shape,
-            Beard = Beard,
-            SkinToneParameter = SkinToneParameter,
-            Tints = Tints,
-            HairColour = HairColour,
-            HiddenLimbs = HiddenLimbs,
-            HiddenParts = HiddenParts,
-            HiddenHands = HiddenHands,
-            Headless = Headless,
-        };
-        copy.Parts.AddRange(Parts);
+
+        var copy = CopyLook();
+        copy.HiddenLimbs = HiddenLimbs;
+        copy.HiddenParts = HiddenParts;
+        copy.HiddenHands = HiddenHands;
+        copy.Headless = Headless;
         copy.Parts.Add(new CharacterPart { Record = item, Mesh = mesh, Field = "mesh", Mode = AttachMode.Bone, Slot = AttachSlot.Weapon,
                 Point = "hands" });
-        copy.BodyLayers.AddRange(BodyLayers);
         copy.Lights.AddRange(Lights);
         foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
-        foreach (var (name, weight) in PoseWeights) copy.PoseWeights[name] = weight;
         return copy;
     }
 
@@ -1336,6 +1281,44 @@ public sealed class CharacterAppearance
         var bare = Build(db, installRoot, Character.StringId, options);
         bare.Shape = Shape;
         return bare;
+    }
+
+    /// <summary>
+    /// A new look with this one's character, race, body, head, hair and colours, its parts, body layers and pose weights: what every look derived
+    /// from it (<see cref="SeveredHead"/>, <see cref="WithHeld"/>) keeps, so a field added to the look is copied in one place.
+    /// </summary>
+    CharacterAppearance CopyLook()
+    {
+        var copy = new CharacterAppearance
+        {
+            Character = Character,
+            Animal = Animal,
+            Shaved = Shaved,
+            Race = Race,
+            Female = Female,
+            Body = Body,
+            BodyFile = BodyFile,
+            Loadout = Loadout,
+            Faction = Faction,
+            BodyMesh = BodyMesh,
+            BodyTexture = BodyTexture,
+            BodyNormal = BodyNormal,
+            BodyNormalStrong = BodyNormalStrong,
+            BodyNormalSkinny = BodyNormalSkinny,
+            BodyMask = BodyMask,
+            PartMap = PartMap,
+            Head = Head,
+            Hair = Hair,
+            Shape = Shape,
+            Beard = Beard,
+            SkinToneParameter = SkinToneParameter,
+            Tints = Tints,
+            HairColour = HairColour,
+        };
+        copy.Parts.AddRange(Parts);
+        copy.BodyLayers.AddRange(BodyLayers);
+        foreach (var (name, weight) in PoseWeights) copy.PoseWeights[name] = weight;
+        return copy;
     }
 
     #endregion

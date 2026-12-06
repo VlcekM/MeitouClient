@@ -76,7 +76,7 @@ public static class ListTests
         if (TaskDataTable.Of(type) is not { } row || RowStates.FirstUnmet(world, slot, row, target) is not { } unmet) return false;
 
         var cold = world.Characters.Cold(slot)!;
-        bool restricted = !cold.SecondList.Contains(order) || !DestinationAccess.PlayerSide(world, cold);
+        bool restricted = !cold.SecondList.Contains(order) || !world.Player.Includes(cold);
         var search = new ProviderSearch(world, slot, Repertoire.Of(world, cold), restricted, target);
         if (search.Provided(unmet, [type])) return false;
 

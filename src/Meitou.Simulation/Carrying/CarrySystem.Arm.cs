@@ -79,7 +79,7 @@ public sealed partial class CarrySystem
                 if (d2 <= dead2) (dead, dead2) = (s, d2);
                 continue;
             }
-            if (d2 > down2 || Friendly(cold, body) || PlayerSide(world, body) && !world.Player.BanditsLoot) continue;
+            if (d2 > down2 || Friendly(cold, body) || world.Player.Includes(body) && !world.Player.BanditsLoot) continue;
             if (memory?.Find(world, cold.SquadId, table.IdOf(s)) is { } known && (known.Long & Dialogue.MemoryTag.LoveMask) != 0) continue;
             (down, down2) = (s, d2);
         }

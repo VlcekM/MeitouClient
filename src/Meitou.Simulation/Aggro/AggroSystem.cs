@@ -334,13 +334,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         noise > 0 && distance < noise ? HearOdds * (1 - distance * distance / (noise * noise)) : 0;
 
     /// <summary>
-    /// Of the player's side (the original's <c>isWithThePlayer</c> <c>FUN_140856bc0</c>): the player's faction. Engine: its owner path (a slave's or
-    /// pet's) is not modelled.
-    /// </summary>
-    internal static bool PlayerSide(World world, CharacterCold? c) =>
-        c is not null && (c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction);
-
-    /// <summary>
     /// Whether <paramref name="listener"/> hears <paramref name="target"/> this look (<c>SensoryData::canHear</c> <c>FUN_140857500</c>,
     /// docs/game/perception.md "Hearing"), asked only when sight failed. Both of the player's side: heard within <see cref="PlayerHearRange"/>,
     /// nothing else. Else a target neither moving nor in combat mode is not heard; the building rules (<see cref="HearPlace"/>) scale the noise
@@ -360,7 +353,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         ref readonly var other = ref table.Previous[target];
         var tc = table.Cold(target);
         float d2 = Vector3.DistanceSquared(me.Position, other.Position);
-        if (PlayerSide(world, table.Cold(listener)) && PlayerSide(world, tc))
+        if (world.Player.Includes(table.Cold(listener)) && world.Player.Includes(tc))
             return d2 < PlayerHearRange * PlayerHearRange;
 
         float speed = new Vector2(other.Velocity.X, other.Velocity.Z).Length();
@@ -417,7 +410,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (Rng.Float(roll) >= p) return false;
         if (!asleep || Rng.Float(Rng.Mix(roll + 1)) >= 0.5f) return true;
-        if (stealth >= 0 && PlayerSide(world, table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
+        if (stealth >= 0 && world.Player.Includes(table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
 
         return false;
     }
@@ -1801,7 +1794,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.World.View is not { } view) return true;
 
         var prev = s.Table.Previous;
-        return PlayerSide(s.World, s.Table.Cold(target)) || MedicalClock.OnScreen(view, prev[s.Self].Position) || MedicalClock.OnScreen(view, targetAt);
+        return s.World.Player.Includes(s.Table.Cold(target))
+            || MedicalClock.OnScreen(view, prev[s.Self].Position)
+            || MedicalClock.OnScreen(view, targetAt);
     }
 
     /// <summary>
@@ -1876,7 +1871,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool Regards(ref Scan s, int slot, CharacterCold c, Vector3 at, out bool diplomat)
     {
         bool enemy = RegardsEnemy(ref s, slot, c, at);
-        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !PlayerSide(s.World, s.Cold));
+        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.World.Player.Includes(s.Cold));
         return enemy;
     }
 
@@ -2219,7 +2214,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var town = AiSystem.TownAt(towns, world, prev[slot].Position);
         if (town.IsNone) return CharacterId.None;
 
-        int owner = town.Site >= 0 && town.Site < towns.SiteFactions.Count ? towns.SiteFactions[town.Site] : -1;
+        int owner = towns.FactionOfSite(town.Site);
         var fights = Combat ?? world.SystemOf<CombatSystem>();
         var scan = NewScan(world, slot, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null, keepSenses: false, FoeFinder.TroubleMakers);
         scan.Pending = pending;
@@ -2448,7 +2443,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (employerSide) return false;
 
         // An enemy with diplomatic status is sensed NEUTRAL (Regards): only 21, which takes neutrals too, still finds it.
-        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !PlayerSide(s.World, s.Cold));
+        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.World.Player.Includes(s.Cold));
         bool taken = neutrals ? enemy || IsNeutral(s.Relations, s.Faction, seenAs) : enemy && !diplomat;
         return taken && !FinderDrops(ref s, c);
     }

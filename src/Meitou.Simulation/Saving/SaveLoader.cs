@@ -709,7 +709,7 @@ public static class SaveLoader
 
         // Town-bound platoons are the town's own: its residents, bar squads, slaves and farm animals. They stay home, and the town makes none of its
         // own.
-        int siteFaction = data.SiteFactions.Count > origin ? data.SiteFactions[origin] : -1;
+        int siteFaction = data.FactionOfSite(origin);
         // A code mod's spawn roams whatever its template is (ModPlatoonSave).
         bool modSpawn = ModPlatoonSave.Spawned(platoon.Record);
         bool travels = campaign || modSpawn
