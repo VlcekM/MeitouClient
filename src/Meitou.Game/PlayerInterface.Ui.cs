@@ -446,6 +446,13 @@ sealed partial class PlayerInterface
     internal bool ShowsStatusPanel(CharacterSnapshot character) => TooltipRuntime.ShowsBountyPanel(character) || ModOwnStatus(character) is not null;
 
     /// <summary>
+    /// Whether the HUD's bounty panel shows this frame: only while no building is focused (the panels then speak for the building, which has no
+    /// status) and <paramref name="lead"/> has a status (<see cref="ShowsStatusPanel"/>).
+    /// </summary>
+    internal bool ShowsBountyPanel(CharacterSnapshot? lead) =>
+        lead is not null && BuildingSelection.BuildingFocus() is null && ShowsStatusPanel(lead);
+
+    /// <summary>
     /// Whether any UI extension adds buttons beside the jobs list.
     /// </summary>
     internal bool HasModJobButtons => _uiHost.HasJobPanelButtons;
@@ -789,8 +796,9 @@ sealed partial class PlayerInterface
         b.Actions["BuildButton"] = "meitou:build";
         if (Build.Active) foreach (string name in BuildMode.BuildHiddenHud) b.Hidden.Add(name);
 
-        // A bounty, a status line (Slave, Leader, Committing Crime!...), the kidnap victim flag or a code mod's status shows the bounty panel.
-        if (lead is null || !ShowsStatusPanel(lead)) b.Hidden.Add("BountyPanel");
+        // A bounty, a status line (Slave, Leader, Committing Crime!...), the kidnap victim flag or a code mod's status shows the bounty panel;
+        // a focused building hides it (MainBarGUI's check needs a character as the focus, docs/game/ui-screens.md "Information panel").
+        if (!ShowsBountyPanel(lead)) b.Hidden.Add("BountyPanel");
 
         // The information panel starts collapsed (as the original's, docs/game/ui-screens.md section 4): the extending part (name, state lines,
         // extended stats) slid down
