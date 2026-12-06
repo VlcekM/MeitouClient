@@ -164,9 +164,14 @@ public sealed record HudView(float Blood, float BloodCapacity, float Bleeding, f
     /// </summary>
     public float Fed { get; init; }
     /// <summary>
-    /// The race's <c>is robot</c>: the medical panel has no Hunger row.
+    /// The race's <c>is robot</c>: the medical panel shows Oil and skips the Hunger row unless <see cref="RaceHungerRate"/> is above 0.
     /// </summary>
     public bool Robot { get; init; }
+    /// <summary>
+    /// The race's <c>hunger rate</c> after modifiers (<see cref="Meitou.Data.Gameplay.Bodies.RaceData.HungerRate"/>): a robot race above 0 still
+    /// gets hungry and shows the Hunger row.
+    /// </summary>
+    public float RaceHungerRate { get; init; }
     /// <summary>
     /// The extended lines' tooltips; null when <see cref="Extended"/> is.
     /// </summary>
