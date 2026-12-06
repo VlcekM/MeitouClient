@@ -53,6 +53,7 @@ taskbar entry, the launcher dialog included) and muted; a hidden game still rend
 | `scores <character>` | The last look's candidate map: each candidate's key and goal type |
 | `machines <character> [function] [mask]`, `finders <character>` | The local machines the AI sees (users, capacity, complete, path impossible); what the corpse and corpse-disposal finders pick |
 | `peek <address> [bytes]`, `sym <dll> <export>`, `fault` | For working on the harness: memory dump (`peek ou+580*+2B0 24`), an export's address, the fault guard's test |
+| `poke <address> <hex bytes>` | Writes bytes at an address (an expression as `peek`'s), to try what a value does: `poke <character>+640*+320*+74 0000003f` sets the water cost factor to 0.5 |
 
 `--stall=<seconds>` (any command): how long the game may render no frame before the command fails (default 30).
 

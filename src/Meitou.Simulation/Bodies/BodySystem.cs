@@ -338,7 +338,9 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         medical.Tick(dt, ctx, events);
         HealthObservers.After(world, i, HealthChangeKind.Body);
         cold.SwimSpeed = Speed.Swim(race, stats, medical, encumbrance);
-        float now = TopSpeedNow(world, i, cold, race, stats, medical, encumbrance);
+        float dry = DryTopSpeed(world, i, cold, race, stats, medical, encumbrance);
+        cold.WaterTime = WaterTime(dry, cold, race, medical);
+        float now = TopSpeedIn(cold.WaterState, dry, cold, race, medical);
         cold.TopSpeedNow = now;
         TopSpeedDelay.Stats(cold, now);
         n.MaxSpeed = TopSpeedDelay.Mover(cold);
@@ -606,13 +608,40 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// stealth mode with the sneaking cap (<see cref="Orders.TopSpeed"/>), then the water state (<see cref="Speed.InWater"/>, of the last movement
     /// step), a crawler's speed overriding both.
     /// </summary>
-    static float TopSpeedNow(World world, int i, CharacterCold cold, RaceData race, CharacterStats stats, MedicalState medical, float encumbrance)
+    static float TopSpeedNow(World world, int i, CharacterCold cold, RaceData race, CharacterStats stats, MedicalState medical, float encumbrance) =>
+        TopSpeedIn(cold.WaterState, DryTopSpeed(world, i, cold, race, stats, medical, encumbrance), cold, race, medical);
+
+    /// <summary>
+    /// The top speed S out of the water: the run speed, in stealth mode with the sneaking cap (<see cref="Orders.TopSpeed"/>); a crawler's speed.
+    /// </summary>
+    static float DryTopSpeed(World world, int i, CharacterCold cold, RaceData race, CharacterStats stats, MedicalState medical, float encumbrance)
     {
         float run = Speed.Run(race, stats, medical, encumbrance, statsFactor: cold.Fighter?.AthleticsFactor ?? 1);
         if (medical.Crawling || medical.Prone) return run;
 
-        float top = Orders.TopSpeed(run, cold, CharacterFacts.StealthMode(world, i, cold));
-        return Speed.InWater(cold.WaterState, top, race, cold.SwimSpeed);
+        return Orders.TopSpeed(run, cold, CharacterFacts.StealthMode(world, i, cold));
+    }
+
+    /// <summary>
+    /// The top speed S in water state <paramref name="waterState"/> of a character whose top speed out of the water is <paramref name="dry"/>
+    /// (<see cref="Speed.InWater"/>); a crawler keeps its speed.
+    /// </summary>
+    static float TopSpeedIn(int waterState, float dry, CharacterCold cold, RaceData race, MedicalState medical) =>
+        medical.Crawling || medical.Prone ? dry : Speed.InWater(waterState, dry, race, cold.SwimSpeed);
+
+    /// <summary>
+    /// <see cref="CharacterCold.WaterTime"/>: <paramref name="dry"/> over the top speed in each wet state. A race that does not <c>swim</c> has no
+    /// shallow state (<see cref="Speed.WaterState"/>): the shallows take it no longer than dry ground.
+    /// </summary>
+    static WaterCost WaterTime(float dry, CharacterCold cold, RaceData race, MedicalState medical)
+    {
+        return new(race.Swims ? Time(1) : 1, Time(2), Time(3));
+
+        float Time(int state)
+        {
+            float speed = TopSpeedIn(state, dry, cold, race, medical);
+            return speed > 0 ? dry / speed : 0;
+        }
     }
 
     /// <summary>

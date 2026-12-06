@@ -296,16 +296,27 @@ Squad formations: [squads travelling together](#squads-travelling-together). Off
 ### Water costs
 
 **Verified** (decompile): the path request (`FUN_1403aad30`) sets one factor on its `WaterCostModifier`, whose cost (`FUN_1403b57e0`) multiplies a water face's
-(material 3) cost by it at any depth, with no speed term; the factor is RACE `water avoidance` a + 1, or 1 / (1 − a) below 0, halved for the player faction. Meitou:
-`WaterCost.Of` gives every state that factor. The own builder still bands terrain water triangles by their shallowest corner's depth (`Speed.WetStateOfDepth`, size 1)
-into areas shallow 2, waist 4, deep 5 (`NavArea`), and `CoarseRoute` its cells by centre depth (never below 1); with one factor the bands cost alike.
-**Verified** (decompile): the factor is `CharMovement` +0x74, 1.0 when made (`FUN_1401468a0`), set by `FUN_140661f90` and copied into each request
-(`FUN_140145cf0`); a factor of exactly 1 sets no modifier. Before its A*, the request (`FUN_1403ae490`) tries the straight line to the goal over the navmesh
-(`FUN_1403aaa90`) with `WaterEdgeFilter`, which rejects face data 3 and 5; a line ending within 1 of the goal is the path. **Verified** (harness, `kh peek`
-of +0x74, game 1.0.65): a player Greenlander 3.5, a player Fogman (`Deadhive Worker`, a = 0) 0.5.
-**Observed** (harness, the bridge to Fishman Isle in zone 31.55, that Fogman): ordered along the bridge from either end, from the deck at its sagging
-middle and from the water beside its south end, it walks the deck, climbing out of the water at the south end. Meitou's search at factor 0.5 swims
-beside the deck (#2104). **Verified** (tile 31.55): the deck's edges round its holes, 5.3 over the water, are mesh ends.
+(material 3) cost by it at any depth, with no speed term; the factor is RACE `water avoidance` a + 1, or 1 / (1 − a) below 0, halved for the player faction.
+**Verified** (decompile): the factor is +0x74 of the movement's agent (`CharMovement` +0x320), 1.0 when made (`FUN_1401468a0`), set by `FUN_140661f90` and
+copied into each request (`FUN_140145cf0`); a factor of exactly 1 sets no modifier. Before its A*, the request (`FUN_1403ae490`) tries the straight line to
+the goal over the navmesh (`FUN_1403aaa90`) with `WaterEdgeFilter`, which rejects face data 3 and 5; a line ending within 1 of the goal is the path.
+**Verified** (harness, `kh peek <character>+640*+320*+74`, game 1.0.65): a player Greenlander 3.5, a player Fogman (`Deadhive Worker`, a = 0) 0.5.
+
+**Observed** (harness, the bridge to Fishman Isle in zone 31.55, that Fogman, run 84 and swim 15): ordered along the bridge from either end and from the
+deck at its sagging middle, it walks the deck. From the water 110 west of the deck near the south end, ordered to the north shore, it swims 130 back to the
+south end and walks 2,930 of deck, also with the factor set to 1.0 (`kh poke`); at 0.05 it swims 1,230 north and climbs onto the deck at the sag. None of
+the three takes the swim to the north shore, 2,450 of water and 470 of land, though at 0.5 it is the cheapest by factor × length (1,700 against 2,990):
+the original's choices are not that product over the straight lengths.
+**Verified** (tile 31.55): the open water west of the bridge is a few faces as long as the zone, fanning from the zone's west corners to the bridge's west
+side; the deck's edges round its holes, 5.3 over the water, are mesh ends; deck and water join at the south end and at the sag only.
+
+**Engine choice** (`WaterCost.Of(CharacterCold)`, #2104): a unit of water costs the factor, or where that is more, the time it takes: the character's top
+speed out of the water over its top speed in that water state (`CharacterCold.WaterTime`, kept by `BodySystem` from `Speed.InWater`; 1 in the shallows for
+a race that does not `swim`, and the factor alone before the first body step). So a path never swims where walking round is faster. **Observed**
+(`meitou-tools probe <save> move`, a save of that scene): on the factor alone the Fogman ordered along the bridge swims beside the deck; with the time
+(its deep water 5.8) it goes as the original does in each of the four runs above. The own builder bands terrain water triangles by their shallowest
+corner's depth (`Speed.WetStateOfDepth`, size 1) into areas shallow 2, waist 4, deep 5 (`NavArea`), and `CoarseRoute` its cells by centre depth (never
+below 1).
 
 ## Squads travelling together
 

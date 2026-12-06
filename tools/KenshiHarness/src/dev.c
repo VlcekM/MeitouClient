@@ -97,6 +97,57 @@ int cmd_peek(Command* c)
     return 1;
 }
 
+// Whether every page of the range is committed and may be written.
+static int writable(const void* p, size_t size)
+{
+    MEMORY_BASIC_INFORMATION info;
+    const char* at = (const char*)p;
+    const char* end = at + size;
+
+    while (at < end)
+    {
+        if (!VirtualQuery(at, &info, sizeof info)) return 0;
+        if (info.State != MEM_COMMIT || (info.Protect & PAGE_GUARD)) return 0;
+        if (!(info.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE))) return 0;
+
+        at = (const char*)info.BaseAddress + info.RegionSize;
+    }
+
+    return 1;
+}
+
+// poke <address> <hex bytes>: writes the bytes at the address (an expression as peek's): "poke 1181ED810+640*+320*+74 0000003f"
+// sets a character's water cost factor to 0.5. For experiments on what a value does; the game may write it again.
+int cmd_poke(Command* c)
+{
+    const char* expression = arg(c, 0, NULL);
+    const char* hex = arg(c, 1, NULL);
+    if (!expression || !hex) return fail(c, "usage: poke <address>[+offset][*]... <hex bytes>");
+
+    const char* error = NULL;
+    unsigned char* at = (unsigned char*)evaluate(expression, &error);
+    if (!at) return fail(c, "%s: %s", expression, error);
+
+    unsigned char bytes[64];
+    size_t digits = strlen(hex);
+    size_t count = digits / 2;
+    if (digits % 2 || count == 0 || count > sizeof bytes) return fail(c, "the bytes are 1 to 64 pairs of hex digits");
+
+    for (size_t i = 0; i < count; i++)
+    {
+        unsigned value;
+        if (sscanf(hex + i * 2, "%2x", &value) != 1) return fail(c, "%s: not hex", hex);
+
+        bytes[i] = (unsigned char)value;
+    }
+
+    if (!writable(at, count)) return fail(c, "%p: %zu bytes are not writable", at, count);
+
+    memcpy(at, bytes, count);
+    text_add(&c->reply, "%p: %zu bytes written\n", at, count);
+    return 1;
+}
+
 // fault: reads a bad pointer on purpose, to check that a fault ends the command and not the game.
 int cmd_fault(Command* c)
 {

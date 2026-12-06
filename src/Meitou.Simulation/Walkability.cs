@@ -237,8 +237,8 @@ public interface IAgentWalkability : IWalkability
 
 /// <summary>
 /// What a unit of path through water costs a character, by depth: the wet water states 1 shallow, 2 waist-deep, 3 deep
-/// (<see cref="Bodies.Speed.WaterState"/>). The original charges every depth the same, the character's water factor (docs/game/pathfinding.md
-/// "Water costs"). Default: unset.
+/// (<see cref="Bodies.Speed.WaterState"/>). The original charges every depth the same, the character's water factor; a character's paths here
+/// are charged no less than the time the water takes it (<see cref="Of(CharacterCold)"/>, docs/game/pathfinding.md "Water costs"). Default: unset.
 /// </summary>
 public readonly record struct WaterCost(float Shallow, float Waist, float Deep)
 {
@@ -260,11 +260,26 @@ public readonly record struct WaterCost(float Shallow, float Waist, float Deep)
     public static WaterCost Uniform(float factor) => new(factor, factor, factor);
 
     /// <summary>
-    /// The costs for the character's water factor <paramref name="avoidance"/> (<see cref="CharacterCold.WaterFactor"/>; 0 or less: unset): that
-    /// factor at every depth, with no speed term (<b>Verified</b>, <c>WaterCostModifier</c> <c>FUN_1403b57e0</c> multiplies a water face's cost,
-    /// material 3, by the one factor its path request <c>FUN_1403aad30</c> sets).
+    /// The original's costs for the character's water factor <paramref name="avoidance"/> (<see cref="CharacterCold.WaterFactor"/>; 0 or less:
+    /// unset): that factor at every depth, with no speed term (<b>Verified</b>, <c>WaterCostModifier</c> <c>FUN_1403b57e0</c> multiplies a water
+    /// face's cost, material 3, by the one factor its path request <c>FUN_1403aad30</c> sets).
     /// </summary>
     public static WaterCost Of(float avoidance) => avoidance <= 0 ? default : Uniform(avoidance);
+
+    /// <summary>
+    /// The costs of <paramref name="cold"/>'s paths (engine choice, docs/game/pathfinding.md "Water costs"): at each depth its water factor
+    /// (<see cref="Of(float)"/>; unset without one), or the time a unit of that water takes it (<see cref="CharacterCold.WaterTime"/>) where that
+    /// is more, so a path never swims where walking round is faster. On the factor alone a race that water costs less than land (a player's
+    /// Fogman, 0.5) swims beside a bridge that the original has it walk (#2104).
+    /// </summary>
+    public static WaterCost Of(CharacterCold cold)
+    {
+        var flat = Of(cold.WaterFactor);
+        if (!flat.IsSet) return flat;
+
+        var time = cold.WaterTime;
+        return new(MathF.Max(flat.Shallow, time.Shallow), MathF.Max(flat.Waist, time.Waist), MathF.Max(flat.Deep, time.Deep));
+    }
 }
 
 /// <summary>

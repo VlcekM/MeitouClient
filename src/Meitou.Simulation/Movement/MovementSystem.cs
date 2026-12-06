@@ -888,7 +888,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             var splice = SpliceTarget(next[i], cold);
             var to = splice ?? new Vector3(next[i].Goal.X, GoalHeight(world.Walkability, next[i].Goal, nearY, onFloor), next[i].Goal.Y);
             cold.PathRequest = Paths.Submit(new CharacterId(i, next[i].Generation), next[i].Position, to, CombatSteering.Radius(cold),
-                WaterCost.Of(cold.WaterFactor), cold.RoadPreference);
+                WaterCost.Of(cold), cold.RoadPreference);
             if (splice is null) cold.SplicePath = null;
             else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
 

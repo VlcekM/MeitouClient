@@ -96,6 +96,7 @@ int cmd_track(Command* c);
 // ---- dev.c: tools for working on the harness itself ---------------------------------------------------------------------
 
 int cmd_peek(Command* c);
+int cmd_poke(Command* c);
 int cmd_machines(Command* c);
 int cmd_finders(Command* c);
 int cmd_goals(Command* c);
