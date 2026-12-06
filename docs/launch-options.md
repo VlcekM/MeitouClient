@@ -160,7 +160,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--sway-step <s>` | seconds | | Advances grass sway by `s` seconds per frame (for motion checks with screenshots or benchmarks). |
 | `--orbit-step <deg>` | degrees | | With `--screenshot`: orbits the camera by `deg` each frame to test upscaler motion vectors. |
 | `--wireframe` | | off | Renders geometry in wireframe mode. |
-| `--action-log <who>` | `off`, `squad`, or `everyone` | `off` | Logs character task changes and reasons to `log_actions.txt` next to `log.txt` ([simulation](simulation.md), "Action log"); can also be toggled in the F10 menu. |
+| `--action-log <who>` | `off`, `squad`, or `everyone` | `everyone` | Logs character task changes and reasons to `log_actions.txt` next to `log.txt` ([simulation](simulation.md), "Action log"): `everyone` every character's, `squad` the player's characters' with each decision's trace; can also be toggled in the F10 menu. |
 | `--debug <n>` | `1` or `2` | off | Terrain debug visualization: `1` = blend-map slot weights, `2` = layer weights. |
 | `--debug-shadows <n>` | `1` to `4` | off | Shadow debug view: `1` = four cascade maps, `2` = shadow factor by cascade, `3` = shadow factor multiplied on scene, `4` = ray-traced sun view (blue cascades, green lit, red shadowed) with trace reason logs. |
 | `--help` / `-h` | | | Prints command-line usage. |
