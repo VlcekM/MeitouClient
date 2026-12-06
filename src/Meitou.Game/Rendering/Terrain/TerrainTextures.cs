@@ -41,6 +41,11 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly GameInstall _install;
 
     /// <summary>
+    /// Each BIOMES record's index colour by its string id, for live biome patch derivation (<see cref="FollowBiomes"/>).
+    /// </summary>
+    readonly IReadOnlyDictionary<string, uint> _biomeColours;
+
+    /// <summary>
     /// Finds the layer images by name.
     /// </summary>
     readonly AssetLocator _assets;
@@ -75,11 +80,12 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// Pairs the biomes' layers and sizes the arrays; the textures are made by <see cref="Create"/>.
     /// </summary>
-    TerrainTextures(IGpuContext gpu, GameInstall install, AssetLocator assets, BlendInfoFile info, BiomeTerrain[] all, int layerSize,
-        MapWindows? maps)
+    TerrainTextures(IGpuContext gpu, GameInstall install, IReadOnlyDictionary<string, uint> biomeColours, AssetLocator assets, BlendInfoFile info,
+        BiomeTerrain[] all, int layerSize, MapWindows? maps)
     {
         Gpu = gpu;
         this._install = install;
+        _biomeColours = biomeColours;
         _softness = new GroundSoftness(install, Meitou.Data.LoadOrder.FromInstall(install).Entries.Select(e => e.Name));
         this._assets = assets;
         this._info = info;
@@ -144,7 +150,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         int worldColourSize = 2048, Source? source = null)
     {
         source ??= Prepare(install, db, worldColourSize);
-        var t = new TerrainTextures(gpu, install, assets, source.Info, [.. source.All.Values], layerSize, source.Maps);
+        var t = new TerrainTextures(gpu, install, BiomeLand.ColoursOf(db), assets, source.Info, [.. source.All.Values], layerSize, source.Maps);
         t.Messages.AddRange(source.Messages);
         if (source.Maps is null) t.MapState = 0;
         else
@@ -629,9 +635,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     public int TotalPairs => _pairs.Count;
 
     /// <summary>
-    /// Texture pairs being decoded plus map windows being cut or uploaded.
+    /// Texture pairs being decoded plus map windows and biome patches being derived or uploaded.
     /// </summary>
-    public int Outstanding => _inFlight + (_mapJob is null && !_mapUploading ? 0 : 1);
+    public int Outstanding => _inFlight + (_mapJob is null && !_mapUploading ? 0 : 1) + (_biomeJob is null ? 0 : 1);
 
     /// <summary>
     /// The biomes resident.
@@ -646,7 +652,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// No decoding or uploading is outstanding for what the last <see cref="Update"/> needed.
     /// </summary>
-    public bool Idle => _inFlight == 0 && _nearPending == 0 && (_mapJob is null && !_mapUploading || _mapTarget is not null)
+    public bool Idle => _inFlight == 0 && _nearPending == 0 && _biomeJob is null && (_mapJob is null && !_mapUploading || _mapTarget is not null)
         && _needed.All(b => _state[b].Pairs.All(p => p.FarReady || p.Failed)) && !_pairs.Values.Any(p => p.Loading)
         && (MapState != 1 || _mapWindows is null);
 
@@ -684,6 +690,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             if (_printed++ < 20) Console.WriteLine($"warning   {m}");
         if (HasBiomes)
         {
+            FollowBiomes();
             if (GroundRelief.FieldCentre is { } fieldCentre && _tiles.Length == 0)
                 SetField(fieldCentre, GroundRelief.FieldCliffs ? GroundRelief.FieldTile / 2 : GroundRelief.FieldTile);
             while (_decoded.TryDequeue(out var d)) Install(d, uploads);
@@ -749,7 +756,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                     if (d > radius) continue;
                     for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
                     {
-                        uint colour = _info.Slot(cx, cz, k);
+                        uint colour = SlotOf(cx, cz, k);
                         if (colour == 0 || !_rowOf.TryGetValue(colour, out int row)) continue;
                         if (!nearest.TryGetValue(row, out double best) || d + lead < best) nearest[row] = d + lead;
                         if (isKept && (!keptNear.TryGetValue(row, out double own) || d < own)) keptNear[row] = d;
@@ -1133,7 +1140,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             for (int cx = 0; cx < CellsX; cx++)
                 for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
                 {
-                    uint colour = _info.Slot(cx, cz, k);
+                    uint colour = SlotOf(cx, cz, k);
                     byte v = colour == 0 ? Unused : _rowOf.TryGetValue(colour, out int row) ? (_state[row].Resident ? (byte)row : Pending) : Unused;
                     cells[(cz * CellsX * 2 + cx * 2) * 4 + k] = v;
                 }
@@ -1168,18 +1175,191 @@ public sealed unsafe class TerrainTextures : IDisposable
     FoliageBiomeMap? _biomeMap;
 
     /// <summary>
+    /// The biome land currently uploaded to the blend, ground and cell textures (null: the files' own).
+    /// </summary>
+    volatile BiomeLand? _land;
+
+    /// <summary>
+    /// The biome patches last seen by <see cref="FollowBiomes"/>.
+    /// </summary>
+    MapPatches _biomesSeen = MapPatches.Empty(MapKind.Biome);
+
+    /// <summary>
+    /// Background biome derivation in flight, or null.
+    /// </summary>
+    Task<BiomeUpdate>? _biomeJob;
+
+    /// <summary>
+    /// Unknown BIOMES ids already reported to the log.
+    /// </summary>
+    readonly HashSet<string> _unknownBiomesLogged = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Last trimmed-cell count logged (0: none).
+    /// </summary>
+    int _trimmedCellsLogged;
+
+    /// <summary>
+    /// Changed biome cells ready for upload on the render thread.
+    /// </summary>
+    sealed record BiomeUpdate(BiomeLand? Land, int Side, List<(int X, int Z, byte[] Blend, byte[] Ground)> Cells);
+
+    /// <summary>
+    /// Identity object for <see cref="TerrainRenderer.FeatureBiomes"/>: changes whenever a biome patch update lands so cached rock biome rows
+    /// recompute.
+    /// </summary>
+    public object FeatureBiomeSource => (object?)_land ?? this;
+
+    /// <summary>
+    /// Slot <paramref name="k"/>'s biome colour of cell (<paramref name="cx"/>, <paramref name="cz"/>), following live biome patches.
+    /// </summary>
+    uint SlotOf(int cx, int cz, int k) => _land is { } land ? land.Slot(cx, cz, k) : _info.Slot(cx, cz, k);
+
+    /// <summary>
+    /// Biome colour at world (<paramref name="x"/>, <paramref name="z"/>), following live biome patches.
+    /// </summary>
+    uint? BiomeAt(float x, float z) => _land is { } land ? land.BiomeAt(x, z) : _biomeMap?.At(x, z);
+
+    /// <summary>
     /// Parameter row of the biome a TERRAIN-mode map feature at (x, z) is textured with: the one of <c>biomemap.png</c>
     /// at that point (docs/formats/foliage.md, "TERRAIN-mode meshes"), or -1 when it is not resident.
     /// </summary>
     public int FeatureBiomeRow(float x, float z) =>
-        _biomeMap is not null && _rowOf.TryGetValue(_biomeMap.At(x, z), out int row) && _state[row].Resident ? row : -1;
+        BiomeAt(x, z) is { } colour && _rowOf.TryGetValue(colour, out int row) && _state[row].Resident ? row : -1;
 
     /// <summary>
     /// <see cref="FeatureBiomeRow"/> before the residency test: the row of the biome at (x, z), or -1 when it has none. Fixed per
-    /// position; <see cref="FeatureBiomeRow"/> is this when <see cref="ResidentBiomeBits"/> has the row's bit, else -1.
+    /// position while <see cref="FeatureBiomeSource"/> stays the same; <see cref="FeatureBiomeRow"/> is this when <see cref="ResidentBiomeBits"/>
+    /// has the row's bit, else -1.
     /// </summary>
     public int FeatureBiomeRowAny(float x, float z) =>
-        _biomeMap is not null && _rowOf.TryGetValue(_biomeMap.At(x, z), out int row) ? row : -1;
+        BiomeAt(x, z) is { } colour && _rowOf.TryGetValue(colour, out int row) ? row : -1;
+
+    /// <summary>
+    /// Follows live biome patches (docs/game/map-patches.md): derives changed cells on a worker, uploads their blend and ground colour rectangles,
+    /// marks the cell table dirty, and queues the material cache rectangles to rebake. Inert with no biome patch in force.
+    /// </summary>
+    void FollowBiomes()
+    {
+        if (_biomeJob is { IsCompleted: true } job)
+        {
+            _biomeJob = null;
+            ApplyBiomeUpdate(job);
+        }
+        if (_biomeJob is not null) return;
+
+        var patches = TerrainEditLayer.Shared.Maps.Biome;
+        if (ReferenceEquals(patches, _biomesSeen)) return;
+
+        var before = _land;
+        _biomesSeen = patches;
+        _biomeJob = BackgroundWork.Run(() => PrepareBiomeUpdate(patches, before));
+    }
+
+    /// <summary>
+    /// Uploads the finished <paramref name="job"/>'s changed blend and ground cells on the render thread and invalidates the cell table and
+    /// material cache.
+    /// </summary>
+    void ApplyBiomeUpdate(Task<BiomeUpdate> job)
+    {
+        BiomeUpdate result;
+        try
+        {
+            result = job.Result;
+        }
+        catch (AggregateException e)
+        {
+            Console.WriteLine($"warning   biome patches: {e.InnerException?.Message ?? e.Message}");
+            return;
+        }
+
+        LogBiomeWarnings(result.Land);
+        if (result.Cells.Count > 0 && _blendTexture is not null && _blendTexture.Texture.Desc.Width == BiomeFiles.Grid
+            && _blendTexture.Texture.Desc.Height == BiomeFiles.Grid)
+        {
+            bool hasGround = _groundTexture is not null && _groundTexture.Texture.Desc.Width == BiomeFiles.Grid
+                && _groundTexture.Texture.Desc.Height == BiomeFiles.Grid;
+            double cs = _info.CellSize, half = WorldLayout.HalfWorldSize;
+            float margin = MapPatch.SampleSize(MapKind.Biome);
+            using var batch = Gpu.Uploads.Begin();
+            foreach (var (cx, cz, blend, ground) in result.Cells)
+            {
+                var rect = Rect(cx * result.Side, cz * result.Side, result.Side, result.Side);
+                batch.Write(_blendTexture.Texture, 0, 0, rect, blend);
+                if (hasGround) batch.Write(_groundTexture!.Texture, 0, 0, rect, ground);
+                _painted.Add(new Vector4((float)(cx * cs - half) - margin, (float)(cz * cs - half) - margin,
+                    (float)((cx + 1) * cs - half) + margin, (float)((cz + 1) * cs - half) + margin));
+            }
+            if (hasGround) batch.Commands.GenerateMips(_groundTexture!.Texture);
+            _cellsDirty = true;
+        }
+
+        _land = result.Land;
+    }
+
+    /// <summary>
+    /// Logs unknown BIOMES ids once each and warns when cells drop light biomes beyond five slots.
+    /// </summary>
+    void LogBiomeWarnings(BiomeLand? land)
+    {
+        if (land is null)
+        {
+            _trimmedCellsLogged = 0;
+            return;
+        }
+
+        foreach (string id in land.UnknownBiomes)
+        {
+            if (_unknownBiomesLogged.Add(id)) Console.WriteLine($"warning   biome patch: unknown BIOMES id '{id}'");
+        }
+        if (land.TrimmedCells > 0 && land.TrimmedCells != _trimmedCellsLogged)
+        {
+            _trimmedCellsLogged = land.TrimmedCells;
+            Console.WriteLine($"warning   biome patches: {land.TrimmedCells} cell(s) exceeded {BlendInfoFile.SlotsPerCell} biomes; lightest dropped");
+        }
+        else if (land.TrimmedCells == 0) _trimmedCellsLogged = 0;
+    }
+
+    /// <summary>
+    /// Derives the biome land for <paramref name="patches"/> on a worker and bakes each changed cell's blend and ground colour bytes.
+    /// </summary>
+    BiomeUpdate PrepareBiomeUpdate(MapPatches patches, BiomeLand? before)
+    {
+        var land = BiomeLand.Of(_install, _biomeColours, patches);
+        var changed = BiomeLand.Changed(land, before);
+        if (changed.Count == 0) return new BiomeUpdate(land, 0, []);
+
+        var files = (land ?? before)!.Files;
+        int side = files.PixelsPerCell;
+        var cells = new List<(int, int, byte[], byte[])>(changed.Count);
+        Span<uint> slots = stackalloc uint[BlendInfoFile.SlotsPerCell];
+        Vector4 fallback = new(0.6f, 0.55f, 0.45f, 1);
+        foreach (var (cx, cz) in changed)
+        {
+            var blend = new byte[side * side * 4];
+            if (land is not null)
+            {
+                land.CellBlend(cx, cz, blend);
+                land.CellSlots(cx, cz, slots);
+            }
+            else
+            {
+                files.CellBlend(cx, cz, blend);
+                files.CellSlots(cx, cz, slots);
+            }
+
+            var field = BiomeField.BakeCell(blend, slots, side, GroundColourOf, fallback);
+            cells.Add((cx, cz, blend, PackGround(field)));
+        }
+
+        return new BiomeUpdate(land, side, cells);
+    }
+
+    /// <summary>
+    /// Ground colour × brightness fix for biome index colour <paramref name="colour"/>, or null when unknown.
+    /// </summary>
+    Vector4? GroundColourOf(uint colour) =>
+        _rowOf.TryGetValue(colour, out int row) ? new Vector4(_biomes[row].GroundColour * _biomes[row].BrightnessFix, 1) : null;
 
     /// <summary>
     /// The biome of parameter row <paramref name="row"/> has all its layer textures resident (its parameter row is written).
@@ -2132,6 +2312,14 @@ public sealed unsafe class TerrainTextures : IDisposable
         var all = s.All;
         var field = BiomeField.Bake(s.Info, blend.Width, blend.Height, blend.Pixels,
             c => all.TryGetValue(c, out var b) ? new Vector4(b.GroundColour * b.BrightnessFix, 1) : null, new Vector4(0.6f, 0.55f, 0.45f, 1));
+        return PackGround(field);
+    }
+
+    /// <summary>
+    /// Packs baked ground colours (0..1 RGB) into RGBA8 bytes with alpha 255.
+    /// </summary>
+    static byte[] PackGround(Vector4[] field)
+    {
         var rgba = new byte[field.Length * 4];
         for (int i = 0; i < field.Length; i++)
         {

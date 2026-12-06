@@ -684,7 +684,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// The textures the TERRAIN-mode meshes' biome rows come from (null: none, every row -1): a caller keeping
     /// <see cref="FeatureBiomeRowAny"/> per placement computes it again when this object changes.
     /// </summary>
-    public object? FeatureBiomes => _textures;
+    public object? FeatureBiomes => _textures?.FeatureBiomeSource;
 
     /// <summary>
     /// The biome row <see cref="DrawMeshes"/> gives a placement at (x, z) in colour: the biome map's row there when resident, else -1.

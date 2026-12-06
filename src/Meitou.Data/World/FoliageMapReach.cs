@@ -2,7 +2,8 @@ namespace Meitou.Data.World;
 
 /// <summary>
 /// Which zones' foliage the map patches reach (docs/game/map-patches.md "Followers"): a zone's placement reads the ground paint over its overlay
-/// window (the zone, one pixel past it and <see cref="FoliageOverlay.Margin"/> round it) and the biomes of its blend cells. Every cache of placed
+/// window (the zone, one pixel past it and <see cref="FoliageOverlay.Margin"/> round it) and the biomes of its blend cells and of the cells of the
+/// biome pixels round it (<see cref="BiomeCells"/>). Every cache of placed
 /// foliage (the renderer's zones, the navmesh's obstacles, the resource rocks, the layout cache) asks here, so all of them drop and key the same zones.
 /// </summary>
 public static class FoliageMapReach
@@ -73,7 +74,7 @@ public static class FoliageMapReach
             AddZones(zones, r.Column0 - PaintHigh, r.Row0 - PaintHigh, r.Column1 + PaintLow, r.Row1 + PaintLow, PaintPerZone);
 
         foreach (var r in maps.Biome.ChangedSince(previous.Biome))
-            AddZones(zones, Down(r.Column0), Down(r.Row0), Up(r.Column1), Up(r.Row1), BiomePerZone);
+            AddZones(zones, Down(r.Column0) - 1, Down(r.Row0) - 1, Up(r.Column1) + 1, Up(r.Row1) + 1, BiomePerZone);
 
         return zones;
     }
@@ -88,10 +89,23 @@ public static class FoliageMapReach
     }
 
     /// <summary>
-    /// The biome pixels (ends excluded) of the blend cells <paramref name="zone"/> lies in.
+    /// The biome pixels (ends excluded) of the blend cells <paramref name="zone"/>'s biomes read: those it lies in (their slots) and those of the
+    /// pixels round it (its slot-mask leaves read their 3 × 3 pixels across cell borders, and a pixel's weights depend on its cell's slots).
     /// </summary>
     static (int Column0, int Row0, int Column1, int Row1) BiomeCells(ZoneCoordinate zone) =>
-        (Down(zone.X * BiomePerZone), Down(zone.Y * BiomePerZone), Up((zone.X + 1) * BiomePerZone), Up((zone.Y + 1) * BiomePerZone));
+        (Down(zone.X * BiomePerZone - 1), Down(zone.Y * BiomePerZone - 1), Up((zone.X + 1) * BiomePerZone + 1), Up((zone.Y + 1) * BiomePerZone + 1));
+
+    /// <summary>
+    /// Whether a biome patch of <paramref name="maps"/> reaches <paramref name="zone"/>'s biomes (then they are read from the patched land,
+    /// <see cref="BiomeLand"/>).
+    /// </summary>
+    public static bool ReachesBiomes(GroundMaps maps, ZoneCoordinate zone)
+    {
+        if (maps.Biome.IsEmpty) return false;
+
+        var (b0, c0, b1, c1) = BiomeCells(zone);
+        return maps.Biome.Touches(b0, c0, b1, c1);
+    }
 
     /// <summary>
     /// <paramref name="pixel"/> rounded down to a blend cell's first.

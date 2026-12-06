@@ -158,7 +158,13 @@ public sealed class FoliageWorld : IDisposable
     /// <summary>
     /// The biome colours of a zone, in blend slot order: the slots with weight anywhere in the zone's box.
     /// </summary>
-    public List<uint> ZoneBiomes(ZoneCoordinate zone)
+    public List<uint> ZoneBiomes(ZoneCoordinate zone) => ZoneBiomes(zone, null);
+
+    /// <summary>
+    /// <see cref="ZoneBiomes(ZoneCoordinate)"/> as the biome patches of <paramref name="land"/> paint them (docs/game/map-patches.md); the files'
+    /// with none.
+    /// </summary>
+    List<uint> ZoneBiomes(ZoneCoordinate zone, BiomeLand? land)
     {
         Open();
         var (x0, z0) = WorldLayout.ZoneOrigin(zone);
@@ -167,10 +173,15 @@ public sealed class FoliageWorld : IDisposable
         double u0 = (x0 + WorldLayout.HalfWorldSize - cx * size) / size, v0 = (z0 + WorldLayout.HalfWorldSize - cz * size) / size;
         double du = WorldLayout.ZoneSize / size;
         const double inset = 0.001;
-        byte mask = _blend.SlotMask(cx, cz, u0 + inset, v0 + inset, u0 + du - inset, v0 + du - inset);
+        byte mask = land?.SlotMask(cx, cz, u0 + inset, v0 + inset, u0 + du - inset, v0 + du - inset)
+            ?? _blend.SlotMask(cx, cz, u0 + inset, v0 + inset, u0 + du - inset, v0 + du - inset);
         var list = new List<uint>();
         for (int s = 0; s < BlendInfoFile.SlotsPerCell; s++)
-            if ((BlendInfoFile.MaskSlots(mask) & (1 << s)) != 0 && _blend.Slot(cx, cz, s) is var c && c != 0 && !list.Contains(c)) list.Add(c);
+        {
+            uint c = land?.Slot(cx, cz, s) ?? _blend.Slot(cx, cz, s);
+            if ((BlendInfoFile.MaskSlots(mask) & (1 << s)) != 0 && c != 0 && !list.Contains(c)) list.Add(c);
+        }
+
         return list;
     }
 
@@ -279,13 +290,14 @@ public sealed class FoliageWorld : IDisposable
             _tiles[key] = tile = FoliageOverlay.ReadTile(_install, zone);
         }
         var ground = FoliageGround.Read(_map!, zone);
+        var land = FoliageMapReach.ReachesBiomes(maps, zone) ? BiomeLand.Of(_install, _db, maps.Biome) : null;
         var input = new FoliageZoneInput
         {
             Zone = zone,
             Ground = ground,
             Overlay = new FoliageOverlay(zone, tile, maps.Paint),
-            Biomes = ZoneBiomes(zone),
-            BiomeAt = _biomes!.At,
+            Biomes = ZoneBiomes(zone, land),
+            BiomeAt = land is null ? _biomes!.At : land.BiomeAt,
             NearestTown = NearestTown,
         };
         var laid = FoliageLayout.Place(input, Catalog, farOnly);

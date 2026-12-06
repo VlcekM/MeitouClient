@@ -42,6 +42,17 @@ re-cut the ground, the foliage, the navmesh and the footsteps within a few ticks
   on the high sides). Every keeper of placed foliage (the renderer, the navmesh's obstacles, whose zone is then built again, the resource rocks
   and the foliage sound emitters) drops the zones a change reaches (`FoliageMapReach`) and places them again; such a zone is neither read from nor
   saved to the layout cache, and its navmesh cache key mixes in the patches that reach it (unchanged where none does).
+- Biome, derivation: one shared, memoised `BiomeLand` per patch set (`BiomeLand.Of`, off the tick and render threads) paints the cells a patch
+  covers in whole-number `255²` weights (keeping the 5 heaviest biomes per cell, leaving untouched cells' bytes as the files hold them) and
+  rebuilds the slot-mask quadtrees of those cells and their neighbours by the files' 3 × 3 leaf rule ([terrain](../formats/terrain.md)). An
+  unknown BIOMES id paints nothing and is reported through `BiomeLand.UnknownBiomes` (logged once per id).
+- Biome, terrain and lighting: `TerrainTextures` uploads changed cells' blend and ground colour rectangles (regenerating ground mips), marks the
+  cell table dirty, rebakes the material cache over each changed cell plus one blend pixel (288 units) of margin, and rotates its feature biome
+  source so TERRAIN-mode rocks and features recompute their biome rows. `SkyTextures` uploads changed cells of the ambient map; `WaterRenderer`
+  rebakes and uploads changed cells of the water parameter A and B maps.
+- Biome, foliage and footsteps: `FoliageWorld.Place` reads `BiomeLand` where a patch reaches a zone (`FoliageMapReach.ReachesBiomes`), so foliage
+  placement, navmesh obstacles, resource rocks and foliage sound emitters follow biome changes as they do paint; `GroundSurfaces` derives the
+  biome land on a worker without blocking and serves the previous land until ready.
 - Area, simulation: the world in play puts its area patches in force over the BIOME_GROUP map at the start of every tick (as it publishes its
   terrain), so every later lookup reads them: faction home territory and no-go zones, campaign targets, resource fields, homeless patrols, spawn
   spot refusal (a cell a patch owns is painted where its colour is not 0) and a new platoon's saved map area. The wild layout is made from the
