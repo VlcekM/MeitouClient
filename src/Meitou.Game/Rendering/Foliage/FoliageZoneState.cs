@@ -70,6 +70,11 @@ sealed class FoliageZoneState
     public TerrainPatches? JobTerrain;
 
     /// <summary>
+    /// The map patches in force when the job in flight started (docs/game/map-patches.md), compared as <see cref="JobTerrain"/> is.
+    /// </summary>
+    public GroundMaps? JobMaps;
+
+    /// <summary>
     /// The laid-out groups: the instances of one mesh each.
     /// </summary>
     public List<FoliageGroup> Groups = [];

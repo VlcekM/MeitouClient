@@ -41,6 +41,11 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly GameInstall _install;
 
     /// <summary>
+    /// Each BIOMES record's index colour by its string id, for live biome patch derivation (<see cref="FollowBiomes"/>).
+    /// </summary>
+    readonly IReadOnlyDictionary<string, uint> _biomeColours;
+
+    /// <summary>
     /// Finds the layer images by name.
     /// </summary>
     readonly AssetLocator _assets;
@@ -75,11 +80,12 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// Pairs the biomes' layers and sizes the arrays; the textures are made by <see cref="Create"/>.
     /// </summary>
-    TerrainTextures(IGpuContext gpu, GameInstall install, AssetLocator assets, BlendInfoFile info, BiomeTerrain[] all, int layerSize,
-        MapWindows? maps)
+    TerrainTextures(IGpuContext gpu, GameInstall install, IReadOnlyDictionary<string, uint> biomeColours, AssetLocator assets, BlendInfoFile info,
+        BiomeTerrain[] all, int layerSize, MapWindows? maps)
     {
         Gpu = gpu;
         this._install = install;
+        _biomeColours = biomeColours;
         _softness = new GroundSoftness(install, Meitou.Data.LoadOrder.FromInstall(install).Entries.Select(e => e.Name));
         this._assets = assets;
         this._info = info;
@@ -144,7 +150,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         int worldColourSize = 2048, Source? source = null)
     {
         source ??= Prepare(install, db, worldColourSize);
-        var t = new TerrainTextures(gpu, install, assets, source.Info, [.. source.All.Values], layerSize, source.Maps);
+        var t = new TerrainTextures(gpu, install, BiomeLand.ColoursOf(db), assets, source.Info, [.. source.All.Values], layerSize, source.Maps);
         t.Messages.AddRange(source.Messages);
         if (source.Maps is null) t.MapState = 0;
         else
@@ -629,9 +635,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     public int TotalPairs => _pairs.Count;
 
     /// <summary>
-    /// Texture pairs being decoded plus map windows being cut or uploaded.
+    /// Texture pairs being decoded plus map windows and biome patches being derived or uploaded.
     /// </summary>
-    public int Outstanding => _inFlight + (_mapJob is null && !_mapUploading ? 0 : 1);
+    public int Outstanding => _inFlight + (_mapJob is null && !_mapUploading ? 0 : 1) + (_biomeJob is null ? 0 : 1);
 
     /// <summary>
     /// The biomes resident.
@@ -646,7 +652,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// No decoding or uploading is outstanding for what the last <see cref="Update"/> needed.
     /// </summary>
-    public bool Idle => _inFlight == 0 && _nearPending == 0 && (_mapJob is null && !_mapUploading || _mapTarget is not null)
+    public bool Idle => _inFlight == 0 && _nearPending == 0 && _biomeJob is null && (_mapJob is null && !_mapUploading || _mapTarget is not null)
         && _needed.All(b => _state[b].Pairs.All(p => p.FarReady || p.Failed)) && !_pairs.Values.Any(p => p.Loading)
         && (MapState != 1 || _mapWindows is null);
 
@@ -684,6 +690,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             if (_printed++ < 20) Console.WriteLine($"warning   {m}");
         if (HasBiomes)
         {
+            FollowBiomes();
             if (GroundRelief.FieldCentre is { } fieldCentre && _tiles.Length == 0)
                 SetField(fieldCentre, GroundRelief.FieldCliffs ? GroundRelief.FieldTile / 2 : GroundRelief.FieldTile);
             while (_decoded.TryDequeue(out var d)) Install(d, uploads);
@@ -749,7 +756,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                     if (d > radius) continue;
                     for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
                     {
-                        uint colour = _info.Slot(cx, cz, k);
+                        uint colour = SlotOf(cx, cz, k);
                         if (colour == 0 || !_rowOf.TryGetValue(colour, out int row)) continue;
                         if (!nearest.TryGetValue(row, out double best) || d + lead < best) nearest[row] = d + lead;
                         if (isKept && (!keptNear.TryGetValue(row, out double own) || d < own)) keptNear[row] = d;
@@ -1133,7 +1140,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             for (int cx = 0; cx < CellsX; cx++)
                 for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
                 {
-                    uint colour = _info.Slot(cx, cz, k);
+                    uint colour = SlotOf(cx, cz, k);
                     byte v = colour == 0 ? Unused : _rowOf.TryGetValue(colour, out int row) ? (_state[row].Resident ? (byte)row : Pending) : Unused;
                     cells[(cz * CellsX * 2 + cx * 2) * 4 + k] = v;
                 }
@@ -1168,18 +1175,191 @@ public sealed unsafe class TerrainTextures : IDisposable
     FoliageBiomeMap? _biomeMap;
 
     /// <summary>
+    /// The biome land currently uploaded to the blend, ground and cell textures (null: the files' own).
+    /// </summary>
+    volatile BiomeLand? _land;
+
+    /// <summary>
+    /// The biome patches last seen by <see cref="FollowBiomes"/>.
+    /// </summary>
+    MapPatches _biomesSeen = MapPatches.Empty(MapKind.Biome);
+
+    /// <summary>
+    /// Background biome derivation in flight, or null.
+    /// </summary>
+    Task<BiomeUpdate>? _biomeJob;
+
+    /// <summary>
+    /// Unknown BIOMES ids already reported to the log.
+    /// </summary>
+    readonly HashSet<string> _unknownBiomesLogged = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Last trimmed-cell count logged (0: none).
+    /// </summary>
+    int _trimmedCellsLogged;
+
+    /// <summary>
+    /// Changed biome cells ready for upload on the render thread.
+    /// </summary>
+    sealed record BiomeUpdate(BiomeLand? Land, int Side, List<(int X, int Z, byte[] Blend, byte[] Ground)> Cells);
+
+    /// <summary>
+    /// Identity object for <see cref="TerrainRenderer.FeatureBiomes"/>: changes whenever a biome patch update lands so cached rock biome rows
+    /// recompute.
+    /// </summary>
+    public object FeatureBiomeSource => (object?)_land ?? this;
+
+    /// <summary>
+    /// Slot <paramref name="k"/>'s biome colour of cell (<paramref name="cx"/>, <paramref name="cz"/>), following live biome patches.
+    /// </summary>
+    uint SlotOf(int cx, int cz, int k) => _land is { } land ? land.Slot(cx, cz, k) : _info.Slot(cx, cz, k);
+
+    /// <summary>
+    /// Biome colour at world (<paramref name="x"/>, <paramref name="z"/>), following live biome patches.
+    /// </summary>
+    uint? BiomeAt(float x, float z) => _land is { } land ? land.BiomeAt(x, z) : _biomeMap?.At(x, z);
+
+    /// <summary>
     /// Parameter row of the biome a TERRAIN-mode map feature at (x, z) is textured with: the one of <c>biomemap.png</c>
     /// at that point (docs/formats/foliage.md, "TERRAIN-mode meshes"), or -1 when it is not resident.
     /// </summary>
     public int FeatureBiomeRow(float x, float z) =>
-        _biomeMap is not null && _rowOf.TryGetValue(_biomeMap.At(x, z), out int row) && _state[row].Resident ? row : -1;
+        BiomeAt(x, z) is { } colour && _rowOf.TryGetValue(colour, out int row) && _state[row].Resident ? row : -1;
 
     /// <summary>
     /// <see cref="FeatureBiomeRow"/> before the residency test: the row of the biome at (x, z), or -1 when it has none. Fixed per
-    /// position; <see cref="FeatureBiomeRow"/> is this when <see cref="ResidentBiomeBits"/> has the row's bit, else -1.
+    /// position while <see cref="FeatureBiomeSource"/> stays the same; <see cref="FeatureBiomeRow"/> is this when <see cref="ResidentBiomeBits"/>
+    /// has the row's bit, else -1.
     /// </summary>
     public int FeatureBiomeRowAny(float x, float z) =>
-        _biomeMap is not null && _rowOf.TryGetValue(_biomeMap.At(x, z), out int row) ? row : -1;
+        BiomeAt(x, z) is { } colour && _rowOf.TryGetValue(colour, out int row) ? row : -1;
+
+    /// <summary>
+    /// Follows live biome patches (docs/game/map-patches.md): derives changed cells on a worker, uploads their blend and ground colour rectangles,
+    /// marks the cell table dirty, and queues the material cache rectangles to rebake. Inert with no biome patch in force.
+    /// </summary>
+    void FollowBiomes()
+    {
+        if (_biomeJob is { IsCompleted: true } job)
+        {
+            _biomeJob = null;
+            ApplyBiomeUpdate(job);
+        }
+        if (_biomeJob is not null) return;
+
+        var patches = TerrainEditLayer.Shared.Maps.Biome;
+        if (ReferenceEquals(patches, _biomesSeen)) return;
+
+        var before = _land;
+        _biomesSeen = patches;
+        _biomeJob = BackgroundWork.Run(() => PrepareBiomeUpdate(patches, before));
+    }
+
+    /// <summary>
+    /// Uploads the finished <paramref name="job"/>'s changed blend and ground cells on the render thread and invalidates the cell table and
+    /// material cache.
+    /// </summary>
+    void ApplyBiomeUpdate(Task<BiomeUpdate> job)
+    {
+        BiomeUpdate result;
+        try
+        {
+            result = job.Result;
+        }
+        catch (AggregateException e)
+        {
+            Console.WriteLine($"warning   biome patches: {e.InnerException?.Message ?? e.Message}");
+            return;
+        }
+
+        LogBiomeWarnings(result.Land);
+        if (result.Cells.Count > 0 && _blendTexture is not null && _blendTexture.Texture.Desc.Width == BiomeFiles.Grid
+            && _blendTexture.Texture.Desc.Height == BiomeFiles.Grid)
+        {
+            bool hasGround = _groundTexture is not null && _groundTexture.Texture.Desc.Width == BiomeFiles.Grid
+                && _groundTexture.Texture.Desc.Height == BiomeFiles.Grid;
+            double cs = _info.CellSize, half = WorldLayout.HalfWorldSize;
+            float margin = MapPatch.SampleSize(MapKind.Biome);
+            using var batch = Gpu.Uploads.Begin();
+            foreach (var (cx, cz, blend, ground) in result.Cells)
+            {
+                var rect = Rect(cx * result.Side, cz * result.Side, result.Side, result.Side);
+                batch.Write(_blendTexture.Texture, 0, 0, rect, blend);
+                if (hasGround) batch.Write(_groundTexture!.Texture, 0, 0, rect, ground);
+                _painted.Add(new Vector4((float)(cx * cs - half) - margin, (float)(cz * cs - half) - margin,
+                    (float)((cx + 1) * cs - half) + margin, (float)((cz + 1) * cs - half) + margin));
+            }
+            if (hasGround) batch.Commands.GenerateMips(_groundTexture!.Texture);
+            _cellsDirty = true;
+        }
+
+        _land = result.Land;
+    }
+
+    /// <summary>
+    /// Logs unknown BIOMES ids once each and warns when cells drop light biomes beyond five slots.
+    /// </summary>
+    void LogBiomeWarnings(BiomeLand? land)
+    {
+        if (land is null)
+        {
+            _trimmedCellsLogged = 0;
+            return;
+        }
+
+        foreach (string id in land.UnknownBiomes)
+        {
+            if (_unknownBiomesLogged.Add(id)) Console.WriteLine($"warning   biome patch: unknown BIOMES id '{id}'");
+        }
+        if (land.TrimmedCells > 0 && land.TrimmedCells != _trimmedCellsLogged)
+        {
+            _trimmedCellsLogged = land.TrimmedCells;
+            Console.WriteLine($"warning   biome patches: {land.TrimmedCells} cell(s) exceeded {BlendInfoFile.SlotsPerCell} biomes; lightest dropped");
+        }
+        else if (land.TrimmedCells == 0) _trimmedCellsLogged = 0;
+    }
+
+    /// <summary>
+    /// Derives the biome land for <paramref name="patches"/> on a worker and bakes each changed cell's blend and ground colour bytes.
+    /// </summary>
+    BiomeUpdate PrepareBiomeUpdate(MapPatches patches, BiomeLand? before)
+    {
+        var land = BiomeLand.Of(_install, _biomeColours, patches);
+        var changed = BiomeLand.Changed(land, before);
+        if (changed.Count == 0) return new BiomeUpdate(land, 0, []);
+
+        var files = (land ?? before)!.Files;
+        int side = files.PixelsPerCell;
+        var cells = new List<(int, int, byte[], byte[])>(changed.Count);
+        Span<uint> slots = stackalloc uint[BlendInfoFile.SlotsPerCell];
+        Vector4 fallback = new(0.6f, 0.55f, 0.45f, 1);
+        foreach (var (cx, cz) in changed)
+        {
+            var blend = new byte[side * side * 4];
+            if (land is not null)
+            {
+                land.CellBlend(cx, cz, blend);
+                land.CellSlots(cx, cz, slots);
+            }
+            else
+            {
+                files.CellBlend(cx, cz, blend);
+                files.CellSlots(cx, cz, slots);
+            }
+
+            var field = BiomeField.BakeCell(blend, slots, side, GroundColourOf, fallback);
+            cells.Add((cx, cz, blend, PackGround(field)));
+        }
+
+        return new BiomeUpdate(land, side, cells);
+    }
+
+    /// <summary>
+    /// Ground colour × brightness fix for biome index colour <paramref name="colour"/>, or null when unknown.
+    /// </summary>
+    Vector4? GroundColourOf(uint colour) =>
+        _rowOf.TryGetValue(colour, out int row) ? new Vector4(_biomes[row].GroundColour * _biomes[row].BrightnessFix, 1) : null;
 
     /// <summary>
     /// The biome of parameter row <paramref name="row"/> has all its layer textures resident (its parameter row is written).
@@ -1775,6 +1955,17 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly List<MapStandby> _mapStandbys = [];
 
     /// <summary>
+    /// The ground paint patches the windows are composed with (docs/game/map-patches.md): the layer's, taken up by <see cref="FollowPaint"/>.
+    /// </summary>
+    MapPatches _paintSeen = MapPatches.Empty(MapKind.Paint);
+
+    /// <summary>
+    /// World rectangles (x0, z0, x1, z1) whose drawn ground paint changed since <see cref="TakePainted"/> last emptied it: the material baked from
+    /// the overlay there is stale.
+    /// </summary>
+    readonly List<Vector4> _painted = [];
+
+    /// <summary>
     /// The standby the running compose and its upload write, or null: the drawn pair.
     /// </summary>
     MapStandby? _mapTarget;
@@ -1875,6 +2066,8 @@ public sealed unsafe class TerrainTextures : IDisposable
             else BeginMapUpload(result, uploads, _mapTarget);
         }
         if (_mapJob is not null || _mapUploading) return;
+        if (MapState == 2 && FollowPaint()) return;
+
         var (px, pz) = _mapWindows.DesiredOrigin(eye.X, eye.Z);
         // In 64 bits: the unset origin is int.MinValue, and 0 - int.MinValue wraps back to it in 32 (Math.Abs then throws).
         static bool Near(int ax, int az, int bx, int bz, int reach) => Math.Abs((long)ax - bx) <= reach && Math.Abs((long)az - bz) <= reach;
@@ -1897,7 +2090,56 @@ public sealed unsafe class TerrainTextures : IDisposable
         }
         (int, int)? old = MapState == 2 ? (_validPx, _validPz) : null;
         _mapTarget = null;
-        _mapJob = BackgroundWork.Run(() => _mapWindows.Compose(px, pz, old));
+        var paint = _paintSeen;
+        _mapJob = BackgroundWork.Run(() => _mapWindows.Compose(px, pz, old, paint));
+    }
+
+    /// <summary>
+    /// Takes up the ground paint patches when they changed (docs/game/map-patches.md): the standbys are composed again when next wanted, the drawn
+    /// window's pixels a change reaches are cut again on a worker and uploaded, and the changed world rectangles go to <see cref="TakePainted"/>
+    /// once they are drawn. Whether a repaint started.
+    /// </summary>
+    bool FollowPaint()
+    {
+        var paint = TerrainEditLayer.Shared.Maps.Paint;
+        if (ReferenceEquals(paint, _paintSeen) || _mapWindows is not { } windows) return false;
+
+        var changed = paint.ChangedSince(_paintSeen);
+        _paintSeen = paint;
+        foreach (var standby in _mapStandbys) standby.Valid = false;
+
+        var world = changed.Select(PaintWorldRect).ToList();
+        if (windows.WindowRects(_validPx, _validPz, changed).Count == 0)
+        {
+            _painted.AddRange(world);
+            return false;
+        }
+
+        int px = _validPx, pz = _validPz;
+        _mapTarget = null;
+        _mapJob = BackgroundWork.Run(() => windows.Repaint(px, pz, changed, paint) with { Painted = world });
+        return true;
+    }
+
+    /// <summary>
+    /// A ground paint grid rectangle (ends excluded) in world units (x0, z0, x1, z1).
+    /// </summary>
+    static Vector4 PaintWorldRect((int Column0, int Row0, int Column1, int Row1) r)
+    {
+        float unit = MapPatch.SampleSize(MapKind.Paint), half = WorldLayout.HalfWorldSize;
+        return new Vector4(r.Column0 * unit - half, r.Row0 * unit - half, r.Column1 * unit - half, r.Row1 * unit - half);
+    }
+
+    /// <summary>
+    /// Moves the world rectangles whose drawn ground paint changed since the last call into <paramref name="into"/>; whether there were any.
+    /// </summary>
+    internal bool TakePainted(List<Vector4> into)
+    {
+        if (_painted.Count == 0) return false;
+
+        into.AddRange(_painted);
+        _painted.Clear();
+        return true;
     }
 
     /// <summary>
@@ -1949,7 +2191,8 @@ public sealed unsafe class TerrainTextures : IDisposable
             (int, int)? old = slot.Valid ? (slot.Px, slot.Pz) : null;
             slot.Valid = false;   // written from now on
             _mapTarget = slot;
-            _mapJob = BackgroundWork.Run(() => windows.Compose(kx, kz, old));
+            var paint = _paintSeen;
+            _mapJob = BackgroundWork.Run(() => windows.Compose(kx, kz, old, paint));
             return;
         }
     }
@@ -1985,6 +2228,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             }
         uploads.Add(() =>
         {
+            if (update.Painted is { } painted) _painted.AddRange(painted);
             if (target is not null) (target.Px, target.Pz, target.Valid) = (update.Px0, update.Pz0, true);
             else
             {
@@ -2068,6 +2312,14 @@ public sealed unsafe class TerrainTextures : IDisposable
         var all = s.All;
         var field = BiomeField.Bake(s.Info, blend.Width, blend.Height, blend.Pixels,
             c => all.TryGetValue(c, out var b) ? new Vector4(b.GroundColour * b.BrightnessFix, 1) : null, new Vector4(0.6f, 0.55f, 0.45f, 1));
+        return PackGround(field);
+    }
+
+    /// <summary>
+    /// Packs baked ground colours (0..1 RGB) into RGBA8 bytes with alpha 255.
+    /// </summary>
+    static byte[] PackGround(Vector4[] field)
+    {
         var rgba = new byte[field.Length * 4];
         for (int i = 0; i < field.Length; i++)
         {
@@ -2577,13 +2829,18 @@ sealed class MapWindows
         /// Returns the levels (rented from <see cref="BoundedBytePool.Streaming"/>, sized at least as needed) once they are uploaded.
         /// </summary>
         public void Release() { foreach (var p in Pieces) foreach (var l in p.Levels) BoundedBytePool.Streaming.Return(l); }
+
+        /// <summary>
+        /// The world rectangles (x0, z0, x1, z1) of a repaint (<see cref="Repaint"/>), handed to the material cache once uploaded; null otherwise.
+        /// </summary>
+        public IReadOnlyList<Vector4>? Painted { get; init; }
     }
 
     /// <summary>
     /// The pixels of the window at (<paramref name="px0"/>, <paramref name="pz0"/>) that the window at
     /// <paramref name="old"/> (if any) does not hold, cut from the tiles with their mips (worker thread).
     /// </summary>
-    public Update Compose(int px0, int pz0, (int X, int Z)? old)
+    public Update Compose(int px0, int pz0, (int X, int Z)? old, MapPatches paint)
     {
         int size = OverlayPixels;
         var rects = new List<(int X, int Z, int W, int H)>();
@@ -2604,6 +2861,7 @@ sealed class MapWindows
                 foreach (var (sz, sh) in Wrap(rz, rh, size))
                 {
                     var data = Cut(_overlay, _overlayTile, sx, sz, sw, sh);
+                    PaintOver(data, sx, sz, sw, sh, paint);
                     pieces.Add(new Piece(false, sx % size, sz % size, sw, sh, TerrainTextures.Mips(data, sw, sh, 7, pooled: true)));
                     var clevels = _colourBlocks is not null
                         ? CutBlocks(_colourBlocks, _colourTile, sx * _ratio, sz * _ratio, sw * _ratio, sh * _ratio)
@@ -2618,6 +2876,99 @@ sealed class MapWindows
         _colour?.Clear();
         _colourBlocks?.Clear();
         return update;
+    }
+
+    /// <summary>
+    /// The overlay pieces of the window at (<paramref name="px0"/>, <paramref name="pz0"/>) over the ground paint <paramref name="changed"/> (paint
+    /// grid rectangles, ends excluded) cut again with <paramref name="paint"/> (worker thread); the colour window is left as it is. Empty when none
+    /// lies in the window.
+    /// </summary>
+    public Update Repaint(int px0, int pz0, IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> changed, MapPatches paint)
+    {
+        int size = OverlayPixels;
+        var pieces = new List<Piece>();
+        foreach (var (rx, rz, rw, rh) in WindowRects(px0, pz0, changed))
+            foreach (var (sx, sw) in Wrap(rx, rw, size))
+                foreach (var (sz, sh) in Wrap(rz, rh, size))
+                {
+                    var data = Cut(_overlay, _overlayTile, sx, sz, sw, sh);
+                    PaintOver(data, sx, sz, sw, sh, paint);
+                    pieces.Add(new Piece(false, sx % size, sz % size, sw, sh, TerrainTextures.Mips(data, sw, sh, 7, pooled: true)));
+                }
+
+        return new Update(px0, pz0, pieces);
+    }
+
+    /// <summary>
+    /// The overlay pixel rectangles (x, z, width, height) of the window at (<paramref name="px0"/>, <paramref name="pz0"/>) that paint grid
+    /// <paramref name="changed"/> reaches, widened to the window's alignment so every mip level stays whole.
+    /// </summary>
+    public List<(int X, int Z, int W, int H)> WindowRects(int px0, int pz0, IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> changed)
+    {
+        int size = OverlayPixels, grid = OverlayGrid;
+        var rects = new List<(int, int, int, int)>();
+        foreach (var (column0, row0, column1, row1) in changed)
+        {
+            int x0 = Math.Max(px0, AlignDown(Scale(column0, grid, floor: true))), z0 = Math.Max(pz0, AlignDown(Scale(row0, grid, floor: true)));
+            int x1 = Math.Min(px0 + size, AlignUp(Scale(column1, grid, floor: false)));
+            int z1 = Math.Min(pz0 + size, AlignUp(Scale(row1, grid, floor: false)));
+            if (x1 > x0 && z1 > z0) rects.Add((x0, z0, x1 - x0, z1 - z0));
+        }
+
+        return rects;
+    }
+
+    /// <summary>
+    /// Overlay pixels a side of the whole map (the tiles' size times <see cref="TerrainMaps.OverlayTiles"/>).
+    /// </summary>
+    public int OverlayGrid => _overlayTile * TerrainMaps.OverlayTiles;
+
+    /// <summary>
+    /// Ground paint grid point <paramref name="point"/> in overlay pixels of a <paramref name="grid"/>-pixel map (the same when the tiles are the
+    /// base game's size), rounded down or up.
+    /// </summary>
+    static int Scale(int point, int grid, bool floor)
+    {
+        int paintGrid = MapPatch.GridSize(MapKind.Paint);
+        if (grid == paintGrid) return point;
+
+        double scaled = (double)point * grid / paintGrid;
+        return floor ? (int)Math.Floor(scaled) : (int)Math.Ceiling(scaled);
+    }
+
+    /// <summary>
+    /// <paramref name="pixel"/> rounded down to the window's alignment.
+    /// </summary>
+    int AlignDown(int pixel) => pixel / _align * _align;
+
+    /// <summary>
+    /// <paramref name="pixel"/> rounded up to the window's alignment.
+    /// </summary>
+    int AlignUp(int pixel) => (pixel + _align - 1) / _align * _align;
+
+    /// <summary>
+    /// Writes <paramref name="paint"/>'s owned pixels over a cut <paramref name="w"/> × <paramref name="h"/> RGBA8 rectangle at overlay pixel
+    /// (<paramref name="x0"/>, <paramref name="z0"/>) (docs/game/map-patches.md): each overlay pixel takes the paint grid point it lies in.
+    /// </summary>
+    void PaintOver(byte[] data, int x0, int z0, int w, int h, MapPatches paint)
+    {
+        if (paint.IsEmpty) return;
+
+        int grid = OverlayGrid, paintGrid = MapPatch.GridSize(MapKind.Paint);
+        int c0 = (int)((long)x0 * paintGrid / grid), r0 = (int)((long)z0 * paintGrid / grid);
+        int c1 = (int)(((long)(x0 + w) * paintGrid + grid - 1) / grid), r1 = (int)(((long)(z0 + h) * paintGrid + grid - 1) / grid);
+        if (!paint.Touches(c0, r0, c1, r1)) return;
+
+        for (int z = 0; z < h; z++)
+        {
+            int row = (int)((long)(z0 + z) * paintGrid / grid);
+            for (int x = 0; x < w; x++)
+            {
+                int column = (int)((long)(x0 + x) * paintGrid / grid);
+                if (paint.TryGet(column, row, out uint rgba))
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan((z * w + x) * 4), rgba);
+            }
+        }
     }
 
     /// <summary>

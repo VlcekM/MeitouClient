@@ -36,7 +36,7 @@ public sealed partial class World
     /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
     /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building settings,
-    /// the terrain patches (<see cref="Ground.SetTerrainPatch"/>), the Stop order and every order (<see cref="OrderCommand"/>: each goes into
+    /// the terrain and map patches (<see cref="Ground.SetTerrainPatch"/>, <see cref="Ground.SetMapPatch"/>), the Stop order and every order (<see cref="OrderCommand"/>: each goes into
     /// its characters' queues through the one order path, <see cref="PlayerOrders.Give"/>, and sets their tasks; nobody moves or fights until
     /// the next tick), and the commands marked <see cref="IPausedCommand"/> while a system takes them (<see cref="IPausedCommandHandler"/>).
     /// </summary>
@@ -101,7 +101,7 @@ public sealed partial class World
             or Construction.RenameSite
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
             or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
-            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch;
+            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch;
 
     /// <summary>
     /// The paused step's inputs: the systems that take its commands, in system order (a mod's through its fault isolation).

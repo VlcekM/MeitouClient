@@ -4,6 +4,7 @@ using Meitou.Data;
 using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
 using Meitou.Data.World;
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 
 namespace Meitou.Game.Rendering.Sky;
@@ -35,6 +36,41 @@ sealed class SkyTextures : IDisposable
     /// The game's two planets' textures (<see cref="SkyPlanet.All"/> order); null when the file was not found.
     /// </summary>
     readonly SampledImage?[] _planetTextures = new SampledImage?[SkyPlanet.All.Length];
+
+    /// <summary>
+    /// The install, BIOMES index colours and ambient texels kept for live biome patch updates of <see cref="_ambientMap"/>.
+    /// </summary>
+    GameInstall? _install;
+
+    /// <summary>
+    /// BIOMES record ids to index colours for <see cref="FollowBiomes"/>.
+    /// </summary>
+    IReadOnlyDictionary<string, uint>? _biomeColours;
+
+    /// <summary>
+    /// Ambient map texels by biome index colour for <see cref="FollowBiomes"/>.
+    /// </summary>
+    Dictionary<uint, (byte R, byte G, byte B, byte A)>? _ambientTexels;
+
+    /// <summary>
+    /// The biome land currently uploaded to <see cref="_ambientMap"/> (null: the file's).
+    /// </summary>
+    BiomeLand? _ambientLand;
+
+    /// <summary>
+    /// The biome patches last seen by <see cref="FollowBiomes"/>.
+    /// </summary>
+    MapPatches _ambientSeen = MapPatches.Empty(MapKind.Biome);
+
+    /// <summary>
+    /// The background derivation for <see cref="FollowBiomes"/>, or null.
+    /// </summary>
+    Task<AmbientUpdate>? _ambientJob;
+
+    /// <summary>
+    /// Changed cells of the ambient map ready for upload on the render thread.
+    /// </summary>
+    sealed record AmbientUpdate(BiomeLand? Land, int Side, List<(int X, int Z, byte[] Pixels)> Cells);
 
     /// <summary>
     /// A sky with no textures until <see cref="Load"/>.
@@ -186,6 +222,12 @@ sealed class SkyTextures : IDisposable
     /// </summary>
     public void LoadAmbientMap(GameInstall install, GameDatabase db)
     {
+        _install = install;
+        _biomeColours = BiomeLand.ColoursOf(db);
+        _ambientTexels = AmbientMap.TexelsOf(db);
+        _ambientLand = null;
+        _ambientSeen = MapPatches.Empty(MapKind.Biome);
+        _ambientJob = null;
         try
         {
             var biomes = TextureLoader.LoadImage(File.ReadAllBytes(TerrainMaps.BiomeMapPath(install)));
@@ -197,6 +239,73 @@ sealed class SkyTextures : IDisposable
         {
             Console.WriteLine($"warning   ambient map: {e.Message}");
         }
+    }
+
+    /// <summary>
+    /// Follows biome patches (docs/game/map-patches.md) by updating the changed cells of <see cref="_ambientMap"/> in place. Inert when no biome
+    /// patch is in force.
+    /// </summary>
+    public void FollowBiomes()
+    {
+        if (_ambientMap is null || _install is null || _biomeColours is null || _ambientTexels is null) return;
+
+        if (_ambientJob is { IsCompleted: true } job)
+        {
+            _ambientJob = null;
+            ApplyAmbientUpdate(job);
+        }
+        if (_ambientJob is not null) return;
+
+        var patches = TerrainEditLayer.Shared.Maps.Biome;
+        if (ReferenceEquals(patches, _ambientSeen)) return;
+
+        var before = _ambientLand;
+        _ambientSeen = patches;
+        var (install, colours, texels) = (_install, _biomeColours, _ambientTexels);
+        _ambientJob = BackgroundWork.Run(() => PrepareAmbientUpdate(install, colours, texels, patches, before));
+    }
+
+    /// <summary>
+    /// Uploads the finished <paramref name="job"/>'s changed ambient map cells on the render thread.
+    /// </summary>
+    void ApplyAmbientUpdate(Task<AmbientUpdate> job)
+    {
+        AmbientUpdate result;
+        try
+        {
+            result = job.Result;
+        }
+        catch (AggregateException e)
+        {
+            Console.WriteLine($"warning   ambient map patches: {e.InnerException?.Message ?? e.Message}");
+            return;
+        }
+
+        if (result.Cells.Count > 0 && _ambientMap!.Texture.Desc.Width == BiomeFiles.Grid && _ambientMap.Texture.Desc.Height == BiomeFiles.Grid)
+        {
+            using var batch = _gpu.Uploads.Begin();
+            foreach (var (cx, cz, pixels) in result.Cells)
+                batch.Write(_ambientMap.Texture, 0, 0, new PixelRect(cx * result.Side, cz * result.Side, (uint)result.Side, (uint)result.Side),
+                    pixels);
+        }
+
+        _ambientLand = result.Land;
+    }
+
+    /// <summary>
+    /// Derives the biome land for <paramref name="patches"/> on a worker and bakes every changed ambient map cell.
+    /// </summary>
+    static AmbientUpdate PrepareAmbientUpdate(GameInstall install, IReadOnlyDictionary<string, uint> colours,
+        Dictionary<uint, (byte R, byte G, byte B, byte A)> texels, MapPatches patches, BiomeLand? before)
+    {
+        var land = BiomeLand.Of(install, colours, patches);
+        var changed = BiomeLand.Changed(land, before);
+        if (changed.Count == 0) return new AmbientUpdate(land, 0, []);
+
+        var files = (land ?? before)!.Files;
+        var cells = new List<(int, int, byte[])>(changed.Count);
+        foreach (var (cx, cz) in changed) cells.Add((cx, cz, AmbientMap.BuildCell(land, files, texels, cx, cz)));
+        return new AmbientUpdate(land, files.PixelsPerCell, cells);
     }
 
     /// <summary>

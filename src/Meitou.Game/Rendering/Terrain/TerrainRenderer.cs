@@ -684,7 +684,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// The textures the TERRAIN-mode meshes' biome rows come from (null: none, every row -1): a caller keeping
     /// <see cref="FeatureBiomeRowAny"/> per placement computes it again when this object changes.
     /// </summary>
-    public object? FeatureBiomes => _textures;
+    public object? FeatureBiomes => _textures?.FeatureBiomeSource;
 
     /// <summary>
     /// The biome row <see cref="DrawMeshes"/> gives a placement at (x, z) in colour: the biome map's row there when resident, else -1.
@@ -1800,16 +1800,30 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly MaterialCache _materialCache;
 
     /// <summary>
+    /// The world rectangles whose drawn ground paint or biomes changed, taken from the textures for the material cache (reused).
+    /// </summary>
+    readonly List<Vector4> _painted = [];
+
+    /// <summary>
     /// The sun's direction of the frame being drawn (the relief cache bakes its shade for it).
     /// </summary>
     internal Vector3 SunDirection => _frame.Light.SunDirection;
 
     /// <summary>
     /// Bakes the material cache's pages that the view from <paramref name="eye"/> towards <paramref name="focus"/> reads (before the scene, outside a
-    /// pass; <see cref="MaterialCache.Record"/>): its vertical field of view, its aspect and its height in rendered pixels.
+    /// pass; <see cref="MaterialCache.Record"/>): its vertical field of view, its aspect and its height in rendered pixels. Pages over ground paint
+    /// that changed (docs/game/map-patches.md, <see cref="TerrainTextures.TakePainted"/>) are baked again.
     /// </summary>
-    public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height) =>
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height)
+    {
+        if (_textures?.TakePainted(_painted) == true)
+        {
+            foreach (var rect in _painted) _materialCache.GroundChanged(rect);
+            _painted.Clear();
+        }
+
         _materialCache.Record(eye, focus, fieldOfView, aspect, height);
+    }
 
     /// <summary>
     /// <see cref="RecordMaterialCache(Vector3, Vector3, float, float, int)"/> for a 50 degree view of 1920 by 1080.

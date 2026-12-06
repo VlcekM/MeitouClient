@@ -32,9 +32,9 @@ public sealed class WeatherWorld
     public const float FogSampleOffset = 1300;
 
     /// <summary>
-    /// The areas map: which region each cell belongs to.
+    /// The areas map: which region each cell belongs to (with the area patches of the last <see cref="UseAreas"/>). Swapped whole.
     /// </summary>
-    readonly WeatherAreas _areas;
+    volatile WeatherAreas _areas;
     /// <summary>
     /// Each region's position in <see cref="Regions"/>, by string id.
     /// </summary>
@@ -109,9 +109,10 @@ public sealed class WeatherWorld
     /// </summary>
     public WeatherData Data { get; }
     /// <summary>
-    /// The areas map.
+    /// The areas map, with the area patches in force.
     /// </summary>
     public WeatherAreas Areas => _areas;
+
     /// <summary>
     /// The world's seed of the regions' random sources.
     /// </summary>
@@ -161,6 +162,18 @@ public sealed class WeatherWorld
     /// The schedule of the region at a world position.
     /// </summary>
     public WeatherRegion RegionAt(float x, float z) => RegionOf(_areas.RegionAt(Data, x, z));
+
+    /// <summary>
+    /// Puts the area patches <paramref name="areas"/> in force over the file's map (docs/game/map-patches.md): every later region lookup reads them.
+    /// True when they changed; one reference check while they stay the same.
+    /// </summary>
+    public bool UseAreas(MapPatches areas)
+    {
+        if (ReferenceEquals(areas, _areas.Patches) || areas.IsEmpty && _areas.Patches.IsEmpty) return false;
+
+        _areas = _areas.With(areas);
+        return true;
+    }
 
     /// <summary>
     /// The scheduled wind at (x, z): its region's speed and direction (a weather forced at the camera is a view setting and does not change it; what

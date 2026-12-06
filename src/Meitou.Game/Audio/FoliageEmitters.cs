@@ -8,8 +8,8 @@ namespace Meitou.Game.Audio;
 /// The foliage's sound emitters (docs/audio.md "Point emitters", foliage): a FOLIAGE_MESH with <c>sounds</c> gives its placed copies emitters as the
 /// zone's foliage is placed, at most 100 a zone in placement order (<see cref="FoliageLayout.MaxEmitters"/>). The exe makes them when a zone's
 /// foliage object is built and ends them with it; Meitou places, on a worker, the zones that lie within the farthest foliage emitter's range of the
-/// eye (a full placement of its own, since the renderer's layouts may be partial or cached), and drops them when the eye moves away. Nothing runs
-/// when no FOLIAGE_MESH lists <c>sounds</c> (none in the base game).
+/// eye (a full placement of its own, since the renderer's layouts may be partial or cached), drops them when the eye moves away, and places again
+/// the zones a map patch change reaches (docs/game/map-patches.md). Nothing runs when no FOLIAGE_MESH lists <c>sounds</c> (none in the base game).
 /// </summary>
 sealed class FoliageEmitters(GameHost host)
 {
@@ -60,6 +60,11 @@ sealed class FoliageEmitters(GameHost host)
     ZoneCoordinate _jobZone;
 
     /// <summary>
+    /// The map patches the placed zones were placed with (docs/game/map-patches.md).
+    /// </summary>
+    GroundMaps _mapsSeen = GroundMaps.Empty;
+
+    /// <summary>
     /// Once a frame, after the building emitters: the placed zones' emitters join <paramref name="emitters"/>, the zones far from
     /// <paramref name="eye"/> leave, and the nearest zone within reach not placed yet is started.
     /// </summary>
@@ -67,6 +72,7 @@ sealed class FoliageEmitters(GameHost host)
     {
         if (!Ready(emitters)) return;
 
+        FollowMaps(emitters);
         AcceptPlaced(emitters);
         DropFar(emitters, eye);
         StartNearest(eye);
@@ -115,6 +121,26 @@ sealed class FoliageEmitters(GameHost host)
             if (mesh.Sound is { } entry) _reach = MathF.Max(_reach, entry.Sound.Range);
 
         return _reach > 0 ? catalog : null;
+    }
+
+    /// <summary>
+    /// The placed zones a map patch set, changed or removed since they were placed reaches (<see cref="FoliageMapReach"/>) lose their emitters and
+    /// are placed again; a placement running for one of them is not taken. One reference check while the patches stay the same.
+    /// </summary>
+    void FollowMaps(WorldEmitters emitters)
+    {
+        var maps = TerrainEditLayer.Shared.Maps;
+        if (ReferenceEquals(maps, _mapsSeen)) return;
+
+        var changed = FoliageMapReach.ChangedSince(maps, _mapsSeen);
+        _mapsSeen = maps;
+        foreach (var zone in changed)
+        {
+            if (_job is not null && zone == _jobZone) _generation++;
+            if (!_zones.Remove(zone, out var keys)) continue;
+
+            foreach (string key in keys) emitters.Remove(key);
+        }
     }
 
     /// <summary>

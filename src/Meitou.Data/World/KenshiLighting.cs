@@ -135,21 +135,54 @@ public static class AmbientMap
     }
 
     /// <summary>
+    /// Each BIOMES record's ambient texel by its 24-bit <c>index</c> colour (the first by string id when two share an index).
+    /// </summary>
+    public static Dictionary<uint, (byte R, byte G, byte B, byte A)> TexelsOf(GameDatabase db)
+    {
+        var texels = new Dictionary<uint, (byte R, byte G, byte B, byte A)>();
+        foreach (var r in db.OfType(FcsRecordType.Biomes).OrderBy(r => r.StringId, StringComparer.Ordinal))
+            texels.TryAdd((uint)r.GetInt("index") & 0xFFFFFF, Texel(r));
+        return texels;
+    }
+
+    /// <summary>
     /// The map at the biome map's size: each biome-map colour through its record (the first by string id when two share an index).
     /// </summary>
     public static RgbaImage Build(GameDatabase db, RgbaImage biomeMap)
     {
-        var byIndex = new Dictionary<uint, GameRecord>();
-        foreach (var r in db.OfType(FcsRecordType.Biomes).OrderBy(r => r.StringId, StringComparer.Ordinal))
-            byIndex.TryAdd((uint)r.GetInt("index") & 0xFFFFFF, r);
-        var cache = new Dictionary<uint, (byte, byte, byte, byte)>();
+        var texels = TexelsOf(db);
+        var fallback = Texel(null);
         var pixels = new byte[biomeMap.Width * biomeMap.Height * 4];
         for (int i = 0; i < biomeMap.Width * biomeMap.Height; i++)
         {
             uint key = (uint)(biomeMap.Pixels[i * 4] << 16 | biomeMap.Pixels[i * 4 + 1] << 8 | biomeMap.Pixels[i * 4 + 2]);
-            if (!cache.TryGetValue(key, out var t)) cache[key] = t = Texel(byIndex.GetValueOrDefault(key));
+            var t = texels.TryGetValue(key, out var found) ? found : fallback;
             (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) = t;
         }
         return new RgbaImage(biomeMap.Width, biomeMap.Height, pixels);
+    }
+
+    /// <summary>
+    /// One blend cell (<paramref name="cx"/>, <paramref name="cz"/>) of the ambient map from <paramref name="land"/> (null: <paramref name="files"/>
+    /// unpainted), using <paramref name="texels"/> from <see cref="TexelsOf"/>.
+    /// </summary>
+    public static byte[] BuildCell(BiomeLand? land, BiomeFiles files, IReadOnlyDictionary<uint, (byte R, byte G, byte B, byte A)> texels,
+        int cx, int cz)
+    {
+        int side = files.PixelsPerCell;
+        var fallback = Texel(null);
+        var pixels = new byte[side * side * 4];
+        for (int j = 0; j < side; j++)
+        {
+            for (int i = 0; i < side; i++)
+            {
+                int column = cx * side + i, row = cz * side + j;
+                uint key = land is not null ? land.BiomePixel(column, row) : files.BiomePixel(column, row);
+                var t = texels.TryGetValue(key, out var found) ? found : fallback;
+                int o = (j * side + i) * 4;
+                (pixels[o], pixels[o + 1], pixels[o + 2], pixels[o + 3]) = t;
+            }
+        }
+        return pixels;
     }
 }

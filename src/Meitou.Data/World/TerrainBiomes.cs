@@ -430,24 +430,68 @@ public static class BiomeField
         var result = new Vector4[width * height];
         Parallel.For(0, height, y =>
         {
-            Span<float> w = stackalloc float[BlendInfoFile.SlotsPerCell];
+            Span<Vector4> slotValues = stackalloc Vector4[BlendInfoFile.SlotsPerCell];
+            Span<bool> hasSlot = stackalloc bool[BlendInfoFile.SlotsPerCell];
+            int cz = y / ppz, cell = -1;
             for (int x = 0; x < width; x++)
             {
-                int o = (y * width + x) * 4, cx = x / ppx, cz = y / ppz;
-                int sum = blend[o] + blend[o + 1] + blend[o + 2] + blend[o + 3];
-                for (int k = 0; k < 4; k++) w[k] = blend[o + k];
-                w[4] = Math.Max(0, 255 - sum);
-                var acc = Vector4.Zero;
-                float total = 0;
-                for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
+                if (x / ppx != cell)
                 {
-                    if (w[k] <= 0 || Get(info.Slot(cx, cz, k)) is not { } v) continue;
-                    acc += v * w[k];
-                    total += w[k];
+                    cell = x / ppx;
+                    for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
+                    {
+                        var v = Get(info.Slot(cell, cz, k));
+                        hasSlot[k] = v.HasValue;
+                        slotValues[k] = v.GetValueOrDefault();
+                    }
                 }
-                result[y * width + x] = total > 0 ? acc / total : fallback;
+
+                result[y * width + x] = Pixel(blend.AsSpan((y * width + x) * 4, 4), slotValues, hasSlot, fallback);
             }
         });
         return result;
+    }
+
+    /// <summary>
+    /// <see cref="Bake"/> over one cell: its <paramref name="side"/>² RGBA <paramref name="blend"/> pixels (rows from −Z) and its
+    /// <paramref name="slots"/>, as a biome patch paints it (docs/game/map-patches.md).
+    /// </summary>
+    public static Vector4[] BakeCell(ReadOnlySpan<byte> blend, ReadOnlySpan<uint> slots, int side, Func<uint, Vector4?> value, Vector4 fallback)
+    {
+        Span<Vector4> slotValues = stackalloc Vector4[BlendInfoFile.SlotsPerCell];
+        Span<bool> hasSlot = stackalloc bool[BlendInfoFile.SlotsPerCell];
+        for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
+        {
+            var v = slots[k] == 0 ? null : value(slots[k]);
+            hasSlot[k] = v.HasValue;
+            slotValues[k] = v.GetValueOrDefault();
+        }
+
+        var result = new Vector4[side * side];
+        for (int p = 0; p < result.Length; p++) result[p] = Pixel(blend.Slice(p * 4, 4), slotValues, hasSlot, fallback);
+        return result;
+    }
+
+    /// <summary>
+    /// One pixel's blend: its RGBA <paramref name="rgba"/> weight slots 0..3 and the remainder slot 4 over <paramref name="slotValues"/> (masked by
+    /// <paramref name="hasSlot"/>); <paramref name="fallback"/> where none is known.
+    /// </summary>
+    static Vector4 Pixel(ReadOnlySpan<byte> rgba, ReadOnlySpan<Vector4> slotValues, ReadOnlySpan<bool> hasSlot, Vector4 fallback)
+    {
+        Span<float> w = stackalloc float[BlendInfoFile.SlotsPerCell];
+        int sum = rgba[0] + rgba[1] + rgba[2] + rgba[3];
+        for (int k = 0; k < 4; k++) w[k] = rgba[k];
+        w[4] = Math.Max(0, 255 - sum);
+        var acc = Vector4.Zero;
+        float total = 0;
+        for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
+        {
+            if (w[k] <= 0 || !hasSlot[k]) continue;
+
+            acc += slotValues[k] * w[k];
+            total += w[k];
+        }
+
+        return total > 0 ? acc / total : fallback;
     }
 }

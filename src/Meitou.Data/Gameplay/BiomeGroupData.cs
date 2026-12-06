@@ -85,13 +85,15 @@ public sealed record BiomeGroupData
 public sealed class BiomeMap
 {
     /// <summary>
-    /// Each cell's index into <see cref="Groups"/> (-1: none), row by row (z then x).
+    /// The cells and areas map from the file, without area patches.
     /// </summary>
-    readonly int[] _cells;
+    readonly Painting _file;
+
     /// <summary>
-    /// The areas map painted (null: none, every point is painted).
+    /// The cells and areas map in force: <see cref="_file"/>, or it with the area patches of the last <see cref="Use"/>. Swapped whole, so a reader
+    /// on another thread sees one or the other.
     /// </summary>
-    readonly WeatherAreas? _areas;
+    volatile Painting _now;
 
     /// <summary>
     /// A map of <paramref name="groups"/> with each of the 64 x 64 cells' group index (row by row); another cell count throws.
@@ -103,8 +105,7 @@ public sealed class BiomeMap
             throw new ArgumentException("Expected 64 x 64 cells.", nameof(cellGroups));
 
         Groups = groups;
-        _cells = cellGroups;
-        _areas = areas;
+        _file = _now = new Painting(cellGroups, areas);
     }
 
     /// <summary>
@@ -115,17 +116,22 @@ public sealed class BiomeMap
     /// <summary>
     /// The group of a cell, a position in <see cref="Groups"/>; -1 outside the map or when no group applies.
     /// </summary>
-    public int GroupOf(int cx, int cz) => WeatherAreas.InMap(cx, cz) ? _cells[cz * WeatherAreas.Cells + cx] : -1;
+    public int GroupOf(int cx, int cz) => WeatherAreas.InMap(cx, cz) ? _now.Cells[cz * WeatherAreas.Cells + cx] : -1;
 
     /// <summary>
     /// Whether the areas map is not black at a world point (<see cref="WeatherAreas.IsPainted"/>); true without a map.
     /// </summary>
-    public bool IsPainted(float x, float z) => _areas?.IsPainted(x, z) ?? true;
+    public bool IsPainted(float x, float z) => _now.Areas?.IsPainted(x, z) ?? true;
 
     /// <summary>
     /// Paints the cells from the areas map's colours (null: every cell is NONE).
     /// </summary>
-    public static BiomeMap Create(IReadOnlyList<BiomeGroupData> groups, WeatherAreas? areas)
+    public static BiomeMap Create(IReadOnlyList<BiomeGroupData> groups, WeatherAreas? areas) => new(groups, CellGroups(groups, areas), areas);
+
+    /// <summary>
+    /// Each cell's group from the areas map's colours (null: every cell is NONE).
+    /// </summary>
+    static int[] CellGroups(IReadOnlyList<BiomeGroupData> groups, WeatherAreas? areas)
     {
         var byColour = new Dictionary<int, int>();
         int none = -1;
@@ -143,8 +149,52 @@ public sealed class BiomeMap
                 cells[z * WeatherAreas.Cells + x] = areas is not null && byColour.TryGetValue(colour, out int g) ? g : none;
             }
 
-        return new BiomeMap(groups, cells, areas);
+        return cells;
     }
+
+    #region Area patches
+
+    /// <summary>
+    /// The cells' groups and the areas map they were painted from.
+    /// </summary>
+    sealed record Painting(int[] Cells, WeatherAreas? Areas);
+
+    /// <summary>
+    /// The area patches in force (docs/game/map-patches.md).
+    /// </summary>
+    public MapPatches Patches => _now.Areas?.Patches ?? MapPatches.Empty(MapKind.Area);
+
+    /// <summary>
+    /// Puts <paramref name="areas"/> in force over the file's map: the cells an area patch owns take the group of its colour, and their spawn spots
+    /// are painted where that colour is not 0 (a blank map under the patches when the file is missing). Every holder of this map reads the change.
+    /// The simulation's map takes the world in play's patches (as <see cref="TerrainEditLayer.Shared"/> holds its terrain): its <c>WorldMaps</c>
+    /// puts them in force in the serial step at the start of each tick, so a world that ticks after another has its own. One reference check while
+    /// they stay the same.
+    /// </summary>
+    public void Use(MapPatches areas)
+    {
+        if (ReferenceEquals(areas, Patches) || areas.IsEmpty && Patches.IsEmpty) return;
+        if (areas.IsEmpty)
+        {
+            _now = _file;
+            return;
+        }
+
+        var patched = (_file.Areas ?? new WeatherAreas(new int[WeatherAreas.Cells * WeatherAreas.Cells])).With(areas);
+        _now = new Painting(CellGroups(Groups, patched), patched);
+    }
+
+    /// <summary>
+    /// <see cref="GroupOf"/> in the file's map, without area patches.
+    /// </summary>
+    public int FileGroupOf(int cx, int cz) => WeatherAreas.InMap(cx, cz) ? _file.Cells[cz * WeatherAreas.Cells + cx] : -1;
+
+    /// <summary>
+    /// <see cref="IsPainted"/> in the file's map, without area patches.
+    /// </summary>
+    public bool FileIsPainted(float x, float z) => _file.Areas?.IsPainted(x, z) ?? true;
+
+    #endregion
 
     /// <summary>
     /// Paints the cells of every BIOME_GROUP of <paramref name="db"/> from the areas map's colours.

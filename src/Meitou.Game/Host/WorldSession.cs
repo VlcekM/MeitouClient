@@ -55,6 +55,7 @@ public sealed class WorldSession : IDisposable
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
         World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
+        World.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Fixtures.Doors = _worldWalkability as Simulation.Locks.IDoorGate;
     }
 
@@ -174,7 +175,9 @@ public sealed class WorldSession : IDisposable
         var old = World;
         World = next;
         old.Terrain.PublishTo(null);
+        old.Maps.PublishTo(null);
         next.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);   // the save's patches, already published under the loading screen
+        next.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);
