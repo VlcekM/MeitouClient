@@ -43,8 +43,8 @@ against the running game; the signs and rates come from reading the code.
   units): their points are 178.9 px apart in the game and 179.6 px in Meitou at 45° (159.0 px at the 50° it had before: tan 25° / tan 22.5° =
   1.126); at boom 50.4, 357.5 px and 360.0 px. The pivot's lift at close zoom agrees too (booms 11.5 and 19.4: pivot and eye within 0.5 units), so no other difference in the
   framing was found.
-- Meitou's title screen keeps its own 50° lens ([engine](../engine.md)), and the impostor bake's frame sizes are still chosen for a 50°
-  reference camera (`ImpostorLayout`, [impostors](../impostors.md)): engine choices.
+- Meitou's title screen ([engine](../engine.md)) and the impostor bake's reference camera (`ImpostorLayout`, [impostors](../impostors.md)) use
+  the same lens.
 
 ## The per-frame step (Verified: `kenshi_x64.exe`, camera input update `FUN_1406b0f90` and its helpers)
 

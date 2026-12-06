@@ -150,9 +150,9 @@ public readonly record struct ImpostorClass(string Name, int FramePixels, int Gr
     public const float ReferenceDistance = 4000;
 
     /// <summary>
-    /// The tangent of half the reference camera's 50 degree vertical field of view.
+    /// The tangent of half the reference camera's vertical field of view: the game's 45 degrees.
     /// </summary>
-    static readonly float HalfFovTan = MathF.Tan(25 * MathF.PI / 180);
+    static readonly float HalfFovTan = MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2);
 
     /// <summary>
     /// Frames per atlas side (part of the cache key through the atlas).
