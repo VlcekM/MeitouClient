@@ -144,7 +144,7 @@ public static class GroundItemSave
         if (pose.Position != entry.Position || pose.Rotation != entry.Rotation) return false;
         if (item.Item.Contents is { Items.Count: > 0 } || held.Contains(saved.StringId)) return false;
 
-        return saved.Strings.GetValueOrDefault(SaveItem.ModTagKey, "") == item.Item.ModTag;
+        return SaveItem.TagsOf(saved) == item.Item.Tags;
     }
 
     /// <summary>

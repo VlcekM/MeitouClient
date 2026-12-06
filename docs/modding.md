@@ -1156,10 +1156,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   neither the handler nor the quick move acts on an item that no longer carries it: a stale click never reaches a differently tagged item in
   the same cell (two items alike in record, cell, quantity, quality and tag are not told apart).
   True: the click is used (the handler removes a used-up item, `Inventory.RemoveOne`); false: the click equips or moves as usual. A throw is
-  logged and counts as used. `ItemInstance.ModTag` is a free string a mod sets on an item (the character a note names); it is copied with the
-  item, keeps differently tagged items out of one stack, is hashed when set, and is saved as `meitou mod tag`
-  ([save](formats/save.md#zone-files); a retagged ground item rewrites its zone). A tooltip hint is the item's own description.
-  **Verified** by `ModHookTests` (synthetic world): the click and its guards (stale tag, locked on), fall-through, tag stacking, hash and save key.
+  logged and counts as used. `ItemInstance.ModTag` is a free string a mod sets on an item (the character a note names), one shared by every
+  mod; `item.SetTag(context.Id, value)` and `item.TagOf(context.Id)` keep a mark of the mod's own beside it, so two mods marking one item do
+  not replace each other's (an empty value removes it). `ItemInstance.Tags` is all of them as stored, read-only to mods
+  (`Meitou.Content.ItemTags` reads it). A click token made without `Tags` checks the shared mark alone, as before. The marks are copied with the item, keep items whose marks differ out of one stack, are hashed when
+  set, and are saved as `meitou mod tag` (the shared one) and `meitou mod tag <mod id>` (each mod's) ([save](formats/save.md#zone-files); a
+  retagged ground item rewrites its zone). Where a mod is handed an item's mark (a text source's `Tag`, a tooltip context's `ModTag`) it is the
+  shared one, and `TagOf(modId)` beside it reads a mod's own. A tooltip hint is the item's own description.
+  **Verified** by `ModHookTests` (synthetic world): the click and its guards (stale tag, locked on), fall-through, and the shared mark's stacking, hash and save key.
 - **Persistence:** a mod system implementing `IModSaveData` (`Write`/`Read(Stream)`) is saved under its name in the mod's sidecar file
   ([save](formats/save.md#mod-data)), captured between ticks with the save and restored right after `SaveLoader.Load`, before the first
   tick. `Read` runs only when the save has data for the system. Vanilla save files stay byte-exact. `AddSaveWritten(folder => ...)` on
@@ -1621,7 +1625,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     in a notice or in a line's `/TARGETFACTION/` is asked here). `Key` is the record's string id and `Field` which of its texts: `name` for its
     name, else the record's own field (`description`, `unexplored name`, `display name`...). `Text` is in the player's language when a translation
     renamed it. `Tag` is the item's code-mod tag (`ItemInstance.ModTag`) where the game shows one item, so a mod can name one tagged item alone;
-    "" otherwise. A character, squad or place still called by its record's name is asked here as that record's `name`. Names are put on one line
+    "" otherwise (`TagOf(modId)` reads a mod's own mark, `Tags` all of them). A character, squad or place still called by its record's name is
+    asked here as that record's `name`. Names are put on one line
     and cut to 80 characters; the tooltip lines' context keeps the game's name.
   - `Name`: a name of its own rather than its record's, where the game shows it: a character's (rolled from a name list, or given by the
     player), a squad's, an outpost's, the player's faction's once he renames it. `Field` says what it names (`character`, `squad`, `outpost`,
@@ -1672,7 +1677,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Item tooltip lines:** in `Register`, `registration.AddItemTooltipLines(context => lines)` adds `UiItemTooltipLine`s (a label and an
   optional value) to an item's tooltip, after the game's own rows and before the record's description. The source gets `UiItemTooltipContext`:
   the item's record string id, name, code-mod tag (`ItemInstance.ModTag`, so a mod shows what it keeps on the item: a condition, rolled
-  affixes; a trader's stock item has none), quantity, level and quality. It runs on the host thread each time a tooltip is built, so it must be
+  affixes; `TagOf(modId)` a mod's own mark), quantity, level and quality. It runs on the host thread each time a tooltip is built, so it must be
   cheap and must not touch the world; it acts on the world only through `Enqueue`. The context also names the item: `Owner` (an `ItemOwner`:
   a character's inventory, a machine's or storage's site; null for a trader's stock, a crafted product's preview) and its `Index` there (-1
   without an owner; it names the item only until the inventory changes, so the mod's command checks the record and tag it expects), and

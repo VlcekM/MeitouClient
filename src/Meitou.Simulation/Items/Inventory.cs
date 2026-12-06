@@ -222,7 +222,7 @@ public sealed class Inventory(int width, int height)
     /// death and unique flags, mod tag. The material keeps blueprints of different researches apart: they share their look record (#354).
     /// </summary>
     internal static bool SameStack(ItemInstance a, ItemInstance b) => a.Record == b.Record && a.MaterialId == b.MaterialId
-            && a.CompanyId == b.CompanyId && a.ModTag == b.ModTag && a.Mark == b.Mark
+            && a.CompanyId == b.CompanyId && a.Tags == b.Tags && a.Mark == b.Mark
         && a.Death == b.Death && a.Unique == b.Unique;
 
     /// <summary>
@@ -384,7 +384,7 @@ public sealed class Inventory(int width, int height)
             h.Add(i.Charges);
             if (i.Unique) h.Add(Rng.StableHash("Unique"));
             if (i.Rotated) h.Add(Rng.StableHash("Rotated"));
-            if (i.ModTag.Length > 0) HashTag(ref h, i.ModTag);   // only when tagged, so untagged inventories hash as before
+            if (i.Tags.Length > 0) HashTag(ref h, i.Tags);   // only when tagged, so untagged inventories hash as before
             if (i.Buyback is { } receipt)
             {
                 h.Add(Rng.StableHash("Buyback"));
