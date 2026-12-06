@@ -17,18 +17,19 @@ public sealed partial class UiHost
     public const float MaxTextScale = 8;
 
     /// <summary>
-    /// Throws for a node whose own looks are not finite or out of range: its opacity, text scale, text colour, image crop or scroll step.
+    /// Throws for a node whose own looks are not finite or out of range: its opacity, text scale, text colour, image crop, image angle or scroll step.
     /// </summary>
     static void ValidateLooks(UiNode node)
     {
         bool colour = node.TextColour is not { } c || float.IsFinite(c.X + c.Y + c.Z + c.W);
         bool crop = node.ImageCrop is not { } r
             || float.IsFinite(r.Rect.X + r.Rect.Y + r.Rect.Width + r.Rect.Height) && r.Rect.Width > 0 && r.Rect.Height > 0;
+        bool angle = float.IsFinite(node.ImageAngle);
         bool scale = node.TextScale is null or (> 0 and <= MaxTextScale);
         bool step = float.IsFinite(node.ScrollStep) && node.ScrollStep > 0;
         bool tint = node.Tint is not { } t || InUnit(t);
         bool layer = Enum.IsDefined(node.Layer);
-        if (!float.IsFinite(node.Opacity) || !colour || !crop || !scale || !step || !tint || !layer)
+        if (!float.IsFinite(node.Opacity) || !colour || !crop || !angle || !scale || !step || !tint || !layer)
             throw new InvalidOperationException($"Invalid UI node looks: {node.Id}");
     }
 
@@ -38,8 +39,9 @@ public sealed partial class UiHost
     static bool InUnit(Vector4 c) => float.IsFinite(c.X + c.Y + c.Z + c.W) && Vector4.Clamp(c, Vector4.Zero, Vector4.One) == c;
 
     /// <summary>
-    /// The properties of <paramref name="node"/>'s own looks: its inherited <paramref name="opacity"/> (<c>Alpha</c>, only below 1) and an image's
-    /// crop (<c>ImageRect</c> in pixels, Meitou's <c>ImageUv</c> in fractions). Nothing for a node without them, so its control stays as before.
+    /// The properties of <paramref name="node"/>'s own looks: its inherited <paramref name="opacity"/> (<c>Alpha</c>, only below 1), an image's
+    /// crop (<c>ImageRect</c> in pixels, Meitou's <c>ImageUv</c> in fractions) and clockwise rotation (<c>ImageAngle</c>, in radians, only when
+    /// nonzero). Nothing for a node without them, so its control stays as before.
     /// </summary>
     static void AddLooks(UiNode node, float opacity, Dictionary<string, string> properties)
     {
@@ -47,10 +49,17 @@ public sealed partial class UiHost
         if (node.Tint is { } t)
             properties["Colour"] = Format(t);
 
-        bool portrait = node.Portrait.Length > 0 || node.PortraitOf is not null;
-        if (node.Kind == UiNodeKind.Image && !portrait && node.ImageCrop is { } crop)
-            properties[crop.Normalized ? "ImageUv" : "ImageRect"] = Format(crop.Rect);
+        if (node.Kind == UiNodeKind.Image && !IsPortrait(node))
+        {
+            if (node.ImageCrop is { } crop) properties[crop.Normalized ? "ImageUv" : "ImageRect"] = Format(crop.Rect);
+            if (node.ImageAngle != 0) properties["ImageAngle"] = node.ImageAngle.ToString("R", CultureInfo.InvariantCulture);
+        }
     }
+
+    /// <summary>
+    /// Whether an image node shows a record's or a live character's portrait rather than an <see cref="UiNode.Image"/>.
+    /// </summary>
+    static bool IsPortrait(UiNode node) => node.Portrait.Length > 0 || node.PortraitOf is not null;
 
     /// <summary>
     /// <paramref name="r"/> as four numbers (<see cref="UiRect.Parse"/>'s form).

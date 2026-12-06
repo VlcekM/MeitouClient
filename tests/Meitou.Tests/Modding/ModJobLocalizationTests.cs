@@ -14,7 +14,7 @@ using Meitou.Simulation.Production;
 namespace Meitou.Tests.Modding;
 
 /// <summary>
-/// Custom job names in the Jobs HUD (<see cref="ModContext.AddJobType"/>, <see cref="OrdersPanel"/>): owning mod translation lookup,
+/// Custom job names in the Jobs HUD (<see cref="ModContext.AddJobType(TaskType, string)"/>, <see cref="OrdersPanel"/>): owning mod translation lookup,
 /// fallback through global <see cref="Loc.Tr(string)"/> to English and vanilla precedence.
 /// </summary>
 public class ModJobLocalizationTests

@@ -185,8 +185,9 @@ public sealed partial class ProductionSystem
             var cold = table.Cold(slot)!;
             var task = (CharacterTask)table.Next[slot].Task;
             var type = cold.Jobs[k].Type;
-            bool runs = PermaJobs.ListJob(cold, task) is { Implicit: false } on && on.Job == k;
-            if (PermaJobs.Follows(type) && cold.Running is { Source: TaskSource.Job, Implicit: false } follow && follow.Job == k
+            bool extraRuns = world.Decisions.ExtraRuns(world, slot);
+            bool runs = !extraRuns && PermaJobs.ListJob(cold, task) is { Implicit: false } on && on.Job == k;
+            if (!extraRuns && PermaJobs.Follows(type) && cold.Running is { Source: TaskSource.Job, Implicit: false } follow && follow.Job == k
                 && PermaJobs.Follows(follow.Row))
             {
                 // Its fight is a step of the row (31 and 45 need state 16, which 13 gives): it runs; once over, the follow is taken up again.

@@ -62,6 +62,11 @@ public sealed class ChooserRegistry
     readonly List<TaskType> _jobsAdded = [];
 
     /// <summary>
+    /// The extra job work contributors this registry added, taken back when the system's registration throws.
+    /// </summary>
+    readonly List<(TaskType Type, IJobSource Wrapped)> _jobWorkAdded = [];
+
+    /// <summary>
     /// How many goals the world's systems had registered before this one: the goals from there on are taken back when its registration throws.
     /// </summary>
     int _goalsBefore;
@@ -75,6 +80,11 @@ public sealed class ChooserRegistry
     /// How many desire filters the world had before this registry's, taken back from there when its registration throws.
     /// </summary>
     int _filtersBefore;
+
+    /// <summary>
+    /// How many guarded job contributors the world had before this registry's, taken back from there when its registration throws.
+    /// </summary>
+    int _guardsBefore;
 
     /// <summary>
     /// A registry for one system's registration.
@@ -131,6 +141,20 @@ public sealed class ChooserRegistry
     }
 
     /// <summary>
+    /// Registers <paramref name="jobs"/> as extra work for the listed jobs of <paramref name="type"/> (any job type, a game job or a mod's;
+    /// docs/modding.md "Chooser goals and jobs"). The type's own contributor is always asked first; extra contributors are asked in registration
+    /// order only when it cannot run (or when the type has none), for any character with a job list.
+    /// </summary>
+    public void JobWork(TaskType type, IJobSource jobs)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        CheckOpen();
+
+        var wrapped = _decisions.RegisterModJobWork(type, jobs, _mod ?? "?");
+        _jobWorkAdded.Add((type, wrapped));
+    }
+
+    /// <summary>
     /// Has the <see cref="IChooserOwner"/> system at <paramref name="index"/> of <paramref name="world"/> register (goals only while the world is
     /// made, <paramref name="goalsOpen"/>) into <paramref name="goals"/> and the world's chooser host. A throw drops what that system registered and
     /// is logged; a mod's system is also stopped, with the player's notice, as for a throw of one of its phases (<see cref="ModSystemFaults.Fault"/>).
@@ -161,6 +185,7 @@ public sealed class ChooserRegistry
     {
         _goalsBefore = _goals.Count;
         _filtersBefore = _decisions.DesireFilters.Hooks.Count;
+        _guardsBefore = _decisions.ModFaultCount;
         _open = true;
         try
         {
@@ -217,6 +242,9 @@ public sealed class ChooserRegistry
         _goals.RemoveRange(_goalsBefore, _goals.Count - _goalsBefore);
         foreach (var type in _jobsAdded) _decisions.RemoveJob(type);
         _jobsAdded.Clear();
+        foreach (var (type, wrapped) in _jobWorkAdded) _decisions.RemoveJobWork(type, wrapped);
+        _jobWorkAdded.Clear();
+        _decisions.TruncateModFaults(_guardsBefore);
         _decisions.DesireFilters.Hooks.TruncateTo(_filtersBefore);
     }
 

@@ -177,6 +177,16 @@ public sealed class DecisionSystem
     /// </summary>
     readonly Dictionary<TaskType, IJobSource> _jobs = [];
     /// <summary>
+    /// Extra job contributors registered by code mods (<see cref="ChooserRegistry.JobWork"/>), asked in registration order when a type's own
+    /// contributor cannot run (or when it has none).
+    /// </summary>
+    readonly Dictionary<TaskType, List<IJobSource>> _extraJobs = [];
+    /// <summary>
+    /// The extra job contributor that started each character's current list job, so the type's own contributor does not mistake that task for its own
+    /// (<see cref="ExtraRuns"/>) and <see cref="JobSource.Passed"/> sends <see cref="IJobSource.Stop"/> only to the contributor that started it.
+    /// </summary>
+    readonly Dictionary<CharacterId, (TaskType Type, IJobSource Source)> _runningExtra = [];
+    /// <summary>
     /// The code mods' job contributors, caught (<see cref="RegisterModJob"/>).
     /// </summary>
     readonly ModDecisionFaults _modFaults = new();
@@ -240,9 +250,50 @@ public sealed class DecisionSystem
     internal void RegisterModJob(TaskType type, IJobSource source, string mod) => _jobs[type] = _modFaults.Wrap(source, mod, type);
 
     /// <summary>
+    /// Registers mod <paramref name="mod"/>'s extra contributor for the jobs of <paramref name="type"/> (<see cref="ChooserRegistry.JobWork"/>),
+    /// asked in registration order when the type's own contributor cannot run. Returns the wrapped instance so a failed registration can take it back.
+    /// </summary>
+    internal IJobSource RegisterModJobWork(TaskType type, IJobSource source, string mod)
+    {
+        var wrapped = _modFaults.Wrap(source, mod, type, extra: true);
+        if (!_extraJobs.TryGetValue(type, out var list)) _extraJobs[type] = list = [];
+        list.Add(wrapped);
+        return wrapped;
+    }
+
+    /// <summary>
+    /// How many mod job contributors are guarded so far (<see cref="TruncateModFaults"/>).
+    /// </summary>
+    internal int ModFaultCount => _modFaults.Count;
+
+    /// <summary>
+    /// Drops the mod job guards registered from <paramref name="count"/> on (a mod system's registration that threw).
+    /// </summary>
+    internal void TruncateModFaults(int count) => _modFaults.TruncateTo(count);
+
+    /// <summary>
+    /// Whether an extra job contributor (<see cref="ChooserRegistry.JobWork"/>) started the list job the character in <paramref name="slot"/> runs now,
+    /// so the type's own contributor does not mistake that task for its own.
+    /// </summary>
+    internal bool ExtraRuns(World world, int slot) =>
+        _runningExtra.Count > 0
+        && _runningExtra.ContainsKey(world.Characters.IdOf(slot))
+        && world.Characters.Cold(slot)?.Running is { Source: TaskSource.Job, Implicit: false, Job: >= 0 };
+
+    /// <summary>
     /// Takes the contributor of <paramref name="type"/> back (a mod system's registration that threw).
     /// </summary>
     internal void RemoveJob(TaskType type) => _jobs.Remove(type);
+
+    /// <summary>
+    /// Takes an extra contributor of <paramref name="type"/> back (a mod system's registration that threw).
+    /// </summary>
+    internal void RemoveJobWork(TaskType type, IJobSource wrapped)
+    {
+        if (!_extraJobs.TryGetValue(type, out var list)) return;
+        list.Remove(wrapped);
+        if (list.Count == 0) _extraJobs.Remove(type);
+    }
 
     /// <summary>
     /// The contributor of the jobs of <paramref name="type"/>; null when none is registered.
@@ -926,6 +977,11 @@ public sealed class DecisionSystem
         int _picked = -1;
 
         /// <summary>
+        /// The contributor that answered for <see cref="_picked"/> (the type's own or an extra contributor).
+        /// </summary>
+        IJobSource? _pickedSource;
+
+        /// <summary>
         /// The trace name ("Urgent jobs" or "Jobs").
         /// </summary>
         public string Name => urgent ? "Urgent jobs" : "Jobs";
@@ -944,6 +1000,7 @@ public sealed class DecisionSystem
         public DecisionCheck CanRun(World world, int slot)
         {
             _picked = -1;
+            _pickedSource = null;
             var cold = world.Characters.Cold(slot)!;
             if (InventoryPause.JobsWait(world, cold)) return DecisionCheck.No("an inventory window just closed");
             if (!urgent && !owner._asked && OnTrip(world, slot, cold) is { } trip) return trip;
@@ -952,13 +1009,29 @@ public sealed class DecisionSystem
             for (int k = 0; k < cold.Jobs.Count; k++)
             {
                 var type = cold.Jobs[k].Type;
-                if (owner._jobs.GetValueOrDefault(type) is not { } source || urgent && !source.Urgent(world, slot, k)) continue;
+                var primary = owner._jobs.GetValueOrDefault(type);
+                var extras = owner._extraJobs.GetValueOrDefault(type);
+                if (primary is null && extras is null) continue;
+
+                bool primaryUrgent = false;
+                if (urgent)
+                {
+                    primaryUrgent = primary is not null && primary.Urgent(world, slot, k);
+                    if (!primaryUrgent && !AnyUrgent(extras, world, slot, k)) continue;
+                }
+
                 DecisionCheck check;
+                IJobSource? winner = null;
                 if (!on && !Production.PermaJobs.IgnoresSwitch(world, type)) check = DecisionCheck.No("jobs switch off");
                 else if (!TaskStart.Eligible(world, cold, type)) check = DecisionCheck.No("not in its repertoire");
                 else if (ListTests.JobSkipped(world, slot, cold.Jobs[k], out var why)) check = DecisionCheck.No(why);
-                else check = source.CanRun(world, slot, k);
-                if (check.Can && Vetoed(world, slot, type, k)) check = DecisionCheck.No("a code mod's desire filter passed over it");
+                else check = AskContributors(primary, extras, world, slot, k, primaryUrgent, out winner);
+                if (check.Can && Vetoed(world, slot, type, k))
+                {
+                    check = DecisionCheck.No("a code mod's desire filter passed over it");
+                    winner = null;
+                }
+
                 if (owner.Tracing)
                 {
                     string verdict = check.Can ? check.Running ? "runs" : "starts" : check.Why ?? "cannot run";
@@ -967,10 +1040,72 @@ public sealed class DecisionSystem
 
                 if (!check.Can) continue;
                 _picked = k;
+                _pickedSource = winner;
                 return check;
             }
 
             return DecisionCheck.No(urgent ? "no urgent job" : "no job can run");
+        }
+
+        /// <summary>
+        /// Whether any extra contributor calls job <paramref name="k"/> urgent.
+        /// </summary>
+        static bool AnyUrgent(List<IJobSource>? extras, World world, int slot, int k)
+        {
+            if (extras is null) return false;
+            for (int j = 0; j < extras.Count; j++)
+            {
+                if (extras[j].Urgent(world, slot, k)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Asks the type's own contributor first, then any extra contributors in registration order, stopping at the first that can run. In the urgent
+        /// pass, a non-urgent contributor ahead in order that can run still holds the job for step 5, so no later contributor takes it over.
+        /// </summary>
+        DecisionCheck AskContributors(IJobSource? primary, List<IJobSource>? extras, World world, int slot, int k,
+            bool primaryUrgent, out IJobSource? winner)
+        {
+            winner = null;
+            var last = DecisionCheck.No("cannot run");
+            if (primary is not null)
+            {
+                var check = primary.CanRun(world, slot, k);
+                if (check.Can)
+                {
+                    if (!urgent || primaryUrgent)
+                    {
+                        winner = primary;
+                        return check;
+                    }
+
+                    return DecisionCheck.No("handled in the job pass");
+                }
+
+                last = check;
+            }
+
+            if (extras is null) return last;
+            for (int j = 0; j < extras.Count; j++)
+            {
+                var check = extras[j].CanRun(world, slot, k);
+                if (check.Can)
+                {
+                    if (!urgent || extras[j].Urgent(world, slot, k))
+                    {
+                        winner = extras[j];
+                        return check;
+                    }
+
+                    return DecisionCheck.No("handled in the job pass");
+                }
+
+                last = check;
+            }
+
+            return last;
         }
 
         /// <summary>
@@ -997,30 +1132,43 @@ public sealed class DecisionSystem
             var task = (CharacterTask)world.Characters.Next[slot].Task;
             if (task != CharacterTask.PickUp && (task != CharacterTask.Haul || cold.HaulItem is null)) return null;
             if (Production.PermaJobs.ListJob(cold, task) is not { Implicit: false } run || run.Job >= cold.Jobs.Count) return null;
-            if (owner._jobs.GetValueOrDefault(cold.Jobs[run.Job].Type) is not { } source) return null;
 
-            var check = source.CanRun(world, slot, run.Job);
-            if (!check.Running) return null;
+            var type = cold.Jobs[run.Job].Type;
+            var runner = RunningSource(world.Characters.IdOf(slot), type);
+            if (runner is null || runner.CanRun(world, slot, run.Job) is not { Running: true } check) return null;
 
-            if (owner.Tracing) owner._lines.Add($"{(int)Step} {Name} [{run.Job}] {(int)cold.Jobs[run.Job].Type}: runs (its trip)");
+            if (owner.Tracing) owner._lines.Add($"{(int)Step} {Name} [{run.Job}] {(int)type}: runs (its trip)");
             _picked = run.Job;
+            _pickedSource = runner;
             return check;
         }
 
         /// <summary>
-        /// Starts the job <see cref="CanRun"/> picked through its type's contributor.
+        /// The contributor that started <paramref name="id"/>'s running list job of <paramref name="type"/>: the recorded extra contributor, else the
+        /// type's own.
+        /// </summary>
+        IJobSource? RunningSource(CharacterId id, TaskType type) =>
+            owner._runningExtra.TryGetValue(id, out var active) && active.Type == type ? active.Source : owner._jobs.GetValueOrDefault(type);
+
+        /// <summary>
+        /// Starts the job <see cref="CanRun"/> picked through the contributor that answered for it.
         /// </summary>
         public void Start(World world, int slot)
         {
             var cold = world.Characters.Cold(slot)!;
-            if ((uint)_picked < (uint)cold.Jobs.Count
-                && owner._jobs.GetValueOrDefault(cold.Jobs[_picked].Type) is { } source)
-                source.Start(world, slot, _picked);
+            if ((uint)_picked >= (uint)cold.Jobs.Count || _pickedSource is null) return;
+
+            var id = world.Characters.IdOf(slot);
+            var type = cold.Jobs[_picked].Type;
+            if (ReferenceEquals(_pickedSource, owner._jobs.GetValueOrDefault(type))) owner._runningExtra.Remove(id);
+            else owner._runningExtra[id] = (type, _pickedSource);
+
+            _pickedSource.Start(world, slot, _picked);
         }
 
         /// <summary>
         /// Step 5 found nothing: the list job the character's task runs, which could not run on, ends (<see cref="IJobSource.Stop"/>; not a fight,
-        /// which is its row's step).
+        /// which is its row's step), sent only to the contributor that started it.
         /// </summary>
         public void Passed(World world, int slot, in DecisionCheck check)
         {
@@ -1033,7 +1181,11 @@ public sealed class DecisionSystem
                 || !run.Runs(task) || run.Job >= cold.Jobs.Count)
                 return;
 
-            owner._jobs.GetValueOrDefault(cold.Jobs[run.Job].Type)?.Stop(world, slot, run.Job);
+            var type = cold.Jobs[run.Job].Type;
+            if (owner._runningExtra.Remove(table.IdOf(slot), out var active) && active.Type == type)
+                active.Source.Stop(world, slot, run.Job);
+            else
+                owner._jobs.GetValueOrDefault(type)?.Stop(world, slot, run.Job);
         }
     }
 

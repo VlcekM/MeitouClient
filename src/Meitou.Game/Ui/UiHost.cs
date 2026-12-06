@@ -1354,7 +1354,7 @@ public sealed partial class UiHost
         ValidateLooks(node);
         bool enabled = scope.Enabled && node.Enabled;
         float opacity = scope.Opacity * Math.Clamp(node.Opacity, 0, 1);
-        var control = Control(node, b, visible, enabled, opacity, into.Owner);
+        var control = Control(node, b, visible, clip, enabled, opacity, into.Owner);
         result.Add(control);
         int index = into.Add(node, control, scope.Parent);
 
@@ -1402,13 +1402,14 @@ public sealed partial class UiHost
 
     /// <summary>
     /// <paramref name="node"/>'s control: its <paramref name="visible"/> part, or for an image the whole of <paramref name="bounds"/> clipped to
-    /// it (a picture is cut off, not squeezed); the node's own looks (<see cref="AddLooks"/>) over the style's; its text (not a text box's) in the
-    /// translation of <paramref name="owner"/>'s mod.
+    /// it (a picture is cut off, not squeezed; a turned one is clipped to <paramref name="scopeClip"/> so its own box does not cut its corners);
+    /// the node's own looks (<see cref="AddLooks"/>) over the style's; its text (not a text box's) in the translation of <paramref name="owner"/>'s mod.
     /// </summary>
-    UiControl Control(UiNode node, UiRect bounds, UiRect visible, bool enabled, float opacity, string owner)
+    UiControl Control(UiNode node, UiRect bounds, UiRect visible, UiRect scopeClip, bool enabled, float opacity, string owner)
     {
         var style = Style(node.Style);
         bool image = node.Kind == UiNodeKind.Image;
+        bool rotated = image && !IsPortrait(node) && node.ImageAngle != 0;
         var properties = new Dictionary<string, string>
         {
             ["TextAlign"] = style.TextAlign,
@@ -1432,7 +1433,7 @@ public sealed partial class UiHost
         string text = textBox ? node.Text : ModText(owner, node.Text);
         return new(node.Id, ControlType(node.Kind), image ? bounds : visible, text, node.Action, skin, enabled, properties,
             style.Background, node.TextColour ?? style.Text, style.Hover, style.Active, style.Disabled, node.Pickable, node.Argument,
-            node.TextScale ?? style.TextScale, image ? visible : null);
+            node.TextScale ?? style.TextScale, image ? (rotated ? scopeClip : visible) : null);
     }
 
     /// <summary>

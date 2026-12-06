@@ -1367,7 +1367,8 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             var table = world.Characters;
             var cold = table.Cold(slot)!;
             int patient = owner.JobPick(world, slot, cold.Jobs[k].Type);
-            bool runs = cold.Running is { Source: TaskSource.Job, Task: CharacterTask.Treat } run && run.Job == k
+            bool runs = !world.Decisions.ExtraRuns(world, slot)
+                    && cold.Running is { Source: TaskSource.Job, Task: CharacterTask.Treat } run && run.Job == k
                     && run.Runs((CharacterTask)table.Next[slot].Task);
             if (runs && patient >= 0 && owner.StillTreats(world, slot, cold, patient)) return DecisionCheck.Runs;
             if (patient < 0) return DecisionCheck.No(runs ? "its patient needs no more" : "no patient");

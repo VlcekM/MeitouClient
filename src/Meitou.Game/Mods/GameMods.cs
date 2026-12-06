@@ -381,6 +381,7 @@ sealed class GameMods(GameHost host)
         if (!Mods.Objects.IsEmpty) ui.ModObjects = Mods.Objects;
         if (Mods.ArrangesFactionList) ui.FactionWindow.ArrangeList = Mods.ArrangeFactionList;
         if (Mods.JobTypeTexts.Count > 0) ui.OrdersPanel.JobTypeTexts = Mods.JobTypeTexts;
+        if (Mods.JobTypeLabels.Count > 0) ui.OrdersPanel.JobTypeLabels = Mods.JobTypeLabels;
         foreach (var notice in Mods.Notices) ui.Notice(notice, true);
     }
 

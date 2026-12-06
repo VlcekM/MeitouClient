@@ -150,9 +150,13 @@ public sealed class ModHost
     /// </summary>
     public IReadOnlyList<IUiExtension> UiExtensions => _registry.Ui;
     /// <summary>
-    /// The translations of each custom job type's owning mod (<see cref="ModContext.AddJobType"/>).
+    /// The translations of each custom job type's owning mod (<see cref="ModContext.AddJobType(Data.Gameplay.Ai.TaskType, string)"/>).
     /// </summary>
     internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts => _registry.JobTypeTexts;
+    /// <summary>
+    /// The optional row label callbacks of custom job types (<see cref="ModContext.AddJobType(Data.Gameplay.Ai.TaskType, string, Func{Simulation.Production.PermaJob, string?}?)"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>> JobTypeLabels => _registry.JobTypeLabels;
     /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>

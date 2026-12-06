@@ -560,7 +560,15 @@ public sealed class ModContext
     /// it in its place in the list under Meitou keys (the original's list never holds it), and a load puts it back while the type is registered.
     /// One mod per number, whether claimed as a job or a goal type (a mod may claim one number as both).
     /// </summary>
-    public void AddJobType(Data.Gameplay.Ai.TaskType type, string name)
+    public void AddJobType(Data.Gameplay.Ai.TaskType type, string name) => AddJobType(type, name, null);
+
+    /// <summary>
+    /// A job type of the mod's own (docs/modding.md "Mod jobs") with an optional host-thread <paramref name="label"/> callback (called while a tick
+    /// may be in flight) for the part of the jobs panel row after <paramref name="name"/> (<c>"{name}: {label}"</c>), translated through the mod's
+    /// catalogues and kept on one line. A null or blank return falls through to the engine's target lookup (building, rock, machine, dummy or
+    /// character) and then plain <paramref name="name"/>; a callback that throws is logged once and disabled for the session.
+    /// </summary>
+    public void AddJobType(Data.Gameplay.Ai.TaskType type, string name, Func<Simulation.Production.PermaJob, string?>? label)
     {
         CheckOpen();
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A job type needs a name.", nameof(name));
@@ -568,13 +576,15 @@ public sealed class ModContext
         _registry.CheckJobTypeFree(type, Pending, Id);
         Pending.JobTypes[type] = name;
         Pending.JobTypeTexts[type] = Texts;
+        if (label is not null) Pending.JobTypeLabels[type] = label;
     }
 
     /// <summary>
     /// An offer of one of the mod's job types on the player's buildings (docs/modding.md "Mod jobs"): the right-click menu of a finished building
     /// of the player's faction whose record the offer names shows its caption to a selection holding a character it is for, and choosing it gives
-    /// each such character the job on that building, in the place of the one of that type it held. After the type's <see cref="AddJobType"/>; one
-    /// offer per type. Refused: what <see cref="Simulation.Production.ModJobOffer.Refusal"/> names, a caption that is the label of one of the
+    /// each such character the job on that building, in the place of the one of that type it held. After the type's
+    /// <see cref="AddJobType(Data.Gameplay.Ai.TaskType, string)"/>; one offer per type. Refused: what
+    /// <see cref="Simulation.Production.ModJobOffer.Refusal"/> names, a caption that is the label of one of the
     /// game's own verbs, and a building that is no BUILDING of the loaded data.
     /// </summary>
     public void AddJobOffer(Simulation.Production.ModJobOffer offer)

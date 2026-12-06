@@ -1138,7 +1138,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`SquadGoals.Working`, `IsMine`: NPC looting, the medic and splint finders, captive exports, production errands) then skip the mod's targets
   too. It chooses nothing and starts nothing. `Publish` only reads the world, in a fixed order: the claims steer later starts, so they must be
   the same on every run. A throw is not caught as a mod fault: the world's end of tick and the engine's finders call it.
-- **Mod jobs:** `AddJobType(type, name)` claims a task type number from 1000 up (`SimulationExtensions.FirstModCode`; the game's tasks stay
+- **Mod jobs:** `AddJobType(type, name)` (or `AddJobType(type, name, label)` with an optional `Func<PermaJob, string?>` run on the host's thread
+  while a tick may be in flight, for the part of the jobs panel row after `name`, shown as `"{name}: {label}"`, translated through the mod's
+  catalogues and kept on one line, falling through to the engine's target lookup and plain `name` when null or blank, logged once and disabled for
+  the session on a throw) claims a task type number from 1000 up (`SimulationExtensions.FirstModCode`; the game's tasks stay
   below it; one mod per number, also refused when another mod holds it as a goal type; a mod may hold one number as both). The mod
   puts such jobs in `CharacterCold.Jobs` and runs them itself (an `IJobSource` its system registers, Chooser goals and jobs below); like the
   game's jobs, they are worked only while the character's jobs switch is on. Taking a mod job off the list does not stop a task the mod already
@@ -1242,7 +1245,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   takes it, so a mod stores the text its action gets and echoes it, or sets another (empty to clear). Engine API, not in the original.
   A node's own looks override its style without registering one: `TextScale` (above 0, at most `UiHost.MaxTextScale`, 8), `TextColour`,
   `Opacity` (0 to 1, multiplied into its fill, picture, skin and text and into its children's; a transparent node still takes the pointer) and,
-  on an image, `ImageCrop` (`UiImageCrop.Pixels(x, y, w, h)` or `UiImageCrop.Uv(u0, v0, u1, v1)`, not for a portrait). Inline `#RRGGBB` tags
+  on an image, `ImageCrop` (`UiImageCrop.Pixels(x, y, w, h)` or `UiImageCrop.Uv(u0, v0, u1, v1)`, not for a portrait) and `ImageAngle` (clockwise
+  rotation about the box's centre in radians, finite, 0 upright, not for a portrait). Inline `#RRGGBB` tags
   colour a node's text after them (`##` is a #), as in the game's texts. `Tooltip` is the one-row text the game's tooltip shows while the
   pointer rests on the node (a label or picture under the pointer too), translated as its text; empty: none. A non-finite or out-of-range
   look leaves the contribution out and is reported, as a non-finite placement is. `Animated` lays the overlay out every frame while the node
@@ -2282,9 +2286,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   1000 up, one owning mod per number across both (a mod may claim one number as both, so it can be its goal type and its act-out's row); a job's
   `name` is shown in the jobs panel and on the Goal line (Mod jobs above), a goal's is for log lines and notices (the HUD's Goal line shows the
   AI_TASK record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
-  made, in system order, and calls `Goal(type, IModGoal)` for a goal type and `Jobs(type, IJobSource)` for a job type its mod claimed. A type not
-  claimed, another mod's or registered twice, or a call outside `Register`, throws, and a throw drops everything that system registered, with a
-  log line, and stops the system (Tick systems above). A system added later (`World.AddSystem`) registers job contributors only.
+  made, in system order, and calls `Goal(type, IModGoal)` for a goal type, `Jobs(type, IJobSource)` for a job type its mod claimed, and
+  `JobWork(type, IJobSource)` to add extra fallback work to any job type (a game job such as `TaskType.JobBuilder` or another mod's job). For
+  `JobWork`, the type's own contributor is always asked first, and extra contributors are asked in registration order only when earlier contributors
+  cannot run (or when the type has none), tracking their own running tasks; several mods may register `JobWork` for the same type, each
+  fault-isolated as `Jobs` is, with `Stop` sent only to the contributor that started the task. A type not
+  claimed (for `Goal` or `Jobs`), another mod's or registered twice, or a call outside `Register`, throws, and a throw drops everything that system
+  registered, with a log line, and stops the system (Tick systems above). A system added later (`World.AddSystem`) registers job contributors only.
   - **Who weighs a goal:** a character whose lists hold an AI_TASK of that `enum`: an NPC's running package role list, its race's `AI Goals`, its
     faction's `AI Goals` while its squad runs no contract, or the slave list of the squad it obeys; a player character's faction's `AI Goals`
     (an animal's race's too) and its autonomous squad's package roles (`AiSystem.OwnGoals`, `PlayerOwnGoals`). It is weighed beside the

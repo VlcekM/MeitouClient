@@ -1867,9 +1867,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var cold = table.Cold(slot)!;
             var type = cold.Jobs[k].Type;
             var task = type == TaskType.LootAnimalsJob ? CharacterTask.Loot : CharacterTask.PickUp;
-            if (cold.Running is { Source: TaskSource.Job } run && run.Job == k && run.Task == task
+            if (!world.Decisions.ExtraRuns(world, slot) && cold.Running is { Source: TaskSource.Job } run && run.Job == k && run.Task == task
                 && run.Runs((CharacterTask)table.Next[slot].Task))
+            {
                 return DecisionCheck.Runs;
+            }
             if (cold.Fleeing || !CanCarry(world, cold, type)) return DecisionCheck.No("cannot carry");
             int body;
             if (type == TaskType.LootAnimalsJob) body = cold.Inventory is null ? -1 : owner.FindForage(world, slot, Looting(table));

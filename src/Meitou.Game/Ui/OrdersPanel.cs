@@ -71,6 +71,11 @@ sealed class OrdersPanel(PlayerInterface player)
     internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations>? JobTypeTexts;
 
     /// <summary>
+    /// Optional row label callbacks for custom job types (set by <see cref="Modding.GameMods.ConnectModUi"/>; null without custom labels).
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>>? JobTypeLabels;
+
+    /// <summary>
     /// The code mods' buttons beside the jobs list (docs/modding.md "Character panel lines and job panel buttons").
     /// </summary>
     internal JobModButtons ModButtons { get; } = new(player);
@@ -249,6 +254,19 @@ sealed class OrdersPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// The target label a mod's callback gives for <paramref name="job"/>, in its owning mod's translation when present and kept on one line; null for
+    /// none or blanks.
+    /// </summary>
+    string? ModJobLabel(Simulation.Production.PermaJob job)
+    {
+        if (JobTypeLabels?.GetValueOrDefault(job.Type) is not { } label || label(job) is not { } custom) return null;
+        if (string.IsNullOrWhiteSpace(custom)) return null;
+
+        string translated = JobTypeTexts?.GetValueOrDefault(job.Type) is { } texts ? texts.Text(custom) : custom;
+        return UiHost.OneLine(translated);
+    }
+
+    /// <summary>
     /// A jobs row: the type's text (a mod's job: the name it registered) and the building, town machine, rock, training dummy or character it
     /// targets. The engineer works every site, not the one it was ordered on, so its row is plain "Engineer" (<b>Observed</b> in the original by players, #348/#353).
     /// </summary>
@@ -257,6 +275,8 @@ sealed class OrdersPanel(PlayerInterface player)
         string name = Simulation.Production.PermaJobs.Text(job.Type) ?? ModJobName(job.Type) ?? job.Type.ToString();
         string text = Loc.Tr(name);
         if (job.Type == Data.Gameplay.Ai.TaskType.JobBuilder) return text;
+
+        if (ModJobLabel(job) is { } custom) return text + ": " + custom;
 
         if (job.Site is { } id && player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == id) is { } site)
             return text + ": " + player.Build.ShownSiteName(site);

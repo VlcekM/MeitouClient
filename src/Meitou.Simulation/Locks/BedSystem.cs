@@ -698,9 +698,11 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         {
             var table = world.Characters;
             var c = table.Cold(slot)!;
-            if (c.Running is { Source: TaskSource.Job, Row: TaskType.FindBedAndPutIn } run && run.Job == k
+            if (!world.Decisions.ExtraRuns(world, slot) && c.Running is { Source: TaskSource.Job, Row: TaskType.FindBedAndPutIn } run && run.Job == k
                     && run.Runs((CharacterTask)table.Next[slot].Task))
+            {
                 return DecisionCheck.Runs;
+            }
 
             return owner.BedFor(world, slot) is null ? DecisionCheck.No("no body to put in a bed, or no bed") : DecisionCheck.Run;
         }

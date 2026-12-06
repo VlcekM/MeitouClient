@@ -2594,7 +2594,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             var table = world.Characters;
             var cold = table.Cold(slot)!;
 
-            if (cold.Running is { Source: TaskSource.Job, Row: Data.Gameplay.Ai.TaskType.AttackEnemies } run && run.Job == k
+            if (!world.Decisions.ExtraRuns(world, slot)
+                && cold.Running is { Source: TaskSource.Job, Row: Data.Gameplay.Ai.TaskType.AttackEnemies } run && run.Job == k
                 && run.Runs((CharacterTask)table.Next[slot].Task))
             {
                 return DecisionCheck.Runs;
