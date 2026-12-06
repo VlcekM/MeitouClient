@@ -1214,13 +1214,13 @@ sealed class ProductionWindows(PlayerInterface player)
             Tooltip: "This is the maximum skill a person can train up to using this equipment. For anyone higher it is a waste of time.");
 
     /// <summary>
-    /// The stats lines of a selected machine: the farm's yield and growth rate, the output's progress, then (section 6: slots 155, 154, 153) Workers and
+    /// The stats lines of a selected machine: the farm's yield and growth rate, then (section 6: slots 155, 154, 153) Workers and
     /// Efficiency per <see cref="AddEfficiencyLines"/>, the power lines, and the bench's tech level.
     /// </summary>
     internal void AddMachineLines(MachineSnapshot m, List<PlayerInterface.HudLine> stats, List<PlayerInterface.HudLine> extended, ref string status,
         ref bool bad, RichnessView? rich = null, Simulation.Combat.TurretPanelView? gun = null, bool own = false)
     {
-        AddOutputLines(m, stats, ref status, ref bad, rich);
+        AddProductLines(m, stats, ref status, ref bad, rich);
 
         // RainCollectorBuilding slot 114 (FUN_140301410): unless the output is full, Collecting while it rains, else Not Raining.
         if (m.Efficiency is { Rain: { } rain } && m.Status != 1)
@@ -1269,11 +1269,12 @@ sealed class ProductionWindows(PlayerInterface player)
     static string Percent(float v) => ((int)(Math.Clamp(v, 0, 1) * 100)).ToString(CultureInfo.InvariantCulture) + "%";
 
     /// <summary>
-    /// The status word and the lines of a machine's product: a mine's or rock's status, a farm's yield and growth rate, or the output's stock.
+    /// The status word of a machine's product and a farm's yield and growth rate lines. The output's stock gets no line: no class's slot 40 has
+    /// one (docs/game/ui-screens.md "Selected building"); it shows in the building's window.
     /// </summary>
-    static void AddOutputLines(MachineSnapshot m, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad, RichnessView? rich)
+    static void AddProductLines(MachineSnapshot m, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad, RichnessView? rich)
     {
-        // A mine or rock: the ProductionBuilding status word, and no Output line (the original has none).
+        // A mine or rock: the ProductionBuilding status word.
         if (m.Farm is null && rich is not null && m.Efficiency is { } mine)
             (status, bad) = ProductionStatus(m.Status, mine, m.InputsEmpty);
         else if (m.Farm is { } f)
@@ -1288,7 +1289,7 @@ sealed class ProductionWindows(PlayerInterface player)
             bad = f.Status is FarmStatus.NoWater or FarmStatus.OutputFull;
             FarmPanel.AddStats(m, stats);
         }
-        else if (m.Output is { } o)
+        else if (m.Output is not null)
         {
             // A production machine (refinery, well) reads FUN_140300090's chain; a bench or furnace keeps Meitou's own words for its status.
             if (m.Craft is null && m.Furnace is null && m.Efficiency is { } producer)
@@ -1298,8 +1299,6 @@ sealed class ProductionWindows(PlayerInterface player)
                 status = m.Status switch { 2 => "Working", 1 => "Output full", _ => "Idle" };
                 bad = m.Status == 1;
             }
-
-            stats.Add(new("Output:", $"{o.Name} {Whole(o.Count)}/{Whole(o.Capacity)}", PlayerInterface.MainColour));
         }
     }
 

@@ -2421,9 +2421,6 @@ msgstr "Perfila y tiñe al personaje bajo el cursor, con el color de lo que har�
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Perfila y tiñe el edificio seleccionado, y el edificio bajo el cursor con el color de lo que haría un clic derecho, como un personaje bajo el cursor, salvo mientras se muestra su interior."
 
-msgid "Output:"
-msgstr "Producción:"
-
 msgid "Overlaymaps"
 msgstr "Mapas superpuestos"
 

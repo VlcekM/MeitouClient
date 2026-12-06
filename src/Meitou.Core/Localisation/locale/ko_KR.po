@@ -2421,9 +2421,6 @@ msgstr "커서 아래 캐릭터에 오른쪽 클릭으로 할 동작의 색으�
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "선택된 건물과, 커서 아래 건물에 오른쪽 클릭으로 할 동작의 색으로 윤곽선과 색조를 입힙니다. 커서 아래 캐릭터와 같지만 내부를 표시하는 동안은 제외합니다."
 
-msgid "Output:"
-msgstr "생산:"
-
 msgid "Overlaymaps"
 msgstr "오버레이 맵"
 

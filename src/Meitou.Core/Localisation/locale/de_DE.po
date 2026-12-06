@@ -2421,9 +2421,6 @@ msgstr "Die Figur unter dem Cursor umranden und tönen, in der Farbe dessen, was
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Das ausgewählte Gebäude umranden und tönen, und das Gebäude unter dem Cursor in der Farbe dessen, was ein Rechtsklick tun würde, wie eine Figur unter dem Cursor, außer wenn sein Inneres gezeigt wird."
 
-msgid "Output:"
-msgstr "Ausstoß:"
-
 msgid "Overlaymaps"
 msgstr "Überlagerungskarten"
 

@@ -949,7 +949,10 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   player turret's M is 1 as in Meitou's shot); health is `Machine.Health` (progress / target),
   which also scales production (`WorkFactor`) and the sound efficiency; slot 164 is `Machine.Active` (a BF_LIGHT machine outdoors by day, from `World.Daytime`
   which the host sets from its clock, is inactive: no demand, efficiency 0; indoors = `is interior furniture` and a parent building). Mines and rocks get the header Output full / No workers /
-  Working (plus the power words) and no `Output:` line; other machines keep Meitou's status words and `Output:` line.
+  Working (plus the power words); a bench or furnace keeps Meitou's status words (Working / Output full / Idle). The output's stock has no line in
+  any class's panel (**Verified**: no string of the slot 40 functions above or of slots 186, 155, 154 and 153 names the output item or its amount; and against a 1920x1080
+  shot of the original with a player outpost's complete Grain Silo selected, nothing researched: Info `Town:` then the `Dismantle` button, Stats 1
+  `Workers: 1/1`, `Efficiency: 100%`, `Max efficiency: 100%`); it shows in the building's window.
 - **Window.** Selecting a complete building of the player's faction opens its window (Building slot 38 → `FUN_1406e6640`; one window per
   building, made on first use by slot 48). **Verified** (decompile): `FUN_1405504a0` and `FUN_140729c80` open it only when slot 0x228 (complete)
   is set and the owner faction (slot 0x58) has `+0x250`, so another faction's machine or farm shows its window only through an order (Loot, #1155); a town building of the player's opens its own. Classes from RTTI vtable names, layouts **Verified** (each layout string is referenced only by

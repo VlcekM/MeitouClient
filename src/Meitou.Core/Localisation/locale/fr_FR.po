@@ -2421,9 +2421,6 @@ msgstr "Détoure et teinte le personnage sous le curseur, dans la couleur de ce 
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Détoure et teinte le bâtiment sélectionné, et le bâtiment sous le curseur dans la couleur de ce que ferait un clic droit, comme un personnage sous le curseur, sauf quand son intérieur est affiché."
 
-msgid "Output:"
-msgstr "Production :"
-
 msgid "Overlaymaps"
 msgstr "Cartes superposées"
 

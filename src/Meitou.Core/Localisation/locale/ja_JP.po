@@ -2421,9 +2421,6 @@ msgstr "カーソル下のキャラクターに、右クリックで行う操作
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "選択中の建物と、カーソル下の建物に右クリックで行う操作の色で輪郭と色付けをします。カーソル下のキャラクターと同様ですが、内部表示中は除きます。"
 
-msgid "Output:"
-msgstr "出力："
-
 msgid "Overlaymaps"
 msgstr "オーバーレイマップ"
 

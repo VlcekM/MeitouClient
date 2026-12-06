@@ -4602,9 +4602,6 @@ msgstr "Pronto para colher"
 msgid "Idle"
 msgstr "Ocioso"
 
-msgid "Output:"
-msgstr "Produção:"
-
 msgid "Charge:"
 msgstr "Carga:"
 

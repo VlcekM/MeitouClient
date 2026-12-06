@@ -2421,9 +2421,6 @@ msgstr "Обводить и подсвечивать персонажа под �
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Обводить и подсвечивать выбранное здание и здание под курсором цветом действия правой кнопки, как персонажа под курсором, кроме случаев, когда показан его интерьер."
 
-msgid "Output:"
-msgstr "Выход:"
-
 msgid "Overlaymaps"
 msgstr "Наложенные карты"
 

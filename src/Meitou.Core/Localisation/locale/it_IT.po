@@ -2421,9 +2421,6 @@ msgstr "Contorna e colora il personaggio sotto il cursore, nel colore di ciò ch
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Contorna e colora l'edificio selezionato, e l'edificio sotto il cursore nel colore di ciò che farebbe un clic destro, come un personaggio sotto il cursore, tranne quando ne è mostrato l'interno."
 
-msgid "Output:"
-msgstr "Produzione:"
-
 msgid "Overlaymaps"
 msgstr "Mappe sovrapposte"
 
