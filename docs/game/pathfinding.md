@@ -220,7 +220,9 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
 - Meitou root motion (`AnimationSystem.Relocate`): after the slide, an end point with no stand-on surface (`IsWalkable(x, z, y)`: off the mesh, a drop or step beyond `StandRise`/`StandDrop`) keeps the
   farthest walkable part of the step (bisection) instead of dropping all of it; when no part has one but the ground is within `StandRise`, the step is made (the sweep saw no wall, and the original has no such test), and a body already standing where no surface is (pushed onto a mesh edge or into a hole) is not refused at all
   (**Observed**, a save: characters stood for 10+ ticks with every root step refused; `root-log`: 21 refusals over three fights fell to 1). Standing bodies no longer cut a root step short: the original only pushes
-  overlapping characters apart, which `MovementSystem` separation does.
+  overlapping characters apart, which `MovementSystem` separation does. The step ends on the surface there, else on the ground within `StandRise`,
+  else at its own height (`StepHeight`, engine choice, as a walker leaving a hole keeps its height): a hole furniture cuts in a raised floor has the
+  terrain far under it, and a step following the ground there put the character under the floor (#2024).
 - Meitou fight footwork (`MovementSystem.SlideStep`): a steering fighter's step (with the separation push, else alone) whose end cannot be stood on is
   turned 30° and then 60° either way, shortened by the turn's cosine, and the first that can be stood on is made; on the mesh and in its
   `EdgeTolerance` band alike (engine choice: the footwork step is not swept against the mesh's edges). Before, such a fighter stood still, every tick:

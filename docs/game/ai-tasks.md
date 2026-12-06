@@ -1911,7 +1911,11 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
 - Sitting (**Observed**, decompile and disassembly of `Task_OperateMachine` slots 1 `FUN_14035b430` and 2 `FUN_14035bc90`): for a BF_CHAIR or BF_THRONE
   the sitter's body is put on the seat building's own position (vtable `+0x40`, its node origin, height included) with no offset, then turned to a look
   point. The look point starts as position + orientation × +Z (`UNIT_Z`):
-  a seat faces its +Z.
+  a seat faces its +Z. Slot 2 puts the mover's agent (`FUN_14065dc60`) and the body on the seat's position again each time it runs. Meitou (engine
+  choice): a sitter the AI seated takes no root-motion step (`AnimationSystem.OnSeat`). sleepanim.mod (workshop 2810262017) gives `sitting chair` the clip `sitting_new` with
+  `relocates` true and `loop` false (**Verified**, the merged record under that mod); moved by it, a sitter on an Admag Stationhouse bench went to
+  the terrain 45 under the floor, the bench standing in the hole it cuts in the floor's mesh, and walked back up the ramp to sit again (#2024,
+  **Observed** headless on the report's save under its load order).
 - Seat beds (**Verified**, data probe of the install's mods): Universal Wasteland Expansion's `Bed (job)` is a BF_CHAIR (`sleeping (job)`, `flags` 0,
   clip `sleepinbed`) on the base Bed's mesh and two use nodes. Sat as above, its sitter is on the origin facing +Z, and `sleepinbed`'s `Bip01` side offset
   (-11.8 model X, [locks](locks.md#beds) "Lie spot") lays the body across the foot of the bed (**Observed** in Meitou on a player's save). Meitou's Fixes

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ogre;
 using Meitou.Data.Save;
@@ -126,7 +127,9 @@ sealed class ProbeWorld : IDisposable
         IWalkability walk = nav is null ? new OpenGroundWalkability(height) : new NavAdapter(nav.Walkability);
         var streamer = stream && nav is not null ? new ProbeZoneStreamer(nav, zones) : null;
         var buildings = nav is null ? null : Collision(install, db, levels, height, nav, SavedStart(save));
-        var (world, loaded) = MakeWorld(data, walk, save, seed, streamer, buildings);
+        var assets = new AssetLocator(install);
+        var clips = AnimationLengths.Load(install.Root, db, name => assets.Find(name));
+        var (world, loaded) = MakeWorld(data, walk, save, seed, streamer, buildings, clips);
         if (nav is not null) AddPlayerSites(db, world, nav);
         if (nav is not null) GiveGateCodes(world, nav);
         if (streamer is null) PrepareAsTheLoad(world, save);
@@ -275,14 +278,16 @@ sealed class ProbeWorld : IDisposable
 
     /// <summary>
     /// The world on one thread with paths found at once, the save loaded into it and the camera focus on the player's squad leader;
-    /// <paramref name="streamer"/> gates its population's zones before the load; <paramref name="buildings"/> is the buildings' collision (null: none).
-    /// Returns the world and what the load made of the save.
+    /// <paramref name="streamer"/> gates its population's zones before the load; <paramref name="buildings"/> is the buildings' collision (null: none);
+    /// <paramref name="clips"/> the clips' lengths and root tracks as the game's boot reads them, so relocating clips move their characters here too
+    /// (#2024: a mod's sitting clip). Returns the world and what the load made of the save.
     /// </summary>
     static (World World, LoadedSave Loaded) MakeWorld(PopulationData data, IWalkability walk, SaveGame save, ulong seed,
-        ProbeZoneStreamer? streamer, Meitou.Simulation.Ragdolls.IRagdollEnvironment? buildings)
+        ProbeZoneStreamer? streamer, Meitou.Simulation.Ragdolls.IRagdollEnvironment? buildings, AnimationLengths clips)
     {
         var options = new StandardSystemOptions
         {
+            AnimationLengths = clips,
             SynchronousPaths = true,
             Dialogue = new Meitou.Simulation.Dialogue.DialogueSettings { AmbientEvents = true },
             Population = new PopulationSettings { Background = false },

@@ -660,7 +660,7 @@ public sealed class AnimationSystem(
             var view = ViewOf(world, id, cold, dt);
             var task = (CharacterTask)next[i].Task;
             var root = Update(a, cold, speed, dt, world.Seed, Rng.Key(id), world.Tick, wantedLower, wantedUpper, view, task, ragdoll, approaching);
-            if (root != Vector2.Zero) Relocate(world, i, ref next[i], root);
+            if (root != Vector2.Zero && !OnSeat(task, cold)) Relocate(world, i, ref next[i], root);
             bool drawTurns = cold.InCombat && !approaching && cold.CarriedBy.IsNone;
             bool free = cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && cold.ModHold is null
                 && cold.Medical is not { Incapacitated: true };
@@ -903,6 +903,14 @@ public sealed class AnimationSystem(
     }
 
     /// <summary>
+    /// Whether the character sits on a chair or throne the AI seated it on. Its relocating clips do not move it (engine choice): the original's sit
+    /// task puts the body back on the seat's position whenever it runs (docs/game/ai-tasks.md "Sitting"), so a mod's sitting clip with
+    /// <c>relocates</c> leaves the sitter there. Moved, it left the seat for the ground under the floor, the seat standing in the hole it cuts in
+    /// the floor's mesh (#2024).
+    /// </summary>
+    static bool OnSeat(CharacterTask task, CharacterCold cold) => task == CharacterTask.Rest && cold.Ai?.SitClip is not null;
+
+    /// <summary>
     /// Whether the ground at (x, z) is within a step of <paramref name="y"/>, so that a root-motion step ending off the mesh is not over a drop or
     /// against a rise.
     /// </summary>
@@ -933,15 +941,24 @@ public sealed class AnimationSystem(
         if (unwalkable && walk.IsWalkable(c.Position.X, c.Position.Z, c.Position.Y))
             unwalkable = StepToSurface(walk, c.Position, moved, out made, out x, out z);
         // Standing where no surface is (pushed onto a mesh edge, in a hole), the end point cannot be worse: the move is made (the height follows
-        // the ground).
+        // the ground at hand, StepHeight).
         else unwalkable = false;
 
         var blocked = made != block.Step ? RootBlock.Wall : RootBlock.None;
         RootClamp?.Invoke(self, c.Position, wanted, unwalkable ? Vector2.Zero : made, blocked, unwalkable);
         if (unwalkable) return;
 
-        c.Position = new Vector3(x, walk.GroundHeight(x, z, c.Position.Y), z);
+        c.Position = new Vector3(x, StepHeight(walk, x, z, c.Position.Y), z);
     }
+
+    /// <summary>
+    /// The height a root-motion step ends at: the surface it stands on there, else the ground when that is within a step (bare terrain off the
+    /// mesh), else its own height <paramref name="y"/>. A hole furniture cuts in a raised floor has the terrain far under it, and a step made inside
+    /// it keeps the floor's height, as a walker leaving the hole does (<see cref="MovementSystem"/>'s placement; engine choice): following the ground
+    /// there put the character under the floor (#2024).
+    /// </summary>
+    static float StepHeight(IWalkability walk, float x, float z, float y) =>
+        walk.IsWalkable(x, z, y) || GroundNear(walk, x, z, y) ? walk.GroundHeight(x, z, y) : y;
 
     /// <summary>
     /// A root-motion step <paramref name="moved"/> from <paramref name="from"/> whose end point has no surface: the part of it that is kept
