@@ -162,7 +162,7 @@ navmesh forgets a goal found unreachable after `UnreachableSeconds` (10) of game
 
 Determinism tests use synchronous services; the headless probes' building collision too
 (`RagdollGeometry.Synchronous`): with zones gathered on a worker, whether a zone was in by a tick depended on the machine's load, and a sight ray it
-blocks changed the look (**Observed**, #803's save, 300 + 1500 ticks: 2 runs in 48 under load ended on the hash every synchronous run gives). `PathService` runs 2-4 threads (a quarter of the cores) and drops a
+blocks changed the look (**Observed**, #803's save, 300 + 1500 ticks: 2 runs in 48 under load ended on the hash every synchronous run gives). `PathService` runs 2-4 threads (a quarter of the cores) taking requests within 1000 units first, plus one taking only those, and drops a
 request its character replaced before a thread took it up; F12's sim rows show the requests waiting.
 
 `StateHash` is ordered, includes slot/generation/free-list and hashed subsystem state, normalizes
