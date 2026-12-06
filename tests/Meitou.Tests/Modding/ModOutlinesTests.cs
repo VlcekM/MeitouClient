@@ -91,6 +91,26 @@ public class ModOutlinesTests
     }
 
     /// <summary>
+    /// The outline masks project as the scene's object pass does: a vertex less the eye through the mask's matrix lands where the world vertex
+    /// lands through the camera's view and projection.
+    /// </summary>
+    [Fact]
+    public void Outline_masks_project_vertices_relative_to_the_eye()
+    {
+        var eye = new Vector3(-51320, 900, 20581);
+        var view = Matrix4x4.CreateLookAt(eye, new Vector3(-51320, 138, 21081), Vector3.UnitY);
+        var viewProjection = view * Matrix4x4.CreatePerspectiveFieldOfView(1, 16 / 9f, 1, 5000);
+        var world = new Vector3(-51300, 140, 21000);
+
+        var expected = Vector4.Transform(new Vector4(world, 1), viewProjection);
+        var drawn = Vector4.Transform(new Vector4(world - eye, 1), WorldObjectRenderer.EyeRelative(viewProjection, eye));
+
+        Assert.Equal(expected.X / expected.W, drawn.X / drawn.W, 3);
+        Assert.Equal(expected.Y / expected.W, drawn.Y / drawn.W, 3);
+        Assert.Equal(expected.Z / expected.W, drawn.Z / drawn.W, 3);
+    }
+
+    /// <summary>
     /// A mask's keys in order, joined with commas.
     /// </summary>
     static string Joined(HashSet<string> keys) => string.Join(",", keys.Order());

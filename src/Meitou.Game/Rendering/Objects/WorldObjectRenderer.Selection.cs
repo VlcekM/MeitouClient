@@ -175,10 +175,23 @@ public sealed partial class WorldObjectRenderer
     /// </summary>
     static ViewConstants SelectionView(Matrix4x4 viewProjection, Vector3 eye, float floor)
     {
-        var view = new ViewConstants { ViewProjection = viewProjection, Eye = eye, LightDir = Vector3.UnitY, CutVolumes = 1 };
+        var view = new ViewConstants
+        {
+            ViewProjection = EyeRelative(viewProjection, eye),
+            Eye = eye,
+            LightDir = Vector3.UnitY,
+            CutVolumes = 1,
+        };
         view.CutRanges[0] = new Vector4(0, 0, float.MinValue, floor + FloorClearance);
         return view;
     }
+
+    /// <summary>
+    /// <paramref name="viewProjection"/> (a world view's, with its translation) for the object programs, which project a vertex less the eye
+    /// (BuildingLodShaders, docs/render-objects.md "Precision"), as <see cref="Draw"/> gives them: without this the mask drew every object
+    /// displaced by the eye's position, off the picture, so no building or object outline ever showed.
+    /// </summary>
+    internal static Matrix4x4 EyeRelative(Matrix4x4 viewProjection, Vector3 eye) => Matrix4x4.CreateTranslation(eye) * viewProjection;
 
     /// <summary>
     /// The mask's instances' bounding spheres and the planes round them, as the characters' masks have theirs.
