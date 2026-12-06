@@ -4,11 +4,18 @@ namespace Meitou.Game.Host;
 
 /// <summary>
 /// A debug log written off the thread that logs (log_actions.txt from the tick, log_dialogue.txt from the frame): a line only joins a queue, and at
-/// <see cref="Flush"/> a thread of its own writes the queue to the file in one write. The file is a <see cref="GameLog"/>, kept the same way (cut
-/// past 10 MiB, each write forced to the disk); written a line at a time from the tick, a slow write held the tick.
+/// <see cref="Flush"/> a thread of its own writes the queue to the file in one write, at most one every <see cref="WriteEvery"/>. The file is a
+/// <see cref="GameLog"/>, kept the same way (cut past 10 MiB, each write forced to the disk); written a line at a time from the tick, a slow write
+/// held the tick.
 /// </summary>
 sealed class QueuedLog : TextWriter
 {
+    /// <summary>
+    /// The least time between two writes of the queue: the action log has lines at most ticks, and each write is forced to the disk. A crash .NET
+    /// cannot catch loses the lines queued since the last write, at most this long.
+    /// </summary>
+    static readonly TimeSpan WriteEvery = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// The file the queue is written to, by <see cref="Drain"/> (or, as the game ends on an exception, by <see cref="WriteOnCrash"/>).
     /// </summary>
@@ -29,6 +36,10 @@ sealed class QueuedLog : TextWriter
     /// Set at <see cref="Flush"/> and on dispose, waking <see cref="Drain"/>; never disposed, so a flush after the log's dispose does nothing.
     /// </summary>
     readonly AutoResetEvent _flushed = new(false);
+    /// <summary>
+    /// Set on dispose, ending the writing thread's wait between two writes (<see cref="WriteEvery"/>); never disposed, as <see cref="_flushed"/>.
+    /// </summary>
+    readonly ManualResetEventSlim _closing = new(false);
     /// <summary>
     /// The thread that writes the queue.
     /// </summary>
@@ -100,7 +111,8 @@ sealed class QueuedLog : TextWriter
     public override void Flush() => _flushed.Set();
 
     /// <summary>
-    /// The writing thread: at each flush, takes the queue and writes it to the file in one write; on dispose writes what is left and ends.
+    /// The writing thread: at a flush, takes the queue and writes it to the file in one write, then waits <see cref="WriteEvery"/> before the next;
+    /// on dispose writes what is left and ends.
     /// </summary>
     void Drain()
     {
@@ -108,6 +120,8 @@ sealed class QueuedLog : TextWriter
         {
             _flushed.WaitOne();
             if (WritePending()) return;
+
+            _closing.Wait(WriteEvery);
         }
     }
 
@@ -159,6 +173,7 @@ sealed class QueuedLog : TextWriter
             }
 
             AppDomain.CurrentDomain.UnhandledException -= WriteOnCrash;
+            _closing.Set();
             _flushed.Set();
             _thread.Join();
             _file.Dispose();

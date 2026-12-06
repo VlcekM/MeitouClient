@@ -2840,18 +2840,23 @@ log.txt between ticks. Each line is a category, the game day, hour and tick, the
 
 ### Action log
 
-**Engine** (a debugging aid, off by default; `--action-log off|squad|everyone`, F10 "Action log"). `ActionLog` writes `log_actions.txt`
+**Engine** (a debugging aid, `everyone` by default; `--action-log off|squad|everyone`, F10 "Action log"). `ActionLog` writes `log_actions.txt`
 beside log.txt, so a log sent with a report has it at hand, kept like log.txt (`GameLog`, cut past 10 MiB). At each tick boundary
 (`World.RunTick`'s end and the orders given while paused), every followed awake character whose task or task provenance
 (`CharacterCold.Running`) changed gets a line: the task left, why (`TaskStart.End`'s reason,
 else replaced, or ended by its own system), the task taken up and the start's source, row, job, target and site. Squad follows the player's
-characters and adds the decision step's trace of that tick (it turns `DecisionSystem.Tracing` on); everyone adds every NPC and animal (in a town,
-about 650 lines a minute), and for each character whose goal lists weigh 148 a line whenever where that goal stands changes at a rescue beat
+characters and adds the decision step's trace of that tick (it turns `DecisionSystem.Tracing` on); everyone follows every character, NPCs and
+animals too, without the traces, and adds for each character whose goal lists weigh 148 a line whenever where that goal stands changes at a rescue beat
 (`AiMind.BedRescueNote`, set by `RescueGoals`' look, neither saved nor hashed): "rescue 148, not eligible: ..." (not able to lift, nobody is
 down, no downed ally its finder takes, the ally found is one it would not lay in a bed, no bed for it), "wanted, not chosen: its goal is ..." or
-"chosen, lifting". It only reads the world. Its lines, like
-log_dialogue.txt's, only join a queue that a thread of its own writes to the file (`QueuedLog`), so the tick never waits on the disk; as the game ends
-on an exception, the queue is written at once.
+"chosen, lifting". A character's line equal to its last one, or to the one before it (two lines by turns), within 300 ticks of its last line
+is counted instead of written (`ActionLogRepeats`); the count is one line ("its last line 12 more times, last at tick 4810") when another line
+breaks the run or 300 ticks after the run began, and the next line is then written in full. It only reads the world. Its lines, like
+log_dialogue.txt's, only join a queue that a thread of its own writes to the file at most once a second (`QueuedLog`), so the tick never waits on
+the disk; as the game ends on an exception, the queue is written at once (a crash .NET cannot catch loses up to that second).
+**Verified** (headless probe, 9000 ticks, everyone): the log's step takes 10 to 20 µs of a 3.5 to 5.9 ms tick; a town scene with 346 awake
+characters writes about 3 MB an hour of play at 1x and a base with 18 player characters and a fight about 5 MB (29 MB with every line and
+the traces written), which gzip (the feedback upload) shrinks about 14 times.
 
 ## Town house purchases
 

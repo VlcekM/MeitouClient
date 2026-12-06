@@ -1911,8 +1911,9 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// <see cref="FindBed"/> for a carrier: a character that is not the player's and whose squad has no town takes only beds of its own faction or
     /// an ally's within <see cref="BedSearchRange"/> (<see cref="OutOfTownlessReach"/>, the limit of the AI's sleep search,
-    /// <c>AiSystem.SpareBed</c>), and never one of the player's (engine choice: a roaming squad does not fill the player's beds with its wounded).
-    /// Any other character searches as <see cref="FindBed"/> does (a squad with a town keeps to its town's beds, which no player bed is).
+    /// <c>AiSystem.SpareBed</c>), and never one of the player's (engine choice: a roaming squad does not fill the player's beds with its wounded);
+    /// both are the search's refusals, which a bed filter (<see cref="IBedFilter"/>) may admit. Any other character searches as
+    /// <see cref="FindBed"/> does (a squad with a town keeps to its town's beds, which no player bed is).
     /// </summary>
     public Fixture? FindBedInReach(World world, int slot, FactionRelations relations, Func<Fixture, bool>? skip = null)
     {
@@ -1922,8 +1923,7 @@ public sealed partial class FixtureRegistry
         var p = world.Characters.Next[slot].Position;
         var at = new Vector2(p.X, p.Z);
         int player = world.Player.Faction;
-        return FindBed(world, slot, relations,
-            f => skip?.Invoke(f) == true || f.Owner >= 0 && f.Owner == player || OutOfTownlessReach(at, c.Faction, relations, f));
+        return FindBed(world, slot, relations, skip, f => f.Owner >= 0 && f.Owner == player || OutOfTownlessReach(at, c.Faction, relations, f));
     }
 
     /// <summary>

@@ -349,9 +349,10 @@ public sealed class SquadAutonomy(PopulationData data)
     /// <summary>
     /// The bed a player character takes in a home without bed spots of its own (a player-built building, a town house furnished by the player):
     /// the complete beds placed in it (<see cref="BuildSite.Parent"/>) in creation order, one per member; null for an NPC, or for a member past
-    /// its beds (the bed search stands in, <see cref="Locks.FixtureRegistry.FindBed"/>).
+    /// its beds or one whose bed a bed filter refuses it (<see cref="Locks.IBedFilter"/>, the sleeper in <paramref name="slot"/>; the bed search
+    /// stands in, <see cref="Locks.FixtureRegistry.FindBed"/>).
     /// </summary>
-    internal static Locks.Fixture? HomeBed(World world, TownBuilding home, AiMind mind)
+    internal static Locks.Fixture? HomeBed(World world, TownBuilding home, AiMind mind, int slot)
     {
         if (!mind.Player) return null;
 
@@ -360,7 +361,7 @@ public sealed class SquadAutonomy(PopulationData data)
         foreach (var site in world.Buildings.All)
         {
             if (site.Parent != id || !site.Complete || world.Fixtures.Find(site.Id + "@bed0") is not { Kind: Locks.FixtureKind.Bed } bed) continue;
-            if (left-- == 0) return bed;
+            if (left-- == 0) return world.BedFilters.Pass(world, slot, bed, true) ? bed : null;
         }
 
         return null;

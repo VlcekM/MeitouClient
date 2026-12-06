@@ -507,20 +507,21 @@ public sealed class ModContext
     /// <summary>
     /// A named, timed status effect (docs/modding.md "Status effects"): the mod's systems put it on and take it off characters with
     /// <see cref="Simulation.Bodies.StatusEffect.Apply"/> and <see cref="Simulation.Bodies.StatusEffect.Remove"/>; the game shows it on the HUD's
-    /// State line, adds its stat amounts while it lasts, ends it when its time runs out and saves it with the character. Its stat amounts are copied
-    /// here. An id another effect has refuses it.
+    /// State line, adds its stat amounts and terms while it lasts, ends it when its time runs out and saves it with the character. Its stat amounts
+    /// and terms are copied here. An id another effect has refuses it.
     /// </summary>
     public Simulation.Bodies.StatusEffect AddStatusEffect(Simulation.Bodies.StatusEffect effect)
     {
         CheckOpen();
         ArgumentNullException.ThrowIfNull(effect);
-        // The stat amounts are copied now: a later change of the mod's list, even inside Initialize, does nothing.
+        // The stat amounts and terms are copied now: a later change of the mod's lists, even inside Initialize, does nothing.
         Simulation.Bodies.StatusEffectModifier[]? modifiers = effect.Modifiers is null ? null : [.. effect.Modifiers];
-        var asked = modifiers is null ? effect : effect with { Modifiers = modifiers };
+        Simulation.Bodies.StatusEffectTerm[]? terms = effect.Terms is null ? null : [.. effect.Terms];
+        var asked = effect with { Modifiers = modifiers!, Terms = terms! };
         if (Simulation.Bodies.StatusEffects.Refusal(asked, Pending.StatusEffects.Select(p => p.Effect)) is { } refusal)
             throw new ArgumentException(refusal, nameof(effect));
 
-        Pending.StatusEffects.Add((effect, modifiers!));
+        Pending.StatusEffects.Add((effect, modifiers!, terms!));
         return effect;
     }
 
@@ -540,15 +541,16 @@ public sealed class ModContext
     /// <summary>
     /// A right click on an item of <paramref name="record"/> (an item record's string id) in a player character's own inventory window, with no
     /// other character's window open (docs/modding.md "Item use"): <paramref name="handler"/> runs in a serial step of the tick and may change the
-    /// world. It returns true when it used the click (removing a used-up item itself), false to let the click equip or move the item as usual. One
-    /// mod per record; a throw is logged and leaves the item where it is.
+    /// world. It returns true when it used the click (removing a used-up item itself), false to let the click equip or move the item as usual.
+    /// Several mods may handle one record, asked in load order until one uses the click; one mod registers a record once. A throw is logged and
+    /// leaves the item where it is.
     /// </summary>
     public void AddItemUse(string record, ItemUseHandler handler)
     {
         CheckOpen();
         ArgumentNullException.ThrowIfNull(handler);
         if (string.IsNullOrWhiteSpace(record)) throw new ArgumentException("An item use needs a record id.", nameof(record));
-        _registry.CheckItemUseFree(record, Pending, Id);
+        ModRegistry.CheckItemUseFree(record, Pending, Id);
         Pending.ItemUses[record] = handler;
     }
 
@@ -976,8 +978,8 @@ public sealed class ModContext
     /// <summary>
     /// Claims the WORLD_EVENT_STATE <paramref name="record"/> (docs/modding.md "World states"): while the mod has set a value on it in a world
     /// (<see cref="Simulation.Factions.ModWorldState.Set"/>, in a serial phase), every data record that tests the state reads that value; until then,
-    /// and without the mod, its own conditions answer. The values are saved in the mod's save data. A record that is no WORLD_EVENT_STATE, or one
-    /// another mod claimed, refuses the mod.
+    /// and without the mod, its own conditions answer. The values are saved in the mod's save data. Several mods may claim one state: the latest in
+    /// load order that has a value set answers. A record that is no WORLD_EVENT_STATE, or one this mod claimed already, refuses the mod.
     /// </summary>
     public Simulation.Factions.ModWorldState AddWorldState(string record)
     {
@@ -985,7 +987,7 @@ public sealed class ModContext
         ArgumentNullException.ThrowIfNull(record);
         if (Data.Find(record) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.WorldEventState })
             throw new ArgumentException($"'{record}' is not a WORLD_EVENT_STATE of the loaded data.", nameof(record));
-        _registry.CheckWorldStateFree(record, Pending, Id);
+        ModRegistry.CheckWorldStateFree(record, Pending, Id);
 
         var state = new Simulation.Factions.ModWorldState(Id, record);
         Pending.WorldStates.Add(state);
