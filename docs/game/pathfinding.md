@@ -46,7 +46,12 @@ the posture is 1 (staying low), then 5 when medical `+0x160` (a leg down) is set
 **Verified** (nav agent `FUN_140147ca0` / `FUN_140147fd0`, `FUN_140144440`): the agent's velocity moves toward the wanted one by at most
 a × dt, a = RACE `pathfind acceleration` (Havok units, ×10 in world units; 24 for people, so about 0.2 s to full speed; 3 Murloc, 200 wasps),
 lerp(age, 3a, a); it brakes before corners and its last point to sqrt(2 a d) and snaps onto the goal, arriving within 1 unit; a goal another
-body covers ends the walk short. **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
+body covers ends the walk short. Arrival also needs the goal's floor (**Verified**, decompile `FUN_140144440`, the constant from the exe): within
+0.1 Havok units on X/Z, the agent arrives only on the goal's own face or within 1 Havok unit (10 units) of its height. Meitou
+(`MovementSystem.OnEndFloor`, `FinalRise`): within 10 in height, or on the layer the goal is on there (the same surface found from either height;
+Meitou's path keeps no faces). One at its goal on X/Z but on another floor stands and asks for its whole path again, at most every 2 s
+(`LeftUnderEnd`, engine choice; **Observed**, #2051's save: counted as arrived, a follower that had walked off the Ancient Lab's ramp stood on the
+level below, under its leader, for good). **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
 follows sqrt(2 a d) to a stop, 61 u/s with 8.9 left, 42 at 3.9, 22 at 0.9, 6 just before stopping, about 1.1 s from 230 u/s. Meitou
 (`MovementSystem.StopSpeed`) takes sqrt(2 a d) for the distance left after the tick's step, -a dt + sqrt((a dt)² + 2 a d): taken at the tick's start
 the 30 Hz step lagged the curve and a walker reached its goal at ~36 u/s and stopped dead (#742). A re-issued order within 2 units of the last goal is ignored. Facing is instantaneous; the drawn node turns after it at a limited rate ([animation](../animation.md):

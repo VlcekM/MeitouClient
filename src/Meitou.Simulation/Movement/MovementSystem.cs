@@ -1800,6 +1800,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float FinalArrive = 1;
 
     /// <summary>
+    /// How near in height a walker at the last point of its path must be to arrive when not on the point's own layer (<b>Verified</b>, the nav
+    /// agent's <c>FUN_140144440</c>: 1 Havok unit, 10 units; <see cref="OnEndFloor"/>).
+    /// </summary>
+    public const float FinalRise = 10;
+
+    /// <summary>
     /// How far short of a corner the nav agent's braking starts beyond its stopping distance, and the length its turn term stands for (both 0.1 and 1
     /// Havok unit).
     /// </summary>
@@ -2277,7 +2283,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         Vector3 waypoint;
         Vector2 to;
         float dist;
-        bool last, reached;
+        bool last, reached, offFloor = false;
 
         do
         {
@@ -2292,10 +2298,19 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             var next = last ? waypoint : cold.Path[n.PathCursor + 1];
             bool climbs = MathF.Abs(next.Y - p.Position.Y) > CorridorSlack;
             float cornerPass = climbs ? MathF.Min(pass, ArriveRadius * 0.5f) : pass;
-            reached = occupied || dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass)
-                && (last || dist <= CornerReach || Cuts(walk, p.Position, next, climbs, pass))
-                || !last && CarriedPast(walk, p, to, dist, next, climbs, pass)
-                || !last && AtFeet(p.Position, next);
+            bool near = dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass);
+            if (last)
+            {
+                bool there = occupied || near;
+                reached = there && OnEndFloor(walk, p.Position, waypoint);
+                offFloor = there && !reached;
+            }
+            else
+            {
+                reached = near && (dist <= CornerReach || Cuts(walk, p.Position, next, climbs, pass))
+                    || CarriedPast(walk, p, to, dist, next, climbs, pass)
+                    || AtFeet(p.Position, next);
+            }
 
             if (reached)
             {
@@ -2306,6 +2321,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
         }
         while (reached && !last);
+
+        if (offFloor)
+        {
+            LeftUnderEnd(world, ref n, cold, ref s);
+            return;
+        }
 
         if (!reached)
         {
@@ -2326,6 +2347,31 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+    }
+
+    /// <summary>
+    /// Whether a walker at its path's end on X/Z stands on the end's floor: within <see cref="FinalRise"/> of its height, or on the layer the end is on
+    /// there (the same surface found from either height). The original's agent arrives only on the goal's own face or within 1 Havok unit of its
+    /// height (<c>FUN_140144440</c>, <b>Verified</b>, decompile; the constant from the exe); Meitou's path keeps no faces, so the layer stands in
+    /// for the face (engine reading).
+    /// </summary>
+    static bool OnEndFloor(IWalkability walk, Vector3 at, Vector3 end)
+    {
+        if (MathF.Abs(at.Y - end.Y) < FinalRise) return true;
+
+        float own = walk.GroundHeight(end.X, end.Z, at.Y);
+        return MathF.Abs(own - walk.GroundHeight(end.X, end.Z, end.Y)) < FinalRise;
+    }
+
+    /// <summary>
+    /// A walker at its path's end on X/Z but on another floor (under it or over it; the original's agent does not arrive there either) stands and
+    /// asks for the whole way again from where it is, at most every <see cref="ProvisionalRepathSeconds"/> (engine choice: counted as arrived, a
+    /// follower that had walked off a ramp stood on the level below, under its leader, for good, <b>Observed</b> on #2051's save).
+    /// </summary>
+    static void LeftUnderEnd(World world, ref CharacterHot n, CharacterCold cold, ref StepState s)
+    {
+        (s.Dir, s.Desired) = (Vector2.Zero, 0);
+        if (world.Tick >= cold.ProvisionalRepathTick) Reroute(world, ref n, cold, now: true);
     }
 
     /// <summary>
