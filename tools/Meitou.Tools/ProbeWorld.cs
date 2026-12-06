@@ -129,7 +129,7 @@ sealed class ProbeWorld : IDisposable
         var buildings = nav is null ? null : Collision(install, db, levels, height, nav, SavedStart(save));
         var assets = new AssetLocator(install);
         var clips = AnimationLengths.Load(install.Root, db, name => assets.Find(name));
-        var (world, loaded) = MakeWorld(data, walk, save, seed, streamer, buildings, clips);
+        var (world, loaded) = MakeWorld(data, levels, walk, save, seed, streamer, buildings, clips);
         if (nav is not null) AddPlayerSites(db, world, nav);
         if (nav is not null) GiveGateCodes(world, nav);
         if (streamer is null) PrepareAsTheLoad(world, save);
@@ -280,9 +280,10 @@ sealed class ProbeWorld : IDisposable
     /// The world on one thread with paths found at once, the save loaded into it and the camera focus on the player's squad leader;
     /// <paramref name="streamer"/> gates its population's zones before the load; <paramref name="buildings"/> is the buildings' collision (null: none);
     /// <paramref name="clips"/> the clips' lengths and root tracks as the game's boot reads them, so relocating clips move their characters here too
-    /// (#2024: a mod's sitting clip). Returns the world and what the load made of the save.
+    /// (#2024: a mod's sitting clip); <paramref name="levels"/> give the towns the save lacks their state, as the game's load. Returns the world and
+    /// what the load made of the save.
     /// </summary>
-    static (World World, LoadedSave Loaded) MakeWorld(PopulationData data, IWalkability walk, SaveGame save, ulong seed,
+    static (World World, LoadedSave Loaded) MakeWorld(PopulationData data, WorldLevelData levels, IWalkability walk, SaveGame save, ulong seed,
         ProbeZoneStreamer? streamer, Meitou.Simulation.Ragdolls.IRagdollEnvironment? buildings, AnimationLengths clips)
     {
         var options = new StandardSystemOptions
@@ -298,7 +299,8 @@ sealed class ProbeWorld : IDisposable
         if (walk is Meitou.Simulation.Locks.IDoorGate doors) world.Fixtures.Doors = doors;
         streamer?.Attach(world);
 
-        var loaded = SaveLoader.Load(world, save, data, new SaveLoadOptions { Appearances = data.Appearances });
+        var loadOptions = new SaveLoadOptions { Appearances = data.Appearances, Placements = [.. levels.Towns()], Levels = levels };
+        var loaded = SaveLoader.Load(world, save, data, loadOptions);
         if (LeaderSlot(world) is null) WarnNoLeader(loaded);
 
         world.Commands.Enqueue(new FocusCommand(FocusOf(world, save)) { Tick = world.Tick });

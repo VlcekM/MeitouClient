@@ -562,9 +562,14 @@ saved look.
 
 ### NPC platoons (Meitou mapping)
 
+A load first gives each placed town the save has no state of a fresh one with its level state's handle, as the import does (`SaveLoader.AddLackingTowns`):
+without one nothing of the town is saved (`started`, discovery, its residents' `hometown`), so it made its residents again at every load. **Observed** (#2047,
+a reporter's save made under a mod that placed the towns under other instance ids, then loaded without it): 94 placed towns had no state, and a Waystation
+had four sets of residents, one per load.
+
 Every saved NPC platoon with a `basetown` naming a placed town is restored (a characterless town-bound one is skipped). Its town is the one its `hometown` handle
-names when that town is the `basetown` (or was replaced by it), else the first placed town of that TOWN: several placements share one TOWN (the four Waystations of
-`44854-rebirth.mod`; issue #630, where the first-match rule homed another Waystation's residents 36 km away and they walked off). A `basetown` that is a TOWN
+names when that town is the `basetown` (or was replaced by it), else the placed town of that TOWN nearest the platoon (engine choice): several placements share
+one TOWN (the four Waystations of `44854-rebirth.mod`; #630 and #2047, where a first-match rule homed another Waystation's residents far away). A `basetown` that is a TOWN
 no placed town is now (an older version of a town that changed since) leaves the platoon its `hometown` town's, whose activation then refuses it. An empty
 `basetown` is the `hometown` town's own, as the activation reads it ([Keep test](../game/factions-squads-towns.md)). **Observed** (#1271, a reporter's
 modded save): captives the original split off town squads have their town's `hometown` and no `basetown`. A platoon running `CAPTURED_NPC`, which the split

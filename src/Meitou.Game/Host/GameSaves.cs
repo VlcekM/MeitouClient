@@ -480,7 +480,14 @@ sealed class GameSaves(GameHost host)
                 if ((options & ImportOptions.ResetPositions) != 0 && host.Nav is not null && read!.IsCompletedSuccessfully)
                     SaveImport.PlaceOnGround(read.Result, host.Nav.Walkability.GroundHeight);
                 return SwapInSave(read!, interactive: true, out summary,
-                    new SaveLoadOptions { Appearances = data.Appearances, ResetRelations = (options & ImportOptions.Relations) == 0 }, prepared,
+                    new SaveLoadOptions
+                    {
+                        Appearances = data.Appearances,
+                        ResetRelations = (options & ImportOptions.Relations) == 0,
+                        Placements = host.TownPlacements,
+                        Levels = host.SaveLevels,
+                    },
+                    prepared,
                     WorldStartKind.Import, rollback);
             }),
             SceneTransitions.Stage("finishing", () =>
@@ -532,6 +539,12 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
+    /// A plain load's options: the data's looks, and the town placements and levels a town the save lacks takes a fresh state from.
+    /// </summary>
+    SaveLoadOptions DefaultLoadOptions(PopulationData data) =>
+        new() { Appearances = data.Appearances, Placements = host.TownPlacements, Levels = host.SaveLevels };
+
+    /// <summary>
     /// The full path of the folder a load reads (<see cref="ReadingFolder"/>) for <see cref="World.Start"/>; null when none is known.
     /// </summary>
     static string? SaveFolderPath(string? folder) => string.IsNullOrEmpty(folder) ? null : Path.GetFullPath(folder);
@@ -553,7 +566,7 @@ sealed class GameSaves(GameHost host)
             // A world that fails to load leaves the old one running (ReplaceWorld drops the half-made one).
             host.Session.ReplaceWorld(built.Systems, world =>
             {
-                loaded = SaveLoader.Load(world, read.Result, data, loadOptions ?? new SaveLoadOptions { Appearances = data.Appearances });
+                loaded = SaveLoader.Load(world, read.Result, data, loadOptions ?? DefaultLoadOptions(data));
                 host.Modding.RestoreModData(world, read.Result);
                 host.Modding.DropUnownedAutonomy(world);
                 if (world.Squads.Find(world.Player.Squad) is { Members.Count: > 0 } squad)
