@@ -177,7 +177,7 @@ sealed class LuaMods
         double pitch = Math.Asin(Math.Clamp((double)fwd.Y, -1.0, 1.0)) * 180.0 / Math.PI;
         double fovDeg = float.IsFinite(cam.FieldOfView) && cam.FieldOfView > 0.05f
             ? cam.FieldOfView * 180.0 / Math.PI
-            : 50.0;
+            : Data.World.KenshiCamera.FieldOfView * 180.0 / Math.PI;
         double aspect = width > 0 && height > 0 ? (double)width / height : (16.0 / 9.0);
 
         return new LuaCameraSnap(eye.X, eye.Y, eye.Z, fwd.X, fwd.Y, fwd.Z, yaw, pitch, fovDeg, aspect);
