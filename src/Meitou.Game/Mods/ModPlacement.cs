@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.World;
 
 namespace Meitou.Modding;
 
@@ -19,6 +20,43 @@ public readonly record struct PlacementAsk(BuildingBuildData Building, Vector3 P
     /// (<see cref="PlacementRule.Refuse"/>).
     /// </summary>
     public Meitou.Simulation.Carriers.CarrierId? Carrier { get; init; }
+
+    /// <summary>
+    /// The ghost's full 3D turn in world space (including any slope or carrier tilt); <see cref="Quaternion.Identity"/> when constructed with
+    /// <c>new</c> without setting it.
+    /// </summary>
+    public Quaternion Rotation { get; init; } = Quaternion.Identity;
+
+    /// <summary>
+    /// The ghost's 2D footprint hull corners in world x and z (turned by <see cref="Yaw"/> at <see cref="Position"/>), or null while its footprint
+    /// is not known.
+    /// </summary>
+    public IReadOnlyList<Vector2>? Hull { get; init; }
+
+    /// <summary>
+    /// The ghost's 3D footprint boxes where it stands (one per <c>BUILDING_PART</c> with <c>affects footprint</c> whose mesh bounds are known; empty
+    /// when the building has no such parts, null when not supplied).
+    /// </summary>
+    public IReadOnlyList<FootprintBox>? Boxes { get; init; }
+
+    /// <summary>
+    /// Value equality by the ask's scalar pose and target fields (excluding the derived <see cref="Hull"/> and <see cref="Boxes"/> lists, whose
+    /// references are freshly built per check).
+    /// </summary>
+    public bool Equals(PlacementAsk other) =>
+        EqualityComparer<BuildingBuildData>.Default.Equals(Building, other.Building)
+        && Position == other.Position
+        && Yaw == other.Yaw
+        && string.Equals(Parent, other.Parent, StringComparison.Ordinal)
+        && Floor == other.Floor
+        && WallPiece == other.WallPiece
+        && Carrier == other.Carrier
+        && Rotation == other.Rotation;
+
+    /// <summary>
+    /// Hash code matching <see cref="Equals(PlacementAsk)"/>.
+    /// </summary>
+    public override int GetHashCode() => HashCode.Combine(Building, Position, Yaw, Parent, Floor, WallPiece, Carrier, Rotation);
 }
 
 /// <summary>

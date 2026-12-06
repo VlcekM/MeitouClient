@@ -613,7 +613,13 @@ sealed class BuildingSync(GameHost host)
     /// What the mods' placement rules are asked about a ghost (docs/modding.md "Placement rules").
     /// </summary>
     static Modding.PlacementAsk Ask(Building.PlacementQuery q) =>
-        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece) { Carrier = q.Carrier };
+        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece)
+        {
+            Carrier = q.Carrier,
+            Rotation = q.Rotation,
+            Hull = Building.PlacementCheck.Hull(q),
+            Boxes = Building.PlacementCheck.FootprintBoxes(q),
+        };
 
     /// <summary>
     /// The movement pick's floors up to the viewed one: the build window's floor arrows choose the floor the ghost stands on.

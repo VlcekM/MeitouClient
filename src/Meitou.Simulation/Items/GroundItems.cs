@@ -137,6 +137,29 @@ public sealed class GroundItems
     /// The last record set (<see cref="Holds"/>); null until first asked.
     /// </summary>
     RecordSet? _records;
+    /// <summary>
+    /// The <see cref="Revision"/> bumps that only moved items (<see cref="Move(int, Vector3, Quaternion)"/>): they leave the set of items lying on
+    /// the ground unchanged.
+    /// </summary>
+    long _moves;
+    /// <summary>
+    /// Lazy id-to-index lookup built only when <see cref="Move(int, Vector3, Quaternion)"/> is used; null until first move so worlds that never move
+    /// items pay nothing. Rebuilt only when <see cref="ContentsRevision"/> changes.
+    /// </summary>
+    Dictionary<int, int>? _indexById;
+    /// <summary>
+    /// The <see cref="ContentsRevision"/> at which <see cref="_indexById"/> was built.
+    /// </summary>
+    long _indexRevision = -1;
+    /// <summary>
+    /// The owning world (null for a standalone instance in tests), for serial-phase checks and move observers.
+    /// </summary>
+    World? _world;
+
+    /// <summary>
+    /// Connects this collection to its owning <paramref name="world"/> for serial-phase checks and move observers.
+    /// </summary>
+    internal void Bind(World world) => _world = world;
 
     /// <summary>
     /// How many items lie on the ground.
@@ -147,9 +170,14 @@ public sealed class GroundItems
     /// </summary>
     public IReadOnlyList<GroundItem> All => _items;
     /// <summary>
-    /// Bumped when an item is dropped, loaded or goes: the host diffs <see cref="Published"/> by id when it changes.
+    /// Bumped when an item is dropped, loaded, moved or goes: the host diffs <see cref="Published"/> by id when it changes.
     /// </summary>
     public long Revision { get; private set; }
+    /// <summary>
+    /// Bumped only when items are added, removed or claimed (not by <see cref="Move(int, Vector3, Quaternion)"/>): used by <see cref="Holds"/>,
+    /// <see cref="GroundItemUnload"/> and the move index so moving items does not look like a change of contents.
+    /// </summary>
+    internal long ContentsRevision => Revision - _moves;
 
     /// <summary>
     /// Drops an item made in play, turned <paramref name="yaw"/> about Y; <paramref name="fall"/> is the stump a severed limb falls from. A stolen
@@ -223,6 +251,115 @@ public sealed class GroundItems
     public GroundItem? Find(int id) => _items.Find(i => i.Id == id);
 
     /// <summary>
+    /// Moves a lying item in place to <paramref name="position"/>, turned <paramref name="rotation"/>, keeping its id and without dropping it again
+    /// (docs/modding.md "Ground items"); the host draws it there from the next snapshot. False when it is gone; a no-op (returning true without
+    /// bumping <see cref="Revision"/>) when its position and rotation are already equal. Serial phases only; throws in a parallel phase or for a
+    /// non-finite position or zero/non-finite rotation. Replaces the entry in <see cref="All"/>, so use an indexed loop or collect moves for
+    /// <see cref="Move(ReadOnlySpan{GroundItemMove})"/> instead of calling this inside a <c>foreach</c> over <see cref="All"/>. Cost: O(1) lookup (a
+    /// lazy index is built once per contents change), and a tick with a move publishes the item list again.
+    /// </summary>
+    public bool Move(int id, Vector3 position, Quaternion rotation)
+    {
+        CheckSerial();
+        var unit = ValidPose(position, rotation);
+        int k = IndexOf(id);
+        if (k < 0) return false;
+
+        var was = _items[k];
+        if (was.Position == position && was.Rotation == unit) return true;
+
+        _items[k] = was with { Position = position, Rotation = unit };
+        Revision++;
+        _moves++;
+        if (_world is { GroundItemMoveObservers.Active: true } w)
+            w.GroundItemMoveObservers.Observe(w, new GroundItemMoved(id, was.Item.Record, was.Position, was.Rotation, position, unit));
+        return true;
+    }
+
+    /// <summary>
+    /// Moves many lying items in place in one batch, bumping <see cref="Revision"/> once when at least one item changes position or rotation
+    /// (docs/modding.md "Ground items"). Returns how many items changed pose (items whose id is gone or whose pose is unchanged are skipped). Serial
+    /// phases only; throws in a parallel phase or if any entry has a non-finite position or zero/non-finite rotation (leaving all items untouched).
+    /// </summary>
+    public int Move(ReadOnlySpan<GroundItemMove> moves)
+    {
+        CheckSerial();
+        if (moves.IsEmpty) return 0;
+
+        for (int i = 0; i < moves.Length; i++) ValidPose(moves[i].Position, moves[i].Rotation);
+
+        var world = _world;
+        List<GroundItemMoved>? events = world is { GroundItemMoveObservers.Active: true } ? [] : null;
+        int moved = 0;
+        for (int i = 0; i < moves.Length; i++)
+        {
+            var m = moves[i];
+            int k = IndexOf(m.Id);
+            if (k < 0) continue;
+
+            var unit = Quaternion.Normalize(m.Rotation);
+            var was = _items[k];
+            if (was.Position == m.Position && was.Rotation == unit) continue;
+
+            _items[k] = was with { Position = m.Position, Rotation = unit };
+            moved++;
+            events?.Add(new GroundItemMoved(m.Id, was.Item.Record, was.Position, was.Rotation, m.Position, unit));
+        }
+
+        if (moved == 0) return 0;
+
+        Revision++;
+        _moves++;
+        if (events is not null)
+        {
+            for (int i = 0; i < events.Count; i++) world!.GroundItemMoveObservers.Observe(world, events[i]);
+        }
+
+        return moved;
+    }
+
+    /// <summary>
+    /// Throws when called from a parallel phase.
+    /// </summary>
+    void CheckSerial()
+    {
+        if (_world?.Characters.Phase == TablePhase.Parallel)
+            throw new InvalidOperationException("Ground items may be moved in the serial phases only.");
+    }
+
+    /// <summary>
+    /// Validates a finite position and non-zero finite rotation, returning the normalised quaternion.
+    /// </summary>
+    static Quaternion ValidPose(Vector3 position, Quaternion rotation)
+    {
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z))
+            throw new ArgumentException("Position must be finite.", nameof(position));
+        if (!float.IsFinite(rotation.X) || !float.IsFinite(rotation.Y) || !float.IsFinite(rotation.Z) || !float.IsFinite(rotation.W)
+            || rotation.LengthSquared() < 1e-12f)
+            throw new ArgumentException("Rotation must be a non-zero finite quaternion.", nameof(rotation));
+
+        return Quaternion.Normalize(rotation);
+    }
+
+    /// <summary>
+    /// Index of <paramref name="id"/> in <see cref="_items"/> (-1 when gone), using the lazy id index rebuilt only on <see cref="ContentsRevision"/>
+    /// changes.
+    /// </summary>
+    int IndexOf(int id)
+    {
+        long contents = ContentsRevision;
+        if (_indexById is null || _indexRevision != contents)
+        {
+            _indexById ??= new Dictionary<int, int>(_items.Count);
+            _indexById.Clear();
+            for (int i = 0; i < _items.Count; i++) _indexById[_items[i].Id] = i;
+            _indexRevision = contents;
+        }
+
+        return _indexById.TryGetValue(id, out int index) ? index : -1;
+    }
+
+    /// <summary>
     /// Takes an item off the ground (null when it is gone).
     /// </summary>
     public GroundItem? Take(int id)
@@ -273,7 +410,8 @@ public sealed class GroundItems
     public bool Holds(string record)
     {
         var set = _records;
-        if (set is null || set.Revision != Revision) _records = set = new RecordSet(Revision, RecordsLying());
+        long contents = ContentsRevision;
+        if (set is null || set.Revision != contents) _records = set = new RecordSet(contents, RecordsLying());
 
         return set.Records.Contains(record);
     }

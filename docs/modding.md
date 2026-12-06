@@ -877,10 +877,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   lift one of the game's own reasons for refusing a ghost (`PlacementFailure`: inside only, too close to a building, uneven ground, a building
   not owned, and the rest), and the check goes on to its next step; the town block (`TooCloseToTown`) is never asked about, since
   the simulation applies it again on Confirm, nor is research. `rule.Refuse(ask)` may refuse a ghost the game allows, with the mod's own text as
-  build mode's message (`PlacementFailure.RefusedByMod`). `PlacementAsk` gives the building's build data, the ghost's position and turn, the
-  building it stands in or on (null outdoors), the floor and whether it is a wall piece. A reason any mod lifts is lifted; a refusal by any mod
-  stands. Asked on the host's thread for every ghost build mode shows (each frame it moves, each piece of a wall line, and the test channel's
-  `build`), so it must be cheap and must not touch the world; with no rule registered the check is unchanged. A rule that throws is logged and
+  build mode's message (`PlacementFailure.RefusedByMod`). `PlacementAsk` gives the building's build data, the ghost's position, yaw and full 3D
+  turn (`Rotation`, including slope or carrier tilt), its 2D footprint hull corners in world x and z (`Hull`, null while unknown), its 3D footprint
+  boxes where it stands (`Boxes`, one per `BUILDING_PART` with `affects footprint` whose mesh bounds are known; empty when none), the building it
+  stands in or on (null outdoors), the carrier whose floor it stands on (`Carrier`), the floor and whether it is a wall piece. A reason any mod
+  lifts is lifted; a refusal by any mod stands. Asked on the host's thread for every ghost build mode shows (each frame it moves, each piece of a
+  wall line, and the test channel's `build`), so it must be cheap and must not touch the world; with no rule registered neither `Hull` nor `Boxes`
+  is built for rules and the check is unchanged. A rule that throws is logged and
   not asked again. What a lifted reason allows is the mod's to answer for: furniture placed outdoors stands with no parent building, and
   whatever reads indoors (rain on farms and rain collectors, lights, beds) treats it as outdoors. Engine API, not in the original.
 - **Combat moves:** `AddCombatMove(source)`: `source(world, id, tick)` answers a `CombatMove` (a `CombatTechnique` and its progress, 0 to
@@ -1484,6 +1487,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="mod-containers"></a>**Mod containers:** a system implementing `IContainerSource` answers `Container(world, key)` (a fixture with
   contents) for keys of its own. Orders and windows reach such a container as any other. `Reaches(world, slot, key)` lets a character open it
   without walking (one seated in the carrier).
+- <a id="ground-items"></a>**Ground items:** `World.GroundItems.Move(id, position, rotation)` moves a lying world item in place without picking it
+  up and dropping it again (keeping its id, stack and ownership, with no fall animation; for moving platforms, conveyor belts, vehicles, carts or
+  tidying mods). `World.GroundItems.Move(ReadOnlySpan<GroundItemMove>)` moves many items in one batch, bumping `GroundItems.Revision` once when at
+  least one item changes pose and returning how many changed. Serial phases only (throws in a parallel phase or for non-finite position or
+  zero/non-finite rotation); normalises the rotation and is a no-op when an item is already at that pose. `Move` replaces entries in
+  `GroundItems.All`, so iterate by index or collect moves for the batch overload rather than calling `Move` inside a `foreach` over `All`. The new
+  position and rotation enter `World.StateHash` and save files (`GroundItemSave` groups by the new zone and saves the drawn pose for dropped
+  items); moves do not count as a change of contents for `GroundItems.Holds` or `GroundItemUnload`'s cleanup, and the host (`GroundItemSync`)
+  redraws moved items at their new pose (re-laying a dropped item on terrain for yaw-only turns so it stays flush with the slope, or turning its
+  initial laid pose by the 3D rotation delta, and updating picking and interior floor visibility). A system implementing `IGroundItemMoveObserver`
+  hears `GroundItemMoved(world, in GroundItemMoved)` serially in system order after a single move or after all moves in a batch are applied
+  (fault-isolated and hashed on fault via `SerialHooks`). Cost: zero when unused (the id index stays null and no observer runs); when used, O(1)
+  lookup per moved item (index rebuilt only when items are added or removed), and a tick with a move publishes the item list again for the host to
+  diff without allocations. Engine API, not in the original.
 - <a id="ground-types"></a>**Ground types:** `SystemBuildContext.Options.GroundTypes` (`Meitou.Simulation.Ground.IGroundTypes`) gives the
   ground type at a point. It reads the biome and overlay maps, with the slope layer by steepness, or the floor material of a building. The
   host's answer is safe on the simulation's thread; it is `PlainGround` without a host. `SystemBuildContext.Options` also has the host's
