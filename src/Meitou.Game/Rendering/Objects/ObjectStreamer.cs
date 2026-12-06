@@ -379,21 +379,22 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     /// <summary>
     /// A runtime placement was added to <see cref="WorldObjects"/>: a zone laid out later includes it; a zone already laid out gets only its
     /// instances (laid out on a worker, taken in by <see cref="Update"/>), so the rest of the zone does not flicker. A zone still being laid out is
-    /// laid out again.
+    /// laid out again. When <paramref name="replace"/> is set (or <see cref="BuildingPlacement.DestroyedOverride"/> is set), the building's old
+    /// instances stay until the new layout is ready and are swapped out in <see cref="TakeRuntime"/>.
     /// </summary>
-    public void AddRuntime(BuildingPlacement placement)
+    public void AddRuntime(BuildingPlacement placement, bool replace = false)
     {
         var zone = placement.Zone;
         EnsurePopulated(zone);
         if (!_zones.ContainsKey(zone) && !_jobs.ContainsKey(zone)) return;
-        bool replace = placement.DestroyedOverride is not null;
-        if (_jobs.ContainsKey(zone) || !replace && _fills.Any(f => f.Zone.Coordinate == zone))
+        bool replaceAny = replace || placement.DestroyedOverride is not null;
+        if (_jobs.ContainsKey(zone) || !replaceAny && _fills.Any(f => f.Zone.Coordinate == zone))
         {
             Invalidate(zone);
             return;
         }
         _runtimeJobs.RemoveAll(j => j.Id == placement.Key);
-        _runtimeJobs.Add((zone, placement.Key, replace, BackgroundWork.Run(() => objects.BuildRuntime(placement))));
+        _runtimeJobs.Add((zone, placement.Key, replaceAny, BackgroundWork.Run(() => objects.BuildRuntime(placement))));
     }
 
     /// <summary>
@@ -428,7 +429,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         int had = z.Interiors.Length;
         z.Interiors = [.. z.Interiors.Where(v => !Named(v.PlacementId))];
         if (z.Interiors.Length != had) InteriorVersion++;
-        z.GateHulls = [.. z.GateHulls.Where(v => v.PlacementId != instanceId)];
+        z.GateHulls = [.. z.GateHulls.Where(v => !Named(v.PlacementId))];
     }
 
     /// <summary>
