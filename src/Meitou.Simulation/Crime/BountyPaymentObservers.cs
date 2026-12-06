@@ -23,19 +23,7 @@ sealed class BountyPaymentObservers : IHookHolder
         if (!_hooks.Active || amount <= 0) return;
 
         var payment = new BountyPayment(world.Tick, claimant, target, payingFaction, amount);
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].BountyPaid(world, payment);
-            }
-            catch (Exception error)
-            {
-                _hooks.Threw(i, error);
-            }
-        }
+        _hooks.Notify(world, payment, static (hook, w, in value) => hook.BountyPaid(w, value));
     }
 
     /// <summary>

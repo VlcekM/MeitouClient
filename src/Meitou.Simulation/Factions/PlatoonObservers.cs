@@ -72,18 +72,6 @@ sealed class PlatoonObservers : IHookHolder
     /// </summary>
     void Observe(World world, in PlatoonNotice notice)
     {
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].PlatoonChanged(world, notice);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, notice, static (hook, w, in value) => hook.PlatoonChanged(w, value));
     }
 }

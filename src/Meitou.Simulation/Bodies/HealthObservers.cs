@@ -180,18 +180,6 @@ sealed class HealthObservers : IHookHolder
     /// </summary>
     void Observe(World world, in HealthChange change)
     {
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].HealthChanged(world, change);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, change, static (hook, w, in value) => hook.HealthChanged(w, value));
     }
 }

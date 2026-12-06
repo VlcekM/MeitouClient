@@ -529,11 +529,6 @@ public sealed partial class UiHost
     readonly List<(string Owner, string Slot, UiMode? Mode, int Order, Func<UiFrameContext, UiNode> Factory)> _contributions = [];
 
     /// <summary>
-    /// The right-click menu row sources, with their owners, in registration order.
-    /// </summary>
-    readonly List<(string Owner, Func<UiMenuContext, IEnumerable<UiMenuVerb>> Verbs)> _menuVerbs = [];
-
-    /// <summary>
     /// The registered extensions' ids.
     /// </summary>
     readonly HashSet<string> _extensions = new(StringComparer.Ordinal);
@@ -715,11 +710,6 @@ public sealed partial class UiHost
     internal void AddMapMarkerFilter(string owner, Func<UiMapMarkerAsk, System.Numerics.Vector4?> filter) => _mapFilters.Add((owner, filter));
 
     /// <summary>
-    /// Adds a right-click menu row source for <paramref name="owner"/>.
-    /// </summary>
-    internal void AddMenuVerbs(string owner, Func<UiMenuContext, IEnumerable<UiMenuVerb>> verbs) => _menuVerbs.Add((owner, verbs));
-
-    /// <summary>
     /// Removes everything <paramref name="owner"/> registered.
     /// </summary>
     internal void Remove(string owner)
@@ -749,7 +739,6 @@ public sealed partial class UiHost
         _mapMarkers.RemoveAll(m => m.Owner == owner);
         _mapFilters.RemoveAll(f => f.Owner == owner);
         _markerImages.Remove(owner);
-        _menuVerbs.RemoveAll(v => v.Owner == owner);
         RemovePointerState(owner);
         _extensions.Remove(owner);
     }
@@ -757,14 +746,6 @@ public sealed partial class UiHost
     #endregion
 
     #region Lookup
-
-    /// <summary>
-    /// Diagnostic texts for character right-click menu row sources.
-    /// </summary>
-    static readonly UiHookDiagnostic MenuVerbsDiagnostic = new("menu verbs")
-    {
-        Invalid = static () => new InvalidOperationException("A menu row needs a caption and an action."),
-    };
 
     /// <summary>
     /// Diagnostic label for world map marker sources.
@@ -798,20 +779,17 @@ public sealed partial class UiHost
     };
 
     /// <summary>
-    /// Whether any extension adds rows to the right-click menu (<see cref="CharacterMenuVerbs"/>).
+    /// Whether any extension adds rows to right-click menus (<see cref="MenuVerbs"/>); a character's rows are among them
+    /// (<see cref="UiRegistration.AddCharacterMenuVerbs"/>).
     /// </summary>
-    public bool HasMenuVerbs => _menuVerbs.Count > 0;
+    public bool HasMenuVerbs => TargetVerbs.Any;
 
     /// <summary>
-    /// The rows the extensions add to a character's right-click menu, in registration order (a copy of the sources is walked, so a source may
-    /// register or dispose). A source that throws, or names a row without a caption or action, is reported once as a <see cref="Diagnostic"/> and
-    /// dropped (it is asked every frame a character is under the cursor). A row's action that throws is reported each time.
+    /// The rows the extensions add to a character's right-click menu (<see cref="MenuVerbs"/> for the character as the target).
     /// </summary>
     public IReadOnlyList<UiMenuVerb> CharacterMenuVerbs(UiMenuContext context) =>
-        UiHookSources.Collect(_menuVerbs, context, MenuVerbsDiagnostic,
-            static v => v is not null && !string.IsNullOrWhiteSpace(v.Caption) && v.Choose is not null,
-            (owner, v) => v with { Caption = ModText(owner, v.Caption), Choose = Guarded(owner, v) },
-            Diagnostic);
+        MenuVerbs(new UiMenuTargetContext(UiMenuTarget.Of(context.Target), context.Selected, context.Cursor, () => context.Shift,
+            () => context.Tick, context.Enqueue));
 
     /// <summary>
     /// Whether any extension adds rows to the right-click menus of any target (<see cref="MenuVerbs"/>).
@@ -2000,8 +1978,20 @@ public sealed class UiRegistration : IDisposable
     {
         Check();
         ArgumentNullException.ThrowIfNull(verbs);
-        _host.AddMenuVerbs(Id, verbs);
+        _host.TargetVerbs.Add(Id, CharacterRows(verbs));
     }
+
+    /// <summary>
+    /// <paramref name="verbs"/> as a row source of the one target list (<see cref="AddMenuVerbs"/>): asked for a character's menu only, with the
+    /// character as <see cref="UiMenuContext.Target"/>.
+    /// </summary>
+    static Func<UiMenuTargetContext, IEnumerable<UiMenuVerb>> CharacterRows(Func<UiMenuContext, IEnumerable<UiMenuVerb>> verbs) =>
+        context =>
+        {
+            if (context.Target is not { Kind: UiMenuTargetKind.Character, Character: { } character }) return [];
+
+            return verbs(new UiMenuContext(character, context.Selected, context.Cursor, () => context.Shift, () => context.Tick, context.Enqueue));
+        };
 
     /// <summary>
     /// Removes everything the extension registered (once).
