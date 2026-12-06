@@ -192,9 +192,33 @@ folder containing `data/gamedata.base`. DepotDownloader is not bundled or automa
 ## Steam overlay and play time
 
 - In a Debug launcher run, Play uses `src/Meitou.Game/bin/Debug/net11.0/MeitouClient.exe` when available, so source changes are tested instead of an older downloaded release; Release builds continue using the selected installed version. Debug runs redirect the child's stdout/stderr into the launcher's console and debugger output.
-- Settings → **Launch as Kenshi on Steam** (Windows, `LaunchAsSteamKenshi`, on by default; also asked in the first-start dialog) gates this. Off, Play sets no app ID, removes inherited `SteamAppId`/`SteamGameId` and a leftover `steam_appid.txt` holding `233860`, so the game skips Steamworks (no overlay or play time).
-- On, on Windows Kenshi installs that include `steam_api64.dll`, Play writes `steam_appid.txt` (`233860`) in the working directory and beside the Meitou executable and sets `SteamAppId`/`SteamGameId` for the game, then removes the files when Meitou exits (or on the next Play, if the launcher closed first). If either place already holds another ID, it writes nothing and sets no variables. The game (not for `--screenshot` or a start listing) loads the install's Steamworks DLL and calls `SteamAPI_InitFlat` when exported, else `SteamAPI_Init`, before creating its graphics device, and `SteamAPI_Shutdown` on exit; Meitou ships no Steamworks binaries. Other platforms and installs without the DLL skip it.
+- Settings → **Launch as Kenshi on Steam** (Windows and Linux, `LaunchAsSteamKenshi`, on by default; also asked in the first-start dialog) gates this. Off, Play sets no app ID, removes inherited `SteamAppId`/`SteamGameId` and a leftover `steam_appid.txt` holding `233860`, so the game skips Steamworks (no overlay or play time).
+- On, for Kenshi installs that include `steam_api64.dll` (the Steam copy; on Linux too, as Steam installs the Windows build), Play writes `steam_appid.txt` (`233860`) in the working directory and beside the Meitou executable and sets `SteamAppId`/`SteamGameId` for the game, then removes the files when Meitou exits (or on the next Play, if the launcher closed first). If either place already holds another ID, it writes nothing and sets no variables. The game (not for `--screenshot` or a start listing) loads the Steam API library (`SteamApiLibrary`: the install's `steam_api64.dll` on Windows, [below](#linux-steam-api-library) on Linux) and calls `SteamAPI_InitFlat` when exported, else `SteamAPI_Init`, before creating its graphics device, and `SteamAPI_Shutdown` on exit. Other platforms, and a missing library, skip it with a `Steamworks: skipped (...)` log line.
 - **Unknown** (from the [Steamworks API](https://partner.steamgames.com/doc/sdk/api) and [overlay](https://partner.steamgames.com/doc/features/overlay) docs, not yet checked against a Steam run): a direct launch with `steam_appid.txt` counts as Kenshi play time, needs a Kenshi licence and a running Steam client, and gets the overlay on Vulkan, whose FPS counter is under Steam Settings → In Game.
+
+### Linux Steam API library
+
+Kenshi ships only the Windows `steam_api64.dll`, so on Linux the game loads `libsteam_api.so` from the Steamworks SDK
+(`redistributable_bin/linux64/`, a free download from [Steamworks](https://partner.steamgames.com/downloads/list) after accepting the SDK
+Access Agreement). The first place that has it wins:
+
+1. Beside the `MeitouClient` executable, where a release can bundle it.
+2. `MEITOU_STEAM_API_PATH`: the file or its folder.
+3. `steam-runtime/` in the working directory (git-ignored in the repository).
+
+- **Observed** (KDE Plasma on Wayland, native Steam client, SDK 1.65 library): the log says `Steamworks: initialized for Kenshi (233860)`,
+  Steam's log has `Adding process … for gameID 233860` at start and `Removing process …` at exit, and Kenshi's play time grows. Started
+  outside the launcher, the game needs `SteamAppId=233860` (or `steam_appid.txt`) and a running Steam client.
+- To start Meitou from Steam's Play button, set Kenshi's Launch Options to `bash -c 'exec /path/to/MeitouClient' %command%` (or a script
+  that sets the variables above and starts it). **Observed** to track play time the same way.
+- **Observed**: the Steam overlay (Shift+Tab) draws only on an X11 window. On a Wayland session GLFW opens a native Wayland window (it reads
+  `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE`), where the overlay's layer loads but nothing shows. Starting the game with
+  `env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11` gives an XWayland window and the overlay, but no HDR: the X11 swapchain is
+  `B8G8R8A8Unorm`, and KWin's HDR layer adds HDR colour spaces to native Wayland surfaces only.
+- **Observed** (gamescope 3.17, KDE with HDR on): overlay and HDR together inside gamescope, as
+  `gamescope --hdr-enabled --hdr-debug-force-output -f -- env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 ENABLE_GAMESCOPE_WSI=1 /path/to/MeitouClient`
+  (the swapchain is `A2B10G10R10UnormPack32` HDR10). Without `--hdr-debug-force-output` gamescope does not see the desktop's HDR and the
+  game stays SDR.
 
 The version folders, `downloads/` and the [data folder](#data-folder) live in the install folder, by default the home folder. On first start
 (until `FoldersConfirmed` is saved) an overlay asks for the install folder, the Kenshi folder and the renderer, prefilled with the current and

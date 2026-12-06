@@ -208,7 +208,7 @@ public sealed partial class MainWindow : Window
     void ConfigureOptions(LauncherConfig config)
     {
         ArgumentsBox.Text = config.LaunchArguments;
-        SteamRow.IsVisible = OperatingSystem.IsWindows();
+        SteamRow.IsVisible = SteamAppIdFiles.SteamPlatform;
         SteamBox.IsChecked = config.LaunchAsSteamKenshi;
         AppMenuRow.IsVisible = AppMenuEntry.IsAvailable;
         ShowAppMenu();

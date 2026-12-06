@@ -316,7 +316,7 @@ The launcher accepts no command-line options of its own. When launching the game
 Environment variables managed by the launcher:
 
 - Sets `KENSHI_PATH`.
-- On Windows with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
+- On Windows and Linux, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
 - On macOS, clears any inherited `MEITOU_METAL_GPU_BUDGET_MB`, then sets it (when using Metal with a non-Auto budget) or the Vulkan loader path (`DYLD_LIBRARY_PATH`, `MacSupport.cs`). The Benchmark page clears every inherited `MEITOU_METAL_*` variable (the result must not depend on them).
 
 ## Development executables
@@ -337,7 +337,8 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_CONTROL_DIR` | `src/Meitou.Game/DevTools/Agents/AgentChannel.cs` | Same as `--control-dir <dir>` (the CLI flag wins). |
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
 | `DYLD_LIBRARY_PATH` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs`, `launcher/Meitou.Launcher/MacSupport.cs` | macOS Vulkan loader search path (set by the launcher). |
-| `SteamAppId` | `src/Meitou.Game/Host/SteamSession.cs` | Steam app ID (set by the launcher on Windows). |
+| `SteamAppId` | `src/Meitou.Game/Host/SteamSession.cs` | Steam app ID (set by the launcher on Windows and Linux). |
+| `MEITOU_STEAM_API_PATH` | `src/Meitou.Game/Host/SteamApiLibrary.cs` | Linux: the Steamworks SDK's `libsteam_api.so` or its folder, tried after a copy beside the executable ([launcher](launcher.md#linux-steam-api-library)). |
 | `SteamGameId` | launcher only | Set for the Steam overlay; not read by game code. |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_DATA_DIRS` | `src/Meitou.Core/Content/GameInstallSources.cs` | Linux/macOS install lookup and `meitou/config.json` path. |
 | `MTL_CAPTURE_ENABLED` | macOS Metal framework | Enables Metal GPU capture (triggered by `Ctrl+/` per game usage text). |

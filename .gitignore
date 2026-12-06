@@ -487,6 +487,8 @@ meitou.local.json
 # Local Streamline/DLSS runtime copied into executable build outputs.
 dlss-runtime/
 vpx-runtime/
+# A local Steamworks SDK libsteam_api.so for Linux Steam play time (SteamApiLibrary.cs).
+steam-runtime/
 # The game's user settings (graphics sliders, key bindings, frame limit) and look presets beside them
 meitou.user.json
 /presets/

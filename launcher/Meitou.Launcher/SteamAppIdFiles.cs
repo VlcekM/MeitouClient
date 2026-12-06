@@ -16,6 +16,11 @@ static class SteamAppIdFiles
     const string KenshiAppId = "233860";
 
     /// <summary>
+    /// Whether the game starts Steamworks on this platform (SteamSession): Windows with Kenshi's own library, Linux with the Steamworks SDK's.
+    /// </summary>
+    public static bool SteamPlatform => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+
+    /// <summary>
     /// Writes Kenshi's ID for the game about to start (or, with <paramref name="launchAsSteamKenshi"/> off, removes every trace of it);
     /// answers the files written.
     /// </summary>
@@ -41,7 +46,7 @@ static class SteamAppIdFiles
                 }
             }
         }
-        else if (OperatingSystem.IsWindows() && File.Exists(Path.Combine(gameInstall.Root, "steam_api64.dll")) && !Conflict(appIdFiles))
+        else if (SteamPlatform && File.Exists(Path.Combine(gameInstall.Root, "steam_api64.dll")) && !Conflict(appIdFiles))
         {
             foreach (string file in appIdFiles)
             {

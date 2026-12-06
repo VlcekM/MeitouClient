@@ -42,7 +42,7 @@ public sealed partial class SetupOverlay : UserControl
         InitializeComponent();
         InstallBox.Text = LauncherConfig.InstallDirectory;
         ShowKenshi(found, found?.Root ?? config.KenshiPath);
-        SteamRow.IsVisible = OperatingSystem.IsWindows();
+        SteamRow.IsVisible = SteamAppIdFiles.SteamPlatform;
         SteamBox.IsChecked = config.LaunchAsSteamKenshi;
         AppMenuRow.IsVisible = AppMenuEntry.IsAvailable;
         RendererRow.IsVisible = OperatingSystem.IsMacOS();
@@ -187,7 +187,7 @@ public sealed partial class SetupOverlay : UserControl
         if (_install is not null) _config.KenshiPath = _install.Root;
         if (RendererBox.SelectedItem is ComboBoxItem { Tag: string renderer } && renderer is "auto" or "metal" or "vulkan")
             _config.Renderer = renderer;
-        if (OperatingSystem.IsWindows()) _config.LaunchAsSteamKenshi = SteamBox.IsChecked == true;
+        if (SteamAppIdFiles.SteamPlatform) _config.LaunchAsSteamKenshi = SteamBox.IsChecked == true;
         _config.FoldersConfirmed = true;
         _config.Save();
         if (AppMenuRow.IsVisible && AppMenuBox.IsChecked == true) AddToAppMenu();
