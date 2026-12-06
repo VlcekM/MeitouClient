@@ -45,7 +45,8 @@ remainder on a switch. `ParticleSimulation.Emit`, `Requested`, `Whole`, `Working
 **Observed** (the original through the harness: Stack at 23:40, the Holy Sinner Torch and the Holy Street Torch beside the statue, camera
 target -56038, 1055, -13251 from -56214, 1159, -13188; eight screenshots in a row, against Meitou at the same camera): the flames have the
 same place and size in both; the street torch's tall flame is in four consecutive frames and in none of the other four, the pot's largest
-flames in the same four, as one `duration` shared by the three flame techniques gives; sparks rise in a column over the pot.
+flames in the same four, as one `duration` shared by the three flame techniques gives; sparks rise in a column over the pot (kept through
+the upscalers: [render-post](../render-post.md), "Streaks").
 Billboards/material alpha/additive/cutout/depth and weather
 wrapping differ from opaque world shading. Original particles are not fogged like opaque meshes.
 A material whose fragment program defines `CLIP_INTERIOR` is cut inside open buildings (**Verified**, installed `basic.hlsl`;

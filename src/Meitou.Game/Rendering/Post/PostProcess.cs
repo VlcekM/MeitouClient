@@ -2040,6 +2040,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         // (FogShadowAfterUpscale), then the low-resolution particles over it, through their own temporal filter. Under TAA, output is _historyB
         // (read as history next frame), so late fog shadow writes to its own target instead of blending in-place.
         output = CompositeLateFogShadow(output, _displayWidth, _displayHeight, reset, inPlace: done);
+        if (done) DrawLateStreaks(output.Texture);
         _lateParticles.CompositeFiltered(_lowTargets[0], _lowTargets[1], output, _displayWidth, _displayHeight, reset);
         _historyValid = true;
 
@@ -2159,6 +2160,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         // A vendor upscaler that failed this frame left its late particles undrawn: into the scene before the TAA (its output is its next
         // history).
         CompositeLateParticles(_sceneColour!, _width, _height);
+        DrawLateStreaks(_sceneColour!.Texture);
 
         // The particles' coverage into the motion target's alpha (the TAA's reactive channel; the water's analytic value is there already).
         if (Particles is { HasCoverage: true }) RunCoverage(_motion!, ColorMask.A, clear: false);
@@ -2992,6 +2994,33 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// trailed it in rows of streaks. Their draws then use the unjittered projection (<see cref="ParticleRenderer"/>), the output being unjittered.
     /// </summary>
     public bool ParticlesAfterUpscale => LowResParticles && ExternalFor(Options.Upscale.Kind) is not null;
+
+    /// <summary>
+    /// Whether the particles' streaks (sparks) are drawn over the vendor upscaler's output instead of the scene it upscales
+    /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>, docs/render-post.md "Streaks"), at every particle setting. Only while the upscale
+    /// runs (<see cref="Temporal"/>): nothing else draws the streaks that were kept.
+    /// </summary>
+    public bool StreaksAfterUpscale => Temporal && ExternalFor(Options.Upscale.Kind) is not null;
+
+    /// <summary>
+    /// The streaks kept for after the upscaler into <paramref name="target"/>, tested against the scene's depth: the vendor upscaler's output,
+    /// or the scene itself on the frame the upscaler failed (before the TAA that takes over).
+    /// </summary>
+    void DrawLateStreaks(GpuTexture target)
+    {
+        if (Particles is not { HasLateStreaks: true } particles) return;
+
+        CloseSegment();
+        var targets = PassTargets.Of(target, null);
+        var cmd = Gpu.BeginNative("particle streaks");
+        cmd.BeginRendering(targets.Rendering);
+        Gpu.BeginHostPass((CommandList)cmd, targets, DrawState.For(targets.Formats, Gpu.Device.DepthClamp, mask: DrawState.Rgb));
+        var sceneDepth = new ParticleRenderer.SoftDepth(Sampled(_sceneDepth!), _planes.X, _planes.Y);
+        particles.DrawStreaks(sceneDepth, (float)_width / target.Desc.Width);
+        cmd.EndRendering();
+        Gpu.EndHostPass(cmd);
+        Gpu.EndNative(cmd);
+    }
 
     /// <summary>
     /// The accumulation of one size over the scene colour (<see cref="PostProcessShaders.ParticleComposite"/>), after the host drew into

@@ -1655,6 +1655,7 @@ static partial class WorldFrame
         particles.SunShade = ShaftDarkening(post.Options, f.Light, f.Sun.Y) * ShaftCloudFade(Overcast(gpu));
         float pixelsPerUnit = post.ParticlePixelsPerUnit(f.Camera.Projection(f.Aspect, 1, 10).M22);
         bool late = post.ParticlesAfterUpscale;
+        particles.StreaksAfterUpscale = post.StreaksAfterUpscale ? (f.ParticleLow, f.ParticleLowClose) : null;
         particles.Prepare(f.ParticleView, f.ParticleClose, f.ParticleNear, f.View, f.Eye, f.Sun, pixelsPerUnit,
             (float)post.RenderWidth * post.RenderHeight,
             post.Options.ParticleDivisor, lowViewProjection: late ? f.ParticleLow : null, lowCloseViewProjection: late ? f.ParticleLowClose : null);

@@ -384,6 +384,22 @@ sprites, depth-tested. Rain (`CAMERA_RAIN`/`CAMERA_ACID_RAIN`) counts 30x, satur
 as it is, capped at 0.9 (AMD's guidance); the rest as it is. Rain and fire stay full size at every particle setting.
 **Observed** (FSR and TAA at 1080p): 30x on every sprite leaves the scene behind dust grainy under TAA and blurred under FSR;
 without its gain rain's streaks fade; a distant torch a few pixels high flickers at 30x.
+Streaks: a fire draw whose particles travel their own larger side in under 0.1 s (`ParticleRenderer.StreakSeconds`;
+`ParticleSimulation.CrossingTime`, the sum of the larger sides over the sum of the speeds) is sparks, each in a pixel for one frame, which
+no temporal history holds. Under TAA it counts 30x as rain does. With a vendor upscaler (DLSS, FSR, MetalFX) it is left out of the scene
+and the mask and drawn over the upscaler's output, at the display's size with the unjittered projection, at every particle setting
+(`ParticleRenderer.DrawStreaks`, `PostProcess.DrawLateStreaks`; `MetalPostChain.DrawLateStreaks`, untested): no depth is attached there, so
+each fragment is tested against the nearest of the four scene depths round it; such sparks are not in the fire's light (`FireLight`, the
+scene's), so the curve applies to them. Without a temporal upscaler (no anti-aliasing, FXAA, SMAA) the sparks are drawn in the scene.
+**Observed** (the base game alone; Stack at 23:40, the Holy Sinner Torch's `Sparks`, 0.15 x 0.75 units, about 0.6 x 3 pixels at
+1280 x 720 from the camera of [particle-universe](formats/particle-universe.md)'s torch observation; Meitou's default look; the sparks of
+a screenshot are its pixels at least 40/255 redder than the median of the six to ten taken in a row): crossing time at most 0.020 s for
+the sparks, at least 0.26 s for the flame techniques of the pot and the street torch. The original through the harness: streaks 1 x 3 to 4
+pixels, 8 a screenshot, adding (97, 55, 8)/255. Meitou with no anti-aliasing at render scale 1: 15 a screenshot, (109, 49, -3). At render
+scale 0.67 before: DLSS 0.2 a screenshot, FSR 1.4, TAA 0.2, each about half as bright; after: DLSS 10 at (104, 60, 3), FSR 12 at
+(100, 54, 4), TAA 7 at (115, 54, 2). Seen over a roof's edge (DLSS), 10 a screenshot above the edge and none on the roof; behind a wall,
+none. FXAA and SMAA at scale 1 leave each spark about two thirds as bright ((65, 31, 0), (71, 37, 2)); with the `aa` switch off at render
+scale 0.67 (FXAA over the scene at the render size) 7 a screenshot, two pixels wide, at (75, 36, 1).
 
 ### Adaptive exposure
 

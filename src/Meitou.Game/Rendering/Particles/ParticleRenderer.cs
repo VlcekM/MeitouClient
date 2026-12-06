@@ -200,7 +200,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         out vec4 fragColour;
         uniform sampler2D uTexture;
         uniform sampler2D uSoftDepth;               // the scene's depth at this target's size (the Meitou fog switch), as a colour
-        uniform vec4 uSoft;                         // x: 0 hard (the game's), 1 fade the alpha, 2 the colour and alpha (additive), 3 towards white (modulate); y, z: the scene depth's near, far; w unused
+        uniform vec4 uSoft;                         // x: 0 hard (the game's), 1 fade the alpha, 2 the colour and alpha (additive), 3 towards white (modulate); y, z: the scene depth's near, far; w 0, or with no depth attached (the streaks over the upscaler's output) uSoftDepth's pixels per pixel of this target
         uniform float uCoverageMax, uCoverageGain;
         uniform int uCoverage;                      // 0: colour; 1: the particle's alpha, 2: its brightest channel (the upscalers' reactive mask); 3 / 4: the low-resolution target's premultiplied alpha / additive; 5: the fire's light (its brightest channel as drawn)
         uniform sampler2D uInteriorMask;            // the interior cut's depth range (InteriorMaskRenderer): r the nearest near-side mask face's depth + 1 (none: above 60000, read as 0), a the farthest far-side one's, b minus the farthest open building's
@@ -243,11 +243,26 @@ public sealed unsafe class ParticleRenderer : IDisposable
                 }
                 else c.rgb *= vHazeMul;
             }
+            // The streaks over the upscaler's output have no depth attached: tested here against the nearest surface of the four scene pixels
+            // round the fragment (the scene's depth is jittered and the output is not, so an outline lies a pixel either way: a spark never
+            // shows through it).
+            float lateScene = 0.0;
+            if (uSoft.w > 0.0)
+            {
+                ivec2 lateBase = ivec2(floor(gl_FragCoord.xy * uSoft.w - 0.5));
+                ivec2 lateLast = textureSize(uSoftDepth, 0) - 1;
+                lateScene = 1e30;
+                for (int i = 0; i < 4; i++)
+                {
+                    ivec2 at = clamp(lateBase + ivec2(i & 1, i >> 1), ivec2(0), lateLast);
+                    lateScene = min(lateScene, depthViewZ(texelFetch(uSoftDepth, at, 0).r, uSoft.yz));
+                }
+                if (lateScene <= vDepth) discard;
+            }
             // Meitou fog: the sprite fades out over its last vSoft units before the surface behind it, instead of cutting into it.
             if (uSoft.x > 0.0)
             {
-                float d = texelFetch(uSoftDepth, ivec2(gl_FragCoord.xy), 0).r;
-                float scene = depthViewZ(d, uSoft.yz);
+                float scene = uSoft.w > 0.0 ? lateScene : depthViewZ(texelFetch(uSoftDepth, ivec2(gl_FragCoord.xy), 0).r, uSoft.yz);
                 float fade = clamp((scene - vDepth) / vSoft, 0.0, 1.0);
                 if (uSoft.x == 1.0) c.a *= fade;
                 else if (uSoft.x == 2.0) c *= fade;
@@ -568,6 +583,15 @@ public sealed unsafe class ParticleRenderer : IDisposable
         /// The <see cref="Tracers"/>' draw: full size, counted in the reactive mask as rain.
         /// </summary>
         public bool Tracer;
+        /// <summary>
+        /// A fire draw whose sprites leave their own place within <see cref="StreakSeconds"/> (sparks): no temporal history holds them, so they
+        /// count in the reactive mask as rain does.
+        /// </summary>
+        public bool Streak;
+        /// <summary>
+        /// A <see cref="Streak"/> kept for <see cref="DrawStreaks"/> (<see cref="StreaksAfterUpscale"/>): not in the scene or the reactive mask.
+        /// </summary>
+        public bool Late;
     }
 
     /// <summary>
@@ -1072,6 +1096,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         _fireDraws = 0;
         _drawnParticles = 0;
         _drawnUnits = 0;
+        _lateStreaks = 0;
         _coveragePending = false;
         if (!Enabled || (_groups.WeatherGroups.Count == 0 && _groups.Placers.Count == 0 && Tracers.Count == 0 && Ribbons.Count == 0)) return;
         _draws.Clear();
@@ -1117,6 +1142,9 @@ public sealed unsafe class ParticleRenderer : IDisposable
                 // A burst that scatters (dust, spray: EffectUnit.Scatters) is no fire, whatever its blend.
                 bool scatter = u.Scatters;
                 bool fire = placed && material.Blend == ParticleBlend.Add && !scatter;
+                bool streak = fire && sim.CrossingTime(t) < StreakSeconds;
+                bool lateStreak = streak && StreaksAfterUpscale is not null;
+                if (lateStreak) _lateStreaks++;
                 if (pixelsPerUnit > 0 && !rain && !fire && (material.Blend == ParticleBlend.Alpha || material.Blend == ParticleBlend.Add))
                 {
                     float needed = material.Texture is { } name && _pixelsNeeded.TryGetValue(name, out float texels) ? texels : 1;
@@ -1125,7 +1153,8 @@ public sealed unsafe class ParticleRenderer : IDisposable
                     _nextDivisors[(u, t)] = divisor;
                 }
                 _draws.Add(new DrawItem { Instances = instances, Count = written, Close = close, Technique = def, Material = material,
-                    Texture = texture, Divisor = divisor, Fill = fill, Rain = rain, Camera = camera, Fire = fire, Scatter = scatter });
+                    Texture = texture, Divisor = divisor, Fill = fill, Rain = rain, Camera = camera, Fire = fire, Scatter = scatter, Streak = streak,
+                    Late = lateStreak });
                 _drawnParticles += written;
             }
         }
@@ -1393,6 +1422,58 @@ public sealed unsafe class ParticleRenderer : IDisposable
 
     #endregion
 
+    #region Streaks
+
+    /// <summary>
+    /// A fire draw whose particles travel their own larger side in less than this (<see cref="ParticleSimulation.CrossingTime"/>, seconds) is a
+    /// streak: sparks, which are in a pixel for a frame, where a flame's sprites stay in place (docs/render-post.md "Streaks": the Holy Sinner
+    /// Torch's sparks 0.020 at most, its flames and the street torch's 0.26 at least).
+    /// </summary>
+    public const float StreakSeconds = 0.1f;
+    /// <summary>
+    /// How many draws of this frame are kept for <see cref="DrawStreaks"/>.
+    /// </summary>
+    int _lateStreaks;
+    /// <summary>
+    /// The scene depth's pixels per pixel of the target <see cref="DrawStreaks"/> records into.
+    /// </summary>
+    float _lateDepthScale;
+
+    /// <summary>
+    /// Set before <see cref="Prepare"/> by a chain that upscales with a vendor upscaler (DLSS, FSR, MetalFX): the scene's view-projections without
+    /// the jitter. The streaks are then left out of the scene and the reactive mask and drawn over the upscaler's output by
+    /// <see cref="DrawStreaks"/>: a sprite under a render pixel wide that is in it for one frame is noise to the upscaler, which dropped nearly
+    /// all of the Holy Sinner Torch's sparks. Null: they are drawn in the scene.
+    /// </summary>
+    public (Matrix4x4 ViewProjection, Matrix4x4 Close)? StreaksAfterUpscale { get; set; }
+
+    /// <summary>
+    /// Whether the last <see cref="Prepare"/> kept streaks for <see cref="DrawStreaks"/>.
+    /// </summary>
+    public bool HasLateStreaks => _lateStreaks > 0;
+
+    /// <summary>
+    /// Records the streaks kept by the last <see cref="Prepare"/> into the open pass: the upscaler's output, of the display's size and without a
+    /// depth attachment. Each fragment is tested against <paramref name="sceneDepth"/> (the scene's depth, of the render size) instead:
+    /// <paramref name="depthScale"/> of its pixels to one of the target's.
+    /// </summary>
+    public void DrawStreaks(SoftDepth sceneDepth, float depthScale)
+    {
+        if (!HasLateStreaks) return;
+
+        var cmd = _gpu.BeginGuest("particle streaks");
+        var targets = _gpu.CurrentTargets();
+        var baseState = _gpu.CurrentState();
+        cmd.SetViewport(targets.Viewport);
+        cmd.SetScissor(targets.Scissor);
+
+        _lateDepthScale = depthScale;
+        RecordDraws(cmd, in baseState, in targets, false, true, ColorMask.R | ColorMask.G | ColorMask.B, Kind.Late, sceneDepth);
+        _gpu.EndGuest(cmd);
+    }
+
+    #endregion
+
     #region Coverage
 
     /// <summary>
@@ -1451,9 +1532,14 @@ public sealed unsafe class ParticleRenderer : IDisposable
         /// </summary>
         Low,
         /// <summary>
-        /// The fire draws alone, lit and faded as their colour is, their brightest channel added.
+        /// The fire draws alone, lit and faded as their colour is, their brightest channel added (the scene's fire: not the streaks kept for
+        /// after the upscaler).
         /// </summary>
-        FireLight
+        FireLight,
+        /// <summary>
+        /// The streaks' colour over the upscaler's output (<see cref="DrawStreaks"/>).
+        /// </summary>
+        Late
     }
 
     /// <summary>
@@ -1517,7 +1603,12 @@ public sealed unsafe class ParticleRenderer : IDisposable
         ColorMask rgb, Kind kind, SoftDepth? softDepth, int divisor = 1)
     {
         int coverage = kind == Kind.Coverage ? 1 : 0;
-        var (vp, closeVp) = kind == Kind.Low ? (_frameLowVp, _frameLowCloseVp) : (_frameVp, _frameCloseVp);
+        var (vp, closeVp) = kind switch
+        {
+            Kind.Low => (_frameLowVp, _frameLowCloseVp),
+            Kind.Late => StreaksAfterUpscale ?? (_frameVp, _frameCloseVp),
+            _ => (_frameVp, _frameCloseVp),
+        };
         _program.ApplyGlobals();   // the atmosphere's and the shadows' uniforms (the Meitou lit sprites)
         _program.Set(_cameraRight, _frameRight);
         _program.Set(_cameraUp, _frameUp);
@@ -1525,7 +1616,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         var recorded = new Recorded();
         foreach (var d in _draws)
         {
-            if (d.Divisor != divisor || (kind == Kind.FireLight && !d.Fire)) continue;
+            if (d.Divisor != divisor || d.Late != (kind == Kind.Late) || (kind == Kind.FireLight && !d.Fire)) continue;
             var m = d.Material;
             SetDrawUniforms(d, rgb, kind, coverage, softDepth, targets, divisor);
 
@@ -1564,7 +1655,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         float lit = m.Ambient ? _frameAmbient : 1;
         _program.Set(_colourScale, m.ColourScale.X * lit, m.ColourScale.Y * lit, m.ColourScale.Z * lit, m.ColourScale.W);
         _program.Bind(_textureSlot, d.Texture.Sampled());
-        SetSoftAndLight(m, coverage, softDepth, d.Scatter);
+        SetSoftAndLight(m, kind, softDepth, d.Scatter);
         SetInteriorCut(d, m, targets, divisor);
     }
 
@@ -1596,21 +1687,26 @@ public sealed unsafe class ParticleRenderer : IDisposable
         // The TAA takes half the motion target's alpha, so 2 is "all current frame". Rain's streaks change fast with a small alpha per pixel:
         // the history would keep most of what is behind them, so they count 30x, saturating. Fire counts its brightness, at most 0.9 of
         // "all current frame" (AMD's guidance for FSR's reactive mask), so a distant flame a few pixels high keeps some history and does not
-        // flicker. The other sprites count as they are: 30x on big soft ones (dust, smoke) would fill the mask and leave FSR and TAA no
-        // history (docs/render-post.md).
+        // flicker; its sparks (Streak) are in a pixel for one frame, so they count 30x as rain does: counted by their brightness the TAA
+        // showed under a third of each. The other sprites count as they are: 30x on big soft ones (dust, smoke) would fill the mask and leave
+        // FSR and TAA no history (docs/render-post.md).
         float all = rgb == ColorMask.A ? 2f : 1f;
         _program.Set(_coverageLimit, d.Fire ? 0.9f * all : all);
-        _program.Set(_coverageGain, d.Rain || d.Tracer ? 30f : 1f);
+        _program.Set(_coverageGain, d.Rain || d.Tracer || d.Streak ? 30f : 1f);
     }
 
     /// <summary>
     /// The soft fade against the scene's depth and the Meitou sun lighting of a material's sprites.
     /// </summary>
-    void SetSoftAndLight(ParticleMaterial m, int coverage, SoftDepth? softDepth, bool scatter)
+    void SetSoftAndLight(ParticleMaterial m, Kind kind, SoftDepth? softDepth, bool scatter)
     {
         // The soft fade by blend: an alpha sprite fades its alpha, an additive or colour-blended one its colour, a modulating one towards
-        // white.
-        int fade = softDepth is null ? 0 : m.Blend switch
+        // white. The streaks over the upscaler's output always have the depth, for their test (a material without depth_check takes neither
+        // the test nor the fade), and fade only with the Meitou fog.
+        int coverage = kind == Kind.Coverage ? 1 : 0;
+        bool lateTest = kind == Kind.Late && m.DepthCheck;
+        bool fades = softDepth is not null && (kind != Kind.Late || (Lit && lateTest));
+        int fade = !fades ? 0 : m.Blend switch
         {
             ParticleBlend.Alpha => 1,
             ParticleBlend.Add or ParticleBlend.ColourBlend => 2,
@@ -1618,7 +1714,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
             _ => 0,
         };
         var sd = softDepth.GetValueOrDefault();
-        _program.Set(_soft, fade, sd.Near, sd.Far, 0f);
+        _program.Set(_soft, fade, sd.Near, sd.Far, lateTest ? _lateDepthScale : 0f);
         bool litOn = Lit && coverage == 0;
         _program.Set(_litVertex, litOn ? 1 : 0, 0, SunGlow, 0);
         _program.Set(_litFragment, litOn ? 1 : 0, Math.Clamp(SunShade, 0, 1),

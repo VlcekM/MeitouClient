@@ -1235,6 +1235,23 @@ public sealed class ParticleSimulation
     public int TechniqueParticleCount(int index) => _techniques[index].Count;
 
     /// <summary>
+    /// The time technique <paramref name="index"/>'s particles take to travel their own larger side, in seconds: the sum of the larger sides over
+    /// the sum of the speeds (infinity when none moves). A spark leaves its own place within a frame or two; a flame's sprite stays in it.
+    /// </summary>
+    public float CrossingTime(int index)
+    {
+        var t = _techniques[index];
+        double sides = 0, speeds = 0;
+        for (int i = 0; i < t.Count; i++)
+        {
+            sides += Math.Max(t.Width[i], t.Height[i]);
+            speeds += new Vector3(t.Vx[i], t.Vy[i], t.Vz[i]).Length();
+        }
+
+        return speeds > 0 ? (float)(sides / speeds) : float.PositiveInfinity;
+    }
+
+    /// <summary>
     /// Particle positions of a technique (for tests): copies of x, y, z.
     /// </summary>
     public (float[] X, float[] Y, float[] Z) Positions(int index)

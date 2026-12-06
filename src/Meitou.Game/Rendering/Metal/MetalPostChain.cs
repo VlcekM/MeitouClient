@@ -867,6 +867,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
             resolved = _taa.Draw(taaCmd, _sceneColour, _ctx.Depth, _eye, _view, _fov, _aspect, _nearPlane, _farPlane, JitterPixels,
                 _displayWidth, _displayHeight, DeltaSeconds(), WaterHeight);
             _ctx.EndNative(taaCmd);
+            if (_taa.ExternalRan) DrawLateStreaks(resolved);
         }
         resolved = RunDepthOfField(resolved);
         var cmd = (MetalCommandList)_ctx.BeginNative("post composite");
@@ -901,6 +902,33 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         _ctx.EndNative(cmd);
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether the particles' streaks (sparks) are drawn over MetalFX's output instead of the scene it upscales
+    /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>, docs/render-post.md "Streaks").
+    /// </summary>
+    public bool StreaksAfterUpscale => !_noTaa() && _taa.External is not null;
+
+    /// <summary>
+    /// The streaks kept for after the upscaler into MetalFX's <paramref name="output"/>, tested against the scene's depth. On the frame MetalFX
+    /// fails (the TAA takes over from the next) they are not drawn.
+    /// </summary>
+    void DrawLateStreaks(GpuTexture output)
+    {
+        if (Particles is not { HasLateStreaks: true } particles || _sceneColour is null) return;
+
+        var point = _ctx.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
+            TextureWrapMode.ClampToEdge, TextureWrapMode.Repeat, false, DepthFunction.Lequal, false, 1, false, 0));
+        var sceneDepth = new ParticleRenderer.SoftDepth(new SampledTexture(point, _ctx.Depth.View()), _nearPlane, _farPlane);
+        var targets = PassTargets.Of(output, null);
+        var cmd = (MetalCommandList)_ctx.BeginNative("post particle streaks");
+        cmd.BeginRendering(targets.Rendering);
+        _ctx.BeginHostPass(cmd, targets, DrawState.For(targets.Formats, _ctx.DepthClamp, mask: DrawState.Rgb));
+        particles.DrawStreaks(sceneDepth, (float)_sceneColour.Desc.Width / output.Desc.Width);
+        cmd.EndRendering();
+        _ctx.EndHostPass(cmd);
+        _ctx.EndNative(cmd);
     }
 
     /// <summary>
