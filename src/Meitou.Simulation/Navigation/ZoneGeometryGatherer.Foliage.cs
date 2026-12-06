@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Ogre;
+using Meitou.Data.Physics;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
@@ -25,6 +28,17 @@ internal sealed partial class ZoneGeometryGatherer
     /// The sides of a cutter's post.
     /// </summary>
     const int PostSides = 8;
+    /// <summary>
+    /// The least height (units) of a cutter's post over its object's position, where the mesh's top is lower (engine choice: a flat object
+    /// still has an edge to strike).
+    /// </summary>
+    const float PostMinTop = 1;
+
+    /// <summary>
+    /// The bounds box of each cutter mesh in its own space, by mesh path, read once each; null when the file is missing or its bounds unreadable.
+    /// </summary>
+    readonly ConcurrentDictionary<string, (Vector3 Min, Vector3 Max)?> _cutterMeshBounds =
+        new(StringComparer.Ordinal);
 
     /// <summary>
     /// The zone and its eight neighbours inside the grid: objects across the border reach into the margin.
@@ -123,7 +137,8 @@ internal sealed partial class ZoneGeometryGatherer
     {
         if (o.Collision is null)
         {
-            if (o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone) AddCutterPost(o.Position, o.Cutter, output);
+            if (o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone)
+                AddCutterPost(o.Position, o.Cutter, PostTop(o), output);
             return;
         }
 
@@ -148,19 +163,64 @@ internal sealed partial class ZoneGeometryGatherer
 
     /// <summary>
     /// A foliage cutter as a solid: an upright eight-sided post round <paramref name="at"/>, <see cref="PostShare"/> of the cutter's width across
-    /// (<paramref name="half"/> its half width) and as tall as its carver (<see cref="CutterHalfHeight"/> up and down), so a mod's body stops at
-    /// the trunk.
+    /// (<paramref name="half"/> its half width), from its carver's foot (<see cref="CutterHalfHeight"/> down) to <paramref name="top"/> over
+    /// <paramref name="at"/>, so a mod's body stops at the trunk and passes over a low stone.
     /// </summary>
-    static void AddCutterPost(Vector3 at, float half, List<Vector3> output)
+    static void AddCutterPost(Vector3 at, float half, float top, List<Vector3> output)
     {
         float radius = half * PostShare;
-        Vector3 down = at - new Vector3(0, CutterHalfHeight, 0), up = at + new Vector3(0, CutterHalfHeight, 0);
+        Vector3 down = at - new Vector3(0, CutterHalfHeight, 0), up = at + new Vector3(0, top, 0);
         for (int k = 0; k < PostSides; k++)
         {
             float a0 = MathF.Tau * k / PostSides, a1 = MathF.Tau * (k + 1) / PostSides;
             var r0 = new Vector3(StrictMathF.Cos(a0), 0, StrictMathF.Sin(a0)) * radius;
             var r1 = new Vector3(StrictMathF.Cos(a1), 0, StrictMathF.Sin(a1)) * radius;
             output.AddRange([down + r0, down + r1, up + r1, down + r0, up + r1, up + r0, up, up + r0, up + r1, down, down + r1, down + r0]);
+        }
+    }
+
+    /// <summary>
+    /// How high a cutter's post stands over its object's position: its mesh's top, the bounds box's corners placed as the object is (turned
+    /// and scaled), at least <see cref="PostMinTop"/>; the carver's <see cref="CutterHalfHeight"/> when the mesh's bounds cannot be read.
+    /// </summary>
+    float PostTop(FoliageObstacles.FoliageObstacle o)
+    {
+        if (o.Mesh is null || _cutterMeshBounds.GetOrAdd(o.Mesh, ReadCutterMeshBounds) is not { } bounds)
+            return CutterHalfHeight;
+
+        var (min, max) = bounds;
+        float top = float.MinValue;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            var point = new Vector3((corner & 1) == 0 ? min.X : max.X, (corner & 2) == 0 ? min.Y : max.Y, (corner & 4) == 0 ? min.Z : max.Z);
+            top = MathF.Max(top, Vector3.Transform(point, o.Transform).Y);
+        }
+
+        return MathF.Max(top - o.Position.Y, PostMinTop);
+    }
+
+    /// <summary>
+    /// A cutter mesh's stored bounds: read without the geometry, else (when stored chunk lengths stop that walk) from the whole file; null when the
+    /// file is missing or neither read gives a finite box. A file the whole read cannot parse is null too, so it never breaks a gather.
+    /// </summary>
+    (Vector3 Min, Vector3 Max)? ReadCutterMeshBounds(string meshPath)
+    {
+        if (CollisionPaths.Resolve(_install, meshPath) is not { } file) return null;
+
+        try
+        {
+            var bounds = OgreMeshReader.TryReadBounds(file, out var fast)
+                ? fast
+                : OgreMeshReader.ReadFile(file).Bounds;
+            if (bounds is not { } b) return null;
+            if (!float.IsFinite(b.Min.X + b.Min.Y + b.Min.Z + b.Max.X + b.Max.Y + b.Max.Z)) return null;
+
+            return b.Max.X >= b.Min.X && b.Max.Y >= b.Min.Y && b.Max.Z >= b.Min.Z ? (b.Min, b.Max) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OgreFormatException or ArgumentException
+            or IndexOutOfRangeException or OverflowException or OutOfMemoryException)
+        {
+            return null;
         }
     }
 
