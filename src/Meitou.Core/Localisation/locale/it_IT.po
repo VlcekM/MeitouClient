@@ -611,9 +611,6 @@ msgstr "I personaggi con il lavoro di medico cureranno anche i personaggi non al
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "I personaggi con il lavoro di medico curano qualsiasi personaggio a terra, nemici compresi"
 
-msgid "Charge:"
-msgstr "Carica:"
-
 msgid "Chase"
 msgstr "Insegui"
 

@@ -611,9 +611,6 @@ msgstr "Charaktere mit dem Sanitäter-Job heilen auch nicht verbündete Charakte
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "Figuren mit dem Sanitäterjob heilen jede niedergestreckte Figur, auch Feinde"
 
-msgid "Charge:"
-msgstr "Ladung:"
-
 msgid "Chase"
 msgstr "Verfolgen"
 

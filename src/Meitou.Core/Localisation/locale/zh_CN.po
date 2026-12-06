@@ -5137,9 +5137,6 @@ msgstr "可以收获"
 msgid "Idle"
 msgstr "闲置"
 
-msgid "Charge:"
-msgstr "电量："
-
 msgid "Low power"
 msgstr "电力不足"
 

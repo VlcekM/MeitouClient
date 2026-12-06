@@ -151,6 +151,8 @@ sealed class MachineViewCache
         Flag(m.GridCharging);
         Flag(m.GridDraining);
         Flag(m.NoTown);
+        Real(m.Rated);
+        Real(m.OutputNow);
     }
 
     /// <summary>

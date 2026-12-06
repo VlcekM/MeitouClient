@@ -445,6 +445,16 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public float Store { get; set; }
     /// <summary>
+    /// A generator's or battery's rated output (<c>UseableStuff::getMaxPower</c> <c>FUN_1402976a0</c>: <c>power output</c> + the research
+    /// increase, no health), for its panel's bars. Derived each tick; not saved, not hashed.
+    /// </summary>
+    public float Rated { get; set; }
+    /// <summary>
+    /// A generator's output now (slot 166, <c>GeneratorBuilding::getPowerOutput</c>), whether or not a town frame ran it this tick, for its panel's
+    /// <c>Power Output</c> bar. Derived each tick; not saved, not hashed.
+    /// </summary>
+    public float OutputNow { get; set; }
+    /// <summary>
     /// The save's <c>gets battery</c>: a consumer short of generator power draws from batteries (default on).
     /// </summary>
     public bool GetsBattery { get; set; } = true;

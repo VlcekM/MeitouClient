@@ -4602,9 +4602,6 @@ msgstr "Pronto para colher"
 msgid "Idle"
 msgstr "Ocioso"
 
-msgid "Charge:"
-msgstr "Carga:"
-
 msgid "Low power"
 msgstr "Pouca energia"
 

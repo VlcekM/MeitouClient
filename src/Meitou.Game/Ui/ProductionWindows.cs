@@ -1310,13 +1310,10 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A powered machine's status word (a generator's or battery's) and its power line: a battery's charge, the wind speed, a generator's output
-    /// and fuel use, or a consumer's granted power.
+    /// A powered machine's status word (a generator's or battery's) and its power line: the wind speed or a consumer's granted power.
     /// </summary>
     static void AddPowerLines(MachineSnapshot m, PowerView pw, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad)
     {
-        static string F(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
-
         if (m.Wind is not null || pw.Kind is PowerKind.Generator or PowerKind.Battery)
         {
             // The production chain (FUN_140300090) as far as a finished generator reaches it: Switched off (power on clear), No workers, else
@@ -1327,20 +1324,14 @@ sealed class ProductionWindows(PlayerInterface player)
                 : m.Efficiency is { MaxOperators: > 0, Operators: 0 } ? ("No workers", true) : ("Working", false));
         }
 
-        if (pw.Kind == PowerKind.Battery)
-            stats.Add(new("Charge:", Percent(pw.Store > 0 ? pw.Charge / pw.Store : 0), PlayerInterface.MainColour));
-        // getGUIPower section 6: the wind speed at the building.
-        else if (m.Wind is { } wind)
+        // getGUIPower section 6: the wind speed at the building. A fuel generator's and a battery's numbers are bar rows, not lines
+        // (BuildingSelection.AddPowerRows).
+        if (m.Wind is { } wind)
         {
             stats.Add(new("Wind Speed", Loc.Tr("{1,num=fix,p=1} mph", wind.Speed * MphPerUnit), PlayerInterface.MainColour,
                 Tooltip: "The current wind speed"));
         }
-        else if (pw.Kind == PowerKind.Generator)
-        {
-            stats.Add(new("Power:", F(pw.Demand), PlayerInterface.MainColour));
-            if (m.Inputs.Count > 0) stats.Add(new("Fuel Consumption", Percent(pw.Usage), PlayerInterface.MainColour));
-        }
-        else if (pw.Demand > 0)
+        else if (pw.Kind == PowerKind.Consumer && pw.Demand > 0)
         {
             if (pw.Granted < pw.Demand)
             {

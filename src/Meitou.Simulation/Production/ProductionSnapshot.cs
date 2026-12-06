@@ -261,6 +261,14 @@ public readonly record struct PowerView(PowerKind Kind, float Demand, float Gran
     /// Whether the battery's town grid drained its batteries this tick (see <see cref="OnGrid"/>).
     /// </summary>
     public bool GridDraining { get; init; }
+    /// <summary>
+    /// A generator's or battery's rated output (<see cref="Machine.Rated"/>), the divisor of its panel's power bars.
+    /// </summary>
+    public float Rated { get; init; }
+    /// <summary>
+    /// A generator's output now (<see cref="Machine.OutputNow"/>), its panel's <c>Power Output</c>.
+    /// </summary>
+    public float Output { get; init; }
 }
 
 /// <summary>
@@ -551,7 +559,9 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             OnGrid = m.OnGrid,
             GridCharging = m.GridCharging,
             GridDraining = m.GridDraining,
-            NoTown = m.NoTown
+            NoTown = m.NoTown,
+            Rated = m.Rated,
+            Output = m.OutputNow
         }
         : null;
 

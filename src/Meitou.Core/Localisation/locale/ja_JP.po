@@ -611,9 +611,6 @@ msgstr "医療の仕事を持つキャラクターは、あなたのキャラク
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "医療の仕事を持つキャラクターは、敵を含むあらゆる倒れたキャラクターを治療します"
 
-msgid "Charge:"
-msgstr "充電："
-
 msgid "Chase"
 msgstr "追跡"
 

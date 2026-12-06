@@ -300,6 +300,7 @@ public sealed partial class ProductionSystem
             m.HasPower = built && (IsTownWork(m.Site) ? TownHasPower(world, m) : HasPower(world, m, PowerTown(world, site!)));
             m.NoTown = built && !IsTownWork(m.Site) && PowerTown(world, site!) == NoPowerTown;
             m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(world, m) * 0.01f : 0) : m.Efficiency;
+            if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
             if (m.Data.IsBattery)
             {
                 // The battery's word reads its town grid's flows, not its own (FUN_140300b40).
@@ -309,6 +310,17 @@ public sealed partial class ProductionSystem
                 m.GridDraining = grid.Draining > 0;
             }
         }
+    }
+
+    /// <summary>
+    /// What a generator's or battery's panel reads live, finished or not and on a frame or not (<c>UseableStuff::getGUIPower</c>
+    /// <c>FUN_140307bf0</c>): the rated output, a generator's output now and a battery's capacity now.
+    /// </summary>
+    void PanelPower(World world, Machine m)
+    {
+        m.Rated = Rated(world, m);
+        m.OutputNow = m.Data.IsGenerator ? Output(world, m) : 0;
+        if (m.Data.IsBattery) m.Store = Capacity(world, m);
     }
 
     /// <summary>
@@ -613,6 +625,7 @@ public sealed partial class ProductionSystem
         }
 
         m.Demand = Generated(m.Data, m.PowerOn ? m.Health : 0, m.Wind);
+        (m.Rated, m.OutputNow) = (m.Data.PowerOutput, m.Demand);
         int grid = -(town.Index + 1);
         var (generated, load) = _townPower.TryGetValue(grid, out var frame)
             ? (frame.Generated, frame.Charging + frame.Demand)

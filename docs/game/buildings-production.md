@@ -1249,7 +1249,32 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
   is running at reduced efficiency due to damage." when the share is above 0 (so also in light wind) or "Currently not enough wind to generate any power".
   Section 6 (stats): `Wind Speed` `{1,num=fix,p=1} mph` of the region's wind at the building, tooltip "The current wind speed". Meitou
   (`PlayerInterface`): the same for the player's built wind generators, `Wind` in the green layer and `Power Output` in the yellow one ([layers](ui-screens.md#selected-building)), the rows after
-  the condition row (order **Observed**), the state words and tooltips per [ui-screens](ui-screens.md#selected-building) (slot 114).
+  the condition row (order **Verified**, below), the state words and tooltips per [ui-screens](ui-screens.md#selected-building) (slot 114).
+- **Generator and battery panel rows** (**Verified**, decompile and disassembly: section 4 of slot 40 `FUN_1402ffeb0`, shared by the
+  GeneratorBuilding and WindGeneratorBuilding vtables, calls slot 114, slot 115 (Condition and, while unfinished, the material rows), then slot 153
+  `getGUIPower` with no completion or owner test; GeneratorBuilding's slot 153 is `UseableStuff::getGUIPower` `FUN_140307bf0`). Every row below is
+  in the yellow layer; each value is `{1,num}` of an int; rated = `getMaxPower` (`FUN_1402976a0`, `power output` + research, no health).
+  - Battery (raw `power capacity` +0x3c8 above 0): `Power In`, int(+0x3c0) over rated, tooltip "If the battery is charging this is the amount of
+    power it is consuming."; `Power Out`, int(+0x3b8) over rated, "The power output when the battery is in use and being drained."; `Power Stored`,
+    int(charge +0x3c4) over its capacity now (`FUN_140297650`), "The amount of power currently stored in the battery for use in emergencies.". The
+    town frame (`FUN_14092cd60`) zeroes both flows each frame; charging adds the battery's grant to +0x3c0 (slot 165 `FUN_140297a30`); draining
+    (`FUN_1402978d0`, its float the battery's output x drawn / all batteries' output, disassembly at 0x14092d33b) sets +0x3b8 to that drain and
+    +0x3c0 to its negative, so `Power In` reads negative while the battery drains.
+  - Fuel generator (capacity 0, rated above 0): `Power Output`, int(slot 166 output) over rated, tooltip "Power is switched off." while `power on`
+    (+0x3b5) is clear, else "Power output is running at maximum." unless output <= rated − 1, then "Currently out of fuel, so power output is zero"
+    when an input is empty (slot 149) or "Power output is running at reduced efficiency due to damage."; `Fuel Consumption`, int(load x 100) with
+    no percent sign, the load (slot 167 `FUN_1402fdd80`) as the bar, tooltip "Fuel is being burned at {1,num}% speed. It will be used up more slowly
+    when less power is being used" with the same number. The load divides by the raw `power output` (+0x3bc) and reads the frame of the
+    building's town (`FUN_1400f6c20` → `FUN_1409f9100`: its root's town handle, else the town nearest its position, `FUN_140927f10`; the Town's
+    slot 77 `FUN_140951fb0` returns itself); with no town it is 1, with no generation in the town 0.
+  - `power on` (+0x3b5) is written only by slot 99 (`FUN_1402973f0`; the field-write scan finds no other writer; completion, the switch `FUN_140297a60` and the
+    load `FUN_1402a1750` call it); the UseableStuff constructor
+    (`FUN_1402a0900`) leaves it 0, so a site never completed reads switched off.
+  Meitou: `BuildingSelection.AddPowerRows` from `PowerView` (`Rated`, `Output`, `Granted`, `Charge`, `Store`, `Usage`) for the player's
+  generators and batteries and a town's generators, after the condition and material rows; a site never completed has no machine, so no rows.
+  **Observed** in the original and in Meitou on the same scene (a player outpost with all research done, a finished Generator II with no fuel
+  and an empty Battery Bank in a shack): `Condition`, `Power Output` 0, `Fuel Consumption` 0; `Condition`, `Power In` 0, `Power Out` 0,
+  `Power Stored` 0. Their stats panel carries no power, fuel or charge line: `Workers:`, `Efficiency:`, `Max efficiency:` and the `Power` switch.
 - **Demand** (`vfunc_163`, `FUN_140299630`): a consumer's |output + increase|, x operators (+0x3e0; a bed's occupants, **Verified** `FUN_1400f7bf0`; Meitou `ProductionSystem.Users`) / raw `max operators` when that is above 0, only while slot 164 holds (a
   lamp outdoors by day wants nothing); a farm (`FUN_1400df330`, **Verified**) always its whole |output + increase|, no operator share and not
   asking `power on` (Meitou the same); a
@@ -1262,7 +1287,7 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
   (`vfunc_109`); production, crafting, research and farm growth are scaled by it.
 - **One town per call** (**Verified**, `FUN_14092d850`): the world's per-frame update collects every eligible town (`vfunc 0x270` == 0) and calls `vfunc 0x2b8` (the frame above) on the one at a static cursor (`DAT_14213543c`, incremented first, wrapped to 0 at the count) per call; the other towns keep their last grants. The call rate is not decoded. Meitou `ProductionSystem.ShareOneTown`: one grid town per production pass in ascending number (an engine choice for the cadence); batteries of every town still integrate their last grant each pass. Its grids are the player towns, the NPC towns a player machine resolves to and the NPC towns whose houses' layouts hold a battery bank ([NPC town machines](#npc-town-machines)), each NPC frame with its town's generators and draws.
 - **Fuel** (`vfunc_183` on generators): inputs drawn as a producer's, x the load (`GeneratorBuilding::vfunc_167`):
-  output / rated x (battery charging + consumer demand) / all generators' output, at most 1 ("Fuel Consumption {1}%").
+  output / rated x (battery charging + consumer demand) / all generators' output, at most 1 (the panel's `Fuel Consumption` row).
 - **Battery store** (`vfunc_27`): += flow / rate x dt, clamped to 0..capacity. A new battery holds 0 (the GeneratorBuilding setup `FUN_14029e460`
   clears `+0x3c4`; **Verified**), so a generated interior's battery banks start empty. **Observed** (the owner's saves): NPC layout battery banks are
   saved at 0 or 60, e.g. one save's Stack Power Station at 60 and Holy Military Base's three at 0; Meitou's frames match both (Stack: generators 300

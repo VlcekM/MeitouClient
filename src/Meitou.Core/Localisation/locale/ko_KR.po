@@ -611,9 +611,6 @@ msgstr "의무병 작업을 가진 캐릭터가 당신의 캐릭터가 운반 �
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "의무병 작업을 가진 캐릭터는 적을 포함한 모든 쓰러진 캐릭터를 치료합니다"
 
-msgid "Charge:"
-msgstr "충전:"
-
 msgid "Chase"
 msgstr "추격"
 
