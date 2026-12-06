@@ -298,7 +298,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         // Layers are written as texture pairs arrive; the arrays are allocated whole, with every mip level: the near ones' slots handed out per pair
         // near the eye, the far ones (and the heights) at each pair's fixed index.
         _diffuseArray = AllocateArray(true, Capacity, _layerSize, _levelCount, "terrain textures diffuse");
-        _normalArray = AllocateArray(false, Capacity, _layerSize, _levelCount, "terrain textures normal", near: true);
+        _normalArray = AllocateArray(false, Capacity, _layerSize, _levelCount, "terrain textures normal");
         _diffuseFar = AllocateArray(true, FarSlots, _farSize, _farLevels, "terrain textures diffuse far");
         _normalFar = AllocateArray(false, FarSlots, _farSize, _farLevels, "terrain textures normal far");
         if (GroundRelief.Enabled)
@@ -368,19 +368,20 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Diffuse layers are stored as BC3 (colour + gloss in alpha), normal layers as BC1 (their alpha is not used): see docs/render-terrain.md.
+    /// Diffuse layers are stored as BC3 (colour + gloss in alpha), normal layers as BC5 (x and y, z rebuilt in the shader; <see
+    /// cref="LoadNearNormal"/>, <see cref="LoadFarNormal"/>): see docs/render-terrain.md.
     /// </summary>
-    static InternalFormat FormatOf(bool diffuse) => diffuse ? InternalFormat.CompressedRgbaS3TcDxt5Ext : InternalFormat.CompressedRgbS3TcDxt1Ext;
+    static InternalFormat FormatOf(bool diffuse) => diffuse ? InternalFormat.CompressedRgbaS3TcDxt5Ext : InternalFormat.CompressedRgRgtc2;
 
     /// <summary>
     /// One layer array of <paramref name="slots"/> slots of <paramref name="size"/>² with every mip level, trilinear and 16x anisotropic (capped by
     /// the texture filtering setting), repeating (the slices are written as pairs arrive).
     /// </summary>
-    TerrainTexture? AllocateArray(bool diffuse, int slots, int size, int levels, string name, bool near = false)
+    TerrainTexture? AllocateArray(bool diffuse, int slots, int size, int levels, string name)
     {
         try
         {
-            return MakeArray(near && !diffuse ? NearNormalFormat : FormatOf(diffuse), size, levels, slots, 16, name);
+            return MakeArray(FormatOf(diffuse), size, levels, slots, 16, name);
         }
         catch (Exception e)
         {
@@ -405,15 +406,15 @@ public sealed unsafe class TerrainTextures : IDisposable
     #region Layer streaming
 
     /// <summary>
-    /// Slots of the near arrays: the pairs used near the eye at full size (each a BC3 and a BC1 layer of <c>layerSize</c>² with mips, 8.4 MB at
+    /// Slots of the near arrays: the pairs used near the eye at full size (each a BC3 and a BC5 layer of <c>layerSize</c>² with mips, 11.2 MB at
     /// 2048), least recently needed evicted first. A pair without one is drawn from the far arrays.
     /// </summary>
     public const int NearLayers = 32;
 
     /// <summary>
-    /// The far arrays hold every pair at the layer size over 2^FarShift (512² at 2048, 0.5 MB a pair): their levels are the near arrays' from
-    /// FarShift down, so a sample whose level is at least FarShift reads the same texels from either (docs/render-terrain.md, "Layer
-    /// arrays").
+    /// The far arrays hold every pair at the layer size over 2^FarShift (512² at 2048, 0.7 MB a pair): their levels are the near arrays' from
+    /// FarShift down (the diffuse's the file's own, the normal's cut from the near chain: <see cref="LoadFarNormal"/>), so a sample whose level
+    /// is at least FarShift reads the same texels from either (docs/render-terrain.md, "Layer arrays").
     /// </summary>
     public const int FarShift = 2;
 
@@ -657,11 +658,6 @@ public sealed unsafe class TerrainTextures : IDisposable
         && (MapState != 1 || _mapWindows is null);
 
     /// <summary>
-    /// The near normal layers are BC5 (x and y, z rebuilt in the shader; <see cref="LoadNearNormal"/>), the far ones BC1 as the files store them.
-    /// </summary>
-    static InternalFormat NearNormalFormat => InternalFormat.CompressedRgRgtc2;
-
-    /// <summary>
     /// The ground's height under the eye (set each frame; unknown: none): the eye's cells count its height over it beyond the game's cameras
     /// (<see cref="EyeLift"/>), so a camera high above the land loads neither all the biomes under it nor their full sizes.
     /// </summary>
@@ -849,7 +845,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 var d = LoadLayer(_assets, pair.Diffuse, size, true, [128, 128, 128, 60], local);
                 var n = near
                     ? LoadNearNormal(_assets, pair.Normal, size, local)
-                    : LoadLayer(_assets, pair.Normal, size, false, [128, 128, 255, 255], local);
+                    : LoadFarNormal(_assets, pair.Normal, _layerSize, size, local);
                 float steep = 0;
                 var h = !near && GroundRelief.Enabled
                     ? LoadHeight(_assets, pair.Normal, HeightSize, _softness.Relief(pair.Diffuse), out steep)
@@ -1027,7 +1023,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         }
 
         var diffuse = AllocateArray(true, want, _layerSize, _levelCount, "terrain textures diffuse");
-        var normal = AllocateArray(false, want, _layerSize, _levelCount, "terrain textures normal", near: true);
+        var normal = AllocateArray(false, want, _layerSize, _levelCount, "terrain textures normal");
         if (diffuse is null || normal is null)
         {
             diffuse?.Dispose();
@@ -1150,9 +1146,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// GPU memory of the near and far layer arrays (all slots, all mip levels; a BC3 and a BC5 block are 32 bytes, a BC3 and a BC1 block 24).
+    /// GPU memory of the near and far layer arrays (all slots, all mip levels; a BC3 and a BC5 block are 32 bytes).
     /// </summary>
-    public long ArrayBytes => Bytes(_layerSize, _levelCount, Capacity, 32) + Bytes(_farSize, _farLevels, FarSlots, 24);
+    public long ArrayBytes => Bytes(_layerSize, _levelCount, Capacity, 32) + Bytes(_farSize, _farLevels, FarSlots, 32);
 
     /// <summary>
     /// The bytes of a pair of block-compressed arrays (<paramref name="blockPair"/> bytes for a block of each) of <paramref name="slots"/> layers
@@ -1516,20 +1512,43 @@ public sealed unsafe class TerrainTextures : IDisposable
     static byte[][] LoadNearNormal(AssetLocator assets, string? name, int size, List<string> problems)
     {
         int levelCount = (int)Math.Log2(size) + 1;
-        string? cacheFile = NormalCachePath(assets, name, size);
+        string? cacheFile = NormalCachePath(assets, name, size.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (cacheFile is not null && ReadNormalCache(cacheFile, size, levelCount) is { } cached) return cached;
 
-        var levels = DecodeNearNormal(assets, name, size, levelCount, problems);
+        var levels = DecodeNearNormal(assets, name, size, 0, problems);
         if (cacheFile is not null) WriteNormalCache(cacheFile, levels);
         return levels;
     }
 
     /// <summary>
-    /// The disk cache of a deblocked near normal layer (<c>%LOCALAPPDATA%\Meitou\terrain\normals\&lt;hash&gt;.bc5</c>): the hash covers the version
-    /// tag, the layer size and the source file's path, length and write time, so a mod's replacement gets its own file. Null for a layer without a
-    /// file. Old files are never deleted.
+    /// A far normal layer: the near layer's levels (<see cref="LoadNearNormal"/> at <paramref name="nearSize"/>) from <paramref name="farSize"/>
+    /// down, so the two tiers hold the same texels where a sample may read either. The file's own mips are not that: the engine's levels keep
+    /// the shapes of level 0, the stored ones of many maps are far flatter, and the tier's edge then showed on the ground as patches with and
+    /// without bumps (docs/render-terrain.md, "Layer arrays"). Kept in a cache file of its own, so a start reads no full-size layer for it.
     /// </summary>
-    static string? NormalCachePath(AssetLocator assets, string? name, int size)
+    static byte[][] LoadFarNormal(AssetLocator assets, string? name, int nearSize, int farSize, List<string> problems)
+    {
+        int levelCount = (int)Math.Log2(farSize) + 1;
+        int shift = (int)Math.Log2(Math.Max(nearSize / farSize, 1));
+        string? cacheFile = NormalCachePath(assets, name, FormattableString.Invariant($"{nearSize}>{farSize}"));
+        if (cacheFile is not null && ReadNormalCache(cacheFile, farSize, levelCount) is { } cached) return cached;
+
+        // From the near layer's file where a start has made it, else decoded (only the far levels are encoded).
+        int nearLevels = (int)Math.Log2(nearSize) + 1;
+        string? nearFile = NormalCachePath(assets, name, nearSize.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var levels = nearFile is not null && ReadNormalCache(nearFile, nearSize, nearLevels) is { } near
+            ? near[shift..]
+            : DecodeNearNormal(assets, name, nearSize, shift, problems);
+        if (cacheFile is not null) WriteNormalCache(cacheFile, levels);
+        return levels;
+    }
+
+    /// <summary>
+    /// The disk cache of a deblocked normal layer (<c>%LOCALAPPDATA%\Meitou\terrain\normals\&lt;hash&gt;.bc5</c>): the hash covers the version
+    /// tag, <paramref name="size"/> (a near layer's size, or a far layer's with the near size it is cut from) and the source file's path, length
+    /// and write time, so a mod's replacement gets its own file. Null for a layer without a file. Old files are never deleted.
+    /// </summary>
+    static string? NormalCachePath(AssetLocator assets, string? name, string size)
     {
         if (name is null) return null;
 
@@ -1611,17 +1630,17 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Decodes a near normal layer, unit-length and deblocked, and encodes its mip levels as BC5.
+    /// Decodes a near normal layer, unit-length and deblocked, and encodes its mip levels from <paramref name="first"/> down as BC5.
     /// </summary>
-    static byte[][] DecodeNearNormal(AssetLocator assets, string? name, int size, int levelCount, List<string> problems)
+    static byte[][] DecodeNearNormal(AssetLocator assets, string? name, int size, int first, List<string> problems)
     {
         byte[] level0 = NearNormalLevel0(assets, name, size, problems);
         Normalise(level0);
         Deblock(level0, size);
 
         var mips = Mips(level0, size, size);
-        var encoded = new byte[mips.Length][];
-        for (int l = 0; l < mips.Length; l++) encoded[l] = EncodeBc5(mips[l], Math.Max(size >> l, 1));
+        var encoded = new byte[mips.Length - first][];
+        for (int l = first; l < mips.Length; l++) encoded[l - first] = EncodeBc5(mips[l], Math.Max(size >> l, 1));
         return encoded;
     }
 

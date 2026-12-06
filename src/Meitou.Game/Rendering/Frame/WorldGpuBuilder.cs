@@ -191,7 +191,7 @@ static class WorldGpuBuilder
         foreach (var m in textures.Messages.Take(20)) Console.WriteLine($"warning   {m}");
         Console.WriteLine($"biomes    {textures.TotalBiomes} in the world, {textures.TotalPairs} texture pairs, "
             + $"{textures.Capacity} near slots of {layerSize}² and "
-            + $"{textures.FarSlots} far of {textures.FarSize}², near BC3+BC5, far BC3+BC1, {textures.ArrayBytes / 1048576} MB "
+            + $"{textures.FarSlots} far of {textures.FarSize}², BC3+BC5, {textures.ArrayBytes / 1048576} MB "
             + $"({b.Watch.ElapsedMilliseconds} ms)");
         terrain.SetTextures(textures);
         return (terrain, textures);

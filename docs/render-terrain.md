@@ -18,8 +18,8 @@ world coordinates. `terrain-layer-skip` can omit insignificant layer work; thres
 choices requiring boundary/material checks. `terrain-late-colour` separates depth from shading
 where occluders justify it. A depth prepass is extra geometry, not automatically a speedup.
 
-**Layer arrays** (`TerrainTextures`), two tiers per texture pair (a BC3 diffuse and a BC1 normal):
-- **Far arrays** hold every pair of the biomes within the material distance (`--material-distance`, default 30000; the "Terrain material distance" row, live: the draw and the streamer read it each frame) at a quarter of the layer size (512² at 2048, about 0.5 MB a pair),
+**Layer arrays** (`TerrainTextures`), two tiers per texture pair (a BC3 diffuse and a BC5 normal):
+- **Far arrays** hold every pair of the biomes within the material distance (`--material-distance`, default 30000; the "Terrain material distance" row, live: the draw and the streamer read it each frame) at a quarter of the layer size (512² at 2048, about 0.7 MB a pair),
   at a fixed index per pair, at most 256 (the array layers every Vulkan device has; a pair past that stays in ground colour). The R8 height array
   and the relief texture use the same index. A biome is drawn once all its pairs are in. The arrays have a slot for every pair of the world up to that
   cap whatever the distance (`FarSlots`, code reading), so the distance sets what is loaded and shaded, not the video memory. The quality tiers set it
@@ -29,25 +29,33 @@ where occluders justify it. A depth prepass is extra geometry, not automatically
   from the far fallback, prioritizing the eye, then kept points. Unused slots are replaced least recently needed first. The near range is the
   tile size × pixels per radian ÷ layer size × 11.3, widened by an upscaler's negative bias.
 - Per sample the shader works out the near arrays' level (16x anisotropic: the long axis over up to 16 taps, never under the short axis; matching `terrainfp4.hlsl`'s `MaxAnisotropy = 16`, capped by the texture filtering setting). Below
-  `FarShift` (2) less the sampler bias it reads the near slot; otherwise, or without a slot, it reads the far array. For a DDS layer taken as stored,
-  both tiers read the file's own mips, so from that level down they are the same texels. A resized layer is filtered separately at each size, so
-  a faint seam is possible there.
+  `FarShift` (2) less the sampler bias it reads the near slot; otherwise, or without a slot, it reads the far array. From that level down the
+  tiers hold the same texels: the diffuse of a DDS layer taken as stored is the file's own mips in both (a resized layer is filtered separately
+  at each size, so a faint seam is possible there), the far normal is the near normal's chain from level `FarShift` down
+  (`TerrainTextures.LoadFarNormal`), not the file's mips. The level is counted in rendered pixels, so the tier's edge is nearer the camera
+  the lower the render scale, and further with an upscaler's bias.
+- **Far normals from the near chain**: the near normal's levels are made from its deblocked level 0 (below), and the stored mips of many
+  maps are far flatter than that. **Verified** (`DesertSandLoop03_NML`, every level decoded, RMS of the unit normal's x and y): 0.272 at
+  level 0; the stored levels 1 to 3 hold 0.110, 0.057 and 0.026 where 2 x 2 means of level 0 hold 0.271, 0.269 and 0.262. With the far
+  arrays as stored, the sand lost its ripples wherever a sample read them, and the level estimate (stepped by `ceil`, so it jumps with the
+  ground's slope) drew that edge as jagged patches with and without ripples, moving with the camera. **Observed** (Metal, M-series, High,
+  scene 1280x960 shown at 2560x1920, no upscaler; dunes at (86428, -110873), 14:34, yaw 108, pitch 37, zoom 380, paused): the patches lay
+  across the middle of the picture; with every sample from the near arrays, even ripples; from the far arrays, none anywhere; with the
+  far normals cut from the near chain, the picture is the near arrays' (one pixel of 2.8 M over 3 %). A far normal has a cache file of its own
+  (below), made from the near layer's file where there is one, else by decoding the layer and encoding only the far levels.
 - **BC1 normal blocks** (`TerrainTextures.LoadNearNormal`, `Deblock`): a 4 x 4 block of the game's BC1 normal maps holds four colours, so magnified it lights as a flat facet with hard edges.
   **Verified** on a sand scene (displaced ground, DLSS and TAA): the shading normal set to the smooth terrain normal removes the facets, a constant albedo keeps them, and the facet size
   matches a block on screen. Reading a coarser mip with a spline (an earlier try) only makes bigger world-aligned squares, as that mip is BC1 too. So the near normal layers are decoded at load, made unit vectors (`Normalise`: the game lights with `normalize(rgb * 2 - 1)`, **Verified** in `terrainfp4.hlsl`,
   `gbuffer.hlsl` and `deferred.hlsl`, and 132 of the 165 normal maps of `newland/land/textures` store a blue of 1 over any x and y, mean lengths up to 1.34, **Verified** by decoding them at 512²:
   x and y kept as stored with z rebuilt gave a mean tilt of 61 degrees where the game has 38 on `CinderSurface01_NML`, 90 where it has about 47 at the 90th percentile of 18 maps; the material cache's bake normalises its blended normal for the same reason),
   smoothed by a separable Gaussian (sigma 1.5 texels, wrapping), their mips made from that and stored as BC5 (x and y; the shader rebuilds z): no block grid is left (**Verified**, same
-  views before and after). Near arrays are 32 bytes a block pair (BC3 + BC5) instead of 24: +33 % (1024 MB at 96 slots became about 1365 MB, **Observed** from the formula). The far arrays stay
-  BC1 as stored (their texels are minified there), but the shader normalises what it reads from them (`layerNormal`): unnormalised, a far read tilted much more than a near one, and the
-  tier's edge (the `ceil`-stepped level, 2 x 2 quads) showed on the ground as jagged bands of different bump strength, moving with the camera (**Observed**, Metal: the bands were gone with
-  the near normals read everywhere, and with the normalisation). **Observed** (owner, same Mac, MoltenVK, windowed): no glitch on Vulkan, with or without the normalisation, though the shader and the far
-    arrays are shared.
-    Detail finer than a block is not in the file; it is smoothed away, not recovered.
+  views before and after). Near arrays are 32 bytes a block pair (BC3 + BC5) instead of 24: +33 % (1024 MB at 96 slots became about 1365 MB, **Observed** from the formula). The far arrays hold the same chain
+  from level `FarShift` down, BC5 too (above, "Far normals from the near chain"), 32 bytes a block pair instead of 24.
+  Detail finer than a block is not in the file; it is smoothed away, not recovered.
   **Disk cache** (`NormalCachePath`): each deblocked layer is kept in `%LOCALAPPDATA%\Meitou\terrain\normals\<hash>.bc5` (magic `MNB5`, level count, each level's length and blocks; 5.6 MB a 2048² layer),
-  hash of a version tag (`NormalCacheVersion`, bump it when `Deblock` or the encoding changes), the size and the source file's path, length and write time, so a mod's replacement gets its own
+  hash of a version tag (`NormalCacheVersion`, bump it when `Deblock` or the encoding changes), the size (a far layer's with the near size it is cut from; 0.35 MB at 512²) and the source file's path, length and write time, so a mod's replacement gets its own
   file; a missing or misfitting file is rebuilt and written. **Observed** (the sand scene's start, same machine): a hit takes 3-79 ms of worker time, a miss 100-430 ms.
-  **Observed** VRAM: the log line for 32 near and 152 far slots went from 332 MB (BC3+BC1) to 417 MB with BC5 near layers; at 96 slots the formula gives about 1365 MB instead of 1024 MB.
+  **Observed** VRAM: the log line for 32 near and 152 far slots went from 332 MB (BC3+BC1) to 417 MB with BC5 near layers; at 96 slots the formula gives about 1365 MB instead of 1024 MB. With BC5 far layers too, 32 near and 133 far slots went from 407 to 430 MB.
   **Observed** cost: the viewer bench (`--world --at 57400,-119500`, 2560x1440, FSR 0.67, sand views at distance 60 and 400) varies by streaming more than by this change (terrain stage medians
   0.14 ms close and 0.7-0.9 ms mid with the BC5 build against 0.18 and 2.0 ms for a BC1 build of an older commit with other terrain changes): no cost from BC5 is measurable there.
   **Observed** BC3 diffuse blocks: over the 2048² stored diffuse of `DesertSandLoop03_DIF` the mean grey step across a 4-texel block boundary is 2.7 levels against 2.2 inside (grain dominates), `EasySand_DIF` 12.5 against 11.7,
