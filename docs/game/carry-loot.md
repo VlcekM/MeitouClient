@@ -391,7 +391,9 @@ Status `+0xe9`, saved as `kidn` ([save](../formats/save.md)). **Verified** by de
   setters are `Task_Kidnapping`'s two slots, the witness function below and the put-down, the last two only for a load with the flag; so an NPC kidnapper's victim is
   never flagged and its carrier is booked for nothing, by the lift or by those who see it carry the victim off. Meitou: `KidnapSystem` books nothing for a downed
   victim; a sleeper it takes from a bed it lifts through the kidnap roll (`CarrySystem.BeginPickUp` with `kidnap`, engine choice), which books the Kidnapping
-  but does not flag the victim.
+  but does not flag the victim. **Verified** in the original (Kenshi harness, 1.0.65, METARU in open desert: a Re_Dev "reaver patrol" spawned 200 from two
+  player characters, its leader given `Cannibal Raid Retreat`, one character knocked out by blunt hits): the leader took 254 within a second, lifted the
+  knocked-out character and walked off with it; the awake squad mate beside it never targeted the carrier (it fought only a Reaver that attacked it, #2057).
 - **Cleared** by the per-update `FUN_140852a30`: not carried (`+0x3d4` clear) and in a bed (`+0x2f8` = 1) while its status town (`+0x88`) is its
   home town (`FUN_1407956a0` `+0x30`); or carried by someone it regards as friendly (vfunc `0x3f0`) or loves (`FUN_140599590`), else it tags its
   carrier TEMP ENEMY (4) each update. Also by the separated-squad merge ([locks](locks.md#cages-and-beds)). Caging, release and escape do not touch it.
