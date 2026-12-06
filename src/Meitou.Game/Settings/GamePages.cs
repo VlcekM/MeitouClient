@@ -863,6 +863,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",
             Toggle: new("Talk past ambient speech", () => menu.Config.FixTalkOverStarter,
                 v => menu.SetWorldSwitch(WorldSwitch.TalkOverStarter, v), Remaster: true, OnOff: true)));
+        result.Add(new("Freed prisoners always thank you",
+            "A prisoner you free right after talking to them thanks you, and joins you if they offer to. "
+            + "In the game they stay silent while their last line is still showing, and stand where they were freed.",
+            Toggle: new("Freed prisoners always thank you", () => menu.Config.FixFreedThanks,
+                v => menu.SetWorldSwitch(WorldSwitch.FreedThanks, v), Remaster: true, OnOff: true)));
         result.Add(new("Steady slave hunger",
             "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below "
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",

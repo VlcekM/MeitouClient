@@ -6280,6 +6280,12 @@ msgstr "Hablar pese a diálogos ambientales"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Puedes hablar con alguien incluso mientras un transeúnte le está diciendo una línea. En el juego, pulsar Hablar no hace nada hasta que quien habla termina."
 
+msgid "Freed prisoners always thank you"
+msgstr "Los prisioneros liberados siempre dan las gracias"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Un prisionero al que liberas justo después de hablar con él te da las gracias y se une a ti si te lo ofrece. En el juego se queda callado mientras su última frase sigue a la vista, y se queda donde lo liberaste."
+
 msgid "Steady slave hunger"
 msgstr "Hambre estable de esclavos"
 

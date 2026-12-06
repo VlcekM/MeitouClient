@@ -6283,6 +6283,12 @@ msgstr "Говорить поверх фоновых реплик"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Вы можете заговорить с персонажем, даже если прохожий сейчас произносит ему реплику. В игре нажатие «Говорить» ничего не делает, пока говорящий не закончит."
 
+msgid "Freed prisoners always thank you"
+msgstr "Освобождённые пленники всегда благодарят"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Пленник, которого вы освободили сразу после разговора с ним, благодарит вас и присоединяется, если сам это предлагает. В игре он молчит, пока его последняя реплика ещё на экране, и стоит там, где его освободили."
+
 msgid "Steady slave hunger"
 msgstr "Стабильный голод рабов"
 

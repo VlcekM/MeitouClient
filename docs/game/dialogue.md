@@ -149,7 +149,8 @@ dead; the **starter test**: for an owner that runs no conversation of its own (`
 queued end (a 1 in the `+0x80` list, written by `FUN_140674830` off the main thread) is popped and forces the start. Then it refuses an owner KO
 or asleep (unless the event is in the mask `DAT_141eeaecc` = 0x03800800, events 11, 23, 24, 25; **Verified**, the exe's data), an owner talking
 already (`FUN_140671c60` false: not ended (`+0x148` 0), a bubble or window object (`+0x228`) or a chained speaker (`+0x2c0`); the interrupting set
-does not lift this, only event 1 or the force does) and an owner in a building whose interior is not shown (skipped for 6, 11, 39 and an owner
+does not lift this, only event 1 or the force does; a bubble holds it for its line's time, `FUN_14067fd80`, so a prisoner freed then misses its
+event-13 thanks, [optional fixes](../optional-fixes.md#freed-prisoners-talked-to-just-before-stay-silent-2060)) and an owner in a building whose interior is not shown (skipped for 6, 11, 39 and an owner
 in no building: its location, vfunc `0x1d8`, must be a building with `myInterior` (`+0x1f0`) whose `+0x10` is set, which it is only while the
 interior is shown). **Verified** in the Kenshi harness (#930's save, Hub bar): with the roof on, the barman greets no NPC customer; with Yosuke
 inside, he does, and for about 10 game seconds after Yosuke leaves (the interior's keep-open time). Meitou: `World.ShownInteriors`, which the host

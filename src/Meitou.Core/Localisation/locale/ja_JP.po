@@ -6277,6 +6277,12 @@ msgstr "周囲の会話中でも話しかける"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "そばにいる人物が相手にセリフを話している最中でも話しかけられます。ゲームでは、話し手が話し終えるまで「話す」をクリックしても何も起きません。"
 
+msgid "Freed prisoners always thank you"
+msgstr "解放した捕虜は必ず礼を言う"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "話しかけた直後に解放した捕虜も礼を言い、申し出があれば仲間に加わります。ゲームでは最後の台詞が表示されている間は何も言わず、解放された場所に立ち尽くします。"
+
 msgid "Steady slave hunger"
 msgstr "奴隷の空腹度を安定させる"
 
