@@ -76,6 +76,10 @@ drop-in replacement that runs original content and mods unchanged.
   bodies always in braces on their own lines. Guard clauses first, then the main path unindented.
 - Lines: wrap past ~150, preferably by naming a local; a repeated long expression becomes a helper. A lambda longer than a line
   becomes a named method (method group) or a statement lambda laid out like a method. Chained `?:` and LINQ calls one per line.
+- One rule, one place: before writing logic, search for code that already answers the same question (a helper, or copies written
+  inline). Call the helper; where there are only copies, make one helper and move them onto it. Never add another copy: a fix lands in
+  one and misses the rest. Copies that must stay apart (code mirroring two distinct functions of the original game, a platform split)
+  say so in a comment.
 - Merged code (a PR, another branch, a contributor's patch, a port) follows these rules too: bring it up to them while merging,
   without changing its behaviour.
 
@@ -108,6 +112,11 @@ drop-in replacement that runs original content and mods unchanged.
 
 - Contract: [docs/modding.md](docs/modding.md) and [docs/modding-dependencies.md](docs/modding-dependencies.md). A change to
   `CodeModManifest`, `ModHost` or `ModContext` updates them; bump `ModApi.Version` when an older game would misread the manifest.
+- A hook covers its whole subject: every path into it in the code, not only the one that prompted it. Several mods can register it at
+  once and each has its say, in load order (a filter is handed the answer before it); only a hook meant to let one mod take something
+  (a key press, a click, a dialogue token) stops at the first that does, and only a numbered type (a job or goal type) belongs to one
+  mod. A simulation hook keeps its mods in the shared holders (`SerialHooks`, `ParallelHooks`), which keep that order and switch off a
+  mod that throws. Widen an existing hook before adding a new one, keeping built mods working ([API compatibility](docs/modding.md#api-compatibility)).
 - A public method or constructor that gains a parameter keeps its old signature as a forwarding overload; the build fails on any public
   member gone since the last release unless `CompatibilitySuppressions.xml` lists it ([API compatibility](docs/modding.md#api-compatibility)).
 
