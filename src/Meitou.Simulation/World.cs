@@ -621,6 +621,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool DropFromLoot { get; set; } = true;
     /// <summary>
+    /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
+    /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
+    /// (docs/game/buildings-production.md "NPC town machines").
+    /// </summary>
+    public bool FullHaulLoads { get; set; } = true;
+    /// <summary>
     /// The player: faction, money, selection.
     /// </summary>
     public PlayerState Player { get; } = new();

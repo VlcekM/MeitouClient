@@ -6744,3 +6744,9 @@ msgstr "Formação deste esquadrão ao arrastar com o botão direito e enquanto 
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Líder à frente: quando o esquadrão segue seu líder, o líder anda sozinho à frente e a formação o segue atrás."
+
+msgid "Haulers carry full loads"
+msgstr "Carregadores levam cargas cheias"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful, como no jogo: um trabalhador leva 5 unidades da produção cheia de uma fazenda, mina ou máquina a um depósito por viagem. Meitou: tanto quanto couber no depósito e o trabalhador puder carregar."

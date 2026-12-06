@@ -142,6 +142,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.AnimalsEatLimbs, (w, on) => w.AnimalsEatLimbs = on);
 
     /// <summary>
+    /// "Haulers carry full loads" (<see cref="UserConfig.FullHaulLoads"/>, <see cref="World.FullHaulLoads"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FullHaulLoads = new(c => c.FullHaulLoads, (c, on) => c.FullHaulLoads = on,
+        w => w.FullHaulLoads, (w, on) => w.FullHaulLoads = on);
+
+    /// <summary>
     /// "Loot into backpack" (<see cref="UserConfig.TakeIntoBackpack"/>, <see cref="World.TakeIntoBackpack"/>).
     /// </summary>
     internal static readonly WorldSwitch TakeIntoBackpack = new(c => c.TakeIntoBackpack, (c, on) => c.TakeIntoBackpack = on,
@@ -161,7 +167,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
-        AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot,
+        AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
     ];
 
     /// <summary>

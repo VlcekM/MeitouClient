@@ -785,6 +785,11 @@ sealed class UserConfig
     /// </summary>
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Workers carry a full load of output to a storage (Advanced settings, a Faithful / Meitou switch; Faithful: 5 per trip, as the game does;
+    /// <c>World.FullHaulLoads</c>).
+    /// </summary>
+    public bool FullHaulLoads { get; set; } = true;
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>

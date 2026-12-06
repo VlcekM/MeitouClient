@@ -6314,3 +6314,9 @@ msgstr "이 분대를 오른쪽 드래그할 때와 리더를 따라갈 때의 �
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "리더 앞장: 분대가 리더를 따라갈 때 리더가 혼자 앞서 걷고 대형은 그 뒤를 따라갑니다."
+
+msgid "Haulers carry full loads"
+msgstr "운반자가 가득 실어 나름"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful(게임과 동일): 작업자는 가득 찬 농장, 광산, 기계의 산출물을 한 번에 5개씩 창고로 나릅니다. Meitou: 창고에 들어가고 작업자가 들 수 있는 만큼 나릅니다."

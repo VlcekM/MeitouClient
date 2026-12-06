@@ -7147,3 +7147,9 @@ msgstr "该小队右键拖动时以及跟随队长时使用的阵型。单击选
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "队长在前：小队跟随队长时，队长独自走在前面，阵型跟在其后。"
+
+msgid "Haulers carry full loads"
+msgstr "搬运工满载搬运"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机器已满的产出搬 5 个到仓库。Meitou：仓库放得下、工人拿得动多少就搬多少。"

@@ -77,7 +77,7 @@ public sealed partial class ProductionSystem
         if (_items.Create(output.Recipe.Item, 1) is not { } unit || StorageFor(world, site, unit, cold, at) is not { } target) return false;
 
         int before = output.Count;
-        TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target), inv);
+        TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target, before), inv);
         return output.Count != before;
     }
 
@@ -89,7 +89,8 @@ public sealed partial class ProductionSystem
     {
         if (m.Craft is not { Done: [var done, ..] } craft || !CraftFull(craft)) return false;
         if (StorageFor(world, site, done, cold, at) is not { } target) return false;
-        if (TakeListed(world, inv, m, null, done.Record, TakeCount(world, cold, at, m, done, target)) == 0) return false;
+        int count = TakeCount(world, cold, at, m, done, target, DoneCount(craft, done.Record));
+        if (TakeListed(world, inv, m, null, done.Record, count) == 0) return false;
 
         TakeRidOf(world, cold, inv, at, m);
         return true;
@@ -293,18 +294,37 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// How many units of <paramref name="unit"/>'s record a player's row 92 takes out of <paramref name="source"/> for the storage or machine
-    /// <paramref name="target"/> it carries them to (<c>Task_EmptyMachine</c>'s slot 5, <see cref="FillDemand"/>): 5 for a storage, as the original's
-    /// count returns 5 at the first storage of its candidates that takes the item, and the target is one of them; for a machine its inputs' room for
-    /// the item, or what the town wants (<see cref="FillDemand.Count"/>) when that is more.
+    /// <paramref name="target"/> it carries them to (<c>Task_EmptyMachine</c>'s slot 5, <see cref="FillDemand"/>): for a storage
+    /// <see cref="StorageLoad"/> of the <paramref name="available"/> units, as the original's count returns 5 at the first storage of its candidates
+    /// that takes the item, and the target is one of them; for a machine its inputs' room for the item, or what the town wants
+    /// (<see cref="FillDemand.Count"/>) when that is more.
     /// </summary>
-    int TakeCount(World world, CharacterCold cold, Vector3 at, Machine source, ItemInstance unit, string target)
+    int TakeCount(World world, CharacterCold cold, Vector3 at, Machine source, ItemInstance unit, string target, int available)
     {
         if (world.Machines.Find(target) is not { } into) return 0;
-        if (into.Data.IsStorage) return FillDemand.ElsewhereCount;
+        if (into.Data.IsStorage) return StorageLoad(world, into, unit.Record, available);
 
         int town = FillDemand.Count(world, _towns, cold, at, unit, source.Site, source.Data.Id);
         return Math.Max(town, InputRoom(into, unit.Record));
     }
+
+    /// <summary>
+    /// How many units of <paramref name="record"/> a player's take carries to the storage <paramref name="store"/>: the original's 5
+    /// (<see cref="FillDemand.ElsewhereCount"/>); with <see cref="World.FullHaulLoads"/> (Meitou) as many of the <paramref name="available"/> units
+    /// as the storage has room for, and never fewer than 5. The carrier's own room bounds the take (<see cref="Placed(Inventory, ItemInstance)"/>).
+    /// </summary>
+    int StorageLoad(World world, Machine store, string record, int available)
+    {
+        if (!world.FullHaulLoads || available <= FillDemand.ElsewhereCount || store.Storage is not { } grid) return FillDemand.ElsewhereCount;
+        if (_items.Create(record, available) is not { } load) return FillDemand.ElsewhereCount;
+
+        return Math.Max(FillDemand.ElsewhereCount, Placed(grid.Copy(), load));
+    }
+
+    /// <summary>
+    /// The units of <paramref name="record"/> among a bench's finished items.
+    /// </summary>
+    static int DoneCount(CraftState craft, string record) => craft.Done.Where(i => i.Record == record).Sum(i => i.Quantity);
 
     /// <summary>
     /// Takes up to <paramref name="limit"/> units of <paramref name="want"/> out of a producer's output into <paramref name="inv"/>.

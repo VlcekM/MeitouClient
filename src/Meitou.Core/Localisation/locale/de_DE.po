@@ -6317,3 +6317,9 @@ msgstr "Formation f체r das Ziehen dieses Trupps mit der rechten Maustaste und w�
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Anf체hrer vorne: Folgt der Trupp seinem Anf체hrer, geht der Anf체hrer allein voraus und die Formation folgt dahinter."
+
+msgid "Haulers carry full loads"
+msgstr "Tr채ger tragen volle Ladungen"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 St체ck der vollen Ausbeute einer Farm, Mine oder Maschine in ein Lager. Meitou: so viel, wie ins Lager passt und der Arbeiter tragen kann."

@@ -1128,6 +1128,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie.",
             Toggle: new("Animals eat severed limbs", () => menu.Config.AnimalsEatLimbs,
                 v => menu.SetWorldSwitch(WorldSwitch.AnimalsEatLimbs, v), Remaster: true, OnOff: true)));
+        result.Add(new("Haulers carry full loads",
+            "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. "
+            + "Meitou: as much as the storage has room for and the worker can carry.",
+            Toggle: new("Haulers carry full loads", () => menu.Config.FullHaulLoads,
+                v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",

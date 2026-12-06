@@ -1271,22 +1271,25 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A "Hauling to" job's take at its source (row 92, <c>Task_EmptyMachine</c> with flag 0, <see cref="FillDemand"/>): of what
     /// <paramref name="store"/> accepts, a producer's output, or while a bench's output holds an item (<see cref="BenchOffers"/>) the entry of its
-    /// list the source pick offered (<see cref="HaulOffer"/>), up to <see cref="FillDemand.ElsewhereCount"/>: the original's count for a storage
-    /// that takes the item, which the job's storage is, so the hauler carries no more than the storage was asked for.
+    /// list the source pick offered (<see cref="HaulOffer"/>), up to <see cref="StorageLoad"/>: the original's count for a storage that takes the
+    /// item, which the job's storage is.
     /// </summary>
     void TakeForHaul(World world, Inventory inv, Machine there, Machine store)
     {
         if (there.Output is { Count: > 0 } output && Accepts(store, output.Recipe.Item))
         {
             int before = output.Count;
-            TakeOutput(there, output.Recipe.Item, FillDemand.ElsewhereCount, inv);
+            TakeOutput(there, output.Recipe.Item, StorageLoad(world, store, output.Recipe.Item, before), inv);
             if (output.Count != before) world.Machines.Touch();
         }
 
         if (there.Craft is not { Done.Count: > 0 }) return;
 
         var entry = HaulOffer(there, store, inv);
-        if (entry.Item is not null) TakeListed(world, inv, there, entry.Slot, entry.Item, FillDemand.ElsewhereCount);
+        if (entry.Item is null) return;
+
+        int count = StorageLoad(world, store, entry.Item, DoneCount(there.Craft, entry.Item));
+        TakeListed(world, inv, there, entry.Slot, entry.Item, count);
     }
 
     /// <summary>
