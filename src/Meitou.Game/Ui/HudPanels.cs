@@ -902,8 +902,8 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
-    /// A character's medical rows: Blood (Oil for a robot race), each body part, then Hunger (none for a robot race), then the code mods' meters
-    /// that have a reading for it, in registration order.
+    /// A character's medical rows: Blood (Oil for a robot race), each body part, then Hunger (omitted for a robot race with zero hunger rate),
+    /// then the code mods' meters that have a reading for it, in registration order.
     /// </summary>
     void AddCharacterRows(List<PlayerInterface.MedicalRow> rows, CharacterSnapshot lead, BodyStatus body)
     {
@@ -937,10 +937,10 @@ sealed class HudPanels(PlayerInterface player)
 
         float hunger = body.Hunger;
 
-        // '>' digesting, '<!' below 2, none in a bed, else '<'. Robot races have no Hunger row.
+        // '>' digesting, '<!' below 2, none in a bed, else '<'. Robot races with zero hunger rate have no Hunger row.
         string hungerArrows = hud?.Fed > 0 ? ">   " : hunger < 2 ? "<!   " : lead.InBed ? "" : "<   ";
 
-        if (hud is not { Robot: true })
+        if (hud is not { Robot: true } || hud.RaceHungerRate > 0)
         {
             string tip = TooltipRuntime.HungerTip(hunger, body.Unconscious, player.ActiveSquadMembers().Count);
 

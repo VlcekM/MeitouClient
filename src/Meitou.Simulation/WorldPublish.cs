@@ -1187,6 +1187,7 @@ public sealed partial class World
             BleedRate = race.BleedRate,
             Fed = med.Fed,
             Robot = race.IsRobot,
+            RaceHungerRate = race.HungerRate,
             ExtendedTips = extended is { } x ? HudTips.Extended(cold, med, race, stats, x, constants, stealthMode) : null,
             Skill = SkillLine(id, cold, med, race, stats, hot, combat, mode),
             KoPoint = constants is null ? null : MedicalState.KoPoint(constants, stats.ScaledToughness),
