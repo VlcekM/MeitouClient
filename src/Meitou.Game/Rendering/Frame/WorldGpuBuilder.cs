@@ -277,7 +277,7 @@ static class WorldGpuBuilder
         particles.World.GroundHeight = terrain.HeightAt;   // main thread only: the height grid swaps as the terrain streams
         // for a weather warmed on a worker: the grid as it is when it starts
         particles.World.FreezeGroundHeight = () => terrain.Snapshot().HeightAt;
-        gpu.WeatherAreas = WeatherAreas.Load(b.Install);
+        gpu.WeatherAreas = gpu.Weather?.World.Areas ?? WeatherAreas.Load(b.Install);   // the weather's map, which follows the area patches
         particles.World.Area = RegionArea.At(gpu.WeatherAreas, b.Scene.Focus.X, b.Scene.Focus.Z);
 
         var placers = MapEffectPlacers.Find(effectsDb, MapFeatureFile.Open(b.Install));

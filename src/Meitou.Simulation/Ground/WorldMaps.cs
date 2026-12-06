@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 
@@ -38,6 +39,11 @@ public sealed class WorldMaps
     public TerrainEditLayer? Layer { get; private set; }
 
     /// <summary>
+    /// The BIOME_GROUP map the area patches paint (the population's, <see cref="BiomeMap.Use"/>); null: none. Set when the world is made.
+    /// </summary>
+    public BiomeMap? Biomes { get; internal set; }
+
+    /// <summary>
     /// Whether any patch is in force.
     /// </summary>
     public bool Any => !Patches.IsEmpty;
@@ -53,7 +59,9 @@ public sealed class WorldMaps
     }
 
     /// <summary>
-    /// Applies the map commands among <paramref name="commands"/>, in order, and publishes the patches when they changed. Serial phases only.
+    /// Applies the map commands among <paramref name="commands"/>, in order, and publishes the patches when they changed; then puts this world's area
+    /// patches in force over <see cref="Biomes"/> (one reference check while they are, so a world that ticks after another has its own). Serial
+    /// phases only, at the start of the tick.
     /// </summary>
     internal void Take(IReadOnlyList<SimCommand> commands)
     {
@@ -64,10 +72,13 @@ public sealed class WorldMaps
             else if (command is RemoveMapPatch remove) maps = Remove(maps, remove.Kind, remove.Id);
         }
 
-        if (ReferenceEquals(maps, Patches)) return;
+        if (!ReferenceEquals(maps, Patches))
+        {
+            Patches = maps;
+            Layer?.PublishMaps(maps);
+        }
 
-        Patches = maps;
-        Layer?.PublishMaps(maps);
+        Biomes?.Use(Patches.Area);
     }
 
     /// <summary>
@@ -116,6 +127,7 @@ public sealed class WorldMaps
         var read = SaveMapPatches.Read(file);
         Patches = read ?? GroundMaps.Empty;
         Layer?.PublishMaps(Patches);
+        Biomes?.Use(Patches.Area);
         return read is not null;
     }
 }

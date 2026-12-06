@@ -42,6 +42,15 @@ re-cut the ground, the foliage, the navmesh and the footsteps within a few ticks
   on the high sides). Every keeper of placed foliage (the renderer, the navmesh's obstacles, whose zone is then built again, the resource rocks
   and the foliage sound emitters) drops the zones a change reaches (`FoliageMapReach`) and places them again; such a zone is neither read from nor
   saved to the layout cache, and its navmesh cache key mixes in the patches that reach it (unchanged where none does).
+- Area, simulation: the world in play puts its area patches in force over the BIOME_GROUP map at the start of every tick (as it publishes its
+  terrain), so every later lookup reads them: faction home territory and no-go zones, campaign targets, resource fields, homeless patrols, spawn
+  spot refusal (a cell a patch owns is painted where its colour is not 0) and a new platoon's saved map area. The wild layout is made from the
+  areas file; a change retires the sectors of the cells whose group it changed (they load no more and refill nothing; their squads in the world
+  stay, patrol and count where they stand until the zone unloads) and adds the new group's sector at the end of the sites, cell by cell. Nests never move: they are rolled from the file's map.
+  A load meets its save's patches as one such change, so a game reloaded after several separate changes can order its new sectors otherwise than
+  the game played on.
+- Area, presentation: the weather region under the camera, its fog, wind and the weather the simulation is given, ambience, music and the area
+  banner read the published patches; the weather particles' areas and the bird flocks' amounts per cell are made again on a change.
 - Cost: with no patch in force each reader checks one empty set; a change costs a re-placement and navmesh build of the zones it reaches, as a
   terrain patch of that size does.
 
