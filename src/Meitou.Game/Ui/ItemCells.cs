@@ -59,8 +59,8 @@ sealed class ItemCells(PlayerInterface player)
         }
 
         bool shown = image is not null;
-        controls.Add(new($"{name}-background", "Widget", area, "", "", "", true,
-            new Dictionary<string, string>(), new(0.12f, 0.08f, 0.04f, 0.25f), Pickable: false, Clip: clip));
+        controls.Add(new($"{name}-background", "Widget", Background(area), "", "", "", true,
+            new Dictionary<string, string>(), BackgroundColour, Pickable: false, Clip: clip));
         if (shown)
         {
             if (rotated) image!["ImageAngle"] = QuarterTurn;
@@ -83,6 +83,21 @@ sealed class ItemCells(PlayerInterface player)
         if (tipAtPointer) properties[TooltipRuntime.PointerAnchor] = "true";
         controls.Add(new(name, "TextBox", area, caption, "", "", true, properties, System.Numerics.Vector4.Zero,
             TextColour: System.Numerics.Vector4.One, Pickable: pickable, TextScale: 0.9f * player.UiScale, Clip: clip));
+    }
+
+    /// <summary>
+    /// <c>Kenshi_InventoryItem.layout</c>'s <c>Background</c>: a <c>WhiteSkin</c> of colour 0 0 0 at alpha 0.5.
+    /// </summary>
+    static readonly System.Numerics.Vector4 BackgroundColour = new(0, 0, 0, 0.5f);
+
+    /// <summary>
+    /// The item's dark ground: <paramref name="area"/> less one layout pixel on each side, as the layout's <c>Background</c> (1 1 23 23 of the
+    /// 25 x 25 root, stretched with it).
+    /// </summary>
+    UiRect Background(UiRect area)
+    {
+        float inset = player.UiScale;
+        return new(area.X + inset, area.Y + inset, Math.Max(0, area.Width - 2 * inset), Math.Max(0, area.Height - 2 * inset));
     }
 
     /// <summary>

@@ -1475,9 +1475,12 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     next press); right click or Escape puts it back; a stock item goes into a player character's window and such a window's own items onto the stock, the trade passing to that character within 1000 ([simulation](../simulation.md#trade)); give range 1000 (60 for an item out of
     a non-player window) from the window's owner; let go over a squad bar portrait, it is given to that member (same range and room rules; its own portrait puts it back). Race limits: `ItemInstance.WearableBy` (an animal only with its race listed). Not built: section item-count caps (no section is known to set one, above), "That's not for sale." (no trader character window),
     CAMPING buildings.
-- **Observed** in the original screenshot supplied on 2026-10-15: inventory
-  icons have translucent black rectangular backings covering their cell footprints;
-  empty clothing cells are pale. The red ones in the Wolf reference below are disabled sections (Disabled slots, below).
+- Item backing (**Verified**: `InventoryIcon`'s constructor FUN_140711200 loads `Kenshi_InventoryItem.layout`, read; and a 1920x1080 frame of the original with a
+  Grain Silo selected, whose slot cells under the wheatstraw and strawflour footprints are the `Kenshi_InventorySlotSkin` normal tile's pixels halved, the footprint's outer
+  pixel ring untouched): each item is a `PanelEmpty` root the size of its footprint over the grid's cells, with a `Background` `WhiteSkin` of colour 0 0 0 at alpha 0.5
+  inset 1 px on every side (1 1 23 23 of 25 x 25, Stretch), so occupied cells are half as bright and free cells show the skin as is; the icon (`ItemImage`) does not
+  inherit the alpha. Meitou: `ItemCells.AddItemCell`, the inset one layout pixel at the interface scale, for every inventory, trader and machine grid.
+  Empty clothing cells are pale; the red ones in the Wolf reference below are disabled sections (Disabled slots, below).
 - **Observed** in the vanilla screenshot supplied on 2026-10-15 (Wolf, Thieves Backpack, Armour King): the character title is the character's name; the bag title is its item name;
   the shop title is the trader's name. The character pockets contain 8 columns by 10 rows of square cells. The bag is left of the character, stock right of it, with an independent
   vertical scrollbar. Equipment icons occupy their cell footprints; empty clothing slots are red, other empty cells pale. Stack counts are plain numbers in the lower-right corner;
