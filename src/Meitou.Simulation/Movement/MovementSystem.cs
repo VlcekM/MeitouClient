@@ -1161,8 +1161,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         Vector2.DistanceSquared(new Vector2(p.Position.X, p.Position.Z), cold.BlockedAt) > ArriveRadius * ArriveRadius;
 
     /// <summary>
-    /// A blocked walk given up (<see cref="AsksAgainBlocked"/>): the path is dropped and the walker waits before trying again; a follower steering at
-    /// its slot takes paths for a while.
+    /// A follower blocked while steering straight at its slot (no path of its own): it takes paths for <see cref="FollowPathSeconds"/>, the next
+    /// asked as soon as its <see cref="RepathSeconds"/> allow (<see cref="AskFollowPath"/>). Not a blocked walk: a leftover path it is not walking
+    /// is not counted, and it does not wait <see cref="FailedPathWait"/> (<b>Observed</b>, #2052's save: blocked near 84437, 10262, a squad mate
+    /// stood 2 s, neither steering nor asking, before it took a path). True when it was such a follower.
+    /// </summary>
+    static bool SteersBlocked(ref CharacterHot n, CharacterCold cold)
+    {
+        if (n.Task != (byte)CharacterTask.Follow || (n.Flags & (ushort)MoveFlags.HasPath) != 0) return false;
+
+        cold.FollowPathTime = FollowPathSeconds;
+        return true;
+    }
+
+    /// <summary>
+    /// A blocked walk given up (<see cref="AsksAgainBlocked"/>): the path is dropped and the walker waits before trying again; a follower takes
+    /// paths for a while.
     /// </summary>
     static void DropBlocked(World world, int slot, ref CharacterHot n, CharacterCold cold, float x, float z)
     {
@@ -2916,6 +2930,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // Blocked with a path already asked for: it stands until the answer comes, so each answer counts as one try below, not each tick waited.
         s.Dir = Vector2.Zero;
         if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0) return;
+
+        if (SteersBlocked(ref n, cold)) return;
 
         // Blocked: it asks for the path again, or gives the walk up.
         if (!AsksAgainBlocked(world, ref n, cold)) DropBlocked(world, i, ref n, cold, x, z);
