@@ -1007,8 +1007,8 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   type and model both enabled by a finished research, `CraftOptions` leaves out a weapon option no research could enable (#1227), and
   `ProductionSystem.ListedModels` marks the rows of other models unlisted (`CraftOptionView.Listed`; still published, so a queued craft keeps its
   description), the first in the maker's list of models tied for the highest (#1773). The other lists are filtered the same way (**Verified**, disassembly of `FUN_1402ca390`, called from
-  `FUN_1402bbd20` for `item crafts` type 4, `armour crafts` 3, `crossbow crafts` 0x6b, `backpack crafts` 0x2e, `robotics crafts` 0x6f): the research
-  manager's unlocked records of that type (`FUN_14082f1b0`), each kept when its string id is one of the list's. So a record no research enables is never
+  `FUN_1402bbd20` for `item crafts` type 4, `armour crafts` 3, `crossbow crafts` 0x6b, `backpack crafts` 0x2e, `robotics crafts` 0x6f): each entry of
+  the list, in its order, kept when the research manager's unlocked records of that type (`FUN_14082f1b0`) hold its string id. So a record no research enables is never
   made, such as the base data's Thief Arm and Stable Arm (#1338). Meitou: `CanCraft` needs every kind enabled by a finished research, `CraftOptions`
   leaves out what no research could enable. The ITEMS list shows a recipe once its item is researched, including the type of a weapon whose model is
   already unlocked. Hidden options still supply the descriptions of saved queue entries. **Observed** (#1828): Workbench II listed Building Material,

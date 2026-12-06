@@ -1678,7 +1678,6 @@ sealed class ProductionWindows(PlayerInterface player)
         if (player.FaithfulScreens.GetTab("overview", "TabsMain") != TutorialPanel.ResearchTab) return;
 
         var research = player.Session.CurrentSnapshot.Research;
-        var face = new Dictionary<string, string> { ["FontName"] = "Kenshi_StandardFont_Medium", ["TextAlign"] = "Left VCenter" };
         float line = MathF.Max(18, 24 * player.UiScale);
         var ink = new Vector4(0.86f, 0.82f, 0.71f, 1);
 
@@ -1700,23 +1699,9 @@ sealed class ProductionWindows(PlayerInterface player)
                 var r = rows[i];
                 float top = area.Y + i * pitch + 0.15f * unit - scroll, height = 0.97f * unit;
                 var colour = MyGuiColours.Parse(r.BenchTooLow || !r.Affordable || r.RequirementsUnmet ? PlayerInterface.BadColour : PlayerInterface.MainColour, ink);
-                controls.Add(new($"research-row-{i}", "Button", new(area.X + 0.01f * w, top, 0.98f * w, height), "", "research-queue:" + r.Id,
-                    "Kenshi_Button1Skin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: clip));
-
-                if (r.Progress > 0)
-                {
-                    controls.Add(new($"research-row-{i}-bar", "Widget", new(area.X + 0.02f * w, top + 0.2f * height,
-                        Math.Clamp(r.Progress, 0, 1) * 0.88f * w, 0.6f * height), "", "",
-                        "Kenshi_LifeBarSkin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: false, Clip: clip));
-                }
-
-                var label = new UiRect(area.X + 0.03f * w, top, 0.94f * w, height);
-                controls.Add(new($"research-row-{i}-name", "TextBox", label, r.Name, "", "", true, face, Vector4.Zero, TextColour: colour,
-                    Pickable: false, Clip: clip));
+                var frame = new UiRect(area.X + 0.01f * w, top, 0.98f * w, height);
                 string time = ResearchTime(r.Hours, r.Progress, research.Rate, false);
-                controls.Add(new($"research-row-{i}-time", "TextBox", label, time, "", "", true,
-                    new Dictionary<string, string>(face) { ["TextAlign"] = "Right VCenter" }, Vector4.Zero, TextColour: colour, Pickable: false,
-                    Clip: clip));
+                ResearchLine(controls, $"research-row-{i}", frame, w, clip, "research-queue:" + r.Id, (r.Name, time), colour, r.Progress);
             }
         }
 
@@ -1754,6 +1739,36 @@ sealed class ProductionWindows(PlayerInterface player)
                 },
                 Vector4.Zero, TextColour: ink, Pickable: false, Clip: text.Bounds));
         }
+    }
+
+    /// <summary>
+    /// One <c>DataPanelLine_Research</c> line (<c>FUN_1406f9220</c>, <b>Verified</b>, decompile), the research tab's blueprints and the Craft tab's
+    /// ITEMS: a <c>Kenshi_Button1</c> frame (<paramref name="frame"/>: from 1 % of the canvas width <paramref name="w"/>, 98 % wide) carrying
+    /// <paramref name="action"/>, a <c>Kenshi_LifeBarSkin</c> bar from 2 %, 0.2 of the frame down and 0.6 of it tall, for the
+    /// <paramref name="progress"/> kept, the name from 3 % and 94 % wide and the value right-aligned in it, both in <paramref name="colour"/>.
+    /// </summary>
+    void ResearchLine(List<UiControl> controls, string key, UiRect frame, float w, UiRect clip, string action, (string Name, string Value) text,
+        Vector4 colour, float progress)
+    {
+        var none = new Dictionary<string, string>();
+        var face = new Dictionary<string, string> { ["FontName"] = "Kenshi_StandardFont_Medium", ["TextAlign"] = "Left VCenter" };
+        float left = frame.X - 0.01f * w, top = frame.Y, height = frame.Height;
+        controls.Add(new(key, "Button", frame, "", action, "Kenshi_Button1Skin", true, none, Vector4.Zero, Pickable: action.Length > 0, Clip: clip));
+
+        if (progress > 0)
+        {
+            var bar = new UiRect(left + 0.02f * w, top + 0.2f * height, Math.Clamp(progress, 0, 1) * 0.88f * w, 0.6f * height);
+            controls.Add(new($"{key}-bar", "Widget", bar, "", "", "Kenshi_LifeBarSkin", true, none, Vector4.Zero, Pickable: false, Clip: clip));
+        }
+
+        var label = new UiRect(left + 0.03f * w, top, 0.94f * w, height);
+        controls.Add(new($"{key}-name", "TextBox", label, text.Name, "", "", true, face, Vector4.Zero, TextColour: colour, Pickable: false,
+            Clip: clip));
+        if (text.Value.Length == 0) return;
+
+        controls.Add(new($"{key}-time", "TextBox", label, text.Value, "", "", true,
+            new Dictionary<string, string>(face) { ["TextAlign"] = "Right VCenter" }, Vector4.Zero, TextColour: colour, Pickable: false,
+            Clip: clip));
     }
 
     /// <summary>
@@ -1860,6 +1875,11 @@ sealed class ProductionWindows(PlayerInterface player)
     /// The panel the item rows scroll in.
     /// </summary>
     UiRect _craftArea;
+
+    /// <summary>
+    /// The ITEMS panel's lines per screen height (<c>FUN_1402bf0f0</c> hands 34 to the DatapanelGUI's slot 28, <b>Verified</b>, decompile).
+    /// </summary>
+    const float CraftItemsPerScreen = 34;
 
     /// <summary>
     /// The wheel over the item rows scrolls them a row per notch.
@@ -1971,36 +1991,8 @@ sealed class ProductionWindows(PlayerInterface player)
         }
 
         var options = player.Session.CurrentSnapshot.Crafts.GetValueOrDefault(_craftStation) ?? [];
-        var face = new Dictionary<string, string> { ["FontName"] = "Kenshi_StandardFont_Medium", ["TextAlign"] = "Left VCenter" };
         float line = MathF.Max(18, 24 * player.UiScale);
-        var ink = new Vector4(0.86f, 0.82f, 0.71f, 1);
-
-        if (controls.FirstOrDefault(c => c.Name == "QueueItemsPanel") is { } panel)
-        {
-            // The original lists a type's models best first (FUN_1402bbd20); Meitou sorts every row by kind, then level down, then name.
-            var rows = options
-                .Where(o => o.Listed)
-                .OrderBy(o => o.Kind)
-                .ThenByDescending(o => o.Level)
-                .ThenBy(o => o.Name, StringComparer.Ordinal)
-                .ToList();
-            var area = panel.Bounds;
-            _craftArea = area;
-            float scroll = DatapanelScroll(controls, CraftItemsView, CraftItemsBar, ref area, rows.Count * line, line, panel.Bounds);
-
-            for (int i = 0; i < rows.Count; i++)
-            {
-                // A row outside the panel is left out: the clip only cuts its drawing, and it would take clicks over the description below.
-                float top = area.Y + i * line - scroll, middle = top + line / 2;
-                if (middle < area.Y || middle > area.Y + area.Height) continue;
-
-                var o = rows[i];
-                controls.Add(new($"craft-row-{i}", "Button", new(area.X + 6, top, area.Width - 12, line),
-                    o.Name, o.Unlocked ? "craft-queue:" + o.Key : "craft-focus:" + o.Key, "", true, face, Vector4.Zero,
-                    TextColour: o.Unlocked ? ink : new Vector4(0.75f, 0.35f, 0.3f, 1), HoverColour: new(0, 1, 0, 1), Pickable: true,
-                    Clip: area));
-            }
-        }
+        AddCraftItems(controls, options);
 
         if (QueueBox(controls, "CraftQueue", "QueuePanel") is { } queue)
         {
@@ -2032,6 +2024,65 @@ sealed class ProductionWindows(PlayerInterface player)
         if (focus is null || options.FirstOrDefault(o => o.Key == focus && o.Listed) is not { } option) return;
 
         OptionDescription(controls, _craftStation, option);
+    }
+
+    /// <summary>
+    /// The ITEMS rows (<c>FUN_1402be110</c>, <b>Verified</b>, decompile): a <c>DataPanelLine_Research</c> line per listed option, in the list's order
+    /// (<c>ProductionSystem.BuildCraftOptions</c>), the name in Main (Meitou: in Bad above the bench's tech level), no value and no bar. The lines stand
+    /// as <see cref="CraftLines"/> places them and scroll in the panel's ScrollView, whose canvas ends at the last line's bottom.
+    /// </summary>
+    void AddCraftItems(List<UiControl> controls, IReadOnlyList<CraftOptionView> options)
+    {
+        if (controls.FirstOrDefault(c => c.Name == "QueueItemsPanel") is not { } panel) return;
+
+        var rows = options.Where(o => o.Listed).ToList();
+        var area = panel.Bounds;
+        _craftArea = area;
+        var lines = CraftLines(area.Height, rows.Count, out float pitch);
+        float canvas = lines.Length > 0 ? lines[^1].Top + lines[^1].Height : 0;
+        float scroll = DatapanelScroll(controls, CraftItemsView, CraftItemsBar, ref area, canvas, pitch, panel.Bounds);
+        // The canvas is the panel less the ScrollView's VScroll whether the bar shows or not (the scroll flag, docs/game/ui-screens.md "Text panel
+        // lines across").
+        float w = panel.Bounds.Width - 20 * player.UiScale;
+        var main = MyGuiColours.Parse(PlayerInterface.MainColour, new Vector4(0.86f, 0.82f, 0.71f, 1));
+        var bad = MyGuiColours.Parse(PlayerInterface.BadColour, new Vector4(0.75f, 0.35f, 0.3f, 1));
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var frame = new UiRect(area.X + MathF.Truncate(0.01f * w), area.Y + lines[i].Top - scroll, MathF.Truncate(0.98f * w), lines[i].Height);
+            if (frame.Y + frame.Height <= area.Y || frame.Y >= area.Y + area.Height) continue;
+
+            // A row the panel's edge cuts is drawn cut, as the original's, but takes no click: the clip only cuts its drawing, and it would take
+            // clicks over the description below.
+            var o = rows[i];
+            bool whole = frame.Y >= area.Y && frame.Y + frame.Height <= area.Y + area.Height;
+            string action = !whole ? "" : o.Unlocked ? "craft-queue:" + o.Key : "craft-focus:" + o.Key;
+            ResearchLine(controls, $"craft-row-{i}", frame, w, area, action, (o.Name, ""), o.Unlocked ? main : bad, 0);
+        }
+    }
+
+    /// <summary>
+    /// Where the ITEMS lines stand below the panel's top, in whole pixels (<b>Verified</b>, decompile). The panel holds 34 lines per screen height
+    /// (<c>FUN_1402bf0f0</c>, its slot 28 <c>FUN_1406f62a0</c>), so its unit U is 0.94 / that count of its height (<see cref="DatapanelRows"/>). A
+    /// line's frame stands 0.15 U below the line's top and is 0.97 U tall (<c>FUN_1406f9220</c>); the first line's top is 0.03 of the panel down, and
+    /// as these lines are not plain text the panel stacks each on the bottom of the one before (<c>FUN_1406fd4e0</c> clears its fixed-spacing flag,
+    /// <c>FUN_1406f7cb0</c>), so they stand 0.15 U + 0.97 U apart. <paramref name="pitch"/> is that step.
+    /// </summary>
+    (float Top, float Height)[] CraftLines(float panelHeight, int count, out float pitch)
+    {
+        float unit = DatapanelRows.For(panelHeight, CraftItemsPerScreen, player.Height).Pitch;
+        float height = MathF.Truncate(0.97f * unit), next = 0.03f * panelHeight;
+        var lines = new (float Top, float Height)[count];
+        pitch = MathF.Truncate(0.15f * unit) + height;
+
+        for (int i = 0; i < count; i++)
+        {
+            float top = MathF.Truncate(next + 0.15f * unit);
+            lines[i] = (top, height);
+            next = top + height;
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -2242,8 +2293,8 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// A craft option's row under the pointer.
     /// </summary>
-    bool IsHoveredCraftRow(UiControl c) =>
-        c.Name.StartsWith("craft-row-", StringComparison.Ordinal) && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y);
+    bool IsHoveredCraftRow(UiControl c) => c.Name.StartsWith("craft-row-", StringComparison.Ordinal) && c.Action.Length > 0
+        && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y) && c.Clip?.Contains(player.Mouse.X, player.Mouse.Y) != false;
 
     /// <summary>
     /// The description of a queued craft (<c>FUN_1402bcf60</c>, into <c>QueueDescriptionPanel2</c>; <b>Verified</b>): <c>State:</c> "In

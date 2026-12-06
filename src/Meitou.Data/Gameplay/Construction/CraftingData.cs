@@ -325,6 +325,20 @@ public sealed record CraftBench
     public static string RowName(string item, string? model) => model is null ? item : item + ", " + model;
 
     /// <summary>
+    /// The block of the ITEMS list a kind's rows stand in (<b>Verified</b>, <c>FUN_1402bbd20</c>, decompile): the weapons first, then the
+    /// <c>item crafts</c>, <c>armour crafts</c>, <c>crossbow crafts</c>, <c>backpack crafts</c> and <c>robotics crafts</c>.
+    /// </summary>
+    public static int ListBlock(CraftKind kind) => kind switch
+    {
+        CraftKind.Weapon => 0,
+        CraftKind.Item => 1,
+        CraftKind.Armour => 2,
+        CraftKind.Crossbow => 3,
+        CraftKind.Backpack => 4,
+        _ => 5,
+    };
+
+    /// <summary>
     /// The craft's inputs and hours (<b>Observed</b>): each <c>ingredients</c> entry at v0 / 100 per item (the bench's <c>consumes</c> at v1 / 100
     /// when the bench overrides ingredients or the item has none), times the item's material cost (a weapon's <c>material cost</c>, else 1); armour
     /// draws its <c>total coverage</c> / 100 of the main material and that times <c>fabrics amount</c> of Fabrics. Hours: an ITEM's <c>production

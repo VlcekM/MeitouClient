@@ -227,6 +227,10 @@ sealed class ScreenRouter(PlayerInterface player)
     /// </summary>
     void BindOverview(UiBindings b, MyGuiLayout layout)
     {
+        // The window stands centred across, its top 5 % of the screen's height down, for every tab (the ManagementScreen constructor FUN_14049f5b0,
+        // docs/game/ui-screens.md "Overview window").
+        b.WindowTop = 0.05f;
+
         // The window's caption is the selected tab's name (FUN_14049bf90); the research tab writes its level and rate over it (BindResearchTab).
         var tabs = layout.Find("TabsMain")?.Children.Where(w => w.Type == "TabItem").ToArray() ?? [];
         int shown = player.FaithfulScreens.GetTab("overview", "TabsMain");

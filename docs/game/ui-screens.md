@@ -1215,6 +1215,15 @@ Medical body-part labels are larger than the stats body text. Meitou uses 16 em
 pixels at 1080 lines for medical labels, arrows and values, centred over the full
 bar height; sizing text to the inset datapanel shrinks it.
 
+### Overview window
+
+`ManagementScreen` (constructor `FUN_14049f5b0`, `Kenshi_OverviewWindow.layout`; **Verified**, decompile): the window is as large as the layout's
+`position_real` makes it at the screen size (0.451172 x 0.735352 of it), and the constructor places it centred across and 5 % of the screen's height
+down, `((int)((screen width - window width) x 0.5), (int)(screen height x 0.05))`, for every tab; at 1920x1080, 866 x 794 at (527, 54). Meitou:
+`UiBindings.WindowTop` (`ScreenRouter.BindOverview`). **Observed**: the Kenshi harness runs the game windowed, its render window made 1904x993 before
+it grows to 1920x1080 (the game's log of the run), so its frames show the window at the size and place 1904x993 gives it (859 x 730 at (522, 49)),
+its frame drawn from x 524 to 1377 and y 50 to 773; Meitou run at 1904x993 draws the window's edges on the same pixels.
+
 ### Map
 
 MapScreen (ctor `140490210`) in the Overview's MAP tab: `MapImage` (`GUI_Map.dds`) on a 4096² `MapScrollView` canvas. **Verified** by reading the
@@ -1368,9 +1377,28 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
 Overview tab 3 (`CraftingQueue`, constructor `FUN_1402bf0f0`; Meitou: `ProductionWindows`; the rules are in [buildings-production](buildings-production.md#crafting)). STATIONS
 (`CraftingStationsList`, filled by `FUN_1402bed80`) lists every loaded building of functionality 6 (crafting) whose faction is the player's or an ally of it
 (`FUN_140a00690` over all towns with the player's faction, `FUN_1406b2630`: the same faction or relation 50 or more), each by its name (**Verified**,
-decompile); a town bench of any other faction is not listed. Meitou: `ProductionSystem.CraftStationsView` (#1445). ITEMS (`QueueItemsPanel`) is a DatapanelGUI filled by `FUN_1402be110` (lines through `FUN_1406fe9f0`); its ScrollView is `Kenshi_ScrollViewEmpty` (`FUN_1406fb740`), whose `VScroll` is 20 wide at the right, shown once a line passes the bottom ([characters](../characters.md), `FUN_1406fd4e0`) (**Verified**, decompile and `kenshi_templates.xml`). Meitou: `ProductionWindows.DatapanelScroll` draws that bar while the rows overflow, narrows them by it, and scrolls them a row with its arrows and the wheel, a page with its track and by its thumb (#1773). A layout with a
+decompile); a town bench of any other faction is not listed. Meitou: `ProductionSystem.CraftStationsView` (#1445). ITEMS (`QueueItemsPanel`) is a DatapanelGUI filled by `FUN_1402be110` (its rows through `FUN_1406ff780`, the empty list's line through `FUN_1406fe9f0`); its ScrollView is `Kenshi_ScrollViewEmpty` (`FUN_1406fb740`), whose `VScroll` is 20 wide at the right, shown once a line passes the bottom ([characters](../characters.md), `FUN_1406fd4e0`) (**Verified**, decompile and `kenshi_templates.xml`). Meitou: `ProductionWindows.DatapanelScroll` draws that bar while the rows overflow, narrows them by it, and scrolls them a row with its arrows and the wheel, a page with its track and by its thumb (#1773). A layout with a
 `QueuePanel` (older ones, e.g. the Dark UI mod's, which have no `CraftQueue`) gets a `CraftQueue` ItemBox created inside it, skin `Kenshi_ItemBoxEmpty`, align
-stretch; the research tab does the same with `ResearchQueueList` in `ResearchQueuePanel` (`FUN_14049f5b0`) (**Verified**, decompile; Meitou: `QueueBox`, #463). The skin `Kenshi_ItemBoxEmpty` (`gui/templates/kenshi_templates.xml`) gives the box a `VScroll` 15 wide (`Kenshi_ScrollBarV`), so a queue taller than the box scrolls (**Observed**, the template); Meitou: `QueueView` draws that bar when the queue overflows and scrolls the rows with its arrows, track, thumb and the wheel (#1224). ITEMS (`QueueItemsPanel`, filled by `FUN_1402be110`, **Verified**, decompile) is a DatapanelGUI line per entry of the bench's list ([Crafting](buildings-production.md#crafting)) in its order, or "No items available to craft. You need to buy blueprints or research new items to craft them here" when empty; Meitou sorts the listed rows by kind, then level down, then name, and the wheel scrolls them (no bar drawn). `CraftQueue` is an
+stretch; the research tab does the same with `ResearchQueueList` in `ResearchQueuePanel` (`FUN_14049f5b0`) (**Verified**, decompile; Meitou: `QueueBox`, #463). The skin `Kenshi_ItemBoxEmpty` (`gui/templates/kenshi_templates.xml`) gives the box a `VScroll` 15 wide (`Kenshi_ScrollBarV`), so a queue taller than the box scrolls (**Observed**, the template); Meitou: `QueueView` draws that bar when the queue overflows and scrolls the rows with its arrows, track, thumb and the wheel (#1224). ITEMS (`QueueItemsPanel`, filled by `FUN_1402be110`, **Verified**, decompile) is a DatapanelGUI line per entry of the bench's list ([Crafting](buildings-production.md#crafting)) in the order below, or "No items available to craft. You need to buy blueprints or research new items to craft them here" when empty.
+- **ITEMS order** (`FUN_1402bbd20`, **Verified**, decompile): the weapons first, then the `item crafts`, `armour crafts`, `crossbow crafts`,
+  `backpack crafts` and `robotics crafts`, each of these in its list's order (disassembly of `FUN_1402ca390`: the outer loop runs over the bench's
+  list, an entry kept when the research manager's unlocked records hold its string id); each research-unlocked WEAPON type with its listed models
+  ([Crafting](buildings-production.md#crafting)) best first, so "Flesh Cleaver, Edge Type 1", "Flesh Cleaver, Mk III", "Flesh Cleaver, Catun No.3",
+  "Flesh Cleaver, Refitted Blade", then the next type. The weapon types come in the order of the research manager's unlocked list, which
+  `FUN_1408333b0` fills by walking a boost unordered set keyed on the records' addresses (`FUN_1400a2a20` hashes the pointer), so their order follows
+  where the records sit in memory and no data gives it (**Observed**: one run of the original, all research done, listed Flesh Cleaver, Horse
+  Chopper and Longsword first). Meitou (`ProductionSystem.BuildCraftOptions`): the same blocks, list order and model order, the weapon types by name.
+- **ITEMS lines** (**Verified**, decompile): each a `DataPanelLine_Research` (`FUN_1406ff780` -> `FUN_1406ff560` -> `FUN_140708490`, widgets
+  `FUN_1406f9220`, as the research tab's blueprints): a `Kenshi_Button1` frame from 1 % of the canvas width W, 98 % wide, the name from 3 % (no value,
+  no bar); W is the panel's width less the VScroll's 20 whether the bar shows or not (the scroll flag, Text panel lines across above). The panel holds 34 lines per screen height (`FUN_1402bf0f0` calls slot 28 with 34), so U = 0.94 / (int)(34 x H / screen height) x H, H the
+  panel's height; a frame's top is (int)(the line's top + 0.15 U) and it is (int)(0.97 U) tall. These lines are not plain text, so `FUN_1406fd4e0`
+  clears the panel's fixed spacing and `FUN_1406f7cb0` stands each line on the bottom of the one before, the first 0.03 H down: the frames are
+  0.97 U tall on a 1.12 U pitch, and the ScrollView's canvas ends at the last frame's bottom. **Observed**: frames of the original laid out at
+  1904x993 (see [Overview window](#overview-window)) show 26 px frames on a 30 px pitch from x 799 to 1020, and Meitou at 1904x993 draws them on the
+  same columns and pitch, 1 px lower, as its ITEMS panel's top stands 1 px lower (y 145 against 144). Meitou (`ProductionWindows.CraftLines`, `ResearchLine`): a line the panel's edge cuts is drawn cut, as the original's, and takes no
+  click; the wheel and the bar scroll the lines.
+
+`CraftQueue` is an
 ItemBox of the bench's queue (building `+0x498` deque, filled by `FUN_1402b5ca0`, the ITEMS click `FUN_1402b9770` and the save loader); its tooltip callback `FUN_1402be650` sets the hovered index
 and calls `FUN_1402bcf60`, which writes into `QueueDescriptionPanel2` (the ingredients and the item's own tooltip rows come from `FUN_1402b6b40`, Panel 1 and 2). A hovered ITEMS row
 has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24):

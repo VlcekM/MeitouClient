@@ -460,7 +460,10 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Every option of a crafting machine's bench with its recipe, whether it can be queued now and whether the ITEMS list shows it
-    /// (<see cref="ListedModels"/>; <see cref="CraftOptionsCache"/> keeps them).
+    /// (<see cref="ListedModels"/>; <see cref="CraftOptionsCache"/> keeps them), in the ITEMS list's order (<c>FUN_1402bbd20</c>, <b>Verified</b>,
+    /// decompile and disassembly of <c>FUN_1402ca390</c>): the kinds' blocks (<see cref="CraftBench.ListBlock"/>), the other kinds' records in their
+    /// bench list's order, each weapon type's models best first. The original takes the weapon types in the order of the research manager's
+    /// unlocked list, which it fills by walking a hash set of record addresses (<c>FUN_1408333b0</c>), so no data gives it; Meitou sorts them by name.
     /// </summary>
     IReadOnlyList<CraftOptionView> BuildCraftOptions(World world, Machine m)
     {
@@ -469,6 +472,9 @@ public sealed partial class ProductionSystem
         var listed = ListedModels(world, bench);
         return [.. bench.Options
             .Where(EverOffered)
+            .OrderBy(o => CraftBench.ListBlock(o.Kind))
+            .ThenBy(o => o.Kind == CraftKind.Weapon ? RecordName(o.Item) : "", StringComparer.Ordinal)
+            .ThenByDescending(o => o.Kind == CraftKind.Weapon ? o.Level : 0)
             .Select(o => OptionView(world, m, bench, o) with
             {
                 Listed = Unlocked(world, o.Kind, o.Item) && (o.Model is null || listed.Contains(o.Model)),

@@ -38,6 +38,13 @@ public sealed partial class UiBindings
     /// A window's base top-left before its kept drag offset; null centres the window. Inventory windows use the original's opening margin.
     /// </summary>
     public Vector2? WindowPosition { get; set; }
+
+    /// <summary>
+    /// Without <see cref="WindowPosition"/>: the window's top as a share of the viewport's height, its left centred across, both cut to whole pixels
+    /// (the overview's 0.05); null centres the window both ways.
+    /// </summary>
+    public float? WindowTop { get; set; }
+
     /// <summary>
     /// Captions the code sets, by widget name; <see cref="Coded"/> translates a message of the game's catalog.
     /// </summary>
