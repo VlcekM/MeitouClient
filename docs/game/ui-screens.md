@@ -749,7 +749,8 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     item record (+0x448, which the bench's update `FUN_1402b5680` sets to the queue front's record while the bench is complete and its queue not
     empty, whatever its status or operator) in Main, no count, quality or progress; with none, `Nothing Queued` (Main) with the tooltip "Nothing has been
     ordered for crafting."; then slots 116 and 117 as above. Its section 0xe is the same line as a progress line (`FUN_1406ff780`, green), filled
-    by that item's progress (0 with none). Meitou (`ProductionWindows.CraftingLine`): the line after `Town:`, the queue front's name.
+    by that item's progress (0 with none). For a weapon that record is the WEAPON type, so the line reads the type without its model (`Crafting: Flesh Cleaver`;
+    see [Craft tab](#craft-tab), crafted names). Meitou (`ProductionWindows.CraftingLine`): the line after `Town:`, the queue front's item name (`CraftView.FrontName`).
   - 6: `Open to public:` (label Main) coloured `Public` (Good) / `Private` (Bad) for another faction's building; for the player's own building (owner
     +0x250 set) with an interior object (+0x1f0, **Verified** `FUN_140301840`; `FUN_140551b20` creates it only when the BUILDING's `interior` list is
     non-empty, so wind generators and benches get no line) a `Kenshi_Button2` toggle of width 0.3 (Public in Good, Private in BadBright; slot 83 `FUN_140546ef0` flips the byte +0xc8 read by slot
@@ -1069,8 +1070,8 @@ while its section is empty, so a faded picture of the expected item fills the em
 "Empty!" (`#afa68b`) when the section is empty and its amount is 0, "OK" (Good) when empty with amount above 0 or when the first item there is the ingredient, else "Invalid item!" (Bad);
 `InputNProgressBar` the amount x 100 (0 with no ingredient); the ghost the ingredient's item, shown when the section is empty and the input is enabled. Output: with a current output
 entry (building +0x448: progress, record) whose progress is below 1, the `out` ghost is the Item held by the queue's front entry (`crafting` deque; each queued craft holds the
-ready-made Item it will produce; shown while `out` is empty), `OutputText` that Item's name, `OutputProgressBar` progress x 100 and `CraftingName` `#afa68b` + the entry record's
-name; otherwise ghost none, `OutputText` `-`, bar 0 and `CraftingName` `#afa68b` + an empty string. The layout's setup (`FUN_1401524f0`) writes "Nothing Queued" into
+ready-made Item it will produce; shown while `out` is empty), `OutputText` that Item's name (slot 1), `OutputProgressBar` progress x 100 and `CraftingName` `#afa68b` + the entry record's
+name (both a weapon's type alone, see [Craft tab](#craft-tab), crafted names); otherwise ghost none, `OutputText` `-`, bar 0 and `CraftingName` `#afa68b` + an empty string. The layout's setup (`FUN_1401524f0`) writes "Nothing Queued" into
 `CraftingName` (so it shows only until the first update) and `OutputTitleText` the translated "Output" upper-cased.
 Meitou (`ProductionWindows`): these texts and ghosts for crafting benches; a section with [leftovers](buildings-production.md#crafting) shows the first leftover stack and "Invalid item!"; the output ghost is the queue front's item (its record and model); a section the bound craft takes nothing from (`InputSlot.Idle`) shows `-`, no status, bar 0 and no ghost, drawn disabled while empty, and takes no item (#951).
 
@@ -1375,6 +1376,14 @@ has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**
   `-Critical Success Chance:` for Weapon, Armour and Crossbow: `FUN_1402b5900` of the **first** queued craft (whichever entry is hovered) x 100, truncated and clamped to 0..100, "{1,num}%".
 - Meitou: the rows go to `QueueDescriptionPanel2` and a name and ingredient list to Panel 1; the smith's level comes from `World.EffectiveSkill` (the Current Skill total), while the craft itself still rolls
   with the stat x its default multiplier (`ProductionSystem.CraftStep`).
+
+Crafted names (**Verified**, decompile, and frames of the original with a Weapon Smith III crafting a Flesh Cleaver of the Refitted Blade model): an
+item's name (slot 1 `FUN_1400d3ce0`) is the one its record had when it was made (`RootObjectBase` constructor `FUN_140594580`), and a weapon's record
+(slot 3 `FUN_1400d1d70`) is its WEAPON type: the item factory `FUN_140580750` builds it on the type with the manufacturer and model beside it
+(`FUN_140898ae0`), so a weapon is named by its type alone ("Flesh Cleaver"; the tooltip's title is that name). The ITEMS rows (`FUN_1402be110`) and the
+queue entry's text (entry `+0x38`, written by `FUN_1402b5ca0`, drawn by `FUN_1402cc960`) add `, ` and the model's name for a weapon ("Flesh Cleaver,
+Refitted Blade"); the bench's `Crafting:` line, `CraftingName`, `OutputText` and the DESCRIPTION title show the type alone. Armour, crossbows and other items
+show their record's name everywhere. Meitou: `CraftBench.RowName` for the rows, `CraftRecipe.ItemName` for the rest.
 
 ### Squads tab
 

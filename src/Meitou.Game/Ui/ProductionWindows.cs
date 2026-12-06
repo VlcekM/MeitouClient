@@ -7,6 +7,7 @@ using Meitou.Game.Building;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Tutorials;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Production;
@@ -515,8 +516,9 @@ sealed class ProductionWindows(PlayerInterface player)
     {
         if (m?.Craft is { } craft)
         {
-            // CraftingBuilding::updateInventoryWindow: the current entry's name in #afa68b (an empty name with nothing current).
-            b.Text["CraftingName"] = "#afa68b" + (CraftCurrent(craft)?.Name ?? "");
+            // CraftingBuilding::updateInventoryWindow: the current entry's record name in #afa68b, a weapon's type without its model (an empty
+            // name with nothing current).
+            b.Text["CraftingName"] = "#afa68b" + (CraftCurrent(craft) is null ? "" : craft.FrontName);
             b.Disabled.Remove("QueueButton");
             b.Actions["QueueButton"] = "QueueButton";
         }
@@ -610,9 +612,9 @@ sealed class ProductionWindows(PlayerInterface player)
         }
         else if (m.Craft is { } done)
         {
-            // The current entry's item name and progress, else "-" and 0.
+            // The current entry's item name (a weapon's type without its model) and progress, else "-" and 0.
             var current = CraftCurrent(done);
-            b.Text["OutputText"] = current?.Name ?? "-";
+            b.Text["OutputText"] = current is null ? "-" : done.FrontName ?? current.Value.Name;
             b.Progress["OutputProgressBar"] = current?.Progress ?? 0;
         }
         else b.Hidden.Add("OutputColumn");
@@ -1015,11 +1017,12 @@ sealed class ProductionWindows(PlayerInterface player)
 
     /// <summary>
     /// A crafting bench's <c>Crafting:</c> line (CraftingBuilding slot 40 <c>FUN_1402ff070</c>, section 3, after Town): the label in Title, the value in
-    /// Main: the queue front's item, else <c>Nothing Queued</c> with the tooltip "Nothing has been ordered for crafting.".
+    /// Main: the queue front's item (a weapon's type without its model), else <c>Nothing Queued</c> with the tooltip "Nothing has been ordered for crafting.".
     /// </summary>
     internal static PlayerInterface.HudLine CraftingLine(CraftView craft)
     {
-        if (craft.Queue is [var front, ..]) return new("Crafting:", front.Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
+        if (craft.Queue is [var front, ..])
+            return new("Crafting:", craft.FrontName ?? front.Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
 
         return new("Crafting:", "Nothing Queued", PlayerInterface.TitleColour, PlayerInterface.MainColour,
             Tooltip: "Nothing has been ordered for crafting.");
@@ -2254,9 +2257,12 @@ sealed class ProductionWindows(PlayerInterface player)
     void QueueDescription(List<UiControl> controls, string site, CraftView craft, int index, IReadOnlyList<CraftOptionView> options)
     {
         var (key, name, progress, hours) = craft.Queue[index];
-        var ingredients = new List<PlayerInterface.HudLine> { new(name, "") };
+        var option = options.FirstOrDefault(o => o.Key == key);
 
-        if (options.FirstOrDefault(o => o.Key == key) is { } option)
+        // The item's tooltip title heads Panel 1 (FUN_1402b6b40): a weapon's type without its model.
+        var ingredients = new List<PlayerInterface.HudLine> { new(option?.Product is { } made ? ShownText.Record(made.Record, made.Name) : name, "") };
+
+        if (option is not null)
         {
             foreach (var (item, per) in option.Inputs) ingredients.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture),
                 PlayerInterface.MainColour));
