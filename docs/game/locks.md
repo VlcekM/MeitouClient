@@ -424,8 +424,12 @@ the act-out is a round on the one target, done once worked; 111's inner point is
   the prison handle at +0x300 (handle type +0x308 = 0 for a building), the character is moved to the cage position and placed
   at its node; AI movement flags 0x10 when `restrains movement` (pole), else 4. The cage's lock is set **locked** when the
   cage has one (all cages do). A prisoner with an owner handle (`+0x330` not 11: a slave, escaped slave or ex-slave) becomes the cage owner's slave (owner
-  `FUN_14032e430`, state 1) when the cage's building owner resolves and the cage's building (its parent's, `FUN_1400d5fa0`) designation `+0xc4` is not 7, the police
-  station (**Observed** by decompile; Meitou `FixtureRegistry.TakesSlave`). **Observed**: prisoners with a bounty for the cage owner get a sentence ([economy](economy.md#115-bail-and-sentence)).
+  `FUN_14032e430`, state 1) when the `residents` hand (`+0xd0`, the hand the building state saves under `residents`, `FUN_140552320`) of the cage's building (its parent's,
+  `FUN_1400d5fa0`) names a character or squad (type 1 or 0x22) that resolves (`FUN_140792890`) and that building's designation `+0xc4` is not 7, the police
+  station (**Verified** by decompile; Meitou `FixtureRegistry.TakesSlave`, the resident squad of the cage's building, `CageMaster`). A cage nobody lives at changes
+  nothing: a nest's pieces get the nest's town from their factory, not a resident (`FUN_140930120` -> `FUN_14057cc70`). **Verified** (Kenshi harness, original 1.0.65, #2097): a
+  player character, an obedient slave of The Holy Nation whose owner is not in the world, knocked out by Fogmen at a Fog Islands nest and locked on its Prisoner Pole,
+  reads "Slave of: The Holy Nation" before and on the pole (its tag "[ESCAPED SLAVE]"). **Observed**: prisoners with a bounty for the cage owner get a sentence ([economy](economy.md#115-bail-and-sentence)).
   Unique characters are recorded separately. On the transition to state 2, `FUN_140330600` runs the [captive squad split](factions-squads-towns.md#captive-squad-split)
   before assigning the cage's owner (**Verified**, decompile). Meitou runs it from `FixtureRegistry.Imprison`.
 - **Facing in a cage** (**Verified** by decompile, `kenshi_x64.exe` 1.0.68): entering sets no orientation. The character update (`FUN_1405cf130`, every frame while
