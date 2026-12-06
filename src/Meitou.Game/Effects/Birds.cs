@@ -74,6 +74,7 @@ sealed class Birds(GameHost host)
         if (_step!.Busy) return;
         if (_started && async) ShowFlocks(flocks);
 
+        FollowAreas(flocks);
         UpdateAttractors(db);
         SetStepInputs(aspect);
         _started = true;
@@ -132,6 +133,19 @@ sealed class Birds(GameHost host)
         _focus = host.Camera.Target;
         _planes = Frustum(aspect);
         _heights.Refresh(host.Gpu.Terrain);
+    }
+
+    /// <summary>
+    /// Puts the area patches the world in play published in force over the birds' map (docs/game/map-patches.md) and, when they changed, makes the
+    /// flocks' amounts per cell again. While no step runs; one reference check while they stay the same.
+    /// </summary>
+    void FollowAreas(BirdFlocks flocks)
+    {
+        if (_areas is not { } areas) return;
+
+        var before = areas.Patches;
+        areas.Use(Data.World.TerrainEditLayer.Shared.Maps.Area);
+        if (!ReferenceEquals(areas.Patches, before)) flocks.Repaint(GroupIdOfCell);
     }
 
     /// <summary>

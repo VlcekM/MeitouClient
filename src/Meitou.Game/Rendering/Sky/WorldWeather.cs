@@ -68,7 +68,7 @@ public sealed class WorldWeather
         new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Cached cell area per region colour, built lazily from <see cref="WeatherWorld.Areas"/>.
+    /// Cached cell area per region colour, built lazily from <see cref="WeatherWorld.Areas"/>; dropped when the area patches change.
     /// </summary>
     readonly Dictionary<int, Meitou.Data.Particles.RegionArea> _regionAreas = [];
 
@@ -131,6 +131,8 @@ public sealed class WorldWeather
     public WeatherState Update(Vector3 eye, double hour, float sunHeight, bool held)
     {
         this._eye = eye;
+        if (World.UseAreas(TerrainEditLayer.Shared.Maps.Area)) _regionAreas.Clear();
+
         float real = held || !_clock.IsRunning ? 0 : (float)Math.Min(_clock.Elapsed.TotalSeconds, 0.25);
         _clock.Restart();
         var times = FrameTimes.FromClock(real, GameSpeed, Paused);

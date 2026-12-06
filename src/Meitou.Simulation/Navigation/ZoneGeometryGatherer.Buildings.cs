@@ -74,7 +74,19 @@ internal sealed partial class ZoneGeometryGatherer
         }
         hash = CombineShapes(hash, zone);
         hash = CombineTerrain(hash, zone, margin);
-        return IncludeFoliage ? CombineTowns(hash, zone) : hash;
+        return IncludeFoliage ? CombineMaps(CombineTowns(hash, zone), zone) : hash;
+    }
+
+    /// <summary>
+    /// <paramref name="hash"/> with the map patches that reach the zone's foliage (<see cref="FoliageMapReach.Stamp"/>); unchanged when there is none,
+    /// so the keys of every other zone stay as they were.
+    /// </summary>
+    uint CombineMaps(uint hash, ZoneCoordinate zone)
+    {
+        ulong stamp = FoliageMapReach.Stamp(_gatherTerrain.Maps, zone);
+        if (stamp == 0) return hash;
+
+        return Combine(Combine(hash, (uint)stamp), (uint)(stamp >> 32));
     }
 
     /// <summary>

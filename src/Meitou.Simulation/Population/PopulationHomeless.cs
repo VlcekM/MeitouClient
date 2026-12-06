@@ -524,7 +524,6 @@ public sealed partial class PopulationSystem
     void RefillSectors(World world)
     {
         var groups = _data.Biomes!.Groups;
-        var table = world.Characters;
 
         // Each zone's load (intact squads 1, the others 0.5) and its intact count (the original's sets B and C, FUN_1408f6d20), by where the
         // squads stand.
@@ -544,30 +543,14 @@ public sealed partial class PopulationSystem
             if (site.Kind != WildKind.Sector) continue;
             var state = _wildStates[i];
             if (state.Status != SiteStatus.Loaded || state.Pending) return;   // one at a time, as the original's tick
+
+            // A sector an area patch retired (docs/game/map-patches.md) has no share and is never drawn; its squads count where they stand.
+            float held = CountSquads(world, site.Zone, state, standing, intactIn, ref persistent);
+            if (site.Retired) continue;
+
             sectors.Add(i);
             ownTown.Add(OwnTown(site));
             target += _settings.PopulationMultiplier * groups[site.Group].HomelessSpawnAmount;
-            float held = 0;
-            foreach (int id in state.Squads)
-            {
-                // A persistent squad (a save's, an occupier) is filed in the uncounted set A.
-                if (world.Squads.Find(id) is not { } squad || (persistent ??= PersistentSquads(world)).Contains(id) || Occupying(squad)) continue;
-                bool intact = SquadIntact(world, squad);
-                held += intact ? 1 : 0.5f;
-                var zone = site.Zone;
-                foreach (var m in squad.Members.OrderBy(m => !Living(world, m)))
-                {
-                    if (table.TryResolveNext(m, out int slot))
-                    {
-                        zone = StandingZone(world, slot);
-                        break;
-                    }
-                }
-
-                standing[zone] = standing.GetValueOrDefault(zone) + (intact ? 1 : 0.5f);
-                if (intact) intactIn[zone] = intactIn.GetValueOrDefault(zone) + 1;
-            }
-
             held += roaming.GetValueOrDefault(site.Zone);
 
             // Clamped to [0, 2] where a town is: its own, or the sector flag (FUN_1408f62e0, +0x30).
@@ -600,6 +583,38 @@ public sealed partial class PopulationSystem
         if (tries.Count == 0) return;
 
         BuildTries(world, tries);
+    }
+
+    /// <summary>
+    /// A loaded sector's counted squads into each zone's load and intact count by where they stand (<see cref="RefillSectors"/>); its own load
+    /// (an intact squad 1, another 0.5, a persistent one or an occupier nothing).
+    /// </summary>
+    float CountSquads(World world, ZoneCoordinate sectorZone, SiteState state, Dictionary<ZoneCoordinate, float> standing,
+        Dictionary<ZoneCoordinate, int> intactIn, ref HashSet<int>? persistent)
+    {
+        var table = world.Characters;
+        float held = 0;
+        foreach (int id in state.Squads)
+        {
+            // A persistent squad (a save's, an occupier) is filed in the uncounted set A.
+            if (world.Squads.Find(id) is not { } squad || (persistent ??= PersistentSquads(world)).Contains(id) || Occupying(squad)) continue;
+            bool intact = SquadIntact(world, squad);
+            held += intact ? 1 : 0.5f;
+            var zone = sectorZone;
+            foreach (var m in squad.Members.OrderBy(m => !Living(world, m)))
+            {
+                if (table.TryResolveNext(m, out int slot))
+                {
+                    zone = StandingZone(world, slot);
+                    break;
+                }
+            }
+
+            standing[zone] = standing.GetValueOrDefault(zone) + (intact ? 1 : 0.5f);
+            if (intact) intactIn[zone] = intactIn.GetValueOrDefault(zone) + 1;
+        }
+
+        return held;
     }
 
     /// <summary>

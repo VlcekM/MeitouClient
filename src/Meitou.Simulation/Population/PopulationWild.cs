@@ -34,7 +34,14 @@ public readonly record struct PlacedNest(int Site, Vector2 Centre);
 /// nest's squads: its layout roll's, or for a saved nest no roll gives, its entry's (so a nest makes the same squads whatever its index).
 /// </summary>
 public sealed record WildSite(int Index, WildKind Kind, ZoneCoordinate Zone, int Group, TownData? Nest, int Faction, IReadOnlyList<Vector2> Spots,
-    string? SaveInstance = null, ulong Key = 0);
+    string? SaveInstance = null, ulong Key = 0)
+{
+    /// <summary>
+    /// A sector an area patch took its cell from (docs/game/map-patches.md): out of its zone's sites, it loads no more and refills nothing; its squads
+    /// in the world stay and count where they stand until its zone unloads.
+    /// </summary>
+    public bool Retired { get; init; }
+}
 
 /// <summary>
 /// The wild population (docs/game/factions-squads-towns.md 6.2, 6.3): homeless squads of the area sectors and the animals (and camps) of the nests.
@@ -268,6 +275,7 @@ public sealed partial class PopulationSystem
             list.Add(site.Index);
         }
 
+        FollowAreas(biomes);
         if (saved is not null) BindSavedWild(world, saved);
     }
 
@@ -282,7 +290,7 @@ public sealed partial class PopulationSystem
         foreach (var site in _wildSites!)
         {
             if (site.SaveInstance is { } instance) byInstance.TryAdd(instance, site.Index);
-            if (site.Kind == WildKind.Sector) sectorOf.TryAdd(site.Zone, site.Index);
+            if (site is { Kind: WildKind.Sector, Retired: false }) sectorOf.TryAdd(site.Zone, site.Index);
         }
 
         foreach (var sp in saved.Platoons)
@@ -513,7 +521,8 @@ public sealed partial class PopulationSystem
         }
 
         /// <summary>
-        /// Every in-map zone whose group has homeless spawns is a sector; each group's cells are noted.
+        /// Every in-map zone whose group has homeless spawns is a sector; each group's cells are noted. From the areas file's map: area patches
+        /// change the sectors afterwards (<see cref="FollowAreas"/>) and never the nests.
         /// </summary>
         public void AddSectors()
         {
@@ -521,10 +530,10 @@ public sealed partial class PopulationSystem
             {
                 for (int x = 0; x < WeatherAreas.Cells; x++)
                 {
-                    int g = _biomes.GroupOf(x, z);
+                    int g = _biomes.FileGroupOf(x, z);
                     if (g < 0) continue;
                     _cellsOf[g].Add((x, z));
-                    if (_groups[g].HomelessSpawnAmount > 0 && _groups[g].HomelessSpawns.Count > 0)
+                    if (HasSectors(_groups[g]))
                         _sites.Add(new WildSite(_sites.Count, WildKind.Sector, new ZoneCoordinate(x, z), g, null, -1, []));
                 }
             }
@@ -539,7 +548,7 @@ public sealed partial class PopulationSystem
             {
                 if (_data.Db.Find(n.TownId) is not { Type: Meitou.Data.Fcs.FcsRecordType.Town }) continue;
                 var (cx, cz) = WeatherAreas.CellOf(n.Position.X, n.Position.Z);
-                int g = _biomes.GroupOf(cx, cz);
+                int g = _biomes.FileGroupOf(cx, cz);
                 if (!_savedOf.TryGetValue(g, out var list)) _savedOf[g] = list = [];
                 list.Add(n);
             }
@@ -568,7 +577,7 @@ public sealed partial class PopulationSystem
             if (group.NestsAtFixedMarkersOnly)
             {
                 markers = [.. _data.Sites.Where(s => s.Town.Type == TownType.NestMarker
-                    && WeatherAreas.CellOf(s.Position.X, s.Position.Z) is var (cx, cz) && _biomes.GroupOf(cx, cz) == g)];
+                    && WeatherAreas.CellOf(s.Position.X, s.Position.Z) is var (cx, cz) && _biomes.FileGroupOf(cx, cz) == g)];
                 // A marker within 2500 (3D) of its nearest town (by XZ) is never used (FUN_1408f6350).
                 markers.RemoveAll(m => NearestTown(_data, new Vector2(m.Position.X, m.Position.Z), out _) is { } town
                     && Vector3.DistanceSquared(m.Position, town.Position) < MarkerTownGap * MarkerTownGap);
@@ -681,9 +690,9 @@ public sealed partial class PopulationSystem
 
         /// <summary>
         /// Whether the original's spot finder refuses a spot at layout time: terrain under <see cref="SpawnFloor"/> or a black pixel of the
-        /// areas map (the gate code is tested when the nest loads, <see cref="BuildNest"/>).
+        /// areas file's map (the gate code is tested when the nest loads, <see cref="BuildNest"/>).
         /// </summary>
-        bool Refused(Vector2 p) => _terrain is not null && _terrain(p.X, p.Y) < SpawnFloor || !_biomes.IsPainted(p.X, p.Y);
+        bool Refused(Vector2 p) => _terrain is not null && _terrain(p.X, p.Y) < SpawnFloor || !_biomes.FileIsPainted(p.X, p.Y);
 
         /// <summary>
         /// A saved nest added as a site of the group.
@@ -703,6 +712,81 @@ public sealed partial class PopulationSystem
         /// </summary>
         bool Gated(string townId) => _data.Db.Find(townId) is not { } r
             || r.GetReferences("world state").Any(w => !IWorldStates.Passes(_states, _data.Db, w.TargetStringId, w.Values.Value0));
+    }
+
+    /// <summary>
+    /// Whether a group's cells are sectors: it has homeless spawns.
+    /// </summary>
+    static bool HasSectors(BiomeGroupData group) => group.HomelessSpawnAmount > 0 && group.HomelessSpawns.Count > 0;
+
+    #endregion
+
+    #region Area patches (docs/game/map-patches.md)
+
+    /// <summary>
+    /// The area patches the sectors were last brought in line with (the file's empty set until a patch is in force).
+    /// </summary>
+    MapPatches _areasSeen = MapPatches.Empty(MapKind.Area);
+
+    /// <summary>
+    /// Brings the sectors in line with the areas map in force (<see cref="BiomeMap.Use"/>) once its patches changed: in cell order, a cell whose
+    /// group now differs from its sector's retires that sector and, when the new group has homeless spawns, gets a new one at the end of the sites.
+    /// The layout is made from the file's map, and a load meets its save's patches here as one change. One reference check while nothing changed.
+    /// </summary>
+    void FollowAreas(BiomeMap biomes)
+    {
+        if (ReferenceEquals(biomes.Patches, _areasSeen)) return;
+
+        _areasSeen = biomes.Patches;
+        for (int z = 0; z < WeatherAreas.Cells; z++)
+        {
+            for (int x = 0; x < WeatherAreas.Cells; x++) FollowCell(biomes, x, z);
+        }
+        int added = _wildSites!.Count - _wildStates!.Length;
+        if (added > 0)
+        {
+            int old = _wildStates.Length;
+            Array.Resize(ref _wildStates, _wildSites.Count);
+            Array.Resize(ref _wildCentres, _wildSites.Count);
+            for (int i = old; i < _wildStates.Length; i++) _wildStates[i] = new SiteState();
+        }
+    }
+
+    /// <summary>
+    /// One cell of <see cref="FollowAreas"/>.
+    /// </summary>
+    void FollowCell(BiomeMap biomes, int x, int z)
+    {
+        var zone = new ZoneCoordinate(x, z);
+        int at = SectorAt(zone);
+        int g = biomes.GroupOf(x, z);
+        int want = g >= 0 && HasSectors(biomes.Groups[g]) ? g : -1;
+        int have = at >= 0 ? _wildSites![at].Group : -1;
+        if (want == have) return;
+
+        if (at >= 0) RetireSector(zone, at);
+        if (want >= 0) AddSector(zone, want);
+    }
+
+    /// <summary>
+    /// Retires sector <paramref name="site"/>: marked for the save's binding and out of its zone's sites, so it loads no more and nothing waits for
+    /// it; a loaded one stays in the loaded list and unloads with its zone.
+    /// </summary>
+    void RetireSector(ZoneCoordinate zone, int site)
+    {
+        _wildSites![site] = _wildSites[site] with { Retired = true };
+        _wildByZone[zone].Remove(site);
+    }
+
+    /// <summary>
+    /// A new sector of group <paramref name="group"/> at the end of the sites.
+    /// </summary>
+    void AddSector(ZoneCoordinate zone, int group)
+    {
+        int index = _wildSites!.Count;
+        _wildSites.Add(new WildSite(index, WildKind.Sector, zone, group, null, -1, []));
+        if (!_wildByZone.TryGetValue(zone, out var list)) _wildByZone[zone] = list = [];
+        list.Add(index);
     }
 
     #endregion
@@ -726,6 +810,7 @@ public sealed partial class PopulationSystem
     {
         EnsureWild(world);
         if (_wildSites is null) return;
+        FollowAreas(_data.Biomes!);
         _wildBuffer.Clear();
         foreach (var zone in _active)
             if (_wildByZone.TryGetValue(zone, out var list)) _wildBuffer.AddRange(list);

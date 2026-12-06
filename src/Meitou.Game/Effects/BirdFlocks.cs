@@ -118,8 +118,8 @@ public sealed class BirdFlocks
         /// </summary>
         public readonly BirdFlockData Kind = kind;
         /// <summary>
-        /// The kind's amount in each weather cell (-1: the cell's group does not list it), row z * 64 + x; the map does not change while the birds
-        /// fly.
+        /// The kind's amount in each weather cell (-1: the cell's group does not list it), row z * 64 + x; made again when the area patches change
+        /// (<see cref="Repaint"/>).
         /// </summary>
         public readonly int[] Amounts = BuildAmounts(kind, groupOfCell);
         /// <summary>
@@ -139,6 +139,15 @@ public sealed class BirdFlocks
                 for (int x = 0; x < WeatherAreas.Cells; x++)
                     amounts[z * WeatherAreas.Cells + x] = groupOfCell(x, z) is { } id && kind.Lists(id) ? Math.Max(kind.AmountIn(id), 0) : -1;
             return amounts;
+        }
+
+        /// <summary>
+        /// Fills <see cref="Amounts"/> again from the cells' groups, and the sums from them.
+        /// </summary>
+        public void Repaint(Func<int, int, string?> groupOfCell)
+        {
+            BuildAmounts(Kind, groupOfCell).CopyTo(Amounts, 0);
+            BuildSums();
         }
 
         /// <summary>
@@ -220,6 +229,15 @@ public sealed class BirdFlocks
         foreach (var g in _groups) g.BuildSums();
         this._ground = ground;
         _random = new Random(seed);
+    }
+
+    /// <summary>
+    /// The kinds' amounts per cell from <paramref name="groupOfCell"/> again: an area patch changed the cells' BIOME_GROUPs
+    /// (docs/game/map-patches.md). Between steps only; birds in flight go on.
+    /// </summary>
+    public void Repaint(Func<int, int, string?> groupOfCell)
+    {
+        foreach (var g in _groups) g.Repaint(groupOfCell);
     }
 
     /// <summary>

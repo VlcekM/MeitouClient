@@ -62,6 +62,8 @@ public sealed class WeatherAreas
         this._colours = colours;
         _painted = painted;
         _side = side;
+        Base = this;
+        Patches = MapPatches.Empty(MapKind.Area);
     }
 
     /// <summary>
@@ -119,7 +121,12 @@ public sealed class WeatherAreas
     /// (<b>Verified</b>: the pixel <c>(int)((coordinate + 147456) / (294912 / pixels))</c> per axis, a coordinate below the map taking pixel 0 and
     /// one beyond it the last, any of its three bytes non-zero).
     /// </summary>
-    public bool IsPainted(float x, float z) => _painted is null || _painted[PixelOf(z) * _side + PixelOf(x)];
+    public bool IsPainted(float x, float z)
+    {
+        if (_owned is not null && OwnedCellAt(x, z) is int cell) return _colours[cell] != 0;
+
+        return _painted is null || _painted[PixelOf(z) * _side + PixelOf(x)];
+    }
 
     /// <summary>
     /// The pixel row or column of a world coordinate (<see cref="IsPainted"/>).
@@ -183,4 +190,76 @@ public sealed class WeatherAreas
         var (cx, cz) = CellOf(x, z);
         return RegionOf(data, cx, cz);
     }
+
+    #region Area patches
+
+    /// <summary>
+    /// The sample no area patch writes (area samples are at most 0xFFFFFF): marks the cells no patch owns while a row is applied.
+    /// </summary>
+    const uint Unowned = uint.MaxValue;
+
+    /// <summary>
+    /// Which cells an area patch owns, row-major (z, then x); null for the file's map.
+    /// </summary>
+    readonly bool[]? _owned;
+
+    /// <summary>
+    /// The map as read from the file, without patches (this map when it has none).
+    /// </summary>
+    public WeatherAreas Base { get; }
+
+    /// <summary>
+    /// The area patches applied (docs/game/map-patches.md); none for the file's map.
+    /// </summary>
+    public MapPatches Patches { get; }
+
+    /// <summary>
+    /// The file's map with <paramref name="areas"/> applied: each cell an area patch owns takes its colour, and a spawn spot there is painted
+    /// where that colour is not 0. No patches give <see cref="Base"/>; the patches already applied give this map.
+    /// </summary>
+    public WeatherAreas With(MapPatches areas)
+    {
+        if (areas.IsEmpty) return Base;
+        if (ReferenceEquals(areas, Patches)) return this;
+
+        return new WeatherAreas(Base, areas);
+    }
+
+    /// <summary>
+    /// <paramref name="source"/> with <paramref name="areas"/> applied: a copy of its colours with the owned cells written over (once per change,
+    /// so every lookup stays one array read).
+    /// </summary>
+    WeatherAreas(WeatherAreas source, MapPatches areas)
+    {
+        (_painted, _side, Base, Patches) = (source._painted, source._side, source, areas);
+        _colours = (int[])source._colours.Clone();
+        _owned = new bool[Cells * Cells];
+        Span<uint> row = stackalloc uint[Cells];
+        for (int z = 0; z < Cells; z++)
+        {
+            row.Fill(Unowned);
+            areas.ApplyRow(z, row);
+            for (int x = 0; x < Cells; x++)
+            {
+                if (row[x] == Unowned) continue;
+
+                _colours[z * Cells + x] = (int)row[x];
+                _owned[z * Cells + x] = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The index of the cell a spawn spot at world (<paramref name="x"/>, <paramref name="z"/>) tests when a patch owns it (positions off the map
+    /// take the edge cell, as <see cref="IsPainted"/>'s pixels do); null when none does.
+    /// </summary>
+    int? OwnedCellAt(float x, float z)
+    {
+        int cx = Math.Clamp((int)((x + HalfExtent) / CellSize), 0, Cells - 1);
+        int cz = Math.Clamp((int)((z + HalfExtent) / CellSize), 0, Cells - 1);
+        int cell = cz * Cells + cx;
+        return _owned![cell] ? cell : null;
+    }
+
+    #endregion
 }

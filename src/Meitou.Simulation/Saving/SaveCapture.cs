@@ -168,6 +168,7 @@ public static partial class SaveCapture
             options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
             game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
             game.TerrainPatches = world.Terrain.Write();
+            game.MapPatches = world.Maps.Write();
             WriteMemories(game);
 
             // Last, as the variables keep their data string ids, whose numbers no later record may count from.

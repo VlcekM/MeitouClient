@@ -65,6 +65,22 @@ public sealed class GroundSurfaces
     long _clock;
 
     /// <summary>
+    /// The game data (the BIOMES colours biome patches name).
+    /// </summary>
+    readonly GameDatabase _db;
+
+    /// <summary>
+    /// The biome patches last seen and their land (docs/game/map-patches.md), derived on a worker; null before any.
+    /// </summary>
+    volatile PatchedLand? _land;
+
+    /// <summary>
+    /// Biome patches and the land they paint, derived on a worker (its result null when the files do not fit or none is in force), with the land
+    /// that stands in until then.
+    /// </summary>
+    sealed record PatchedLand(MapPatches Patches, Task<BiomeLand?> Land, BiomeLand? Before);
+
+    /// <summary>
     /// One overlay tile: its pixels (loading on a worker) and its last use.
     /// </summary>
     sealed class Tile
@@ -85,6 +101,7 @@ public sealed class GroundSurfaces
     public GroundSurfaces(GameInstall install, GameDatabase db)
     {
         this._install = install;
+        this._db = db;
         foreach (var r in db.OfType(FcsRecordType.Biomes).OrderBy(r => r.StringId, StringComparer.Ordinal))
         {
             byte[] types =
@@ -120,7 +137,7 @@ public sealed class GroundSurfaces
         int channel = ChannelAt(x, z);
         if (channel != 0) return At(x, z);
 
-        uint biome = _biomeMap!.Result!.At(x, z);
+        uint biome = BiomeColour(_biomeMap!.Result!, x, z);
         if (!_biomes.TryGetValue(biome, out var types)) return Sand;
 
         return _slopeFrom.TryGetValue(biome, out float from) && steepness >= from ? types[1] : types[0];
@@ -139,7 +156,7 @@ public sealed class GroundSurfaces
         // (FUN_140a16e50 returns 2 when FUN_140a16c90 finds none).
         if (channel == NoMap) return (Concrete, null);
 
-        uint biome = _biomeMap!.Result!.At(x, z);
+        uint biome = BiomeColour(_biomeMap!.Result!, x, z);
         return _biomes.TryGetValue(biome, out var types) ? (types[channel], _textures[biome][channel]) : (Sand, null);
     }
 
@@ -165,8 +182,18 @@ public sealed class GroundSurfaces
         int i = Math.Clamp((int)((x - x0) / FoliageOverlay.PixelSize), 0, FoliageOverlay.TilePixels - 1);
         int j = Math.Clamp((int)((z - z0) / FoliageOverlay.PixelSize), 0, FoliageOverlay.TilePixels - 1);
         int o = (j * FoliageOverlay.TilePixels + i) * 4;
-        return pixels[o + 3] > Threshold ? 4 : pixels[o + 2] > Threshold ? 3 : pixels[o + 1] > Threshold ? 2 : pixels[o] > Threshold ? 2 : 0;
+        var paint = TerrainEditLayer.Shared.Maps.Paint;
+        if (!paint.IsEmpty && paint.TryGet(tx * FoliageOverlay.TilePixels + i, tz * FoliageOverlay.TilePixels + j, out uint painted))
+            return Channel((byte)painted, (byte)(painted >> 8), (byte)(painted >> 16), (byte)(painted >> 24));
+
+        return Channel(pixels[o], pixels[o + 1], pixels[o + 2], pixels[o + 3]);
     }
+
+    /// <summary>
+    /// The overlay channel of a pixel's R, G, B, A (<see cref="ChannelAt"/>'s rule).
+    /// </summary>
+    static int Channel(byte r, byte g, byte b, byte a) =>
+        a > Threshold ? 4 : b > Threshold ? 3 : g > Threshold ? 2 : r > Threshold ? 2 : 0;
 
     /// <summary>
     /// The overlay tile under a world point, loading on a worker from its first use (the least recently used one goes past
@@ -199,7 +226,38 @@ public sealed class GroundSurfaces
     public uint? BiomeAt(float x, float z)
     {
         _biomeMap ??= Task.Run(() => TryLoad(() => FoliageBiomeMap.Open(_install)));
-        return _biomeMap.IsCompletedSuccessfully && _biomeMap.Result is { } map ? map.At(x, z) : null;
+        return _biomeMap.IsCompletedSuccessfully && _biomeMap.Result is { } map ? BiomeColour(map, x, z) : null;
+    }
+
+    /// <summary>
+    /// The biome colour at a world point: the biome patches' (docs/game/map-patches.md) once their land is derived on a worker, the last land's or
+    /// <paramref name="map"/>'s until then; with none in force, <paramref name="map"/>'s at the cost of one check.
+    /// </summary>
+    uint BiomeColour(FoliageBiomeMap map, float x, float z)
+    {
+        var patches = TerrainEditLayer.Shared.Maps.Biome;
+        if (patches.IsEmpty)
+        {
+            if (_land is not null) _land = null;
+            return map.At(x, z);
+        }
+
+        if (BiomeLand.Cached(patches) is { } cached) return cached.BiomeAt(x, z);
+
+        var land = _land;
+        if (land is null || !ReferenceEquals(land.Patches, patches) && land.Land.IsCompleted) _land = land = Follow(land, patches);
+
+        var painted = land.Land.IsCompletedSuccessfully ? land.Land.Result : land.Before;
+        return painted is not null ? painted.BiomeAt(x, z) : map.At(x, z);
+    }
+
+    /// <summary>
+    /// Starts deriving the land of <paramref name="patches"/> on a worker, the land of <paramref name="last"/> standing in until it is done.
+    /// </summary>
+    PatchedLand Follow(PatchedLand? last, MapPatches patches)
+    {
+        var before = last is { Land.IsCompletedSuccessfully: true } ? last.Land.Result : last?.Before;
+        return new PatchedLand(patches, Task.Run(() => TryLoad(() => BiomeLand.Of(_install, _db, patches))), before);
     }
 
     /// <summary>

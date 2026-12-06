@@ -263,14 +263,14 @@ static partial class WorldFrame
             var forced = weather.EffectInput();
             if (forced.Effects.Count == 0 && gpu.Particles is null) return;
             var particles = gpu.Particles ??= gpu.MakeParticles();
-            if (gpu.WeatherAreas is { } areas)
+            // The weather world's map, area patches included: a patch changes the area even where the colour under the camera stays.
+            var areas = weather.World.Areas;
+            var (cx, cz) = WeatherAreas.CellOf(camera.Eye.X, camera.Eye.Z);
+            if (WeatherAreas.InMap(cx, cz) && areas.ColourOf(cx, cz) is var colour
+                && (colour != gpu.ParticleAreaColour || !ReferenceEquals(areas, gpu.WeatherAreas)))
             {
-                var (cx, cz) = WeatherAreas.CellOf(camera.Eye.X, camera.Eye.Z);
-                if (WeatherAreas.InMap(cx, cz) && areas.ColourOf(cx, cz) is var colour && colour != gpu.ParticleAreaColour)
-                {
-                    gpu.ParticleAreaColour = colour;
-                    particles.World.Area = RegionArea.At(areas, camera.Eye.X, camera.Eye.Z);
-                }
+                (gpu.WeatherAreas, gpu.ParticleAreaColour) = (areas, colour);
+                particles.World.Area = RegionArea.At(areas, camera.Eye.X, camera.Eye.Z);
             }
             particles.SetWeather(forced);
             particles.SetRegionWeathers([]);

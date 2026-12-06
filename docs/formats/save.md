@@ -261,6 +261,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-mods/environment.json  Meitou only: code mods in use  (see Mod data)
   meitou-mods/character-ids.json  Meitou only: characters' lasting ids  (see Character ids)
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
+  meitou-maps.dat            Meitou only: map patches          (see Map patches)
 ```
 
 ### Mod data
@@ -292,6 +293,16 @@ patch count (int32, at most 4096), then each patch in force order: the id's UTF-
 columns and rows (int32 each, sides 1..2049, inside the heightmap), whether every sample applies (byte 1 or 0), the raw samples (uint16 each,
 row-major), and when not every one applies a bit per sample (row-major, lowest bit first) marking those that do. Missing reads as no
 patches; unreadable or another format loads none, with a note.
+
+### Map patches
+
+Meitou only ([map patches](../game/map-patches.md)): `meitou-maps.dat` at the save folder's root, written with the other files
+(`SaveMapPatches`, `SaveGame.MapPatches`) only while a map patch is in force; a clone keeps it. Little-endian: magic `MMAP`, format (int32 1),
+patch count (int32, at most 4096 per map), then each map's patches in force order, paint, biome, area: the kind (byte, 0 paint, 1 biome, 2 area),
+the id's UTF-8 byte count (int32, 1..1024) and bytes, a biome patch's BIOMES string id the same way, first column, first row, columns and rows
+(int32 each, inside the map's grid), whether every sample applies (byte 1 or 0), the samples (uint32 each, row-major), and when not every one
+applies a bit per sample (row-major, lowest bit first) marking those that do. Missing reads as no patches; unreadable or another format loads
+none, with a note.
 
 ### Character ids
 
