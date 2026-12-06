@@ -1280,7 +1280,9 @@ has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**
   everything else at 0; a weapon of the row's model (user strings `id` / `id2`, the `PLAYER_WEAPONS` manufacturer). Panel 2 gets `Estimated Craft Time:` (the
   item's hours, vfunc `0x328`, truncated; "{1,num} hr" / "{1,num} hrs"), then for armour (type 3) `-Materials Cost:` (`FUN_1402b7800`: `total coverage` x 0.01)
   and `-Fabrics Cost:` (that x `fabrics amount`), for a weapon (type 2) `-Materials Costs:` (`material cost`). `FUN_1402b6b40` (item, true) then writes the
-  item's first tooltip rows (vfunc `0x278`; armour and type 15 drop the fourth) and an `Ingredients` row listing each ingredient " x{1,num}" to Panel 1 and,
+  item's first tooltip rows (vfunc `0x278`; armour and type 15 drop the fourth) and an `Ingredients` row listing each ingredient " x{1,num}" (v0/100; the bench's `consumes` at v1/100 when a bench is known and it overrides
+  ingredients or the item has none; no armour scaling, so armour with `ingredients` lists v0/100 though it is charged `total coverage`/100,
+  **Verified**, decompile) to Panel 1 and,
   unless the item is a weapon, its second tooltip rows (vfunc `0x280`) to Panel 2; the item is then destroyed. No smith rows.
 - Meitou (`ProductionWindows.OptionDescription`, the product from `CraftOptionView.Product`): Panel 1 takes the item tooltip's rows up to its weight, the
   row's level and the inputs one per line; Panel 2 the rest of the tooltip without its paragraphs. Meitou's additions: while the bench has a smith,

@@ -937,10 +937,12 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   mult` (/ `max operators` when above 1, `FUN_1402b9aa0`) `x health x s x option x P x dt / seconds`, with no `output per day`
   division ([outputRate](#production), **Verified**; #1829). The critical is rolled at the item's first work: random < chance.
   Inputs drawn `amount x per-item` as for [recipes](#production); progress 0.999 makes the item (`FUN_1402bcac0`).
-- **Inputs** (`vfunc_182`): section k takes ingredient k at `ingredients` v0/100 x material cost; with `overrides
-  ingredients` or no ingredients, the bench's `consumes` at v1/100. Material cost (item vfunc 102): a weapon's
-  `material cost`, else 1. Armour: each section at `total coverage`/100; Fabrics (`584-gamedata.base`, hard-coded,
-  **Verified** bytes) at that x `fabrics amount`.
+- **Inputs** (**Verified**, decompile of `setProductionItem` `FUN_1402bb470`, vtable slot 182): section k takes ingredient k at `ingredients`
+  v0/100 per item; with `overrides ingredients` or no ingredients, the bench's `consumes` at v1/100; a section past the list takes nothing. Then,
+  for armour only, every section's amount becomes `total coverage`/100 (`FUN_1402b7800`), whatever the list's value, and a section whose item is
+  Fabrics (`584-gamedata.base`, hard-coded) on a bench of 2 sections takes that x `fabrics amount`: armour with `ingredients` draws its own items,
+  not the bench's. The tick (`FUN_1402b5a40`) takes amount x the item's material cost (item vfunc 102: a weapon's `material cost`, else 1) x
+  per-item; Meitou folds the material cost into the per-item amount (`CraftBench.Recipe`).
 - **Input sections** (**Verified**, constructor `FUN_1402b9aa0`): each made record draws its `ingredients`, or the bench's `consumes` when it has
   none or the bench overrides them; min(largest count, 2) sections (at least 1), stacking minimum 5. Only when every record draws that many and all
   the same items do the sections start with the first record's items at their footprints; otherwise they start empty, each as large as the largest

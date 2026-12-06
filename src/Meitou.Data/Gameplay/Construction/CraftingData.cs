@@ -89,7 +89,7 @@ public sealed record CraftBench
 
     /// <summary>
     /// The Fabrics item, which armour draws at <c>fabrics amount</c> of its main material (<b>Verified</b>: the id is hard-coded in
-    /// <c>CraftingBuilding::vfunc_182</c>).
+    /// <c>CraftingBuilding::setProductionItem</c>, vtable slot 182).
     /// </summary>
     public const string Fabrics = "584-gamedata.base";
 
@@ -154,6 +154,12 @@ public sealed record CraftBench
     public int InputHeight { get; init; } = 1;
 
     /// <summary>
+    /// How many input sections the original bench has (<b>Verified</b>, <c>FUN_1402b9aa0</c>): min(the largest count its records draw, 2), at
+    /// least 1. Armour takes Fabrics at <c>fabrics amount</c> only on a bench with 2 (<see cref="Recipe"/>).
+    /// </summary>
+    public int Sections { get; init; } = 1;
+
+    /// <summary>
     /// The bench of BUILDING_FUNCTIONALITY <paramref name="function"/>, null when its <c>function</c> is not <see cref="CraftingFunction"/>: every
     /// listed record the database has, a weapon bench's models crossed with the <see cref="PlayerWeapons"/> weapon types, and the tech level.
     /// </summary>
@@ -201,6 +207,7 @@ public sealed record CraftBench
             PresetInputs = inputs.Preset,
             InputWidth = inputs.Width,
             InputHeight = inputs.Height,
+            Sections = inputs.Sections,
         };
     }
 
@@ -241,7 +248,7 @@ public sealed record CraftBench
     /// first record's items only when every record draws that many and all draw the same ones; otherwise every section is as large as the largest
     /// footprint (width and height each on its own) of all the drawn items.
     /// </summary>
-    static (bool Preset, int Width, int Height) InputSections(GameDatabase db, GameRecord function, List<GameRecord> made, bool overrides)
+    static (bool Preset, int Width, int Height, int Sections) InputSections(GameDatabase db, GameRecord function, List<GameRecord> made, bool overrides)
     {
         var drawn = new HashSet<string>(StringComparer.Ordinal);
         int most = 0, least = 10;
@@ -271,7 +278,7 @@ public sealed record CraftBench
 
         int sections = Math.Max(1, Math.Min(most, 2));
         var (width, height) = Footprint(drawn.Select(db.Find).OfType<GameRecord>());
-        return (least == sections && drawn.Count == sections, width, height);
+        return (least == sections && drawn.Count == sections, width, height, sections);
     }
 
     /// <summary>
@@ -313,9 +320,10 @@ public sealed record CraftBench
     }
 
     /// <summary>
-    /// The craft's inputs and hours (<b>Observed</b>): each <c>ingredients</c> entry at v0 / 100 per item (the bench's <c>consumes</c> at v1 / 100
-    /// when the bench overrides ingredients or the item has none), times the item's material cost (a weapon's <c>material cost</c>, else 1); armour
-    /// draws its <c>total coverage</c> / 100 of the main material and that times <c>fabrics amount</c> of Fabrics. Hours: an ITEM's <c>production
+    /// The craft's inputs and hours (<b>Verified</b>, decompile of <c>setProductionItem</c> <c>FUN_1402bb470</c>, vtable slot 182): each <c>ingredients</c>
+    /// entry at v0 / 100 per item (the bench's <c>consumes</c> at v1 / 100 when the bench overrides ingredients or the item has none), times the item's
+    /// material cost (a weapon's <c>material cost</c>, else 1); armour draws the same items, each at its <c>total coverage</c> / 100 whatever the
+    /// list's value, Fabrics at that times <c>fabrics amount</c> on a bench of 2 sections. Hours: an ITEM's <c>production
     /// time</c>, a crossbow's or robotic limb's <c>craft time hrs</c> / P, a weapon's clamp(q^2 x 100 x <c>value</c> / 300 x 2 / P, 2, 32) at q = its
     /// level / 100 (<c>FUN_1402b76f0</c>), armour's below; a container's 4 (the field default, engine reading).
     /// </summary>
@@ -336,20 +344,31 @@ public sealed record CraftBench
             _ => 4,
         };
         float cost = option.Kind == CraftKind.Weapon ? record?.GetInt("material cost", 4) ?? 4 : 1;
-        var inputs = new List<CraftInput>();
-        var ingredients = record?.GetReferences("ingredients") ?? [];
-        if (option.Kind == CraftKind.Armour)
-        {
-            float coverage = TotalCoverage(record) * 0.01f;
-            float fabrics = record?.GetFloat("fabrics amount", 0.2f) ?? 0.2f;
-            foreach (var c in consumes)
-                inputs.Add(new CraftInput(c.Item, c.Item == Fabrics && consumes.Count > 1 ? coverage * fabrics : coverage));
-        }
-        else if (!OverridesIngredients && ingredients.Count > 0)
-            foreach (var i in ingredients) inputs.Add(new CraftInput(i.TargetStringId, i.Values.Value0 * 0.01f * cost));
-        else
-            foreach (var c in consumes) inputs.Add(new CraftInput(c.Item, c.Rate * cost));
+        var inputs = Drawn(record, consumes, cost);
+        if (option.Kind == CraftKind.Armour) inputs = ArmourAmounts(record, inputs);
         return new CraftRecipe(option, name, hours, inputs, quality);
+    }
+
+    /// <summary>
+    /// The items a craft draws and their amounts per item: the record's <c>ingredients</c> at v0 / 100, or the bench's <c>consumes</c> at v1 / 100 when
+    /// the bench overrides ingredients or the record has none, times <paramref name="cost"/>.
+    /// </summary>
+    List<CraftInput> Drawn(GameRecord? record, IReadOnlyList<RecipeInput> consumes, float cost)
+    {
+        var ingredients = record?.GetReferences("ingredients") ?? [];
+        if (OverridesIngredients || ingredients.Count == 0) return [.. consumes.Select(c => new CraftInput(c.Item, c.Rate * cost))];
+        return [.. ingredients.Select(i => new CraftInput(i.TargetStringId, i.Values.Value0 * 0.01f * cost))];
+    }
+
+    /// <summary>
+    /// Armour's amounts (<b>Verified</b>, <c>FUN_1402bb470</c> after it picks the items): every drawn item at <c>total coverage</c> / 100 per item,
+    /// Fabrics at that times <c>fabrics amount</c> when the bench has 2 sections; the items stay the ones <see cref="Drawn"/> picked.
+    /// </summary>
+    List<CraftInput> ArmourAmounts(GameRecord? armour, List<CraftInput> drawn)
+    {
+        float coverage = TotalCoverage(armour) * 0.01f;
+        float fabrics = armour?.GetFloat("fabrics amount", 0.2f) ?? 0.2f;
+        return [.. drawn.Select(i => i with { PerItem = i.Item == Fabrics && Sections > 1 ? coverage * fabrics : coverage })];
     }
 
     /// <summary>
