@@ -1199,6 +1199,12 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public IReadOnlyList<Locks.ContainerSpot> Containers { get; init; } = [];
     /// <summary>
+    /// The containers of <see cref="Containers"/> a take by the player's faction would steal from, by id (<see cref="Crime.CrimeSystem.TakeIsTheft"/>:
+    /// another faction's, not of a <c>not real</c> faction nor a camp, in a building someone of a faction not the player's lives in). Display
+    /// only.
+    /// </summary>
+    public IReadOnlySet<string> TheftContainers { get; init; } = EmptySet;
+    /// <summary>
     /// Every bed fixture, for picking (<see cref="Locks.FixtureRegistry.BedSpots"/>).
     /// </summary>
     public IReadOnlyList<Locks.BedSpot> Beds { get; init; } = [];

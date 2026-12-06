@@ -213,6 +213,15 @@ public sealed partial class ModFrame
         Ui.Ray(pixel) is { } ray ? Ui.Picking.MoveHit(ray.Origin, ray.Direction) : null;
 
     /// <summary>
+    /// Outlines the building, furniture piece or container <paramref name="objectId"/> in <paramref name="colour"/> for this frame, as the
+    /// selected building is outlined (docs/modding.md "Object outlines"): rgb 0 to 1, alpha the outline's strength 0 to 1. The id is its
+    /// placement id, as <see cref="Simulation.Locks.ContainerSpot.Id"/>, <see cref="Simulation.Construction.BuildingSnapshot.Id"/> and a
+    /// level building's key name it. Call it every frame the outline should show; a frame callback only. False when rejected (logged once per
+    /// mod and problem).
+    /// </summary>
+    public bool Outline(string objectId, Vector4 colour) => _host.Modding.Mods?.Outlines.Add(CurrentMod, objectId, colour) == true;
+
+    /// <summary>
     /// Whether either of two keys is held.
     /// </summary>
     bool Held(Key left, Key right) => _host.Session.Input.IsHeld(left) || _host.Session.Input.IsHeld(right);

@@ -370,6 +370,7 @@ public sealed partial class World
             UnlockedBuildings = Research.Unlocked,
             Doors = Fixtures.PublishedDoors(),
             Containers = Fixtures.ContainerSpots,
+            TheftContainers = Crime.CrimeSystem.TheftContainers(this),
             Beds = Fixtures.BedSpots,
             Dummies = Fixtures.TrainingSpots,
             Seats = Fixtures.SeatSpots,

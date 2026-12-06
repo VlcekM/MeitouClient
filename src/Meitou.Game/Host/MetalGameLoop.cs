@@ -3027,7 +3027,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 hoverKeys.Add((host.Characters.DrawKey(hover.Id), hover.Colour));
         }
         host.Gpu.HoverKeys = hoverKeys;
-        host.Gpu.OutlinedBuildings = outlines && host.Config.BuildingOutline ? _hud!.BuildingSelection.OutlinedBuildings(hover: true) : [];
+        var outlined = outlines && host.Config.BuildingOutline ? _hud!.BuildingSelection.OutlinedBuildings(hover: true) : [];
+        if (outlines) host.Modding.AppendModOutlines(outlined);
+        host.Gpu.OutlinedBuildings = outlined;
         host.Gpu.HoverOutline = _hoverOutline;
     }
 
