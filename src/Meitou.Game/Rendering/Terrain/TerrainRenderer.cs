@@ -85,7 +85,7 @@ public sealed class WorldRenderOptions
     /// Pixels per world unit at distance 1 in the picture being drawn: the frame sets it from the render height (after the upscaler's render scale)
     /// and the field of view, the reflection pass from its own (half-size) target.
     /// </summary>
-    public float TerrainPixelScale { get; set; } = TerrainLod.ProjectionScale(720, 50 * MathF.PI / 180);
+    public float TerrainPixelScale { get; set; } = TerrainLod.ProjectionScale(720, KenshiCamera.FieldOfView);
 
     /// <summary>
     /// The LOD rule these options give.
@@ -1814,7 +1814,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// <summary>
     /// <see cref="RecordMaterialCache(Vector3, Vector3, float, float, int)"/> for a 50 degree view of 1920 by 1080.
     /// </summary>
-    public void RecordMaterialCache(Vector3 eye, Vector3 focus) => RecordMaterialCache(eye, focus, 50 * MathF.PI / 180, 16f / 9, 1080);
+    public void RecordMaterialCache(Vector3 eye, Vector3 focus) => RecordMaterialCache(eye, focus, KenshiCamera.FieldOfView, 16f / 9, 1080);
 
     /// <summary>
     /// The terrain set of the constants chunk <paramref name="buffer"/>, made the first time (the bakes' own constants).

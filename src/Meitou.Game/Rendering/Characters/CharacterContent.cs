@@ -714,9 +714,9 @@ internal sealed class CharacterContent : IDisposable
     public int MeshCount => _meshes.Count + _fittedMeshes.Count;
     /// <summary>
     /// The render's pixels per radian (<see cref="CharacterRenderer.SetView"/>) when a mesh loads: its generated levels are placed by it and keep
-    /// their distances after a resize. Until the first view: 1080 rows at 50 degrees.
+    /// their distances after a resize. Until the first view: 1080 rows at the game's lens.
     /// </summary>
-    public float LodPixelsPerRadian { get; set; } = Data.World.TerrainLod.ProjectionScale(1080, 50 * MathF.PI / 180);
+    public float LodPixelsPerRadian { get; set; } = Data.World.TerrainLod.ProjectionScale(1080, MeshLod.GameLens);
     /// <summary>
     /// The marker left in <see cref="_prepared"/> for an uploaded mesh: no mesh and no messages, so no worker prepares it again.
     /// </summary>

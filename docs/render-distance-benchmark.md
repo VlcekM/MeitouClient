@@ -6,25 +6,25 @@ benchmark usage is in [bench.md](bench.md). Feature rules are in [render-foliage
 
 ## Projected size
 
-For vertical field of view 50 degrees (`WorldCamera.FieldOfView`), focal length in pixels is
-`f = (H/2) / tan(25 degrees)`: **965 px at 900 lines, 1158 px at 1080**. An object `D` world
+For the game's vertical field of view of 45 degrees (`KenshiCamera.FieldOfView`, [camera](formats/camera.md#lens)), focal length in pixels is
+`f = (H/2) / tan(22.5 degrees)`: **1086 px at 900 lines, 1304 px at 1080**. An object `D` world
 units across spans one pixel at distance `D*f`. A box of half-diagonal `r` has a projected width
 between approximately `2r/sqrt(3)` and `2r`. **Verified** arithmetic; dimensions below are
 **Observed** from base-game GRASS records, resolved meshes and object bounds.
 
 | Geometry | Dimension | One-pixel distance at 900 lines | At 1080 lines |
 | --- | ---: | ---: | ---: |
-| Median grass blade height (31 GRASS records) | 10.8 | 10,400 | 12,500 |
-| Upper-quartile grass | 16.4 | 15,800 | 19,000 |
-| Tallest grass | 38.8 | 37,400 | 44,900 |
-| Small foliage, radius 4 | 4 | 4,500-7,700 | 5,400-9,300 |
-| Small foliage, radius 20 | 20 | 22,000-39,000 | 27,000-46,000 |
-| Small/medium boundary | 40 | 45,000-77,000 | 54,000-93,000 |
-| Median foliage radius | 83 | 93,000-160,000 | 111,000-192,000 |
-| Medium/large boundary | 125 | 139,000-241,000 | 167,000-290,000 |
-| `CraggyTree` radius | 207 | 231,000-400,000 | 277,000-479,000 |
-| `BushTree01` radius | 626 | 0.7-1.2 million | 0.8-1.45 million |
-| Hub object-part radius, p25 | 12 | 13,000-23,000 | 16,000-28,000 |
+| Median grass blade height (31 GRASS records) | 10.8 | 11,700 | 14,100 |
+| Upper-quartile grass | 16.4 | 17,800 | 21,400 |
+| Tallest grass | 38.8 | 42,200 | 50,600 |
+| Small foliage, radius 4 | 4 | 5,000-8,700 | 6,000-10,400 |
+| Small foliage, radius 20 | 20 | 25,000-43,000 | 30,000-52,000 |
+| Small/medium boundary | 40 | 50,000-87,000 | 60,000-104,000 |
+| Median foliage radius | 83 | 104,000-180,000 | 125,000-216,000 |
+| Medium/large boundary | 125 | 157,000-272,000 | 188,000-326,000 |
+| `CraggyTree` radius | 207 | 260,000-450,000 | 312,000-540,000 |
+| `BushTree01` radius | 626 | 0.79-1.36 million | 0.94-1.63 million |
+| Hub object-part radius, p25 | 12 | 15,000-26,000 | 18,000-31,000 |
 
 A one-pixel rule can retain large objects across most of the world; fog, occlusion and streaming
 must also bound work. Bounding radius alone does not prove that an instance has visible coverage.

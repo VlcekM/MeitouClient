@@ -86,12 +86,12 @@ public sealed unsafe partial class FoliageRenderer
     public float ScreenLodMultiple { get; set; } = 2f;
 
     /// <summary>
-    /// The render's pixels per radian for the screen-size rules: the main camera's, or a 1080-line picture's with the 50 degree field of view before
+    /// The render's pixels per radian for the screen-size rules: the main camera's, or a 1080-line picture's with the game's field of view before
     /// the first frame.
     /// </summary>
     float ScreenLodPixelsPerRadian => LodPixelsPerRadian > 0
         ? LodPixelsPerRadian
-        : Meitou.Game.Rendering.Impostors.ImpostorClass.ReferenceHeight / (2 * MathF.Tan(25 * MathF.PI / 180));
+        : Meitou.Game.Rendering.Impostors.ImpostorClass.ReferenceHeight / (2 * MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2));
 
     /// <summary>
     /// The deviations the cull and <see cref="LevelNeeded"/> use for a level set in the view being drawn: with <see cref="ScreenLod"/> in a colour

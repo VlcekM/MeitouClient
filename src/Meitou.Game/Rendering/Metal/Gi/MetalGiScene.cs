@@ -96,7 +96,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The frame's lens: pixels per radian at the render height (small casters count by their size on screen).
     /// </summary>
-    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(25 * MathF.PI / 180));
+    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2));
 
     /// <summary>
     /// The angle a small caster's bounds must span (<see cref="GiScene.CasterPixels"/> pixels at the frame's lens).

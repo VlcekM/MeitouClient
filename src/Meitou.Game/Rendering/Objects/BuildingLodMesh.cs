@@ -508,7 +508,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
     /// The render's pixels per radian, which the generated levels' distances are worked out with when a mesh loads (<see cref="ObjectLodGen"/>); the
     /// 1080-line, 50 degree picture until the first frame.
     /// </summary>
-    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(25 * MathF.PI / 180));
+    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2));
 
     /// <summary>
     /// How far ahead of the camera a mesh is kept ready for (the renderer's <c>MeshMargin</c>: the camera's speed over 1.5 s), taken off the distance

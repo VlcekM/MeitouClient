@@ -96,7 +96,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// <summary>
     /// The scene's field of view (radians), aspect ratio and near and far planes.
     /// </summary>
-    float _fov = 50 * MathF.PI / 180, _aspect = 1, _nearPlane = 1, _farPlane = 1000;
+    float _fov = Data.World.KenshiCamera.FieldOfView, _aspect = 1, _nearPlane = 1, _farPlane = 1000;
     /// <summary>
     /// Whether <see cref="RunFogVolumes"/> asked for the fog volumes, until <see cref="ApplySsao"/> draws them.
     /// </summary>

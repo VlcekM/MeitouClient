@@ -168,7 +168,7 @@ sealed class PhotoMode
     /// <summary>
     /// The field of view the game had on entering, which <see cref="Reset"/> returns to.
     /// </summary>
-    float _entryFieldOfView = 50 * MathF.PI / 180;
+    float _entryFieldOfView = Data.World.KenshiCamera.FieldOfView;
 
     /// <summary>
     /// The aperture the game had on entering, which <see cref="Reset"/> returns to.
@@ -709,7 +709,7 @@ sealed class PhotoMode
         _host.Gpu.PhotoLights = Lights.Drawn(camera.Eye, camera.Forward);
         _host.PhotoLook = true;
         _host.Player.SpeechBubbles.Hidden = !_dialogue;
-        _controls.LookScale = MathF.Tan(camera.FieldOfView * 0.5f) / MathF.Tan(25 * MathF.PI / 180);
+        _controls.LookScale = MathF.Tan(camera.FieldOfView * 0.5f) / MathF.Tan(Data.World.KenshiCamera.FieldOfView * 0.5f);
         _host.AgentChannel.InterfaceHidden = true;
         _host.Gpu.MarkersHidden = true;
     }

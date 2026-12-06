@@ -488,7 +488,7 @@ height and 24 (times `PostOptions.PictureScale` in a photo-mode picture drawn la
 
 | lens | focus 5 m | focus 20 m |
 |---|---|---|
-| 50° (25.7 mm, the default lens) | 1.5 | 0.4 |
+| 45° (29.0 mm, the default lens) | 1.9 | 0.5 |
 | 20° (68 mm) | 10.5 | 2.6 |
 
 So at the default lens a far focus is nearly sharp, as a real lens would be: the blur asks for a long lens, a near focus or a wide aperture (`Depth of field aperture`, f/0.25 to

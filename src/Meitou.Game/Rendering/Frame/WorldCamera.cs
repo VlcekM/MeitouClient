@@ -76,9 +76,9 @@ public sealed class WorldCamera
     public float Roll { get; set; }
 
     /// <summary>
-    /// The vertical field of view in radians (50 degrees by default).
+    /// The vertical field of view in radians (the game's 45 degrees by default).
     /// </summary>
-    public float FieldOfView { get; set; } = 50 * MathF.PI / 180;
+    public float FieldOfView { get; set; } = Data.World.KenshiCamera.FieldOfView;
 
     /// <summary>
     /// The depth of field's focus, world units from the eye, as a cinema key sets it; null: the target's distance.

@@ -807,7 +807,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// <summary>
     /// Pixels per radian of the view (<see cref="SetView"/>), for <see cref="Live.Pixels"/>.
     /// </summary>
-    float _viewPixelsPerRadian = Data.World.TerrainLod.ProjectionScale(1080, 50 * MathF.PI / 180);
+    float _viewPixelsPerRadian = Data.World.TerrainLod.ProjectionScale(1080, MeshLod.GameLens);
     /// <summary>
     /// With fewer characters than this drawn in the world, none is thinned: every one is posed every frame.
     /// </summary>

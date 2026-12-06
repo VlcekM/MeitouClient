@@ -6,14 +6,14 @@ Labels as in [../README.md](../README.md).
 
 Sources: `kenshi_x64.exe` (the camera rig's set-up, its input, zoom, pitch, pan and ground-clearance steps, the settings loader;
 decompiled outside the repository on 2026-10-05 and 2026-10-17), the install's `settings.cfg` and `controls.cfg`, `fcs.def`.
-Implemented as facts in `Meitou.Data.World.KenshiCamera` and `Meitou.Game.Host.Cameras.StrategyCamera`. Nothing here was compared
+Implemented as facts in `Meitou.Data.World.KenshiCamera` and `Meitou.Game.Host.Cameras.StrategyCamera`. Only the [lens](#lens) was compared
 against the running game; the signs and rates come from reading the code.
 
 ## The strategy camera (Verified: `kenshi_x64.exe`)
 
 - **A pivot and a boom.** The camera hangs off two scene nodes: `camera_center` (the pivot, which yaws and pitches) and its child
   `camera_node` (the camera itself), placed on the pivot's local Z axis at a distance, looking at the pivot. On creation and on
-  reset the boom is **150** units and the pivot is pitched **30°** about X (a virtual call on the camera with 5.0 follows, presumably its near clip: **Observed**).
+  reset the boom is **150** units and the pivot is pitched **30°** about X (the camera's near clip is then set to 5.0: **Verified**, the running game's camera holds 5 next to its field of view, [lens](#lens)).
 - **Zoom limits: 10 to 2000.** Each zoom step takes the boom's length, subtracts `zoom speed · input · min(length / 600, 0.75)` and
   clamps the result to **[10, 2000]**. Both limits are literals in read-only data: the 2000 is read by the zoom step and by the
   sound update (which normalises the `Camera_Zoom` RTPC by it, height above ground / 2000 × 100) and nothing writes it; no
@@ -30,6 +30,22 @@ against the running game; the signs and rates come from reading the code.
   mouse movement always (the pointer is pinned), the wheel scales its speed, and the rotate keys roll it.
 - The game's `view distance` setting (5000 in the install's `settings.cfg`, slider given 1500 to 12000) sets the far distance and
   the haze (D = view distance × 10), not the camera.
+
+## Lens
+
+- **Vertical field of view 45°** (`KenshiCamera.FieldOfView`, the default of `WorldCamera.FieldOfView`): Ogre's default, which the game never
+  changes. **Verified** in the running game (1.0.65 through [KenshiHarness](../../tools/KenshiHarness/README.md), 1904x993 window): the camera
+  object's field that `Ogre::Frustum::getFOVy` returns (`+0x1CC`) holds 0.7853982 rad at every boom, beside near 5 and the window's aspect
+  (`getAspectRatio`, `+0x1D8`); and the harness's `screen` points of the squad (the game's own view and projection matrices) are reproduced to
+  0.5 px by a 45° vertical lens looking from `GameWorld::getCameraPos` at `getCameraCenter`, at booms 33, 67, 772, 1373 and 2000 (a 50° lens misses
+  by up to 55 px). So the reported camera position is the render camera's eye, and the aspect follows the window (`setAutoAspectRatio`, set in
+  the rig's constructor `FUN_1406afbf0`, which calls no field of view setter).
+- **Verified** against Meitou (the same save in both, two pack animals 18 units apart, paused; pitch 37.45°, boom 88.2, the same eye to 0.2
+  units): their points are 178.9 px apart in the game and 179.6 px in Meitou at 45° (159.0 px at the 50° it had before: tan 25° / tan 22.5° =
+  1.126). The pivot's lift at close zoom agrees too (booms 11.5 and 19.4: pivot and eye within 0.5 units), so no other difference in the
+  framing was found.
+- Meitou's title screen keeps its own 50° lens ([engine](../engine.md)), and the impostor bake's frame sizes are still chosen for a 50°
+  reference camera (`ImpostorLayout`, [impostors](../impostors.md)): engine choices.
 
 ## The per-frame step (Verified: `kenshi_x64.exe`, camera input update `FUN_1406b0f90` and its helpers)
 

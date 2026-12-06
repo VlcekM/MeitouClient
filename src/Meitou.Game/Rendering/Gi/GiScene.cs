@@ -214,7 +214,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// the traced sun while their bounds are at least <see cref="CasterPixels"/> across, up to <see cref="Range"/> (the shadow distance); a fixed
     /// 3000 units (4000 for characters) left them without a shadow while still plainly in view, further off or through a long lens.
     /// </summary>
-    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(25 * MathF.PI / 180));
+    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2));
 
     /// <summary>
     /// The pixels across a caster's bounds must reach on screen for it to cast in the traced sun (see <see cref="PixelsPerRadian"/>).

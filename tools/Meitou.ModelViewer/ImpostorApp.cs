@@ -410,8 +410,8 @@ static class ImpostorApp
     /// </summary>
     static void PrintDistances(ImpostorMeshes meshes, FoliageMesh mesh, ImpostorAtlas atlas, float worldRadius, int h)
     {
-        var smallest = ImpostorLayout.TransitionDistance(meshes.Radius * mesh.MinScale, atlas.FramePixels, h, 50 * MathF.PI / 180, 0);
-        var largest = ImpostorLayout.TransitionDistance(worldRadius, atlas.FramePixels, h, 50 * MathF.PI / 180, 0);
+        var smallest = ImpostorLayout.TransitionDistance(meshes.Radius * mesh.MinScale, atlas.FramePixels, h, Meitou.Data.World.KenshiCamera.FieldOfView, 0);
+        var largest = ImpostorLayout.TransitionDistance(worldRadius, atlas.FramePixels, h, Meitou.Data.World.KenshiCamera.FieldOfView, 0);
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"distance  {h}p: transition at {smallest:0} (smallest instance) .. {largest:0} (largest)"));
     }

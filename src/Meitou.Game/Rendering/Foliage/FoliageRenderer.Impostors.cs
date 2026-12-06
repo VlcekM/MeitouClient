@@ -529,11 +529,11 @@ public sealed partial class FoliageRenderer
     /// <summary>
     /// The top albedo levels an atlas never needs when its nearest instance is <paramref name="distance"/> units away (docs/impostors.md 7, "VRAM"):
     /// there the instance's sphere (<paramref name="worldRadius"/> = radius × the mesh's largest scale) spans r·H / (tan(fov / 2)·d) pixels at the
-    /// reference height and the camera's 50° field of view; a level whose frames are at least that big is kept, larger ones are left out.
+    /// reference height and the game camera's 45° field of view; a level whose frames are at least that big is kept, larger ones are left out.
     /// </summary>
     internal static int SkipFor(int framePixels, int levels, float worldRadius, float distance)
     {
-        float pixels = worldRadius * ImpostorReferenceHeight / (MathF.Tan(25 * MathF.PI / 180) * Math.Max(distance, 1));
+        float pixels = worldRadius * ImpostorReferenceHeight / (MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2) * Math.Max(distance, 1));
         int skip = 0;
         while (skip < levels - 1 && (framePixels >> (skip + 1)) >= pixels) skip++;
         return skip;
