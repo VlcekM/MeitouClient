@@ -1194,6 +1194,26 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Puts what the hauler delivers into <paramref name="store"/> until one does not fit, which goes back into its inventory (or onto the ground).
+    /// A storage that clears marks (<see cref="Player.HeldItemTheft.ClearsMarks"/>) takes each item unmarked.
+    /// </summary>
+    static void Deposit(World world, CharacterCold cold, Items.Inventory inv, Machine store)
+    {
+        bool clears = Player.HeldItemTheft.ClearsMarks(world, store.Site);
+        foreach (var item in Delivered(world, cold, inv, store, Ditching(cold)).ToList())
+        {
+            var mark = item.Mark;
+            inv.Remove(item);
+            if (clears) item.Mark = StolenMark.None;
+            if (store.Storage!.Add(item)) continue;
+
+            item.Mark = mark;
+            if (!inv.Add(item)) world.GroundItems.Drop(item, store.Position, 0);
+            break;
+        }
+    }
+
+    /// <summary>
     /// The haul trip is a ditching (242): the implicit job's, or a builder making room (<see cref="MakeRoom"/>).
     /// </summary>
     static bool Ditching(CharacterCold cold) => cold.Running is { Row: TaskType.DitchAllResources } run && run.Runs(CharacterTask.Haul);
@@ -1240,13 +1260,7 @@ public sealed partial class ProductionSystem
             return;
         }
 
-        foreach (var item in Delivered(world, cold, inv, store, Ditching(cold)).ToList())
-        {
-            inv.Remove(item);
-            if (store.Storage!.Add(item)) continue;
-            if (!inv.Add(item)) world.GroundItems.Drop(item, store.Position, 0);
-            break;
-        }
+        Deposit(world, cold, inv, store);
 
         // The hauler stands the beat at the storage (Linger) before the trip ends.
         world.Machines.Touch();
