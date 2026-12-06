@@ -584,12 +584,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         }
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
+            return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
         if (cold.OperateSite == id) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators)
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
         return Unpowered(world, order, site, m) ? OrderCheck.Blocked(Loc.Tr("It needs electricity.")) : OrderCheck.Run;
     }
+
+    /// <summary>
+    /// Row 87's <c>!62</c> (<c>machineHasEmptyInputs</c>, building slot 149: <c>FUN_140298b70</c> for the production family, crafting benches
+    /// included, <b>Verified</b> by the vtables; a farm's is its own) that the operator cannot meet: an input is empty (<see cref="Machine.HasEmptyInputs"/>)
+    /// and it neither carries the item nor, with AutoHaul, can fetch it (<see cref="Supplied"/>, the engine reading of the plan's 93 Filling
+    /// machine). The plan step ends a running 87 when its list B fails (row 87 has no <c>+0x16</c>; docs/game/buildings-production.md "Blocked output").
+    /// </summary>
+    bool EmptyUnfilled(World world, BuildSite site, Machine m, CharacterCold cold) =>
+        m.Farm is null && m.HasEmptyInputs && !Supplied(world, site, m, cold);
 
     /// <summary>
     /// Whether the order operates or mans a machine (rows 87 and 146, which need state 93) that has no power (<see cref="Powered"/>).
@@ -1417,7 +1428,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (UseSpecial(world, i, ref n, cold, site, m, dt)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
-        if (FarmNeedsNoWork(m))
+
+        // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
+        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold))
         {
             End(world, i);
             return;

@@ -875,6 +875,9 @@ public class ProductionTests
         var worker = rig.Add(1, StatsEnumerated.Engineering, Unit);
         var town = rig.World.Buildings.AddTown(At + new Vector3(100, 0, 0), PlayerFaction);
         rig.World.RunTick();
+
+        // A fed workshop: an empty input refuses the order before its power is asked (row 87's !62 precedes 93).
+        rig.Production.Ensure(rig.World, rig.World.Buildings.Find(rig.Sites[1])!)!.Inputs[0].Count = 10;
         if (generatorInNearestTown)
         {
             rig.World.Buildings.Find(rig.Sites[0])!.Town = town.Number;
