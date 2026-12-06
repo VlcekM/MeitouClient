@@ -101,6 +101,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _fogRate = new FogRateImage(this);
         _upscaleExposure = new UpscaleExposure(this);
         _lateParticles = new LateParticles(this);
+        _fireLight = new FireLight(this);
         _merged = new MergedKernels(this);
     }
 
@@ -308,16 +309,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     sealed class CompositePass : FullscreenProgram
     {
         /// <summary>
-        /// The program's samplers <c>uScene</c>, <c>uAo</c>, <c>uAdapted</c>, <c>uBloom</c>.
+        /// The program's samplers <c>uScene</c>, <c>uAo</c>, <c>uAdapted</c>, <c>uBloom</c>, <c>uFire</c>.
         /// </summary>
-        public readonly SamplerSlot Scene, Ao, Adapted, Bloom;
+        public readonly SamplerSlot Scene, Ao, Adapted, Bloom, Fire;
         /// <summary>
         /// The program's uniforms <c>uAuto</c>, <c>uExposure</c>, <c>uUseAo</c>, <c>uDither</c>, <c>uSceneSize</c>, <c>uSharpen</c>, <c>uTone</c>,
         /// <c>uToneMix</c>, <c>uGrade</c>, <c>uSaturation</c>, <c>uContrast</c>, <c>uNight</c>, <c>uBalance</c>, <c>uBloomStrength</c>,
-        /// <c>uHdrPeak</c>.
+        /// <c>uHdrPeak</c>, <c>uUseFire</c>, <c>uFireOffset</c>.
         /// </summary>
         public readonly UniformHandle Auto, Exposure, UseAo, Dither, SceneSize, Sharpen, Tone, ToneMix, Grade, Saturation, Contrast, Night, Balance,
-            BloomStrength, HdrPeak;
+            BloomStrength, HdrPeak, UseFire, FireOffset;
         /// <summary>
         /// The program's uniforms <c>uFilterR</c>, <c>uFilterG</c>, <c>uFilterB</c>, <c>uFilterContrast</c>, <c>uVignette</c>, <c>uGrain</c>.
         /// </summary>
@@ -335,6 +336,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 P.Uniform("uContrast"));
             (Night, Balance) = (P.Uniform("uNight"), P.Uniform("uBalance"));
             (Bloom, BloomStrength) = (P.Sampler("uBloom"), P.Uniform("uBloomStrength"));
+            (Fire, UseFire, FireOffset) = (P.Sampler("uFire"), P.Uniform("uUseFire"), P.Uniform("uFireOffset"));
             (FilterR, FilterG, FilterB, FilterContrast) = (P.Uniform("uFilterR"), P.Uniform("uFilterG"), P.Uniform("uFilterB"), P.Uniform("uFilterContrast"));
             (Vignette, Grain) = (P.Uniform("uVignette"), P.Uniform("uGrain"));
         }
@@ -803,6 +805,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _characterVisibilityFrame = _roomMaskFrame = -1;
         FreeLateFogShadow();
         _lateParticles.Free();
+        _fireLight.Free();
         FreeSceneLayers();
         _lampShadowTrace?.ReleaseTargets();
         _penumbra?.ReleaseTargets();
@@ -831,6 +834,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         long now = Environment.TickCount64;
         ReleaseIdleLateFogShadow(now);
         _lateParticles.ReleaseIfIdle(now, IdleReleaseMs);
+        _fireLight.ReleaseIfIdle(now, IdleReleaseMs);
         ReleaseIdleRoomMask(now);
     }
 
@@ -1321,8 +1325,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         if (ao && !_aoApplied) Stamp("ssao");
 
         // The rooms in view at their own exposure (MergedKernels.Exposure's gain, from last frame's picture), before anything reads the colour:
-        // with or without an upscaler (the rooms are measured as drawn with the gain).
-        if (RoomMaskNow is { } roomPixels && _sceneColour is not null) _merged.InteriorGain(roomPixels, _sceneColour);
+        // with or without an upscaler (the rooms are measured as drawn with the gain). The fire's light (FireLight) is drawn first and scaled
+        // with them: the composite reads it against the scene's colour.
+        _fireLight.Run();
+        if (RoomMaskNow is { } roomPixels && _sceneColour is not null)
+        {
+            _merged.InteriorGain(roomPixels, _sceneColour);
+            if (_fireLight.Now is { } fireLight) _merged.InteriorGain(roomPixels, fireLight);
+        }
 
         // The upscaler: the scene at the render size becomes the display-size picture the rest of the chain reads.
         CopySurfaceNormals();
@@ -1447,7 +1457,20 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.Balance, o.Balance);
         Bind(c.P, c.Bloom, bloom);
         c.P.Set(c.BloomStrength, bloom is null ? 0f : Math.Clamp(o.BloomAmount, 0, 1));
+        SetFireLight(c);
         SetLook(c, o);
+    }
+
+    /// <summary>
+    /// The fire's light of this frame for the composite (<see cref="FireLight"/>), read where the upscaler's output shows it: the fire was drawn
+    /// with the projection's jitter, the picture has none. Observed (a paused campfire, TAA upscaling from two thirds of the size, 8 frames):
+    /// with the jitter added the flame changes least between frames; without it, or subtracted, more.
+    /// </summary>
+    void SetFireLight(CompositePass c)
+    {
+        Bind(c.P, c.Fire, _fireLight.Now);
+        c.P.Set(c.UseFire, _fireLight.Now is null ? 0 : 1);
+        c.P.Set(c.FireOffset, JitterPixels.X / _width, JitterPixels.Y / _height);
     }
 
     /// <summary>
@@ -2821,6 +2844,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The low-resolution particles' filter after the vendor upscaler (<see cref="LateParticles"/>).
     /// </summary>
     readonly LateParticles _lateParticles;
+
+    /// <summary>
+    /// The fire's light for the composite (<see cref="FireLight"/>).
+    /// </summary>
+    readonly FireLight _fireLight;
     /// <summary>
     /// The two sizes' targets: half and quarter.
     /// </summary>

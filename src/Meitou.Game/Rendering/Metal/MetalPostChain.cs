@@ -40,6 +40,10 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     DepthOfField? _depthOfField;
     /// <summary>
+    /// The fire's light for the composite (<see cref="MetalFireLight"/>).
+    /// </summary>
+    readonly MetalFireLight _fireLight;
+    /// <summary>
     /// The post options the chain reads.
     /// </summary>
     readonly PostOptions _options;
@@ -143,6 +147,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         this._noTaa = noTaa;
         this._temporal = temporal;
         this._jitter = jitter;
+        _fireLight = new MetalFireLight(ctx);
         CharactersDrawn = true;
     }
 
@@ -853,6 +858,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         if (_sceneColour is null) throw new InvalidOperationException("no Metal post frame is open");
         var target = Target ?? _ctx.Picture;
         GpuTexture resolved = _sceneColour;
+        SetFireLight(_sceneColour);
         if (!_noTaa())
         {
             _taa.Particles = Particles;
@@ -867,6 +873,16 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         _composite.Draw(cmd, resolved, _ctx.Depth, target, Options, AutoExposure ?? (0f, 0f), Inputs, temporal: !_noTaa(),
             shade: ShadeExposure);
         _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Draws the frame's fire light and hands it to the composite with the jitter it was drawn with, before TAA resolves the scene.
+    /// </summary>
+    void SetFireLight(GpuTexture scene)
+    {
+        var (width, height) = (scene.Desc.Width, scene.Desc.Height);
+        var light = _fireLight.Run(Particles, Options, _haveScene, width, height);
+        _composite.FireLight = light is null ? null : (light, new Vector2(JitterPixels.X / width, JitterPixels.Y / height));
     }
 
     /// <summary>
@@ -937,6 +953,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     public void Dispose()
     {
         _depthOfField?.Dispose();
+        _fireLight.Dispose();
         _giResolve?.Dispose();
         _lampShadows?.Dispose();
         _screenRays?.Dispose();

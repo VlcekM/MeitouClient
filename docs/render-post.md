@@ -293,10 +293,29 @@ for its block, so reeds, grass and ruins' windows were cut in steps of 2 and 4 p
 ## Colour, night and particles
 
 Game HDR exposure is the reference; tone mapping/grading are Meitou controls, not original facts.
-**Observed** (Stack at 23:40, the Holy Sinner Torch and Holy Street Torch, the original through the harness against Meitou at the same camera):
-with the `tonemap` switch off the torch flames (one additive sprite a technique) have the original's orange and white; with it on they are
-pale, the brightest pixels of bowl and flame at most (249, 242, 223) where the original and the clamp reach white. The `fog` and `nightgrade`
-switches change nothing there.
+**Fire under the Meitou curves** keeps the game's clip. Fire is an additive draw of an effect that is no weather's and does not scatter
+(`ParticleRenderer`'s `Fire`): the buildings' flames, embers and sparks (torches, campfires, cooking pits, the droid street light's jet,
+the generators' and stone processors' sparks), weapon sparks and a code mod's effect that the scene does not light. **Observed** (a scan of the
+install's particle scripts and materials against `meitou-tools particles effects`: no other base-game building effect, map placer or
+non-scattering burst uses a `scene_blend add` material). The weather's additive sprites (fire twisters, jets, lightning) and lit surfaces
+keep the curve. The fire draws are recorded a second time into a one-channel target at the render size (`FireLight`; `MetalFireLight`, not run on
+a Mac): each sprite's brightest channel as its colour draw output it, summed, against the scene's depth, then scaled by the rooms' gain as
+the scene is (`MergedKernels.InteriorGain`). The composite reads it with the frame's jitter added, takes a pixel's fire share
+`s = fire / the scene's brightest channel` (0 to 1) and outputs `curve((1 - s) * c) + s * c`, clipped (HDR output: `s` times the HDR
+shoulder): all fire is the game's pixel, no fire the curve's. The fire itself stays in the scene, where the upscaler and the bloom read
+it. There is no setting: nothing runs with the clamp or without fire in view, and the target is freed after 60 s without fire.
+**Observed** (the original through the harness against Meitou, the same save, hour and camera, 1280x720: Stack's Holy Sinner Torch and Holy
+Street Torch at 23:40, one additive sprite a technique; the Campfire of the camp at (-44036, -23221), hundreds of sprites, 14.5 units away
+at 00:10 and at noon; a Storm House's wall torches in Stack by day in the interior view): with the game's clamp Meitou's flames are the
+original's, orange round a white core; under the hybrid curve they were pale (the street torch's flame: brightest pixel (250, 244, 227), no
+pixel with every channel at 250 or over, where the clamp has 123 to 212 over six frames; the campfire at noon: mean flame colour
+(214, 167, 118), the original's (226, 177, 111)). The curve alone does it: the grade without it (ACES share 0), `fog` and `nightgrade`
+change nothing. With the fire share the street torch has 86 to 200 such pixels over six frames, the campfire at noon (234, 179, 113) and at
+night (219, 165, 82) against the original's (217, 163, 79), and
+the room's torches match the clamp; the picture outside the flames is unchanged (the torch's bowl and the lit ground keep the curve), the
+same with anti-aliasing off, FXAA, SMAA, TAA and TAA upscaling from two thirds. A gain on the fire draws cannot do this: the pale pixels
+are about (5.3, 3.4, 1.65) before the curve, which reaches white only from about 10 a channel, so a gain that whitens the core whitens the
+orange round it too. A plain mix `(1 - s) * curve(c) + s * clip(c)` left a flame in front of its lit bowl pale (21 such pixels in a frame).
 The hybrid tone map blends Narkowicz ACES (`0.7 * c`) with the game's clamp over `smoothstep(0, 0.25, c)` so ACES's linear-light toe does not crush dark values while mid-tones (`0.5 -> 0.495`) and highlight roll-off stay unchanged, and the grade's contrast uses a `0 -> 0, 1 -> 1` Hermite S-curve (`mix(t, 3t^2 - 2t^3, 2 * (uContrast - 1))`) instead of subtracting `(uContrast - 1) * 0.5` from black (the earlier curve and linear contrast crushed dark night terrain decals such as `Pool05.dds` human blood pools (`0x800000`) from `[6..16]`/255 dark red in the original game to solid `[0, 0, 0]`; **Observed** against the original game via `KenshiHarness` on a `Pool05.dds` pool on Shem sand at `(-21388, 312, 16283)` at `03:14`). Both backends share `PostProcessShaders.Composite` (`PostComposite` on Metal, untested).
 Both auto-exposure ping-pong targets are seeded before smoothing starts, and the adaptation reads
 the previous frame's output rather than the target it is writing; either mistake flickers dark/bright.

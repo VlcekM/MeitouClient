@@ -202,7 +202,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         uniform sampler2D uSoftDepth;               // the scene's depth at this target's size (the Meitou fog switch), as a colour
         uniform vec4 uSoft;                         // x: 0 hard (the game's), 1 fade the alpha, 2 the colour and alpha (additive), 3 towards white (modulate); y, z: the scene depth's near, far; w unused
         uniform float uCoverageMax, uCoverageGain;
-        uniform int uCoverage;                      // 0: colour; 1: the particle's alpha, 2: its brightest channel (the upscalers' reactive mask); 3 / 4: the low-resolution target's premultiplied alpha / additive
+        uniform int uCoverage;                      // 0: colour; 1: the particle's alpha, 2: its brightest channel (the upscalers' reactive mask); 3 / 4: the low-resolution target's premultiplied alpha / additive; 5: the fire's light (its brightest channel as drawn)
         uniform sampler2D uInteriorMask;            // the interior cut's depth range (InteriorMaskRenderer): r the nearest near-side mask face's depth + 1 (none: above 60000, read as 0), a the farthest far-side one's, b minus the farthest open building's
         uniform vec4 uInterior;                     // x 1: the material clips inside buildings (CLIP_INTERIOR); y, z: the mask's pixels per pixel of this target; w 1: also cut in front of open buildings (full-size camera rain/ash)
         """ + DepthConvention.Glsl + InteriorMaskRenderer.FrontGlsl + """
@@ -258,6 +258,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
             else if (uCoverage == 2) c = vec4(clamp(max(c.r, max(c.g, c.b)) * c.a * uCoverageGain, 0.0, uCoverageMax));
             else if (uCoverage == 3) c = vec4(c.rgb * c.a, c.a);   // premultiplied "over": rgb = colour added, a = opacity (1 - transmittance); blend (one, 1 - src alpha)
             else if (uCoverage == 4) c = vec4(c.rgb, 0.0);          // additive: the same blend adds rgb and leaves the opacity
+            else if (uCoverage == 5) c = vec4(max(c.r, max(c.g, c.b)));   // the fire's light for the composite (PostProcessShaders.Composite, uFire)
             fragColour = c;
         }
         """;
@@ -1068,6 +1069,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         _nextDivisors.Clear();
         Sync();
         Array.Clear(_divisorCounts);
+        _fireDraws = 0;
         _drawnParticles = 0;
         _drawnUnits = 0;
         _coveragePending = false;
@@ -1135,7 +1137,11 @@ public sealed unsafe class ParticleRenderer : IDisposable
         // different, every few frames). Not after a vendor upscaler: there the low-resolution draws are kept out of what it upscales, and full-size
         // dust drifting in it trailed in streaks.
         ChooseSizes(late, forcedDivisor);
-        for (int i = 0; i < _draws.Count; i++) _divisorCounts[_draws[i].Divisor]++;
+        foreach (var d in _draws)
+        {
+            _divisorCounts[d.Divisor]++;
+            if (d.Fire) _fireDraws++;
+        }
         if (_draws.Count == 0) return;
 
         StoreFrame(eye, viewProjectionMatrix, closeViewProjection, view, sunDirection);
@@ -1370,11 +1376,20 @@ public sealed unsafe class ParticleRenderer : IDisposable
     /// Whether this frame's draws have not yet been written into the reactive mask.
     /// </summary>
     bool _coveragePending;
+    /// <summary>
+    /// The fire draws (<see cref="DrawItem.Fire"/>) prepared this frame.
+    /// </summary>
+    int _fireDraws;
 
     /// <summary>
     /// Whether this frame drew particles that <see cref="DrawCoverage"/> has not yet written into the upscalers' reactive mask.
     /// </summary>
     public bool HasCoverage => _coveragePending && _draws.Count > 0;
+
+    /// <summary>
+    /// Whether this frame drew fire (<see cref="DrawItem.Fire"/>), for <see cref="DrawFireLight"/>.
+    /// </summary>
+    public bool HasFire => _coveragePending && _fireDraws > 0;
 
     #endregion
 
@@ -1400,7 +1415,26 @@ public sealed unsafe class ParticleRenderer : IDisposable
     }
 
     /// <summary>
-    /// What a draw records: colour into the scene, coverage for the upscalers' reactive mask, or into the low-resolution accumulation target.
+    /// The frame's fire again (<see cref="DrawItem.Fire"/>: the placed effects' additive flames and sparks), as the colour draw drew it, each
+    /// sprite's brightest channel added into the bound target's red: how much of a pixel's light is fire, which the composite keeps out of the
+    /// Meitou tone curve (docs/render-post.md "Colour, night and particles"). Called by the post chain with the target cleared and the scene's
+    /// depth bound, once per frame after <c>Draw</c>.
+    /// </summary>
+    public void DrawFireLight(SoftDepth? softDepth = null)
+    {
+        if (!HasFire) return;
+        var cmd = _gpu.BeginGuest("particle fire light");
+        var targets = _gpu.CurrentTargets();
+        var baseState = _gpu.CurrentState();
+        cmd.SetViewport(targets.Viewport);
+        cmd.SetScissor(targets.Scissor);
+        RecordDraws(cmd, in baseState, in targets, true, true, ColorMask.R, Kind.FireLight, softDepth);
+        _gpu.EndGuest(cmd);
+    }
+
+    /// <summary>
+    /// What a draw records: colour into the scene, coverage for the upscalers' reactive mask, into the low-resolution accumulation target, or the
+    /// fire's light for the composite.
     /// </summary>
     enum Kind
     {
@@ -1415,7 +1449,11 @@ public sealed unsafe class ParticleRenderer : IDisposable
         /// <summary>
         /// Premultiplied into the low-resolution accumulation target.
         /// </summary>
-        Low
+        Low,
+        /// <summary>
+        /// The fire draws alone, lit and faded as their colour is, their brightest channel added.
+        /// </summary>
+        FireLight
     }
 
     /// <summary>
@@ -1487,7 +1525,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
         var recorded = new Recorded();
         foreach (var d in _draws)
         {
-            if (d.Divisor != divisor) continue;
+            if (d.Divisor != divisor || (kind == Kind.FireLight && !d.Fire)) continue;
             var m = d.Material;
             SetDrawUniforms(d, rgb, kind, coverage, softDepth, targets, divisor);
 
@@ -1535,6 +1573,7 @@ public sealed unsafe class ParticleRenderer : IDisposable
     /// </summary>
     static BlendState BlendOf(ParticleMaterial m, ColorMask rgb, Kind kind, int coverage, bool hasColour) =>
         kind == Kind.Low ? new BlendState(true, BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha)
+            : kind == Kind.FireLight ? new BlendState(true, BlendingFactor.One, BlendingFactor.One)
             // The reactive mask is a per-pixel confidence in [0, 1]: overlapping particles must not add past 1.
             // (TAA's motion alpha keeps the additive 2 = all-current-frame convention.)
             : coverage != 0 ? rgb == ColorMask.R
@@ -1547,8 +1586,12 @@ public sealed unsafe class ParticleRenderer : IDisposable
     /// </summary>
     void SetCoverage(in DrawItem d, ParticleMaterial m, ColorMask rgb, Kind kind, int coverage)
     {
-        _program.Set(_coverageMode,
-            kind == Kind.Low ? (m.Blend == ParticleBlend.Alpha ? 3 : 4) : coverage == 0 ? 0 : m.Blend == ParticleBlend.Alpha ? 1 : 2);
+        int mode = kind == Kind.FireLight ? 5
+            : kind == Kind.Low ? (m.Blend == ParticleBlend.Alpha ? 3 : 4)
+            : coverage == 0 ? 0
+            : m.Blend == ParticleBlend.Alpha ? 1
+            : 2;
+        _program.Set(_coverageMode, mode);
 
         // The TAA takes half the motion target's alpha, so 2 is "all current frame". Rain's streaks change fast with a small alpha per pixel:
         // the history would keep most of what is behind them, so they count 30x, saturating. Fire counts its brightness, at most 0.9 of
