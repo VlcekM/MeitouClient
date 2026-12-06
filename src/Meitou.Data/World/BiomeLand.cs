@@ -25,7 +25,7 @@ public sealed class BiomeLand
     /// <summary>
     /// The land last derived.
     /// </summary>
-    static BiomeLand? s_last;
+    static volatile BiomeLand? s_last;
 
     /// <summary>
     /// The derived cells by <c>z × cells + x</c>.
@@ -74,14 +74,10 @@ public sealed class BiomeLand
 
     /// <summary>
     /// The cached derivation for <paramref name="patches"/> if it is already derived (<see cref="Of(GameInstall, IReadOnlyDictionary{string, uint}, MapPatches)"/>),
-    /// else null. Never reads files or derives cells.
+    /// else null. Never blocks, reads files or derives cells.
     /// </summary>
-    public static BiomeLand? Cached(MapPatches patches)
-    {
-        if (patches.IsEmpty) return null;
-
-        lock (Gate) return s_last is { } last && ReferenceEquals(last.Patches, patches) ? last : null;
-    }
+    public static BiomeLand? Cached(MapPatches patches) =>
+        !patches.IsEmpty && s_last is { } last && ReferenceEquals(last.Patches, patches) ? last : null;
 
     /// <summary>
     /// The land under <paramref name="patches"/> (biome patches) of the files the game reads, or null with none in force or files that do not fit
@@ -96,7 +92,11 @@ public sealed class BiomeLand
     /// </summary>
     public static BiomeLand? Of(GameInstall install, IReadOnlyDictionary<string, uint> colours, MapPatches patches)
     {
-        if (patches.IsEmpty) return null;
+        if (patches.IsEmpty)
+        {
+            if (s_last is not null) s_last = null;
+            return null;
+        }
         if (BiomeFiles.Of(install) is not { } files) return null;
 
         lock (Gate)

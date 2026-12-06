@@ -52,13 +52,14 @@ public sealed class BiomeFiles
     public int PixelsPerCell => Grid / Info.Cells;
 
     /// <summary>
-    /// The files from their parts, or null when they do not fit a biome patch's grid: both maps <see cref="Grid"/>² and the blend information's
-    /// cells a whole number of pixels with one slot-mask leaf per pixel (the base game's 32 cells of 32² pixels).
+    /// The files from their parts, or null when they do not fit a biome patch's grid: both maps <see cref="Grid"/>² and the blend information
+    /// matching the base game's 32 × 32 cells of 32² pixels (the cell size <see cref="FoliageMapReach"/> widens to).
     /// </summary>
     public static BiomeFiles? Fit(BlendInfoFile info, RgbaImage blend, RgbaImage biome)
     {
+        const int expectedCells = 32, expectedResolution = Grid / expectedCells;
         bool maps = blend.Width == Grid && blend.Height == Grid && biome.Width == Grid && biome.Height == Grid;
-        if (!maps || Grid % info.Cells != 0 || Grid / info.Cells != info.Resolution) return null;
+        if (!maps || info.Cells != expectedCells || info.Resolution != expectedResolution) return null;
 
         return new BiomeFiles(info, blend.Pixels, biome.Pixels);
     }

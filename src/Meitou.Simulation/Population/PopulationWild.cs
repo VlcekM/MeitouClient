@@ -742,6 +742,14 @@ public sealed partial class PopulationSystem
         {
             for (int x = 0; x < WeatherAreas.Cells; x++) FollowCell(biomes, x, z);
         }
+        int added = _wildSites!.Count - _wildStates!.Length;
+        if (added > 0)
+        {
+            int old = _wildStates.Length;
+            Array.Resize(ref _wildStates, _wildSites.Count);
+            Array.Resize(ref _wildCentres, _wildSites.Count);
+            for (int i = old; i < _wildStates.Length; i++) _wildStates[i] = new SiteState();
+        }
     }
 
     /// <summary>
@@ -777,9 +785,6 @@ public sealed partial class PopulationSystem
     {
         int index = _wildSites!.Count;
         _wildSites.Add(new WildSite(index, WildKind.Sector, zone, group, null, -1, []));
-        Array.Resize(ref _wildStates, index + 1);
-        Array.Resize(ref _wildCentres, index + 1);
-        _wildStates[index] = new SiteState();
         if (!_wildByZone.TryGetValue(zone, out var list)) _wildByZone[zone] = list = [];
         list.Add(index);
     }

@@ -14,12 +14,6 @@ public sealed class BiomeCell
     const int Full = 255 * 255;
 
     /// <summary>
-    /// The cell of <paramref name="painting"/> with slot-mask <paramref name="nodes"/>.
-    /// </summary>
-    internal BiomeCell(Painting painting, byte[] nodes) =>
-        (Painted, _slots, _blend, _biome, _nodes, Trimmed) = (painting, painting.Slots, painting.Blend, painting.Biome, nodes, painting.Trimmed);
-
-    /// <summary>
     /// The slots' biome colours (0 unused).
     /// </summary>
     readonly uint[] _slots;
@@ -38,6 +32,12 @@ public sealed class BiomeCell
     /// The slot-mask quadtree as <see cref="BlendInfoFile.Nodes"/> holds a cell's.
     /// </summary>
     readonly byte[] _nodes;
+
+    /// <summary>
+    /// The cell of <paramref name="painting"/> with slot-mask <paramref name="nodes"/>.
+    /// </summary>
+    internal BiomeCell(Painting painting, byte[] nodes) =>
+        (Painted, _slots, _blend, _biome, _nodes, Trimmed) = (painting, painting.Slots, painting.Blend, painting.Biome, nodes, painting.Trimmed);
 
     /// <summary>
     /// The cell before its slot masks, kept for a later derivation (<see cref="BiomeLand.Derive"/>).

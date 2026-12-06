@@ -1800,6 +1800,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly MaterialCache _materialCache;
 
     /// <summary>
+    /// The world rectangles whose drawn ground paint or biomes changed, taken from the textures for the material cache (reused).
+    /// </summary>
+    readonly List<Vector4> _painted = [];
+
+    /// <summary>
     /// The sun's direction of the frame being drawn (the relief cache bakes its shade for it).
     /// </summary>
     internal Vector3 SunDirection => _frame.Light.SunDirection;
@@ -1819,11 +1824,6 @@ public sealed unsafe class TerrainRenderer : IDisposable
 
         _materialCache.Record(eye, focus, fieldOfView, aspect, height);
     }
-
-    /// <summary>
-    /// The world rectangles whose drawn ground paint changed, taken from the textures for the material cache (reused).
-    /// </summary>
-    readonly List<Vector4> _painted = [];
 
     /// <summary>
     /// <see cref="RecordMaterialCache(Vector3, Vector3, float, float, int)"/> for a 50 degree view of 1920 by 1080.
