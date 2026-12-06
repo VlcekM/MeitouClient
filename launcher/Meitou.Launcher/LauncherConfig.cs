@@ -171,7 +171,7 @@ public sealed class LauncherConfig
     public string LaunchArguments { get; set; } = "";
 
     /// <summary>
-    /// Windows: start the game with Kenshi's Steam App ID (steam_appid.txt and SteamAppId), so Steam sees it as Kenshi.
+    /// Windows and Linux: start the game with Kenshi's Steam App ID (steam_appid.txt and SteamAppId), so Steam sees it as Kenshi.
     /// </summary>
     public bool LaunchAsSteamKenshi { get; set; } = true;
 
