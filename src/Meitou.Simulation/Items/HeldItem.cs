@@ -94,9 +94,15 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
     float? Charge, ItemOwner From, int BagItems)
 {
     /// <summary>
-    /// The item's code-mod tag ("" none; the mods' shown text, docs/modding.md "Shown text").
+    /// The item's shared code-mod mark ("" none; the mods' shown text, docs/modding.md "Shown text").
     /// </summary>
     public string ModTag { get; init; } = "";
+
+    /// <summary>
+    /// The item's code-mod marks as stored (<see cref="Meitou.Content.ItemTags"/>: the shared <see cref="ModTag"/> and each mod's own; "" none),
+    /// which the engine copies, compares and passes on.
+    /// </summary>
+    public string Tags { get; init; } = "";
 
     /// <summary>
     /// The view of <paramref name="held"/>.
@@ -106,7 +112,7 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
         held.Item.Width, held.Item.Height, held.Item.ChargeFraction, held.From, held.Item.Contents?.Items.Count ?? -1)
     {
         WornOnlyBy = held.Item.WornOnlyBy, WornNeverBy = held.Item.WornNeverBy, Colour = held.Item.ColourId, Rotated = held.Item.Rotated,
-        AttachSlot = held.Item.AttachSlot, ModTag = held.Item.ModTag,
+        AttachSlot = held.Item.AttachSlot, ModTag = held.Item.ModTag, Tags = held.Item.Tags,
     };
 
     /// <summary>

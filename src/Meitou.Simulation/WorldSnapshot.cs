@@ -302,9 +302,13 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// </summary>
     public string Crafter { get; init; } = "";
     /// <summary>
-    /// The item's code-mod tag (<see cref="Items.ItemInstance.ModTag"/>; "" none), carried into the window's click tokens.
+    /// The item's shared code-mod mark (<see cref="Items.ItemInstance.ModTag"/>; "" none).
     /// </summary>
     public string ModTag { get; init; } = "";
+    /// <summary>
+    /// The item's code-mod marks as stored (<see cref="Items.ItemInstance.Tags"/>; "" none), carried into the window's click tokens.
+    /// </summary>
+    public string Tags { get; init; } = "";
     /// <summary>
     /// The item's model level (see <see cref="Company"/>).
     /// </summary>
@@ -359,6 +363,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Company = item.CompanyId,
             Crafter = item.Crafter,
             ModTag = item.ModTag,
+            Tags = item.Tags,
             Level = item.Level,
             Charges = item.Charges,
             MaxCharges = item.MaxCharges,
