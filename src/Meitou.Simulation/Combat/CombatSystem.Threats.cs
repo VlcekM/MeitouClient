@@ -49,8 +49,10 @@ public sealed partial class CombatSystem
             bool immediate = d2 <= near2 && c.InSomething == global::Meitou.Simulation.Locks.HeldState.None && c.CarriedBy.IsNone
                 && (Locks is not { } locks || locks.NotBlocked(world, here, at));
 
-            // The 0.7 band wants the threat's running task aggressive (status +0xa0): a witnessed culprit not fighting may have none.
-            if (!immediate && !c.InCombat && Ai.TaskAggression.OfTask(c) <= 0) continue;
+            // The 0.7 band wants the threat's running task aggressive (status +0xa0): a witnessed culprit not fighting may have none. Meitou fix: a
+            // kidnapper carrying off one of this character's faction counts (Kidnap.KidnapRescue).
+            bool calm = !c.InCombat && Ai.TaskAggression.OfTask(c) <= 0 && !Kidnap.KidnapRescue.CarriesOff(world, c, me.Faction);
+            if (!immediate && calm) continue;
 
             level = MathF.Max(level, immediate ? 1 : Ai.SelfPreservation.Attacking);
             sum += at;

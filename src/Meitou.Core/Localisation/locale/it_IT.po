@@ -6118,6 +6118,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Chi trasporta un membro della propria squadra lo mette a terra appena ha ripreso i sensi e può camminare. Nel gioco la maggior parte delle squadre non lo fa mai, quindi un'incursione il cui capo si è svegliato su una spalla aspetta fuori dalla tua base senza mai attaccare."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "I rapitori vengono combattuti"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "I tuoi personaggi combattono i predoni o gli schiavisti che portano via uno dei tuoi personaggi svenuti, appena li vedono. Nel gioco nessuno reagisce, quindi un predone può entrare nella tua base e portare via un personaggio ferito davanti a tutti."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Morente solo se sanguina"
 

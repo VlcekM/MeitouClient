@@ -1179,7 +1179,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         list.RemoveRange(w, list.Count - w);
-        if (b.Witnessed.Count > 0) Rewitness(b, s.World);
+        if (b.Witnessed.Count > 0) Rewitness(b, s.World, s.Faction);
         VisitKin(ref s);
         VisitFighters(ref s);
         VisitShared(ref s);
@@ -1382,9 +1382,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The witnessed culprits still held (<see cref="SenseBlock.Witnessed"/>) that this look senses and whose crime is still pending go back on the
-    /// threats list after the look refilled it; a lapsed or dead one, or one whose crime ended, is dropped.
+    /// threats list after the look refilled it; a lapsed or dead one, or one whose crime ended, is dropped. A kidnapper still carrying off a body of
+    /// the looker's <paramref name="faction"/> is kept as one whose crime is pending (Meitou fix, <see cref="Kidnap.KidnapRescue.CarriesOff"/>).
     /// </summary>
-    static void Rewitness(SenseBlock b, World world)
+    static void Rewitness(SenseBlock b, World world, int faction)
     {
         var prev = world.Characters.Previous;
         int kept = 0;
@@ -1392,7 +1393,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         {
             var (id, until) = b.Witnessed[k];
             bool stands = until >= world.Tick && (uint)id.Slot < (uint)prev.Length && prev[id.Slot].Alive && prev[id.Slot].Generation == id.Generation;
-            if (!stands || world.Characters.Cold(id.Slot) is not { Pending: not null }) continue;
+            if (!stands || world.Characters.Cold(id.Slot) is not { } culprit) continue;
+            if (culprit.Pending is null && !Kidnap.KidnapRescue.CarriesOff(world, culprit, faction)) continue;
 
             // The witness function runs only for an entry this pass senses (FUN_1408593d0 calls FUN_1408580d0 when seen or heard).
             if (!b.TryGet(id, out var entry) || !entry.Now) continue;

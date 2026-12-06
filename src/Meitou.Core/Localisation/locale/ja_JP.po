@@ -6115,6 +6115,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "誘拐犯と戦う"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "気絶した仲間を運び去ろうとする襲撃者や奴隷商人を見つけると、あなたのキャラクターが戦います。ゲームでは誰も反応しないため、襲撃者が拠点に入り込み、皆の目の前で負傷したキャラクターを連れ去れてしまいます。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "出血中のみ「瀕死」"
 

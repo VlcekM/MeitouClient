@@ -394,6 +394,11 @@ Status `+0xe9`, saved as `kidn` ([save](../formats/save.md)). **Verified** by de
   but does not flag the victim. **Verified** in the original (Kenshi harness, 1.0.65, METARU in open desert: a Re_Dev "reaver patrol" spawned 200 from two
   player characters, its leader given `Cannibal Raid Retreat`, one character knocked out by blunt hits): the leader took 254 within a second, lifted the
   knocked-out character and walked off with it; the awake squad mate beside it never targeted the carrier (it fought only a Reaver that attacked it, #2057).
+  Meitou fix (Fixes page `Kidnappers are fought`, on by default, `World.KidnapRescueFix`, `Kidnap.KidnapRescue`): a kidnapper (an NPC whose lists
+  weigh 254) carrying off a player character is witnessed, as a crime's culprit by its victim, by every awake, free, non-Passive player character
+  that senses it, refreshed each kidnap look; it stays on their threats list, counted in the 0.7 band, while it carries a living body of their
+  faction, so Self preservation fights it. Arrest and rescue carriers are not included. **Observed** (headless, #2057's save, the carrier already
+  holding the victim): the player's characters near it took Self preservation and knocked it out inside the base; without the fix it walked off.
 - **Cleared** by the per-update `FUN_140852a30`: not carried (`+0x3d4` clear) and in a bed (`+0x2f8` = 1) while its status town (`+0x88`) is its
   home town (`FUN_1407956a0` `+0x30`); or carried by someone it regards as friendly (vfunc `0x3f0`) or loves (`FUN_140599590`), else it tags its
   carrier TEMP ENEMY (4) each update. Also by the separated-squad merge ([locks](locks.md#cages-and-beds)). Caging, release and escape do not touch it.

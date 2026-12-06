@@ -486,6 +486,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool WokenCarryFix { get; set; } = true;
     /// <summary>
+    /// The player's awake characters fight a kidnapper (an NPC whose lists weigh goal 254) carrying one of them off, once they sense it (Fixes settings,
+    /// Meitou; <see cref="Kidnap.KidnapRescue"/>); off, nobody reacts, as in the game (docs/game/carry-loot.md "The kidnap victim flag", #2057).
+    /// </summary>
+    public bool KidnapRescueFix { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose, no hurt-part hold over it (Fixes settings, Meitou); off, it holds its wounds
     /// there as the game does (docs/animation.md "Injury holds").
     /// </summary>

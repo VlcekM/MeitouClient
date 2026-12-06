@@ -6118,6 +6118,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Quiconque porte un membre de sa propre escouade le dépose dès qu'il a repris connaissance et peut marcher. Dans le jeu, la plupart des escouades ne le font jamais, si bien qu'un raid dont le chef s'est réveillé sur une épaule attend devant votre base sans jamais attaquer."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "Les ravisseurs sont combattus"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "Tes personnages combattent les pillards ou les esclavagistes qui emportent l'un de tes personnages assommés, dès qu'ils les voient. Dans le jeu, personne ne réagit : un pillard peut entrer dans ta base et emporter un personnage blessé sous les yeux de tous."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Mourant seulement en cas de saignement"
 

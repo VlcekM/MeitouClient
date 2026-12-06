@@ -6948,6 +6948,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "与绑架者战斗"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "你的角色一旦看到劫掠者或奴隶贩子扛走你昏迷的角色，就会与之战斗。原版游戏中没有人会反应，劫掠者可以走进你的基地，当着所有人的面扛走受伤的角色。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "仅在流血时显示“垂死”"
 

@@ -6118,6 +6118,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Quien carga a un miembro de su propio escuadrón lo deja en el suelo en cuanto recobra el conocimiento y puede caminar. En el juego la mayoría de los escuadrones nunca lo hace, así que un asalto cuyo líder despertó sobre un hombro espera fuera de tu base sin atacar nunca."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "Se lucha contra los secuestradores"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "Tus personajes luchan contra los asaltantes o esclavistas que se llevan a uno de tus personajes inconscientes en cuanto los ven. En el juego nadie reacciona, así que un asaltante puede entrar en tu base y llevarse a un personaje herido delante de todos."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Muriendo solo mientras sangra"
 

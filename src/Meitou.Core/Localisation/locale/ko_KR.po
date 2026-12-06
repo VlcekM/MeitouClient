@@ -6115,6 +6115,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "같은 분대의 일원을 업고 있는 캐릭터는 그 일원이 의식을 되찾고 걸을 수 있게 되면 내려놓습니다. 게임에서는 대부분의 분대가 내려놓지 않아서, 지휘관이 어깨 위에서 깨어난 습격대는 공격하지 않고 기지 밖에서 계속 기다립니다."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "납치범과 싸움"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "기절한 아군을 데려가는 습격자나 노예상을 보면 캐릭터들이 맞서 싸웁니다. 게임에서는 아무도 반응하지 않아, 습격자가 기지에 들어와 모두가 보는 앞에서 부상당한 캐릭터를 데려갈 수 있습니다."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "출혈 중일 때만 '죽어감'"
 

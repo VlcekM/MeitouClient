@@ -6121,6 +6121,14 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Тот, кто несёт бойца своего отряда, опускает его на землю, как только тот приходит в себя и может идти. В игре большинство отрядов этого не делает, поэтому набег, чей командир очнулся на чужом плече, ждёт у вашей базы и так и не нападает."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "С похитителями сражаются"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "Ваши персонажи нападают на налётчиков или работорговцев, уносящих одного из ваших персонажей без сознания, как только их заметят. В игре никто не реагирует, поэтому налётчик может зайти на вашу базу и унести раненого персонажа у всех на глазах."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "«При смерти» только при кровотечении"
 

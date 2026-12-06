@@ -685,6 +685,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixWokenCarry { get; set; } = true;
     /// <summary>
+    /// The player's awake characters fight a kidnapper carrying one of them off (Fixes settings; off: nobody reacts, as in the game;
+    /// docs/game/carry-loot.md "The kidnap victim flag").
+    /// </summary>
+    public bool FixKidnapRescue { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose (Fixes settings; off: it holds its wounds there, as the game does;
     /// docs/animation.md "Injury holds").
     /// </summary>

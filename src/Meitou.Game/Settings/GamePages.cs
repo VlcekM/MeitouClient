@@ -775,6 +775,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking.",
             Toggle: new("Carried squad mates are put down", () => menu.Config.FixWokenCarry,
                 v => menu.SetWorldSwitch(WorldSwitch.WokenCarry, v), Remaster: true, OnOff: true)));
+        result.Add(new("Kidnappers are fought",
+            "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. "
+            + "In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone.",
+            Toggle: new("Kidnappers are fought", () => menu.Config.FixKidnapRescue,
+                v => menu.SetWorldSwitch(WorldSwitch.KidnapRescue, v), Remaster: true, OnOff: true)));
         result.Add(new("Prisoners hold still",
             "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. "
             + "In the game it clutches its wounds there instead.",
