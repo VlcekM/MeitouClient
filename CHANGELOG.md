@@ -3,29 +3,48 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
-## v0.26.3
+## v0.27.0
 
-- Code mods can read where and why a bounty was cleared or a pending crime ended.
-- Code mods can observe the outcome of a hostile campaign against a player town.
-- Code mods: told of bounty payments made at a desk or cage (#1989)
-- Characters with no blood to spare (strength -100) no longer die at once: blood loss and starvation kill only past the limit, as in the original (#1937)
-- A character carried by a squadmate no longer gains Athletics XP, even after it comes round on the shoulder (#1940)
-- Code mods: a status of their own in the character panel's status box, for a character the game shows no status for (#1941)
-- Rock smoothing (Ultra) works again, now with sculpted relief on rocks and steep cliffsides (#1939)
-- Wall and gate lines close on the wall end they snap to instead of leaving a gap; a leftover too short for a piece gets the shortest one (#1942)
-- The jobs list names the carrying-out jobs of Throw out of town and home (Throwing out, Intruder out) instead of their internal names (#1943)
-- Medics put their weapon away once they reach their patient instead of treating with a blade in hand (#1946)
-- Player towns can reach levels 2 and 3 (for dialogue and raids): wall gates count as gates, walls not as houses, unfinished buildings count (#1945)
-- The world map shows a player town's marker by its level (Village, Outpost, Town) at every zoom, as the original does (#1945)
-- Code mods' character panel lines use the stats lines' label and value columns instead of cutting the label at a third of the row
-- The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
-- Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
-- Big player bases no longer go dark at night when the camera is over them: a crowded lamp grid leaves out its farthest lamps, not all
-- Torches, braziers, campfires and other building fires burn again in a game loaded or started from the main menu (#1988)
-- Holy Nation torch flames and sparks come and go in the original's rhythm, and corpse flies circle the original's way round (#1991)
-- Torch and campfire flames keep the original's orange and white core in the Meitou look instead of washing out pale
-- Sparks of torches and fires show with DLSS, FSR, MetalFX and TAA as in the original instead of nearly vanishing (#1991)
-- Campfire flames no longer show a flat yellow rectangle where a log end stands in the fire (Meitou look)
+- Combat: vanilla combat animation cancelling, MA dodge hold, combo stop frames, disengage dead-time and layer cross-fades
+- Combat: blood loss and starvation kill only past the limit (-100), and 0-weight body parts stay out of hit rolls after healing (#1937)
+- Combat: player crossbowmen keep targets within crossbow range on Hold, and full sense blocks evict the farthest bystander first (#2041, #2042)
+- Stealth and AI: knocked-out or idle lookers drain spot meters; arrest and Assault fights replan cleanly when no target is chosen (#1957, #1970, #2004)
+- Raids: gate assaults walk to the bash spot, advance past open outer gates to shut inner ones, and skip unreachable gates or walls (#2026, #2059, #2078)
+- Fixes options: "Followers fight back", "Kidnappers are fought", and "Freed prisoners always thank you" (#2057, #2060, #2062)
+- Guards and crime: static guards stand outside town doors, home guards claim posts on arrival, bail lists check town cages, and crawlers can be arrested (#1956, #1966, #2003, #2029)
+- Slavery: spawned slave squads enable Obedient Slave, slaver goals use status town, freed slaves flee, and fog poles keep their slave owner (#1953, #1955, #2054, #2097)
+- Towns: player towns reach levels 2 and 3 with level-based map markers, and secure-bedtime residents lock up before sleeping (#1945, #1992)
+- Formations: right-drag formation placement and per-squad shapes (Advanced settings); formation moves turn on arrival; random formation clears the leader (#1994, #2012)
+- Following: blocked or distant followers request short paths immediately, end on the leader's floor, and aim at the leader over missing surfaces (#1951, #1980, #1981, #2051, #2052)
+- Medics and jobs: medics sheathe weapons on arrival and stop false kit warnings; Robotics repairs only robots; Throwing out keeps carried bodies outside towns (#1943, #1946, #1962, #2001, #2006)
+- Training: carried, ragdolled, bedded or caged characters gain no movement XP; movement and sneak XP update periodically so high-level gains don't round away (#1940, #1968)
+- Production: Meitou option "Haulers carry full loads" (Faithful keeps 5 per trip); operators stop at empty inputs nobody can fill (#2084, #2099)
+- Crafting and power: crafted armour charges its own ingredients per section; repair beds scale by condition and power share and draw power only while occupied (#1997, #2103)
+- Items and actions: player storages and benches clear stolen marks, stolen goods still stack after town unload, loose items clear on zone unload, tool lock-cutting animates at picking rate, and sitters stay on their chair's floor (#2024, #2037, #2066, #2070, #2090)
+- Looting: looters equip taken armour only if it has part coverage and replace worn pieces without coverage
+- Building: wall/gate lines close on snapped ends, builders hand off full loads in one trip, interior ghosts match floor slope, and steep stairs are clickable (#1942, #1999, #2014, #2089)
+- Interiors: builders, machine operators and town NPCs work indoor targets from inside their room; interiors group by parent building (#2033, #2038, #2061)
+- Navigation: sliver doorways and narrow portals stay walkable, border seeds stop trapping guards, stranded walkers leave ridges, and water paths charge travel time (#1971, #1974, #1995, #2039, #2104)
+- Dialogue: ambient roots hold their speaker silently, arrival banter picks the best-scoring line, and word-swap tokens use the speaker's state (#2019, #2028, #2101)
+- World and saves: desert homeless squads turn over properly, dead or emptied platoons no longer stall loading, and missing town states no longer multiply shop squads (#1969, #1975, #2047, #2071)
+- Stability and platform: streaming threads run at normal priority to prevent GC freezes, non-finite ragdolls are skipped, and Linux tracks Steam play time via `libsteam_api.so` (#1949, #2087, #2106)
+- Camera and streaming: camera uses the original 45-degree vertical FOV; streamed objects, plants and grass fade in over 0.5 s with their shadows (#2021)
+- Terrain and foliage: rock/cliff relief works again over faster baked height pages, far normals use BC5, 16x terrain anisotropy, bandless material blending, grass density clamp, and Low preset boulder distance (#1939, #1993, #2044, #2088)
+- Shadows: traced sun and lamp shadows work without GI, traced sun caches terrain/objects/plants per tile, hybrid near-traced mode folds into Traced, and Faithful keeps hidden floors casting (#1972, #1977)
+- Lighting and GI: crowded lamp grids drop farthest lamps instead of going dark, player lights in owned town buildings work, and room GI uses its own grid (#1984, #2017, #2046)
+- Fires and particles: building fires burn after menu loads and at Low particle density, keep original rhythm and core colour without flat log boxes, and sparks, rain and bolt tracers draw after upscalers (#1988, #1991, #2022)
+- Characters and outlines: armour clipping ignores top arm parts and tucks leg prosthetics under trousers; portraits match vanilla sliders and ignore mod world tints; interior furniture and building outlines align properly (#1964, #2018, #2077, #2105)
+- GPU compatibility: aligned character visibility buffers, disabled character visibility buffer by default on Intel GPUs, and split optional high clouds out of the default sky shader (#1954, #1960, #1973)
+- HUD and panels: building, power, generator, battery and craft panels match vanilla DatapanelGUI layout, tick buttons, dark item cells, weapon names and Craft tab order (#2081)
+- Text and stats: crisp hinted text alignment in Meitou UI, scrolling HUD stats panel, and skill labels wrap only when needed (#1938, #2064, #2091)
+- Panels and UI: medical panel orders chest above stomach and shows Hunger for hungry robot races; bounty panel hides on buildings; uncovered armour hides grade/resistances (#2031, #2068, #2080, #2093)
+- UI and settings: immediate research queue drag updates, mouse-wheel face/hair/beard cycling, localised prospecting, fewer false Mods warnings, removed Show Squad XP, and compact action log on by default (#1976, #2027, #2049, #2063)
+- Code mods (API v6): live ground paint, biome and area map patches (`context.Maps`), saved per save (#2072)
+- Code mods: keyed stat/body/trait modifier table, wider wear rule, dialogue context and custom tokens, and speech bubble options/chains (#2005)
+- Code mods: crime endings, raid outcomes, native bounty payments, custom character panel status/values, and scaled stats-column lines (#1938, #1941, #1987, #1989, #2010)
+- Code mods: right-drag formation tracking, `SquadFormationSlots`, formation moves, `ModFrame.Held`, and guest residents in player towns (#1944, #1965)
+- Code mods: `JobWork` fallback, custom job labels, `UiNode.ImageAngle`, object outlines, `PlacementAsk` footprint shape, `GroundItems.Move`, look-extras body replacement, per-mod item marks, and hook/ghost/foliage fixes (#2020, #2053, #2076, #2079, #2095, #2100, #2105, #2107)
+- KenshiLua: `camera.worldToScreen`, `input.isKeyDown`, per-mod settings on Settings > Mods, and `SafePath` blocks symlinked folders (#1887, #2045)
 
 ## v0.26.2
 
