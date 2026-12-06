@@ -159,6 +159,7 @@ building's `isInsideBuilding` parent (`TownBuilding.InsideOf`). The resident squ
 (scratch harness, `PendSteal` on the #808 save): a Rebirth bar's barrels book against its Barman, not its guard housemates; a Hub bar the town's
 faction owns books against its blackmarket residents' faction; an empty Hub house's chest, Rebirth's wells and farms and Farming Village's
 outdoor Biofuel Distillery (interior furniture) book nothing.
+`WorldSnapshot.TheftContainers` publishes the containers whose take by the player's faction passes these gates (`CrimeSystem.TakeIsTheft`; display only, for mods).
 
 **Observed** steal roll (`FUN_140794810`, chance `FUN_1407944d0`; virtual names KenshiLib 1ce4a16): both inventory transfers above and the give
 set their pending crime, then roll; caught refuses the move. **Verified** (`FUN_140713d20` decompile): the right click asks the taker's

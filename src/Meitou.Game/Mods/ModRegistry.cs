@@ -392,6 +392,10 @@ sealed class ModRegistry
     /// </summary>
     public ModGlows Glows { get; } = new();
     /// <summary>
+    /// The mods' object outlines of this frame (<see cref="ModFrame.Outline"/>).
+    /// </summary>
+    public ModOutlines Outlines { get; } = new();
+    /// <summary>
     /// Every mod's post passes (<see cref="ModContext.AddPostPass"/>), in running order.
     /// </summary>
     public ModPostPasses PostPasses { get; } = new();

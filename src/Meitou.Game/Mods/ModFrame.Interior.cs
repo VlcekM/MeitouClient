@@ -15,9 +15,13 @@ public sealed partial class ModFrame
     internal string? CurrentMod { get; set; }
 
     /// <summary>
-    /// Releases every view and camera hold owned by <paramref name="mod"/>.
+    /// Releases every view and camera hold owned by <paramref name="mod"/>, and the objects it outlined this frame.
     /// </summary>
-    internal void ReleaseAll(string mod) => _host.Interiors.ReleaseMod(mod);
+    internal void ReleaseAll(string mod)
+    {
+        _host.Interiors.ReleaseMod(mod);
+        _host.Modding.Mods?.Outlines.Drop(mod);
+    }
 
     /// <summary>
     /// The viewed floor (PageUp / PageDown's; negative for a basement). Setting it is clamped to the floors of the buildings in the view, as the

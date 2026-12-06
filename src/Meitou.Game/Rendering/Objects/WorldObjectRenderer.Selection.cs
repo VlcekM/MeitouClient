@@ -46,7 +46,7 @@ public sealed partial class WorldObjectRenderer
     /// <summary>
     /// The buildings the running colour pass keeps draws of (<c>Selected</c>, less those the interior view shows); empty outside one.
     /// </summary>
-    readonly List<string> _selecting = [];
+    readonly HashSet<string> _selecting = [];
 
     /// <summary>
     /// The buildings whose draws the next colour pass keeps for <see cref="DrawSelectionMasks"/> (their keys: their parts and their layout objects);
@@ -76,18 +76,14 @@ public sealed partial class WorldObjectRenderer
     }
 
     /// <summary>
-    /// Whether a placement is building <paramref name="key"/> or one of its parts or layout objects.
-    /// </summary>
-    static bool Selects(PlacedMesh p, string key) => p.PlacementId == key || p.ParentPlacementId == key;
-
-    /// <summary>
-    /// The outlined building <paramref name="p"/> belongs to (<see cref="_selecting"/>), null: none.
+    /// The outlined building <paramref name="p"/> belongs to (<see cref="_selecting"/>), null: none. Its own placement id first, so a piece of
+    /// furniture outlined on its own keeps its outline when its house is outlined too.
     /// </summary>
     string? SelectingKey(PlacedMesh p)
     {
-        foreach (var key in _selecting)
-            if (Selects(p, key)) return key;
-        return null;
+        if (_selecting.Contains(p.PlacementId)) return p.PlacementId;
+
+        return p.ParentPlacementId is { } parent && _selecting.Contains(parent) ? parent : null;
     }
 
     /// <summary>
@@ -104,10 +100,9 @@ public sealed partial class WorldObjectRenderer
     }
 
     /// <summary>
-    /// Draws what the main view drew of each building of <paramref name="outlines"/> above its floor alone, through the colour pass (it writes alpha
-    /// 1), into a
-    /// <paramref name="width"/> × <paramref name="height"/> mask of its own outlined in its colour, seen from <paramref name="eye"/> along
-    /// <paramref name="view"/> (unjittered), its planes hugging the building. Called after the frame's colour pass, outside any pass; the draw
+    /// Draws what the main view drew of the buildings of <paramref name="outlines"/> above their floor alone, through the colour pass (it writes
+    /// alpha 1), into one <paramref name="width"/> × <paramref name="height"/> mask for each floor and colour (<see cref="OutlineGroups"/>),
+    /// outlined in that colour, seen from <paramref name="eye"/> along <paramref name="view"/> (unjittered), its planes hugging its buildings. Called after the frame's colour pass, outside any pass; the draw
     /// counters stay as that pass left them.
     /// </summary>
     public void DrawSelectionMasks(IReadOnlyList<(string Key, float Floor, Vector4 Colour)> outlines, int width, int height, Matrix4x4 view,
@@ -116,21 +111,39 @@ public sealed partial class WorldObjectRenderer
     {
         _selectionMasks.Clear();
         if (_selectionDraws.Count > 0 && width > 0 && height > 0)
-            foreach (var outline in outlines)
+            foreach (var group in OutlineGroups(outlines))
             {
                 _maskDraws.Clear();
                 foreach (var d in _selectionDraws)
-                    if (d.Key == outline.Key) _maskDraws.Add(d);
-                if (_maskDraws.Count > 0) DrawSelectionMask(outline, width, height, view, fieldOfView, eye, options);
+                    if (group.Keys.Contains(d.Key)) _maskDraws.Add(d);
+                if (_maskDraws.Count > 0) DrawSelectionMask((group.Floor, group.Colour), width, height, view, fieldOfView, eye, options);
             }
         _selectionDraws.Clear();
         _maskDraws.Clear();
     }
 
     /// <summary>
-    /// One building's mask from its draws (<see cref="_maskDraws"/>), into the next free target.
+    /// The masks <paramref name="outlines"/> make: one for each floor and colour, holding every outlined building with both, in the order each pair
+    /// first comes (the selected and hovered buildings, each at its own floor, keep a mask apiece; the mods' objects, all uncut, one a colour).
     /// </summary>
-    void DrawSelectionMask((string Key, float Floor, Vector4 Colour) outline, int width, int height, Matrix4x4 view, float fieldOfView, Vector3 eye,
+    internal static List<(float Floor, Vector4 Colour, HashSet<string> Keys)> OutlineGroups(
+        IReadOnlyList<(string Key, float Floor, Vector4 Colour)> outlines)
+    {
+        var groups = new List<(float Floor, Vector4 Colour, HashSet<string> Keys)>();
+        foreach (var (key, floor, colour) in outlines)
+        {
+            int at = groups.FindIndex(g => g.Floor == floor && g.Colour == colour);
+            if (at < 0) groups.Add((floor, colour, [key]));
+            else groups[at].Keys.Add(key);
+        }
+
+        return groups;
+    }
+
+    /// <summary>
+    /// One mask from its buildings' draws (<see cref="_maskDraws"/>), into the next free target.
+    /// </summary>
+    void DrawSelectionMask((float Floor, Vector4 Colour) outline, int width, int height, Matrix4x4 view, float fieldOfView, Vector3 eye,
         WorldRenderOptions options)
     {
         var (near, far, spheres) = SelectionPlanes(eye);

@@ -297,6 +297,11 @@ public sealed class ModHost
     internal ModGlows Glows => _registry.Glows;
 
     /// <summary>
+    /// The mods' object outlines of this frame.
+    /// </summary>
+    internal ModOutlines Outlines => _registry.Outlines;
+
+    /// <summary>
     /// The mods' post passes (docs/modding.md "Post passes"), which the post chain runs each frame.
     /// </summary>
     internal ModPostPasses PostPasses => _registry.PostPasses;

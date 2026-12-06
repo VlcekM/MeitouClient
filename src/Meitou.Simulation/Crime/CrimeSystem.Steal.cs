@@ -177,17 +177,77 @@ public sealed partial class CrimeSystem
     /// </summary>
     bool PendSteal(World world, int thief, StealSource container, TakeKind kind, out int owner)
     {
-        owner = -1;
         var table = world.Characters;
-        if (table.Cold(thief) is not { } c || container.Owner < 0 || container.Owner == c.Faction || !IsStealing(world, container))
-            return false;
+        owner = table.Cold(thief) is { } c ? TheftVictim(world, c.Faction, container) : -1;
+        if (owner < 0) return false;
+
+        var o = table.Cold(owner)!;
+        if (HolderCode(kind, CharacterFacts.Down(o)) is { } code) SetPending(world, thief, code, o.Faction, table.IdOf(owner), MinTimer);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a member of <paramref name="faction"/> taking out of <paramref name="container"/> steals (the gates of
+    /// <see cref="PendSteal(World, int, StealSource, TakeKind)"/>, nothing set): another faction's holder that <see cref="IsStealing(World,
+    /// StealSource)"/>, with an owner character not of the player's faction.
+    /// </summary>
+    public static bool TakeIsTheft(World world, int faction, StealSource container) => TheftVictim(world, faction, container) >= 0;
+
+    /// <summary>
+    /// The owner character a take by a member of <paramref name="faction"/> out of <paramref name="container"/> steals from; -1 when the take is
+    /// no steal.
+    /// </summary>
+    static int TheftVictim(World world, int faction, StealSource container)
+    {
+        if (container.Owner < 0 || container.Owner == faction || !IsStealing(world, container)) return -1;
 
         int found = OwnerCharacter(world, container);
-        if (found < 0 || table.Cold(found) is not { } o || o.Faction == world.Player.Faction) return false;
+        if (found < 0 || world.Characters.Cold(found) is not { } o || o.Faction == world.Player.Faction) return -1;
 
-        owner = found;
-        if (HolderCode(kind, CharacterFacts.Down(o)) is { } code) SetPending(world, thief, code, o.Faction, table.IdOf(found), MinTimer);
-        return true;
+        return found;
+    }
+
+    /// <summary>
+    /// The containers a take by the player's faction would steal from (<see cref="TakeIsTheft"/>), by fixture id, for the host
+    /// (<see cref="WorldSnapshot.TheftContainers"/>): one pass over the squads finds each building's resident squad
+    /// (<see cref="ResidentSquads"/>), then one over the containers.
+    /// </summary>
+    public static IReadOnlySet<string> TheftContainers(World world)
+    {
+        var theft = new HashSet<string>(StringComparer.Ordinal);
+        int player = world.Player.Faction;
+        Dictionary<string, Factions.Squad>? residents = null;
+        foreach (var f in world.Fixtures.All)
+        {
+            if (f.Contents is null || f.Owner < 0 || f.Owner == player) continue;
+
+            var source = StealSource.Of(f);
+            if (source.StandsIn is not { } building || !IsStealing(world, source) || !IsInteriorFurniture(world, source)) continue;
+
+            residents ??= ResidentSquads(world);
+            if (residents.TryGetValue(building, out var squad) && LeaderOf(world, squad) is >= 0 and var leader
+                && world.Characters.Cold(leader) is { } o && o.Faction != player)
+            {
+                theft.Add(f.Id);
+            }
+        }
+
+        return theft;
+    }
+
+    /// <summary>
+    /// Every building's resident squad by building key (<see cref="ResidentSquad"/> for all of them in one pass: the last made of the squads of
+    /// the building's template living there).
+    /// </summary>
+    static Dictionary<string, Factions.Squad> ResidentSquads(World world)
+    {
+        var residents = new Dictionary<string, Factions.Squad>(StringComparer.Ordinal);
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.HomeBuilding is { } home && squad.TemplateId == world.Fixtures.ResidentsTemplate(home)) residents[home.Key] = squad;
+        }
+
+        return residents;
     }
 
     /// <summary>
@@ -211,14 +271,16 @@ public sealed partial class CrimeSystem
     /// </summary>
     static int OwnerCharacter(World world, StealSource container)
     {
-        if (container.StandsIn is not { } building
-            || world.SystemOf<Construction.ConstructionSystem>()?.Data(container.RecordId) is not { IsInteriorFurniture: true })
-        {
-            return -1;
-        }
+        if (container.StandsIn is not { } building || !IsInteriorFurniture(world, container)) return -1;
 
         return ResidentLeader(world, building);
     }
+
+    /// <summary>
+    /// Whether the holder's BUILDING record is <c>is interior furniture</c> (what lets it name the building it stands in as its owner's).
+    /// </summary>
+    static bool IsInteriorFurniture(World world, StealSource container) =>
+        world.SystemOf<Construction.ConstructionSystem>()?.Data(container.RecordId) is { IsInteriorFurniture: true };
 
     /// <summary>
     /// <see cref="ResidentLeader"/> as a character id, <see cref="CharacterId.None"/> when nobody lives in <paramref name="building"/>.
@@ -235,8 +297,14 @@ public sealed partial class CrimeSystem
     /// </summary>
     static int ResidentLeader(World world, string building)
     {
-        if (ResidentSquad(world, building) is not { } squad) return -1;
+        return ResidentSquad(world, building) is { } squad ? LeaderOf(world, squad) : -1;
+    }
 
+    /// <summary>
+    /// The effective leader of <paramref name="squad"/> (<see cref="Population.PopulationSystem.EffectiveLeader"/>) as a character slot; -1: none.
+    /// </summary>
+    static int LeaderOf(World world, Factions.Squad squad)
+    {
         var lead = world.SystemOf<Population.PopulationSystem>()?.EffectiveLeader(world, squad) ?? squad.Leader;
         return world.Characters.TryResolveNext(lead, out int s) ? s : -1;
     }

@@ -599,6 +599,7 @@ sealed class GameMods(GameHost host)
         var meshes = Mods?.Meshes ?? (_meshes ??= new());
         meshes.Host ??= host;
         host.Player.Formations.Draw(meshes);
+        Mods?.Outlines.BeginFrame();
         if (Mods is { WantsFrames: true } mods)
         {
             mods.Navigation.Host ??= host;
@@ -619,6 +620,12 @@ sealed class GameMods(GameHost host)
     /// The frame the mods read, made with the first callback (its reads are live).
     /// </summary>
     ModFrame? _frame;
+
+    /// <summary>
+    /// The objects the mods' frame callbacks outlined (docs/modding.md "Object outlines"), appended to <paramref name="into"/>: what the host's
+    /// outline step adds to the building outline.
+    /// </summary>
+    internal void AppendModOutlines(List<(string Key, float Floor, System.Numerics.Vector4 Colour)> into) => Mods?.Outlines.AppendTo(into);
 
     /// <summary>
     /// A save folder was written: its full path to the mods' save-written listeners (docs/modding.md "Persistence"); on the host's thread.

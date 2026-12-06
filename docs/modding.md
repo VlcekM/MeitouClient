@@ -1572,6 +1572,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `CameraBounds` (`ModCameraBounds`: centre, radius, minimum pitch in degrees, maximum boom; or null): per-mod hold with the same stacking and
     cleanup rules; the strategy camera's pivot, pitch and boom are pulled back within them each step, zoom and pan working inside (the free camera
     is not bounded). Scene dimming uses `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
+  - <a id="object-outlines"></a>**Object outlines** (`ModFrame.Outline(objectId, colour)`, Meitou only): outlines a building, furniture piece or
+    container for this frame as the selected building is outlined ([hover outline](game/ui-input.md#hover-outline)), through walls, with its
+    seen parts tinted. The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a level building's key, an interior piece's
+    `<house key>/<index>`; a bed's or seat's fixture id less its `@bed`/`@seat` suffix names its building. `colour`: rgb 0 to 1, alpha the
+    outline's strength 0 to 1. Kept one frame (cleared before the frame callbacks), so a mod asks every frame it should show; a repeat replaces
+    the object's colour. Shown where the hover outlines are (not in the free camera, saved pictures, with the interface hidden), whatever the
+    Building outline setting; only what the main view draws gets one (furniture of a closed building seen from outside does not). Uncut at any
+    floor, so every object of one colour shares one mask. Rejected (logged once per mod and problem): no id, a channel outside 0..1, outside a
+    frame or key callback, more than 512 objects a frame. `WorldSnapshot.TheftContainers` names the containers a take by the player's faction
+    would steal from ([theft](game/carry-loot.md#theft-and-witnesses)). **Verified** by `ModOutlinesTests` (lifetime, replacement, rejection,
+    the masks' grouping) and `TheftContainersTests`.
 - **Squad AI tab options:** in `Register`, `registration.AddSquadAiOptions(context => options)` adds tick buttons to the squad overview's AI
   tab, after the game's own and above Follow Formation; the tab's lines shrink to fit. The source runs on the host thread on every layout pass
   while the tab is open, so it must be cheap; a tick may be in flight, so it must not touch the world. It gets `UiSquadAiContext` (the

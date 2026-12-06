@@ -1862,8 +1862,20 @@ sealed class GameLoop(GameHost host)
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
             host.Gpu.HoverKeys = [(host.DrawKey(chosen), PhotoPanel.ChosenOutline)];
-        host.Gpu.OutlinedBuildings = outlines && host.Config.BuildingOutline
-            ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
+        host.Gpu.OutlinedBuildings = OutlinedObjects(outlines, pointerWorld);
+    }
+
+    /// <summary>
+    /// The buildings and objects to outline: the selected and hovered building (Building outline on), then the mods' object outlines
+    /// (docs/modding.md "Object outlines", whatever the setting); none where <paramref name="outlines"/> is off.
+    /// </summary>
+    List<(string Key, float Floor, Vector4 Colour)> OutlinedObjects(bool outlines, bool pointerWorld)
+    {
+        if (!outlines) return [];
+
+        var list = host.Config.BuildingOutline ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
+        host.Modding.AppendModOutlines(list);
+        return list;
     }
 
     // ---- drawing ----
