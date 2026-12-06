@@ -19,7 +19,7 @@ public sealed partial class LockSystem
     /// by distance from the looker, the first whose gate code is <paramref name="code"/> (<c>FUN_1405b0eb0</c>); when <paramref name="town"/> is
     /// positive only walls belonging to that player outpost match. A wall line's attached pieces are the line's own. Null: none.
     /// </summary>
-    internal BuildSite? NearestWall(World world, Vector3 from, int code, int town = 0)
+    internal BuildSite? NearestWall(World world, Vector3 from, int code, int town = 0, CharacterCold? ignoreFor = null)
     {
         if (Regions is null || Combat?.Construction is not { } construction) return null;
 
@@ -31,6 +31,7 @@ public sealed partial class LockSystem
                     || construction.Data(site.Record) is not { LinksTogether: true, IsWallGate: false })
                 continue;
             if (town > 0 && TownLookup.PlayerTownOf(world, site)?.Number != town) continue;
+            if (ignoreFor is not null && ignoreFor.IsIgnored(new IgnoreKey(site.Id, default), world.Tick)) continue;
 
             float d = Vector2.DistanceSquared(Flat(from), new Vector2(site.Position.X, site.Position.Z));
             if (d >= bestD || !WallFacesRegion(Regions, site.Position, code)) continue;
@@ -59,7 +60,7 @@ public sealed partial class LockSystem
     /// </summary>
     bool FindWallBasher(World world, int s, int t, CharacterCold c, int code)
     {
-        if (NearestWall(world, world.Characters.Next[s].Position, code) is not { } wall || !_gatePlan.PlansSmash(world, Combat, this, s, t, wall))
+        if (NearestWall(world, world.Characters.Next[s].Position, code, ignoreFor: c) is not { } wall || !_gatePlan.PlansSmash(world, Combat, this, s, t, wall))
             return false;
 
         c.Bashing = wall.Id;

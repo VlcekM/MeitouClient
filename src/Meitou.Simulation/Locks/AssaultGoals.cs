@@ -127,10 +127,11 @@ internal sealed class AssaultGoals(LockSystem locks)
 
         if (_locks.RouteState(world, from, to, Flat(pos), out var gate) == 1) return default;
 
-        if (gate is { } g && LockSystem.MainGateDoor(world, g.Building) is { } main && WantsGateBash(main.Door))
+        if (gate is { } g && LockSystem.MainGateDoor(world, g.Building) is { } main && WantsGateBash(main.Door)
+                && !IsIgnored(world, cold, main.Door.Id))
             return PlanTarget.OfFixture(main.Door.Id, main.Spot.Centre);
 
-        if (_locks.NearestWall(world, pos, from, town.PlayerTown) is { } wall)
+        if (_locks.NearestWall(world, pos, from, town.PlayerTown, cold) is { } wall)
             return PlanTarget.OfFixture(wall.Id, wall.Position);
 
         return default;
@@ -384,7 +385,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         if (!StillWanted(world, slot, c, act.Target)) return true;
         if (c.Bashing == act.Target.Fixture) return false;
 
-        lost = c.WalkEnd == WalkEnd.Failed;
+        lost = c.WalkEnd == WalkEnd.Failed || !AtTarget(world, slot, act.Target.Fixture, current: true);
         return true;
     }
 
@@ -517,9 +518,11 @@ internal sealed class AssaultGoals(LockSystem locks)
             return 0;
         }
 
-        if (_acting.TryGetValue(ask.Slot, out var act) && act.Id == ask.Id && StillWanted(world, ask.Slot, cold, act.Target))
+        if (_acting.TryGetValue(ask.Slot, out var act) && act.Id == ask.Id && StillWanted(world, ask.Slot, cold, act.Target)
+                && !IsIgnored(world, cold, act.Target.Fixture))
             target = act.Target;
-        else if (_picks.TryGetValue(ask.Slot, out var pick) && pick.Id == ask.Id && StillWanted(world, ask.Slot, cold, pick.Target))
+        else if (_picks.TryGetValue(ask.Slot, out var pick) && pick.Id == ask.Id && StillWanted(world, ask.Slot, cold, pick.Target)
+                && !IsIgnored(world, cold, pick.Target.Fixture))
             target = pick.Target;
         else
             target = PickTarget(world, cold, world.Characters.Previous[ask.Slot].Position);
@@ -578,20 +581,26 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// <summary>
     /// Whether the character in <paramref name="slot"/> stands within bash/smash reach of <paramref name="id"/>.
     /// </summary>
-    bool AtTarget(World world, int slot, string? id)
+    bool AtTarget(World world, int slot, string? id, bool current = false)
     {
         if (id is null) return false;
 
-        ref readonly var prev = ref world.Characters.Previous[slot];
+        ref readonly var hot = ref (current ? ref world.Characters.Next[slot] : ref world.Characters.Previous[slot]);
         if (world.Fixtures.Find(id) is { } door)
         {
             return world.Fixtures.DoorSpotOf(door) is { } spot
-                ? GatePlan.AtGate(prev, spot)
-                : Vector2.DistanceSquared(Flat(prev.Position), Flat(door.Position)) <= LockSystem.DoorWorkReach * LockSystem.DoorWorkReach;
+                ? GatePlan.AtGate(hot, spot)
+                : Vector2.DistanceSquared(Flat(hot.Position), Flat(door.Position)) <= LockSystem.DoorWorkReach * LockSystem.DoorWorkReach;
         }
 
-        return world.Buildings.Find(id) is { } wall && GatePlan.AtWall(world, _locks, wall, prev);
+        return world.Buildings.Find(id) is { } wall && GatePlan.AtWall(world, _locks, wall, hot);
     }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is currently in <paramref name="cold"/>'s unreachable-target ignore map.
+    /// </summary>
+    static bool IsIgnored(World world, CharacterCold cold, string? id)
+        => id is not null && cold.IsIgnored(new IgnoreKey(id, default), world.Tick);
 
     /// <summary>
     /// Flat (X, Z) coordinates of a 3D point.

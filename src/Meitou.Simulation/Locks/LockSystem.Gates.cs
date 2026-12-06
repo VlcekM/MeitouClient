@@ -128,8 +128,8 @@ public sealed partial class LockSystem
     /// <summary>
     /// The state between two codes (<c>FUN_1402eb070</c>): 0 the same code, -1 when either is unknown, else the route through the gates whose worst
     /// gate is best (<b>Observed</b>; several gates between one pair keep the lowest state, <b>Verified</b> <c>FUN_1402eebb0</c>). Two codes no gates
-    /// join count as locked (3; what the original answers is <b>Unknown</b>). <paramref name="first"/> is the gate the route leaves
-    /// <paramref name="from"/> by, nearest <paramref name="near"/> among the equally good ones.
+    /// join count as locked (3; what the original answers is <b>Unknown</b>). <paramref name="first"/> is the first closed or locked gate on that
+    /// route (or the first gate leaving <paramref name="from"/> when the route is open), nearest <paramref name="near"/> among the equally good ones.
     /// </summary>
     public int RouteState(World world, int from, int to, Vector2 near, out GateLink? first)
     {
@@ -138,50 +138,48 @@ public sealed partial class LockSystem
         if (from < 0 || to < 0) return -1;
         var graph = GateGraph(world);
 
-        // Widest-path search: a code's value is the worst gate on the best route to it; ties keep the first gate nearer the walker.
-        var best = new Dictionary<int, (int State, GateLink Gate)>();
-        var open = new PriorityQueue<int, int>();
+        // Widest-path search: a code's value is the worst gate on the best route to it; ties keep the blocking (or first) gate nearer the walker.
+        var best = new Dictionary<int, (int State, float Distance, GateLink First, GateLink? Blocking)>();
+        var open = new PriorityQueue<int, (int State, float Distance)>();
         if (!graph.TryGetValue(from, out var start)) return 3;
         foreach (var (next, state, gate) in start)
         {
-            if (best.TryGetValue(next, out var known) && (known.State < state || known.State == state && Nearer(world, known.Gate, gate, near)))
+            float dist = GateDistance(world, gate, near);
+            if (best.TryGetValue(next, out var known) && (known.State < state || known.State == state && known.Distance <= dist))
                 continue;
 
-            best[next] = (state, gate);
-            open.Enqueue(next, state);
+            best[next] = (state, dist, gate, state > 1 ? gate : null);
+            open.Enqueue(next, (state, dist));
         }
 
         var done = new HashSet<int> { from };
 
-        // States only grow along a route, so a code's first dequeue is its best.
+        // (State, Distance) never decreases along a route (distance only changes when state rises from 1 to > 1), so a code's first dequeue is its best.
         while (open.TryDequeue(out int code, out _))
         {
             if (!done.Add(code)) continue;
-            var (worst, via) = best[code];
+            var (worst, viaDist, viaFirst, viaBlocking) = best[code];
             if (code == to)
             {
-                first = via;
+                first = viaBlocking ?? viaFirst;
                 return worst;
             }
 
             if (!graph.TryGetValue(code, out var edges)) continue;
-            foreach (var (next, state, _) in edges)
+            foreach (var (next, state, gate) in edges)
             {
+                if (done.Contains(next)) continue;
                 int s = Math.Max(worst, state);
-                if (done.Contains(next) || best.TryGetValue(next, out var known) && known.State <= s) continue;
-                best[next] = (s, via);
-                open.Enqueue(next, s);
+                GateLink? blocking = viaBlocking ?? (state > 1 ? gate : null);
+                float dist = viaBlocking is not null || blocking is null ? viaDist : GateDistance(world, blocking.Value, near);
+                if (best.TryGetValue(next, out var known) && (known.State < s || known.State == s && known.Distance <= dist)) continue;
+                best[next] = (s, dist, viaFirst, blocking);
+                open.Enqueue(next, (s, dist));
             }
         }
 
         return 3;
     }
-
-    /// <summary>
-    /// True when <paramref name="known"/>'s door is nearer <paramref name="near"/> than <paramref name="other"/>'s (or the other has none).
-    /// </summary>
-    static bool Nearer(World world, GateLink known, GateLink other, Vector2 near)
-            => GateDistance(world, known, near) <= GateDistance(world, other, near);
 
     /// <summary>
     /// The distance from <paramref name="near"/> to the gate's main door leaf (infinity without one).
