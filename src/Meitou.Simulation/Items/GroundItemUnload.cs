@@ -19,9 +19,17 @@ sealed class GroundItemUnload
     /// </summary>
     readonly Dictionary<int, bool> _placed = [];
     /// <summary>
-    /// The ground items' <see cref="GroundItems.Revision"/> the last step saw.
+    /// The ids lying now, for <see cref="Forget"/> (reused).
     /// </summary>
-    long _seenRevision = -1;
+    readonly HashSet<int> _lying = [];
+    /// <summary>
+    /// The weighed ids no longer lying, for <see cref="Forget"/> (reused).
+    /// </summary>
+    readonly List<int> _gone = [];
+    /// <summary>
+    /// The ground items' <see cref="GroundItems.ContentsRevision"/> the last step saw.
+    /// </summary>
+    long _seenContents = -1;
 
     /// <summary>
     /// Weighs the items lying in loaded zones not weighed yet, then takes off the ground each weighed item not kept whose zone is not in
@@ -32,10 +40,10 @@ sealed class GroundItemUnload
         if (world.ActiveZones is not { } loaded) return;
 
         var items = world.GroundItems;
-        if (_seenRevision != items.Revision) Forget(items);
+        if (_seenContents != items.ContentsRevision) Forget(items);
         Weigh(world, data, loaded);
         items.RemoveAll(g => Goes(g, requested));
-        _seenRevision = items.Revision;
+        _seenContents = items.ContentsRevision;
     }
 
     /// <summary>
@@ -43,8 +51,16 @@ sealed class GroundItemUnload
     /// </summary>
     void Forget(GroundItems items)
     {
-        var lying = items.All.Select(g => g.Id).ToHashSet();
-        foreach (int id in _placed.Keys.Where(id => !lying.Contains(id)).ToList()) _placed.Remove(id);
+        _lying.Clear();
+        var all = items.All;
+        for (int i = 0; i < all.Count; i++) _lying.Add(all[i].Id);
+        _gone.Clear();
+        foreach (int id in _placed.Keys)
+        {
+            if (!_lying.Contains(id)) _gone.Add(id);
+        }
+
+        for (int i = 0; i < _gone.Count; i++) _placed.Remove(_gone[i]);
     }
 
     /// <summary>

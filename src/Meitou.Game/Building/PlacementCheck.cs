@@ -369,6 +369,13 @@ public static class PlacementCheck
     const float PlantReach = 1000;
 
     /// <summary>
+    /// The ghost's 2D footprint hull corners in world x and z (the building's footprint turned by <see cref="PlacementQuery.Yaw"/> at
+    /// <see cref="PlacementQuery.Position"/>), or null while its footprint is not known.
+    /// </summary>
+    public static Vector2[]? Hull(PlacementQuery q) =>
+        q.Services.Footprint(q.Building.Id)?.Place(q.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, q.Yaw));
+
+    /// <summary>
     /// The first reason the ghost cannot stand (<see cref="GameVerdict"/>); None when it can. The code mods' placement rules (docs/modding.md
     /// "Placement rules", engine API) may lift any of the game's reasons but the town block, which the simulation applies again on Confirm, and may
     /// refuse a ghost the game allows (<see cref="PlacementFailure.RefusedByMod"/>, the mod's text in <paramref name="refusal"/>, else null).
@@ -415,8 +422,7 @@ public static class PlacementCheck
         var town = q.Carrier is null ? PlacementRules.TownBlock(b, at, q.Towns, q.PlayerFactionId, mayBuildIn) : PlacementFailure.None;
         if (Refused(q, town)) return town;
 
-        var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, q.Yaw);
-        var hull = q.Services.Footprint(b.Id) is { } footprint ? footprint.Place(q.Position, turned) : null;
+        var hull = Hull(q);
         // On a floor or a building's snap node: a level building we may build in, or a finished site.
         string? parent = q.On?.Building ?? q.SnappedOn?.Id;
         if (NotOwned(q, parent, mayBuildIn) && Refused(q, PlacementFailure.NotOwnedBuilding)) return PlacementFailure.NotOwnedBuilding;
@@ -1025,7 +1031,7 @@ public static class PlacementCheck
     /// The ghost's footprint boxes where it stands (<see cref="FootprintBoxes(IReadOnlyList{PlacedMesh}, Func{string, ValueTuple{Vector3, Vector3}?},
     /// Vector3, Quaternion)"/>).
     /// </summary>
-    static FootprintBox[] FootprintBoxes(PlacementQuery q) => FootprintBoxes(q.Parts, q.Services.PartBounds, q.Position, q.Rotation);
+    public static FootprintBox[] FootprintBoxes(PlacementQuery q) => FootprintBoxes(q.Parts, q.Services.PartBounds, q.Position, q.Rotation);
 
     /// <summary>
     /// A building's footprint boxes at <paramref name="position"/> turned by <paramref name="rotation"/> (<b>Verified</b>, <c>FUN_1407e5f80</c>,

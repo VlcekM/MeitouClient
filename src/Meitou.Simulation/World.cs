@@ -257,6 +257,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
+            GroundItemMoveObservers,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -266,6 +267,7 @@ public sealed partial class World : IDisposable
         for (int k = 0; k < this._systems.Count; k++) if (DecidesAfter(this._systems[k])) _decideAfter = k;
 
         Characters = characters ?? new CharacterTable();
+        GroundItems.Bind(this);
         WatchCharacters();
         Platoons.SetNoting(PlatoonObservers.Active);
         Grid = new SpatialGrid(settings.GridCellSize);
@@ -697,6 +699,10 @@ public sealed partial class World : IDisposable
     /// <see cref="Items.IStoragePriority"/>).
     /// </summary>
     internal Items.StorageHooks StorageHooks { get; } = new();
+    /// <summary>
+    /// The systems hearing of in-place ground item moves (<see cref="Items.IGroundItemMoveObserver"/>).
+    /// </summary>
+    internal Items.GroundItemMoveObservers GroundItemMoveObservers { get; } = new();
 
     /// <summary>
     /// The systems observing changed faction relations (<see cref="IRelationChangeObserver"/>).
