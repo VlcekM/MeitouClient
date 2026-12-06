@@ -204,6 +204,14 @@ Samurai Sergeant / Elite, Traders Guard and Fark Guard characters carry it (**Ve
 Event 44's guard root for a bounty under 1050 (44146-Dialogue.mod; DA 2 on "I knew it, you're a convict!") goes on, while the target runs
 (DC 32), to "/SEIZE/ /HIM/!" with DA 29 and DA 6 on the one line, so a runner with a small bounty is chased with no leash (#666;
 **Verified** by `probe talk <name> 44` on a Samurai Gate Sergeant).
+Shek warriors hunt Holy Nation allies (**Verified**, record dump of the base `Dialogue.mod`): `Shek warrior sees enemy ally` (64503, event 3, the
+speaker in a non-player town, target the player, in talking range, neither imprisoned nor a slave, the speaker not in combat) has lines only under world state
+`Player is ally of HN` (`player ally` The Holy Nation), each with DA 17 ("Came for a wander in Shek city, Okranite?"). The stalker's event 26
+root `Shek thug hunter` (64176) answers such an ally with "Even if you are an Okranite coward..." then a DA 6 line, with no town condition; its
+other branch's "Fight!" (DA 6) needs the speaker outside a non-player town (DC 31 = 0). So every Shek or Mongrel warrior that sees an HN ally
+challenges it once it leaves town, and the gate guards there join on 15 / 288 (no leash, [combat goals](ai-tasks.md#combat-goals)).
+**Observed** (#2048): the chain repeated in three fights outside Mongrel's gate; the guards' landed blows booked Assault on the player's
+characters ([police hits](economy.md#116-booking-factions-and-police-hits-observed)), so the town turned on the squad.
 
 ### Choosing a line
 
