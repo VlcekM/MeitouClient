@@ -1144,7 +1144,8 @@ values, with larger red-brown category headings:
 | 4 | Sciences: Field medic, Engineer, Robotics, Science; Trades: Weapon smith, Armour smith, Crossbow smith, Labouring, Farming, Cooking |
 
 The skills parchment spans the remaining width; the description parchment spans
-the full bottom width.
+the full bottom width. A skill label wider than its place left of the value wraps into a two-line row (Precision
+shooting in the reference); Meitou measures each label in its font, so one that fits keeps a single row (#2091).
 
 **Observed** in the supplied references: the bottom left has the stat name,
 Stats Affected and Ways To Train headings with bullet rows. The right starts with
