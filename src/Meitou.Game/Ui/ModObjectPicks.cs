@@ -84,10 +84,10 @@ sealed class ModObjectPicks(PlayerInterface player)
     }
 
     /// <summary>
-    /// The medical panel's rows of a mod object's panel: its Condition bar.
+    /// The medical panel's rows of a mod object's panel: its Condition bar, in the green layer as a building's.
     /// </summary>
     internal static List<PlayerInterface.MedicalRow> Rows(UiObjectPanel panel) => panel.Condition is { } c
-        ? [new PlayerInterface.MedicalRow(c.Label, 0, Math.Clamp(c.Share, 0, 1), 0, c.Value, "", false, c.Tip)]
+        ? [new PlayerInterface.MedicalRow(c.Label, Math.Clamp(c.Share, 0, 1), 0, 0, c.Value, "", false, c.Tip)]
         : [];
 
     /// <summary>

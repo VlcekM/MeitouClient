@@ -863,9 +863,10 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The gun's <c>Loaded</c> bar (<c>GunClass</c> slot 14 <c>FUN_14030ce20</c> section 4, <b>Observed</b>): "{loaded}/{shots}", filled (loaded + 1
-    /// - gun +0xe0) / shots, so it drains from (loaded + 1) / shots while a reload runs; its rows Base Reload Speed (the reload times, 2 decimals),
-    /// User Skill and, with a gunner, User Reload Speed from the gunner's Crossbows level (stat 0x23, as the base class reads it).
+    /// The gun's <c>Loaded</c> bar (<c>GunClass</c> slot 14 <c>FUN_14030ce20</c> section 4, <b>Observed</b>): "{loaded}/{shots}", the green layer
+    /// filled (loaded + 1 - gun +0xe0) / shots, so it drains from (loaded + 1) / shots while a reload runs, the yellow layer under it 1 - gun +0xe0
+    /// (the layers <b>Verified</b>, the call at <c>14030cf4d</c>); its rows Base Reload Speed (the reload times, 2 decimals), User Skill and, with
+    /// a gunner, User Reload Speed from the gunner's Crossbows level (stat 0x23, as the base class reads it).
     /// </summary>
     static PlayerInterface.MedicalRow LoadedRow(Simulation.Combat.TurretPanelView g)
     {
@@ -878,11 +879,12 @@ sealed class BuildingSelection(PlayerInterface player)
             float time = Simulation.Combat.RangedFormulas.ReloadTime(level * 0.01f, g.ReloadMin, g.ReloadMax);
             tip.Add(Loc.Tr("User Reload Speed:") + " " + Loc.Tr((int)time == 1 ? "{1} second" : "{1} seconds", F2(time)));
         }
-        return new(Loc.Tr("Loaded"), 0, fill, 0, $"{g.Loaded}/{g.Shots}", "", false, string.Join("\n", tip));
+        return new(Loc.Tr("Loaded"), fill, Math.Clamp(g.ReloadLeft, 0, 1), 0, $"{g.Loaded}/{g.Shots}", "", false, string.Join("\n", tip));
     }
 
     /// <summary>
-    /// The turret's section 4 power bar (slot 153), with its granted power and the reason a consumer draws none.
+    /// The turret's section 4 power bar (slot 153, a consumer's row: the green layer), with its granted power and the reason a consumer draws
+    /// none.
     /// </summary>
     static PlayerInterface.MedicalRow TurretPowerRow(Simulation.Production.PowerView draw)
     {
@@ -892,7 +894,7 @@ sealed class BuildingSelection(PlayerInterface player)
             detail = Loc.Tr(PowerlessReason(draw));
 
         float fill = draw.Demand > 0 ? Math.Clamp(draw.Granted / draw.Demand, 0, 1) : 0;
-        return new(Loc.Tr("Power"), 0, fill, 0, value, detail, false);
+        return new(Loc.Tr("Power"), fill, 0, 0, value, detail, false);
     }
 
     /// <summary>
@@ -978,8 +980,8 @@ sealed class BuildingSelection(PlayerInterface player)
         if (complete && PanelMachine(focus)?.Farm is { } farm) FarmPanel.AddRows(farm, rows);
         if (complete) rows.AddRange(ModButtons.Rows(focus));
 
-        // A wind generator's rows (WindGeneratorBuilding::getGUIPower section 4): Wind, its share as a whole percent and the bar; Power Output,
-        // the output as an int over the rated.
+        // A wind generator's rows (WindGeneratorBuilding::getGUIPower section 4): Wind, its share as a whole percent and the green bar; Power
+        // Output, the output as an int over the rated, in the yellow layer.
         if (site is { Complete: true } && player.Production.Machine(site.Id) is { Wind: { Rated: > 0 } wind, Power: { } power })
         {
             string windTip = Loc.Tr("The current amount of wind.");
@@ -990,14 +992,15 @@ sealed class BuildingSelection(PlayerInterface player)
             }
 
             var windShare = ((int)(wind.Share * 100)).ToString(CultureInfo.InvariantCulture) + "%";
-            rows.Add(new(Loc.Tr("Wind"), 0, wind.Share, 0, windShare, "", false, windTip));
+            rows.Add(new(Loc.Tr("Wind"), wind.Share, 0, 0, windShare, "", false, windTip));
             float output = power.Demand;
             string outputTip = !wind.PowerOn ? "Power is switched off."
                 : output <= wind.Rated - 1
                     ? wind.Share > 0 ? "Power output is running at reduced efficiency due to damage."
                         : "Currently not enough wind to generate any power"
                     : "Power output is at maximum.";
-            rows.Add(Bar(Loc.Tr("Power Output"), output / wind.Rated, ((int)output).ToString(CultureInfo.InvariantCulture), outputTip));
+            var outputValue = ((int)output).ToString(CultureInfo.InvariantCulture);
+            rows.Add(new(Loc.Tr("Power Output"), 0, output / wind.Rated, 0, outputValue, "", false, Loc.Tr(outputTip)));
         }
 
         if (complete && InspectedTurret(focus) is { } gun)
@@ -1021,15 +1024,15 @@ sealed class BuildingSelection(PlayerInterface player)
 
         return rows;
 
-        // The rows a DataPanel adds with a fraction (FUN_140729f90): the bar in the healed (yellow) layer, as a base-game screenshot of a town
-        // house shows it.
+        // The rows a DataPanel adds with a fraction (FUN_140729f90): its first float is the green layer (Kenshi_LifeBarSkin, the olive of a
+        // character's health), the only one the Condition and material rows pass.
         static PlayerInterface.MedicalRow Bar(string name, float fraction, string value, string tooltip) =>
-            new(name, 0, fraction, 0, value, "", false, Loc.Tr(tooltip));
+            new(name, fraction, 0, 0, value, "", false, Loc.Tr(tooltip));
     }
 
     /// <summary>
     /// The first door's <c>Door Condition</c> row (DoorStuff <c>FUN_140304120</c> section 4, <b>Verified</b>): its progress in material units as
-    /// the number and over its target as the bar (at most 1); at 0 or more "The door is in good condition.", below (the breaking blow's excess)
+    /// the number and over its target as the green bar (at most 1); at 0 or more "The door is in good condition.", below (the breaking blow's excess)
     /// the number in Title and "The door is damaged.".
     /// </summary>
     static PlayerInterface.MedicalRow DoorConditionRow(Simulation.Locks.DoorDetail door, float target)
@@ -1038,8 +1041,8 @@ sealed class BuildingSelection(PlayerInterface player)
         var value = ((int)progress).ToString(CultureInfo.InvariantCulture);
         float fraction = Math.Clamp(door.Progress, 0, 1);
         return progress >= 0
-            ? new(Loc.Tr("Door Condition"), 0, fraction, 0, value, "", false, Loc.Tr("The door is in good condition."))
-            : new(Loc.Tr("Door Condition"), 0, fraction, 0, TooltipRuntime.TitleTag + value, "", false, Loc.Tr("The door is damaged."));
+            ? new(Loc.Tr("Door Condition"), fraction, 0, 0, value, "", false, Loc.Tr("The door is in good condition."))
+            : new(Loc.Tr("Door Condition"), fraction, 0, 0, TooltipRuntime.TitleTag + value, "", false, Loc.Tr("The door is damaged."));
     }
 
     /// <summary>

@@ -741,7 +741,7 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     The name, trimmed and without control characters, replaces the record's name in the panel title, the context menu and inventory titles and
     the job list (`Hauling to: <name>`); an empty one gives back the record's name. Saved as [`meitou custom name`](../formats/save.md).
   - 4 is the medical panel's section (**Observed**: `MedicalDatapanel`'s constructor `FUN_140726a70` passes 4 to `FUN_1406fd7d0`; it finds the
-    `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot` and `Crushed` children (and one more whose name string was not read), and `HealthText`). The
+    `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot`, `Crushed` and `Red` children, and `HealthText`). The
     header word is slot 114 (`FUN_1402fe040`: Normal / Broken / Under construction with a tooltip); the rows slot 115 (`FUN_140302380`): `Condition`, or
     `Building Condition` when the building has doors (+0x1c0), the number int(progress) and the bar progress / target capped at 1 (`FUN_140547200`; the
     construction state at Building+0x160, [construction state](buildings-production.md#construction-state)), tooltip "The building is under construction
@@ -750,11 +750,21 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     "All necessary materials are ready." or, in Title, "{1} more 'Building Materials' will be needed to complete this construction." with the
     missing amount (the number in Title, the rest in the default ink). A row's tooltip is set on its `LifeBarNTooltip` (`FUN_1407228a0`, the type 0
     setter). 7 gives nothing for buildings.
+    Layers of a building's rows (**Verified**: disassembly of the row adder `FUN_140729f90` and of each call to it and to `FUN_140727250`,
+    1.0.68 Steam; the row object's fields +0x18 / +0x20 / +0x28 / +0x30 are the `Green` / `Yellow` / `Red` / `White` widgets by the
+    constructor `FUN_140723740`, sized by `FUN_140721a70`): the adder's float in xmm3 is the Green width, its stack floats the Yellow, Red
+    and White ones. Green alone (the olive `Kenshi_LifeBarSkin`, as a character's health): `Condition` / `Building Condition`, the material
+    rows, `Door Condition`, a farm's `Growing`, `Plant Condition` and `Number of Plants`, a wind generator's `Wind`, a consumer's `Power`.
+    Yellow alone (the tan `Kenshi_LifeBarHealedSkin`): `Power Output` (generator and wind generator), `Fuel Consumption`, `Power In`,
+    `Power Out`, `Power Stored`. Both: a gun's `Loaded` (green (loaded + 1 − `+0xe0`) / shots over yellow 1 − `+0xe0`) and a farm's
+    `Time left to harvest` (below). **Verified** also on screen (a complete Grain Silo of the player's selected in the original and in
+    Meitou at 1920x1080, same save and moment): the `Condition` bar's pixels are the `Kenshi_LifeBarSkin` cell's (about 126,122,75), not
+    the Healed cell's (about 175,155,108). Meitou: `BuildingSelection.BuildingRows`, `FarmPanel`; the mods' bars are green too.
     A door's own rows (DoorStuff `FUN_140304120` section 4, **Verified**) come first: `Door Condition`, the number int(progress) and the bar
     progress / target (`FUN_140547200`), tooltip "The door is in good condition." while the progress is 0 or more, else (below 0, after the
     breaking blow) the number in Title and "The door is damaged.". Meitou: `BuildingSelection.DoorConditionRow` from `DoorDetail.Progress`.
   **Observed** (the owner's screenshot of a town house, base game): the header word (`Normal`) and `LifeBar` rows `Door Condition` 10 and
-  `Building Condition` 5, full yellow bars: the targets of the door and the house (their materials, all delivered). The name bar read the
+  `Building Condition` 5, full bars: the targets of the door and the house (their materials, all delivered). The name bar read the
   state's own name ("Big Shop") left and the owner faction ("Swampers") right; the info panel `Type:` (the record's name, "Swamp Shack") and
   `Town:`; the stats panel `Open/Close:` "The door is open", `Security:` "Unlocked (lvl 47)" and `Open to public:` "Public", values pale green.
   **Observed** (game data, not the decompile): many shop states carry a generic name (`Shop`, `Big Shop`, `General Shop`, `Bar`); what the
@@ -765,7 +775,7 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   labels, not display text (**Observed**, base data: `weapon vendor UC big city` is the only vendor list of template `weapon vendor UC big`, whose `layout interior`
   "Weapon Shop" names the Heng shop it houses).
   Meitou (`BuildingSelection`): the header word (Normal, Broken, or a site's construction state); the condition rows as above, the bar
-  in the yellow layer, a finished building's progress being its target (Meitou models no building damage) and the target of a world building or door
+  in the green layer, a finished building's progress being its target (Meitou models no building damage) and the target of a world building or door
   the sum of its BUILDING record's materials; the player's own site gets Dismantle (the furniture text when anything stands in it, else "Are you sure?"; Yes dismantles it at once, `ConfirmDismantle`;
   the mounted refusal comes from the simulation; no inventory warning, as its items drop) and PAUSE CONSTRUCTION (`PauseSite`); the first door's lines come before the house's (Meitou does not focus the
   door object). Open to public on another faction's building is its residents' template `public day`, else the state's `is public day`, at any hour (slot 82; `public night` is
@@ -879,11 +889,12 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     Both display int(value × 100)`%`, Bad below 0.3. Yield's tooltip has Environment, Farmers Skill (the clamped skill factor, `--` without workers)
     and the yield explanation, adding the crop-suitability warning below 0.15. Growth's tooltip has normal growth hours, Environment Effect
     (omitted for hydroponics), Power (consumers), No Water (state 0), and actual hours int(growth time / rate), `-` at zero rate.
-    After building Condition, the yellow bars are `Growing` (clamp((growth − plant start)/(1 − plant start), −0.5, 1), percent rounded with
+    After building Condition, the bars are `Growing` (clamp((growth − plant start)/(1 − plant start), −0.5, 1), percent rounded with
     floor(x + 0.5), `--` at fertility <= 0.01), `Plant Condition` (clamp(1 − death/death threshold, 0, 1), floored percent),
     `Number of Plants` (layout count − harvested, fill remaining/count), and `Time left to harvest`. The last is hidden/disabled while growth <= 1
     or death >= threshold; otherwise hours = harvest time × max(2 − growth, 0) + death time × (threshold − (growth >= 2 ? death : 0)), floored,
-    with `hr`/`hrs`. Its fill is hours/(harvest time + death time × threshold), zero when drought death time > 0 and the first water input level is 0.
+    with `hr`/`hrs`. Its yellow layer is hours/(harvest time + death time × threshold); the green one over it is the same, or zero when
+    drought death time > 0 and the first water input level is 0 (a dry crop's bar is yellow).
     Meitou: `FarmPanel`, `FarmView` (immutable crop data, planting start, average farmer skill and water level); no simulation/save formula changes.
     No owner test (**Observed**, decompile: `FUN_1400e21a0` gates the bars on the build state's complete flag alone, `FUN_1402ffeb0` tests no owner):
     a town's farm, well or other producer shows its stats and bars on a left click as on its Loot order (`BuildingSelection.PanelMachine`, its
