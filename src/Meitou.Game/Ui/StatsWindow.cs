@@ -167,7 +167,7 @@ sealed class StatsWindow(PlayerInterface player)
             float rowHeight = RowHeight(column, panel);
             Scroll(column, panel, rowHeight);
             var rows = new StatColumn(controls, panel, name, player.UiScale, rowHeight, attributeInk, _firstLine[column]);
-            rows.Add(column, lead, statInk);
+            rows.Add(column, lead, statInk, stat => WrapsLabel(column, stat, panel));
             rows.AddArrows(_hiddenLines[column]);
         }
 
@@ -177,13 +177,13 @@ sealed class StatsWindow(PlayerInterface player)
     /// <summary>
     /// A column's row height (<see cref="ColumnScroll.RowHeight"/>); a column of more lines than it shows scrolls (<see cref="StatsWheel"/>).
     /// </summary>
-    float RowHeight(int column, UiControl panel) => ColumnScroll.RowHeight(Lines(column), panel.Bounds.Height, player.UiScale);
+    float RowHeight(int column, UiControl panel) => ColumnScroll.RowHeight(Lines(column, panel), panel.Bounds.Height, player.UiScale);
 
     /// <summary>
     /// A column's lines: the game's rows and headings, then the code mods' skills and group headings.
     /// </summary>
-    static int Lines(int column) =>
-        column == 0 ? VanillaLines(0) : VanillaLines(column) + ModSkills.Lines(ModSkills.All, (SkillColumn)column);
+    int Lines(int column, UiControl panel) =>
+        column == 0 ? VanillaLines(0, panel) : VanillaLines(column, panel) + ModSkills.Lines(ModSkills.All, (SkillColumn)column);
 
     /// <summary>
     /// How far <paramref name="column"/> may scroll at <paramref name="rowHeight"/>: the lines the panel cannot show, its first line kept within
@@ -192,7 +192,7 @@ sealed class StatsWindow(PlayerInterface player)
     void Scroll(int column, UiControl panel, float rowHeight)
     {
         int shown = ColumnScroll.Shown(panel.Bounds.Height, rowHeight);
-        _hiddenLines[column] = column == 0 ? 0 : Math.Max(0, Lines(column) - shown);
+        _hiddenLines[column] = column == 0 ? 0 : Math.Max(0, Lines(column, panel) - shown);
         _firstLine[column] = Math.Clamp(_firstLine[column], 0, _hiddenLines[column]);
         _scrolledPanels[column] = _hiddenLines[column] > 0 ? panel.Bounds : null;
     }
@@ -200,12 +200,21 @@ sealed class StatsWindow(PlayerInterface player)
     /// <summary>
     /// The lines the game's rows of <paramref name="column"/> take: its stats, the two-line ones once more, and its headings.
     /// </summary>
-    static int VanillaLines(int column) => StatPanels[column].Length + StatPanels[column].Count(WrapsLabel) + StatHeadings[column].Length;
+    int VanillaLines(int column, UiControl panel) =>
+        StatPanels[column].Length + StatPanels[column].Count(stat => WrapsLabel(column, stat, panel)) + StatHeadings[column].Length;
 
     /// <summary>
-    /// Whether a stat's label is long enough to take two lines.
+    /// Whether a skill's label is wider than its place beside the value in <paramref name="panel"/>, so it takes two lines; the attributes' never
+    /// do. Measured in the label's font, so a label that fits stays one line in every language and scale ("Crossbow smith" stood alone in a
+    /// two-line row, #2091).
     /// </summary>
-    static bool WrapsLabel(StatsEnumerated stat) => stat is StatsEnumerated.FriendlyFire or StatsEnumerated.SmithingBow;
+    bool WrapsLabel(int column, StatsEnumerated stat, UiControl panel)
+    {
+        if (column == 0 || player.UiPainter is not { } painter) return false;
+
+        float width = StatColumn.LabelWidth(panel.Bounds.Width, player.UiScale);
+        return painter.MeasureText(StatColumn.SkillFont, StatLabel(stat), player.Height, 0, player.StandardPixels).Width > width;
+    }
 
     /// <summary>
     /// One column's rows as they are laid down from the panel's top: the game's stats under their headings, then the code mods' skills of the
@@ -215,6 +224,11 @@ sealed class StatsWindow(PlayerInterface player)
     sealed class StatColumn(List<UiControl> controls, UiControl panel, string name, float scale, float rowHeight, string attributeInk,
         int firstLine)
     {
+        /// <summary>
+        /// The skill rows' font.
+        /// </summary>
+        public const string SkillFont = "Kenshi_StandardFont_Medium";
+
         /// <summary>
         /// The clip of every row: the panel within its own clip.
         /// </summary>
@@ -228,12 +242,12 @@ sealed class StatsWindow(PlayerInterface player)
         /// <summary>
         /// Adds the column's rows for <paramref name="lead"/>.
         /// </summary>
-        public void Add(int column, Simulation.CharacterSnapshot? lead, string statInk)
+        public void Add(int column, Simulation.CharacterSnapshot? lead, string statInk, Func<StatsEnumerated, bool> wraps)
         {
             for (int i = 0; i < StatPanels[column].Length; i++)
             {
                 foreach (var heading in StatHeadings[column].Where(h => h.Before == i)) AddHeading($"{name}-heading-{i}", heading.Caption);
-                AddStat(column, i, lead, statInk);
+                AddStat(column, i, lead, statInk, wraps(StatPanels[column][i]));
             }
 
             foreach (var (index, heading) in ModSkills.Listed(ModSkills.All, (SkillColumn)column))
@@ -282,14 +296,13 @@ sealed class StatsWindow(PlayerInterface player)
         /// <summary>
         /// The game's stat <paramref name="i"/> of the column: its label and whole level.
         /// </summary>
-        void AddStat(int column, int i, Simulation.CharacterSnapshot? lead, string statInk)
+        void AddStat(int column, int i, Simulation.CharacterSnapshot? lead, string statInk, bool wrapLabel)
         {
             var stat = StatPanels[column][i];
             string id = ((int)stat).ToString(CultureInfo.InvariantCulture), action = "stat:" + id;
             string label = column == 0 ? StatLabel(stat).ToUpperInvariant() : StatLabel(stat);
-            string font = column == 0 ? "Kenshi_PaintedTextFont_Medium" : "Kenshi_StandardFont_Medium";
+            string font = column == 0 ? "Kenshi_PaintedTextFont_Medium" : SkillFont;
             string colour = column == 0 ? attributeInk : statInk;
-            bool wrapLabel = WrapsLabel(stat);
             Text($"{name}-label-{i}", label, font, colour, "Left VCenter", action, wrap: wrapLabel);
 
             // The whole level, truncated like the next-level bar's split (rounding showed 12.5 as 13 with the bar at 50 %, #514).
@@ -305,8 +318,8 @@ sealed class StatsWindow(PlayerInterface player)
         {
             string action = "stat:" + ModSkillPrefix + index.ToString(CultureInfo.InvariantCulture);
             string level = MathF.Floor(lead?.ModSkills.ElementAtOrDefault(index) ?? 0).ToString("0", CultureInfo.InvariantCulture);
-            Text($"{name}-mod-label-{index}", Loc.Tr(ModSkills.All[index].Label), "Kenshi_StandardFont_Medium", statInk, "Left VCenter", action);
-            Text($"{name}-mod-value-{index}", level, "Kenshi_StandardFont_Medium", statInk, "Right VCenter", action);
+            Text($"{name}-mod-label-{index}", Loc.Tr(ModSkills.All[index].Label), SkillFont, statInk, "Left VCenter", action);
+            Text($"{name}-mod-value-{index}", level, SkillFont, statInk, "Right VCenter", action);
             _y += rowHeight;
         }
 
@@ -326,14 +339,24 @@ sealed class StatsWindow(PlayerInterface player)
             // Runtime category titles are larger than the surrounding standard text.
             if (heading) properties["FontPixels"] = Math.Max(8, (int)MathF.Round(18 * scale)).ToString(CultureInfo.InvariantCulture);
             bool value = align.StartsWith("Right", StringComparison.Ordinal);
-            float valueWidth = 32 * scale;
+            float valueWidth = ValueWidth(scale);
             controls.Add(new(controlName, action.Length > 0 ? "Button" : "TextBox",
                 new(panel.Bounds.X + (heading ? 5 * scale : value ? panel.Bounds.Width - valueWidth : 0), _y - (heading ? 2 * scale : 0),
-                    heading ? panel.Bounds.Width - 5 * scale : value ? valueWidth : Math.Max(0, panel.Bounds.Width - valueWidth - 4 * scale),
+                    heading ? panel.Bounds.Width - 5 * scale : value ? valueWidth : LabelWidth(panel.Bounds.Width, scale),
                     heading ? 24 * scale : rowHeight * (wrap ? 2 : 1)), caption, action, "", true,
                 properties,
                 Vector4.Zero, Pickable: action.Length > 0, Clip: _clip));
         }
+
+        /// <summary>
+        /// A row's value width at the right of the panel.
+        /// </summary>
+        static float ValueWidth(float scale) => 32 * scale;
+
+        /// <summary>
+        /// A row's label width in a panel <paramref name="panelWidth"/> wide: left of the value, with a gap.
+        /// </summary>
+        public static float LabelWidth(float panelWidth, float scale) => Math.Max(0, panelWidth - ValueWidth(scale) - 4 * scale);
     }
 
     /// <summary>

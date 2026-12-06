@@ -856,6 +856,27 @@ public sealed class SightMap
     public int FloorAt(string building, Vector3 at) => _roomOf.TryGetValue(building, out int r) ? _rooms[r].Volume.FloorAt(at) : 0;
 
     /// <summary>
+    /// The room (<see cref="PlaceAt"/>'s numbering) of the building holding <paramref name="site"/>, found by its parent building rather than its
+    /// position (a saved origin can lie under its floor or in a wall, #1811); -1 when it has no parent or the map holds no room for it.
+    /// </summary>
+    public int RoomOfSite(Construction.BuildSite site) =>
+        site.Parent is { } parent && _roomOf.TryGetValue(ParentKey(site, parent), out int room) ? room : -1;
+
+    /// <summary>
+    /// Whether <paramref name="place"/> (<see cref="PlaceAt"/>'s numbering) is the room of the building holding <paramref name="site"/>; true for a
+    /// site outside any building or in one the map holds no room for. A worker measures to a site's footprint hull, the stand-in for the original's
+    /// touching its collision, only from its room, as no touching happens through a wall, and its ring-searched work spot keeps to the room: the
+    /// terrain beside a house's wall lies within its ground floor's height limit, and builders built an indoor piece from outside the wall (#2038).
+    /// </summary>
+    public bool InRoomOfSite(Construction.BuildSite site, int place)
+    {
+        if (!Construction.SiteReach.InBuilding(site)) return true;
+
+        int room = RoomOfSite(site);
+        return room < 0 || place == room;
+    }
+
+    /// <summary>
     /// The height of floor <see cref="Construction.BuildSite.Floor"/> of the building holding <paramref name="site"/> at its X/Z position, or null
     /// when the map holds no room or no floor surface there (used by construction so a ceiling-mounted site targets its own floor rather than the
     /// slab directly above the ceiling).
@@ -899,6 +920,13 @@ public sealed class SightMap
     /// that building, else none.
     /// </summary>
     public bool HasRoom(string building) => _roomOf.ContainsKey(building);
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies in the indoor volume of <paramref name="building"/>, widened by <paramref name="margin"/>
+    /// (<see cref="InteriorVolume.Contains"/>); false when the map holds none for it.
+    /// </summary>
+    public bool InRoomOf(string building, Vector3 at, float margin) =>
+        _roomOf.TryGetValue(building, out int room) && _rooms[room].Volume.Contains(at, margin);
 
     /// <summary>
     /// The <see cref="TownBuilding.Key"/> of the building the character is <see cref="Inside"/>; null outdoors or on top.

@@ -334,13 +334,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         noise > 0 && distance < noise ? HearOdds * (1 - distance * distance / (noise * noise)) : 0;
 
     /// <summary>
-    /// Of the player's side (the original's <c>isWithThePlayer</c> <c>FUN_140856bc0</c>): the player's faction. Engine: its owner path (a slave's or
-    /// pet's) is not modelled.
-    /// </summary>
-    internal static bool PlayerSide(World world, CharacterCold? c) =>
-        c is not null && (c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction);
-
-    /// <summary>
     /// Whether <paramref name="listener"/> hears <paramref name="target"/> this look (<c>SensoryData::canHear</c> <c>FUN_140857500</c>,
     /// docs/game/perception.md "Hearing"), asked only when sight failed. Both of the player's side: heard within <see cref="PlayerHearRange"/>,
     /// nothing else. Else a target neither moving nor in combat mode is not heard; the building rules (<see cref="HearPlace"/>) scale the noise
@@ -360,7 +353,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         ref readonly var other = ref table.Previous[target];
         var tc = table.Cold(target);
         float d2 = Vector3.DistanceSquared(me.Position, other.Position);
-        if (PlayerSide(world, table.Cold(listener)) && PlayerSide(world, tc))
+        if (world.Player.Includes(table.Cold(listener)) && world.Player.Includes(tc))
             return d2 < PlayerHearRange * PlayerHearRange;
 
         float speed = new Vector2(other.Velocity.X, other.Velocity.Z).Length();
@@ -417,7 +410,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (Rng.Float(roll) >= p) return false;
         if (!asleep || Rng.Float(Rng.Mix(roll + 1)) >= 0.5f) return true;
-        if (stealth >= 0 && PlayerSide(world, table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
+        if (stealth >= 0 && world.Player.Includes(table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
 
         return false;
     }
@@ -1186,7 +1179,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         list.RemoveRange(w, list.Count - w);
-        if (b.Witnessed.Count > 0) Rewitness(b, s.World);
+        if (b.Witnessed.Count > 0) Rewitness(b, s.World, s.Faction);
         VisitKin(ref s);
         VisitFighters(ref s);
         VisitShared(ref s);
@@ -1280,7 +1273,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // A full block may refuse it (SenseBlock.Cap, an engine choice): then there is no new entry to update. The witness function's
         // reaction forces this sense again (React → AttackTarget → Witness → Threaten), which without the entry recursed until the stack overflowed.
-        if (!Insert(b, b.LowerBound(target), entry, world.Tick)) return;
+        if (!Insert(b, b.LowerBound(target), entry, world.Tick, world.Characters.Previous[looker].Position)) return;
 
         // The new entry's perception update runs the witness function (FUN_140858f40 → FUN_1408580d0 → FUN_140854d10).
         world.SystemOf<Crime.CrimeSystem>()?.Sensed(world, looker, target);
@@ -1389,9 +1382,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The witnessed culprits still held (<see cref="SenseBlock.Witnessed"/>) that this look senses and whose crime is still pending go back on the
-    /// threats list after the look refilled it; a lapsed or dead one, or one whose crime ended, is dropped.
+    /// threats list after the look refilled it; a lapsed or dead one, or one whose crime ended, is dropped. A kidnapper still carrying off a body of
+    /// the looker's <paramref name="faction"/> is kept as one whose crime is pending (Meitou fix, <see cref="Kidnap.KidnapRescue.CarriesOff"/>).
     /// </summary>
-    static void Rewitness(SenseBlock b, World world)
+    static void Rewitness(SenseBlock b, World world, int faction)
     {
         var prev = world.Characters.Previous;
         int kept = 0;
@@ -1399,7 +1393,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         {
             var (id, until) = b.Witnessed[k];
             bool stands = until >= world.Tick && (uint)id.Slot < (uint)prev.Length && prev[id.Slot].Alive && prev[id.Slot].Generation == id.Generation;
-            if (!stands || world.Characters.Cold(id.Slot) is not { Pending: not null }) continue;
+            if (!stands || world.Characters.Cold(id.Slot) is not { } culprit) continue;
+            if (culprit.Pending is null && !Kidnap.KidnapRescue.CarriesOff(world, culprit, faction)) continue;
 
             // The witness function runs only for an entry this pass senses (FUN_1408593d0 calls FUN_1408580d0 when seen or heard).
             if (!b.TryGet(id, out var entry) || !entry.Now) continue;
@@ -1459,15 +1454,15 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = other.Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        Insert(s.Block, at, e, (long)s.Tick);
+        Insert(s.Block, at, e, (long)s.Tick, s.Eye);
         if (s.NewEnemy < 0 && IsEnemy(e)) s.NewEnemy = slot;
     }
 
     /// <summary>
     /// The kin of a look: the looker's squad mates, and every other character of the player for one of the player's, are sensed at each look outside
-    /// the gather's quota and may take the place of a stranger's entry in a full block (<see cref="Insert"/>). The original's sensed map has no bound
-    /// and no quota (<b>Verified</b>), and its protect goals (143, 15) read their mates in it; Meitou's engine caps would otherwise leave a mate
-    /// unsensed among the first strangers the grid hands the gather in a town, and nobody would come to its fight.
+    /// the gather's quota and may take the place of a bystander's or a farther ally's entry in a full block (<see cref="Room"/>). The original's
+    /// sensed map has no bound and no quota (<b>Verified</b>), and its protect goals (143, 15) read their mates in it; Meitou's engine caps would
+    /// otherwise leave a mate unsensed among the first strangers the grid hands the gather in a town, and nobody would come to its fight.
     /// </summary>
     static void VisitKin(ref Scan s)
     {
@@ -1496,7 +1491,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        bool kept = Insert(s.Block, at, e, (long)s.Tick, kin);
+        bool kept = Insert(s.Block, at, e, (long)s.Tick, s.Eye, kin);
         enemy = IsEnemy(e);
         if (s.NewEnemy < 0 && enemy) s.NewEnemy = slot;
 
@@ -1523,7 +1518,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The fights of a look: every character in a fight within the look's reach (the sight range, or the noise reach) is sensed at each look outside
-    /// the gather's quota and may take the place of a stranger's entry in a full block, an enemy also an ally's (<see cref="Insert"/>). The original's
+    /// the gather's quota and may take the place of a bystander's entry in a full block, an enemy also an ally's (<see cref="Room"/>). The original's
     /// sensed map has no bound (<b>Verified</b>), and the goals that join other people's fights (34, 15, 288, 143's attacker test, the attack on sight
     /// of a fighter) read the fighter and its victim in it; with Meitou's caps both could be missed among the first strangers of a crowd. The looker's
     /// own squad mates were visited as kin already.
@@ -1542,29 +1537,24 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             if (s.Squad >= 0 && c.SquadId == s.Squad || onlyEnemies && c.Faction == s.Faction) continue;
             if (!VisitKin(ref s, slot, prev[slot].Generation, out bool enemy)) continue;
 
-            // Refused: an enemy finds the block full of enemies and knocked-out characters, so no one else has room; after anyone else only an
-            // enemy may still get in, and the looker's own faction never is one.
+            // Refused: an enemy finds the block full of standing enemies, so no one else has room; after anyone else only an enemy may still get
+            // in, and the looker's own faction never is one.
             if (enemy) break;
             onlyEnemies = true;
         }
     }
 
     /// <summary>
-    /// Puts a new entry at <paramref name="at"/>; with the block full the entry sensed longest ago (before <paramref name="tick"/>) makes room, else
-    /// the new one is not kept. With every entry sensed at this look, a kin or enemy entry takes the place of a neutral stranger and an enemy that
-    /// of an ally (the first one, in slot order; engine choice, docs/game/perception.md "Senses": a squad of more than <see cref="SenseBlock.Cap"/>
-    /// would otherwise fill its mates' blocks with one another and never sense the enemy it fights).
+    /// Puts a new entry at <paramref name="at"/>; with the block full another entry makes room (<see cref="Room"/>), else the new one is not kept.
+    /// <paramref name="eye"/>: the looker's position, which the room's choice measures the entries from.
     /// </summary>
-    static bool Insert(SenseBlock b, int at, in SenseEntry e, long tick, bool kin = false)
+    static bool Insert(SenseBlock b, int at, in SenseEntry e, long tick, Vector3 eye, bool kin = false)
     {
         var list = b.EntryList;
 
         if (list.Count >= SenseBlock.Cap)
         {
-            int room = Oldest(list, tick);
-            bool enemy = IsEnemy(e);
-            if (room < 0 && (kin || enemy)) room = FirstTagged(list, SenseTag.Ally | SenseTag.Enemy | SenseTag.Ko, SenseTag.None);
-            if (room < 0 && enemy) room = FirstTagged(list, SenseTag.Enemy, SenseTag.Ally);
+            int room = Room(list, e, tick, eye, kin);
             if (room < 0) return false;
 
             list.RemoveAt(room);
@@ -1573,6 +1563,26 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         list.Insert(at, e);
         return true;
+    }
+
+    /// <summary>
+    /// The entry a new one replaces in a full block (engine choice, docs/game/perception.md "Senses"): the one sensed longest ago (before
+    /// <paramref name="tick"/>); with every entry sensed at this look, for a kin or enemy entry the farthest bystander (a neutral stranger, or a
+    /// knocked-out character that is no ally), then for an enemy the farthest ally and for a kin the farthest ally farther than itself. -1: none.
+    /// A squad of more than <see cref="SenseBlock.Cap"/> would otherwise fill its mates' blocks with one another and never sense the enemy it
+    /// fights; and in a battle the enemies would push out the nearest squad mates while far allies and downed enemies kept their places, so nobody
+    /// came to a mate's fight (#2041).
+    /// </summary>
+    static int Room(List<SenseEntry> list, in SenseEntry e, long tick, Vector3 eye, bool kin)
+    {
+        int room = Oldest(list, tick);
+        bool enemy = IsEnemy(e);
+        if (room >= 0 || !kin && !enemy) return room;
+
+        room = Farthest(list, eye, allies: false, beyond: -1);
+        if (room >= 0) return room;
+
+        return Farthest(list, eye, allies: true, beyond: enemy ? -1 : Vector3.DistanceSquared(e.Place, eye));
     }
 
     /// <summary>
@@ -1593,15 +1603,28 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// The index of the first entry with none of the tags <paramref name="none"/> and, unless <paramref name="any"/> is empty, one of
-    /// <paramref name="any"/>; -1 when there is none.
+    /// The index of the entry farthest from <paramref name="eye"/> (by where it was last sensed) among the allies, or with <paramref name="allies"/>
+    /// false the bystanders (no ally and no enemy that stands: a neutral stranger, or anyone knocked out who is no ally), whose squared distance is
+    /// above <paramref name="beyond"/>; -1 when there is none.
     /// </summary>
-    static int FirstTagged(List<SenseEntry> list, SenseTag none, SenseTag any)
+    static int Farthest(List<SenseEntry> list, Vector3 eye, bool allies, float beyond)
     {
+        int farthest = -1;
+        float best = beyond;
         for (int k = 0; k < list.Count; k++)
-            if ((list[k].Tags & none) == 0 && (any == SenseTag.None || (list[k].Tags & any) != 0)) return k;
+        {
+            var tags = list[k].Tags;
+            bool ally = (tags & SenseTag.Ally) != 0;
+            if (allies ? !ally : ally || IsEnemy(list[k])) continue;
 
-        return -1;
+            float d2 = Vector3.DistanceSquared(list[k].Place, eye);
+            if (d2 <= best) continue;
+
+            farthest = k;
+            best = d2;
+        }
+
+        return farthest;
     }
 
     #endregion
@@ -1773,7 +1796,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.World.View is not { } view) return true;
 
         var prev = s.Table.Previous;
-        return PlayerSide(s.World, s.Table.Cold(target)) || MedicalClock.OnScreen(view, prev[s.Self].Position) || MedicalClock.OnScreen(view, targetAt);
+        return s.World.Player.Includes(s.Table.Cold(target))
+            || MedicalClock.OnScreen(view, prev[s.Self].Position)
+            || MedicalClock.OnScreen(view, targetAt);
     }
 
     /// <summary>
@@ -1848,7 +1873,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool Regards(ref Scan s, int slot, CharacterCold c, Vector3 at, out bool diplomat)
     {
         bool enemy = RegardsEnemy(ref s, slot, c, at);
-        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !PlayerSide(s.World, s.Cold));
+        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.World.Player.Includes(s.Cold));
         return enemy;
     }
 
@@ -2191,7 +2216,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var town = AiSystem.TownAt(towns, world, prev[slot].Position);
         if (town.IsNone) return CharacterId.None;
 
-        int owner = town.Site >= 0 && town.Site < towns.SiteFactions.Count ? towns.SiteFactions[town.Site] : -1;
+        int owner = towns.FactionOfSite(town.Site);
         var fights = Combat ?? world.SystemOf<CombatSystem>();
         var scan = NewScan(world, slot, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null, keepSenses: false, FoeFinder.TroubleMakers);
         scan.Pending = pending;
@@ -2420,7 +2445,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (employerSide) return false;
 
         // An enemy with diplomatic status is sensed NEUTRAL (Regards): only 21, which takes neutrals too, still finds it.
-        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !PlayerSide(s.World, s.Cold));
+        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.World.Player.Includes(s.Cold));
         bool taken = neutrals ? enemy || IsNeutral(s.Relations, s.Faction, seenAs) : enemy && !diplomat;
         return taken && !FinderDrops(ref s, c);
     }

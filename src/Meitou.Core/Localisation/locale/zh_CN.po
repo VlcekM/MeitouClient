@@ -5137,12 +5137,6 @@ msgstr "可以收获"
 msgid "Idle"
 msgstr "闲置"
 
-msgid "Output:"
-msgstr "产出："
-
-msgid "Charge:"
-msgstr "电量："
-
 msgid "Low power"
 msgstr "电力不足"
 
@@ -6633,18 +6627,6 @@ msgstr "优先"
 msgid "Important"
 msgstr "重要"
 
-#. machine-translated
-msgid "Rename"
-msgstr "重命名"
-
-#. machine-translated
-msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
-msgstr "给建筑起一个自己的名字，显示在它的面板、库存以及使用它的工作中。"
-
-#. machine-translated
-msgid "Leave it empty for the building's own name."
-msgstr "留空则使用建筑原本的名字。"
-
 msgid "Take off Shackles"
 msgstr "取下镣铐"
 
@@ -6948,6 +6930,22 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "与绑架者战斗"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "你的角色一旦看到劫掠者或奴隶贩子扛走你昏迷的角色，就会与之战斗。原版游戏中没有人会反应，劫掠者可以走进你的基地，当着所有人的面扛走受伤的角色。"
+
+#. machine-translated
+msgid "Followers fight back"
+msgstr "跟随者会还手"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "被命令跟随他人的角色在自己遭到攻击时会停止跟随并还手。原版游戏中，它会继续跟随并挨打，直到被跟随的人遭到攻击。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "仅在流血时显示“垂死”"
 
@@ -7102,6 +7100,12 @@ msgstr "无视环境台词直接交谈"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "即使旁人正在对某人说话，你也可以与其交谈。原版游戏中，在说话者讲完之前点击交谈没有任何反应。"
 
+msgid "Freed prisoners always thank you"
+msgstr "获释的囚犯总会道谢"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "刚和囚犯说完话就放他出来，他也会向你道谢，并在主动提出时加入你。原版游戏中，只要他的最后一句话还显示着，他就一言不发，被放出后呆站在原地。"
+
 msgid "Steady slave hunger"
 msgstr "奴隶饥饿度保持稳定"
 
@@ -7143,3 +7147,9 @@ msgstr "该小队右键拖动时以及跟随队长时使用的阵型。单击选
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "队长在前：小队跟随队长时，队长独自走在前面，阵型跟在其后。"
+
+msgid "Haulers carry full loads"
+msgstr "搬运工满载搬运"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机器已满的产出搬 5 个到仓库。Meitou：仓库放得下、工人拿得动多少就搬多少。"

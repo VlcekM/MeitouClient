@@ -710,7 +710,7 @@ public sealed partial class LockSystem
     {
         if (c.StaggeredUntil > world.Tick) return;   // a stagger interrupts the picking
 
-        var work = (world.Tick, door.Clips.Lockpick, PickPlayRate(Lockpicking.Skill(c)));
+        var work = PickWorkOf(world, c, door.Clips.Lockpick);
         var outcome = Picking.Step(world, s, door, world.TickSeconds, Crimes);
         if (outcome == PickOutcome.Sheathing) return;
 
@@ -729,6 +729,7 @@ public sealed partial class LockSystem
     /// </summary>
     void CutOnTheWay(World world, int s, CharacterCold c, Fixture door)
     {
+        StampCutWork(world, c, door.Clips.Lockpick);
         if (!Picking.CutLock(world, s, door, world.TickSeconds, Crimes)) return;
 
         world.EmitSound(SoundKind.Unlocked, s, world.Characters.Next[s].Position);

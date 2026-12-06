@@ -73,15 +73,15 @@ sealed class BuildingModButtons(PlayerInterface player)
     }
 
     /// <summary>
-    /// The mods' bars for <paramref name="focus"/> (none without a mod that adds any), as medical panel rows: the bar in the healed (yellow) layer, as
-    /// the game's own Condition bar.
+    /// The mods' bars for <paramref name="focus"/> (none without a mod that adds any), as medical panel rows: the bar in the green layer, as the
+    /// game's own Condition bar.
     /// </summary>
     internal IEnumerable<PlayerInterface.MedicalRow> Rows(BuildingSelection.SelectedBuilding focus)
     {
         if (!player.HasModBuildingRows) return [];
 
         return player.ModBuildingRows(Selected(focus), player.Session.CurrentSnapshot)
-            .Select(r => new PlayerInterface.MedicalRow(r.Name, 0, r.Fraction, 0, r.Value, "", false, r.Tooltip));
+            .Select(r => new PlayerInterface.MedicalRow(r.Name, r.Fraction, 0, 0, r.Value, "", false, r.Tooltip));
     }
 
     /// <summary>

@@ -8,6 +8,7 @@ using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using SquadMemoryData = Meitou.Simulation.Dialogue.SquadMemoryData;
@@ -135,40 +136,60 @@ public static partial class SaveCapture
         var builder = prepared ?? PrepareBase(data, loaded, options);
         var game = builder.Game;
         VariableSave.Strip(game);
-        s_memoryPass = new MemoryPass();
-        SavedKit.OwnerNotes = s_memoryPass.Owners;
-        SavedKit.Factions = data.Factions;
+        try
+        {
+            s_memoryPass = new MemoryPass();
+            SavedKit.OwnerNotes = s_memoryPass.Owners;
+            SavedKit.Factions = data.Factions;
 
-        WriteCamera(game, world, data, clock, options);
-        var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
-        WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
-        var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
-        s_memoryPass.TownHands = TownHands(game, data, outposts);
-        var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
-        var written = WritePlayerSquads(builder, world, data, loaded, options, clock, buildings, races);
-        WriteSelection(game, world, written);
-        WriteUniques(game, world, written);
+            WriteCamera(game, world, data, clock, options);
+            var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
+            WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
+            var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
+            s_memoryPass.TownHands = TownHands(game, data, outposts);
+            var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
+            var written = WritePlayerSquads(builder, world, data, loaded, options, clock, buildings, races);
+            WriteSelection(game, world, written);
+            WriteUniques(game, world, written);
 
-        // The NPC platoons: the save's as they are now, and the population's own squads in the world as new platoons (docs/simulation.md "Saves").
-        var fresh = WriteNpcPlatoons(builder, world, data, loaded, options, clock, buildings, races);
+            // The NPC platoons: the save's as they are now, and the population's own squads in the world as new platoons
+            // (docs/simulation.md "Saves").
+            var fresh = WriteNpcPlatoons(builder, world, data, loaded, options, clock, buildings, races);
 
-        // The war states name the campaign platoons by the handles they were just written with.
-        WriteWars(game, world, data, loaded, fresh, outposts);
-        WriteSeparated(game, world, loaded, fresh);
+            // The war states name the campaign platoons by the handles they were just written with.
+            WriteWars(game, world, data, loaded, fresh, outposts);
+            WriteSeparated(game, world, loaded, fresh);
 
-        // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
-        // or sector.
-        WriteWild(builder, world, data, options, clock, buildings, races, campItems);
-        WriteNestTowns(factionsPopulation);
+            // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
+            // or sector.
+            WriteWild(builder, world, data, options, clock, buildings, races, campItems);
+            WriteNestTowns(factionsPopulation);
 
-        options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
-        game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
-        game.TerrainPatches = world.Terrain.Write();
-        WriteMemories(game);
+            options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
+            game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
+            game.TerrainPatches = world.Terrain.Write();
+            game.MapPatches = world.Maps.Write();
+            WriteMemories(game);
 
-        // Last, as the variables keep their data string ids, whose numbers no later record may count from.
-        VariableSave.Write(game, world, data.Db);
-        return game;
+            // Last, as the variables keep their data string ids, whose numbers no later record may count from.
+            VariableSave.Write(game, world, data.Db);
+            return game;
+        }
+        finally
+        {
+            // A step that throws must not leave this thread's capture context to a later save or item write.
+            ClearCaptureContext();
+        }
+    }
+
+    /// <summary>
+    /// Drops the capture's thread-static context: the memory pass and the item writes' owner notes and factions.
+    /// </summary>
+    static void ClearCaptureContext()
+    {
+        s_memoryPass = null;
+        SavedKit.OwnerNotes = null;
+        SavedKit.Factions = null;
     }
 
     /// <summary>
@@ -381,9 +402,9 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(FcsRecord Record, string Prefix, CharacterId Target)> JobTargets = [];
         /// <summary>
-        /// The saved items whose <c>ownedby</c> names a character.
+        /// The saved items whose <c>ownedby</c> names a character, with their stolen marks.
         /// </summary>
-        public readonly List<(SaveItem Item, CharacterId Owner)> Owners = [];
+        public readonly List<(SaveItem Item, StolenMark Mark)> Owners = [];
         /// <summary>
         /// The handle a town of the world is written with (a placed town's as the save has it, a player town's as just written); null until the
         /// buildings are written.
@@ -499,10 +520,21 @@ public static partial class SaveCapture
         // Stolen items name the robbed character (`ownedby`); one not saved leaves the null handle the item was written with.
         SavedKit.OwnerNotes = null;
         SavedKit.Factions = null;
-        foreach (var (item, owner) in pass.Owners)
+        foreach (var (item, mark) in pass.Owners)
         {
-            if (item.Written is { } record && pass.Handles.TryGetValue(owner, out var hand)) hand.Write(record, "ownedby");
+            if (item.Written is { } record && OwnerHandle(pass, mark) is { } hand) hand.Write(record, "ownedby");
         }
+    }
+
+    /// <summary>
+    /// The handle of the character a stolen mark names: by its state when the mark has it (a stored member has no id), else by its id; null when
+    /// that character was not written.
+    /// </summary>
+    static Hand? OwnerHandle(MemoryPass pass, StolenMark mark)
+    {
+        if (mark.Robbed is { } robbed) return pass.ColdHandles.TryGetValue(robbed, out var kept) ? kept : null;
+
+        return pass.Handles.TryGetValue(mark.Owner, out var hand) ? hand : null;
     }
 
     /// <summary>
@@ -2124,7 +2156,7 @@ public static partial class SaveCapture
         void MarkPools(FcsRecord record, int town, TownSite site, string templateId, bool roaming, TownBuilding? homeBuilding, string? package,
             bool slaveCreated, bool canRegenerate)
         {
-            int siteFaction = _data.SiteFactions.Count > town ? _data.SiteFactions[town] : -1;
+            int siteFaction = _data.FactionOfSite(town);
 
             // `sqt` is the town pool it counts against: 1 residents, bar squads and child slave platoons (FUN_140583a10), 2 roaming
             // (docs/formats/save.md "NPC platoons"). A template with `roaming military` is made in mode 2 even from a town's resident or slave list

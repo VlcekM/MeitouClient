@@ -6,6 +6,7 @@ using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
 using Meitou.Data.World;
 
+using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
@@ -1702,7 +1703,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// <summary>
         /// The native program.
         /// </summary>
-        public readonly NativeProg Program;
+        public readonly ReflectedProgram Program;
 
         /// <summary>
         /// The vertex layout of its one stream.
@@ -1730,7 +1731,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         public WaterProgram(IGpuContext gpu, NativeFrame frame, string vertex, string fragment, string name, PrimitiveType topology,
             ReadOnlySpan<LegacyProgram.Attribute?> attributes, GpuSetLayout constants)
         {
-            Program = new NativeProg(gpu, frame, vertex, fragment, name, constants);
+            Program = new ReflectedProgram(gpu, frame, vertex, fragment, name, FoliageShaders.InstanceLocation, constants);
             Layout = Program.Layout(attributes);
             Vertices = Program.Buffers(attributes, attributes.Length);
             Topology = topology;
@@ -1746,11 +1747,56 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
+    /// The install, BIOMES index colours and per-biome water parameters kept for live biome patch updates of <c>paramsA</c> and <c>paramsB</c>.
+    /// </summary>
+    readonly GameInstall _install;
+
+    /// <summary>
+    /// BIOMES record ids to index colours for <see cref="FollowBiomes"/>.
+    /// </summary>
+    readonly IReadOnlyDictionary<string, uint> _biomeColours;
+
+    /// <summary>
+    /// Per-biome water parameters by 24-bit index colour for <see cref="FollowBiomes"/>.
+    /// </summary>
+    readonly Dictionary<uint, BiomeWater> _waterBiomes;
+
+    /// <summary>
+    /// Fallback biome water parameters when a colour has no BIOMES entry.
+    /// </summary>
+    readonly BiomeWater _waterFallback;
+
+    /// <summary>
+    /// The biome land currently uploaded to the water parameter maps (null: the files' own).
+    /// </summary>
+    BiomeLand? _biomeLand;
+
+    /// <summary>
+    /// The biome patches last seen by <see cref="FollowBiomes"/>.
+    /// </summary>
+    MapPatches _biomesSeen = MapPatches.Empty(MapKind.Biome);
+
+    /// <summary>
+    /// Background biome derivation for the water parameter maps, or null.
+    /// </summary>
+    Task<WaterBiomeUpdate>? _biomeJob;
+
+    /// <summary>
+    /// Changed water parameter cells ready for upload on the render thread.
+    /// </summary>
+    sealed record WaterBiomeUpdate(BiomeLand? Land, int Side, List<(int X, int Z, Vector4[] A, Vector4[] B)> Cells);
+
+    /// <summary>
     /// Makes the ocean and shore field when asked, both programs (the grid with the Meitou waves), the bindless entries and the array stand-in.
     /// </summary>
-    WaterRenderer(IGpuContext gpu, SampledImage[] maps, Vector4 seaA, Vector4 seaB, Vector3 seaColour, int gridSegments, int oceanSize,
+    WaterRenderer(IGpuContext gpu, GameInstall install, IReadOnlyDictionary<string, uint> biomeColours, Dictionary<uint, BiomeWater> waterBiomes,
+        BiomeWater waterFallback, SampledImage[] maps, Vector4 seaA, Vector4 seaB, Vector3 seaColour, int gridSegments, int oceanSize,
         bool meitouWaves, bool shoreField)
     {
+        _install = install;
+        _biomeColours = biomeColours;
+        _waterBiomes = waterBiomes;
+        _waterFallback = waterFallback;
         // The ocean FFT and the shore field are seam-neutral; the faithful water (the quad) simply does not read them.
         _ocean = meitouWaves ? new OceanWaves(gpu, oceanSize) : null;
         _shore = shoreField ? new ShoreField(gpu) : null;
@@ -2135,10 +2181,30 @@ public sealed unsafe class WaterRenderer : IDisposable
         internal byte[] Foam = [];
 
         /// <summary>
+        /// The biome water parameters by index colour and the fallback biome, kept for live biome patches.
+        /// </summary>
+        internal Dictionary<uint, BiomeWater> Water = [];
+
+        /// <summary>
+        /// Fallback biome water parameters when a colour has no BIOMES entry.
+        /// </summary>
+        internal BiomeWater? Fallback;
+
+        /// <summary>
         /// Warnings for the log (missing files).
         /// </summary>
         internal readonly List<string> Messages = [];
     }
+
+    /// <summary>
+    /// The first water parameter vector (scale X, scale Y, invStrength, invOpacity) for <paramref name="w"/>.
+    /// </summary>
+    static Vector4 ParamsAOf(BiomeWater w) => new(w.Scale.X, w.Scale.Y, w.InvStrength, w.InvOpacity);
+
+    /// <summary>
+    /// The second water parameter vector (gloss, glow, distortion, 0) for <paramref name="w"/>.
+    /// </summary>
+    static Vector4 ParamsBOf(BiomeWater w) => new(w.Gloss, w.Glow, w.Distortion.X, 0);
 
     /// <summary>
     /// The CPU part of <see cref="Create"/>, on any thread (it makes no GPU resource).
@@ -2158,11 +2224,13 @@ public sealed unsafe class WaterRenderer : IDisposable
         var water = BiomeWater.ByIndex(db);
         var blend = TextureLoader.LoadImage(File.ReadAllBytes(TerrainMaps.BlendMapPath(install)));
         var fallback = BiomeWater.FromRecord(db.OfType(Data.Fcs.FcsRecordType.Biomes).First());
-        Vector4 A(BiomeWater w) => new(w.Scale.X, w.Scale.Y, w.InvStrength, w.InvOpacity);
-        Vector4 B(BiomeWater w) => new(w.Gloss, w.Glow, w.Distortion.X, 0);
+        s.Water = water;
+        s.Fallback = fallback;
         (s.BlendWidth, s.BlendHeight) = (blend.Width, blend.Height);
-        s.A = BiomeField.Bake(info, blend.Width, blend.Height, blend.Pixels, c => water.TryGetValue(c, out var w) ? A(w) : null, A(fallback));
-        s.B = BiomeField.Bake(info, blend.Width, blend.Height, blend.Pixels, c => water.TryGetValue(c, out var w) ? B(w) : null, B(fallback));
+        s.A = BiomeField.Bake(info, blend.Width, blend.Height, blend.Pixels,
+            c => water.TryGetValue(c, out var w) ? ParamsAOf(w) : null, ParamsAOf(fallback));
+        s.B = BiomeField.Bake(info, blend.Width, blend.Height, blend.Pixels,
+            c => water.TryGetValue(c, out var w) ? ParamsBOf(w) : null, ParamsBOf(fallback));
 
         s.Sea = OpenSea(s.A, s.B, blend.Width, blend.Height, s.Colour);
         Console.WriteLine($"sea       open-sea water: scale {s.Sea.A.X * 5000:0.#}, {s.Sea.A.Y * 5000:0.#}, gloss {s.Sea.B.X:0.##}, " +
@@ -2197,7 +2265,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         SampledImage riverMap = s.River is { } river
             ? SampledImage.Rgba8(gpu, s.RiverSize, s.RiverSize, river, repeat: false, mipmaps: false, "water river map")
             : SampledImage.Rgba8(gpu, 1, 1, [128, 128, 0, 0], repeat: false, mipmaps: false, "water river map");
-        return new WaterRenderer(gpu,
+        return new WaterRenderer(gpu, install, BiomeLand.ColoursOf(db), s.Water,
+            s.Fallback ?? BiomeWater.FromRecord(db.OfType(Data.Fcs.FcsRecordType.Biomes).First()),
             [Rgba(s.Colour, false, [0, 32, 64, 255], "water colour map"), Rgba(s.Flow, false, [128, 128, 0, 255], "water flow map"),
              Rgba(s.Normal, true, [128, 255, 128, 255], "water normal map"),
              SampledImage.Rgba32F(gpu, s.A, s.BlendWidth, s.BlendHeight, "water parameters a"), SampledImage.Rgba32F(gpu, s.B, s.BlendWidth,
@@ -2364,6 +2433,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal void PrepareFrame()
     {
+        FollowBiomes();
         if (Meitou && OceanInView) _ocean?.Record();   // the FFT only while water near enough to show its detail is in view
 
         // The interactive waves only while their switch is on and water within their reach can be in view.
@@ -2372,6 +2442,94 @@ public sealed unsafe class WaterRenderer : IDisposable
         {
             r.Record(_rippleHours, heights);
         }
+    }
+
+    /// <summary>
+    /// Follows live biome patches (docs/game/map-patches.md) by rebaking and uploading the changed cells of the water parameter maps A and B. Inert
+    /// with no biome patch in force.
+    /// </summary>
+    void FollowBiomes()
+    {
+        if (_biomeJob is { IsCompleted: true } job)
+        {
+            _biomeJob = null;
+            ApplyBiomeUpdate(job);
+        }
+        if (_biomeJob is not null) return;
+
+        var patches = TerrainEditLayer.Shared.Maps.Biome;
+        if (ReferenceEquals(patches, _biomesSeen)) return;
+
+        var before = _biomeLand;
+        _biomesSeen = patches;
+        _biomeJob = BackgroundWork.Run(() => PrepareBiomeUpdate(patches, before));
+    }
+
+    /// <summary>
+    /// Uploads the finished <paramref name="job"/>'s changed water parameter cells on the render thread.
+    /// </summary>
+    void ApplyBiomeUpdate(Task<WaterBiomeUpdate> job)
+    {
+        WaterBiomeUpdate result;
+        try
+        {
+            result = job.Result;
+        }
+        catch (AggregateException e)
+        {
+            Console.WriteLine($"warning   water biome patches: {e.InnerException?.Message ?? e.Message}");
+            return;
+        }
+
+        if (result.Cells.Count > 0 && _maps[3].Texture.Desc.Width == BiomeFiles.Grid && _maps[3].Texture.Desc.Height == BiomeFiles.Grid
+            && _maps[4].Texture.Desc.Width == BiomeFiles.Grid && _maps[4].Texture.Desc.Height == BiomeFiles.Grid)
+        {
+            using var batch = Gpu.Uploads.Begin();
+            foreach (var (cx, cz, a, b) in result.Cells)
+            {
+                var rect = new PixelRect(cx * result.Side, cz * result.Side, (uint)result.Side, (uint)result.Side);
+                batch.Write(_maps[3].Texture, 0, 0, rect, MemoryMarshal.AsBytes(a.AsSpan()));
+                batch.Write(_maps[4].Texture, 0, 0, rect, MemoryMarshal.AsBytes(b.AsSpan()));
+            }
+        }
+
+        _biomeLand = result.Land;
+    }
+
+    /// <summary>
+    /// Derives the biome land for <paramref name="patches"/> on a worker and bakes each changed cell's water parameter A and B rectangles.
+    /// </summary>
+    WaterBiomeUpdate PrepareBiomeUpdate(MapPatches patches, BiomeLand? before)
+    {
+        var land = BiomeLand.Of(_install, _biomeColours, patches);
+        var changed = BiomeLand.Changed(land, before);
+        if (changed.Count == 0) return new WaterBiomeUpdate(land, 0, []);
+
+        var files = (land ?? before)!.Files;
+        int side = files.PixelsPerCell;
+        var cells = new List<(int, int, Vector4[], Vector4[])>(changed.Count);
+        var blend = new byte[side * side * 4];
+        Span<uint> slots = stackalloc uint[BlendInfoFile.SlotsPerCell];
+        Vector4 fallbackA = ParamsAOf(_waterFallback), fallbackB = ParamsBOf(_waterFallback);
+        foreach (var (cx, cz) in changed)
+        {
+            if (land is not null)
+            {
+                land.CellBlend(cx, cz, blend);
+                land.CellSlots(cx, cz, slots);
+            }
+            else
+            {
+                files.CellBlend(cx, cz, blend);
+                files.CellSlots(cx, cz, slots);
+            }
+
+            var a = BiomeField.BakeCell(blend, slots, side, c => _waterBiomes.TryGetValue(c, out var w) ? ParamsAOf(w) : null, fallbackA);
+            var b = BiomeField.BakeCell(blend, slots, side, c => _waterBiomes.TryGetValue(c, out var w) ? ParamsBOf(w) : null, fallbackB);
+            cells.Add((cx, cz, a, b));
+        }
+
+        return new WaterBiomeUpdate(land, side, cells);
     }
 
 

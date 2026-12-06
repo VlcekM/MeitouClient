@@ -43,6 +43,17 @@ public sealed class SaveLoadOptions
     /// drawable look yet). Null: no look.
     /// </summary>
     public IAppearanceSource? Appearances { get; init; }
+
+    /// <summary>
+    /// The world's town placements: each one the save has no state of (a town its mod list lacked when it was made) is given a fresh state, as an
+    /// import gives it, so its pools, discovery and residents' town handles are kept from then on. Null: none given.
+    /// </summary>
+    public IReadOnlyList<Meitou.Data.World.TownPlacement>? Placements { get; init; }
+
+    /// <summary>
+    /// The level data whose town states hold the handles a fresh town state takes (<see cref="Placements"/>); null: new handles.
+    /// </summary>
+    public Meitou.Data.World.WorldLevelData? Levels { get; init; }
 }
 
 /// <summary>
@@ -72,6 +83,7 @@ public static class SaveLoader
             throw new InvalidOperationException("A save is loaded into a world that has not started and has no characters.");
 
         RestoreSeed(world, save);
+        AddLackingTowns(save, data, options);
         var camera = save.Camera;
         var loaded = new LoadedSave { Source = save, Clock = new SaveClock(camera.Day, camera.Hour, camera.Minute) };
         RestoreLastingIds(world, save, loaded);
@@ -120,6 +132,19 @@ public static class SaveLoader
     }
 
     /// <summary>
+    /// A fresh state for each placed town the save has none of (<see cref="SaveLoadOptions.Placements"/>), as an import gives it: without one nothing
+    /// of the town is kept (its pools' <c>started</c>, discovery, artifacts, its residents' <c>hometown</c>), so it makes its residents again at every
+    /// load beside the saved ones (#2047).
+    /// </summary>
+    static void AddLackingTowns(SaveGame save, PopulationData data, SaveLoadOptions options)
+    {
+        if (options.Placements is not { } placements) return;
+
+        var lacking = SaveImport.TownsLacking(save, placements);
+        if (lacking.Count > 0) SaveCapture.AddFreshTowns(new SaveBuilder(save), data, lacking, options.Levels);
+    }
+
+    /// <summary>
     /// Takes the world seed a Meitou save was made with.
     /// </summary>
     static void RestoreSeed(World world, SaveGame save)
@@ -146,13 +171,15 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The terrain patches the save keeps (docs/game/terrain-patches.md), before anything is stood on the ground. A save without the file has none; an
+    /// The terrain and map patches the save keeps (docs/game/terrain-patches.md, docs/game/map-patches.md), before anything is stood on the ground. A save without the file has none; an
     /// unreadable file gives none, with a note.
     /// </summary>
     static void RestoreTerrain(World world, SaveGame save, LoadedSave loaded)
     {
         if (!world.Terrain.Load(save.TerrainPatches))
             loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
+        if (!world.Maps.Load(save.MapPatches))
+            loaded.Notes.Add($"{SaveFolder.MapPatchesName} could not be read; the maps are as the world was made.");
     }
 
     /// <summary>
@@ -684,7 +711,7 @@ public static class SaveLoader
 
         // Town-bound platoons are the town's own: its residents, bar squads, slaves and farm animals. They stay home, and the town makes none of its
         // own.
-        int siteFaction = data.SiteFactions.Count > origin ? data.SiteFactions[origin] : -1;
+        int siteFaction = data.FactionOfSite(origin);
         // A code mod's spawn roams whatever its template is (ModPlatoonSave).
         bool modSpawn = ModPlatoonSave.Spawned(platoon.Record);
         bool travels = campaign || modSpawn
@@ -753,14 +780,7 @@ public static class SaveLoader
         int namedSite = HometownSite(platoon, context);
         if (namedSite >= 0 && (baseTown.Length == 0 || IsBaseTown(data.Sites[namedSite], baseTown))) return namedSite;
 
-        for (int i = 0; i < data.Sites.Count && baseTown.Length > 0; i++)
-        {
-            if (IsBaseTown(data.Sites[i], baseTown))
-            {
-                origin = i;
-                break;
-            }
-        }
+        if (baseTown.Length > 0) origin = NearestBaseTown(data, baseTown, platoon.Position);
 
         // A platoon of an older version of its town (its `basetown` a TOWN no placed town is now) stays its handle's, so its activation refuses it.
         if (origin < 0 && namedSite >= 0 && data.Db.Find(baseTown) is { Type: FcsRecordType.Town }) origin = namedSite;
@@ -768,6 +788,28 @@ public static class SaveLoader
             origin = homeSite;
 
         return origin;
+    }
+
+    /// <summary>
+    /// The placed town nearest to <paramref name="at"/> whose TOWN is <paramref name="baseTown"/>; -1 when none is. Engine choice for a platoon whose
+    /// <c>hometown</c> names no placed town: of several towns of one TOWN (the Waystations) the one it stands at, not the first listed, whose
+    /// residents it would be taken for while its own town made its residents again (#2047).
+    /// </summary>
+    static int NearestBaseTown(PopulationData data, string baseTown, Vector3 at)
+    {
+        int nearest = -1;
+        float best = float.MaxValue;
+        foreach (var site in data.Sites)
+        {
+            if (!IsBaseTown(site, baseTown)) continue;
+
+            float distance = Vector2.DistanceSquared(new Vector2(site.Position.X, site.Position.Z), new Vector2(at.X, at.Z));
+            if (distance >= best) continue;
+
+            (nearest, best) = (site.Index, distance);
+        }
+
+        return nearest;
     }
 
     /// <summary>

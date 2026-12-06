@@ -127,10 +127,10 @@ internal sealed class AssaultGoals(LockSystem locks)
 
         if (_locks.RouteState(world, from, to, Flat(pos), out var gate) == 1) return default;
 
-        if (gate is { } g && LockSystem.MainGateDoor(world, g.Building) is { } main && WantsGateBash(main.Door))
-            return PlanTarget.OfFixture(main.Door.Id, main.Spot.Centre);
+        var main = gate is { } g ? LockSystem.MainGateDoor(world, g.Building) : null;
+        if (main is { } m && WantsGateBash(m.Door) && !IsIgnored(world, cold, m.Door.Id)) return PlanTarget.OfFixture(m.Door.Id, m.Spot.Centre);
 
-        if (_locks.NearestWall(world, pos, from, town.PlayerTown) is { } wall)
+        if (_locks.NearestWall(world, pos, from, town.PlayerTown, cold) is { } wall)
             return PlanTarget.OfFixture(wall.Id, wall.Position);
 
         return default;
@@ -384,7 +384,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         if (!StillWanted(world, slot, c, act.Target)) return true;
         if (c.Bashing == act.Target.Fixture) return false;
 
-        lost = c.WalkEnd == WalkEnd.Failed;
+        lost = c.WalkEnd == WalkEnd.Failed || !AtTarget(world, slot, act.Target.Fixture, current: true);
         return true;
     }
 
@@ -405,11 +405,44 @@ internal sealed class AssaultGoals(LockSystem locks)
         if (isWall && LockSystem.LineOf(world, id) is not { Destroyed: false }) return false;
 
         LockSystem.DrawWeaponForBash(c);
-        TaskStart.Become(world, ask.Slot, CharacterTask.GoTo, TaskType.SmashBuilding, TaskSource.Goal);
+        WalkThere(world, ask.Slot, c, id, isWall);
         (c.Bashing, c.BashWall, c.BashErrand, c.BashTime) = (id, isWall, true, 0);
         _acting[ask.Slot] = new ActOut(ask.Id, target, isWall);
         return true;
     }
+
+    /// <summary>
+    /// Starts 272's walk (as 67 Running) to where the bash loop swings from: the gate leaf's stand spot on the walker's side, or the wall. The walk
+    /// needs its goal: a GoTo without one walks to the world's origin, and the bash loop, seeing a path, never sets its own (#2026).
+    /// </summary>
+    static void WalkThere(World world, int slot, CharacterCold c, string id, bool isWall)
+    {
+        var from = Flat(world.Characters.Next[slot].Position);
+        var goal = isWall ? WallGoal(world, id, from) : GateGoal(world, id, from);
+        var walk = new TaskRequest(CharacterTask.GoTo, TaskType.SmashBuilding, TaskSource.Goal)
+        {
+            Goal = goal,
+            Mode = MoveStart.Start(c, MoveStart.Running)
+        };
+
+        if (TaskStart.Start(world, slot, walk) == StartResult.NotEligible)
+            TaskStart.Become(world, slot, CharacterTask.Idle, TaskType.Idle, TaskSource.Goal);
+    }
+
+    /// <summary>
+    /// The stand spot <see cref="LockSystem.BashStandOff"/> out from gate door <paramref name="id"/>'s leaf on the side of
+    /// <paramref name="from"/>, as the bash loop walks to; the door's position without a leaf.
+    /// </summary>
+    static Vector2 GateGoal(World world, string id, Vector2 from)
+    {
+        var door = world.Fixtures.Find(id)!;
+        return world.Fixtures.DoorSpotOf(door) is { } spot ? LockSystem.GateStandSpot(spot, from) : Flat(door.Position);
+    }
+
+    /// <summary>
+    /// Wall <paramref name="id"/>'s position, as the smash loop walks to; <paramref name="from"/> when the wall is gone.
+    /// </summary>
+    static Vector2 WallGoal(World world, string id, Vector2 from) => world.Buildings.Find(id) is { } wall ? Flat(wall.Position) : from;
 
     /// <summary>
     /// Extracts the gate/wall target from the plan (prefers 272's target, else the first found target).
@@ -484,9 +517,9 @@ internal sealed class AssaultGoals(LockSystem locks)
             return 0;
         }
 
-        if (_acting.TryGetValue(ask.Slot, out var act) && act.Id == ask.Id && StillWanted(world, ask.Slot, cold, act.Target))
+        if (_acting.TryGetValue(ask.Slot, out var act) && act.Id == ask.Id && Keeps(world, ask.Slot, cold, act.Target))
             target = act.Target;
-        else if (_picks.TryGetValue(ask.Slot, out var pick) && pick.Id == ask.Id && StillWanted(world, ask.Slot, cold, pick.Target))
+        else if (_picks.TryGetValue(ask.Slot, out var pick) && pick.Id == ask.Id && Keeps(world, ask.Slot, cold, pick.Target))
             target = pick.Target;
         else
             target = PickTarget(world, cold, world.Characters.Previous[ask.Slot].Position);
@@ -545,20 +578,32 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// <summary>
     /// Whether the character in <paramref name="slot"/> stands within bash/smash reach of <paramref name="id"/>.
     /// </summary>
-    bool AtTarget(World world, int slot, string? id)
+    bool AtTarget(World world, int slot, string? id, bool current = false)
     {
         if (id is null) return false;
 
-        ref readonly var prev = ref world.Characters.Previous[slot];
+        ref readonly var hot = ref (current ? ref world.Characters.Next[slot] : ref world.Characters.Previous[slot]);
         if (world.Fixtures.Find(id) is { } door)
         {
             return world.Fixtures.DoorSpotOf(door) is { } spot
-                ? GatePlan.AtGate(prev, spot)
-                : Vector2.DistanceSquared(Flat(prev.Position), Flat(door.Position)) <= LockSystem.DoorWorkReach * LockSystem.DoorWorkReach;
+                ? GatePlan.AtGate(hot, spot)
+                : Vector2.DistanceSquared(Flat(hot.Position), Flat(door.Position)) <= LockSystem.DoorWorkReach * LockSystem.DoorWorkReach;
         }
 
-        return world.Buildings.Find(id) is { } wall && GatePlan.AtWall(world, _locks, wall, prev);
+        return world.Buildings.Find(id) is { } wall && GatePlan.AtWall(world, _locks, wall, hot);
     }
+
+    /// <summary>
+    /// Whether a target already planned or acted on stays the character's: still wanted and not in its unreachable-target ignore map.
+    /// </summary>
+    bool Keeps(World world, int slot, CharacterCold cold, in PlanTarget target)
+        => StillWanted(world, slot, cold, target) && !IsIgnored(world, cold, target.Fixture);
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is currently in <paramref name="cold"/>'s unreachable-target ignore map.
+    /// </summary>
+    static bool IsIgnored(World world, CharacterCold cold, string? id)
+        => id is not null && cold.IsIgnored(new IgnoreKey(id, default), world.Tick);
 
     /// <summary>
     /// Flat (X, Z) coordinates of a 3D point.

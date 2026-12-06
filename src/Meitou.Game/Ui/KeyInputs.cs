@@ -83,6 +83,11 @@ public sealed class UiKeyInput(UiKeyInputKind kind, Key key, IReadOnlyList<strin
 sealed class KeyInputs
 {
     /// <summary>
+    /// Diagnostic label for interface key handlers.
+    /// </summary>
+    static readonly UiHookDiagnostic InputDiagnostic = new("key input");
+
+    /// <summary>
     /// The handlers, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiKeyInput, bool> Handle)> _handlers = [];
@@ -106,21 +111,6 @@ sealed class KeyInputs
     /// Hands <paramref name="input"/> to the handlers in registration order until one takes it (true). A handler that throws is reported once and
     /// dropped.
     /// </summary>
-    public bool Handle(UiKeyInput input, Action<UiDiagnostic>? report)
-    {
-        foreach (var entry in _handlers.ToArray())
-        {
-            try
-            {
-                if (entry.Handle(input)) return true;
-            }
-            catch (Exception e)
-            {
-                _handlers.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, "key input (dropped)", e));
-            }
-        }
-
-        return false;
-    }
+    public bool Handle(UiKeyInput input, Action<UiDiagnostic>? report) =>
+        UiHookSources.Any(_handlers, InputDiagnostic, report, handle => handle(input));
 }

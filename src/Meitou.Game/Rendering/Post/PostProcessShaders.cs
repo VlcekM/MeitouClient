@@ -1280,6 +1280,9 @@ static class PostProcessShaders
         uniform float uSharpen;    // after TAA or DLSS (neither sharpens): the upscaler sharpness, 0 off
         uniform sampler2D uBloom;  // Meitou bloom: the linear scene convolved with the point spread function, at a quarter of its size
         uniform float uBloomStrength;   // its strength, 0 off
+        uniform sampler2D uFire;   // Meitou: the fire's light at the render size (ParticleRenderer.DrawFireLight): each flame's brightest channel as drawn, summed
+        uniform int uUseFire;      // 0: no fire in view, or the game's clamp (nothing to keep the fire out of)
+        uniform vec2 uFireOffset;  // the projection's jitter the fire was drawn with, in the picture's 0..1 (the upscaler's output has none)
         uniform vec4 uFilterR, uFilterG, uFilterB;   // photo mode's filter (PostOptions.PhotoFilter): each channel's weights and offset
         uniform float uFilterContrast;  // its contrast about mid-grey; 0: no filter
         uniform vec4 uVignette;         // the vignette's window centre (pixels), the distance to its corner (pixels), the strength; 0 off
@@ -1342,11 +1345,30 @@ static class PostProcessShaders
             return (K + span * (1.0 - exp(-(m - K) / span))) / (K + (1.0 - K) * (1.0 - exp(-(m - K) / (1.0 - K))));
         }
         vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+        // How much of a pixel's light is fire, 0 to 1: the fire's light over the scene's brightest channel (both before the exposure).
+        float fireShare(vec3 scene)
+        {
+            if (uUseFire == 0) return 0.0;
+            return clamp(texture(uFire, vUv + uFireOffset).r / max(max(scene.r, max(scene.g, scene.b)), 1e-4), 0.0, 1.0);
+        }
         // Hybrid between the game's clip and ACES: fades ACES in over 0..0.25 per channel so its linear-light toe does not crush dark colours,
         // keeping shadows near the clip and mid-tones / highlight roll-off unchanged (0.18 -> 0.17, 0.5 -> 0.49).
         vec3 hybrid(vec3 c)
         {
             return mix(clamp(c, 0.0, 1.0), aces(c * 0.7), uToneMix * smoothstep(vec3(0.0), vec3(0.25), c));
+        }
+        // The exposed scene through the look's curve; HDR output: the curve, its highlights lifted by what the HDR shoulder gives over the SDR one
+        // (1 under the knee, so the picture there is the SDR one). The game's clamp (uTone 0, SDR) is left to main's clip.
+        vec3 toneMapped(vec3 c)
+        {
+            float brightest = max(c.r, max(c.g, c.b));
+            if (uHdrPeak > 1.0 && uTone == 2) return aces(c) * hdrGain(brightest);
+            if (uHdrPeak > 1.0 && uTone == 3) return hybrid(c) * hdrGain(brightest);
+            if (uHdrPeak > 1.0) return hdrShoulder(c);
+            if (uTone == 1) return shoulder(c);
+            if (uTone == 2) return aces(c);
+            if (uTone == 3) return hybrid(c);
+            return c;
         }
         // Mid-pivot contrast about 0.5 that preserves 0 -> 0 and 1 -> 1 (Hermite S-curve on [0, 1], continuous slope above 1): a linear
         // (c - 0.5) * 1.05 + 0.5 subtracted 0.025 from black, clamping dark shadows and blood pools to 0.
@@ -1400,6 +1422,7 @@ static class PostProcessShaders
             vec2 adapted = uAuto != 0 ? texture(uAdapted, vec2(0.5)).rg : vec2(1.0);   // the clamped adapted luminance, the smoothed mean
             if (uAuto != 0) exposure *= max(EXPOSURE_KEY / adapted.r, 0.001);   // Kenshi's exposure: key over the adapted luminance
             vec3 raw = max(uSharpen > 0.0 && uSceneSize.x <= 0.0 ? sharpened(vUv) : sceneAt(vUv), 0.0);
+            float fire = fireShare(raw);
             // The bloom mixed in, not added: that share of every pixel's light moves into its neighbourhood, so a uniform image stays itself. In linear
             // light, before the exposure (a scale, which commutes with the gamma), then back to the scene's gamma.
             if (uBloomStrength > 0.0) raw = pow(mix(pow(raw, vec3(2.2)), max(bloomAt(vUv), 0.0), uBloomStrength), vec3(1.0 / 2.2));
@@ -1408,13 +1431,12 @@ static class PostProcessShaders
             if (uUseAo != 0) c *= ao;
             if (uNight > 0.0 && uAuto != 0) c = nightGrade(c, dot(raw, LUM601), adapted.g);
             float top = uHdrPeak > 1.0 ? uHdrPeak : 1.0;
-            // HDR output: the look's own curve, its highlights lifted by what the HDR shoulder gives over the SDR one (1 under the knee, so the picture there is the SDR one).
-            if (uHdrPeak > 1.0 && uTone == 2) c = aces(c) * hdrGain(max(c.r, max(c.g, c.b)));
-            else if (uHdrPeak > 1.0 && uTone == 3) c = hybrid(c) * hdrGain(max(c.r, max(c.g, c.b)));
-            else if (uHdrPeak > 1.0) c = hdrShoulder(c);
-            else if (uTone == 1) c = shoulder(c);
-            else if (uTone == 2) c = aces(c);
-            else if (uTone == 3) c = hybrid(c);
+            // Fire keeps the game's clip: its share of the pixel's light is added past the look's curve, which takes the rest. The curve rolls each
+            // channel off, which left a flame (additive sprites, their sum far over 1) pale where the game shows orange round a white core
+            // (docs/render-post.md "Colour, night and particles"). Without fire (share 0) this is the curve alone, an infinite texel included
+            // (0 times it is no number, which the clip would not turn white).
+            vec3 fireLight = fire > 0.0 ? fire * (uHdrPeak > 1.0 ? hdrShoulder(c) : c) : vec3(0.0);
+            c = toneMapped(c * (1.0 - fire)) + fireLight;
             c = clamp(c, 0.0, top);   // Kenshi has no tone curve: values over 1 clip (docs/formats/post-processing.md)
             if (uGrade != 0)
             {

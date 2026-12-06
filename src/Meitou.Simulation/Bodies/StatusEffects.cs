@@ -11,7 +11,10 @@ namespace Meitou.Simulation.Bodies;
 /// <param name="Modifiers">
 /// Its <see cref="StatusEffect.Modifiers"/> as they were at registration.
 /// </param>
-sealed record StatusEffectEntry(StatusEffect Effect, StatusEffectModifier[] Modifiers);
+/// <param name="Terms">
+/// Its <see cref="StatusEffect.Terms"/> as they were at registration.
+/// </param>
+sealed record StatusEffectEntry(StatusEffect Effect, StatusEffectModifier[] Modifiers, StatusEffectTerm[] Terms);
 
 /// <summary>
 /// The status effects code mods added, in registration order (docs/modding.md "Status effects"), the tick step that ends them and what the HUD
@@ -62,27 +65,41 @@ public static class StatusEffects
             return $"Status effect id '{effect.Id}' is taken.";
         if (effect.MaxStacks < 1) return "A status effect has at least 1 stack.";
         if (!Enum.IsDefined(effect.Stacking) || !Enum.IsDefined(effect.Tone)) return $"Status effect '{effect.Id}' has an unknown stacking or tone.";
-        if (effect.Modifiers is null || effect.Description is null) return $"Status effect '{effect.Id}' has a null list or description.";
+        if (effect.Modifiers is null || effect.Terms is null || effect.Description is null)
+            return $"Status effect '{effect.Id}' has a null list or description.";
 
-        return ModifierRefusal(effect);
+        return ModifierRefusal(effect) ?? TermRefusal(effect);
     }
 
     /// <summary>
-    /// Adds <paramref name="effect"/> after the others, with a copy of its stat amounts taken now; throws when <see cref="Refusal"/> refuses it.
+    /// Adds <paramref name="effect"/> after the others, with a copy of its stat amounts and terms taken now; throws when <see cref="Refusal"/>
+    /// refuses it.
     /// </summary>
-    public static void Add(StatusEffect effect) => Add(effect, [.. effect.Modifiers]);
+    public static void Add(StatusEffect effect)
+    {
+        if (Refusal(effect, []) is { } refusal) throw new ArgumentException(refusal, nameof(effect));
+
+        Add(effect, [.. effect.Modifiers], [.. effect.Terms]);
+    }
 
     /// <summary>
-    /// Adds <paramref name="effect"/> after the others with <paramref name="modifiers"/>, the copy of its stat amounts taken when the mod asked
-    /// (<c>ModContext.AddStatusEffect</c>), so a later change of the mod's list does nothing; throws when <see cref="Refusal"/> refuses it with them.
+    /// <see cref="Add(StatusEffect, StatusEffectModifier[], StatusEffectTerm[])"/> with a copy of the effect's terms taken now: the signature code
+    /// built before terms called.
     /// </summary>
-    public static void Add(StatusEffect effect, StatusEffectModifier[] modifiers)
+    public static void Add(StatusEffect effect, StatusEffectModifier[] modifiers) => Add(effect, modifiers, [.. effect.Terms]);
+
+    /// <summary>
+    /// Adds <paramref name="effect"/> after the others with <paramref name="modifiers"/> and <paramref name="terms"/>, the copies of its stat amounts
+    /// and terms taken when the mod asked (<c>ModContext.AddStatusEffect</c>), so a later change of the mod's lists does nothing; throws when
+    /// <see cref="Refusal"/> refuses it with them.
+    /// </summary>
+    public static void Add(StatusEffect effect, StatusEffectModifier[] modifiers, StatusEffectTerm[] terms)
     {
-        if (Refusal(effect with { Modifiers = modifiers }, []) is { } refusal) throw new ArgumentException(refusal, nameof(effect));
+        if (Refusal(effect with { Modifiers = modifiers, Terms = terms }, []) is { } refusal) throw new ArgumentException(refusal, nameof(effect));
 
         var byId = new Dictionary<string, StatusEffectEntry>(s_byId, StringComparer.Ordinal)
         {
-            [effect.Id] = new StatusEffectEntry(effect, modifiers),
+            [effect.Id] = new StatusEffectEntry(effect, modifiers, terms),
         };
         s_byId = byId;
         s_all = [.. s_all, effect];
@@ -122,6 +139,25 @@ public static class StatusEffects
             if (!storages.TryAdd(storage, m.Stat)) return SharedStorage(effect.Id, storages[storage], m.Stat);
             if (!float.IsFinite(m.Amount) || !float.IsFinite(m.Amount * effect.MaxStacks))
                 return $"Status effect '{effect.Id}': a modifier's amount, and that times its most stacks, must be finite.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Why <paramref name="effect"/>'s terms are refused: no target, an unknown operation, a race trait with an operation other than
+    /// <see cref="ModifierOp.Set"/>, two on one target and operation, or an amount not finite at the most stacks; null when none is.
+    /// </summary>
+    static string? TermRefusal(StatusEffect effect)
+    {
+        var seen = new HashSet<(ModifierTarget, ModifierOp)>();
+        foreach (var t in effect.Terms)
+        {
+            if (!t.Target.IsValid || !Enum.IsDefined(t.Op)) return $"Status effect '{effect.Id}': a term has no target or an unknown operation.";
+            if (t.Target.IsTrait && t.Op != ModifierOp.Set) return $"Status effect '{effect.Id}': a race trait takes ModifierOp.Set only.";
+            if (!seen.Add((t.Target, t.Op))) return $"Status effect '{effect.Id}': two terms change one target the same way; give one term.";
+            if (!float.IsFinite(t.Amount) || !float.IsFinite(t.At(effect.MaxStacks)))
+                return $"Status effect '{effect.Id}': a term's amount, and that at its most stacks, must be finite.";
         }
 
         return null;
@@ -169,7 +205,29 @@ public static class StatusEffects
 
         var table = world.Characters;
         for (int slot = 0; slot < table.HighWater; slot++)
-            if (table.Cold(slot)?.Stats is { EffectsOrNull.Count: > 0 } stats) stats.Effects.Tick(stats);
+        {
+            if (table.Cold(slot)?.Stats is not { EffectsOrNull.Count: > 0 } stats) continue;
+
+            if (!stats.Effects.TermsSet) stats.Effects.SetTerms(world, new CharacterId(slot, table.Next[slot].Generation));
+            stats.Effects.Tick(stats);
+        }
+    }
+
+    /// <summary>
+    /// Puts every held effect's <see cref="StatusEffect.Terms"/> on its character's modifier set, as a load reads only the stat amounts (the set is
+    /// the world's): at the world's start, before the systems are told it is ready, and on the step for a character read from a save later (a
+    /// platoon loaded on the way). Nothing without registered effects.
+    /// </summary>
+    internal static void SetTerms(World world)
+    {
+        if (s_all.Length == 0) return;
+
+        var table = world.Characters;
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            if (table.Cold(slot)?.Stats is { EffectsOrNull: { Count: > 0, TermsSet: false } effects })
+                effects.SetTerms(world, new CharacterId(slot, table.Next[slot].Generation));
+        }
     }
 
     /// <summary>

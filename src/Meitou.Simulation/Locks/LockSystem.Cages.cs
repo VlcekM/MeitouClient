@@ -231,13 +231,13 @@ public sealed partial class LockSystem
         if (!world.Fixtures.Release(world, prisoner, faction, crimes, jailer: true, reason)) return false;
         world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
+        var talk = world.SystemOf<Dialogue.DialogueSystem>();
         if (faction == world.Player.Faction && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)
-            Kidnap.ObedientSlave.Disobey(world, slave);
+            StayFree(world, talk, prisoner, slave);
 
         // The release message goes with Create_Character on the interface, for a player-faction prisoner with no slave state.
         if (world.Characters.Cold(p) is { IsPlayer: true, SlaveState: 0 })
             world.EmitSound(SoundKind.ReleasedFromPrison, p, world.Characters.Next[p].Position);
-        var talk = world.SystemOf<Dialogue.DialogueSystem>();
         bool books = crimes?.Factions.Books(faction) == true;
         if (world.Characters.TryResolveNext(releaser, out int r) && talk is not null)
         {
@@ -254,5 +254,16 @@ public sealed partial class LockSystem
         if (books || faction == world.Player.Faction) FreedPrisoner.Give(world, p);
 
         return true;
+    }
+
+    /// <summary>
+    /// <see cref="World.FreedSlaveFix"/>: the freed NPC slave stops obeying its owner and leaves its slave squad for one of its own, as DA 28's split
+    /// does (<see cref="Dialogue.DialogueSystem.Separate"/>). Its thanks line's <c>change AI</c> (<c>Escaping slave- run away solo</c>) then runs it
+    /// alone: left in the shop's slave squad, the package went to the squad, whose leader may still sit caged, so the freed slave stood (#2054).
+    /// </summary>
+    static void StayFree(World world, Dialogue.DialogueSystem? talk, CharacterId prisoner, CharacterCold slave)
+    {
+        Kidnap.ObedientSlave.Disobey(world, slave);
+        talk?.Separate(world, prisoner);
     }
 }

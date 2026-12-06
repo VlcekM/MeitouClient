@@ -26,6 +26,10 @@ public readonly record struct AnimationLayer(string Name, float Time, float Weig
     /// The animation library index of the record playing it (-1: none; see <see cref="Length"/>).
     /// </summary>
     public int Definition { get; init; } = -1;
+    /// <summary>
+    /// Whether the clip loops across <see cref="Length"/> (false for one-shot actions and combat techniques, which never wrap around their end).
+    /// </summary>
+    public bool Loops { get; init; } = true;
 }
 
 /// <summary>
@@ -160,9 +164,14 @@ public sealed record HudView(float Blood, float BloodCapacity, float Bleeding, f
     /// </summary>
     public float Fed { get; init; }
     /// <summary>
-    /// The race's <c>is robot</c>: the medical panel has no Hunger row.
+    /// The race's <c>is robot</c>: the medical panel shows Oil and skips the Hunger row unless <see cref="RaceHungerRate"/> is above 0.
     /// </summary>
     public bool Robot { get; init; }
+    /// <summary>
+    /// The race's <c>hunger rate</c> after modifiers (<see cref="Meitou.Data.Gameplay.Bodies.RaceData.HungerRate"/>): a robot race above 0 still
+    /// gets hungry and shows the Hunger row.
+    /// </summary>
+    public float RaceHungerRate { get; init; }
     /// <summary>
     /// The extended lines' tooltips; null when <see cref="Extended"/> is.
     /// </summary>
@@ -302,9 +311,13 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// </summary>
     public string Crafter { get; init; } = "";
     /// <summary>
-    /// The item's code-mod tag (<see cref="Items.ItemInstance.ModTag"/>; "" none), carried into the window's click tokens.
+    /// The item's shared code-mod mark (<see cref="Items.ItemInstance.ModTag"/>; "" none).
     /// </summary>
     public string ModTag { get; init; } = "";
+    /// <summary>
+    /// The item's code-mod marks as stored (<see cref="Items.ItemInstance.Tags"/>; "" none), carried into the window's click tokens.
+    /// </summary>
+    public string Tags { get; init; } = "";
     /// <summary>
     /// The item's model level (see <see cref="Company"/>).
     /// </summary>
@@ -359,6 +372,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Company = item.CompanyId,
             Crafter = item.Crafter,
             ModTag = item.ModTag,
+            Tags = item.Tags,
             Level = item.Level,
             Charges = item.Charges,
             MaxCharges = item.MaxCharges,

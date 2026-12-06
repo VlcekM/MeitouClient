@@ -219,7 +219,7 @@ public sealed partial class ProductionSystem
             var pieces = new Dictionary<string, (TownBuilding House, TownLayoutBuilding Piece, int Owner, int Site)>(StringComparer.Ordinal);
             foreach (var site in data.Sites)
             {
-                int owner = site.Index < data.SiteFactions.Count ? data.SiteFactions[site.Index] : -1;
+                int owner = data.FactionOfSite(site.Index);
                 foreach (var b in site.Buildings)
                 {
                     buildings[b.Key] = (b, owner, site.Index);
@@ -358,7 +358,7 @@ public sealed partial class ProductionSystem
         {
             if (!world.Fixtures.IsRegistered(site.Index) || !_townSitesMade.Add(site.Index)) continue;
 
-            int owner = site.Index < data.SiteFactions.Count ? data.SiteFactions[site.Index] : -1;
+            int owner = data.FactionOfSite(site.Index);
             foreach (var b in site.Buildings) WaitForMachines(b, owner);
         }
 
@@ -598,13 +598,6 @@ public sealed partial class ProductionSystem
             else if (mind.WorkOperate is not null && MachinePowered(world, m)) TownOperate(world, i, cold, m, dt);
         }
     }
-
-    /// <summary>
-    /// State 82 <c>gotInventoryRoomForResources</c> of a machine (<c>FUN_14059bd80</c>, <b>Verified</b>): the inventory or the worn backpack has room
-    /// for a unit of its output item.
-    /// </summary>
-    internal bool RoomForOutput(CharacterCold cold, Machine m) =>
-        m.Output is { } o && cold.Inventory is { } inv && _items.Create(o.Recipe.Item, 1) is { } unit && inv.HasRoomFor(unit);
 
     /// <summary>
     /// Whether a worker stands at the town building (<see cref="Ai.AiSystem.AtWorkplace"/>), idle or resting; in a world without the AI system

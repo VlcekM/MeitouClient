@@ -101,6 +101,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _fogRate = new FogRateImage(this);
         _upscaleExposure = new UpscaleExposure(this);
         _lateParticles = new LateParticles(this);
+        _fireLight = new FireLight(this);
         _merged = new MergedKernels(this);
     }
 
@@ -308,16 +309,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     sealed class CompositePass : FullscreenProgram
     {
         /// <summary>
-        /// The program's samplers <c>uScene</c>, <c>uAo</c>, <c>uAdapted</c>, <c>uBloom</c>.
+        /// The program's samplers <c>uScene</c>, <c>uAo</c>, <c>uAdapted</c>, <c>uBloom</c>, <c>uFire</c>.
         /// </summary>
-        public readonly SamplerSlot Scene, Ao, Adapted, Bloom;
+        public readonly SamplerSlot Scene, Ao, Adapted, Bloom, Fire;
         /// <summary>
         /// The program's uniforms <c>uAuto</c>, <c>uExposure</c>, <c>uUseAo</c>, <c>uDither</c>, <c>uSceneSize</c>, <c>uSharpen</c>, <c>uTone</c>,
         /// <c>uToneMix</c>, <c>uGrade</c>, <c>uSaturation</c>, <c>uContrast</c>, <c>uNight</c>, <c>uBalance</c>, <c>uBloomStrength</c>,
-        /// <c>uHdrPeak</c>.
+        /// <c>uHdrPeak</c>, <c>uUseFire</c>, <c>uFireOffset</c>.
         /// </summary>
         public readonly UniformHandle Auto, Exposure, UseAo, Dither, SceneSize, Sharpen, Tone, ToneMix, Grade, Saturation, Contrast, Night, Balance,
-            BloomStrength, HdrPeak;
+            BloomStrength, HdrPeak, UseFire, FireOffset;
         /// <summary>
         /// The program's uniforms <c>uFilterR</c>, <c>uFilterG</c>, <c>uFilterB</c>, <c>uFilterContrast</c>, <c>uVignette</c>, <c>uGrain</c>.
         /// </summary>
@@ -335,6 +336,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 P.Uniform("uContrast"));
             (Night, Balance) = (P.Uniform("uNight"), P.Uniform("uBalance"));
             (Bloom, BloomStrength) = (P.Sampler("uBloom"), P.Uniform("uBloomStrength"));
+            (Fire, UseFire, FireOffset) = (P.Sampler("uFire"), P.Uniform("uUseFire"), P.Uniform("uFireOffset"));
             (FilterR, FilterG, FilterB, FilterContrast) = (P.Uniform("uFilterR"), P.Uniform("uFilterG"), P.Uniform("uFilterB"), P.Uniform("uFilterContrast"));
             (Vignette, Grain) = (P.Uniform("uVignette"), P.Uniform("uGrain"));
         }
@@ -803,6 +805,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _characterVisibilityFrame = _roomMaskFrame = -1;
         FreeLateFogShadow();
         _lateParticles.Free();
+        _fireLight.Free();
         FreeSceneLayers();
         _lampShadowTrace?.ReleaseTargets();
         _penumbra?.ReleaseTargets();
@@ -831,6 +834,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         long now = Environment.TickCount64;
         ReleaseIdleLateFogShadow(now);
         _lateParticles.ReleaseIfIdle(now, IdleReleaseMs);
+        _fireLight.ReleaseIfIdle(now, IdleReleaseMs);
         ReleaseIdleRoomMask(now);
     }
 
@@ -1321,8 +1325,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         if (ao && !_aoApplied) Stamp("ssao");
 
         // The rooms in view at their own exposure (MergedKernels.Exposure's gain, from last frame's picture), before anything reads the colour:
-        // with or without an upscaler (the rooms are measured as drawn with the gain).
-        if (RoomMaskNow is { } roomPixels && _sceneColour is not null) _merged.InteriorGain(roomPixels, _sceneColour);
+        // with or without an upscaler (the rooms are measured as drawn with the gain). The fire's light (FireLight) is drawn first and scaled
+        // with them: the composite reads it against the scene's colour.
+        _fireLight.Run();
+        if (RoomMaskNow is { } roomPixels && _sceneColour is not null)
+        {
+            _merged.InteriorGain(roomPixels, _sceneColour);
+            if (_fireLight.Now is { } fireLight) _merged.InteriorGain(roomPixels, fireLight);
+        }
 
         // The upscaler: the scene at the render size becomes the display-size picture the rest of the chain reads.
         CopySurfaceNormals();
@@ -1447,7 +1457,20 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.Balance, o.Balance);
         Bind(c.P, c.Bloom, bloom);
         c.P.Set(c.BloomStrength, bloom is null ? 0f : Math.Clamp(o.BloomAmount, 0, 1));
+        SetFireLight(c);
         SetLook(c, o);
+    }
+
+    /// <summary>
+    /// The fire's light of this frame for the composite (<see cref="FireLight"/>), read where the upscaler's output shows it: the fire was drawn
+    /// with the projection's jitter, the picture has none. Observed (a paused campfire, TAA upscaling from two thirds of the size, 8 frames):
+    /// with the jitter added the flame changes least between frames; without it, or subtracted, more.
+    /// </summary>
+    void SetFireLight(CompositePass c)
+    {
+        Bind(c.P, c.Fire, _fireLight.Now);
+        c.P.Set(c.UseFire, _fireLight.Now is null ? 0 : 1);
+        c.P.Set(c.FireOffset, JitterPixels.X / _width, JitterPixels.Y / _height);
     }
 
     /// <summary>
@@ -2017,6 +2040,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         // (FogShadowAfterUpscale), then the low-resolution particles over it, through their own temporal filter. Under TAA, output is _historyB
         // (read as history next frame), so late fog shadow writes to its own target instead of blending in-place.
         output = CompositeLateFogShadow(output, _displayWidth, _displayHeight, reset, inPlace: done);
+        if (done) DrawLateStreaks(output.Texture);
         _lateParticles.CompositeFiltered(_lowTargets[0], _lowTargets[1], output, _displayWidth, _displayHeight, reset);
         _historyValid = true;
 
@@ -2136,6 +2160,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         // A vendor upscaler that failed this frame left its late particles undrawn: into the scene before the TAA (its output is its next
         // history).
         CompositeLateParticles(_sceneColour!, _width, _height);
+        DrawLateStreaks(_sceneColour!.Texture);
 
         // The particles' coverage into the motion target's alpha (the TAA's reactive channel; the water's analytic value is there already).
         if (Particles is { HasCoverage: true }) RunCoverage(_motion!, ColorMask.A, clear: false);
@@ -2821,6 +2846,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The low-resolution particles' filter after the vendor upscaler (<see cref="LateParticles"/>).
     /// </summary>
     readonly LateParticles _lateParticles;
+
+    /// <summary>
+    /// The fire's light for the composite (<see cref="FireLight"/>).
+    /// </summary>
+    readonly FireLight _fireLight;
     /// <summary>
     /// The two sizes' targets: half and quarter.
     /// </summary>
@@ -2964,6 +2994,33 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// trailed it in rows of streaks. Their draws then use the unjittered projection (<see cref="ParticleRenderer"/>), the output being unjittered.
     /// </summary>
     public bool ParticlesAfterUpscale => LowResParticles && ExternalFor(Options.Upscale.Kind) is not null;
+
+    /// <summary>
+    /// Whether the particles' streaks (sparks, rain, bolt tracers) are drawn over the vendor upscaler's output instead of the scene it upscales
+    /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>, docs/render-post.md "Streaks"), at every particle setting. Only while the upscale
+    /// runs (<see cref="Temporal"/>): nothing else draws the streaks that were kept.
+    /// </summary>
+    public bool StreaksAfterUpscale => Temporal && ExternalFor(Options.Upscale.Kind) is not null;
+
+    /// <summary>
+    /// The streaks kept for after the upscaler into <paramref name="target"/>, tested against the scene's depth: the vendor upscaler's output,
+    /// or the scene itself on the frame the upscaler failed (before the TAA that takes over).
+    /// </summary>
+    void DrawLateStreaks(GpuTexture target)
+    {
+        if (Particles is not { HasLateStreaks: true } particles) return;
+
+        CloseSegment();
+        var targets = PassTargets.Of(target, null);
+        var cmd = Gpu.BeginNative("particle streaks");
+        cmd.BeginRendering(targets.Rendering);
+        Gpu.BeginHostPass((CommandList)cmd, targets, DrawState.For(targets.Formats, Gpu.Device.DepthClamp, mask: DrawState.Rgb));
+        var sceneDepth = new ParticleRenderer.SoftDepth(Sampled(_sceneDepth!), _planes.X, _planes.Y);
+        particles.DrawStreaks(sceneDepth, (float)_width / target.Desc.Width);
+        cmd.EndRendering();
+        Gpu.EndHostPass(cmd);
+        Gpu.EndNative(cmd);
+    }
 
     /// <summary>
     /// The accumulation of one size over the scene colour (<see cref="PostProcessShaders.ParticleComposite"/>), after the host drew into

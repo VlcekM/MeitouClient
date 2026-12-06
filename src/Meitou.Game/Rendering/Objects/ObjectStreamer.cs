@@ -129,6 +129,18 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public bool TexturesPending;
 
         /// <summary>
+        /// When the instance became drawable (<see cref="Environment.TickCount64"/>; 0: never): it resolved, or its textures came in. The start of
+        /// its fade in (<c>WorldObjectRenderer.AppearWeight</c>).
+        /// </summary>
+        public long Appeared;
+
+        /// <summary>
+        /// When its mesh was last taken from under it (<c>WorldObjectRenderer.Unresolve</c>; 0: never): a mesh remade at other levels comes back
+        /// within frames, and the instance does not fade in again.
+        /// </summary>
+        public long Left;
+
+        /// <summary>
         /// Whether it stands in a loaded building's interior, as last found (<c>WorldObjectRenderer.InInterior</c>); one object, so a view recorded
         /// on another thread reads it whole.
         /// </summary>
@@ -367,21 +379,22 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     /// <summary>
     /// A runtime placement was added to <see cref="WorldObjects"/>: a zone laid out later includes it; a zone already laid out gets only its
     /// instances (laid out on a worker, taken in by <see cref="Update"/>), so the rest of the zone does not flicker. A zone still being laid out is
-    /// laid out again.
+    /// laid out again. When <paramref name="replace"/> is set (or <see cref="BuildingPlacement.DestroyedOverride"/> is set), the building's old
+    /// instances stay until the new layout is ready and are swapped out in <see cref="TakeRuntime"/>.
     /// </summary>
-    public void AddRuntime(BuildingPlacement placement)
+    public void AddRuntime(BuildingPlacement placement, bool replace = false)
     {
         var zone = placement.Zone;
         EnsurePopulated(zone);
         if (!_zones.ContainsKey(zone) && !_jobs.ContainsKey(zone)) return;
-        bool replace = placement.DestroyedOverride is not null;
-        if (_jobs.ContainsKey(zone) || !replace && _fills.Any(f => f.Zone.Coordinate == zone))
+        bool replaceAny = replace || placement.DestroyedOverride is not null;
+        if (_jobs.ContainsKey(zone) || !replaceAny && _fills.Any(f => f.Zone.Coordinate == zone))
         {
             Invalidate(zone);
             return;
         }
         _runtimeJobs.RemoveAll(j => j.Id == placement.Key);
-        _runtimeJobs.Add((zone, placement.Key, replace, BackgroundWork.Run(() => objects.BuildRuntime(placement))));
+        _runtimeJobs.Add((zone, placement.Key, replaceAny, BackgroundWork.Run(() => objects.BuildRuntime(placement))));
     }
 
     /// <summary>
@@ -416,7 +429,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         int had = z.Interiors.Length;
         z.Interiors = [.. z.Interiors.Where(v => !Named(v.PlacementId))];
         if (z.Interiors.Length != had) InteriorVersion++;
-        z.GateHulls = [.. z.GateHulls.Where(v => v.PlacementId != instanceId)];
+        z.GateHulls = [.. z.GateHulls.Where(v => !Named(v.PlacementId))];
     }
 
     /// <summary>
@@ -1024,15 +1037,6 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         var inst = Make(placed, stand: false, Loose);
         Loose.Real.Add(inst);
         return inst;
-    }
-
-    /// <summary>
-    /// Forgets every loose instance.
-    /// </summary>
-    public void ClearLoose()
-    {
-        Loose.Real.Clear();
-        Loose.Unresolved.Clear();
     }
 
     /// <summary>

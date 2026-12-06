@@ -159,6 +159,7 @@ Cost to use:
 Cost:
 Crafted by the smith {1} of {2}.
 Crafted by {1}
+Crafting:
 Crawling:
 Credits
 Crippled
@@ -179,6 +180,7 @@ Current Swim Speed:
 Current goal of this character.
 Current work:
 Currently not enough wind to generate any power
+Currently out of fuel, so power output is zero
 Cutting damage
 Cutting: {1,num}
 DISMISS
@@ -290,6 +292,7 @@ Formation used when squad members are following a leader
 Free!
 Frequent
 Fuel Consumption
+Fuel is being burned at {1,num}% speed. It will be used up more slowly when less power is being used
 Fugly
 Full info
 Full speed bonus:
@@ -343,6 +346,7 @@ Idle characters at home will sit down on chairs and benches, if you have any
 Idle:
 If enabled then the character will prioritise ranged attacks, melee will be a last resort.
 If food is running low, you can elect not to feed your animals.
+If the battery is charging this is the amount of power it is consuming.
 If they have nothing else to do, characters will automatically put any excess materials they are carrying into storage.  This can help to un-block the base AI when things grind to a halt from over-filled inventories.
 If this is disabled then the character won't do any of the jobs listed.
 If you don't get medical attention, you will die.
@@ -485,6 +489,8 @@ Normal Growth Time:
 Not Raining
 Not currently in disguise.
 Nothing
+Nothing Queued
+Nothing has been ordered for crafting.
 Notorious: The bounty will never expire.
 Now create your first character. Use the 'Confirm' button when finished.
 Num workers:
@@ -538,9 +544,13 @@ Poison Gas ({1} protection)
 Polearm class
 Possibly Edible
 Power
+Power In
+Power Out
 Power Output
+Power Stored
 Power is switched off.
 Power output is at maximum.
+Power output is running at maximum.
 Power output is running at reduced efficiency due to damage.
 Power supply:
 Power:
@@ -678,6 +688,7 @@ Terrorism
 The additional bonus to range, speed and power that resulted from having a height difference of {1} above the last target.
 The additional penalty to range, speed and power that resulted from having a height difference of {1} below the last target.
 The amount of accuracy error, in degrees. Higher numbers are poor, 0 is perfect accuracy.
+The amount of power currently stored in the battery for use in emergencies.
 The bounty will expire in {1,num} hr
 The building is damaged.
 The building is in good condition.
@@ -702,6 +713,7 @@ The machine is under-staffed.
 The machine output is full. Empty out the items and put them in a storage box or something.
 The number of plants remaining. This number will decrease when you harvest them, or if some pest starts eating them.
 The output is full. Empty out the items and put them in a storage box or something.
+The power output when the battery is in use and being drained.
 The richness of natural {1} present in this location. Anything over 50% is considered good.
 The turrets height above the last target we aimed at.
 There is currently not enough wind to drive the machine.

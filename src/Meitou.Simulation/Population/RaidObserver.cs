@@ -57,7 +57,7 @@ public interface IRaidObserver : ITickSystem
 /// <summary>
 /// The world's registered raid observers.
 /// </summary>
-sealed class RaidObservers
+sealed class RaidObservers : IHookHolder
 {
     /// <summary>
     /// The registered observers, each disabled for the world once it throws.
@@ -67,12 +67,12 @@ sealed class RaidObservers
     /// <summary>
     /// Registers <paramref name="system"/> when it is a raid observer.
     /// </summary>
-    internal void Register(ITickSystem system, int index) => _hooks.Register(system, index);
+    public void Register(ITickSystem system, int index) => _hooks.Register(system, index);
 
     /// <summary>
     /// Hashes the observers that threw.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Tells every enabled observer that <paramref name="campaign"/> ended with <paramref name="outcome"/>, when it targets a player town.
@@ -83,18 +83,6 @@ sealed class RaidObservers
 
         var raid = new RaidEnd(world.Tick, campaign.Target, campaign.Faction, campaign.Id, campaign.CampaignId,
             outcome, campaign.Reached, campaign.FoughtPlayer);
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].RaidEnded(world, raid);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, raid, static (hook, w, in value) => hook.RaidEnded(w, value));
     }
 }

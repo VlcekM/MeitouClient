@@ -285,8 +285,11 @@ public class KidnapTests
 
         Assert.Equal((2, city), (loaded.SlaveState, loaded.SlaveOwner));
 
-        // Caged again by an owner: a slave again; a release leaves it one (FUN_1403570a0 never sets the slave state), bail's clear frees it
-        // (FUN_1406ae170).
+        // Caged again by an owner whose squad lives at the cage: a slave again; a release leaves it one (FUN_1403570a0 never sets the slave
+        // state), bail's clear frees it (FUN_1406ae170).
+        var home = data.Sites[0].Buildings.First(b => b.Key == cage.Building);
+        world.Squads.Add(new Squad { Id = 2, TemplateId = "t", Faction = city, Town = 0, HomeBuilding = home });
+
         Assert.True(world.Fixtures.Imprison(world, slave, cage));
         Assert.Equal((1, city), (cold.SlaveState, cold.SlaveOwner));
         Assert.True(world.Fixtures.Release(world, slave));

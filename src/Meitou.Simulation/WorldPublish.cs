@@ -850,7 +850,7 @@ public sealed partial class World
     /// </summary>
     int LocalFaction(CharacterCold c, Vector3 at, PopulationData? data) =>
         c.IsImprisoned ? c.InWhat is { } cage && Fixtures.Find(cage) is { } f ? f.Owner : -1
-        : data is not null && data.TownAt(at) is >= 0 and var site && site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        : data is not null && data.TownAt(at) is >= 0 and var site ? data.FactionOfSite(site) : -1;
 
     /// <summary>
     /// The build a character is drawn with: the normal maps follow the live stats, the bone shape is made once and rebuilt only while the character
@@ -952,10 +952,14 @@ public sealed partial class World
             .. Items.InventoryCommands.MainClosed(cold) ? MainGrid : []];
 
     /// <summary>
-    /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig.
+    /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig. In the medical order, parts of
+    /// one place (chest, stomach) the one without a move-speed effect first, so the chest shows above the stomach (the original's order of those is
+    /// per character, docs/game/character-stats.md "Part order"); other ties keep the medical state's order.
     /// </summary>
     static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy) =>
         Array.AsReadOnly(health.Parts
+            .OrderBy(p => p.Template.MedicalOrder)
+            .ThenBy(p => p.Template.AffectsMoveSpeed)
             .Select(p => new HealthPartView(p.Template.StringId, ShownText.Record(p.Template.StringId, p.Template.Name), p.Flesh, p.Stun, p.Bandage,
                 p.Rig, p.MaxHp, p.IsRobotic(anatomy)) { Vital = p.Template.Vital, Type = p.Template.Type, Limb = p.Limb, Wear = p.Wear })
             .ToArray());
@@ -1183,6 +1187,7 @@ public sealed partial class World
             BleedRate = race.BleedRate,
             Fed = med.Fed,
             Robot = race.IsRobot,
+            RaceHungerRate = race.HungerRate,
             ExtendedTips = extended is { } x ? HudTips.Extended(cold, med, race, stats, x, constants, stealthMode) : null,
             Skill = SkillLine(id, cold, med, race, stats, hot, combat, mode),
             KoPoint = constants is null ? null : MedicalState.KoPoint(constants, stats.ScaledToughness),

@@ -72,7 +72,7 @@ public sealed partial class CarrySystem
                 if (d2 <= dead2 && Reachable(world, slot, s)) (dead, dead2) = (s, d2);
                 continue;
             }
-            if (d2 > down2 || PlayerSide(world, body) && !world.Player.BanditsLoot || !Reachable(world, slot, s)
+            if (d2 > down2 || world.Player.Includes(body) && !world.Player.BanditsLoot || !Reachable(world, slot, s)
                 || !ScrewsOver(world, slot, cold, s, body, memory))
                 continue;
             (down, down2) = (s, d2);
@@ -129,11 +129,6 @@ public sealed partial class CarrySystem
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/> is the player's or of the player's faction.
-    /// </summary>
-    internal static bool PlayerSide(World world, CharacterCold c) => c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction;
-
-    /// <summary>
     /// <c>Character::shouldIScrewThisGuyOver</c> (<c>FUN_14059a7b0</c>, <b>Verified</b>), the only test of a downed body in the loot finder (no
     /// friendliness filter before it): the dialogue system's DC 54 (personality, slave owner; docs/game/dialogue.md). Without it: yes when either is
     /// a bandit; no for the same class; no when friendly; yes when the looter's slave owner is the target's faction; no when its squad loves the
@@ -172,7 +167,7 @@ public sealed partial class CarrySystem
             cold.LiftTime = 0;
             var start = cold.LootFlags = LootStartFlags(world, cold, victim);
             Crimes?.NpcLooting(world, i, t, (start & (LootStart.NotPlayerSide | LootStart.FoodOnly)) != 0, (start & LootStart.WantsWeapon) != 0);
-            if ((start & LootStart.Animal) != 0 && PlayerSide(world, victim))
+            if ((start & LootStart.Animal) != 0 && world.Player.Includes(victim))
                 world.Post($"{world.ShownName(cold, ShownPlace.Notice)} is butchering {world.ShownName(victim, ShownPlace.Notice)} for meat!!");
         }
         var flags = cold.LootFlags;
@@ -216,7 +211,7 @@ public sealed partial class CarrySystem
         if (victim.Fighter?.IsAnimal ?? victim.Appearance?.Animal is not null) flags |= LootStart.Animal;
         if (!HasWeapon(looter) && HasWeapon(victim)) flags |= LootStart.WantsWeapon;
         if (Crimes?.IsPoliceLike(world, looter) == true) return flags | LootStart.Police;
-        if (!PlayerSide(world, victim) || victim.Medical!.Dead) flags |= LootStart.NotPlayerSide;
+        if (!world.Player.Includes(victim) || victim.Medical!.Dead) flags |= LootStart.NotPlayerSide;
         if (looter.NpcClass == FundamentalType.Bandit
             || looter.Medical is { } own && world.SystemOf<BodySystem>() is { } bodies && bodies.HungerFloor(world, looter, own) < FoodOnlyFloor)
             flags |= LootStart.FoodOnly;
@@ -298,22 +293,27 @@ public sealed partial class CarrySystem
     }
 
     /// <summary>
+    /// Whether an armour piece's record lists part coverage (the size of the original's coverage map, Armour <c>+0x2c8</c>).
+    /// </summary>
+    bool HasCoverage(ItemInstance piece) => Data?.Combat.Armour(piece.Record) is { Coverage.Count: > 0 };
+
+    /// <summary>
     /// Food the take finds in a bag: items of <c>item function</c> 3 only (the original's backpack pass).
     /// </summary>
     static bool IsBagFood(ItemInstance x) => x.Type == FcsRecordType.Item && x.ItemFunction == FeedSystem.FoodFunction;
 
     /// <summary>
-    /// A taken armour piece that was not worn replaces a worn non-uniform piece of its section with a lower level (<c>FUN_140342de0</c> mode 3,
-    /// :128-157; the worn piece's unknown +0x2c8 term is taken as false): the old piece goes into the looter's inventory.
+    /// A taken armour piece that lists part coverage and was not worn replaces a worn non-uniform piece of its section that has a lower level or
+    /// lists no coverage (<c>FUN_140342de0</c> mode 3, :128-157): the old piece goes into the looter's inventory.
     /// </summary>
     void WearIfBetter(CharacterCold looter, ItemInstance piece)
     {
         var inv = looter.Inventory!;
         if (!inv.Items.Contains(piece) || InventoryCommands.IsEquipmentSection(piece.Section)
-            || !InventoryCommands.IsEquipmentSection(piece.EquipmentSection))
+            || !InventoryCommands.IsEquipmentSection(piece.EquipmentSection) || !HasCoverage(piece))
             return;
         var worn = inv.Items.FirstOrDefault(i => i.Section == piece.EquipmentSection);
-        if (worn is null || worn.Uniform.Length > 0 || worn.LockedOn || worn.Level >= piece.Level) return;
+        if (worn is null || worn.Uniform.Length > 0 || worn.LockedOn || worn.Level >= piece.Level && HasCoverage(worn)) return;
 
         var ask = WearAsks.Of(looter, piece.Record, piece.EquipmentSection) with { Animal = false };
         if (!piece.WearableBy(ask)) return;

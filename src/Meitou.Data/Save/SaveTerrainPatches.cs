@@ -28,11 +28,6 @@ public static class SaveTerrainPatches
     /// </summary>
     public const int MaxPatches = 4096;
 
-    /// <summary>
-    /// UTF-8 that throws on a broken byte sequence.
-    /// </summary>
-    static readonly UTF8Encoding Strict = new(false, true);
-
     #region Writing
 
     /// <summary>
@@ -58,30 +53,11 @@ public static class SaveTerrainPatches
     /// </summary>
     static void WritePatch(BinaryWriter writer, TerrainPatch patch)
     {
-        var id = Encoding.UTF8.GetBytes(patch.Id);
-        writer.Write(id.Length);
-        writer.Write(id);
+        SavePatchParts.WriteText(writer, patch.Id);
         foreach (int part in (int[])[patch.Column0, patch.Row0, patch.Columns, patch.Rows]) writer.Write(part);
         writer.Write(patch.OwnsAll ? (byte)1 : (byte)0);
         foreach (ushort sample in patch.Raw) writer.Write(sample);
-        if (!patch.OwnsAll) writer.Write(OwnedBits(patch));
-    }
-
-    /// <summary>
-    /// A bit per sample of <paramref name="patch"/>, set where it applies.
-    /// </summary>
-    static byte[] OwnedBits(TerrainPatch patch)
-    {
-        var bits = new byte[(patch.Columns * patch.Rows + 7) / 8];
-        for (int j = 0, k = 0; j < patch.Rows; j++)
-        {
-            for (int i = 0; i < patch.Columns; i++, k++)
-            {
-                if (patch.Owns(i, j)) bits[k >> 3] |= (byte)(1 << (k & 7));
-            }
-        }
-
-        return bits;
+        if (!patch.OwnsAll) writer.Write(SavePatchParts.OwnedBits(patch));
     }
 
     #endregion
@@ -128,13 +104,7 @@ public static class SaveTerrainPatches
     /// </summary>
     static TerrainPatch ReadPatch(BinaryReader reader)
     {
-        int idLength = reader.ReadInt32();
-        if (idLength is < 1 or > TerrainPatch.MaxIdBytes) throw new InvalidDataException($"an id of {idLength} bytes");
-
-        var idBytes = reader.ReadBytes(idLength);
-        if (idBytes.Length != idLength) throw new EndOfStreamException();
-
-        string id = Strict.GetString(idBytes);
+        string id = SavePatchParts.ReadText(reader, TerrainPatch.MaxIdBytes);
         int column0 = reader.ReadInt32(), row0 = reader.ReadInt32(), columns = reader.ReadInt32(), rows = reader.ReadInt32();
         if (columns is < 1 or > TerrainPatch.MaxSide || rows is < 1 or > TerrainPatch.MaxSide) throw new InvalidDataException("a patch too big");
 
@@ -142,20 +112,8 @@ public static class SaveTerrainPatches
         var raw = new ushort[columns * rows];
         for (int k = 0; k < raw.Length; k++) raw[k] = reader.ReadUInt16();
 
-        var owned = ownsAll ? null : Owned(reader.ReadBytes((raw.Length + 7) / 8), raw.Length);
+        var owned = ownsAll ? null : SavePatchParts.ReadOwned(reader, raw.Length);
         return new TerrainPatch(id, column0, row0, columns, rows, raw, owned);
-    }
-
-    /// <summary>
-    /// The <paramref name="count"/> owned marks in <paramref name="bits"/>.
-    /// </summary>
-    static bool[] Owned(byte[] bits, int count)
-    {
-        if (bits.Length != (count + 7) / 8) throw new EndOfStreamException();
-
-        var owned = new bool[count];
-        for (int k = 0; k < count; k++) owned[k] = (bits[k >> 3] & (1 << (k & 7))) != 0;
-        return owned;
     }
 
     #endregion

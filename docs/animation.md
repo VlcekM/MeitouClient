@@ -28,11 +28,11 @@ forward, `mid blow drop` 6.57 s ~4 back, `back blow high` has no clip. When they
 
 ### Clip times between ticks
 
-Engine choice (`GameHost.LayerTime`): the host draws a layer's clip time from the last tick's towards this one's by the shorter way round the clip (by the layer's
+Engine choice (`CharacterPoseBlending.LayerTime`): for looping clips (`AnimationLayer.Loops`), the host draws a layer's clip time from the last tick's towards this one's by the shorter way round the clip (by the layer's
 length), so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
-through 0 once per cycle). Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
+through 0 once per cycle); non-looping one-shots (`Loops = false`) never wrap across `Length`, and one that restarts near 0 is left unpaired (`MatchedBefore`) so its old pose cross-fades into the start instead of rewinding. Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
 
-Layer weights between ticks (`GameHost.BlendLayers`): the host interpolates the **whole** weight vector of the last two snapshots. The renderer adds layers up without normalising (the rest of
+Layer weights between ticks (`CharacterPoseBlending.BlendLayers`): the host interpolates the **whole** weight vector of the last two snapshots. The renderer adds layers up without normalising (the rest of
 the weight is the binding pose) and the simulation keeps each body half's weights at a total of 1, so a layer that is only drawn while it exists in the current snapshot drops the total for the
 span after it fades out (a gait change: `jog lower` leaving at weight ~0.25) and the pose lurches towards the binding pose for a frame; a new layer drawn at its full weight from the start of
 the span has the same fault. A layer new this tick fades in from 0, one gone fades out to 0 at its last clip time, keeping its place in the layer order. **Verified** (probe of the drawn
@@ -50,12 +50,11 @@ names 4 and 3, `all` and anything else 1. A layer is flagged +0x5c when its reco
 computes that value; that it lands in +0x5c rests on a reading of the stack arguments, backed by manager 0 giving way only to manager 1's flagged, whole-body, layers). Per manager (`@ 1405b5c30`), with an active and a fading-out list:
 - a fading layer's time advances only when it loops (+0x5d); a fading one-shot stands still, except a block replayed by `FUN_1405b7600` (+0x62), which plays backwards (**Verified**;
   Meitou: `AnimationSystem.RunsFading`, `FadingTime`, the block at its last forward rate, `Layer.Rate`). A defence start (`FUN_140609290`) first moves manager 1's flagged layers to the fading list (`FUN_1405b36f0`).
-- a fading layer falls to 0 at the manager rate; an active one moves toward its target at the manager rate × its play rate clamped to 0.5..10
-  (`@ 1405b1630`; instant on the first update). The play rate is signed (F × play speed × signed speed), so a clip with a negative play speed
+- a fading layer falls to 0 at the manager rate; an active one moves toward its target at the manager rate × its play rate (`+0x40`) clamped to 0.5..10
+  (`@ 1405b1630`; instant on the first update). Techniques pass `playRate × animSpeedMult` (`FUN_1405b7800` / `FUN_1405b7600`; Meitou `CombatView.PlayRate`). The play rate of movement clips is signed (F × play speed × signed speed), so a clip with a negative play speed
   (the combat shuffles) takes the 0.5 floor going forward and its true rate backing off; Meitou `BlendStep`. What the play rate (`+0x40`) of a synched movement clip is was not traced: Meitou uses
   F × play speed × speed;
-- before stepping, the active weights are scaled up to fill the total minus the fading weights (only up); after, everything is scaled down
-  when over the total. A cross-fade therefore always sums to the total.
+- before stepping, when active weights are positive and under `total - fading`, they scale up to `total - fading`; after stepping, active weights are clamped down to `total`, and when both active and fading layers exist on Manager 0 or 1, **fading weights** scale in-place to `total - active` (split evenly across fading layers if their stepped sum hit 0 while `active < total`, `@ 1405b5c30` lines 243-280, **Verified**; Meitou `AnimationSystem.NormaliseWeights`, `Fill`). Thus a newly started combat clip ramps smoothly from 0 instead of snapping to `total - fading`, and a cross-fade always sums to `total`.
 - times: a synched layer's is its clip length × frac(phase + `synch offset`), others advance by dt × play rate, wrapping or clamped (`@ 1405b1700`).
 - the phase rate `+0xcc` is written only by the lower movement pick (`@ 14051d8e0` through `@ 14051d000`) as S × F × Σ(`play speed` × normalised weight) over **all** its candidates, synched or not
   (**Verified**), and kept otherwise: standing out of combat or under a whole-body technique nothing rewrites it, so a walk fading out goes on stepping at its last rate; the combat stance runs the pick every frame, so
@@ -125,7 +124,7 @@ its head; without, the body turns only when the head returned false. Animals: no
   sites; `hkbLookAtModifier` is only Havok Behavior class data, not used for this.
 
 Meitou: the simulation publishes the point (`CharacterSnapshot.LookAt`, `LookTargets`: the Talk order's walk, NPC approaches, talk followers and stalkers standing, Shout and
-Shoo jobs, investigators within 100; not hashed); the host adds the `head turning` pose per frame from the drawn place and facing (`HeadTurning`, `GameHost.HeadPose`), so the
+Shoo jobs, investigators within 100; not hashed); the host adds the `head turning` pose per frame from the drawn place and facing (`HeadTurning`, `CharacterFeed.HeadPose`), so the
 angle follows between ticks (the original sets it per task update). Engine choices: released (fading) while down, carried or in a ragdoll; not built: `Task_StandAtNode` (Meitou
 has no node look objects) and the ranged finder's unseen target. Fixes option **Head turns back** (`FixHeadTurnBack`, off by default) fades the head out once nothing is looked at.
 
@@ -297,6 +296,13 @@ game's own callers (talk tasks, town stalkers, alarm investigation) are not draw
 `MovementSystem` then stops a character with a path, keeping it, except in the Attack task (as a stagger in a fight, whose clip moves the character itself). not used.
 
 ## Shape notation and factors
+
+**30 bones only** (**Verified**, disassembly of `@ 14052e6c0`): after `Entity::getSkeleton`, the function compares `Skeleton::getNumBones`
+with 30 at `@ 14052e878`; any other count jumps to the epilogue (`@ 1405306b0`), so no bone is shaped. Every slider and stat value below
+needs a skeleton with exactly 30 bones (the human one). Posture, neck set and shoulder set are clips ([Posture sliders](#posture-sliders))
+and work on any skeleton (**Observed**, character editor with the 60-bone skeletons of
+[`Guild Escort Contracts.mod`](formats/ogre-skeleton.md#animation-links)). Meitou has the same gate: `CharacterRigs.Shape` and `Reshape`
+return no shape unless `SkeletonRig.BoneCount` is `CharacterShape.HumanBoneCount`.
 
 **Verified formula body** from14052e6c0; stat-field identity matching remains **Observed**.
 Sliders*0.01; lerp(a,t)=1+(a-1)*t, vector multiplication component-wise, bone-local XYZ.

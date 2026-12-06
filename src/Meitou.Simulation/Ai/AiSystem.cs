@@ -1010,8 +1010,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (mind.Goal is not { } current || !PlanContext.Stepped(current)) return;
         if (Displaced(world, slot, mind)
             || current.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
-            && NodeGoalFindsNothing(mind, board, current.Task.Type))
+            && (mind.HomeGuardPostLost || NodeGoalFindsNothing(mind, board, current.Task.Type)))
         {
+            mind.HomeGuardPostLost = false;
             mind.Plan.Clear();
             mind.Goal = null;
             return;
@@ -2405,6 +2406,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.GuardVisitorHeld = type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
             ? mind.GuardVisitorAt
             : null;
+        mind.HomeGuardPostLost = false;
 
         // A spot given up is tried again from wherever the character is now (engine choice: the walk may have failed from the old place only).
         mind.HomeUnreachable = false;
@@ -3292,7 +3294,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Walks to a claimed seat or node; true once there: on its chair already (moved onto it by <see cref="ActSeated"/>, off the floor point the
-    /// walk ended at), else at the spot.
+    /// walk ended at), else at the spot. A chair is a building target, so a walk that ended short of it is no arrival: it must end within the
+    /// seat's <c>use range</c> and on its floor (docs/game/ai-tasks.md "Chairs"), else it counts as a failed walk; before, a walk that ended on the
+    /// floor above sat it down through the floor (#2024).
     /// </summary>
     bool AtSeat(World world, int slot, AiMind mind, HomeSpot seat, bool chair)
     {
@@ -3300,7 +3304,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool seated = chair && n.Task == (byte)CharacterTask.Rest && !mind.Walking
             && Vector2.DistanceSquared(Flat(n.Position), Flat(seat.Position)) < 1
             && MathF.Abs(n.Position.Y - seat.Position.Y) <= FloorSlack;
-        return seated || GoToSpot(world, slot, mind, Flat(seat.Position), GiveUp.Seat, SpeedMode.Walk, height: seat.Position.Y);
+        if (seated) return true;
+
+        float reach = chair ? _work.PieceRangeOf(seat) : 0;
+        return GoToSpot(world, slot, mind, Flat(seat.Position), GiveUp.Seat, SpeedMode.Walk, height: seat.Position.Y, reach: reach);
     }
 
     /// <summary>
@@ -3566,8 +3573,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (HomeBedClaims.HasBeds(world, board, mind)) return null;
-        if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind) is { } own) return own;
+        if (HomeBedClaims.HasBeds(world, board, mind, slot)) return null;
+        if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind, slot) is { } own) return own;
         if (board.Home is null && !mind.HomeUnreachable && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;
         if (world.Characters.Cold(slot) is not { } self) return null;
         if (mind.Squad.Town >= 0) return world.Fixtures.FindBed(world, slot, data.Relations);
@@ -3664,9 +3671,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <see cref="AiSettings.PostSlack"/> where the spot must be exact (a turret's gun); <paramref name="height"/> is the floor the spot is on, so
     /// the path reaches a floor or walkway above the ground; a spot over a hole furniture cuts in that floor is walked to beside it, on the floor
     /// (<see cref="IWalkability.FloorNear"/>); <paramref name="arrive"/> (with a height) ends that walk within it of the spot rather than on it.
+    /// <paramref name="reach"/> makes the spot a building's (<c>isAtLocation</c>'s object branch): a finished walk arrives only within that reach of
+    /// it and on its floor (<see cref="InReach"/>), not wherever the path ended.
     /// </summary>
     bool GoToSpot(World world, int slot, AiMind mind, Vector2 target, GiveUp giveUp, byte mode, float slack = 0, float? height = null,
-        float arrive = 0)
+        float arrive = 0, float reach = 0)
     {
         var walk = world.Walkability;
         var table = world.Characters;
@@ -3688,7 +3697,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             // The walk is over: arrived, or it ended elsewhere (no way there, or a fight took it).
             mind.Walking = false;
-            WalkOver(table, slot, mind, target, away);
+            WalkOver(table, slot, mind, target, away, InReach(in n, target, height, reach));
             if (mind.FailedWalks >= MaxFailedWalks)
             {
                 mind.FailedWalks = 0;
@@ -3712,7 +3721,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             }
         }
 
-        if (away && mind.ArrivedThere(target, n.Position)) return true;   // its path ended there and it has not been moved off since: arrived
+        bool ended = mind.ArrivedThere(target, n.Position) && InReach(in n, target, height, reach);
+        if (away && ended) return true;   // its path ended there and it has not been moved off since: arrived
         if (away)
         {
             WalkTo(world, slot, target, mode);
@@ -3733,13 +3743,26 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
+    /// Whether a walk to a building's spot that ended here arrived (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, docs/game/ai-tasks.md
+    /// "Chairs"): within <paramref name="reach"/> of the spot flat, twice that when stopped, and on its floor (<see cref="FloorSlack"/> of
+    /// <paramref name="height"/>). Always true without a reach: a point's finished walk arrives wherever it ended.
+    /// </summary>
+    static bool InReach(in CharacterHot n, Vector2 target, float? height, float reach)
+    {
+        if (reach <= 0) return true;
+
+        bool level = height is not { } y || MathF.Abs(n.Position.Y - y) <= FloorSlack;
+        return level && AtWork(in n, new Vector3(target.X, n.Position.Y, target.Y), reach);
+    }
+
+    /// <summary>
     /// Books a walk to <paramref name="target"/> that is over (<c>isAtLocation</c> <c>FUN_1405a2450</c>: a finished path is arrival whatever the
     /// distance). One the movement followed to its last point (<see cref="WalkEnd.Finished"/>) with no fight or flight taking it arrives; one it gave
     /// up (<see cref="WalkEnd.Failed"/>: no way there, blocked, a locked door) or a fight or flight took counts toward <see cref="MaxFailedWalks"/>,
     /// and one it gave up ends the goal's commitment; one another system stopped (a captive job's or lock round's stand) is neither, so the next
-    /// act-out walks again.
+    /// act-out walks again. A finished walk that ended out of a building's reach (<paramref name="inReach"/> false) failed too.
     /// </summary>
-    static void WalkOver(CharacterTable table, int slot, AiMind mind, Vector2 target, bool away)
+    static void WalkOver(CharacterTable table, int slot, AiMind mind, Vector2 target, bool away, bool inReach)
     {
         if (!away)
         {
@@ -3750,7 +3773,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var cold = table.Cold(slot)!;
         bool fought = cold.InCombat || cold.Fleeing;
         if (!fought && cold.WalkEnd == WalkEnd.None) return;
-        if (!fought && cold.WalkEnd == WalkEnd.Finished && table.Next[slot].Task == (byte)CharacterTask.Idle)
+        if (!fought && cold.WalkEnd == WalkEnd.Finished && table.Next[slot].Task == (byte)CharacterTask.Idle && inReach)
         {
             mind.ArrivedAt = target;
             mind.ArrivedFrom = table.Next[slot].Position;
@@ -4209,7 +4232,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         FindGate(world, board, squad);
         _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         _claims.ClaimGatePosts(world, board, squad);
-        _claims.ClaimHomeGuardPosts(world, board, squad);
+        _claims.ClaimHomeGuardPosts(world, board, squad, Settings.PostSlack);
     }
 
     /// <summary>
@@ -5104,7 +5127,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     bool IsBarSquad(Squad squad)
     {
-        int f = squad.Town < data.SiteFactions.Count ? data.SiteFactions[squad.Town] : -1;
+        int f = data.FactionOfSite(squad.Town);
         return PopulationSystem.BarEntries(data.Sites[squad.Town].Town, f >= 0 ? data.Factions[f] : null).Any(e => e.Id == squad.TemplateId);
     }
 
@@ -5181,7 +5204,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (t == SquadTown.Home(_world, _squad, board)) return true;
             if (t.Site < 0) return false;
 
-            int theirs = t.Site < _system.Data.SiteFactions.Count ? _system.Data.SiteFactions[t.Site] : -1;
+            int theirs = _system.Data.FactionOfSite(t.Site);
             bool hostile = _squad.Faction >= 0 && theirs >= 0 && _system.Data.Relations.IsHostile(_squad.Faction, theirs);
             return !hostile && _system.Places(t.Site).Bars.Count > 0;
         }
@@ -5343,7 +5366,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     (TownBuilding Bar, int Table)? PickTable(World world, int site, Squad squad, bool outdoors)
     {
         var places = Places(site);
-        int townFaction = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int townFaction = data.FactionOfSite(site);
 
         // A table of a building whose faction is hostile to the squad's is skipped (the table finder's filter, FUN_1408ca670 / FUN_1406b26d0:
         // relation at most -30).

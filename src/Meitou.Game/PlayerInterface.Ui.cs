@@ -337,7 +337,7 @@ sealed partial class PlayerInterface
     /// (<see cref="ShownItemName"/>); null when there is none.
     /// </summary>
     internal string? ShownBackpackName(CharacterSnapshot? lead) =>
-        lead?.ItemGrid?.Items.FirstOrDefault(i => i.Section == "backpack_attach") is { } bag ? ShownItemName(bag.Record, bag.Name, bag.ModTag) : null;
+        lead?.ItemGrid?.Items.FirstOrDefault(i => i.Section == "backpack_attach") is { } bag ? ShownItemName(bag.Record, bag.Name, bag.Tags) : null;
 
     /// <summary>
     /// Faction <paramref name="faction"/>'s name (<see cref="FactionName"/>: the player's as renamed, else the data's) as shown, with its record;
@@ -393,8 +393,9 @@ sealed partial class PlayerInterface
     {
         if (!_uiHost.ItemTips.Any) return [];
 
-        var item = new UiItemTooltipContext(t.Record, t.Name, t.ModTag, t.Quantity, t.Level, t.Quality)
+        var item = new UiItemTooltipContext(t.Record, t.Name, Meitou.Content.ItemTags.Shared(t.Tags), t.Quantity, t.Level, t.Quality)
         {
+            Tags = t.Tags,
             Owner = t.Owner,
             Index = t.Owner is null ? -1 : t.Index,
             First = first,
@@ -444,6 +445,13 @@ sealed partial class PlayerInterface
     /// Whether the bounty panel shows for <paramref name="character"/>: what the game shows it for, or a status a code mod gives it.
     /// </summary>
     internal bool ShowsStatusPanel(CharacterSnapshot character) => TooltipRuntime.ShowsBountyPanel(character) || ModOwnStatus(character) is not null;
+
+    /// <summary>
+    /// Whether the HUD's bounty panel shows this frame: only while no building is focused (the panels then speak for the building, which has no
+    /// status) and <paramref name="lead"/> has a status (<see cref="ShowsStatusPanel"/>).
+    /// </summary>
+    internal bool ShowsBountyPanel(CharacterSnapshot? lead) =>
+        lead is not null && BuildingSelection.BuildingFocus() is null && ShowsStatusPanel(lead);
 
     /// <summary>
     /// Whether any UI extension adds buttons beside the jobs list.
@@ -585,19 +593,10 @@ sealed partial class PlayerInterface
         _uiHost.MapMarkers(context, knownGroup, imageProblem);
 
     /// <summary>
-    /// The rows the interface extensions add to <paramref name="target"/>'s right-click menu (<see cref="UiHost.CharacterMenuVerbs"/>); none
-    /// without such an extension.
+    /// The rows the interface extensions add to <paramref name="target"/>'s right-click menu (<see cref="ModTargetVerbs"/> with the character as
+    /// the target); none without such an extension or a selection.
     /// </summary>
-    internal IEnumerable<(string Caption, Action Give)> ModMenuVerbs(CharacterSnapshot target)
-    {
-        var targetRows = ModTargetVerbs(UiMenuTarget.Of(target));
-        if (!_uiHost.HasMenuVerbs) return targetRows;
-
-        var context = new UiMenuContext(target, SelectedIds(), Mouse, () => SlowModifier, () => Session.World.Tick, Say);
-        return _uiHost.CharacterMenuVerbs(context)
-            .Select(v => ContextMenuWindow.Inked(ContextMenuWindow.Available(v.Caption, v.Choose, !v.Unavailable), v.Colour))
-            .Concat(targetRows);
-    }
+    internal IEnumerable<(string Caption, Action Give)> ModMenuVerbs(CharacterSnapshot target) => ModTargetVerbs(UiMenuTarget.Of(target));
 
     /// <summary>
     /// The rows the interface extensions add to the right-click menu of <paramref name="target"/> (<see cref="UiHost.MenuVerbs"/>); none without
@@ -609,8 +608,14 @@ sealed partial class PlayerInterface
         if (!_uiHost.HasTargetMenuVerbs || SelectedIds() is not { Count: > 0 } selected) return [];
 
         var context = new UiMenuTargetContext(target, selected, Mouse, () => SlowModifier, () => Session.World.Tick, Say);
-        return [.. _uiHost.MenuVerbs(context).Select(v => ContextMenuWindow.Inked((v.Caption, v.Choose), v.Colour))];
+        return [.. _uiHost.MenuVerbs(context).Select(ModRow)];
     }
+
+    /// <summary>
+    /// A mod's menu row as the menu shows it: greyed while <see cref="UiMenuVerb.Unavailable"/> (as the Interface setting says), in its colour.
+    /// </summary>
+    (string Caption, Action Give) ModRow(UiMenuVerb v) =>
+        ContextMenuWindow.Inked(ContextMenuWindow.Available(v.Caption, v.Choose, !v.Unavailable), v.Colour);
 
     /// <summary>
     /// The interface extensions' changes to one row of a right-click menu as it is built (<see cref="UiHost.MenuRowOverride"/>); null without
@@ -789,8 +794,9 @@ sealed partial class PlayerInterface
         b.Actions["BuildButton"] = "meitou:build";
         if (Build.Active) foreach (string name in BuildMode.BuildHiddenHud) b.Hidden.Add(name);
 
-        // A bounty, a status line (Slave, Leader, Committing Crime!...), the kidnap victim flag or a code mod's status shows the bounty panel.
-        if (lead is null || !ShowsStatusPanel(lead)) b.Hidden.Add("BountyPanel");
+        // A bounty, a status line (Slave, Leader, Committing Crime!...), the kidnap victim flag or a code mod's status shows the bounty panel;
+        // a focused building hides it (MainBarGUI's check needs a character as the focus, docs/game/ui-screens.md "Information panel").
+        if (!ShowsBountyPanel(lead)) b.Hidden.Add("BountyPanel");
 
         // The information panel starts collapsed (as the original's, docs/game/ui-screens.md section 4): the extending part (name, state lines,
         // extended stats) slid down
@@ -1090,6 +1096,7 @@ sealed partial class PlayerInterface
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
+        Production.AddResearchDrag(controls);
 
         AddUnderLayers(controls);
 

@@ -427,7 +427,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
                     {
                         if (_dialogue.Node(id) is { IsRoot: true } root) StartBubbles(world, e.Npc, e.Target, root, e.Event);
                     }
-                    else if (Settings.AmbientEvents) FireQueued(world, e);
+                    else if (Settings.AmbientEvents) FireQueued(world, ThanksCutIn(world, e));
 
                     if (e.ResetsPlan && world.Characters.TryResolveNext(e.Npc, out int reset)) PlayerOrders.Wipe(world.Characters.Cold(reset)!);
                     break;
@@ -437,6 +437,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (_bubbles.Count > 0) StepBubbles(world);
         RefreshView(world);
     }
+
+    /// <summary>
+    /// <see cref="World.FreedThanksFix"/>: a freed character's thanks (event 13) goes through the cut-in, which ends a conversation of its own still
+    /// running (its last line on show after a talk) instead of dropping the event, as <c>FUN_140684990</c> does (#2060).
+    /// </summary>
+    static DialogueEvent ThanksCutIn(World world, DialogueEvent e) =>
+        world.FreedThanksFix && e.Event == UnlockMyCageOrShackles ? e with { CutIn = true } : e;
 
     /// <summary>
     /// The slow-world step: the speech and trade window upkeep, the memory's ageing, the bubbles, the get-up events and the talk orders' act-outs
@@ -559,11 +566,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// A player conversation is open.
     /// </summary>
     internal bool InConversation => _open is not null;
-
-    /// <summary>
-    /// Whether the open player conversation is with <paramref name="npc"/>.
-    /// </summary>
-    internal bool TalksWith(CharacterId npc) => _open?.Npc == npc;
 
     /// <summary>
     /// The farthest the talking player character may be from the camera for a player conversation to start (<c>FUN_140684320</c>, constant 9216).

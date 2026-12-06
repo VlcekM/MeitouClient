@@ -63,7 +63,7 @@ sealed class InventoryGeometry
     readonly Dictionary<string, Node> _named = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The viewport's height in lines, which sets a data panel's row height (<see cref="ProductionWindows.DataRowsPerScreen"/>).
+    /// The viewport's height in lines, which sets a data panel's row height (<see cref="DatapanelRows.DefaultPerScreen"/>).
     /// </summary>
     readonly int _lines;
 
@@ -210,7 +210,7 @@ sealed class InventoryGeometry
         FitPanel("OutputPanel", "out", size);
         var panel = this["OutputPanel"].Bounds;
         var result = this["OutputColumn"];
-        float dataHeight = furnace ? MathF.Ceiling(2f * _lines / ProductionWindows.DataRowsPerScreen) : 0;
+        float dataHeight = furnace ? MathF.Ceiling(2f * _lines / DatapanelRows.DefaultPerScreen) : 0;
         result.Move(x, result.Bounds.Y);
         result.Resize(panel.Width, Math.Max(panel.Height + dataHeight, inputHeight));
         if (!furnace) return;

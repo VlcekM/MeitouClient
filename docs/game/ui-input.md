@@ -121,7 +121,7 @@ outside the build map (these, the time controls or any other) is the game's, not
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
 follow the game's rows and share its rule of one action per key ([modding](../modding.md), "Key actions").
 
-Mouse buttons (Meitou only, **Observed**; `GameHost.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
+Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
 right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button.
@@ -184,7 +184,9 @@ verb 25 "First Aid" (pointer mode 1 `med`, [pointers](#mouse-pointers); Meitou's
 
 **Observed** (owner's base-game example): right-clicking a building targets its floor rather than terrain behind it.
 Meitou movement picks loaded buildings' floor/stair collision up to the viewed floor before terrain; wall hits drop to the floor below
-(up to 4 units across wall thickness). The flat downward faces of box/capsule/convex shapes (wound outward) are no floor: **Verified** (scratch ray probe,
+(up to 4 units across wall thickness). A floor is a face within 40° of level, a stairs part's (`is stairs`) within 60°, the navmesh's building
+limit (engine choice). **Verified** (scratch ray probe on #2089's save, Metal Wallhouse `33.29:1391-Newwworld-INGAME`, Black Desert City): its two
+stair slabs slope 41-49°, so at 40° rays onto them dropped to the floor under them; the navmesh walks them. The flat downward faces of box/capsule/convex shapes (wound outward) are no floor: **Verified** (scratch ray probe,
 Stationhouse `Storm_House_08_BASE_COL.xml` / `_Exterior_COL_Steps.xml`) rays clipping the foundation's or steps' sloped side dropped onto their undersides
 (Y −60 / −74, floor top 15.5); triangle-mesh faces keep the file's winding (unknown, 82 of 435 building collision files), so either side counts there. Clicks, queued moves and held-button steering share this destination and marker.
 A terrain hit that a building's drawn interior mask cuts (the renderer's rule, `InteriorVolume.CutsGround`; [interior cut](../render-interior-cut.md)) does not stop that pick: it looks on to where the ray leaves the room's box (`CutGroundReach`; the build ghost uses the same reach). Engine choice. **Verified** (scratch probe, feedback #712, Admag Watchtower `12.35:612-rebirth-INGAME`): its floor 0 lies at 1583-1589 under terrain at 1588-1630, so camera rays met the terrain first and a bed's ghost never reached floor 0; the game was not run.

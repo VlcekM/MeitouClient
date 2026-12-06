@@ -443,6 +443,12 @@ public sealed class PopulationData
     int[] _siteFactions = [];
 
     /// <summary>
+    /// The faction (a position in <see cref="Factions"/>) whose town site <paramref name="site"/> is (<see cref="SiteFactions"/>); -1 for none
+    /// and for a site out of range.
+    /// </summary>
+    public int FactionOfSite(int site) => (uint)site < (uint)_siteFactions.Length ? _siteFactions[site] : -1;
+
+    /// <summary>
     /// Puts <paramref name="replacement"/> in the town's place, or the town's own record back (null): the original's <c>FUN_1409fe7a0</c>, whose town
     /// then reads everything from it and takes its <c>faction</c> when it names one (docs/game/factions-squads-towns.md "Town overrides").
     /// </summary>
@@ -714,7 +720,7 @@ public sealed class PopulationData
                 continue;
 
             var centre = new Vector2(site.Position.X, site.Position.Z);
-            int owner = site.Index < SiteFactions.Count ? SiteFactions[site.Index] : -1;
+            int owner = FactionOfSite(site.Index);
             if (Eligible(centre, owner, TownTwins.PublicOf(outposts, this, site)))
                 Offer(best, ref n, Vector2.DistanceSquared(at, centre), CampaignTown.OfSite(site.Index));
         }

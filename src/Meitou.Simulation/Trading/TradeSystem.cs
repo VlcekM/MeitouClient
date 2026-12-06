@@ -99,9 +99,15 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     float Quality, long Price, long UnitPrice, bool Stolen)
 {
     /// <summary>
-    /// The item's code-mod tag ("" none; the mods' shown text, docs/modding.md "Shown text").
+    /// The item's shared code-mod mark ("" none; the mods' shown text, docs/modding.md "Shown text").
     /// </summary>
     public string ModTag { get; init; } = "";
+
+    /// <summary>
+    /// The item's code-mod marks as stored (<see cref="Meitou.Content.ItemTags"/>: the shared <see cref="ModTag"/> and each mod's own; "" none),
+    /// which the engine copies, compares and passes on.
+    /// </summary>
+    public string Tags { get; init; } = "";
 
     /// <summary>
     /// The current transfer reverses a purchase or sale from this trade window at its original price.
@@ -1842,9 +1848,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The chance the trader (slot <paramref name="trader"/>) lets the seller's stolen item through (<c>FUN_140793490</c>, <b>Observed</b>): 1 for a
-    /// trader of the player's faction (a code mod's faction shop). With the robbed character known (<see cref="ItemInstance.Owner"/>): 1 when it is
-    /// gone or of the seller's own squad, and its faction now is the one tested. Of another faction than the shop's: 1 for a shop that buys stolen
-    /// goods (<see cref="Fences"/>) and for a bandit or adventurer faction;
+    /// trader of the player's faction (a code mod's faction shop). With the robbed character known (<see cref="StolenMark.KnowsOwner"/>): 1 when it is
+    /// gone or out of the world, or of the seller's own squad, and its faction now is the one tested. Of another faction than the shop's: 1 for a
+    /// shop that buys stolen goods (<see cref="Fences"/>) and for a bandit or adventurer faction;
     /// 1.1 (never caught) when the shop's faction is not allied to it and the owner's squad's home town is not the town the trader stands in (an item
     /// with no known owner has no home town). Else <see cref="FenceChance"/>, halved for the shop's faction and again for the shop's own squad.
     /// </summary>
@@ -1856,7 +1862,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         int from = item.StolenFrom;
         CampaignTown? home = null;
 
-        if (!item.Owner.IsNone)
+        if (item.Mark.KnowsOwner)
         {
             if (!table.TryResolveNext(item.Owner, out int o) || table.Cold(o) is not { } owner) return 1;
             if (item.OwnerSquad == table.Cold(seller)!.SquadId) return 1;
@@ -2062,6 +2068,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 unitPrice, stolen)
             {
                 ModTag = item.ModTag,
+                Tags = item.Tags,
                 Buyback = buyback,
                 Container = item.Contents is not null,
                 BagItems = item.Contents?.Items.Count ?? -1,

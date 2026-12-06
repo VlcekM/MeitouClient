@@ -16,12 +16,23 @@ public readonly record struct FallSource(CharacterId Character, string Bone, lon
 /// <see cref="Dropped"/> one turned by it about Y and laid flat on the ground by the host. <see cref="Type"/>, <see cref="Level"/> and
 /// <see cref="Quality"/> are the item's, for its label's grade colour, <see cref="OwnedBy"/> <see cref="GroundItem.OwnedBy"/>. <see cref="Fall"/> is
 /// set for a severed limb, which the host drops from its stump. <see cref="Material"/> is the item's <c>material sid</c> (a weapon's model: its
-/// look), <see cref="ModTag"/> its code-mod tag ("" none; the mods' shown text, docs/modding.md "Shown text").
+/// look), <see cref="ModTag"/> its shared code-mod mark and <see cref="Tags"/> all its marks as stored ("" none; the mods' shown text,
+/// docs/modding.md "Shown text").
 /// </summary>
 public readonly record struct GroundItemSnapshot(int Id, string Record, string Name, Vector3 Position, Quaternion Rotation, bool Dropped,
     Data.Fcs.FcsRecordType Type = default, int Level = 0, float Quality = 0, int OwnedBy = -1, FallSource? Fall = null, string Material = "",
     string ModTag = "")
 {
+    /// <summary>
+    /// The item's code-mod marks as stored (<see cref="Meitou.Content.ItemTags"/>: the shared <see cref="ModTag"/> and each mod's own; "" none).
+    /// </summary>
+    public string Tags { get; init; } = "";
+
+    /// <summary>
+    /// The mark the mod <paramref name="mod"/> put on the item; "" none.
+    /// </summary>
+    public string TagOf(string mod) => Meitou.Content.ItemTags.Of(Tags ?? "", mod);
+
     /// <summary>
     /// The item has an inventory (a bag), so a held press shows its menu with Loot (<see cref="GroundBags"/>).
     /// </summary>
@@ -108,9 +119,9 @@ public sealed class GroundItems
     int _limit = DefaultLimit;
 
     /// <summary>
-    /// How many items dropped in play (not read from the save) lie in the world at most (an engine choice; the original's limbs carry a
-    /// <c>timeout</c>, meaning <b>Unknown</b>): 1 to <see cref="MaxLimit"/>, the host's "Dropped items kept" setting. Lowered, the oldest beyond it
-    /// go at the next drop.
+    /// How many items dropped in play (not read from the save) lie in the world at most (an engine choice beside the original's zone unload,
+    /// <see cref="GroundItemUnload"/>): 1 to <see cref="MaxLimit"/>, the host's "Dropped items kept" setting. Lowered, the oldest beyond it go at the
+    /// next drop.
     /// </summary>
     public int Limit { get => _limit; set => _limit = Math.Clamp(value, 1, MaxLimit); }
 
@@ -225,6 +236,17 @@ public sealed class GroundItems
     }
 
     /// <summary>
+    /// Takes every item that <paramref name="match"/> picks off the ground (one <see cref="Revision"/> for them all); returns how many went.
+    /// </summary>
+    internal int RemoveAll(Predicate<GroundItem> match)
+    {
+        int gone = _items.RemoveAll(match);
+        if (gone > 0) Revision++;
+
+        return gone;
+    }
+
+    /// <summary>
     /// The items as published, made again only when <see cref="Revision"/> changed.
     /// </summary>
     internal IReadOnlyList<GroundItemSnapshot> Published()
@@ -240,6 +262,7 @@ public sealed class GroundItems
         new(i.Id, i.Item.Record, i.Item.Name, i.Position, i.Rotation, i.Dropped, i.Item.Type, i.Item.Level, i.Item.Quality, i.OwnedBy, i.Fall,
             i.Item.MaterialId, i.Item.ModTag)
         {
+            Tags = i.Item.Tags,
             HasInventory = i.Item.Contents is not null,
         };
 
@@ -302,7 +325,7 @@ public sealed class GroundItems
                 h.Add(i.OwnedBy);
             }   // only for a slot's, so other items hash as before
             if (i.Camp is { } camp) h.Add(camp);
-            if (i.Item.ModTag.Length > 0) Inventory.HashTag(ref h, i.Item.ModTag);
+            if (i.Item.Tags.Length > 0) Inventory.HashTag(ref h, i.Item.Tags);
         }
     }
 }

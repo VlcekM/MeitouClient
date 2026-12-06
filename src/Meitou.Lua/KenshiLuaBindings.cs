@@ -561,12 +561,12 @@ internal sealed class KenshiLuaBindings
     }
 
     /// <summary>
-    /// The camera's vertical field of view in radians; a value above 3.5 is taken as degrees, and an unusable one falls back to 60 degrees.
+    /// The camera's vertical field of view in radians; a value above 3.5 is taken as degrees, and an unusable one falls back to the game's 45 degrees.
     /// </summary>
     private static double VerticalFovRadians(LuaCameraSnap c)
     {
         double fovRad = c.FovY > 3.5 ? c.FovY * Math.PI / 180.0 : c.FovY;
-        if (!double.IsFinite(fovRad) || fovRad <= 0.05) fovRad = Math.PI / 3.0;
+        if (!double.IsFinite(fovRad) || fovRad <= 0.05) fovRad = Meitou.Data.World.KenshiCamera.FieldOfView;
 
         return fovRad;
     }

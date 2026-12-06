@@ -96,7 +96,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The frame's lens: pixels per radian at the render height (small casters count by their size on screen).
     /// </summary>
-    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(25 * MathF.PI / 180));
+    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2));
 
     /// <summary>
     /// The angle a small caster's bounds must span (<see cref="GiScene.CasterPixels"/> pixels at the frame's lens).
@@ -477,7 +477,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The candidates of a rebuild.
     /// </summary>
-    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> _rayFoliage = [];
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
 
     /// <summary>
     /// The eye, update and foliage generation the block was gathered at, and whether every mesh had its structure.
@@ -569,7 +569,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     {
         bool complete = true;
 
-        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, _) in _rayFoliage)
         {
             if (_foliage.Count >= room) break;
 

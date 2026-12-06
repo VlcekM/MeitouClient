@@ -152,7 +152,7 @@ NVIDIA's DLSS-G through Streamline 2.14.16 (Windows; `Upscalers/DlssFrameGenerat
   2026-11-08): mean frame 11.2 / 12.7 / 11.6 ms not loaded against 11.4 / 13.0 / 10.8 loaded with the mode off: +0.2-0.3 ms at most, within noise;
   the render thread's `driver-wait` +0.14 ms (Reflex). Under CPU-bound frames (1920x1080 at 0.67) run-to-run noise (±50%) hid any difference.
 - **Pointer:** with any frame generation the game's pointer is the window's cursor (its image cropped from its sheet at the drawn size, hot spot
-  on the mouse; `GameHost.SystemPointer`), not drawn in the interface: there it reaches the screen a held-back frame late and is interpolated.
+  on the mouse; `FrameGenerationSetup.SystemPointer`), not drawn in the interface: there it reaches the screen a held-back frame late and is interpolated.
 - **Observed** (headless device, RTX 4070, Streamline 2.14.16, 2026-11-08): DLSS-G, Reflex and PCL report supported; together with DLSS they ask
   for 1 graphics and 2 compute queues, 1.3 `synchronization2`, and device extensions including `VK_NV_optical_flow` and `VK_NV_low_latency2`.
   The list leaves out `VK_KHR_present_id`, which `VK_NV_low_latency2` requires (validation error): `VulkanDevice` adds it, with its feature, when
@@ -257,6 +257,18 @@ side, 2 to 300 units (0.2 to 30 m), on alpha (alpha sprites), colour (additive) 
 fades the same. A draw cannot read the depth it tests against, so the fade reads a colour copy: an R32F copy of the scene depth
 for full-size sprites (`PrepareSoftParticleDepth`, only when some are drawn) and, for the low-resolution ones, the depth pass's
 nearest or farthest depth written to an R32F target beside it.
+Fire (`ParticleRenderer`'s `Fire`, "Colour, night and particles") takes no fade and is cut hard at the surface, as the game's: a flame burns
+inside its fuel, nearer to it than the fade's 2 units. **Observed** (the original through the harness against Meitou, the same save and
+camera, 1280x720: the Campfire of the camp at (-44036, -23221), yaw -71, pitch 29, 14.5 units away at 12:20 and 26.6 units away at 01:47):
+one log's inner end stands in the flame's middle, inside the flame emitter's sphere (radius 0.5). The original adds the whole flame over it:
+from 12 units away at 12:52 the end face is (255, 175, 105) under the flame's core and (170, 119, 93) at the flame's edge. With the fade Meitou's flame was
+taken off it and the lit end face showed as a flat (255, 220, 100) patch of 20 by 25 pixels, the same in every frame, by day and by night;
+without it there is no patch, the `fog` switch on or off, and the flame's mean colour (the pixels with red 215 or over and 60 or more over
+blue, six to eight frames) is (252, 208, 129) at noon and (245, 196, 103) at night against the original's (250, 203, 130) and
+(245, 190, 95); with the fade it was (252, 203, 125) and (244, 199, 107).
+Stack's Holy Sinner Torch and Holy Street Torch at 23:40 (the torch camera of [particle-universe](formats/particle-universe.md), eight
+frames with the fade and eight without): the flames keep their size over the bowls, the mean colour of the street torch's surroundings is
+(159, 131, 92) with and (157, 129, 92) without, the pot's (176, 145, 94) and (177, 146, 94).
 **Observed** (the Eye's storm, quarter-size particles): the row of dark beads where the dust meets a dune ridge is fainter.
 The game's sprites are flat (texture × colour × vertex colour × the material's ambient factor) and not fogged, so a dust cloud had one
 brightness in sun and in shade, near and far, and showed through fog banks. With the same switch Meitou lights alpha sprites
@@ -293,6 +305,29 @@ for its block, so reeds, grass and ruins' windows were cut in steps of 2 and 4 p
 ## Colour, night and particles
 
 Game HDR exposure is the reference; tone mapping/grading are Meitou controls, not original facts.
+**Fire under the Meitou curves** keeps the game's clip. Fire is an additive draw of an effect that is no weather's and does not scatter
+(`ParticleRenderer`'s `Fire`): the buildings' flames, embers and sparks (torches, campfires, cooking pits, the droid street light's jet,
+the generators' and stone processors' sparks), weapon sparks and a code mod's effect that the scene does not light. **Observed** (a scan of the
+install's particle scripts and materials against `meitou-tools particles effects`: no other base-game building effect, map placer or
+non-scattering burst uses a `scene_blend add` material). The weather's additive sprites (fire twisters, jets, lightning) and lit surfaces
+keep the curve. The fire draws are recorded a second time into a one-channel target at the render size (`FireLight`; `MetalFireLight`, not run on
+a Mac): each sprite's brightest channel as its colour draw output it, summed, against the scene's depth, then scaled by the rooms' gain as
+the scene is (`MergedKernels.InteriorGain`). The composite reads it with the frame's jitter added, takes a pixel's fire share
+`s = fire / the scene's brightest channel` (0 to 1) and outputs `curve((1 - s) * c) + s * c`, clipped (HDR output: `s` times the HDR
+shoulder): all fire is the game's pixel, no fire the curve's. The fire itself stays in the scene, where the upscaler and the bloom read
+it. There is no setting: nothing runs with the clamp or without fire in view, and the target is freed after 60 s without fire.
+**Observed** (the original through the harness against Meitou, the same save, hour and camera, 1280x720: Stack's Holy Sinner Torch and Holy
+Street Torch at 23:40, one additive sprite a technique; the Campfire of the camp at (-44036, -23221), hundreds of sprites, 14.5 units away
+at 00:10 and at noon; a Storm House's wall torches in Stack by day in the interior view): with the game's clamp Meitou's flames are the
+original's, orange round a white core; under the hybrid curve they were pale (the street torch's flame: brightest pixel (250, 244, 227), no
+pixel with every channel at 250 or over, where the clamp has 123 to 212 over six frames; the campfire at noon: mean flame colour
+(214, 167, 118), the original's (226, 177, 111)). The curve alone does it: the grade without it (ACES share 0), `fog` and `nightgrade`
+change nothing. With the fire share the street torch has 86 to 200 such pixels over six frames, the campfire at noon (234, 179, 113) and at
+night (219, 165, 82) against the original's (217, 163, 79), and
+the room's torches match the clamp; the picture outside the flames is unchanged (the torch's bowl and the lit ground keep the curve), the
+same with anti-aliasing off, FXAA, SMAA, TAA and TAA upscaling from two thirds. A gain on the fire draws cannot do this: the pale pixels
+are about (5.3, 3.4, 1.65) before the curve, which reaches white only from about 10 a channel, so a gain that whitens the core whitens the
+orange round it too. A plain mix `(1 - s) * curve(c) + s * clip(c)` left a flame in front of its lit bowl pale (21 such pixels in a frame).
 The hybrid tone map blends Narkowicz ACES (`0.7 * c`) with the game's clamp over `smoothstep(0, 0.25, c)` so ACES's linear-light toe does not crush dark values while mid-tones (`0.5 -> 0.495`) and highlight roll-off stay unchanged, and the grade's contrast uses a `0 -> 0, 1 -> 1` Hermite S-curve (`mix(t, 3t^2 - 2t^3, 2 * (uContrast - 1))`) instead of subtracting `(uContrast - 1) * 0.5` from black (the earlier curve and linear contrast crushed dark night terrain decals such as `Pool05.dds` human blood pools (`0x800000`) from `[6..16]`/255 dark red in the original game to solid `[0, 0, 0]`; **Observed** against the original game via `KenshiHarness` on a `Pool05.dds` pool on Shem sand at `(-21388, 312, 16283)` at `03:14`). Both backends share `PostProcessShaders.Composite` (`PostComposite` on Metal, untested).
 Both auto-exposure ping-pong targets are seeded before smoothing starts, and the adaptation reads
 the previous frame's output rather than the target it is writing; either mistake flickers dark/bright.
@@ -361,6 +396,37 @@ sprites, depth-tested. Rain (`CAMERA_RAIN`/`CAMERA_ACID_RAIN`) counts 30x, satur
 as it is, capped at 0.9 (AMD's guidance); the rest as it is. Rain and fire stay full size at every particle setting.
 **Observed** (FSR and TAA at 1080p): 30x on every sprite leaves the scene behind dust grainy under TAA and blurred under FSR;
 without its gain rain's streaks fade; a distant torch a few pixels high flickers at 30x.
+Streaks: a fire draw whose particles travel their own larger side in under 0.1 s (`ParticleRenderer.StreakSeconds`;
+`ParticleSimulation.CrossingTime`, the sum of the larger sides over the sum of the speeds) is sparks, each in a pixel for one frame, which
+no temporal history holds. Under TAA it counts 30x as rain does. With a vendor upscaler (DLSS, FSR, MetalFX) sparks, rain and the bolts'
+tracers (not the weapon trails) are left out of the scene
+and the mask and drawn over the upscaler's output, at the display's size with the unjittered projection, at every particle setting
+(`ParticleRenderer.DrawStreaks`, `PostProcess.DrawLateStreaks`; `MetalPostChain.DrawLateStreaks`, untested): no depth is attached there, so
+each fragment is tested against the nearest of the four scene depths round it; such sparks are not in the fire's light (`FireLight`, the
+scene's), so the curve applies to them. Rain's interior cut reads the same four depths for its open-building test, and rain and tracers
+fade into the surface behind them only with the Meitou `fog`, as in the scene. Without a temporal upscaler (no anti-aliasing, FXAA, SMAA)
+all three are drawn in the scene.
+**Observed** (the base game alone; Stack at 23:40, the Holy Sinner Torch's `Sparks`, 0.15 x 0.75 units, about 0.6 x 3 pixels at
+1280 x 720 from the camera of [particle-universe](formats/particle-universe.md)'s torch observation; Meitou's default look; the sparks of
+a screenshot are its pixels at least 40/255 redder than the median of the six to ten taken in a row): crossing time at most 0.020 s for
+the sparks, at least 0.26 s for the flame techniques of the pot and the street torch. The original through the harness: streaks 1 x 3 to 4
+pixels, 8 a screenshot, adding (97, 55, 8)/255. Meitou with no anti-aliasing at render scale 1: 15 a screenshot, (109, 49, -3). At render
+scale 0.67 before: DLSS 0.2 a screenshot, FSR 1.4, TAA 0.2, each about half as bright; after: DLSS 10 at (104, 60, 3), FSR 12 at
+(100, 54, 4), TAA 7 at (115, 54, 2). Seen over a roof's edge (DLSS), 10 a screenshot above the edge and none on the roof; behind a wall,
+none. FXAA and SMAA at scale 1 leave each spark about two thirds as bright ((65, 31, 0), (71, 37, 2)); with the `aa` switch off at render
+scale 0.67 (FXAA over the scene at the render size) 7 a screenshot, two pixels wide, at (75, 36, 1).
+**Observed** (the base game alone, headless at 30 fps, 1280 x 720, Meitou's default look; the Hub's square at 10:00, the camera 150 from
+its pivot at pitch 30; a screenshot's streak pixels are those at least 10/255 brighter than the median of the ten taken in a row). Rain
+(`Heavy_Rain` forced): no anti-aliasing at render scale 1 91000 to 96000 a screenshot, with the particles off about 1000 in every mode. At
+render scale 0.67 in the scene: DLSS 20600, FSR 87500, TAA 87800. Over the upscaler's output: DLSS 106000, FSR 92500; at 20/255 DLSS
+51000 and FSR 33600 against 32900 without anti-aliasing. From inside the Hub's bar (its
+roof hidden), no anti-aliasing against DLSS: 45 and 32 of the open room's 56000 pixels, 14900 and 14300 of the 129000 of the street beside
+it. Tracers: a scripted streak of a tracer's width, alpha and length rule (`Debris.AddTracers`) flown across the square at 450 units a
+second (the Ranger's `shot speed` 400 to 500) through the tracers' draw, clear weather, 30 screenshots a mode; the measure is the
+brightness over the median picture without the streak, each column's peak in the band along its line, the mean of the 200 brightest
+columns over the ten screenshots where it is highest (with the `tracers` switch off: 5 without anti-aliasing, 3 to 5 DLSS, 7 FSR and
+TAA). In the scene: no anti-aliasing 10.3/255, DLSS 4.3, FSR 9.9, TAA 10.4. Over the upscaler's output: DLSS 12.3, FSR 9.4 (no
+anti-aliasing 8.9 and TAA 9.8 in that run).
 
 ### Adaptive exposure
 
@@ -437,7 +503,7 @@ height and 24 (times `PostOptions.PictureScale` in a photo-mode picture drawn la
 
 | lens | focus 5 m | focus 20 m |
 |---|---|---|
-| 50° (25.7 mm, the default lens) | 1.5 | 0.4 |
+| 45° (29.0 mm, the default lens) | 1.9 | 0.5 |
 | 20° (68 mm) | 10.5 | 2.6 |
 
 So at the default lens a far focus is nearly sharp, as a real lens would be: the blur asks for a long lens, a near focus or a wide aperture (`Depth of field aperture`, f/0.25 to

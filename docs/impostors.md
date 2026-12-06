@@ -45,6 +45,12 @@ Wait for biome textures, otherwise meshes. Runtime matches terrain tint/far fade
 mesh fade avoids crosshatch. Frame cap256, knee~620 scales transition; area/sphere filter0.06
 excludes thin sticks. Different drawn biome/mirroring remain visual limits.
 
+The Low tier's (`--low-end`) large impostor distance is 4000 (`WorldOptions.LowEndLargeImpostorDistance`): the strategy camera's boom is at
+most 2000, and at 1100 the boulders round the pivot were their blurry, dithered billboards, a different shape from each side (#2044).
+**Observed** (the reporter's save, `--low-end`, hidden renders at their camera): the centre boulder a billboard at 1100 and the mesh at
+4000; High with 1100 gave the billboard too. Cost (RTX 4070, 1280x960, Low, `--play-bench` settle-to-pan, 3 interleaved pairs): GPU
+foliage +0.05 to +0.5 ms a frame, under the runs' spread.
+
 Range fade w=clamp((range-d)/band), band=max(layer transition,0.1range). Stable instance hash
 selects `fract(key+a*noise)<w`, a=smoothstep(3,12,p), p=2radius/length(dFdx(objectPoint));
 small quads thin whole instances, large use pixel noise. Mesh crossfade keeps complementary

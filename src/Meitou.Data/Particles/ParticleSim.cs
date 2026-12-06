@@ -172,21 +172,26 @@ public sealed class ParticleSimulation
     sealed class EmitterState
     {
         /// <summary>
-        /// The fraction of a particle carried over to the next step's emission.
+        /// The emission carried over to the next step: the fraction of a particle, less 65536 for each burst a negative rate asked for
+        /// (<see cref="Whole"/>).
         /// </summary>
         public float Accumulator;
         /// <summary>
-        /// Seconds into the emitter's current on/off cycle, and whether it is in its resting part.
+        /// Whether the emitter's <c>duration</c> has been read for the first time (it starts switched on).
         /// </summary>
-        public float Clock;
+        public bool Started;
         /// <summary>
-        /// The length of the current working or resting part, in seconds; -1 before the first is drawn, infinity after the last.
-        /// </summary>
-        public float Cycle = -1;
-        /// <summary>
-        /// Whether the emitter is in the resting part of its cycle.
+        /// Whether the emitter is switched off: its <c>duration</c> ran out and its <c>repeat_delay</c>, if it has one, is running.
         /// </summary>
         public bool Resting;
+        /// <summary>
+        /// Seconds left of the working part (it ends at 0 or below) or, while <see cref="Resting"/>, of the delay.
+        /// </summary>
+        public float Left;
+        /// <summary>
+        /// The <c>duration</c> the current working part was switched on with, in seconds (0 or less: it emits nothing).
+        /// </summary>
+        public float Cycle;
         /// <summary>
         /// Seconds since the emitter started; its rate is read at this time.
         /// </summary>
@@ -406,7 +411,8 @@ public sealed class ParticleSimulation
 
     /// <summary>
     /// Emits each working emitter's particles for <paramref name="dt"/>: its rate at its age times the emission scale, the fraction carried over, up
-    /// to the quota.
+    /// to the quota. An emitter whose <c>duration</c> runs out in this step is switched off before it emits, so what it asked for is lost (the
+    /// plugin's <c>ParticleTechnique::_emitParticles</c>, <b>Verified</b>, disassembly).
     /// </summary>
     void Emit(TechniqueState t, float dt, in ParticleEnvironment env)
     {
@@ -418,25 +424,30 @@ public sealed class ParticleSimulation
             if (!def.Enabled || def.Type is PuEmitterType.Slave or PuEmitterType.Unknown) continue;
             st.Age += dt;
             if (!Working(def, st, dt)) continue;
-            float unscaled = Math.Max(def.Rate.Evaluate(st.Age, _random), 0);
+
+            // A negative rate is kept: Requested turns it into bursts.
+            float unscaled = def.Rate.Evaluate(st.Age, _random);
             float rate = unscaled * env.EmissionScale;
             int n = Requested(def, st, rate, unscaled, dt);
+            if (Expired(def, st, dt)) continue;
+
             for (; n > 0 && t.Count < t.Capacity; n--) Spawn(t, e, def, env);
         }
     }
 
     /// <summary>
     /// The particles an emitter asks for this step (the plugin's <c>ParticleEmitter::_calculateRequestedParticles</c>, <b>Verified</b>, decompile):
-    /// the rate times the step with the fraction carried over; a <c>force_emission</c> emitter throws the rate as a count once, at its first working
-    /// step, then nothing (docs/formats/particle-universe.md). When a positive <see cref="ParticleEnvironment.EmissionScale"/> (particle density)
-    /// would reduce a finite-duration or forced emitter below one particle even though the unscaled emitter would emit one, one particle is kept so
-    /// low-rate effects such as Venge's sky beams do not vanish at low particle density.
+    /// the rate times the step with the fraction carried over, as <see cref="Whole"/> counts it; a <c>force_emission</c> emitter throws the rate
+    /// as a count once, at its first working step, then nothing (docs/formats/particle-universe.md). When a positive
+    /// <see cref="ParticleEnvironment.EmissionScale"/> (particle density) would reduce a finite-duration or forced emitter below one particle even
+    /// though the unscaled emitter would emit one, one particle is kept so low-rate effects such as Venge's sky beams do not vanish at low
+    /// particle density.
     /// </summary>
     static int Requested(PuEmitterDef def, EmitterState st, float rate, float unscaled, float dt)
     {
         if (def.ForceEmission)
         {
-            int burst = st.Forced ? 0 : (int)rate;
+            int burst = st.Forced ? 0 : Whole(rate);
             if (!st.Forced && burst == 0 && rate > 0 && unscaled >= 1) burst = 1;
             st.Forced = true;
             return burst;
@@ -450,47 +461,69 @@ public sealed class ParticleSimulation
         }
 
         st.Accumulator += rate * dt;
-        int n = (int)st.Accumulator;
+        int n = Whole(st.Accumulator);
         st.Accumulator -= n;
         if (n > 0) st.CycleEmitted = true;
         return n;
     }
 
     /// <summary>
-    /// The emitter's on/off cycle: it works for <c>duration</c> seconds, then (with a <c>repeat_delay</c>) rests that long and starts again.
+    /// The count the plugin takes from an emission <paramref name="amount"/> (<b>Verified</b>, disassembly): cut towards zero, then its low 16
+    /// bits as an unsigned number. So -1 and below ask for 65535 particles (the quota caps them) where a positive amount asks for its whole
+    /// part: an emitter whose rate swings below zero (FlameStarter's flames, <c>14 + 30 sin</c>) throws a burst each time its carried amount
+    /// passes a whole number downwards instead of resting.
+    /// </summary>
+    static int Whole(float amount) => (int)((long)amount & 0xFFFF);
+
+    /// <summary>
+    /// The emitter's switch (the plugin's <c>ParticleEmitter::_initTimeBased</c> and the delay branch of
+    /// <c>_calculateRequestedParticles</c>, <b>Verified</b>, disassembly): whether it is on this step. It starts on with its <c>duration</c>
+    /// read at the system's age; once off, its <c>repeat_delay</c> (read at the system's age when it went off) runs, and the step that ends
+    /// the delay switches it on with a new duration but emits nothing. An emitter without a duration is always on, one without a delay
+    /// stays off.
     /// </summary>
     bool Working(PuEmitterDef def, EmitterState st, float dt)
     {
         if (def.Duration is not { } duration) return true;
-        if (st.Cycle < 0)
+        if (!st.Started)
         {
-            st.Cycle = Math.Max(duration.Evaluate(0, _random), 0);
-            st.CycleEmitted = false;
+            st.Started = true;
+            SwitchOn(duration, st, Time - dt);
         }
-        st.Clock += dt;
-        if (!st.Resting)
-        {
-            if (st.Clock < st.Cycle) return true;
-            if (def.RepeatDelay is null)
-            {
-                st.Cycle = float.PositiveInfinity;
-                st.Resting = true;
-                return false;
-            }
-            st.Clock = 0;
-            st.Cycle = Math.Max(def.RepeatDelay.Evaluate(0, _random), 0);
-            st.Resting = true;
-            return false;
-        }
-        if (st.Clock >= st.Cycle)
-        {
-            st.Clock = 0;
-            st.Cycle = Math.Max(duration.Evaluate(0, _random), 0);
-            st.CycleEmitted = false;
-            st.Resting = false;
-            return true;
-        }
+        if (!st.Resting) return true;
+        if (def.RepeatDelay is null) return false;
+
+        st.Left -= dt;
+        if (st.Left <= 0) SwitchOn(duration, st, Time);
         return false;
+    }
+
+    /// <summary>
+    /// Switches the emitter on with its <paramref name="duration"/> read at the system's age <paramref name="age"/>. A duration of 0 or less
+    /// is kept: such a working part ends in its first step, before it emits (<see cref="Expired"/>).
+    /// </summary>
+    void SwitchOn(PuDynamic duration, EmitterState st, float age)
+    {
+        st.Resting = false;
+        st.Cycle = duration.Evaluate(age, _random);
+        st.Left = st.Cycle;
+        st.CycleEmitted = false;
+    }
+
+    /// <summary>
+    /// Takes the step off a working emitter's <c>duration</c> and, when none is left, switches it off: its <c>repeat_delay</c> starts, read at
+    /// the system's age. Whether it went off, which loses what it asked for this step.
+    /// </summary>
+    bool Expired(PuEmitterDef def, EmitterState st, float dt)
+    {
+        if (def.Duration is null) return false;
+
+        st.Left -= dt;
+        if (st.Left > 0) return false;
+
+        st.Resting = true;
+        st.Left = def.RepeatDelay?.Evaluate(Time, _random) ?? 0;
+        return true;
     }
 
     /// <summary>
@@ -1200,6 +1233,23 @@ public sealed class ParticleSimulation
     /// How many particles technique <paramref name="index"/> holds now.
     /// </summary>
     public int TechniqueParticleCount(int index) => _techniques[index].Count;
+
+    /// <summary>
+    /// The time technique <paramref name="index"/>'s particles take to travel their own larger side, in seconds: the sum of the larger sides over
+    /// the sum of the speeds (infinity when none moves). A spark leaves its own place within a frame or two; a flame's sprite stays in it.
+    /// </summary>
+    public float CrossingTime(int index)
+    {
+        var t = _techniques[index];
+        double sides = 0, speeds = 0;
+        for (int i = 0; i < t.Count; i++)
+        {
+            sides += Math.Max(t.Width[i], t.Height[i]);
+            speeds += new Vector3(t.Vx[i], t.Vy[i], t.Vz[i]).Length();
+        }
+
+        return speeds > 0 ? (float)(sides / speeds) : float.PositiveInfinity;
+    }
 
     /// <summary>
     /// Particle positions of a technique (for tests): copies of x, y, z.

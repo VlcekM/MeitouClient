@@ -807,7 +807,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// <summary>
     /// Pixels per radian of the view (<see cref="SetView"/>), for <see cref="Live.Pixels"/>.
     /// </summary>
-    float _viewPixelsPerRadian = Data.World.TerrainLod.ProjectionScale(1080, 50 * MathF.PI / 180);
+    float _viewPixelsPerRadian = Data.World.TerrainLod.ProjectionScale(1080, MeshLod.GameLens);
     /// <summary>
     /// With fewer characters than this drawn in the world, none is thinned: every one is posed every frame.
     /// </summary>
@@ -1003,18 +1003,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (gpu.Bindless is BindlessTable { Freed: { } freed }) _staleCheck = new StaleMaterialCheck(freed);
         _colourTimer = new PassTimer(gpu);
         _depthTimer = new PassTimer(gpu);
-    }
-
-    /// <summary>
-    /// Debug (<c>studio reload</c>): the colour program made again from <c>MEITOU_SURFACE_FILE</c>. The old one stays alive: frames in flight still hold it.
-    /// </summary>
-    internal void ReloadSurface()
-    {
-        string fragment = Gi.GiResolveShaders.WithAlbedo(CharacterShaders.Fragment(Gpu.Shaders.DiscardNeedsLateDepth), inShader: true);
-        _colourProg = new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, "characters", CharacterShaders.InstanceLocation);
-        _colourLean = null;   // made again from the new text when next used, as the visibility below
-        (_colourEarly, _colourEarlyLean) = (null, null);
-        _visibility = null;   // made again from the new text when next used; the old one stays alive as the old colour program does
     }
 
     /// <summary>
@@ -1784,7 +1772,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         }
 
         var inputs = (_content.Textures.Version, textureBias: _textureBias, textureStandIn: _textureStandIn, Gpu.Samplers.Generation,
-            VisibilityBuffer);
+            VisibilityOn);
         if (inputs != _materialInputs) (_materialInputs, _materialEpoch) = (inputs, _materialEpoch + 1);
         var table = _content.Materials;
         table.BeginFrame();

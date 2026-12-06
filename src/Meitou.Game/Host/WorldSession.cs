@@ -55,6 +55,7 @@ public sealed class WorldSession : IDisposable
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
         World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
+        World.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Fixtures.Doors = _worldWalkability as Simulation.Locks.IDoorGate;
     }
 
@@ -156,30 +157,10 @@ public sealed class WorldSession : IDisposable
         var list = systems.ToList();
         var next = new World(_worldSettings, _worldWalkability, list);
         next.Floaters = World.Floaters;   // the host keeps drawing the floaters across the swap
-        next.NearRadius = World.NearRadius;   // the host's: the character draw distance and its margin (GameHost.CreateSession)
-        next.BenchFacingFix = World.BenchFacingFix;
-        next.SeatBedFix = World.SeatBedFix;
-        next.WokenCarryFix = World.WokenCarryFix;
-        next.PrisonPoseFix = World.PrisonPoseFix;
-        next.CagedAnimalFix = World.CagedAnimalFix;
+        next.NearRadius = World.NearRadius;   // the host's: the character draw distance and its margin (GameBoot.CreateSession)
         next.FormationDrag = World.FormationDrag;
         next.SquadFormations = World.SquadFormations;
-        next.BagSearchFix = World.BagSearchFix;
-        next.PickUpTheftFix = World.PickUpTheftFix;
-        next.MissingMaterialsFix = World.MissingMaterialsFix;
-        next.FetchAllFix = World.FetchAllFix;
-        next.KeepMaterialsFix = World.KeepMaterialsFix;
-        next.CoveredUpgradeFix = World.CoveredUpgradeFix;
-        next.FreedSlaveFix = World.FreedSlaveFix;
-        next.SleepersStayFix = World.SleepersStayFix;
-        next.ResearchOrderFix = World.ResearchOrderFix;
-        next.AnimalStayCloseFix = World.AnimalStayCloseFix;
-        next.TalkOverStarterFix = World.TalkOverStarterFix;
-        next.HungerFloorFix = World.HungerFloorFix;
-        next.CounterTalk = World.CounterTalk;
-        next.AnimalsEatLimbs = World.AnimalsEatLimbs;
-        next.TakeIntoBackpack = World.TakeIntoBackpack;
-        next.DropFromLoot = World.DropFromLoot;
+        WorldSwitch.CopyAll(World, next);
         next.ActionLog = World.ActionLog;
         next.Terrain.Ground = World.Terrain.Ground;   // the host's heightmap, which moves the characters standing on patched ground
         try
@@ -194,7 +175,9 @@ public sealed class WorldSession : IDisposable
         var old = World;
         World = next;
         old.Terrain.PublishTo(null);
+        old.Maps.PublishTo(null);
         next.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);   // the save's patches, already published under the loading screen
+        next.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);

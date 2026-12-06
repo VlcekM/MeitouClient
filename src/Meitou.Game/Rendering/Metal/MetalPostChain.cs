@@ -40,6 +40,10 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     DepthOfField? _depthOfField;
     /// <summary>
+    /// The fire's light for the composite (<see cref="MetalFireLight"/>).
+    /// </summary>
+    readonly MetalFireLight _fireLight;
+    /// <summary>
     /// The post options the chain reads.
     /// </summary>
     readonly PostOptions _options;
@@ -92,7 +96,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// <summary>
     /// The scene's field of view (radians), aspect ratio and near and far planes.
     /// </summary>
-    float _fov = 50 * MathF.PI / 180, _aspect = 1, _nearPlane = 1, _farPlane = 1000;
+    float _fov = Data.World.KenshiCamera.FieldOfView, _aspect = 1, _nearPlane = 1, _farPlane = 1000;
     /// <summary>
     /// Whether <see cref="RunFogVolumes"/> asked for the fog volumes, until <see cref="ApplySsao"/> draws them.
     /// </summary>
@@ -143,6 +147,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         this._noTaa = noTaa;
         this._temporal = temporal;
         this._jitter = jitter;
+        _fireLight = new MetalFireLight(ctx);
         CharactersDrawn = true;
     }
 
@@ -853,6 +858,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         if (_sceneColour is null) throw new InvalidOperationException("no Metal post frame is open");
         var target = Target ?? _ctx.Picture;
         GpuTexture resolved = _sceneColour;
+        SetFireLight(_sceneColour);
         if (!_noTaa())
         {
             _taa.Particles = Particles;
@@ -861,12 +867,23 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
             resolved = _taa.Draw(taaCmd, _sceneColour, _ctx.Depth, _eye, _view, _fov, _aspect, _nearPlane, _farPlane, JitterPixels,
                 _displayWidth, _displayHeight, DeltaSeconds(), WaterHeight);
             _ctx.EndNative(taaCmd);
+            if (_taa.ExternalRan) DrawLateStreaks(resolved);
         }
         resolved = RunDepthOfField(resolved);
         var cmd = (MetalCommandList)_ctx.BeginNative("post composite");
         _composite.Draw(cmd, resolved, _ctx.Depth, target, Options, AutoExposure ?? (0f, 0f), Inputs, temporal: !_noTaa(),
             shade: ShadeExposure);
         _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Draws the frame's fire light and hands it to the composite with the jitter it was drawn with, before TAA resolves the scene.
+    /// </summary>
+    void SetFireLight(GpuTexture scene)
+    {
+        var (width, height) = (scene.Desc.Width, scene.Desc.Height);
+        var light = _fireLight.Run(Particles, Options, _haveScene, width, height);
+        _composite.FireLight = light is null ? null : (light, new Vector2(JitterPixels.X / width, JitterPixels.Y / height));
     }
 
     /// <summary>
@@ -885,6 +902,33 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         _ctx.EndNative(cmd);
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether the particles' streaks (sparks, rain, bolt tracers) are drawn over MetalFX's output instead of the scene it upscales
+    /// (<see cref="ParticleRenderer.StreaksAfterUpscale"/>, docs/render-post.md "Streaks").
+    /// </summary>
+    public bool StreaksAfterUpscale => !_noTaa() && _taa.External is not null;
+
+    /// <summary>
+    /// The streaks kept for after the upscaler into MetalFX's <paramref name="output"/>, tested against the scene's depth. On the frame MetalFX
+    /// fails (the TAA takes over from the next) they are not drawn.
+    /// </summary>
+    void DrawLateStreaks(GpuTexture output)
+    {
+        if (Particles is not { HasLateStreaks: true } particles || _sceneColour is null) return;
+
+        var point = _ctx.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
+            TextureWrapMode.ClampToEdge, TextureWrapMode.Repeat, false, DepthFunction.Lequal, false, 1, false, 0));
+        var sceneDepth = new ParticleRenderer.SoftDepth(new SampledTexture(point, _ctx.Depth.View()), _nearPlane, _farPlane);
+        var targets = PassTargets.Of(output, null);
+        var cmd = (MetalCommandList)_ctx.BeginNative("post particle streaks");
+        cmd.BeginRendering(targets.Rendering);
+        _ctx.BeginHostPass(cmd, targets, DrawState.For(targets.Formats, _ctx.DepthClamp, mask: DrawState.Rgb));
+        particles.DrawStreaks(sceneDepth, (float)_sceneColour.Desc.Width / output.Desc.Width);
+        cmd.EndRendering();
+        _ctx.EndHostPass(cmd);
+        _ctx.EndNative(cmd);
     }
 
     /// <summary>
@@ -937,6 +981,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     public void Dispose()
     {
         _depthOfField?.Dispose();
+        _fireLight.Dispose();
         _giResolve?.Dispose();
         _lampShadows?.Dispose();
         _screenRays?.Dispose();

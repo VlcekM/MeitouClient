@@ -94,7 +94,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The mesh programs (colour, colour without discards, depth, prepass with and without discards) and the CPU path's grass programs.
     /// colourSolidMesh: colourMesh without the discards (EarlyDepth).
     /// </summary>
-    readonly NativeProg _colourMesh, _colourSolidMesh, _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
+    readonly ReflectedProgram _colourMesh, _colourSolidMesh, _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
 
     /// <summary>
     /// The foliage textures (meshes, leaves, grass sprites and colour maps).
@@ -170,6 +170,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The terrain patches the laid-out zones stand on (docs/game/terrain-patches.md; <see cref="FollowTerrain"/>).
     /// </summary>
     TerrainPatches _terrainSeen = TerrainEditLayer.Shared.Current;
+
+    /// <summary>
+    /// The map patches the laid-out zones were placed with (docs/game/map-patches.md; <see cref="FollowTerrain"/>).
+    /// </summary>
+    GroundMaps _mapsSeen = TerrainEditLayer.Shared.Maps;
 
     /// <summary>
     /// Layouts in flight at most, of each kind (a quarter of the cores, one to three).
@@ -328,17 +333,20 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LayoutCache = null; }
         }
         _nativeFrame = new NativeFrame(gpu);
-        _colourMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(), "foliage meshes");
-        _colourSolidMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(solid: true),
-            "foliage meshes solid");
-        _depthMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(), "foliage mesh depth");
-        _prepassMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
-            "foliage mesh prepass");
-        _prepassSolidMesh = new NativeProg(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(solid: true),
-            "foliage mesh prepass solid");
-        _grassProgram = new NativeProg(gpu, _nativeFrame, FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(), "foliage grass");
-        _grassMotionProgram = new NativeProg(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(), FoliageShaders.GrassMotionFragmentNative(),
-            "foliage grass motion");
+        _colourMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(),
+            "foliage meshes", FoliageShaders.InstanceLocation);
+        _colourSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(solid: true),
+            "foliage meshes solid", FoliageShaders.InstanceLocation);
+        _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(),
+            "foliage mesh depth", FoliageShaders.InstanceLocation);
+        _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
+            "foliage mesh prepass", FoliageShaders.InstanceLocation);
+        _prepassSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(solid: true),
+            "foliage mesh prepass solid", FoliageShaders.InstanceLocation);
+        _grassProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(),
+            "foliage grass", FoliageShaders.InstanceLocation);
+        _grassMotionProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(),
+            FoliageShaders.GrassMotionFragmentNative(), "foliage grass motion", FoliageShaders.InstanceLocation);
         _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu) };
         _rays = new FoliageRayScene(gpu, _textures, _zones);
         NearFade = new FoliageNearFade(gpu);
@@ -377,6 +385,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// tests. The TERRAIN-mode rocks go with it: the same dispatch, drawn through <see cref="TerrainRenderer.DrawMeshesIndirect"/> (5.6.1).
     /// </summary>
     public bool GpuCull { get; set; } = true;
+    /// <summary>
+    /// How long a plant takes to fade in once its zone is laid out and its mesh is in, in seconds (0: at once; the offscreen pictures). Engine
+    /// choice, as the objects' (docs/render-foliage.md "Fade in").
+    /// </summary>
+    public float AppearFade;
+
+    /// <summary>
+    /// Counts the groups first laid out and the meshes come in: the traced scene gathers its foliage again when it changes, so a new plant's
+    /// shadow comes with it.
+    /// </summary>
+    internal int AppearGeneration { get; private set; }
+
     /// <summary>
     /// settings.cfg <c>foliage range</c>, <c>grass range</c> and <c>grass density</c> (the game's defaults are 1; the viewer draws foliage 4x and
     /// grass 8x as far by default).
@@ -858,29 +878,35 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             if (state.JobTowns is { } started && IsStale(state, started)) _dropping.Add(state);
             if (state.JobTerrain is { } ground && !ReferenceEquals(ground, _terrainSeen) && Touches(state.Zone, _terrainSeen.ChangedSince(ground)))
                 _dropping.Add(state);
+            if (state.JobMaps is { } maps && !ReferenceEquals(maps, _mapsSeen) && FoliageMapReach.ChangedSince(_mapsSeen, maps).Contains(state.Zone))
+                _dropping.Add(state);
 
             state.JobTowns = null;
             state.JobTerrain = null;
+            state.JobMaps = null;
             _grass.Changed();
         }
         foreach (var state in _dropping) Drop(state);
     }
 
     /// <summary>
-    /// The terrain patches changed (docs/game/terrain-patches.md): the laid-out zones a changed patch touches are dropped and laid out again, their
-    /// foliage on the new ground (FoliageWorld.Terrain). A zone whose layout is running is checked again when the job ends.
+    /// The terrain or map patches changed (docs/game/terrain-patches.md, docs/game/map-patches.md): the laid-out zones a changed patch touches or
+    /// reaches (<see cref="FoliageMapReach"/>) are dropped and laid out again, their foliage on the new ground and with the new maps
+    /// (FoliageWorld.Terrain). A zone whose layout is running is checked again when the job ends.
     /// </summary>
     void FollowTerrain()
     {
         var current = TerrainEditLayer.Shared.Current;
-        if (ReferenceEquals(current, _terrainSeen)) return;
+        var maps = TerrainEditLayer.Shared.Maps;
+        if (ReferenceEquals(current, _terrainSeen) && ReferenceEquals(maps, _mapsSeen)) return;
 
         var changed = current.ChangedSince(_terrainSeen);
-        _terrainSeen = current;
+        var reached = FoliageMapReach.ChangedSince(maps, _mapsSeen);
+        (_terrainSeen, _mapsSeen) = (current, maps);
         _dropping.Clear();
         foreach (var state in _zones.Values)
         {
-            if (state.Job is null && Touches(state.Zone, changed)) _dropping.Add(state);
+            if (state.Job is null && (Touches(state.Zone, changed) || reached.Contains(state.Zone))) _dropping.Add(state);
         }
 
         foreach (var state in _dropping) Drop(state);
@@ -1048,6 +1074,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             state.JobTier = tier;
             var towns = state.JobTowns = _playerTowns;
             state.JobTerrain = TerrainEditLayer.Shared.Current;
+            state.JobMaps = TerrainEditLayer.Shared.Maps;
             started++;
             if (forKept) keptWaiting--;
             bool farOnly = !whole;
@@ -1207,6 +1234,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool filter = MeitouRange && tier != FoliageZoneTier.Whole;
         var groups = new List<FoliageGroup>(prepared.Groups.Count);
         bool unknown = false;
+        long now = Environment.TickCount64;
         foreach (var g in prepared.Groups)
         {
             var asset = AssetFor(g.Mesh);
@@ -1217,6 +1245,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             {
                 Asset = asset,
                 BaseRange = g.Layer.Range,
+                LaidOut = FirstLaidOut(state.Groups, asset, g.Layer.Range, now),
                 Transition = g.Layer.Transition,
                 Far = FoliageLayout.IsFarLayer(g.Layer),
                 MaxScale = g.MaxScale,
@@ -1291,6 +1320,45 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             }
             state.NeedsPrune = false;
         }
+    }
+
+    /// <summary>
+    /// How far below the ground a page's blades of at most <paramref name="tallest"/> still stand while they rise in (0 once in): the rest of the
+    /// tallest blade (the GPU path: <see cref="FoliageGrassShaders.OrderCompute"/>).
+    /// </summary>
+    float GrassSunk(FoliageGrassPage page, float tallest) => (1 - AppearGain(page.Born, Environment.TickCount64)) * tallest;
+
+    /// <summary>
+    /// When the group of <paramref name="asset"/> and <paramref name="baseRange"/> a layout brings was first laid out: the time of the same group
+    /// among the zone's groups of <paramref name="before"/>, else <paramref name="now"/> (a new one, counted in <see cref="AppearGeneration"/>).
+    /// </summary>
+    long FirstLaidOut(List<FoliageGroup> before, FoliageMeshAsset asset, float baseRange, long now)
+    {
+        foreach (var g in before)
+            if (ReferenceEquals(g.Asset, asset) && g.BaseRange == baseRange) return g.LaidOut;
+
+        AppearGeneration++;
+        return now;
+    }
+
+    /// <summary>
+    /// When a group's plants became drawable: laid out and their mesh in, the later.
+    /// </summary>
+    internal static long AppearedAt(FoliageGroup g) => Math.Max(g.LaidOut, g.Asset.ResidentAt);
+
+    /// <summary>
+    /// How much of a plant that became drawable at <paramref name="appeared"/> shows <paramref name="now"/>: 0 then, 1 from
+    /// <see cref="AppearFade"/> on, smooth between.
+    /// </summary>
+    internal float AppearGain(long appeared, long now)
+    {
+        if (AppearFade <= 0) return 1;
+
+        float x = (now - appeared) / (AppearFade * 1000);
+        if (x >= 1) return 1;
+
+        x = Math.Max(x, 0);
+        return x * x * (3 - 2 * x);
     }
 
     /// <summary>
@@ -1913,6 +1981,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Bytes = bytesTotal[0];
             a.LastUsed = Environment.TickCount64;
             a.Resident = true;
+            a.ResidentAt = Environment.TickCount64;
+            AppearGeneration++;
             a.Uploading = false;
             _residentStamp++;
             _residentMeshBytes += a.Bytes;
@@ -2541,6 +2611,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     void CollectWork(Vector3 eye, float maxRange, bool boxTest)
     {
         var frustum = _cullView.Planes;
+        long now = Environment.TickCount64;
 
         // Impostors in colour views, and as casters in the cascades (docs/impostors.md "Shadows").
         bool impostorView = Impostors;
@@ -2577,7 +2648,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     if (!g.Asset.Failed) NearestMissingMesh = Math.Min(NearestMissingMesh, zoneDistance);
                     continue;
                 }
-                var (withImpostor, parts) = WithImpostor(FoliageGroupRange.Of(range, band), g, range, band, state, eye, impostorView);
+
+                // The fade in: the colour views dither it; a caster in the cascades has no dither, so it casts whole from the middle of it.
+                float gain = AppearGain(AppearedAt(g), now);
+                if (_depthPass && gain < 0.5f) continue;
+
+                var whole = FoliageGroupRange.Of(range, band) with { Gain = _depthPass ? 1 : gain };
+                var (withImpostor, parts) = WithImpostor(whole, g, range, band, state, eye, impostorView);
                 _cullWork.Add((g, withImpostor, parts));
             }
         }
@@ -3049,6 +3126,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         InverseTransitionBand = range.InverseTransitionBand,
                         LodError = lodError,
                         LodNextError = lodNext,
+                        Gain = range.Gain,
                     };
                 }
             }
@@ -3343,7 +3421,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// A mesh part's native state for <paramref name="p"/>, made on first use from its native buffers (they never change while the part lives). The
     /// batch matrices are four per-instance rows of 64 bytes at locations 7 to 10 (bound once per segment).
     /// </summary>
-    static void Current(ref FoliageNativeMesh n, FoliageGpuPart part, NativeProg p)
+    static void Current(ref FoliageNativeMesh n, FoliageGpuPart part, ReflectedProgram p)
     {
         if (n.Layout is not null) return;
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
@@ -3360,7 +3438,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The pipeline of a part for <paramref name="segment"/>, from the part's two-entry cache (the last two segments), else made.
     /// </summary>
-    GpuPipeline PipelineFor(ref FoliageNativeMesh n, NativeProg p, int segment, DrawState state, AttachmentFormats formats, string label)
+    GpuPipeline PipelineFor(ref FoliageNativeMesh n, ReflectedProgram p, int segment, DrawState state, AttachmentFormats formats, string label)
     {
         if (n.SegA == segment) return n.PipeA!.Value;
         if (n.SegB == segment) return n.PipeB!.Value;
@@ -3561,7 +3639,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The mesh draw list in one native segment (<paramref name="pass"/>), back faces culled unless the material is double-sided.
     /// </summary>
-    void RecordMeshes(NativeProg mp, MeshPass pass, Matrix4x4 viewProjection, Vector3 eye, Vector3 light, Vector3 fogColour, float fogDistance,
+    void RecordMeshes(ReflectedProgram mp, MeshPass pass, Matrix4x4 viewProjection, Vector3 eye, Vector3 light, Vector3 fogColour, float fogDistance,
         bool coverage)
     {
         var p = mp.P;
@@ -3605,8 +3683,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The mesh draw list into <paramref name="job"/>: per draw its material's push block and its pipeline, a part without a cut-out twice in the
     /// split (<see cref="AddSolidDraw"/>).
     /// </summary>
-    void AddMeshDraws(MeshJob job, NativeProg mp, MeshPass pass, (PassTargets Targets, DrawState State, int Segment) at, bool indirect, bool coverage,
-        string label)
+    void AddMeshDraws(MeshJob job, ReflectedProgram mp, MeshPass pass, (PassTargets Targets, DrawState State, int Segment) at, bool indirect,
+        bool coverage, string label)
     {
         var (targets, state, segment) = at;
         bool depth = pass == MeshPass.Depth, prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
@@ -3710,7 +3788,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The split's first draw of a part without a cut-out: its fully visible instances with the solid program (<paramref name="cull"/>: the side
     /// culled and whether the raster state is set; <paramref name="solid"/>: the solid program and its segment).
     /// </summary>
-    void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, (CullMode Want, bool Raster) cull, (NativeProg Mesh, int Segment) solid,
+    void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, (CullMode Want, bool Raster) cull, (ReflectedProgram Mesh, int Segment) solid,
         (DrawState State, PassTargets Targets) at, bool prepass, int drawIndex)
     {
         var (want, raster) = cull;
@@ -4093,7 +4171,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     {
                         Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
                         ColourBounds = new Vector4(patch.X0, patch.Z0, patch.X1, patch.Z1),
-                        PageBounds = new Vector4(x0, page.MinY, z0, page.MaxY - page.MinY),
+                        PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                         PageSize = PageSize,
                         Sway = patch.Layer.Wind ? g.SwayLength : 0f,
                         Range = range,
@@ -4404,7 +4482,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         Push = new GrassPush
                         {
                             Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
-                            PageBounds = new Vector4(x0, page.MinY, z0, page.MaxY - page.MinY),
+                            PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                             PageSize = PageSize,
                             Sway = g.SwayLength,
                             Range = range,
@@ -4571,7 +4649,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
     /// </summary>
     internal void RayInstances(Vector3 eye, float range, float minRadius,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> into,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0)
     {
         _rayEye = eye;
@@ -4596,10 +4674,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// A grass page's patch for the traced sun (<see cref="Gi.TracedGrass"/>): its identity (a dropped page's buffer is never seen again), where its
     /// blades are in the arena, those the density shows, the page's corner (<c>x0, yMin, z0</c>) and height span (<c>yMax - yMin</c>), the patch's
-    /// card sizes (min width, max width, min height, max height), and this frame's sprite.
+    /// card sizes (min width, max width, min height, max height), this frame's sprite, and how far its blades still stand below the ground while
+    /// they rise in (<see cref="GrassSunk"/>).
     /// </summary>
     internal readonly record struct RayGrassPatch(object Key, uint FirstBlade, int Blades, Vector3 Corner, float YSpan, Vector4 Size, bool Cross,
-        uint Sprite, float Distance, float Sway);
+        uint Sprite, float Distance, float Sway, float Sunk = 0);
 
     /// <summary>
     /// The arena holding the blades (read by <see cref="Gi.TracedGrass"/>'s kernel).
@@ -4658,7 +4737,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
             into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, _rays.Texture(sprite), distance,
-                sway));
+                sway, GrassSunk(page, g.QuadMaxHeight)));
         }
     }
 

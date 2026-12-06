@@ -54,7 +54,7 @@ sealed class SimProfileWindow(GameHost host)
         profiler.Outside(advanceMs, profile.Ticks, _simNames, _simMs, phases + 1, OutsideParts.Length, systems, paths);
 
         // --log-spikes: a slow frame's simulation by system and part (the phases only add up what these hold).
-        if (SpikeLog.Enabled && advanceMs > GameHost.SpikeSimMs)
+        if (SpikeLog.Enabled && advanceMs > WorldNews.SpikeSimMs)
             for (int k = phases + 1; k < _simMs.Length; k++)
                 if (_simMs[k] >= 2) SpikeLog.Note($"sim {_simNames[k]}", ms: _simMs[k]);
         if (SpikeLog.Enabled) SimWindow(profile, advanceMs, ahead, phases, firstSystem, parts);

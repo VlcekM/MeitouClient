@@ -104,10 +104,12 @@ public sealed partial class CaptiveSystem
 
     /// <summary>
     /// Whether a slave the player set free stays out of cages (<see cref="World.FreedSlaveFix"/>): it was let out (<see cref="CharacterCold.Freed"/>)
-    /// and its obedience ended (<see cref="CharacterCold.ObedienceLost"/>), as <see cref="Locks.LockSystem.FreeBy"/> leaves it with the fix on.
+    /// and its obedience ended (<see cref="CharacterCold.ObedienceLost"/>), as <see cref="Locks.LockSystem.FreeBy"/> leaves it with the fix on; or,
+    /// still marked freed, it was tagged escaping (state 2), which resets the obedience mark: a slaver who sees it while its "Escaped slave!" line
+    /// cools down tags it in silence, and it walked back into a cage (#2054).
     /// </summary>
     internal static bool FreedStaysOut(World world, CharacterCold cold) =>
-        world.FreedSlaveFix && cold is { Freed: true, ObedienceLost: true, SlaveState: 1 };
+        world.FreedSlaveFix && cold is { Freed: true, ObedienceLost: true, SlaveState: 1 } or { Freed: true, SlaveState: 2 };
 
     /// <summary>
     /// The cage filter of 172 and 245 (<c>FUN_1408db510</c> with the finder limit 0, <b>Verified</b>): a cage is out when a squad mate of the asker
@@ -127,7 +129,7 @@ public sealed partial class CaptiveSystem
     internal bool ExportTown(World world, CharacterCold cold, int site)
     {
         if (site < 0 || data.Sites[site].Town.Type is not (TownType.Town or TownType.Outpost)) return false;
-        int owner = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int owner = data.FactionOfSite(site);
         return owner < 0 || !(owner == world.Player.Faction || owner < data.Factions.Count && data.Factions[owner].AntiSlavery)
                 || Allied(cold.Faction, owner);
     }

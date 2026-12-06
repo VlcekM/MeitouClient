@@ -53,6 +53,46 @@ public enum StatusEffectStacking
 public readonly record struct StatusEffectModifier(StatsEnumerated Stat, float Amount);
 
 /// <summary>
+/// One term a status effect puts on its character's modifier set while it lasts (<see cref="ModifierTable.ForCharacter"/>, under
+/// <see cref="StatusEffect.ModifierKey"/>): any stat, body number or race trait, with any operation the set takes (docs/modding.md "Modifiers").
+/// </summary>
+/// <param name="Target">
+/// What it changes (<see cref="ModifierTarget.Of(StatsEnumerated)"/> and the others).
+/// </param>
+/// <param name="Op">
+/// How; a race trait takes <see cref="ModifierOp.Set"/> only.
+/// </param>
+/// <param name="Amount">
+/// Per stack for <see cref="ModifierOp.Add"/> and <see cref="ModifierOp.Scale"/> (times the stacks) and <see cref="ModifierOp.Multiply"/> (once per
+/// stack); the same at any stacks for <see cref="ModifierOp.Set"/>, <see cref="ModifierOp.Cap"/> and <see cref="ModifierOp.Floor"/>. A trait: 1 on,
+/// 0 off.
+/// </param>
+/// <param name="Priority">
+/// For <see cref="ModifierOp.Set"/>, as <see cref="ModifierSet.Set"/>.
+/// </param>
+public readonly record struct StatusEffectTerm(ModifierTarget Target, ModifierOp Op, float Amount, int Priority = 0)
+{
+    /// <summary>
+    /// The amount at <paramref name="stacks"/> stacks (<see cref="Amount"/>).
+    /// </summary>
+    internal float At(int stacks)
+    {
+        if (Op is ModifierOp.Add or ModifierOp.Scale) return Amount * stacks;
+        if (Op != ModifierOp.Multiply) return Amount;
+
+        // The amount to the power of the stacks by squaring: a few multiplies at any stack count, the same on every machine.
+        float product = 1, factor = Amount;
+        for (int n = stacks; n > 0; n >>= 1)
+        {
+            if ((n & 1) != 0) product *= factor;
+            factor *= factor;
+        }
+
+        return product;
+    }
+}
+
+/// <summary>
 /// One status effect on a character: its id, the ticks left (-1: until removed) and its stacks.
 /// </summary>
 /// <param name="Id">
@@ -126,7 +166,14 @@ public sealed record StatusEffect(string Id, string Name)
     public IReadOnlyList<StatusEffectModifier> Modifiers { get; init; } = [];
 
     /// <summary>
-    /// The key of its amounts in <see cref="CharacterStats.Modifiers"/>: <see cref="StatusEffects.ModifierPrefix"/> and the id.
+    /// The terms it puts on its character's modifier set while it lasts (any stat, body number or race trait, any operation); copied when the effect
+    /// is registered, as <see cref="Modifiers"/>.
+    /// </summary>
+    public IReadOnlyList<StatusEffectTerm> Terms { get; init; } = [];
+
+    /// <summary>
+    /// The key of its amounts in <see cref="CharacterStats.Modifiers"/> and of its <see cref="Terms"/> in the character's modifier set:
+    /// <see cref="StatusEffects.ModifierPrefix"/> and the id.
     /// </summary>
     public string ModifierKey => StatusEffects.ModifierPrefix + Id;
 
@@ -143,6 +190,7 @@ public sealed record StatusEffect(string Id, string Name)
         if (StatusEffects.EntryOf(this) is not { } entry || StatsOf(world, who) is not { } stats) return false;
 
         stats.Effects.Apply(entry, StatusEffects.Ticks(world, hours), stacks, stats);
+        if (entry.Terms.Length > 0) ActiveStatusEffects.SetTerms(entry, stats.Effects.Get(Id)!.Value.Stacks, world.Modifiers.ForCharacter(who));
         return true;
     }
 

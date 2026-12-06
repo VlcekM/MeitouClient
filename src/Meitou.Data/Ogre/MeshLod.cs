@@ -72,7 +72,7 @@ public static class MeshLod
     /// <summary>
     /// The game's lens (its vertical field of view, radians): what the mesh files' LOD distances are judged at.
     /// </summary>
-    public const float GameLens = 50 * MathF.PI / 180;
+    public const float GameLens = World.KenshiCamera.FieldOfView;
 
     /// <summary>
     /// A lens's factor on the LOD value: 1 at the game's lens and wider, under 1 through a longer one (the ratio of the half angles' tangents), so

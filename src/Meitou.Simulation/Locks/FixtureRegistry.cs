@@ -504,7 +504,7 @@ public sealed partial class FixtureRegistry
     public void RegisterSite(World world, PopulationData data, int site)
     {
         if (site < 0 || site >= data.Sites.Count || !_sites.Add(site)) return;
-        int townFaction = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+        int townFaction = data.FactionOfSite(site);
         foreach (var b in data.Sites[site].Buildings) RegisterWithSight(world, data, site, b, townFaction);
         Bind(world);
         EmptyPurchased(world, site);
@@ -549,7 +549,7 @@ public sealed partial class FixtureRegistry
         _editing = true;
         try
         {
-            RegisterWithSight(world, data, site, b, site < data.SiteFactions.Count ? data.SiteFactions[site] : -1);
+            RegisterWithSight(world, data, site, b, data.FactionOfSite(site));
         }
         finally
         {
@@ -719,7 +719,7 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Indexes the building's fixtures and drops the lists derived from them.
+    /// Indexes the building's fixtures and drops the lists derived from them (<see cref="DropDerivedLists"/>).
     /// </summary>
     void IndexBuilding(string building, List<Fixture> list)
     {
@@ -731,15 +731,7 @@ public sealed partial class FixtureRegistry
             _byId[f.Id] = f;
         }
 
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        DropDerivedLists();
     }
 
     /// <summary>
@@ -838,23 +830,7 @@ public sealed partial class FixtureRegistry
         }
 
         if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b));
-        _byBuilding[site.Id] = list;
-        _buildings.Add(site.Id);
-        foreach (var f in list)
-        {
-            _all.Add(f);
-            _byId[f.Id] = f;
-        }
-
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        IndexBuilding(site.Id, list);
         if (Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } state)
             Restore(StateKeys.Of(state), site.Id, list, level: false);
 
@@ -888,19 +864,7 @@ public sealed partial class FixtureRegistry
             f.Nest = site < 0;
             f.Wild = wild;
         }
-        _byBuilding[piece.Id] = list;
-        _buildings.Add(piece.Id);
-        foreach (var f in list)
-        {
-            _all.Add(f);
-            _byId[f.Id] = f;
-        }
-
-        _containerSpots = null;
-        _cageList = null;
-        _publishedCages = null;
-        _bedSpots = null;
-        _bedList = null;
+        IndexBuilding(piece.Id, list);
         Bind(world);
     }
 
@@ -1098,6 +1062,28 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// The use node of a fixture's record (<see cref="UseNodes"/>, loaded only for cages, so read here from the record) nearest
+    /// <paramref name="from"/> (squared 3D distance) that <paramref name="stand"/> turns into a standing point; that point, null when none does.
+    /// </summary>
+    internal static Vector3? NodeNear(GameDatabase db, Fixture f, Vector3 from, Func<Vector3, Vector3?> stand)
+    {
+        if (db.Find(f.RecordId) is not { } record || UseNodes(db, record) is not { } nodes) return null;
+
+        var turn = NodeTurn(f);
+        Vector3? best = null;
+        float bestD = float.MaxValue;
+        foreach (var node in nodes)
+        {
+            var at = f.Position + Vector3.Transform(node.At, turn);
+            float d = Vector3.DistanceSquared(at, from);
+            if (d >= bestD || stand(at) is not { } spot) continue;
+            (best, bestD) = (spot, d);
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// How the fixture's use nodes are turned into the world: by its whole rotation where it is known (a bed in a tilted building has its nodes
     /// tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
     /// </summary>
@@ -1128,6 +1114,24 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Drops every list built from the fixtures and properties, each built again on its next read. Every step that adds, removes or re-owns
+    /// fixtures calls it, so none can leave one list stale (a stale door list once drew new doors shut while people walked through them).
+    /// </summary>
+    void DropDerivedLists()
+    {
+        _ownedProperties = null;
+        _containerSpots = null;
+        _doorPicks = null;
+        _doorsByBuilding = null;
+        _bedSpots = null;
+        _bedList = null;
+        _cageList = null;
+        _doorList = null;
+        _publishedCages = null;
+        _dummySpots = null;
+    }
+
+    /// <summary>
     /// Forgets a building's fixtures (a player building dismantled); its doors are opened in the navmesh.
     /// </summary>
     public void Unregister(string buildingInstance)
@@ -1141,15 +1145,7 @@ public sealed partial class FixtureRegistry
             _byId.Remove(f.Id);
         }
 
-        _containerSpots = null;
-        _doorPicks = null;
-        _doorsByBuilding = null;
-        _bedSpots = null;
-        _bedList = null;
-        _cageList = null;
-        _doorList = null;
-        _publishedCages = null;
-        _dummySpots = null;
+        DropDerivedLists();
         _initialApplied.Remove(buildingInstance);
         _doors?.SetDoorsBlocked(buildingInstance, false);
     }
@@ -1937,8 +1933,9 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// <see cref="FindBed"/> for a carrier: a character that is not the player's and whose squad has no town takes only beds of its own faction or
     /// an ally's within <see cref="BedSearchRange"/> (<see cref="OutOfTownlessReach"/>, the limit of the AI's sleep search,
-    /// <c>AiSystem.SpareBed</c>), and never one of the player's (engine choice: a roaming squad does not fill the player's beds with its wounded).
-    /// Any other character searches as <see cref="FindBed"/> does (a squad with a town keeps to its town's beds, which no player bed is).
+    /// <c>AiSystem.SpareBed</c>), and never one of the player's (engine choice: a roaming squad does not fill the player's beds with its wounded);
+    /// both are the search's refusals, which a bed filter (<see cref="IBedFilter"/>) may admit. Any other character searches as
+    /// <see cref="FindBed"/> does (a squad with a town keeps to its town's beds, which no player bed is).
     /// </summary>
     public Fixture? FindBedInReach(World world, int slot, FactionRelations relations, Func<Fixture, bool>? skip = null)
     {
@@ -1948,8 +1945,7 @@ public sealed partial class FixtureRegistry
         var p = world.Characters.Next[slot].Position;
         var at = new Vector2(p.X, p.Z);
         int player = world.Player.Faction;
-        return FindBed(world, slot, relations,
-            f => skip?.Invoke(f) == true || f.Owner >= 0 && f.Owner == player || OutOfTownlessReach(at, c.Faction, relations, f));
+        return FindBed(world, slot, relations, skip, f => f.Owner >= 0 && f.Owner == player || OutOfTownlessReach(at, c.Faction, relations, f));
     }
 
     /// <summary>
@@ -2071,19 +2067,21 @@ public sealed partial class FixtureRegistry
         SetSentence(world, c, cage, prisonTime);
 
         // FUN_140330600 assigns the cage's owner handle as well as slave state 1. The resident squad stands in for that handle here.
-        if (TakesSlave(c, cage)) Enslave(world, c, cage.Owner, CageMaster(world, cage));
+        int master = CageMaster(world, cage);
+        if (TakesSlave(c, cage, master)) Enslave(world, c, cage.Owner, master);
 
         NoteCaging(world, prisoner, cage, carrier);
         return true;
     }
 
     /// <summary>
-    /// Whether caging <paramref name="c"/> makes it the cage owner's slave (<c>FUN_140330600</c>, <b>Observed</b>): it has an owner already, the
-    /// cage has one, and the cage's building (its parent, <c>+0xc4</c>) is no police station. A slaver's captive or an ex-slave jailed there keeps
-    /// its owner and state.
+    /// Whether caging <paramref name="c"/> makes it the cage owner's slave (<c>FUN_140330600</c>, <b>Verified</b>, docs/game/locks.md "Cages and
+    /// beds"): it has an owner already, the cage's building has residents (<paramref name="master"/>, <see cref="CageMaster"/>: the original's
+    /// <c>residents</c> hand must name a character or squad that resolves) and that building (<c>+0xc4</c>) is no police station. A slaver's captive
+    /// or an ex-slave jailed there keeps its owner and state, and so does one in a cage no squad lives at: a fog nest's Prisoner Pole (#2097).
     /// </summary>
-    bool TakesSlave(CharacterCold c, Fixture cage) =>
-        c.SlaveOwner >= 0 && cage.Owner >= 0 && RecordOf(cage.Building)?.Designation != PoliceDesignation;
+    bool TakesSlave(CharacterCold c, Fixture cage, int master) =>
+        c.SlaveOwner >= 0 && cage.Owner >= 0 && master >= 0 && RecordOf(cage.Building)?.Designation != PoliceDesignation;
 
     /// <summary>
     /// A caged character's sentence from the captor faction's booked bounty, or no sentence when it has none.
@@ -2119,7 +2117,8 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The resident squad that owns a cage's building; -1 when its owner has no loaded squad (the existing slave master is kept).
+    /// The resident squad that owns a cage's building; -1 when its owner has no squad living there (caging then changes no owner,
+    /// <see cref="TakesSlave"/>).
     /// </summary>
     static int CageMaster(World world, Fixture cage)
     {
@@ -2581,7 +2580,7 @@ public sealed partial class FixtureRegistry
     static void SetSlave(World world, CharacterCold c, byte state, int owner)
     {
         byte before = c.SlaveState;
-        if (c.SlaveState == 0 && state == 1 && (c.IsPlayer || world.Player.Faction >= 0 && c.Faction == world.Player.Faction))
+        if (c.SlaveState == 0 && state == 1 && world.Player.Includes(c))
             world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
 
         if (state == 2) c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;

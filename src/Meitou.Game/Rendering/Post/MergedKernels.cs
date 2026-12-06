@@ -129,12 +129,12 @@ sealed unsafe class MergedKernels(PostProcess post)
     /// <summary>
     /// The exposure kernel's program (made with its first run).
     /// </summary>
-    GpuProgram? _exposureProgram, _exposureWeightedProgram, _gainProgram;
+    GpuProgram? _exposureProgram, _exposureWeightedProgram, _gainProgram, _gainRedProgram;
 
     /// <summary>
     /// The exposure kernel's pipeline (made with its first run).
     /// </summary>
-    GpuComputePipeline? _exposurePipeline, _exposureWeightedPipeline, _gainPipeline;
+    GpuComputePipeline? _exposurePipeline, _exposureWeightedPipeline, _gainPipeline, _gainRedPipeline;
 
     /// <summary>
     /// The kernel's state across its workgroups (cleared once, then kept by the kernel).
@@ -226,16 +226,13 @@ sealed unsafe class MergedKernels(PostProcess post)
 
     /// <summary>
     /// Scales the pixels of the rooms in view (<paramref name="rooms"/>, <see cref="Gi.RoomMaskPass"/>) by the gain <see cref="Exposure"/> last
-    /// left in its state: the scene colour in place, before the upscaler. Nothing before the first <see cref="Exposure"/>.
+    /// left in its state: the scene colour in place, before the upscaler, and the fire's light (<see cref="FireLight"/>, one 16-bit channel) with
+    /// it. Nothing before the first <see cref="Exposure"/>, or on a target that is no storage image.
     /// </summary>
     public void InteriorGain(Target2D rooms, Target2D colour)
     {
-        if (_exposureState is null || !_exposureStateZeroed) return;
-        if (_gainProgram is null)
-        {
-            _gainProgram = post.Gpu.Shaders.Compute(MergedShaders.InteriorGain, "post interior gain");
-            _gainPipeline = post.Gpu.Pipelines.Get(new ComputePipelineDesc(_gainProgram!.Value, "post interior gain"));
-        }
+        if (_exposureState is null || !_exposureStateZeroed || !post.SupportsStorage(colour.Format)) return;
+        var (program, pipeline) = GainKernel(colour.Format == InternalFormat.R16F);
         var cmd = post.Segment();
         var flags = post.Sampled(rooms);
         var bindings = stackalloc GpuBinding[3];
@@ -243,12 +240,31 @@ sealed unsafe class MergedKernels(PostProcess post)
         bindings[1] = GpuBinding.StorageImage(1, new SampledTexture(default, colour.Texture.View()));
         bindings[2] = GpuBinding.Storage(2, new GpuBufferBinding(_exposureState.Handle, 0, _exposureState.Size));
         cmd.Order();
-        cmd.BindPipeline(_gainPipeline!.Value);
-        cmd.BindProgramResources(_gainProgram!.Value, 0, new ReadOnlySpan<GpuBinding>(bindings, 3));
+        cmd.BindPipeline(pipeline);
+        cmd.BindProgramResources(program, 0, new ReadOnlySpan<GpuBinding>(bindings, 3));
         var size = new Vector2(post.RenderWidth, post.RenderHeight);
-        cmd.PushConstants(_gainProgram!.Value, GpuStage.Compute, in size);
+        cmd.PushConstants(program, GpuStage.Compute, in size);
         cmd.Dispatch((uint)((post.RenderWidth + 15) / 16), (uint)((post.RenderHeight + 15) / 16));
         cmd.Order();
+    }
+
+    /// <summary>
+    /// The gain kernel for the scene colour, or (<paramref name="red"/>) for a target of one 16-bit channel; each made with its first run.
+    /// </summary>
+    (GpuProgram Program, GpuComputePipeline Pipeline) GainKernel(bool red)
+    {
+        if (red && _gainRedProgram is null)
+        {
+            _gainRedProgram = post.Gpu.Shaders.Compute(MergedShaders.InteriorGain.Replace("rgba16f", "r16f"), "post interior gain red");
+            _gainRedPipeline = post.Gpu.Pipelines.Get(new ComputePipelineDesc(_gainRedProgram!.Value, "post interior gain red"));
+        }
+        if (!red && _gainProgram is null)
+        {
+            _gainProgram = post.Gpu.Shaders.Compute(MergedShaders.InteriorGain, "post interior gain");
+            _gainPipeline = post.Gpu.Pipelines.Get(new ComputePipelineDesc(_gainProgram!.Value, "post interior gain"));
+        }
+
+        return red ? (_gainRedProgram!.Value, _gainRedPipeline!.Value) : (_gainProgram!.Value, _gainPipeline!.Value);
     }
 
     #endregion
@@ -265,6 +281,7 @@ sealed unsafe class MergedKernels(PostProcess post)
         if (_exposureProgram is { } ep) post.Gpu.Shaders.Dispose(ep);
         if (_exposureWeightedProgram is { } wp) post.Gpu.Shaders.Dispose(wp);
         if (_gainProgram is { } gp) post.Gpu.Shaders.Dispose(gp);
+        if (_gainRedProgram is { } rp) post.Gpu.Shaders.Dispose(rp);
     }
 
     #endregion
@@ -445,7 +462,8 @@ static class MergedShaders
         """;
 
     /// <summary>
-    /// The rooms' pixels (the mask's red) times the gain in <see cref="Exposure"/>'s state, in place.
+    /// The rooms' pixels (the mask's red) times the gain in <see cref="Exposure"/>'s state, in place (<c>rgba16f</c> swapped for <c>r16f</c> for
+    /// a target of one channel).
     /// </summary>
     public const string InteriorGain = """
         #version 450

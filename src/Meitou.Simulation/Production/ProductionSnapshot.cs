@@ -161,6 +161,10 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     /// The footprint height in cells of the item the queue's front makes (1 with an empty queue).
     /// </summary>
     public int FrontHeight { get; init; } = 1;
+    /// <summary>
+    /// The name of the item the queue's front makes, a weapon's without its model (<c>CraftRecipe.ItemName</c>); null with an empty queue.
+    /// </summary>
+    public string? FrontName { get; init; }
 }
 
 /// <summary>
@@ -261,6 +265,14 @@ public readonly record struct PowerView(PowerKind Kind, float Demand, float Gran
     /// Whether the battery's town grid drained its batteries this tick (see <see cref="OnGrid"/>).
     /// </summary>
     public bool GridDraining { get; init; }
+    /// <summary>
+    /// A generator's or battery's rated output (<see cref="Machine.Rated"/>), the divisor of its panel's power bars.
+    /// </summary>
+    public float Rated { get; init; }
+    /// <summary>
+    /// A generator's output now (<see cref="Machine.OutputNow"/>), its panel's <c>Power Output</c>.
+    /// </summary>
+    public float Output { get; init; }
 }
 
 /// <summary>
@@ -551,7 +563,9 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             OnGrid = m.OnGrid,
             GridCharging = m.GridCharging,
             GridDraining = m.GridDraining,
-            NoTown = m.NoTown
+            NoTown = m.NoTown,
+            Rated = m.Rated,
+            Output = m.OutputNow
         }
         : null;
 
@@ -566,6 +580,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             OutputHeight = m.Data.Craft?.OutputHeight ?? 1,
             FrontWidth = c.Queue is [var front, ..] ? items.Info(front.Option.Item)?.Width ?? 1 : 1,
             FrontHeight = c.Queue is [var first, ..] ? items.Info(first.Option.Item)?.Height ?? 1 : 1,
+            FrontName = c.Queue is [var made, ..] ? made.Recipe.ItemName(items.Db) : null,
         }
         : null;
 }

@@ -611,9 +611,6 @@ msgstr "医療の仕事を持つキャラクターは、あなたのキャラク
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "医療の仕事を持つキャラクターは、敵を含むあらゆる倒れたキャラクターを治療します"
 
-msgid "Charge:"
-msgstr "充電："
-
 msgid "Chase"
 msgstr "追跡"
 
@@ -2420,9 +2417,6 @@ msgstr "カーソル下のキャラクターに、右クリックで行う操作
 
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "選択中の建物と、カーソル下の建物に右クリックで行う操作の色で輪郭と色付けをします。カーソル下のキャラクターと同様ですが、内部表示中は除きます。"
-
-msgid "Output:"
-msgstr "出力："
 
 msgid "Overlaymaps"
 msgstr "オーバーレイマップ"
@@ -5800,18 +5794,6 @@ msgstr "優先"
 msgid "Important"
 msgstr "重要"
 
-#. machine-translated
-msgid "Rename"
-msgstr "名前を変更"
-
-#. machine-translated
-msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
-msgstr "建物に独自の名前を付けます。パネル、インベントリ、それを使う作業に表示されます。"
-
-#. machine-translated
-msgid "Leave it empty for the building's own name."
-msgstr "空にすると建物本来の名前に戻ります。"
-
 msgid "Take off Shackles"
 msgstr "枷を外す"
 
@@ -6115,6 +6097,22 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "誘拐犯と戦う"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "気絶した仲間を運び去ろうとする襲撃者や奴隷商人を見つけると、あなたのキャラクターが戦います。ゲームでは誰も反応しないため、襲撃者が拠点に入り込み、皆の目の前で負傷したキャラクターを連れ去れてしまいます。"
+
+#. machine-translated
+msgid "Followers fight back"
+msgstr "追従中の仲間も反撃する"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "誰かに追従するよう命じられたキャラクターは、自分が攻撃されると追従をやめて反撃します。ゲームでは、追従している相手が攻撃されるまで、追従を続けて攻撃を受け続けます。"
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "出血中のみ「瀕死」"
 
@@ -6269,6 +6267,12 @@ msgstr "周囲の会話中でも話しかける"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "そばにいる人物が相手にセリフを話している最中でも話しかけられます。ゲームでは、話し手が話し終えるまで「話す」をクリックしても何も起きません。"
 
+msgid "Freed prisoners always thank you"
+msgstr "解放した捕虜は必ず礼を言う"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "話しかけた直後に解放した捕虜も礼を言い、申し出があれば仲間に加わります。ゲームでは最後の台詞が表示されている間は何も言わず、解放された場所に立ち尽くします。"
+
 msgid "Steady slave hunger"
 msgstr "奴隷の空腹度を安定させる"
 
@@ -6310,3 +6314,9 @@ msgstr "この部隊を右ドラッグしたときと、リーダーについて
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "リーダーが先頭: 部隊がリーダーについて行くとき、リーダーが単独で前を歩き、隊形はその後ろについて行きます。"
+
+msgid "Haulers carry full loads"
+msgstr "運搬者が満載で運ぶ"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場・鉱山・機械の産出物を1往復につき5個ずつ倉庫へ運びます。Meitou：倉庫に入る分と作業者が持てる分だけまとめて運びます。"

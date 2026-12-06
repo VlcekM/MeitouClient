@@ -37,7 +37,7 @@ public interface IInventoryAccessFilter : ITickSystem
 /// <summary>
 /// The world's inventory access filters (<see cref="IInventoryAccessFilter"/>); any thread.
 /// </summary>
-sealed class InventoryAccessFilters
+sealed class InventoryAccessFilters : IHookHolder
 {
     /// <summary>
     /// The registered filters.
@@ -52,15 +52,12 @@ sealed class InventoryAccessFilters
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is IInventoryAccessFilter filter) _hooks.Add(filter, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// How <paramref name="opener"/> may handle <paramref name="target"/>'s inventory: <paramref name="game"/> after every filter not faulted

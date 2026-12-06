@@ -611,9 +611,6 @@ msgstr "Charaktere mit dem Sanitäter-Job heilen auch nicht verbündete Charakte
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "Figuren mit dem Sanitäterjob heilen jede niedergestreckte Figur, auch Feinde"
 
-msgid "Charge:"
-msgstr "Ladung:"
-
 msgid "Chase"
 msgstr "Verfolgen"
 
@@ -2420,9 +2417,6 @@ msgstr "Die Figur unter dem Cursor umranden und tönen, in der Farbe dessen, was
 
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Das ausgewählte Gebäude umranden und tönen, und das Gebäude unter dem Cursor in der Farbe dessen, was ein Rechtsklick tun würde, wie eine Figur unter dem Cursor, außer wenn sein Inneres gezeigt wird."
-
-msgid "Output:"
-msgstr "Ausstoß:"
 
 msgid "Overlaymaps"
 msgstr "Überlagerungskarten"
@@ -5803,18 +5797,6 @@ msgstr "Bevorzugt"
 msgid "Important"
 msgstr "Wichtig"
 
-#. machine-translated
-msgid "Rename"
-msgstr "Umbenennen"
-
-#. machine-translated
-msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
-msgstr "Gib dem Gebäude einen eigenen Namen, der in seinem Fenster, seinem Inventar und den Aufträgen erscheint, die es nutzen."
-
-#. machine-translated
-msgid "Leave it empty for the building's own name."
-msgstr "Leer lassen für den eigenen Namen des Gebäudes."
-
 msgid "Take off Shackles"
 msgstr "Fesseln abnehmen"
 
@@ -6118,6 +6100,22 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Wer ein Mitglied des eigenen Trupps trägt, setzt es ab, sobald es wieder bei Bewusstsein ist und laufen kann. Im Spiel tun das die meisten Trupps nie, sodass ein Überfall, dessen Anführer auf einer Schulter aufgewacht ist, vor deiner Basis wartet, ohne je anzugreifen."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "Entführer werden bekämpft"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "Deine Figuren kämpfen gegen Plünderer oder Sklavenhändler, die eine deiner bewusstlosen Figuren davontragen, sobald sie sie sehen. Im Spiel reagiert niemand, sodass ein Plünderer in deine Basis spazieren und vor aller Augen eine verwundete Figur wegtragen kann."
+
+#. machine-translated
+msgid "Followers fight back"
+msgstr "Gefolgsleute wehren sich"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Eine Figur, die jemandem folgen soll, hört auf zu folgen und wehrt sich, wenn sie selbst angegriffen wird. Im Spiel folgt sie weiter und steckt die Treffer ein, bis der Verfolgte angegriffen wird."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Sterbend nur bei Blutung"
 
@@ -6272,6 +6270,12 @@ msgstr "Trotz Umgebungsgerede ansprechen"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Du kannst jemanden auch dann ansprechen, wenn eine umstehende Person gerade einen Satz an ihn richtet. Im Spiel bewirkt ein Klick auf Reden nichts, bis der Sprecher ausgeredet hat."
 
+msgid "Freed prisoners always thank you"
+msgstr "Befreite Gefangene danken immer"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Ein Gefangener, den du direkt nach einem Gespräch befreist, dankt dir und schließt sich dir an, wenn er es anbietet. Im Spiel schweigt er, solange sein letzter Satz noch zu sehen ist, und bleibt stehen, wo er befreit wurde."
+
 msgid "Steady slave hunger"
 msgstr "Stabiler Sklavenhunger"
 
@@ -6313,3 +6317,9 @@ msgstr "Formation für das Ziehen dieses Trupps mit der rechten Maustaste und w�
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Anführer vorne: Folgt der Trupp seinem Anführer, geht der Anführer allein voraus und die Formation folgt dahinter."
+
+msgid "Haulers carry full loads"
+msgstr "Träger tragen volle Ladungen"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 Stück der vollen Ausbeute einer Farm, Mine oder Maschine in ein Lager. Meitou: so viel, wie ins Lager passt und der Arbeiter tragen kann."

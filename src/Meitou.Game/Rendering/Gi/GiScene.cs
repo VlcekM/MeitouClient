@@ -68,9 +68,14 @@ public struct GeometryRecord
     /// <summary>
     /// Bit 0: an object lit as an interior (<c>WorldObjectRenderer.RayInterior</c>): a ray's hit on it takes the probes' light in full, none of the
     /// sky's. Bit 1: the floor view hides it (<c>WorldObjectRenderer.RayHidden</c>): what lies under it is a room seen through the cut
-    /// (<see cref="RoomMaskPass"/>).
+    /// (<see cref="RoomMaskPass"/>). Bits 8 to 15: how much of a caster not wholly shown the sun's rays take (<see cref="Fade"/>; 0: all of it).
     /// </summary>
     public uint Interior;
+
+    /// <summary>
+    /// <see cref="Interior"/>'s bits for a caster shown by <paramref name="weight"/> (0 to 1): none when whole, else 1 to 254 of 255 in bits 8 to 15.
+    /// </summary>
+    public static uint Fade(float weight) => weight >= 0.999f ? 0 : (uint)Math.Clamp((int)(weight * 255), 1, 254) << 8;
 
     /// <summary>
     /// The record's size in bytes.
@@ -209,7 +214,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// the traced sun while their bounds are at least <see cref="CasterPixels"/> across, up to <see cref="Range"/> (the shadow distance); a fixed
     /// 3000 units (4000 for characters) left them without a shadow while still plainly in view, further off or through a long lens.
     /// </summary>
-    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(25 * MathF.PI / 180));
+    public float PixelsPerRadian { get; set; } = 1080 / (2 * MathF.Tan(Data.World.KenshiCamera.FieldOfView / 2));
 
     /// <summary>
     /// The pixels across a caster's bounds must reach on screen for it to cast in the traced sun (see <see cref="PixelsPerRadian"/>).
@@ -281,7 +286,32 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// The foliage the block is rebuilt from, nearest first (reused between rebuilds).
     /// </summary>
-    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere)> _rayFoliage = [];
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
+
+    /// <summary>
+    /// When each instance of the foliage block became drawable (<c>FoliageRenderer.AppearedAt</c>).
+    /// </summary>
+    readonly List<long> _foliageAppeared = [];
+
+    /// <summary>
+    /// The latest of <see cref="_foliageAppeared"/>: no instance fades in once it is older than the fade.
+    /// </summary>
+    long _foliageNewest;
+
+    /// <summary>
+    /// The foliage's <c>AppearGeneration</c> the block was gathered at.
+    /// </summary>
+    int _foliageAppearGeneration = -1;
+
+    /// <summary>
+    /// The fewest updates between two gatherings that only new plants ask for (a zone's meshes come in over several frames).
+    /// </summary>
+    const int AppearRebuildFrames = 6;
+
+    /// <summary>
+    /// The eye of this <see cref="Update"/>: the casters' shown share is measured from it (<c>WorldObjectRenderer.RayWeight</c>).
+    /// </summary>
+    Vector3 _eye;
 
     /// <summary>
     /// The traced sun's grass (<see cref="TracedGrass"/>), made the first frame that traces it.
@@ -614,6 +644,7 @@ internal sealed unsafe class GiScene : IDisposable
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         _frame++;
+        _eye = eye;
         FoliageLodParams = foliage?.RayLodParams ?? default;
 
         // The scene's step (LazyScene): commit is true on the frames where the eye is in another cell than on the last commit (always, with the old
@@ -804,6 +835,31 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         if (Traced) NoteFoliage(_instances.Count - count, count, firstRecord);
+        if (Casters) FadeFoliage(_instances.Count - count, count, firstRecord, foliage);
+    }
+
+    /// <summary>
+    /// The plants of the block still fading in (<c>FoliageRenderer.AppearGain</c>) block their drawn share of the sun, as an object does
+    /// (<see cref="GeometryRecord.Fade"/>): their instances report candidates and their records hold the share. After the sun map's keys, which
+    /// take such a caster whole.
+    /// </summary>
+    void FadeFoliage(int start, int count, int firstRecord, FoliageRenderer foliage)
+    {
+        long now = Environment.TickCount64;
+        if (foliage.AppearGain(_foliageNewest, now) >= 1) return;
+
+        var instances = CollectionsMarshal.AsSpan(_instances);
+        var records = CollectionsMarshal.AsSpan(_records);
+        for (int i = 0; i < count; i++)
+        {
+            uint fade = GeometryRecord.Fade(foliage.AppearGain(_foliageAppeared[i], now));
+            if (fade == 0) continue;
+
+            instances[start + i].OffsetAndFlags |= (uint)GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr << 24;
+            int first = (int)(_foliageBlock[i].CustomIndexAndMask & 0xFFFFFF);
+            int end = i + 1 < _foliageBlock.Count ? (int)(_foliageBlock[i + 1].CustomIndexAndMask & 0xFFFFFF) : _foliageRecords.Count;
+            for (int k = first; k < end; k++) records[firstRecord + k].Interior |= fade;
+        }
     }
 
     /// <summary>
@@ -865,13 +921,16 @@ internal sealed unsafe class GiScene : IDisposable
         bool moving = NoteObjectCaster(inst, entry, world);
         world.Translation -= Origin;
         uint first = (uint)_records.Count;
-        bool cut = false;
+
+        // A caster not wholly shown (fading in, or at its range's edge) reports candidates too: the sun's ray takes its share (GeometryRecord.Fade).
+        uint fade = Casters ? GeometryRecord.Fade(objects.RayWeight(inst, _eye)) : 0;
+        bool cut = fade != 0;
         for (int k = 0; k < entry.Records.Length; k++)
         {
             var record = entry.Records[k];
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
-            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u);
+            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u) | fade;
             if (Casters) (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);
@@ -1362,6 +1421,7 @@ internal sealed unsafe class GiScene : IDisposable
         || (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle)
         || (lazy ? commit : Vector3.DistanceSquared(eye, _foliageEye) > 250f * 250f)
         || foliage.RayGeneration != _foliageGeneration
+        || foliage.AppearGeneration != _foliageAppearGeneration && _frame - _foliageFrame >= AppearRebuildFrames
         || !_foliageComplete && _frame - _foliageFrame >= 2;
 
     /// <summary>
@@ -1375,6 +1435,8 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageSources.Clear();
         _foliageSpheres.Clear();
         _foliageCasterList.Clear();
+        _foliageAppeared.Clear();
+        (_foliageNewest, _foliageAppearGeneration) = (0, foliage.AppearGeneration);
         _rayFoliage.Clear();
 
         // The traced sun's trees reach as far as its shadows, nearest first while the budget lasts; the probes' rays are shorter than either.
@@ -1385,10 +1447,10 @@ internal sealed unsafe class GiScene : IDisposable
 
         // Room for the terrain and the objects.
         int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
-        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room) break;
-            AddFoliage(mesh, transform, sphere, TracedSunShaders.Foliage);
+            AddFoliage(mesh, transform, sphere, TracedSunShaders.Foliage, appeared);
         }
 
         if (Casters) AddSmallFoliage(eye, foliage, room + SmallFoliageInstances);
@@ -1405,17 +1467,17 @@ internal sealed unsafe class GiScene : IDisposable
         // The largest on screen first while the budget lasts (the list's distance is the distance over the radius).
         foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize, _foliageAngle = CasterAngle);
         _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-        foreach (var (mesh, transform, _, sphere) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
-            AddFoliage(mesh, transform, sphere, TracedSunShaders.SmallFoliage);
+            AddFoliage(mesh, transform, sphere, TracedSunShaders.SmallFoliage, appeared);
         }
     }
 
     /// <summary>
     /// A foliage instance into the block, unless its structure is not built yet (the block is then incomplete).
     /// </summary>
-    void AddFoliage(FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask)
+    void AddFoliage(FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask, long appeared)
     {
         var entry = FoliageEntryFor(mesh);
         if (entry is null)
@@ -1431,6 +1493,8 @@ internal sealed unsafe class GiScene : IDisposable
         world.Translation -= _foliageOrigin;
         _foliageBlock.Add(InstanceRecord.Of(world, (uint)_foliageRecords.Count, mask, entry.Blas.Address));
         _foliageSpheres.Add(sphere);
+        _foliageAppeared.Add(appeared);
+        _foliageNewest = Math.Max(_foliageNewest, appeared);
         for (int k = 0; k < entry.Records.Length; k++)
         {
             _foliageRecords.Add(entry.Records[k]);

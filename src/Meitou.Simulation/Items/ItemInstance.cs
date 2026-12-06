@@ -24,9 +24,9 @@ public sealed class ItemInstance
     public string Name { get; init; } = "";
     /// <summary>
     /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>, the record's name, for this item's
-    /// <see cref="ModTag"/>). Display only: anything the game decides reads <see cref="Name"/>.
+    /// <see cref="Tags"/>). Display only: anything the game decides reads <see cref="Name"/>.
     /// </summary>
-    public string ShownName() => ShownText.Record(Record, Name, ShownText.RecordName, ModTag);
+    public string ShownName() => ShownText.Record(Record, Name, ShownText.RecordName, Tags);
     /// <summary>
     /// The item's type: its record's, or <see cref="FcsRecordType.Blueprint"/> for a blueprint.
     /// </summary>
@@ -165,10 +165,31 @@ public sealed class ItemInstance
     /// </summary>
     public string Uniform { get; set; } = "";
     /// <summary>
-    /// A code mod's mark on this item (docs/modding.md "Item use"), such as the character a note names; empty: none. Saved, copied with the item,
-    /// and items with different marks never stack.
+    /// The code mods' marks on this item as stored (<see cref="Meitou.Content.ItemTags"/>): the shared <see cref="ModTag"/> and each mod's own
+    /// (<see cref="TagOf"/>); empty: none. Saved, copied with the item, and items whose marks differ never stack. Set only by the engine, so it
+    /// is always in the stored form; mods change it through <see cref="ModTag"/> and <see cref="SetTag"/>.
     /// </summary>
-    public string ModTag { get; set; } = "";
+    public string Tags { get; internal set; } = "";
+    /// <summary>
+    /// The shared mark on this item (docs/modding.md "Item use"), such as the character a note names; empty: none. Every mod reads and writes the
+    /// same one, so one mod's replaces another's; a mod's own mark is <see cref="TagOf"/> and <see cref="SetTag"/>.
+    /// </summary>
+    public string ModTag
+    {
+        get => Meitou.Content.ItemTags.Shared(Tags);
+        set => Tags = Meitou.Content.ItemTags.WithShared(Tags, value);
+    }
+
+    /// <summary>
+    /// The mark the mod <paramref name="mod"/> (its manifest id) put on this item; empty: none.
+    /// </summary>
+    public string TagOf(string mod) => Meitou.Content.ItemTags.Of(Tags, mod);
+
+    /// <summary>
+    /// Sets the mod <paramref name="mod"/>'s own mark on this item (empty removes it), beside the shared mark and other mods' marks; from the mod's
+    /// system outside the parallel phases, as <see cref="ModTag"/>.
+    /// </summary>
+    public void SetTag(string mod, string value) => Tags = Meitou.Content.ItemTags.With(Tags, mod, value);
     /// <summary>
     /// The COLOR_DATA it is dyed with (the save key <c>color sid</c>; empty: none): its record's <c>color</c> when made, else the scheme of the first
     /// wearer (<see cref="Meitou.Data.Gameplay.ItemColours"/>).
@@ -287,7 +308,8 @@ public sealed class ItemInstance
     /// </summary>
     public StolenMark Mark { get; set; } = StolenMark.None;
     /// <summary>
-    /// The character the item was stolen from (<see cref="CharacterId.None"/>: none known).
+    /// The character the item was stolen from (<see cref="CharacterId.None"/>: none known, or its squad is out of the world:
+    /// <see cref="StolenMark.KnowsOwner"/>).
     /// </summary>
     public CharacterId Owner => Mark.Owner;
     /// <summary>
@@ -368,7 +390,7 @@ public sealed class ItemInstance
         Level = Level,
         Crafter = Crafter,
         Uniform = Uniform,
-        ModTag = ModTag,
+        Tags = Tags,
         ColourId = ColourId,
         ItemFunction = ItemFunction,
         Quality = Quality,
@@ -423,7 +445,9 @@ public sealed class ItemInstance
 
 /// <summary>
 /// An item's stolen mark (<see cref="ItemInstance.Mark"/>): the faction it was stolen from (-1: not stolen), and when known the robbed character and
-/// its squad (the save's <c>ownedby</c> handle). Stacks merge only with the same mark.
+/// its squad (the save's <c>ownedby</c> handle). Stacks merge only with the same mark. A mark made by <see cref="Of"/> names the robbed character
+/// by its state, which it keeps when its squad leaves the world and comes back under a new id, as the original's owner handle names the same
+/// character across the unload (#2037): two such marks are equal when they name the same character.
 /// </summary>
 public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squad)
 {
@@ -431,6 +455,51 @@ public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squ
     /// Not stolen.
     /// </summary>
     public static readonly StolenMark None = new(-1, CharacterId.None, -1);
+
+    /// <summary>
+    /// The robbed character's id given when the mark was made (used while <see cref="Robbed"/> is null).
+    /// </summary>
+    readonly CharacterId _owner = Owner;
+
+    /// <summary>
+    /// The robbed character's squad given when the mark was made (used while <see cref="Robbed"/> is null or out of the world).
+    /// </summary>
+    readonly int _squad = Squad;
+
+    /// <summary>
+    /// The robbed character: its id now (<see cref="CharacterId.None"/> while its squad is out of the world), else the id the mark was made with.
+    /// </summary>
+    public CharacterId Owner { get => Robbed is { } r ? r.Id : _owner; init => _owner = value; }
+
+    /// <summary>
+    /// The robbed character's squad: its squad now while it is in the world, else the squad the mark was made with.
+    /// </summary>
+    public int Squad { get => Robbed is { Id.IsNone: false } r ? r.SquadId : _squad; init => _squad = value; }
+
+    /// <summary>
+    /// The robbed character's state (null: none known, or a mark made from ids alone).
+    /// </summary>
+    internal CharacterCold? Robbed { get; init; }
+
+    /// <summary>
+    /// Whether the mark names a robbed character, in the world or not.
+    /// </summary>
+    public bool KnowsOwner => Robbed is not null || !_owner.IsNone;
+
+    /// <summary>
+    /// Same faction and the same robbed character: its state when either mark has one, else the ids the marks were made with.
+    /// </summary>
+    public bool Equals(StolenMark other) => Faction == other.Faction
+        && (Robbed is not null || other.Robbed is not null
+            ? ReferenceEquals(Robbed, other.Robbed)
+            : _owner == other._owner && _squad == other._squad);
+
+    /// <summary>
+    /// A hash agreeing with <see cref="Equals(StolenMark)"/>.
+    /// </summary>
+    public override int GetHashCode() => Robbed is { } r
+        ? HashCode.Combine(Faction, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(r))
+        : HashCode.Combine(Faction, _owner, _squad);
     /// <summary>
     /// A mark naming only a faction (-1: none).
     /// </summary>
@@ -438,5 +507,5 @@ public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squ
     /// <summary>
     /// The mark of an item taken from <paramref name="victim"/> (id <paramref name="id"/>): its faction, itself and its squad.
     /// </summary>
-    public static StolenMark Of(CharacterCold victim, CharacterId id) => new(victim.Faction, id, victim.SquadId);
+    public static StolenMark Of(CharacterCold victim, CharacterId id) => new(victim.Faction, id, victim.SquadId) { Robbed = victim };
 }

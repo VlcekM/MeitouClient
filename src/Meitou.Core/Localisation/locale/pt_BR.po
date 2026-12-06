@@ -4602,12 +4602,6 @@ msgstr "Pronto para colher"
 msgid "Idle"
 msgstr "Ocioso"
 
-msgid "Output:"
-msgstr "Produção:"
-
-msgid "Charge:"
-msgstr "Carga:"
-
 msgid "Low power"
 msgstr "Pouca energia"
 
@@ -6230,18 +6224,6 @@ msgstr "Preferido"
 msgid "Important"
 msgstr "Importante"
 
-#. machine-translated
-msgid "Rename"
-msgstr "Renomear"
-
-#. machine-translated
-msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
-msgstr "Dê ao edifício um nome seu, mostrado no painel, no inventário e nas tarefas que o usam."
-
-#. machine-translated
-msgid "Leave it empty for the building's own name."
-msgstr "Deixe vazio para o nome original do edifício."
-
 msgid "Take off Shackles"
 msgstr "Tirar algemas"
 
@@ -6545,6 +6527,22 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Quem carrega um membro do próprio esquadrão o coloca no chão assim que ele recobra a consciência e consegue andar. No jogo, a maioria dos esquadrões nunca faz isso, então uma incursão cujo líder acordou em um ombro fica esperando fora da sua base sem nunca atacar."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "Sequestradores são combatidos"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "Seus personagens lutam contra saqueadores ou escravagistas que levam embora um dos seus personagens inconscientes, assim que os veem. No jogo ninguém reage, então um saqueador pode entrar na sua base e levar um personagem ferido na frente de todos."
+
+#. machine-translated
+msgid "Followers fight back"
+msgstr "Seguidores revidam"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Um personagem mandado seguir alguém para de segui-lo e revida quando ele próprio é atacado. No jogo ele continua seguindo e apanhando até que quem ele segue seja atacado."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Morrendo só enquanto sangra"
 
@@ -6699,6 +6697,12 @@ msgstr "Falar apesar de falas ambientes"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Você pode falar com alguém mesmo enquanto outra pessoa por perto está dizendo uma fala para ela. No jogo, clicar em Falar não faz nada até quem está falando terminar."
 
+msgid "Freed prisoners always thank you"
+msgstr "Prisioneiros libertados sempre agradecem"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Um prisioneiro que você liberta logo depois de falar com ele agradece e se junta a você se oferecer. No jogo ele fica calado enquanto a última fala ainda aparece, e fica parado onde foi libertado."
+
 msgid "Steady slave hunger"
 msgstr "Fome estável de escravos"
 
@@ -6740,3 +6744,9 @@ msgstr "Formação deste esquadrão ao arrastar com o botão direito e enquanto 
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Líder à frente: quando o esquadrão segue seu líder, o líder anda sozinho à frente e a formação o segue atrás."
+
+msgid "Haulers carry full loads"
+msgstr "Carregadores levam cargas cheias"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful, como no jogo: um trabalhador leva 5 unidades da produção cheia de uma fazenda, mina ou máquina a um depósito por viagem. Meitou: tanto quanto couber no depósito e o trabalhador puder carregar."

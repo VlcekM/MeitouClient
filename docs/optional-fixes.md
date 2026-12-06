@@ -45,8 +45,12 @@ original's behaviour), or is to get one.
   (3470, 3472, 3474-dialogue-01.mod) carry `change AI` `Escaping slave- run away solo`, comes 2 + 0.12 x length seconds after "I'm free..."
   ([timing](game/dialogue.md)), when the slave is already locked in.
 - **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
-  slave's obedience (job 187, as DA 28's split does; a player-faction slave has no thanks-and-escape dialogue and keeps its job), and 172's finder
-  gives such a slave no cage while it is marked freed, so it stays out until its line runs. The finder half is for the slavers' shop slaves (Slave
+  slave's obedience and splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
+  dialogue and keeps its job), and 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
+  stays out until its line runs. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
+  and the freed slave stood still; a slaver who sees it while the `slave escape` dialogue's 0.33 h repetition limit runs tags it escaping in
+  silence (state 2 resets the obedience mark), and it walked back into a cage (#2054). **Observed** (headless probe of the #2054 save, a
+  Slave Traders' shop slave let out next to the Slaver Boss): with the fix it runs off out of town (goal 127 Run away hometown). The finder half is for the slavers' shop slaves (Slave
   Traders' `slaves` squads), whose own package `Slave only squad`
   (5344-gamedata.base) lists `Slave get in Cage` 0-24 in its Leader and Slave lists: **Observed** (headless probe of a player save, a Slave
   Traders' slave let out of its cage with obedience ended), it was back in the cage 17 ticks later, before its line switched its package to
@@ -132,6 +136,19 @@ original's behaviour), or is to get one.
   `FUN_14067aa50` does not test `+0x2a0`, so the context menu and cursor still offer Talk even while order 12 silently fails.
 - **Fix** (Fixes setting "Talk past ambient speech", `World.TalkOverStarterFix`, on by default): event 1 ignores an ambient starter on the
   target and refuses only when an open player conversation with that starter is active (`DialogueSystem.StarterRefuses`).
+
+## Freed prisoners talked to just before stay silent (#2060)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` `FUN_14067fd80`, `FUN_140685090`, `FUN_140671c60`, `FUN_140684990`): a line
+  said as a bubble, also a player conversation's childless last line, clears the owner's ended byte `+0x148` and holds its line object `+0x228`
+  until both line timers run out, so the owner counts as talking for the line's time; `FUN_140684990` refuses any event at a talking owner, the
+  interrupting set included ([firing an event](game/dialogue.md#firing-an-event)). Event 13, the freed prisoner's thanks, fires once at the
+  release, so a prisoner freed while its last line to the talker shows says nothing. Cat (45493-Dialogue.mod, Tower of the Dust King) joins only
+  through his event-13 lines (45343 / 45348, DA 18); freed within that line's time after "Then let's get you on that date!" he stands where he
+  was freed. **Observed** (headless, #2060's save, Cat put back on his pole): with the talk and Set Free 1 or 100 ticks apart he stayed silent;
+  300 or more ticks apart he thanked, followed and joined.
+- **Fix** (Fixes setting "Freed prisoners always thank you", `World.FreedThanksFix`, on by default): event 13 goes through the cut-in
+  (`DialogueSystem.ThanksCutIn`, `CutIn`), which ends the freed character's own conversation still running and then fires the event.
 
 ## Slave hunger flickers at the floor (#756, #1931)
 

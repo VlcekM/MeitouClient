@@ -108,7 +108,7 @@ shares a factor with the period starves slots (30 and 15 against 4: half the far
 spread sweeps (AI think, aggro look, first aid, crime, captive, town duty, kidnap, scavenge) cost the same, on the step tick. A whole-system periodic job of the slow world (population check, flee, trade, arrest spotting, errands, rescue look, carry and slaver restore, AI packages, smell, feed, lock rounds, bash check, roaming) runs on its own phase of its period (`World.Beat`, phases in `TickPhases`; engine choice), so the 15, 20, 30 and 60-tick jobs do not all land on every 60th tick (roaming runs inside the population check, so it takes its phase). A tick's publish gives a character the
 cadence skipped the last publish's snapshot object again (`WorldPublish.Fresh`: a buffer fills only an object no other buffer of the ring shows, as the render
 thread may be reading it; a paused or loading publish fills everyone). Contract: `NearRadius` must cover the renderer's reach, else a drawn character moves at
-7.5 Hz; the Metal host sets the period but leaves the 8000 default. Known edge: a near fighter against a far one has an
+7.5 Hz. Known edge: a near fighter against a far one has an
 opponent that reacts up to the period late. **Observed** (headless flight probe, ~1,150 loaded, 470-590 skipped a tick): the publish 0.8-1.0 -> 0.6-0.7 ms a
 tick; the spread sweeps unchanged (their cost is per tick: town duty's scan of every slot, first aid's treated list); the ragdoll system is 0.6-2.9 ms of the
 slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its setup 50-70 us a moving whole body). Numbers: [bench](bench.md) "character flights".
@@ -122,7 +122,7 @@ Engine choice, to keep the publish small with ~1,400 characters: the context men
 go only to the selected, inspected and pointed character (`PlayerState.Pointed`, set by the host as the mouse moves; while paused, a move onto another
 character publishes again) and the player's (goal text);
 `CanStealthKo` tells the quick order and highlight for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
-`HealthPart.Version` moves. The research view refreshes at once when the finished, queued or paid lists or the bench level change, else at most once a
+`HealthPart.Version` moves. The research view refreshes at once when the finished, queued or paid lists, the queue's order or the bench level change, else at most once a
 second (progress, bench stock, the focus zone), and at once while paused. Cages and shown doors are new lists only when one changed.
 A system's `BeforeAct` runs right before its own `Act`, with a barrier between. Combat's body step runs there: the medical tick (`TickMedical`), the arms, getting up,
 and the fight's end on going down. Every fighter's body step therefore finishes before any fighter decides. Otherwise a decision that reads its target's knock-out
@@ -150,7 +150,7 @@ Async path and population results enter at tick boundaries and a navmesh zone go
 timing is not repeatable in play. What play reads that no tick decides (**Observed**, code reading, #1056):
 - Services on their own threads: `PopulationSettings.Background` (town, wild and roamer builds), `PathService` without `SynchronousPaths`,
   `RagdollGeometry` without `Synchronous` (zone gathers; `ZoneRead` gates a zone's loading), `NavMeshService` (zone builds).
-- The host's frame loop (`GameHost.UpdateNav`): it asks for the navmesh of `PopulationSystem.ActiveZones` and `NavmeshWalkability.RouteZones`
+- The host's frame loop (`NavStreamer.UpdateNav`): it asks for the navmesh of `PopulationSystem.ActiveZones` and `NavmeshWalkability.RouteZones`
   (aged 30 real seconds), drops zones unwanted for 120 real seconds, and sends `RepathCommand` at most once a real second. The population's
   `ZoneGate` (the zone's mesh is live) therefore follows frame and build timing; it is read by the zone loading (`PopulationSystem.Accepted`),
   the town and wild loads and the roamers' `Ready`.
@@ -162,7 +162,7 @@ navmesh forgets a goal found unreachable after `UnreachableSeconds` (10) of game
 
 Determinism tests use synchronous services; the headless probes' building collision too
 (`RagdollGeometry.Synchronous`): with zones gathered on a worker, whether a zone was in by a tick depended on the machine's load, and a sight ray it
-blocks changed the look (**Observed**, #803's save, 300 + 1500 ticks: 2 runs in 48 under load ended on the hash every synchronous run gives). `PathService` runs 2-4 threads (a quarter of the cores) and drops a
+blocks changed the look (**Observed**, #803's save, 300 + 1500 ticks: 2 runs in 48 under load ended on the hash every synchronous run gives). `PathService` runs 2-4 threads (a quarter of the cores) taking requests within 1000 units first, plus one taking only those, and drops a
 request its character replaced before a thread took it up; F12's sim rows show the requests waiting.
 
 `StateHash` is ordered, includes slot/generation/free-list and hashed subsystem state, normalizes
@@ -849,7 +849,7 @@ member a slot by its faction's `squad formation` (`World.FactionFormations`, RAN
 turned onto `FollowHeading`, one second of the leader's travel ahead; anyone else (a follow order across squads, a contract's mission target) keeps
 20..40 from its target. `FollowSpeedFor` is the original's desired speed. Engine choices: it is capped by the top speed only (not the speed mode);
 a squad's slaves go with the head (Meitou's slave owner is a faction); CARAVAN side members are placed even without a SQUAD_2 member; the building-door
-aim (`ShutOutAim`) counts a building as shut when all its doors are locked and whole, and takes the outer of the door's points (15 either side of the leaf) as the side away from the leader; within `DirectDistance` 50 it steers straight, farther, or for `FollowPathSeconds` 3 after a blocked step, it takes paths.
+aim (`ShutOutAim`) counts a building as shut when all its doors are locked and whole, and takes the outer of the door's points (15 either side of the leaf) as the side away from the leader; within `DirectDistance` 50 it steers straight, farther, or for `FollowPathSeconds` 3 after a blocked step, it takes paths. A step blocked while it steers is no blocked walk: it asks for its path at once (still every `RepathSeconds` 0.5), with no `FailedPathWait` and no count against a leftover path (**Observed**, #2052's save, headless: a squad mate blocked near 84437, 10262 stood 2 s, then took a path).
 A `FollowOrder` (the context menu's Follow, order 31) makes a character follow another the same way (`CharacterCold.FollowOrder` replaces the leader; a leader following a squad mate makes that mate the formation's head) until a move order replaces it or the target is gone (then Idle); not saved.
 Separation and push-out (`MovementSystem.AddSeparation`, `NotePushOut`): each character looks within its radius + 40, as the original's avoidance list.
 Out of a fight it puts itself out of the deepest body it overlaps, standing, walking or closing on its spot, by the original's positional push-out and
@@ -935,7 +935,7 @@ stump; [held item](#items-and-eating), rules in [character-stats.md](game/charac
 
 Ground items: `World.GroundItems`, loose items: the save's (zone `1-itemlist`, read and written by `Saving/GroundItemSave`,
 [save.md](formats/save.md#zone-files)) and the severed limbs combat drops; at most `GroundItems.Limit` dropped in play (default 1024, up to 4096 by the Advanced setting "Dropped items kept"; the oldest of those goes; read ones
-and a camp's are not capped); published with a revision. A dropped limb lies 5 units to its side of the character on the floor at or next to that spot within 20 of the character's height (`IWalkability.FloorNear`), else next to the character, else at its place (engine choice: the ground under the spot alone was the storey below where the spot is off the character's floor, past its edge or in the hole a rack or bed cuts in the floor's navmesh), an item dropped from the inventory 3 units ahead (nearer, down to its feet, while the spot is not one the character could stand on within 4 units of its own height: the simulation knows the height of walkable ground only, and off it answered the terrain under a walkway or a wall's top, **Observed** on a town platform: 37 to 40 below and 78 to 90 above within 2 units of the walkable edge; the original casts a ray down 99 from 25 above the point, [carry-loot](game/carry-loot.md#dropped-item-placement)), both at a random
+and a camp's are not capped); those not kept go when their zone unloads, as in the original ([zone unload](game/carry-loot.md#ground-items-and-zone-unload)); published with a revision. A dropped limb lies 5 units to its side of the character on the floor at or next to that spot within 20 of the character's height (`IWalkability.FloorNear`), else next to the character, else at its place (engine choice: the ground under the spot alone was the storey below where the spot is off the character's floor, past its edge or in the hole a rack or bed cuts in the floor's navmesh), an item dropped from the inventory 3 units ahead (nearer, down to its feet, while the spot is not one the character could stand on within 4 units of its own height: the simulation knows the height of walkable ground only, and off it answered the terrain under a walkway or a wall's top, **Observed** on a town platform: 37 to 40 below and 78 to 90 above within 2 units of the walkable edge; the original casts a ray down 99 from 25 above the point, [carry-loot](game/carry-loot.md#dropped-item-placement)), both at a random
 yaw. The original (`FUN_14064edc0`, **Verified** by decompile) makes the RACE `severed limbs`
 item of the cut slot (`SeveredLimbItem`, an `Item` subclass) at the character's `bone name 2` bone of that part: position and orientation from the bone, in-world mode set
 through the item's vfunc +0x228 (`FUN_14075d9b0`; its vfunc +0x2d0 `FUN_14075d660` stores them at `+0x48` / `+0xb0`; then `FUN_14075db20` and `FUN_14075e5d0`, which creates the physics object and toggles it by the item's `persistent` key, 1 to 3 only (limbs: 0),
@@ -1180,8 +1180,11 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   bodies collide with neither foliage group; a mod's own bodies take it with `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`,
   `ZoneGeometryGatherer.FoliageTriangles`, gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
   file (rocks, some trunks, walkable foliage), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most
-  trees) an upright eight-sided post as tall as the cutter's carver and 0.3 of its width across (engine choice: the cutter's square spans the
-  crown's low branches, the trunk is far thinner). Tiles unused for a minute (1,800 ticks) go, so a camera flight
+  trees, some stones) an upright eight-sided post from the cutter's carver's foot up to the object's top (its mesh's bounds box placed as
+  the object is, at least 1 unit over its position; the carver's height when the mesh's bounds cannot be read) and 0.3 of its width across
+  (engine choice: the cutter's square spans the crown's low branches, the trunk is far thinner; a stone stops a body only as high as it
+  stands). **Observed** (the Hub's zone 20.32, each post's caps read back from `FoliageTriangles`): 391 posts, 3 to 354 units over their
+  objects, median 65. Tiles unused for a minute (1,800 ticks) go, so a camera flight
   back to a zone finds them. **Budgets** (engine choice; `RagdollSystem.TileBudget`, `StartBudget`, `RagdollPhysics.BuildingUnits`): a tick spends at most 8 tile units (a
   ground mesh 1, a tile's building mesh 4: a town tile's is 2 ms against the ground's 0.12, and a zone's pending tiles all got theirs in the tick its buildings
   were gathered; a tile asking for buildings not yet gathered costs nothing) and starts at most 4 whole bodies falling (a knockdown, a put-down, a stored
@@ -1307,9 +1310,9 @@ unload, hashed only once non-empty. Facts: [locks](game/locks.md), [economy 11.5
   [gate codes](game/pathfinding.md#gate-codes)): `LockSystem.Regions` holds the latest `GateRegionsCommand` (null: nothing is blocked). At each bash check an NPC
   attacker (as for doors) whose target's code differs from its own, behind a route that is not open (`RouteState`: the widest path over the gates, each gate's
   state from its door fixtures: broken/open 1, closed 2, locked 3, none registered (a town not spawned) 1; codes no gate joins count as 3, engine choices), plans row 4 with `GatePlan`: 90 from the
-  codes, 122's finder the first gate on the route (nearest of the equally good), 123/290/81 at it (91: within 45 of the leaf, x2 standing; crowdLimit8: under
+  codes, 122's finder the first gate on the route that is not open (nearest of the equally good), 123/290/81 at it (91: within 45 of the leaf, x2 standing; crowdLimit8: under
   8 bashers on it), restricted rows open (the attacker is an NPC). A plan that bashes sets `Bashing` to the gate's main door, and the door basher takes over,
-  standing on the attacker's side of the leaf. Under `AssaultGoals` (goal 270 `AssaultFortificationsPreferGates`, `DutyGoals`), an NPC raider in a non-destroyed hostile player-owned status town plans `270 -> 272 -> 67 Running` onto the route gate (locked or closed unlocked) or town wall facing its region, leaving an unreachable ranged retaliation fight to do so while turret hits keep `Alarm`/`HitReplan` without forcing melee retaliation. Under `GatePlan` (row 4 pursuit), `BlockedForFight` treats locked routes (state 3), closed-unlocked gates when `AggressiveTowards > 1` (bandits, state 2), and turret gunners on walls behind closed fortifications after `WalkEnd.Failed` as needing a gate/wall bash. A locked gate of the attacker's own faction is unlocked, not bashed (`LockSystem.UnlocksOwn`: row 78 Unlocking door, list B 70 `isObjectMine`, then 122; the lock worked 3.3 s at the leaf, then the gate opens and stays open): **Observed** from the TaskData rows, so town guards get out after a target beyond their locked gate (#595); not for an animal target: the Tech Hunters' Ancient Lab gate in Mourn stays shut on the Great White Gorillo behind it (#645). Checked before the house doors. When no gate leads to the target, 270's wall fallback smashes the nearest wall of the attacker's region (`LockSystem.Smash`, [locks](game/locks.md#doors)).
+  standing on the attacker's side of the leaf. Under `AssaultGoals` (goal 270 `AssaultFortificationsPreferGates`, `DutyGoals`), an NPC raider in a non-destroyed hostile player-owned status town plans `270 -> 272 -> 67 Running` onto the route gate (locked or closed unlocked) or town wall facing its region, leaving an unreachable ranged retaliation fight to do so while turret hits keep `Alarm`/`HitReplan` without forcing melee retaliation. Under `GatePlan` (row 4 pursuit), `BlockedForFight` treats locked routes (state 3), closed-unlocked gates when `AggressiveTowards > 1` (bandits, state 2), and turret gunners on walls behind closed fortifications after `WalkEnd.Failed` as needing a gate/wall bash. A locked gate of the attacker's own faction is unlocked, not bashed (`LockSystem.UnlocksOwn`: row 78 Unlocking door, list B 70 `isObjectMine`, then 122; the lock worked 3.3 s at the leaf, then the gate opens and stays open): **Observed** from the TaskData rows, so town guards get out after a target beyond their locked gate (#595); not for an animal target: the Tech Hunters' Ancient Lab gate in Mourn stays shut on the Great White Gorillo behind it (#645). Checked before the house doors. When no gate leads to the target, 270's wall fallback smashes the nearest wall of the attacker's region (`LockSystem.Smash`, [locks](game/locks.md#doors)). A raider whose walk ends short of bash reach loses the walk: its gate or wall goes into its ignore map, and 270 and the wall fallback pass over ignored targets (engine choice).
   An unarmed attacker plans it too, with its fists (`DoorPlan.BasherHolds`). An NPC person's melee chase waits on a blocked route (`PursuitSystem.BashesFirst`)
   instead of failing its path through the gate, a basher keeps its target (`CombatSystem.CanRepick`), and a check that plans no bash gives the target up
   (`LockSystem.PlanFails`), so the fight picks another (#1686).
@@ -1542,12 +1545,13 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   The capture after the fight is the catchers' own package goals: 167 cuffs (chains) it, 168 lifts it and 112 cages it, the caging
   making it a slave (1) again ([captives](#captives)). A town here is `InOwnTown`'s extent, else no farther
   from its centre than its gate nearest the point plus 100 (Rebirth's gates stand about 1500 out, its radius is 184); without gates, the extent only. A caged slave's master is
-  the resident squad of its cage's building when loaded (engine stand-in for `FUN_140330600` assigning the cage's owner handle). **Observed** (probe `obey`, #813 save, Rebirth):
+  the resident squad of its cage's building (engine stand-in for `FUN_140330600` assigning the cage building's `residents` hand); a cage no squad lives at (a fog
+  nest's Prisoner Pole, #2097) leaves owner, master and state as they were ([locks](game/locks.md#cages-and-beds)). **Observed** (probe `obey`, #813 save, Rebirth):
   an obedient slave standing, working or ordered toward its master stays a slave; ordered to a point 330 off, away from its master (2200 off), it is tagged outdoors within 20
   ticks; sneaking, it is tagged once the Sentinel's spot meter fills (about 80 ticks).
 - **Escape far from the owner** (`ArrestSystem.EscapeFarFromOwner`, on the spotting cadence; facts: [carry-loot](game/carry-loot.md#a-slave-far-from-its-owner-escapes)): any
   slave (state 1), player or NPC, outside every town (its status town, `CharacterCold.StatusTown`, [rule](game/carry-loot.md#the-status-town), as for `Freed`) and farther than about 3 536 from its owner becomes an escaped slave. The owner is the
-  master squad's leader (`ObedientSlave.OwnerOf`); without a master squad or pending saved owner handle, a slave becomes escaped even inside town. Not one held in a cage that has an owner (`ArrestSystem.CagedByOwner`): the original's cage entry gives it the cage's owner handle (`FUN_140330600`), and Meitou's stand-in, the resident squad, is missing for a cage with none (Rebirth's Prisoner Poles; **Observed**, #647 save: the start prisoner turned escaped slave in its cage within 30 ticks).
+  master squad's leader (`ObedientSlave.OwnerOf`); without a master squad or pending saved owner handle, a slave becomes escaped even inside town. Not one held in a cage that has an owner (`ArrestSystem.CagedByOwner`; Rebirth's Prisoner Poles, which no squad lives at; **Observed**, #647 save: the start prisoner turned escaped slave in its cage within 30 ticks).
   A master squad or saved owner still waiting to load is kept; measuring to an unloaded platoon's position is not modelled.
 - **Escape from beaten masters** (`Kidnap.SlaveEscape`, on the same cadence after the far rule; facts: [carry-loot](game/carry-loot.md#a-slave-whose-masters-are-beaten-escapes)):
   a slave (state 1), player or NPC, not caged, not down, with a master squad, escapes (state 2) when every member of that squad is down or not upright,
@@ -1787,7 +1791,7 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   unwanted. The leader walks up and says event 39 SLAVE_DELIVERY (row 159); the job ends once its dialogue is free. The base data answers it (`slave delivery`, package
   `slaver guard MAIN`), and its line's DA 24 hands the slaves over ([dialogue](game/dialogue.md#effects)): no squad change, no cage. **Observed** (probe, Slave Hunters
   at Stone Camp): the receiver's line ran DA 24 and the slave's master became the pen keeper's squad. A captive the carriers cage first (112) takes the cage's
-  owner (`FUN_140330600`; Meitou's master is the resident squad of the cage's building, `FixtureRegistry.CageMaster`, kept when none is loaded), so 194 hands over
+  owner (`FUN_140330600`; Meitou's master is the resident squad of the cage's building, `FixtureRegistry.CageMaster`; with none the caging changes nothing), so 194 hands over
   only the rest. **Observed** (same run): 3 of 4 changed hands by caging; the 4th, in a cage whose building had no loaded squad, by DA 24.
 - **Get in the cage** (172, a Slave AI Goal): a slave not held walks to the nearest free cage of its owner's faction in the 3x3 zone cells round it, in any town, and gets in.
   Every cage job (172, the gatherers, the fate goals, the liberators) walks onto the cage's floor and is at the cage only on its level: row 107's
@@ -1900,7 +1904,7 @@ Damage: wall smashing (`CombatSystem.StrikeWall` via `LockSystem`) and door bash
   (96), `ConfirmDismantle(Site)` (the selection panel's Dismantle: the player's site at once, its furniture destroyed, refused while a non-furniture building stands in it;
   [selected building](game/ui-screens.md#selected-building)), `CancelSite(Site)` (engine: only a site with nothing delivered), `PauseSite(Site, Paused)`, `UpgradeSite(Site)` / `DowngradeSite(Site)`
   ([upgrades](game/buildings-production.md#upgrades)), `SetBuildingPublic(Building, Public)` (a site's `Public`, else an owned town building's
-  flag in `World.Fixtures`), `RenameSite(Site, Name)` (engine: the player's own player-built site's `CustomName`, trimmed, control characters
+  flag in `World.Fixtures`), `RenameSite(Site, Name)` (engine, no panel button sends it: the player's own player-built site's `CustomName`, trimmed, control characters
   dropped, at most 40 characters, blank clears it; hashed, on `BuildingSnapshot.CustomName`). Sites are named by instance id.
 - `.../ConstructionSnapshot.cs` + `WorldSnapshot`: `Buildings` (`BuildingSnapshot`: `Id`, `Record`, `Position` absolute,
   `Rotation`, `Floor`, `Parent`, `Owner` faction index, `Progress`/`Target` in material units, `Materials` (item,
@@ -2179,7 +2183,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   from the machine (#963, #965, #1406). An operator's fetch takes the item it went for, up to the room this machine's inputs have for it (engine choice: the original's operator fetches nothing, [hauling](game/buildings-production.md#hauling)); an automatic machine's hauler takes what the town wants, the NPC fetch's take (`FillDemand`, [NPC town machines](game/buildings-production.md#npc-town-machines)), not what this machine's inputs have room for. Engine choices: ties by site id; the trip is not saved. A crafting bench's output is its finished items: an operator
   takes the first once the first craft's store is full and a storage takes it, and a full bench whose first item no storage takes is no work (the
   job passes on); a "Hauling to" job fetches the first entry of the bench's list its storage takes, the instances themselves (quality and model
-  kept) (#762). Each take moves at most the target's count ([NPC town machines](game/buildings-production.md#npc-town-machines)), 5 for a storage. Carried output
+  kept) (#762). Each take moves at most the target's count ([NPC town machines](game/buildings-production.md#npc-town-machines)), 5 for a storage (with Haulers carry full loads, Meitou, what the storage has room for). Carried output
   goes only with a full output just taken, while the output stays full, or when an empty input needs fetching and the operator has no room for it: a stray unit otherwise sends no one on a trip (#388). Fetching an empty input (and a "Hauling to" source pick) requires room for a unit in the inventory or backpack, so a full-inventory worker unloads carried output first when a storage takes it and otherwise skips the job instead of looping empty-handed. A walker
   stopped within reach of a site whose height has no floor (furniture on an upper storey the navmesh lacks, the Hub's Storm House)
   counts as there (`ProductionSystem.OffFloor`). Leg beat (engine choice): a worker's walk stops where a leg ends (a pick-up, a fetch, a fill, a
@@ -2814,7 +2818,7 @@ A counter at the top middle (with the interface, stills too) gives each side's f
 
 ## The game host
 
-`Meitou.Game/GameHost*.cs` adapts input to commands, drives WorldSession, navmesh upkeep,
+`Meitou.Game/GameHost.cs` and `Host/` adapts input to commands, drives WorldSession, navmesh upkeep,
 interpolated CharacterDrawList, HUD, loading/transitions and saves. It does not duplicate system
 order. Renderer state lives in Rendering; snapshots are the simulation-to-host boundary.
 
@@ -2837,18 +2841,23 @@ log.txt between ticks. Each line is a category, the game day, hour and tick, the
 
 ### Action log
 
-**Engine** (a debugging aid, off by default; `--action-log off|squad|everyone`, F10 "Action log"). `ActionLog` writes `log_actions.txt`
+**Engine** (a debugging aid, `everyone` by default; `--action-log off|squad|everyone`, F10 "Action log"). `ActionLog` writes `log_actions.txt`
 beside log.txt, so a log sent with a report has it at hand, kept like log.txt (`GameLog`, cut past 10 MiB). At each tick boundary
 (`World.RunTick`'s end and the orders given while paused), every followed awake character whose task or task provenance
 (`CharacterCold.Running`) changed gets a line: the task left, why (`TaskStart.End`'s reason,
 else replaced, or ended by its own system), the task taken up and the start's source, row, job, target and site. Squad follows the player's
-characters and adds the decision step's trace of that tick (it turns `DecisionSystem.Tracing` on); everyone adds every NPC and animal (in a town,
-about 650 lines a minute), and for each character whose goal lists weigh 148 a line whenever where that goal stands changes at a rescue beat
+characters and adds the decision step's trace of that tick (it turns `DecisionSystem.Tracing` on); everyone follows every character, NPCs and
+animals too, without the traces, and adds for each character whose goal lists weigh 148 a line whenever where that goal stands changes at a rescue beat
 (`AiMind.BedRescueNote`, set by `RescueGoals`' look, neither saved nor hashed): "rescue 148, not eligible: ..." (not able to lift, nobody is
 down, no downed ally its finder takes, the ally found is one it would not lay in a bed, no bed for it), "wanted, not chosen: its goal is ..." or
-"chosen, lifting". It only reads the world. Its lines, like
-log_dialogue.txt's, only join a queue that a thread of its own writes to the file (`QueuedLog`), so the tick never waits on the disk; as the game ends
-on an exception, the queue is written at once.
+"chosen, lifting". A character's line equal to its last one, or to the one before it (two lines by turns), within 300 ticks of its last line
+is counted instead of written (`ActionLogRepeats`); the count is one line ("its last line 12 more times, last at tick 4810") when another line
+breaks the run or 300 ticks after the run began, and the next line is then written in full. It only reads the world. Its lines, like
+log_dialogue.txt's, only join a queue that a thread of its own writes to the file at most once a second (`QueuedLog`), so the tick never waits on
+the disk; as the game ends on an exception, the queue is written at once (a crash .NET cannot catch loses up to that second).
+**Verified** (headless probe, 9000 ticks, everyone): the log's step takes 10 to 20 µs of a 3.5 to 5.9 ms tick; a town scene with 346 awake
+characters writes about 3 MB an hour of play at 1x and a base with 18 player characters and a fight about 5 MB (29 MB with every line and
+the traces written), which gzip (the feedback upload) shrinks about 14 times.
 
 ## Town house purchases
 

@@ -584,12 +584,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         }
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
+            return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
         if (cold.OperateSite == id) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators)
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
         return Unpowered(world, order, site, m) ? OrderCheck.Blocked(Loc.Tr("It needs electricity.")) : OrderCheck.Run;
     }
+
+    /// <summary>
+    /// Row 87's <c>!62</c> (<c>machineHasEmptyInputs</c>, building slot 149: <c>FUN_140298b70</c> for the production family, crafting benches
+    /// included, <b>Verified</b> by the vtables; a farm's is its own) that the operator cannot meet: an input is empty (<see cref="Machine.HasEmptyInputs"/>)
+    /// and it neither carries the item nor, with AutoHaul, can fetch it (<see cref="Supplied"/>, the engine reading of the plan's 93 Filling
+    /// machine). The plan step ends a running 87 when its list B fails (row 87 has no <c>+0x16</c>; docs/game/buildings-production.md "Blocked output").
+    /// </summary>
+    bool EmptyUnfilled(World world, BuildSite site, Machine m, CharacterCold cold) =>
+        m.Farm is null && m.HasEmptyInputs && !Supplied(world, site, m, cold);
 
     /// <summary>
     /// Whether the order operates or mans a machine (rows 87 and 146, which need state 93) that has no power (<see cref="Powered"/>).
@@ -655,7 +666,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
         if (UseNodeMarker(world, site, from, limit) is { } node) return node;
-        return SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, site.Position.Y, limit, m.Data.UseRange, from);
+
+        bool InRoom(Vector3 at) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(at));
+        return SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, site.Position.Y, limit, m.Data.UseRange, from, InRoom);
     }
 
     /// <summary>
@@ -890,7 +903,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 && (!inside || SameRoom(world.Walkability, n.Position, marker));
         }
 
-        if (!SiteReach.Within(n, GapTo(site, n.Position), m.Data.UseRange)) return false;
+        // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).
+        bool inRoom = world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(n.Position));
+        float gap = inRoom ? GapTo(site, n.Position) : SiteReach.Gap(null, site, n.Position);
+        if (!SiteReach.Within(n, gap, m.Data.UseRange)) return false;
         return SiteReach.AtHeight(n, site, door) || OffFloor(world, n, site);
     }
 
@@ -1412,7 +1428,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (UseSpecial(world, i, ref n, cold, site, m, dt)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
-        if (FarmNeedsNoWork(m))
+
+        // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
+        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold))
         {
             End(world, i);
             return;
@@ -2012,9 +2030,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     Meitou.Data.World.ZoneCoordinate? _researchZone;
 
     /// <summary>
-    /// The research lists' sizes <see cref="_publishedResearch"/> was built with (<see cref="ResearchView"/>).
+    /// The research lists' sizes and queue reorders <see cref="_publishedResearch"/> was built with (<see cref="ResearchView"/>).
     /// </summary>
-    (int, int, int, int) _researchLists;
+    (int, int, int, int, long) _researchLists;
 
     /// <summary>
     /// The tick <see cref="_publishedResearch"/> was built at.
@@ -2439,7 +2457,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var zone = FocusZone();
         var machines = (world.Machines.Version, world.Machines.Worked);
-        var lists = (world.Research.Completed.Count, world.Research.Queue.Count, world.Research.Paid.Count, world.Research.BenchLevel);
+        var research = world.Research;
+        var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
         if (CurrentResearchView(world, zone, machines, lists) is { } current) return current;
 
         _researchLists = lists;
@@ -2456,13 +2475,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// machines, the focus zone <paramref name="zone"/> or the shown text, or only what moves often did within a second.
     /// </summary>
     ResearchSnapshot? CurrentResearchView(World world, Meitou.Data.World.ZoneCoordinate? zone, (long Version, long Worked) machines,
-        (int, int, int, int) lists)
+        (int, int, int, int, long) lists)
     {
         if (_publishedResearch is null || _shownRevision != ShownText.Revision) return null;
         if (_researchVersion == world.Research.Version && _machinesVersion == machines && _researchZone == zone) return _publishedResearch;
 
         // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        // queueing, reordering or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
         ulong since = (ulong)(world.Tick - _researchBuilt);
         bool recent = since is > 0 and < ResearchRefreshTicks;
         return _researchLists == lists && recent ? _publishedResearch : null;
@@ -2588,7 +2607,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
         if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
-        if (!PutInGrid(owner, item, storage, put, container.Owner, section)) return;
+        if (!PutInGrid(owner, item, storage, put, Player.HeldItemTheft.PutMark(item, container.Owner), section)) return;
 
         world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
@@ -2596,13 +2615,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Moves an item from <paramref name="owner"/> into a storage grid: with X below 0 where it first fits (<see cref="PutInMachine.Count"/>
-    /// units), else at the free cell asked for. False when nothing moved. The units put in take <see cref="Player.HeldItemTheft.PutMark"/> for the
-    /// grid's <paramref name="faction"/> (back with the faction they were stolen from, unmarked) before they stack; what stays keeps its mark.
+    /// units), else at the free cell asked for. False when nothing moved. The units put in take the stolen mark <paramref name="arriving"/>
+    /// (<see cref="Player.HeldItemTheft.PutMark"/>, <see cref="Player.HeldItemTheft.StoreMark"/>) before they stack; what stays keeps its mark.
     /// </summary>
-    static bool PutInGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, int faction, string section = "main")
+    static bool PutInGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, StolenMark arriving, string section = "main")
     {
         var mark = item.Mark;
-        item.Mark = Player.HeldItemTheft.PutMark(item, faction);
+        item.Mark = arriving;
         bool moved = MoveIntoGrid(owner, item, storage, put, section);
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stayed keeps its mark
         return moved;
@@ -2749,7 +2768,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return false;
         }
 
-        return PutInGrid(owner, item, storage, put, Player.HeldItemTheft.OwnerOf(world, put.Site));
+        return PutInGrid(owner, item, storage, put, Player.HeldItemTheft.StoreMark(world, put.Site, item));
     }
 
     /// <summary>

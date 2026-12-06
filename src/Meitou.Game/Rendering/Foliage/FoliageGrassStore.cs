@@ -56,7 +56,7 @@ sealed class FoliageGrassStore
     /// <summary>
     /// The renderer's CPU-path blade programs (their inputs over the arena are made again with every store).
     /// </summary>
-    readonly NativeProg _grassProgram, _grassMotionProgram;
+    readonly ReflectedProgram _grassProgram, _grassMotionProgram;
 
     /// <summary>
     /// The scale the store has, and the last one <see cref="VramGuard.Allows"/> refused (not asked again until the setting wants more).
@@ -81,12 +81,12 @@ sealed class FoliageGrassStore
     /// <summary>
     /// The GPU path's blade programs (null without the kernels).
     /// </summary>
-    public NativeProg? GpuProgram { get; }
+    public ReflectedProgram? GpuProgram { get; }
 
     /// <summary>
     /// The GPU path's blade program of the motion pass (null without the kernels).
     /// </summary>
-    public NativeProg? MotionGpuProgram { get; }
+    public ReflectedProgram? MotionGpuProgram { get; }
 
     /// <summary>
     /// The blade programs' vertex layout over the arena (instance rate: Rgba16 at 0, stride 8), and their pipelines per segment: the CPU path's
@@ -119,8 +119,8 @@ sealed class FoliageGrassStore
     /// The store for the grass distance <paramref name="grassRange"/> and <paramref name="areas"/> places kept loaded, and the GPU path's programs
     /// where the device runs its kernels.
     /// </summary>
-    public FoliageGrassStore(IGpuContext gpu, NativeProg grassProgram, NativeProg grassMotionProgram, Queue<Action> uploads, float grassRange,
-        int areas)
+    public FoliageGrassStore(IGpuContext gpu, ReflectedProgram grassProgram, ReflectedProgram grassMotionProgram, Queue<Action> uploads,
+        float grassRange, int areas)
     {
         (_gpu, _grassProgram, _grassMotionProgram, _uploads) = (gpu, grassProgram, grassMotionProgram, uploads);
         _grassStoreScale = StoreScale(grassRange, areas, gpu.VideoMemoryBudget);
@@ -129,10 +129,10 @@ sealed class FoliageGrassStore
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (!Store.Kernels) return;
         Frame = new NativeFrame(gpu, extraStorage: 2);
-        GpuProgram = new NativeProg(gpu, Frame, FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(),
-            "foliage grass gpu");
-        MotionGpuProgram = new NativeProg(gpu, Frame, FoliageGrassShaders.GrassMotionVertexGpu(),
-            FoliageGrassShaders.GrassMotionFragmentGpu(), "foliage grass motion gpu");
+        GpuProgram = new ReflectedProgram(gpu, Frame, FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(),
+            "foliage grass gpu", FoliageShaders.InstanceLocation);
+        MotionGpuProgram = new ReflectedProgram(gpu, Frame, FoliageGrassShaders.GrassMotionVertexGpu(),
+            FoliageGrassShaders.GrassMotionFragmentGpu(), "foliage grass motion gpu", FoliageShaders.InstanceLocation);
         MeshGpu = ArenaMesh(GpuProgram);
         (MeshGpuDepth, MeshGpuEqual) = (ArenaMesh(GpuProgram), ArenaMesh(GpuProgram));
         MeshMotionGpu = ArenaMesh(MotionGpuProgram);
@@ -255,7 +255,7 @@ sealed class FoliageGrassStore
     /// A blade program's inputs over the arena: location 0 holds page-local UNORM16 (x, y, z) and packed UNORM8 (scale, yaw) in 4 ushorts, per
     /// instance.
     /// </summary>
-    FoliageNativeMesh ArenaMesh(NativeProg p)
+    FoliageNativeMesh ArenaMesh(ReflectedProgram p)
     {
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         var arena = Store.BladeBuffer;
@@ -442,12 +442,14 @@ sealed class FoliageGrassStore
                 ReleaseBuffers(buffers);   // the page went out of range while its blades were being written
                 return;
             }
+            float born = FoliageGrassGpu.Clock;
+            page.Born = Environment.TickCount64;
             for (int i = 0; i < buffers.Length; i++)
             {
                 var b = buffers[i];
                 if (b.Slot < 0) continue;
                 store.WriteSlot(b.Slot, new GrassSlot { X0 = x0, Z0 = z0, YMin = pageMinY, YMax = pageMaxY, FirstBlade = b.FirstBlade,
-                    Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i }, b.Prefixes);
+                    Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i, Born = born }, b.Prefixes);
             }
             page.Buffers = buffers;
             Version++;

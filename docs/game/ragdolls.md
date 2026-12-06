@@ -30,6 +30,10 @@ the file allows).
   the physics costs the same per real second at every speed; a step's cost hardly depends on its length (**Observed**, a few ragdolls 0.5 ms a tick at 1x and 5x). The buoyancy (`FUN_1407d3c00`) is an
   acceleration handed to the actor (`+0x240`, mode 5, not multiplied by dt) that the physics step integrates, so `Buoy` uses the real step too; only the freeze timer's half speed in water
   (`param_3` x `DAT_14167e8d8`) is on the scaled dt.
+- Meitou: Bepu does not check its inputs, and one body with a NaN or infinite pose, velocity or inverse inertia corrupts its memory (a later step crashes
+  in the island sleeper or the tree refit; **Verified** by a stress run of Bepu 2.4.0). `RagdollSystem.DropUnfinite` checks every body just before and just
+  after each step and removes a ragdoll with such a body that tick (logged once per character); a step makes bounds only at the start of the next, so
+  that is before any are made from it. A file shape of zero size (no finite inertia) is simulated as a sphere of the body's reach, at least 0.05.
 
 ## Collision groups
 
@@ -205,7 +209,10 @@ one's); that its Medic job then treats it where it lies is **Observed** (#870, t
   effect. `Task_GetUp`'s start (`FUN_14033ca10`) with posture 0 and `playerWantsMeToGetUp` calls `FUN_1408c6780`: no
   enemy or neutral sensed: dialogue event 0x17; else with no conscious ally sensed: toughness gains
   core(f x (`numEnemies` + 10) x 0.075 x race[toughness]) ([character-stats](character-stats.md)) and event 0x19; else
-  event 0x18. Without the order the get-up only says 0x17 / 0x18.
+  event 0x18. Without the order the get-up only says 0x17 / 0x18. A slave (state 1) is always safe to get up (**Verified**,
+  `FUN_1405ca450`: status `+0` == 1 returns safe), so it never plays dead and never earns this XP: #2098's player character, made
+  the Fogmen's slave, stood up by itself among 34 fogmen (headless, the report's save; with its state cleared it played dead and the
+  order paid toughness).
 - Meitou: `MedicalState.PlayingDead` (not saved): a knockout that ends while `MedicalContext.PlayDead` is set keeps the
   character `Unconscious` (so everyone treats it as down) with no timer. The get-up line (`DialogueSystem.SeeGettingUp`) is 23 / 25 / 24 by these counts. `BodySystem.Schedule` sets it serially from the last
   tick by the character's senses' counts (`BodySystem.Senses`, [senses](perception.md#senses); the character looks while playing dead or about to wake, standing for the pass of the tick the medical update ends the knockout: a faded block's counts are its last pass's from before the knockout, or none; a carried one is not asked); the waking window is Act's longest step, so a far character is asked too. A vital part or

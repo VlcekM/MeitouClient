@@ -413,7 +413,7 @@ public static class SaveImport
     /// The placed towns the save has no state of (a town its mod list lacked when it was made). Taken before the towns are filtered, so a state the
     /// import drops (a nest, a player's town too close to another) is not given again.
     /// </summary>
-    static List<TownPlacement> TownsLacking(SaveGame game, IReadOnlyList<TownPlacement> placements)
+    internal static List<TownPlacement> TownsLacking(SaveGame game, IReadOnlyList<TownPlacement> placements)
     {
         var held = game.Towns.Select(t => t.Instance).Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
         return [.. placements.Where(p => p.InstanceId.Length > 0 && held.Add(p.InstanceId))];

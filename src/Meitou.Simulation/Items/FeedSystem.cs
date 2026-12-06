@@ -92,7 +92,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
             if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold)
                 continue;
             bool animal = !med.HasStatsObject;
-            bool playerSide = PlayerSide(world, cold);
+            bool playerSide = world.Player.Includes(cold);
 
             // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
             // option does not matter to it.
@@ -150,7 +150,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// <see cref="NpcWantsBelow"/>.
     /// </summary>
     static bool WantsFood(World world, CharacterCold c, MedicalState med) =>
-        PlayerSide(world, c) || c.SlaveState == 1 || med.Hunger < NpcWantsBelow;
+        world.Player.Includes(c) || c.SlaveState == 1 || med.Hunger < NpcWantsBelow;
 
     /// <summary>
     /// 259's finder, pass 1 (<c>FUN_14099a930</c>, <b>Verified</b>; the goal's look and act-out are <see cref="Kidnap.CaptiveGoals"/>): the nearest food
@@ -194,7 +194,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// squad feeds its animals (Feed Animals).
     /// </summary>
     internal static bool EatsLimbs(World world, CharacterCold cold) => world.AnimalsEatLimbs && cold.Medical is { HasStatsObject: false }
-            && cold.Mouth is null && PlayerSide(world, cold) && (SquadAiRules.For(world, cold) & SquadAi.Feed) != 0;
+            && cold.Mouth is null && world.Player.Includes(cold) && (SquadAiRules.For(world, cold) & SquadAi.Feed) != 0;
 
     /// <summary>
     /// A loose severed limb (<c>item function</c> <see cref="LimbFunction"/>) in no shop slot.
@@ -324,12 +324,6 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         cold.Mouth = null;
         Eat(world, slot, med, null, limb);
     }
-
-    /// <summary>
-    /// The player's side for eating (<c>FUN_140856bc0</c>): a character of the player's faction (the original also counts one an AI of the player's
-    /// owns, not modelled).
-    /// </summary>
-    static bool PlayerSide(World world, CharacterCold cold) => cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction;
 
     /// <summary>
     /// A squad mate's backpack food within <see cref="ShareReach"/> the character would bite, the first mate in squad order; nulls when none.

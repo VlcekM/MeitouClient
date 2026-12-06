@@ -1390,18 +1390,11 @@ static partial class TerrainShaders
         // A layer from the near arrays where its pair has a slot there and the sample's level is under uFarLod, else from the far arrays: at uFarLod and
         // beyond the far arrays' levels are the near arrays' (docs/render-terrain.md, "Layer arrays").
         vec4 layerDiffuse(GradCoord c, float near, float far) { return near >= 0.0 && c.lod < uFarLod ? tex(uDiffuse, c, near) : tex(uDiffuseFar, c, far); }
-        // A layer's normal: the near arrays hold BC5 (x and y of the unit vector, deblocked at load: TerrainTextures.LoadNearNormal), z is rebuilt here; the far
-        // arrays BC1 as stored, which is not unit length (blue 1 over any x and y), so it is normalised here as the near arrays were at load and as the game's
-        // shaders do: without it the two tiers differ in the bump's strength and the tier's jagged edge shows (docs/render-terrain.md, "Layer arrays").
+        // A layer's normal: both tiers hold BC5 (x and y of the unit vector, deblocked at load: TerrainTextures.LoadNearNormal; the far arrays the same
+        // levels from FarShift down: LoadFarNormal), z is rebuilt here.
         vec4 layerNormal(GradCoord c, float near, float far)
         {
-            if (near < 0.0 || c.lod >= uFarLod)
-            {
-                vec4 f = tex(uNormalFar, c, far);
-                vec3 v = f.rgb * 2.0 - 1.0;
-                return vec4(normalize(v + vec3(0.0, 0.0, 1e-5)) * 0.5 + 0.5, 1.0);
-            }
-            vec4 n = tex(uNormal, c, near);
+            vec4 n = near >= 0.0 && c.lod < uFarLod ? tex(uNormal, c, near) : tex(uNormalFar, c, far);
             vec2 xy = n.rg * 2.0 - 1.0;
             return vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
         }

@@ -141,8 +141,17 @@ public sealed class FoliageOverlay
     /// </summary>
     readonly byte[] _rgba;
 
+    /// <param name="zone">The zone the window is round.</param>
     /// <param name="tileRgba">The zone's overlay tile, RGBA rows of <see cref="TilePixels"/>, row = +Z.</param>
     public FoliageOverlay(ZoneCoordinate zone, byte[] tileRgba)
+        : this(zone, tileRgba, null)
+    {
+    }
+
+    /// <param name="zone">The zone the window is round.</param>
+    /// <param name="tileRgba">The zone's overlay tile, RGBA rows of <see cref="TilePixels"/>, row = +Z.</param>
+    /// <param name="paint">The ground paint patches over the tile (docs/game/map-patches.md), or null for none.</param>
+    public FoliageOverlay(ZoneCoordinate zone, byte[] tileRgba, MapPatches? paint)
     {
         if (tileRgba.Length != TilePixels * TilePixels * 4) throw new ArgumentException("Not a 1024² RGBA overlay tile.", nameof(tileRgba));
         Zone = zone;
@@ -160,6 +169,27 @@ public sealed class FoliageOverlay
                 int ti = Math.Clamp(ZonePixelX - Margin + i, 0, TilePixels - 1), tj = Math.Clamp(ZonePixelZ - Margin + j, 0, TilePixels - 1);
                 Buffer.BlockCopy(tileRgba, (tj * TilePixels + ti) * 4, _rgba, (j * Window + i) * 4, 4);
             }
+        if (paint is { IsEmpty: false }) Paint(paint);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="paint"/>'s owned pixels over the window (each window pixel reads the tile pixel it was copied from).
+    /// </summary>
+    void Paint(MapPatches paint)
+    {
+        int column0 = TileX * TilePixels, row0 = TileZ * TilePixels;
+        if (!paint.Touches(column0, row0, column0 + TilePixels, row0 + TilePixels)) return;
+
+        for (int j = 0; j < Window; j++)
+        {
+            int row = row0 + Math.Clamp(ZonePixelZ - Margin + j, 0, TilePixels - 1);
+            for (int i = 0; i < Window; i++)
+            {
+                int column = column0 + Math.Clamp(ZonePixelX - Margin + i, 0, TilePixels - 1);
+                if (paint.TryGet(column, row, out uint rgba))
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(_rgba.AsSpan((j * Window + i) * 4), rgba);
+            }
+        }
     }
 
     /// <summary>

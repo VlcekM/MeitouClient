@@ -26,19 +26,19 @@ settings and current key list belong in viewer. Quicksave F5/loadF9; cinematic F
 ## Host and loading
 
 `WorldBoot` reads a world's content on a worker with no window (navmesh, towns' buildings, population data, ragdoll rigs, animations);
-GameHost adds the code mods and the systems. GameHost partials keep boot, the Metal loop, loading, transitions and the character feed; each other feature is a class the host holds and makes in
+GameHost adds the code mods and the systems. GameHost keeps only its Metal platform split (`GameHost.Metal.cs`); every feature is a class the host holds and makes in
 `CreateFeatures`: `GameLoop` (the Vulkan and headless run), `GameSound`, `GameSaves`, `TitleScreen`, the scenarios, `Host/WorldSync`, `Effects`, `DevTools`, `Editor`;
 PlayerInterface keeps the input entry points, selection, commands and shared UI helpers (core and `PlayerInterface.Ui.cs`); its windows, HUD panels, picking and pointer are classes it makes on first use (`Ui`, `Building`, `Title`, `Editor`). StandardSystems supplies order. NavAdapter
 bridges Navigation; never let UI/rendering duplicate simulation state.
 GUI executable attaches a caller's console; folder prompt creates its own when necessary.
 Native splash precedes Vulkan (Windows only); worker loading and render-thread GPU steps keep the window
-responsive. Both backends draw the start's loading frames through `ILoadingCanvas` (`GameHost.LoadingFrame`): Vulkan's swapchain, or
+responsive. Both backends draw the start's loading frames through `ILoadingCanvas` (`LoadingHost.LoadingFrame`): Vulkan's swapchain, or
 Metal's context frame until its boot ends (docs/metal-backend.md).
 On Wayland the window is shown and its first configure taken before the first loading frame is presented: a buffer attached before the shell role makes the compositor drop the client (**Verified** natively on KDE Wayland, GLFW 3.4). Full screen at start shows the window before going full screen there: GLFW ignores showing a full-screen window, and on Wayland (unlike X11) going full screen while hidden never maps it (**Verified** KDE Plasma, GLFW 3.4, PR #77). Scene transitions draw loading between stages, wait on asynchronous results, and
 preserve world on failure. Gameplay warm-up waits for nearby population, terrain, scenery, character
 assets and used textures (including deferred loads), then <40ms frames for0.5s (max5s for frame pacing). Once the content was ready, a frame
 with a few things pending again (a part resolved the next frame, the title camera's drift) pauses that run instead of restarting it; a long frame still
-restarts it (`GameHost.CoveredFrame`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
+restarts it (`SceneTransitions.CoveredFrame`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
 After 5s of continuous `VramGuard` pressure, content it holds back is no longer waited for (it cannot load until the use falls).
 While the guard acts (`Active`: pressure, or ranges not back at 1) and for 10 s after, the game shows a warning at the screen's top left
 edge to lower Texture quality or the draw distances (`MemoryWarning`, Meitou, both UI modes and backends; the Interface setting
@@ -66,7 +66,7 @@ Population builds are queued/applied at frame boundaries without advancing game 
 navmesh-gated spawns are retried while loading. Warm-up and the flight hold the simulation paused.
 Which title shows is the Interface setting Main menu style (`MeitouMainMenu` in `meitou.user.json`, default Meitou), independent of the UI mode; the main-menu sky flight needs the Meitou title.
 The Faithful title does not wait: its picture is opaque, so the start ends with the splash ([ui-screens](game/ui-screens.md#splash)) and the boot.
-While it is up the world is not drawn (`GameHost.TitleHidesWorld`: a black backbuffer, no frame generation; Vulkan host), so its streaming waits for a game's warm-up.
+While it is up the world is not drawn (`SceneTransitions.TitleHidesWorld`: a black backbuffer, no frame generation; Vulkan host), so its streaming waits for a game's warm-up.
 The Meitou title waits for terrain, scenery, character assets and used textures (including deferred loads), then
 one full second of <40ms frames (max5s of ready content for frame pacing, so slow GPUs reach the menu). Its menu artwork/fonts/pipelines warm under the opaque cover too;
 streaming uploads retire and a compacting GC completes before that final smooth run.
@@ -140,7 +140,7 @@ toggles in `meitou.user.json`, both on by default: `mainMenuTransitions` covers 
 from the main menu and returning to it; `inGameTransitions` covers save loads/new games during play.
 Each has a persisted speed slider (`mainMenuTransitionSpeed` / `inGameTransitionSpeed`, 0.25–4x, default 1.5x).
 The reading worker hands over the save's CAMERA `pos` too; until the load ends the streaming loads round it as a flight's landing and a kept point
-(`GameHost.LoadAhead`, `WorldGpu.Ahead` and `Kept`), so the destination's terrain, objects and grass load during the climb. **Observed** (a town at night,
+(`SceneTransitions.LoadAhead`, `WorldGpu.Ahead` and `Kept`), so the destination's terrain, objects and grass load during the climb. **Observed** (a town at night,
 from the title): the warm-up after the swap went from 6.7 to 5 s.
 Disabling either uses the regular loading screen and warm-up. Enabled scene loads in Meitou use `SkyArrival`, the load starting at once:
 the hour runs forward to the destination's (title: its morning; save: CAMERA `time hour`/`minute`, handed over by
@@ -159,7 +159,7 @@ Camera/hour overrides belong to presentation; simulation does not advance during
 and weather scheduling uses the actual game hour. Sky-only frames avoid world callbacks while
 loading; warm-up renders the destination before descent. Errors drop the flight and restore UI.
 `TitleComposition` shows the real world at a fixed spot near Okran's Shield (Okran's Pride),
-given as a viewer camera code (`TitleComposition.Spot`, 50° lens), just after sunrise (`Sunrise + 0.75` h,
+given as a viewer camera code (`TitleComposition.Spot`, the game's 45° lens), just after sunrise (`Sunrise + 0.75` h,
 the sun peeking over the hill right of the valley; clear weather, cloud coverage 0.38). The host's renderers stream round that camera as
 round any other; booting to the title starts the world there. Everything below is presentation only, set
 while the title draws or shows and cleared when it closes; simulation and saves never see it:

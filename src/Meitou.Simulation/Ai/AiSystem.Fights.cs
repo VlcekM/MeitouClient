@@ -600,7 +600,7 @@ public sealed partial class AiSystem
         var town = TownAt(data, world, at);
         if (town.Site < 0) return true;
 
-        int owner = town.Site < data.SiteFactions.Count ? data.SiteFactions[town.Site] : -1;
+        int owner = data.FactionOfSite(town.Site);
         return !(relations.Contains(owner) && relations.Factions[owner].BooksBounties);
     }
 

@@ -15,7 +15,10 @@ namespace Meitou.Game.Rendering.Ui;
 /// MyGUI's own rendering: the font's hinting mode (native bytecode), the <c>Codes</c> ranges, the substitute glyph, MyGUI's line metrics and
 /// whole-pixel placement. Otherwise the Meitou look: any glyph the face has, light hinting or 2x oversampling, the 1.25 em line.
 /// </param>
-/// <param name="Snapped">Meitou only: glyphs placed on whole pixels (hinted at 1x) instead of oversampled at 2x and placed freely.</param>
+/// <param name="Snapped">
+/// Meitou only: glyphs hinted lightly at 1x, the baseline on a whole pixel row and the pen on quarter pixels (<see cref="UiFont.Phases"/>), instead
+/// of oversampled at 2x and placed freely.
+/// </param>
 /// <param name="Resource">The <c>ResourceTrueTypeFont</c> the font comes from; null: its defaults.</param>
 internal sealed record UiFontOptions(string Path, long Size64, uint Dpi, bool Faithful, bool Snapped, MyGuiTrueTypeFont? Resource);
 
@@ -36,6 +39,11 @@ internal sealed unsafe class UiFont : IDisposable
     /// The largest atlas side in texels; a full atlas of this size starts over.
     /// </summary>
     const int MaxSide = 2048;
+
+    /// <summary>
+    /// The positions across a pixel a Meitou hinted glyph is rasterised at: its pen stands on quarter pixels.
+    /// </summary>
+    const int SubPixelPhases = 4;
 
     /// <summary>
     /// The device the atlas texture is made on.
@@ -114,9 +122,10 @@ internal sealed unsafe class UiFont : IDisposable
         public FT_SizeRec_* Size { get; } = size;
 
         /// <summary>
-        /// Its glyphs rasterised so far, by glyph index; <see cref="Glyph"/>'s default for one that failed to load.
+        /// Its glyphs rasterised so far, by glyph index and phase (<see cref="PhaseKey"/>); <see cref="Glyph"/>'s default for one that failed to
+        /// load.
         /// </summary>
-        public Dictionary<uint, Glyph> ByIndex { get; } = [];
+        public Dictionary<ulong, Glyph> ByIndex { get; } = [];
 
         /// <summary>
         /// Its load flags, weakened after its own hinting failures (<see cref="LoadGlyph"/>), so a fallback's broken hinting never changes how
@@ -136,19 +145,19 @@ internal sealed unsafe class UiFont : IDisposable
     readonly int _substituteCode, _offsetHeight, _pad;
 
     /// <summary>
-    /// The resource's tab width (0: eight spaces), and the scale from font units to output pixels for kerning (0 in Faithful mode).
+    /// The resource's tab width (0: eight spaces), and the scale from font units to output pixels for kerning (0 for whole-pixel glyphs).
     /// </summary>
     readonly float _tabWidth, _kerningScale;
 
     /// <summary>
-    /// The glyphs made, by code point.
+    /// The glyphs made, by code point and phase (<see cref="PhaseKey"/>).
     /// </summary>
-    readonly Dictionary<int, Glyph> _glyphs = [];
+    readonly Dictionary<ulong, Glyph> _glyphs = [];
 
     /// <summary>
-    /// The glyphs rasterised, by glyph index (code points that resolve to one glyph share it).
+    /// The glyphs rasterised, by glyph index and phase (<see cref="PhaseKey"/>; code points that resolve to one glyph share it).
     /// </summary>
-    readonly Dictionary<uint, Glyph> _byIndex = [];
+    readonly Dictionary<ulong, Glyph> _byIndex = [];
 
     /// <summary>
     /// The atlas's coverage texels, <see cref="Side"/> x <see cref="Side"/>.
@@ -211,9 +220,22 @@ internal sealed unsafe class UiFont : IDisposable
     public static int Changes { get; private set; }
 
     /// <summary>
-    /// Glyphs are placed on whole pixels (Faithful, and Meitou fonts the original draws with <c>Antialias</c> false).
+    /// The baseline stands on a whole pixel row (Faithful, and Meitou fonts the original draws with <c>Antialias</c> false); the pen on a whole
+    /// pixel too unless the font has <see cref="Phases"/>.
     /// </summary>
     public bool Snapped { get; }
+
+    /// <summary>
+    /// How many positions across a pixel each glyph is rasterised at (<see cref="Place"/>): <see cref="SubPixelPhases"/> for Meitou's hinted
+    /// fonts, whose light hinting does not fit the outlines across, so no whole-pixel pen spaces them evenly; 1 for the rest (MyGUI's whole
+    /// pixels, bitmap strikes, oversampled glyphs placed freely).
+    /// </summary>
+    public int Phases { get; }
+
+    /// <summary>
+    /// Glyphs stand on whole pixels across as well: they advance by the hinted whole-pixel advance and are not kerned.
+    /// </summary>
+    bool WholePixels => Snapped && Phases == 1;
 
     /// <summary>
     /// The line's height in pixels.
@@ -246,14 +268,16 @@ internal sealed unsafe class UiFont : IDisposable
         _tabWidth = resource?.TabWidth ?? 0;
         _pad = Math.Max(1, _faithful ? resource?.Distance ?? 1 : 1) * _oversample;
         var hinting = resource?.Hinting ?? MyGuiHinting.UseNative;
+
+        // use_native: the original's FreeType fits Exo2 with its auto-hinter, not the font's bytecode (docs/formats/mygui.md "Fonts").
         _loadFlags = !_faithful ? Snapped ? (FT_LOAD)FT_LOAD_TARGET_LIGHT : FT_LOAD.FT_LOAD_NO_HINTING : hinting switch
         {
-            MyGuiHinting.ForceAuto => FT_LOAD.FT_LOAD_FORCE_AUTOHINT,
             MyGuiHinting.DisableAuto => FT_LOAD.FT_LOAD_NO_AUTOHINT,
             MyGuiHinting.DisableAll => FT_LOAD.FT_LOAD_NO_HINTING,
-            _ => FT_LOAD.FT_LOAD_DEFAULT,
+            _ => FT_LOAD.FT_LOAD_FORCE_AUTOHINT,
         };
         _face = FreeTypeFace.Open(options.Path);
+        Phases = !_faithful && Snapped && _face.Scalable ? SubPixelPhases : 1;
         (_charSize64, _dpi) = (options.Size64 * _oversample, options.Dpi);
         _fallbackVersion = UiFontFallbacks.Version;
         float ppem = options.Size64 / 64f * options.Dpi / 72f;
@@ -288,7 +312,7 @@ internal sealed unsafe class UiFont : IDisposable
                 LineHeight = ppem * 1.25f;
                 Baseline = (LineHeight - (_face.Ascender - _face.Descender) * em) / 2 + _face.Ascender * em;
             }
-            _kerningScale = Snapped ? 0 : ppem / Math.Max(1, _face.UnitsPerEm);
+            _kerningScale = WholePixels ? 0 : ppem / Math.Max(1, _face.UnitsPerEm);
         }
         Side = ppem * _oversample <= 48 ? 512 : ppem * _oversample <= 96 ? 1024 : MaxSide;
         _pixels = new byte[Side * Side];
@@ -356,16 +380,40 @@ internal sealed unsafe class UiFont : IDisposable
     }
 
     /// <summary>
-    /// The glyph drawn for <paramref name="codePoint"/>, rasterising it if it is new (CPU only; <see cref="Prepare"/> uploads).
+    /// The glyph of <paramref name="codePoint"/> with its pen on a whole pixel: its advance and layout, the same at every phase.
     /// </summary>
-    public Glyph Lookup(int codePoint)
+    public Glyph Lookup(int codePoint) => Lookup(codePoint, 0);
+
+    /// <summary>
+    /// The glyph drawn for <paramref name="codePoint"/> with its pen <paramref name="phase"/> of the <see cref="Phases"/> steps into a pixel
+    /// (<see cref="Place"/>), rasterising it if it is new (CPU only; <see cref="Prepare"/> uploads).
+    /// </summary>
+    public Glyph Lookup(int codePoint, int phase)
     {
         CheckFallbacks();
-        if (_glyphs.TryGetValue(codePoint, out var known)) return known;
-        var made = Make(codePoint);
-        _glyphs[codePoint] = made;
+        ulong key = PhaseKey((uint)codePoint, phase);
+        if (_glyphs.TryGetValue(key, out var known)) return known;
+        var made = Make(codePoint, phase);
+        _glyphs[key] = made;
         return made;
     }
+
+    /// <summary>
+    /// Where a glyph with its pen at <paramref name="x"/> is drawn: the whole pixel its quad is measured from and which of the
+    /// <see cref="Phases"/> bitmaps it takes, the pen rounded to that step of a pixel.
+    /// </summary>
+    public (float X, int Phase) Place(float x)
+    {
+        float steps = MathF.Round(x * Phases);
+        float whole = MathF.Floor(steps / Phases);
+
+        return (whole, (int)(steps - whole * Phases));
+    }
+
+    /// <summary>
+    /// The key of a glyph (a code point or a glyph index) at <paramref name="phase"/> in the glyph tables.
+    /// </summary>
+    static ulong PhaseKey(uint glyph, int phase) => (ulong)phase << 32 | glyph;
 
     /// <summary>
     /// Makes the glyphs of <paramref name="text"/> exist and uploads what changed, so drawing it takes only <see cref="Lookup"/>.
@@ -377,16 +425,16 @@ internal sealed unsafe class UiFont : IDisposable
     }
 
     /// <summary>
-    /// The kerning between two code points in output pixels; none for snapped glyphs (MyGUI 3.2 does not kern, and a fractional kern rounded per
-    /// glyph makes the gaps uneven).
+    /// The kerning between two code points in output pixels; none for whole-pixel glyphs (MyGUI 3.2 does not kern, and a fractional kern rounded
+    /// per glyph makes the gaps uneven).
     /// </summary>
-    public float Kern(int left, int right) => Snapped ? 0 : _face.KerningUnits(left, right) * _kerningScale;
+    public float Kern(int left, int right) => WholePixels ? 0 : _face.KerningUnits(left, right) * _kerningScale;
 
     /// <summary>
     /// The glyph of <paramref name="codePoint"/>: a tab's advance, nothing for control characters (and in Meitou mode zero-width marks), else the
-    /// face's glyph it resolves to.
+    /// face's glyph it resolves to, at <paramref name="phase"/>.
     /// </summary>
-    Glyph Make(int codePoint)
+    Glyph Make(int codePoint, int phase)
     {
         if (codePoint == '\t')
         {
@@ -398,7 +446,7 @@ internal sealed unsafe class UiFont : IDisposable
         if (codePoint < 0x20 || !_faithful && codePoint is >= 0x200B and <= 0x200F or 0xFEFF or >= 0xFE00 and <= 0xFE0F) return default;
         uint index;
         lock (FreeTypeFace.Gate) index = Index(codePoint);
-        if (index != 0) return ForIndex(index);
+        if (index != 0) return ForIndex(index, phase);
         var fallbackPaths = UiFontFallbacks.For(_faithful);
         if (fallbackPaths.Length > 0)
         {
@@ -407,13 +455,13 @@ internal sealed unsafe class UiFont : IDisposable
             if (_ranges is not null && codePoint >= 0)
             {
                 lock (FreeTypeFace.Gate) index = FT_Get_Char_Index(_face.Face, (nuint)codePoint);
-                if (index != 0) return ForIndex(index);
+                if (index != 0) return ForIndex(index, phase);
             }
 
-            if (FromFallback(fallbackPaths, codePoint) is { } fallback) return fallback;
+            if (FromFallback(fallbackPaths, codePoint, phase) is { } fallback) return fallback;
         }
 
-        return ForIndex(Substitute());
+        return ForIndex(Substitute(), phase);
     }
 
     /// <summary>
@@ -440,9 +488,9 @@ internal sealed unsafe class UiFont : IDisposable
     /// <summary>
     /// The glyph of a code point this face cannot draw from the first of fallback fonts <paramref name="paths"/> that has it
     /// (<see cref="UiFontFallbacks"/>, their own glyphs, not limited by the resource's <c>Codes</c>), rasterised once at this font's size and
-    /// hinting; null when none has it. The line's height and baseline stay this font's.
+    /// hinting, at <paramref name="phase"/>; null when none has it. The line's height and baseline stay this font's.
     /// </summary>
-    Glyph? FromFallback(string[] paths, int codePoint)
+    Glyph? FromFallback(string[] paths, int codePoint, int phase)
     {
         _fallbacks ??= [];
         foreach (var path in paths)
@@ -459,17 +507,28 @@ internal sealed unsafe class UiFont : IDisposable
             lock (FreeTypeFace.Gate) index = FT_Get_Char_Index(fallback.Face.Face, (nuint)codePoint);
             if (index == 0) continue;
 
-            if (!fallback.ByIndex.TryGetValue(index, out var made))
-            {
-                made = Rasterise(fallback.Face, fallback.Size, index, ref fallback.LoadFlags, ref fallback.HintingFailures);
-                fallback.ByIndex[index] = made;
-            }
+            var made = FallbackGlyph(fallback, fallback.Face, index, phase);
 
             // A glyph that failed to load (no advance, no bitmap) leaves the character to the next fallback or the substitute.
             if (made != default) return made;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Glyph <paramref name="index"/> of fallback font <paramref name="fallback"/> at <paramref name="phase"/>, rasterised once; phase 0's when it
+    /// has no outline to move.
+    /// </summary>
+    Glyph FallbackGlyph(FallbackFace fallback, FreeTypeFace face, uint index, int phase)
+    {
+        ulong key = PhaseKey(index, phase);
+        if (fallback.ByIndex.TryGetValue(key, out var known)) return known;
+
+        var made = Rasterise(face, fallback.Size, index, phase, ref fallback.LoadFlags, ref fallback.HintingFailures)
+            ?? FallbackGlyph(fallback, face, index, 0);
+        fallback.ByIndex[key] = made;
+        return made;
     }
 
     /// <summary>
@@ -540,33 +599,41 @@ internal sealed unsafe class UiFont : IDisposable
     }
 
     /// <summary>
-    /// The glyph of face glyph <paramref name="index"/>, rasterised once.
+    /// The glyph of face glyph <paramref name="index"/> at <paramref name="phase"/>, rasterised once; phase 0's when it has no outline to move.
     /// </summary>
-    Glyph ForIndex(uint index)
+    Glyph ForIndex(uint index, int phase)
     {
-        if (_byIndex.TryGetValue(index, out var known)) return known;
-        var made = Rasterise(_face, _size, index, ref _loadFlags, ref _hintingFailures);
-        _byIndex[index] = made;
+        ulong key = PhaseKey(index, phase);
+        if (_byIndex.TryGetValue(key, out var known)) return known;
+
+        var made = Rasterise(_face, _size, index, phase, ref _loadFlags, ref _hintingFailures) ?? ForIndex(index, 0);
+        _byIndex[key] = made;
         return made;
     }
 
     /// <summary>
     /// Loads and renders glyph <paramref name="index"/> of <paramref name="face"/> (this font's, or a fallback's) at <paramref name="size"/>, packs
-    /// its bitmap into the atlas and returns its layout; an empty glyph with only its advance when it has no bitmap or does not fit.
+    /// its bitmap into the atlas and returns its layout; an empty glyph with only its advance when it has no bitmap or does not fit. Null when
+    /// <paramref name="phase"/> is not 0 and the glyph has no outline to move (an embedded bitmap): phase 0's glyph is drawn then.
     /// </summary>
-    Glyph Rasterise(FreeTypeFace face, FT_SizeRec_* size, uint index, ref FT_LOAD loadFlags, ref int hintingFailures)
+    Glyph? Rasterise(FreeTypeFace face, FT_SizeRec_* size, uint index, int phase, ref FT_LOAD loadFlags, ref int hintingFailures)
     {
         float advance, offsetX, offsetY;
         int width, height;
         lock (FreeTypeFace.Gate)
         {
             Check(FT_Activate_Size(size), "FT_Activate_Size");
-            if (LoadGlyph(face, index, ref loadFlags, ref hintingFailures) != FT_Error.FT_Err_Ok) return default;
+            if (LoadGlyph(face, index, ref loadFlags, ref hintingFailures) != FT_Error.FT_Err_Ok) return default(Glyph);
             var slot = face.Face->glyph;
+            var format = slot->format;
 
-            // Snapped glyphs (MyGUI, and Meitou's snapped fonts) advance by the hinted whole-pixel advance, so every gap rounds alike; free
-            // Meitou glyphs by the unhinted one; both in output pixels.
-            advance = Snapped ? slot->advance.x / 64f
+            // Only an outline can be moved within the pixel: any other glyph (an embedded bitmap) is drawn as phase 0's.
+            if (phase != 0 && format != FT_Glyph_Format_.FT_GLYPH_FORMAT_OUTLINE) return null;
+            if (Phases > 1 && format != FT_Glyph_Format_.FT_GLYPH_FORMAT_BITMAP && !RenderShifted(slot, phase)) return default(Glyph);
+
+            // Whole-pixel glyphs (MyGUI's, bitmap strikes) advance by the hinted whole-pixel advance, so every gap rounds alike; the others by
+            // the unhinted one; both in output pixels.
+            advance = WholePixels ? slot->advance.x / 64f
                 : (slot->linearHoriAdvance != 0 ? slot->linearHoriAdvance / 65536f : slot->advance.x / 64f) / _oversample;
             ref var bitmap = ref slot->bitmap;
             width = (int)bitmap.width;
@@ -591,23 +658,35 @@ internal sealed unsafe class UiFont : IDisposable
     }
 
     /// <summary>
-    /// Loads a glyph with the hinting it is asked for. A font whose bytecode this FreeType rejects (ume-pgs5.ttf: Invalid_Opcode at every size) is
-    /// tried with the auto-hinter, then with no hinting, for the glyph; and for the font from the third failure on (a font whose hinting fails once
-    /// is not tried at every glyph). Called with the FreeType lock held.
+    /// Renders the outline just loaded into <paramref name="slot"/> moved right by <paramref name="phase"/> of the <see cref="Phases"/> steps of
+    /// a pixel; false when FreeType fails. Called with the FreeType lock held.
+    /// </summary>
+    bool RenderShifted(FT_GlyphSlotRec_* slot, int phase)
+    {
+        if (phase != 0) FT_Outline_Translate(&slot->outline, 64 * phase / Phases, 0);
+        return FT_Render_Glyph(slot, FT_Render_Mode_.FT_RENDER_MODE_NORMAL) == FT_Error.FT_Err_Ok;
+    }
+
+    /// <summary>
+    /// Loads a glyph with the hinting it is asked for, rendered unless the font has <see cref="Phases"/> (<see cref="RenderShifted"/> renders
+    /// it). A font whose bytecode this FreeType rejects (ume-pgs5.ttf: Invalid_Opcode at every size) is tried with the auto-hinter, then with no
+    /// hinting, for the glyph; and for the font from the third failure on (a font whose hinting fails once is not tried at every glyph). Called
+    /// with the FreeType lock held.
     /// </summary>
     FT_Error LoadGlyph(FreeTypeFace face, uint index, ref FT_LOAD loadFlags, ref int hintingFailures)
     {
-        var error = FT_Load_Glyph(face.Face, index, loadFlags | FT_LOAD.FT_LOAD_RENDER);
+        var render = Phases > 1 ? default : FT_LOAD.FT_LOAD_RENDER;
+        var error = FT_Load_Glyph(face.Face, index, loadFlags | render);
         if (error != FT_Error.FT_Err_Ok && (loadFlags & (FT_LOAD.FT_LOAD_NO_HINTING | FT_LOAD.FT_LOAD_FORCE_AUTOHINT)) == 0)
         {
             if (++hintingFailures >= 3) loadFlags = FT_LOAD.FT_LOAD_FORCE_AUTOHINT;
-            error = FT_Load_Glyph(face.Face, index, FT_LOAD.FT_LOAD_FORCE_AUTOHINT | FT_LOAD.FT_LOAD_RENDER);
+            error = FT_Load_Glyph(face.Face, index, FT_LOAD.FT_LOAD_FORCE_AUTOHINT | render);
         }
 
         if (error != FT_Error.FT_Err_Ok && (loadFlags & FT_LOAD.FT_LOAD_NO_HINTING) == 0)
         {
             if (++hintingFailures >= 3) loadFlags = FT_LOAD.FT_LOAD_NO_HINTING;
-            error = FT_Load_Glyph(face.Face, index, FT_LOAD.FT_LOAD_NO_HINTING | FT_LOAD.FT_LOAD_RENDER);
+            error = FT_Load_Glyph(face.Face, index, FT_LOAD.FT_LOAD_NO_HINTING | render);
         }
 
         return error;

@@ -1161,8 +1161,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         Vector2.DistanceSquared(new Vector2(p.Position.X, p.Position.Z), cold.BlockedAt) > ArriveRadius * ArriveRadius;
 
     /// <summary>
-    /// A blocked walk given up (<see cref="AsksAgainBlocked"/>): the path is dropped and the walker waits before trying again; a follower steering at
-    /// its slot takes paths for a while.
+    /// A follower blocked while steering straight at its slot (no path of its own): it takes paths for <see cref="FollowPathSeconds"/>, the next
+    /// asked as soon as its <see cref="RepathSeconds"/> allow (<see cref="AskFollowPath"/>). Not a blocked walk: a leftover path it is not walking
+    /// is not counted, and it does not wait <see cref="FailedPathWait"/> (<b>Observed</b>, #2052's save: blocked near 84437, 10262, a squad mate
+    /// stood 2 s, neither steering nor asking, before it took a path). True when it was such a follower.
+    /// </summary>
+    static bool SteersBlocked(ref CharacterHot n, CharacterCold cold)
+    {
+        if (n.Task != (byte)CharacterTask.Follow || (n.Flags & (ushort)MoveFlags.HasPath) != 0) return false;
+
+        cold.FollowPathTime = FollowPathSeconds;
+        return true;
+    }
+
+    /// <summary>
+    /// A blocked walk given up (<see cref="AsksAgainBlocked"/>): the path is dropped and the walker waits before trying again; a follower takes
+    /// paths for a while.
     /// </summary>
     static void DropBlocked(World world, int slot, ref CharacterHot n, CharacterCold cold, float x, float z)
     {
@@ -1388,6 +1402,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         bool shutOut = door is not null;
         if (door is { } outside) slotPos = outside;
 
+        // A slot with no surface on the leader's floor: the follower aims at the leader itself (see OffLeadersFloor).
+        if (!shutOut && OffLeadersFloor(world.Walkability, slotPos, aimHeight)) slotPos = leadAt;
+
         // A leader on another storey (the Hub Storm House's roof above it): the follower's own floor under its slot would be "there", so it
         // takes a path to the leader itself, on the leader's floor, and the climb counts in its distance (engine choice; the original's
         // Task_Follow on stacked floors is Unknown).
@@ -1413,6 +1430,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (direct && !otherFloor && cold.FollowPathTime <= 0) SteerStraight(ref n, cold, slotPos, busy);
         else AskFollowPath(ref n, cold, flags, busy, slotPos, away, otherFloor ? lead.Position.Y : aimHeight);
     }
+
+    /// <summary>
+    /// Whether a follower's slot has no surface within <see cref="FloorSlack"/> of the leader's floor (<paramref name="floorY"/>), the test the
+    /// other-storey rule makes (engine choice). A slot over a lab's shaft beside its ramp had its path end on the level below, 31 down: the follower
+    /// walked down until the leader counted as on another storey, climbed back towards it and turned again, and the squad jostled on the ramp for
+    /// good; steering straight at the slot, one walked off the ramp's edge (<b>Observed</b>, #2051's save, the Ancient Lab's ramp).
+    /// </summary>
+    static bool OffLeadersFloor(IWalkability walk, Vector2 slot, float floorY) =>
+        MathF.Abs(walk.GroundHeight(slot.X, slot.Y, floorY) - floorY) > FloorSlack;
 
     /// <summary>
     /// A plain follower keeps its drawn distance from the target, on its own side or behind the target when they coincide.
@@ -1786,6 +1812,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// the agent brakes into it (<see cref="PathAcceleration"/>), so a walker stops on its goal rather than a stride short of it.
     /// </summary>
     public const float FinalArrive = 1;
+
+    /// <summary>
+    /// How near in height a walker at the last point of its path must be to arrive when not on the point's own layer (<b>Verified</b>, the nav
+    /// agent's <c>FUN_140144440</c>: 1 Havok unit, 10 units; <see cref="OnEndFloor"/>).
+    /// </summary>
+    public const float FinalRise = 10;
 
     /// <summary>
     /// How far short of a corner the nav agent's braking starts beyond its stopping distance, and the length its turn term stands for (both 0.1 and 1
@@ -2265,7 +2297,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         Vector3 waypoint;
         Vector2 to;
         float dist;
-        bool last, reached;
+        bool last, reached, offFloor = false;
 
         do
         {
@@ -2280,10 +2312,19 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             var next = last ? waypoint : cold.Path[n.PathCursor + 1];
             bool climbs = MathF.Abs(next.Y - p.Position.Y) > CorridorSlack;
             float cornerPass = climbs ? MathF.Min(pass, ArriveRadius * 0.5f) : pass;
-            reached = occupied || dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass)
-                && (last || dist <= CornerReach || Cuts(walk, p.Position, next, climbs, pass))
-                || !last && CarriedPast(walk, p, to, dist, next, climbs, pass)
-                || !last && AtFeet(p.Position, next);
+            bool near = dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass);
+            if (last)
+            {
+                bool there = occupied || near;
+                reached = there && OnEndFloor(walk, p.Position, waypoint);
+                offFloor = there && !reached;
+            }
+            else
+            {
+                reached = near && (dist <= CornerReach || Cuts(walk, p.Position, next, climbs, pass))
+                    || CarriedPast(walk, p, to, dist, next, climbs, pass)
+                    || AtFeet(p.Position, next);
+            }
 
             if (reached)
             {
@@ -2294,6 +2335,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
         }
         while (reached && !last);
+
+        if (offFloor)
+        {
+            LeftUnderEnd(world, ref n, cold, ref s);
+            return;
+        }
 
         if (!reached)
         {
@@ -2314,6 +2361,31 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+    }
+
+    /// <summary>
+    /// Whether a walker at its path's end on X/Z stands on the end's floor: within <see cref="FinalRise"/> of its height, or on the layer the end is on
+    /// there (the same surface found from either height). The original's agent arrives only on the goal's own face or within 1 Havok unit of its
+    /// height (<c>FUN_140144440</c>, <b>Verified</b>, decompile; the constant from the exe); Meitou's path keeps no faces, so the layer stands in
+    /// for the face (engine reading).
+    /// </summary>
+    static bool OnEndFloor(IWalkability walk, Vector3 at, Vector3 end)
+    {
+        if (MathF.Abs(at.Y - end.Y) < FinalRise) return true;
+
+        float own = walk.GroundHeight(end.X, end.Z, at.Y);
+        return MathF.Abs(own - walk.GroundHeight(end.X, end.Z, end.Y)) < FinalRise;
+    }
+
+    /// <summary>
+    /// A walker at its path's end on X/Z but on another floor (under it or over it; the original's agent does not arrive there either) stands and
+    /// asks for the whole way again from where it is, at most every <see cref="ProvisionalRepathSeconds"/> (engine choice: counted as arrived, a
+    /// follower that had walked off a ramp stood on the level below, under its leader, for good, <b>Observed</b> on #2051's save).
+    /// </summary>
+    static void LeftUnderEnd(World world, ref CharacterHot n, CharacterCold cold, ref StepState s)
+    {
+        (s.Dir, s.Desired) = (Vector2.Zero, 0);
+        if (world.Tick >= cold.ProvisionalRepathTick) Reroute(world, ref n, cold, now: true);
     }
 
     /// <summary>
@@ -2858,6 +2930,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // Blocked with a path already asked for: it stands until the answer comes, so each answer counts as one try below, not each tick waited.
         s.Dir = Vector2.Zero;
         if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0) return;
+
+        if (SteersBlocked(ref n, cold)) return;
 
         // Blocked: it asks for the path again, or gives the walk up.
         if (!AsksAgainBlocked(world, ref n, cold)) DropBlocked(world, i, ref n, cold, x, z);

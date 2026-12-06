@@ -93,6 +93,11 @@ sealed class PostTaa : IDisposable
     public ParticleRenderer? Particles { get; set; }
 
     /// <summary>
+    /// Whether the last <see cref="Draw"/> returned the external upscaler's output (not the TAA's history).
+    /// </summary>
+    public bool ExternalRan { get; private set; }
+
+    /// <summary>
     /// Draws the frame's particle coverage into <c>target</c>, whose mask is <c>mask</c>; <c>clear</c> zeroes the target first (the reactive mask
     /// when there is no water value to keep). <see cref="MetalPostChain"/> supplies this, because it owns the particle renderer and the
     /// low-resolution targets. It is used by TAA only: MetalFX deliberately gets no particle coverage because the reactive history rejection made
@@ -217,10 +222,12 @@ sealed class PostTaa : IDisposable
         // coverage: its reactive-mask history rejection made distant objects shimmer around rain/dust.
         bool covered = Particles is { HasCoverage: true } && ParticleCoverage is not null;
 
+        ExternalRan = false;
         if (External is { } upscaler && _externalOutput is { } externalTarget)
         {
-            if (DispatchExternal(upscaler, externalTarget, scene, depth, eye, rotation, fov, aspect, near, far, jitterPixels, deltaSeconds, cut))
-                return externalTarget;
+            ExternalRan = DispatchExternal(upscaler, externalTarget, scene, depth, eye, rotation, fov, aspect, near, far, jitterPixels, deltaSeconds,
+                cut);
+            if (ExternalRan) return externalTarget;
 
             FallBackToTaa(upscaler);
         }

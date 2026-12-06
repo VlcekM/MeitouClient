@@ -21,8 +21,8 @@ public sealed class LuaLimits
 
 /// <summary>
 /// Isolated, instruction-budgeted MoonSharp Lua 5.2 sandbox for a single KenshiLua mod.
-/// Strips unsafe host libraries (io, os, debug, package, loadfile, dofile) and replaces
-/// <c>math.random</c> with a deterministic per-mod PRNG.
+/// Strips unsafe host libraries (io, os, debug, loadfile, dofile) and replaces <c>math.random</c> with a deterministic per-mod PRNG.
+/// <c>package</c> stays as MoonSharp's bare table holding only <c>loaded</c>: no loaders, path, cpath or loadlib.
 /// </summary>
 public sealed class LuaSandbox
 {
@@ -161,7 +161,8 @@ public sealed class LuaSandbox
     }
 
     /// <summary>
-    /// The MoonSharp modules a mod may use: no io, os, debug or package.
+    /// The MoonSharp modules a mod may use: no io, os or debug.
+    /// The Basic module still registers a bare <c>package</c> table with only <c>loaded</c>.
     /// </summary>
     static CoreModules SafeModules() =>
         CoreModules.Basic
@@ -216,7 +217,7 @@ public sealed class LuaSandbox
 
     /// <summary>
     /// Resolves <paramref name="relativePath"/> strictly inside <paramref name="rootFolder"/>,
-    /// rejecting path traversal (<c>..</c>), rooted paths, and symlinks/reparse points.
+    /// rejecting path traversal (<c>..</c>), rooted paths, and symlinks/reparse points anywhere below the root.
     /// </summary>
     public static string? SafePath(string rootFolder, string relativePath)
     {
@@ -251,16 +252,36 @@ public sealed class LuaSandbox
     }
 
     /// <summary>
-    /// The full path of <paramref name="clean"/> under <paramref name="rootFolder"/>; null when it lands outside or is a reparse point.
+    /// The full path of <paramref name="clean"/> under <paramref name="rootFolder"/>;
+    /// null when it lands outside or goes through a reparse point below the root.
     /// </summary>
     static string? ResolveInside(string rootFolder, string clean)
     {
         string fullRoot = Path.GetFullPath(rootFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         string candidate = Path.GetFullPath(Path.Combine(fullRoot, clean));
         if (!candidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
-        if (File.Exists(candidate) && (File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0) return null;
+        if (HasLinkBelow(fullRoot, candidate)) return null;
 
         return candidate;
+    }
+
+    /// <summary>
+    /// Whether an existing entry from the first segment below <paramref name="fullRoot"/> down to <paramref name="candidate"/>
+    /// is any reparse point (symlink, junction, ...). The root itself, and anything above it, may be a link.
+    /// </summary>
+    static bool HasLinkBelow(string fullRoot, string candidate)
+    {
+        string current = fullRoot;
+        string below = candidate[(fullRoot.Length + 1)..];
+
+        foreach (string seg in below.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            current = Path.Combine(current, seg);
+            if (!Path.Exists(current)) return false;
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return true;
+        }
+
+        return false;
     }
 
     #endregion

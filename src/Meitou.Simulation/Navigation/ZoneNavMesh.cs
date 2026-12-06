@@ -80,6 +80,11 @@ public sealed class ZoneNavMesh
     /// Where the zone's buildings with an interior read their own gate code (<see cref="BuildingCodePoint"/>); null when there are none.
     /// </summary>
     public BuildingCodePoint[]? CodePoints { get; internal set; }
+
+    /// <summary>
+    /// The narrow portals whose width was measured between the collision shapes at their ends (<see cref="NavPortalMeasure"/>); null for none.
+    /// </summary>
+    internal NavPortalWidths? PortalWidths { get; set; }
     /// <summary>
     /// The walkable collision triangles the polygons stand for, for exact heights (<see cref="NavSurfaces"/>); null when none were kept.
     /// </summary>
@@ -177,6 +182,7 @@ public sealed class ZoneNavMesh
         BuildingIds = BuildingIds,
         BuildingOf = BuildingOf,
         CodePoints = CodePoints,
+        PortalWidths = PortalWidths,
         Surfaces = Surfaces,
         Terrain = Terrain,
         Heights = Heights,
@@ -237,6 +243,7 @@ public sealed class ZoneNavMesh
             BuildingIds = BuildingIds,
             BuildingOf = buildingOf,
             CodePoints = CodePoints,
+        PortalWidths = PortalWidths,
             Surfaces = Surfaces,
             Terrain = Terrain,
             Heights = HeightsOf(heights),

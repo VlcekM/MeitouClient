@@ -379,7 +379,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// Set by the showcase: presets are neither read from nor written to disk.
     /// </summary>
-    internal bool NoDiskWrites { get; init; }
+    internal bool NoDiskWrites { get; set; }
 
     /// <summary>
     /// Opens the menu on the Graphics page's tab <paramref name="tab"/>.
@@ -488,218 +488,118 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// Applies a new attackers-per-target setting to the running combat system.
     /// </summary>
-    public Action<int?>? AttackSlotsChanged { get; init; }
+    public Action<int?>? AttackSlotsChanged { get; set; }
 
     /// <summary>
     /// Applies the late-dodges setting to the running combat system.
     /// </summary>
-    public Action<bool>? LateDefencesChanged { get; init; }
+    public Action<bool>? LateDefencesChanged { get; set; }
 
     /// <summary>
     /// Applies the turret gunner facing fix to the running combat system.
     /// </summary>
-    public Action<bool>? GunnerFacingChanged { get; init; }
+    public Action<bool>? GunnerFacingChanged { get; set; }
 
     /// <summary>
     /// Applies the punch reach fix (<see cref="UserConfig.FixPunchReach"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? PunchReachChanged { get; init; }
+    public Action<bool>? PunchReachChanged { get; set; }
 
     /// <summary>
     /// Applies the indoor shots fix (<see cref="UserConfig.FixIndoorShots"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? IndoorShotsChanged { get; init; }
+    public Action<bool>? IndoorShotsChanged { get; set; }
 
     /// <summary>
     /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? AnimalMovesChanged { get; init; }
+    public Action<bool>? AnimalMovesChanged { get; set; }
 
     /// <summary>
     /// Applies the turret assault fix (<see cref="UserConfig.FixTurretAssault"/>) to the running combat system.
     /// </summary>
-    public Action<bool>? TurretAssaultChanged { get; init; }
+    public Action<bool>? TurretAssaultChanged { get; set; }
 
     /// <summary>
-    /// Applies the bench facing fix (<see cref="UserConfig.FixBenchFacing"/>).
+    /// Sets a switch of the world on the running world (<see cref="WorldSwitch"/>) when its toggle or Restore defaults changes it.
     /// </summary>
-    public Action<bool>? BenchFacingChanged { get; init; }
-
-    /// <summary>
-    /// Applies the seat bed fix (<see cref="UserConfig.FixSeatBeds"/>).
-    /// </summary>
-    public Action<bool>? SeatBedsChanged { get; init; }
-
-    /// <summary>
-    /// Applies the woken carry fix (<see cref="UserConfig.FixWokenCarry"/>).
-    /// </summary>
-    public Action<bool>? WokenCarryChanged { get; init; }
-
-    /// <summary>
-    /// Applies the prisoner pose fix (<see cref="UserConfig.FixPrisonPose"/>).
-    /// </summary>
-    public Action<bool>? PrisonPoseChanged { get; init; }
-
-    /// <summary>
-    /// Applies the caged animal fix (<see cref="UserConfig.FixCagedAnimals"/>).
-    /// </summary>
-    public Action<bool>? CagedAnimalsChanged { get; init; }
-
-    /// <summary>
-    /// Applies the bag search fix (<see cref="UserConfig.FixBagSearch"/>).
-    /// </summary>
-    public Action<bool>? BagSearchChanged { get; init; }
-
-    /// <summary>
-    /// Applies the pick-up theft fix (<see cref="UserConfig.FixPickUpTheft"/>).
-    /// </summary>
-    public Action<bool>? PickUpTheftChanged { get; init; }
-
-    /// <summary>
-    /// Applies the missing-materials line fix (<see cref="UserConfig.FixMissingMaterials"/>).
-    /// </summary>
-    public Action<bool>? MissingMaterialsChanged { get; init; }
-
-    /// <summary>
-    /// Applies the builders' full fetch fix (<see cref="UserConfig.FixFetchAll"/>).
-    /// </summary>
-    public Action<bool>? FetchAllChanged { get; init; }
-
-    /// <summary>
-    /// Applies the builders' kept-materials fix (<see cref="UserConfig.FixKeepMaterials"/>).
-    /// </summary>
-    public Action<bool>? KeepMaterialsChanged { get; init; }
-
-    /// <summary>
-    /// Applies the covered-upgrade fix (<see cref="UserConfig.FixCoveredUpgrade"/>).
-    /// </summary>
-    public Action<bool>? CoveredUpgradeChanged { get; init; }
-
-    /// <summary>
-    /// Applies the freed-slave fix (<see cref="UserConfig.FixFreedSlaves"/>).
-    /// </summary>
-    public Action<bool>? FreedSlavesChanged { get; init; }
-
-    /// <summary>
-    /// Applies the sleepers' stay-in-bed fix (<see cref="UserConfig.FixSleepersStay"/>).
-    /// </summary>
-    public Action<bool>? SleepersStayChanged { get; init; }
-
-    /// <summary>
-    /// Applies the research queue order fix (<see cref="UserConfig.FixResearchOrder"/>).
-    /// </summary>
-    public Action<bool>? ResearchOrderChanged { get; init; }
-
-    /// <summary>
-    /// Applies the animals' staying close fix (<see cref="UserConfig.FixAnimalStayClose"/>).
-    /// </summary>
-    public Action<bool>? AnimalStayCloseChanged { get; init; }
-
-    /// <summary>
-    /// Applies the talk-over-ambient-starter fix (<see cref="UserConfig.FixTalkOverStarter"/>).
-    /// </summary>
-    public Action<bool>? TalkOverStarterChanged { get; init; }
-
-    /// <summary>
-    /// Applies the free-food hunger-floor fix (<see cref="UserConfig.FixHungerFloor"/>).
-    /// </summary>
-    public Action<bool>? HungerFloorChanged { get; init; }
-
-    /// <summary>
-    /// Applies the shop counter talk reach (<see cref="UserConfig.CounterTalk"/>).
-    /// </summary>
-    public Action<bool>? CounterTalkChanged { get; init; }
-
-    /// <summary>
-    /// Applies the animals' limb eating (<see cref="UserConfig.AnimalsEatLimbs"/>).
-    /// </summary>
-    public Action<bool>? AnimalsEatLimbsChanged { get; init; }
-
-    /// <summary>
-    /// Applies the drop out of loot windows (<see cref="UserConfig.DropFromLoot"/>).
-    /// </summary>
-    public Action<bool>? DropFromLootChanged { get; init; }
+    public Action<WorldSwitch, bool>? WorldSwitchChanged { get; set; }
 
     /// <summary>
     /// Called when an off-screen switch changes (the config holds the new values).
     /// </summary>
-    public Action? OffscreenChanged { get; init; }
+    public Action? OffscreenChanged { get; set; }
 
     /// <summary>
     /// The Tutorials option changed (the config holds it).
     /// </summary>
-    public Action<bool>? TutorialsChanged { get; init; }
+    public Action<bool>? TutorialsChanged { get; set; }
 
     /// <summary>
     /// The Reset Tutorials button.
     /// </summary>
-    public Action? ResetTutorials { get; init; }
+    public Action? ResetTutorials { get; set; }
 
     /// <summary>
     /// The animals' pick-up switch changed (<see cref="UserConfig.AnimalsPickUp"/>).
     /// </summary>
-    public Action<bool>? AnimalsPickUpChanged { get; init; }
-
-    /// <summary>
-    /// The loot-into-backpack switch changed (<see cref="UserConfig.TakeIntoBackpack"/>).
-    /// </summary>
-    public Action<bool>? TakeIntoBackpackChanged { get; init; }
+    public Action<bool>? AnimalsPickUpChanged { get; set; }
 
     /// <summary>
     /// The fast speeds changed (<see cref="UserConfig.FastSpeed"/>, <see cref="UserConfig.FastestSpeed"/>).
     /// </summary>
-    public Action? TimeSpeedsChanged { get; init; }
+    public Action? TimeSpeedsChanged { get; set; }
 
     /// <summary>
     /// Applies a new camera rotation speed (<see cref="UserConfig.CameraRotateSpeed"/>) to the camera.
     /// </summary>
-    public Action<float>? CameraRotateSpeedChanged { get; init; }
+    public Action<float>? CameraRotateSpeedChanged { get; set; }
 
     /// <summary>
     /// A camera option other than the rotation speed changed (invert X / Y, smoothing, move speed, zoom speed; <see cref="UserConfig.ApplyCamera"/>).
     /// </summary>
-    public Action? CameraChanged { get; init; }
+    public Action? CameraChanged { get; set; }
 
     /// <summary>
     /// The person races of the loaded data with their skin default (<c>CharacterRenderer.PersonRaces</c>), listed on Graphics > Skin.
     /// </summary>
-    public IReadOnlyList<(string Id, string Name, bool Default)> SkinRaceList { get; init; } = [];
+    public IReadOnlyList<(string Id, string Name, bool Default)> SkinRaceList { get; set; } = [];
 
     /// <summary>
     /// A race's skin was turned on or off (the config's <see cref="UserConfig.SkinRaces"/> holds it); the game hands it to the character renderer.
     /// </summary>
-    public Action? SkinRacesChanged { get; init; }
+    public Action? SkinRacesChanged { get; set; }
 
     /// <summary>
     /// Called when a Gameplay setting changes (the config holds the new values); the game hands them to the running world.
     /// </summary>
-    public Action? GameplayChanged { get; init; }
+    public Action? GameplayChanged { get; set; }
 
     /// <summary>
     /// Called when an audio slider changes (the config holds the new values); the game applies them to the running sound.
     /// </summary>
-    public Action? AudioChanged { get; init; }
+    public Action? AudioChanged { get; set; }
 
     /// <summary>
     /// The Output device row's choices: the outputs the sound can play on (<see cref="Audio.AudioSystem.OutputDevices"/>); null or empty hides
     /// the row (a host without sound).
     /// </summary>
-    public Func<IReadOnlyList<string>>? AudioDevices { get; init; }
+    public Func<IReadOnlyList<string>>? AudioDevices { get; set; }
 
     /// <summary>
     /// Moves the sound to the newly chosen output (<see cref="UserConfig.AudioDevice"/>).
     /// </summary>
-    public Action? AudioDeviceChanged { get; init; }
+    public Action? AudioDeviceChanged { get; set; }
 
     /// <summary>
     /// The registered settings; read each time the page is drawn, since mods load after the menu may be made.
     /// </summary>
-    public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; init; } = () => [];
+    public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; set; } = () => [];
 
     /// <summary>
     /// The enabled mods' names and folders, in load order: where the look bar finds the look presets mods ship.
     /// </summary>
-    public Func<IReadOnlyList<(string Name, string Folder)>> ModFolders { get; init; } = () => [];
+    public Func<IReadOnlyList<(string Name, string Folder)>> ModFolders { get; set; } = () => [];
 
     #endregion
 
@@ -1920,6 +1820,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
+    /// Stores <paramref name="on"/> as <paramref name="worldSwitch"/>'s setting and sets it on the running world (<see cref="WorldSwitchChanged"/>).
+    /// </summary>
+    internal void SetWorldSwitch(WorldSwitch worldSwitch, bool on)
+    {
+        worldSwitch.Store(Config, on);
+        WorldSwitchChanged?.Invoke(worldSwitch, on);
+    }
+
+    /// <summary>
     /// Restore defaults: every slider (but the time of day and speed) and switch to its value at start, the frame limit 240, the mods' settings and
     /// the other settings to their defaults.
     /// </summary>
@@ -1958,13 +1867,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.InventoryWindows.SplitStacks = Config.SplitStacks = true;
         Config.AnimalsPickUp = false;
         AnimalsPickUpChanged?.Invoke(false);
-        Config.CounterTalk = true;
-        CounterTalkChanged?.Invoke(true);
-        Config.AnimalsEatLimbs = true;
-        AnimalsEatLimbsChanged?.Invoke(true);
-        Config.DropFromLoot = true;
-        DropFromLootChanged?.Invoke(true);
         Config.CagesSpareOwn = false;
+        var defaults = new UserConfig();
+        foreach (var worldSwitch in WorldSwitch.All) SetWorldSwitch(worldSwitch, worldSwitch.Setting(defaults));
         Config.FixDoorBreak = Config.FixAmbienceSuffix = Config.FixWindStop = true;
         Player.Frontend.FixLoadButton = Config.FixLoadButton = true;
         Config.FixGunnerFacing = true;
@@ -1977,40 +1882,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         AnimalMovesChanged?.Invoke(true);
         Config.FixTurretAssault = true;
         TurretAssaultChanged?.Invoke(true);
-        Config.FixBenchFacing = true;
-        BenchFacingChanged?.Invoke(true);
-        Config.FixSeatBeds = true;
-        SeatBedsChanged?.Invoke(true);
-        Config.FixWokenCarry = true;
-        WokenCarryChanged?.Invoke(true);
-        Config.FixPrisonPose = true;
-        PrisonPoseChanged?.Invoke(true);
-        Config.FixCagedAnimals = true;
-        CagedAnimalsChanged?.Invoke(true);
-        Config.FixBagSearch = true;
-        BagSearchChanged?.Invoke(true);
-        Config.FixPickUpTheft = true;
-        PickUpTheftChanged?.Invoke(true);
-        Config.FixMissingMaterials = true;
-        MissingMaterialsChanged?.Invoke(true);
-        Config.FixFetchAll = true;
-        FetchAllChanged?.Invoke(true);
-        Config.FixKeepMaterials = true;
-        KeepMaterialsChanged?.Invoke(true);
-        Config.FixCoveredUpgrade = true;
-        CoveredUpgradeChanged?.Invoke(true);
-        Config.FixFreedSlaves = true;
-        FreedSlavesChanged?.Invoke(true);
-        Config.FixSleepersStay = true;
-        SleepersStayChanged?.Invoke(true);
-        Config.FixResearchOrder = true;
-        ResearchOrderChanged?.Invoke(true);
-        Config.FixAnimalStayClose = true;
-        AnimalStayCloseChanged?.Invoke(true);
-        Config.FixTalkOverStarter = true;
-        TalkOverStarterChanged?.Invoke(true);
-        Config.FixHungerFloor = true;
-        HungerFloorChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
@@ -2036,8 +1907,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.EdgeScroll = true;
         Config.CameraSmoothing = true;
         Config.ShiftPanBoost = true;
-        Config.TakeIntoBackpack = false;
-        TakeIntoBackpackChanged?.Invoke(false);
         Config.ShiftPanMultiplier = UserConfig.DefaultShiftPanMultiplier;
         Config.InvertX = false;
         Config.InvertY = true;

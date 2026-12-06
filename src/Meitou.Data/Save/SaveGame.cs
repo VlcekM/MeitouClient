@@ -134,6 +134,11 @@ public sealed class SaveGame
     public byte[]? TerrainPatches { get; set; }
 
     /// <summary>
+    /// The bytes of <c>meitou-maps.dat</c> (the map patches in force, <see cref="SaveMapPatches"/>); null when the save has none.
+    /// </summary>
+    public byte[]? MapPatches { get; set; }
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];
@@ -215,6 +220,7 @@ public sealed class SaveGame
         if (folder.Exists(SaveFolder.WeaponBloodName)) WeaponBlood = folder.ReadAllBytes(SaveFolder.WeaponBloodName);
         if (folder.Exists(SaveFolder.LastingIdsName)) LastingIds = folder.ReadAllBytes(SaveFolder.LastingIdsName);
         if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
+        if (folder.Exists(SaveFolder.MapPatchesName)) MapPatches = folder.ReadAllBytes(SaveFolder.MapPatchesName);
     }
 
     /// <summary>
@@ -401,6 +407,7 @@ public sealed class SaveGame
         copy.WeaponBlood = WeaponBlood?.ToArray();
         copy.LastingIds = LastingIds?.ToArray();
         copy.TerrainPatches = TerrainPatches?.ToArray();
+        copy.MapPatches = MapPatches?.ToArray();
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

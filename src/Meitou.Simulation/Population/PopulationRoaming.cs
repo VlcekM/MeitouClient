@@ -484,7 +484,7 @@ public sealed partial class PopulationSystem
         bool far = d > _settings.StandInFarDistance;
         float speed = p.Job switch
         {
-            PlatoonJob.TravelTarget => 25,
+            PlatoonJob.TravelTarget => TravelTargetSpeed,
             PlatoonJob.TravelTargetFast => far ? 90 : 60,
             PlatoonJob.PatrolShortRange => _settings.StandInSpeed,
             _ => far ? _settings.StandInFarSpeed : _settings.StandInSpeed,
@@ -789,6 +789,18 @@ public sealed partial class PopulationSystem
     /// Whether a point's body is on screen (<see cref="Bodies.MedicalClock.OnScreen"/>); never in a world never told a camera.
     /// </summary>
     static bool InView(World world, Vector3 at) => world.View is { } view && Bodies.MedicalClock.OnScreen(view, at);
+
+    /// <summary>
+    /// Debug (the save probe's <c>cycle</c> mode): takes a loaded platoon's squad out of the world now, as its unload timer running out does. False
+    /// when the platoon has no squad in the world. Serial phases only.
+    /// </summary>
+    internal bool ForceUnload(World world, Platoon p)
+    {
+        if (p.State != PlatoonState.Loaded || world.Squads.Find(p.SquadId) is not { } squad) return false;
+
+        Unload(world, p, squad);
+        return true;
+    }
 
     /// <summary>
     /// The platoon leaves the world: its prisoners split off, its package and target kept, its characters kept or despawned (Faithful: a

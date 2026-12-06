@@ -51,7 +51,7 @@ public interface IRemovalVeto : ITickSystem
 /// <summary>
 /// The world's removal vetoes (<see cref="IRemovalVeto"/>); any thread.
 /// </summary>
-sealed class RemovalVetoes
+sealed class RemovalVetoes : IHookHolder
 {
     /// <summary>
     /// The registered vetoes.
@@ -61,15 +61,12 @@ sealed class RemovalVetoes
     /// <summary>
     /// Registers <paramref name="system"/> when it is a veto.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is IRemovalVeto veto) _hooks.Add(veto, system, systemIndex);
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled vetoes to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Whether a veto keeps <paramref name="character"/> from a removal of <paramref name="kind"/>; false without one.

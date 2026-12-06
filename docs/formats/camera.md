@@ -6,14 +6,14 @@ Labels as in [../README.md](../README.md).
 
 Sources: `kenshi_x64.exe` (the camera rig's set-up, its input, zoom, pitch, pan and ground-clearance steps, the settings loader;
 decompiled outside the repository on 2026-10-05 and 2026-10-17), the install's `settings.cfg` and `controls.cfg`, `fcs.def`.
-Implemented as facts in `Meitou.Data.World.KenshiCamera` and `Meitou.Game.Host.Cameras.StrategyCamera`. Nothing here was compared
+Implemented as facts in `Meitou.Data.World.KenshiCamera` and `Meitou.Game.Host.Cameras.StrategyCamera`. Only the [lens](#lens) (with the eye and pivot it was measured from) was compared
 against the running game; the signs and rates come from reading the code.
 
 ## The strategy camera (Verified: `kenshi_x64.exe`)
 
 - **A pivot and a boom.** The camera hangs off two scene nodes: `camera_center` (the pivot, which yaws and pitches) and its child
   `camera_node` (the camera itself), placed on the pivot's local Z axis at a distance, looking at the pivot. On creation and on
-  reset the boom is **150** units and the pivot is pitched **30°** about X (a virtual call on the camera with 5.0 follows, presumably its near clip: **Observed**).
+  reset the boom is **150** units and the pivot is pitched **30°** about X (the camera's near clip is then set to 5.0: **Verified**, the running game's camera holds 5 next to its field of view, [lens](#lens)).
 - **Zoom limits: 10 to 2000.** Each zoom step takes the boom's length, subtracts `zoom speed · input · min(length / 600, 0.75)` and
   clamps the result to **[10, 2000]**. Both limits are literals in read-only data: the 2000 is read by the zoom step and by the
   sound update (which normalises the `Camera_Zoom` RTPC by it, height above ground / 2000 × 100) and nothing writes it; no
@@ -30,6 +30,21 @@ against the running game; the signs and rates come from reading the code.
   mouse movement always (the pointer is pinned), the wheel scales its speed, and the rotate keys roll it.
 - The game's `view distance` setting (5000 in the install's `settings.cfg`, slider given 1500 to 12000) sets the far distance and
   the haze (D = view distance × 10), not the camera.
+
+## Lens
+
+- **Vertical field of view 45°** (`KenshiCamera.FieldOfView`, the default of `WorldCamera.FieldOfView`): Ogre's default. **Verified** in the running game (1.0.65 through [KenshiHarness](../../tools/KenshiHarness/README.md), 1904x993 window): the camera
+  object's field that `Ogre::Frustum::getFOVy` returns (`+0x1CC`) holds 0.7853982 rad at every boom read (11.5 to 2000), beside near 5 and the window's aspect
+  (`getAspectRatio`, `+0x1D8`); and the harness's `screen` points of the squad (the game's own view and projection matrices) are reproduced to
+  0.5 px by a 45° vertical lens looking from `GameWorld::getCameraPos` at `getCameraCenter`, at booms 33, 67, 772, 1373 and 2000 (a 50° lens misses
+  by up to 55 px). So the reported camera position is the render camera's eye, and the aspect follows the window (`setAutoAspectRatio`, set in
+  the rig's constructor `FUN_1406afbf0`, which calls no field of view setter).
+- **Verified** against Meitou (the same save in both, two pack animals 18 units apart, paused; pitch 37.45°, boom 88.2, the same eye to 0.2
+  units): their points are 178.9 px apart in the game and 179.6 px in Meitou at 45° (159.0 px at the 50° it had before: tan 25° / tan 22.5° =
+  1.126); at boom 50.4, 357.5 px and 360.0 px. The pivot's lift at close zoom agrees too (booms 11.5 and 19.4: pivot and eye within 0.5 units), so no other difference in the
+  framing was found.
+- Meitou's title screen ([engine](../engine.md)) and the impostor bake's reference camera (`ImpostorLayout`, [impostors](../impostors.md)) use
+  the same lens.
 
 ## The per-frame step (Verified: `kenshi_x64.exe`, camera input update `FUN_1406b0f90` and its helpers)
 
@@ -121,7 +136,7 @@ not the game speed, so the camera works while the game is paused. Several inputs
   with no ground smoothing; the eye clearance still lifts it. Panning, `focus_char` and the free camera clear it; zoom and turn keep it.
   While tracking, the pointer at an edge turns the camera instead of panning (**Observed**: x edge ∓3 yaw input, y edge ∓1 tilt input
   per frame). Edge scrolling is also suppressed after some events until the pointer moves right (a quirk, **Observed**).
-- **Whom the camera tracks** (**Verified**, `FUN_1406b0f90` mode 1 asks the handle's object for its position through vtable `+0x40`, which for a character is `FUN_1405ce680`): a character in a bed or cage (`+0x2f8` set) answers its bed's or cage's position, a **carried** one (`+0x3d4`) answers its **carrier's** position (the carrier handle at `+0x388`, resolved and asked the same way, so a chain of carriers ends at the first one carried by no one), and only otherwise its own (the ragdoll root body's or `+0x48`). So following or centring on a knocked-out character that someone carries keeps the camera on the carrier, at the carrier's position + 10, never on the body on the shoulder (its drawn offset is not used). Meitou: `GameHost.Tracked` / `PlayerInterface.Carrier` for follow, centre (F, portrait), flights and the followed floor; the bed and cage case is not modelled (the body keeps its own place there).
+- **Whom the camera tracks** (**Verified**, `FUN_1406b0f90` mode 1 asks the handle's object for its position through vtable `+0x40`, which for a character is `FUN_1405ce680`): a character in a bed or cage (`+0x2f8` set) answers its bed's or cage's position, a **carried** one (`+0x3d4`) answers its **carrier's** position (the carrier handle at `+0x388`, resolved and asked the same way, so a chain of carriers ends at the first one carried by no one), and only otherwise its own (the ragdoll root body's or `+0x48`). So following or centring on a knocked-out character that someone carries keeps the camera on the carrier, at the carrier's position + 10, never on the body on the shoulder (its drawn offset is not used). Meitou: `CharacterFeed.Tracked` / `PlayerInterface.Carrier` for follow, centre (F, portrait), flights and the followed floor; the bed and cage case is not modelled (the body keeps its own place there).
 - The save's `CAMERA` record keeps the pivot position and orientation, the boom and the tracked handle ([saved camera](#saved-camera)).
 
 ## Leash

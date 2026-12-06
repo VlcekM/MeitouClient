@@ -132,7 +132,9 @@ against French 1440-line screenshots. Every caption the code sets is the catalog
 - **Start window**: "Choose your beginning", "Advanced options", "Begin", "Cancel"; the start's name. A DatapanelGUI in `DescriptionPanel`:
   "Difficulty:", "Cash:", "Play Style:" (not upper-cased) with the record's `difficulty`, "c."`money`, `style` as stored (French keeps "Default",
   "RPG"), then `description` as a wrapped line. Rows: pitch 0.94 / max(1, (int)(40 x panel height / screen height)) of the panel, from 0.03 of
-  it; label at 3 % of the width, 96 % wide; value right-aligned in 93 %. First start "1980-gamedata.base" (Wanderer); the arrows wrap.
+  it. The panel is made with the scroll flag (`FUN_140917530` passes 1 to `FUN_14073ffe0`), so its canvas is not the panel's width
+  ([text panel lines across](#4-hud-mainbargui)); Meitou puts the label at 3 % of the panel's width and the value right-aligned in 93 %.
+  First start "1980-gamedata.base" (Wanderer); the arrows wrap.
   The window's Advanced options keep their values between openings and after a load (**Verified**, [character-stats.md](character-stats.md#new-game-advanced-options-that-change-these-mechanics)).
 - **Load, save, import**: title "Load game" / "Save game" / "Import game"; buttons "Load", "Save", "Import", "Cancel"; column headers "Name" (fill)
   and "Date" (180 screen pixels, so 1440-line dates are cut off) and "Reset squad positions", not upper-cased. Rows: every folder holding
@@ -253,8 +255,17 @@ starts from 0. Meitou: `SquadTabAlerts`.
 ### Portrait cells
 
 **Camera** (**Verified** by decompiling the portrait render `FUN_14084b890`). The character sits alone at the origin of a separate scene,
-unrotated (it faces +Z), in its `idle stance` at time 0 with the `postures`, `shoulder set` and `neck set` layers at the appearance's
-percentages. The camera looks at the `Bip01 Head` bone plus the race's `portrait offset x/y/z`. The offset is scaled by the character's
+unrotated (it faces +Z), on a skeleton of its own with the live one's bone sizes and a movement scale of 1 (the live body's is the shape's,
+[animation](../animation.md)). A humanoid (character vtable slot `+0x250`; an animal stays in the binding pose; Meitou plays an animal's idle)
+gets cumulative blending (**Verified**: the call is `Skeleton::setBlendMode(1)`, OgreMain's vtable slot `+0x208`; OgreMain's
+`Skeleton::setAnimationState` divides the weights by their sum only in mode 0) and four clips at weight 1, enabled in this order: the
+appearance's `idle stance` at time 0 (**Verified**: the routine's disassembly passes 0), `postures` at `Posture`, then the other two with their
+sliders exchanged, `shoulder set` at `Neck position` and `neck set` at `Shoulder set` (**Verified** in the disassembly too). The live body
+(`FUN_1405338f0` -> `FUN_14052cf80`) pairs them straight ([animation](../animation.md#posture-sliders)), so a portrait's neck and shoulders
+sit differently from the character's in the world. Meitou: `CharacterRenderer.AddPortraitPostures`.
+The camera has a 25 degree vertical field of view and the atlas's aspect, 1 (`FUN_140845f30`); the cell is the whole view (`rtt.compositor`:
+`RTT_Portrait` draws a 128 x 128 G-buffer that the lighting quad resolves into the cell's viewport).
+The camera looks at the `Bip01 Head` bone plus the race's `portrait offset x/y/z`. The offset is scaled by the character's
 size when it has a race. The eye is `(0, 0, portrait distance)` turned first about X by a pitch, then about Y by a yaw, both from the
 character's `portrait serial` `s` (an unsigned int):
 
@@ -335,9 +346,36 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   `...SplintSkin`; each `LifeBarN` holds the layers `LifeBarNGrey` (Stunned skin), `...Red` (Hurt), `...Yellow` (Healed), `...White` (Splint),
   `...Green` (current), `...Crushed`, `...Robot` (**Verified**, layout).
 - DatapanelGUI line types (**Verified**, exe scan 2026-11-04: calls, thunks and vtable words): the plain text-line adder `FUN_1406fdef0` (`DataPanelLine_Text`) and the slider-line adder `FUN_1406fe010` (`DataPanelLine_Slider`) have no caller and no table reference: unused in 1.0.68, nothing to build. The faction-line adder `FUN_1406feb40` (`DataPanelLine_Faction`: faction name, the relation number coloured below `DAT_1416ccd2c` / above `_DAT_141689854`, a centred bar growing left (negative) or right with the relation, and the faction record id in a user string) is called by `FUN_1407f4520` for every other faction of a relation map, which `FUN_1407f4b00` runs for panel type 9 of `Character::fillDataPanel` (`FUN_1405d4260`, the owner's faction `+0x58`; type 5 writes the faction's name line). The type (DatapanelGUI `+0xb0`, passed to the owner's slot 40 by `FUN_1406fa780`) is set by `FUN_1406fd7d0` (vtable `+0xc0`; the only direct caller is `MedicalDatapanel`, type 4) and by the tab button handler `FUN_1406fbd40` (the tab's user int, put there by `FUN_1406fc3a0`, vtable `+0x88`). **Verified** by an instruction scan of the exe for calls through `+0xc0`: the immediates are 1, 3, 5, 6, 7, 0xf (the four inventory windows, `FUN_14014eee0`, `FUN_14014f570`, `FUN_140150570`, `FUN_140151a30`), 0x10 (the HUD bounty text), 0x17 to 0x19, 0x1d, 0x22 (the options and editor panels); none is 9, 0x11, 0x12 or 0x15, and no tab call site passes them as an immediate (the addTab calls with a computed type were not traced). it is not the Overview Faction tab, which uses `Kenshi_FactionRelationsLine` ([Faction tab](#faction-tab)). The key-binding line `DataPanelLine_KeyConfig` is built only by the options builder; the dev actions it lists (`editor_toggle` Shift+F12 level / fog editor, Reload biome data, Rebuild navmesh, editor gizmo move / rotate / scale) have no Meitou counterpart.
+- Text panel rows (**Verified**, 2026-12-06): a line's top is `(int)(panel height x (index x spacing + 0.03))` below the panel's, in single
+  precision (`FUN_1406f7cb0`, `FUN_1406f9ab0`); spacing is 0.94 / max(1, (int)(count x (panel height / screen
+  height))) (`FUN_1406f62a0`, the DatapanelGUI's vtable slot 28). The HUD constructor `FUN_14072d3b0` calls that slot with count 60 for the bounty,
+  name and state panels and 55 for the two stats panels (disassembly: the float in `xmm1` at each call). The text is aligned left and top in its
+  line. At 1080 lines `StatsText` is 136 px high and holds 6 rows, tops 4, 25, 46, 68, 89 and 110: 21, 21, 22, 21, 21 px apart; `StateText` is 80
+  px high, 4 rows, tops 2, 21, 40 and 58. Checked against the original at 1920x1080 (a Grain Silo selected in a paused outpost, then its operator):
+  the cap tops of Workers / Efficiency / Max efficiency are at y 943, 964, 985, of the five stats labels at 941, 962, 983, 1005, 1026, of State /
+  Goal / Encumbrance / Farming at 836, 855, 874, 892, and Meitou's Faithful interface draws the labels of the three lists on the same rows and in
+  the same columns. Meitou: `DatapanelRows` (`HudPanels.PanelRows`; the screen's lines are 1080 x the interface scale, so the Interface scale
+  setting keeps the row count); the Meitou interface draws the same rows in its own text look ([fonts](../formats/mygui.md)), whose glyphs are
+  narrower (Max efficiency: 96 px for 101) and whose centred captions can stand a pixel lower.
+- Text panel lines across (**Verified**, 2026-12-06): every part is a share of the width W of the DatapanelGUI's canvas, the `PanelEmpty` that
+  `FUN_1406fb740` makes inside the panel's `Kenshi_ScrollViewEmpty`, cut to whole pixels. A panel made without the scroll flag (`+0x59`, the
+  fourth argument of `FUN_14073ffe0`) gets a canvas the size of the ScrollView, so W is the panel's width: the HUD's bounty, name, state and two
+  stats panels (`FUN_14072d3b0`, all 0, disassembly). With the flag the canvas is sized by the other branch, which takes off the VScroll's
+  width: the craft queue's ITEMS and two description panels (the three of `FUN_1402bf0f0`) and the start window's (`FUN_140917530`) pass 1.
+  A text line (`FUN_1406f9ab0`):
+  the label from `(int)(W x 0.03)`, `(int)(W x 0.96)` wide; the value is made at the same left `(int)(W x 0.93)` wide, aligned right (`0xc`),
+  then given the label's width and the taller text's height (its `setSize` gets the label's width: disassembly at `1406f9d84`), so a value
+  ends at 0.99 of W, not 0.96. A button line (`FUN_1406fa4a0`, `DataPanelLine_Button`): the button from `(int)(W x (0.99 - f))`, `(int)(W x f)`
+  wide, f the adder's width clamped to 0..0.98 (`FUN_1406f8390`); the `Kenshi_Button2` adder `FUN_1406ff0d0` passes 1, so a building's
+  Dismantle spans 0.01 to 0.99 of W. A progress line without a label (`FUN_1406fb1b0`): bar and centred text from `(int)(W x 0.02)`,
+  `(int)(W x 0.96)` wide. Checked against the original at 1920x1080 (the Grain Silo and its operator above): Dismantle's frame
+  x 8 to 228 (a pixel row through it), the Town value's ink ends at x 226, the stats values' at 224 to 225, the operator's State / Goal
+  values' at 227, the labels start at 13 and 14; Meitou's Faithful interface draws all of them at the same x. Meitou: `DatapanelRows.Text`,
+  `.Button` and `.Progress` for the HUD's text panels (`PanelWideCanvas`) and the code mods' lines under the stats; the other DatapanelGUIs
+  keep Meitou's label at 3 % and value right-aligned in 93 % of the panel.
 - Text panels (**Verified**, decompile of the HUD update and its line-panel class "DatapanelGUI", 2026-10-14): `NameText`, `StateText`, `StatsText`
-  and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label (from 3 % of the width, 96 % wide) and a value (same
-  start, 93 % wide, aligned right), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are
+  and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label and a value aligned right, both from 3 % of the
+  width and 96 % wide (see Text panel lines across), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are
   inline `#rrggbb` from `data/gui/colours/kenshi_colours.xml`: Main #afa68b, Title #492620, Bad #59231a, BadBright #bf4834, Good #a8b774, Alert #000000.
   Every DatapanelGUI line adder (`FUN_1406fe9f0`, which `Character::fillDataPanel` `FUN_1405d4260` calls, and the other thirteen) ends in
   `FUN_1406fd4e0` (**Verified**, call scan of the exe through its jump table, 2026-12-03), so these panels scroll as the crafting ITEMS list does
@@ -488,13 +526,17 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   green blood / capacity, number floor(blood + 0.1), arrows a run of `<`, ceil(|bleed rate| / 0.05) of them (at most 100). Hunger (0..3): number
   (int)(hunger × 100), Green hunger − 2, Yellow hunger − 1, Red hunger; arrows, first match: `>   ` stomach (+0x64) > 0 (digesting), `<!   `
   hunger < 2, none in a bed (character `inSomething` +0x2f8 = IN_BED), else `<   `. A `<<!!   ` branch for hunger < 1 sits after the < 2 test
-  and is unreachable. The row is skipped for robot races (race +0x7c, KenshiLib 1ce4a16, Observed). The parts come in the
+  and is unreachable. The row is skipped for robot races (race +0x7c, KenshiLib 1ce4a16, Observed); Meitou still shows it when a robot race's
+  `hunger rate` (after modifiers) is above 0, since its hunger ticks and drains normally. The parts come in the
   medical part array's order ([part order](character-stats.md#part-order), **Verified**): head, torso, arms, legs, left before right.
 - Information panel: `ExtendingPanel` starts collapsed, its bottom moved onto the panel's bottom (behind the Overlapped `StatsPanel`), and slides over
   0.5 s to its layout place when `ExtendedStatsButton` is pressed (**Verified**). Meitou fix (Fixes page `Information panel stays open`, on by default;
   `UserConfig.KeepInfoPanel`): it starts as last left, the state kept in the config at each press. `BountyPanel` shows only for one selected character
   (`MainBarGUI` `FUN_1407211b0`, **Verified**) that is Diplomatic Status, has a bounty (`FUN_140853740` 1 or more), a slave state, leads a war campaign, has a pending crime
-  (`+0x148`), the escaped flag or the bare kidnap victim flag (`+0xe9`, carried or not). Meitou: `TooltipRuntime.ShowsBountyPanel`.
+  (`+0x148`), the escaped flag or the bare kidnap victim flag (`+0xe9`, carried or not). The check (MainBarGUI vtable slot 13) first hides the
+  panel unless the HUD's focus hand (`0x1421345d0`) is of type 1, a character, so a focused building hides it (**Verified**, disassembly of
+  `FUN_1407211b0`); it runs when the focus changes (slot 11 hides the panel, then calls it) and on bounty and crime changes. Meitou:
+  `TooltipRuntime.ShowsBountyPanel`, `PlayerInterface.ShowsBountyPanel`.
 - Status rows (`FUN_1405d4260`, **Observed**; Meitou puts the slave rows ahead of the bounty rows): a character in slave state 1 / 2 / 3
   gets a title and a text, with `{1}` the owner's name ("someone" without one; the owner faction object's name `+0x1a8`, else the owner character's):
   "Slave" - "A slave belonging to {1}. Not considered a person with rights, a slave works for his master until death and nothing more. {2}"; "Escaped slave" - "A slave of {1} that has been seen
@@ -703,6 +745,13 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     (`FUN_14054f4d0(+0x1f0, 1)`, by its string `_destroyAllInternalBuildings`), then slot 73 (`addDismantleProgress`) with `FLT_MAX`, so it is dismantled at once with the [refund](buildings-production.md#work-distance); then
     slot 25, each building of `FUN_14054b9d0`'s list is destroyed ("Building::confirmDismantle"), the selection is cleared if it held it, and the town update `FUN_14054d080` runs. Pause is slot 85 (`FUN_140546f40`): flips
     the paused byte, `General_Click`.
+  - 3 of a crafting bench (CraftingBuilding slot 40 `FUN_1402ff070`, **Verified** decompile; the colour tags are `DAT_141f49248` + 0x28 k, see Colour tags):
+    no `Type:`; `Town:` unless the town is NO_TOWN (the town list's `noTown`); then `Crafting:` (label Title) with the name of the bench's current
+    item record (+0x448, which the bench's update `FUN_1402b5680` sets to the queue front's record while the bench is complete and its queue not
+    empty, whatever its status or operator) in Main, no count, quality or progress; with none, `Nothing Queued` (Main) with the tooltip "Nothing has been
+    ordered for crafting."; then slots 116 and 117 as above. Its section 0xe is the same line as a progress line (`FUN_1406ff780`, green), filled
+    by that item's progress (0 with none). For a weapon that record is the WEAPON type, so the line reads the type without its model (`Crafting: Flesh Cleaver`;
+    see [Craft tab](#craft-tab), crafted names). Meitou (`ProductionWindows.CraftingLine`): the line after `Town:`, the queue front's item name (`CraftView.FrontName`).
   - 6: `Open to public:` (label Main) coloured `Public` (Good) / `Private` (Bad) for another faction's building; for the player's own building (owner
     +0x250 set) with an interior object (+0x1f0, **Verified** `FUN_140301840`; `FUN_140551b20` creates it only when the BUILDING's `interior` list is
     non-empty, so wind generators and benches get no line) a `Kenshi_Button2` toggle of width 0.3 (Public in Good, Private in BadBright; slot 83 `FUN_140546ef0` flips the byte +0xc8 read by slot
@@ -733,12 +782,11 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     storage of the player's gets `Put priority:` and `Take priority:` buttons (width 0.4)
     naming its [storage priority](../modding.md) level (Forbidden in BadBright, above Normal in Good); a click raises the level, a right-click
     or Shift+click lowers it, each wrapping (`General_Click`; `SetStoragePriority`).
-  - Meitou's addition, not in the original: a building the player built gets a `Rename` button (Main) after Dismantle. It opens the message box
-    titled RENAME with a text box (at most 40 characters) holding the building's name; RENAME sends `RenameSite`, Cancel or Esc changes nothing.
-    The name, trimmed and without control characters, replaces the record's name in the panel title, the context menu and inventory titles and
-    the job list (`Hauling to: <name>`); an empty one gives back the record's name. Saved as [`meitou custom name`](../formats/save.md).
+  - Meitou's addition, not in the original: a name stored on a player-built building ([`meitou custom name`](../formats/save.md), from a save or a
+    `RenameSite` a code mod sent) replaces the record's name in the panel title, the context menu and inventory titles and the job list
+    (`Hauling to: <name>`). The panel has no button to set one.
   - 4 is the medical panel's section (**Observed**: `MedicalDatapanel`'s constructor `FUN_140726a70` passes 4 to `FUN_1406fd7d0`; it finds the
-    `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot` and `Crushed` children (and one more whose name string was not read), and `HealthText`). The
+    `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot`, `Crushed` and `Red` children, and `HealthText`). The
     header word is slot 114 (`FUN_1402fe040`: Normal / Broken / Under construction with a tooltip); the rows slot 115 (`FUN_140302380`): `Condition`, or
     `Building Condition` when the building has doors (+0x1c0), the number int(progress) and the bar progress / target capped at 1 (`FUN_140547200`; the
     construction state at Building+0x160, [construction state](buildings-production.md#construction-state)), tooltip "The building is under construction
@@ -747,11 +795,21 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     "All necessary materials are ready." or, in Title, "{1} more 'Building Materials' will be needed to complete this construction." with the
     missing amount (the number in Title, the rest in the default ink). A row's tooltip is set on its `LifeBarNTooltip` (`FUN_1407228a0`, the type 0
     setter). 7 gives nothing for buildings.
+    Layers of a building's rows (**Verified**: disassembly of the row adder `FUN_140729f90` and of each call to it and to `FUN_140727250`,
+    1.0.68 Steam; the row object's fields +0x18 / +0x20 / +0x28 / +0x30 are the `Green` / `Yellow` / `Red` / `White` widgets by the
+    constructor `FUN_140723740`, sized by `FUN_140721a70`): the adder's float in xmm3 is the Green width, its stack floats the Yellow, Red
+    and White ones. Green alone (the olive `Kenshi_LifeBarSkin`, as a character's health): `Condition` / `Building Condition`, the material
+    rows, `Door Condition`, a farm's `Growing`, `Plant Condition` and `Number of Plants`, a wind generator's `Wind`, a consumer's `Power`.
+    Yellow alone (the tan `Kenshi_LifeBarHealedSkin`): `Power Output` (generator and wind generator), `Fuel Consumption`, `Power In`,
+    `Power Out`, `Power Stored`. Both: a gun's `Loaded` (green (loaded + 1 − `+0xe0`) / shots over yellow 1 − `+0xe0`) and a farm's
+    `Time left to harvest` (below). **Verified** also on screen (a complete Grain Silo of the player's selected in the original and in
+    Meitou at 1920x1080, same save and moment): the `Condition` bar's pixels are the `Kenshi_LifeBarSkin` cell's (about 126,122,75), not
+    the Healed cell's (about 175,155,108). Meitou: `BuildingSelection.BuildingRows`, `FarmPanel`; the mods' bars are green too.
     A door's own rows (DoorStuff `FUN_140304120` section 4, **Verified**) come first: `Door Condition`, the number int(progress) and the bar
     progress / target (`FUN_140547200`), tooltip "The door is in good condition." while the progress is 0 or more, else (below 0, after the
     breaking blow) the number in Title and "The door is damaged.". Meitou: `BuildingSelection.DoorConditionRow` from `DoorDetail.Progress`.
   **Observed** (the owner's screenshot of a town house, base game): the header word (`Normal`) and `LifeBar` rows `Door Condition` 10 and
-  `Building Condition` 5, full yellow bars: the targets of the door and the house (their materials, all delivered). The name bar read the
+  `Building Condition` 5, full bars: the targets of the door and the house (their materials, all delivered). The name bar read the
   state's own name ("Big Shop") left and the owner faction ("Swampers") right; the info panel `Type:` (the record's name, "Swamp Shack") and
   `Town:`; the stats panel `Open/Close:` "The door is open", `Security:` "Unlocked (lvl 47)" and `Open to public:` "Public", values pale green.
   **Observed** (game data, not the decompile): many shop states carry a generic name (`Shop`, `Big Shop`, `General Shop`, `Bar`); what the
@@ -762,7 +820,7 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   labels, not display text (**Observed**, base data: `weapon vendor UC big city` is the only vendor list of template `weapon vendor UC big`, whose `layout interior`
   "Weapon Shop" names the Heng shop it houses).
   Meitou (`BuildingSelection`): the header word (Normal, Broken, or a site's construction state); the condition rows as above, the bar
-  in the yellow layer, a finished building's progress being its target (Meitou models no building damage) and the target of a world building or door
+  in the green layer, a finished building's progress being its target (Meitou models no building damage) and the target of a world building or door
   the sum of its BUILDING record's materials; the player's own site gets Dismantle (the furniture text when anything stands in it, else "Are you sure?"; Yes dismantles it at once, `ConfirmDismantle`;
   the mounted refusal comes from the simulation; no inventory warning, as its items drop) and PAUSE CONSTRUCTION (`PauseSite`); the first door's lines come before the house's (Meitou does not focus the
   door object). Open to public on another faction's building is its residents' template `public day`, else the state's `is public day`, at any hour (slot 82; `public night` is
@@ -876,11 +934,12 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     Both display int(value × 100)`%`, Bad below 0.3. Yield's tooltip has Environment, Farmers Skill (the clamped skill factor, `--` without workers)
     and the yield explanation, adding the crop-suitability warning below 0.15. Growth's tooltip has normal growth hours, Environment Effect
     (omitted for hydroponics), Power (consumers), No Water (state 0), and actual hours int(growth time / rate), `-` at zero rate.
-    After building Condition, the yellow bars are `Growing` (clamp((growth − plant start)/(1 − plant start), −0.5, 1), percent rounded with
+    After building Condition, the bars are `Growing` (clamp((growth − plant start)/(1 − plant start), −0.5, 1), percent rounded with
     floor(x + 0.5), `--` at fertility <= 0.01), `Plant Condition` (clamp(1 − death/death threshold, 0, 1), floored percent),
     `Number of Plants` (layout count − harvested, fill remaining/count), and `Time left to harvest`. The last is hidden/disabled while growth <= 1
     or death >= threshold; otherwise hours = harvest time × max(2 − growth, 0) + death time × (threshold − (growth >= 2 ? death : 0)), floored,
-    with `hr`/`hrs`. Its fill is hours/(harvest time + death time × threshold), zero when drought death time > 0 and the first water input level is 0.
+    with `hr`/`hrs`. Its yellow layer is hours/(harvest time + death time × threshold); the green one over it is the same, or zero when
+    drought death time > 0 and the first water input level is 0 (a dry crop's bar is yellow).
     Meitou: `FarmPanel`, `FarmView` (immutable crop data, planting start, average farmer skill and water level); no simulation/save formula changes.
     No owner test (**Observed**, decompile: `FUN_1400e21a0` gates the bars on the build state's complete flag alone, `FUN_1402ffeb0` tests no owner):
     a town's farm, well or other producer shows its stats and bars on a left click as on its Loot order (`BuildingSelection.PanelMachine`, its
@@ -946,7 +1005,10 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   player turret's M is 1 as in Meitou's shot); health is `Machine.Health` (progress / target),
   which also scales production (`WorkFactor`) and the sound efficiency; slot 164 is `Machine.Active` (a BF_LIGHT machine outdoors by day, from `World.Daytime`
   which the host sets from its clock, is inactive: no demand, efficiency 0; indoors = `is interior furniture` and a parent building). Mines and rocks get the header Output full / No workers /
-  Working (plus the power words) and no `Output:` line; other machines keep Meitou's status words and `Output:` line.
+  Working (plus the power words); a bench or furnace keeps Meitou's status words (Working / Output full / Idle). The output's stock has no line in
+  any class's panel (**Verified**: no string of the slot 40 functions above or of slots 186, 155, 154 and 153 names the output item or its amount; and against a 1920x1080
+  shot of the original with a player outpost's complete Grain Silo selected, nothing researched: Info `Town:` then the `Dismantle` button, Stats 1
+  `Workers: 1/1`, `Efficiency: 100%`, `Max efficiency: 100%`); it shows in the building's window.
 - **Window.** Selecting a complete building of the player's faction opens its window (Building slot 38 → `FUN_1406e6640`; one window per
   building, made on first use by slot 48). **Verified** (decompile): `FUN_1405504a0` and `FUN_140729c80` open it only when slot 0x228 (complete)
   is set and the owner faction (slot 0x58) has `+0x250`, so another faction's machine or farm shows its window only through an order (Loot, #1155); a town building of the player's opens its own. Classes from RTTI vtable names, layouts **Verified** (each layout string is referenced only by
@@ -1009,10 +1071,16 @@ while its section is empty, so a faded picture of the expected item fills the em
 "Empty!" (`#afa68b`) when the section is empty and its amount is 0, "OK" (Good) when empty with amount above 0 or when the first item there is the ingredient, else "Invalid item!" (Bad);
 `InputNProgressBar` the amount x 100 (0 with no ingredient); the ghost the ingredient's item, shown when the section is empty and the input is enabled. Output: with a current output
 entry (building +0x448: progress, record) whose progress is below 1, the `out` ghost is the Item held by the queue's front entry (`crafting` deque; each queued craft holds the
-ready-made Item it will produce; shown while `out` is empty), `OutputText` that Item's name, `OutputProgressBar` progress x 100 and `CraftingName` `#afa68b` + the entry record's
-name; otherwise ghost none, `OutputText` `-`, bar 0 and `CraftingName` `#afa68b` + an empty string. The layout's setup (`FUN_1401524f0`) writes "Nothing Queued" into
+ready-made Item it will produce; shown while `out` is empty), `OutputText` that Item's name (slot 1), `OutputProgressBar` progress x 100 and `CraftingName` `#afa68b` + the entry record's
+name (both a weapon's type alone, see [Craft tab](#craft-tab), crafted names); otherwise ghost none, `OutputText` `-`, bar 0 and `CraftingName` `#afa68b` + an empty string. The layout's setup (`FUN_1401524f0`) writes "Nothing Queued" into
 `CraftingName` (so it shows only until the first update) and `OutputTitleText` the translated "Output" upper-cased.
 Meitou (`ProductionWindows`): these texts and ghosts for crafting benches; a section with [leftovers](buildings-production.md#crafting) shows the first leftover stack and "Invalid item!"; the output ghost is the queue front's item (its record and model); a section the bound craft takes nothing from (`InputSlot.Idle`) shows `-`, no status, bar 0 and no ghost, drawn disabled while empty, and takes no item (#951).
+
+Production window texts (**Verified**, the window constructors in vtable slot 48: `FUN_14029a1d0` for ProductionBuilding and FarmBuilding, and the setters
+`FUN_14014db60` / `FUN_14014dc70`, code read; and a 1920x1080 frame of the original with a Grain Silo holding
+wheatstraw and strawflour selected): `InputNText` is input N's item name and `InputNStatusText` an empty string, `OutputText` the output item's name alone.
+The update (slot 179, below) writes only the bars, so the window never shows a stock count; the stock is the item stack in the `inN` / `out` slot. Meitou: the same,
+for every production window (`ProductionWindows.BindInputs` / `BindOutput`).
 
 Production window bars (**Verified**, ProductionBuilding slot 179 `FUN_140298810`, also FarmBuilding's slot 179; setter `FUN_14014dd60`, x 100 (`DAT_141683250`) rounded):
 each `InputNProgressBar` is input N's level, `OutputProgressBar` the current output entry's progress (+0x448), 0 without one. On a farm that entry is
@@ -1076,7 +1144,8 @@ values, with larger red-brown category headings:
 | 4 | Sciences: Field medic, Engineer, Robotics, Science; Trades: Weapon smith, Armour smith, Crossbow smith, Labouring, Farming, Cooking |
 
 The skills parchment spans the remaining width; the description parchment spans
-the full bottom width.
+the full bottom width. A skill label wider than its place left of the value wraps into a two-line row (Precision
+shooting in the reference); Meitou measures each label in its font, so one that fits keeps a single row (#2091).
 
 **Observed** in the supplied references: the bottom left has the stat name,
 Stats Affected and Ways To Train headings with bullet rows. The right starts with
@@ -1258,6 +1327,10 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
   of the two endpoints against the dependents' original indexes, not that move, so it accepts dragging a research ahead of a queued prerequisite;
   every later drop then fails on that queue (#1861). Meitou's Fixes setting:
   [optional fixes](../optional-fixes.md#research-queue-stuck-by-a-missing-prerequisite-1703).
+- **Drag look** (**Verified**: the cell is a `wraps::BaseCellView` / `ReorderableListItem` whose draw `FUN_1404bbfe0` reads only the index from MyGUI's
+  draw info; the rest is MyGUI's `ItemBox` source): while dragging, a copy of the row (drawn as the row) follows the pointer, held where it was taken, over
+  everything; the row stays in place, nothing marks the target, and a refused drop only hides the copy. Meitou: `ProductionWindows.AddResearchDrag`
+  (#2049); the queue shows the new order at once.
 - `ResearchQueueList` (**Verified**, decompile): an `ItemBox` of `ReorderableListItem<TechItemViewData>` cells (`FUN_1404c72d0`, `Kenshi_ItemListItem.layout`): a
   `Kenshi_Button1` frame over 0.9 of the cell, `ItemName` (the research's name, left), `ItemValue` (its time left, `getValue` = `FUN_140831550` as above,
   right-aligned), `Progress` (`Kenshi_LifeBarSkin`) and `RemoveButton` ("X" in red, 0.9 to 1 of the cell). Each draw (`FUN_1404bbfe0`) cuts the name short of the
@@ -1307,6 +1380,14 @@ has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**
   `-Critical Success Chance:` for Weapon, Armour and Crossbow: `FUN_1402b5900` of the **first** queued craft (whichever entry is hovered) x 100, truncated and clamped to 0..100, "{1,num}%".
 - Meitou: the rows go to `QueueDescriptionPanel2` and a name and ingredient list to Panel 1; the smith's level comes from `World.EffectiveSkill` (the Current Skill total), while the craft itself still rolls
   with the stat x its default multiplier (`ProductionSystem.CraftStep`).
+
+Crafted names (**Verified**, decompile, and frames of the original with a Weapon Smith III crafting a Flesh Cleaver of the Refitted Blade model): an
+item's name (slot 1 `FUN_1400d3ce0`) is the one its record had when it was made (`RootObjectBase` constructor `FUN_140594580`), and a weapon's record
+(slot 3 `FUN_1400d1d70`) is its WEAPON type: the item factory `FUN_140580750` builds it on the type with the manufacturer and model beside it
+(`FUN_140898ae0`), so a weapon is named by its type alone ("Flesh Cleaver"; the tooltip's title is that name). The ITEMS rows (`FUN_1402be110`) and the
+queue entry's text (entry `+0x38`, written by `FUN_1402b5ca0`, drawn by `FUN_1402cc960`) add `, ` and the model's name for a weapon ("Flesh Cleaver,
+Refitted Blade"); the bench's `Crafting:` line, `CraftingName`, `OutputText` and the DESCRIPTION title show the type alone. Armour, crossbows and other items
+show their record's name everywhere. Meitou: `CraftBench.RowName` for the rows, `CraftRecipe.ItemName` for the rest.
 
 ### Squads tab
 
@@ -1431,9 +1512,12 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     next press); right click or Escape puts it back; a stock item goes into a player character's window and such a window's own items onto the stock, the trade passing to that character within 1000 ([simulation](../simulation.md#trade)); give range 1000 (60 for an item out of
     a non-player window) from the window's owner; let go over a squad bar portrait, it is given to that member (same range and room rules; its own portrait puts it back). Race limits: `ItemInstance.WearableBy` (an animal only with its race listed). Not built: section item-count caps (no section is known to set one, above), "That's not for sale." (no trader character window),
     CAMPING buildings.
-- **Observed** in the original screenshot supplied on 2026-10-15: inventory
-  icons have translucent black rectangular backings covering their cell footprints;
-  empty clothing cells are pale. The red ones in the Wolf reference below are disabled sections (Disabled slots, below).
+- Item backing (**Verified**: `InventoryIcon`'s constructor FUN_140711200 loads `Kenshi_InventoryItem.layout`, read; and a 1920x1080 frame of the original with a
+  Grain Silo selected, whose slot cells under the wheatstraw and strawflour footprints are the `Kenshi_InventorySlotSkin` normal tile's pixels halved, the footprint's outer
+  pixel ring untouched): each item is a `PanelEmpty` root the size of its footprint over the grid's cells, with a `Background` `WhiteSkin` of colour 0 0 0 at alpha 0.5
+  inset 1 px on every side (1 1 23 23 of 25 x 25, Stretch), so occupied cells are half as bright and free cells show the skin as is; the icon (`ItemImage`) does not
+  inherit the alpha. Meitou: `ItemCells.AddItemCell`, the inset one layout pixel at the interface scale, for every inventory, trader and machine grid.
+  Empty clothing cells are pale; the red ones in the Wolf reference below are disabled sections (Disabled slots, below).
 - **Observed** in the vanilla screenshot supplied on 2026-10-15 (Wolf, Thieves Backpack, Armour King): the character title is the character's name; the bag title is its item name;
   the shop title is the trader's name. The character pockets contain 8 columns by 10 rows of square cells. The bag is left of the character, stock right of it, with an independent
   vertical scrollbar. Equipment icons occupy their cell footprints; empty clothing slots are red, other empty cells pale. Stack counts are plain numbers in the lower-right corner;
@@ -1538,6 +1622,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     (2026-10-24: Samurai Armour at grades 5, 20, 40, 60, 80, 95; modded Samurai Legplates at levels 80 and 95) and the wiki's six-grade Legplates table):
     - Stats come from the item's `level` (the grade's quality, 95 for Masterwork), not `quality`, which is 100 on the player's saved armour; t = level × 0.01 in single
       precision, level 0 counting as 1. The original's saves also hold armour at level 0 and quality 100 (**Observed**: about 50 pieces in each of the owner's saves).
+    - A piece whose record lists no `part coverage` (sandals, goggles) prints neither the grade nor the class, material and resistance lines; the grade line
+      also needs 0 < level < 100 (**Verified**, `FUN_1407a1650`: the grade waits on the size of the piece's coverage map `+0x2c8`, the rest jumps to the weight
+      when `part coverage` is empty; issue #2031).
     - `[<Grade> Grade]` in its `ItemGrade` colour (a crossbow only that, from its `level`); `[Heavy Armour Class]` / `[Metal Plate]`; Blunt and Cut resistance, then
       Cut resistance efficiency (1 - cut into stun) only below 100 %, as whole percent truncated (61.75 % reads 61 %); Harpoon resistance `85 pts`, truncated (level 80:
       71, not 72).
@@ -1555,8 +1642,8 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       `combat attk bonus` and `combat def bonus` match and are non-zero; else separate Melee attack bonus and Melee defence bonus; both zeroed for slot 6 legs),
       Martial arts bonus (`unarmed bonus`), Perception bonus (`perception bonus`); integer bonuses carry a leading `+` when positive (`FUN_14079f650`).
     - Then a blank row and the record's `description`; for an item with a `crafter` (save key, written only when set) a blank row, `[Crafted by X]` and "High quality
-      armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". grade cut-offs for other qualities; the light, medium and cloth
-      tables were read from the exe but not compared in game; the grade line at level 100. Meitou: armour crafted here gets no crafter name; combat
+      armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". The light, medium and cloth
+      tables were read from the exe but not compared in game. Meitou: armour crafted here gets no crafter name; combat
       (`CharacterAssembly.MakeFighter`) and trade prices (`Market`) still read armour's `quality`, not its `level`. Weapons, food and tools have no stat lines yet.
   - **Crossbow** (`FUN_1407b0750`, the Crossbow item's first tooltip function; **Verified** rows, labels and number formats in the decompile; units read from the exe's constants: `s`, `m`, `m/s`, `x`):
     grade (shared code), `Buyback`, `Stolen`, then `Crossbow class` (Main) and rows with a hyphen label (Ink) and a Main value: `Damage:` `min-max` (ints, the gun's pierce ends after the

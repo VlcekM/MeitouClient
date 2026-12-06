@@ -131,11 +131,6 @@ sealed class FrontendScreens(PlayerInterface player)
         /// The split stack dialog's slider in place of the text (<see cref="StackSplitDialog"/>).
         /// </summary>
         public bool SplitAmount { get; init; }
-
-        /// <summary>
-        /// The rename dialog's text box in place of the text (<see cref="Building.RenameBuildingDialog"/>).
-        /// </summary>
-        public bool NameEntry { get; init; }
     }
 
     /// <summary>
@@ -479,12 +474,11 @@ sealed class FrontendScreens(PlayerInterface player)
 
     /// <summary>
     /// A button of the message box: ButtonA confirms, ButtonB takes the middle choice when there is one; any button closes it. The split stack
-    /// dialog's slider and arrows only change its amount; the rename dialog's text box only its text.
+    /// dialog's slider and arrows only change its amount.
     /// </summary>
     void MessageAction(MyGuiEvent e)
     {
         if (PendingConfirmation is { SplitAmount: true } && player.StackSplitDialog.AmountAction(e)) return;
-        if (PendingConfirmation is { NameEntry: true } && player.RenameBuildingDialog.NameAction(e)) return;
 
         var confirm = PendingConfirmation;
         PendingConfirmation = null;
@@ -970,25 +964,26 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// The lines of a DatapanelGUI over the arranged widget <paramref name="panel"/> (FUN_1406f62a0, FUN_1406f9ab0, FUN_1406f7cb0): rows of 0.94 /
-    /// max(1, (int)(<paramref name="rows"/> × panel height / screen height)) of its height from 0.03 of it (rows 55 by default, FUN_1406fce20; the
-    /// start window sets 40), the label from 3 % of the width and 96 % wide, a value right-aligned in 93 % from the same place. The last label of a
-    /// <paramref name="lastWraps"/> panel is a wrapped paragraph down to the panel's bottom (the start's description).
+    /// The lines of a DatapanelGUI over the arranged widget <paramref name="panel"/>, in its rows (<see cref="DatapanelRows"/>;
+    /// <paramref name="rows"/> a screen, 55 by default, the start window sets 40), the label from 3 % of the width and 96 % wide, a value
+    /// right-aligned in 93 % from the same place. The last label of a <paramref name="lastWraps"/> panel is a wrapped paragraph down to the
+    /// panel's bottom (the start's description).
     /// </summary>
     internal void AddDatapanel(List<UiControl> controls, string panel, IReadOnlyList<(string Label, string Value)> lines, bool lastWraps,
-        float rows = 55)
+        float rows = DatapanelRows.DefaultPerScreen)
     {
         if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
 
         var area = host.Bounds;
-        float view = area.Height, width = area.Width;
-        float pitch = 0.94f / Math.Max(1, (int)(rows * view / Math.Max(1, player.Height))) * view;
+        float width = area.Width;
+        var grid = DatapanelRows.For(area.Height, rows, player.Height);
+        float pitch = grid.Pitch;
         var clip = area.Intersect(host.Clip ?? area);
 
         for (int i = 0; i < lines.Count; i++)
         {
             var (label, value) = lines[i];
-            float top = area.Y + i * pitch + 0.03f * view;
+            float top = area.Y + grid.Top(i);
             bool wrap = lastWraps && i == lines.Count - 1;
             var labelBounds = new UiRect(area.X + 0.03f * width, top, (wrap ? 0.96f : value.Length > 0 ? 0.93f : 0.96f) * width,
                 wrap ? area.Y + area.Height - top : pitch);
@@ -1024,7 +1019,6 @@ sealed class FrontendScreens(PlayerInterface player)
         _messageFit.Measure(controls, PendingConfirmation);
 
         if (PendingConfirmation is { SplitAmount: true }) player.StackSplitDialog.AddAmountRow(controls);
-        if (PendingConfirmation is { NameEntry: true }) player.RenameBuildingDialog.AddNameRow(controls);
 
         string[] buttons = [.. new[] { "ButtonA", "ButtonB", "ButtonC" }.Where(n => controls.Any(c => c.Name == n))];
 

@@ -78,9 +78,24 @@ sealed class DialogueReplies
     public const int MaxText = 200;
 
     /// <summary>
+    /// Diagnostic texts for dialogue replies.
+    /// </summary>
+    static readonly UiHookDiagnostic RepliesDiagnostic = new("dialogue replies")
+    {
+        Invalid = static () => new InvalidOperationException("A dialogue reply needs a text and a press."),
+        Cut = static () =>
+            new InvalidOperationException($"A conversation holds {MaxReplies} replies of all extensions together; the rest are left out."),
+    };
+
+    /// <summary>
     /// The sources, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiDialogueContext, IEnumerable<UiDialogueReply>> Source)> _sources = [];
+
+    /// <summary>
+    /// The extensions whose replies were left out past <see cref="MaxReplies"/>, each reported once.
+    /// </summary>
+    readonly HashSet<(string Owner, string What)> _cut = [];
 
     /// <summary>
     /// Whether any extension adds replies.
@@ -100,34 +115,13 @@ sealed class DialogueReplies
     /// <summary>
     /// The replies for <paramref name="context"/>, in registration order, at most <see cref="MaxReplies"/> of all sources together (a copy of the
     /// sources is walked). Texts are put on one line and cut to <see cref="MaxText"/>; presses are guarded by <paramref name="guard"/>. A source
-    /// that throws, or gives a reply without a text or press, is reported once through <paramref name="report"/> and dropped.
+    /// that throws, or gives a reply without a text or press, is reported once through <paramref name="report"/> and dropped; one whose replies pass
+    /// the limit keeps those that fit, the rest left out and reported once.
     /// </summary>
-    public IReadOnlyList<UiDialogueReply> For(UiDialogueContext context, CharacterPanelHooks.PressGuard guard, Action<UiDiagnostic>? report)
-    {
-        var replies = new List<UiDialogueReply>();
-        foreach (var source in _sources.ToArray())
-        {
-            if (replies.Count >= MaxReplies) break;
-
-            try
-            {
-                var added = source.Source(context)
-                    .Take(MaxReplies - replies.Count)
-                    .ToList();
-                if (added.Any(r => r is null || string.IsNullOrWhiteSpace(r.Text) || r.Press is null))
-                    throw new InvalidOperationException("A dialogue reply needs a text and a press.");
-
-                replies.AddRange(added.Select(r => Shown(source.Owner, r, guard)));
-            }
-            catch (Exception e)
-            {
-                _sources.Remove(source);
-                report?.Invoke(new UiDiagnostic(source.Owner, "dialogue replies (dropped)", e));
-            }
-        }
-
-        return replies;
-    }
+    public IReadOnlyList<UiDialogueReply> For(UiDialogueContext context, CharacterPanelHooks.PressGuard guard, Action<UiDiagnostic>? report) =>
+        UiHookSources.Collect(_sources, context, MaxReplies, RepliesDiagnostic,
+            static r => r is not null && !string.IsNullOrWhiteSpace(r.Text) && r.Press is not null,
+            (owner, r) => Shown(owner, r, guard), _cut, report);
 
     /// <summary>
     /// <paramref name="reply"/> as the window shows it: its text on one line and cut, its press guarded.

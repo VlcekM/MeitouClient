@@ -38,7 +38,10 @@ the result. The 1.0.68 file gives 7 holes and 10 needles.
 Blendinfo slot masks/quadtrees select biome layers per cell, distinct from biomemap and region
 areasmap. Preserve row/axis layout, slot ordering and mask intersections across zone/window edges.
 Overlay RGBA=grass/grass-spots/dirt/road; texture coordinates use world scale, not chunk-local
-indices. Colour maps and blend/overlay maps have different scales/meanings. BIOMES loader
+indices. The terrain's `overlayMap` is the `new_overlay` tile loaded by file name, not the CPU copy the foliage placer clears and
+regenerates ([foliage](foliage.md)), so a biome's grass ground layer follows the file's R/G even where its GRASS records generate no
+coverage (`brightness boost` 0, as in the Wastelands mod: grass ground, no blades). **Verified (decompiled)**: `ZoneMapOverlay` enable
+(`FUN_140a11d70`) sets the texture unit's name from the tile name (`FUN_1404c0c80`); the edited image is never uploaded. Colour maps and blend/overlay maps have different scales/meanings. BIOMES loader
 converts field units into shader parameters; table retains scales, heights, normals, colours,
 absorbance and road/layer weights. Blend source diffuse/normal/alpha correctly, including
 triplanar material modes and far-map tint. Do not infer biome/weather region from one shared map.
@@ -59,8 +62,10 @@ triplanar material modes and far-map tint. Do not infer biome/weather region fro
   cell. The bytes form a complete quadtree in heap order: node 1 is the root (byte 0), node i's children are
   4i .. 4i+3, and the resolution² = 1024 leaves (nodes 1024 .. 2047) are the cell's 32 × 32 blend-map pixels at
   `1024 + morton(x, z)`, with x in the even bits and z in the odd bits. Every parent is the OR of its children.
-  Every leaf contains the slots with weight at its own pixel, and only slots present in its 3 × 3 neighbourhood
-  (it is dilated by one pixel, for bilinear filtering). The game uses it to find the biomes a box inside one
+  Every leaf holds exactly the cell's slots whose biome colour has weight at any pixel of its 3 × 3 neighbourhood,
+  pixels of the neighbouring cells included (matched by colour) and clamped at the map's edge: it is dilated by one
+  pixel, for bilinear filtering (**Verified**: recomputed this way from `blendmap.png` and the slot table, all
+  671,744 leaves and the 368 single-byte roots of the base game's file come out the same). The game uses it to find the biomes a box inside one
   cell needs (a terrain page, a zone's water). It maps the box corners to leaves, walks both up until they
   meet, and takes that node's mask (`BlendInfoFile.SlotMask`). 13 single-byte cells list 2 table slots, but
   their mask and the blend map use only one.

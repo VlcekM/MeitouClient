@@ -192,7 +192,7 @@ public sealed class FreeCamera
         float tilt = photoMode ? 0 : (a.Held(InputAction.PitchDown) ? 1 : 0) - (a.Held(InputAction.PitchUp) ? 1 : 0);
         Yaw = Interp.WrapAngle(Yaw + turn * _settings.RotateSpeed * look * dt);
         Pitch += tilt * _settings.RotateSpeed * look * dt;
-        // Outside photo mode the mouse alone turns the view, no button held (engine choice; the host pins the pointer, GameHost.MouseLook).
+        // Outside photo mode the mouse alone turns the view, no button held (engine choice; the host pins the pointer, HostInput.MouseLook).
         if (!photoMode || a.Input.IsDown(MouseButton.Right) || a.Input.IsDown(MouseButton.Middle))
         {
             Yaw = Interp.WrapAngle(Yaw - a.MouseDelta.X * _settings.MouseSensitivity * look);

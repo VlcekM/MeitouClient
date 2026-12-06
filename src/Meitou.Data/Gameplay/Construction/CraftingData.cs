@@ -59,16 +59,22 @@ public readonly record struct CraftInput(string Item, float PerItem);
 public sealed record CraftRecipe(CraftOption Option, string Name, float Hours, IReadOnlyList<CraftInput> Inputs, float Quality)
 {
     /// <summary>
-    /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>): the item's record name, after
-    /// its weapon model's when it has one. Display only.
+    /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>): the item's record name, then for a weapon ", " and its
+    /// model's (<see cref="CraftBench.RowName"/>). Display only: the ITEMS and QUEUE rows.
     /// </summary>
     public string ShownName(GameDatabase db)
     {
         if (!ShownText.Any || db.Find(Option.Item) is not { } item) return Name;
 
-        string name = item.ShownName();
-        return Option.Model is { } model && db.Find(model) is { } spec ? spec.ShownName() + " " + name : name;
+        string? model = Option.Model is { } id && db.Find(id) is { } spec ? spec.ShownName() : null;
+        return CraftBench.RowName(item.ShownName(), model);
     }
+
+    /// <summary>
+    /// The made item's own name, as the mods' text sources show it: its record's, for a weapon the WEAPON type's without the model (the item's
+    /// name and record, <c>FUN_1400d3ce0</c> / <c>FUN_1400d1d70</c>). The bench's <c>Crafting:</c> line, <c>CraftingName</c> and <c>OutputText</c>.
+    /// </summary>
+    public string ItemName(GameDatabase db) => db.Find(Option.Item) is { } item ? item.ShownName() : Option.Item;
 }
 
 /// <summary>
@@ -320,6 +326,12 @@ public sealed record CraftBench
     }
 
     /// <summary>
+    /// A craft's ITEMS and QUEUE row text (<b>Verified</b>, <c>FUN_1402be110</c> and <c>FUN_1402b5ca0</c>, and the original's Craft tab): the item's
+    /// record name, for a weapon then ", " and its model's name ("Flesh Cleaver, Refitted Blade").
+    /// </summary>
+    public static string RowName(string item, string? model) => model is null ? item : item + ", " + model;
+
+    /// <summary>
     /// The craft's inputs and hours (<b>Verified</b>, decompile of <c>setProductionItem</c> <c>FUN_1402bb470</c>, vtable slot 182): each <c>ingredients</c>
     /// entry at v0 / 100 per item (the bench's <c>consumes</c> at v1 / 100 when the bench overrides ingredients or the item has none), times the item's
     /// material cost (a weapon's <c>material cost</c>, else 1); armour draws the same items, each at its <c>total coverage</c> / 100 whatever the
@@ -330,8 +342,7 @@ public sealed record CraftBench
     public CraftRecipe Recipe(GameDatabase db, GameConstants constants, CraftOption option, IReadOnlyList<RecipeInput> consumes)
     {
         var record = db.Find(option.Item);
-        string name = record?.Name ?? option.Item;
-        if (option.Model is { } model && db.Find(model) is { } spec) name = spec.Name + " " + name;
+        string name = RowName(record?.Name ?? option.Item, option.Model is { } model ? db.Find(model)?.Name : null);
         float p = constants.ProductionSpeed > 0 ? constants.ProductionSpeed : 2;
         float quality = option.Kind == CraftKind.Weapon ? option.Level : option.Kind == CraftKind.Armour ? ArmourQuality(50, false) : 0;
         float hours = option.Kind switch

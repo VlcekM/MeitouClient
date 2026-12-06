@@ -263,14 +263,14 @@ static partial class WorldFrame
             var forced = weather.EffectInput();
             if (forced.Effects.Count == 0 && gpu.Particles is null) return;
             var particles = gpu.Particles ??= gpu.MakeParticles();
-            if (gpu.WeatherAreas is { } areas)
+            // The weather world's map, area patches included: a patch changes the area even where the colour under the camera stays.
+            var areas = weather.World.Areas;
+            var (cx, cz) = WeatherAreas.CellOf(camera.Eye.X, camera.Eye.Z);
+            if (WeatherAreas.InMap(cx, cz) && areas.ColourOf(cx, cz) is var colour
+                && (colour != gpu.ParticleAreaColour || !ReferenceEquals(areas, gpu.WeatherAreas)))
             {
-                var (cx, cz) = WeatherAreas.CellOf(camera.Eye.X, camera.Eye.Z);
-                if (WeatherAreas.InMap(cx, cz) && areas.ColourOf(cx, cz) is var colour && colour != gpu.ParticleAreaColour)
-                {
-                    gpu.ParticleAreaColour = colour;
-                    particles.World.Area = RegionArea.At(areas, camera.Eye.X, camera.Eye.Z);
-                }
+                (gpu.WeatherAreas, gpu.ParticleAreaColour) = (areas, colour);
+                particles.World.Area = RegionArea.At(areas, camera.Eye.X, camera.Eye.Z);
             }
             particles.SetWeather(forced);
             particles.SetRegionWeathers([]);
@@ -804,7 +804,7 @@ static partial class WorldFrame
     /// <summary>
     /// The objects' and landmarks' draw distances, the distant towns' range and the object LOD.
     /// </summary>
-    static void AddObjectSliders(List<Slider> sliders, WorldObjectRenderer objects)
+    internal static void AddObjectSliders(List<Slider> sliders, WorldObjectRenderer objects)
     {
         sliders.Add(new Slider(ObjectDistanceSlider, 1000, 400000, () => objects.ObjectDistance, v => objects.ObjectDistance = v, "0",
             Logarithmic: true,
@@ -831,7 +831,7 @@ static partial class WorldFrame
     /// <summary>
     /// The foliage's distance, LOD, class ranges, impostor distances and the grass's distance and density.
     /// </summary>
-    static void AddFoliageSliders(List<Slider> sliders, FoliageRenderer foliage)
+    internal static void AddFoliageSliders(List<Slider> sliders, FoliageRenderer foliage)
     {
         static float Round50(float v) => MathF.Round(v / 50) * 50;
 
@@ -978,7 +978,7 @@ static partial class WorldFrame
     /// The shadows' range, map size, filter and the Meitou cascade count. The game's <c>Shadow Range</c>
     /// slider goes 1000 to 9000; the viewer allows more (the cascades stretch over it), and its left end (0) turns the shadows off (low-end GPUs).
     /// </summary>
-    static void AddShadowSliders(List<Slider> sliders, ShadowPass shadow)
+    internal static void AddShadowSliders(List<Slider> sliders, ShadowPass shadow)
     {
         const float off = KenshiShadows.MinRange * 0.9f;
         sliders.Add(new Slider(ShadowDistanceSlider, off, 200000, () => shadow.Enabled ? shadow.Settings.Range : off, v =>
@@ -1022,7 +1022,7 @@ static partial class WorldFrame
     /// <summary>
     /// The sky's haze, planetshine, cloud height and ambient light.
     /// </summary>
-    static void AddSkySliders(List<Slider> sliders, SkyRenderer sky, WorldOptions? options)
+    internal static void AddSkySliders(List<Slider> sliders, SkyRenderer sky, WorldOptions? options)
     {
         // A viewer option, not the game's: 1 is the game's haze (docs/formats/sky.md).
         sliders.Add(new Slider(HazeStrengthSlider, 0, 3, () => sky.HazeStrength, v => sky.HazeStrength = v, "0.00", Faithful: 1,
@@ -1067,21 +1067,24 @@ static partial class WorldFrame
         sliders.Add(DlssPresetSliderFor(up));
         sliders.Add(SmaaQuality(post.Options));
 
-        // The weather's particles (docs/render-post.md "Particles"): off, forced to a quarter or half of the render size, by sprite size (the Meitou
-        // default), or all full size (as the game).
-        sliders.Add(new Slider(ParticleSliders[0], 0, 4, () => WeatherParticlesSlider(g.WeatherParticles, post.Options), v =>
+        AddParticleSliders(sliders, g, post.Options);
+        AddLookSliders(sliders, post.Options);
+    }
+
+    /// <summary>
+    /// The weather's particles (docs/render-post.md "Particles"): off, forced to a quarter or half of the render size, by sprite size (the Meitou
+    /// default), or all full size (as the game); and their density.
+    /// </summary>
+    internal static void AddParticleSliders(List<Slider> sliders, WorldGpu g, PostOptions options)
+    {
+        sliders.Add(new Slider(ParticleSliders[0], 0, 4, () => WeatherParticlesSlider(g.WeatherParticles, options), v =>
         {
             int i = (int)MathF.Round(v);
             g.WeatherParticles = i > 0;
             if (i > 0)
-            {
-                (post.Options.LowResParticles, post.Options.ParticleDivisor) = i switch { 1 => (true, 4), 2 => (true, 2), 3 => (true, 0), _ => (false,
-                        0) };
-            }
+                (options.LowResParticles, options.ParticleDivisor) = i switch { 1 => (true, 4), 2 => (true, 2), 3 => (true, 0), _ => (false, 0) };
         }, "0"));
         sliders.Add(new Slider(ParticleSliders[1], 0.1f, 1, () => g.ParticleDensity, v => g.ParticleDensity = MathF.Round(v * 20) / 20, "0.00"));
-
-        AddLookSliders(sliders, post.Options);
     }
 
     /// <summary>
@@ -1103,8 +1106,21 @@ static partial class WorldFrame
     /// </summary>
     internal static void AddLookSliders(List<Slider> sliders, PostOptions options)
     {
-        static float Round20(float v) => MathF.Round(v * 20) / 20;
+        AddToneSliders(sliders, options);
+        AddPhotoSliders(sliders, options);
+        AddLightSliders(sliders, options);
+    }
 
+    /// <summary>
+    /// <paramref name="v"/> in twentieths, the look rows' step.
+    /// </summary>
+    static float Round20(float v) => MathF.Round(v * 20) / 20;
+
+    /// <summary>
+    /// The tone map, its ACES share, the grading and the heat haze.
+    /// </summary>
+    internal static void AddToneSliders(List<Slider> sliders, PostOptions options)
+    {
         sliders.Add(new Slider(ToneMapSlider, 1, 3, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
             Text: v => (ToneMapOperator)(int)MathF.Round(v) switch
             {
@@ -1119,6 +1135,13 @@ static partial class WorldFrame
 
         sliders.Add(new Slider(HeatHazeStrengthSlider, 0, 3, () => options.HeatHazeStrength, v => options.HeatHazeStrength = Round20(v), "0.00",
             Faithful: 1, Meitou: Enhancements.MeitouHeatHazeStrength));
+    }
+
+    /// <summary>
+    /// The bloom, the vignette, the film grain, the letterbox and the depth of field's aperture.
+    /// </summary>
+    static void AddPhotoSliders(List<Slider> sliders, PostOptions options)
+    {
         sliders.Add(new Slider(BloomStrengthSlider, 0, 0.25f, () => options.BloomStrength, v => options.BloomStrength = MathF.Round(v * 200) / 200,
             "0.000", Faithful: 0));
         sliders.Add(new Slider(VignetteStrengthSlider, 0, 1, () => options.VignetteStrength, v => options.VignetteStrength = Round20(v), "0.00"));
@@ -1127,6 +1150,13 @@ static partial class WorldFrame
             v => options.LetterboxAspect = MathF.Round(v * 100) / 100, "0.00", Step: 0.01f));
         sliders.Add(new Slider(DofApertureSlider, 0.25f, 22, () => options.DofAperture, v => options.DofAperture = MathF.Round(v * 20) / 20, "0.00",
             Logarithmic: true));
+    }
+
+    /// <summary>
+    /// The night grading, the adaptive exposure, the light shafts and the ambient occlusion's quality.
+    /// </summary>
+    internal static void AddLightSliders(List<Slider> sliders, PostOptions options)
+    {
         sliders.Add(new Slider(NightGradeStrengthSlider, 0, 1, () => options.NightGradeStrength, v => options.NightGradeStrength = Round20(v),
             "0.00"));
         sliders.Add(new Slider(AdaptiveExposureSlider, 1, 3, () => options.AdaptiveExposureStrength,

@@ -128,8 +128,10 @@ public sealed partial class LockSystem
     /// <summary>
     /// The state between two codes (<c>FUN_1402eb070</c>): 0 the same code, -1 when either is unknown, else the route through the gates whose worst
     /// gate is best (<b>Observed</b>; several gates between one pair keep the lowest state, <b>Verified</b> <c>FUN_1402eebb0</c>). Two codes no gates
-    /// join count as locked (3; what the original answers is <b>Unknown</b>). <paramref name="first"/> is the gate the route leaves
-    /// <paramref name="from"/> by, nearest <paramref name="near"/> among the equally good ones.
+    /// join count as locked (3; what the original answers is <b>Unknown</b>). <paramref name="first"/> is the first gate on the route that is not
+    /// open (<c>FUN_1402ebdd0</c>, <b>Verified</b> by decompile: it passes over the codes the walker reaches through open gates and takes the gate
+    /// beyond them, so raiders behind an open outer gate go for the shut inner one, #2059); on an open route the gate it leaves
+    /// <paramref name="from"/> by. Among the equally good gates leaving <paramref name="from"/>, the one nearest <paramref name="near"/>.
     /// </summary>
     public int RouteState(World world, int from, int to, Vector2 near, out GateLink? first)
     {
@@ -137,39 +139,67 @@ public sealed partial class LockSystem
         if (from == to) return 0;
         if (from < 0 || to < 0) return -1;
         var graph = GateGraph(world);
-
-        // Widest-path search: a code's value is the worst gate on the best route to it; ties keep the first gate nearer the walker.
-        var best = new Dictionary<int, (int State, GateLink Gate)>();
-        var open = new PriorityQueue<int, int>();
         if (!graph.TryGetValue(from, out var start)) return 3;
+
+        var best = SeedRoutes(world, start, near, out var open);
+        return SearchRoutes(graph, best, open, from, to, out first);
+    }
+
+    /// <summary>
+    /// A code reached by <see cref="RouteState"/>'s search: the worst gate state on the best route to it, the gate that route leaves the walker's
+    /// code by, and its first gate that is not open (null while every gate so far is).
+    /// </summary>
+    readonly record struct RouteStep(int State, GateLink Leave, GateLink? Shut);
+
+    /// <summary>
+    /// The codes one gate from the walker's, each by its best gate (the lowest state, then the one nearer <paramref name="near"/>), queued.
+    /// </summary>
+    static Dictionary<int, RouteStep> SeedRoutes(World world, List<(int To, int State, GateLink Gate)> start, Vector2 near,
+        out PriorityQueue<int, int> open)
+    {
+        var best = new Dictionary<int, RouteStep>();
+        open = new PriorityQueue<int, int>();
         foreach (var (next, state, gate) in start)
         {
-            if (best.TryGetValue(next, out var known) && (known.State < state || known.State == state && Nearer(world, known.Gate, gate, near)))
+            if (best.TryGetValue(next, out var known) && (known.State < state || known.State == state && Nearer(world, known.Leave, gate, near)))
                 continue;
 
-            best[next] = (state, gate);
+            best[next] = new RouteStep(state, gate, state == 1 ? null : gate);
             open.Enqueue(next, state);
         }
 
+        return best;
+    }
+
+    /// <summary>
+    /// The widest-path search from the seeded codes to <paramref name="to"/>: a code's value is the worst gate on the best route to it. Returns that
+    /// value (3 when no route reaches it) and the route's first gate that is not open, else the gate it leaves by.
+    /// </summary>
+    static int SearchRoutes(Dictionary<int, List<(int To, int State, GateLink Gate)>> graph, Dictionary<int, RouteStep> best,
+        PriorityQueue<int, int> open, int from, int to, out GateLink? first)
+    {
+        first = null;
         var done = new HashSet<int> { from };
 
         // States only grow along a route, so a code's first dequeue is its best.
         while (open.TryDequeue(out int code, out _))
         {
             if (!done.Add(code)) continue;
-            var (worst, via) = best[code];
+            var step = best[code];
             if (code == to)
             {
-                first = via;
-                return worst;
+                first = step.Shut ?? step.Leave;
+                return step.State;
             }
 
             if (!graph.TryGetValue(code, out var edges)) continue;
-            foreach (var (next, state, _) in edges)
+            foreach (var (next, state, gate) in edges)
             {
-                int s = Math.Max(worst, state);
+                int s = Math.Max(step.State, state);
                 if (done.Contains(next) || best.TryGetValue(next, out var known) && known.State <= s) continue;
-                best[next] = (s, via);
+
+                var shut = step.Shut ?? (state == 1 ? null : gate);
+                best[next] = new RouteStep(s, step.Leave, shut);
                 open.Enqueue(next, s);
             }
         }
@@ -330,9 +360,9 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Gives the free NPC attackers whose target is in another region behind a route that is not open the first gate on that route to bash, when the
-    /// planner says so (<see cref="GatePlan"/>), or to unlock when it is their own faction's (<see cref="UnlocksOwn"/>); false when it gave none
-    /// (the house doors are looked at then).
+    /// Gives the free NPC attackers whose target is in another region behind a route that is not open the first gate on that route that is not
+    /// open to bash, when the planner says so (<see cref="GatePlan"/>), or to unlock when it is their own faction's (<see cref="UnlocksOwn"/>);
+    /// false when it gave none (the house doors are looked at then).
     /// </summary>
     bool FindGateBasher(World world, int s, int t, CharacterCold c)
     {
@@ -415,7 +445,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// The spot <see cref="BashStandOff"/> out from a gate's leaf on the walker's side (a gate has no inside to be away from).
     /// </summary>
-    static Vector2 GateStandSpot(DoorSpot spot, Vector2 walker)
+    internal static Vector2 GateStandSpot(DoorSpot spot, Vector2 walker)
     {
         var n = new Vector2(spot.Normal.X, spot.Normal.Z);
         if (n.LengthSquared() < 1e-6f) n = Vector2.UnitY;

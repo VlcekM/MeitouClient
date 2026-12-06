@@ -402,12 +402,14 @@ public sealed class AnimationSystem(
     static bool Swinging(CharacterCold cold, long tick) => cold.BashSwing >= 0 && cold.BashSwing >= tick - 1;
 
     /// <summary>
-    /// Whether the character picked a lock this update or the last: a cage's or a container's, a door's on the way, or shackles (its own or
-    /// another's).
+    /// Whether the character picked or cut a lock this update or the last: a cage's or a container's, a door's on the way, or shackles (its own
+    /// or another's). Cutting plays the pick's clip (FUN_140359f80, #2090).
     /// </summary>
     static bool Picking(CharacterCold cold, long tick)
     {
-        bool picks = cold.PickingLock is not null || cold.DoorWay is not null || cold.Shackles is { Work: Locks.ShackleWork.Pick };
+        bool picks = cold.PickingLock is not null || cold.DoorWay is not null
+            || cold is { ForcingLock: not null, Force: Locks.LockForce.Tools }
+            || cold.Shackles is { Work: Locks.ShackleWork.Pick or Locks.ShackleWork.Cut };
         return picks && cold.PickWork.Tick >= tick - 1;
     }
 
@@ -660,7 +662,7 @@ public sealed class AnimationSystem(
             var view = ViewOf(world, id, cold, dt);
             var task = (CharacterTask)next[i].Task;
             var root = Update(a, cold, speed, dt, world.Seed, Rng.Key(id), world.Tick, wantedLower, wantedUpper, view, task, ragdoll, approaching);
-            if (root != Vector2.Zero) Relocate(world, i, ref next[i], root);
+            if (root != Vector2.Zero && !OnSeat(task, cold)) Relocate(world, i, ref next[i], root);
             bool drawTurns = cold.InCombat && !approaching && cold.CarriedBy.IsNone;
             bool free = cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && cold.ModHold is null
                 && cold.Medical is not { Incapacitated: true };
@@ -788,28 +790,39 @@ public sealed class AnimationSystem(
         if (combat is null) return CombatView.None;
 
         var slot = combat.StateOf(id);
-        var (technique, progress) = TechniqueOf(world, id, cold, tickSeconds);
+        var (technique, progress, playRate) = TechniqueOf(world, id, cold, tickSeconds);
         string? part = slot.HitPart >= 0 && cold.Medical is { } body && slot.HitPart < body.Parts.Count
             ? body.Parts[slot.HitPart].Template.StringId
             : null;
-        return new CombatView(technique, progress, slot.HitTick, slot.HitHeavy, slot.HitBehind, part, slot.StumbleClip, slot.StumbleStart);
+        return new CombatView(technique, progress, slot.HitTick, slot.HitHeavy, slot.HitBehind, part, slot.StumbleClip, slot.StumbleStart)
+        {
+            PlayRate = playRate
+        };
     }
 
     /// <summary>
-    /// The clip index and progress of the technique or crossbow pose the character plays, else of a mod's move (<see cref="CombatSystem.ModMove"/>;
-    /// not while carried or getting up); -1 and 0 when none. <see cref="CombatSystem.ModMoveBlockOf"/> answers the same tests for mods: keep the
-    /// two in step.
+    /// The clip index, progress and playback speed of the technique or crossbow pose the character plays, else of a mod's move
+    /// (<see cref="CombatSystem.ModMove"/>; not while carried or getting up); -1, 0 and 1 when none. <see cref="CombatSystem.ModMoveBlockOf"/> answers
+    /// the same tests for mods: keep the two in step.
     /// </summary>
-    (int Technique, float Progress) TechniqueOf(World world, CharacterId id, CharacterCold cold, float tickSeconds)
+    (int Technique, float Progress, float PlayRate) TechniqueOf(World world, CharacterId id, CharacterCold cold, float tickSeconds)
     {
         long tick = world.Tick;
         if (combat!.Playing(id, tick) is { } playing)
-            return (Library.IndexOfTechnique(playing.Technique.StringId), playing.Progress);
+        {
+            float rate = combat.TechniqueSpeed(world, id, cold, playing.Technique, playing.IsAttack);
+            return (Library.IndexOfTechnique(playing.Technique.StringId), playing.Progress, rate);
+        }
 
-        if (combat.RangedPoseOf(id, tick, tickSeconds) is { } pose) return RangedClip(pose, cold);
-        if (!cold.CarriedBy.IsNone || CharacterFacts.GettingUp(cold, tick)) return (-1, 0);
+        if (combat.RangedPoseOf(id, tick, tickSeconds) is { } pose)
+        {
+            var (clip, progress) = RangedClip(pose, cold);
+            return (clip, progress, 1);
+        }
 
-        return combat.ModMove(world, id, tick) is { } move ? (ModMoveClip(move), move.Progress) : (-1, 0);
+        if (!cold.CarriedBy.IsNone || CharacterFacts.GettingUp(cold, tick)) return (-1, 0, 1);
+
+        return combat.ModMove(world, id, tick) is { } move ? (ModMoveClip(move), move.Progress, 1) : (-1, 0, 1);
     }
 
     /// <summary>
@@ -903,6 +916,14 @@ public sealed class AnimationSystem(
     }
 
     /// <summary>
+    /// Whether the character sits on a chair or throne the AI seated it on. Its relocating clips do not move it (engine choice): the original's sit
+    /// task puts the body back on the seat's position whenever it runs (docs/game/ai-tasks.md "Sitting"), so a mod's sitting clip with
+    /// <c>relocates</c> leaves the sitter there. Moved, it left the seat for the ground under the floor, the seat standing in the hole it cuts in
+    /// the floor's mesh (#2024).
+    /// </summary>
+    static bool OnSeat(CharacterTask task, CharacterCold cold) => task == CharacterTask.Rest && cold.Ai?.SitClip is not null;
+
+    /// <summary>
     /// Whether the ground at (x, z) is within a step of <paramref name="y"/>, so that a root-motion step ending off the mesh is not over a drop or
     /// against a rise.
     /// </summary>
@@ -933,15 +954,24 @@ public sealed class AnimationSystem(
         if (unwalkable && walk.IsWalkable(c.Position.X, c.Position.Z, c.Position.Y))
             unwalkable = StepToSurface(walk, c.Position, moved, out made, out x, out z);
         // Standing where no surface is (pushed onto a mesh edge, in a hole), the end point cannot be worse: the move is made (the height follows
-        // the ground).
+        // the ground at hand, StepHeight).
         else unwalkable = false;
 
         var blocked = made != block.Step ? RootBlock.Wall : RootBlock.None;
         RootClamp?.Invoke(self, c.Position, wanted, unwalkable ? Vector2.Zero : made, blocked, unwalkable);
         if (unwalkable) return;
 
-        c.Position = new Vector3(x, walk.GroundHeight(x, z, c.Position.Y), z);
+        c.Position = new Vector3(x, StepHeight(walk, x, z, c.Position.Y), z);
     }
+
+    /// <summary>
+    /// The height a root-motion step ends at: the surface it stands on there, else the ground when that is within a step (bare terrain off the
+    /// mesh), else its own height <paramref name="y"/>. A hole furniture cuts in a raised floor has the terrain far under it, and a step made inside
+    /// it keeps the floor's height, as a walker leaving the hole does (<see cref="MovementSystem"/>'s placement; engine choice): following the ground
+    /// there put the character under the floor (#2024).
+    /// </summary>
+    static float StepHeight(IWalkability walk, float x, float z, float y) =>
+        walk.IsWalkable(x, z, y) || GroundNear(walk, x, z, y) ? walk.GroundHeight(x, z, y) : y;
 
     /// <summary>
     /// A root-motion step <paramref name="moved"/> from <paramref name="from"/> whose end point has no surface: the part of it that is kept
@@ -1754,20 +1784,31 @@ public sealed class AnimationSystem(
     }
 
     /// <summary>
-    /// Fades every layer towards its target, advances its time and drops the faded-out ones; returns the root motion of the relocating layers,
-    /// weighted.
+    /// Fades every layer towards its target, normalises the body halves' weights as Kenshi's layer managers do (<c>FUN_1405b5c30</c>), advances clip
+    /// times and drops the faded-out ones; returns the root motion of the relocating layers, weighted.
     /// </summary>
     Vector2 AdvanceLayers(CharacterAnimation a, int lift, float liftTime, int technique, in CombatView fight, float speed, float dt,
         AnimationLengths lengths)
     {
+        ushort wasFading = 0;
+        for (int k = 0; k < a.Count; k++)
+        {
+            ref var layer = ref a.Layers[k];
+            if (layer.Target <= 0 && layer.Weight > 0) wasFading |= (ushort)(1 << k);
+            var d = Library.Definitions[layer.Definition];
+            float play = layer.Definition == technique && fight.PlayRate > 0 ? fight.PlayRate : RateOf(layer.Definition, d.PlaySpeed);
+            float step = BlendStep(d, play, layer.Target > 0, a.Rate, speed) * dt;
+            layer.Weight = layer.Weight < layer.Target ? MathF.Min(layer.Weight + step, layer.Target) : MathF.Max(layer.Weight - step, layer.Target);
+        }
+
+        NormaliseWeights(a, wasFading);
+
         int kept = 0;
         var root = Vector2.Zero;
         for (int k = 0; k < a.Count; k++)
         {
             ref var layer = ref a.Layers[k];
             var d = Library.Definitions[layer.Definition];
-            float step = BlendStep(d, RateOf(layer.Definition, d.PlaySpeed), layer.Target > 0, a.Rate, speed) * dt;
-            layer.Weight = layer.Weight < layer.Target ? MathF.Min(layer.Weight + step, layer.Target) : MathF.Max(layer.Weight - step, layer.Target);
             float before = layer.Time;
             float length = lengths.Of(d.Clip);
             layer.Length = length;
@@ -1801,6 +1842,74 @@ public sealed class AnimationSystem(
         a.Count = kept;
         return root;
     }
+
+    /// <summary>
+    /// Normalises the upper/whole-body manager to 1 and the lower-body manager to 1 minus the whole-body weight (<c>FUN_1405b5c30</c>, <b>Verified</b>):
+    /// while fading layers remain, active layers keep their stepped weights (clamped to the cap) and fading layers scale to fill the rest, so a newly
+    /// started combat clip ramps smoothly from 0 instead of snapping to <c>total - fading</c>.
+    /// </summary>
+    void NormaliseWeights(CharacterAnimation a, ushort wasFading)
+    {
+        NormaliseHalf(a, wasFading, lower: false, 1);
+        float full = 0;
+        for (int k = 0; k < a.Count; k++)
+        {
+            var d = Library.Definitions[a.Layers[k].Definition];
+            if (d.Area == AnimationArea.All || d.IsAction && !d.Technique) full += a.Layers[k].Weight;
+        }
+
+        NormaliseHalf(a, wasFading, lower: true, MathF.Max(0, 1 - full));
+    }
+
+    /// <summary>
+    /// Normalises one layer manager (<paramref name="lower"/>: Manager 0, else Manager 1) to <paramref name="total"/> (<c>FUN_1405b5c30</c>).
+    /// </summary>
+    void NormaliseHalf(CharacterAnimation a, ushort wasFading, bool lower, float total)
+    {
+        float wanted = 0, fading = 0;
+        int fadingCount = 0;
+        for (int k = 0; k < a.Count; k++)
+        {
+            var d = Library.Definitions[a.Layers[k].Definition];
+            if (!InHalf(d, lower)) continue;
+            if (a.Layers[k].Target > 0) wanted += a.Layers[k].Weight;
+            else
+            {
+                fading += a.Layers[k].Weight;
+                if ((wasFading >> k & 1) != 0) fadingCount++;
+            }
+        }
+
+        if (wanted > 0)
+        {
+            float wantedScale = wanted > total || fadingCount == 0 ? total / wanted : 1;
+            float room = MathF.Max(0, total - wanted * wantedScale);
+            for (int k = 0; k < a.Count; k++)
+            {
+                if (!InHalf(Library.Definitions[a.Layers[k].Definition], lower)) continue;
+                if (a.Layers[k].Target > 0) a.Layers[k].Weight *= wantedScale;
+                else if (fadingCount > 0)
+                {
+                    a.Layers[k].Weight = fading > 0 ? a.Layers[k].Weight * (room / fading)
+                        : (wasFading >> k & 1) != 0 ? room / fadingCount : 0;
+                }
+            }
+
+            return;
+        }
+
+        if (fading <= total || fading <= 0) return;
+
+        float down = total / fading;
+        for (int k = 0; k < a.Count; k++)
+            if (InHalf(Library.Definitions[a.Layers[k].Definition], lower) && a.Layers[k].Target <= 0) a.Layers[k].Weight *= down;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="d"/> belongs to Manager 0 (<paramref name="lower"/> true) or Manager 1 (<paramref name="lower"/> false).
+    /// </summary>
+    static bool InHalf(AnimationDefinition d, bool lower) =>
+        lower ? d.Area == AnimationArea.Lower : d.Area is not (AnimationArea.Lower or AnimationArea.Overlay);
 
     /// <summary>
     /// Whether a layer fading out goes on playing (<c>FUN_1405b5c30</c>, the fading list: only a looping layer, +0x5d, advances; <b>Verified</b>).
@@ -2302,21 +2411,32 @@ public sealed class AnimationSystem(
                 AnimationArea.Overlay => 1,
                 _ => wanted ? upperWantedScale : upperFadingScale,
             };
-            into.Add(new AnimationLayer(d.Name, layer.Time, layer.Weight * scale) { Length = layer.Length, Definition = layer.Definition });
+            bool loops = d.Loop || d.Synchs && d.MoveSpeed != 0 || IsStrafe(d);
+            into.Add(new AnimationLayer(d.Name, layer.Time, layer.Weight * scale)
+            {
+                Length = layer.Length,
+                Definition = layer.Definition,
+                Loops = loops,
+            });
         }
         return into;
     }
 
     /// <summary>
-    /// The scales of a body half's wanted and fading layers for a total of <paramref name="total"/> (Kenshi's layer manager, <c>@ 1405b5c30</c>): the
-    /// wanted are scaled up to fill what the fading leave, then everything is scaled down if it is over the total.
+    /// The scales of a body half's wanted and fading layers for a total of <paramref name="total"/> (<c>FUN_1405b5c30</c>): while fading layers remain,
+    /// wanted layers keep their stepped weights (clamped to <paramref name="total"/>) and fading layers fill what is left; without fading layers,
+    /// wanted layers fill <paramref name="total"/>.
     /// </summary>
     static (float Wanted, float Fading) Fill(float wanted, float fading, float total)
     {
-        float wantedScale = wanted > 0 && total - fading > wanted ? (total - fading) / wanted : 1;
-        float sum = wanted * wantedScale + fading;
-        float down = sum > total && sum > 0 ? total / sum : 1;
-        return (wantedScale * down, down);
+        if (wanted > 0)
+        {
+            float wantedScale = wanted > total || fading <= 0 ? total / wanted : 1;
+            float fadingScale = fading > 0 ? MathF.Max(0, total - wanted * wantedScale) / fading : 1;
+            return (wantedScale, fadingScale);
+        }
+
+        return (1, fading > total && fading > 0 ? total / fading : 1);
     }
 
     #endregion
@@ -2352,6 +2472,12 @@ public readonly record struct CombatView(
     /// No technique, no hit, no hit reaction.
     /// </summary>
     public static readonly CombatView None = new(-1, 0, -1, false, false, null);
+
+    /// <summary>
+    /// The technique's playback speed in clip seconds per second (the layer's +0x40 in <c>FUN_1405b5c30</c>), used to scale its fade-in rate; 1 when
+    /// unset.
+    /// </summary>
+    public float PlayRate { get; init; } = 1;
 }
 
 /// <summary>

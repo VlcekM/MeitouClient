@@ -405,22 +405,23 @@ public sealed partial class CombatSystem
         int generation = prev[g].Generation;
         var look = world.SystemOf<AggroSystem>();
         var senses = new TurretSenses(look, look?.SensesOf(g), this);
-        var choice = new TurretChoice(world, Towns, _read, t, g, gc, at, range, facing, generation, found, senses);
+        var shootAt = ShootAt.TargetOf(gc);
+        int ordered = !shootAt.IsNone && table.TryResolveNext(shootAt, out int o) && prev[o].Alive ? o : -1;
+        var choice = new TurretChoice(world, Towns, _read, t, g, gc, at, range, facing, generation, found, senses, this, ordered);
 
         // Shoot At (FUN_140437f40, Verified): the ordered target is taken while it scores above 0 (closeness x arc: in range and not blocked) and the
         // gunner does not regard it as friendly; otherwise the gunner chooses as it always does this tick, the order going on. A target out of range
         // still scores 0.001 (kept, never fired at); one blocked (inside elsewhere) scores 0.
-        var shootAt = ShootAt.TargetOf(gc);
-        if (!shootAt.IsNone)
+        if (ordered >= 0)
         {
             var talk = world.SystemOf<Dialogue.DialogueSystem>();
-            if (table.TryResolveNext(shootAt, out int ordered) && prev[ordered].Alive
-                && choice.Score(ordered, TurretFormulas.FullRange, current) > 0 && (talk is null || !talk.RegardsFriendly(world, g, ordered)))
+            if (choice.Filtered(ordered, choice.Score(ordered, TurretFormulas.FullRange, current), current) > 0
+                && (talk is null || !talk.RegardsFriendly(world, g, ordered)))
                 return ordered;
         }
 
         // The current target is dropped when it no longer scores.
-        if (current >= 0 && choice.Score(current, TurretFormulas.FullRange, current) <= 0) current = -1;
+        if (current >= 0 && choice.Filtered(current, choice.Score(current, TurretFormulas.FullRange, current), current) <= 0) current = -1;
 
         int best = choice.BestEnemy(Relations, current, out float bestScore);
         if (best < 0) best = current;
@@ -445,7 +446,8 @@ public sealed partial class CombatSystem
         var prev = table.Previous;
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
         if (table.TryResolveNext(shootAt, out int ordered) && prev[ordered].Alive && !ScoresZero(world, towns, gc, ordered)
-            && !CharacterFacts.TargetDown(table.Cold(ordered)) && (talk is null || !talk.RegardsFriendly(world, g, ordered)))
+            && !CharacterFacts.TargetDown(table.Cold(ordered)) && (talk is null || !talk.RegardsFriendly(world, g, ordered))
+            && world.CombatEngageFilters.Allows(world, g, ordered, EngageKind.Choice, true, false))
             return ordered;
 
         return -1;
@@ -469,10 +471,11 @@ public sealed partial class CombatSystem
     /// One turret's choice among its <paramref name="found"/> candidates (<see cref="ChooseTurretTarget"/>): gunner <paramref name="g"/>
     /// (<paramref name="gc"/>, of <paramref name="generation"/>) at <paramref name="at"/>, the turret <paramref name="t"/> facing
     /// <paramref name="facing"/> with the gun's <paramref name="range"/>, <paramref name="read"/> the last tick's combat slots and
-    /// <paramref name="towns"/> the population data (the diplomats' biomes), <paramref name="senses"/> the gunner's.
+    /// <paramref name="towns"/> the population data (the diplomats' biomes), <paramref name="senses"/> the gunner's, <paramref name="fights"/> the
+    /// combat system and <paramref name="ordered"/> the Shoot At target (-1 none).
     /// </summary>
     readonly struct TurretChoice(World world, PopulationData? towns, CombatSlot[] read, TurretState t, int g, CharacterCold gc, Vector3 at,
-        float range, Vector3 facing, int generation, List<int> found, TurretSenses senses)
+        float range, Vector3 facing, int generation, List<int> found, TurretSenses senses, CombatSystem fights, int ordered)
     {
         /// <summary>
         /// The score of candidate <paramref name="o"/> (<c>FUN_140435d70</c>) at <paramref name="rangeFactor"/> x the range, + 0.1 when it is the
@@ -504,6 +507,22 @@ public sealed partial class CombatSystem
         }
 
         /// <summary>
+        /// <paramref name="s"/>, candidate <paramref name="o"/>'s score as its pass weighs it, after the mods' filters: 0 when an engagement filter
+        /// refuses it (<see cref="EngageKind.Choice"/>, the player's pick when it is the Shoot At target), else the target score filters' answer
+        /// (<see cref="TargetChoiceKind.Turret"/>). A score of 0 or less is not asked; without a filter nothing is.
+        /// </summary>
+        public float Filtered(int o, float s, int current)
+        {
+            if (s <= 0) return s;
+            if (!world.CombatEngageFilters.Allows(world, g, o, EngageKind.Choice, o == ordered, false)) return 0;
+            if (!world.TargetScoreFilters.Active) return s;
+
+            var oc = world.Characters.Cold(o)!;
+            var candidate = fights.CandidateOf(world, g, gc, current, o, oc, fights.AttackerCount(world, o), false);
+            return world.TargetScoreFilters.Pass(world, g, o, TargetChoiceKind.Turret, candidate, s) ?? s;
+        }
+
+        /// <summary>
         /// The first pass: the entries the gunner's senses tag ENEMY (without senses: the faction relations, or anyone fighting it; another faction
         /// without relations), the current target x 1.5 again. Returns the best above <see cref="TurretFormulas.MinScore"/>, -1 for none, and its
         /// score.
@@ -525,6 +544,7 @@ public sealed partial class CombatSystem
 
                 float s = Score(o, TurretFormulas.FullRange, current) * seen;
                 if (o == current) s *= 1.5f;
+                s = Filtered(o, s, current);
                 if (s > bestScore) (best, bestScore) = (o, s);
             }
 
@@ -557,7 +577,7 @@ public sealed partial class CombatSystem
                 var faction = relations.Factions[oc.Faction];
                 if (!SquadAiRules.ShootsFirstAt(options, (int)faction.FundamentalType, faction.DefaultRelation)) continue;
 
-                float s = Score(o, TurretFormulas.ShootFirstRange, current) * seen;
+                float s = Filtered(o, Score(o, TurretFormulas.ShootFirstRange, current) * seen, current);
                 if (s > bestScore) (best, bestScore) = (o, s);
             }
 
@@ -584,7 +604,7 @@ public sealed partial class CombatSystem
                 if (!hostile && !attacksFriend || !senses.Holds(table, o, SenseTag.Neutral, out float seen)) continue;
                 if (!senses.Threatens(world, gc, oc, o)) continue;
 
-                float s = Score(o, TurretFormulas.FullRange, current) * seen;
+                float s = Filtered(o, Score(o, TurretFormulas.FullRange, current) * seen, current);
                 if (s > bestScore) (best, bestScore) = (o, s);
             }
 
@@ -730,7 +750,7 @@ public sealed partial class CombatSystem
         var tc = world.Characters.Cold(target);
         if (tc?.Medical is not { } med || med.Incapacitated || med.PlayingDead || !tc.CarriedBy.IsNone) return true;
         if (tc.InSomething != global::Meitou.Simulation.Locks.HeldState.None) return true;
-        if (!(gunner.IsPlayer || world.Player.Faction >= 0 && gunner.Faction == world.Player.Faction) && med.Prone) return true;
+        if (!world.Player.Includes(gunner) && med.Prone) return true;
 
         return SparedDiplomat(world, towns, gunner, target, tc);
     }
@@ -744,7 +764,7 @@ public sealed partial class CombatSystem
     static bool SparedDiplomat(World world, PopulationData? towns, CharacterCold gunner, int target, CharacterCold tc)
     {
         var at = world.Characters.Previous[target].Position;
-        bool withPlayer = Aggro.AggroSystem.PlayerSide(world, gunner);
+        bool withPlayer = world.Player.Includes(gunner);
 
         return CharacterFacts.DiplomaticStatus(tc, at, towns, !withPlayer) && Ai.TaskAggression.OfGoal(tc) <= 0;
     }

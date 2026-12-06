@@ -659,7 +659,10 @@ public static class StandardSystems
             {
                 var library = _o.AnimationLibrary ?? AnimationLibrary.FromDatabase(_data.Db);
                 var lengths = _o.AnimationLengths ?? new AnimationLengths();
-                var animation = new AnimationSystem(library, lengths, _o.AnimationBlendRate ?? 4, _combat) { Rigs = _o.Ragdolls };
+                var animation = new AnimationSystem(library, lengths, _o.AnimationBlendRate ?? _data.Bodies.Constants.AnimationBlendRate, _combat)
+                {
+                    Rigs = _o.Ragdolls
+                };
                 if (library.IndexOf("stonemine") is >= 0 and var mine)
                 {
                     _bashCycle = lengths.Of(library.Definitions[mine].Clip) / (library.Definitions[mine].PlaySpeed > 0

@@ -41,7 +41,7 @@ sealed class ScreenshotScenes(GameHost host)
                 host.Session.World.Commands.Enqueue(new Simulation.Trading.OpenTrade(leader.Id, trader.Id) { Tick = host.Session.World.Tick });
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
-            host.UpdateNav(wait: true);
+            host.NavStreamer.UpdateNav(wait: true);
         }
         Console.WriteLine(host.Session.CurrentSnapshot.Trade is { } t
             ? $"showcase  trading with {t.TraderName}: {t.Stock.Count} stock items"
@@ -50,7 +50,7 @@ sealed class ScreenshotScenes(GameHost host)
         if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == leader.Id) is { } walker)
         {
             host.Session.Camera.MovePivot(new Vector2(walker.Position.X, walker.Position.Z));
-            host.ApplyCamera(host.Session.Camera.Current);
+            host.CameraSync.ApplyCamera(host.Session.Camera.Current);
         }
         return true;
     }
@@ -89,7 +89,7 @@ sealed class ScreenshotScenes(GameHost host)
                 }
                 host.Session.Tick();
                 host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
-                host.UpdateNav(wait: true);
+                host.NavStreamer.UpdateNav(wait: true);
                 foreach (string message in host.Session.World.TakeMessages())
                 {
                     Console.WriteLine($"message   {message}");
@@ -112,7 +112,7 @@ sealed class ScreenshotScenes(GameHost host)
         if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == leader.Id) is { } walker)
         {
             host.Session.Camera.MovePivot(new Vector2(walker.Position.X, walker.Position.Z));
-            host.ApplyCamera(host.Session.Camera.Current);
+            host.CameraSync.ApplyCamera(host.Session.Camera.Current);
         }
         return true;
     }
@@ -154,7 +154,7 @@ sealed class ScreenshotScenes(GameHost host)
         {
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);   // one control tick of real time, at speed 1
-            host.UpdateNav(wait: true);
+            host.NavStreamer.UpdateNav(wait: true);
             host.Duel.DuelHoldClock();
             if (host.Player is not null) host.Duel.DuelFrame(false);   // the duel's laps run on in a long still too
             host.Battle.BattleFrame();
@@ -164,13 +164,13 @@ sealed class ScreenshotScenes(GameHost host)
         if (host.Population is not null)
             foreach (var line in host.Population.TakeTownLog()) Console.WriteLine($"town      {line}");
         host.Sandbox.SandboxFollowCamera();
-        host.ApplyCamera(host.Session.Camera.Current);
+        host.CameraSync.ApplyCamera(host.Session.Camera.Current);
         if (host.GameOptions.TitlePreview && host.Player is not null) host.TitleScreen.ApplyTitleCamera();
         // After a walk (--move-to) the picture is of where the leader got to.
         if (host.GameOptions.MoveTo is not null && host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is { } walker)
         {
             host.Session.Camera.MovePivot(new Vector2(walker.Position.X, walker.Position.Z));
-            host.Camera.Target = host.DrawnPosition(walker);
+            host.Camera.Target = host.Characters.DrawnPosition(walker);
         }
         host.BuildingSync.UpdateBuildings();   // the sites of a loaded save or a started game, before the objects settle
         host.Gpu.Streamer?.Settle(host.Camera.Eye);
@@ -190,7 +190,7 @@ sealed class ScreenshotScenes(GameHost host)
         using var display = new VulkanDisplay(null, vsync: false, dlss: true);
         host.Streamline = display.Streamline;
         host.Ngx = display.Ngx;
-        host.Boot(display, interactive: false);
+        host.BootHost.Boot(display, interactive: false);
         PrepareStill(display.Context);
         var context = display.Context;
         int w = host.WorldOptions.Width, h = host.WorldOptions.Height;
@@ -201,11 +201,11 @@ sealed class ScreenshotScenes(GameHost host)
         // a temporal upscaler converges first
         for (int i = 0; i < host.Gpu.Post.WarmupFrames; i++)
         {
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             display.EndFrame();
         }
 
-        host.DrawWorld(w, h);
+        host.FrameRunner.DrawWorld(w, h);
         display.EndFrame();
         using var overlay = DebugOverlay.TryCreate(context, host.Assets.Find);
         if (overlay is not null)
@@ -282,7 +282,7 @@ sealed class ScreenshotScenes(GameHost host)
 
         if (panelName == "building")
         {
-            host.UpdateView(w, h);
+            host.CameraSync.UpdateView(w, h);
             host.Player.ShowUiPanel("building");
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
         }
@@ -293,9 +293,9 @@ sealed class ScreenshotScenes(GameHost host)
             || host.CharacterEditor.Bar.EditorBar is not null && !host.CharacterEditor.Bar.EditorBarReady
             || host.Gpu.Objects is { PendingBuildingIcons: > 0 } || host.Player.ItemCells.PendingIconFiles > 0); frames++)
         {
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             overlay.Target = target;
-            host.UpdateView(w, h);
+            host.CameraSync.UpdateView(w, h);
             if (host.GameOptions.TitlePreview) host.Player.Frontend.ShowTitle();
             else if (showPanel)
                 host.Player.ShowUiPanel(panelName is "hud-expanded" or "edited" ? null : panelName, panelName == "hud-expanded");
@@ -303,11 +303,11 @@ sealed class ScreenshotScenes(GameHost host)
             display.EndFrame();
             Thread.Sleep(5);
         }
-        host.DrawWorld(w, h);
+        host.FrameRunner.DrawWorld(w, h);
         if (overlay is not null)
         {
             overlay.Target = target;
-            host.UpdateView(w, h);
+            host.CameraSync.UpdateView(w, h);
             if (host.GameOptions.TitlePreview) host.Player.Frontend.ShowTitle();
             else if (showPanel)
                 host.Player.ShowUiPanel(panelName is "hud-expanded" or "edited" ? null : panelName, panelName == "hud-expanded");
@@ -329,7 +329,7 @@ sealed class ScreenshotScenes(GameHost host)
     void PickCheck()
     {
         if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is { } me
-            && host.Player.Project(host.DrawnPosition(me) + new Vector3(0, 1, 0)) is { } px)
+            && host.Player.Project(host.Characters.DrawnPosition(me) + new Vector3(0, 1, 0)) is { } px)
         {
             var picked = host.Player.Picking.Pick(px);
             var ray = host.Player.Ray(px + new Vector2(0, 60));
@@ -476,7 +476,7 @@ sealed class ScreenshotScenes(GameHost host)
         // The spawned enemies' faction (the first one hostile to the player) need not be the town's enemy: the scene sets them at war, so
         // its guards see enemies.
         AdvanceScene(2);
-        int town = host.PopData is { } pd && bestSite >= 0 && bestSite < pd.SiteFactions.Count ? pd.SiteFactions[bestSite] : -1;
+        int town = host.PopData is { } pd ? pd.FactionOfSite(bestSite) : -1;
         var spawned = host.Session.CurrentSnapshot.Characters.Where(c => !c.IsPlayer
             && Vector2.Distance(new Vector2(c.Position.X, c.Position.Z), spot) < 80).ToList();
         if (town >= 0 && spawned.Count > 0 && host.PopData is { } rel)
@@ -518,7 +518,7 @@ sealed class ScreenshotScenes(GameHost host)
         {
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
-            host.UpdateNav(wait: true);
+            host.NavStreamer.UpdateNav(wait: true);
         }
     }
 
@@ -576,15 +576,15 @@ sealed class ScreenshotScenes(GameHost host)
                 host.Session.Camera.MovePivot(new Vector2(p.X, p.Z));
                 host.Camera.Target = p;
             }
-            host.ApplyCamera(host.Session.Camera.Current);
+            host.CameraSync.ApplyCamera(host.Session.Camera.Current);
             host.BuildingSync.UpdateBuildings();
             host.Gpu.Characters?.Settle(host.Camera.Eye);
             host.Gpu.Objects?.Settle(host.Camera.Eye);
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             if (overlay is not null)
             {
                 overlay.Target = target;
-                host.UpdateView(w, h);
+                host.CameraSync.UpdateView(w, h);
                 if (scene == "menu" && lead is not null && !host.Player.ContextMenuWindow.OpenSceneMenu(SceneMenus[f], lead.Position))
                     Console.WriteLine($"scene     menu {SceneMenus[f]}: none on screen");
                 host.Player.Draw(overlay, w, h);
@@ -619,9 +619,9 @@ sealed class ScreenshotScenes(GameHost host)
             setup?.Invoke();
             for (int f = 0; f < 40; f++)   // the menu's open and tab animations settle
             {
-                host.DrawWorld(w, h);
+                host.FrameRunner.DrawWorld(w, h);
                 overlay.Target = target;
-                host.UpdateView(w, h);
+                host.CameraSync.UpdateView(w, h);
                 host.Player.Draw(overlay, w, h);
                 menu.Draw(w, h);
                 display.EndFrame();
@@ -668,11 +668,11 @@ sealed class ScreenshotScenes(GameHost host)
             string name = menu.LookPresets.ShowcaseLook(i);
             for (int f = 0; f < Math.Max(host.Gpu.Post!.WarmupFrames, 8); f++)
             {
-                host.DrawWorld(w, h);
+                host.FrameRunner.DrawWorld(w, h);
                 display.EndFrame();
             }
 
-            host.DrawWorld(w, h);
+            host.FrameRunner.DrawWorld(w, h);
             display.EndFrame();
             display.Context.Finish();
             string output = Path.Combine(Path.GetDirectoryName(host.WorldOptions.Screenshot!) ?? "",

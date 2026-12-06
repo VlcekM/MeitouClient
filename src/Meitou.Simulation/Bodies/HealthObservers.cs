@@ -91,7 +91,7 @@ sealed class HealthWatch
 /// <see cref="HealthChangeKind.Other"/> and tells everything in slot order, so the order never depends on the thread count. Nothing is looked at
 /// without an observer.
 /// </summary>
-sealed class HealthObservers
+sealed class HealthObservers : IHookHolder
 {
     /// <summary>
     /// The registered observers.
@@ -106,12 +106,12 @@ sealed class HealthObservers
     /// <summary>
     /// Registers <paramref name="system"/> when it is an observer.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled observers to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Before a step of a known kind changes the character in <paramref name="slot"/>: what changed it since it was last seen is noted as
@@ -180,18 +180,6 @@ sealed class HealthObservers
     /// </summary>
     void Observe(World world, in HealthChange change)
     {
-        for (int i = 0; i < _hooks.Count; i++)
-        {
-            if (!_hooks.Enabled(i)) continue;
-
-            try
-            {
-                _hooks[i].HealthChanged(world, change);
-            }
-            catch (Exception e)
-            {
-                _hooks.Threw(i, e);
-            }
-        }
+        _hooks.Notify(world, change, static (hook, w, in value) => hook.HealthChanged(w, value));
     }
 }

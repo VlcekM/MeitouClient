@@ -101,9 +101,9 @@ public class FarmPanelTests
 
         Assert.Equal(new[] { "Growing", "Plant Condition", "Number of Plants" }, rows.Select(r => r.Name));
         Assert.Equal(new[] { "50%", "75%", "22" }, rows.Select(r => r.Value));
-        Assert.Equal(0.5f, rows[0].Yellow, 5);
-        Assert.Equal(0.75f, rows[1].Yellow, 5);
-        Assert.Equal(0.88f, rows[2].Yellow, 5);
+        Assert.Equal(0.5f, rows[0].Green, 5);
+        Assert.Equal(0.75f, rows[1].Green, 5);
+        Assert.Equal(0.88f, rows[2].Green, 5);
     }
 
     /// <summary>
@@ -126,7 +126,7 @@ public class FarmPanelTests
         }
 
         Assert.Equal(expected, rows[3].Value);
-        Assert.Equal(watered, rows[3].Yellow > 0);
+        Assert.Equal(watered, rows[3].Green > 0);
     }
 
     /// <summary>

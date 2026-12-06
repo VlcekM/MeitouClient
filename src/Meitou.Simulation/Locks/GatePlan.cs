@@ -202,8 +202,8 @@ sealed class GatePlan : IPlanWorld
     }
 
     /// <summary>
-    /// 122's finder: the gate (the first one on the route to the target, <c>FUN_1402ebdd0</c>; engine reading: the nearest of the equally good).
-    /// 270's (<c>FUN_1405a3f60</c>): the same gate first, else the wall of the attacker's region the caller picked
+    /// 122's finder: the gate (the first one on the route to the target that is not open, <c>FUN_1402ebdd0</c>; engine reading: the nearest of the
+    /// equally good). 270's (<c>FUN_1405a3f60</c>): the same gate first, else the wall of the attacker's region the caller picked
     /// (<see cref="LockSystem.NearestWall"/>).
     /// </summary>
     public PlanTarget Find(TaskDataRow row, in PlanTarget target)

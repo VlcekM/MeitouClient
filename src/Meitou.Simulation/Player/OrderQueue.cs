@@ -688,7 +688,7 @@ public static class PlayerOrders
     static void Show(World world, int slot, in OrderCheck check)
     {
         var cold = world.Characters.Cold(slot)!;
-        bool says = DestinationAccess.PlayerSide(world, cold) && !Factions.SquadRegistry.IsAnimal(cold);
+        bool says = world.Player.Includes(cold) && !Factions.SquadRegistry.IsAnimal(cold);
         if (check.Why is not { } why || !says) return;
 
         if (check.Posted) world.Post(why);
@@ -774,7 +774,8 @@ public static class PlayerOrders
         if (q.Front is not { } front || front.Started && !Runs(world, slot, front)) return null;
 
         bool running = front.Started;
-        bool ends = running && (ListTests.OrderDone(world, slot, front, true) || RowEnds(world, slot, front));
+        bool ends = running && (ListTests.OrderDone(world, slot, front, true) || RowEnds(world, slot, front)
+            || FollowerSelfDefence.Ends(world, slot, front));
         if (ends) return (front, true);
 
         bool leaves = OrderDesire.Of(world, slot, front) is <= 0 || !running && ListTests.OrderDone(world, slot, front, false);

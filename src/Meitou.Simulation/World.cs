@@ -143,6 +143,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly List<ITickSystem> _systems;
     /// <summary>
+    /// The code mod hooks' holders: every system is registered with each, and their faults hashed, in this order.
+    /// </summary>
+    readonly IHookHolder[] _hookHolders;
+    /// <summary>
     /// The worker threads of the parallel phases.
     /// </summary>
     readonly WorkerPool _pool;
@@ -240,49 +244,21 @@ public sealed partial class World : IDisposable
         _projectiles = this._systems.OfType<IProjectileSource>().FirstOrDefault();
         _trades = this._systems.OfType<Trading.ITradeSource>().FirstOrDefault();
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
+        Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
         Claims.Configure(settings.TickSeconds);
-        for (int k = 0; k < this._systems.Count; k++)
-        {
-            RegisterCombatHitObserver(this._systems[k], k);
-            CombatHitFilters.Register(this._systems[k], k);
-            TradePriceFilters.Register(this._systems[k], k);
-            TradeObservers.Register(this._systems[k], k);
-            CombatSpeedFilters.Register(this._systems[k], k);
-            ArmourFilters.Register(this._systems[k], k);
-            CombatDefenceObservers.Register(this._systems[k], k);
-            StorageFilters.Register(this._systems[k], k);
-            StoragePriorities.Register(this._systems[k], k);
-            ItemUseObservers.Register(this._systems[k], k);
-            GoodsTakenObservers.Register(this._systems[k], k);
-            TownSwitchObservers.Register(this._systems[k], k);
-            RaidObservers.Register(this._systems[k], k);
-            RelationObservers.Register(this._systems[k], k);
-            DeathObservers.Register(this._systems[k], k);
-            PlatoonObservers.Register(this._systems[k], k);
-            OffscreenFightRules.Register(this._systems[k], k);
-            ExperienceFilters.Register(this._systems[k], k);
-            CrimeObservers.Register(this._systems[k], k);
-            BountyPaymentObservers.Register(this._systems[k], k);
-            NeedRateFilters.Register(this._systems[k], k);
-            HealthObservers.Register(this._systems[k], k);
-            StateObservers.Register(this._systems[k], k);
-            DialogueChoiceObservers.Register(this._systems[k], k);
-            RemovalVetoes.Register(this._systems[k], k);
-            ItemCreatedObservers.Register(this._systems[k], k);
-            CombatEngageFilters.Register(this._systems[k], k);
-            BlowReactionFilters.Register(this._systems[k], k);
-            CombatDefenceFilters.Register(this._systems[k], k);
-            ArrangeFilters.Register(this._systems[k], k);
-            TargetScoreFilters.Register(this._systems[k], k);
-            DitchItemFilters.Register(this._systems[k], k);
-            BedFilters.Register(this._systems[k], k);
-            InventoryAccessFilters.Register(this._systems[k], k);
-            JobScoreFilters.Register(this._systems[k], k);
-            PartMaxFilters.Register(this._systems[k], k);
-        }
+        _hookHolders =
+        [
+            CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
+            CombatDefenceObservers, StorageHooks, ItemUseObservers, GoodsTakenObservers, TownSwitchObservers,
+            RaidObservers, RelationObservers, DeathObservers, PlatoonObservers, OffscreenFightRules, ExperienceFilters,
+            CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
+            RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
+            TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
+        ];
+        for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
         foreach (var owner in this._systems.OfType<IDecisionOwner>()) Decisions.RegisterFrom(owner);
         BindChooser();
@@ -418,10 +394,12 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// Tells every <see cref="IWorldReady"/> system, in system order, that the world is ready to run (<paramref name="fromSave"/>: loaded from a
     /// save, else a new game); one that throws is logged and the rest are still told, and a mod's is stopped with the player's notice
-    /// (<see cref="ModSystemFaults.Fault"/>). Between ticks, before the first.
+    /// (<see cref="ModSystemFaults.Fault"/>). Between ticks, before the first. The saved status effects' modifier terms are put back first
+    /// (<see cref="Bodies.StatusEffects.SetTerms(World)"/>), so the systems see them.
     /// </summary>
     public void TellReady(bool fromSave)
     {
+        Bodies.StatusEffects.SetTerms(this);
         for (int k = 0; k < _systems.Count; k++)
         {
             if (_systems[k] is not IWorldReady ready) continue;
@@ -509,6 +487,17 @@ public sealed partial class World : IDisposable
     /// whose leader woke on a shoulder waits for good (docs/game/carry-loot.md "Goal 169", #1702).
     /// </summary>
     public bool WokenCarryFix { get; set; } = true;
+    /// <summary>
+    /// The player's awake characters fight a kidnapper (an NPC whose lists weigh goal 254) carrying one of them off, once they sense it (Fixes settings,
+    /// Meitou; <see cref="Kidnap.KidnapRescue"/>); off, nobody reacts, as in the game (docs/game/carry-loot.md "The kidnap victim flag", #2057).
+    /// </summary>
+    public bool KidnapRescueFix { get; set; } = true;
+    /// <summary>
+    /// A player character's follow order ends when the follower itself is under melee attack, so it fights back (Fixes settings, Meitou;
+    /// <see cref="Ai.FollowerSelfDefence"/>); off, only an attack on the followed character ends it, as in the game (docs/game/ai-tasks.md
+    /// "Precedence", #2062).
+    /// </summary>
+    public bool FollowerDefenceFix { get; set; } = true;
     /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose, no hurt-part hold over it (Fixes settings, Meitou); off, it holds its wounds
     /// there as the game does (docs/animation.md "Injury holds").
@@ -598,6 +587,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool TalkOverStarterFix { get; set; } = true;
     /// <summary>
+    /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
+    /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
+    /// Tower of the Dust King) stays where it was freed (docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
+    /// </summary>
+    public bool FreedThanksFix { get; set; } = true;
+    /// <summary>
     /// Hunger drain stops at a character's free-food floor (<see cref="Bodies.MedicalContext.HoldHungerFloor"/>; Fixes settings, Meitou, #756,
     /// #1931) instead of dipping below it on one tick and bouncing back on the next, so a slave at 100 hunger does not flicker between Starving and
     /// Hungry or Wounded (docs/optional-fixes.md "Slave hunger flickers at the floor").
@@ -625,6 +620,12 @@ public sealed partial class World : IDisposable
     /// settings, Meitou, on by default); off, it goes back, as in the game (docs/game/ui-screens.md "Over no window").
     /// </summary>
     public bool DropFromLoot { get; set; } = true;
+    /// <summary>
+    /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
+    /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
+    /// (docs/game/buildings-production.md "NPC town machines").
+    /// </summary>
+    public bool FullHaulLoads { get; set; } = true;
     /// <summary>
     /// The player: faction, money, selection.
     /// </summary>
@@ -692,14 +693,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Combat.CombatDefenceObservers CombatDefenceObservers { get; } = new();
     /// <summary>
-    /// The systems asked about a storage the game picks for a character (<see cref="Items.IStorageFilter"/>).
+    /// The systems asked about a storage the game picks for a character: filters and priority systems (<see cref="Items.IStorageFilter"/>,
+    /// <see cref="Items.IStoragePriority"/>).
     /// </summary>
-    internal Items.StorageFilters StorageFilters { get; } = new();
+    internal Items.StorageHooks StorageHooks { get; } = new();
 
-    /// <summary>
-    /// The systems asked how much a character prefers a storage the game picks for it (<see cref="Items.IStoragePriority"/>).
-    /// </summary>
-    internal Items.StoragePriorities StoragePriorities { get; } = new();
     /// <summary>
     /// The systems observing changed faction relations (<see cref="IRelationChangeObserver"/>).
     /// </summary>
@@ -828,6 +826,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Ground.WorldTerrain Terrain { get; } = new();
     /// <summary>
+    /// The map patches in force (docs/game/map-patches.md): ground paint, biomes and areas, set by <see cref="Ground.SetMapPatch"/> and kept with the
+    /// save.
+    /// </summary>
+    public Ground.WorldMaps Maps { get; } = new();
+    /// <summary>
     /// The values code mods set on their world states (docs/modding.md "World states"), to read; null until the first, so a world without one is the
     /// game's. Values are set only through the claimed <see cref="ModWorldState"/> handles.
     /// </summary>
@@ -939,12 +942,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Items.StoragePriority StorageRank(CharacterId who, string storage, Items.StorageUse use, string? record)
     {
-        if (StorageFilters.Active && !StorageFilters.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
+        if (!StorageHooks.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
 
         var own = OwnStorageLevels && Machines.Find(storage) is { } m ? m.PriorityFor(use) : Items.StoragePriority.Normal;
         if (own == Items.StoragePriority.Forbidden) return own;
 
-        var modded = StoragePriorities.Of(this, who, storage, use, record);
+        var modded = StorageHooks.Of(this, who, storage, use, record);
         return modded == Items.StoragePriority.Forbidden || own == Items.StoragePriority.Normal ? modded : own;
     }
 
@@ -960,7 +963,7 @@ public sealed partial class World : IDisposable
     /// nearest-first shortcuts.
     /// </summary>
     internal bool StorageMayOutrank(Items.StoragePriority best) =>
-        (StoragePriorities.Active || OwnStorageLevels) && best < Items.StoragePriority.Critical;
+        (StorageHooks.Ranks || OwnStorageLevels) && best < Items.StoragePriority.Critical;
 
     /// <summary>
     /// Whether the storages' own put and take levels rank the searches: the host allows them and some storage has one.
@@ -1108,47 +1111,21 @@ public sealed partial class World : IDisposable
         _trades ??= system as Trading.ITradeSource;
         _dialogues ??= system as Dialogue.IDialogueSource;
         _ragdolls ??= system as Ragdolls.IRagdollSource;
-        RegisterCombatHitObserver(system, _systems.Count - 1);
-        CombatHitFilters.Register(system, _systems.Count - 1);
-        TradePriceFilters.Register(system, _systems.Count - 1);
-        TradeObservers.Register(system, _systems.Count - 1);
-        CombatSpeedFilters.Register(system, _systems.Count - 1);
-        ArmourFilters.Register(system, _systems.Count - 1);
-        CombatDefenceObservers.Register(system, _systems.Count - 1);
-        StorageFilters.Register(system, _systems.Count - 1);
-        StoragePriorities.Register(system, _systems.Count - 1);
-        ItemUseObservers.Register(system, _systems.Count - 1);
-        GoodsTakenObservers.Register(system, _systems.Count - 1);
-        TownSwitchObservers.Register(system, _systems.Count - 1);
-        RelationObservers.Register(system, _systems.Count - 1);
-        DeathObservers.Register(system, _systems.Count - 1);
-        PlatoonObservers.Register(system, _systems.Count - 1);
-        OffscreenFightRules.Register(system, _systems.Count - 1);
-        ExperienceFilters.Register(system, _systems.Count - 1);
-        CrimeObservers.Register(system, _systems.Count - 1);
-        BountyPaymentObservers.Register(system, _systems.Count - 1);
-        NeedRateFilters.Register(system, _systems.Count - 1);
-        HealthObservers.Register(system, _systems.Count - 1);
-        StateObservers.Register(system, _systems.Count - 1);
-        DialogueChoiceObservers.Register(system, _systems.Count - 1);
-        RemovalVetoes.Register(system, _systems.Count - 1);
-        ItemCreatedObservers.Register(system, _systems.Count - 1);
-        CombatEngageFilters.Register(system, _systems.Count - 1);
-        BlowReactionFilters.Register(system, _systems.Count - 1);
-        CombatDefenceFilters.Register(system, _systems.Count - 1);
-        ArrangeFilters.Register(system, _systems.Count - 1);
-        TargetScoreFilters.Register(system, _systems.Count - 1);
-        DitchItemFilters.Register(system, _systems.Count - 1);
-        BedFilters.Register(system, _systems.Count - 1);
-        InventoryAccessFilters.Register(system, _systems.Count - 1);
-        JobScoreFilters.Register(system, _systems.Count - 1);
-        PartMaxFilters.Register(system, _systems.Count - 1);
+        RegisterHooks(system, _systems.Count - 1);
         RegisterTasks(system, _systems.Count - 1);
         if (system is IDecisionOwner owner) Decisions.RegisterFrom(owner);
         Ai.ChooserRegistry.Collect(this, system, _systems.Count - 1, Extensions(), [], goalsOpen: false);
         if (DecidesAfter(system)) _decideAfter = _systems.Count - 1;
         WatchCharacters();
         Platoons.SetNoting(PlatoonObservers.Active);
+    }
+
+    /// <summary>
+    /// Registers <paramref name="system"/>, at <paramref name="systemIndex"/>, with every code mod hook's holder.
+    /// </summary>
+    void RegisterHooks(ITickSystem system, int systemIndex)
+    {
+        foreach (var holder in _hookHolders) holder.Register(system, systemIndex);
     }
 
     /// <summary>
@@ -1304,17 +1281,18 @@ public sealed partial class World : IDisposable
 
     /// <summary>
     /// Applies the terrain commands among <paramref name="due"/> and moves the characters standing on the ground they changed with it
-    /// (<see cref="Ground.WorldTerrain.MoveStanding"/>). Serial phases only.
+    /// (<see cref="Ground.WorldTerrain.MoveStanding"/>), then the map commands (<see cref="Ground.WorldMaps.Take"/>). Serial phases only.
     /// </summary>
     void TakeTerrain(IReadOnlyList<SimCommand> due)
     {
         var before = Terrain.Patches;
         Terrain.Take(due);
         Terrain.MoveStanding(Characters, before);
+        Maps.Take(due);
     }
 
     /// <summary>
-    /// Phase 1: the due commands (the terrain patches first, so every system reads the ground they make), then each system's inputs.
+    /// Phase 1: the due commands (the terrain and map patches first, so every system reads the ground they make), then each system's inputs.
     /// </summary>
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
@@ -1797,6 +1775,9 @@ public sealed partial class World : IDisposable
         // only once a terrain patch is in force
         ("terrain patches", static (World w, ref StateHasher h) => { if (w.Terrain.Any) w.Terrain.Hash(ref h); }),
 
+        // only once a map patch is in force
+        ("map patches", static (World w, ref StateHasher h) => { if (w.Maps.Any) w.Maps.Hash(ref h); }),
+
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),
 
@@ -1863,42 +1844,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     void HashHookFaults(ref StateHasher h)
     {
-        HashCombatHitObserverFaults(ref h);
-        CombatHitFilters.HashFaults(ref h);
-        TradePriceFilters.HashFaults(ref h);
-        TradeObservers.HashFaults(ref h);
-        CombatSpeedFilters.HashFaults(ref h);
-        ArmourFilters.HashFaults(ref h);
-        CombatDefenceObservers.HashFaults(ref h);
-        StorageFilters.HashFaults(ref h);
-        StoragePriorities.HashFaults(ref h);
-        ItemUseObservers.HashFaults(ref h);
-        GoodsTakenObservers.HashFaults(ref h);
-        TownSwitchObservers.HashFaults(ref h);
-        RaidObservers.HashFaults(ref h);
-        RelationObservers.HashFaults(ref h);
-        DeathObservers.HashFaults(ref h);
-        PlatoonObservers.HashFaults(ref h);
-        OffscreenFightRules.HashFaults(ref h);
-        ExperienceFilters.HashFaults(ref h);
-        CrimeObservers.HashFaults(ref h);
-        BountyPaymentObservers.HashFaults(ref h);
-        NeedRateFilters.HashFaults(ref h);
-        HealthObservers.HashFaults(ref h);
-        StateObservers.HashFaults(ref h);
-        DialogueChoiceObservers.HashFaults(ref h);
-        RemovalVetoes.HashFaults(ref h);
-        ItemCreatedObservers.HashFaults(ref h);
-        CombatEngageFilters.HashFaults(ref h);
-        BlowReactionFilters.HashFaults(ref h);
-        CombatDefenceFilters.HashFaults(ref h);
-        ArrangeFilters.HashFaults(ref h);
-        TargetScoreFilters.HashFaults(ref h);
-        DitchItemFilters.HashFaults(ref h);
-        BedFilters.HashFaults(ref h);
-        InventoryAccessFilters.HashFaults(ref h);
-        JobScoreFilters.HashFaults(ref h);
-        PartMaxFilters.HashFaults(ref h);
+        foreach (var holder in _hookHolders) holder.HashFaults(ref h);
         Decisions.HashFaults(ref h);
         ModFaults.HashFaults(ref h);
     }

@@ -36,7 +36,7 @@ sealed class WaterWakes(GameHost host)
             if (c.Position.Y > WorldWater.Height + WaterReachAbove || c.Appearance is null) continue;
 
             _waterBodies.Clear();
-            characters.WaterCapsules(host.DrawKey(c.Id), WorldWater.Height, WaterRipples.BodyDepth, _waterBodies);
+            characters.WaterCapsules(host.Characters.DrawKey(c.Id), WorldWater.Height, WaterRipples.BodyDepth, _waterBodies);
             ripples.AddBody(CollectionsMarshal.AsSpan(_waterBodies));
         }
     }

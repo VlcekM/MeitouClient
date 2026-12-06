@@ -710,38 +710,43 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The swing in progress: given up to defend against a blow past its half while it is still in its first half (true: aborted), else its next
-    /// blow strikes when due.
+    /// The swing in progress (<c>FUN_14060a590</c>): given up to defend against a blow past its half while still in its first half (true: aborted),
+    /// else its next blow strikes when due and an incoming attack cuts the swing at the current section's <c>anim stop frame</c>.
     /// </summary>
     bool SwingOn(World world, int i, ref CombatSlot s, CharacterCold cold, int now, float incoming, bool fighting, EffectBuffer effects)
     {
-        bool aborted = false;
-        if (s.AttackTech >= 0)
+        if (s.AttackTech < 0) return false;
+
+        // Given up to defend: still in the first half of the swing while a blow at it is past its half (docs/game/combat.md "Pacing").
+        // It goes straight to the defence; one that may not defend yet (after a failed roll) keeps swinging.
+        if (AbortsSwing(in s, now, incoming))
         {
-            var tech = _techniques[s.AttackTech];
+            s.AttackTech = -1;
+            s.NextBlow = 0;
+            return true;
+        }
 
-            // Given up to defend: still in the first half of the swing while a blow at it is past its half (docs/game/combat.md "Pacing").
-            // It goes straight to the defence; one that may not defend yet (after a failed roll) keeps swinging.
-            if (incoming >= CombatTuning.AbortIncomingProgress && SwingProgress(in s, now) < CombatTuning.AbortOwnProgress
-                && now >= s.DefendReadyTick)
+        var tech = _techniques[s.AttackTech];
+        if (s.NextBlow > 0 && fighting && now >= s.AttackStart + (int)MathF.Ceiling(tech.StrikeProgress(s.NextBlow) * s.AttackTicks))
+        {
+            Strike(world, i, s, cold, tech, s.NextBlow, effects);
+            s.Thrown++;
+            s.NextBlow = s.NextBlow < tech.Blows ? s.NextBlow + 1 : 0;
+        }
+
+        // Someone attacking it (+0x120 in FUN_14060a970 / FUN_14060a590): checked every tick against clamp(blowsPassed, 0, numBlows - 1), so a
+        // multi-hit combo only cuts after its final blow's stop frame while a ground stomp with stop < strike aborts before landing.
+        if (incoming >= 0)
+        {
+            int stop = StopTickOf(in s, tech, s.NextBlow);
+            if (stop < FinishTickOf(in s, tech) && now >= stop)
             {
-                s.AttackTech = -1;
+                s.AttackEnd = stop;
                 s.NextBlow = 0;
-                aborted = true;
-            }
-            else if (s.NextBlow > 0 && fighting && now >= s.AttackStart + (int)MathF.Ceiling(tech.StrikeProgress(s.NextBlow) * s.AttackTicks))
-            {
-                Strike(world, i, s, cold, tech, s.NextBlow, effects);
-                s.Thrown++;
-                int blow = s.NextBlow;
-                s.NextBlow = s.NextBlow < tech.Blows ? s.NextBlow + 1 : 0;
-
-                // Someone attacking it: the swing ends at this blow's stop frame and it decides again (FUN_14060a590).
-                if (incoming >= 0) Stop(ref s, tech, blow);
             }
         }
 
-        return aborted;
+        return false;
     }
 
     /// <summary>
@@ -749,23 +754,78 @@ public sealed partial class CombatSystem
     /// </summary>
     void SwingEnd(ref CombatSlot s, int now, float dt)
     {
-        if (s.AttackTech >= 0 && now >= s.AttackEnd)
-        {
-            // A swing that ran to its end waits in state 6 (FUN_14060d6a0): no deciding, so no attack and no defence, until the pause is out.
-            float finishProgress = Math.Max(_techniques[s.AttackTech].EndProgress, CombatTuning.SwingFinished);
-            bool ran = s.AttackEnd >= s.AttackStart + Math.Max(1, (int)MathF.Ceiling(finishProgress * s.AttackTicks));
-            s.AttackTech = -1;
-            s.NextBlow = 0;
-            float pause = s.LastOutcome switch
-            {
-                BlowOutcome.Blocked => CombatTuning.BlockedPause,
-                BlowOutcome.Dodged => CombatTuning.DodgedPause,
-                BlowOutcome.Missed => CombatTuning.MissedPause,
-                _ => CombatTuning.HitPause,
-            };
-            s.ReadyTick = now + Math.Max(1, (int)MathF.Ceiling(pause / dt));
-            if (ran) s.PauseUntil = s.ReadyTick;
-        }
+        if (s.AttackTech < 0 || now < s.AttackEnd) return;
+
+        // A swing that ran to its end waits in state 6 (FUN_14060d6a0): no deciding, so no attack and no defence, until the pause is out.
+        bool ran = s.AttackEnd >= FinishTickOf(in s, _techniques[s.AttackTech]);
+        s.AttackTech = -1;
+        s.NextBlow = 0;
+        s.ReadyTick = now + PauseTicks(OutcomePause(s.LastOutcome), dt);
+        if (ran) s.PauseUntil = s.ReadyTick;
+    }
+
+    /// <summary>
+    /// The post-swing pause in seconds for <paramref name="outcome"/> (<c>calculateDeadTime</c>, <c>FUN_140883ff0</c>).
+    /// </summary>
+    internal static float OutcomePause(BlowOutcome outcome) => outcome switch
+    {
+        BlowOutcome.Blocked => CombatTuning.BlockedPause,
+        BlowOutcome.Dodged => CombatTuning.DodgedPause,
+        BlowOutcome.Missed => CombatTuning.MissedPause,
+        _ => CombatTuning.HitPause,
+    };
+
+    /// <summary>
+    /// The simulation ticks of a pause of <paramref name="seconds"/> at step <paramref name="dt"/>.
+    /// </summary>
+    static int PauseTicks(float seconds, float dt) => Math.Max(1, (int)MathF.Ceiling(seconds / dt));
+
+    /// <summary>
+    /// The dead-time ticks (+0x148) preserved when leaving or replacing a fight (<c>FUN_1406659b0</c> mode 2): an active swing's outcome pause, else
+    /// any remaining pause, else <see cref="CombatTuning.AfterBlockPause"/> (0.2 s).
+    /// </summary>
+    static int DeadTicksOf(in CombatSlot s, int now, float dt)
+    {
+        if (s.AttackTech >= 0) return PauseTicks(OutcomePause(s.LastOutcome), dt);
+        if (s.ReadyTick > now) return s.ReadyTick - now;
+
+        return PauseTicks(CombatTuning.AfterBlockPause, dt);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="s"/> aborts its swing to defend this tick (<c>FUN_14060a970</c>).
+    /// </summary>
+    bool AbortsSwing(in CombatSlot s, int now, float incoming) =>
+        incoming >= CombatTuning.AbortIncomingProgress && SwingProgress(in s, now) < CombatTuning.AbortOwnProgress && now >= s.DefendReadyTick;
+
+    /// <summary>
+    /// The tick at which <paramref name="tech"/>'s current blow section reaches its <c>anim stop frame</c> (<c>FUN_14060a590</c>).
+    /// </summary>
+    static int StopTickOf(in CombatSlot s, CombatTechnique tech, int nextBlow) =>
+        s.AttackStart + (int)MathF.Ceiling(tech.StopProgress(nextBlow > 0 ? nextBlow : tech.Blows) * s.AttackTicks);
+
+    /// <summary>
+    /// The tick at which <paramref name="s"/> finishes its full swing (<c>max(EndProgress, 0.98)</c>).
+    /// </summary>
+    static int FinishTickOf(in CombatSlot s, CombatTechnique tech) =>
+        s.AttackStart + Math.Max(1, (int)MathF.Ceiling(Math.Max(tech.EndProgress, CombatTuning.SwingFinished) * s.AttackTicks));
+
+    /// <summary>
+    /// Whether <paramref name="o"/> cuts its swing at a stop frame on tick <paramref name="now"/> (ending without <see cref="CombatSlot.PauseUntil"/>).
+    /// </summary>
+    bool StopsSwing(in CombatSlot o, int now, float incoming)
+    {
+        var tech = _techniques[o.AttackTech];
+        int finish = FinishTickOf(in o, tech);
+        if (o.AttackEnd < finish && now >= o.AttackEnd) return true;
+        if (incoming < 0) return false;
+
+        int nextBlow = o.NextBlow;
+        if (nextBlow > 0 && now >= o.AttackStart + (int)MathF.Ceiling(tech.StrikeProgress(nextBlow) * o.AttackTicks))
+            nextBlow = nextBlow < tech.Blows ? nextBlow + 1 : 0;
+
+        int stop = StopTickOf(in o, tech, nextBlow);
+        return stop < finish && now >= stop;
     }
 
     /// <summary>
@@ -1199,21 +1259,21 @@ public sealed partial class CombatSystem
         ref readonly var o = ref _read[other];
         if (now < o.StunUntil || now < o.PauseUntil && o.AttackTech < 0 && o.ReactTech < 0) return false;
 
-        // It decides this tick when its swing or reaction ends now (Act's steps 4 and 5): a block's end and a swing's end start a pause (cut short
-        // by a blow at it).
+        // It decides this tick when its swing or reaction ends without arming PauseUntil: a full swing and a plain block both arm PauseUntil, so only
+        // a stop-frame cut or a finished dodge can ask on this tick.
+        float incomingOther = Incoming(world, other, now, out _);
         int ready = o.ReadyTick;
         if (o.AttackTech >= 0)
         {
-            if (now < o.AttackEnd) return false;
+            if (AbortsSwing(in o, now, incomingOther) || !StopsSwing(in o, now, incomingOther)) return false;
             ready = int.MaxValue;
         }
         else if (o.ReactTech >= 0)
         {
-            if (!ReactionEnds(world, other, in o, now, out bool wait)) return false;
-            if (wait) ready = Math.Max(ready, now + (int)MathF.Ceiling(CombatTuning.AfterBlockPause / world.TickSeconds));
+            if (!ReactionEnds(world, other, in o, now, out bool wait) || wait) return false;
         }
 
-        if (now < ready && !(_read[t].YieldTo == other && now < _read[t].YieldUntil) && Incoming(world, other, now, out _) < 0)
+        if (now < ready && !(_read[t].YieldTo == other && now < _read[t].YieldUntil) && incomingOther < 0)
             return false;
 
         // A yielder asks in vain unless the target is open (HasInitiative).
@@ -1299,7 +1359,7 @@ public sealed partial class CombatSystem
             if (other == i || !range.Holds((x, z))) continue;
             ref readonly var o = ref _read[other];
             if (o.TargetGeneration != generation || o.Down || o.Ranged) continue;
-            if (!Listed(in o, in _read[t]) && (other > i || !MayDecide(in o, now) || ChasesOnPath(world, other, in o, t))) continue;
+            if (!Listed(in o, in _read[t]) && (other > i || !MayDecide(world, other, in o, now) || ChasesOnPath(world, other, in o, t))) continue;
             if (++count >= MaxEngaged) return false;
         }
 
@@ -1433,12 +1493,18 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether a fighter whose last tick's state is <paramref name="o"/> may reach Act's deciding step this tick (its swing or defence ends now, or a
-    /// blow at it may cut a swing short).
+    /// Whether a fighter whose last tick's state is <paramref name="o"/> reaches Act's deciding step this tick (its swing or defence ends now, or an
+    /// incoming blow aborts or stop-cuts its swing).
     /// </summary>
-    bool MayDecide(in CombatSlot o, int now) =>
-        now >= o.StunUntil && (o.ReactTech < 0 || now >= o.ReactStart + o.ReactTicks)
-        && (o.AttackTech < 0 || now >= o.AttackEnd || SwingProgress(in o, now) < CombatTuning.AbortOwnProgress);
+    bool MayDecide(World world, int other, in CombatSlot o, int now)
+    {
+        if (now < o.StunUntil) return false;
+        if (o.ReactTech >= 0) return ReactionEnds(world, other, in o, now, out _);
+        if (o.AttackTech < 0 || now >= o.AttackEnd) return true;
+
+        float incoming = Incoming(world, other, now, out _);
+        return AbortsSwing(in o, now, incoming) || StopsSwing(in o, now, incoming);
+    }
 
     #endregion
 
@@ -1493,13 +1559,19 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Ends the reaction in progress when <see cref="ReactionEnds"/> says so; a wait that follows holds off the next attack (the +0x148 wait,
-    /// AfterBlockPause).
+    /// Ends the reaction in progress when <see cref="ReactionEnds"/> says so; a plain block's wait arms both <see cref="CombatSlot.ReadyTick"/> and
+    /// <see cref="CombatSlot.PauseUntil"/> (<c>FUN_140609c70</c>: +0x148 = 0.2 s and +0x144 = 1).
     /// </summary>
     void EndReaction(World world, int i, ref CombatSlot s, int now, float dt)
     {
         if (!ReactionEnds(world, i, in s, now, out bool wait)) return;
-        if (wait) s.ReadyTick = Math.Max(s.ReadyTick, now + (int)MathF.Ceiling(CombatTuning.AfterBlockPause / dt));
+        if (wait)
+        {
+            int until = now + PauseTicks(CombatTuning.AfterBlockPause, dt);
+            s.ReadyTick = Math.Max(s.ReadyTick, until);
+            s.PauseUntil = Math.Max(s.PauseUntil, until);
+        }
+
         s.ReactTech = -1;
     }
 
@@ -1550,20 +1622,19 @@ public sealed partial class CombatSystem
         v > best.Progress || v == best.Progress && best.Attacker != keep && (other == keep || other < best.Attacker);
 
     /// <summary>
-    /// Whether the reaction in progress ends this tick (the defence update <c>FUN_140609c70</c>, docs/game/combat.md "Pacing"), and whether the
-    /// +0x148 wait follows: any reaction once no swing at the fighter is on its way (then the wait), a dodge also once its clip is past 0.98 (state
-    /// 4, deciding at once). A block is not ended by its clip running out.
+    /// Whether the reaction in progress ends this tick (<c>FUN_14060a190</c> / <c>FUN_140609c70</c>, <b>Verified</b>, docs/game/combat.md "Pacing"),
+    /// and whether the 0.2 s +0x148/+0x144 wait follows: a dodge (<c>param_2 = 1</c>) ignores incoming count and runs until its clip passes 0.98
+    /// (state 4, deciding at once); a plain block (<c>param_2 = 0</c>) is held while blows are on the way and ends with the wait once none are.
     /// </summary>
     bool ReactionEnds(World world, int i, in CombatSlot s, int now, out bool wait)
     {
         wait = false;
         if (s.ReactTech < 0) return false;
-        if (MostAdvanced(world, i, now, s.ReactedSlot, landing: true).Attacker < 0)
-        {
-            wait = true;
-            return true;
-        }
-        return _techniques[s.ReactTech].IsDodge && now - s.ReactStart > HitOutcomes.DodgeTo * s.ReactTicks;
+        if (_techniques[s.ReactTech].IsDodge) return now - s.ReactStart > HitOutcomes.DodgeTo * s.ReactTicks;
+        if (MostAdvanced(world, i, now, s.ReactedSlot, landing: true).Attacker >= 0) return false;
+
+        wait = true;
+        return true;
     }
 
     /// <summary>

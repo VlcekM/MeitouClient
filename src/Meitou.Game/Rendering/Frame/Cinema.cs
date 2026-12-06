@@ -117,7 +117,7 @@ enum CinemaKey
     PageDown,
 
     /// <summary>
-    /// Puts the lens back to 50 degrees, wherever <see cref="Cinema.LensResetLive"/>.
+    /// Puts the lens back to the game's 45 degrees, wherever <see cref="Cinema.LensResetLive"/>.
     /// </summary>
     Home,
 }
@@ -153,7 +153,7 @@ sealed class Cinema(Func<WorldCamera> camera, Func<float> getHour, Action<float>
     public bool LensZoomLive => lensKeysAlways || LensKeys?.Invoke() == true;
 
     /// <summary>
-    /// Puts the lens back to its default (Home's 50 degrees), silently.
+    /// Puts the lens back to its default (Home's 45 degrees), silently.
     /// </summary>
     public void ResetLens() => camera().FieldOfView = DefaultFov;
 
@@ -183,9 +183,9 @@ sealed class Cinema(Func<WorldCamera> camera, Func<float> getHour, Action<float>
     const float PathStep = 1;
 
     /// <summary>
-    /// The lens: Home's field of view (50 degrees) and the range PageUp/PageDown keep it in (radians); and the least time between two keys (seconds).
+    /// The lens: Home's field of view (the game's 45 degrees) and the range PageUp/PageDown keep it in (radians); and the least time between two keys (seconds).
     /// </summary>
-    const float DefaultFov = 50 * MathF.PI / 180, MinFov = 10 * MathF.PI / 180, MaxFov = 100 * MathF.PI / 180, MinGap = 0.05f;
+    const float DefaultFov = Data.World.KenshiCamera.FieldOfView, MinFov = 10 * MathF.PI / 180, MaxFov = 100 * MathF.PI / 180, MinGap = 0.05f;
 
     /// <summary>
     /// The letterbox's picture shape (2.39:1, anamorphic widescreen).

@@ -47,7 +47,8 @@ internal static class GiFogHide
     /// <c>gid * phases + phase</c>), but a probe whose layer is below its column's entry of <paramref name="hiddenLayers"/> (per tile, cascade-major,
     /// the column's toroidal row and column) only on one of every <paramref name="period"/> of its own rounds (<paramref name="round"/> counts this
     /// phase's updates), with <see cref="SlowBit"/> set. <paramref name="period"/> 0: no probe is hidden and the list is the old one. Offsets are the
-    /// cascades' toroidal offsets of window column 0 (x, z, in <paramref name="offsets"/> as x0, z0, x1, z1). Returns the entries written.
+    /// grids' toroidal offsets of window column 0 (x, z, in <paramref name="offsets"/> as x0, z0, x1, z1): the two cascades', then the room grid's
+    /// when its probes are listed too (the fog hides none of them). Returns the entries written.
     /// </summary>
     public static int List(Span<uint> into, int phases, int phase, uint round, int period, ReadOnlySpan<byte> hiddenLayers,
         params ReadOnlySpan<float> offsets) =>
@@ -56,23 +57,25 @@ internal static class GiFogHide
     /// <summary>
     /// As above, with the probes of the cascades after the first (<paramref name="farPeriod"/> above 1) listed only on one of every <paramref
     /// name="farPeriod"/> of their own rounds,
-    /// keyed on the tile like the sleep rule, with <see cref="FarBit"/> set; a probe both hidden and far is a hidden one.
+    /// keyed on the tile like the sleep rule, with <see cref="FarBit"/> set; a probe both hidden and far is a hidden one. The room grid's probes are
+    /// listed on every round.
     /// </summary>
     public static int List(Span<uint> into, int phases, int phase, uint round, int period, int farPeriod, ReadOnlySpan<byte> hiddenLayers,
         ReadOnlySpan<float> offsets)
     {
         const int columns = GiProbes.Columns, layers = GiProbes.Layers;
-        int n = 0;
+        int n = 0, grids = offsets.Length / 2;
         if (period <= 0 && farPeriod <= 1)
         {
-            for (int p = phase; p < GiProbes.Probes; p += phases) into[n++] = (uint)p;
+            for (int p = phase; p < grids * GiProbes.ProbesPerCascade; p += phases) into[n++] = (uint)p;
             return n;
         }
 
         // The layers are a multiple of the phases, so a column's probes of this phase are its layers phase, phase + phases, ... (ascending probe
         // order).
-        for (int c = 0; c < GiProbes.Cascades; c++)
+        for (int c = 0; c < grids; c++)
         {
+            bool cascade = c < GiProbes.Cascades;
             int offX = (int)offsets[c * 2], offZ = (int)offsets[c * 2 + 1];
             for (int wz = 0; wz < columns; wz++)
             {
@@ -80,7 +83,7 @@ internal static class GiFogHide
                 for (int wx = 0; wx < columns; wx++)
                 {
                     int colX = offX + wx; if (colX >= columns) colX -= columns;
-                    int hidden = period > 0 ? hiddenLayers[(c * columns + colZ) * columns + colX] : 0,
+                    int hidden = period > 0 && cascade ? hiddenLayers[(c * columns + colZ) * columns + colX] : 0,
                         first = ((c * columns + wz) * columns + wx) * layers;
                     for (int layer = phase; layer < layers; layer += phases)
                     {
@@ -92,7 +95,7 @@ internal static class GiFogHide
                             if ((round + (uint)(((c * columns + colZ) * columns + colX) * layers + layer)) % (uint)period != 0) continue;
                             into[n++] = (uint)p | SlowBit;
                         }
-                        else if (c > 0 && farPeriod > 1)
+                        else if (c > 0 && cascade && farPeriod > 1)
                         {
                             if ((round + (uint)(((c * columns + colZ) * columns + colX) * layers + layer)) % (uint)farPeriod != 0) continue;
                             into[n++] = (uint)p | FarBit;

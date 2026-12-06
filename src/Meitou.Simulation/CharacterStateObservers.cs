@@ -68,7 +68,7 @@ sealed class CharacterStateWatch
 /// equipment change and character removal. Zero cost when no observer is registered; swept serially in slot order after the slow world and when a
 /// character leaves the table (<see cref="CharacterWatch"/>), so event order never depends on thread count.
 /// </summary>
-sealed class CharacterStateObservers
+sealed class CharacterStateObservers : IHookHolder
 {
     /// <summary>
     /// Knockout / wake-up observers.
@@ -129,7 +129,7 @@ sealed class CharacterStateObservers
     /// <summary>
     /// Registers <paramref name="system"/> against every observer interface it implements.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
+    public void Register(ITickSystem system, int systemIndex)
     {
         _knockout.Register(system, systemIndex);
         _limb.Register(system, systemIndex);
@@ -144,7 +144,7 @@ sealed class CharacterStateObservers
     /// <summary>
     /// Adds any disabled observers to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
+    public void HashFaults(ref StateHasher hash)
     {
         _knockout.HashFaults(ref hash);
         _limb.HashFaults(ref hash);
@@ -186,7 +186,7 @@ sealed class CharacterStateObservers
         int platoon = world.Squads.Find(cold.SquadId)?.PlatoonId ?? -1;
         bool dead = cold.Medical?.Dead == true;
         var notice = new CharacterRemoved(world.Tick, id, cold.RecordId, cold.Faction, platoon, dead);
-        Notify(observers._removed, (obs, w) => obs.Removed(w, notice), world);
+        observers._removed.Notify(world, notice, static (obs, w, in value) => obs.Removed(w, value));
     }
 
     /// <summary>
@@ -251,7 +251,7 @@ sealed class CharacterStateObservers
             if (_knockout.Active)
             {
                 var change = new KnockoutChange(world.Tick, id, medical.Unconscious, medical.KoTimer, medical.Coma);
-                Notify(_knockout, (obs, w) => obs.KnockoutChanged(w, change), world);
+                _knockout.Notify(world, change, static (obs, w, in value) => obs.KnockoutChanged(w, value));
             }
         }
 
@@ -275,7 +275,7 @@ sealed class CharacterStateObservers
 
             part.LossCause = LimbCause.Other;
             part.LossBy = CharacterId.None;
-            if (_limb.Active) Notify(_limb, (obs, w) => obs.LimbChanged(w, change), world);
+            if (_limb.Active) _limb.Notify(world, change, static (obs, w, in value) => obs.LimbChanged(w, value));
         }
     }
 
@@ -294,13 +294,13 @@ sealed class CharacterStateObservers
         if (!before.IsNone)
         {
             var drop = new CarryChange(world.Tick, id, before, PickedUp: false);
-            Notify(_carry, (obs, w) => obs.CarryChanged(w, drop), world);
+            _carry.Notify(world, drop, static (obs, w, in value) => obs.CarryChanged(w, value));
         }
 
         if (!after.IsNone)
         {
             var pick = new CarryChange(world.Tick, id, after, PickedUp: true);
-            Notify(_carry, (obs, w) => obs.CarryChanged(w, pick), world);
+            _carry.Notify(world, pick, static (obs, w, in value) => obs.CarryChanged(w, value));
         }
     }
 
@@ -322,7 +322,7 @@ sealed class CharacterStateObservers
         if (!_held.Active) return;
 
         var change = new HeldStateChange(world.Tick, id, before, after, fixtureAfter ?? fixtureBefore) { Cause = cause, By = by };
-        Notify(_held, (obs, w) => obs.HeldStateChanged(w, change), world);
+        _held.Notify(world, change, static (obs, w, in value) => obs.HeldStateChanged(w, value));
     }
 
     /// <summary>
@@ -339,7 +339,7 @@ sealed class CharacterStateObservers
         if (_faction.Active)
         {
             var change = new FactionChange(world.Tick, id, before, after);
-            Notify(_faction, (obs, w) => obs.FactionChanged(w, change), world);
+            _faction.Notify(world, change, static (obs, w, in value) => obs.FactionChanged(w, value));
         }
 
         if (!_recruit.Active) return;
@@ -348,12 +348,12 @@ sealed class CharacterStateObservers
         if (after == player && before != player)
         {
             var joined = new RecruitChange(world.Tick, id, before, Joined: true);
-            Notify(_recruit, (obs, w) => obs.RecruitChanged(w, joined), world);
+            _recruit.Notify(world, joined, static (obs, w, in value) => obs.RecruitChanged(w, value));
         }
         else if (before == player && after != player)
         {
             var left = new RecruitChange(world.Tick, id, after, Joined: false);
-            Notify(_recruit, (obs, w) => obs.RecruitChanged(w, left), world);
+            _recruit.Notify(world, left, static (obs, w, in value) => obs.RecruitChanged(w, value));
         }
     }
 
@@ -380,7 +380,7 @@ sealed class CharacterStateObservers
             if (_equipNow.Contains(item)) continue;
 
             var unequip = new EquipChange(world.Tick, id, item.Section, item.RecordId, Equipped: false);
-            Notify(_equip, (obs, w) => obs.EquipChanged(w, unequip), world);
+            _equip.Notify(world, unequip, static (obs, w, in value) => obs.EquipChanged(w, value));
         }
 
         foreach (var item in _equipNow)
@@ -388,7 +388,7 @@ sealed class CharacterStateObservers
             if (prev.Contains(item)) continue;
 
             var equip = new EquipChange(world.Tick, id, item.Section, item.RecordId, Equipped: true);
-            Notify(_equip, (obs, w) => obs.EquipChanged(w, equip), world);
+            _equip.Notify(world, equip, static (obs, w, in value) => obs.EquipChanged(w, value));
         }
 
         prev.Clear();
@@ -443,25 +443,5 @@ sealed class CharacterStateObservers
         var limbs = new LimbState[parts.Count];
         for (int i = 0; i < parts.Count; i++) limbs[i] = parts[i].Limb;
         return limbs;
-    }
-
-    /// <summary>
-    /// Delivers a notification to every enabled hook in <paramref name="hooks"/>, disabling any that throw.
-    /// </summary>
-    static void Notify<T>(SerialHooks<T> hooks, Action<T, World> invoke, World world) where T : class
-    {
-        for (int i = 0; i < hooks.Count; i++)
-        {
-            if (!hooks.Enabled(i)) continue;
-
-            try
-            {
-                invoke(hooks[i], world);
-            }
-            catch (Exception e)
-            {
-                hooks.Threw(i, e);
-            }
-        }
     }
 }

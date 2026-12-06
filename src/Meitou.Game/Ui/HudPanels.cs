@@ -20,6 +20,12 @@ namespace Meitou.Game.Ui;
 sealed class HudPanels(PlayerInterface player)
 {
     /// <summary>
+    /// The lines a screen-high panel holds for the name, state and bounty panels, which the HUD sets (<c>FUN_14072d3b0</c>); the two stats
+    /// panels keep <see cref="DatapanelRows.DefaultPerScreen"/>.
+    /// </summary>
+    const float HeaderRowsPerScreen = 60;
+
+    /// <summary>
     /// The code mods' lines under the stats lines (docs/modding.md "Character panel lines and job panel buttons").
     /// </summary>
     internal CharacterModLines ModLines { get; } = new(player);
@@ -28,6 +34,12 @@ sealed class HudPanels(PlayerInterface player)
     /// The stats panel's scrolling, over its stats lines and the code mods' lines or buttons after them.
     /// </summary>
     internal StatsTextScroll StatsScroll { get; } = new(player);
+
+    /// <summary>
+    /// The pixel size the text panels' standard-face lines ask for: the standard text's in the Meitou interface; none in the Faithful one,
+    /// where a line is its font resource as MyGUI draws it (an explicit size is Meitou's own text in either mode, <see cref="UiPainter"/>).
+    /// </summary>
+    float? LinePixels => player.UiMode == UiMode.Faithful ? null : player.StandardPixels;
 
     /// <summary>
     /// The goal line for a character the AI is not running (the player's orders, a fight, a job): what its movement task is, else Aimless.
@@ -677,23 +689,25 @@ sealed class HudPanels(PlayerInterface player)
     /// </summary>
     internal void AddHudText(List<UiControl> controls)
     {
-        float row = 20 * player.UiScale, sidePixels = player.StandardPixels;
+        float sidePixels = player.StandardPixels;
 
         if (player.BuildingSelection.BuildingFocus() is { } focus)
         {
             var (name, state, stats, _, _, extended) = player.BuildingSelection.BuildingLines(focus);
             ModLines.Clear();
-            player.AddLines(controls, "NameText", [name], row, sidePixels);
-            player.AddLines(controls, "StateText", state, row, sidePixels);
+            AddPanelLines(controls, "NameText", [name], HeaderRowsPerScreen);
+            AddPanelLines(controls, "StateText", state, HeaderRowsPerScreen);
 
             // The code mods' buttons follow the game's own stats lines (docs/modding.md "Building panel buttons").
             var modButtons = player.BuildingSelection.ModButtons.Lines(focus);
             PlayerInterface.HudLine[] statsLines = modButtons.Length == 0 ? stats : [.. stats, .. modButtons];
-            var scrolled = StatsScroll.Arrange(controls, statsLines.Length * row);
-            player.AddLines(controls, StatsTextScroll.Panel, statsLines, row, sidePixels, top: -(scrolled?.Scroll ?? 0), view: scrolled?.View);
+            var rows = PanelRows(controls, StatsTextScroll.Panel, DatapanelRows.DefaultPerScreen);
+            var scrolled = StatsScroll.Arrange(controls, rows.Top(statsLines.Length));
+            player.AddLines(controls, StatsTextScroll.Panel, statsLines, rows.Pitch, LinePixels, top: -(scrolled?.Scroll ?? 0),
+                view: scrolled?.View, rows: rows);
 
             // Section 7 ("Stats 2"): only a turret fills it (TurretBuilding slot 40: Workers and Efficiency).
-            if (player.InfoExpanded) player.AddLines(controls, "ExtendedStatsText", extended, row, sidePixels);
+            if (player.InfoExpanded) AddPanelLines(controls, "ExtendedStatsText", extended, DatapanelRows.DefaultPerScreen);
 
             AddMedicalText(controls, sidePixels);
             return;
@@ -708,37 +722,63 @@ sealed class HudPanels(PlayerInterface player)
 
         string faction = player.ShownFactionName(lead.Faction) ?? "";
         string leadName = player.ShownName(lead, ShownPlace.Panel);
-        player.AddLines(controls, "NameText", [new(leadName, faction, PlayerInterface.TitleColour, PlayerInterface.TitleColour)], row,
-            sidePixels);
-        player.AddLines(controls, "StateText", StateLines(lead, player.SpeedUnit), row, sidePixels);
-        if (StatusPanelLine(lead) is { } status) player.AddLines(controls, "BountyText", [status], row, sidePixels);
+        var nameLine = new PlayerInterface.HudLine(leadName, faction, PlayerInterface.TitleColour, PlayerInterface.TitleColour);
+        AddPanelLines(controls, "NameText", [nameLine], HeaderRowsPerScreen);
+        AddPanelLines(controls, "StateText", StateLines(lead, player.SpeedUnit), HeaderRowsPerScreen);
+        if (StatusPanelLine(lead) is { } status) AddPanelLines(controls, "BountyText", [status], HeaderRowsPerScreen);
 
-        AddStatsText(controls, lead, row, sidePixels);
+        AddStatsText(controls, lead, sidePixels);
 
         if (player.InfoExpanded)
         {
-            player.AddLines(controls, "ExtendedStatsText", ExtendedLines(lead, player.SpeedUnit).Select(line => line with
-            { Label = line.Label.ToUpperInvariant(), LabelColour = PlayerInterface.MainColour }).ToArray(), row, sidePixels);
+            var extended = ExtendedLines(lead, player.SpeedUnit)
+                .Select(line => line with { Label = line.Label.ToUpperInvariant(), LabelColour = PlayerInterface.MainColour })
+                .ToArray();
+            AddPanelLines(controls, "ExtendedStatsText", extended, DatapanelRows.DefaultPerScreen);
         }
 
         AddMedicalText(controls, sidePixels);
     }
 
     /// <summary>
-    /// The stats panel's list (<see cref="StatsTextScroll"/>): <paramref name="lead"/>'s stats lines, then the code mods' lines, in rows of
-    /// <paramref name="row"/> pixels (a mod line with larger text in a taller one).
+    /// The rows of the HUD text panel <paramref name="panel"/>, a DatapanelGUI set to <paramref name="perScreen"/> lines a screen. The screen's
+    /// lines are the layouts' 1080 at the interface's scale, so the Interface scale setting keeps a panel's row count. The HUD makes its
+    /// DatapanelGUIs without the scroll flag (<c>FUN_14072d3b0</c>), so their canvas is as wide as the panel. Without the panel (a UI mod's
+    /// layout): one row of no height.
     /// </summary>
-    void AddStatsText(List<UiControl> controls, CharacterSnapshot lead, float row, float sidePixels)
+    DatapanelRows PanelRows(List<UiControl> controls, string panel, float perScreen)
+    {
+        float height = controls.FirstOrDefault(c => c.Name == panel)?.Bounds.Height ?? 0;
+        return DatapanelRows.For(height, perScreen, 1080 * player.UiScale) with { PanelWideCanvas = true };
+    }
+
+    /// <summary>
+    /// Adds <paramref name="lines"/> to the HUD text panel <paramref name="panel"/> in its DatapanelGUI's rows (<see cref="PanelRows"/>), in the
+    /// standard face at <see cref="LinePixels"/>.
+    /// </summary>
+    void AddPanelLines(List<UiControl> controls, string panel, IReadOnlyList<PlayerInterface.HudLine> lines, float perScreen)
+    {
+        var rows = PanelRows(controls, panel, perScreen);
+        player.AddLines(controls, panel, lines, rows.Pitch, LinePixels, rows: rows);
+    }
+
+    /// <summary>
+    /// The stats panel's list (<see cref="StatsTextScroll"/>): <paramref name="lead"/>'s stats lines, then the code mods' lines, in the panel's
+    /// rows (a mod line with larger text in a taller one).
+    /// </summary>
+    void AddStatsText(List<UiControl> controls, CharacterSnapshot lead, float sidePixels)
     {
         var statsLines = StatsLines(lead, player.StatLabelColour);
-        float modHeight = ModLines.Fetch(controls, lead, row);
-        if (StatsScroll.Arrange(controls, statsLines.Length * row + modHeight) is not { } scrolled) return;
+        var rows = PanelRows(controls, StatsTextScroll.Panel, DatapanelRows.DefaultPerScreen);
+        float modHeight = ModLines.Fetch(controls, lead, rows.Pitch);
+        float modTop = rows.Top(statsLines.Length);
+        if (StatsScroll.Arrange(controls, modTop + modHeight) is not { } scrolled) return;
 
         // The base game draws the stats labels in the painted face (Observed: glyph shapes and widths match Sentencia at its resized 22 pt); the
         // values take the standard face, like the medical column's numbers.
-        player.AddLines(controls, StatsTextScroll.Panel, statsLines, row, font: "Kenshi_PaintedTextFont_Medium",
-            valueFont: "Kenshi_StandardFont_Medium", valuePixels: sidePixels, top: -scrolled.Scroll, view: scrolled.View);
-        ModLines.AddContent(controls, scrolled.View, statsLines.Length * row - scrolled.Scroll, row, sidePixels);
+        player.AddLines(controls, StatsTextScroll.Panel, statsLines, rows.Pitch, font: "Kenshi_PaintedTextFont_Medium",
+            valueFont: "Kenshi_StandardFont_Medium", valuePixels: LinePixels, top: -scrolled.Scroll, view: scrolled.View, rows: rows);
+        ModLines.AddContent(controls, scrolled.View, modTop - scrolled.Scroll, rows.Pitch, sidePixels);
     }
 
     /// <summary>
@@ -902,8 +942,8 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
-    /// A character's medical rows: Blood (Oil for a robot race), each body part, then Hunger (none for a robot race), then the code mods' meters
-    /// that have a reading for it, in registration order.
+    /// A character's medical rows: Blood (Oil for a robot race), each body part, then Hunger (omitted for a robot race with zero hunger rate),
+    /// then the code mods' meters that have a reading for it, in registration order.
     /// </summary>
     void AddCharacterRows(List<PlayerInterface.MedicalRow> rows, CharacterSnapshot lead, BodyStatus body)
     {
@@ -937,10 +977,10 @@ sealed class HudPanels(PlayerInterface player)
 
         float hunger = body.Hunger;
 
-        // '>' digesting, '<!' below 2, none in a bed, else '<'. Robot races have no Hunger row.
+        // '>' digesting, '<!' below 2, none in a bed, else '<'. Robot races with zero hunger rate have no Hunger row.
         string hungerArrows = hud?.Fed > 0 ? ">   " : hunger < 2 ? "<!   " : lead.InBed ? "" : "<   ";
 
-        if (hud is not { Robot: true })
+        if (hud is not { Robot: true } || hud.RaceHungerRate > 0)
         {
             string tip = TooltipRuntime.HungerTip(hunger, body.Unconscious, player.ActiveSquadMembers().Count);
 

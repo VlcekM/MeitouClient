@@ -138,7 +138,7 @@ public class BedSelectionTests
 
         Assert.Equal("Condition", condition.Name);
         Assert.Equal("1", condition.Value);
-        Assert.Equal(1, condition.Yellow);
+        Assert.Equal(1, condition.Green);
     }
 
     /// <summary>

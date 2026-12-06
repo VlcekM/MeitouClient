@@ -8,48 +8,27 @@ namespace Meitou.Simulation.Bodies;
 /// whatever the threads did. A character's stats are bound to the world and its id while it is in the world's table (bound as it enters, cleared as
 /// it leaves, <see cref="CharacterWatch"/>), so a gain knows whose it is.
 /// </summary>
-sealed class ExperienceFilters
+sealed class ExperienceFilters : IHookHolder
 {
     /// <summary>
-    /// The filtering systems, each with its system index.
+    /// The registered hooks, each with the first tick it failed in: asked by every thread of that tick, by none from the next.
     /// </summary>
-    List<(IExperienceFilter Filter, int SystemIndex)>? _filters;
-    /// <summary>
-    /// Each filter's fault tick (<see cref="long.MaxValue"/>: none), in <see cref="_filters"/>' order.
-    /// </summary>
-    long[] _faults = [];
+    readonly ParallelHooks<IExperienceFilter> _hooks = new(0x58504649, "experience filter");
 
     /// <summary>
     /// Whether any filter is registered; without one no stats are bound and no gain is filtered.
     /// </summary>
-    internal bool Active => _filters is not null;
+    internal bool Active => _hooks.Active;
 
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is not IExperienceFilter filter) return;
-
-        (_filters ??= []).Add((filter, systemIndex));
-        Array.Resize(ref _faults, _filters.Count);
-        _faults[^1] = long.MaxValue;
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the faulted filters and their fault ticks to the world's state hash; nothing while none has faulted.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
-    {
-        for (int i = 0; i < _faults.Length; i++)
-        {
-            if (_faults[i] == long.MaxValue) continue;
-
-            hash.Add(0x58504649);
-            hash.Add(_filters![i].SystemIndex);
-            hash.Add(_faults[i]);
-        }
-    }
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Binds the stats of every character already in the world's table (<see cref="CharacterStats.BindExperience"/>), when the first filter is
@@ -79,12 +58,9 @@ sealed class ExperienceFilters
     /// </summary>
     internal ExperienceGain Pass(World world, ExperienceGain gain)
     {
-        var filters = _filters!;
-        for (int i = 0; i < filters.Count && gain.Amount > 0; i++)
+        for (int i = 0; i < _hooks.Count && gain.Amount > 0; i++)
         {
-            if (Volatile.Read(ref _faults[i]) < gain.Tick) continue;
-
-            gain = Ask(world, i, gain);
+            if (_hooks.Asked(i, gain.Tick)) gain = Ask(world, i, gain);
         }
 
         return gain;
@@ -99,7 +75,7 @@ sealed class ExperienceFilters
         string fault;
         try
         {
-            var answer = _filters![i].Filter.Adjust(world, gain);
+            var answer = _hooks[i].Adjust(world, gain);
             bool valid = float.IsFinite(answer.Amount) && answer.Amount >= 0 && answer.Cap > 0;
             if (valid) return gain with { Amount = answer.Amount, Cap = answer.Cap };
 
@@ -107,43 +83,11 @@ sealed class ExperienceFilters
         }
         catch (Exception e)
         {
-            fault = $"{e.GetType().Name}: {e.Message}";
-            SimulationExtensions.TellOutdated(_filters![i].Filter, e);
+            _hooks.Threw(i, gain.Tick, e);
+            return gain;
         }
 
-        Fault(i, gain.Tick, fault);
+        _hooks.Fault(i, gain.Tick, fault);
         return gain;
-    }
-
-    /// <summary>
-    /// Records filter <paramref name="i"/>'s fault at <paramref name="tick"/> (the earliest wins; threads of one tick all write the same tick) and
-    /// logs the first.
-    /// </summary>
-    void Fault(int i, long tick, string fault)
-    {
-        long seen = Volatile.Read(ref _faults[i]);
-        while (tick < seen)
-        {
-            long was = Interlocked.CompareExchange(ref _faults[i], tick, seen);
-            if (was == seen)
-            {
-                if (seen == long.MaxValue) LogFault(_filters![i].Filter, tick, fault);
-                return;
-            }
-
-            seen = was;
-        }
-    }
-
-    /// <summary>
-    /// A faulted filter's log line: the mod and the name it registered the system under, as the mods' other log lines; else its type.
-    /// </summary>
-    static void LogFault(IExperienceFilter filter, long tick, string fault)
-    {
-        string what = $"failed at tick {tick}, dropped from the next: {fault}";
-        if (SimulationExtensions.FactoryOf(filter) is { } factory)
-            Console.Error.WriteLine($"mod       {factory.Owner}: experience filter '{factory.Name}' {what}");
-        else
-            Console.Error.WriteLine($"experience filter '{filter.GetType().FullName}' {what}");
     }
 }

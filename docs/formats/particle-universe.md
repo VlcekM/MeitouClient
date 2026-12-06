@@ -18,7 +18,10 @@ mods included ([overview](overview.md#resource-lookup-and-mod-overrides)).
 **Verified plugin** control points sort byX. Linear extrapolates first segment below firstX,
 holds lastY beyond last. Spline uses u=min(x/(lastX-firstX),1), WITHOUT subtracting firstX;
 even parameter spacing, Hermite/Catmull-Rom y tangents, not interpolation at control-point X.
-**Observed** oscillation base+amplitude*wave(frequency*t+phase), exact plugin formula untraced.
+**Verified plugin** (`DynamicAttributeOscillate::getValue`, disassembly): `base + amplitude * sin(frequency * x * 2pi + phase)`, the phase
+in radians outside the 2pi factor (`Ogre::Math::TWO_PI`, `Math::Sin`); `square` takes `Math::Sign` of that sine. So the whole-number
+phases the scripts use are not whole turns: Fly-particle's Vortex `rotation_speed` (frequency 0, phase 1, base 1, amplitude -3) is a
+constant -1.52, and FlameStarter's `duration` (phase 10) starts at -8.9. `PuDynamic.Evaluate`.
 all_particle_dimensions takes precedence; xyz_scale excludes per-axis rates. Default visual
 quota500 is Verified from constructor, not inferred from current ash density.
 
@@ -29,7 +32,28 @@ plugin behaviour remains a limit.
 **Verified plugin** (`ParticleEmitter::_calculateRequestedParticles`, `_notifyStart`, decompile): an emitter with `force_emission true`
 throws the value of its `emission_rate` as a particle count once, at its first step after the system starts, then nothing (a
 `duration` or `repeat_delay` that enables it again does not repeat the burst; the quota still caps it). Used by Dustkick01, WadingFoam,
-kenshi_sparks and the lightning beams; `ParticleSimulation.Requested` does this. Billboards/material alpha/additive/cutout/depth and weather
+kenshi_sparks and the lightning beams; `ParticleSimulation.Requested` does this.
+**Verified plugin** (`ParticleEmitter::_calculateRequestedParticles`, `_initTimeBased`, `setEnabled`, `ParticleTechnique::_emitParticles`,
+`_executeEmitParticles`, disassembly), the time-driven emitter: the rate is read at the system's age; `remainder += rate * dt` in single
+precision, the request is the remainder truncated towards zero and cut to its low 16 bits as an unsigned number, and that number is taken
+off the remainder. A negative rate (the FlameStarter flames' `14 + 30 sin`, the Sinner pot's sparks' `7 + 70 sin`) therefore asks for 65535
+particles each time the remainder passes a whole number downwards, which the quota caps: such an emitter does not rest while its rate is
+negative. `duration` and `repeat_delay` are read at the system's age when the emitter is switched on or off; the duration is taken off
+every enabled step after the request, and at 0 or below the emitter is switched off before the technique emits, so that step's request is
+lost and an emitter enabled with a duration of 0 or less emits nothing until the delay enables it with a positive one. Nothing resets the
+remainder on a switch. `ParticleSimulation.Emit`, `Requested`, `Whole`, `Working` and `Expired` follow this.
+**Observed** (the original through the harness: Stack at 23:40, the Holy Sinner Torch and the Holy Street Torch beside the statue, camera
+target -56038, 1055, -13251 from -56214, 1159, -13188; eight screenshots in a row, against Meitou at the same camera): the flames have the
+same place and size in both; the street torch's tall flame is in four consecutive frames and in none of the other four, the pot's largest
+flames in the same four, as one `duration` shared by the three flame techniques gives; sparks rise in a column over the pot (kept through
+the upscalers: [render-post](../render-post.md), "Streaks").
+**Observed** (the original through the harness: the Campfire of the camp at (-44036, -23221), system `kenshi_fire1_small`, camera yaw -71,
+pitch 29, 14 units away at 12:20 and 26 units away at 01:47, ten screenshots, against Meitou at the same camera): the flame is a narrow
+column over the logs' crossing, about 0.15 of the logs' span wide and 0.55 high in a night frame (Meitou 0.155 and 0.52), a few sparks drift up, no
+smoke (the third technique is `enabled false`). The sprites are tested against the scene's depth and cut hard: the log end that stands in
+the flame shows through it with the whole flame added over it, never as a patch of its own
+([Meitou's soft fade leaves fire out](../render-post.md#fog)).
+Billboards/material alpha/additive/cutout/depth and weather
 wrapping differ from opaque world shading. Original particles are not fogged like opaque meshes.
 A material whose fragment program defines `CLIP_INTERIOR` is cut inside open buildings (**Verified**, installed `basic.hlsl`;
 [interior cut](../render-interior-cut.md)).
@@ -117,6 +141,7 @@ Evidence scopes below apply only to their named sources/checks.
 - Files (Verified)
 - Grammar (Verified)
 - Curves (Verified: Plugin_ParticleUniverse_x64.dll `DynamicAttributeCurved::getValue` / `processControlPoints`, disassembly; OgreMain `SimpleSpline::interpolate`, `recalcTangents`)
+- Oscillation and the time-driven emitter (Verified: Plugin_ParticleUniverse_x64.dll, the exports named above, disassembly)
 - Survey of the 93 scripts (Verified: `meitou-tools particles`)
 - Materials (Verified: `data/particles/materials`, `materials/forward/basic.program`, `basic.hlsl`)
 - Affector rules (Verified: the plugin's Gravity, Randomiser, Vortex and the motion step, decompiled)
@@ -125,6 +150,5 @@ Evidence scopes below apply only to their named sources/checks.
 
 ## Unknown
 
-- The plugin's defaults other than the Verified quota500 (assumed: size100, box100, velocity100, rate10, life3); the oscillation
-  formula and phase unit, Circle (ring or disc), the SineForce rules, the unit
+- The plugin's defaults other than the Verified quota500 (assumed: size100, box100, velocity100, rate10, life3); Circle (ring or disc), the SineForce rules, the unit
   of the rotation values; `oriented_shape`; mass.

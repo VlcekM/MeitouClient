@@ -39,7 +39,7 @@ public interface IDialogueChoiceFilter : ITickSystem
 /// <summary>
 /// The world's dialogue choice filters and observers (<see cref="IDialogueChoiceFilter"/>, <see cref="IDialogueChoiceObserver"/>).
 /// </summary>
-sealed class DialogueChoiceObservers
+sealed class DialogueChoiceObservers : IHookHolder
 {
     /// <summary>
     /// Registered dialogue choice filters.
@@ -59,7 +59,7 @@ sealed class DialogueChoiceObservers
     /// <summary>
     /// Registers <paramref name="system"/> when it is a filter or observer.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
+    public void Register(ITickSystem system, int systemIndex)
     {
         _filters.Register(system, systemIndex);
         _observers.Register(system, systemIndex);
@@ -68,7 +68,7 @@ sealed class DialogueChoiceObservers
     /// <summary>
     /// Adds any disabled filters or observers to the world's state hash.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
+    public void HashFaults(ref StateHasher hash)
     {
         _filters.HashFaults(ref hash);
         _observers.HashFaults(ref hash);
@@ -114,18 +114,6 @@ sealed class DialogueChoiceObservers
     /// </summary>
     void RunObservers(World world, in DialogueChoiceEvent choice)
     {
-        for (int i = 0; i < _observers.Count; i++)
-        {
-            if (!_observers.Enabled(i)) continue;
-
-            try
-            {
-                _observers[i].ChoicePicked(world, choice);
-            }
-            catch (Exception e)
-            {
-                _observers.Threw(i, e);
-            }
-        }
+        _observers.Notify(world, choice, static (hook, w, in value) => hook.ChoicePicked(w, value));
     }
 }

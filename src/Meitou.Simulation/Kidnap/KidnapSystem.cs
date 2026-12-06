@@ -151,12 +151,15 @@ public sealed class KidnapSystem : ITickSystem, IStateHashed, IDutyGoalOwner
 
     /// <summary>
     /// The kidnapping step: 254's lifts move on (a lift that ended is done), then the kidnappers on their turn look for victims (each once in
-    /// <see cref="KidnapSettings.LookEveryTicks"/>, docs/simulation.md "Spread sweeps").
+    /// <see cref="KidnapSettings.LookEveryTicks"/>, docs/simulation.md "Spread sweeps"), and the player's characters see the kidnappers carrying one of
+    /// them off (<see cref="KidnapRescue.Sweep"/>, a Meitou fix).
     /// </summary>
     public void SlowWorld(World world)
     {
+        int every = world.Every(Settings.LookEveryTicks);
         _goals.Step(world);
-        _goals.Look(world, world.Every(Settings.LookEveryTicks));
+        _goals.Look(world, every);
+        KidnapRescue.Sweep(world, every);
     }
 
     #endregion

@@ -260,11 +260,6 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal StackSplitDialog StackSplitDialog => field ??= new(this);
 
-    /// <summary>
-    /// Meitou's rename dialog for a building the player built.
-    /// </summary>
-    internal Building.RenameBuildingDialog RenameBuildingDialog => field ??= new(this);
-
     #endregion
 
     #region View
@@ -706,10 +701,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// <summary>
     /// Adds a text panel's lines over the arranged widget <paramref name="panel"/>: one row per line from <paramref name="top"/> down, the label
     /// from 3 % of the width, the value right-aligned to 96 %; the value takes <paramref name="valueFont"/> at <paramref name="valuePixels"/> when
-    /// given. With <paramref name="view"/> (a scrolled panel's, <see cref="Ui.StatsTextScroll"/>) the rows lie across it and are cut to it.
+    /// given. With <paramref name="view"/> (a scrolled panel's, <see cref="Ui.StatsTextScroll"/>) the rows lie across it and are cut to it. With
+    /// <paramref name="rows"/> the lines are the DatapanelGUI's: each row's top is its (<see cref="Ui.DatapanelRows.Top"/>) below
+    /// <paramref name="top"/>, and on a panel-wide canvas (<see cref="Ui.DatapanelRows.PanelWideCanvas"/>) the parts stand across as its.
     /// </summary>
     internal void AddLines(List<UiControl> controls, string panel, IReadOnlyList<HudLine> lines, float rowHeight, float? fontPixels = null,
-        string font = "Kenshi_StandardFont_Medium", string? valueFont = null, float? valuePixels = null, float top = 0, UiRect? view = null)
+        string font = "Kenshi_StandardFont_Medium", string? valueFont = null, float? valuePixels = null, float top = 0, UiRect? view = null,
+        Ui.DatapanelRows? rows = null)
     {
         if (FindControl(controls, panel) is not { } host) return;
 
@@ -721,23 +719,28 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         {
             var line = lines[i];
             var tipProperties = line.TipProperties;
-            var row = new UiRect(area.X + area.Width * 0.03f, area.Y + top + i * rowHeight, area.Width * 0.93f, rowHeight);
+            // A DatapanelGUI's lines stand on whole pixels, down and across (FUN_1406f9ab0).
+            float rowTop = rows?.Top(i) ?? i * rowHeight;
+            var row = new UiRect(area.X, area.Y + top + rowTop, area.Width, rowHeight);
+            bool across = rows is { PanelWideCanvas: true };
+            var text = TextBox(row, across, rows is not null);
             if (line.Fill is { } fill)
             {
-                AddProgressLine(controls, $"{panel}-progress-{i}", row, line, fill, valueProperties, clip);
+                AddProgressLine(controls, $"{panel}-progress-{i}", across ? ProgressBox(row) : text, line, fill, valueProperties, clip);
                 continue;
             }
 
+            var button = line.Action is null ? text : LineButtonBox(row, text, line, across);
             if (line.Action is { } action)
             {
-                AddLineButton(controls, $"{panel}-button-{i}", row, line, action, valueProperties, tipProperties, clip);
+                AddLineButton(controls, $"{panel}-button-{i}", button, line, action, valueProperties, tipProperties, clip);
                 if (line.Label.Length == 0) continue;
             }
 
-            var (labelBox, valueBox) = LineColumns(row, line, labelProperties["FontName"], valueProperties["FontName"]);
+            var (labelBox, valueBox) = LineColumns(text, line, labelProperties["FontName"], valueProperties["FontName"]);
 
             // A label beside a button keeps to its left: added after the button, a full-row label with a tooltip would take its clicks.
-            var labelArea = line.Action is not null ? row with { Width = row.Width * (1 - Math.Clamp(line.ButtonWidth, 0.1f, 1)) } : labelBox;
+            var labelArea = line.Action is not null ? text with { Width = Math.Max(0, button.X - text.X) } : labelBox;
             AddLineText(controls, $"{panel}-label-{i}", labelArea, line.Label, line.LabelColour, "Left Top", labelProperties, tipProperties, clip);
             AddLineText(controls, $"{panel}-value-{i}", valueBox, line.Action is null ? line.Value : "", line.ValueColour, "Right Top",
                 valueProperties, tipProperties, clip);
@@ -766,13 +769,55 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// A button line's button: it holds the value; the row's label (if any) stays text on its left.
+    /// A text line's label and value box in the panel-wide <paramref name="row"/>: the original's (<see cref="Ui.DatapanelRows.Text"/>) when
+    /// <paramref name="across"/>, else Meitou's from 3 % of the width, 93 % wide (its left on a whole pixel in a DatapanelGUI's rows).
     /// </summary>
-    void AddLineButton(List<UiControl> controls, string name, UiRect row, HudLine line, string action, Dictionary<string, string> face,
+    static UiRect TextBox(UiRect row, bool across, bool datapanel)
+    {
+        if (across)
+        {
+            var (left, width) = Ui.DatapanelRows.Text(row.Width);
+            return row with { X = row.X + left, Width = width };
+        }
+
+        float start = datapanel ? MathF.Truncate(row.Width * 0.03f) : row.Width * 0.03f;
+        return row with { X = row.X + start, Width = row.Width * 0.93f };
+    }
+
+    /// <summary>
+    /// A progress line's box in the panel-wide <paramref name="row"/> of a panel-wide canvas (<see cref="Ui.DatapanelRows.Progress"/>).
+    /// </summary>
+    static UiRect ProgressBox(UiRect row)
+    {
+        var (left, width) = Ui.DatapanelRows.Progress(row.Width);
+        return row with { X = row.X + left, Width = width };
+    }
+
+    /// <summary>
+    /// Where a button line's button stands in the panel-wide <paramref name="row"/>: as the original's button lines when
+    /// <paramref name="across"/> (<see cref="Ui.DatapanelRows.Button"/>, the widest without a label), else across the line's
+    /// <paramref name="text"/> box without a label and over its right <see cref="HudLine.ButtonWidth"/> with one.
+    /// </summary>
+    static UiRect LineButtonBox(UiRect row, UiRect text, HudLine line, bool across)
+    {
+        float share = line.Label.Length == 0 ? 1 : line.ButtonWidth;
+        if (across)
+        {
+            var (left, width) = Ui.DatapanelRows.Button(row.Width, share);
+            return row with { X = row.X + left, Width = width };
+        }
+
+        float wide = Math.Clamp(share, 0.1f, 1);
+        return text with { X = text.X + text.Width * (1 - wide), Width = text.Width * wide };
+    }
+
+    /// <summary>
+    /// A button line's button over <paramref name="button"/> (<see cref="LineButtonBox"/>): it holds the value; the row's label (if any) stays
+    /// text on its left.
+    /// </summary>
+    void AddLineButton(List<UiControl> controls, string name, UiRect button, HudLine line, string action, Dictionary<string, string> face,
         Dictionary<string, string>? tipProperties, UiRect? clip)
     {
-        float width = Math.Clamp(line.ButtonWidth, 0.1f, 1);
-        var button = line.Label.Length == 0 ? row : row with { X = row.X + row.Width * (1 - width), Width = row.Width * width };
         var buttonProperties = LineProperties(face, "Center", line.ValueColour ?? MyGuiColours.InkText, tipProperties);
 
         // Kenshi_Button2 is a template (kenshi_templates.xml) whose root widget has the Kenshi_Button1Skin skin.

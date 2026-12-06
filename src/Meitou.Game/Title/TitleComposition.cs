@@ -22,9 +22,9 @@ sealed class TitleComposition
     internal const string Spot = "01D8183CC7662DD3442850C8C60D2BA740BE448EBDEE49D345";
 
     /// <summary>
-    /// The viewer's lens, which the spot was chosen with.
+    /// The title's lens: the game's.
     /// </summary>
-    internal const float FieldOfView = 50 * MathF.PI / 180;
+    internal const float FieldOfView = Data.World.KenshiCamera.FieldOfView;
 
     /// <summary>
     /// The near plane's cap: the eye is ~350 units over the ground, which would put the near plane past the wanderer.
@@ -398,7 +398,7 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// The title's camera: the spot exactly as the camera code gives it, with the viewer's lens.
+    /// The title's camera: the spot exactly as the camera code gives it, with the game's lens.
     /// </summary>
     public static void Place(WorldCamera camera)
     {

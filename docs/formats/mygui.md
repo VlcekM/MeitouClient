@@ -71,14 +71,22 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
   `Codes` `32 126` and `8127 8217` for the English fonts; `locale/ja_JP` uses
   `ume-pgs5.ttf` with `32 255`, `12288 12543`, `19968 40959`, `65280 65519`. A locale's
   `kenshi_fonts.xml` redefines the same resource names.
-- **Verified** against MyGUI `MyGUI3.2.2` (`ResourceTrueTypeFont.cpp`, `TextView.cpp`,
+- **Verified** against MyGUI `MyGUI3.2.2` (`ResourceTrueTypeFont.cpp`, `TextView.cpp`, `SimpleText.cpp`,
   `EditText.cpp`; the game's MyGUI.log says 3.2.3, which has no tag, and the file's later
   commits up to 2017 are texture spacing, device loss and speed, **Observed** in its git log)
   how the original builds and draws a font:
   - The face is opened at `FT_Set_Char_Size(Size*64, 0, Resolution, Resolution)`: points,
-    fractional ppem. Load flags by `Hinting`: `use_native` `FT_LOAD_DEFAULT` (the
-    bytecode interpreter), `force_auto` `FORCE_AUTOHINT`, `disable_auto` `NO_AUTOHINT`,
-    `disable_all` `NO_HINTING`. Glyphs are rendered with `FT_LOAD_RENDER`: 8-bit
+    fractional ppem. Load flags by `Hinting`: `use_native` `FT_LOAD_DEFAULT`,
+    `force_auto` `FORCE_AUTOHINT`, `disable_auto` `NO_AUTOHINT`,
+    `disable_all` `NO_HINTING`. The game's FreeType fits `use_native` glyphs with its auto-hinter, not
+    the font's bytecode (**Observed**, 2026-12-06: the original and Meitou at 1920x1080 at the same paused
+    moment of one save, a Grain Silo selected, then its operator. FreeType 2.13's auto-hinter
+    gives the original's Exo2 text to the pixel: "Workers:" 59 px, "Efficiency:" 70, "Max efficiency:" 101,
+    "2: Operating machine: Grain Silo" 209, "Working" 55, "Your Outpost" 87, the glyphs in the same columns;
+    its bytecode interpreter gives 56, 67, 99, 205, 54, 84, with `k` and `s` a pixel
+    narrower. Sentencia carries no bytecode and comes out alike either way; the "PAUSED" stamp
+    (MailartRubberstamp) is 256 px wide for the original's 257 with both.)
+    Glyphs are rendered with `FT_LOAD_RENDER`: 8-bit
     coverage. **There is no monochrome rendering in 3.2** (`HintingMonochrome` and
     `FT_LOAD_TARGET_MONO` exist only in later versions): `Antialias` false writes white
     luminance with the coverage as alpha, true writes the coverage into both. The
@@ -86,7 +94,14 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
   - No kerning. The pen advances by the hinted `advance.x / 64`; a glyph's quad is at
     pen + `horiBearingX / 64` and `floor(ascent - horiBearingY / 64 - OffsetHeight)`
     below the line top. MyGUI rounds no glyph position; a line's width is `(int)ceil`, so
-    centred and right-aligned line starts are whole pixels.
+    centred and right-aligned line starts are whole pixels: a centred line's offset is the
+    integer `(width - line width) / 2` (`TextView.cpp`), so a half pixel goes left. A text
+    part centred or bottom-aligned down its box starts `(height - text height) / 2` or
+    `height - text height` below its top, in integers (`SimpleText::doRender`): the odd pixel
+    goes below a centred text, and above one taller than its box. (**Observed** in the same
+    screenshots: the captions of the orders list, the BLOCK and RESCUE buttons and "Floor 0",
+    in boxes an odd number of pixels taller than the 17 px line, stand a pixel higher than a
+    rounded half puts them.)
   - The line height is the default height: ascent and descent from the FreeType size
     metrics (`ascender >> 6`, `-descender >> 6`), each raised to the OS/2 `usWin` and `sTypo`
     values times `y_ppem / unitsPerEm`.
@@ -107,19 +122,33 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
   - **Faithful** follows the rules above: the resource's `Hinting`, `Codes`,
     `SubstituteCode`, `TabWidth`, `OffsetHeight`; fractional size at the resource's
     resolution (1/16 pt steps) scaled by viewport height, so at 1080 lines exactly the
-    original's request; MyGUI's line height; no kerning; glyphs on whole pixels. The
-    TrueType interpreter is set to version 35 (full bytecode hinting; 2.13 defaults to
+    original's request; MyGUI's line height; no kerning; glyphs on whole pixels: the
+    line's start is rounded once, a half down as MyGUI's centring, not each glyph's pen
+    (rounding to the even pixel moves the glyphs of a line starting on a half pixel
+    alternately left and right, a pixel per gap); a centred caption's top by MyGUI's
+    integer half (`UiPainter.HalfSpace`). `use_native` loads with the auto-hinter
+    (`FT_LOAD_FORCE_AUTOHINT`), as the original's FreeType fits it. A `disable_auto` font is
+    fitted by the TrueType interpreter, set to version 35 (full bytecode hinting; 2.13 defaults to
     version 40, which ignores most horizontal hints). **Observed**: Exo2 20 pt@50 dpi
-    gives ppem 13.9, ascent 14, descent 3 and integer advances (9, 8, 13), which is
+    gives ppem 13.9, ascent 14, descent 3 and whole-pixel advances, which is
     `KenshiFontSize`'s default height. `ume-pgs5.ttf`'s bytecode fails in 2.13.2 (`Invalid_Opcode`, both interpreters;
-    **Observed**, `FT_LOAD_DEFAULT`/`NO_AUTOHINT`): the glyph falls back to the auto-hinter,
+    **Observed**, `NO_AUTOHINT`): the glyph falls back to the auto-hinter,
     the font after three failures. `Antialias` true is drawn like false (no luminance
-    modulation); no Kenshi font sets it.
+    modulation); no Kenshi font sets it. The HUD's text panel lines carry no pixel size in
+    this mode, so they are their font resource (an explicit `FontPixels` size is Meitou's
+    own text in either mode).
   - **Meitou** (default) keeps the earlier look: any glyph the face has (`Codes` are not a
     limit), the substitute, else '?'; whole pixel sizes; `Antialias` false fonts hinted
-    lightly at 1x (`FT_LOAD_TARGET_LIGHT`) on whole pixels with unhinted advances, others
-    (and explicit `FontPixels` sizes) unhinted at 2x oversampling, placed freely; the 1.25 em
-    line; kerning from the font's `kern`/GPOS pairs (read with stb_truetype). `FontPixels`
+    lightly at 1x (`FT_LOAD_TARGET_LIGHT`), the baseline on a whole pixel row and the pen on
+    quarter pixels: each glyph is rasterised at up to four positions across a pixel
+    (`UiFont.Phases`, the outline moved before rendering). Light hinting does not fit
+    outlines across, so a whole-pixel advance misplaces each gap by up to half a pixel
+    (**Observed**: Sentencia at 15 px, the HUD's "DEXTERITY:" at 1080 lines: no clear
+    column between E and X or E and R beside two between T and Y; one or two between
+    every pair with the phases); others
+    (and explicit `FontPixels` sizes) unhinted at 2x oversampling, placed freely; unhinted
+    advances; the 1.25 em line; kerning from the font's `kern`/GPOS pairs (read with
+    stb_truetype). A bitmap-only font keeps whole pixels, hinted advances and no kerning. `FontPixels`
     text uses the `Kenshi_StandardFont_Medium` resource's file, so a locale's font.
   Pre-built glyphs: the `Codes` ranges up to 1024 code points (Faithful), else ASCII and
   Latin-1; the rest on demand. Lines wrap at spaces and between CJK characters.

@@ -85,7 +85,7 @@ public static class CharacterPlacement
     /// </summary>
     static void Halt(World world, int slot, CharacterCold cold)
     {
-        world.SystemOf<CombatSystem>()?.Disengage(world.Characters, cold.Id);
+        world.SystemOf<CombatSystem>()?.Disengage(world, cold.Id);
         if (cold.IsPlayer) PlayerOrders.Stop(world, slot, cold);
         else TaskStart.End(world, slot, TaskEnd.Stopped);
     }

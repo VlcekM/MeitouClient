@@ -355,7 +355,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool GateShut(World world, int slot, CharacterCold cold, Vector3 to)
     {
-        if (!DestinationAccess.PlayerSide(world, cold) || world.SystemOf<LockSystem>() is not { } locks) return false;
+        if (!world.Player.Includes(cold) || world.SystemOf<LockSystem>() is not { } locks) return false;
 
         return !locks.NotBlocked(world, world.Characters.Next[slot].Position, to);
     }

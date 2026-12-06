@@ -43,7 +43,7 @@ public sealed partial class AiSystem
         if (!world.Characters.TryResolveNext(squad.Leader, out int s)) return (-1, -1);
 
         int site = TownAt(world.Characters.Next[s].Position);
-        return (site, site >= 0 && site < data.SiteFactions.Count ? data.SiteFactions[site] : -1);
+        return (site, data.FactionOfSite(site));
     }
 
     /// <summary>

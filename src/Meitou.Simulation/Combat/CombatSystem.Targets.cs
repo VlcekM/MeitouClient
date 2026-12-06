@@ -58,6 +58,11 @@ public sealed partial class CombatSystem
         /// </summary>
         public bool Player, Hold, Prone, Animal;
         /// <summary>
+        /// The range of the chooser's crossbow while the shooting gate holds (<see cref="CanShoot"/>), the player's clamp then reaching it; 0 while it
+        /// cannot shoot.
+        /// </summary>
+        public float ShotRange;
+        /// <summary>
         /// The current target is the player's pick (asked of the engagement filters).
         /// </summary>
         public bool Picked;
@@ -126,6 +131,7 @@ public sealed partial class CombatSystem
             Picked = s.Picked,
             Cold = cold,
             Player = cold.IsPlayer,
+            ShotRange = cold.IsPlayer ? ShotRangeOf(in s, cold) : 0,
             Hold = hold,
             Prone = cold.Medical!.Prone,
             Animal = cold.Fighter!.IsAnimal,
@@ -418,7 +424,8 @@ public sealed partial class CombatSystem
             return;
 
         var candidate = CandidateOf(world, in q, c, tc, protect);
-        float? score = TargetScore.Score(candidate, q.Player, q.Hold, q.Prone, q.Animal, q.Cold.Manoeuvre);
+        float? limit = q.Player ? PlayerLimit(world, in q, c) : null;
+        float? score = TargetScore.Score(candidate, limit, q.Hold, q.Prone, q.Animal, q.Cold.Manoeuvre);
         if (world.TargetScoreFilters.Pass(world, i, c, q.Kind, candidate, score) is { } kept && kept > q.BestScore)
         {
             q.Best = c;
@@ -427,33 +434,70 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
+    /// The range of <paramref name="cold"/>'s crossbow and loaded ammunition while the shooting gate holds (<see cref="CanShoot"/>), else 0.
+    /// </summary>
+    static float ShotRangeOf(in CombatSlot s, CharacterCold cold)
+    {
+        if (cold.Fighter?.Crossbow is not { } x || !CanShoot(s, cold, x)) return 0;
+
+        return Flight(x, s.LoadedKind).Range;
+    }
+
+    /// <summary>
+    /// How far a player-faction chooser's in-fight choice reaches for candidate <paramref name="c"/> (<c>FUN_14059e300</c> with the clamp flag,
+    /// <b>Verified</b>): <see cref="TargetScore.PlayerRange"/> while it cannot shoot; while it can (<c>FUN_1407f2840</c>), its crossbow's range times
+    /// the height factor from its barrel to the candidate (<c>FUN_140436910</c>), so a shooter keeps a target it can hit beyond 400 (#2042: one on
+    /// Hold dropped its target 700 away every re-pick and never fired).
+    /// </summary>
+    static float PlayerLimit(World world, in Choice q, int c)
+    {
+        if (q.ShotRange <= 0) return TargetScore.PlayerRange;
+
+        var prev = world.Characters.Previous;
+        float h = RangedFormulas.HeightFactor(Barrel(prev[q.Self]).Y, prev[c].Position.Y);
+        return q.ShotRange * h;
+    }
+
+    /// <summary>
     /// The facts the target score weighs of candidate <paramref name="c"/> (<paramref name="tc"/>) for the chooser of <paramref name="q"/>.
     /// </summary>
     TargetCandidate CandidateOf(World world, in Choice q, int c, CharacterCold tc, bool protect)
     {
-        var prev = world.Characters.Previous;
-        int i = q.Self;
         ref readonly var o = ref _read[c];
         int attackers = AttackerCount(world, c) + (q.Pending is { } pending ? pending.GetValueOrDefault(c) : 0);
-        float dx = prev[c].Position.X - prev[i].Position.X;
-        float dz = prev[c].Position.Z - prev[i].Position.Z;
+
+        // +10 for one on the AI task's target (the protectee) that does not fight it back, with under two attackers (FUN_14059e300).
+        bool guards = (protect || q.Protectee >= 0 && o.TargetSlot == q.Protectee && _read[q.Protectee].TargetSlot != c) && attackers < 2;
+        return CandidateOf(world, q.Self, q.Cold, q.Current, c, tc, attackers, guards);
+    }
+
+    /// <summary>
+    /// The facts of candidate <paramref name="c"/> (<paramref name="tc"/>, fought by <paramref name="attackers"/>) for the chooser
+    /// <paramref name="chooser"/> (<paramref name="chooserCold"/>, whose current target is <paramref name="current"/>, -1 none), as a fighter's
+    /// choice and a turret's (<see cref="TargetChoiceKind.Turret"/>) give them to the target score filters.
+    /// </summary>
+    TargetCandidate CandidateOf(World world, int chooser, CharacterCold chooserCold, int current, int c, CharacterCold tc, int attackers,
+        bool protect)
+    {
+        var prev = world.Characters.Previous;
+        ref readonly var o = ref _read[c];
+        float dx = prev[c].Position.X - prev[chooser].Position.X;
+        float dz = prev[c].Position.Z - prev[chooser].Position.Z;
         return new TargetCandidate
         {
-            Current = c == q.Current,
-            ChooserHasTarget = q.Current >= 0,
+            Current = c == current,
+            ChooserHasTarget = current >= 0,
             Staggered = o.StumbleClip >= 0 && world.Tick < o.StunUntil,
             Attackers = attackers,
-            ChooserAttacks = c == q.Current,
+            ChooserAttacks = c == current,
             Taunt = Orders.Has(tc, CharacterOrders.Taunt),
             Passive = Orders.Has(tc, CharacterOrders.Passive),
-
-            // +10 for one on the AI task's target (the protectee) that does not fight it back, with under two attackers (FUN_14059e300).
-            Protect = (protect || q.Protectee >= 0 && o.TargetSlot == q.Protectee && _read[q.Protectee].TargetSlot != c) && attackers < 2,
+            Protect = protect,
             Distance = MathF.Sqrt(dx * dx + dz * dz),
             Fighting = o.TargetSlot >= 0,
             Gunner = tc.Gunning is not null,
             Crippled = IsCrippled(tc),
-            Peaceful = o.TargetSlot < 0 && Relations is { } relations && !AggroSystem.IsEnemy(relations, tc.Faction, q.Cold.Faction),
+            Peaceful = o.TargetSlot < 0 && Relations is { } relations && !AggroSystem.IsEnemy(relations, tc.Faction, chooserCold.Faction),
             GettingUp = CharacterFacts.GettingUp(tc, world.Tick),
         };
     }

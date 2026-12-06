@@ -450,7 +450,7 @@ sealed class TownPlaceIndex(PopulationData data)
 
             // The town's furniture to sit around at (chairs, thrones, dummies) and the faction owning each building: its property owner, else its
             // level owner, else the town's.
-            int townFaction = site < data.SiteFactions.Count ? data.SiteFactions[site] : -1;
+            int townFaction = data.FactionOfSite(site);
             var seats = new List<SeatClaim>();
             var seatOwners = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
 

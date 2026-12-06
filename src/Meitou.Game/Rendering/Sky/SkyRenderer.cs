@@ -1036,6 +1036,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     public (SkyColours Colours, WorldLighting Light) Prepare(Vector3 sun, float eyeHeight, float fogDistance)
     {
         var watch = Stopwatch.StartNew();
+        _textures.FollowBiomes();
         if (!Physical) PrepareSimple(sun, fogDistance);
         else PreparePhysical(sun, fogDistance);
         PrepareMs = watch.Elapsed.TotalMilliseconds;

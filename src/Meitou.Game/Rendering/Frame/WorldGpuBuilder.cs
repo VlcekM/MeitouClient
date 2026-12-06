@@ -62,6 +62,7 @@ static class WorldGpuBuilder
         if (waterSource is not null) CreateWater(b, gpu, waterSource);
         if (scene.Objects is not null)
             CreateObjects(b, gpu, objectLoadBudget >= 0 ? objectLoadBudget : interactive ? 8 : 0);
+        if (interactive && gpu.Objects is { } shown) shown.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
         if (!o.NoFoliage && scene.Database is not null) CreateFoliage(b, gpu, terrain, interactive);
         CreateShadows(b, gpu);
 
@@ -190,7 +191,7 @@ static class WorldGpuBuilder
         foreach (var m in textures.Messages.Take(20)) Console.WriteLine($"warning   {m}");
         Console.WriteLine($"biomes    {textures.TotalBiomes} in the world, {textures.TotalPairs} texture pairs, "
             + $"{textures.Capacity} near slots of {layerSize}² and "
-            + $"{textures.FarSlots} far of {textures.FarSize}², near BC3+BC5, far BC3+BC1, {textures.ArrayBytes / 1048576} MB "
+            + $"{textures.FarSlots} far of {textures.FarSize}², BC3+BC5, {textures.ArrayBytes / 1048576} MB "
             + $"({b.Watch.ElapsedMilliseconds} ms)");
         terrain.SetTextures(textures);
         return (terrain, textures);
@@ -276,7 +277,7 @@ static class WorldGpuBuilder
         particles.World.GroundHeight = terrain.HeightAt;   // main thread only: the height grid swaps as the terrain streams
         // for a weather warmed on a worker: the grid as it is when it starts
         particles.World.FreezeGroundHeight = () => terrain.Snapshot().HeightAt;
-        gpu.WeatherAreas = WeatherAreas.Load(b.Install);
+        gpu.WeatherAreas = gpu.Weather?.World.Areas ?? WeatherAreas.Load(b.Install);   // the weather's map, which follows the area patches
         particles.World.Area = RegionArea.At(gpu.WeatherAreas, b.Scene.Focus.X, b.Scene.Focus.Z);
 
         var placers = MapEffectPlacers.Find(effectsDb, MapFeatureFile.Open(b.Install));
@@ -371,6 +372,7 @@ static class WorldGpuBuilder
         var levels = b.Scene.Objects?.Levels ?? WorldLevelData.Load(b.Install);
         var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets);
         if (!interactive) f.SwaySeconds = 0;   // offscreen pictures and benchmarks: the grass holds still, so a picture repeats exactly
+        if (interactive) f.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
         f.Terrain = terrain;
         f.MeitouRange = o.MeitouRange;
 

@@ -958,7 +958,7 @@ public sealed partial class UiPainter : IDisposable
             // Short captions keep the main UI's readable size. Centre the line box over
             // its inset client and clip to the widget instead of shrinking the lettering.
             float extra = Math.Max(0, font.LineHeight * scale - textArea.Height);
-            textArea = textArea with { Y = textArea.Y - extra / 2, Height = textArea.Height + extra };
+            textArea = textArea with { Y = textArea.Y - HalfSpace(extra, original), Height = textArea.Height + extra };
             textClip = clip.Intersect(new(textArea.X, b.Y, textArea.Width, b.Height));
         }
         else scale = Math.Min(scale, textArea.Height / font.LineHeight);
@@ -973,7 +973,7 @@ public sealed partial class UiPainter : IDisposable
         var laid = LayOutText(c.Caption, font, textArea.Width, scale, c.Properties.GetValueOrDefault("WordWrap") == "true", crop,
             focused, focused && c.Properties.GetValueOrDefault("Numeric") == "true");
         string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left VCenter";
-        float y = CaptionTop(c, textArea, font, scale, laid.Lines.Count, align);
+        float y = CaptionTop(c, textArea, font, scale, laid.Lines.Count, align, original);
         var frame = new CaptionFrame(font, textArea, textClip, scale, textColour, width, height, pass);
         if (focused && laid.Lines.Count > 1) y = PaintWrappedCaret(c, laid, frame, y);
         else if (focused) PaintSelection(c, laid.Text, frame, y, align);
@@ -1039,17 +1039,25 @@ public sealed partial class UiPainter : IDisposable
 
     /// <summary>
     /// The first line's top: the text box aligned by <paramref name="align"/> (top, centre or bottom), scrolled by the box's bar.
+    /// <paramref name="original"/>: the text is MyGUI's own (<see cref="HalfSpace"/>).
     /// </summary>
-    static float CaptionTop(UiControl c, UiRect textArea, DebugOverlay font, float scale, int lineCount, string align)
+    static float CaptionTop(UiControl c, UiRect textArea, DebugOverlay font, float scale, int lineCount, string align, bool original)
     {
         // An EditBox scrolled by its bar (MyGuiPresentation: TextScroll pixels); the client clips the lines.
         string? scroll = c.Properties.GetValueOrDefault("TextScroll");
         float scrolled = float.TryParse(scroll, NumberStyles.Float, CultureInfo.InvariantCulture, out float textScroll) ? textScroll : 0;
+        float space = Math.Max(0, textArea.Height - font.LineHeight * scale * lineCount);
         return -scrolled + textArea.Y
-            + (align.Contains("Bottom", StringComparison.Ordinal) ? Math.Max(0, textArea.Height - font.LineHeight * scale * lineCount)
-                : HasWord(align, "Center", "VCenter") ? Math.Max(0, (textArea.Height - font.LineHeight * scale * lineCount) / 2)
+            + (align.Contains("Bottom", StringComparison.Ordinal) ? space
+                : HasWord(align, "Center", "VCenter") ? HalfSpace(space, original)
                 : 0);
     }
+
+    /// <summary>
+    /// Half of <paramref name="space"/>, the room a centred text leaves in its box (or lacks, when taller). MyGUI halves it in whole pixels
+    /// (<c>SimpleText::doRender</c>), so the odd pixel goes below the text (<paramref name="original"/>, docs/formats/mygui.md "Fonts").
+    /// </summary>
+    static float HalfSpace(float space, bool original) => original ? MathF.Truncate(space / 2) : space / 2;
 
     /// <summary>
     /// A wrapped box being typed in: the caret on its own line, the text scrolled up to keep that line in view (no selection drawn). Returns

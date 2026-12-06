@@ -685,6 +685,16 @@ sealed class UserConfig
     /// </summary>
     public bool FixWokenCarry { get; set; } = true;
     /// <summary>
+    /// The player's awake characters fight a kidnapper carrying one of them off (Fixes settings; off: nobody reacts, as in the game;
+    /// docs/game/carry-loot.md "The kidnap victim flag").
+    /// </summary>
+    public bool FixKidnapRescue { get; set; } = true;
+    /// <summary>
+    /// A follower under attack ends its follow order and fights back (Fixes settings; off: it keeps following until the followed character is
+    /// attacked, as in the game; docs/game/ai-tasks.md "Precedence").
+    /// </summary>
+    public bool FixFollowerDefence { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose (Fixes settings; off: it holds its wounds there, as the game does;
     /// docs/animation.md "Injury holds").
     /// </summary>
@@ -754,6 +764,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixTalkOverStarter { get; set; } = true;
     /// <summary>
+    /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
+    /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
+    /// </summary>
+    public bool FixFreedThanks { get; set; } = true;
+    /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
     /// docs/optional-fixes.md "Slave hunger flickers at the floor").
@@ -769,6 +784,11 @@ sealed class UserConfig
     /// the game does; <c>World.AnimalsEatLimbs</c>).
     /// </summary>
     public bool AnimalsEatLimbs { get; set; } = true;
+    /// <summary>
+    /// Workers carry a full load of output to a storage (Advanced settings, a Faithful / Meitou switch; Faithful: 5 per trip, as the game does;
+    /// <c>World.FullHaulLoads</c>).
+    /// </summary>
+    public bool FullHaulLoads { get; set; } = true;
     /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).

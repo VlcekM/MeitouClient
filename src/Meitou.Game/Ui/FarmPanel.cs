@@ -92,7 +92,8 @@ internal static class FarmPanel
     }
 
     /// <summary>
-    /// A harvest deadline exists strictly after growth 1 and before the clearing threshold; a dry crop's time remains visible with an empty bar.
+    /// A harvest deadline exists strictly after growth 1 and before the clearing threshold. The time left over the whole window is the yellow
+    /// layer, and the green one over it too unless the crop is dry (the call at <c>1400e2b4d</c>), so a dry crop's bar turns yellow.
     /// </summary>
     static void AddHarvestRow(FarmView farm, List<PlayerInterface.MedicalRow> rows)
     {
@@ -103,15 +104,17 @@ internal static class FarmPanel
             + data.DeathTime * (data.DeathThreshold - (farm.Growth >= 2 ? farm.Death : 0));
         float window = data.HarvestTime + data.DeathTime * data.DeathThreshold;
         bool watered = data.DroughtDeathTime <= 0 || farm.Watered;
-        rows.Add(Bar("Time left to harvest", watered && window > 0 ? hours / window : 0, Hours((int)MathF.Floor(hours)),
-            "Time left to harvest all plants before they go bad."));
+        float left = window > 0 ? hours / window : 0;
+        string value = Hours((int)MathF.Floor(hours));
+        var row = Bar("Time left to harvest", watered ? left : 0, value, "Time left to harvest all plants before they go bad.");
+        rows.Add(row with { Yellow = left });
     }
 
     /// <summary>
-    /// A crop row uses the medical panel's yellow bar and translated caption and tooltip.
+    /// A crop row uses the medical panel's green bar (<c>FUN_140729f90</c>'s first float) and translated caption and tooltip.
     /// </summary>
     static PlayerInterface.MedicalRow Bar(string name, float fill, string value, string tooltip) =>
-        new(Loc.Tr(name), 0, fill, 0, value, "", false, Loc.Tr(tooltip));
+        new(Loc.Tr(name), fill, 0, 0, value, "", false, Loc.Tr(tooltip));
 
     /// <summary>
     /// The original's whole percentages truncate toward zero; only Growing rounds to the nearest integer.

@@ -15,12 +15,12 @@ public sealed class NavMeshCache
     /// <summary>
     /// Bump when the builder's output changes for the same input (a new rule in the gatherer or the pruner).
     /// </summary>
-    public const int BuilderVersion = 88;
+    public const int BuilderVersion = 90;
 
     /// <summary>
     /// The layout version of the cache file; a file with another is not read.
     /// </summary>
-    const int FormatVersion = 8;
+    const int FormatVersion = 9;
     /// <summary>
     /// The first four bytes of a cache file.
     /// </summary>
@@ -150,6 +150,7 @@ public sealed class NavMeshCache
         var heights = ReadHeights(r, count);
         var gateSides = ReadGateSides(r);
         var codePoints = ReadCodePoints(r);
+        var portalWidths = ReadPortalWidths(r);
         if (r.ReadInt32() != count)
             return null; // trailer: truncated writes fail here
 
@@ -171,6 +172,7 @@ public sealed class NavMeshCache
             BuildingIds = buildingIds.Length > 0 ? buildingIds : null,
             BuildingOf = buildingOf,
             CodePoints = codePoints,
+            PortalWidths = portalWidths,
             Surfaces = corners.Length > 0 ? new NavSurfaces(corners) : null,
             Heights = heights,
             InteriorStart = interiorStart,
@@ -226,6 +228,22 @@ public sealed class NavMeshCache
             points[i] = new BuildingCodePoint(r.ReadString(), ReadVector(r));
 
         return points.Length > 0 ? points : null;
+    }
+
+    /// <summary>
+    /// The measured portal widths (null when the mesh has none).
+    /// </summary>
+    static NavPortalWidths? ReadPortalWidths(BinaryReader r)
+    {
+        var entries = new NavPortalWidth[r.ReadInt32()];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var a = new Vector2(r.ReadSingle(), r.ReadSingle());
+            var b = new Vector2(r.ReadSingle(), r.ReadSingle());
+            entries[i] = new NavPortalWidth(a, b, r.ReadSingle());
+        }
+
+        return entries.Length > 0 ? new NavPortalWidths(entries) : null;
     }
 
     /// <summary>
@@ -288,6 +306,7 @@ public sealed class NavMeshCache
             WriteHeights(w, m.Heights);
             WriteGateSides(w, m.GateSides);
             WriteCodePoints(w, m.CodePoints);
+            WritePortalWidths(w, m.PortalWidths);
             w.Write(m.PolygonCount);
         }
 
@@ -341,6 +360,22 @@ public sealed class NavMeshCache
         {
             w.Write(point.Building);
             WriteVector(w, point.At);
+        }
+    }
+
+    /// <summary>
+    /// Writes the measured portal widths (a count first).
+    /// </summary>
+    static void WritePortalWidths(BinaryWriter w, NavPortalWidths? widths)
+    {
+        w.Write(widths?.Entries.Length ?? 0);
+        foreach (var e in widths?.Entries ?? [])
+        {
+            w.Write(e.A.X);
+            w.Write(e.A.Y);
+            w.Write(e.B.X);
+            w.Write(e.B.Y);
+            w.Write(e.Width);
         }
     }
 

@@ -36,8 +36,8 @@
     "areas": "Benchmark results, Animal hunger"
   },
   "dxseba": {
-    "commits": 94,
-    "areas": "Code mod API, Gear blood"
+    "commits": 95,
+    "areas": "Mod hooks, effects, gear blood"
   },
   "dfdffish": {
     "commits": 17,
@@ -48,8 +48,8 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 357,
-    "areas": "Code mods, Shown text, Hauling"
+    "commits": 379,
+    "areas": "Mod hooks, shown text, GameHost"
   },
   "robgreen490": {
     "commits": 4,
@@ -64,8 +64,8 @@
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 27,
-    "areas": "Meitou.Lua, Code mods, Settings window"
+    "commits": 30,
+    "areas": "Meitou.Lua, Armour clipping, Settings window"
   },
   "dk853": {
     "commits": 3,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 35,
-    "areas": "Formations, Construction, Medic"
+    "commits": 37,
+    "areas": "Formations, builders, pathing"
   },
   "leviathanu158": {
     "commits": 1,
@@ -110,5 +110,9 @@
   "aaallleeeccc": {
     "commits": 3,
     "areas": "Bounties, crime outcomes"
+  },
+  "ether-step": {
+    "commits": 8,
+    "areas": "Lua sandbox, SafePath"
   }
 }

@@ -611,9 +611,6 @@ msgstr "Персонажи с работой медика будут лечит�
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "Персонажи с работой медика будут лечить любого упавшего персонажа, включая врагов"
 
-msgid "Charge:"
-msgstr "Заряд:"
-
 msgid "Chase"
 msgstr "Преследовать"
 
@@ -2420,9 +2417,6 @@ msgstr "Обводить и подсвечивать персонажа под �
 
 msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
 msgstr "Обводить и подсвечивать выбранное здание и здание под курсором цветом действия правой кнопки, как персонажа под курсором, кроме случаев, когда показан его интерьер."
-
-msgid "Output:"
-msgstr "Выход:"
 
 msgid "Overlaymaps"
 msgstr "Наложенные карты"
@@ -5806,18 +5800,6 @@ msgstr "Предпочтительно"
 msgid "Important"
 msgstr "Важно"
 
-#. machine-translated
-msgid "Rename"
-msgstr "Переименовать"
-
-#. machine-translated
-msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
-msgstr "Дайте зданию своё имя: оно видно на его панели, в его инвентаре и в работах, которые его используют."
-
-#. machine-translated
-msgid "Leave it empty for the building's own name."
-msgstr "Оставьте пустым, чтобы вернуть зданию исходное имя."
-
 msgid "Take off Shackles"
 msgstr "Снять кандалы"
 
@@ -6121,6 +6103,22 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Тот, кто несёт бойца своего отряда, опускает его на землю, как только тот приходит в себя и может идти. В игре большинство отрядов этого не делает, поэтому набег, чей командир очнулся на чужом плече, ждёт у вашей базы и так и не нападает."
 
 #. machine-translated
+msgid "Kidnappers are fought"
+msgstr "С похитителями сражаются"
+
+#. machine-translated
+msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgstr "Ваши персонажи нападают на налётчиков или работорговцев, уносящих одного из ваших персонажей без сознания, как только их заметят. В игре никто не реагирует, поэтому налётчик может зайти на вашу базу и унести раненого персонажа у всех на глазах."
+
+#. machine-translated
+msgid "Followers fight back"
+msgstr "Следующие за кем-то дают отпор"
+
+#. machine-translated
+msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgstr "Персонаж, которому велели следовать за кем-то, перестаёт следовать и даёт отпор, когда нападают на него самого. В игре он продолжает идти следом и пропускает удары, пока не нападут на того, за кем он идёт."
+
+#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "«При смерти» только при кровотечении"
 
@@ -6275,6 +6273,12 @@ msgstr "Говорить поверх фоновых реплик"
 msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
 msgstr "Вы можете заговорить с персонажем, даже если прохожий сейчас произносит ему реплику. В игре нажатие «Говорить» ничего не делает, пока говорящий не закончит."
 
+msgid "Freed prisoners always thank you"
+msgstr "Освобождённые пленники всегда благодарят"
+
+msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgstr "Пленник, которого вы освободили сразу после разговора с ним, благодарит вас и присоединяется, если сам это предлагает. В игре он молчит, пока его последняя реплика ещё на экране, и стоит там, где его освободили."
+
 msgid "Steady slave hunger"
 msgstr "Стабильный голод рабов"
 
@@ -6316,3 +6320,9 @@ msgstr "Строй этого отряда при протяжке правой 
 
 msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
 msgstr "Лидер впереди: когда отряд следует за лидером, лидер идёт один впереди, а строй следует позади."
+
+msgid "Haulers carry full loads"
+msgstr "Носильщики носят полный груз"
+
+msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgstr "Faithful, как в игре: работник относит на склад по 5 единиц из заполненной продукции фермы, шахты или машины за один заход. Meitou: столько, сколько поместится на складе и сколько работник сможет унести."

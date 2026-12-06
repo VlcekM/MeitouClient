@@ -54,6 +54,14 @@ sealed class PostComposite : IDisposable
     /// </summary>
     readonly UniformHandle _exposure, _useAo, _dither, _auto, _tone, _toneMix, _grade, _saturation, _contrast, _night, _balance, _sceneSize;
     /// <summary>
+    /// The composite program's fire light: its sampler, whether there is any and the jitter it was drawn with.
+    /// </summary>
+    readonly SamplerSlot _fireSlot;
+    /// <summary>
+    /// See <see cref="_fireSlot"/>.
+    /// </summary>
+    readonly UniformHandle _useFire, _fireOffset;
+    /// <summary>
     /// The composite program's look uniforms: photo mode's filter, the vignette and the film grain (<see cref="CompositeLook"/>).
     /// </summary>
     readonly UniformHandle _filterR, _filterG, _filterB, _filterContrast, _vignette, _grain;
@@ -282,6 +290,7 @@ sealed class PostComposite : IDisposable
         (_filterR, _filterG, _filterB, _filterContrast) = (c.Uniform("uFilterR"), c.Uniform("uFilterG"), c.Uniform("uFilterB"),
             c.Uniform("uFilterContrast"));
         (_vignette, _grain) = (c.Uniform("uVignette"), c.Uniform("uGrain"));
+        (_fireSlot, _useFire, _fireOffset) = (c.Sampler("uFire"), c.Uniform("uUseFire"), c.Uniform("uFireOffset"));
         _sceneSlot = c.Sampler("uScene");
         _aoSlot = c.Sampler("uAo");
         _adaptedSlot = c.Sampler("uAdapted");
@@ -303,6 +312,12 @@ sealed class PostComposite : IDisposable
     #endregion
 
     #region Heat haze
+
+    /// <summary>
+    /// This frame's fire light and the jitter it was drawn with, in the picture's 0..1 (the chain sets it before <see cref="Draw"/>); null: no
+    /// fire in view, or the game's clamp. The composite keeps the fire's share of a pixel out of the Meitou tone curve.
+    /// </summary>
+    public (GpuTexture Light, Vector2 Offset)? FireLight { get; set; }
 
     /// <summary>
     /// The game's shared <c>heatHaze</c> this frame (the caller moves it towards the weather's target); 0 skips the pass.
@@ -508,8 +523,20 @@ sealed class PostComposite : IDisposable
         p.Set(_night, Math.Clamp(o.NightGradeAmount, 0, 1));
         p.Set(_balance, o.Balance);
         p.Set(_sceneSize, 0f, 0f);
+        SetFireLight(p);
         SetLook(p, o, haveScene, compositeTarget);
         Fullscreen(cmd, _composite, compositeTarget, compositeTarget.Desc.Width, compositeTarget.Desc.Height);
+    }
+
+    /// <summary>
+    /// The composite's fire light (<see cref="FireLight"/>), or none.
+    /// </summary>
+    void SetFireLight(LegacyProgram p)
+    {
+        var fire = FireLight;
+        p.Bind(_fireSlot, fire is { } f ? _plainSampler with { View = f.Light.View() } : _ctx.Dummy(p.SamplerInfo(_fireSlot)));
+        p.Set(_useFire, fire is null ? 0 : 1);
+        p.Set(_fireOffset, fire?.Offset.X ?? 0f, fire?.Offset.Y ?? 0f);
     }
 
     /// <summary>

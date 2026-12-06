@@ -836,11 +836,6 @@ sealed class WorldMap(PlayerInterface player)
     public Func<string, IReadOnlyList<string>?>? MapItemTowns { get; set; }
 
     /// <summary>
-    /// Two tooltip captions on separate lines, either alone when the other is null.
-    /// </summary>
-    static string? JoinCaptions(string? a, string? b) => a is null ? b : b is null ? a : a + "\n" + b;
-
-    /// <summary>
     /// A map item's tooltip lines: what a right click would add to the map, or that it is all known (docs/game/ui-screens.md "Map").
     /// </summary>
     internal string? MapItemCaption(string record)

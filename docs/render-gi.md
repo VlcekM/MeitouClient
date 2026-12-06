@@ -44,14 +44,16 @@ light at hits, enabling bounce lighting.
 
 ## Probes
 
-Two toroidal cascades,32x32 columns of8 probes: horizontal/vertical spacing128/96 and512/384,
-ray lengths4000/16000. With the camera target in/beside a viewed interior, the near grid uses32/24
-spacing around it (1024 across) and follows its height in96-unit steps; the far grid stays unchanged.
+Two toroidal cascades round the eye,32x32 columns of8 probes: horizontal/vertical spacing128/96 and512/384,
+ray lengths4000/16000. With the camera target in/beside a viewed interior, a third grid of the same size, the room grid
+(`GiProbes.RoomGrid`, `uGiRoom`), stands round it at32/24 spacing (1024 across, rays4000) and follows its height in96-unit steps.
+Only interior points and the trace's interior hits read it; every other point reads the two cascades, which stay where they are.
+Dropped, its tiles keep their light: placed again where it was, its probes go on from it.
 Only under the building's cover (`InteriorVolume.Covered`: a floor, stairs or unwalkable-roof triangle
 straight above, from 5 units up) and never on a construction site (ruins being rebuilt included): the
 hull's height range holds walkable roofs (Hub bar terrace at +71, **Verified** by a probe: contained,
 not covered; the bar room covered). The GI traces no construction-site instances (drawn clipped).
-The near grid fades to the far cascade above its top layer, rather than extending that layer's light upwards.
+A grid fades out above its top layer (the near cascade to the far one, the room grid to the rooms' fill), rather than extending that layer's light upwards.
 Ground bases use five height samples, updated incrementally on scroll and resampled on density/height
 changes. Invalidate relocated tiles before sampling; reset history for changed positions.
 Irradiance:8² octahedral texels plus border RGBA16F (alpha valid); distance moments:16² plus
@@ -79,10 +81,15 @@ the walls and the ground round the room: the foot of a tower's wall read a pale 
 at night), and taken by their trust (`giTrust`) the few a room's point barely sees of the 128-unit grid left black blotches that changed with every
 probe update (**Observed**, the Hub's south bar at 14:20 with Leaf inside, probes only, 1920x1080, paused, the camera target 200 to 600 units off
 the bar: up to 670 pixels a frame on the bar changing by over 30 levels before, none after). The hybrid cache gives such points their own light.
-The room grid stays tied to the camera target being in the room: placed for any viewed building within 384 units of the target, cascade 0
-swapped grids as the camera panned past that distance, and the town round the building changed its light in large patches (**Observed**, the Hub
-with Leaf in its bar, probes only, 1920x1080, the same camera 200 units off the bar: 6.6 levels mean difference on the ground, 95th percentile
-21, against 0.5 with the camera 730 units off).
+The room grid is a grid of its own, not the near cascade moved into the room. As the near cascade's other layout, each placing or dropping
+started every near probe over: the town round the building changed its light in large patches (**Observed**, the Hub with Leaf in its bar,
+probes only, 1920x1080, the room grid placed with the camera 200 units off the bar: 6.6 levels mean difference on the ground, 95th percentile
+21, against 0.5 with the camera 730 units off), and until the probes' first blend (up to 4 frames) the street's shaded points took the far
+cascade's probes standing in the buildings. **Observed** (a town bar with its interior in view, the camera target at 62234, 6022 by its front
+steps, 08:57, the camera 571 off at pitch 38, probes only, 1920x1080, paused; the target panned 240 units along the bar's front, where the cover
+test placed and dropped the room grid 8 times): the feet of the neighbouring building's shaded walls black for 1 to 3 frames after each, the
+pixels under 14 of 255 42,900, 46,100, 65,500, 42,600 over four frames; with the room grid apart 43,900, 43,500, 43,200, 42,800, the camera's
+own glide. GPU `gi` stage (RTX 4070, same view): 0.37-0.38 ms with no room grid placed, 0.37-0.42 ms with it.
 **Observed** (Hub bar, debug colouring): at the 32-unit room grid every probe round wall/corner/floor
 points can sit in walls, the raised floor or furniture; the far cascade then painted them near black. GI replaces envDiffuse; per-fragment path also
 scales specular ambient by luminance ratio clamped0..1. Reflection probe use is a separate switch.
@@ -96,7 +103,7 @@ in the bounce's colour: **Observed** (a tall tower room at night under four ceil
 spots on 0.0081 / 0.0032 / 0.0013 (the same luminance, saturated orange in probe-cell blotches, worse with probes only), added in the ambient's hue 0.0045 / 0.0036 / 0.0033.
 The floor is capped at luminance 0.6 (`InteriorFloorCap`), its hue fading to grey as the cap bites: by day the sky's ambient lit shut rooms evenly, in the sky's colour (**Observed**, a Hub building at 11:30 with its roof hidden: mean 42/255 uncapped, 20 capped). Direct sun/lamps and the probe feedback remain unscaled.
 - **Probe weight** (`giWeight(probes, interior)`, `GiShaders`; `kenshiLight`, the resolve and the characters' gather apply): outdoors the valid probes' share (times `uGiParams.y`), the rest the sky's ambient. An interior fragment takes its valid probes in full: its invalid probes lie in the walls, floor and furniture, and the sky lights no room. With none valid it gets the floor alone.
-- **Interior hits** (`GeometryRecord.Interior` bit 0, set from `WorldObjectRenderer.RayInterior` = `IndoorFurniture`; bit 1 marks what the floor view hides, for the rooms' exposure, [render-post.md](render-post.md); traced characters carry their `Live.Interior`; `HIT_INTERIOR` in `HitShadeAt`): a ray's hit on such an object takes its probes' light in full, none of the sky's ambient. The probe trace also treats every hit of the room grid's probes (cascade 0 while an interior is in view, `Constants.Extra.x`) as interior; the characters' gather every hit of a ray leaving an indoor character.
+- **Interior hits** (`GeometryRecord.Interior` bit 0, set from `WorldObjectRenderer.RayInterior` = `IndoorFurniture`; bit 1 marks what the floor view hides, for the rooms' exposure, [render-post.md](render-post.md); traced characters carry their `Live.Interior`; `HIT_INTERIOR` in `HitShadeAt`): a ray's hit on such an object takes its probes' light in full, none of the sky's ambient. The probe trace also treats every hit of the room grid's probes (`GI_ROOM`) as interior; the characters' gather every hit of a ray leaving an indoor character.
 **Observed** (character editor's bar at night, 4 lamps, a hooded character; against a path-traced reference of the same scene, Blender Cycles fed the engine's own geometry, lights and per-pixel materials, local tooling not in the repo; this scene only): before, indoor characters took about 70 % of their ambient from the game's raw sky ambient (the in-shader probe lookup weighed 0.27-0.32 there) and the 4x floor reached them unoccluded. Engine / reference luminance on the room after the weight, the floor and the interior hits: wall 1.0, table 0.9 (2.2 and 1.3 before). Characters: [Characters](#characters). Corners/upper walls read under a quarter of the ambient under the former 4x gain (dark probe-cell blotches).
 
 ## Fog and resolve
@@ -243,7 +250,7 @@ a Metal traced scene, running the **same shaders** (`GiShaders.ProbeTrace`/`Prob
 - **Zero-area triangles.** Metal's rays hit them (simplified meshes have them); the hit shader (`HitShadeAt`) takes the ray's own direction as
   their normal. **Observed** (a save loaded from the main menu at Low, plain probes): `normalize(0)` gave one hit a NaN normal, the lamp loop
   (`nl <= 0` false for NaN) a NaN light, and the probes' bounces carried it through the whole atlas within 120 updates: every lit surface black.
-- **Probes and resolve.** Constants, list (`GiFogHide`, `ProbeFogCache` shared with Vulkan), sleep, far period, interior grid, hysteresis and
+- **Probes and resolve.** Constants, list (`GiFogHide`, `ProbeFogCache` shared with Vulkan), sleep, far period, room grid, hysteresis and
   defaults (strength 1, indoor gain 1.25) as `GiProbes`. The resolve (`MetalPostChain.RunGiResolve`) draws `GiResolveShaders`' two passes; the
   surface target is RGBA32UI, stored only while the resolve runs (`MetalContext.StoreSurface`); Metal's targets keep row 0 at the top, so the
   reconstruction's NDC y is turned round. Relocation runs with the resolve and the Hybrid GI's relocation row, as on Vulkan.

@@ -124,6 +124,7 @@ static partial class NativeShaders
             uint modTexture1;
             uint modTexture2;
             uint modTexture3;
+            vec4 giRoom[2];
         } frame;
 
         """;
@@ -264,7 +265,8 @@ static partial class NativeShaders
         ["uModLight"] = "frame.modLight",
         ["uModTexture0"] = "textures2D[frame.modTexture0]", ["uModTexture1"] = "textures2D[frame.modTexture1]",
         ["uModTexture2"] = "textures2D[frame.modTexture2]", ["uModTexture3"] = "textures2D[frame.modTexture3]",
-        ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
+        ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom",
+        ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
         ["uGiDistance"] = "textures2D[frame.giDistance]", ["uGiBase"] = "textures2D[frame.giBase]",
         ["uLightGrid"] = "frame.lightGrid", ["uLightCells"] = "textures2D[frame.lightCells]", ["uLightIndex"] = "textures2D[frame.lightIndex]",
         ["uLightData"] = "textures2D[frame.lightData]", ["uLampTiles"] = "textures2D[frame.lampTiles]",
@@ -422,11 +424,6 @@ static partial class NativeShaders
     public static string AtmosphereFunctions => Port(AtmosphereShaders.Functions, Map());
 
     /// <summary>
-    /// <see cref="ShadowShaders.Functions"/> alone (the shadow receivers).
-    /// </summary>
-    public static string ShadowFunctions => Port(ShadowShaders.Functions, Map());
-
-    /// <summary>
     /// <see cref="ShadowShaders.DepthFragment"/> (the caster block at set 0, binding 2).
     /// </summary>
     public static string DepthFragment => Port(ShadowShaders.DepthFragment, Map());
@@ -445,7 +442,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9520)]
+[StructLayout(LayoutKind.Explicit, Size = 9552)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -771,6 +768,11 @@ unsafe struct FrameConstants
     [FieldOffset(9516)] public uint ModTexture3;
 
     /// <summary>
+    /// <c>uGiRoom[2]</c>: the probe GI's room grid, its place and spacing as a cascade's in <see cref="GiGrid"/> (spacing 0: none placed).
+    /// </summary>
+    [FieldOffset(9520)] public fixed float GiRoom[8];
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -784,7 +786,7 @@ unsafe struct FrameConstants
         ("uGrassRayReach", 8696, 4), ("uWetClock", 8700, 4), ("uWetWorld", 8704, 4), ("uWetSplash", 8720, 128),
         ("uAtmoLayerLight", 8848, 16), ("uAtmoLayerSun", 8864, 16), ("uAtmoLayerWind", 8880, 16), ("uAtmoLayerMeitou", 8896, 16),
         ("uAtmoLayerKey", 8912, 16), ("uAtmoLayerKeyDir", 8928, 16), ("uAtmoLayerAmbient", 8944, 16),
-        ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16),
+        ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32),
     ];
 
     /// <summary>

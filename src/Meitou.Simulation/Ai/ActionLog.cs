@@ -19,17 +19,19 @@ public enum ActionLogScope : byte
     /// </summary>
     Squad,
     /// <summary>
-    /// Every awake character: the player's, with their decisions, and every NPC's and animal's task changes.
+    /// Every awake character's task changes, the player's, the NPCs' and the animals', without the decisions (the host's default).
     /// </summary>
     Everyone,
 }
 
 /// <summary>
-/// The action log (<b>engine</b>, a debugging aid, off by default; the host writes it to log_actions.txt beside log.txt): at each tick's
-/// end and after the orders given while paused, a line for every followed character whose task changed: the task it left and why, the task it took up
-/// and the provenance of the start (<see cref="CharacterCold.Running"/>: the source, the row, the job, the target and the site); for the player's
-/// characters, the decision step's trace of that tick (<see cref="DecisionSystem.Tracing"/>, which the log turns on while it follows them). It only
-/// reads the world: nothing it does is saved, hashed or seen by the simulation. Serial (the world's tick boundary).
+/// The action log (<b>engine</b>, a debugging aid; the host writes it to log_actions.txt beside log.txt, every character's by default): at each
+/// tick's end and after the orders given while paused, a line for every followed character whose task changed: the task it left and why, the task
+/// it took up and the provenance of the start (<see cref="CharacterCold.Running"/>: the source, the row, the job, the target and the site); while
+/// it follows only the player's characters (<see cref="ActionLogScope.Squad"/>), also the decision step's trace of that tick
+/// (<see cref="DecisionSystem.Tracing"/>, which the log turns on then). A character's line that repeats is counted, not written
+/// (<see cref="ActionLogRepeats"/>). It only reads the world: nothing it does is saved, hashed or seen by the simulation. Serial (the world's tick
+/// boundary).
 /// </summary>
 public sealed class ActionLog
 {
@@ -72,6 +74,10 @@ public sealed class ActionLog
     /// </summary>
     BedRescueNote[] _rescue = [];
     /// <summary>
+    /// The count of each slot's repeating lines.
+    /// </summary>
+    readonly ActionLogRepeats _repeats = new();
+    /// <summary>
     /// The line being built.
     /// </summary>
     readonly StringBuilder _line = new();
@@ -97,7 +103,7 @@ public sealed class ActionLog
     public void Observe(World world)
     {
         var scope = _scope;
-        world.Decisions.Tracing = scope != ActionLogScope.Off;
+        world.Decisions.Tracing = scope == ActionLogScope.Squad;
         if (scope == ActionLogScope.Off || Writer is not { } writer)
         {
             _world = null;   // switched on again, it starts from what the characters do then
@@ -108,25 +114,62 @@ public sealed class ActionLog
         var table = world.Characters;
         var state = table.Previous;   // the tick boundary: the state just computed
         bool wrote = false;
-        for (int slot = 0; slot < state.Length; slot++)
-        {
-            var cold = table.Cold(slot);
-            if (cold is null || !Followed(state[slot], cold, scope))
-            {
-                _generation[slot] = -1;
-                _rescue[slot] = BedRescueNote.None;
-                continue;
-            }
-
-            if (scope == ActionLogScope.Everyone) wrote |= WriteRescue(writer, world, slot, cold);
-            if (Remember(slot, state[slot], cold.Running) is not { } change) continue;
-            var now = (CharacterTask)state[slot].Task;
-            WriteChange(writer, world, slot, cold, change with { Ended = cold.EndedTick > _boundary }, now);
-            wrote = true;
-        }
+        for (int slot = 0; slot < state.Length; slot++) wrote |= ObserveSlot(writer, world, slot, state[slot], scope);
 
         _boundary = table.Ticks;
         if (wrote) writer.Flush();
+    }
+
+    /// <summary>
+    /// One slot's lines at a boundary: a count of repeats that waited long enough, goal 148's note (everyone), then its task's change. True when it
+    /// wrote.
+    /// </summary>
+    bool ObserveSlot(TextWriter writer, World world, int slot, in CharacterHot hot, ActionLogScope scope)
+    {
+        var cold = world.Characters.Cold(slot);
+        if (cold is null || !Followed(hot, cold, scope)) return Unfollow(writer, world, slot, hot.Generation);
+
+        // Another character in the slot: the lines kept are not its own.
+        if (_generation[slot] != hot.Generation) _repeats.Forget(slot);
+
+        bool wrote = false;
+        if (_repeats.Due(slot, world.Tick))
+        {
+            wrote = WriteRepeats(writer, world, slot);
+            _repeats.Forget(slot);   // the next line is written in full again
+        }
+
+        if (scope == ActionLogScope.Everyone) wrote |= WriteRescue(writer, world, slot, cold);
+        if (Remember(slot, hot, cold.Running) is not { } change) return wrote;
+
+        var now = (CharacterTask)hot.Task;
+        return WriteChange(writer, world, slot, cold, change with { Ended = cold.EndedTick > _boundary }, now) || wrote;
+    }
+
+    /// <summary>
+    /// A slot no longer followed (asleep, dead, gone, or the scope narrowed): the count of the same character's repeats is written, and the slot
+    /// forgotten. True when it wrote.
+    /// </summary>
+    bool Unfollow(TextWriter writer, World world, int slot, int generation)
+    {
+        bool wrote = _generation[slot] == generation && WriteRepeats(writer, world, slot);
+        _repeats.Forget(slot);
+        _generation[slot] = -1;
+        _rescue[slot] = BedRescueNote.None;
+        return wrote;
+    }
+
+    /// <summary>
+    /// The line of a slot's counted repeats (<see cref="ActionLogRepeats.Take"/>), when it has any. True when it wrote.
+    /// </summary>
+    bool WriteRepeats(TextWriter writer, World world, int slot)
+    {
+        var line = _line.Clear();
+        line.Append(EventLog.Stamp(world)).Append(EventLog.Who(world, slot)).Append(": ");
+        if (!_repeats.Take(slot, line)) return false;
+
+        writer.WriteLine(line.ToString());
+        return true;
     }
 
     /// <summary>
@@ -139,6 +182,7 @@ public sealed class ActionLog
             _world = world;
             Array.Fill(_generation, -1);
             Array.Fill(_rescue, BedRescueNote.None);
+            _repeats.Clear();
         }
 
         int high = world.Characters.HighWater;
@@ -150,6 +194,7 @@ public sealed class ActionLog
         Array.Resize(ref _running, size);
         Array.Resize(ref _decision, size);
         Array.Resize(ref _rescue, size);
+        _repeats.Resize(size);
         Array.Fill(_generation, -1, old, size - old);
     }
 
@@ -208,19 +253,28 @@ public sealed class ActionLog
     };
 
     /// <summary>
-    /// The line of one change: when, who, the task left and why, the task taken up and its provenance; then the decision behind it.
+    /// The line of one change: when, who, the task left and why, the task taken up and its provenance; then the decision behind it. A line that
+    /// repeats the character's last ones is counted instead (<see cref="ActionLogRepeats"/>), and the count of a run this line breaks is written
+    /// before it. True when it wrote.
     /// </summary>
-    void WriteChange(TextWriter writer, World world, int slot, CharacterCold cold, Change change, CharacterTask now)
+    bool WriteChange(TextWriter writer, World world, int slot, CharacterCold cold, Change change, CharacterTask now)
     {
         var line = _line.Clear();
-        line.Append(EventLog.Stamp(world)).Append(EventLog.Who(world, slot)).Append(": ");
+        line.Append(EventLog.Who(world, slot)).Append(": ");
         if (change.Was != now) line.Append(change.Was).Append(" -> ").Append(now);
         else line.Append(now).Append(" (started again)");
 
         if (change.Ended) line.Append(", left it: ").Append(EndText(cold.Ended));
         AppendCause(line, world, cold, change, now);
-        writer.WriteLine(line.ToString());
+        if (_repeats.Counts(slot, line, world.Tick)) return false;
+
+        string text = line.ToString();
+        WriteRepeats(writer, world, slot);
+        _repeats.Keep(slot, text, world.Tick);
+        writer.Write(EventLog.Stamp(world));
+        writer.WriteLine(text);
         WriteDecision(writer, world, slot, cold);
+        return true;
     }
 
     /// <summary>

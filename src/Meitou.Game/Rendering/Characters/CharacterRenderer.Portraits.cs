@@ -158,6 +158,12 @@ internal sealed unsafe partial class CharacterRenderer
     /// Scratch: the still pose's layers (the idle at time 0 and the posture layers).
     /// </summary>
     readonly List<ActiveLayer> _portraitLayers = [];
+    /// <summary>
+    /// A portrait's posture clips in the original's order, each with the clip of the live layer whose slider it takes
+    /// (<see cref="AddPortraitPostures"/>).
+    /// </summary>
+    static readonly (string Clip, string Slider)[] PortraitPostures =
+        [("postures", "postures"), ("shoulder set", "neck set"), ("neck set", "shoulder set")];
 
     /// <summary>
     /// Draws the requested portraits into their cells (after <see cref="Update"/>, outside any pass). Like the original's, a portrait is a still: the
@@ -451,6 +457,9 @@ internal sealed unsafe partial class CharacterRenderer
         Gpu.SetPassViewport(viewport, rect);
 
         // Both the portrait key and the studio are independent of the world sky. The enhanced resolve finishes the HDR view.
+        // A mod's glow or tint marks the character in the world (docs/modding.md "Glow"), not its portrait: Vital Sense turned the squad green.
+        var glow = _live[index].Glow;
+        _live[index].Glow = null;
         _portraitLive = index;
         try
         {
@@ -459,6 +468,7 @@ internal sealed unsafe partial class CharacterRenderer
         finally
         {
             _portraitLive = -1;
+            _live[index].Glow = glow;
         }
     }
 
@@ -539,13 +549,15 @@ internal sealed unsafe partial class CharacterRenderer
         _portraitLayers.Clear();
         if (rig.Layer(_content.Database, asset.Idle, asset.Animal) is { } idle)
             _portraitLayers.Add(new ActiveLayer(idle, 0, 1));
-        foreach (var (def, time) in asset.Fixed) _portraitLayers.Add(new ActiveLayer(def, time, 1));
+        AddPortraitPostures(asset.Fixed);
         if (_portraitBones.Length < asset.PaletteCount) _portraitBones = new Matrix4x4[asset.PaletteCount];
         if (_portraitAttach.Length < asset.AttachCount) _portraitAttach = new Matrix4x4[asset.AttachCount];
         var scratch = rig.Rent();
         try
         {
-            scratch.Pose(asset.Shape, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_portraitLayers), _portraitBones);
+            // The original's portrait skeleton plays its tracks' translations at scale 1, not at the body shape's movement scale.
+            var layers = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_portraitLayers);
+            scratch.Pose(asset.Shape, layers, _portraitBones, unitMovement: true);
 
             // A still pose: swinging gear hangs as posed, its bones' copies equal the bones (CharacterAsset.SwayPalette).
             if (asset.SwayPalette) _portraitBones.AsSpan(0, rig.BoneCount).CopyTo(_portraitBones.AsSpan(rig.BoneCount));
@@ -562,6 +574,30 @@ internal sealed unsafe partial class CharacterRenderer
             rig.Return(scratch);
         }
     }
+
+    /// <summary>
+    /// Adds the posture layers of a portrait in the order the original's portrait routine enables them, each clip with the clip whose slider it is
+    /// held at: <c>shoulder set</c> at the <c>Neck position</c> slider and <c>neck set</c> at <c>Shoulder set</c>, exchanged, unlike the live body
+    /// (docs/game/ui-screens.md "Portrait cells").
+    /// </summary>
+    void AddPortraitPostures(List<(LayerDef Def, float Time)> postures)
+    {
+        foreach (var (clip, slider) in PortraitPostures)
+        {
+            int layer = postures.FindIndex(p => p.Def.Clip.Name == clip);
+            int held = postures.FindIndex(p => p.Def.Clip.Name == slider);
+            if (layer < 0) continue;
+
+            var def = postures[layer].Def;
+            float time = held < 0 ? postures[layer].Time : SliderShare(postures[held]) * def.Clip.Length;
+            _portraitLayers.Add(new ActiveLayer(def, time, 1));
+        }
+    }
+
+    /// <summary>
+    /// The slider a posture layer is held at, as a share of its clip (0 to 1).
+    /// </summary>
+    static float SliderShare((LayerDef Def, float Time) posture) => posture.Def.Clip.Length > 0 ? posture.Time / posture.Def.Clip.Length : 0;
 
     /// <summary>
     /// The original's portrait camera (docs/character-renderer.md "Portraits"): it looks at the head bone moved by the race's <c>portrait offset</c>

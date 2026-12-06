@@ -21,6 +21,11 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
 - Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
 - Big player bases no longer go dark at night when the camera is over them: a crowded lamp grid leaves out its farthest lamps, not all
+- Torches, braziers, campfires and other building fires burn again in a game loaded or started from the main menu (#1988)
+- Holy Nation torch flames and sparks come and go in the original's rhythm, and corpse flies circle the original's way round (#1991)
+- Torch and campfire flames keep the original's orange and white core in the Meitou look instead of washing out pale
+- Sparks of torches and fires show with DLSS, FSR, MetalFX and TAA as in the original instead of nearly vanishing (#1991)
+- Campfire flames no longer show a flat yellow rectangle where a log end stands in the fire (Meitou look)
 
 ## v0.26.2
 

@@ -1278,11 +1278,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Whether the worker is near enough its goal (<see cref="SiteReach.Within"/>): a site by its footprint, a ground item by its position (within
     /// <see cref="PickUps.PickUpReach"/>, twice that once stopped); for a site also on its floor (<see cref="OnSiteFloor"/>).
     /// </summary>
-    bool Arrived(World world, int slot, in CharacterHot n, (Vector3 At, BuildSite? Site, float Reach) goal) =>
-        SiteReach.Within(n, goal.Site is { } site
-            ? SiteReach.Gap(Settings.EdgeGap, site, n.Position)
-            : Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach)
-        && (goal.Site is not { } high || OnSiteFloor(world, slot, n, high));
+    bool Arrived(World world, int slot, in CharacterHot n, (Vector3 At, BuildSite? Site, float Reach) goal)
+    {
+        if (goal.Site is not { } site)
+            return SiteReach.Within(n, Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach);
+
+        // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).
+        var edge = world.Sight.InRoomOfSite(site, world.Sight.LocationOf(slot)) ? Settings.EdgeGap : null;
+        return SiteReach.Within(n, SiteReach.Gap(edge, site, n.Position), goal.Reach) && OnSiteFloor(world, slot, n, site);
+    }
 
     /// <summary>
     /// The floor half of <c>AI::isWithinChoppingRange</c>: the same floor whatever the height, else within <see cref="SiteReach.HeightLimit"/>
@@ -1314,7 +1318,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (goal.Site is { } site)
         {
             float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
-            spot = SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, FloorHeight(world, site), limit, goal.Reach, n.Position);
+            float floorY = FloorHeight(world, site);
+            bool InRoom(Vector3 at) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(at));
+            spot = SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, floorY, limit, goal.Reach, n.Position, InRoom);
         }
 
         n.Goal = new Vector2(spot.X, spot.Z);

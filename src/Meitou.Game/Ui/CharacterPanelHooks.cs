@@ -183,6 +183,24 @@ sealed class CharacterPanelHooks
     internal delegate Action PressGuard(string owner, string what, Action press);
 
     /// <summary>
+    /// Diagnostic texts for extensions' own character statuses.
+    /// </summary>
+    static readonly UiHookDiagnostic OwnStatusDiagnostic = new("statuses")
+    {
+        Cut = static () =>
+            new InvalidOperationException("The panel holds 1 statuses of all extensions together; the rest are left out."),
+    };
+
+    /// <summary>
+    /// Diagnostic texts for values beside the game's character status.
+    /// </summary>
+    static readonly UiHookDiagnostic StatusValueDiagnostic = new("status values")
+    {
+        Cut = static () =>
+            new InvalidOperationException("The panel holds 1 status values of all extensions together; the rest are left out."),
+    };
+
+    /// <summary>
     /// The line sources, with their owners, in registration order.
     /// </summary>
     readonly List<(string Owner, Func<UiCharacterContext, IEnumerable<UiCharacterLine>> Source)> _lines = [];
@@ -299,30 +317,22 @@ sealed class CharacterPanelHooks
     /// </summary>
     UiCharacterStatus? First(UiCharacterContext context, bool own, Action<UiDiagnostic>? report)
     {
-        string what = own ? "statuses" : "status values";
+        var cutDiagnostic = own ? OwnStatusDiagnostic : StatusValueDiagnostic;
         UiCharacterStatus? first = null;
-        foreach (var entry in _statuses.ToArray())
-        {
-            if (own && entry.ValueOnly) continue;
-
-            UiCharacterStatus? status;
-            try
+        UiHookSources.Walk(_statuses, static e => e.Owner,
+            static e => e.ValueOnly ? StatusValueDiagnostic.Operation : OwnStatusDiagnostic.Operation,
+            report, entry =>
             {
-                status = entry.Source(context);
+                if (own && entry.ValueOnly) return;
+
+                var status = entry.Source(context);
                 if (status is { IsBeside: false } && string.IsNullOrWhiteSpace(status.Label))
                     throw new InvalidOperationException("Invalid status: a label needs its text (an empty label gives a value only).");
-            }
-            catch (Exception e)
-            {
-                _statuses.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, (entry.ValueOnly ? "status values" : "statuses") + " (dropped)", e));
-                continue;
-            }
 
-            if (!OfKind(status, own)) continue;
-            if (first is null) first = ShownStatus(status!);
-            else ReportCut(entry.Owner, what, 1, report);
-        }
+                if (!OfKind(status, own)) return;
+                if (first is null) first = ShownStatus(status!);
+                else UiHookSources.ReportCut(_cut, entry.Owner, cutDiagnostic, report);
+            });
 
         return first;
     }
@@ -398,41 +408,11 @@ sealed class CharacterPanelHooks
     List<T> Collect<T>(List<(string Owner, Func<UiCharacterContext, IEnumerable<T>> Source)> sources, UiCharacterContext context, int max,
         string what, Func<T?, bool> valid, Func<string, T, T> shown, Action<UiDiagnostic>? report)
     {
-        var items = new List<T>();
-        foreach (var entry in sources.ToArray())
+        var diagnostic = new UiHookDiagnostic(what)
         {
-            try
-            {
-                var added = entry.Source(context)
-                    .Take(max + 1)
-                    .ToList();
-                if (!added.All(i => valid(i)))
-                    throw new InvalidOperationException($"Invalid {what}: each needs its text (and a finite bar, a press).");
-
-                int room = max - items.Count;
-                if (added.Count > room) ReportCut(entry.Owner, what, max, report);
-                items.AddRange(added
-                    .Take(room)
-                    .Select(i => shown(entry.Owner, i)));
-            }
-            catch (Exception e)
-            {
-                sources.Remove(entry);
-                report?.Invoke(new UiDiagnostic(entry.Owner, what + " (dropped)", e));
-            }
-        }
-
-        return items;
-    }
-
-    /// <summary>
-    /// Reports once per extension and kind that some of its items were left out past <paramref name="max"/>.
-    /// </summary>
-    void ReportCut(string owner, string what, int max, Action<UiDiagnostic>? report)
-    {
-        if (!_cut.Add((owner, what))) return;
-
-        var error = new InvalidOperationException($"The panel holds {max} {what} of all extensions together; the rest are left out.");
-        report?.Invoke(new UiDiagnostic(owner, what + " (past the limit, left out)", error));
+            Invalid = () => new InvalidOperationException($"Invalid {what}: each needs its text (and a finite bar, a press)."),
+            Cut = () => new InvalidOperationException($"The panel holds {max} {what} of all extensions together; the rest are left out."),
+        };
+        return UiHookSources.Collect(sources, context, max, diagnostic, valid, shown, _cut, report);
     }
 }

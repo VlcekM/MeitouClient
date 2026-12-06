@@ -177,7 +177,7 @@ internal sealed class WorldGpu : IDisposable
     public Func<ParticleRenderer>? MakeParticles;
 
     /// <summary>
-    /// The weather regions' cells.
+    /// The weather regions' cells the particle area was made from (the weather's map, area patches included).
     /// </summary>
     public WeatherAreas? WeatherAreas;
 

@@ -46,7 +46,12 @@ the posture is 1 (staying low), then 5 when medical `+0x160` (a leg down) is set
 **Verified** (nav agent `FUN_140147ca0` / `FUN_140147fd0`, `FUN_140144440`): the agent's velocity moves toward the wanted one by at most
 a × dt, a = RACE `pathfind acceleration` (Havok units, ×10 in world units; 24 for people, so about 0.2 s to full speed; 3 Murloc, 200 wasps),
 lerp(age, 3a, a); it brakes before corners and its last point to sqrt(2 a d) and snaps onto the goal, arriving within 1 unit; a goal another
-body covers ends the walk short. **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
+body covers ends the walk short. Arrival also needs the goal's floor (**Verified**, decompile `FUN_140144440`, the constant from the exe): within
+0.1 Havok units on X/Z, the agent arrives only on the goal's own face or within 1 Havok unit (10 units) of its height. Meitou
+(`MovementSystem.OnEndFloor`, `FinalRise`): within 10 in height, or on the layer the goal is on there (the same surface found from either height;
+Meitou's path keeps no faces). One at its goal on X/Z but on another floor stands and asks for its whole path again, at most every 2 s
+(`LeftUnderEnd`, engine choice; **Observed**, #2051's save: counted as arrived, a follower that had walked off the Ancient Lab's ramp stood on the
+level below, under its leader, for good). **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
 follows sqrt(2 a d) to a stop, 61 u/s with 8.9 left, 42 at 3.9, 22 at 0.9, 6 just before stopping, about 1.1 s from 230 u/s. Meitou
 (`MovementSystem.StopSpeed`) takes sqrt(2 a d) for the distance left after the tick's step, -a dt + sqrt((a dt)² + 2 a d): taken at the tick's start
 the 30 Hz step lagged the curve and a walker reached its goal at ~36 u/s and stopped dead (#742). A re-issued order within 2 units of the last goal is ignored. Facing is instantaneous; the drawn node turns after it at a limited rate ([animation](../animation.md):
@@ -211,8 +216,21 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   copies it as its radius. So a small animal (a Bonedog pup: footprint 10 x its size, 0.35..0.85 by age) passes stairs and doorways an adult of its race does not.
   Meitou: path requests (`MovementSystem`, `Fighting`) and the sweep take `CombatSteering.Radius` (footprint x `ScaleK`); **Observed** (#1006, `probe walk`):
   a Bonedog pup ordered to a shack's floor 1 stopped on floor 0 with the unscaled radius and climbs the stair with it.
+- <a id="measured-portals"></a>**Measured portals** (engine choice, `NavPortalMeasure`, `NavPortalWidths`): a triangle marks every cell it touches, so a
+  collision shape's hole in the mesh stands outside the shape by up to a cell x (|nx| + |nz|) of its face (2.8 at 45°) and a passage between two shapes
+  comes out narrower than it is; the original's generator cuts the triangles, and its search asks a diameter of 8 ("Gate codes"). For every exterior
+  portal shorter than 12 whose two ends are wall vertices within 1.5 cells of two different convex shapes (`NavSolid`; each shape's outline is that of
+  its part from 1 to the agent height over the vertex), the distance between the shapes is the portal's width when it is more than the edge's length (at
+  most the length + 3 cells). The widths are cached with the mesh; the search and the gate flood (`NavQuery.Clears`) read one where the edge's length is
+  too short for two wall ends. Measuring takes 13..25 ms of a zone's build (the six zones of #2039's save, 540..2100 ms each). **Observed** (#2039, the issue's save with its mods, zone 52.40, `meitou-tools probe --nav` and the gathered shapes): at
+  the west end of a player's wall line the box of wall piece `436-zone52.40-INGAME` and the box of a placed `Rock_MenhirType_01` (`446-`, a mod building
+  whose part takes `booze_barrels_three.xml` as its collision) stand 9.1 apart, and the portal between them, (93798,38278) to (93802,38284), is 7.2
+  long. No radius-4 walker passed, so the walled base read as sealed with no gate route (town centre code 7, outside 0) and raiders took goal 270 on
+  the nearest wall: 724 wall blows in 12 000 ticks. With the width 9.1 the flood joins inside and outside (code 0), raiders run goal 216 and no wall is
+  struck. In the original (harness, same save and mods) no raider took goal 270, and a Skeleton Bandit on its way in was tracked at (93947,38153)
+  outside the wall, (93801,38284) in that gap, then (93839,38329) inside.
 - <a id="wide-walkers"></a>**Wide walkers** (engine choice, `NavAgent.SqueezeRadius`, `NavAdapter.FindPath`): Meitou's portal test reads the edge's
-  length, which the triangulation sets, not the passage's width. A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path is asked again at 4.5, so it takes a route that fits it where there is one and
+  length, which the triangulation sets, not the passage's width (but for the [measured portals](#measured-portals)). A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path is asked again at 4.5, so it takes a route that fits it where there is one and
   every passage the kept mesh holds otherwise. **Observed** (#1367 save, zone 18.35, `probe path --nav`): the neck at the foot of the ramp up to Squin
   beside Bughouse `18.35:11-rebirth-INGAME` (-62208,16555) is 9.2 across from the steep hole's corner to the roof's edge in Meitou's mesh, 9.0 in the
   original's tile. Its edge there is 10.2 in Meitou's mesh (radius 5.0 at most), 13 in the original's. The player's Bonedog (radius 5.9) got no path to
@@ -220,7 +238,9 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
 - Meitou root motion (`AnimationSystem.Relocate`): after the slide, an end point with no stand-on surface (`IsWalkable(x, z, y)`: off the mesh, a drop or step beyond `StandRise`/`StandDrop`) keeps the
   farthest walkable part of the step (bisection) instead of dropping all of it; when no part has one but the ground is within `StandRise`, the step is made (the sweep saw no wall, and the original has no such test), and a body already standing where no surface is (pushed onto a mesh edge or into a hole) is not refused at all
   (**Observed**, a save: characters stood for 10+ ticks with every root step refused; `root-log`: 21 refusals over three fights fell to 1). Standing bodies no longer cut a root step short: the original only pushes
-  overlapping characters apart, which `MovementSystem` separation does.
+  overlapping characters apart, which `MovementSystem` separation does. The step ends on the surface there, else on the ground within `StandRise`,
+  else at its own height (`StepHeight`, engine choice, as a walker leaving a hole keeps its height): a hole furniture cuts in a raised floor has the
+  terrain far under it, and a step following the ground there put the character under the floor (#2024).
 - Meitou fight footwork (`MovementSystem.SlideStep`): a steering fighter's step (with the separation push, else alone) whose end cannot be stood on is
   turned 30° and then 60° either way, shortened by the turn's cosine, and the first that can be stood on is made; on the mesh and in its
   `EdgeTolerance` band alike (engine choice: the footwork step is not swept against the mesh's edges). Before, such a fighter stood still, every tick:
@@ -329,7 +349,11 @@ the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad
 House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim is asked at the aim's height (the leader's, or the door point's; `MovementSystem.AskFollowPath`), so it
 ends on the surface there within reach of that height, else on the surface nearest it, never on the follower's own level (**Observed**, #1951,
 #1981: resolved from the follower's height, guards' slots in or beside Slave Master Haga's sunken house, one over no navmesh, were taken on the
-ground above it, and the guards ran up and down the ramp outside, the 20 test flipping at its top).
+ground above it, and the guards ran up and down the ramp outside, the 20 test flipping at its top). Engine choice: a slot whose surface there
+(`GroundHeight` from the leader's height) is over 20 off the leader's height is replaced by the leader's position (`MovementSystem.OffLeadersFloor`)
+(**Observed**, #2051's save, the Ancient Lab's ramp beside its shaft: a slot over the shaft had its path end on the level 31 below, within the goal's
+40 slack; followers walked down until the 20 test sent them back up, and the squad jostled on the ramp for good; one steering straight at the slot
+walked off the ramp's edge and stood on the level below, under its leader).
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
@@ -344,7 +368,10 @@ through the job giver `1407f5a90` and regroup nobody). When the selected already
 keep it; otherwise, when someone selected is in mode 3 or in a group, each selected character leaves its group and the selection gets one new
 group, so a character ordered alone that was in a group gets a group of its own and, its group's slowest being itself, moves at its own max
 speed. With nobody in a group, nobody in mode 3 or fewer than two selected with none in a group get no group (**Verified** against the
-original's `assignSpeedGroup` and `SpeedGroup::getSpeed`, Steam 1.0.68 and 1.0.65 alike, names KenshiLib). Furthermore,
+original's `assignSpeedGroup` and `SpeedGroup::getSpeed`, Steam 1.0.68 and 1.0.65 alike, names KenshiLib). In 1.0.65 a squad
+leader set to Group speed with a slower mate and then ordered alone ran at its own speed (~120 units/s against the pair's ~45), with that mate
+following it or not: Group speed never holds a leader to the followers' pace (**Observed**, Kenshi harness, two members of a player squad in
+their base's open yard, the slower 44% encumbered; #729, #2036). Furthermore,
 `CharBody::setCurrentAction` (`1405c6ec0`:48-50, **Verified** by decompile) calls `AbstractMovementBase::leaveSpeedGroup` (`140662b90`) whenever
 any task other than row 29 (`0x1d`, `MoveCusOrdered`) becomes the current action: a character starting Follow (31), combat, a job, or any other
 non-move-order walk leaves its speed group and moves at its own speed, and a follower is never in the group of the leader it was ordered to
@@ -497,7 +524,7 @@ no standing sample moves at a load (`SeatHeight`).
 **Interiors are one tile** (engine choice): in the zone's 48-cell tiles a stair across a tile line inside a building comes out cut (Stack's Longhouse
 `19.29:6-`; the two tiles' contours put their vertices at different heights along the ramp). <a id="interior-cells"></a>**Interior cells** (engine
 choice, `NavMeshPipeline.InteriorSettings`): interiors are built at half the zone's cell size (1 unit), the settings counted in cells scaled to keep their size
-in units (region areas, edge length, door inflation; the simplification error stays 1.3 cells, now 1.3 units). A triangle marks every cell it touches, so at 2 units furniture grew by up to 2 on each side; the original's generator works on the triangles and
+in units (region areas, edge length, door inflation; the simplification error stays 1.3 cells, now 1.3 units). A triangle marks every cell it touches, so at 2 units furniture grew by up to 2 on each side (2.8 across a face at 45°); the original's generator works on the triangles and
 does not shrink its mesh (`characterWidthUsage` BLOCK_EDGES, Generator table). **Observed** (#1340, the issue's save, Squin Watchtower `18.35:27-rebirth-INGAME`
 with the General Shop layout, `meitou-tools probe path --nav` and the gathered geometry): on floor 2 a safe and a chest stand 10.4 apart, but the portal
 between them came out 7.2 wide, under a radius-4 walker's 8; it and a wall-side strip cut floor 2 into pockets, so moves across the floor and from the
@@ -1165,8 +1192,12 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     +0x50, **Verified** against the reflection table), added as a carver, so everything **outside** the hull is
     removed, under it too (Carvers above: the same 3D hull builder). Meitou clips a multi-shape mask to the union of its shapes' plan polygons
     instead, matching the per-shape exterior carvers so non-convex buildings' interiors and exteriors meet at doorways, and drops what lies
-    under each shape's cut (Carvers above); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it (furniture: its children or buildings inside it) give material
-    1 for WALKABLE and 0 otherwise; IGNORE ones are skipped. Vertices closer than 0.05 (squared, Havok) are merged. A
+    under each shape's cut (Carvers above); its other shapes give material 1, or 0 for group 27. Shapes of other buildings that belong to it give material
+    1 for WALKABLE and 0 otherwise; IGNORE ones are skipped. Belonging is by parent, not position (**Verified**, decompile): its layout's
+    building (+0x238's +0x90), else the building its `isInsideBuilding` hand names, else its indoors building (slot 59: only for `is interior
+    furniture`, adds a turret's mount). Meitou `ZoneGeometryGatherer.StandsIn` (a player's site by its parent); a town wall whose end lies in
+    a tower's hull stays out (#2033: Clownsteady's Watchtower `18.52:74-Newwworld-INGAME`, cut off above floor 0 by the position rule; now
+    556/556 of the original's interior faces in 18.52, `--compare-interiors`). Vertices closer than 0.05 (squared, Havok) are merged. A
     destroyed building (virtual slot 0x330, below) adds the triangle meshes of its `destroyed boundary` XML to the geometry (fcs.def calls it the
     "Navmesh cutter for destroyed interior") with material 0, cutting (**Verified**: the triangle adder FUN_1403c0e80 writes its fifth argument
     as each triangle's material; the boundary call at 0x1403c84a8 passes 0). 23 of the 68 buildings with `interior` parts have collision on them; `interior terrain` is set on 3
@@ -1385,7 +1416,11 @@ The original labels the walkable ground by the gates (**Verified** structure, de
   ([dialogue](dialogue.md#conditions), DC 58).
 - **Gate states** (`FUN_1402eebb0`, `FUN_1402eb070`): a map keyed by the pair (smaller code | larger << 8); several gates between one pair keep the lowest
   state (**Verified**); routes through several gates are as bad as their worst gate, best route kept (**Observed**). Same code → 0, either -1 → -1.
-  Gate state 1 open or broken, 2 closed, 3 locked (**Observed**). `FUN_1402ebdd0` finds the gate a route between two codes leaves by.
+  Gate state 1 open or broken, 2 closed, 3 locked (**Observed**). `FUN_1402ebdd0` finds the gate to deal with on a route between two codes
+  (**Verified**, decompile): with the codes linked directly, the nearest intact gate between them whose door is not open; else it searches back from
+  the target's code and recurses from the first code the walker reaches through open gates (state 1), so the gate it gives is the first one on the
+  route that is not open. Behind an open outer gate it gives the shut inner one (#2059: raiders stood outside an outpost whose outer gate was open
+  and inner gate locked). Meitou: `LockSystem.RouteState`'s `first` (on an open route, the gate it leaves by).
 - **Readers in play**: the spawn-inside-walls repair of a squad's activation (`FUN_1404ffad0`, **Verified**, [factions](factions-squads-towns.md#town-residents)); DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS ([gates](locks.md#cutting-and-breaking-285--185-cut-286--186-break)), the run-away score
   ([combat](combat.md)). Wall termites reads the pass's town list but is disabled ([walls](buildings-production.md#walls)).
 
@@ -1394,7 +1429,7 @@ the rules above from the door's first collision box (`ZoneGeometryGatherer.AddGa
 triangles and the terrain) and the zone mesh keeps them (`ZoneNavMesh.GateSides`, cached). Faces are kept polygons, door faces `NavArea.Door`
 polygons, interior sections the interior polygons. Differences: the face at a point is the lowest polygon above it, which meets a polygon up to 5 under the point (Meitou's surfaces follow the
 ground within a few units either way); the connection test is `NavQuery`'s A* (100 000 iterations) for a `NavAgent` of the footprint radius with door polygons
-closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`); the flood applies the 100 000-step cap but not
+closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`, with the [measured portals](#measured-portals)); the flood applies the 100 000-step cap but not
 the byte caps; an unjoined border edge is open only toward a zone with no mesh loaded (Meitou's stitching leaves short gaps across loaded borders: Stack's
 yard on the 19.29 / 20.29 border); gates are listed by zone (X, then Z), then as gathered. `IGateRegions.CodeAt` reads an object's code at a
 position: `getGateCode`, except that every interior polygon takes its building's own code, as a character inside a building does (**Verified**,

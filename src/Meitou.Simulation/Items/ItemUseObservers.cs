@@ -3,47 +3,27 @@ namespace Meitou.Simulation.Items;
 /// <summary>
 /// The world's systems that observe items used up (<see cref="IItemUseObserver"/>).
 /// </summary>
-sealed class ItemUseObservers
+sealed class ItemUseObservers : IHookHolder
 {
     /// <summary>
-    /// The observing systems, each with its index and whether it still receives uses.
+    /// The registered hooks, each disabled for this world once it fails.
     /// </summary>
-    List<(IItemUseObserver Observer, int SystemIndex, bool Enabled)>? _observers;
-    /// <summary>
-    /// The observers that receive uses, and the ones disabled after a failure.
-    /// </summary>
-    int _active, _faulted;
+    readonly SerialHooks<IItemUseObserver> _hooks = new(0x49545546, "item use observer");
 
     /// <summary>
     /// Whether any observer receives uses; a use site can skip building the payload without one.
     /// </summary>
-    internal bool Active => _active > 0;
+    internal bool Active => _hooks.Active;
 
     /// <summary>
     /// Registers <paramref name="system"/> when it is an observer.
     /// </summary>
-    internal void Register(ITickSystem system, int systemIndex)
-    {
-        if (system is not IItemUseObserver observer) return;
-
-        (_observers ??= []).Add((observer, systemIndex, true));
-        _active++;
-    }
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
 
     /// <summary>
     /// Adds the disabled observers to the world's state hash: a failed observer no longer receives uses. Successful observers add nothing.
     /// </summary>
-    internal void HashFaults(ref StateHasher hash)
-    {
-        if (_faulted == 0) return;
-
-        hash.Add(0x49545546);
-        hash.Add(_faulted);
-        foreach (var entry in _observers!)
-        {
-            if (!entry.Enabled) hash.Add(entry.SystemIndex);
-        }
-    }
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
     /// Reports an item used up at the world's tick (<see cref="ItemUsed"/>); nothing, not even the payload, without an observer. Serial phases only.
@@ -60,38 +40,8 @@ sealed class ItemUseObservers
     /// </summary>
     internal void Observe(World world, in ItemUsed use)
     {
-        if (_active == 0) return;
+        if (!_hooks.Active) return;
 
-        var observers = _observers!;
-        for (int i = 0; i < observers.Count; i++)
-        {
-            var entry = observers[i];
-            if (!entry.Enabled) continue;
-
-            try
-            {
-                entry.Observer.ItemUsedUp(world, use);
-            }
-            catch (Exception e)
-            {
-                observers[i] = (entry.Observer, entry.SystemIndex, false);
-                _active--;
-                _faulted++;
-                LogFault(entry.Observer, e);
-            }
-        }
-    }
-
-    /// <summary>
-    /// A disabled observer's log line: the mod and the name it registered the system under, as the mods' other log lines; else its type.
-    /// </summary>
-    static void LogFault(IItemUseObserver observer, Exception e)
-    {
-        string fault = $"{e.GetType().Name}: {e.Message}";
-        SimulationExtensions.TellOutdated(observer, e);
-        if (SimulationExtensions.FactoryOf(observer) is { } factory)
-            Console.Error.WriteLine($"mod       {factory.Owner}: item use observer '{factory.Name}' disabled for this world: {fault}");
-        else
-            Console.Error.WriteLine($"item use observer '{observer.GetType().FullName}' disabled for this world: {fault}");
+        _hooks.Notify(world, use, static (hook, w, in value) => hook.ItemUsedUp(w, value));
     }
 }
