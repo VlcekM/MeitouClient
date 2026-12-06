@@ -847,7 +847,8 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
 - **Beds, cages, containers, lamps** (Useable / Storage / Light slot 40 `FUN_140304e90`). Every section sits under a town guard, `FUN_1400f6c20`
   (**Verified**, its disassembly): it climbs to the root object (+0x238's +0x90, a building's slot 0x3d0 parent) and returns the town its handle
   +0x1d0 resolves to (type 0xd TOWN or 0x55), else the nearest non-nest town to +0x48 with no distance cap (`FUN_1409f9100`); null only for a root at
-  the origin or a world with no town, so a placed building always passes, a NO_TOWN one too. 3 `Town:` (not for NO_TOWN), then with an
+  the origin or a world with no town, so a placed building always passes, a NO_TOWN one too; the player's furniture in the player's building
+  shows that building's town (Meitou `BuildingRegistry.TownRoot`). 3 `Town:` (not for NO_TOWN), then with an
   inventory (+0x430) holding no items (its count +0x18 is 0, `FUN_14004a0cf`) `[EMPTY]` in Title `#492620` (the uppercased translation of "Empty" in brackets, empty value; **Observed** decompile), `Training:` (function 7, any `stat used`: the
   label `Training:` with the editor stat name `FUN_140888440` of +0x3f8 appended, no separator, as the label of an empty-valued line; **Verified**
   decompile; Meitou puts a space between), `Cost to use:`
@@ -915,7 +916,8 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     by the probe of the merged data). Turret `FUN_14030c2a0`: section 6 the gun's slot 14 lines then 154, section 7 (`ExtendedStatsText`) 155 then 154; Furnace
     `FUN_14030b750` draws its own section 0xf (`Total Metals:`, the `Active:` toggle) and hands every other section to `FUN_1402ffeb0`, so 155, 154, 153 as a
     production building.
-    Meitou: a town's turret, generator, research bench or crafting bench (a level building or a layout object) has a machine only once a worker or the player's
+    Meitou: a town's layout battery bank shows its own machine, which its town's frame charges (`ProductionSystem.PieceWork`), and before its town registers
+    a view as below. A town's turret, generator, research bench or crafting bench (a level building or a layout object) has a machine only once a worker or the player's
     order comes, so its lines come from a machine made for the inspected building alone that never joins the world, with its save's inputs and state and its
     town frame's output, load and grant (`ProductionSystem.TownMachineOf`, published as `WorldSnapshot.InspectedTownMachine`); once its own machine is made,
     that one's workers and inputs with the same power and wind figures.

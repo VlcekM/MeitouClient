@@ -435,17 +435,15 @@ sealed class BuildingSelection(PlayerInterface player)
         var inspected = AddStateLines(focus, site, detail, playerSite, state, stats);
 
         // Slot 114 asks slot 97 (broken, +0x3b6) before completion: a machine being dismantled reads Broken, not Under construction.
-        // A generator's own word still comes after.
         var unfinished = site is { Complete: false } && own ? player.Production.Machine(focus.SiteId) : null;
         var (status, bad) = SiteStatus(site, unfinished);
-        if (unfinished is not null && ProductionWindows.GeneratorWord(unfinished) is { } word)
-        {
-            (status, bad) = word;
-        }
-        else
-        {
-            AddWorkLines(focus, detail, mine, stats, extended, ref status, ref bad);
-        }
+        var (work, workBad) = (status, bad);
+        AddWorkLines(focus, detail, mine, stats, extended, ref work, ref workBad);
+
+        // An unfinished generator or battery draws its lines all the same (GeneratorBuilding slot 40, FUN_1402ffeb0, tests no completion) under
+        // the site's word, unless its class has a word of its own.
+        bool powerSite = unfinished is { Power.Kind: Simulation.Production.PowerKind.Generator or Simulation.Production.PowerKind.Battery };
+        (status, bad) = powerSite ? ProductionWindows.GeneratorWord(unfinished!) ?? (status, bad) : (work, workBad);
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
@@ -930,7 +928,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
     /// <summary>
     /// The machine of a town building or layout object selected without a site: its own when it is a farm or has an output (a well, a mine, a
-    /// refinery), else for a turret, generator, research bench or crafting bench the one the simulation publishes for the selection (its own or a view
+    /// refinery), else for a turret, generator, battery bank, research bench or crafting bench the one the simulation publishes for the selection (its own or a view
     /// of one, <c>WorldSnapshot.InspectedTownMachine</c>); null for any other, whose lines stay the UseableStuff ones
     /// (<see cref="UseableLines.AddStatsLines"/>).
     /// </summary>

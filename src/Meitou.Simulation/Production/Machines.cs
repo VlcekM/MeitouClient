@@ -455,6 +455,22 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public float OutputNow { get; set; }
     /// <summary>
+    /// The power share its work is scaled by (slot 109 <c>FUN_140296e00</c>: the grant over the demand of slot 163 <c>FUN_140299630</c>, 1 with no
+    /// demand, <b>Verified</b>): <see cref="Power"/>; a battery below its capacity now (<see cref="Store"/>) asks its whole |rated output|, so it works
+    /// at its grant over that (0 while it charges from nothing, negative while it drains), and at its capacity it asks nothing and works at 1. A
+    /// battery's reads <see cref="Rated"/> and <see cref="Store"/> of this tick.
+    /// </summary>
+    public float PowerShare
+    {
+        get
+        {
+            if (!Data.IsBattery) return Power;
+
+            float rate = MathF.Abs(Rated);
+            return rate > 0 && Charge < Store ? Granted / rate : 1;
+        }
+    }
+    /// <summary>
     /// The save's <c>gets battery</c>: a consumer short of generator power draws from batteries (default on).
     /// </summary>
     public bool GetsBattery { get; set; } = true;

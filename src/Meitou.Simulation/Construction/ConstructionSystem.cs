@@ -1763,6 +1763,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         world.Buildings.Changed();
         SyncChildren(world, site);
         SetBroken(world, site, false);
+
+        // Completion (slot 72, FUN_140562340) switches the machine on (slot 99 with 1), one switched off while unfinished included.
+        if (world.Machines.Find(site.Id) is { } machine) machine.PowerOn = true;
+
         if (site.Owner == world.Player.Faction)
             world.Post(Loc.Tr("Building '{1}' construction complete.", world.ShownName("place", site.Record, site.Name)));
     }

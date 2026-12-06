@@ -1269,12 +1269,22 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
     slot 77 `FUN_140951fb0` returns itself); with no town it is 1, with no generation in the town 0.
   - `power on` (+0x3b5) is written only by slot 99 (`FUN_1402973f0`; the field-write scan finds no other writer; completion, the switch `FUN_140297a60` and the
     load `FUN_1402a1750` call it); the UseableStuff constructor
-    (`FUN_1402a0900`) leaves it 0, so a site never completed reads switched off.
+    (`FUN_1402a0900`) leaves it 0, so a site never completed reads switched off; completion (slot 72 `FUN_140562340`) calls slot 99 with 1.
+  - Section 6 (slots 186, 155 Workers, 154 Efficiency, 153 the `Power` switch) has no completion test either. Efficiency's power factor is slot
+    109 (`FUN_140296e00`, **Verified**): 0 when slot 164 is false (always true here), else the grant +0x3c0 over the demand (slot 163
+    `FUN_140299630`) when that is above 0, else 1, times health. A fuel generator asks nothing, so it reads health x 100% (a finished one without
+    fuel 100%, an unfinished one 0%); a battery below its capacity now asks its whole |output + increase|, so an empty idle one reads 0% (Bad), a
+    charging one its grant's share and a draining one a negative share (its +0x3c0 is the drain's negative); a full one asks nothing.
   Meitou: `BuildingSelection.AddPowerRows` from `PowerView` (`Rated`, `Output`, `Granted`, `Charge`, `Store`, `Usage`) for the player's
-  generators and batteries and a town's generators, after the condition and material rows; a site never completed has no machine, so no rows.
-  **Observed** in the original and in Meitou on the same scene (a player outpost with all research done, a finished Generator II with no fuel
-  and an empty Battery Bank in a shack): `Condition`, `Power Output` 0, `Fuel Consumption` 0; `Condition`, `Power In` 0, `Power Out` 0,
-  `Power Stored` 0. Their stats panel carries no power, fuel or charge line: `Workers:`, `Efficiency:`, `Max efficiency:` and the `Power` switch.
+  generators and batteries and a town's generators and battery banks, after the condition and material rows; a fuel generator or battery site
+  gets its machine when placed, switched off until completion switches it on (`ProductionSystem.Unfinished`, `ConstructionSystem.Finish`), and
+  shows its lines under the site's word unless the class has its own (`Out of fuel`); Efficiency's factor is `Machine.PowerShare`.
+  **Observed** in the original and in Meitou on the same scene (a player outpost with all research done, a finished Generator II with no fuel,
+  an empty Battery Bank in a shack, and an unfinished site of each): `Condition`, `Power Output` 0, `Fuel Consumption` 0; `Condition`,
+  `Power In` 0, `Power Out` 0, `Power Stored` 0; the unfinished ones `Condition` 0 and the material rows before the same power rows, the
+  status `Out of fuel` (generator) and `Under construction` (battery). Their stats panel carries no power, fuel or charge line: `Workers:` -,
+  `Efficiency:` (100% the finished generator, 0% in Bad the battery and both unfinished sites), `Max efficiency:` 100% and the `Power` switch,
+  off on both unfinished sites. The battery's info panel reads `Town:` the outpost, as its shack's.
 - **Demand** (`vfunc_163`, `FUN_140299630`): a consumer's |output + increase|, x operators (+0x3e0; a bed's occupants, **Verified** `FUN_1400f7bf0`; Meitou `ProductionSystem.Users`) / raw `max operators` when that is above 0, only while slot 164 holds (a
   lamp outdoors by day wants nothing); a farm (`FUN_1400df330`, **Verified**) always its whole |output + increase|, no operator share and not
   asking `power on` (Meitou the same); a

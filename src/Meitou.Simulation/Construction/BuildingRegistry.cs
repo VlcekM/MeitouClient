@@ -637,7 +637,7 @@ public sealed partial class BuildingRegistry
 
             list.Add(new BuildingSnapshot(s.Id, s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, materials,
                 s.Complete, s.Paused) { Dismantling = s.Dismantling, WallParent = s.WallParent, Public = s.Public, Outside = s.Outside,
-                TownName = s.LevelTown?.Name ?? FindTown(s.Town)?.Name, TownRecord = s.LevelTown?.Id, LevelPlacement = s.LevelPlacement,
+                TownName = TownNameOf(s), TownRecord = TownRoot(s).LevelTown?.Id, LevelPlacement = s.LevelPlacement,
                 Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName,
                 Carrier = s.Carried?.Carrier, CarriedAt = s.Carried?.Local ?? default, CarriedTurn = s.Carried?.Turn ?? Quaternion.Identity,
                 Stowed = s.Stowed });
@@ -645,6 +645,26 @@ public sealed partial class BuildingRegistry
 
         _publishedVersion = Version;
         return _published = list;
+    }
+
+    /// <summary>
+    /// The name of the town <paramref name="site"/> shows (<see cref="TownRoot"/>'s): its level town's, else its player town's; null for none.
+    /// </summary>
+    string? TownNameOf(BuildSite site)
+    {
+        var root = TownRoot(site);
+        return root.LevelTown?.Name ?? FindTown(root.Town)?.Name;
+    }
+
+    /// <summary>
+    /// The site whose town <paramref name="site"/> belongs to: the root of its <see cref="BuildSite.Parent"/> chain among the sites (the building
+    /// furniture stands in), else itself (<c>FUN_1400f6c20</c>, <b>Verified</b>: the town of the root object), so furniture loaded without a town of
+    /// its own (a battery bank in a shack of the outpost) reads the shack's.
+    /// </summary>
+    BuildSite TownRoot(BuildSite site)
+    {
+        for (int guard = 0; guard < 64 && site.Parent is { } up && Find(up) is { } parent; guard++) site = parent;
+        return site;
     }
 
     /// <summary>

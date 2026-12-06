@@ -296,11 +296,11 @@ public sealed partial class ProductionSystem
             bool built = site is { Complete: true };
             m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;
             m.ProductionMult = UpgradeOf(world, m).ProductionMult;
+            if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
             m.Efficiency = built ? Efficiency(world, m) : 0;
             m.HasPower = built && (IsTownWork(m.Site) ? TownHasPower(world, m) : HasPower(world, m, PowerTown(world, site!)));
             m.NoTown = built && !IsTownWork(m.Site) && PowerTown(world, site!) == NoPowerTown;
             m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(world, m) * 0.01f : 0) : m.Efficiency;
-            if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
             if (m.Data.IsBattery)
             {
                 // The battery's word reads its town grid's flows, not its own (FUN_140300b40).
@@ -516,8 +516,8 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The machine the panel shows for the level building or layout object <paramref name="key"/> when it is a town's turret, generator, research bench or
-    /// crafting bench: the original makes every town building and layout object as its class at load and draws their Workers, Efficiency and power
+    /// The machine the panel shows for the level building or layout object <paramref name="key"/> when it is a town's turret, generator, battery bank,
+    /// research bench or crafting bench: the original makes every town building and layout object as its class at load and draws their Workers, Efficiency and power
     /// lines with no owner test (docs/game/ui-screens.md "Who shows it"), but here such a building gets its machine only when a worker or the
     /// player's order comes (<see cref="IsTownMachine"/>). <see cref="LevelMachine"/>, a machine that never joins the world; once its own machine is
     /// made, that one's operators, inputs and state with the level machine's power and wind, since the power step leaves a town's own machine out
@@ -529,8 +529,12 @@ public sealed partial class ProductionSystem
         if (key is null || LevelPiece(world, key) is not { } found || PanelData(found.Record) is not { } data) return null;
         if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites || SiteOf(sites, found.Town) is not { } town) return null;
 
+        // A layout's battery bank runs on its town's frame as its own machine (TownBatteryGrid), so that one shows as it is.
+        var own = world.Machines.Find(TownWorkPrefix + key);
+        if (own is { Data.IsBattery: true }) return MachineSnapshot.Of(own, Items);
+
         var level = MachineSnapshot.Of(LevelMachine(world, key, town, found, data), Items);
-        if (world.Machines.Find(TownWorkPrefix + key) is not { } own) return level;
+        if (own is null) return level;
 
         var mine = MachineSnapshot.Of(own, Items);
         return mine with
@@ -542,11 +546,11 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The machine data of <paramref name="record"/> when its class draws the production panel's lines and a town's has no machine until a worker
-    /// comes: a turret, generator, research bench or crafting bench; null for any other.
+    /// The machine data of <paramref name="record"/> when its class draws the production panel's lines with no owner test and a town's may have no
+    /// machine until a worker comes or its town registers: a turret, generator, battery bank, research bench or crafting bench; null for any other.
     /// </summary>
     MachineData? PanelData(string record) => Data(record) is { } data
-        && (data.IsGenerator || data.IsResearch || data.IsCrafting || data.Function == ObjectRanges.TurretFunction) ? data : null;
+        && (data.IsGenerator || data.IsBattery || data.IsResearch || data.IsCrafting || data.Function == ObjectRanges.TurretFunction) ? data : null;
 
     /// <summary>
     /// The standing level building of a town or object of its layout named by <paramref name="key"/> (as <see cref="LevelObject"/> reads it), with
@@ -600,6 +604,11 @@ public sealed partial class ProductionSystem
         if (data.IsGenerator)
         {
             LevelGenerator(world, m, town, found.Building, found.Piece);
+        }
+        else if (data.IsBattery)
+        {
+            // A battery bank whose town has not registered yet: its saved charge over its capacity now, on no frame.
+            PanelPower(world, m);
         }
         else
         {
@@ -981,14 +990,7 @@ public sealed partial class ProductionSystem
     {
         if (m.Data.IsWind) return m.Wind;
         float share = m.Data.PowerOperators > 0 ? (float)m.Operators / m.Data.PowerOperators : 1;
-        float saturation = m.Power;
-        if (m.Data.IsBattery)
-        {
-            float rate = Rated(world, m);
-            saturation = rate > 0 && m.Charge < Capacity(world, m) ? m.Granted / rate : 1;
-        }
-
-        return m.Active ? share * m.Health * saturation * m.Yield * m.Data.OutputRate * m.ProductionMult : 0;
+        return m.Active ? share * m.Health * m.PowerShare * m.Yield * m.Data.OutputRate * m.ProductionMult : 0;
     }
 
     /// <summary>

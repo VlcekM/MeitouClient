@@ -330,7 +330,7 @@ public static class MachineSave
 
             if (states.TryGetValue(BuildingKey.Of(site.Zone, site.Id), out var state))
             {
-                ReadKeys(state, m);
+                ReadKeys(state, m, site.Complete);
                 if (m.Craft is not null) ReadCraft(state, m, production);
             }
 
@@ -462,11 +462,12 @@ public static class MachineSave
     }
 
     /// <summary>
-    /// Reads a machine's production, power, battery, input and farm keys from its building state (a missing key leaves the default).
+    /// Reads a machine's production, power, battery, input and farm keys from its building state (a missing key leaves the default; a missing
+    /// <c>power on</c> is <paramref name="complete"/>: an unfinished site's machine stays switched off until completion).
     /// </summary>
-    static void ReadKeys(FcsRecord state, Machine m)
+    static void ReadKeys(FcsRecord state, Machine m, bool complete)
     {
-        m.PowerOn = state.Bools.GetValueOrDefault("power on", true);
+        m.PowerOn = state.Bools.GetValueOrDefault("power on", complete);
         m.GetsBattery = state.Bools.GetValueOrDefault("gets battery", true);
         m.Broken = state.Bools.GetValueOrDefault("broken");
         if (m.Data.IsBattery) m.Charge = Math.Max(0, state.Floats.GetValueOrDefault("batterycharge"));

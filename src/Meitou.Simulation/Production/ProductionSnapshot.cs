@@ -543,7 +543,8 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             Broken = m.Broken,
             Hydroponic = m.Data.Farm is { Indoor: true },
             Furnace = m.Data.IsFurnace ? new FurnaceView(m.Burning, m.Metal) : null,
-            Efficiency = new(m.Operators, m.Data.PowerOperators, m.Health, m.Power, m.Data.IsConsumer, m.Data.OutputRate * m.ProductionMult, m.Yield)
+            Efficiency = new(m.Operators, m.Data.PowerOperators, m.Health, m.PowerShare, m.Data.IsConsumer,
+                m.Data.OutputRate * m.ProductionMult, m.Yield)
             {
                 Starved = m.Farm is { Status: FarmStatus.NoWater },
                 Drought = m.Data.Farm?.DroughtMultiplier ?? 1,

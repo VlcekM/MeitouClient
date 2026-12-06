@@ -245,16 +245,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Machines follow the sites: a complete player site gets one, a gone site loses its own (items dropped where it stood).
+    /// Machines follow the sites: a complete player site gets one, and so does an unfinished fuel generator or battery (<see cref="Unfinished"/>);
+    /// a gone site loses its own (items dropped where it stood).
     /// </summary>
     void Sync(World world)
     {
         var reg = world.Buildings;
         foreach (var site in reg.All)
         {
-            if (site.Complete && site.Owner == world.Player.Faction && site.WallParent is null && world.Machines.Find(site.Id) is null
-                && Data(site.Record) is not null)
-                Ensure(world, site);
+            if (site.Owner == world.Player.Faction && site.WallParent is null && world.Machines.Find(site.Id) is null
+                && Data(site.Record) is { } data)
+            {
+                if (site.Complete) Ensure(world, site);
+                else if (PanelsUnfinished(data)) Unfinished(world, site);
+            }
         }
 
         if (world.Machines.Count == 0) return;
@@ -273,6 +277,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             world.Machines.Remove(m.Site);
             _sweep = true;
         }
+    }
+
+    /// <summary>
+    /// Whether a site of <paramref name="data"/> gets its machine before it is finished: a fuel generator or battery, whose panel draws its power rows,
+    /// Workers, Efficiency and Power switch with no completion test (GeneratorBuilding slot 40 <c>FUN_1402ffeb0</c>, <b>Verified</b>).
+    /// </summary>
+    static bool PanelsUnfinished(MachineData data) => data.IsBattery || data.IsGenerator && !data.IsWind;
+
+    /// <summary>
+    /// Makes the machine of an unfinished site, switched off: the UseableStuff constructor leaves <c>power on</c> 0 and only completion (slot 72
+    /// <c>FUN_140562340</c>), the switch and loading write it (slot 99 <c>FUN_1402973f0</c>, <b>Verified</b>); completion switches it on
+    /// (<see cref="Construction.ConstructionSystem"/>).
+    /// </summary>
+    void Unfinished(World world, BuildSite site)
+    {
+        if (Ensure(world, site) is { } m) m.PowerOn = false;
     }
 
     /// <summary>
