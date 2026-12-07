@@ -1380,7 +1380,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             sb.Append(inv, $"{b.Tiling[l]}");
             foreach (var name in (ReadOnlySpan<string?>)[b.Diffuse[l], b.Normal[l]])
             {
-                string? path = name is null ? null : _assets.Find(name) ?? _assets.Find(Path.GetFileName(name.Replace('\\', '/')));
+                string? path = name is null ? null : FindLayerFile(_assets, name);
                 var info = path is null ? null : new FileInfo(path);
                 sb.Append(inv, $"|{name}|{(info is { Exists: true } ? info.Length : -1)}|" +
                     $"{(info is { Exists: true } ? info.LastWriteTimeUtc.Ticks : 0)}");
@@ -1407,7 +1407,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// Bumped when the decoding or the BC5 encoding changes; part of the cache's file name.
     /// </summary>
-    const string NormalCacheVersion = "n3";
+    const string NormalCacheVersion = "n4";
 
     /// <summary>
     /// One layer texture as the blocks of its array slice: every mip level down to 1 × 1, BC3 (<paramref name="diffuse"/>) or BC1.
@@ -1421,7 +1421,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         RgbaImage? image = null;
         if (name is not null)
         {
-            var path = assets.Find(name) ?? assets.Find(Path.GetFileName(name.Replace('\\', '/')));
+            var path = FindLayerFile(assets, name);
             if (path is null) problems.Add($"terrain texture not found: {name}");
             else
             {
@@ -1499,8 +1499,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// A near normal layer as BC5 blocks (x and y; z is rebuilt in the shader), every mip level down to 1 x 1: the level 0 normals decoded, made
-    /// unit length and the levels made from that (docs/render-terrain.md, "BC1 normal blocks"), every texel of the file kept.
+    /// A near normal layer as BC5 blocks (x and y; z is rebuilt in the shader), every mip level down to 1 x 1, decoded and made unit length
+    /// (<see cref="DecodeNearNormal"/>; docs/render-terrain.md, "Normal layers"), every texel of the file kept.
     /// </summary>
     static byte[][] LoadNearNormal(AssetLocator assets, string? name, int size, List<string> problems)
     {
@@ -1515,9 +1515,8 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// A far normal layer: the near layer's levels (<see cref="LoadNearNormal"/> at <paramref name="nearSize"/>) from <paramref name="farSize"/>
-    /// down, so the two tiers hold the same texels where a sample may read either. The file's own mips are not that: the engine's levels keep
-    /// the shapes of level 0, the stored ones of many maps are far flatter, and the tier's edge then showed on the ground as patches with and
-    /// without bumps (docs/render-terrain.md, "Layer arrays"). Kept in a cache file of its own, so a start reads no full-size layer for it.
+    /// down, so the two tiers hold the same texels where a sample may read either (docs/render-terrain.md, "Stored normal mips"). Kept in a
+    /// cache file of its own, so a start reads no full-size layer for it.
     /// </summary>
     static byte[][] LoadFarNormal(AssetLocator assets, string? name, int nearSize, int farSize, List<string> problems)
     {
@@ -1545,7 +1544,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         if (name is null) return null;
 
-        var path = assets.Find(name) ?? assets.Find(Path.GetFileName(name.Replace('\\', '/')));
+        var path = FindLayerFile(assets, name);
         if (path is null) return null;
 
         try
@@ -1623,25 +1622,66 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Decodes a near normal layer, unit-length, and encodes its mip levels from <paramref name="first"/> down as BC5.
+    /// Decodes a near normal layer, unit-length, and encodes its mip levels from <paramref name="first"/> down as BC5: the file's own levels
+    /// (<see cref="StoredNormalLevels"/>), else 2 x 2 means of its level 0.
     /// </summary>
     static byte[][] DecodeNearNormal(AssetLocator assets, string? name, int size, int first, List<string> problems)
     {
-        byte[] level0 = NearNormalLevel0(assets, name, size, problems);
-        Normalise(level0);
-
-        var mips = Mips(level0, size, size);
+        var mips = StoredNormalLevels(assets, name, size) ?? Mips(NearNormalLevel0(assets, name, size, problems), size, size);
         var encoded = new byte[mips.Length - first][];
         for (int l = first; l < mips.Length; l++) encoded[l - first] = EncodeBc5(mips[l], Math.Max(size >> l, 1));
         return encoded;
     }
 
     /// <summary>
-    /// A near normal layer's level 0 as RGBA8 at <paramref name="size"/>²; flat (straight up) when the file is missing or unreadable.
+    /// The levels of a DDS normal map from its level of <paramref name="size"/>² down to 1 x 1, decoded as stored and made unit-length; null
+    /// when the file is not a square power-of-two DDS with them all. The game samples a terrain normal map's own mips, and the stored levels
+    /// of some maps are far flatter than means of level 0 (docs/render-terrain.md, "Stored normal mips").
+    /// </summary>
+    static byte[][]? StoredNormalLevels(AssetLocator assets, string? name, int size)
+    {
+        if (name is null || FindLayerFile(assets, name) is not { } path) return null;
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (bytes.Length < 4 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes) != DdsReader.Magic) return null;
+
+            var dds = DdsReader.Read(bytes);
+            if (dds.Width != dds.Height || dds.Width < size || !int.IsPow2(dds.Width) || dds.IsCubemap || dds.IsVolume) return null;
+            int first = (int)Math.Log2(dds.Width / size), levelCount = (int)Math.Log2(size) + 1;
+            if (first + levelCount > dds.MipCount) return null;
+
+            var levels = new byte[levelCount][];
+            for (int l = 0; l < levelCount; l++)
+            {
+                levels[l] = DdsDecoder.Decode(dds, 0, first + l).Pixels;
+                Normalise(levels[l]);
+            }
+            return levels;
+        }
+        catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A layer file: <paramref name="name"/> as given, else its file name alone; null when neither is found.
+    /// </summary>
+    static string? FindLayerFile(AssetLocator assets, string name) =>
+        assets.Find(name) ?? assets.Find(Path.GetFileName(name.Replace('\\', '/')));
+
+    /// <summary>
+    /// A near normal layer's level 0 as RGBA8 at <paramref name="size"/>², unit-length; flat (straight up) when the file is missing or unreadable.
     /// </summary>
     static byte[] NearNormalLevel0(AssetLocator assets, string? name, int size, List<string> problems)
     {
-        if (ReadImage(assets, name, size) is { } image) return Resize(image, size);
+        if (ReadImage(assets, name, size) is { } image)
+        {
+            var resized = Resize(image, size);
+            Normalise(resized);
+            return resized;
+        }
 
         if (name is not null) problems.Add($"terrain texture not found or unreadable: {name}");
         var level0 = new byte[size * size * 4];
@@ -1719,7 +1759,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     static RgbaImage? ReadImage(AssetLocator assets, string? name, int size)
     {
         if (name is null) return null;
-        var path = assets.Find(name) ?? assets.Find(Path.GetFileName(name.Replace('\\', '/')));
+        var path = FindLayerFile(assets, name);
         if (path is null) return null;
         try
         {
