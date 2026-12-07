@@ -48,23 +48,23 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 379,
-    "areas": "Mod hooks, shown text, GameHost"
+    "commits": 386,
+    "areas": "Hooks, Map patches, Navmesh"
   },
   "robgreen490": {
     "commits": 4,
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 76,
-    "areas": "Metal rendering, Graphics presets"
+    "commits": 77,
+    "areas": "Metal rendering, debug menu"
   },
   "mattresspad": {
     "commits": 3,
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 30,
+    "commits": 33,
     "areas": "Meitou.Lua, Armour clipping, Settings window"
   },
   "dk853": {
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 37,
-    "areas": "Formations, builders, pathing"
+    "commits": 39,
+    "areas": "Formations, Code mods, Construction"
   },
   "leviathanu158": {
     "commits": 1,
@@ -100,8 +100,8 @@
     "areas": "Control channel, Factions, Save loading"
   },
   "damageomran-dotcom": {
-    "commits": 17,
-    "areas": "Crafting, Furniture, Vulkan"
+    "commits": 24,
+    "areas": "Crafting, corpse disposal, armour clipping"
   },
   "pizzy00": {
     "commits": 1,
@@ -112,7 +112,11 @@
     "areas": "Bounties, crime outcomes"
   },
   "ether-step": {
-    "commits": 8,
-    "areas": "Lua sandbox, SafePath"
+    "commits": 10,
+    "areas": "Linux Steam, Lua sandbox"
+  },
+  "depressoexpressomusic-star": {
+    "commits": 1,
+    "areas": "No listed commits"
   }
 }
