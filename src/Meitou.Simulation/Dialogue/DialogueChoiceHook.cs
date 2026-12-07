@@ -98,7 +98,10 @@ sealed class DialogueChoiceObservers : IHookHolder
 
             try
             {
-                if (_filters[i].HandleChoice(world, choice)) return true;
+                using var setup = world.BeginCharacterSetup();
+                bool handled = _filters[i].HandleChoice(world, choice);
+                setup.Complete();
+                if (handled) return true;
             }
             catch (Exception e)
             {

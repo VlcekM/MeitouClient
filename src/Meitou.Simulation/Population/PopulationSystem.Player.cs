@@ -90,6 +90,7 @@ public sealed partial class PopulationSystem
 
         var at = StandingPlace(world, centre, key);
         DiscoverBiomeTowns(world, centre);
+        using var setup = world.BeginCharacterSetup();
         var squads = SpawnStartSquads(world, start, key, at, town);
 
         // A player squad reads like its platoon, the faction's name and its number ("Nameless_0", docs/game/ui-screens.md "Squad tabs").
@@ -102,6 +103,7 @@ public sealed partial class PopulationSystem
         }
 
         SetStartPlayer(world, start, squads[0]);
+        setup.Complete();
         return squads[0];
     }
 

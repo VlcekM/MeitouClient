@@ -1,8 +1,8 @@
 namespace Meitou.Simulation;
 
 /// <summary>
-/// The world's watch on characters entering and leaving its table (<see cref="CharacterTable.Watch"/>), made only while a code mod's death observer,
-/// experience filter or health change observer needs it. A character leaving has its health changes told first (<see
+/// The world's watch on characters entering and leaving its table (<see cref="CharacterTable.Watch"/>), installed when an observer or experience filter needs it.
+/// Character-loaded observers record the live id here for delivery after setup. A character leaving has its health changes told first (<see
 /// cref="Bodies.HealthObservers"/>). A character removed with its death not yet reported is reported first (<see cref="Bodies.DeathObservers"/>), so
 /// a death in the commit or the slow world followed by the character's removal in the same tick (a squad unloaded or despawned) is never lost. A
 /// character's stats are bound to the world and its id as it enters and cleared as it leaves (<see cref="Bodies.ExperienceFilters"/>), so its gains
@@ -21,6 +21,7 @@ sealed class CharacterWatch(World world)
     internal void Added(CharacterId id, CharacterCold cold)
     {
         if (world.ExperienceFilters.Active) cold.Stats?.BindExperience(world, id);
+        world.StateObservers.Loaded?.Added(id, world.ReadyForLifecycleNotices);
     }
 
     /// <summary>

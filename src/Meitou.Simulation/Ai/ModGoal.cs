@@ -82,7 +82,10 @@ internal sealed class ModGoal(ModGoalClaim claim, PopulationData data, ModGoalFa
 
         try
         {
-            return claim.Goal.Start(world, new ModGoalStart(ask.Slot, ask.Id, ask.Squad, ask.Type, ask.Targeting));
+            using var setup = world.BeginCharacterSetup();
+            bool started = claim.Goal.Start(world, new ModGoalStart(ask.Slot, ask.Id, ask.Squad, ask.Type, ask.Targeting));
+            setup.Complete();
+            return started;
         }
         catch (Exception e)
         {
@@ -100,7 +103,9 @@ internal sealed class ModGoal(ModGoalClaim claim, PopulationData data, ModGoalFa
 
         try
         {
+            using var setup = world.BeginCharacterSetup();
             claim.Goal.End(world, slot, id, claim.Type, EndOf(why));
+            setup.Complete();
         }
         catch (Exception e)
         {

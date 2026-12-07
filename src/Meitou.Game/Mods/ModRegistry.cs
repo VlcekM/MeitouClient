@@ -655,7 +655,10 @@ sealed class ModRegistry
     {
         try
         {
-            return handler(use);
+            using var setup = use.World.BeginCharacterSetup();
+            bool used = handler(use);
+            setup.Complete();
+            return used;
         }
         catch (Exception e)
         {
@@ -700,7 +703,9 @@ sealed class ModRegistry
         {
             try
             {
+                using var setup = act.World.BeginCharacterSetup();
                 handler(act);
+                setup.Complete();
             }
             catch (Exception e)
             {
