@@ -1916,10 +1916,26 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (p.Kind == PlacedKind.Item) return !AllFloors && HiddenItems.Contains(p.PlacementId);
         if (InteriorView.Count == 0 || AllFloors || p.Kind != PlacedKind.BuildingPart || p.ParentPlacementId is not null
             || InteriorView.ContainsKey(p.PlacementId)) return false;
+        if (AboveParentFloor(p, InteriorView) is { } byParent) return byParent;
 
         var answer = InteriorOf(inst);
         int standsOn = p.OwnFloor ?? answer.Floor;
         return answer.Building is { } building && InteriorView.TryGetValue(building, out int floor) && standsOn > floor;
+    }
+
+    /// <summary>
+    /// For a player building placed in or on another (<see cref="PlacedMesh.OwnFloor"/> and <see cref="PlacedMesh.ContainerId"/>): whether its
+    /// stored floor is above the viewed floor of the building it was placed in, false while that one is not in <paramref name="view"/>; null for
+    /// any other mesh. The game hides the whole building by its stored floor (FUN_140547140), so every mesh of it takes the same answer wherever it
+    /// hangs: a rooftop wind generator's blades and head, high above the hull, went with its base.
+    /// </summary>
+    internal static bool? AboveParentFloor(PlacedMesh p, IReadOnlyDictionary<string, int> view)
+    {
+        if (p.OwnFloor is not { } own || p.ContainerId is not { } parent) return null;
+
+        foreach (var (key, viewed) in view)
+            if (IsKeyOf(key, parent)) return own > viewed;
+        return false;
     }
 
     /// <summary>

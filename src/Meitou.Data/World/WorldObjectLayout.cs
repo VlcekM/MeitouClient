@@ -105,8 +105,8 @@ public sealed record PlacedMesh(
     public bool OutsideWhenUncovered { get; init; }
 
     /// <summary>
-    /// For a <see cref="Contained"/> player building: the building it was placed in (its parent, a site's id or a level building's instance id); null
-    /// when unknown.
+    /// For a <see cref="Contained"/> player building, or one with an <see cref="OwnFloor"/>: the building it was placed in (its parent, a site's id or
+    /// a level building's instance id); null when unknown.
     /// </summary>
     public string? ContainerId { get; init; }
 
