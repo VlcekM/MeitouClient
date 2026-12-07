@@ -26,6 +26,18 @@ Stable selection and complementary
 mesh/impostor splits are tested against CPU reference. Prepare resources/constants before parallel
 recording; workers record immutable draw jobs, never upload/allocate or mutate render globals.
 
+## Faithful zones
+
+The original builds one foliage object per loaded zone (zone loader `FUN_1409ffad0` at `+0x100`, set up by `FUN_1409f9560`; [audio](audio.md) "Foliage"),
+and its loaded zones are the camera's 3 x 3 block and the boxes round the player's characters, each lingering 4 s
+([loaded zones](game/character-stats.md#corpses), **Verified** decompile). No tree stands past them, whatever the layer's range (FAR: 8000 x the
+setting). With the Meitou `range` switch off (`FoliageRenderer.OnlyLoadedZones`, `FoliageLoadedZones`) only those zones are laid out and the rest
+are dropped: the block follows the eye (the original's focus) and recentres by the original's rule (more than 4147.2 from the centre zone's middle),
+the kept points stand for the player's characters, a flight's destination has its own block. **Observed** (Howler Maze, day 2 09:35, clear, the
+strategy camera at 84919,-25446 looking at the far shore of the lake, hidden render): before, ranges off still drew tall bleached dead trees on
+the far shore 8000 to 16000 units away (gone at foliage range x1, partly at x2, drawn at the original's x4); after, bare hills as in the original.
+With the switch on (Meitou, the default) large meshes are still drawn far by design. Metal: the same shared code (untested on a Mac).
+
 ## Fade in
 
 Engine choice (the original shows a laid-out plant at once). In the game a tree, bush or rock fades in over 0.5 s (`FoliageRenderer.AppearFade`)
