@@ -1100,7 +1100,8 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
-        if (NativeMeitouHud && !FaithfulScreens.Contains(p) && HudComposer!.MouseDown(button, p, shift, ctrl)) return true;
+        if (NativeMeitouHud && (HudComposer!.EditOverlay.Active || !FaithfulScreens.Contains(p)) && HudComposer.MouseDown(button, p, shift, ctrl))
+            return true;
         if (CharacterEditor.EditorPointerDown(button, p)) return true;
         if (button != MouseButton.Left && ModButtonDown(button, p)) return true;
         if (Session.Bindings.Get(InputAction.RotateItem).Contains(Binding.Of(button)) && InventoryWindows.RotateAt(p)) return true;

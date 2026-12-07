@@ -72,20 +72,17 @@ internal sealed class KitCanvas
     #region Surfaces & Structural Primitives
 
     /// <summary>
-    /// Draws the 3-layer directional HUD corner vignette behind the bottom docks.
+    /// Draws a soft bottom-center vignette behind the transparent squad area between the left and right docks,
+    /// fading cleanly to zero toward the horizontal screen edges.
     /// </summary>
-    public void Vignette(float viewportW, float viewportH)
+    public void Vignette(float viewportW, float viewportH, float leftDockWidth = 428f, float rightDockWidth = 498f)
     {
         var v = Tokens.Vignette;
         var clear = v with { W = 0f };
-        var leftRect = new UiRect(-viewportW * 0.12f, viewportH - 370f * Scale, 760f * Scale, 520f * Scale);
-        Renderer.RadialGradient(leftRect, v with { W = 0.78f }, clear, 0f, new Vector2(-120f * Scale, 120f * Scale));
-
-        var rightRect = new UiRect(viewportW - 640f * Scale, viewportH - 370f * Scale, 780f * Scale, 520f * Scale);
-        Renderer.RadialGradient(rightRect, v with { W = 0.78f }, clear, 0f, new Vector2(120f * Scale, 120f * Scale));
-
-        float bandH = viewportH * 0.22f;
-        Renderer.GradientRect(new UiRect(0, viewportH - bandH, viewportW, bandH), clear, v with { W = 0.68f });
+        float centerW = MathF.Max(460f * Scale, viewportW - (leftDockWidth + rightDockWidth - 160f) * Scale);
+        float centerH = 340f * Scale;
+        var centerRect = new UiRect((viewportW - centerW) * 0.5f, viewportH - centerH * 0.58f, centerW, centerH);
+        Renderer.RadialGradient(centerRect, v with { W = 0.60f }, clear, 0f, new Vector2(0f, centerH * 0.22f));
     }
 
     /// <summary>
@@ -94,7 +91,7 @@ internal sealed class KitCanvas
     public void Plate(UiRect r, float radius = -1f, Vector2 tileOffset = default, float? rimAlpha = null, bool dropShadow = true)
     {
         float rad = (radius < 0f ? Tokens.RadiusCard : radius) * Scale;
-        if (dropShadow) Renderer.Shadow(r, rad, 14f * Scale, 5f * Scale, Tokens.Shadow with { W = Tokens.Shadow.W * Tokens.PlateOpacity });
+        if (dropShadow) Renderer.Shadow(r, rad, 9f * Scale, 3f * Scale, Tokens.Shadow with { W = Tokens.Shadow.W * Tokens.PlateOpacity * 0.65f });
         Renderer.RustPlate(r, Tokens.PlateTintTop, Tokens.PlateTintBottom, rad, Tokens.RustOpacity, Tokens.PlateOpacity,
             rimAlpha ?? Tokens.PlateRim.W, tileOffset);
     }
@@ -105,20 +102,28 @@ internal sealed class KitCanvas
     public void PaperCard(UiRect r, float radius = -1f, float brightness = 1f, bool dropShadow = true)
     {
         float rad = (radius < 0f ? Tokens.RadiusCard : radius) * Scale;
-        if (dropShadow) Renderer.Shadow(r, rad, 12f * Scale, 4f * Scale, Tokens.Shadow with { W = 0.58f });
+        if (dropShadow) Renderer.Shadow(r, rad, 8f * Scale, 2.5f * Scale, Tokens.Shadow with { W = 0.42f });
+
+        // Thick weathered dark frame enclosing the worn deckled parchment (matching v12 .m-paper)
+        var frameCol = UiTokens.Hex(0x160d0a, 1f);
+        Renderer.Rect(r, frameCol, rad, UiTokens.Rgba(60, 40, 30, 0.45f), 1f * Scale);
+
+        float inset = MathF.Max(2f, MathF.Round(3f * Scale));
+        var innerR = new UiRect(r.X + inset, r.Y + inset, MathF.Max(1f, r.Width - inset * 2f), MathF.Max(1f, r.Height - inset * 2f));
+        float innerRad = MathF.Max(1f, rad - inset * 0.6f);
 
         var atlas = Renderer.Atlas;
         if (atlas.HasAtlas && atlas.PaperInner.Valid)
         {
-            var tint = new Vector4(brightness, brightness, brightness, 1f);
-            Renderer.Sprite(atlas.PaperInner, r, tint, rad, Tokens.PaperEdge, 2f * Scale);
+            var tint = new Vector4(brightness * 1.06f, brightness * 1.05f, brightness * 1.03f, 1f);
+            Renderer.Sprite(atlas.PaperInner, innerR, tint, innerRad);
             if (atlas.PaperDeckled.Valid)
-                Renderer.NineSlice(atlas.PaperDeckled, r, 10f * Scale, 6f * Scale, rad, tint with { W = 0.75f });
+                Renderer.NineSlice(atlas.PaperDeckled, innerR, 12f * Scale, 7f * Scale, innerRad, tint);
         }
         else
         {
             var fill = new Vector4(Tokens.Paper.X * brightness, Tokens.Paper.Y * brightness, Tokens.Paper.Z * brightness, 1f);
-            Renderer.Rect(r, fill, rad, Tokens.PaperEdge, 2f * Scale);
+            Renderer.Rect(innerR, fill, innerRad);
         }
     }
 
@@ -157,7 +162,7 @@ internal sealed class KitCanvas
     /// Returns <see langword="true"/> when clicked.
     /// </summary>
     public bool ForgedButton(ulong id, UiRect r, string label, bool selected = false, bool danger = false, bool disabled = false,
-        float fontSize = 11f, bool uppercase = true, string? tooltip = null)
+        float fontSize = 12f, bool uppercase = true, string? tooltip = null)
     {
         var (hovered, pressed, clicked, _, _) = disabled
             ? (false, false, false, false, false)
@@ -248,7 +253,7 @@ internal sealed class KitCanvas
         }
 
         float textX = pipR.X + pipSize + 7f * Scale;
-        float fontPx = 11f * Scale;
+        float fontPx = 12f * Scale;
         float textY = r.Y + (r.Height - Renderer.LineHeight(fontPx)) * 0.5f;
         var textCol = disabled ? Tokens.Greyed : (isOn || hovered ? Tokens.PaperLight : Tokens.Main);
         Renderer.DrawText(label, textX, textY, fontPx, textCol, 0.6f * Scale, uppercase: true);
@@ -448,7 +453,7 @@ internal sealed class KitCanvas
 
         bool lightText = spec.IsRobot || (life < 0.55f && spec.HealedFrac < 0.55f);
         var labelCol = lightText ? Tokens.PaperLight : Tokens.Secondary;
-        float fontPx = 12f * Scale;
+        float fontPx = 13f * Scale;
         string displayLabel = cleanStyle && !string.IsNullOrEmpty(spec.RateText)
             ? $"{spec.Label} {spec.RateText}"
             : spec.Label;
@@ -501,11 +506,11 @@ internal sealed class KitCanvas
     public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, bool reserveDeltaLane,
         float xpFraction, string? tooltip = null)
     {
-        float lblPx = 11f * Scale;
-        float valPx = 12f * Scale;
+        float lblPx = 12f * Scale;
+        float valPx = 13f * Scale;
         float barH = 2f * Scale;
         float textH = r.Height - barH - 1f * Scale;
-        float deltaLaneW = reserveDeltaLane ? 26f * Scale : 0f;
+        float deltaLaneW = reserveDeltaLane ? 24f * Scale : 0f;
 
         float ty = r.Y + (textH - Renderer.LineHeight(valPx)) * 0.5f;
         float lTy = r.Y + (textH - Renderer.LineHeight(lblPx)) * 0.5f;
@@ -514,22 +519,22 @@ internal sealed class KitCanvas
         float maxLblW = MathF.Max(10f, r.Width - baseW - deltaLaneW - 6f * Scale);
         string fittedLbl = Renderer.FitText(label, maxLblW, lblPx, 0.5f * Scale, uppercase: true);
 
-        Renderer.DrawText(fittedLbl, r.X, lTy, lblPx, UiTokens.Hex(0xa19782), 0.5f * Scale);
+        Renderer.DrawText(fittedLbl, r.X, lTy, lblPx, UiTokens.Hex(0xa89f8a), 0.5f * Scale);
         Renderer.DrawText(baseValue, r.X + r.Width - deltaLaneW - baseW, ty, valPx, Tokens.PaperLight);
 
         if (!string.IsNullOrEmpty(deltaText))
         {
-            float dPx = 11f * Scale;
+            float dPx = 12f * Scale;
             float dW = Renderer.MeasureText(deltaText, dPx);
             Renderer.DrawText(deltaText, r.X + r.Width - dW, r.Y + (textH - Renderer.LineHeight(dPx)) * 0.5f, dPx,
                 deltaGood ? Tokens.Good : Tokens.BadBright);
         }
 
         var trackR = new UiRect(r.X, r.Y + r.Height - barH, r.Width, barH);
-        Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.72f), 1f * Scale);
+        Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.78f), 1f * Scale);
         float clampedXp = Math.Clamp(xpFraction, 0f, 1f);
         if (clampedXp > 0.005f)
-            Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clampedXp, barH), Tokens.Main with { W = 0.42f }, 1f * Scale);
+            Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clampedXp, barH), Tokens.Main with { W = 0.50f }, 1f * Scale);
 
         if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y))
         {
@@ -553,24 +558,40 @@ internal sealed class KitCanvas
         var frameR = new UiRect(tileR.X, tileR.Y + lift, tileR.Width, frameH);
         float rad = Tokens.RadiusPortrait * Scale;
 
+        var atlas = Renderer.Atlas;
         if (solidDock)
-            Renderer.RadialGradient(frameR, UiTokens.Rgba(34, 28, 24, 0.92f), UiTokens.Rgba(12, 10, 9, 0.96f), rad);
-        else
-            Renderer.Shadow(frameR, rad, 8f * Scale, 3f * Scale, Tokens.Shadow with { W = 0.65f });
+        {
+            var bgRegion = isHurt && atlas.PortraitBgHurt.Valid ? atlas.PortraitBgHurt : atlas.PortraitBgNormal;
+            if (atlas.HasAtlas && bgRegion.Valid)
+                Renderer.Sprite(bgRegion, frameR, Vector4.One, rad);
+            else
+                Renderer.RadialGradient(frameR, UiTokens.Rgba(68, 58, 48, 0.94f), UiTokens.Rgba(38, 32, 26, 0.96f), rad);
+        }
+        else if (isCombat)
+        {
+            float pulse = 0.28f + 0.28f * Motion.Pulse(2.0f);
+            Renderer.RadialGradient(frameR, UiTokens.Rgba(239, 90, 66, pulse), UiTokens.Rgba(239, 90, 66, 0f));
+        }
+        else if (selected)
+        {
+            Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 213, 168, 0.30f), UiTokens.Rgba(232, 213, 168, 0f));
+        }
 
-        var rimCol = selected
-            ? UiTokens.Rgba(226, 216, 196, 0.56f)
-            : isCombat
-                ? UiTokens.Rgba(239, 90, 66, 0.65f + 0.30f * Motion.Pulse(2.0f))
-                : isHurt
-                    ? Tokens.BadBright with { W = 0.55f }
-                    : hovered
-                        ? Tokens.PaperLight with { W = 0.36f }
-                        : Tokens.Main with { W = 0.16f };
+        Vector4? rimCol = !solidDock
+            ? null
+            : selected
+                ? UiTokens.Hex(0xe8d5a8, 0.96f)
+                : isCombat
+                    ? UiTokens.Rgba(239, 90, 66, 0.72f + 0.28f * Motion.Pulse(2.0f))
+                    : isHurt
+                        ? Tokens.BadBright with { W = 0.65f }
+                        : hovered
+                            ? Tokens.PaperLight with { W = 0.45f }
+                            : Tokens.Main with { W = 0.20f };
 
         if (portraitTex is { } tex)
         {
-            float scaleBoost = selected ? (solidDock ? 1.03f : 1.05f) : 1f;
+            float scaleBoost = selected ? (solidDock ? 1.04f : 1.07f) : 1f;
             float inset = (1f - 1f / scaleBoost) * 0.5f;
             var uv = new Vector4(
                 portraitUv.X + (portraitUv.Z - portraitUv.X) * inset,
@@ -578,16 +599,27 @@ internal sealed class KitCanvas
                 portraitUv.Z - (portraitUv.Z - portraitUv.X) * inset,
                 portraitUv.W - (portraitUv.W - portraitUv.Y) * inset);
             var tint = isDowned ? new Vector4(0.55f, 0.52f, 0.50f, 0.85f) : Vector4.One;
-            Renderer.Texture(tex, frameR, uv, tint, rad, flipV, rimCol, selected ? 1.5f * Scale : 1f);
+            Renderer.Texture(tex, frameR, uv, tint, solidDock ? rad : 0f, flipV, rimCol,
+                solidDock ? (selected ? 2.2f * Scale : 1f) : 0f, bottomFade: solidDock ? 0f : 0.28f);
         }
-        else
+        else if (solidDock)
         {
-            Renderer.Rect(frameR, UiTokens.Rgba(22, 18, 16, 0.90f), rad, rimCol, 1f);
+            Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, selected ? 2.2f * Scale : 1f);
+        }
+
+        // Clear selection indicator bar beneath portrait
+        if (selected)
+        {
+            float barW = solidDock ? frameR.Width - 6f * Scale : frameR.Width * 0.68f;
+            float barH = 2.5f * Scale;
+            float barX = frameR.X + (frameR.Width - barW) * 0.5f;
+            float barY = frameR.Y + frameR.Height - (solidDock ? barH : 1f * Scale);
+            Renderer.Rect(new UiRect(barX, barY, barW, barH), UiTokens.Hex(0xe8d5a8, 0.94f), 1.25f * Scale);
         }
 
         // Caption below portrait with optional hurt / combat pip
-        float capY = frameR.Y + frameR.Height + (solidDock ? 3f : 2f) * Scale;
-        float fontPx = 11f * Scale;
+        float capY = frameR.Y + frameR.Height + (solidDock ? 3f : 3f) * Scale;
+        float fontPx = tileR.Width >= 90f * Scale ? 13f * Scale : 12f * Scale;
         bool showPip = isCombat || isHurt;
         float pipSize = 5f * Scale;
         float pipSpace = showPip ? pipSize + 4f * Scale : 0f;
@@ -607,7 +639,7 @@ internal sealed class KitCanvas
             startX += pipSpace;
         }
 
-        var nameCol = selected ? UiTokens.Hex(0xf6efe2) : isHurt ? UiTokens.Hex(0xf2a291) : Tokens.PaperLight;
+        var nameCol = selected ? UiTokens.Hex(0xfff5e0) : isHurt ? UiTokens.Hex(0xf2a291) : Tokens.Main;
         Renderer.DrawText(fitted, startX, capY, fontPx, nameCol);
         FocusRingIfFocused(id, frameR, rad);
         return (clicked, dbl, right);

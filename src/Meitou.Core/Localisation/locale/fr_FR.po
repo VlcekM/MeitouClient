@@ -6584,3 +6584,57 @@ msgstr "MARCHER"
 
 msgid "Map"
 msgstr "Carte"
+
+msgid "Katana"
+msgstr "Katana"
+
+msgid "Left"
+msgstr "Gauche"
+
+msgid "Center"
+msgstr "Centre"
+
+msgid "Right"
+msgstr "Droite"
+
+msgid "Align left"
+msgstr "Aligner à gauche"
+
+msgid "Align center"
+msgstr "Centrer"
+
+msgid "Align right"
+msgstr "Aligner à droite"
+
+msgid "Squad alignment"
+msgstr "Alignement de l'escouade"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "Aligne les portraits d'escouade à gauche, au centre ou à droite dans la barre."
+
+msgid "Auto size"
+msgstr "Taille auto"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "Réinitialise la taille de la barre d'escouade pour s'ajuster automatiquement."
+
+msgid "Drag edge or corner to resize."
+msgstr "Faites glisser un bord ou un coin pour redimensionner."
+
+msgid "Expanded"
+msgstr "Déplié"
+
+msgid "Collapsed"
+msgstr "Replié"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "Affiche le panneau d'avant-poste déplié ou replié."
+
+msgid "Show or hide this HUD element."
+msgstr "Afficher ou masquer cet élément du HUD."
+
+msgid "Decrease element scale."
+msgstr "Réduire l'échelle de l'élément."
+
+msgid "Increase element scale."
+msgstr "Augmenter l'échelle de l'élément."

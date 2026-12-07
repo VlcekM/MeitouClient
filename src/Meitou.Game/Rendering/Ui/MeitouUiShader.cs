@@ -192,11 +192,14 @@ internal sealed class MeitouUiShader : IDisposable
 
             if (mode == 3)
             {
-                vec2 tilePx = vLocal + vHalfSize + vUv.zw;
-                vec2 tileNorm = fract(tilePx / 640.0);
+                vec2 tilePx = vLocal + vHalfSize + vUv.zw + vec2(60.0, 180.0);
+                vec2 p = fract(tilePx / vec2(400.0, 510.0) * 0.5) * 2.0;
+                vec2 tileNorm = 1.0 - abs(p - 1.0);
                 vec2 sampleUv = vRectUv.xy + tileNorm * vRectUv.zw;
-                vec3 texRgb = texture(uAtlas, sampleUv).rgb;
-                vec3 baseRgb = mix(vec3(0.098, 0.078, 0.071), texRgb, clamp(vParams.w, 0.0, 1.0));
+                vec3 rawTex = texture(uAtlas, sampleUv).rgb;
+                float luma = dot(rawTex, vec3(0.299, 0.587, 0.114));
+                vec3 texRgb = mix(vec3(luma), rawTex, 0.38) * 0.72;
+                vec3 baseRgb = mix(vec3(0.114, 0.098, 0.090), texRgb, clamp(vParams.w * 0.50, 0.0, 1.0));
                 float t = clamp((vLocal.y / max(vHalfSize.y, 0.5)) * 0.5 + 0.5, 0.0, 1.0);
                 vec4 tint = mix(vColor, vColor2, t);
                 vec3 rgb = mix(baseRgb, tint.rgb, tint.a);
@@ -245,6 +248,13 @@ internal sealed class MeitouUiShader : IDisposable
                     float rim = smoothstep(-vParams.y - 0.5, -vParams.y + 0.5, d);
                     col.rgb = mix(col.rgb, vColor2.rgb, rim * vColor2.a);
                     col.a = max(col.a, rim * vColor2.a);
+                }
+
+                if (vParams.w > 0.001)
+                {
+                    float normY = (vLocal.y + vHalfSize.y) / max(vHalfSize.y * 2.0, 1.0);
+                    float edgeFade = 1.0 - smoothstep(1.0 - vParams.w, 1.0, normY);
+                    col.a *= edgeFade;
                 }
 
                 fragColour = vec4(col.rgb, col.a * cov);

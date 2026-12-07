@@ -388,7 +388,9 @@ sealed class PointerView(PlayerInterface player)
     /// Whether the enhanced Hardware mouse shows the hand for the pointer <paramref name="name"/>: an order a right click would give (not the walk,
     /// the map's pan or ground the characters cannot reach), or an enabled button under the mouse.
     /// </summary>
-    public bool PointsAtClickable(string name) => name is not ("arrow" or "hand" or "invalidmove") || player.UiVisible && PointerOverButton;
+    public bool PointsAtClickable(string name) =>
+        name is not ("arrow" or "hand" or "invalidmove")
+        || player.UiVisible && (PointerOverButton || player.NativeMeitouHud && player.HudComposer!.PointerOverButton);
 
     /// <summary>
     /// The pointer <paramref name="name"/> as a picture with its hot spot, for the window system to draw

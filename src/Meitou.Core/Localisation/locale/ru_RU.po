@@ -6587,3 +6587,57 @@ msgstr "ШАГ"
 
 msgid "Map"
 msgstr "Карта"
+
+msgid "Katana"
+msgstr "Катана"
+
+msgid "Left"
+msgstr "Слева"
+
+msgid "Center"
+msgstr "По центру"
+
+msgid "Right"
+msgstr "Справа"
+
+msgid "Align left"
+msgstr "По левому краю"
+
+msgid "Align center"
+msgstr "По центру"
+
+msgid "Align right"
+msgstr "По правому краю"
+
+msgid "Squad alignment"
+msgstr "Выравнивание отряда"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "Выравнивает портреты отряда по левому краю, центру или правому краю панели."
+
+msgid "Auto size"
+msgstr "Авторазмер"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "Сбрасывает размер панели отряда на автоматическую подгонку."
+
+msgid "Drag edge or corner to resize."
+msgstr "Потяните край или угол для изменения размера."
+
+msgid "Expanded"
+msgstr "Развёрнуто"
+
+msgid "Collapsed"
+msgstr "Свёрнуто"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "Отображать панель аванпоста развёрнутой или свёрнутой."
+
+msgid "Show or hide this HUD element."
+msgstr "Показать или скрыть этот элемент HUD."
+
+msgid "Decrease element scale."
+msgstr "Уменьшить масштаб элемента."
+
+msgid "Increase element scale."
+msgstr "Увеличить масштаб элемента."

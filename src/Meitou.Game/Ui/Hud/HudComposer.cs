@@ -76,6 +76,20 @@ internal sealed class HudComposer : IDisposable
     readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
 
     /// <summary>
+    /// Cached modular per-dock edit options for built-in docks (rebuilt on <see cref="OpenEditMode"/>).
+    /// </summary>
+    readonly List<MeitouDockOption> _inspectorOptions = new(4);
+    readonly List<MeitouDockOption> _squadOptions = new(6);
+    readonly List<MeitouDockOption> _commandOptions = new(4);
+    readonly List<MeitouDockOption> _outpostOptions = new(4);
+    readonly List<MeitouDockOption> _bannersOptions = new(4);
+
+    /// <summary>
+    /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
+    /// </summary>
+    string? _overlayTooltip;
+
+    /// <summary>
     /// Stopwatch timestamp of the previous frame for accurate <c>dt</c>.
     /// </summary>
     long _lastTimestamp;
@@ -129,7 +143,7 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// Current hovered tooltip text from the native Meitou HUD (consumed by <see cref="TooltipRuntime"/>).
     /// </summary>
-    public string? HoveredTooltip => _input.HoveredTooltip;
+    public string? HoveredTooltip => EditOverlay.Active ? null : (_input.HoveredTooltip ?? _overlayTooltip);
 
     /// <summary>
     /// Current hovered widget rectangle for tooltip anchoring.
@@ -177,6 +191,17 @@ internal sealed class HudComposer : IDisposable
     public void OpenEditMode(Action? onClose = null)
     {
         if (EditOverlay.Active) return;
+
+        var cfg = Config;
+        string? prevBarStyle = cfg?.HudBarStyle;
+        bool prevKatana = cfg?.HudKatanaDecor ?? true;
+        string? prevSquadBg = cfg?.HudSquadBackground;
+        string? prevSquadTabs = cfg?.HudSquadTabs;
+        string? prevSquadAlign = cfg?.HudSquadAlign;
+        bool prevVignette = cfg?.HudVignette ?? true;
+
+        RebuildBuiltInDockOptions();
+
         EditOverlay.Open(Layout,
             onSave: () =>
             {
@@ -186,6 +211,16 @@ internal sealed class HudComposer : IDisposable
             },
             onCancel: () =>
             {
+                if (cfg is not null)
+                {
+                    if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
+                    cfg.HudKatanaDecor = prevKatana;
+                    if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
+                    if (prevSquadTabs is not null) cfg.HudSquadTabs = prevSquadTabs;
+                    if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
+                    cfg.HudVignette = prevVignette;
+                }
+
                 _renderer.InvalidateAllDocks();
                 onClose?.Invoke();
             });
@@ -206,7 +241,7 @@ internal sealed class HudComposer : IDisposable
         _lastTimestamp = now;
         _motion.Step(dt);
 
-        bool blockedByWindow = !EditOverlay.Active && player.FaithfulScreens.Contains(player.Mouse);
+        bool blockedByWindow = EditOverlay.Active || player.FaithfulScreens.Contains(player.Mouse);
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
         _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
 
@@ -227,14 +262,15 @@ internal sealed class HudComposer : IDisposable
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
-        bool solidSquad = !string.Equals(cfg?.HudSquadBackground, "frameless", StringComparison.OrdinalIgnoreCase);
-        string squadTabs = cfg?.HudSquadTabs ?? "top";
+        bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
+        string squadTabs = cfg?.HudSquadTabs ?? "bottom";
+        string squadAlign = cfg?.HudSquadAlign ?? "center";
 
         _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
 
-        if (vignette) _canvas.Vignette(width, height);
+        if (vignette && !solidSquad) _canvas.Vignette(width, height);
 
         var layout = Layout;
         var ctx = new MeitouHudContext(
@@ -249,7 +285,7 @@ internal sealed class HudComposer : IDisposable
             cleanBars, katana, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
-            solidSquad, squadTabs, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
+            solidSquad, squadTabs, squadAlign, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
             (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r),
             (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
 
@@ -279,29 +315,44 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale,
             cmd => player.Say(cmd));
 
+        string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
         if (EditOverlay.Active)
         {
+            _input.BlockedByWindow = false;
+            _input.HoveredTooltip = null;
             var layout = Layout;
             _editableDocks.Clear();
-            _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId)));
-            _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds, layout.GetOrCreate(HudLayoutConfig.SquadId)));
-            _editableDocks.Add(new(HudLayoutConfig.RightCommandId, Loc.Tr("Command"), _command.LastBounds, layout.GetOrCreate(HudLayoutConfig.RightCommandId)));
-            _editableDocks.Add(new(HudLayoutConfig.OutpostId, Loc.Tr("Outpost"), _outpost.LastBounds, layout.GetOrCreate(HudLayoutConfig.OutpostId)));
-            _editableDocks.Add(new(HudLayoutConfig.BannersId, Loc.Tr("Banners"), _banners.LastBounds, layout.GetOrCreate(HudLayoutConfig.BannersId)));
+            _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds,
+                layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), _inspectorOptions));
+            _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds,
+                layout.GetOrCreate(HudLayoutConfig.SquadId), _squadOptions,
+                Resizable: true, MinWidth: SquadDock.MinLogicalWidth, MaxWidth: SquadDock.MaxLogicalWidth,
+                MinHeight: SquadDock.MinLogicalHeight, MaxHeight: SquadDock.MaxLogicalHeight));
+            _editableDocks.Add(new(HudLayoutConfig.RightCommandId, Loc.Tr("Command"), _command.LastBounds,
+                layout.GetOrCreate(HudLayoutConfig.RightCommandId), _commandOptions));
+            _editableDocks.Add(new(HudLayoutConfig.OutpostId, Loc.Tr("Outpost"), _outpost.LastBounds,
+                layout.GetOrCreate(HudLayoutConfig.OutpostId), _outpostOptions));
+            _editableDocks.Add(new(HudLayoutConfig.BannersId, Loc.Tr("Banners"), _banners.LastBounds,
+                layout.GetOrCreate(HudLayoutConfig.BannersId), _bannersOptions));
             for (int i = 0; i < ModHost.Docks.Count; i++)
             {
                 var md = ModHost.Docks[i];
                 if (!md.Faulted)
-                    _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId)));
+                {
+                    _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId),
+                        md.EditOptions, md.Options.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
+                        md.Options.MinHeight, md.Options.MaxHeight));
+                }
             }
 
             EditOverlay.Draw(_canvas, layout, _editableDocks, width, height, baseScale);
             drewEdit = true;
         }
 
+        _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
         if (drewPanels || drewEdit) _renderer.Flush(target);
         _input.EndFrame();
     }
@@ -314,7 +365,8 @@ internal sealed class HudComposer : IDisposable
     public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p);
 
     /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
-    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) => _input.OnMouseDown(button, p, shift, ctrl);
+    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>
+        _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active);
 
     /// <summary>Feeds a mouse move.</summary>
     public void MouseMove(Vector2 p) => _input.OnMouseMove(p);
@@ -351,7 +403,7 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     static float ComputeBaseScale(int width, int height, float userScale)
     {
-        float auto = MathF.Min(width / 1920f, height / 1080f);
+        float auto = MathF.Min(width / 1920f, height / 1080f) * 1.075f;
         return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
     }
 
@@ -361,6 +413,117 @@ internal sealed class HudComposer : IDisposable
         var cfg = new HudLayoutConfig();
         cfg.ApplyBuiltInPreset("Default");
         return cfg;
+    }
+
+    /// <summary>
+    /// Builds modular HUD Edit Mode option lists for each built-in dock and appends any mod-registered options targeting them.
+    /// </summary>
+    void RebuildBuiltInDockOptions()
+    {
+        _inspectorOptions.Clear();
+        _squadOptions.Clear();
+        _commandOptions.Clear();
+        _outpostOptions.Clear();
+        _bannersOptions.Clear();
+
+        if (Config is { } cfg)
+        {
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "bar-style",
+                Loc.Tr("Rib cage"),
+                Loc.Tr("Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector."),
+                () => !string.Equals(cfg.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase),
+                rib => cfg.HudBarStyle = rib ? "cage" : "clean",
+                onLabel: Loc.Tr("Rib cage"),
+                offLabel: Loc.Tr("Clean bars")));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "katana-decor",
+                Loc.Tr("Katana"),
+                Loc.Tr("Decorative katana motif seated on the Left Inspector parchment header."),
+                () => cfg.HudKatanaDecor,
+                on => cfg.HudKatanaDecor = on));
+
+            _squadOptions.Add(MeitouDockOption.Toggle(
+                "squad-bg",
+                Loc.Tr("Frameless"),
+                Loc.Tr("Solid rust plate behind portraits or frameless floating portraits."),
+                () => !string.Equals(cfg.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase),
+                frameless => cfg.HudSquadBackground = frameless ? "frameless" : "solid",
+                onLabel: Loc.Tr("Frameless"),
+                offLabel: Loc.Tr("Solid plate")));
+
+            _squadOptions.Add(MeitouDockOption.Cycle(
+                "squad-tabs",
+                Loc.Tr("Place squad tabs above or below portraits, or use a compact stepper pill."),
+                () => cfg.HudSquadTabs switch
+                {
+                    "top" => Loc.Tr("Tabs top"),
+                    "stepper" => Loc.Tr("Stepper"),
+                    _ => Loc.Tr("Tabs bottom"),
+                },
+                () => cfg.HudSquadTabs = cfg.HudSquadTabs switch
+                {
+                    "bottom" => "top",
+                    "top" => "stepper",
+                    _ => "bottom",
+                }));
+
+            _squadOptions.Add(MeitouDockOption.Cycle(
+                "squad-align",
+                Loc.Tr("Align squad portraits to the left, center, or right inside the squad bar."),
+                () => cfg.HudSquadAlign switch
+                {
+                    "left" => Loc.Tr("Align left"),
+                    "right" => Loc.Tr("Align right"),
+                    _ => Loc.Tr("Align center"),
+                },
+                () => cfg.HudSquadAlign = cfg.HudSquadAlign switch
+                {
+                    "left" => "center",
+                    "center" => "right",
+                    _ => "left",
+                }));
+
+            _squadOptions.Add(MeitouDockOption.Toggle(
+                "squad-vignette",
+                Loc.Tr("Vignette"),
+                Loc.Tr("Subtle dark gradient behind the bottom HUD docks for contrast over bright sand."),
+                () => cfg.HudVignette,
+                on => cfg.HudVignette = on,
+                isVisible: () => !string.Equals(cfg.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        _squadOptions.Add(MeitouDockOption.Cycle(
+            "squad-auto-size",
+            Loc.Tr("Reset the squad bar size to fit the current squad automatically."),
+            () => Loc.Tr("Auto size"),
+            () =>
+            {
+                var p = Layout.GetOrCreate(HudLayoutConfig.SquadId);
+                p.Width = null;
+                p.Height = null;
+            },
+            isVisible: () =>
+            {
+                var p = Layout.GetOrCreate(HudLayoutConfig.SquadId);
+                return p.Width is not null || p.Height is not null;
+            }));
+
+        _outpostOptions.Add(MeitouDockOption.Toggle(
+            "outpost-collapsed",
+            Loc.Tr("Expanded"),
+            Loc.Tr("Start the outpost panel expanded or collapsed."),
+            () => !Layout.GetOrCreate(HudLayoutConfig.OutpostId).Collapsed,
+            expanded => Layout.GetOrCreate(HudLayoutConfig.OutpostId).Collapsed = !expanded,
+            onLabel: Loc.Tr("Expanded"),
+            offLabel: Loc.Tr("Collapsed")));
+
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.LeftInspectorId, _inspectorOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.SquadId, _squadOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.RightCommandId, _commandOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.OutpostId, _outpostOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.BannersId, _bannersOptions);
     }
 
     #endregion

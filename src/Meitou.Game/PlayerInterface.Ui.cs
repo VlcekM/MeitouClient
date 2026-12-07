@@ -1038,6 +1038,8 @@ sealed partial class PlayerInterface
         bool faithfulHud = hud && !NativeMeitouHud;
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
+        if (hud && NativeMeitouHud && (Session.Simulation.Speed == 0 || Session.Simulation.LoadingHold))
+            AddVanillaPausedPanel(controls);
         UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
         var slots = new Dictionary<string, UiRect>
         {
@@ -1068,6 +1070,25 @@ sealed partial class PlayerInterface
 
         // Last: the portraits the overlay, the screens' extension controls and the screen overrides ask for share the atlas cells.
         return [.. RecordPortraits.Resolve(controls)];
+    }
+
+    /// <summary>
+    /// Adds the vanilla <c>PausedPanel</c> (<c>Kenshi_FloatingPanelSkin</c> + <c>Kenshi_UI_Messages</c> "PAUSED" label)
+    /// when the native Meitou HUD is active and the simulation is paused.
+    /// </summary>
+    void AddVanillaPausedPanel(List<UiControl> controls)
+    {
+        var bounds = new UiRect(Width * 0.403646f, Height * 0.00462963f, Width * 0.192708f, Height * 0.101852f);
+        controls.Add(new("PausedPanel", "Widget", bounds, "", "", "Kenshi_FloatingPanelSkin", true,
+            new Dictionary<string, string>(), Vector4.Zero, Pickable: false));
+        controls.Add(new("lbPaused", "TextBox", bounds, Loc.Tr("PAUSED"), "", "Kenshi_TextBoxEmptySkin", true,
+            new Dictionary<string, string>
+            {
+                ["FontName"] = "Kenshi_UI_Messages",
+                ["TextColour"] = "0.871345 0.845139 0.810198",
+                ["TextAlign"] = "Center",
+            },
+            Vector4.Zero, Pickable: false));
     }
 
     /// <summary>

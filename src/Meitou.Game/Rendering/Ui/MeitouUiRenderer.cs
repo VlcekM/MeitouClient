@@ -461,12 +461,12 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// Draws a custom GPU texture (live portrait atlas, rib-cage overlay, mod icon) with optional vertical flip (<paramref name="flipV"/>).
     /// </summary>
     public void Texture(SampledTexture texture, UiRect r, Vector4 uvBounds, Vector4 tint, float radius = 0f,
-        bool flipV = false, Vector4? border = null, float borderWidth = 0f)
+        bool flipV = false, Vector4? border = null, float borderWidth = 0f, float bottomFade = 0f)
     {
         if (r.Width <= 0 || r.Height <= 0) return;
         float v0 = flipV ? uvBounds.W : uvBounds.Y;
         float v1 = flipV ? uvBounds.Y : uvBounds.W;
-        EmitSpriteQuad(texture, r, uvBounds.X, v0, uvBounds.Z, v1, tint, radius, border, borderWidth);
+        EmitSpriteQuad(texture, r, uvBounds.X, v0, uvBounds.Z, v1, tint, radius, border, borderWidth, bottomFade);
     }
 
     /// <summary>
@@ -703,7 +703,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// Emits a textured sprite quad with per-corner UV interpolation and SDF rounded clipping.
     /// </summary>
     void EmitSpriteQuad(SampledTexture texture, UiRect r, float u0, float v0, float u1, float v1, Vector4 tint,
-        float radius, Vector4? border, float borderWidth)
+        float radius, Vector4? border, float borderWidth, float bottomFade = 0f)
     {
         var scissor = ActiveScissor(r);
         if (scissor.Width == 0 || scissor.Height == 0) return;
@@ -713,7 +713,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
         float hw = r.Width * 0.5f, hh = r.Height * 0.5f;
         float x0 = r.X, y0 = r.Y, x1 = r.X + r.Width, y1 = r.Y + r.Height;
-        var parms = new Vector4(radius, border is not null ? borderWidth : 0f, MeitouUiShader.ModeSprite, 0f);
+        var parms = new Vector4(radius, border is not null ? borderWidth : 0f, MeitouUiShader.ModeSprite, bottomFade);
         var bCol = border ?? Vector4.Zero;
 
         WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, bCol, parms, Vector4.Zero);

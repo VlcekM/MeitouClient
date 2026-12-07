@@ -79,14 +79,14 @@ internal sealed class OutpostDock
             placement.Collapsed = !placement.Collapsed;
 
         string tier = own ? Loc.Tr("Tier {1}", Math.Max(1, town.Level)) : Loc.Tr("Owned");
-        float tierW = canvas.Renderer.MeasureText(tier, 10f * s, 0.5f * s, uppercase: true);
+        float tierW = canvas.Renderer.MeasureText(tier, 11f * s, 0.5f * s, uppercase: true);
         float nameW = MathF.Max(40f * s, w - toggleSz - tierW - 14f * s);
         var nameR = new UiRect(x, y, nameW, toggleSz);
         if (canvas.EditableLabel(KitMotion.Id(0x402u), nameR, town.Name, own, fontSize: 13.5f) is { Length: > 0 } renamed)
             player.Say(new RenameTown(town.Number, renamed) { Tick = player.Session.World.Tick });
 
-        canvas.Renderer.DrawText(tier, x + nameW + 6f * s, y + (toggleSz - canvas.Renderer.LineHeight(10f * s)) * 0.5f,
-            10f * s, canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
+        canvas.Renderer.DrawText(tier, x + nameW + 6f * s, y + (toggleSz - canvas.Renderer.LineHeight(11f * s)) * 0.5f,
+            11f * s, canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
 
         if (placement.Collapsed)
         {

@@ -6584,3 +6584,57 @@ msgstr "CAMMINA"
 
 msgid "Map"
 msgstr "Mappa"
+
+msgid "Katana"
+msgstr "Katana"
+
+msgid "Left"
+msgstr "Sinistra"
+
+msgid "Center"
+msgstr "Centro"
+
+msgid "Right"
+msgstr "Destra"
+
+msgid "Align left"
+msgstr "Allinea a sinistra"
+
+msgid "Align center"
+msgstr "Centra"
+
+msgid "Align right"
+msgstr "Allinea a destra"
+
+msgid "Squad alignment"
+msgstr "Allineamento squadra"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "Allinea i ritratti della squadra a sinistra, al centro o a destra nella barra."
+
+msgid "Auto size"
+msgstr "Dimensione auto"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "Ripristina la dimensione automatica della barra squadra."
+
+msgid "Drag edge or corner to resize."
+msgstr "Trascina un bordo o un angolo per ridimensionare."
+
+msgid "Expanded"
+msgstr "Espanso"
+
+msgid "Collapsed"
+msgstr "Compresso"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "Mostra il pannello avamposto espanso o compresso."
+
+msgid "Show or hide this HUD element."
+msgstr "Mostra o nascondi questo elemento dell'HUD."
+
+msgid "Decrease element scale."
+msgstr "Riduci la scala dell'elemento."
+
+msgid "Increase element scale."
+msgstr "Aumenta la scala dell'elemento."

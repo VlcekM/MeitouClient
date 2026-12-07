@@ -319,16 +319,22 @@ sealed class UserConfig
     public float HudPlateOpacity { get; set; } = 1.00f;
 
     /// <summary>
-    /// Squad bar background style: <c>solid</c> (default) or <c>frameless</c>.
+    /// Squad bar background style: <c>frameless</c> (default) or <c>solid</c>.
     /// </summary>
     [BenchmarkNeutral]
-    public string HudSquadBackground { get; set; } = "solid";
+    public string HudSquadBackground { get; set; } = "frameless";
 
     /// <summary>
-    /// Squad switcher layout: <c>top</c> (default), <c>bottom</c>, or <c>stepper</c>.
+    /// Squad switcher layout: <c>bottom</c> (default), <c>top</c>, or <c>stepper</c>.
     /// </summary>
     [BenchmarkNeutral]
-    public string HudSquadTabs { get; set; } = "top";
+    public string HudSquadTabs { get; set; } = "bottom";
+
+    /// <summary>
+    /// Horizontal alignment of portraits inside the squad bar: <c>left</c>, <c>center</c> (default), or <c>right</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudSquadAlign { get; set; } = "center";
 
     /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
@@ -1566,8 +1572,9 @@ sealed class UserConfig
         if (!float.IsFinite(HudPlateOpacity)) HudPlateOpacity = 1.00f;
         HudPlateOpacity = Math.Clamp(HudPlateOpacity, 0.50f, 1.00f);
         if (HudBarStyle is not ("cage" or "clean")) HudBarStyle = "cage";
-        if (HudSquadBackground is not ("solid" or "frameless")) HudSquadBackground = "solid";
-        if (HudSquadTabs is not ("top" or "bottom" or "stepper")) HudSquadTabs = "top";
+        if (HudSquadBackground is not ("solid" or "frameless")) HudSquadBackground = "frameless";
+        if (HudSquadTabs is not ("top" or "bottom" or "stepper")) HudSquadTabs = "bottom";
+        if (HudSquadAlign is not ("left" or "center" or "right")) HudSquadAlign = "center";
         if (string.IsNullOrWhiteSpace(UiTheme)) UiTheme = "meitou";
         if (HudLayout is not null) foreach (var dock in HudLayout.Docks.Values) dock.Normalize();
         MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;

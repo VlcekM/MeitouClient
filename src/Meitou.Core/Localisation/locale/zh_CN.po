@@ -7411,3 +7411,57 @@ msgstr "韧性经验"
 
 msgid "WALK"
 msgstr "行走"
+
+msgid "Katana"
+msgstr "武士刀饰"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Center"
+msgstr "居中"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Align left"
+msgstr "左对齐"
+
+msgid "Align center"
+msgstr "居中对齐"
+
+msgid "Align right"
+msgstr "右对齐"
+
+msgid "Squad alignment"
+msgstr "小队对齐方式"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "将小队栏内的角色头像左对齐、居中对齐或右对齐。"
+
+msgid "Auto size"
+msgstr "自动大小"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "将小队栏尺寸重置为根据当前小队自动适配。"
+
+msgid "Drag edge or corner to resize."
+msgstr "拖动边缘或角落以调整大小。"
+
+msgid "Expanded"
+msgstr "展开"
+
+msgid "Collapsed"
+msgstr "折叠"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "设置据点面板初始为展开或折叠状态。"
+
+msgid "Show or hide this HUD element."
+msgstr "显示或隐藏此HUD元素。"
+
+msgid "Decrease element scale."
+msgstr "缩小元素比例。"
+
+msgid "Increase element scale."
+msgstr "放大元素比例。"

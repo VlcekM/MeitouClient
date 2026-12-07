@@ -496,22 +496,23 @@ sealed class GamePages(SettingsMenu menu)
         var composer = menu.Player.HudComposer;
         var themes = composer?.Themes.Themes;
 
-        result.Add(new("Theme", "Colour and material theme for the native Meitou HUD.",
-            Choice: new(
-                () => themes is { Count: > 0 } ? [.. themes.Select(t => t.Name)] : ["Meitou Rust"],
-                () =>
-                {
-                    if (themes is not { Count: > 0 }) return 0;
-                    for (int i = 0; i < themes.Count; i++)
-                        if (themes[i].Id.Equals(menu.Config.UiTheme, StringComparison.OrdinalIgnoreCase)) return i;
-                    return 0;
-                },
-                i =>
-                {
-                    if (themes is { Count: > 0 } && i >= 0 && i < themes.Count)
-                        menu.Config.UiTheme = themes[i].Id;
-                }),
-            Depth: 1));
+        if (themes is { Count: > 1 })
+        {
+            result.Add(new("Theme", "Colour and material theme for the native Meitou HUD.",
+                Choice: new(
+                    () => [.. themes.Select(t => t.Name)],
+                    () =>
+                    {
+                        for (int i = 0; i < themes.Count; i++)
+                            if (themes[i].Id.Equals(menu.Config.UiTheme, StringComparison.OrdinalIgnoreCase)) return i;
+                        return 0;
+                    },
+                    i =>
+                    {
+                        if (i >= 0 && i < themes.Count) menu.Config.UiTheme = themes[i].Id;
+                    }),
+                Depth: 1));
+        }
 
         string[] layoutPresets = ["Default", "Compact", "Ultrawide Centered"];
         result.Add(new("HUD layout", "Choose a built-in dock layout preset for the native Meitou HUD.",
@@ -574,6 +575,13 @@ sealed class GamePages(SettingsMenu menu)
                 () => ["Tabs top", "Tabs bottom", "Stepper"],
                 () => menu.Config.HudSquadTabs switch { "bottom" => 1, "stepper" => 2, _ => 0 },
                 i => menu.Config.HudSquadTabs = i switch { 1 => "bottom", 2 => "stepper", _ => "top" }),
+            Depth: 1));
+
+        result.Add(new("Squad alignment", "Align squad portraits to the left, center, or right inside the squad bar.",
+            Choice: new(
+                () => ["Left", "Center", "Right"],
+                () => menu.Config.HudSquadAlign switch { "left" => 0, "right" => 2, _ => 1 },
+                i => menu.Config.HudSquadAlign = i switch { 0 => "left", 2 => "right", _ => "center" }),
             Depth: 1));
 
         result.Add(new("Plate opacity", "Overall opacity of the Meitou HUD rust plates.",

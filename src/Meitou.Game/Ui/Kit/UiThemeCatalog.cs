@@ -171,58 +171,11 @@ public sealed class UiThemeCatalog
     }
 
     /// <summary>
-    /// Populates the four built-in themes.
+    /// Populates the built-in <c>Meitou Rust</c> theme (additional themes may be supplied by mods via <c>ui-theme.json</c>).
     /// </summary>
     void RegisterBuiltIns()
     {
         Register(new UiThemeEntry(DefaultId, "Meitou Rust", new UiTokens()));
-
-        var darkIron = new UiTokens
-        {
-            Plate = UiTokens.Hex(0x111214),
-            PlateTintTop = UiTokens.Rgba(12, 13, 16, 0.58f),
-            PlateTintBottom = UiTokens.Rgba(7, 8, 10, 0.72f),
-            PlateRim = UiTokens.Rgba(158, 168, 180, 0.20f),
-            WellFill = UiTokens.Rgba(8, 9, 11, 0.86f),
-            Paper = UiTokens.Hex(0x635d56),
-            PaperLight = UiTokens.Hex(0xd4d0c8),
-            Main = UiTokens.Hex(0xb4b8bc),
-            BrassLight = UiTokens.Hex(0xc8cdd4),
-            RustOpacity = 0.35f,
-        };
-        Register(new UiThemeEntry("dark-iron", "Dark Iron", darkIron));
-
-        var parchment = new UiTokens
-        {
-            Plate = UiTokens.Hex(0x221b15),
-            PlateTintTop = UiTokens.Rgba(28, 22, 16, 0.34f),
-            PlateTintBottom = UiTokens.Rgba(18, 14, 10, 0.48f),
-            PlateRim = UiTokens.Rgba(220, 204, 172, 0.26f),
-            Paper = UiTokens.Hex(0x9a8c79),
-            PaperLight = UiTokens.Hex(0xede3cf),
-            Main = UiTokens.Hex(0xc8bea4),
-            BrassLight = UiTokens.Hex(0xdfd3ba),
-        };
-        Register(new UiThemeEntry("bleached-parchment", "Bleached Parchment", parchment));
-
-        var highContrast = new UiTokens
-        {
-            Plate = UiTokens.Hex(0x0b0a09),
-            PlateTintTop = UiTokens.Rgba(8, 7, 6, 0.76f),
-            PlateTintBottom = UiTokens.Rgba(4, 4, 4, 0.88f),
-            PlateRim = UiTokens.Rgba(240, 228, 198, 0.46f),
-            WellFill = UiTokens.Rgba(4, 4, 4, 0.94f),
-            WellBorder = UiTokens.Rgba(240, 228, 198, 0.32f),
-            Paper = UiTokens.Hex(0xc8bda8),
-            PaperLight = UiTokens.Hex(0xffffff),
-            Main = UiTokens.Hex(0xeae2ce),
-            Secondary = UiTokens.Hex(0x0a0504),
-            BadBright = UiTokens.Hex(0xff5c42),
-            Good = UiTokens.Hex(0xb8e66e),
-            BrassLight = UiTokens.Hex(0xf2e6cc),
-            RustOpacity = 0.25f,
-        };
-        Register(new UiThemeEntry("high-contrast", "High Contrast", highContrast));
     }
 
     /// <summary>

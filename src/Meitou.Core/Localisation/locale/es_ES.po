@@ -6584,3 +6584,57 @@ msgstr "CAMINAR"
 
 msgid "Map"
 msgstr "Mapa"
+
+msgid "Katana"
+msgstr "Katana"
+
+msgid "Left"
+msgstr "Izquierda"
+
+msgid "Center"
+msgstr "Centro"
+
+msgid "Right"
+msgstr "Derecha"
+
+msgid "Align left"
+msgstr "Alinear izq."
+
+msgid "Align center"
+msgstr "Centrar"
+
+msgid "Align right"
+msgstr "Alinear der."
+
+msgid "Squad alignment"
+msgstr "Alineación del escuadrón"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "Alinea los retratos del escuadrón a la izquierda, al centro o a la derecha en la barra."
+
+msgid "Auto size"
+msgstr "Tamaño auto."
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "Restablece el tamaño de la barra de escuadrón para ajustarse automáticamente."
+
+msgid "Drag edge or corner to resize."
+msgstr "Arrastra un borde o esquina para cambiar el tamaño."
+
+msgid "Expanded"
+msgstr "Expandido"
+
+msgid "Collapsed"
+msgstr "Contraído"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "Muestra el panel del asentamiento expandido o contraído."
+
+msgid "Show or hide this HUD element."
+msgstr "Muestra u oculta este elemento del HUD."
+
+msgid "Decrease element scale."
+msgstr "Reducir la escala del elemento."
+
+msgid "Increase element scale."
+msgstr "Aumentar la escala del elemento."

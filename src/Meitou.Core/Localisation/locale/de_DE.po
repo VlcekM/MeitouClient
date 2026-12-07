@@ -6584,3 +6584,57 @@ msgstr "GEHEN"
 
 msgid "Map"
 msgstr "Karte"
+
+msgid "Katana"
+msgstr "Katana"
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Center"
+msgstr "Mitte"
+
+msgid "Right"
+msgstr "Rechts"
+
+msgid "Align left"
+msgstr "Links ausrichten"
+
+msgid "Align center"
+msgstr "Zentriert"
+
+msgid "Align right"
+msgstr "Rechts ausrichten"
+
+msgid "Squad alignment"
+msgstr "Trupp-Ausrichtung"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "Trupp-Porträts links, zentriert oder rechts in der Trupp-Leiste ausrichten."
+
+msgid "Auto size"
+msgstr "Auto-Größe"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "Setzt die Größe der Trupp-Leiste auf automatische Anpassung zurück."
+
+msgid "Drag edge or corner to resize."
+msgstr "Kante oder Ecke ziehen, um die Größe zu ändern."
+
+msgid "Expanded"
+msgstr "Ausgeklappt"
+
+msgid "Collapsed"
+msgstr "Eingeklappt"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "Startet das Außenposten-Feld ausgeklappt oder eingeklappt."
+
+msgid "Show or hide this HUD element."
+msgstr "Dieses HUD-Element ein- oder ausblenden."
+
+msgid "Decrease element scale."
+msgstr "Elementgröße verringern."
+
+msgid "Increase element scale."
+msgstr "Elementgröße erhöhen."

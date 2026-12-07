@@ -86,6 +86,16 @@ public sealed class HudDockPlacement
     public bool Collapsed { get; set; }
 
     /// <summary>
+    /// Optional custom logical width (pixels at 1x scale) for resizable docks such as <c>squad</c>; null uses automatic sizing.
+    /// </summary>
+    public float? Width { get; set; }
+
+    /// <summary>
+    /// Optional custom logical height (pixels at 1x scale) for resizable docks such as <c>squad</c>; null uses automatic sizing.
+    /// </summary>
+    public float? Height { get; set; }
+
+    /// <summary>
     /// Creates a copy of this placement.
     /// </summary>
     public HudDockPlacement Clone() => (HudDockPlacement)MemberwiseClone();
@@ -98,6 +108,8 @@ public sealed class HudDockPlacement
         Scale = Math.Clamp(float.IsFinite(Scale) ? Scale : 1f, 0.75f, 1.50f);
         OffsetX = Math.Clamp(float.IsFinite(OffsetX) ? OffsetX : 0f, -2400f, 2400f);
         OffsetY = Math.Clamp(float.IsFinite(OffsetY) ? OffsetY : 0f, -1600f, 1600f);
+        if (Width is { } w) Width = float.IsFinite(w) ? Math.Clamp(w, 120f, 1600f) : null;
+        if (Height is { } h) Height = float.IsFinite(h) ? Math.Clamp(h, 72f, 600f) : null;
     }
 
     /// <summary>
