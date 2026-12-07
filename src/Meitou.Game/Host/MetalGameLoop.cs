@@ -2068,59 +2068,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void HookMouse(Silk.NET.Input.IMouse mouse)
     {
         mouse.MouseMove += OnMouseMove;
-        mouse.MouseDown += (_, button) =>
-        {
-            if (host.Transitions.Covered) return;
-            if (KeyMap.Map(button) is not { } mapped) return;
-            host.Session.Input.SetPointer(mapped, true);
-            var at = Pixels(mouse.Position);
-            if (_settings?.MouseDown(at, mapped) == true) return;
-            if (_settings?.Contains(at) == true) return;
-            if (_photo is { Active: true } photo)
-            {
-                PhotoPointerDown(photo, mapped, at);
-                return;
-            }
-            // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
-            if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == Meitou.Game.Host.Input.MouseButton.Left
-                && host.DebugMenu.DebugMenuContains(at))
-            {
-                host.DebugMenu.DebugMenuClick(at);
-                _debugMenuClick = true;
-                return;
-            }
-            bool select = host.Input.PlayerButton(mapped) == Meitou.Game.Host.Input.MouseButton.Left;
-            // F12's legend opens and closes rows
-            if (select && host.DebugMenu.Profiler?.Click(at) == true)
-            {
-                _debugMenuClick = true;
-                return;
-            }
-            if (_hud is { UiVisible: true } && select && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true)
-                return;
-            if (_hud is { UiVisible: true } && select && host.Sandbox.SandboxToggleClick(at)) return;
-            // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
-            if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, Ctrl(), host.Input.HighlightHeld())) return;
-            host.Session.Input.SetMouseButton(mapped, true);
-        };
-        mouse.MouseUp += (_, button) =>
-        {
-            if (KeyMap.Map(button) is { } up) host.Session.Input.SetPointer(up, false);
-            if (host.Transitions.Covered) return;
-            bool menuClick = _debugMenuClick;
-            _debugMenuClick = false;
-            bool settingsDrag = _settings?.MouseUp() == true;
-            if (_settings?.Modal == true || settingsDrag) return;
-            if (KeyMap.Map(button) is not { } mapped) return;
-            if (_photo is { Active: true } photo)
-            {
-                photo.Panel.MouseUp();
-                host.Session.Input.SetMouseButton(mapped, false);
-                return;
-            }
-            if (!menuClick) _hud?.MouseUp(host.Input.PlayerButton(mapped), Pixels(mouse.Position), _shiftDown);
-            host.Session.Input.SetMouseButton(mapped, false);
-        };
+        mouse.MouseDown += (_, button) => PointerDown(KeyMap.Map(button), Pixels(mouse.Position));
+        mouse.MouseUp += (_, button) => PointerUp(KeyMap.Map(button), Pixels(mouse.Position));
         mouse.Scroll += (_, wheel) =>
         {
             if (host.Transitions.Covered) return;
@@ -2146,6 +2095,104 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
+    /// The press of a pointer button at <paramref name="at"/> (interface pixels), shared by the window's events and the control channel's
+    /// <c>click</c> and <c>press</c>, which inject them at a pixel (<see cref="StepControlPointer"/>).
+    /// </summary>
+    void PointerDown(EngineButton? physical, Vector2 at)
+    {
+        if (host.Transitions.Covered) return;
+        if (physical is not { } mapped) return;
+        host.Session.Input.SetPointer(mapped, true);
+        if (_settings?.MouseDown(at, mapped) == true) return;
+        if (_settings?.Contains(at) == true) return;
+        if (_photo is { Active: true } photo)
+        {
+            PhotoPointerDown(photo, mapped, at);
+            return;
+        }
+        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
+        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == Meitou.Game.Host.Input.MouseButton.Left
+            && host.DebugMenu.DebugMenuContains(at))
+        {
+            host.DebugMenu.DebugMenuClick(at);
+            _debugMenuClick = true;
+            return;
+        }
+        bool select = host.Input.PlayerButton(mapped) == Meitou.Game.Host.Input.MouseButton.Left;
+        // F12's legend opens and closes rows
+        if (select && host.DebugMenu.Profiler?.Click(at) == true)
+        {
+            _debugMenuClick = true;
+            return;
+        }
+        if (_hud is { UiVisible: true } && select && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true)
+            return;
+        if (_hud is { UiVisible: true } && select && host.Sandbox.SandboxToggleClick(at)) return;
+        // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
+        if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, Ctrl(), host.Input.HighlightHeld())) return;
+        host.Session.Input.SetMouseButton(mapped, true);
+    }
+
+    /// <summary>
+    /// The release of a pointer button at <paramref name="at"/> (see <see cref="PointerDown"/>).
+    /// </summary>
+    void PointerUp(EngineButton? physical, Vector2 at)
+    {
+        if (physical is { } up) host.Session.Input.SetPointer(up, false);
+        if (host.Transitions.Covered) return;
+        bool menuClick = _debugMenuClick;
+        _debugMenuClick = false;
+        bool settingsDrag = _settings?.MouseUp() == true;
+        if (_settings?.Modal == true || settingsDrag) return;
+        if (physical is not { } mapped) return;
+        if (_photo is { Active: true } photo)
+        {
+            photo.Panel.MouseUp();
+            host.Session.Input.SetMouseButton(mapped, false);
+            return;
+        }
+        if (!menuClick) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+        host.Session.Input.SetMouseButton(mapped, false);
+    }
+
+    /// <summary>
+    /// The pointer at <paramref name="at"/> (interface pixels) for the dialog, photo mode's panel and the interface, as a move of the window's
+    /// pointer gives it them; true when the dialog or the panel took it.
+    /// </summary>
+    bool PointerMoved(Vector2 at)
+    {
+        if (_settings?.MouseMove(at) == true) return true;
+        if (_photo is { Active: true } photo && !host.Input.OrbitHeld() && photo.Panel.MouseMove(at)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The control channel's <c>click</c>, <c>press</c> and <c>release</c>: one step per frame (move, a frame for the ghost and hover to follow,
+    /// press, release), through the window's press and release. Nothing without a queued step.
+    /// </summary>
+    void StepControlPointer()
+    {
+        if (host.DevConsoleHost.PointerSteps.Count == 0) return;
+
+        var (kind, right, at) = host.DevConsoleHost.PointerSteps.Dequeue();
+        var button = KeyMap.Map(right ? Silk.NET.Input.MouseButton.Right : Silk.NET.Input.MouseButton.Left);
+        switch (kind)
+        {
+            case 'm':
+                host.Session.Input.SetMousePosition(at.X, at.Y);
+                if (!host.Transitions.Covered && !PointerMoved(at)) _hud?.MouseMove(at);
+                break;
+            case 'd':
+                PointerDown(button, at);
+                break;
+            case 'u':
+                PointerUp(button, at);
+                break;
+        }
+    }
+
+    /// <summary>
     /// The pointer goes to the dialog or the interface; a held orbit turns the camera with the pointer held in place.
     /// </summary>
     void OnMouseMove(Silk.NET.Input.IMouse m, Vector2 p)
@@ -2155,12 +2202,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _lastMouse = p;
             return;
         }
-        if (_settings?.MouseMove(Pixels(p)) == true)
-        {
-            _lastMouse = p;
-            return;
-        }
-        if (_photo is { Active: true } photo && !host.Input.OrbitHeld() && photo.Panel.MouseMove(Pixels(p)))
+        if (PointerMoved(Pixels(p)))
         {
             _lastMouse = p;
             return;
@@ -2618,6 +2660,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var screen = _window.FramebufferSize;
         var (uiWidth, uiHeight) = _upscaling.UiSize(screen.X, screen.Y);
         var size = new Vector2D<int>(uiWidth, uiHeight);
+        StepControlPointer();
         var pointerMouse = _input.Mice.FirstOrDefault();
         var pointerAt = pointerMouse is null ? Vector2.Zero : Pixels(pointerMouse.Position);
         host.DevConsoleHost.ConsolePointer = pointerAt;
