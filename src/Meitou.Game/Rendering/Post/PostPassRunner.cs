@@ -45,6 +45,19 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         /// <c>uViewport</c>, <c>uPlanes</c> and <c>uTime</c>.
         /// </summary>
         public readonly UniformHandle Viewport = program.Uniform("uViewport"), Planes = program.Uniform("uPlanes"), Time = program.Uniform("uTime");
+        /// <summary>
+        /// Custom textures bound by <see cref="PostPass.Prepare"/> for this frame.
+        /// </summary>
+        public readonly List<(SamplerSlot Slot, PostTexture? Texture)> Textures = [];
+    }
+
+    /// <summary>
+    /// A mod-owned <see cref="PostTexture"/> uploaded to the GPU, with the version last written.
+    /// </summary>
+    sealed class UploadedTexture(GpuTexture gpu)
+    {
+        public readonly GpuTexture Gpu = gpu;
+        public long Version = -1;
     }
 
     /// <summary>
@@ -56,6 +69,16 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
     /// The programs made so far, by pass.
     /// </summary>
     readonly Dictionary<PostPass, Compiled> _compiled = [];
+
+    /// <summary>
+    /// The GPU textures made for mod-owned <see cref="PostTexture"/>s, released on <see cref="Forget"/> and <see cref="Dispose"/>.
+    /// </summary>
+    readonly Dictionary<PostTexture, UploadedTexture> _textures = [];
+
+    /// <summary>
+    /// Reused CPU buffer for copying pixels out of a <see cref="PostTexture"/> before staging.
+    /// </summary>
+    byte[] _uploadScratch = [];
 
     /// <summary>
     /// The mods' passes the programs were made for (<see cref="Forget"/>).
@@ -120,7 +143,11 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
             frame.Add(compiled);
             stamps.Add("mod " + pass.Name);
         }
-        if (frame.Count > 0 && !EnsurePictures(stage, width, height, format, frame.Count > 1 ? 2 : 1)) frame.Clear();
+        if (frame.Count > 0)
+        {
+            if (!EnsurePictures(stage, width, height, format, frame.Count > 1 ? 2 : 1)) frame.Clear();
+            else SyncTextures(frame);
+        }
 
         return frame.Count;
     }
@@ -136,6 +163,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
             compiled.P.Dispose();
             _compiled.Remove(pass);
         }
+        DisposeTextures();
         foreach (var list in _frame) list.Clear();
     }
 
@@ -153,6 +181,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         compiled.P.Set(compiled.Viewport, (float)width, (float)height);
         compiled.P.Set(compiled.Planes, view.Near, view.Far);
         compiled.P.Set(compiled.Time, (float)(_clock.Elapsed.TotalSeconds % TimeWrap));
+        compiled.Textures.Clear();
 
         return pass.Prepare is null || Prepare(pass, compiled, stage, view, width, height) ? compiled : null;
     }
@@ -187,6 +216,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         try
         {
             pass.Prepare!(info);
+            if (!info.Skip && info.CustomTextures.Count > 0) compiled.Textures.AddRange(info.CustomTextures);
             return !info.Skip;
         }
         catch (Exception e)
@@ -269,6 +299,64 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
             p.Bind(pass.Depth, view.Depth is { } depth ? _nearest with { View = depth.View() } : ctx.Dummy(p.SamplerInfo(pass.Depth)));
         if (pass.Normal.IsValid)
             p.Bind(pass.Normal, view.Normals is { } normals ? _nearest with { View = normals.View() } : ctx.Dummy(p.SamplerInfo(pass.Normal)));
+        foreach (var (slot, tex) in pass.Textures)
+        {
+            if (tex is not null && _textures.TryGetValue(tex, out var up))
+            {
+                var sampler = tex.Filter == PostTextureFilter.Nearest ? _nearest : _linear;
+                p.Bind(slot, sampler with { View = up.Gpu.View() });
+            }
+            else
+            {
+                p.Bind(slot, ctx.Dummy(p.SamplerInfo(slot)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates and uploads any mod-owned <see cref="PostTexture"/>s referenced by <paramref name="frame"/> whose pixels are new or changed.
+    /// Does nothing (no upload batch) when every bound texture is already up to date.
+    /// </summary>
+    void SyncTextures(List<Compiled> frame)
+    {
+        IGpuUploadBatch? batch = null;
+        try
+        {
+            foreach (var pass in frame)
+            {
+                foreach (var (_, tex) in pass.Textures)
+                {
+                    if (tex is null) continue;
+                    bool exists = _textures.TryGetValue(tex, out var up);
+                    if (exists && up!.Version == tex.Version) continue;
+
+                    batch ??= ctx.Uploads.Begin();
+                    if (!exists)
+                    {
+                        var fmt = tex.Format == PostTextureFormat.R8 ? InternalFormat.R8 : InternalFormat.Rgba8;
+                        var gpu = batch.Create(new TextureDesc(fmt, tex.Width, tex.Height,
+                            Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "mod post tex"));
+                        _textures[tex] = up = new UploadedTexture(gpu);
+                    }
+                    if (tex.CopyIfChanged(ref up!.Version, ref _uploadScratch))
+                        batch.Write(up.Gpu, 0, 0, new PixelRect(0, 0, (uint)tex.Width, (uint)tex.Height),
+                            _uploadScratch.AsSpan(0, tex.ByteLength));
+                }
+            }
+        }
+        finally
+        {
+            batch?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Releases every cached mod-owned GPU texture.
+    /// </summary>
+    void DisposeTextures()
+    {
+        foreach (var up in _textures.Values) up.Gpu.Dispose();
+        _textures.Clear();
     }
 
     /// <summary>
@@ -322,6 +410,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
     /// </summary>
     public void Dispose()
     {
+        DisposeTextures();
         foreach (var picture in _pictures) picture?.Dispose();
         foreach (var compiled in _compiled.Values) compiled.P.Dispose();
         _compiled.Clear();

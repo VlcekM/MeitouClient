@@ -22,6 +22,142 @@ public enum PostStage
 }
 
 /// <summary>
+/// Pixel format of a mod-owned <see cref="PostTexture"/>.
+/// </summary>
+public enum PostTextureFormat
+{
+    /// <summary>
+    /// Four 8-bit normalised channels (R, G, B, A; 4 bytes per pixel).
+    /// </summary>
+    Rgba8,
+    /// <summary>
+    /// One 8-bit normalised channel (R; 1 byte per pixel).
+    /// </summary>
+    R8,
+}
+
+/// <summary>
+/// Sampling filter of a mod-owned <see cref="PostTexture"/>.
+/// </summary>
+public enum PostTextureFilter
+{
+    /// <summary>
+    /// Bilinear filtering, clamped to edge.
+    /// </summary>
+    Linear,
+    /// <summary>
+    /// Nearest-neighbour filtering, clamped to edge (crisp pixels / LUTs / indexed buffers).
+    /// </summary>
+    Nearest,
+}
+
+/// <summary>
+/// A mod-owned 2D texture bound to a <see cref="PostPass"/> sampler via <see cref="PostPassFrame.Set(string, PostTexture?)"/>.
+/// Call <see cref="SetPixels"/> from any thread; the runner lazily creates the GPU texture and uploads only when the pixels change.
+/// </summary>
+public sealed class PostTexture
+{
+    /// <summary>
+    /// Maximum width or height in texels.
+    /// </summary>
+    public const int MaxSize = 2048;
+
+    /// <summary>
+    /// Maximum number of distinct custom textures bound by one pass in a frame.
+    /// </summary>
+    public const int MaxPerPass = 4;
+
+    readonly object _lock = new();
+    readonly byte[] _pixels;
+    long _version;
+
+    /// <summary>
+    /// Creates a blank (zeroed) 2D texture of <paramref name="width"/> x <paramref name="height"/> texels.
+    /// </summary>
+    public PostTexture(int width, int height, PostTextureFormat format = PostTextureFormat.Rgba8,
+        PostTextureFilter filter = PostTextureFilter.Linear)
+    {
+        if (width < 1 || width > MaxSize)
+            throw new ArgumentOutOfRangeException(nameof(width), $"Width must be 1 to {MaxSize}.");
+        if (height < 1 || height > MaxSize)
+            throw new ArgumentOutOfRangeException(nameof(height), $"Height must be 1 to {MaxSize}.");
+        if (format is not (PostTextureFormat.Rgba8 or PostTextureFormat.R8))
+            throw new ArgumentOutOfRangeException(nameof(format));
+        if (filter is not (PostTextureFilter.Linear or PostTextureFilter.Nearest))
+            throw new ArgumentOutOfRangeException(nameof(filter));
+
+        Width = width;
+        Height = height;
+        Format = format;
+        Filter = filter;
+        _pixels = new byte[width * height * (format == PostTextureFormat.Rgba8 ? 4 : 1)];
+    }
+
+    /// <summary>
+    /// Width in texels.
+    /// </summary>
+    public int Width { get; }
+
+    /// <summary>
+    /// Height in texels.
+    /// </summary>
+    public int Height { get; }
+
+    /// <summary>
+    /// Pixel format.
+    /// </summary>
+    public PostTextureFormat Format { get; }
+
+    /// <summary>
+    /// Sampling filter.
+    /// </summary>
+    public PostTextureFilter Filter { get; }
+
+    /// <summary>
+    /// Required byte length for <see cref="SetPixels"/>.
+    /// </summary>
+    public int ByteLength => _pixels.Length;
+
+    /// <summary>
+    /// Replaces the texture's pixels (tightly packed, row-major); uploaded on the next frame a pass binds it. Thread-safe.
+    /// </summary>
+    public void SetPixels(ReadOnlySpan<byte> data)
+    {
+        if (data.Length != _pixels.Length)
+            throw new ArgumentException($"Expected {_pixels.Length} bytes for {Width}x{Height} {Format}, got {data.Length}.", nameof(data));
+
+        lock (_lock)
+        {
+            data.CopyTo(_pixels);
+            _version++;
+        }
+    }
+
+    /// <summary>
+    /// Monotonic version bumped on every <see cref="SetPixels"/> call (0 for the initial zeroed buffer).
+    /// </summary>
+    internal long Version
+    {
+        get { lock (_lock) return _version; }
+    }
+
+    /// <summary>
+    /// Copies the current pixels into <paramref name="scratch"/> if the version differs from <paramref name="seenVersion"/>.
+    /// </summary>
+    internal bool CopyIfChanged(ref long seenVersion, ref byte[] scratch)
+    {
+        lock (_lock)
+        {
+            if (_version == seenVersion) return false;
+            if (scratch.Length < _pixels.Length) scratch = new byte[_pixels.Length];
+            Buffer.BlockCopy(_pixels, 0, scratch, 0, _pixels.Length);
+            seenVersion = _version;
+            return true;
+        }
+    }
+}
+
+/// <summary>
 /// A full-screen pass a mod adds to the post chain with <see cref="ModContext.AddPostPass"/> (docs/modding.md "Post passes"): a fragment shader
 /// that reads the picture so far and writes the picture the next pass, or the screen, gets. The game compiles it, makes its targets, binds what it
 /// declares and times it; the mod sets its own uniforms in <see cref="Prepare"/>.
@@ -147,6 +283,11 @@ public sealed class PostPassFrame
     LegacyProgram? _program;
 
     /// <summary>
+    /// Custom textures bound during this <see cref="PostPass.Prepare"/> call.
+    /// </summary>
+    internal readonly List<(SamplerSlot Slot, PostTexture? Texture)> CustomTextures = [];
+
+    /// <summary>
     /// The stage the pass runs in.
     /// </summary>
     public PostStage Stage { get; internal set; }
@@ -254,18 +395,49 @@ public sealed class PostPassFrame
     public void Set(string uniform, Matrix4x4 value) => _program?.Set(Handle(uniform), in value);
 
     /// <summary>
+    /// Binds a mod-owned 2D texture to <c>uniform sampler2D</c> <paramref name="sampler"/> (null binds the stand-in). Reserved names
+    /// (<c>uImage</c>, <c>uDepth</c>, <c>uNormal</c>) and samplers not used by the shader are ignored.
+    /// </summary>
+    public void Set(string sampler, PostTexture? texture)
+    {
+        ArgumentNullException.ThrowIfNull(sampler);
+        if (_program is null || sampler is "uImage" or "uDepth" or "uNormal") return;
+
+        var slot = _program.Sampler(sampler);
+        if (!slot.IsValid) return;
+
+        for (int i = 0; i < CustomTextures.Count; i++)
+        {
+            if (CustomTextures[i].Slot == slot)
+            {
+                CustomTextures[i] = (slot, texture);
+                return;
+            }
+        }
+        if (CustomTextures.Count >= PostTexture.MaxPerPass)
+            throw new InvalidOperationException($"A post pass binds at most {PostTexture.MaxPerPass} custom textures.");
+
+        CustomTextures.Add((slot, texture));
+    }
+
+    /// <summary>
     /// Opens the frame for one pass's <see cref="PostPass.Prepare"/>: the program its uniforms are set on.
     /// </summary>
     internal void Open(LegacyProgram program)
     {
         _program = program;
         Skip = false;
+        CustomTextures.Clear();
     }
 
     /// <summary>
     /// Closes the frame after the call: a kept reference sets nothing.
     /// </summary>
-    internal void Close() => _program = null;
+    internal void Close()
+    {
+        _program = null;
+        CustomTextures.Clear();
+    }
 
     /// <summary>
     /// The handle of a uniform of the open program (the program keeps each name's lookup).
