@@ -172,8 +172,7 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
     /// The occlusion over the scene (blend dst - src; red, green and blue): on a character's pixel, the ambient light its fragment took (its albedo
     /// times the probes' irradiance, or the sky's where it reads none: <c>kenshiLight</c>'s in-shader branch) times what the rays found blocked and
     /// the haze's transmittance. The ambient alone: the sun and the lamps have their own shadows, and the whole pixel darkened looked painted. The
-    /// visibility is the mean of a 4 x 4 block of the pixel's own surface (the block holds every turn of the rays' set: no pattern, the same every
-    /// frame).
+    /// gathered light is the pixel's own (<see cref="CharacterLightShaders.Pixels"/>), its neighbours' where it has none.
     /// </summary>
     public static readonly string Apply = GiShaders.Relocating("#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct
         + GiResolveShaders.TermLuminances + $$"""
@@ -192,21 +191,25 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
             if ((surface.w & 524288u) == 0u) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;
-            // The block's mean of what its pixels gathered (each turned the rays' set: the mean holds 16 sets), over the same surface only.
-            vec3 sum = vec3(0.0);
-            float count = 0.0;
-            for (int dy = -{{GiProbes.GatherBlock / 2}}; dy < {{GiProbes.GatherBlock / 2}}; dy++)
-                for (int dx = -{{GiProbes.GatherBlock / 2}}; dx < {{GiProbes.GatherBlock / 2}}; dx++)
-                {
-                    ivec2 q = clamp(px + ivec2(dx, dy), ivec2(0), ivec2(uFullSize) - 1);
-                    if ((texelFetch(uAlbedo, q, 0).w & 524288u) == 0u || abs(depthAt(q) - z) > 0.004 * z + 0.05) continue;
-                    vec4 traced = texelFetch(uTraced, q, 0);
-                    if (traced.a <= 0.0) continue;
-                    sum += traced.rgb;
-                    count += traced.a;   // the share of its rays the pixel traced (GiShaders.CharacterGather stores the sum over the rays asked)
-                }
-            if (count <= 0.0) discard;
-            vec3 gathered = sum / count;
+            // The pixel's own light, read at the traced triangle under it; where its ray found none (a silhouette's edge), its neighbours' on the same surface.
+            vec4 own = texelFetch(uTraced, px, 0);
+            vec3 gathered = own.rgb;
+            if (own.a <= 0.0)
+            {
+                vec3 sum = vec3(0.0);
+                float count = 0.0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        ivec2 q = clamp(px + ivec2(dx, dy), ivec2(0), ivec2(uFullSize) - 1);
+                        if ((texelFetch(uAlbedo, q, 0).w & 524288u) == 0u || abs(depthAt(q) - z) > 0.004 * z + 0.05) continue;
+                        vec4 traced = texelFetch(uTraced, q, 0);
+                        sum += traced.rgb * traced.a;
+                        count += traced.a;
+                    }
+                if (count <= 0.0) discard;
+                gathered = sum / count;
+            }
 
             vec3 p = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);

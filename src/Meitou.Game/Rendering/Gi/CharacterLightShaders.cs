@@ -1,0 +1,631 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Meitou.Game.Rendering.Characters;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Objects;
+
+namespace Meitou.Game.Rendering.Gi;
+
+/// <summary>
+/// The kernels of the characters' gathered light (docs/render-gi.md "Characters"): the light is gathered on surfels fixed to each part (the vertices
+/// of its coarsest level), spread over every vertex of the part, and read per pixel at the traced triangle under it. Each surfel takes the same
+/// directions every frame, so a still scene gathers the same light whatever the camera, the upscaler's jitter or the screen does.
+/// </summary>
+static class CharacterLightShaders
+{
+    #region Layout
+
+    /// <summary>
+    /// Rays a surfel gathers its light with, one invocation each: a workgroup a surfel.
+    /// </summary>
+    public const int Rays = 32;
+
+    /// <summary>
+    /// Surfels a vertex's light is spread from (the nearest facing its way).
+    /// </summary>
+    public const int Spread = 4;
+
+    /// <summary>
+    /// A surfel is covered (a garment over skin, a layer under another) when at least <see cref="CoverShare"/> of its rays meet a character within
+    /// <see cref="CoverDistance"/> units: it keeps no light, so the vertices round it take their visible surfels' alone (a covered one's darkness
+    /// spread onto the skin beside a hem in patches).
+    /// </summary>
+    public const float CoverDistance = 0.5f, CoverShare = 0.6f;
+
+    /// <summary>
+    /// Where a traced vertex holds its light (four halves: rgb the light, a the share of it known): bytes 12 to 19, free in both layouts
+    /// (<see cref="TracedCharacters"/>' unique vertices, Metal's corners).
+    /// </summary>
+    public const uint LightSlot = 12;
+
+    /// <summary>
+    /// Where a Metal corner holds the index of its vertex in its part (<see cref="TracedCharacters.Skin"/>).
+    /// </summary>
+    public const uint CornerSource = 28;
+
+    /// <summary>
+    /// Workgroups a row of the gather's dispatch (the rest go in rows: Vulkan allows 65535 a dimension).
+    /// </summary>
+    public const int GroupsX = 32768;
+
+    /// <summary>
+    /// A surfel map's words before its marks (<see cref="SurfelList"/>): the count, then padding.
+    /// </summary>
+    public const int MapHeader = 4;
+
+    /// <summary>
+    /// The light at a point of a traced character's triangle: its corners' light, weighted by the barycentrics (rgb over a: the share known).
+    /// Needs <c>offsetBy</c> and the <c>Geometry</c> record.
+    /// </summary>
+    internal static readonly string LightAt = $$"""
+        layout(buffer_reference, scalar, buffer_reference_align = 4) buffer CharacterLight { uvec2 v; };
+        vec4 characterLight(Geometry g, uint vertex)
+        {
+            uvec2 packed = CharacterLight(offsetBy(g.vertices, vertex * g.stride + {{LightSlot}}u)).v;
+            return vec4(unpackHalf2x16(packed.x), unpackHalf2x16(packed.y));
+        }
+        vec4 characterLightAt(Geometry g, uvec3 tri, vec2 bary)
+        {
+            return characterLight(g, tri.x) * (1.0 - bary.x - bary.y) + characterLight(g, tri.y) * bary.x + characterLight(g, tri.z) * bary.y;
+        }
+        """;
+
+    #endregion
+
+    #region Jobs
+
+    /// <summary>
+    /// A part's surfels: the vertices its coarsest level's triangles use (the level the reductions end at; the full mesh where it has none).
+    /// </summary>
+    public static int SurfelLevel(GpuObjectPart group)
+    {
+        for (int level = group.Count.Length - 1; level > 0; level--)
+            if (group.Count[level] > 0) return level;
+        return 0;
+    }
+
+    /// <summary>
+    /// At most this many surfels in a part: its level's indices, its vertices and the 16 bits a map's slot holds.
+    /// </summary>
+    public static int SurfelBound(GpuObjectPart group, int vertices) =>
+        Math.Min(Math.Min(group.Count[SurfelLevel(group)], vertices), 65535);
+
+    /// <summary>
+    /// A part's map: its words (the count, a mark a vertex, the list, then four a vertex for its slots and weights) and where the four start.
+    /// </summary>
+    public static (int Words, int MapBase) MapLayout(int vertices, int bound)
+    {
+        int mapBase = (MapHeader + vertices + bound + 3) & ~3;
+        return (mapBase + vertices * 4, mapBase);
+    }
+
+    /// <summary>
+    /// How many frames apart a character's surfels are gathered, by its size on the screen (its sphere's radius over its distance): every frame
+    /// from a twentieth of the view's height, then every 2, 4 and 8 as it halves, four times as rarely while its pose is held. A still scene
+    /// gathers the same light each time, so a longer wait only delays what moves.
+    /// </summary>
+    public static int Period(float radius, float distance, bool held)
+    {
+        float size = radius / MathF.Max(distance, radius);
+        int period = size > 0.05f ? 1 : size > 0.025f ? 2 : size > 0.0125f ? 4 : 8;
+        return held ? period * 4 : period;
+    }
+
+    /// <summary>
+    /// Whether the character with <paramref name="key"/> gathers in <paramref name="frame"/>: never gathered, or its turn of <paramref name="period"/>
+    /// (characters spread over the frames by their key).
+    /// </summary>
+    public static bool Due(long key, long frame, long gathered, int period) =>
+        gathered < 0 || (frame - gathered >= period && ((frame + key) & (period - 1)) == 0) || frame - gathered >= 2 * period;
+
+    /// <summary>
+    /// The map kernels' push constants.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MapPush
+    {
+        /// <summary>
+        /// The part's vertices' and its surfel level's indices' addresses.
+        /// </summary>
+        public ulong Vertices, Indices;
+
+        /// <summary>
+        /// The level's indices, the part's vertices, the most surfels, and the word where the vertices' slots start.
+        /// </summary>
+        public uint IndexCount, VertexCount, Bound, MapBase;
+    }
+
+    /// <summary>
+    /// One part's surfels to gather (<see cref="Gather"/>'s <c>Job</c>, 144 bytes).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GatherJob
+    {
+        /// <summary>
+        /// The part's model relative to the character's anchor.
+        /// </summary>
+        public Matrix4x4 Model;
+
+        /// <summary>
+        /// The character's anchor in the world; w 1 when it is indoors.
+        /// </summary>
+        public Vector4 Anchor;
+
+        /// <summary>
+        /// Addresses: the part's vertices, its surfel list, its surfel count and the light the surfels' go to.
+        /// </summary>
+        public ulong Vertices, List, Count, Light;
+
+        /// <summary>
+        /// The most surfels, the character's first bone, the part's first morph and its flags, and the job's first workgroup.
+        /// </summary>
+        public uint Bound, BoneBase, MorphBase, Flags, First;
+
+        /// <summary>
+        /// Padding to 16 bytes.
+        /// </summary>
+        uint _pad0, _pad1, _pad2;
+    }
+
+    /// <summary>
+    /// One part's traced vertices to spread its surfels' light over (<see cref="Expand"/>'s <c>Job</c>, 48 bytes).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ExpandJob
+    {
+        /// <summary>
+        /// Addresses: the traced vertices, the part's map entries and its surfels' light.
+        /// </summary>
+        public ulong Traced, Map, Light;
+
+        /// <summary>
+        /// The traced vertices, their stride, 1 when they are corners (Metal), and the job's first invocation.
+        /// </summary>
+        public uint Count, Stride, Corners, First;
+
+        /// <summary>
+        /// Padding to 16 bytes.
+        /// </summary>
+        uint _pad0, _pad1;
+    }
+
+    /// <summary>
+    /// The gather's push constants.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GatherPush
+    {
+        /// <summary>
+        /// The jobs and the surfel slots over them.
+        /// </summary>
+        public uint Jobs, Total;
+
+        /// <summary>
+        /// The rooms' fill (GiProbes.InteriorGain - 1, 0 to 1).
+        /// </summary>
+        public float Fill;
+
+        /// <summary>
+        /// Padding.
+        /// </summary>
+        uint _pad;
+    }
+
+    /// <summary>
+    /// The expansion's push constants: the jobs and the traced vertices over them.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ExpandPush
+    {
+        /// <summary>
+        /// The jobs and the traced vertices over them.
+        /// </summary>
+        public uint Jobs, Total;
+    }
+
+    /// <summary>
+    /// The gather's dispatch for <paramref name="slots"/> surfel slots: a workgroup each, in rows of <see cref="GroupsX"/>.
+    /// </summary>
+    public static (uint X, uint Y) GatherGroups(int slots) =>
+        ((uint)Math.Min(slots, GroupsX), (uint)((slots + GroupsX - 1) / GroupsX));
+
+    #endregion
+
+    #region Surfel maps
+
+    /// <summary>
+    /// A part's surfels (once a part and level): every vertex the level's triangles use is one, listed once (its mark set). Words of the map
+    /// buffer: the count at 0, a mark a vertex from <see cref="MapHeader"/>, then the list. One invocation an index.
+    /// </summary>
+    public static readonly string SurfelList = $$"""
+        #version 460
+        #extension GL_EXT_buffer_reference : require
+        #extension GL_EXT_buffer_reference_uvec2 : require
+        #extension GL_EXT_scalar_block_layout : require
+        layout(local_size_x = 64) in;
+        layout(set = 0, binding = 0, std430) buffer Map { uint words[]; };
+        layout(push_constant) uniform Push { uvec2 vertices; uvec2 indices; uint indexCount; uint vertexCount; uint bound; uint mapBase; } pc;
+        layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Index { uint v; };
+        uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
+
+        void main()
+        {
+            uint i = gl_GlobalInvocationID.x;
+            if (i >= pc.indexCount) return;
+            uint v = Index(offsetBy(pc.indices, i * 4u)).v;
+            if (v >= pc.vertexCount || atomicCompSwap(words[{{MapHeader}}u + v], 0u, 1u) != 0u) return;
+            uint s = atomicAdd(words[0], 1u);
+            if (s < pc.bound) words[{{MapHeader}}u + pc.vertexCount + s] = v;
+        }
+        """;
+
+    /// <summary>
+    /// Each vertex's surfels (once a part and level): the <see cref="Spread"/> nearest in the bind pose that face its way, weighted down to nothing at
+    /// the distance of the next one, so the light changes smoothly along the surface where the nearest change; a vertex that is a surfel takes its
+    /// own. Writes a vertex's slots (16 bits each) and weights (8 bits) at <c>mapBase</c>. One invocation a vertex, the surfels read in tiles.
+    /// </summary>
+    public static readonly string SurfelWeights = $$"""
+        #version 460
+        #extension GL_EXT_buffer_reference : require
+        #extension GL_EXT_buffer_reference_uvec2 : require
+        #extension GL_EXT_scalar_block_layout : require
+        layout(local_size_x = 64) in;
+        layout(set = 0, binding = 0, std430) buffer Map { uint words[]; };
+        layout(push_constant) uniform Push { uvec2 vertices; uvec2 indices; uint indexCount; uint vertexCount; uint bound; uint mapBase; } pc;
+        layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Float3 { vec3 v; };
+        layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Words { uvec2 v; };
+        uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
+
+        shared vec4 tilePosition[64];
+        shared vec3 tileNormal[64];
+
+        vec3 positionOf(uint v) { return Float3(offsetBy(pc.vertices, v * {{GpuVertex.CharacterSize}}u)).v; }
+        vec3 normalOf(uint v)
+        {
+            uvec2 packed = Words(offsetBy(pc.vertices, v * {{GpuVertex.CharacterSize}}u + 12u)).v;
+            vec3 n = vec3(unpackSnorm2x16(packed.x), unpackSnorm2x16(packed.y).x);
+            return dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 1.0, 0.0);
+        }
+
+        void main()
+        {
+            uint v = gl_GlobalInvocationID.x;
+            bool live = v < pc.vertexCount;
+            uint count = min(words[0], pc.bound);
+            vec3 p = live ? positionOf(v) : vec3(0.0), n = live ? normalOf(v) : vec3(0.0, 1.0, 0.0);
+            // The nearest five facing the vertex's way (squared distances, ascending); the fifth sets where the weights reach nothing.
+            float near[5] = float[5](1e30, 1e30, 1e30, 1e30, 1e30);
+            uint slot[5] = uint[5](0u, 0u, 0u, 0u, 0u);
+            for (uint base = 0u; base < count; base += 64u)
+            {
+                uint mine = base + gl_LocalInvocationID.x;
+                if (mine < count)
+                {
+                    uint u = words[{{MapHeader}}u + pc.vertexCount + mine];
+                    tilePosition[gl_LocalInvocationID.x] = vec4(positionOf(u), 1.0);
+                    tileNormal[gl_LocalInvocationID.x] = normalOf(u);
+                }
+                barrier();
+                uint inTile = min(64u, count - base);
+                for (uint k = 0u; live && k < inTile; k++)
+                {
+                    if (dot(tileNormal[k], n) < 0.25) continue;
+                    vec3 d = tilePosition[k].xyz - p;
+                    float dd = dot(d, d);
+                    if (dd >= near[4]) continue;
+                    uint s = base + k;
+                    for (int j = 4; j >= 0; j--)
+                    {
+                        if (j > 0 && near[j - 1] > dd) { near[j] = near[j - 1]; slot[j] = slot[j - 1]; continue; }
+                        near[j] = dd;
+                        slot[j] = s;
+                        break;
+                    }
+                }
+                barrier();
+            }
+            if (!live) return;
+
+            // Fewer than five found: the reach is half again the farthest; none facing its way leaves the vertex without light (its pixels keep the probes').
+            float reach = near[4] < 1e29 ? sqrt(near[4]) : 1.5 * sqrt(max(near[3] < 1e29 ? near[3] : near[2] < 1e29 ? near[2] : near[1] < 1e29 ? near[1] : near[0], 0.0)) + 1e-4;
+            vec4 w = vec4(0.0);
+            for (int j = 0; j < 4; j++)
+                if (near[j] < 1e29) w[j] = pow(max(1.0 - sqrt(near[j]) / reach, 0.0), 2.0);
+            if (near[0] < 1e-10) w = vec4(1.0, 0.0, 0.0, 0.0);
+            float total = w.x + w.y + w.z + w.w;
+            uvec4 packedWeights = total > 0.0 ? uvec4(round(w / total * 255.0)) : uvec4(0u);
+            uint at = pc.mapBase + v * 4u;
+            words[at] = (slot[0] & 65535u) | (slot[1] << 16u);
+            words[at + 1u] = (slot[2] & 65535u) | (slot[3] << 16u);
+            words[at + 2u] = packedWeights.x | (packedWeights.y << 8u) | (packedWeights.z << 16u) | (packedWeights.w << 24u);
+            words[at + 3u] = 0u;
+        }
+        """;
+
+    #endregion
+
+    #region Gather
+
+    /// <summary>
+    /// What the gather's hits ask beyond a probe ray's: the characters' shadows on the sun and the lamps at a hit (the lamp tiles hold the still world
+    /// alone; one lamp asked, picked with the chance of its light there over the light so far, its answer scaling the lamps' light together), the
+    /// rooms' fill on what a ray brings from a room, and a ray that leaves a character indoors lit by the room whatever it hits.
+    /// </summary>
+    static readonly string HitHooks = $$"""
+        bool solid(int record, int primitive, vec2 barycentrics);
+        float gatherMoverShadow(vec3 world, vec3 n, vec3 toLamp, float d)
+        {
+            if (d <= 1.5) return 1.0;
+            rayQueryEXT shadow;
+            rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsNoOpaqueEXT, {{TracedSunShaders.Characters}}, world - origin.xyz + n * 0.05, {{TracedSunShaders.BodyContactText}}, toLamp / d, d - 1.0);
+            while (rayQueryProceedEXT(shadow))
+            {
+                if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(shadow, false) + rayQueryGetIntersectionGeometryIndexEXT(shadow, false),
+                    rayQueryGetIntersectionPrimitiveIndexEXT(shadow, false), rayQueryGetIntersectionBarycentricsEXT(shadow, false)))
+                    rayQueryConfirmIntersectionEXT(shadow);
+            }
+            return rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+        }
+        float giLampStill(int lamp, vec3 world, vec3 n, vec3 toLamp, float d, int indoor, uint emitter);
+        float moverSum = 0.0, moverD = 0.0, moverDraw = 0.5;
+        vec3 moverTo = vec3(0.0);
+        float gatherLampSeen(int lamp, vec3 world, vec3 n, vec3 toLamp, float d, int indoor, uint emitter, float light)
+        {
+            float still = giLampStill(lamp, world, n, toLamp, d, indoor, emitter), weight = still * light;
+            if (weight > 0.0 && d > 1.5)
+            {
+                moverSum += weight;
+                moverDraw = fract(moverDraw + 0.6180339887);
+                if (moverDraw * moverSum < weight) { moverTo = toLamp; moverD = d; }
+            }
+            return still;
+        }
+        #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) gatherLampSeen(lamp, world, n, toLamp, d, indoor, emitter, dot(radiance, vec3(0.2126, 0.7152, 0.0722)) * nl)
+        float gatherMoverLamps(vec3 world, vec3 n)
+        {
+            float seen = moverSum > 0.0 ? gatherMoverShadow(world, n, moverTo, moverD) : 1.0;
+            moverSum = 0.0;
+            return seen;
+        }
+        #define SUN_MOVER_SHADOW(hit, n, l) gatherMoverShadow(hit, n, (l) * 10000.0, 10000.0)
+        bool gatherIndoors = false;
+        float gatherFillShare = 0.0;
+        // The rooms' fill light (GiProbes.InteriorGain), as giSurfaceIrradiance gives it to a room's surfaces: what a ray brings a character from the
+        // room, or from past it, is at least that; a ray a character stops brings none, so the fill is occluded like the rest. sky: the sky's ambient.
+        vec3 giFill(vec3 light, vec3 sky, float share);
+        vec3 gatherFill(vec3 light, vec3 sky) { return gatherIndoors ? giFill(light, sky, gatherFillShare) : light; }
+        #define HIT_INTERIOR ((g.interior & 1u) != 0u || gatherIndoors)
+        """;
+
+    /// <summary>
+    /// The surfels' light: a workgroup a surfel, an invocation a ray. The surfel is skinned as the frame draws it; its <see cref="Rays"/> directions
+    /// are one cosine-weighted spiral about its normal, the same every frame (a basis whose one turn lies straight down), so nothing changes while
+    /// nothing moves. A hit is lit as a probe ray's (the sun through a shadow ray, the lamps, the probes' light there), the characters shadowing the
+    /// sun and the lamps there; a hit on a character takes the light gathered there last (its bounces settle over a few gathers), else the probes';
+    /// the back of a body's or garment's face brings nothing (the ray left from inside it); a miss brings the sky's ambient that way. Writes the mean
+    /// of the rays (rgb) and 1 to the surfel's light, or nothing known (0) for a covered surfel (<see cref="CoverShare"/>).
+    /// </summary>
+    public static readonly string Gather = $$"""
+        #version 460
+        {{GiShaders.TraceExtensions}}
+        layout(local_size_x = {{Rays}}) in;
+        {{GiShaders.TraceScene}}
+        {{GiShaders.TraceParams}}
+        {{HitHooks}}
+        {{GiShaders.TraceShared}}
+        layout(set = 0, binding = 19, std430) readonly buffer Palettes { mat4 bones[]; };
+        layout(set = 0, binding = 20, std430) readonly buffer Morphs { vec4 deltas[]; };
+        struct Job { mat4 model; vec4 anchor; uvec2 vertices; uvec2 list; uvec2 count; uvec2 light; uint bound; uint boneBase; uint morphBase; uint flags; uint first; uint pad0; uint pad1; uint pad2; };
+        layout(set = 0, binding = 21, std430) readonly buffer Jobs { Job jobs[]; };
+        layout(push_constant) uniform Push { uint jobCount; uint total; float fill; uint pad; } pc;
+        layout(buffer_reference, scalar, buffer_reference_align = 4) writeonly buffer SurfelLight { uvec2 v; };
+        {{TracedCharacters.SkinVertex}}
+        {{LightAt}}
+
+        shared vec4 sums[{{Rays}}];
+
+        void main()
+        {
+            uint surfel = gl_WorkGroupID.y * {{GroupsX}}u + gl_WorkGroupID.x;
+            if (surfel >= pc.total) return;
+            uint lo = 0u, hi = pc.jobCount - 1u;
+            while (lo < hi)
+            {
+                uint mid = (lo + hi + 1u) / 2u;
+                if (jobs[mid].first <= surfel) lo = mid; else hi = mid - 1u;
+            }
+            Job job = jobs[lo];
+            uint s = surfel - job.first;
+            if (s >= job.bound || s >= Word(job.count).v) return;
+
+            // The surfel skinned as drawn (a hidden one, a lost limb's, gathers nothing: its pixels are discarded).
+            uint vertex = Word(offsetBy(job.list, s * 4u)).v;
+            mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
+            vec2 uv;
+            bool hidden;
+            mat3 turn;
+            vec3 at = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, vertex, uv, hidden, turn);
+            vec3 normal = turn * sourceNormal(job.vertices, vertex);
+            if (hidden || !(dot(normal, normal) > 1e-12))
+            {
+                if (gl_LocalInvocationID.x == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = uvec2(0u);
+                return;
+            }
+            normal = normalize(normal);
+
+            // The basis turns once, straight down (the soles), so the directions follow the normal smoothly everywhere a surface is seen from.
+            vec3 m = vec3(normal.x, normal.z, normal.y);
+            float a = m.z > -0.9999999 ? 1.0 / (1.0 + m.z) : 0.0, b = -m.x * m.y * a;
+            vec3 t1 = m.z > -0.9999999 ? vec3(1.0 - m.x * m.x * a, b, -m.x) : vec3(0.0, -1.0, 0.0);
+            vec3 t2 = m.z > -0.9999999 ? vec3(b, 1.0 - m.y * m.y * a, -m.y) : vec3(-1.0, 0.0, 0.0);
+            vec3 tx = vec3(t1.x, t1.z, t1.y), ty = vec3(t2.x, t2.z, t2.y);
+            uint i = gl_LocalInvocationID.x;
+            float radius = sqrt((float(i) + 0.5) / {{Rays}}.0), phi = float(i) * 2.3999632;
+            vec3 dir = tx * (radius * cos(phi)) + ty * (radius * sin(phi)) + normal * sqrt(1.0 - radius * radius);
+
+            gatherIndoors = job.anchor.w > 0.5;
+            gatherFillShare = pc.fill;
+            float env = lightDir.w;
+            vec3 fill = skyIrradiance(normal) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env;
+            vec3 world = at + normal * {{TracedSunShaders.BodyContactText}};
+            rayQueryEXT rq;
+            rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask | TracedSunShaders.Characters}}, world - origin.xyz, {{TracedSunShaders.BodyContactText}}, dir, rayLength.x);
+            TRACE(rq)
+            vec3 brought = vec3(0.0);
+            float covering = 0.0;
+            if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+                brought = gatherFill(skyIrradiance(dir) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env, fill);
+            else
+            {
+                float t = rayQueryGetIntersectionTEXT(rq, true);
+                int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
+                Geometry g = geometries[record];
+                if (g.kind == {{GeometryRecord.Character}}u && t < {{GiShaders.F(CoverDistance)}}) covering = 1.0;
+                // The back of a body's or a garment's face (hair cards have two sides): the ray left from inside it, so the surfel lies against it.
+                bool inside = g.kind == {{GeometryRecord.Character}}u && (g.charTint >> 24) != 0u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);
+                if (!inside)
+                {
+                    moverDraw = fract(float(i) * 0.7548776662 + 0.11);
+        {{GiShaders.HitShadeAt("3.0")}}
+                    lamps *= gatherMoverLamps(hit, n);
+                    if (g.kind == {{GeometryRecord.Character}}u)
+                    {
+                        vec4 there = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
+                        if (there.a > 0.01) ambient = there.rgb / there.a;
+                        brought = colour * (sun + ambient + lamps);
+                    }
+                    else brought = gatherFill(colour * (sun + ambient + lamps), fill);
+                }
+            }
+
+            sums[i] = vec4(brought, covering);
+            barrier();
+            for (uint width = {{Rays / 2}}u; width > 0u; width >>= 1u)
+            {
+                if (i < width) sums[i] += sums[i + width];
+                barrier();
+            }
+            if (i == 0u)
+            {
+                vec3 light = sums[0].rgb / {{Rays}}.0;
+                bool covered = sums[0].a >= {{GiShaders.F(CoverShare * Rays)}};
+                SurfelLight(offsetBy(job.light, s * 8u)).v = covered ? uvec2(0u) : uvec2(packHalf2x16(light.rg), packHalf2x16(vec2(light.b, 1.0)));
+            }
+        }
+        """;
+
+    /// <summary>
+    /// The surfels' light spread over a part's traced vertices (Vulkan's unique ones, Metal's corners by the vertex each stands for): each takes its
+    /// surfels' by the map's weights into its <see cref="LightSlot"/>. One invocation a traced vertex over every job.
+    /// </summary>
+    public static readonly string Expand = $$"""
+        #version 460
+        #extension GL_EXT_buffer_reference : require
+        #extension GL_EXT_buffer_reference_uvec2 : require
+        #extension GL_EXT_scalar_block_layout : require
+        layout(local_size_x = 64) in;
+        struct Job { uvec2 traced; uvec2 map; uvec2 light; uint count; uint stride; uint corners; uint first; uint pad0; uint pad1; };
+        layout(set = 0, binding = 0, std430) readonly buffer Jobs { Job jobs[]; };
+        layout(push_constant) uniform Push { uint jobCount; uint total; } pc;
+        layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Word { uint v; };
+        layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Entry { uvec4 v; };
+        layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Light { uvec2 v; };
+        uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
+
+        vec4 surfel(uvec2 light, uint slot)
+        {
+            uvec2 packed = Light(offsetBy(light, slot * 8u)).v;
+            return vec4(unpackHalf2x16(packed.x), unpackHalf2x16(packed.y));
+        }
+
+        void main()
+        {
+            uint g = gl_GlobalInvocationID.x;
+            if (g >= pc.total) return;
+            uint lo = 0u, hi = pc.jobCount - 1u;
+            while (lo < hi)
+            {
+                uint mid = (lo + hi + 1u) / 2u;
+                if (jobs[mid].first <= g) lo = mid; else hi = mid - 1u;
+            }
+            Job job = jobs[lo];
+            uint v = g - job.first;
+            if (v >= job.count) return;
+
+            uvec2 at = offsetBy(job.traced, v * job.stride);
+            uint source = job.corners != 0u ? Word(offsetBy(at, {{CornerSource}}u)).v : v;
+            uvec4 e = Entry(offsetBy(job.map, source * 16u)).v;
+            vec4 light = vec4(0.0);
+            for (uint k = 0u; k < {{Spread}}u; k++)
+            {
+                float w = float((e.z >> (8u * k)) & 255u) / 255.0;
+                uint slot = ((k < 2u ? e.x : e.y) >> (16u * (k & 1u))) & 65535u;
+                if (w > 0.0) light += w * surfel(job.light, slot);
+            }
+            Light(offsetBy(at, {{LightSlot}}u)).v = uvec2(packHalf2x16(light.rg), packHalf2x16(light.ba));
+        }
+        """;
+
+    #endregion
+
+    #region Pixels
+
+    /// <summary>
+    /// Each character pixel's light (the surface target's bit 19): a ray from the eye to the pixel's point finds the traced triangle there, and the
+    /// light of its corners is read at the point. Writes rgb the light and a 1; 0 where no character is or the ray finds none (the apply then takes
+    /// its neighbours'). Bindings as the reflections' (<see cref="GiShaders.Reflect"/>).
+    /// </summary>
+    public static readonly string Pixels = $$"""
+        #version 460
+        {{GiShaders.TraceExtensions}}
+        layout(local_size_x = 8, local_size_y = 8) in;
+        {{GiShaders.TraceScene}}
+        layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D uHit;
+        {{GiShaders.TraceParams}}
+        {{GiShaders.HitBuffers}}
+        {{GiShaders.HitCutout}}
+        {{LightAt}}
+        layout(set = 0, binding = 13) uniform usampler2D uAlbedo;
+        layout(set = 0, binding = 14) uniform sampler2D uNearDepth;
+        layout(set = 0, binding = 15, std140) uniform Camera
+        {
+            vec4 eye, right, up, back;
+            vec4 view;         // xy: tan(fov/2) * aspect, tan(fov/2), zw: near, far
+            vec4 sizes;        // xy: the render size
+        } cam;
+        {{DepthConvention.Glsl}}
+
+        void main()
+        {
+            ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+            if (any(greaterThanEqual(px, imageSize(uHit)))) return;
+            float depth = texelFetch(uNearDepth, px, 0).r;
+            if ((texelFetch(uAlbedo, px, 0).w & 524288u) == 0u || depthIsSky(depth)) { imageStore(uHit, px, vec4(0.0)); return; }
+
+            float z = depthViewZ(depth, cam.view.zw);
+            vec2 ndc = (vec2(px) + 0.5) / cam.sizes.xy * 2.0 - 1.0;
+            vec3 toPoint = (cam.right.xyz * ndc.x * cam.view.x + cam.up.xyz * ndc.y * cam.view.y - cam.back.xyz) * z;
+            float dist = length(toPoint);
+            // The pixel's point lies on the drawn triangle, the traced one is the same: the ray looks for it within a few pixels' width of the depth.
+            float margin = 0.05 + 3.0 * dist * 2.0 * cam.view.y / cam.sizes.y;
+            rayQueryEXT rq;
+            rayQueryInitializeEXT(rq, uScene, 0u, {{TracedSunShaders.Characters}}, cam.eye.xyz - origin.xyz, max(dist - margin, 0.0), toPoint / dist, dist + margin);
+            while (rayQueryProceedEXT(rq))
+            {
+                if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) + rayQueryGetIntersectionGeometryIndexEXT(rq, false),
+                    rayQueryGetIntersectionPrimitiveIndexEXT(rq, false), rayQueryGetIntersectionBarycentricsEXT(rq, false)))
+                    rayQueryConfirmIntersectionEXT(rq);
+            }
+            vec4 light = vec4(0.0);
+            if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT)
+            {
+                Geometry g = geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true)];
+                uvec3 tri = Triangle(offsetBy(g.indices, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)) * 12u)).v;
+                light = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
+            }
+            imageStore(uHit, px, light.a > 0.01 ? vec4(light.rgb / light.a, 1.0) : vec4(0.0));
+        }
+        """;
+
+    #endregion
+}

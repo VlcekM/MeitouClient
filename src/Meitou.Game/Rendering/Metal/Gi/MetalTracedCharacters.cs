@@ -152,6 +152,26 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         public required (Matrix4x4 Model, uint Flags, uint Morphs)[] Skinned;
 
         /// <summary>
+        /// The pieces' surfels' light (<see cref="CharacterLightShaders.Gather"/>), each piece's at <see cref="LightAt"/>.
+        /// </summary>
+        public required MTLBuffer Light;
+
+        /// <summary>
+        /// See <see cref="Light"/>.
+        /// </summary>
+        public required ulong[] LightAt;
+
+        /// <summary>
+        /// The update its surfels were last gathered (-1: never).
+        /// </summary>
+        public long Gathered = -1;
+
+        /// <summary>
+        /// Whether its vertices and light were cleared (before the first skinning: they hold no light yet).
+        /// </summary>
+        public bool Cleared;
+
+        /// <summary>
         /// The update it was last shown, the pose it was skinned in, its refits since the last build.
         /// </summary>
         public long LastUsed, SkinnedPose = long.MinValue;
@@ -162,7 +182,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         public int Refits;
 
         /// <summary>
-        /// Releases the structure, its descriptors, its scratch and its vertices.
+        /// Releases the structure, its descriptors, its scratch, its vertices and its light.
         /// </summary>
         public void Dispose()
         {
@@ -171,6 +191,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
             foreach (var g in Geometries) g.Dispose();
             if (RefitScratch.NativePtr != IntPtr.Zero) RefitScratch.Dispose();
             Vertices.Dispose();
+            Light.Dispose();
         }
     }
 
@@ -234,6 +255,9 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         }
 
         if (_jobs.Count > 0) SkinAndFit(builds, people);
+        PlanLight(people);
+        _surfels.Build();
+        _surfels.Evict(_frame);
         Evict();
     }
 
@@ -297,7 +321,8 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// A vertex buffer for the pieces' triangles and a geometry and record per piece (the vertices three a triangle, indexed 0, 1, 2...).
+    /// A vertex buffer for the pieces' triangles, a light buffer for their surfels and a geometry and record per piece (the vertices three a
+    /// triangle, indexed 0, 1, 2...).
     /// </summary>
     Entry NewEntry()
     {
@@ -307,8 +332,12 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         vertices.Label = (NSString)"metal traced character vertices";
         var geometries = new MTLAccelerationStructureTriangleGeometryDescriptor[_pieces.Count];
         var records = new GeometryRecord[_pieces.Count];
+        var lightAt = new ulong[_pieces.Count];
+        int surfels = _pieces.Sum(p => CharacterLightShaders.SurfelBound(p.Group, TracedCharacters.VertexCount(p.Group)));
+        var light = ctx.Device.NewBuffer((ulong)Math.Max(surfels, 1) * 8, MTLResourceOptions.ResourceStorageModePrivate);
+        light.Label = (NSString)"metal traced character light";
 
-        ulong first = 0;
+        ulong first = 0, lightOffset = 0;
         for (int i = 0; i < _pieces.Count; i++)
         {
             var p = _pieces[i];
@@ -329,12 +358,14 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
                 Vertices = vertices.GpuAddress + offset, Indices = _sequence.GpuAddress, Stride = Stride, Kind = GeometryRecord.Character,
             };
             first += (ulong)p.Triangles;
+            lightAt[i] = light.GpuAddress + lightOffset;
+            lightOffset += (ulong)CharacterLightShaders.SurfelBound(p.Group, TracedCharacters.VertexCount(p.Group)) * 8;
         }
 
         return new Entry
         {
             Vertices = vertices, Pieces = [.. _pieces], Records = records, Geometries = geometries,
-            Skinned = new (Matrix4x4, uint, uint)[_pieces.Count],
+            Skinned = new (Matrix4x4, uint, uint)[_pieces.Count], Light = light, LightAt = lightAt,
         };
     }
 
@@ -406,6 +437,138 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
 
     #endregion
 
+    #region Gathered light
+
+    /// <summary>
+    /// The parts' surfel maps.
+    /// </summary>
+    readonly MetalCharacterSurfels _surfels = new(ctx);
+
+    /// <summary>
+    /// This update's surfels to gather, a job a part (<see cref="CharacterLightShaders.Gather"/>).
+    /// </summary>
+    readonly List<CharacterLightShaders.GatherJob> _gatherJobs = [];
+
+    /// <summary>
+    /// This update's corners to spread the gathered light over, a job a part (<see cref="CharacterLightShaders.Expand"/>).
+    /// </summary>
+    readonly List<CharacterLightShaders.ExpandJob> _expandJobs = [];
+
+    /// <summary>
+    /// What the gather and the spread reach by address: the parts' vertices, the maps, the light and the corners.
+    /// </summary>
+    readonly HashSet<nint> _lightResident = [];
+
+    /// <summary>
+    /// The surfel slots over <see cref="_gatherJobs"/> and the corners over <see cref="_expandJobs"/>.
+    /// </summary>
+    int _gatherSlots, _expandCorners;
+
+    /// <summary>
+    /// This update's palettes and morphs (the gather skins its surfels as the frame draws them).
+    /// </summary>
+    GpuBufferBinding _bones, _morphs;
+
+    /// <summary>
+    /// This update's surfels to gather.
+    /// </summary>
+    public ReadOnlySpan<CharacterLightShaders.GatherJob> GatherJobs => CollectionsMarshal.AsSpan(_gatherJobs);
+
+    /// <summary>
+    /// This update's corners to spread the light over.
+    /// </summary>
+    public ReadOnlySpan<CharacterLightShaders.ExpandJob> ExpandJobs => CollectionsMarshal.AsSpan(_expandJobs);
+
+    /// <summary>
+    /// The surfel slots over <see cref="GatherJobs"/> and the corners over <see cref="ExpandJobs"/>.
+    /// </summary>
+    public (int Slots, int Corners) LightCounts => (_gatherSlots, _expandCorners);
+
+    /// <summary>
+    /// This update's palettes and morphs.
+    /// </summary>
+    public (GpuBufferBinding Bones, GpuBufferBinding Morphs) Palettes => (_bones, _morphs);
+
+    /// <summary>
+    /// What the gather and the spread reach by address.
+    /// </summary>
+    public nint[] LightResident() => [.. _lightResident];
+
+    /// <summary>
+    /// The characters whose turn it is (<see cref="CharacterLightShaders.Period"/>) and whose parts' maps are made: their surfels to gather and their
+    /// corners to spread the light over (<see cref="TracedCharacters"/>' planning, with Metal's corners). A character with a map still to make
+    /// gathers again the next update.
+    /// </summary>
+    void PlanLight(CharacterRenderer people)
+    {
+        _gatherJobs.Clear();
+        _expandJobs.Clear();
+        _lightResident.Clear();
+        (_gatherSlots, _expandCorners) = (0, 0);
+        _bones = people.RayBones;
+        _morphs = people.RayMorphs is { Size: > 0 } m ? m : _bones;
+
+        foreach (var (c, entry, _, skin) in _shown)
+        {
+            if (entry.Structure is null) continue;
+
+            int period = CharacterLightShaders.Period(c.Radius, c.Distance, !skin);
+            if (!CharacterLightShaders.Due(c.Key, _frame, entry.Gathered, period)) continue;
+            if (AddLightJobs(c, entry)) entry.Gathered = _frame;
+        }
+    }
+
+    /// <summary>
+    /// A character's parts' jobs (hair takes none: its pixels are not lit by the gather, a hit on it keeps the probes'); false while a map is to make.
+    /// </summary>
+    bool AddLightJobs(CharacterRenderer.RayCharacter c, Entry entry)
+    {
+        bool complete = true;
+        for (int i = 0; i < c.Parts.Count; i++)
+        {
+            var part = c.Parts[i];
+            if (part.Tint >> 24 == 0) continue;
+
+            var map = _surfels.For(part.Group, TracedCharacters.VertexCount(part.Group), _frame);
+            if (map is null)
+            {
+                complete = false;
+                continue;
+            }
+
+            var source = ctx.BufferAt(part.Group.Vertices.Handle);
+            _gatherJobs.Add(new CharacterLightShaders.GatherJob
+            {
+                Model = part.Model,
+                Anchor = new Vector4(c.Anchor, c.Interior ? 1 : 0),
+                Vertices = source.GpuAddress,
+                List = map.ListAddress,
+                Count = map.CountAddress,
+                Light = entry.LightAt[i],
+                Bound = (uint)map.Bound,
+                BoneBase = c.BoneBase,
+                MorphBase = part.MorphBase,
+                Flags = part.Flags,
+                First = (uint)_gatherSlots,
+            });
+            _gatherSlots += map.Bound;
+
+            int corners = entry.Pieces[i].Triangles * 3;
+            _expandJobs.Add(new CharacterLightShaders.ExpandJob
+            {
+                Traced = entry.Records[i].Vertices, Map = map.EntriesAddress, Light = entry.LightAt[i], Count = (uint)corners, Stride = Stride, Corners = 1,
+                First = (uint)_expandCorners,
+            });
+            _expandCorners += corners;
+            foreach (var r in (ReadOnlySpan<nint>)[source.NativePtr, map.Buffer.NativePtr, entry.Light.NativePtr, entry.Vertices.NativePtr])
+                _lightResident.Add(r);
+        }
+
+        return complete;
+    }
+
+    #endregion
+
     #region Skinning and structures
 
     /// <summary>
@@ -441,6 +604,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         var morphs = people.RayMorphs is { Size: > 0 } m ? m : palettes;
 
         var cmd = (MetalCommandList)ctx.BeginNative("traced characters");
+        ClearNew(cmd);
         cmd.BindPipeline(_skin.Pipeline);
         var e = cmd.ComputeEncoder();
         var (bones, bonesOffset) = ctx.Buffer(palettes);
@@ -454,6 +618,24 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         cmd.Dispatch((uint)((_jobTriangles + 63) / 64));
         cmd.EndCompute();
         ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// The new entries' vertices and light cleared before their first skinning: they hold no light yet (a hit or a pixel there takes the probes').
+    /// </summary>
+    void ClearNew(MetalCommandList cmd)
+    {
+        foreach (var (_, entry, _, skin) in _shown)
+        {
+            if (entry.Cleared || !skin) continue;
+
+            var blit = cmd.OpenBlit();
+            blit.FillBuffer(entry.Vertices, new NSRange { location = 0, length = entry.Vertices.Length }, 0);
+            blit.FillBuffer(entry.Light, new NSRange { location = 0, length = entry.Light.Length }, 0);
+            entry.Cleared = true;
+        }
+
+        cmd.EndBlit();
     }
 
     /// <summary>
@@ -535,9 +717,6 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// A line for the log.
-    /// </summary>
-    /// <summary>
     /// The characters in the scene now, as the spheres they fit in.
     /// </summary>
     public void CollectSpheres(List<(Vector3 Centre, float Radius)> into)
@@ -545,6 +724,9 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         foreach (var (c, _, _, _) in _shown) into.Add((c.Centre, c.Radius));
     }
 
+    /// <summary>
+    /// A line for the log.
+    /// </summary>
     public string Describe() => $"{_shown.Count} characters ({_entries.Count} structures)";
 
     /// <summary>
@@ -552,6 +734,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _surfels.Dispose();
         foreach (var e in _entries.Values) e.Dispose();
         _entries.Clear();
         if (_sequence.NativePtr != IntPtr.Zero) _sequence.Dispose();

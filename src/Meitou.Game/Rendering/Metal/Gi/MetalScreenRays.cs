@@ -8,28 +8,23 @@ namespace Meitou.Game.Rendering.Metal.Gi;
 
 /// <summary>
 /// The rays traced from the screen's pixels on Metal, with the probe update's constants and hit inputs as Vulkan's <see cref="GiProbes"/> binds them:
-/// the characters' gathered indirect light (docs/render-gi.md "Characters", "Metal"; <see cref="GiShaders.GatherPool"/>,
-/// <see cref="GiShaders.CharacterGather"/>: a texel a pixel, two targets swapped each frame, a ray's hit on a character reading the last frame's, and
-/// the last one pooled) and the reflections' rays (docs/render-gi.md "Reflections"; <see cref="GiShaders.Reflect"/>). Render thread only.
+/// the characters' gathered light (docs/render-gi.md "Characters", "Metal"; <see cref="CharacterLightShaders"/>: the due surfels gathered, spread
+/// over the traced corners, each character pixel's light read at the traced triangle under it) and the reflections' rays (docs/render-gi.md
+/// "Reflections"; <see cref="GiShaders.Reflect"/>). Render thread only.
 /// </summary>
 sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDisposable
 {
     #region State
 
     /// <summary>
-    /// The gather and the pool kernels and their pipelines (made on first use).
+    /// The surfels' gather, the spread, the pixels' lookup and the reflections' kernels and their pipelines (made on first use).
     /// </summary>
-    (MetalProgram Program, GpuComputePipeline Pipeline) _gather, _pool, _reflect;
+    (MetalProgram Program, GpuComputePipeline Pipeline) _gather, _expand, _pixels, _reflect;
 
     /// <summary>
-    /// This frame's gather, the last frame's, and the last pooled over a block, at the render size.
+    /// The characters' pixels' light at the render size.
     /// </summary>
-    GpuTexture? _now, _last, _pooled;
-
-    /// <summary>
-    /// The frame <see cref="_now"/> was gathered in (-1: never).
-    /// </summary>
-    long _gatheredFrame = -1;
+    GpuTexture? _light;
 
     /// <summary>
     /// The nearest clamped sampler every input is read with.
@@ -43,8 +38,7 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     struct Camera
     {
         /// <summary>
-        /// The eye and the camera's axes (back's w the sparse gather's pixel width); the tangents and the depth's planes; the size, whether the last
-        /// gather is there, and the rooms' fill.
+        /// The eye and the camera's axes; the tangents and the depth's planes; the size (the reflections' divisor in z).
         /// </summary>
         public Vector4 Eye, Right, Up, Back, View, Sizes;
     }
@@ -59,71 +53,86 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     #region Run
 
     /// <summary>
-    /// The pool of the last gather and this frame's gather over <paramref name="depth"/> and <paramref name="surface"/>; the gathered light (rgb, alpha
-    /// 1 on a character's pixel), or null without a probe update this frame.
+    /// The characters' light over <paramref name="depth"/> and <paramref name="surface"/> (rgb, alpha 1 on a character's pixel whose traced
+    /// triangle holds light), or null without a probe update this frame.
     /// </summary>
     public GpuTexture? GatherCharacters(GpuTexture depth, GpuTexture surface, in View v)
     {
         if (probes.Scene.Top is null || !probes.UpdatedThisFrame) return null;
 
         Make();
-        bool hadLast = EnsureTargets(v.Width, v.Height) && _gatheredFrame == ctx.Frame.Number - 1;
-        (_now, _last) = (_last, _now);
-        var camera = Upload(Constants(v, hadLast));
+        EnsureTarget(v.Width, v.Height);
         var constants = Upload(probes.LastConstants);
+        var cmd = (MetalCommandList)ctx.BeginNative("gi character light");
+        if (probes.Scene.People is { LightCounts.Slots: > 0 } people)
+        {
+            var resident = people.LightResident();
+            Gather(cmd, people, constants, resident);
+            Expand(cmd, people, resident);
+        }
 
-        var cmd = (MetalCommandList)ctx.BeginNative("gi character gather");
-        if (hadLast) Pool(cmd, surface, v);
-        Gather(cmd, depth, surface, camera, constants, hadLast ? _last! : surface, v);
-        cmd.EndCompute();
+        Pixels(cmd, depth, surface, constants, v);
         ctx.EndNative(cmd);
-        _gatheredFrame = ctx.Frame.Number;
-        return _now;
+        return _light;
     }
 
     /// <summary>
-    /// The camera block: the divisor's place says whether the last gather is there to read, the back axis' w the sparse gather's pixel width, the
-    /// size's w the rooms' fill.
+    /// The due surfels' gather: the scene, the probes' constants and hit inputs, this frame's palettes and morphs and the jobs.
     /// </summary>
-    Camera Constants(in View v, bool hadLast)
+    void Gather(MetalCommandList cmd, MetalTracedCharacters people, (MTLBuffer Buffer, ulong Offset) constants, nint[] resident)
     {
+        var e = Scene(cmd, _gather, constants);
+        var (bones, morphs) = people.Palettes;
+        var (bonesBuffer, bonesOffset) = ctx.Buffer(bones);
+        var (morphsBuffer, morphsOffset) = ctx.Buffer(morphs);
+        e.SetBuffer(bonesBuffer, bonesOffset, 19);
+        e.SetBuffer(morphsBuffer, morphsOffset, 20);
+        var jobs = UploadSpan(people.GatherJobs);
+        e.SetBuffer(jobs.Buffer, jobs.Offset, 21);
+
         float fill = probes.InteriorEnabled ? Math.Clamp(probes.InteriorGain - 1, 0, 1) : 0;
-        return new Camera
+        var push = new CharacterLightShaders.GatherPush { Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill };
+        e.SetBytes((nint)(&push), (ulong)sizeof(CharacterLightShaders.GatherPush), MslTranslator.PushConstantBinding);
+        cmd.UseResources(resident, resident.Length, MTLResourceUsage.Read | MTLResourceUsage.Write);
+        var (x, y) = CharacterLightShaders.GatherGroups(people.LightCounts.Slots);
+        cmd.Dispatch(x, y);
+        cmd.EndCompute();
+    }
+
+    /// <summary>
+    /// The gathered light spread over the parts' traced corners.
+    /// </summary>
+    void Expand(MetalCommandList cmd, MetalTracedCharacters people, nint[] resident)
+    {
+        cmd.BindPipeline(_expand.Pipeline);
+        var e = cmd.ComputeEncoder();
+        var jobs = UploadSpan(people.ExpandJobs);
+        e.SetBuffer(jobs.Buffer, jobs.Offset, 0);
+        int total = people.LightCounts.Corners;
+        var push = new CharacterLightShaders.ExpandPush { Jobs = (uint)people.ExpandJobs.Length, Total = (uint)total };
+        e.SetBytes((nint)(&push), (ulong)sizeof(CharacterLightShaders.ExpandPush), MslTranslator.PushConstantBinding);
+        cmd.UseResources(resident, resident.Length, MTLResourceUsage.Read | MTLResourceUsage.Write);
+        cmd.Dispatch((uint)((total + 63) / 64));
+        cmd.EndCompute();
+    }
+
+    /// <summary>
+    /// Each character pixel's light into <see cref="_light"/>, with the reflections' bindings.
+    /// </summary>
+    void Pixels(MetalCommandList cmd, GpuTexture depth, GpuTexture surface, (MTLBuffer Buffer, ulong Offset) constants, in View v)
+    {
+        var camera = Upload(new Camera
         {
             Eye = new Vector4(v.Eye, 0),
             Right = new Vector4(v.Right, 0),
             Up = new Vector4(v.Up, 0),
-            Back = new Vector4(v.Back, GiProbes.GatherSparse),
+            Back = new Vector4(v.Back, 0),
             View = new Vector4(v.Tan, v.Planes.X, v.Planes.Y),
-            Sizes = new Vector4(v.Width, v.Height, hadLast ? 1 : 0, fill),
-        };
-    }
-
-    /// <summary>
-    /// The last frame's gather pooled once for every hit on a character (<see cref="GiShaders.GatherPool"/>).
-    /// </summary>
-    void Pool(MetalCommandList cmd, GpuTexture surface, in View v)
-    {
-        cmd.BindPipeline(_pool.Pipeline);
-        var e = cmd.ComputeEncoder();
-        Bind(e, _pool.Program, 0, _last!);
-        Bind(e, _pool.Program, 1, surface);
-        e.SetTexture(ctx.TextureAt(_pooled!), 2);
+            Sizes = new Vector4(v.Width, v.Height, 0, 0),
+        });
+        Trace(cmd, _pixels, _light!, depth, surface, camera, constants);
         cmd.Dispatch((uint)((v.Width + 7) / 8), (uint)((v.Height + 7) / 8));
         cmd.EndCompute();
-    }
-
-    /// <summary>
-    /// The gather into <see cref="_now"/>: the scene, its records, the probes' constants and hit inputs, the surfaces and depth, the camera, the
-    /// last gather (<paramref name="last"/>: a stand-in the kernel does not read without one) and its pool.
-    /// </summary>
-    void Gather(MetalCommandList cmd, GpuTexture depth, GpuTexture surface, (MTLBuffer Buffer, ulong Offset) camera,
-        (MTLBuffer Buffer, ulong Offset) constants, GpuTexture last, in View v)
-    {
-        var e = Trace(cmd, _gather, _now!, depth, surface, camera, constants);
-        Bind(e, _gather.Program, 19, last);
-        Bind(e, _gather.Program, 20, _pooled!);
-        cmd.Dispatch((uint)((v.Width + 7) / 8), (uint)((v.Height + 7) / 8));
     }
 
     /// <summary>
@@ -155,11 +164,24 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     }
 
     /// <summary>
-    /// What both ray kernels bind: the scene, its records, <paramref name="target"/>, the probes' constants and hit inputs, the surfaces and depth,
-    /// the camera, the bindless table and the scene's resources.
+    /// What the screen's ray kernels bind: the scene's, <paramref name="target"/>, the surfaces and depth, the camera.
     /// </summary>
     MTLComputeCommandEncoder Trace(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) kernel, GpuTexture target,
         GpuTexture depth, GpuTexture surface, (MTLBuffer Buffer, ulong Offset) camera, (MTLBuffer Buffer, ulong Offset) constants)
+    {
+        var e = Scene(cmd, kernel, constants);
+        e.SetTexture(ctx.TextureAt(target), 2);
+        Bind(e, kernel.Program, 13, surface);
+        Bind(e, kernel.Program, 14, depth);
+        e.SetBuffer(camera.Buffer, camera.Offset, 15);
+        return e;
+    }
+
+    /// <summary>
+    /// What every ray kernel binds: the scene, its records, the probes' constants and hit inputs, the bindless table and the scene's resources.
+    /// </summary>
+    MTLComputeCommandEncoder Scene(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) kernel,
+        (MTLBuffer Buffer, ulong Offset) constants)
     {
         var scene = probes.Scene;
         var program = kernel.Program;
@@ -167,12 +189,8 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
         var e = cmd.ComputeEncoder();
         e.SetAccelerationStructure(scene.Top!.Value, 0);
         e.SetBuffer(scene.Records, 0, 1);
-        e.SetTexture(ctx.TextureAt(target), 2);
         e.SetBuffer(constants.Buffer, constants.Offset, 3);
         probes.BindHitInputs(e, program);
-        Bind(e, program, 13, surface);
-        Bind(e, program, 14, depth);
-        e.SetBuffer(camera.Buffer, camera.Offset, 15);
         cmd.BindBindlessTable(new GpuProgram(program.Info.Index, program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
         cmd.UseResources(scene.Resident, scene.Resident.Length);
         return e;
@@ -183,16 +201,16 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     #region Setup
 
     /// <summary>
-    /// The two kernels (first use).
+    /// The characters' light's three kernels (first use).
     /// </summary>
     void Make()
     {
         if (_gather.Program is not null) return;
 
         var shaders = (MetalShaders)ctx.Shaders;
-        string glsl = GiShaders.CharacterGather(GiProbes.GatherRays, GiProbes.GatherBehind, GiProbes.GatherBlock, GiProbes.GatherQuad);
-        _gather = Kernel(shaders, glsl, "metal gi character gather");
-        _pool = Kernel(shaders, GiShaders.GatherPool(GiProbes.GatherBlock), "metal gi character gather pool");
+        _gather = Kernel(shaders, CharacterLightShaders.Gather, "metal gi character surfels");
+        _expand = Kernel(shaders, CharacterLightShaders.Expand, "metal gi character light spread");
+        _pixels = Kernel(shaders, CharacterLightShaders.Pixels, "metal gi character light pixels");
     }
 
     /// <summary>
@@ -205,17 +223,15 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     }
 
     /// <summary>
-    /// The three targets at <paramref name="width"/> x <paramref name="height"/>; false when they were made again (no last gather).
+    /// The light's target at <paramref name="width"/> x <paramref name="height"/>.
     /// </summary>
-    bool EnsureTargets(int width, int height)
+    void EnsureTarget(int width, int height)
     {
-        if (_pooled is { } made && made.Desc.Width == width && made.Desc.Height == height) return true;
+        if (_light is { } made && made.Desc.Width == width && made.Desc.Height == height) return;
 
         Release();
-        GpuTexture Target(string name) => ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height,
-            Use: TextureUse.Storage | TextureUse.Sampled, Name: name));
-        (_now, _last, _pooled) = (Target("metal character gather"), Target("metal character gather"), Target("metal character gather pooled"));
-        return false;
+        _light = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height, Use: TextureUse.Storage | TextureUse.Sampled,
+            Name: "metal character light"));
     }
 
     /// <summary>
@@ -240,18 +256,26 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     }
 
     /// <summary>
-    /// Releases the targets (after the frames in flight).
+    /// <paramref name="values"/> in the frame's constants ring: their buffer and offset.
     /// </summary>
-    void Release()
+    (MTLBuffer Buffer, ulong Offset) UploadSpan<T>(ReadOnlySpan<T> values) where T : unmanaged
     {
-        foreach (var t in (ReadOnlySpan<GpuTexture?>)[_now, _last, _pooled])
-            if (t is { } texture) ctx.DeferDelete(() => ctx.ReleaseTexture(texture));
-        _now = _last = _pooled = null;
-        _gatheredFrame = -1;
+        var slice = ctx.Frame.AllocateConstants((ulong)(Math.Max(values.Length, 1) * sizeof(T)), 256);
+        values.CopyTo(new Span<T>((void*)slice.Pointer, values.Length));
+        return (ctx.BufferAt(slice.Handle), slice.Offset);
     }
 
     /// <summary>
-    /// Releases the targets.
+    /// Releases the target (after the frames in flight).
+    /// </summary>
+    void Release()
+    {
+        if (_light is { } texture) ctx.DeferDelete(() => ctx.ReleaseTexture(texture));
+        _light = null;
+    }
+
+    /// <summary>
+    /// Releases the target.
     /// </summary>
     public void Dispose() => Release();
 

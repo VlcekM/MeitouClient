@@ -55,21 +55,6 @@ public sealed unsafe partial class PostProcess
     Target2D? _characterVisibility;
 
     /// <summary>
-    /// The last frame's gather (the two swap each frame): a ray's hit on a character reads the light gathered there.
-    /// </summary>
-    Target2D? _characterGatherLast;
-
-    /// <summary>
-    /// The last frame's gather pooled over a block of pixels (<see cref="Gi.GiShaders.GatherPool"/>), for the rays' hits on characters.
-    /// </summary>
-    Target2D? _characterGatherPooled;
-
-    /// <summary>
-    /// The frame <see cref="_characterVisibility"/> was traced in.
-    /// </summary>
-    long _characterVisibilityFrame = -1;
-
-    /// <summary>
     /// Whether this frame's characters should mark themselves as receivers for <see cref="RunCharacterOcclusion"/> (the surface target's bit 19).
     /// </summary>
     public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GtaoOn && GiResolve > 0 && GiShade && SupportsStorage(InternalFormat.Rgba16F);
@@ -82,10 +67,7 @@ public sealed unsafe partial class PostProcess
         if (CharacterOcclusionWanted) return;
 
         _characterVisibility?.Texture.Dispose();
-        _characterGatherLast?.Texture.Dispose();
-        _characterGatherPooled?.Texture.Dispose();
-        _characterVisibility = _characterGatherLast = _characterGatherPooled = null;
-        _characterVisibilityFrame = -1;
+        _characterVisibility = null;
     }
 
     /// <summary>
@@ -98,24 +80,16 @@ public sealed unsafe partial class PostProcess
         if (scene?.Top is null || scene.CharactersShown == 0) return;
 
         MarkScene();
-        bool hadLast = _characterVisibility is not null && _characterVisibilityFrame == _frameIndex - 1;
-        (_characterVisibility, _characterGatherLast) = (_characterGatherLast, _characterVisibility);
         if (_characterVisibility is null)
         {
             using var batch = Gpu.Uploads.Begin();
             _characterVisibility = Make(batch, _width, _height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post character gather",
-                storage: true);
-        }
-        if (_characterGatherPooled is null)
-        {
-            using var batch = Gpu.Uploads.Begin();
-            _characterGatherPooled = Make(batch, _width, _height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post character gather pooled",
                 storage: true, transient: TransientLifetime.Single(TransientPhase.CharacterOcclusion));
         }
         CloseSegment();
         Gpu.BeginTransientPhase(TransientPhase.CharacterOcclusion);
 
-        // The characters' indirect light, gathered by rays (GiShaders.CharacterGather), a texel a pixel.
+        // The characters' gathered light (Gi.CharacterLightShaders), a texel a pixel.
         float tanY = MathF.Tan(_fovNow * 0.5f);
         var rot = _viewRotation;
         var frame = new Gi.GiProbes.ReflectionFrame(_characterVisibility.Texture, surface.Texture, depth.Texture, _eyeNow,
@@ -123,10 +97,8 @@ public sealed unsafe partial class PostProcess
             ViewWindow.Tan(tanY * _aspectNow, tanY), _planes, _width, _height, 1);
         if (rays is null) return;
 
-        var last = hadLast ? _characterGatherLast?.Texture : null;
-        if (!rays.TraceCharacterGather((CommandList)Segment(), scene, frame, last, _characterGatherPooled.Texture)) return;
+        if (!rays.TraceCharacterLight((CommandList)Segment(), scene, frame)) return;
         CloseSegment();
-        _characterVisibilityFrame = _frameIndex;
 
         // The ambient light the rays found blocked, off the scene; then the floor, as the lamps' shadows (the stored albedo's rounding).
         var a = _characterOcclusionApply ??= new CharacterOcclusionApplyPass(Gpu);
