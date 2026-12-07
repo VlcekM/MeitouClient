@@ -321,6 +321,9 @@ public class PopulationTests
         using var world = new Meitou.Simulation.World(new WorldSettings { Seed = 3, PublishSnapshots = false }, walk,
             SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Movement, settings).Systems);
         using var population = world.Systems.OfType<PopulationSystem>().Single();
+        var trace = new TownLifecycleTrace();
+        world.AddSystem(trace);
+        world.TellReady(false);
         world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = 0 });
         world.RunTicks(2);
 
@@ -339,6 +342,8 @@ public class PopulationTests
         world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = world.Tick });
 
         Assert.True(TestWaits.TickUntil(world, () => population.StatusOf(0) == SiteStatus.Loaded), "the town never loaded");
+        var visit = Assert.Single(trace.Events);
+        Assert.Equal((true, SiteStatus.Loaded, Environment.CurrentManagedThreadId), (visit.Loaded, visit.Status, visit.Thread));
         Assert.Equal("51-t", data.Sites[0].Replacement?.Id);
         Assert.Equal(["12-t"], world.Squads.All.Select(s => s.TemplateId));
     }
