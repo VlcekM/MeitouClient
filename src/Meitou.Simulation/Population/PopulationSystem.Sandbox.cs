@@ -51,6 +51,7 @@ public sealed partial class PopulationSystem
         var plan = new SquadPlan(template, [member], [], []);
         var built = new BuiltSquad(plan, at, chosen, [new BuiltMember(member, look)]);
         bool playerSquad = player && variant == 0 && faction is null;
+        using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, built, null, 100, playerSquad, idle: true, yaw: yaw);
         squad.DebugAggro = aggro;
         var id = squad.Leader;
@@ -62,6 +63,7 @@ public sealed partial class PopulationSystem
             world.Player.Selection.Clear();
         }
 
+        setup.Complete();
         return id;
     }
 
@@ -137,9 +139,11 @@ public sealed partial class PopulationSystem
             : new SquadTemplate { Id = squad.TemplateId, Name = squad.Name };
         var plan = new SquadPlan(template, [member], [], []);
         var built = new BuiltSquad(plan, spawn.At, world.Player.Faction, [new BuiltMember(member, look)]);
+        using var setup = world.BeginCharacterSetup();
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: true, yaw: 0, site: null);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
+        setup.Complete();
     }
 
     /// <summary>
@@ -231,8 +235,10 @@ public sealed partial class PopulationSystem
         }
 
         var template = new SquadTemplate { Id = "sandbox " + recordId, Name = _data.Db.Find(recordId)?.Name ?? recordId };
+        using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, new BuiltSquad(new SquadPlan(template, members, [], []), at, chosen, [.. built]), null, 100, idle: true,
             yaw: yaw);
+        setup.Complete();
         return squad.Members;
     }
 }

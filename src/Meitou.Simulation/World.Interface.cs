@@ -53,6 +53,7 @@ public sealed partial class World
             // The pointer moved onto another character, the selection's grids are wanted or no longer, or a machine window opened or closed:
             // publish again, as what its menu offers with a chance (stealth KO, kidnap) is published only for the character pointed at, selected or
             // inspected (#878), and a storage's items only for a shown machine.
+            StateObservers.Loaded?.TellPending(this);
             bool shownChanged = !ReferenceEquals(Player.ShownMachines, _publishedShownMachines);
             bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
             if (Player.Pointed != _publishedPointed || gridsChanged || shownChanged) PublishPaused();
@@ -74,6 +75,7 @@ public sealed partial class World
             Characters.EndTick();
         }
 
+        StateObservers.Loaded?.TellPending(this);
         Events.EndTick(this);
         ActionLog?.Observe(this);
         foreach (var trade in _systems.OfType<Trading.TradeSystem>()) trade.RefreshView(this);
@@ -116,7 +118,7 @@ public sealed partial class World
                 or IPausedCommandHandler;
             if (!takesCommands) continue;
 
-            if (ModFaults.IsMod(k))
+            if (GuardSerial(k))
                 ModFaults.Run(k, "inputs", system, this, due, static (s, w, d) => s.Inputs(w, d));
             else
                 system.Inputs(this, due);

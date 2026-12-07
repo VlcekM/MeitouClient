@@ -910,6 +910,7 @@ public sealed partial class PopulationSystem
         foreach (var k in kept)
         {
             if (OffscreenHealing) RecoverStored(world, k.Stored);
+            using var setup = world.BeginCharacterSetup();
             if (SpawnKept(world, k.Stored, k.TemplateId, k.Faction, -1, -1, k.Stored.Anchor, k.Centre, k.Radius, k.SpawnSize) is not { } squad)
                 continue;
 
@@ -917,6 +918,7 @@ public sealed partial class PopulationSystem
             squad.SlaveCreated = k.SlaveCreated;
             state.Squads.Add(squad.Id);
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
+            setup.Complete();
         }
     }
 
@@ -1075,6 +1077,7 @@ public sealed partial class PopulationSystem
     {
         var state = _wildStates[b.Site];
         var site = _wildSites![b.Site];
+        using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, built, null, 0);
         if (site.Kind == WildKind.Nest)
         {
@@ -1099,6 +1102,7 @@ public sealed partial class PopulationSystem
         }
 
         MakeSlavesWild(world, built, squad, site, site.Kind == WildKind.Nest ? b.Centre : default, squad.HomeRadius, state);
+        setup.Complete();
     }
 
     /// <summary>

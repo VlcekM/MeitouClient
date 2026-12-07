@@ -12,6 +12,8 @@
     <ProjectReference Include="..\Meitou.Data\Meitou.Data.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The code-mod registry owns each character setup inside its existing handler fault boundary. -->
+    <InternalsVisibleTo Include="MeitouClient" />
     <InternalsVisibleTo Include="Meitou.Tests" />
     <InternalsVisibleTo Include="meitou-tools" />
     <InternalsVisibleTo Include="meitou-benchmarks" />

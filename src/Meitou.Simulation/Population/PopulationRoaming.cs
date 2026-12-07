@@ -1170,6 +1170,7 @@ public sealed partial class PopulationSystem
         // dropped (its record stays in the save, which will try again at the next load).
         if (p.Unmade)
         {
+            using var setup = world.BeginCharacterSetup();
             p.Regenerate = false;   // built from its template either way (FUN_1404ffad0)
             if (MakeUnmade(world, p) is null)
             {
@@ -1177,6 +1178,7 @@ public sealed partial class PopulationSystem
                 world.Platoons.Remove(p.Id, PlatoonGone.NoMembers);
             }
 
+            setup.Complete();
             return;
         }
 
@@ -1186,9 +1188,11 @@ public sealed partial class PopulationSystem
         if (p.Regenerate && !_preparingLoad)
         {
             p.Regenerate = false;
+            using var setup = world.BeginCharacterSetup();
             var remade = p.Origin < 0 ? RegenerateWild(world, p)
                 : p.Pinned ? Regenerate(world, p)
                 : RenewRoamer(world, p);
+            setup.Complete();
             if (remade is not null) return;   // else (the template plans no one now) it comes back as it is
         }
 
@@ -1271,6 +1275,16 @@ public sealed partial class PopulationSystem
     {
         var p = world.Platoons.Find(b.Platoon);
         if (p is null || p.State != PlatoonState.Activating) return;
+        using var setup = world.BeginCharacterSetup();
+        SpawnRoamer(world, b, p);
+        setup.Complete();
+    }
+
+    /// <summary>
+    /// Makes this accepted platoon's members and finishes their native squad, home and slave links.
+    /// </summary>
+    void SpawnRoamer(World world, BuiltRoamer b, Platoon p)
+    {
         Squad? squad;
         if (p.Stored is { } stored) squad = SpawnStored(world, p, stored);
         else if (p.Saved is { Wild: not null } wild)
@@ -1629,10 +1643,12 @@ public sealed partial class PopulationSystem
         if (!options.IgnoreCaps && PlayerSquadFull(world, squad)) return CharacterId.None;
         if (UniqueCharacters.IsUnique(record) && !world.Uniques.TryClaim(recordId)) return CharacterId.None;
 
+        using var setup = world.BeginCharacterSetup();
         var built = ModMember(world, squad, record, at, age);
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: false, yaw: 0, site: null);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
+        setup.Complete();
         return id;
     }
 
