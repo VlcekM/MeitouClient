@@ -2431,24 +2431,43 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Writes the control channel's (or photo mode's) <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved.
+    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's is cut to its
+    /// frame (<see cref="PhotoMode.Cropped"/>). Its Picture size is not drawn larger on Metal: the frame as drawn is saved.
     /// </summary>
     (int Width, int Height) SaveControlPicture(GpuTexture picture, string file)
     {
-        WritePicture(_ctx, picture, file);
-        return (picture.Desc.Width, picture.Desc.Height);
+        var pixels = OpaquePixels(_ctx, picture);
+        var (kept, width, height) = _photo is { Saving: true } photo
+            ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
+            : (pixels, picture.Desc.Width, picture.Desc.Height);
+        WritePng(file, width, height, kept);
+        return (width, height);
     }
 
     /// <summary>
     /// Writes the picture to <paramref name="path"/> as a PNG (its folder made, alpha opaque).
     /// </summary>
-    static void WritePicture(MetalContext ctx, GpuTexture picture, string path)
+    static void WritePicture(MetalContext ctx, GpuTexture picture, string path) =>
+        WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
+
+    /// <summary>
+    /// The picture's pixels (RGBA8 rows from the top) with the alpha made opaque.
+    /// </summary>
+    static byte[] OpaquePixels(MetalContext ctx, GpuTexture picture)
     {
         var pixels = ctx.Readback(picture);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        return pixels;
+    }
+
+    /// <summary>
+    /// Writes RGBA8 <paramref name="pixels"/> to <paramref name="path"/> as a PNG, its folder made.
+    /// </summary>
+    static void WritePng(string path, int width, int height, byte[] pixels)
+    {
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (dir is not null) Directory.CreateDirectory(dir);
-        PngWriter.Write(path, picture.Desc.Width, picture.Desc.Height, pixels);
+        PngWriter.Write(path, width, height, pixels);
     }
 
     #endregion
@@ -3079,7 +3098,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // One shared frame: the weather and sky preparation, streaming, shadows, the scene host pass, the post-chain scene
         // effects, the particles and the post chain, then the overlays over the finished picture. The Metal chain fills the
         // seam's Vulkan-only gaps (no reflection, GI, low-resolution particles or fog-rate target).
-        PrepareSharedDraw();
+        PrepareSharedDraw(titleLook);
         var (savedParticles, savedDensity, savedWeatherParticles) = (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles);
         // the staged title sky and its own particles (its dust and the fight's twisters), not the world's weather: as the title's world pass
         if (titleLook)
@@ -3160,16 +3179,23 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The game hours, the blood, the mods' hits and the characters' look before the shared draw.
+    /// The world frame's clocks and effects (the title's: its game hours, blood and mods' hits) and the characters' look before the shared draw.
     /// </summary>
-    void PrepareSharedDraw()
+    void PrepareSharedDraw(bool titleLook)
     {
-        host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
-        host.BloodDecals.UpdateBlood();
-        host.Trails.UpdateTrails();
-        host.Wakes.UpdateWakes();
-        host.Splashes.UpdateSplashes(host.CameraSync.ViewAspect);
-        host.Modding.UpdateModsFrame();
+        if (!titleLook)
+        {
+            host.FrameRunner.PrepareWorldFrame(host.CameraSync.ViewAspect);
+        }
+        else
+        {
+            host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
+            host.BloodDecals.UpdateBlood();
+            host.Trails.UpdateTrails();
+            host.Wakes.UpdateWakes();
+            host.Splashes.UpdateSplashes(host.CameraSync.ViewAspect);
+            host.Modding.UpdateModsFrame();
+        }
         if (_characters is not null)
         {
             _characters.Look = Meitou.Game.Rendering.Characters.PreviewLook.Of(host.WorldOptions.Post);
@@ -3469,8 +3495,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (feedbackShot)
         {
             _hud!.FeedbackPanel.ShotWithoutMenus = false;
-            var picture = _ctx.Readback(backbuffer);
-            for (int i = 3; i < picture.Length; i += 4) picture[i] = 255;
+            var picture = OpaquePixels(_ctx, backbuffer);
             host.FeedbackCapture.FeedbackCaptured(picture, backbuffer.Desc.Width, backbuffer.Desc.Height);
         }
     }
