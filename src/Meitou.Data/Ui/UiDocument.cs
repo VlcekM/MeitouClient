@@ -86,6 +86,11 @@ public sealed partial class UiBindings
     /// </summary>
     public Dictionary<MyGuiWidget, UiRect> RelativePositions { get; } = [];
     /// <summary>
+    /// Rectangles in pixels from the top-left corner of the widget's parent as it is placed now (a window's direct child: of its inside), by
+    /// widget name: the widget follows its window when that is dragged. <see cref="Positions"/> of the same name comes first.
+    /// </summary>
+    public Dictionary<string, UiRect> LocalPositions { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The selected tab of each TabControl, by widget name; 0 when unset.
     /// </summary>
     public Dictionary<string, int> SelectedTabs { get; } = new(StringComparer.Ordinal);
@@ -254,7 +259,8 @@ public static partial class MyGuiPresentation
     /// <summary>
     /// A widget's screen rectangle as MyGUI's history of it gives (docs/formats/mygui.md "Align and pixel rounding"): its rectangle when made
     /// (<see cref="MadeRect"/>) aligned by its parent's sizes since, in whole pixels when the parents are, unless the code placed it (bound
-    /// <see cref="UiBindings.Positions"/> as given, or <see cref="UiBindings.RelativePositions"/> in the parent's size now as
+    /// <see cref="UiBindings.Positions"/> as given, <see cref="UiBindings.LocalPositions"/> from the parent's corner now, or
+    /// <see cref="UiBindings.RelativePositions"/> in the parent's size now as
     /// <c>Widget::setRealCoord</c> converts them; <see cref="MadeAt"/>).
     /// </summary>
     static UiPlaced Place(UiBindings bindings, MyGuiWidget w, Dictionary<string, string> props, UiParent parent)
@@ -267,6 +273,8 @@ public static partial class MyGuiPresentation
 
         if (bindings.Positions.TryGetValue(w.Name, out var positioned))
             return MadeAt(placed, positioned, bindings.MadeSizes.TryGetValue(w.Name, out var size) ? size : null);
+        if (bindings.LocalPositions.Count > 0 && bindings.LocalPositions.TryGetValue(w.Name, out var local))
+            return MadeAt(placed, new(chain.Parent.X + local.X, chain.Parent.Y + local.Y, local.Width, local.Height), null);
         if (bindings.RelativePositions.TryGetValue(w, out var relative)) return MadeAt(placed, relative.RelativeTo(chain.Parent, true), null);
 
         return placed;

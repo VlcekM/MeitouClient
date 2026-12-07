@@ -997,6 +997,24 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Puts the item record <paramref name="record"/> (a weapon, crossbow, armour, item, container, limb replacement or map item record's string
+    /// id) under <paramref name="category"/> and <paramref name="subCategory"/> ("" none) in the debug menu's item picker (docs/modding.md
+    /// "Item picker categories"), in place of the game's grouping by record type and <c>item function</c>; nothing else reads it. The names are
+    /// shown as given: the mod translates them. A category no game category has is listed after the game's, in the order the mods first name
+    /// them; several mods may share one by its name. A record named again (by this or a later mod) takes the later answer. A record the picker
+    /// does not offer is left out as before.
+    /// </summary>
+    public void AddItemPickerCategory(string record, string category, string subCategory = "")
+    {
+        CheckOpen();
+        ArgumentException.ThrowIfNullOrWhiteSpace(record);
+        ArgumentException.ThrowIfNullOrWhiteSpace(category);
+        ArgumentNullException.ThrowIfNull(subCategory);
+        // The picker joins a category and its sub-category with a bar in its row ids.
+        Pending.Objects.AddItemCategory(record, category.Trim().Replace('|', '/'), subCategory.Trim().Replace('|', '/'));
+    }
+
+    /// <summary>
     /// The particle system of the ground's own dust at <paramref name="at"/> (docs/modding.md "Ground effects"), what a footstep there kicks up,
     /// to play as any effect (<see cref="PlayEffect(string, EffectAnchor, float, System.Numerics.Vector3?)"/>, its anchor
     /// <see cref="EffectAnchor.Lit"/>). Null under water, on a building's floor, where the ground has none, or with the Dry ground effect off.

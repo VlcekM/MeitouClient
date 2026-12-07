@@ -1019,6 +1019,7 @@ sealed partial class PlayerInterface
         Production.ShareShownMachines();
         TradeWindows.SyncLootScreen();
         InventoryWindows.SyncPinnedInventories();
+        ModWindowSlots.Sync();
         TradeWindows.SyncInventoryLayouts();
         InventoryWindows.SyncLimbsScreen();
         DialogueWindow.SyncDialogueScreen();

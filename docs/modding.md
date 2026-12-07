@@ -1493,6 +1493,25 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="mod-containers"></a>**Mod containers:** a system implementing `IContainerSource` answers `Container(world, key)` (a fixture with
   contents) for keys of its own. Orders and windows reach such a container as any other. `Reaches(world, slot, key)` lets a character open it
   without walking (one seated in the carrier).
+- <a id="container-sections"></a>**Container sections:** `IContainerSource.Sections(world, key)` names the sections a mod's container has
+  beside its main grid: `ContainerSection(name, width, height)`, the places a [mod window's item slots](#item-slots) show. The declaration
+  alone gives a section's size; the `Inventory`'s own width and height are its main grid's (0 x 0 for a container of slots only). A section
+  holds one item, one unit, of a footprint up to its size: one of the container's items (`Contents.Items`) with `Section` the name, upright
+  (`Rotated` false) at cell 0, 0; dropping an accepted item on it swaps, as on an equipment slot. A mod that puts items in itself keeps to
+  this. The game's own paths (the container window, its right clicks, Arrange, returns) use only the main grid and never show or take a
+  section's item. `Refuses(world, in ContainerSectionAsk)` is the rule: the tick, key, section, item, moving character, `Use`
+  (`StorageUse.Put` or `Take`) and the answer so far; null allows, a text refuses and is posted as the game's refusals are, "" refuses
+  silently. Every container source is asked in system order about every mod container's sections, each handed the answer before it (return
+  `ask.Refusal` to leave it). Asked wherever the player moves an item by hand: a lift (Take), a placement (Put; Take for the item a swap takes
+  out), and each published frame for the preview of the item on the mouse (`Preview`: nothing moves). Occupancy and the footprint are the
+  engine's: the rule decides only whether the item may go in or out. A throw keeps the answer and disables that source's rule for
+  the world (hashed); a preview's throw only keeps the answer. The mover must have an inventory and stand within 60 of the fixture's
+  `Position`, or `Reaches` it ("Out of trading range."); the container need not be open. An item on the mouse goes back when its container or
+  section is gone; one whose place was taken goes to its mover's inventory, else the main grid, else the ground. Dropping on the ground
+  needs the fixture's `Owner` to be the player's faction, as for any container. Item moves have no observer: a mod compares its inventory in
+  its own phase. `ContainerSave.Write(inventory)` keeps each item's section; `ContainerSave.Read(text, inventory, factory, factionOf, sections)`
+  puts the items of the listed sections back into them (the four-argument `Read` puts all into `main`). **Observed** (2026-12-07, macOS Metal,
+  a scratch mod with six sections, Meitou and Faithful interface): drags in and out, swap, both refusals, a drop on the ground.
 - <a id="ground-items"></a>**Ground items:** `World.GroundItems.Move(id, position, rotation)` moves a lying world item in place without picking it
   up and dropping it again (keeping its id, stack and ownership, with no fall animation; for moving platforms, conveyor belts, vehicles, carts or
   tidying mods). `World.GroundItems.Move(ReadOnlySpan<GroundItemMove>)` moves many items in one batch, bumping `GroundItems.Revision` once when at
@@ -1557,7 +1576,26 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
-  `CloseWindow` and `IsWindowOpen` work it; a throw closes it.
+  `CloseWindow` and `IsWindowOpen` work it; a throw closes it. In `bind`, `bind.Place(name, x, y, width, height)` puts the layout widget of
+  that name at a rectangle in layout pixels (UI scale 1) from the top-left corner of its parent widget (a window's direct child: of the
+  window's inside), whatever the layout says: it follows the window when dragged and the UI scale (`UiBindings.LocalPositions`; `Positions`
+  are screen rectangles and `RelativePositions` are keyed by widget instances, which a registered layout does not keep). `bind.Hide(name)`
+  leaves a widget out, so a layout holding a pool of rows, frames or labels shows the ones placed. `bind.TextSize(text, font, textScale)`
+  measures a line in a font resource (default the standard text's), in layout pixels. `bind.Line(new UiWindowLine(from, to, colour) { Width,
+  Anchor })` draws a straight line over the layout's widgets and under the item slots, from the window's or `Anchor`'s corner.
+  **Observed** (2026-12-07, macOS Metal, a scratch mod): placed and hidden pooled widgets and lines following a dragged window.
+- <a id="item-slots"></a>**Item slots:** in a window's `bind`, `bind.ItemSlot(new UiItemSlot(key, section, x, y) { Anchor, Cell, Tint, Frame,
+  FrameWidth })` shows a [container section](#container-sections) as a slot, declared again at each binding (any number, changing with what
+  the window shows). `x`, `y`: its top-left in layout pixels (UI scale 1) from the window's top-left, or from the layout widget `Anchor`
+  names. Its size is the section's in cells of `Cell` layout pixels (0: the game's cell, `bind.ItemCell`, 25 in the stock game); its item is
+  drawn centred at that size, an item on the mouse at the game's. It is drawn with the game's slot skin, item cell and item tooltip; `Tint`
+  (RGBA) is laid over the cells while empty and `Frame` (RGBA, `FrameWidth` 2) is a border outside them, for a slot that must be filled. A
+  caption or a panel behind a slot is a layout widget placed with `bind.Place`. The item moves by drag and drop as in the inventory windows,
+  to and from any item window, a character in the world or the ground, with the placement highlight where the section takes the held item
+  (the world's answer, a frame or two late); a right click on it or with a slot window open does what it does in the game. The mover is the
+  inventory window's character, else the first selected; with neither nothing moves. The world publishes the shown containers' sections
+  (`WorldSnapshot.ContainerSections`) one snapshot after a slot is first declared. Mod windows are MyGUI windows in both interface modes; a
+  native panel (`MeitouUi.AddPanel`) has no slots.
 - <a id="ground-effects"></a>**Ground effects:** `GroundEffect(point)` names the particle system of the ground's own dust there, what a
   footstep on that ground kicks up (null under water, on a building's floor, where the ground has none, or with the Dry ground effect off). A
   mod plays it as any effect (`PlayEffect`), on an anchor with `.Lit()`: the particles are then lit by the scene as dust and spray are, not by
@@ -1736,6 +1774,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   order (the rest left out, logged once per extension). The source gets the same `UiBuildingContext` as the buttons and the same rules (host thread, possibly every frame, cheap, never
   touches the world); bars show state and have no press. A source that throws, or returns a bar without a name, is logged once and dropped
   for the session. Engine API, not in the original.
+- <a id="item-picker-categories"></a>**Item picker categories:** `AddItemPickerCategory(record, category, subCategory = "")` puts an item
+  record under a category and sub-category of the mod's in the debug menu's item picker (F10, Items), in place of the game's grouping by
+  record type and `item function`; nothing else reads it (traders, the item's behaviour and the exports keep `item function`). The names
+  are shown as given (the mod translates them; a `|` becomes `/`). New categories follow the game's in the order first named, several
+  mods share one by name, and a record named again takes the later answer. **Observed** (2026-12-07, a scratch mod: a category with two
+  sub-categories and a record without one).
+- **Rendered item icons:** an item whose record has `auto icon image` and a `mesh` but no `material` is drawn with the mesh's first
+  submesh's script material for every submesh (diffuse, normal map, `diffuse vertexcolour`), back faces culled: the triangles must wind
+  counter-clockwise seen from their normals' side, as the game's meshes do. A mesh wound the other way is lit from behind and comes out
+  black, though the world's mod meshes (`context.Meshes.Draw`), which are not culled, show it right. **Verified** (2026-12-07: a mod's
+  meshes whose every triangle wound clockwise against its normal drew black; the same meshes with the index order reversed drew lit and
+  textured, `meitou-tools icons`). **Observed** (same day, three sessions): these icons were drawn again in each session and none was in the
+  data folder's saved `icons`, so a changed mesh shows at the next start.
 - **Item tooltip lines:** in `Register`, `registration.AddItemTooltipLines(context => lines)` adds `UiItemTooltipLine`s (a label and an
   optional value) to an item's tooltip, after the game's own rows and before the record's description. The source gets `UiItemTooltipContext`:
   the item's record string id, name, code-mod tag (`ItemInstance.ModTag`, so a mod shows what it keeps on the item: a condition, rolled
@@ -2684,13 +2735,15 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   Harmony update that rewords it needs the rule checked. A throwing `Prepare`, `TargetMethod` or transpiler is wrapped the same way but comes
   from the mod (a `TargetInvocationException` over the mod's fault) and keeps its own notice; so does a parameter of a changed type ("The
   boxed value cannot have the requested type").
-- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (6); otherwise the mod is refused at load with a
+- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (8); otherwise the mod is refused at load with a
   message. 2 added `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion`, `ModContext.Dependency<T>` and
   `IModDependents`. 3 added the chooser surface ("Chooser goals and jobs", `World.GiveOrder`) and removed `CharacterCold.Engaged`,
   `AiMind.Engine` / `EngineGoals` and `HoldPlatoon`'s in-world hold, so a mod on that surface declares 3 and an older game refuses it at load.
   4 added the [carrier](#carriers) hooks and the mods' [moving meshes](#moving-meshes), [sounds](#generated-sounds), [world
   objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
-  patches](#terrain-patches). 6 added the [map patches](#map-patches).
+  patches](#terrain-patches). 6 added the [map patches](#map-patches). 7 added the native HUD's `ModContext.MeitouUi`
+  ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows and [item
+  picker categories](#item-picker-categories).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

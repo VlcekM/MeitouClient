@@ -28,9 +28,11 @@ sealed record DebugItemQuality(string Label, int Quality, DebugWeaponGrade? Exac
 
 /// <summary>
 /// The item records of the game data for the debug menu's item picker (docs/game/ui-input.md "Debug menu"), grouped by record type and then by the
-/// record's own category field (docs/formats/fcs-mod.md "Item categories"), and the qualities each kind of item can be placed at.
+/// record's own category field (docs/formats/fcs-mod.md "Item categories"), and the qualities each kind of item can be placed at. A record a
+/// code mod gave a category of its own (<see cref="Modding.ModContext.AddItemPickerCategory"/>, read from <paramref name="mods"/> when the
+/// entries are made) stands under that instead.
 /// </summary>
-sealed class DebugItemCatalog
+sealed class DebugItemCatalog(Func<Modding.ModObjects?> mods)
 {
     #region Categories
 
@@ -156,6 +158,11 @@ sealed class DebugItemCatalog
     List<DebugItemEntry> _entries = [];
 
     /// <summary>
+    /// The category names in the order shown, as of the last <see cref="Entries"/>: the game's, then the mods' own.
+    /// </summary>
+    List<string> _groupNames = [.. Groups.Select(g => g.Group)];
+
+    /// <summary>
     /// The entries by string id.
     /// </summary>
     Dictionary<string, DebugItemEntry> _byId = [];
@@ -168,14 +175,24 @@ sealed class DebugItemCatalog
         if (ReferenceEquals(_database, db)) return _entries;
 
         _database = db;
+        var given = mods()?.ItemCategories();
+        _groupNames = [.. Groups.Select(g => g.Group).Concat(mods()?.ItemCategoryNames() ?? []).Distinct(StringComparer.Ordinal)];
         _entries = [.. db.Records.Values
             .Where(Include)
-            .Select(r => new DebugItemEntry(r.StringId, r.Name, r.Type, GroupOf(r.Type), SubOf(r)))
+            .Select(r => EntryOf(r, given))
             .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.Id, StringComparer.Ordinal)];
         _byId = _entries.ToDictionary(e => e.Id);
         return _entries;
     }
+
+    /// <summary>
+    /// The entry of record <paramref name="r"/>: under the category a code mod gave it (<paramref name="given"/>), else the game's grouping.
+    /// </summary>
+    static DebugItemEntry EntryOf(GameRecord r, Dictionary<string, (string Category, string Sub)>? given) =>
+        given is not null && given.TryGetValue(r.StringId, out var own)
+            ? new DebugItemEntry(r.StringId, r.Name, r.Type, own.Category, own.Sub)
+            : new DebugItemEntry(r.StringId, r.Name, r.Type, GroupOf(r.Type), SubOf(r));
 
     /// <summary>
     /// The entry of a string id; null when there is none.
@@ -208,9 +225,13 @@ sealed class DebugItemCatalog
         Entries(db).Where(e => e.Name.Contains(text, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// The category names in the order shown.
+    /// The category names of <paramref name="db"/>'s entries in the order shown.
     /// </summary>
-    public static IEnumerable<string> GroupNames => Groups.Select(g => g.Group);
+    public IReadOnlyList<string> GroupNames(GameDatabase db)
+    {
+        Entries(db);
+        return _groupNames;
+    }
 
     /// <summary>
     /// The category name of a record type.

@@ -57,7 +57,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// <summary>
     /// The item catalog of the game data.
     /// </summary>
-    readonly DebugItemCatalog _catalog = new();
+    readonly DebugItemCatalog _catalog = new(() => player.ModObjects);
 
     /// <summary>
     /// The window's top left corner and size in pixels, made when it opens.
@@ -518,7 +518,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
         if (ReferenceEquals(_categoriesFor, data.Db)) return _categories;
 
         var rows = new List<UiListItem>();
-        foreach (string group in DebugItemCatalog.GroupNames)
+        foreach (string group in _catalog.GroupNames(data.Db))
         {
             if (!_catalog.InCategory(data.Db, group, null).Any()) continue;
 

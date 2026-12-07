@@ -27,6 +27,12 @@ public sealed partial class UiPainter : IDisposable
     internal const string CaptionOnlyProperty = "CaptionOnly";
 
     /// <summary>
+    /// The type of a control drawn as a straight line: from <see cref="LineFrom"/> to <see cref="LineTo"/> (properties, each <c>x y</c> in
+    /// screen pixels), <see cref="LineWidth"/> pixels wide, in its background colour; its bounds are the line's box, for clipping.
+    /// </summary>
+    internal const string LineType = "Line", LineFrom = "LineFrom", LineTo = "LineTo", LineWidth = "LineWidth";
+
+    /// <summary>
     /// A control property (pixels): the smallest its caption is drawn, in place of the frame's minimum text size; a code mod's character panel line
     /// drawn smaller than the HUD's text takes it (<c>UiCharacterLine.TextScale</c>).
     /// </summary>
@@ -681,6 +687,12 @@ public sealed partial class UiPainter : IDisposable
             return;
         }
 
+        if (c.Type == LineType)
+        {
+            PaintLine(c, clip, width, height, pass);
+            return;
+        }
+
         PaintBackground(c, b, clip, mouse, active, width, height, pass);
         PaintImage(c, b, clip, width, height, pass);
         PaintSkin(c, b, clip, widgetState, width, height, pass);
@@ -688,6 +700,19 @@ public sealed partial class UiPainter : IDisposable
             _overlay.Rect(b.X + 4, b.Y + b.Height - 4, b.X + b.Width - 4, b.Y + b.Height - 2, accent);
         _overlay.Flush(width, height, clip, pass);
         PaintCaption(c, b, clip, widgetState, width, height, minimumTextPixels, pass);
+    }
+
+    /// <summary>
+    /// A <see cref="LineType"/> control: the segment between its two points in its background colour.
+    /// </summary>
+    void PaintLine(UiControl c, UiRect clip, int width, int height, DebugOverlay.OverlayPass pass)
+    {
+        var from = UiRect.Parse(c.Properties.GetValueOrDefault(LineFrom) + " 0 0");
+        var to = UiRect.Parse(c.Properties.GetValueOrDefault(LineTo) + " 0 0");
+        float.TryParse(c.Properties.GetValueOrDefault(LineWidth), NumberStyles.Float, CultureInfo.InvariantCulture, out float thickness);
+        var colour = c.Background with { W = c.Background.W * Alpha(c.Properties) };
+        _overlay.Line(from.X, from.Y, to.X, to.Y, MathF.Max(1, thickness), colour);
+        _overlay.Flush(width, height, clip, pass);
     }
 
     /// <summary>

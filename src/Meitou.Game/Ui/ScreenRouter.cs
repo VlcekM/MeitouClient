@@ -293,6 +293,7 @@ sealed class ScreenRouter(PlayerInterface player)
             return;
         }
 
+        player.ModWindowSlots.AddContent(id, controls);
         if (AddFrontendContent(id, controls) || AddFeatureContent(id, controls)) return;
 
         // The bag window has no caption buttons (the vanilla screenshot): OPEN BAG closes it.

@@ -1277,6 +1277,10 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public long MachinesVersion { get; init; }
     /// <summary>
+    /// The sections of the mod containers the open mod windows show (<see cref="Items.ShowContainers"/>); empty while none is shown.
+    /// </summary>
+    public IReadOnlyList<Items.ContainerView> ContainerSections { get; init; } = [];
+    /// <summary>
     /// The player's research: levels, queue, rate and what may be queued.
     /// </summary>
     public Production.ResearchSnapshot Research { get; init; } = Production.ResearchSnapshot.Empty;

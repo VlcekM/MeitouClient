@@ -177,6 +177,10 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 player.InventoryShown.Clear();
                 player.InventoryShown.AddRange(show.Targets);
                 break;
+            case Items.ShowContainers show:
+                player.ShownContainers.Clear();
+                player.ShownContainers.AddRange(show.Sites);
+                break;
             case Items.OpenContainerOrder open:
                 ContainerAccess.OpenContainerInput(world, open, _pickUps);
                 break;
