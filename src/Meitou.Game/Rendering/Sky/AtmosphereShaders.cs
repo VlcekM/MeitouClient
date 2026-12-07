@@ -870,7 +870,7 @@ static class AtmosphereShaders
                 // the surface target stores, so the lamps' traced shadows take back what was given); it joins the rest after the mods' hooks.
                 bool linear = uLightModel.y > 0.5;
                 lampModel = linear ? uLightModel : vec4(uLightModel.x, 0.0, 0.0, 0.0);
-                lampLight(world, n, v, a, a2, lampDiffuse, lampSpecular);
+                lampLight(world, n, v, a, a2, specColour, fresnelDiffuse, lampDiffuse, lampSpecular);
                 lampModel = vec4(0.0);
                 vec3 lampAlbedo = linear ? lightDecode(albedo) : albedo;
                 if (linear) lampLinear = lampAlbedo * lampDiffuse + lampSpecular;

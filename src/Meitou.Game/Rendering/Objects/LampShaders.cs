@@ -155,7 +155,7 @@ static class LampShaders
 
     /// <summary>
     /// The lamp functions (the class summary's inputs and switches): the game's attenuation, and <c>lampLight</c>, which adds the lamps around a
-    /// surface point like the sun.
+    /// surface point like the sun, with the surface's specular colour (<c>kenshiLight</c>) or a dielectric's (its shorter overload).
     /// </summary>
     public const string Lighting = """
         #ifndef LAMP_VISIBILITY
@@ -183,7 +183,9 @@ static class LampShaders
         vec3 lightDecode(vec3 encoded) { return sign(encoded) * pow(abs(encoded), vec3(2.2)); }
         vec3 lightEncode(vec3 light) { return sign(light) * pow(abs(light), vec3(1.0 / 2.2)); }
         // The lamps around a surface point, added like the sun (diffuse to be multiplied by the albedo, and the specular), unshadowed as in the game.
-        void lampLight(vec3 world, vec3 n, vec3 v, float a, float a2, inout vec3 diffuse, inout vec3 specular)
+        // specColour: the surface's specular colour (F0), fresnelDiffuse the diffuse's share, as the sun's (deferred.hlsl light_fs: a metal's F0 is its
+        // albedo, CalcPunctualLight's diffuse takes FresnelDiffuse of it).
+        void lampLight(vec3 world, vec3 n, vec3 v, float a, float a2, vec3 specColour, float fresnelDiffuse, inout vec3 diffuse, inout vec3 specular)
         {
             ivec2 cell = ivec2(floor((world.xz - uLightGrid.xy) / uLightGrid.z));
             int cells = int(uLightGrid.w);
@@ -252,7 +254,7 @@ static class LampShaders
                 if (tuned) radiance *= pow(max(lampNl * shape, 1e-6), lampModel.z - 1.0);
                 float seen = LAMP_VISIBILITY(world, n, toLamp, edges, uint(s2.w));
                 radiance *= tuned ? pow(seen, lampModel.z) : seen;
-                diffuse += 3.14159265358979 * diffuseNl * radiance * LAMP_DIFFUSE;
+                diffuse += 3.14159265358979 * diffuseNl * radiance * fresnelDiffuse;
                 #ifndef LAMP_DIFFUSE_ONLY
                 vec3 h = normalize(v + l);
                 float nh = clamp(dot(n, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
@@ -262,9 +264,15 @@ static class LampShaders
                 float k2 = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k2 * k2) + k2 * k2);
                 // lampModel.x: the specular made consistent with the diffuse (Sky.LightModel.SpecularNormalisation).
                 float norm = lampModel.x > 0.5 ? LIGHT_SPECULAR_NORM : 1.0;
-                specular += radiance * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979 * norm;
+                vec3 glint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
+                specular += radiance * glint / 3.14159265358979 * norm;
                 #endif
             }
+        }
+        // A dielectric's lamps (F0 0.04): the probes, the particles, the lamp shadows' rebuilt light.
+        void lampLight(vec3 world, vec3 n, vec3 v, float a, float a2, inout vec3 diffuse, inout vec3 specular)
+        {
+            lampLight(world, n, v, a, a2, vec3(0.04), LAMP_DIFFUSE, diffuse, specular);
         }
 
         """;

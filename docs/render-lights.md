@@ -37,8 +37,13 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
 
   `uLightGrid` holds the grid's corner, its cell size and its cells per side. Its w is 0 when there is nothing to draw, and then the
   shaders skip the lamps entirely.
-- **Shading.** `kenshiLight` adds every light of the pixel's cell, lit the way the sun is: diffuse `π · N·L · radiance · 0.96` times the
-  albedo, plus the same GGX specular as the sun's. Here `radiance = colour · power · Attenuation(d, radius) [· SpotFactor]`, with the
+- **Shading.** `kenshiLight` adds every light of the pixel's cell, lit the way the sun is: diffuse `π · N·L · radiance · FresnelDiffuse` times
+  the albedo, plus the same GGX specular as the sun's, with the surface's specular colour as F0 (`specColour`: 0.04 on a dielectric, the albedo
+  on a metal). **Verified** against the game's `deferred.hlsl` `light_fs`: `specColor = lerp(dielectric_spec, albedo, metalness)`, albedo
+  to black by metalness, `CalcPunctualLight(..., specColor, lightColor)`, whose diffuse is `FresnelDiffuse(specColor)` = 1 − its mean and
+  specular `LightingFuncGGX_OPT3` `F0 · vis + (1 − F0) · Fb · vis`; **Observed** (a new game at the Hub at 01:00, a stripped Skeleton beside a
+  placed City Lamp Post, before and after: only its metal's lamp-facing edges change, brighter). The probe trace, the particles and the lamp shadows' rebuilt light keep a
+  dielectric's (0.04, 0.96). Here `radiance = colour · power · Attenuation(d, radius) [· SpotFactor]`, with the
   game's attenuation and spot cone (`WorldLights.Attenuation` / `SpotFactor`, ported to GLSL). There are no shadows, as in the game, unless the [`lampshadows`](#traced-lamp-shadows) switch is on.
   - **Lamp warmth** (`lampwarmth` switch, Meitou, default, on the Advanced page; `LampWarmth`). Faithful: the LIGHT `diffuse` as is. Meitou: a lamp whose blue is its
     weakest channel and whose green is above 0.808 of its red (the torches' FFCE5E ratio) has its green lowered halfway to that ratio, and its blue by
