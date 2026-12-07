@@ -156,6 +156,9 @@ characters round its owner and tests each as a circle (its footprint radius plus
   movement update `FUN_14065ffa0` calls `FUN_140147fd0` in each of its movement branches (the path one only for a character near the camera, `+0x1a9`, else
   `FUN_140148ac0`, not read), so each agent puts itself out of the bodies it overlaps by the overlap, and one walking into another puts itself back out.
   **Observed** (#1585, the original): a Bonedog run to one spot with its owner stops behind or beside her and neither drifts.
+  **Observed** (#2115 save, two skeletons with backpacks; the original 1.0.65 through the harness and Meitou's probe): saved 7.1 apart, both
+  part to 8.0 (two radii of 4) standing; two moved to one point end 7.98-8.02 apart in the original, 8.01 in Meitou. Their backpacks overlap at
+  that gap in both, so bodies drawn wider than the footprint look merged.
 - **Observed**: a living character is a `PhysicsHullT` box ("hull size X/Y/Z" of the race, `FUN_140661a70` -> `FUN_1404ccb50`), a kinematic PhysX actor in group 0 that rays hit
   ([combat](combat.md#line-of-fire-and-the-hit-shape)); a ragdoll's
   shapes are group 3/4, which skip groups 0 and 1 ([ragdolls](ragdolls.md#collision-groups)). Nothing found makes a body physically stop a walker, and the root-motion step goes through the same agent.

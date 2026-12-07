@@ -210,6 +210,14 @@ Meitou uses `CharacterFacts.Down` for the owner in `TakeCode` and the thief in b
 **Verified** by `CrimeTests` (carried civilian / bandit, right click / drag / give) and `TheftContainersTests` (carried / knocked-out thief,
 container / character, pending crime preserved without a caught result).
 
+What a caught thief meets is the watcher's event-8 dialogue, not the roll. **Verified** (`meitou-tools record` / `probe talk` on the base load
+order): the skeletons' root `Steal from skeleton` (41882-Dialogue.mod, monologue, `repetition limit` 6 = 0.33 h, global per line) needs the thief
+not of an animals-only squad, not in combat, not running, not knocked out and in talking range (same floor, 260); its line "Thief." runs DA 6 and
+DA 33. So a thief caught again within 0.33 h of the last "Thief.", or out of those conditions, is told nothing and not attacked. A crawling thief
+(a leg down or a stump) is talked to but not fought: DA 6's Assault row ends on state 7 `isTargetDown`, true for a crawler, and the chooser leaves
+crippled candidates out ([combat](combat.md#crippled-flag)), so the watcher only runs to it (DA 33's order 67) and stands (**Observed** with a
+probe on #2121's save: the same watcher fights the thief once its leg is restored).
+
 Witnesses must be eligible and care about victim for theft/fencing/looting/kidnapping;
 assault/murder have separate branches. Ordinary witness reacts; only police-like witness with
 faction+0x40 books bounty. Kind7 is a squad-level suspect tag, not a faction relation event.
