@@ -371,7 +371,7 @@ public sealed partial class FirstAidSystem
     /// <c>FUN_14059a670</c> (same NPC class unless bandits, or allied); a prisoner needs a cage of the medic's faction and not to be a slave; a
     /// chained slave of the medic's faction counts too. Same building and town; a patient another medic works on is skipped. Meitou-only: a player
     /// medic with Heal Neutrals takes any free downed stranger not carried by an enemy, with Heal All enemies too.</item>
-    /// <item><b>The squad's chained slaves</b> in sight (<see cref="SquadSlave"/>), <b>carried</b> patients of the medic's faction (outdoors), then
+    /// <item><b>The squad's chained slaves</b> in sight (<see cref="SquadSlave"/>), <b>carried</b> patients of the medic's faction (only while the medic is in no town), then
     /// <b>prisoners in the cages</b> of the medic's faction in its place at a flat 0.25. Meitou-only: a player medic with
     /// <see cref="SquadAi.SkipCarried"/> skips a carried patient of a faction that is neither its own nor allied.</item>
     /// </list>
@@ -419,8 +419,8 @@ public sealed partial class FirstAidSystem
         // Pass 3: the squad's own chained slaves in sight.
         SquadSlaves(look, taken, ref best, ref bestScore);
 
-        // Pass 4: someone of its faction carries a patient, outdoors only.
-        if (best < 0 && world.Sight.PlaceOf(i) < 0) CarriedPatients(look, healCarried, ref best, ref bestScore);
+        // Pass 4: someone of its faction carries a patient, only while the medic's current town (vfunc 0x78, its status town) is none.
+        if (best < 0 && cold.StatusTown.IsNone) CarriedPatients(look, healCarried, ref best, ref bestScore);
 
         // Pass 5 (FUN_14099f690, Verified): in its squad's home building (its location, on top included), the prisoners in that building's cages,
         // flat weight; no other test on them.
@@ -725,7 +725,7 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
-    /// Pass 4, the patients someone of the medic's faction carries (the caller holds it to outdoors); without <paramref name="healCarried"/>
+    /// Pass 4, the patients someone of the medic's faction carries (the caller holds it to a medic in no town); without <paramref name="healCarried"/>
     /// (Meitou-only, <see cref="SquadAi.SkipCarried"/> set) only those of its own or an allied faction.
     /// </summary>
     void CarriedPatients(in MedicLook look, bool healCarried, ref int best, ref float bestScore)
