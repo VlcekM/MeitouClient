@@ -530,6 +530,7 @@ sealed class InventoryWindows(PlayerInterface player)
         Lift? lift = control.Properties.TryGetValue("TradeItem", out var stockIndex) ? StockLift(stockIndex)
             : control.Properties.TryGetValue("MachineItem", out var raw) ? MachineLift(screen, raw)
             : control.Properties.TryGetValue("InventoryItem", out var index) ? InventoryLift(screen, index)
+            : control.Properties.TryGetValue(ModWindowSlots.ItemProperty, out var slotItem) ? SlotLift(screen, slotItem)
             : null;
         if (lift is not { } chosen) return false;
 
@@ -652,6 +653,22 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// An item of a mod window's slot (<see cref="ModWindowSlots"/>), taken by the inventory's or the selected character.
+    /// </summary>
+    Lift? SlotLift(string screen, string code)
+    {
+        if (player.ModWindowSlots.ItemOf(screen, code) is not var (slot, item)
+            || (InventoryOwner() ?? player.Selected().FirstOrDefault()) is not { } who)
+        {
+            return null;
+        }
+
+        var window = ItemOwner.AtSite(slot.Slot.Site);
+        var view = View(item.Record, item.Name, item.Material, item.Quantity, item.Width, item.Height, item.Charge, window, item.Rotated);
+        return new(ModWindowSlots.LiftCode(item.Index), window, who.Id, InventoryItemToken.Of(item), view);
+    }
+
+    /// <summary>
     /// An item of a character window (a loot window's taken by the looter) that may be moved: a grid, slot or limb item.
     /// </summary>
     Lift? InventoryLift(string screen, string index)
@@ -741,6 +758,7 @@ sealed class InventoryWindows(PlayerInterface player)
         var topLeft = p - _heldGrab * cell;
         var centre = topLeft + new Vector2(h.Width, h.Height) * cell / 2;
         if ((player.FaithfulScreens.HitTest(p) ?? player.FaithfulScreens.HitTest(centre)) is not { } over) return none;
+        if (player.ModWindowSlots.Has(over.Screen)) return SlotSpot(over.Screen, p) ?? none with { Kind = DropKind.Window };
         if (WindowOf(over.Screen) is not { } window) return none with { Kind = DropKind.Window };
 
         var controls = player.FaithfulScreens.LastFrame.FirstOrDefault(f => f.Id == over.Screen)?.Controls ?? [];
@@ -826,6 +844,15 @@ sealed class InventoryWindows(PlayerInterface player)
         int y = Math.Clamp((int)MathF.Round((topLeft.Y - b.Y) / ch), 0, Math.Max(0, rows - h.Height));
         return new(DropKind.Section, window, section, x, y, new(b.X + x * cw, b.Y + y * ch, h.Width * cw, h.Height * ch), slot.Clip, takes && fits);
     }
+
+    /// <summary>
+    /// The drop in the mod window slot under <paramref name="p"/> (<see cref="ModWindowSlots"/>), which takes the item whole as an equipment
+    /// slot; null with no slot there. It shows where the world says the section takes the held item (<see cref="ContainerSectionView.TakesHeld"/>).
+    /// </summary>
+    DropSpot? SlotSpot(string screen, Vector2 p) =>
+        player.ModWindowSlots.SlotAt(screen, p) is { } slot
+            ? new(DropKind.Section, ItemOwner.AtSite(slot.Slot.Site), slot.Slot.Section, 0, 0, slot.Bounds, slot.Clip, slot.View.TakesHeld)
+            : null;
 
     /// <summary>
     /// A section's size in cells; 0 x 0 for one that holds one item whatever its footprint (clothing, the bag slot, prosthetics, machine slots).
@@ -1129,9 +1156,10 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether an open item window or pinned inventory shows <paramref name="from"/>, the window the held item came from.
+    /// Whether an open item window, pinned inventory or mod window's slot shows <paramref name="from"/>, the window the held item came from.
     /// </summary>
-    bool SourceWindowOpen(ItemOwner from) => ItemScreens.Concat(PinnedInventories.Keys)
-        .Where(player.FaithfulScreens.IsOpen)
-        .Any(screen => WindowOf(screen) == from);
+    bool SourceWindowOpen(ItemOwner from) => player.ModWindowSlots.Shows(from)
+        || ItemScreens.Concat(PinnedInventories.Keys)
+            .Where(player.FaithfulScreens.IsOpen)
+            .Any(screen => WindowOf(screen) == from);
 }

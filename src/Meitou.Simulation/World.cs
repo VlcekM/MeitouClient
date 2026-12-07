@@ -257,7 +257,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers,
+            GroundItemMoveObservers, ContainerSectionRules,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -809,6 +809,11 @@ public sealed partial class World : IDisposable
     /// The systems asked how the player's characters may handle another character's inventory (<see cref="Carrying.IInventoryAccessFilter"/>).
     /// </summary>
     internal Carrying.InventoryAccessFilters InventoryAccessFilters { get; } = new();
+
+    /// <summary>
+    /// The container sources asked about moves in and out of the sections of mods' containers (<see cref="Items.IContainerSource.Refuses"/>).
+    /// </summary>
+    internal Items.ContainerSectionRules ContainerSectionRules { get; } = new();
     /// <summary>
     /// The systems asked to score the AI's job candidates (<see cref="Ai.IJobScoreFilter"/>).
     /// </summary>

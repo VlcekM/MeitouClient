@@ -48,10 +48,17 @@ sealed class ModWindows(PlayerInterface player)
 
         try
         {
-            window.Bind(new UiWindowBind(b, new Vector2(player.Width, player.Height), player.UiScale, v => HudPanels.SpeedText(v, player.SpeedUnit)));
+            var bind = new UiWindowBind(b, new Vector2(player.Width, player.Height), player.UiScale, v => HudPanels.SpeedText(v, player.SpeedUnit))
+            {
+                ItemCell = player.InventoryCell / player.UiScale,
+                Measure = player.ModWindowSlots.Measure,
+            };
+            window.Bind(bind);
+            player.ModWindowSlots.Declare(screen, bind.Slots, bind.Lines);
         }
         catch (Exception e)
         {
+            player.ModWindowSlots.Declare(screen, [], []);
             Faulted(window, screen, e);
         }
 

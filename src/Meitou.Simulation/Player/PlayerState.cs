@@ -188,6 +188,11 @@ public sealed class PlayerState
     public List<CharacterId> InventoryShown { get; } = [];
 
     /// <summary>
+    /// The mod containers whose sections the open mod windows show (<see cref="Items.ShowContainers"/>). Display only: not hashed and not saved.
+    /// </summary>
+    public List<string> ShownContainers { get; } = [];
+
+    /// <summary>
     /// Every selected character's inventory grid is published, not only the inventory window's (the dev console and the agent channel read the
     /// whole selection's). Set by the host each frame (any thread). Display only: not hashed and not saved.
     /// </summary>

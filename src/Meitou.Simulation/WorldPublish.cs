@@ -389,6 +389,7 @@ public sealed partial class World
                 ? [.. MachineViews(), container]
                 : MachineViews(),
             MachinesVersion = Machines.Version,
+            ContainerSections = Items.ContainerSections.Published(this),
             Research = _production?.ResearchView(this) ?? Production.ResearchSnapshot.Empty,
             Outposts = _production?.OutpostView(this) ?? [],
             OwnedTowns = _production?.OwnedTownsView(this) ?? [],
@@ -433,7 +434,11 @@ public sealed partial class World
             ? Crime.CrimeSystem.StealChanceOf(this, thief, Crime.StealSource.Of(f))
             : null;
         var population = SystemOf<PopulationSystem>()?.Data;
-        var storage = new InventoryView(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(grid.Items.Select(ContainerItem).ToArray()));
+        // A mod container's items in its own sections show in its mod's window, not in this grid; they keep their indices.
+        var sections = Items.ContainerSections.Of(this, id, out _);
+        var items = grid.Items.Select(ContainerItem);
+        if (sections.Count > 0) items = items.Where(view => !sections.Any(s => s.Name == grid.Items[view.Index].Section));
+        var storage = new InventoryView(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(items.ToArray()));
         return new Production.MachineSnapshot(id, f.RecordId, [], null, storage, null, 0, 0, 0) { IsContainer = true };
 
         // An item of the container, stolen for the container's owner faction as a storage's.

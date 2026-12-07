@@ -134,6 +134,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal ModWindows ModWindows => field ??= new(this);
     /// <summary>
+    /// The item slots of the code mods' windows (docs/modding.md "Item slots").
+    /// </summary>
+    internal ModWindowSlots ModWindowSlots => field ??= new(this);
+    /// <summary>
     /// Squad management (docs/game/ui-screens.md "Squads tab", the original's SquadManagementScreen).
     /// </summary>
     internal SquadPanel SquadWindows => field ??= new(this);

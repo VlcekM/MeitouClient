@@ -1,7 +1,8 @@
 namespace Meitou.Simulation.Items;
 
 /// <summary>
-/// What a character would do at a storage the game picks for it (<see cref="IStorageFilter"/>).
+/// What a character would do at a storage the game picks for it (<see cref="IStorageFilter"/>), or the player by hand at a section of a mod's
+/// container (<see cref="ContainerSectionAsk"/>).
 /// </summary>
 public enum StorageUse : byte
 {

@@ -17,6 +17,23 @@ public interface IContainerSource : ITickSystem
     /// in the carrier the storage is in); by default only by standing beside it.
     /// </summary>
     bool Reaches(World world, int slot, string site) => false;
+
+    /// <summary>
+    /// The named sections container <paramref name="site"/> (one of this source's) has beside its main grid (docs/modding.md "Container
+    /// sections"): the slots a mod window shows, which the player fills and empties by hand. None by default. A pure read, the same for a site
+    /// until its items are out of a section that goes.
+    /// </summary>
+    IReadOnlyList<ContainerSection> Sections(World world, string site) => [];
+
+    /// <summary>
+    /// Why the move <paramref name="ask"/> names, into or out of a section of a mod's container, may not be made: null allows it, a text refuses
+    /// it and is posted as the game's own refusals are, "" refuses it silently. Every source is asked, in system order, about every container's
+    /// sections (its own and other mods'), each handed the answer so far (<see cref="ContainerSectionAsk.Refusal"/>), which it returns to leave
+    /// it as it is. Asked wherever the player moves an item by hand: a lift, a placement (also for the item a swap takes out), and each
+    /// published frame for the preview of the item on the mouse (<see cref="ContainerSectionAsk.Preview"/>). A pure read of the ask and the
+    /// world.
+    /// </summary>
+    string? Refuses(World world, in ContainerSectionAsk ask) => ask.Refusal;
 }
 
 /// <summary>
