@@ -1453,7 +1453,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The character's world matrix: lowered by the body shape's lift, so a short body's feet stay on the ground (CharacterAsset.GroundOffset); an
+    /// The character's world matrix: lowered by its ground offset (CharacterAsset.GroundOffset, the original's body height for its shape); an
     /// animal scaled by its size (its node's scale). A carried body's whole rotation lowers it in its own frame (CharacterRigs.Placement, as the
     /// simulation poses its ragdoll).
     /// </summary>

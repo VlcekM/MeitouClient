@@ -473,7 +473,7 @@ internal sealed class CharacterAsset
     /// </summary>
     public bool Animal;
     /// <summary>
-    /// How far the body shape lifts the feet in the bind pose (negative: sinks them); the renderer lowers the character by it.
+    /// How far the character is drawn below its position (negative: above it), <see cref="CharacterPoseSetup.GroundOffset"/>.
     /// </summary>
     public float GroundOffset;
     /// <summary>
