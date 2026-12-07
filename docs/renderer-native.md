@@ -100,6 +100,14 @@ Metal keeps `discard`.
   With FSR every edge kept its render-resolution steps; with TAA edges were smooth.
 - **Unknown**: whether that driver renders the demote build correctly (no AMD hardware to test on), and why FSR did not accumulate there.
 
+### Unculled draws
+
+`CommandList.SetRaster` sets back-face culling just before it sets "no culling". **Observed** (#2094, Radeon RX 7600, AMD driver 26.8.1,
+two diagnostic builds reading targets back): with `vkCmdSetCullMode(NONE)` alone that driver went on culling back faces on some frames. The
+interior mask's unculled draw lost its eye-facing faces every other frame, and the interface layer stayed empty for frames in which about 80
+draws went into it (up to 359 of 599 frames in 10 seconds); with the culling set first, 0 empty frames in every 10 seconds measured, in the
+same run. Culled draws were never affected.
+
 ### Vertex bindings
 
 Each vertex attribute is a binding of its own: binding = location, the attribute at offset 0 of it, the stride the vertex's, and the buffer bound
