@@ -567,7 +567,7 @@ public sealed class CharacterAppearance
     {
         // Race: CHARACTER "race" overrides the body file's (fcs.def); RACE records are their own race.
         GameRecord? race = loadout?.Race ?? (record.Type == FcsRecordType.Race ? record : null);
-        race ??= Pick(db, character!.GetReferences("race"), random, r => r.Values.Value0);
+        race ??= Pick(db, CharacterGenerator.RaceCandidates(character!), random, r => r.Values.Value0);
         if (race is null && body?.RaceId is { } bodyRace) race = db.Find(bodyRace);
         if (race is null)
         {

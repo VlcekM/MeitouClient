@@ -20,16 +20,16 @@ namespace Meitou.Simulation.Bodies;
 sealed class CharacterAssembly(PopulationData data)
 {
     /// <summary>
-    /// The id of the race a CHARACTER record names: its first <c>race</c> reference with a positive count; null when it has none. An
+    /// The id of the race a CHARACTER record names: its first <c>race</c> reference with a positive count, else (a list whose counts are all 0) its first reference; null when it has none. An
     /// ANIMAL_CHARACTER: <see cref="CharacterAppearance.AnimalRaceId"/>.
     /// </summary>
     public static string? RaceId(GameRecord record)
     {
         if (record.Type == FcsRecordType.AnimalCharacter) return CharacterAppearance.AnimalRaceId(record);
 
-        foreach (var r in record.GetReferences("race"))
-            if (r.Values.Value0 > 0) return r.TargetStringId;
-        return null;
+        var candidates = CharacterGenerator.RaceCandidates(record);
+
+        return candidates.Count > 0 ? candidates[0].TargetStringId : null;
     }
 
     /// <summary>
