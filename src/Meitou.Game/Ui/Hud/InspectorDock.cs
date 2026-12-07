@@ -173,11 +173,23 @@ internal sealed class InspectorDock
             canvas.Input.RegisterHitArea(badgeR);
             canvas.Plate(badgeR, radius: 5f, dropShadow: true);
             canvas.KeyValueRow(new UiRect(badgeR.X + 12f * s, badgeR.Y, badgeR.Width - 24f * s, badgeR.Height),
-                statusLine.Label, statusLine.Value, canvas.Tokens.BadBright, 12f, statusLine.Tooltip);
+                statusLine.Label, statusLine.Value, canvas.Tokens.BadBright, 12f, BadgeTooltip(player, lead, statusLine));
             if (!badgeBelow) topCursorY = badgeR.Y;
         }
 
         LiveTopY = topCursorY;
+    }
+
+    /// <summary>
+    /// The badge's tooltip: the classic bounty panel's rows (each faction's bounty and crimes, or the status and slave rows) or a code mod's own status
+    /// tooltip, else the line's own.
+    /// </summary>
+    static string? BadgeTooltip(PlayerInterface player, CharacterSnapshot lead, PlayerInterface.HudLine statusLine)
+    {
+        var rows = player.TooltipRuntime.BountyPanelRows(lead);
+        string? text = statusLine.Tooltip ?? (rows is null ? player.ModOwnStatus(lead)?.Tooltip : null);
+
+        return FormatTooltip(text, rows);
     }
 
     /// <summary>
