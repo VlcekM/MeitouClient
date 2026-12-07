@@ -141,10 +141,16 @@ public class HeldDeadPlatoonLoadTests
 
             Assert.NotEmpty(saved.Characters);
 
+            var trace = new TownLifecycleTrace();
+            c.AddSystem(trace);
             SaveLoader.Load(c, save, data);
+            c.TellReady(true);
+            Assert.Empty(trace.Events);
             c.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = c.Tick });
 
             Assert.True(PrepareInBackground(c), "the loading screen never finished");
+            var visit = Assert.Single(trace.Events);
+            Assert.Equal((true, "inst", c.Tick, Environment.CurrentManagedThreadId), (visit.Loaded, visit.Placement, visit.Tick, visit.Thread));
 
             var held = c.Platoons.All.Single(p => p.Saved?.Name == name);
 

@@ -77,8 +77,7 @@ sealed class ModSystemFaults
     }
 
     /// <summary>
-    /// Runs one serial phase of mod system <paramref name="index"/> (<paramref name="body"/> with <paramref name="argument"/>), unless it has
-    /// faulted; a throw is a fault (<see cref="Fault"/>).
+    /// Runs a serial phase for an observed or registered mod system. A mod fault stops its system. A native exception propagates to its caller.
     /// </summary>
     public void Run<T>(int index, string phase, ITickSystem system, World world, T argument, Action<ITickSystem, World, T> body)
     {
@@ -86,9 +85,11 @@ sealed class ModSystemFaults
 
         try
         {
+            using var setup = world.BeginCharacterSetup();
             body(system, world, argument);
+            setup.Complete();
         }
-        catch (Exception e)
+        catch (Exception e) when (IsMod(index))
         {
             Fault(index, phase, e);
         }

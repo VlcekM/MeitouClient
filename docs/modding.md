@@ -2213,6 +2213,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   as player-owned with `meitou taken over` ([save](formats/save.md) "Taken over"), so a load keeps the owner and the contents. **Verified** by
   `BuildingTakeOverTests` (synthetic town, a house and a shop): the chest's contents and fixture owners kept, doors opened, the squad moved out
   with its shop off the building, and a save/read round trip of owner and contents.
+- **Placed-town lifecycle.** Register an `ITownLifecycleObserver` (`Meitou.Simulation.Population`) with `ModContext.AddSystem`.
+  `TownLoaded(World, in TownSiteNotice)` sees a committed site, including a site with zero residents. `TownUnloading` sees the loaded site
+  before captive or resident teardown. An unfinished or cancelled build produces neither callback. Read
+  `world.SystemOf<PopulationSystem>()!.Data.Sites[notice.Site]` during the call. The index is world-local. Its `InstanceId` identifies a
+  placement across compatible saves when nonempty and unambiguous. A TOWN record can have several placements.
+  Both callbacks run serially in system order, including loading-screen steps without a tick advance. Read world state in the callback and
+  queue commands for changes. A throw disables both callbacks of that registration for the world. After all world-ready callbacks, already
+  loaded sites are reported once in site order. Tools using this hook call `World.TellReady` on their accepted world.
+  A system added through `World.AddSystem` after readiness (before the first tick) hears future transitions only. Its first notice can be an unload.
+  A version change has its own `ITownSwitchObserver` notification. An offscreen override produces no residency event. A load that selects an
+  override reports the committed version under the same placement identity. `TownUnloading` announces the start of teardown. If native teardown
+  throws before resetting the site, a retry can announce unloading again.
+  World disposal ends delivery without individual unload notices. Generated nests and standalone player outposts have separate lifetimes.
+  Placed fixtures have registered, but shops can stock later and machine storage can restore on first use. A resident may outlive the site's residency.
+  **Verified** by `TownLifecycleTests`, `PopulationTests` and `HeldDeadPlatoonLoadTests` (streaming, cancellation, overrides and save restoration).
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both
@@ -2495,6 +2510,27 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   answers `NotASeat` (one still at its seat sits at once). Without a call nothing changes; a seat that had no machine gets the one the Use order
   makes (`World.Machines`, hashed; a town seat's is not saved, a built chair's is saved with its building, as the Use order's). Engine API, not
   in the original.
+- **Character loaded.** Register `ICharacterLoadedObserver` (`Meitou.Simulation.Bodies`) through `ModContext.AddSystem`.
+  `Loaded(World, in CharacterLoaded)` receives a live `CharacterId` (slot and generation) in this world. In the callback,
+  `world.Characters.IsAlive(notice.Character)` checks the committed generation. Read hot state from `Previous[slot]` and the name,
+  optional inventory and existing `LastingId` from `Cold(slot)`. `NameOf(id)` and `world.LastingIds.Find(lastingId)` resolve against
+  the writable buffer. Immediately after a swap they can return an empty string or `CharacterId.None` for the newly committed character.
+  Use `Cold(slot).Name` and `Cold(slot).LastingId` here. Observation never assigns a lasting id. `LastingId.IsNone` is valid.
+  The accepted world reports initial residents once in slot order after the world-ready pass. A restored player can be resident then.
+  A saved NPC in a deferred platoon is reported when activation actually creates its live generation. A stored character returning from
+  streaming gets a new live id and can carry the same lasting id. Headless hosts open delivery with `World.TellReady` on the accepted world.
+  Later admissions are delivered in insertion order at the next successful tick, population-loading step or paused boundary. Each native
+  setup must finish, including its squad and equipment work. In a serial tick-system call, registered dialogue effect or registered item use,
+  raw table insertions belong to the individual invocation. An exception that reaches its setup boundary excludes its unfinished insertions.
+  A nested native spawn that has already finished stays pending. Each item handler completes setup on a normal return of either true or false.
+  A mod that catches its own exception and returns normally signals completion to the engine. Gameplay changes already made follow their
+  usual rules. The generation must still be resident at delivery. An earlier removal can produce only the existing
+  removal notice. Several deliveries can share a tick. A town can become ready before its residents or their inventories.
+  Callbacks run serially in system order on the thread driving that world's step. Copy values during the call and enqueue commands for changes.
+  Starting another tick, loading step or paused update inside a callback is unsupported. A throwing registration is disabled for the world.
+  Registration after readiness gets future deliveries without replay. World replacement and disposal end the old stream. A discarded candidate
+  produces no admissions. **Verified** by `CharacterLoadedTests` and `RegistrationAdmissionTests` for initial reconciliation, streaming,
+  buffer swaps, registered handler faults and nested native setup.
 - **Character observers** (`IKnockoutObserver`, `ILimbObserver`, `ICarryObserver`, `IHeldStateObserver`, `IFactionChangeObserver`,
   `IRecruitObserver`, `IEquipObserver`, `ICharacterRemovedObserver`): any `ITickSystem` implementing one or more of these interfaces is notified
   serially in slot order after the slow world (and when a character leaves the table, before `ICharacterRemovedObserver.Removed` fires while the

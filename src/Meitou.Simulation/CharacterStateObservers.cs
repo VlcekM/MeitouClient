@@ -111,6 +111,11 @@ sealed class CharacterStateObservers : IHookHolder
     readonly SerialHooks<ICharacterRemovedObserver> _removed = new(0x524D564F, "character removed observer");
 
     /// <summary>
+    /// Character readiness observers, allocated on first registration.
+    /// </summary>
+    internal CharacterLoadedObservers? Loaded { get; private set; }
+
+    /// <summary>
     /// Scratch buffer reused for comparing equipped items without allocating per character per tick.
     /// </summary>
     readonly List<(string Section, string RecordId)> _equipNow = [];
@@ -118,10 +123,10 @@ sealed class CharacterStateObservers : IHookHolder
     /// <summary>
     /// Whether any observer in this group is active.
     /// </summary>
-    internal bool Active => AnyStateWatch || _removed.Active;
+    internal bool Active => AnyStateWatch || _removed.Active || Loaded?.Hooks.Active == true;
 
     /// <summary>
-    /// Whether any per-tick state diff observer (everything except removal) is active.
+    /// Whether any per-tick state diff observer (excluding table admissions and removals) is active.
     /// </summary>
     internal bool AnyStateWatch => _knockout.Active || _limb.Active || _carry.Active || _held.Active
         || _faction.Active || _recruit.Active || _equip.Active;
@@ -139,6 +144,7 @@ sealed class CharacterStateObservers : IHookHolder
         _recruit.Register(system, systemIndex);
         _equip.Register(system, systemIndex);
         _removed.Register(system, systemIndex);
+        if (system is ICharacterLoadedObserver) (Loaded ??= new()).Hooks.Register(system, systemIndex);
     }
 
     /// <summary>
@@ -154,6 +160,7 @@ sealed class CharacterStateObservers : IHookHolder
         _recruit.HashFaults(ref hash);
         _equip.HashFaults(ref hash);
         _removed.HashFaults(ref hash);
+        Loaded?.Hooks.HashFaults(ref hash);
     }
 
     /// <summary>

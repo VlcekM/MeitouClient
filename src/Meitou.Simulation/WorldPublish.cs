@@ -257,7 +257,9 @@ public sealed partial class World
 
             try
             {
+                using var setup = BeginCharacterSetup();
                 if (source.Publish(this) is { } view) list.Add(view);
+                setup.Complete();
             }
             catch (Exception e) when (ModFaults.IsMod(index))
             {

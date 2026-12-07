@@ -17,7 +17,11 @@ public sealed partial class World
             throw new InvalidOperationException("population loading requires a tick boundary");
 
         var population = _systems.OfType<PopulationSystem>().FirstOrDefault();
-        if (population is null) return true;
+        if (population is null)
+        {
+            StateObservers.Loaded?.TellPending(this);
+            return true;
+        }
 
         bool ready;
         Characters.BeginTick();
@@ -32,6 +36,7 @@ public sealed partial class World
             Characters.EndTick();
         }
 
+        StateObservers.Loaded?.TellPending(this);
         if (Settings.PublishSnapshots)
         {
             Publish();

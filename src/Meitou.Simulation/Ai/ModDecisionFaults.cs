@@ -108,7 +108,10 @@ sealed class ModDecisionFaults
 
             try
             {
-                return inner.CanRun(world, slot, k);
+                using var setup = world.BeginCharacterSetup();
+                var answer = inner.CanRun(world, slot, k);
+                setup.Complete();
+                return answer;
             }
             catch (Exception e)
             {
@@ -126,7 +129,9 @@ sealed class ModDecisionFaults
 
             try
             {
+                using var setup = world.BeginCharacterSetup();
                 inner.Start(world, slot, k);
+                setup.Complete();
             }
             catch (Exception e)
             {
@@ -143,7 +148,10 @@ sealed class ModDecisionFaults
 
             try
             {
-                return inner.Urgent(world, slot, k);
+                using var setup = world.BeginCharacterSetup();
+                bool urgent = inner.Urgent(world, slot, k);
+                setup.Complete();
+                return urgent;
             }
             catch (Exception e)
             {
@@ -161,7 +169,9 @@ sealed class ModDecisionFaults
 
             try
             {
+                using var setup = world.BeginCharacterSetup();
                 inner.Stop(world, slot, k);
+                setup.Complete();
             }
             catch (Exception e)
             {
