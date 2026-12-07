@@ -269,6 +269,14 @@ So the bed clip's `Bip01` side offset (`sleepinbed` and Cuddling.mod's `newsleep
 **Translations kept** (**Verified**, Kenshi's OgreMain `OldNodeAnimationTrack::applyToNode` and `Animation::apply`): a layer whose definition has `relocates` (`+0x88`, layer `+0x68`) gets
 `AnimationState::setDisableTranslation`, which zeroes X and Z of every track's translation (Y kept); the bed clips have `relocates` false, so their offset applies.
 
+### Construction work
+
+**Verified** (original executable, `Task_Build` update `FUN_14034a440`): a valid, unstalled target plays `medic` before pushing build work.
+Delivery also plays `medic` ([material delivery](game/buildings-production.md#material-delivery)); dismantling plays `stonemine`
+(`Task_Dismantle`, `FUN_1403518c0`). Meitou's construction tasks include the walk: `CharacterCold.BuildWorkTick` records only work in reach,
+and `AnimationSystem` holds the work clip while that tick is current or the last (work follows animation). A stationary worker awaiting a path
+or stopped short stays idle; the task alone does not play a work clip. Shared simulation state drives both rendering backends.
+
 ### At a machine or on a seat
 
 **Verified** (decompilation, `Task_OperateMachine`'s update `FUN_14035bc90`, the named play `FUN_1405203b0` / `FUN_14051eab0`): every update the operator plays the

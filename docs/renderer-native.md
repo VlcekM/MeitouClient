@@ -9,6 +9,10 @@ Feature algorithms: render-* docs/[index](README.md).
 GpuContext owns device/libraries/bindless/uploads/frame/globals. GpuFeatures.Require needs
 bindless descriptor indexing, multiDrawIndirect/drawIndirectFirstInstance. VulkanDevice requires
 Vulkan1.3/dynamic-rendering/synchronization2/timeline; check optional capabilities before use.
+Instance extensions: **Verified** (`VulkanInstanceExtensions`, `InstanceExtensionTests`): caller and surface requirements are checked against
+the loader and enabled validation layer, with missing names reported before instance creation. On macOS the portability extension and its
+flag are enabled together only when advertised. Vulkan [rejects unavailable requested extensions](https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateInstance.html);
+the [portability opt-in](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_portability_enumeration.html) is a loader extension.
 FrameLoop: two default slots, pre-frame primary (uploads/culls/bakes) then draw primary, full
 barriers around pre-frame. Reuse/retire only after GPU completion. Updating uploads while
 recording affects the whole submitted frame; never overwrite a used DeviceBuffer range.
