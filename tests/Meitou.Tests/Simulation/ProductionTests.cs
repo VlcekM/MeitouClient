@@ -46,6 +46,37 @@ public class ProductionTests
     /// </summary>
     const int GearCount = 165;
 
+    /// <summary>
+    /// A manual furnace order given at the machine keeps the body until character removal is safe (#2116).
+    /// </summary>
+    [Fact]
+    public void Disposing_of_a_carried_corpse_at_the_furnace_completes_the_order()
+    {
+        const string furnace = "furnace-t";
+        var db = Database();
+        var file = new FcsFile();
+        file.Records.Add(Function("disposal-t", TownBuildings.CorpseDisposalFunction, 0));
+        file.Records.Add(Building(furnace, "Corpse Furnace", "disposal-t"));
+        db.Apply(file, "furnace.mod");
+        var carry = new Meitou.Simulation.Carrying.CarrySystem(Constants, BodyOptions.Default);
+        using var rig = new Rig(db, Constants, [furnace], extra: [carry]);
+        rig.Production.Carry = carry;
+        var carrier = rig.Add(0, StatsEnumerated.Engineering, Unit);
+        var body = rig.Add(0, StatsEnumerated.Engineering, Unit);
+        var world = rig.World;
+        var table = world.Characters;
+        table.Cold(body.Slot)!.Medical!.Kill();
+        table.Cold(body.Slot)!.CarriedBy = carrier;
+        table.Cold(carrier.Slot)!.Carrying = body;
+        world.RunTick();
+
+        world.Commands.Enqueue(new DisposeCorpseOrder([carrier], rig.Sites[0]) { Tick = world.Tick });
+        world.RunTicks(60);
+
+        Assert.False(table.IsAlive(body));
+        Assert.True(table.Cold(carrier.Slot)!.Carrying.IsNone);
+    }
+
     #region Test setup
 
     static FcsRecord Rec(string id, FcsRecordType type, string name) => new() { StringId = id, Flags = 0x10, Name = name, RecordType = type };
