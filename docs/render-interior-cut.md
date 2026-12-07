@@ -41,8 +41,12 @@ grows through a bar's floorboards. `InteriorMaskRenderer`; consumers: terrain, f
 ## Meitou
 
 - The mask: masks of loaded buildings within 3000 of the eye, drawn before the scene with the scene's camera into
-  RGBA16F; a face writes depth + 1 by its facing, as the game's two passes: the R pass's faces (the mesh's back side, not
-  `gl_FrontFacing`) min into R, the others max into A. Where only A's faces are seen (the eye inside the mask, or looking
+  RGBA16F; a face writes depth + 1 by its facing, in two culled passes as the game's: the R pass's faces (the mesh's back
+  side, front faces culled) min into R, the others (back faces culled) max into A; both passes min the floor and open-roof
+  depths into G and B. Never one unculled draw split by `gl_FrontFacing`: **Observed** (#2094, Radeon RX 7600, driver
+  26.8.1, a diagnostic build's readback of the target) that driver dropped the eye-facing faces of the unculled draw every
+  other frame, so R kept its clear and rocks in front of a building were cut from the eye, while culled draws of the same
+  meshes in the same frames were whole. Where only A's faces are seen (the eye inside the mask, or looking
   in through an open side of one) R keeps its clear (65000), which the readers take as the game's 0: cut from the eye.
   **Observed** (Y-House, in and outside its room): the terrain cut holds from outside, and the eye inside clears rain over
   furniture; the collision hull Meitou tested before disagreed with the mask mesh near its sides. `Boxes` are the drawn mask
