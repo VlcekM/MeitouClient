@@ -46,9 +46,17 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
 
     /// <summary>
     /// The GLSL of <c>interiorFront(range)</c>: the mask's R as the game's (0 where no face of its R pass is: the half float keeps
-    /// <see cref="NoFront"/> as 64992 or 65024, so anything above 60000 is it). With no face at all A is 0 and nothing is cut either way.
+    /// <see cref="NoFront"/> as 64992 or 65024, so anything above 64500 is it). R at <see cref="ShutFront"/> is a far face of a mask that may not
+    /// cut from the eye and no near face: nothing is cut there. With no face at all A is 0 and nothing is cut either way.
     /// </summary>
-    internal const string FrontGlsl = "float interiorFront(vec4 range) { return range.r > 60000.0 ? 0.0 : range.r; }\n";
+    internal const string FrontGlsl =
+        "float interiorFront(vec4 range) { return range.r > 64500.0 ? 0.0 : range.r > 60000.0 ? 1.0e9 : range.r; }\n";
+
+    /// <summary>
+    /// What the A pass writes to R for a mask that may not cut from the eye (<see cref="Fragment"/>): exact in a half float, above any view depth
+    /// and under <see cref="NoFront"/>, so a near face's depth (min blend) still wins.
+    /// </summary>
+    const float ShutFront = 64000;
 
     /// <summary>
     /// How far behind a mask's floor the cut reaches, along the view (<see cref="CutUnderFloor"/>).
@@ -82,7 +90,10 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     /// colour mask (<see cref="Record"/>), as the game's two passes do: the faces its R pass draws (culling anticlockwise: the mesh's back side)
     /// to R (min blend: the nearest), the others to A (max blend: the farthest). Where only A's faces are seen (the eye inside the mask, or
     /// looking in through an open side) R keeps <see cref="NoFront"/>, which the readers take as the game's 0 there (<see cref="FrontGlsl"/>):
-    /// cut from the eye.
+    /// cut from the eye. That holds only for a mask the game would have or the eye is in: the game makes a mask only while its building is open,
+    /// and Meitou draws every loaded one, so a closed building's mask seen through an open side (the Hive Commune Hut's doorway) cut its doorway's
+    /// shape out of the leaves and rain in front (#2114). The A pass of such a mask writes <see cref="ShutFront"/> to R (<c>uFarFront</c>; 0 in
+    /// the R pass, which writes the depth), which the readers take as no cut where no near face is.
     /// </summary>
     const string Fragment = """
         #version 330 core
@@ -90,6 +101,7 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         in vec3 vRel;
         uniform float uFloor;
         uniform int uOpen;    // the building is in the interior view (its roof hidden): b keeps its farthest face for the particles
+        uniform float uFarFront; // the A pass's r (NoFront: none, ShutFront: no cut from the eye); 0: the R pass, r is the depth
         void main()
         {
             float w = 1.0 / gl_FragCoord.w + 1.0;
@@ -97,7 +109,7 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
             // reaches under (Cut).
             vec3 n = cross(dFdx(vRel), dFdy(vRel));
             bool flat_ = uFloor > 1.5 ? true : uFloor > 0.5 && abs(n.y) > 0.7 * length(n) && vRel.y < 0.0;
-            fragColour = vec4(w, flat_ ? -w : 0.0, uOpen != 0 ? -w : 0.0, w);
+            fragColour = vec4(uFarFront > 0.0 ? uFarFront : w, flat_ ? -w : 0.0, uOpen != 0 ? -w : 0.0, w);
         }
         """;
 
@@ -122,9 +134,9 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     readonly NativeSegment _segment;
 
     /// <summary>
-    /// The program's <c>uMvp</c>, <c>uNode</c>, <c>uFloor</c> and <c>uOpen</c> uniforms.
+    /// The program's <c>uMvp</c>, <c>uNode</c>, <c>uFloor</c>, <c>uOpen</c> and <c>uFarFront</c> uniforms.
     /// </summary>
-    readonly UniformHandle _mvp, _node, _floor, _open;
+    readonly UniformHandle _mvp, _node, _floor, _open, _farFront;
 
     /// <summary>
     /// The mask meshes' vertex input: one position stream, 12 bytes a vertex.
@@ -132,9 +144,10 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     readonly VertexArrayBindings _vertexSource;
 
     /// <summary>
-    /// One mask mesh's draw: its vertices and their count, its matrices and whether its building is open.
+    /// One mask mesh's draw: its vertices and their count, its matrices, whether its building is open (its far face kept in B) and whether an open
+    /// side of it cuts from the eye (its building is in the interior view or the mask holds the eye).
     /// </summary>
-    readonly record struct MaskDraw(GpuBuffer Vertices, int Count, Matrix4x4 Mvp, Matrix4x4 Node, bool Open);
+    readonly record struct MaskDraw(GpuBuffer Vertices, int Count, Matrix4x4 Mvp, Matrix4x4 Node, bool Open, bool FromEye);
 
     /// <summary>
     /// The mask meshes the R pass drew this frame, for the A pass to draw again.
@@ -209,6 +222,7 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         _node = _program.Uniform("uNode");
         _floor = _program.Uniform("uFloor");
         _open = _program.Uniform("uOpen");
+        _farFront = _program.Uniform("uFarFront");
         _vertexSource = new VertexArrayBindings([new LegacyProgram.Attribute(default, InternalFormat.Rgb32F, 12, false)], default);
     }
 
@@ -384,8 +398,9 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         // eye-relative: camera-relative placement keeps the precision far from the origin
         var relative = viewProjection;
         foreach (var v in _near) DrawVolume(cmd, v, eye, relative);
-        BeginPass(cmd, t, DrawState.For(t.Formats, _gpu.DepthClamp, CullMode.Back, blend: blend, mask: ColorMask.G | ColorMask.B | ColorMask.A));
-        foreach (var d in _draws) DrawMesh(cmd, d);
+        var all = ColorMask.R | ColorMask.G | ColorMask.B | ColorMask.A;
+        BeginPass(cmd, t, DrawState.For(t.Formats, _gpu.DepthClamp, CullMode.Back, blend: blend, mask: all));
+        foreach (var d in _draws) DrawMesh(cmd, d, d.FromEye ? NoFront : ShutFront);
         cmd.EndRendering();
         cmd.Order();
         _gpu.EndNative(cmd);
@@ -468,15 +483,16 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws one mask mesh with the pass's state.
+    /// Draws one mask mesh with the pass's state; <paramref name="farFront"/> is what it writes to R (0: its depth, the R pass).
     /// </summary>
-    void DrawMesh(IGpuCommandList cmd, MaskDraw d)
+    void DrawMesh(IGpuCommandList cmd, MaskDraw d, float farFront)
     {
         Matrix4x4 mvp = d.Mvp, node = d.Node;
         _program.Set(_mvp, in mvp);
         _program.Set(_node, in node);
         _program.Set(_floor, CutUnderFloor ? 1f : 0f);
         _program.Set(_open, d.Open ? 1 : 0);
+        _program.Set(_farFront, farFront);
         _program.Flush(cmd);
         cmd.BindVertexBuffers(0, [new GpuBufferBinding(d.Vertices, 0)]);
         cmd.Draw((uint)d.Count);
@@ -491,15 +507,17 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         node.Translation -= eye;
         var m = node * relative;
         bool any = false;
-        bool open = _objects.CutRainOverViewed && _objects.InteriorView.ContainsKey(v.PlacementId);
+        bool viewed = _objects.InteriorView.ContainsKey(v.PlacementId);
+        bool open = _objects.CutRainOverViewed && viewed;
+        bool fromEye = viewed || HoldsEye(v, eye);
         var min = new Vector2(float.MaxValue);
         var max = new Vector2(float.MinValue);
         foreach (var path in v.MaskMeshes)
         {
             if (Mesh(path) is not { Vertices: { } buffer } mesh) continue;
-            var draw = new MaskDraw(buffer.Handle, mesh.Count, m, node, open);
+            var draw = new MaskDraw(buffer.Handle, mesh.Count, m, node, open, fromEye);
             _draws.Add(draw);
-            DrawMesh(cmd, draw);
+            DrawMesh(cmd, draw, 0);
             Drawn++;
             any = true;
             if (Matrix4x4.Invert(v.Node, out var toBox)) _cuts.Add(InteriorMaskCut.Of(v.Node, toBox, mesh.Min, mesh.Max));
