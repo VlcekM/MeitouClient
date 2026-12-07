@@ -86,7 +86,26 @@ Metal untested).
   0.14 ms close and 0.7-0.9 ms mid with the BC5 build against 0.18 and 2.0 ms for a BC1 build of an older commit with other terrain changes): no cost from BC5 is measurable there.
   **Observed** BC3 diffuse blocks: over the 2048² stored diffuse of `DesertSandLoop03_DIF` the mean grey step across a 4-texel block boundary is 2.7 levels against 2.2 inside (grain dominates), `EasySand_DIF` 12.5 against 11.7,
   `FlintCliffs_DIF` 5.7 against 4.7, `Sand3D_DIF` 1.2 against 0.35 (a smooth texture, a one-level step): no block pattern shows, the diffuse is left as stored.
-- Params texels 0 and 1 hold the far indices (the relief code reads these too), texel 1's W the biome's relief factor; texels 13 and 14 hold the near slots, -1 for none.
+- **Normal map frame** (`NormalFrame`, `TerrainTextures.LoadNormalFrame`, Enhancements `normalframe`): the game's `terrainfp4.hlsl` `main_fs` turns a
+  layer's tangent-space normal into the world with binormal = normalize(cross(n, -X)) and tangent = cross(binormal, n), so on level ground the
+  tangent is -X and the binormal +Z while the planar layers' u runs along +X and v along +Z. That frame lights a map right when R = +dh/du and
+  G = -dh/dv (the "terrain convention"); a map authored with R = -dh/du (the usual DirectX way) is lit mirrored on u, so sand ripples look like soft
+  blotches. **Observed** (KenshiNative's reading of the shader; in Meitou, turning red round on `DesertSandLoop03_NML` gives ripples that match its look).
+  A map is classed by its slopes p = x / max(z, 0.05), q = y / max(z, 0.05) (rgb / 255 * 2 - 1): at 512² each reading, terrain (p, -q) and
+  standard (-p, -q), is integrated by Frankot-Chellappa (`NormalHeight.CurlShare`, the FFT of `NormalHeight`) and scored by its residual, the share of
+  the slope energy no height field explains (the curl part); at 128² the chirality (`NormalFrame.Chirality`) is the correlation of dp/dv with dq/du,
+  each mean-removed, about -1 for the terrain convention and +1 for the standard one. A map is mirrored only when the standard reading's residual is
+  under the terrain reading's, the larger over the smaller is at least 1.2, and the chirality is above 0; else it is left as the game has it.
+  The verdict is kept per file (`NormalCachePath` size key `frame1`, one byte) and decoded with the far layers; `Refresh` writes a biome's mask of
+  its pairs (bit k of the row's order base, slope, cliff, grass, dirt, road) in params texel 12's Z. The shader (`layerNormal`) turns the sampled red
+  round (`r = 1 - r`) for a set bit while `uCliffExtra.z` (the switch, default on, Faithful: as shipped) is set; the height integration of
+  `NormalHeight` already reads the shader's frame and is not touched. The rock bakes and the atlas keep the game's frame. **Verified** (this
+  classification run over every `*_NML.dds` of `newland/land/textures`, 154 files, by a throwaway program): 23 are mirrored:
+  `Ashland_Ash`, `Ashland_AshNoise`, `Barkworm_Cliff`, `Bedded_Sandstone`, `CactusCrystal`, `CraggyRockLoop`, `DesertSandLoop03`,
+  `Flakedtyperock01`, `Flat_Land`, `FoamWaterScum01`, `Fractured_Rock`, `Geobased_Rockloop`, `Grass-Space_Z`, `Lichen_Rock`, `Mechog`,
+  `Mesa_Cliff_Curtain_Wall`, `obsidian`, `RockGravelMix2`, `Rotted-Ashland-Surface`, `Sand_BLANK`, `SandRippLoop`, `ScarredRock`,
+  `Whitestone_Floor` (the list includes maps no terrain biome uses). The Metal side is built (the same GLSL, translated) but untested.
+- Params texels 0 and 1 hold the far indices (the relief code reads these too), texel 1's W the biome's relief factor, texel 12's Z the mirrored normal maps' mask; texels 13 and 14 hold the near slots, -1 for none.
 - Before this the arrays held a full-size slot per pair within the 30 km material distance: 128 slots, about 1.07 GB, in the Great Desert
   (**Observed**, VRAM pie and log 2026-11-01).
 

@@ -189,7 +189,7 @@ static partial class TerrainShaders
         uniform float uCliffScale;     // GroundRelief.CliffScale: the cliff layer's depth times this (its cap too)
         uniform vec4 uRockDisplace;    // RockSmoothing: depth, distance, detail, max edge level (x <= 0: Phong smoothing only)
         uniform vec4 uCliffDisplace;   // GroundRelief steep cliffside: depth, distance, slope start, detail (x <= 0: off)
-        uniform vec4 uCliffExtra;      // x: steep ridge refine pixels (0 off), y: > 0.5 skips redundant cliff POM where tessellated
+        uniform vec4 uCliffExtra;      // x: steep ridge refine pixels (0 off), y: > 0.5 skips redundant cliff POM where tessellated, z: > 0.5 turns the mirrored normal maps' red round (NormalFrame)
 
         // A layer's depth as a multiple of the reference depth (GroundRelief.ReferenceDepth, 2 units; GroundRelief.LayerDepthCm); 0 flat: the depth
         // that gives it a root-mean-square slope of uTargetSlope over its tile (5000 / scale units across), raised to uScaleFollow, at most uMaxDepth.
@@ -1481,15 +1481,18 @@ static partial class TerrainShaders
             if (near >= 256.0) return tex(uDiffuseMid, c, near - 256.0);
             return tex(uDiffuse, c, near);
         }
-        // Rebuilds Z of a BC5 normal sample (x and y stored).
-        vec4 decodeLayerNormal(vec4 n)
+        // Rebuilds Z of a BC5 normal sample (x and y stored). A map authored the other way round from the game's frame has its red turned round when bit k
+        // of the biome's mask (params texel 12's Z, k the layer's place in the row: base 0, slope 1, cliff 2, grass 3, dirt 4, road 5) and the switch
+        // (uCliffExtra.z) are set: docs/render-terrain.md, "Normal map frame".
+        vec4 decodeLayerNormal(vec4 n, float mirrors, int k)
         {
+            if (uCliffExtra.z > 0.5 && ((int(mirrors) >> k) & 1) != 0) n.r = 1.0 - n.r;
             vec2 xy = n.rg * 2.0 - 1.0;
             return vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
         }
         // Samples a layer's diffuse and (when TERRAIN_NORMAL_MAPS) BC5 normal in one pass, decoding useNear, tier and slice once for both lookups
         // through dynamically uniform per-tier sampler branches (no nonuniformEXT on sampler2DArray).
-        void sampleLayerPair(GradCoord c, float near, float far, out vec4 alb, out vec4 nrm)
+        void sampleLayerPair(GradCoord c, float near, float far, float mirrors, int k, out vec4 alb, out vec4 nrm)
         {
             #ifdef TERRAIN_FEEDBACK
             recordPairFeedback(c.lod, far);
@@ -1497,25 +1500,25 @@ static partial class TerrainShaders
             if (!(near >= 0.0 && c.lod < uFarLod))
             {
                 alb = tex(uDiffuseFar, c, far);
-                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalFar, c, far)) : vec4(0.5, 0.5, 1.0, 1.0);
+                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalFar, c, far), mirrors, k) : vec4(0.5, 0.5, 1.0, 1.0);
                 return;
             }
             if (near >= 512.0)
             {
                 float slice = near - 512.0;
                 alb = tex(uDiffuseHigh, c, slice);
-                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalHigh, c, slice)) : vec4(0.5, 0.5, 1.0, 1.0);
+                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalHigh, c, slice), mirrors, k) : vec4(0.5, 0.5, 1.0, 1.0);
                 return;
             }
             if (near >= 256.0)
             {
                 float slice = near - 256.0;
                 alb = tex(uDiffuseMid, c, slice);
-                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalMid, c, slice)) : vec4(0.5, 0.5, 1.0, 1.0);
+                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalMid, c, slice), mirrors, k) : vec4(0.5, 0.5, 1.0, 1.0);
                 return;
             }
             alb = tex(uDiffuse, c, near);
-            nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormal, c, near)) : vec4(0.5, 0.5, 1.0, 1.0);
+            nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormal, c, near), mirrors, k) : vec4(0.5, 0.5, 1.0, 1.0);
         }
 
         // A layer weight with its small values dropped: 0 up to eps, rising smoothly to the weight itself at twice eps (continuous, so no seam where a
@@ -1991,13 +1994,14 @@ static partial class TerrainShaders
             vec2 vd;
             float vert = cliffVert(b, vd);
             vec2 cb = cliffBlend(n);
+            float mirrors = TERRAIN_NORMAL_MAPS ? P(b, 12).z : 0.0;
             vec4 aSum = vec4(0.0), nSum = vec4(0.0);
             if (cb.x != 0.0)
             {
                 GradCoord cliffX = cliffCoordX(vert, vd, sA.zw);
                 cliffX.p += relief.cliffX * sA.zw;
                 vec4 ax, nx;
-                sampleLayerPair(cliffX, nearA.z, layersA.z, ax, nx);
+                sampleLayerPair(cliffX, nearA.z, layersA.z, mirrors, 2, ax, nx);
                 aSum += ax * cb.x;
                 if (TERRAIN_NORMAL_MAPS)
                 {
@@ -2012,7 +2016,7 @@ static partial class TerrainShaders
                 GradCoord cliffZ = cliffCoordZ(vert, vd, sA.zw);
                 cliffZ.p += relief.cliffZ * sA.zw;
                 vec4 az, nz;
-                sampleLayerPair(cliffZ, nearA.z, layersA.z, az, nz);
+                sampleLayerPair(cliffZ, nearA.z, layersA.z, mirrors, 2, az, nz);
                 aSum += az * cb.y;
                 if (TERRAIN_NORMAL_MAPS)
                 {
@@ -2035,20 +2039,21 @@ static partial class TerrainShaders
             vec4 white = vec4(1.0);
             bool cliff = w.y != 0.0;
             float far = clamp(distance * fade.a - 0.3, 0.0, 1.0);
+            float mirrors = TERRAIN_NORMAL_MAPS ? P(b, 12).z : 0.0;
 
             // A layer whose weight is exactly 0 at this pixel is not sampled (and its groundCoord/LOD is never computed, keeping only one GradCoord
             // live at a time and fusing diffuse + normal tier decoding per layer).
             Surface s;
             GradCoord c = groundCoord(sB.xy);
             c.p += relief.ground * sB.xy;
-            sampleLayerPair(c, nearA.x, layersA.x, s.albedo, s.normal);
+            sampleLayerPair(c, nearA.x, layersA.x, mirrors, 0, s.albedo, s.normal);
             s.albedo *= colour;
             if (map.r != 0.0)
             {
                 GradCoord g = groundCoord(sB.zw);
                 g.p += relief.ground * sB.zw;
                 vec4 ga, gn;
-                sampleLayerPair(g, nearA.w, layersA.w, ga, gn);
+                sampleLayerPair(g, nearA.w, layersA.w, mirrors, 3, ga, gn);
                 s.albedo = mix(s.albedo, ga * mix(white, colour, omult.y), map.r);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, gn, map.r);
             }
@@ -2057,7 +2062,7 @@ static partial class TerrainShaders
                 GradCoord sc = groundCoord(sA.xy);
                 sc.p += relief.ground * sA.xy;
                 vec4 sa, sn;
-                sampleLayerPair(sc, nearA.y, layersA.y, sa, sn);
+                sampleLayerPair(sc, nearA.y, layersA.y, mirrors, 1, sa, sn);
                 s.albedo = mix(s.albedo, sa * colour, w.x);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, sn, w.x);
             }
@@ -2066,7 +2071,7 @@ static partial class TerrainShaders
                 GradCoord d = groundCoord(sC.xy);
                 d.p += relief.ground * sC.xy;
                 vec4 da, dn;
-                sampleLayerPair(d, nearB.x, layersB.x, da, dn);
+                sampleLayerPair(d, nearB.x, layersB.x, mirrors, 4, da, dn);
                 s.albedo = mix(s.albedo, da * mix(white, colour, omult.z), map.b);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, dn, map.b);
             }
@@ -2077,7 +2082,7 @@ static partial class TerrainShaders
                 GradCoord r = groundCoord(sC.zw);
                 r.p += relief.ground * sC.zw;
                 vec4 ra, rn;
-                sampleLayerPair(r, nearB.y, layersB.y, ra, rn);
+                sampleLayerPair(r, nearB.y, layersB.y, mirrors, 5, ra, rn);
                 s.albedo.rgb = mix(s.albedo.rgb, (ra * mix(white, colour, omult.w)).rgb, map.a);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, rn, map.a);
             }

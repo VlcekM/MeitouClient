@@ -1434,6 +1434,21 @@ msgstr "Distanza dello spostamento del terreno (m)"
 msgid "Ground in buried ruins"
 msgstr "Terreno nelle rovine sepolte"
 
+msgid "Ground normal maps"
+msgstr "Mappe normali del terreno"
+
+msgid "as shipped"
+msgstr "come nel gioco"
+
+msgid "mirrored maps fixed"
+msgstr "mappe speculari corrette"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "il gioco illumina specchiate alcune mappe normali del terreno, come quelle della sabbia, perché sono create con il rosso come pendenza rispetto alla u della texture, così le increspature della sabbia sembrano macchie morbide; Meitou le riconosce da come le loro pendenze formano una superficie nel sistema di riferimento del gioco e inverte il loro canale rosso"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Illumina per il verso giusto le mappe normali specchiate del terreno, così le increspature della sabbia mantengono la forma."
+
 msgid "Ground parallax"
 msgstr "Parallasse del terreno"
 

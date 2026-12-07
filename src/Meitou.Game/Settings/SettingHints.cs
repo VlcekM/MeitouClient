@@ -161,6 +161,7 @@ static class SettingHints
         "Bloody footprints" => "Leave fading tracks on the ground after walking through fresh blood.",
         "Skin" => "Let sunlight soften and warm under bare skin instead of ending at a hard edge.",
         "Ground parallax" => "Give the ground texture depth.",
+        "Ground normal maps" => "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape.",
         "Ground trails" => "Footprints and drag marks in sand, mud and snow; wind and rain wear them away.",
         "Ground displacement (tessellation)" => "Raise the nearby ground into real bumps and ridges that cast shadows.",
         "Rock smoothing (tessellation)" => "Round off the flat facets of rocks and cliffs up close.",

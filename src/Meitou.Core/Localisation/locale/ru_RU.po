@@ -1434,6 +1434,21 @@ msgstr "Дальность смещения земли (м)"
 msgid "Ground in buried ruins"
 msgstr "Земля в засыпанных руинах"
 
+msgid "Ground normal maps"
+msgstr "Карты нормалей земли"
+
+msgid "as shipped"
+msgstr "как в оригинале"
+
+msgid "mirrored maps fixed"
+msgstr "зеркальные карты исправлены"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "игра освещает зеркально некоторые карты нормалей земли, например песка, потому что они созданы с красным как наклоном по оси u текстуры, и рябь на песке выглядит мягкими пятнами; Meitou находит такие карты по тому, образуют ли их наклоны поверхность в системе координат игры, и переворачивает их красный канал"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Освещает зеркальные карты нормалей земли правильной стороной, чтобы рябь на песке сохраняла форму."
+
 msgid "Ground parallax"
 msgstr "Параллакс земли"
 

@@ -47,6 +47,52 @@ public static class NormalHeight
     }
 
     /// <summary>
+    /// The share of the energy of a normal map's slope field that no height field explains (its curl part, <see cref="BandGains"/>'s split over every
+    /// frequency but the mean), 0 for an exactly integrable map. The slopes are read as <see cref="FromNormals"/> reads them (p, -q), with p turned
+    /// round when <paramref name="mirrorU"/>, from the unclamped z of the stored rgb (a map with a blue of 1 over any red and green reads flat).
+    /// </summary>
+    internal static double CurlShare(byte[] rgba, int size, bool mirrorU)
+    {
+        int count = size * size;
+        float[] pRe = new float[count], pIm = new float[count], qRe = new float[count], qIm = new float[count];
+        Slopes(rgba, count, pRe, qRe);
+        if (mirrorU)
+            for (int i = 0; i < count; i++) pRe[i] = -pRe[i];
+        Fft2(pRe, pIm, size, false);
+        Fft2(qRe, qIm, size, false);
+
+        double gradient = 0, curl = 0;
+        for (int row = 0; row < size; row++)
+        {
+            int fy = row <= size / 2 ? row : row - size;
+            for (int col = 0; col < size; col++)
+            {
+                int fx = col <= size / 2 ? col : col - size, i = row * size + col;
+                if (fx == 0 && fy == 0) continue;
+                float r = MathF.Sqrt(fx * fx + fy * fy), ux = fx / r, uy = fy / r;
+                double gRe = ux * pRe[i] + uy * qRe[i], gIm = ux * pIm[i] + uy * qIm[i];
+                double cRe = -uy * pRe[i] + ux * qRe[i], cIm = -uy * pIm[i] + ux * qIm[i];
+                gradient += gRe * gRe + gIm * gIm;
+                curl += cRe * cRe + cIm * cIm;
+            }
+        }
+        return gradient + curl > 0 ? curl / (gradient + curl) : 0;
+    }
+
+    /// <summary>
+    /// The slopes of the stored normals as read in the terrain frame (p = x / z, q = -y / z, z at least 0.05), unclamped.
+    /// </summary>
+    internal static void Slopes(byte[] rgba, int count, float[] p, float[] q)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float x = rgba[i * 4] / 127.5f - 1, y = rgba[i * 4 + 1] / 127.5f - 1, z = MathF.Max(rgba[i * 4 + 2] / 127.5f - 1, 0.05f);
+            p[i] = x / z;
+            q[i] = -y / z;
+        }
+    }
+
+    /// <summary>
     /// Each half-octave band's surface share, from the gradient and curl energies of the spectra.
     /// </summary>
     static float[] BandGains(float[] pRe, float[] pIm, float[] qRe, float[] qIm, int size)
@@ -146,7 +192,7 @@ public static class NormalHeight
     /// <summary>
     /// In-place 2D FFT of a square power-of-two grid: rows, then columns (the inverse scaled by 1 / n²).
     /// </summary>
-    static void Fft2(float[] re, float[] im, int n, bool inverse)
+    internal static void Fft2(float[] re, float[] im, int n, bool inverse)
     {
         Parallel.For(0, n, row => Fft(re.AsSpan(row * n, n), im.AsSpan(row * n, n), inverse));
         Parallel.For(0, n, () => (new float[n], new float[n]), (col, _, buffers) =>

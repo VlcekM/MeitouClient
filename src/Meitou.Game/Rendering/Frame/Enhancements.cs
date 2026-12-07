@@ -353,6 +353,12 @@ public static class Enhancements
             "the game's ground is flat, its normal maps only shading it; "
                 + "Meitou marches the view ray through a height made from each layer's normal map near the eye, "
                 + "and toward the sun for a self-shadow (docs/render-terrain.md \"Ground relief\")"),
+        new("normalframe", "Ground normal maps", "as shipped", "mirrored maps fixed",
+            () => NormalFrame.Fix, v => NormalFrame.Fix = v,
+            "the game lights some ground normal maps, such as the sand's, mirrored, "
+                + "because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; "
+                + "Meitou finds those maps by whether their slopes form a surface in the game's frame "
+                + "and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"),
         new("displace", "Ground displacement (tessellation)", "off", "tessellated",
             () => GroundRelief.DisplaceActive, v => GroundRelief.DisplaceActive = v,
             "the game's ground is its height map's mesh; "

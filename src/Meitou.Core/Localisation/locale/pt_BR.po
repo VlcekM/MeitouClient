@@ -3706,6 +3706,21 @@ msgstr "Ao ver dentro de uma construção com o telhado oculto, não cai chuva n
 msgid "Ground in buried ruins"
 msgstr "Solo em ruínas enterradas"
 
+msgid "Ground normal maps"
+msgstr "Mapas normais do chão"
+
+msgid "as shipped"
+msgstr "como no original"
+
+msgid "mirrored maps fixed"
+msgstr "mapas espelhados corrigidos"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "o jogo ilumina espelhados alguns mapas normais do chão, como os da areia, porque foram criados com o vermelho como inclinação em relação ao u da textura, e as ondulações da areia parecem manchas suaves; o Meitou os reconhece pelo fato de suas inclinações formarem uma superfície no referencial do jogo e inverte o canal vermelho deles"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Ilumina do jeito certo os mapas normais espelhados do chão, para que as ondulações da areia mantenham a forma."
+
 msgid "The ash filling a half-buried Ash Dome ruin stays drawn while your characters are in it, and they are ordered onto it. The game hides the ground inside the ruin, showing buried floors nobody can reach under characters that seem to walk on air."
 msgstr "A cinza que preenche uma ruína de Ash Dome meio enterrada continua desenhada enquanto seus personagens estão nela, e eles recebem ordens sobre ela. O jogo oculta o solo dentro da ruína, mostrando pisos enterrados que ninguém alcança sob personagens que parecem andar no ar."
 

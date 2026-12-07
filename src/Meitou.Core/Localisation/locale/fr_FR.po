@@ -1434,6 +1434,21 @@ msgstr "Distance de déplacement du sol (m)"
 msgid "Ground in buried ruins"
 msgstr "Sol dans les ruines enfouies"
 
+msgid "Ground normal maps"
+msgstr "Cartes de normales du sol"
+
+msgid "as shipped"
+msgstr "comme livré"
+
+msgid "mirrored maps fixed"
+msgstr "cartes inversées corrigées"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "le jeu éclaire en miroir certaines cartes de normales du sol, comme celles du sable, car elles sont créées avec le rouge comme pente selon le u de la texture, si bien que les rides du sable ressemblent à des taches douces ; Meitou les repère selon que leurs pentes forment une surface dans le repère du jeu et retourne leur canal rouge"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Éclaire dans le bon sens les cartes de normales inversées du sol, pour que les rides du sable gardent leur forme."
+
 msgid "Ground parallax"
 msgstr "Parallaxe du sol"
 
