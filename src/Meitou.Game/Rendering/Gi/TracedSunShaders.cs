@@ -537,13 +537,14 @@ static class TracedSunShaders
                 if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, coarseStart(ground, dir), interior);
             }
             // Grass fades out over the last quarter of its reach, by how much it takes, not by noise. Light only thinned by cards' coverage is
-            // the pixel's answer already (its own footprint's average): the filter keeps it (Kept), as it is.
+            // filtered as a shadow whose blocker is the nearest card that took light (KenshiNative's soft-card blocker): kept as it was, the cards'
+            // sprites drew sharp bands across the ground under them, along a ripple's slopes like contour lines.
             if (t <= 0.0 && dist < p.grass.x)
             {
                 vec2 g = grassBlocks(o, dir, tMin, blade, pixel);
                 float takes = clamp((p.grass.x - dist) / (p.grass.x * 0.25), 0.0, 1.0);
                 if (g.x <= 0.0) return vec2(1.0 - takes, g.y);
-                if (g.x < 1.0) return vec2(1.0 - (1.0 - g.x) * takes, {{F(PenumbraFilter.Kept)}});
+                if (g.x < 1.0) return vec2(1.0 - (1.0 - g.x) * takes, g.y);
             }
             if (t > 0.0) return vec2(0.0, t);
             return fadeShare > 0.0 ? vec2(1.0 - fadeShare, fadeT) : vec2(1.0, 0.0);
