@@ -1,0 +1,237 @@
+using System.Numerics;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation;
+using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Movement;
+using static Meitou.Tests.Bodies.BodyFixtures;
+using SimWorld = Meitou.Simulation.World;
+
+namespace Meitou.Tests.Simulation;
+
+/// <summary>
+/// Construction that has not reached its target: failed door repairs release the engineer, and waiting workers play no work clip.
+/// </summary>
+public class ConstructionWorkTests
+{
+    /// <summary>
+    /// A repair path that fails outright or ends short ignores the door and lets the engineer select another site. A reachable door still repairs.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_engineer_leaves_a_door_its_path_cannot_reach(bool partial)
+    {
+        using var rig = new Rig(movement: true, blocked: true, partial);
+        rig.Start(CharacterTask.Build, door: true);
+        for (int i = 0; i < 300 && !rig.Cold.IsUnreachable(rig.Door.Id, rig.World.Tick); i++) rig.World.RunTick();
+
+        Assert.True(rig.Cold.IsUnreachable(rig.Door.Id, rig.World.Tick));
+        Assert.Null(rig.Cold.BuildSite);
+        Assert.Equal(0.3f, rig.Door.DoorProgress);
+
+        var next = rig.Construction.EngineerWork(rig.World, rig.Builder.Slot);
+        Assert.NotNull(next);
+        Assert.Equal(rig.Site.Id, next.Value.Id);
+        float before = rig.Site.Progress;
+        rig.Do(() => rig.Construction.StartBuilding(rig.World, rig.Builder.Slot, next.Value, 0));
+        rig.World.RunTicks(300);
+
+        Assert.True(rig.Site.Progress > before);
+
+        using var reachable = new Rig(movement: true);
+        reachable.Start(CharacterTask.Build, door: true);
+        reachable.World.RunTicks(300);
+
+        Assert.False(reachable.Cold.IsUnreachable(reachable.Door.Id, reachable.World.Tick));
+        Assert.True(reachable.Door.DoorProgress > 0.3f);
+    }
+
+    /// <summary>
+    /// A stationary builder awaiting its path stays idle; arrival plays the work clip, and moving away drops it again. Includes door repairs,
+    /// material delivery and dismantling so every construction work path supplies the animation's arrival condition.
+    /// </summary>
+    [Theory]
+    [InlineData(CharacterTask.Build, false, "medic")]
+    [InlineData(CharacterTask.Build, true, "medic")]
+    [InlineData(CharacterTask.DeliverMaterials, false, "medic")]
+    [InlineData(CharacterTask.Dismantle, false, "stonemine")]
+    public void Work_clips_wait_until_the_builder_reaches_the_target(CharacterTask task, bool door, string clip)
+    {
+        using var rig = new Rig(movement: false);
+        rig.Start(task, door);
+        rig.World.RunTicks(3);
+
+        Assert.NotEqual(rig.Library.IndexOf(clip), rig.Cold.Animation!.HeldIndex);
+
+        var target = door ? rig.Door.Position : rig.Site.Position;
+        rig.World.Characters.Place(rig.Builder.Slot, target, 0, task);
+        rig.World.RunTicks(3);
+
+        Assert.Equal(rig.Library.IndexOf(clip), rig.Cold.Animation.HeldIndex);
+
+        rig.World.Characters.Place(rig.Builder.Slot, target + new Vector3(-300, 0, 0), 0, task);
+        rig.World.RunTicks(3);
+
+        Assert.NotEqual(rig.Library.IndexOf(clip), rig.Cold.Animation.HeldIndex);
+    }
+
+    /// <summary>
+    /// Flat ground whose door goal is either reachable, refused, or answered by a path ending 100 units before it.
+    /// </summary>
+    sealed class RepairWalk(bool blocked, bool partial) : IWalkability
+    {
+        /// <summary>
+        /// Every point is on the same flat floor.
+        /// </summary>
+        public float GroundHeight(float x, float z) => 150;
+
+        /// <summary>
+        /// The goal itself has a floor even when its path is disconnected.
+        /// </summary>
+        public bool IsWalkable(float x, float z) => true;
+
+        /// <summary>
+        /// Only the door at X 2000 is cut off; the fallback work site at X 1500 remains reachable.
+        /// </summary>
+        public PathResult FindPath(Vector3 from, Vector3 to) => !blocked || to.X < 1950
+            ? new([from, to])
+            : partial ? new([from, to with { X = 1900 }]) : PathResult.ShutOff;
+    }
+
+    /// <summary>
+    /// One engineer, a damaged door and a supplied building site; omitting movement leaves a requested path pending for the animation check.
+    /// </summary>
+    sealed class Rig : IDisposable, ITickSystem
+    {
+        /// <summary>
+        /// The task start queued for the next tick's input phase.
+        /// </summary>
+        Action? _input;
+
+        /// <summary>
+        /// The simulation under test.
+        /// </summary>
+        public SimWorld World { get; }
+
+        /// <summary>
+        /// The construction task owner and engineer target finder.
+        /// </summary>
+        public ConstructionSystem Construction { get; }
+
+        /// <summary>
+        /// The engineer whose work is inspected.
+        /// </summary>
+        public CharacterId Builder { get; }
+
+        /// <summary>
+        /// The engineer's task and animation state.
+        /// </summary>
+        public CharacterCold Cold => World.Characters.Cold(Builder.Slot)!;
+
+        /// <summary>
+        /// The damaged door of the synthetic town house.
+        /// </summary>
+        public Fixture Door { get; }
+
+        /// <summary>
+        /// A separate site the engineer can work when it gives up the door.
+        /// </summary>
+        public BuildSite Site { get; }
+
+        /// <summary>
+        /// Minimal idle and work clips, independent of installed assets and rendering backend.
+        /// </summary>
+        public AnimationLibrary Library { get; } = new([Clip("stand 1", idle: true), Clip("medic"), Clip("stonemine")]);
+
+        /// <summary>
+        /// A whole-body clip with the same name as its lookup key.
+        /// </summary>
+        static AnimationDefinition Clip(string name, bool idle = false) => new()
+        {
+            Id = name, Name = name, Clip = name, Area = AnimationArea.All, PlaySpeed = 1, Loop = true, Idle = idle,
+            IdleChance = 100, IdleTimeMin = 10, IdleTimeMax = 40, WeaponRight = 0, WeaponLeft = 0,
+        };
+
+        /// <summary>
+        /// Registers actual fixtures and construction tasks; the paths run synchronously when movement is present.
+        /// </summary>
+        public Rig(bool movement, bool blocked = false, bool partial = false)
+        {
+            var material = SyntheticTown.Rec(BuildingBuildData.BuildingMaterialsItem, FcsRecordType.Item, "Building Materials");
+            var building = SyntheticTown.Rec("work-site", FcsRecordType.Building, "Work site");
+            building.Ints["build materials"] = 100;
+            building.Floats["build speed mult"] = 1;
+            var door = SyntheticTown.Rec("51-a", FcsRecordType.Building, "Door");
+            door.Ints["build materials"] = 100;
+            door.Floats["build speed mult"] = 1;
+            var data = ArrestTests.Town([material, building, door]);
+            var constants = BaseGame with { BuildSpeed = 6 };
+            var items = new ItemFactory(data.Db, constants);
+            Construction = new ConstructionSystem(data.Db, constants, BodyOptions.Default, items, [], "204-gamedata.base");
+            var walk = new RepairWalk(blocked, partial);
+            var systems = new List<ITickSystem> { this, Construction, new AnimationSystem(Library, new AnimationLengths()) };
+            if (movement) systems.Insert(0, new MovementSystem(new PathService(walk, true)));
+            World = new SimWorld(new WorldSettings { Seed = 4, Threads = 1, PublishSnapshots = false }, walk, systems);
+            World.Player.Faction = data.PlayerFaction;
+            World.Fixtures.RegisterSite(World, data, 0);
+            Door = World.Fixtures.Find("0.0:house#0")!;
+            Door.Owner = data.PlayerFaction;
+            Door.DoorProgress = 0.3f;
+            World.Buildings.Add(new BuildSite { Id = Door.Building, Record = "52-a", Position = Door.Position,
+                Owner = data.PlayerFaction, Complete = true, Materials = [] });
+            Site = new BuildSite { Id = "work", Record = building.StringId, Position = new(1500, 150, 2400),
+                Owner = data.PlayerFaction, Target = 100, Progress = 10, Rate = 0.1f,
+                Materials = [new MaterialSlot(material.StringId, 100) { Delivered = 100 }] };
+            World.Buildings.Add(Site);
+            var inventory = new Inventory();
+            inventory.Add(items.Create(material.StringId, 1)!);
+            Builder = World.Characters.Spawn(new CharacterHot { Position = new(1800, 150, 2400), Health = 100,
+                MaxSpeed = 90, WalkSpeed = 90, Mode = SpeedMode.Free },
+                new CharacterCold { Name = "Engineer", Race = Human, Medical = MedicalState.Create(Human, 50),
+                    Stats = new CharacterStats(), Inventory = inventory, IsPlayer = true, Faction = data.PlayerFaction }, 0);
+        }
+
+        /// <summary>
+        /// Starts a real construction task, giving delivery an outstanding material and dismantling a complete site.
+        /// </summary>
+        public void Start(CharacterTask task, bool door)
+        {
+            if (task == CharacterTask.DeliverMaterials) Site.Materials[0].Delivered = 0;
+            if (task == CharacterTask.Dismantle) Site.Complete = true;
+
+            var request = new TaskRequest(task, TaskType.Build, TaskSource.Job) { Site = door ? Door.Id : Site.Id };
+            Do(() => Assert.Equal(StartResult.Started, TaskStart.Start(World, Builder.Slot, request)));
+        }
+
+        /// <summary>
+        /// Executes a task start during inputs, after the character table has begun its tick.
+        /// </summary>
+        public void Do(Action action)
+        {
+            _input = action;
+            World.RunTick();
+        }
+
+        /// <summary>
+        /// Consumes the queued task start once.
+        /// </summary>
+        public void Inputs(SimWorld world, IReadOnlyList<SimCommand> commands)
+        {
+            var action = _input;
+            _input = null;
+            action?.Invoke();
+        }
+
+        /// <summary>
+        /// Releases the simulation and its path service.
+        /// </summary>
+        public void Dispose() => World.Dispose();
+    }
+}
