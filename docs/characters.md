@@ -93,6 +93,13 @@ have separate parameters. Material runtime facts: [runtime-materials](formats/ru
 **Verified** (`character.hlsl`: diffuse × (1 − `skintone` × body mask red); `human_male`/`human_female_body_mask_HI.dds` red: 1 on skin, 0 on the
 underwear, 0.75 on the feet islands, palms and hand outlines): a dark skin tone darkens the feet less, so they show lighter, with a sharp line at
 the ankle's UV seam. The original shows it too (#1774: a Scorchlander in the harness, the reporter's save); not a Meitou fault.
+**Glowing eyes.** The head mask's green is the eyes' glow: `character.hlsl` ("Glowy eyes") writes G-buffer 1's alpha as 0.5 + green / 2 (0 where
+green is under 1/255), and the lighting (`deferred.hlsl`, `rtt.hlsl`) adds albedo × (alpha − 0.5) × 6.4 after the light, so albedo × 3.2 × green at
+any hour, brightest against a dark night; the inventory icons (`rtticons.hlsl`) have none. Only the Scorchlanders' masks fill green
+(`skins/sun/human_male_head_mask_eyes_HI.dds` and the female one, set by `rebirth.mod`'s heads: the eye's island, up to 0.6); the human, cannibal and
+bone masks have none (**Verified**, the shaders read and the masks' green decoded). Meitou: `eyeGlow` in `CharacterShaders.Fragment`, every lit view
+but the icons (Vulkan and Metal share the shader). **Observed** (a Scorchlander at 23:05 in the rain on the open sand at 84987, -25482, frontal at 5 and 30 units): glowing
+yellow eyes as in the original's frame of the same scene, dull grey before.
 Bone/positional sizes and face morph deltas apply before skinning; meshes with their own LOD or
 manual linked LOD need compatible remaps/bone weights. Skin/head/hair colour-space assumptions
 remain scoped to tested shader/screenshots, not every asset.
