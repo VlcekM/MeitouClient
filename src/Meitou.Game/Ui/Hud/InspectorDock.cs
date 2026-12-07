@@ -262,50 +262,13 @@ internal sealed class InspectorDock
     void DrawCharacterInspector(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead,
         UiRect headR, UiRect bodyR, float s, bool cleanBars, bool katanaDecor, bool dropDown, Action<UiRect, bool>? drawModSections)
     {
-        // Worn parchment header card + pure unsquished katana seated on the top-left
-        canvas.PaperCard(headR);
-        if (katanaDecor && canvas.Renderer.Atlas.Katana is { } katanaTex)
-        {
-            float kh = 18f * s;
-            float kw = kh * canvas.Renderer.Atlas.KatanaAspect;
-            var katanaR = new UiRect(headR.X + 18f * s, headR.Y - kh + 2f * s, kw, kh);
-            canvas.Renderer.Texture(katanaTex, katanaR, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
-        }
-
         var (healthText, healthCol, healthTip) = lead.Body is not null
             ? HudPanels.HealthWord(lead, player.FixDyingLabel)
             : ("", null, "");
         bool isBadHealth = healthCol == PlayerInterface.BadColour;
 
-        float statusW = string.IsNullOrEmpty(healthText) ? 0f : canvas.Renderer.MeasureText(healthText, 13f * s);
-        float padX = 14f * s;
-        float nameMaxW = headR.Width - padX * 2f - statusW - 10f * s;
-        string name = canvas.Renderer.FitText(player.ShownName(lead, ShownPlace.Panel), nameMaxW, 16f * s);
-        float nameW = canvas.Renderer.DrawText(name, headR.X + padX, headR.Y + (headR.Height - canvas.Renderer.LineHeight(16f * s)) * 0.5f,
-            16f * s, canvas.Tokens.Secondary);
-
-        string subtitle = player.ShownFactionName(lead.Faction) ?? "";
-        if (!string.IsNullOrEmpty(subtitle))
-        {
-            float subMaxW = nameMaxW - nameW - 8f * s;
-            if (subMaxW > 24f * s)
-            {
-                string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, 13f * s);
-                canvas.Renderer.DrawText(fittedSub, headR.X + padX + nameW + 8f * s,
-                    headR.Y + (headR.Height - canvas.Renderer.LineHeight(13f * s)) * 0.5f + 1f * s,
-                    13f * s, canvas.Tokens.Title);
-            }
-        }
-
-        // Plain weathered ink status label directly on parchment (no modern pill box)
-        if (statusW > 0f)
-        {
-            var statusR = new UiRect(headR.X + headR.Width - padX - statusW, headR.Y, statusW, headR.Height);
-            var statusInk = isBadHealth ? canvas.Tokens.Bad : canvas.Tokens.Title;
-            canvas.DrawRightText(healthText, statusR, 13f * s, statusInk);
-            if (!string.IsNullOrEmpty(healthTip) && statusR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
-                canvas.Input.HoveredTooltip = healthTip;
-        }
+        DrawHeaderCard(canvas, headR, s, player.ShownName(lead, ShownPlace.Panel), player.ShownFactionName(lead.Faction),
+            healthText, isBadHealth, healthTip, katanaDecor);
 
         // Unified rust body plate
         canvas.Plate(bodyR, tileOffset: new Vector2(-280f, -270f));
@@ -338,9 +301,7 @@ internal sealed class InspectorDock
         for (int i = 0; i < stateCount; i++)
         {
             var line = stateLines[i];
-            var col = line.ValueColour == PlayerInterface.BadColour ? canvas.Tokens.BadBright
-                : line.ValueColour == PlayerInterface.GoodColour ? canvas.Tokens.Good
-                : canvas.Tokens.PaperLight;
+            var col = ResolveLineColour(line.ValueColour, canvas.Tokens);
             canvas.KeyValueRow(new UiRect(x, y, w, kvH), line.Label.TrimEnd(':'), line.Value, col, 12.5f,
                 FormatTooltip(line.Tooltip, line.TooltipRows));
             y += kvH;
@@ -491,6 +452,66 @@ internal sealed class InspectorDock
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// Draws the inspector parchment header card (optional katana ornament, name, owner/faction subtitle, and right-aligned status text with tooltip),
+    /// shared between character mode and building mode.
+    /// </summary>
+    internal static void DrawHeaderCard(KitCanvas canvas, UiRect headR, float s, string titleText, string? subtitle,
+        string statusText, bool statusBad, string? statusTooltip, bool katanaDecor = false)
+    {
+        canvas.PaperCard(headR);
+        if (katanaDecor && canvas.Renderer.Atlas.Katana is { } katanaTex)
+        {
+            float kh = 18f * s;
+            float kw = kh * canvas.Renderer.Atlas.KatanaAspect;
+            var katanaR = new UiRect(headR.X + 18f * s, headR.Y - kh + 2f * s, kw, kh);
+            canvas.Renderer.Texture(katanaTex, katanaR, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
+        }
+
+        float statusW = string.IsNullOrEmpty(statusText) ? 0f : canvas.Renderer.MeasureText(statusText, 13f * s);
+        float padX = 14f * s;
+        float nameMaxW = headR.Width - padX * 2f - statusW - 10f * s;
+        string name = canvas.Renderer.FitText(titleText, nameMaxW, 16f * s);
+        float nameW = canvas.Renderer.DrawText(name, headR.X + padX, headR.Y + (headR.Height - canvas.Renderer.LineHeight(16f * s)) * 0.5f,
+            16f * s, canvas.Tokens.Secondary);
+
+        if (!string.IsNullOrEmpty(subtitle))
+        {
+            float subMaxW = nameMaxW - nameW - 8f * s;
+            if (subMaxW > 24f * s)
+            {
+                string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, 13f * s);
+                canvas.Renderer.DrawText(fittedSub, headR.X + padX + nameW + 8f * s,
+                    headR.Y + (headR.Height - canvas.Renderer.LineHeight(13f * s)) * 0.5f + 1f * s,
+                    13f * s, canvas.Tokens.Title);
+            }
+        }
+
+        if (statusW > 0f)
+        {
+            var statusR = new UiRect(headR.X + headR.Width - padX - statusW, headR.Y, statusW, headR.Height);
+            canvas.DrawRightText(statusText, statusR, 13f * s, statusBad ? canvas.Tokens.Bad : canvas.Tokens.Title);
+            if (!canvas.Input.BlockedByWindow && !string.IsNullOrEmpty(statusTooltip)
+                && statusR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            {
+                canvas.Input.HoveredTooltip = statusTooltip;
+                canvas.Input.HoveredRect = statusR;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Maps a <see cref="PlayerInterface.HudLine"/> colour string onto theme tokens, preserving custom hex colours such as richness gradients.
+    /// </summary>
+    internal static Vector4 ResolveLineColour(string? colour, UiTokens tokens)
+    {
+        if (string.IsNullOrEmpty(colour) || colour == PlayerInterface.MainColour) return tokens.PaperLight;
+        if (colour == PlayerInterface.BadColour || colour == PlayerInterface.BadBrightColour) return tokens.BadBright;
+        if (colour == PlayerInterface.GoodColour) return tokens.Good;
+        if (colour == PlayerInterface.TitleColour) return tokens.BrassLight;
+        return UiTokens.ParseHex(colour, tokens.PaperLight);
+    }
 
     /// <summary>
     /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>.
