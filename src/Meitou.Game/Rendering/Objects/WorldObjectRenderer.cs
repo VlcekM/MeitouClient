@@ -1919,8 +1919,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// <summary>
     /// Whether a building of its own (a turret on a wall, furniture the player placed) stands above the viewed floor of a building in the interior
     /// view: it is hidden with that floor (game: FUN_140547140 / FUN_14054a8f0 test the building's stored floor). A player building placed in or on
-    /// another is on the floor it stores (<see cref="PlacedMesh.OwnFloor"/>: a ceiling lamp hangs under the slab of the floor above, its room's); any
-    /// other on the floor of where it stands in that building's hull, as the host does for characters. A loose item: the game's answer
+    /// another is on the floor it stores (<see cref="PlacedMesh.OwnFloor"/>: a ceiling lamp hangs under the slab of the floor above, its room's), all
+    /// its meshes alike (<see cref="AboveParentFloor"/>); any other on the floor of where it stands in that building's hull, as the host does for
+    /// characters. A loose item: the game's answer
     /// (<see cref="HiddenItems"/>, FUN_1409fb540). One on a carrier cut away from view: hidden (<see cref="HiddenCarrierSites"/>), as is a
     /// mod's moving mesh drawn on one (<see cref="ObjectStreamer.Instance.CutAway"/>).
     /// </summary>
@@ -1932,6 +1933,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (CarriedAway(p)) return true;
         if (InteriorView.Count == 0 || AllFloors || p.Kind != PlacedKind.BuildingPart || p.ParentPlacementId is not null
             || InteriorView.ContainsKey(p.PlacementId)) return false;
+        if (AboveParentFloor(p, InteriorView) is { } byParent) return byParent;
 
         var answer = InteriorOf(inst);
         int standsOn = p.OwnFloor ?? answer.Floor;
@@ -1944,6 +1946,21 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     bool CarriedAway(PlacedMesh p) =>
         !AllFloors && HiddenCarrierSites.Count > 0 && p.Kind is PlacedKind.BuildingPart or PlacedKind.BuildingDistant
         && HiddenCarrierSites.Contains(p.ParentPlacementId ?? p.PlacementId);
+
+    /// <summary>
+    /// For a player building placed in or on another (<see cref="PlacedMesh.OwnFloor"/> and <see cref="PlacedMesh.ContainerId"/>): whether its
+    /// stored floor is above the viewed floor of the building it was placed in, false while that one is not in <paramref name="view"/>; null for
+    /// any other mesh. The game hides the whole building by its stored floor (FUN_140547140), so every mesh of it takes the same answer wherever it
+    /// hangs: a rooftop wind generator's blades and head, high above the hull, went with its base.
+    /// </summary>
+    internal static bool? AboveParentFloor(PlacedMesh p, IReadOnlyDictionary<string, int> view)
+    {
+        if (p.OwnFloor is not { } own || p.ContainerId is not { } parent) return null;
+
+        foreach (var (key, viewed) in view)
+            if (IsKeyOf(key, parent)) return own > viewed;
+        return false;
+    }
 
     /// <summary>
     /// Whether a building placed inside another (<see cref="PlacedMesh.Contained"/>) is hidden: the building whose hull holds it shows its outside
