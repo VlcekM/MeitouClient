@@ -268,6 +268,90 @@ public class MovementTests
     }
 
     /// <summary>
+    /// Outdoor height differences must not collapse a caravan's slots onto its leader (#2125): the same spacing holds up and down a hill.
+    /// </summary>
+    [Theory]
+    [InlineData(-0.5f)]
+    [InlineData(0)]
+    [InlineData(0.5f)]
+    public void A_caravan_keeps_its_slots_on_sloping_ground(float slope)
+    {
+        using var w = Flat(ground: (x, _) => 300 + slope * x);
+        var leader = Add(w, new(0, 300, 0));
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+        squad.SetFaction(0);
+        w.FactionFormations = [(int)SquadFormation.Caravan];
+        var followers = new List<CharacterId>();
+        for (int i = 0; i < 4; i++)
+        {
+            var follower = Add(w, new(0, 300, 100 + i * 30), CharacterTask.Follow);
+            Join(w, squad, follower);
+            followers.Add(follower);
+        }
+
+        w.RunTicks(30 * 30);
+
+        foreach (var follower in followers)
+        {
+            var expected = squad.FormationSlots[follower];   // a standing head's formation faces -X
+            var at = Where(w, follower);
+            Assert.Equal(expected, w.Characters.Previous[follower.Slot].Goal);
+            Assert.InRange(Vector2.Distance(new(at.X, at.Z), expected), 0, 21);
+            Assert.Equal(300 + slope * at.X, at.Y, 0.01f);
+        }
+    }
+
+    /// <summary>
+    /// A formation slot on a different building floor still sends its follower to the leader, rather than into the shaft beside a ramp (#2051).
+    /// </summary>
+    [Theory]
+    [InlineData(-40)]
+    [InlineData(40)]
+    public void A_follower_does_not_take_a_slot_on_another_building_floor(float difference)
+    {
+        var walk = new SplitFloor(difference);
+        using var w = new SimWorld(new WorldSettings { Threads = 1, PublishSnapshots = false }, walk,
+            [new MovementSystem(new PathService(walk, synchronous: true))]);
+        var leader = Add(w, new(0, 300, 0));
+        var follower = Add(w, new(0, 300, 100), CharacterTask.Follow);
+        var squad = w.Squads.Find(w.Characters.Cold(leader.Slot)!.SquadId)!;
+        Join(w, squad, follower);
+        w.Commands.Enqueue(new SquadFormationSlots(squad.Id, new Dictionary<CharacterId, Vector2> { [follower] = new(80, 0) }) { Tick = 0 });
+
+        w.RunTicks(5);
+
+        Assert.Equal(new Vector2(80, 0), squad.FormationSlots[follower]);
+        Assert.Equal(Vector2.Zero, w.Characters.Previous[follower.Slot].Goal);
+        Assert.Equal(300, w.Characters.Cold(follower.Slot)!.GoalHeight);
+    }
+
+    /// <summary>
+    /// Two building floors beside each other, with the formation slot across the edge and the leader on the first floor.
+    /// </summary>
+    sealed class SplitFloor(float difference) : IWalkability
+    {
+        /// <summary>
+        /// The surface under the requested point.
+        /// </summary>
+        public float GroundHeight(float x, float z) => 300 + (x >= 40 ? difference : 0);
+
+        /// <summary>
+        /// Both floors are walkable, so following must choose the right destination before asking for a path.
+        /// </summary>
+        public bool IsWalkable(float x, float z) => true;
+
+        /// <summary>
+        /// A direct route on the requested surface, sufficient for the approach to the leader on its own floor.
+        /// </summary>
+        public PathResult FindPath(Vector3 from, Vector3 to) => new([from, new(to.X, GroundHeight(to.X, to.Z), to.Z)]);
+
+        /// <summary>
+        /// These surfaces belong to the same building.
+        /// </summary>
+        public string? InteriorNear(Vector3 at, float reach) => "lab";
+    }
+
+    /// <summary>
     /// A squad of three awake player characters, the two behind following the leader.
     /// </summary>
     static (Squad Squad, CharacterId Leader, CharacterId Left, CharacterId Right) FollowingTrio(SimWorld w)
