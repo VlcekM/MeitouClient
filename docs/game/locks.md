@@ -392,9 +392,14 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   (`Defensive Gate II-IV`, `Defensive Gate level 2`, `Makeshift Gate`) are mostly open (51 open, 22 closed, 29 closed and locked,
   2 opening; all `wants lock`). Rebirth's Prisoner Poles carry `lock lvl` 16..35 (five) and 75 (four, `9034`..`9040-rebirth-INGAME`).
   That the original applies them on a new game is **Observed** (the save format: base buildings keep their level state's handle,
-  [save](../formats/save.md#object-handles-and-slot-lists)). Meitou: lock and door state from the level state, the save's on top;
-  only doors with a `state` key count as restored, so `initial door state` still applies to the others (**engine choice**, the
-  +0xa8 gate is Unknown).
+  [save](../formats/save.md#object-handles-and-slot-lists)). The squad's `initial door state` is applied after them (**Verified**: `FUN_140583a10` calls
+  `FUN_140553210` right after it makes the home building, a new game's platoon creation; a loaded save's platoons are not made again).
+  **Observed** (saves the original wrote, with no "meitou" key: the clean `METARU` and its autosaves, hour 5): the five Settled Nomads
+  huts (zone 28.36, level `10`, `12`, `16` closed and locked, `8`, `14` open; template `Nomad town resident`, initial state CLOSED, package
+  with no lock goals) are all saved unlocked, `10` and `12` closed and `16` open, so the template's state replaced the level's. Meitou: lock and door
+  state from the level state, the save's on top, then the squad's `initial door state` on every house door; a gate door with a `state`
+  key keeps its level state (`FixtureRegistry.KeepsLevelDoorState`, **engine choice**: the same saves cannot tell, the gate guards open
+  a gate either way).
 
 ### Wardens' goals
 
