@@ -23,9 +23,8 @@ namespace Meitou.Simulation.Kidnap;
 /// class other than law enforcement, trader and diplomat, not maimed, and not in shackles (engine guard). The capturer walks to it, strips its
 /// weapons (the <c>hip</c> and <c>back</c> sections go to the capturer, after 0.8 s of <c>medic</c>,
 /// <c>Task_StripWeapons</c>), cuffs it
-/// (<c>Task_CuffTarget</c>: a "Restraining" bar, <c>medic</c>, event 37 to the captive when it is full; the shackles are an <b>engine choice</b>,
-/// their source in the original is <b>Unknown</b>)
-/// and the cuff makes it a slave of the capturer's faction (<c>setChainedMode</c>, see <see cref="Hand"/>).</item>
+/// (<c>Task_CuffTarget</c>: a "Restraining" bar, <c>medic</c>, event 37 to the captive when it is full).
+/// <see cref="CharacterAssembly.Chain"/> fits the shackles and the cuff makes it a slave of the capturer's faction (<c>setChainedMode</c>, see <see cref="Hand"/>).</item>
 /// <item><b>Carry</b> (168 "Carrying slaves", finder <c>FUN_1408cdf50</c>): a downed slave owned by the carrier's faction is treated when it needs
 /// it and lifted (row 170, <see cref="StartLift"/>); the lift ends the goal, and the carrier's own goals take the slave on (112 cages it). A slave up
 /// again before the lift is given up (<see cref="GotUp"/>).</item>
@@ -426,7 +425,7 @@ public sealed partial class CaptiveSystem
 
         EnslavingCrime(world, w, c, cc);
         if (j.Time < Settings.CuffSeconds) return true;
-        Cuff(world, c, cc);
+        _assembly.Chain(cc);
 
         // FUN_140684990(dialogue, target, 0x25) when the bar is full
         world.Defer(new Dialogue.DialogueEvent(j.Worker, j.Captive, RecapturedSlave) { Tick = world.Tick + 1 });
@@ -516,32 +515,6 @@ public sealed partial class CaptiveSystem
             world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, w, Crime.CrimeCode.Enslaving, cc.Faction, world.Characters.IdOf(c),
                     Crime.CrimeSystem.MinTimer);
         }
-    }
-
-    /// <summary>
-    /// The cuffing's result: locked shackles worn, none put on over a pair already worn, locked or open (<c>setChainedMode</c>,
-    /// <see cref="LockSystem.ShackleSlot"/>).
-    /// </summary>
-    void Cuff(World world, int c, CharacterCold cc)
-    {
-        if (cc.Inventory is not { } inv || LockSystem.ShackleSlot(cc) is not null) return;
-        if (data.Items.Create(ShacklesRecord, 1) is not { } shackles) return;
-
-        // What the captive wears in that slot goes into its inventory first (as when shackles are put on by hand, LockSystem.PutOn).
-        if (inv.Items.FirstOrDefault(i => i.Section == shackles.EquipmentSection) is { } worn && !worn.LockedOn)
-        {
-            var (section, x, y) = (worn.Section, worn.X, worn.Y);
-            inv.Items.Remove(worn);
-            worn.Section = "main";
-            if (!inv.Add(worn))
-            {
-                (worn.Section, worn.X, worn.Y) = (section, x, y);
-                inv.Items.Add(worn);
-            }
-        }
-
-        Items.InventoryCommands.TryEquip(inv, shackles);
-        _assembly.RefreshEquipment(cc);
     }
 
     #endregion
