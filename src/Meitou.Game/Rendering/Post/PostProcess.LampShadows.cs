@@ -271,7 +271,7 @@ public sealed unsafe partial class PostProcess
         a.P.ApplyGlobals();   // the haze's uniforms
         var (target, format) = apart is not null ? (new RenderTarget(apart.Attachment(), LoadOp.Load, default), apart.Desc.Format)
             : (colour.Attachment, colour.Format);
-        Draw(a.P, target, format, _width, _height, _width, _height, LampShadowState);
+        Draw(a.P, target, format, _width, _height, _width, _height, GiSubtractState);
 
         var floor = _lampShadowFloor ??= new LampShadowFloorPass(Gpu);
         Draw(floor.P, target, format, _width, _height, _width, _height, LampShadowFloorState);

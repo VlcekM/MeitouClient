@@ -219,6 +219,8 @@ straps, a boot on the ground, the ground's own relief). One full-screen pass (`P
 - With the GI resolve (`PostProcess.ContactSun`): the lit fragments write their sun term, cascades included, apart (location 2, the traced sun's circuit;
   `uGiParams.z` bit 8, `GiProbes.SunApart`), and the pass, run over the opaque scene before the water (`RunContactSun`), adds it back times what the march
   leaves, through the haze. The contact shadows then take the sun alone: nothing of the ambient, the lamps or the bounced light, and nothing in cascade shadow.
+  GTAO also asks for this sun apart, contact shadows on or off ([GTAO](#gtao), "Sun kept out"); with them off the pass's strength is 0 and it only puts
+  the sun back.
 - Without it: the pass multiplies the scene colour (`ApplyContactShadows`, after the occlusion) by `1 - hit x the sun's share of the surface's light`
   (`sun / (sun + ambient)`, with the cascades and cloud shadow in the sun term), with the occlusion's air and water visibility.
 
@@ -250,6 +252,13 @@ targets and blur; the Metal panel's Ground-truth occlusion row.
 - **Apply** (`Apply`): full size, after the merged layers: the merged pass's factor is grey, so `layer-merge` runs with its occlusion off and this pass multiplies over it,
   which is the old order (shafts, fog, occlusion). Four nearest occlusion texels by depth, none near: open. Then KenshiNative's curve (power 1.6, strength 0.55) and the multi-bounce fit
   per channel of the surface target's albedo (`GtaoAlbedo` where none was written). A caller without `ApplySsao` gets the grey blurred occlusion in the composite.
+- **Sun kept out** (`KeepSunOutOfOcclusion`): the occlusion darkens the ambient, bounced and lamp light, not the sun, as KenshiNative's (**Verified**, its
+  deferred lighting shader: the occlusion scales the environment's diffuse light and its specular occlusion, the bounce through `ao_on_bounce`; the sun and
+  emissive terms are added untouched). With the GI resolve the sun is written apart for GTAO (`OcclusionWantsSunApart`, the contact shadows' circuit when
+  the sun is not traced); the traced or contact sun pass is drawn subtracted before the multiply and added after it, so the scene ends as
+  `(colour - sun) x occlusion + sun`. Without the GI resolve or with the sun shadows Off the sun stays in the colour and is occluded with it.
+  **Observed** (Howler Maze, 09:36, clear, same build with and without, run noise 1 / 255): under bushes and grass the sunlit ground brightens by up to
+  30 / 255; open sand, whose occlusion is near 1, does not change.
 - **Quality** (`--gtao-quality`, the "Ambient occlusion quality" slider, also the SSAO's taps): 0 half size, 2 x 4; 1 half size, 3 x 6 (default); 2 render size, 3 x 6. Full size remakes the occlusion's targets at that size.
   With a temporal upscaler the noise moves per frame.
 

@@ -202,11 +202,30 @@ public sealed unsafe partial class PostProcess
         if (!_haveScene || _sceneColour is null || _occlusion.A is null) return;
 
         RunGtao();
+        KeepSunOutOfOcclusion(GiSubtractState);
         DrawGtaoApply();
+        KeepSunOutOfOcclusion(GiAddState);
         Stamp("ssao");
         CloseSegment();
         _aoApplied = true;
     }
+
+    /// <summary>
+    /// The sun written apart this frame drawn over the scene with <paramref name="state"/>: taken off before the occlusion's multiply and put back
+    /// after it, so GTAO darkens the ambient, bounced and lamp light and not the sun, as KenshiNative's occlusion (docs/render-post.md "GTAO"). The
+    /// traced sun's pass or the contact shadows' sun draws the same light it added; nothing where the sun stayed in the colour (no GI resolve).
+    /// </summary>
+    void KeepSunOutOfOcclusion(DrawState state)
+    {
+        if (_tracedSunRan) DrawTracedSun(state);
+        else if (_contactSunRan) DrawContactSun(state);
+    }
+
+    /// <summary>
+    /// GTAO keeps the sun out of its occlusion: the sun is written apart for it whenever the GI resolve runs (<see cref="ContactSun"/>), as for the
+    /// contact shadows.
+    /// </summary>
+    internal bool OcclusionWantsSunApart => GtaoOn;
 
     /// <summary>
     /// The occlusion into <see cref="AmbientOcclusion.B"/>, as <see cref="RunSsao"/> leaves it: the mask, the gather, the blur.

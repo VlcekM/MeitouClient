@@ -387,7 +387,9 @@ static partial class WorldFrame
         {
             bool sunShadowed = gpu.Shadow is { Enabled: true };
             (tracedPost.TracedSun, tracedPost.TracedDebug, tracedPost.SunShadowed) = (gpu.Traced, gpu.DebugShadows == 4, sunShadowed);
-            tracedPost.ContactSun = tracedPost.Options.ContactShadows && !gpu.Traced && gpu.Shadow is { Enabled: true } && gpu.Probes is not null;
+            // The sun written apart for the contact shadows, or for GTAO, which keeps it out of its occlusion (PostProcess.KeepSunOutOfOcclusion).
+            bool apart = tracedPost.Options.ContactShadows || tracedPost.OcclusionWantsSunApart;
+            tracedPost.ContactSun = apart && !gpu.Traced && sunShadowed && gpu.Probes is not null;
         }
 
         if (gpu.Gi is { } tracedScene) tracedScene.Traced = gpu.Traced;

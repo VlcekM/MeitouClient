@@ -1297,7 +1297,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         foreach (var l in _lowTargets) l.Drawn = l.Late = false;
         _softDepthReady = false;
         CloudMotion = null;   // WorldFrame.Draw sets this frame's; a sky-only frame has none
-        _sceneMarked = _aoApplied = _contactSunRan = _giResolved = _modNormalsCopied = false;
+        _sceneMarked = _aoApplied = _contactSunRan = _tracedSunRan = _giResolved = _modNormalsCopied = false;
         Stamp("start");
         _frameIndex++;
         JitterPixels = Temporal ? Jitter.Offset(_frameIndex, JitterPhases) : Vector2.Zero;
@@ -2574,9 +2574,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     public bool SunShadowed { get; set; } = true;
 
     /// <summary>
-    /// This frame's sun is written apart for the contact shadows (set before <see cref="Begin"/>; needs <see cref="GiResolve"/>): the lit fragments
-    /// leave it out of the colour (location 2, as for the traced sun) and <see cref="RunContactSun"/> adds it back times what the contact shadows
-    /// leave of it, so they take the sun alone, exactly, and nothing of the ambient, the lamps or the bounced light.
+    /// This frame's sun is written apart for the contact shadows or for GTAO (<see cref="OcclusionWantsSunApart"/>; set before <see cref="Begin"/>;
+    /// needs <see cref="GiResolve"/>): the lit fragments leave it out of the colour (location 2, as for the traced sun) and <see cref="RunContactSun"/>
+    /// adds it back times what the contact shadows leave of it (all of it with them off), so they take the sun alone, exactly, and nothing of the
+    /// ambient, the lamps or the bounced light.
     /// </summary>
     public bool ContactSun { get; set; }
 
@@ -2621,16 +2622,23 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     {
         if (_tracedTerm is null || _giAlbedo is null || _sceneColour is null || _sceneDepth is null) return;
 
-        DrawContact(MathF.Tan(_fovNow * 0.5f), _aspectNow, _planes.X, _planes.Y, _tracedTerm);
+        DrawContactSun(GiAddState);
         _contactSunRan = true;
         Stamp("contact sun");
         CloseSegment();
     }
 
     /// <summary>
-    /// The contact pass: over <paramref name="term"/> added to the scene, or without one multiplied into it.
+    /// The sun written apart, times what the contact shadows leave, drawn over the scene colour with <paramref name="state"/>: added, or taken off
+    /// (<see cref="KeepSunOutOfOcclusion"/>); the same view each time, so both draw the same light.
     /// </summary>
-    void DrawContact(float tanY, float aspect, float near, float far, Target2D? term)
+    void DrawContactSun(DrawState state) => DrawContact(MathF.Tan(_fovNow * 0.5f), _aspectNow, _planes.X, _planes.Y, _tracedTerm, state);
+
+    /// <summary>
+    /// The contact pass: over <paramref name="term"/> drawn with <paramref name="termState"/> (added by default), or without one multiplied into
+    /// the scene.
+    /// </summary>
+    void DrawContact(float tanY, float aspect, float near, float far, Target2D? term, DrawState? termState = null)
     {
         var c = _contactPass ??= new ContactPass(Gpu);
         Bind(c.P, c.Depth, _sceneDepth);
@@ -2654,7 +2662,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.TermOn, term is not null ? 1f : 0f);
         c.P.ApplyGlobals();
 
-        var state = term is not null ? GiAddState : AoMultiplyState;
+        var state = term is not null ? termState ?? GiAddState : AoMultiplyState;
         Draw(c.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, state);
     }
 
@@ -2727,7 +2735,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// Scene minus source; red, green and blue only (the alpha is the characters' SSAO mask).
     /// </summary>
-    static readonly DrawState LampShadowState = PassState with
+    static readonly DrawState GiSubtractState = PassState with
     {
         Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One, BlendOperation.ReverseSubtract), ColourMask = DrawState.Rgb,
     };

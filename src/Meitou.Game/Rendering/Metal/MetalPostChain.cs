@@ -322,6 +322,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         SceneTargetsForParticles = PassTargets.Of(_sceneColour, _ctx.Depth);
         Target = _ctx.Picture;
         foreach (var low in _lowTargets) low.Drawn = false;
+        _tracedSunRan = false;
         _frame++;
         JitterPixels = _jitter(_frame, sceneWidth, _displayWidth);
 
@@ -456,17 +457,13 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         float pixelSlope = 2 * MathF.Tan(_fov * 0.5f) / height;
         var sun = ((Gi.MetalProbeGi)Probes!).Sun;
         sun.Run(scene, _ctx.Depth, _ctx.Albedo, term, inverse, _eye, toSun, pixelSlope);
-        if (sun.Filtered is not { } filtered) return;
+        if (sun.Filtered is null) return;
 
         _giResolve ??= new Gi.MetalGiResolve(_ctx);
-        var add = _tracedAdd ??= MakeTracedAdd(_giResolve);
         var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
-        _giResolve.SetView(add.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
-        add.Pass.P.Bind(add.Term, new SampledTexture(_giResolve.Point, term.View()));
-        add.Pass.P.Bind(add.Mask, new SampledTexture(_giResolve.Point, filtered.View()));
-        add.Pass.P.ApplyGlobals();
         var cmd = (MetalCommandList)_ctx.BeginNative("traced sun add");
-        _giResolve.Fullscreen(cmd, add.Pass.P, _sceneColour, blend: true);
+        DrawTracedSun(cmd, null);
+        _tracedSunRan = true;
         if (TracedDebug)
         {
             var dbg = _tracedDebug ??= MakeTracedDebug(_giResolve);
@@ -476,6 +473,40 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
             _giResolve.Fullscreen(cmd, dbg.Pass.P, _sceneColour, blend: false, load: true);
         }
         _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Whether the traced sun was added to the scene this frame (<see cref="RunTracedSun"/>).
+    /// </summary>
+    bool _tracedSunRan;
+
+    /// <summary>
+    /// The sun the rays let through (term x mask x the haze's multiplier) over the scene colour: added, or taken off with <paramref name="subtract"/>
+    /// (<see cref="KeepSunOutOfOcclusion"/>).
+    /// </summary>
+    void DrawTracedSun(MetalCommandList cmd, BlendState? subtract)
+    {
+        var sun = ((Gi.MetalProbeGi)Probes!).Sun;
+        if (_tracedTerm is not { } term || sun.Filtered is not { } filtered || _sceneColour is null) return;
+
+        var resolve = _giResolve ??= new Gi.MetalGiResolve(_ctx);
+        var add = _tracedAdd ??= MakeTracedAdd(resolve);
+        var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
+        resolve.SetView(add.Pass, _ctx.Depth, _ctx.Albedo, view, _sceneColour.Desc.Width, _sceneColour.Desc.Height, 1);
+        add.Pass.P.Bind(add.Term, new SampledTexture(resolve.Point, term.View()));
+        add.Pass.P.Bind(add.Mask, new SampledTexture(resolve.Point, filtered.View()));
+        add.Pass.P.ApplyGlobals();
+        if (subtract is { } taken) resolve.Fullscreen(cmd, add.Pass.P, _sceneColour, taken, load: true);
+        else resolve.Fullscreen(cmd, add.Pass.P, _sceneColour, blend: true, load: true);
+    }
+
+    /// <summary>
+    /// GTAO keeps the sun out of its occlusion (docs/render-post.md "GTAO"): the traced sun taken off before the multiply (<paramref name="off"/>)
+    /// and put back after it; nothing while the sun stays in the colour (not traced).
+    /// </summary>
+    void KeepSunOutOfOcclusion(IGpuCommandList cmd, bool off)
+    {
+        if (_tracedSunRan) DrawTracedSun((MetalCommandList)cmd, off ? LampTakeBack : null);
     }
 
     /// <summary>
@@ -824,7 +855,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
             float noise = Temporal ? _frame % 64 * 5.588238f : 0f;
             var surface = GiResolve > 0 ? _ctx.Albedo : null;
-            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface);
+            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface, KeepSunOutOfOcclusion);
         }
     }
 

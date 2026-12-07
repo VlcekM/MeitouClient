@@ -816,7 +816,9 @@ sealed class PostComposite : IDisposable
 
         _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
         BlurOcclusion(cmd, scene, i, w, h);
+        f.KeepSun?.Invoke(cmd, true);
         _gtao.Apply(this, cmd, scene, depth, _aoA!, i, f.Surface);
+        f.KeepSun?.Invoke(cmd, false);
     }
 
     /// <summary>
