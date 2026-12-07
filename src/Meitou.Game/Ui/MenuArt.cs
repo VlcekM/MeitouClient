@@ -234,13 +234,27 @@ static class MenuArt
                 float distance = RoundedDistance(px, py, width, height, 10 * s);
                 float shadow = 0.55f * Smooth(1 - Math.Clamp((RoundedDistance(px, py - 6 * s, width, height, 10 * s) + 3 * s) / (14 * s), 0, 1));
 
-                // The full rust crop contains a welded T joint. Use the uninterrupted sheet to its right.
-                var texture = Sample(atlas, new(1620, 136, 200, 510), px / width, py / height);
-                var colour = Vector3.Lerp(texture, new Vector3(14, 11, 9) / 255, 0.86f);
-                if (distance > -s) colour = Vector3.Lerp(colour, new Vector3(175, 166, 139) / 255, 0.12f);
+                // Seamless mirrored tiling of the 200x510 rust sheet at its native aspect ratio (zero horizontal stretch)
+                float u = MirrorTile(px, 80f * s);
+                float v = MirrorTile(py, 204f * s);
+                var texture = Sample(atlas, new(1620, 136, 200, 510), u, v);
+                float luma = 0.299f * texture.X + 0.587f * texture.Y + 0.114f * texture.Z;
+                var mutedRust = Vector3.Lerp(new Vector3(luma), texture, 0.45f) * 0.78f;
+                var colour = Vector3.Lerp(mutedRust, new Vector3(29, 25, 23) / 255f, 0.66f);
+                if (distance > -s) colour = Vector3.Lerp(colour, new Vector3(196, 174, 140) / 255f, 0.22f);
                 Put(image, x, y, Over(new(colour, Math.Clamp(0.5f - distance, 0, 1)), new(0, 0, 0, shadow)));
             }
 
         return image;
+    }
+
+    /// <summary>
+    /// Seamless mirrored 0..1 tile coordinate for <paramref name="pos"/> with period <paramref name="tileSize"/>.
+    /// </summary>
+    static float MirrorTile(float pos, float tileSize)
+    {
+        float p = pos / MathF.Max(tileSize, 1f) * 0.5f;
+        p = (p - MathF.Floor(p)) * 2f;
+        return 1f - MathF.Abs(p - 1f);
     }
 }

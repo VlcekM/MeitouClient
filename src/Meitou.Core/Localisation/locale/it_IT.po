@@ -6661,3 +6661,36 @@ msgstr "Bordi: Oltre"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Controlla i bordi del ritratto: sfumatura morbida, taglio netto o sporgenza oltre la casella."
+
+msgid "Save game"
+msgstr "Salva partita"
+
+msgid "Load game"
+msgstr "Carica partita"
+
+msgid "New game"
+msgstr "Nuova partita"
+
+msgid "Exit game"
+msgstr "Esci dal gioco"
+
+msgid "Resume"
+msgstr "Riprendi"
+
+msgid "Return to main menu?"
+msgstr "Tornare al menu principale?"
+
+msgid "Unsaved progress will be lost."
+msgstr "I progressi non salvati andranno persi."
+
+msgid "Are you sure you want to exit?"
+msgstr "Sei sicuro di voler uscire?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Sei sicuro di voler uscire? I progressi non salvati andranno persi."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "Le modifiche si applicano subito. Clicca un numero per digitare un valore esatto."
+
+msgid "MEITOU MODE"
+msgstr "MODALITÀ MEITOU"

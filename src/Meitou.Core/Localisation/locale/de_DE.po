@@ -6661,3 +6661,36 @@ msgstr "Ränder: Überstand"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Steuert die Porträtränder: weicher Verlauf, harter Schnitt oder Überstand über die Kachel."
+
+msgid "Save game"
+msgstr "Spiel speichern"
+
+msgid "Load game"
+msgstr "Spiel laden"
+
+msgid "New game"
+msgstr "Neues Spiel"
+
+msgid "Exit game"
+msgstr "Spiel beenden"
+
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgid "Return to main menu?"
+msgstr "Zum Hauptmenü zurückkehren?"
+
+msgid "Unsaved progress will be lost."
+msgstr "Ungespeicherter Fortschritt geht verloren."
+
+msgid "Are you sure you want to exit?"
+msgstr "Möchtest du das Spiel wirklich beenden?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Spiel wirklich beenden? Ungespeicherter Fortschritt geht verloren."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "Änderungen wirken sofort. Auf eine Reglerzahl klicken, um einen Wert einzugeben."
+
+msgid "MEITOU MODE"
+msgstr "MEITOU-MODUS"

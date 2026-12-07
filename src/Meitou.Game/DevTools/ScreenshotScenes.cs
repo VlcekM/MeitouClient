@@ -260,6 +260,11 @@ sealed class ScreenshotScenes(GameHost host)
     /// </summary>
     void StillPanel(string? panelName, VulkanDisplay display, GpuContext context, GpuTexture target, DebugOverlay? overlay, int w, int h)
     {
+        if (panelName == "settings" && overlay is not null)
+        {
+            StillSettings(overlay, display, target, w, h, StillPicturePath(panelName));
+            return;
+        }
         if (panelName == "trade" && !ShowcaseTrade()) return;
         if (panelName == "talk" && !ShowcaseTalk()) return;
         // The trade picture shows a stock item's tooltip: the pointer rests on the first item.
@@ -597,6 +602,35 @@ sealed class ScreenshotScenes(GameHost host)
             Console.WriteLine($"scene     frame {f} tick {host.Session.World.Tick}: {SceneState()}");
             Console.WriteLine($"saved     {Path.GetFullPath(output)}");
         }
+    }
+
+    /// <summary>
+    /// Captures a single settled screenshot of the Meitou Settings window (Graphics -> Lighting with Shadows open) into <paramref name="output"/>.
+    /// </summary>
+    void StillSettings(DebugOverlay overlay, VulkanDisplay display, GpuTexture target, int w, int h, string output)
+    {
+        var values = WorldFrame.CreateSettingsPanel(overlay, host.Gpu, host.Render,
+            switches: WorldFrame.LiveSwitches(host.WorldOptions, () => host.Gpu, () => host.Camera, () => host.Render));
+        var menu = new SettingsMenu(host.Player, values, host.Session.Bindings, () => { },
+            new Slider("Frame limit", 0, 360, () => 150, _ => { }, "0"),
+            new UserConfig())
+        { NoDiskWrites = true, ModFolders = host.Modding.EnabledModFolders };
+        menu.ShowGraphicsTab(0);
+        menu.Grouping.ShowcaseOpen("Shadows", "Ambient occlusion");
+        for (int f = 0; f < 40; f++)
+        {
+            host.FrameRunner.DrawWorld(w, h);
+            overlay.Target = target;
+            host.CameraSync.UpdateView(w, h);
+            host.Player.Draw(overlay, w, h);
+            menu.Draw(w, h);
+            display.EndFrame();
+            Thread.Sleep(10);
+        }
+
+        display.Context.Finish();
+        FramebufferCapture.SavePng(display.Context, target, output, w, h);
+        Console.WriteLine($"saved     {Path.GetFullPath(output)}");
     }
 
     /// <summary>

@@ -6661,3 +6661,36 @@ msgstr "Bords : Débord."
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Contrôle les bords du portrait : fondu doux, découpe nette ou débordement hors de la case."
+
+msgid "Save game"
+msgstr "Sauvegarder"
+
+msgid "Load game"
+msgstr "Charger"
+
+msgid "New game"
+msgstr "Nouvelle partie"
+
+msgid "Exit game"
+msgstr "Quitter le jeu"
+
+msgid "Resume"
+msgstr "Reprendre"
+
+msgid "Return to main menu?"
+msgstr "Retourner au menu principal ?"
+
+msgid "Unsaved progress will be lost."
+msgstr "Toute progression non sauvegardée sera perdue."
+
+msgid "Are you sure you want to exit?"
+msgstr "Voulez-vous vraiment quitter ?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Voulez-vous vraiment quitter ? Toute progression non sauvegardée sera perdue."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "Les changements s'appliquent en direct. Cliquez sur un nombre pour saisir une valeur."
+
+msgid "MEITOU MODE"
+msgstr "MODE MEITOU"

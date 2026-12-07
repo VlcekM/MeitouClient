@@ -6661,3 +6661,36 @@ msgstr "Bordes: Desbordar"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Controla los bordes del retrato: difuminado suave, corte neto o desbordamiento."
+
+msgid "Save game"
+msgstr "Guardar partida"
+
+msgid "Load game"
+msgstr "Cargar partida"
+
+msgid "New game"
+msgstr "Nueva partida"
+
+msgid "Exit game"
+msgstr "Salir del juego"
+
+msgid "Resume"
+msgstr "Reanudar"
+
+msgid "Return to main menu?"
+msgstr "¿Volver al menú principal?"
+
+msgid "Unsaved progress will be lost."
+msgstr "Se perderá el progreso no guardado."
+
+msgid "Are you sure you want to exit?"
+msgstr "¿Seguro que quieres salir?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "¿Seguro que quieres salir? Se perderá el progreso no guardado."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "Los cambios se aplican al instante. Haz clic en un valor para escribir un número."
+
+msgid "MEITOU MODE"
+msgstr "MODO MEITOU"

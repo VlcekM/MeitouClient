@@ -16,6 +16,7 @@ static class SettingsLink
     internal static void Connect(SettingsMenu menu, GameHost host)
     {
         menu.GameplayChanged = host.Saves.ApplyGameplay;
+        host.Player.OpenOptions = () => menu.Visible = true;
         menu.ModSettings = () => host.Modding.SettingsGroups();
         menu.ModFolders = host.Modding.EnabledModFolders;
         menu.AudioChanged = host.Sound.AudioSettingsChanged;

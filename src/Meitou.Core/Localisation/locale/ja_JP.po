@@ -6658,3 +6658,36 @@ msgstr "端: はみ出し"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "肖像画の端の表示を切り替えます：フェード、切り抜き、または枠外へのはみ出し。"
+
+msgid "Save game"
+msgstr "セーブ"
+
+msgid "Load game"
+msgstr "ロード"
+
+msgid "New game"
+msgstr "ニューゲーム"
+
+msgid "Exit game"
+msgstr "ゲームを終了"
+
+msgid "Resume"
+msgstr "再開"
+
+msgid "Return to main menu?"
+msgstr "メインメニューに戻りますか？"
+
+msgid "Unsaved progress will be lost."
+msgstr "保存されていない進行状況は失われます。"
+
+msgid "Are you sure you want to exit?"
+msgstr "本当に終了しますか？"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "本当に終了しますか？保存されていない進行状況は失われます。"
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "変更は即座に反映されます。数値をクリックして正確な値を入力できます。"
+
+msgid "MEITOU MODE"
+msgstr "MEITOUモード"

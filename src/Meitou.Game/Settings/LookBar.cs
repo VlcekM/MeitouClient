@@ -20,7 +20,7 @@ sealed class LookBar(SettingsMenu menu)
     /// <summary>
     /// Where the row's notes start, where Save as starts, the width of a preset's own Save or Delete and of Revert, and the gap between them.
     /// </summary>
-    const float NoteLeft = 632, ShareLeft = 872, OwnWidth = 64, RevertWidth = 64, Gap = 6;
+    const float NoteLeft = 632, ShareLeft = 864, OwnWidth = 64, RevertWidth = 64, Gap = 6;
 
     /// <summary>
     /// For the screenshot scenes: the look drop-down opened.
@@ -38,7 +38,16 @@ sealed class LookBar(SettingsMenu menu)
     internal void DrawLookBar()
     {
         var keep = menu.Viewport;
-        menu.Viewport = menu.Canvas.R(212, 96, 888, 72);
+        var card = menu.Canvas.R(212, 96, 888, 72);
+        menu.Viewport = card;
+        menu.Canvas.Rect(card, new(15 / 255f, 12 / 255f, 10 / 255f, 0.65f));
+        float line = MathF.Max(1, MathF.Round(menu.Scale));
+        var rim = SettingsCanvas.MainInk with { W = 0.15f };
+        menu.Canvas.Rect(card with { Height = line }, rim);
+        menu.Canvas.Rect(card with { Y = card.Y + card.Height - line, Height = line }, rim);
+        menu.Canvas.Rect(card with { Width = line }, rim);
+        menu.Canvas.Rect(card with { X = card.X + card.Width - line, Width = line }, rim);
+
         menu.Tiers.SyncTier();
         DrawLookRow();
         DrawQualityRow();
@@ -52,7 +61,7 @@ sealed class LookBar(SettingsMenu menu)
     void DrawLookRow()
     {
         bool faithful = menu.LookPresets.FaithfulLook;
-        menu.Canvas.Text("Look", menu.Canvas.R(212, 98, 70, 30), 15, SettingsCanvas.LightInk);
+        menu.Canvas.Text("Look", menu.Canvas.R(224, 98, 58, 30), 14, SettingsCanvas.LightInk);
         menu.Canvas.Segmented(menu.Canvas.R(286, 101, 172, 24), faithful ? 0 : 1, i => menu.LookPresets.SetFaithful(i == 0));
         DrawNamedLook();
     }
@@ -74,8 +83,9 @@ sealed class LookBar(SettingsMenu menu)
         }
         else
         {
-            string source = look.Source == "built in" ? "Built in" : mine ? $"Mine · Meitou {look.Made}" : look.Source;
-            menu.Canvas.Text(source, menu.Canvas.R(NoteLeft, 98, ShareLeft - OwnWidth - Gap - Gap - NoteLeft, 30), 12, SettingsCanvas.MutedInk);
+            string source = look.Source == "built in" ? Loc.Tr("Built in") : mine ? Loc.Tr("Mine") + " " + look.Made : look.Source;
+            menu.Canvas.Text(source, menu.Canvas.R(NoteLeft, 98, ShareLeft - OwnWidth - Gap - Gap - NoteLeft, 30), 12, SettingsCanvas.MutedInk,
+                translate: false);
         }
 
         if (mine) DrawOwnButton(look, changes);
@@ -151,14 +161,31 @@ sealed class LookBar(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The Quality drop-down and, beside it, what the Low preset holds off.
+    /// The Quality tier pill buttons (<c>Low</c>.. <c>Extreme</c>) and, beside them, what Low holds off or the active tier label.
     /// </summary>
     void DrawQualityRow()
     {
-        menu.Canvas.Text("Quality", menu.Canvas.R(212, 134, 70, 30), 15, SettingsCanvas.LightInk);
-        var q = menu.Canvas.R(286, 136, 172, 28);
-        menu.Canvas.DropDown(QualityTiers.PresetNames[menu.Tiers.CurrentPreset()], q, () => menu.OpenChoice(menu.LookPresets.QualityChoice, q));
+        menu.Canvas.Text("Quality", menu.Canvas.R(224, 134, 58, 30), 14, SettingsCanvas.LightInk);
+        int current = menu.Tiers.CurrentPreset();
+        float x = 286;
+        const float gap = 5, pillW = 76, pillH = 26;
+        for (int i = 0; i < 5; i++)
+        {
+            int tier = i;
+            menu.Canvas.Button(QualityTiers.PresetNames[i], menu.Canvas.R(x + i * (pillW + gap), 136, pillW, pillH),
+                () => menu.LookPresets.QualityChoice.Choose(tier), selected: current == i);
+        }
+
         string cut = menu.LookPresets.LowCutList();
-        if (cut.Length > 0) menu.Canvas.Text(Loc.Tr("Low holds off: {1}.", cut), menu.Canvas.R(474, 134, 626, 30), 12, SettingsCanvas.Brass);
+        if (cut.Length > 0)
+        {
+            menu.Canvas.Text(Loc.Tr("Low holds off: {1}.", cut), menu.Canvas.R(696, 134, 404, 30), 11.5f,
+                SettingsCanvas.Brass, "Right VCenter", translate: false);
+        }
+        else if (current >= 5)
+        {
+            menu.Canvas.Text(QualityTiers.PresetNames[5], menu.Canvas.R(696, 134, 404, 30), 11.5f,
+                SettingsCanvas.MutedInk, "Right VCenter");
+        }
     }
 }

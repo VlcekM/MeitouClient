@@ -7088,3 +7088,36 @@ msgstr "Bordas: Transb."
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Controla as bordas do retrato: desvanecimento suave, corte seco ou transbordamento."
+
+msgid "Save game"
+msgstr "Salvar jogo"
+
+msgid "Load game"
+msgstr "Carregar jogo"
+
+msgid "New game"
+msgstr "Novo jogo"
+
+msgid "Exit game"
+msgstr "Sair do jogo"
+
+msgid "Resume"
+msgstr "Continuar"
+
+msgid "Return to main menu?"
+msgstr "Voltar ao menu principal?"
+
+msgid "Unsaved progress will be lost."
+msgstr "O progresso não salvo será perdido."
+
+msgid "Are you sure you want to exit?"
+msgstr "Tem certeza de que deseja sair?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Tem certeza de que deseja sair? O progresso não salvo será perdido."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "As alterações valem na hora. Clique em qualquer número para digitar um valor."
+
+msgid "MEITOU MODE"
+msgstr "MODO MEITOU"

@@ -2013,32 +2013,114 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         Canvas.Surface(Bounds, "window");
 
-        if (!Canvas.Meitou)
+        if (Canvas.Meitou)
+        {
+            // Dark header, sidebar, and footer washes with 1px warm iron-brass dividers (v12 settings layout)
+            var rim = new Vector4(196 / 255f, 174 / 255f, 140 / 255f, 0.22f);
+            Canvas.Rect(Canvas.R(0, 0, 1120, 46), new(10 / 255f, 8 / 255f, 7 / 255f, 0.46f));
+            Canvas.Rect(Canvas.R(0, 46, 192, 626), new(12 / 255f, 10 / 255f, 9 / 255f, 0.44f));
+            Canvas.Rect(Canvas.R(0, 672, 1120, 48), new(10 / 255f, 8 / 255f, 7 / 255f, 0.46f));
+            Canvas.Rect(Canvas.R(0, 46, 1120, 1), rim);
+            Canvas.Rect(Canvas.R(192, 46, 1, 626), rim);
+            Canvas.Rect(Canvas.R(0, 672, 1120, 1), rim);
+        }
+        else
         {
             Controls.Add(new("settings-header", "Panel", Canvas.R(6, 4, 1108, 36), "", "", "Kenshi_GenericWindowHeaderSkin", true,
                 new Dictionary<string, string>(), Vector4.Zero, Pickable: false));
+            Canvas.Rect(Canvas.R(20, 44, 1080, 1), SettingsCanvas.MainInk with { W = 0.12f });
+            Canvas.Rect(Canvas.R(192, 56, 1, 610), SettingsCanvas.MainInk with { W = 0.12f });
         }
 
-        Canvas.Text("Settings", Canvas.R(20, 4, 520, 32), 22, SettingsCanvas.LightInk);
+        Canvas.Text("Settings", Canvas.R(22, 6, 520, 34), 21, SettingsCanvas.LightInk);
         Window.DrawHeaderControls();
-        var close = Canvas.R(1069, 6, 31, 32);
+        var close = Canvas.R(1072, 7, 30, 30);
         Controls.Add(new("settings-close", "Button", close, "", "settings:close", "Kenshi_CloseButtonSkin", true,
             new Dictionary<string, string>(), Vector4.Zero));
         Hits.Add(new(close, () => Visible = false, Label: "Close"));
         Search.DrawBox();
-        Canvas.Rect(Canvas.R(20, 44, 1080, 1), SettingsCanvas.MainInk with { W = 0.12f });
-        Canvas.Rect(Canvas.R(192, 56, 1, 610), SettingsCanvas.MainInk with { W = 0.12f });
 
         for (int i = 0; i < Pages.Length; i++)
         {
             int index = i;
-            Canvas.Button(Pages[i], Canvas.R(20, 58 + i * 38, 156, 32), () => Navigate(index), Page == i && !Search.Active);
+            string? badge = i == ModsPageIndex && Player.TitleMenu.Mods is { } mods && mods.Rows.Count > 0
+                ? mods.Rows.Count(r => !r.Separator).ToString(CultureInfo.InvariantCulture)
+                : null;
+            Canvas.SidebarButton(Pages[i], Canvas.R(20, 56 + i * 34, 156, 30), () => Navigate(index),
+                selected: Page == i && !Search.Active, badge: badge);
         }
 
-        Canvas.Text(Canvas.Meitou ? "MEITOU" : "FAITHFUL", Canvas.R(28, 592, 148, 18), 11, SettingsCanvas.MutedInk);
-        Canvas.Text(BuildVersion.Tag, Canvas.R(28, 612, 148, 16), 11, SettingsCanvas.MutedInk);
-        Canvas.Text(BuildVersion.Commit, Canvas.R(28, 628, 148, 16), 11, SettingsCanvas.MutedInk);
+        if (!Player.TitleOpen) DrawGameMenuActions();
+
+        Canvas.Text(Canvas.Meitou ? "MEITOU MODE" : "FAITHFUL", Canvas.R(24, 604, 152, 16), 11,
+            Canvas.Meitou ? SettingsCanvas.Brass : SettingsCanvas.MutedInk);
+        Canvas.Text($"{BuildVersion.Tag}  {BuildVersion.Commit}", Canvas.R(24, 622, 152, 16), 10.5f,
+            SettingsCanvas.MutedInk, translate: false);
         ModsPage.DrawModsSummary();
+    }
+
+    /// <summary>
+    /// Draws the integrated Esc-menu gameplay actions (Save, Load, New game, Main menu, Exit game) in the left sidebar.
+    /// </summary>
+    void DrawGameMenuActions()
+    {
+        Canvas.Rect(Canvas.R(20, 368, 156, 1), SettingsCanvas.MainInk with { W = 0.14f });
+
+        float y = 378;
+        const float step = 32;
+        Canvas.SidebarButton("Save game", Canvas.R(20, y, 156, 28), () =>
+        {
+            Visible = false;
+            Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
+        });
+        y += step;
+
+        Canvas.SidebarButton("Load game", Canvas.R(20, y, 156, 28), () =>
+        {
+            Visible = false;
+            Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
+        });
+        y += step;
+
+        Canvas.SidebarButton("New game", Canvas.R(20, y, 156, 28), () =>
+        {
+            Visible = false;
+            Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
+        });
+        y += step;
+
+        Canvas.SidebarButton("Main menu", Canvas.R(20, y, 156, 28), () =>
+        {
+            ConfirmTitle = "Return to main menu?";
+            Confirmation = Player.Session.World.Player.Exists ? "Unsaved progress will be lost." : "";
+            PendingAction = () =>
+            {
+                Visible = false;
+                Player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu"));
+                return "";
+            };
+            ActiveChoice = null;
+            Focus = -1;
+        });
+        y += step;
+
+        Canvas.SidebarButton("Exit game", Canvas.R(20, y, 156, 28), () =>
+        {
+            ConfirmTitle = "Exit game";
+            Confirmation = Player.Session.World.Player.Exists
+                ? "Are you sure you want to exit? Unsaved progress will be lost."
+                : "Are you sure you want to exit?";
+            PendingAction = () =>
+            {
+                Visible = false;
+                Player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
+                return "";
+            };
+            ActiveChoice = null;
+            Focus = -1;
+        }, danger: true);
+
+        Canvas.Rect(Canvas.R(20, 594, 156, 1), SettingsCanvas.MainInk with { W = 0.12f });
     }
 
     /// <summary>
@@ -2046,8 +2128,19 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void DrawPage()
     {
-        Canvas.Surface(Canvas.R(212, 56, 888, 34), "paper");
-        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.R(224, 56, 864, 34), 18, PaperInk.On(Player));
+        var titleR = Canvas.R(212, 56, 888, 34);
+        if (Canvas.Meitou)
+        {
+            Canvas.Rect(titleR, new(0x16 / 255f, 0x0d / 255f, 0x0a / 255f, 1f));
+            float inset = MathF.Max(2, MathF.Round(2.5f * Scale));
+            Canvas.Surface(new(titleR.X + inset, titleR.Y + inset, titleR.Width - inset * 2, titleR.Height - inset * 2), "paper");
+        }
+        else
+        {
+            Canvas.Surface(titleR, "paper");
+        }
+
+        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.R(226, 56, 680, 34), 17, PaperInk.On(Player));
         DrawFoldButtons();
         float top = 98;
 
@@ -2083,8 +2176,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         if (MaxScroll > 0)
         {
-            Canvas.Rect(ScrollTrack(), SettingsCanvas.MainInk with { W = 0.1f });
-            Canvas.Rect(ScrollThumb(), SettingsCanvas.Brass with { W = 0.75f });
+            Canvas.Rect(ScrollTrack(), SettingsCanvas.MainInk with { W = 0.08f });
+            Canvas.Rect(ScrollThumb(), SettingsCanvas.LightInk with { W = 0.58f });
         }
     }
 
@@ -2108,7 +2201,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The page's scroll bar, right of the scrolled area, pixels.
     /// </summary>
-    UiRect ScrollTrack() => new(Viewport.X + Viewport.Width + 12 * Scale, Viewport.Y, 3 * Scale, Viewport.Height);
+    UiRect ScrollTrack() => new(Viewport.X + Viewport.Width + 10 * Scale, Viewport.Y, 5 * Scale, Viewport.Height);
 
     /// <summary>
     /// The scroll bar's thumb: as tall as the shown share of the page (24 at least), placed by the scroll.
@@ -2126,16 +2219,17 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void DrawFooter()
     {
-        Canvas.Rect(Canvas.R(20, 676, 1080, 1), SettingsCanvas.MainInk with { W = 0.12f });
-        Canvas.Button("Restore defaults", Canvas.R(20, 686, 150, 28), () =>
+        if (!Canvas.Meitou) Canvas.Rect(Canvas.R(20, 676, 1080, 1), SettingsCanvas.MainInk with { W = 0.12f });
+        Canvas.Button("Restore defaults", Canvas.R(20, 682, 156, 28), () =>
         {
             ResetPending = true;
             ActiveChoice = null;
             Focus = -1;
-        });
-        if (Notice.Length > 0) Canvas.Text(Notice, Canvas.R(188, 686, 744, 28), 11, SettingsCanvas.Brass);
+        }, uppercase: true);
+        if (Notice.Length > 0)
+            Canvas.Text(Notice, Canvas.R(192, 682, 748, 28), 11.5f, SettingsCanvas.Brass);
 
-        Canvas.Button("Save", Canvas.R(960, 684, 140, 32), () => Visible = false, primary: true);
+        Canvas.Button(Player.TitleOpen ? "Save" : "Resume", Canvas.R(960, 680, 140, 32), () => Visible = false, primary: true, uppercase: true);
     }
 
     #endregion

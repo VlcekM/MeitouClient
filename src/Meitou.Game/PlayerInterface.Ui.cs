@@ -63,6 +63,14 @@ sealed partial class PlayerInterface
     /// <summary>
     /// Closes the settings panel (the original's options panel) for Esc's close-all; set by the panel when it opens.
     /// </summary>
+    /// <summary>
+    /// Opens the settings menu (set by <see cref="Host.SettingsLink"/>; used by Escape in Meitou mode).
+    /// </summary>
+    internal Action? OpenOptions;
+
+    /// <summary>
+    /// Closes the settings menu when Esc runs close-all.
+    /// </summary>
     internal Action? CloseOptions;
     /// <summary>
     /// The original's screens (the windows of <see cref="FaithfulScreenFiles"/>), made in <see cref="LoadUi"/>.
@@ -1754,7 +1762,8 @@ sealed partial class PlayerInterface
         // The editor stays under the game menu (the original's Esc in the editor; it has no cancel: CONFIRM closes it).
         if (CharacterEditor.EditorOpen && FaithfulScreens.OpenScreens[^1] == "editor")
         {
-            FaithfulScreens.Open("menu");
+            if (UiMode == UiMode.Meitou && OpenOptions is not null) OpenOptions();
+            else FaithfulScreens.Open("menu");
             UpdateMenuPause();
             return true;
         }
@@ -1766,7 +1775,8 @@ sealed partial class PlayerInterface
         }
         else if (!FaithfulScreens.Escape())
         {
-            FaithfulScreens.Open("menu");
+            if (UiMode == UiMode.Meitou && OpenOptions is not null) OpenOptions();
+            else FaithfulScreens.Open("menu");
         }
         UpdateMenuPause();
         return true;

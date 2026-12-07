@@ -7488,3 +7488,33 @@ msgstr "边缘: 溢出"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "控制头像边缘显示：平滑渐隐、硬裁切或超出边框溢出。"
+
+msgid "Save game"
+msgstr "保存游戏"
+
+msgid "Load game"
+msgstr "读取游戏"
+
+msgid "New game"
+msgstr "新游戏"
+
+msgid "Resume"
+msgstr "继续游戏"
+
+msgid "Return to main menu?"
+msgstr "返回主菜单？"
+
+msgid "Unsaved progress will be lost."
+msgstr "未保存的进度将会丢失。"
+
+msgid "Are you sure you want to exit?"
+msgstr "确定要退出吗？"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "确定要退出吗？未保存的进度将会丢失。"
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "更改会立即生效。点击滑块数值可直接输入精确数字。"
+
+msgid "MEITOU MODE"
+msgstr "MEITOU 模式"

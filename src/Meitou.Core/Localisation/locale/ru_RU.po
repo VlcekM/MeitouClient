@@ -6664,3 +6664,36 @@ msgstr "Края: Выступ"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Режим краёв портрета: плавное затухание, чёткая обрезка или выход за пределы рамки."
+
+msgid "Save game"
+msgstr "Сохранить игру"
+
+msgid "Load game"
+msgstr "Загрузить игру"
+
+msgid "New game"
+msgstr "Новая игра"
+
+msgid "Exit game"
+msgstr "Выход из игры"
+
+msgid "Resume"
+msgstr "Продолжить"
+
+msgid "Return to main menu?"
+msgstr "Вернуться в главное меню?"
+
+msgid "Unsaved progress will be lost."
+msgstr "Несохранённый прогресс будет потерян."
+
+msgid "Are you sure you want to exit?"
+msgstr "Вы уверены, что хотите выйти?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Вы уверены, что хотите выйти? Несохранённый прогресс будет потерян."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "Изменения применяются сразу. Нажмите на число, чтобы ввести точное значение."
+
+msgid "MEITOU MODE"
+msgstr "РЕЖИМ MEITOU"

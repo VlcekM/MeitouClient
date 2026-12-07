@@ -172,7 +172,7 @@ sealed class ModsPage(SettingsMenu menu)
     {
         if (menu.Player.TitleMenu.Mods is not { } mods) return;
 
-        var at = menu.Canvas.R(28, 646, 160, 16);
+        var at = menu.Canvas.R(24, 640, 156, 16);
         bool lit = at.Contains(menu.Pointer.X, menu.Pointer.Y) || menu.Page == SettingsMenu.ModsPageIndex;
         var ink = lit ? SettingsCanvas.LightInk : mods.Problems > 0 ? SettingsCanvas.Brass : SettingsCanvas.MutedInk;
         menu.Canvas.Text(mods.Summary, at, 10, ink, translate: false);

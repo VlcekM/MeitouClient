@@ -215,12 +215,12 @@ sealed class SettingsWindow(SettingsMenu menu)
 
         canvas.Text("Opacity", canvas.R(554, 10, 58, 24), 11, SettingsCanvas.MutedInk, "Right VCenter");
 
-        var track = canvas.R(620, 21, 82, 3);
-        canvas.Rect(track, new(0.10f, 0.08f, 0.07f, 1));
-        canvas.Rect(track with { Width = track.Width * slider.Fraction }, SettingsCanvas.Brass with { W = 0.8f });
+        var track = canvas.R(620, 21, 82, 4);
+        canvas.Rect(track, new(10 / 255f, 8 / 255f, 7 / 255f, 0.90f));
+        canvas.Rect(track with { Width = track.Width * slider.Fraction }, SettingsCanvas.LightInk with { W = 0.72f });
 
-        var knob = new UiRect(track.X + slider.Fraction * track.Width - 3 * menu.Scale, track.Y - 4 * menu.Scale,
-            6 * menu.Scale, 11 * menu.Scale);
+        var knob = new UiRect(track.X + slider.Fraction * track.Width - 4 * menu.Scale, track.Y - 4 * menu.Scale,
+            8 * menu.Scale, 12 * menu.Scale);
         canvas.Rect(knob, SettingsCanvas.LightInk);
 
         string percent = ((int)MathF.Round(Opacity * 100)).ToString(CultureInfo.InvariantCulture) + "%";
