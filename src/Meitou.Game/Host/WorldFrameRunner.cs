@@ -67,9 +67,19 @@ sealed class WorldFrameRunner(GameHost host)
         if (host.Gpu.Characters is { StageRequest: not null } staged) staged.StageRequest = null;
         host.CharacterEditor.ClearEditorStage();
 
-        FeedFrameClocks();
-        UpdateFrameEffects(width / (float)Math.Max(height, 1));
+        PrepareWorldFrame(width / (float)Math.Max(height, 1));
+        host.Interiors.UpdateInteriorView();
         DrawFrame(width, height);
+    }
+
+    /// <summary>
+    /// A world frame's clocks and per-frame effects, before its draw; the Metal loop, which draws the world itself, calls it too (it updates the
+    /// interior view earlier in its frame).
+    /// </summary>
+    internal void PrepareWorldFrame(float aspect)
+    {
+        FeedFrameClocks();
+        UpdateFrameEffects(aspect);
     }
 
     /// <summary>
@@ -113,8 +123,7 @@ sealed class WorldFrameRunner(GameHost host)
     }
 
     /// <summary>
-    /// The per-frame effects before the draw, each lapped on the profiler: blood marks, the mods' hits, birds, then the weather source and the
-    /// interior view.
+    /// The per-frame effects before the draw, each lapped on the profiler: blood marks, the mods' hits, birds, then the weather source.
     /// </summary>
     void UpdateFrameEffects(float aspect)
     {
@@ -131,7 +140,6 @@ sealed class WorldFrameRunner(GameHost host)
         StageClock.Lap(StageClock.Birds, "birds");
 
         host.WeatherFeed.UpdateWeatherSource();
-        host.Interiors.UpdateInteriorView();
     }
 
     /// <summary>

@@ -55,6 +55,10 @@ public sealed partial class ProductionSystem
     void FurnaceStep(World world, Machine m, float dt)
     {
         if (m.Storage is not { } grid || m.Output is not { } output) return;
+
+        // A held iron is not smelted: the furnace keeps burning as it is (a code mod's production hold).
+        if (Held(world, m, output.Recipe.Item)) return;
+
         if (output.Count + Math.Max((int)FurnaceMetal(grid), 0) > output.Recipe.Capacity || output.Full)
         {
             m.Status = 1;
