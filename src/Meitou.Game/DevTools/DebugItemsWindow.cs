@@ -5,6 +5,7 @@ using Meitou.Data;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Game.DevTools;
@@ -19,9 +20,10 @@ sealed record StockCell(DebugItemEntry Entry, DebugItemQuality? Quality, Invento
 /// (<see cref="MyGuiScreenHost"/>), not modal and standing just above the squad bar, so the portraits stay free to drop on. A search box on top;
 /// under it the item categories and the items of the picked one as two lists, and a fake trader's stock grid with what was picked (an item, at every
 /// quality it has, the worst first). A search (a character or more, 300 ms after the last key) hides the lists and fills the stock with up to 100
-/// cells of matching items. A stock item is dragged by the mouse: let go over a squad bar portrait it is given to that character (what does not fit
-/// lands at the character's feet), over the world it is placed on the ground at the camera's target, over any other part of the interface it goes
-/// nowhere. The stock never runs out; Shift gives five. Layout: <see cref="DebugItemsLayout"/>.
+/// cells of matching items. A press on a stock item puts a new one on the mouse as a real held item (<see cref="DebugHoldItem"/>), which the game's
+/// own placement takes from there (windows, slots, portraits, the world); going back, it is deleted, and so it is when this window closes. The stock
+/// never runs out; Shift holds a stack of five, or for an item that does not stack drags five (<see cref="PointerUp"/>). Layout:
+/// <see cref="DebugItemsLayout"/>.
 /// </summary>
 sealed class DebugItemsWindow(PlayerInterface player)
 {
@@ -38,7 +40,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     const double SearchDelay = 0.3;
 
     /// <summary>
-    /// How many units a drag with Shift held gives.
+    /// How many units a press with Shift held makes.
     /// </summary>
     const int ShiftQuantity = 5;
 
@@ -189,7 +191,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     int _columns, _rows;
 
     /// <summary>
-    /// The stock cell being dragged; -1 for none.
+    /// The stock cell dragged with Shift for five units of an item that does not stack (<see cref="PointerUp"/>); -1 for none.
     /// </summary>
     int _dragCell = -1;
 
@@ -214,7 +216,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     PopulationData? Data => player.PopulationOf?.Invoke();
 
     /// <summary>
-    /// A stock item is being dragged past the drag threshold.
+    /// A stock cell is being dragged for five units past the drag threshold.
     /// </summary>
     bool Dragging => _dragCell >= 0 && Vector2.Distance(_pressAt, player.Mouse) >= PlayerInterface.DragThreshold;
 
@@ -420,7 +422,8 @@ sealed class DebugItemsWindow(PlayerInterface player)
         b.WindowPosition = _origin;
         b.Positions[DebugItemsLayout.Root] = new(0, 0, _size.X, _size.Y);
         b.Text[DebugItemsLayout.SearchLabel] = "Search by item name";
-        b.Text[DebugItemsLayout.HelpText] = "Drag an item onto a character's portrait or to the world, hold [shift] for x5.";
+        b.Text[DebugItemsLayout.HelpText] = "Drag an item into a window, onto a portrait or to the world, hold [shift] for x5 "
+            + "(portrait or world for items that don't stack). Drop an item here to destroy it.";
         if (Searching) b.Text[DebugItemsLayout.HelpText] += " Note: items inventory displays only up to 100 items at once.";
 
         BindClear(b);
@@ -619,7 +622,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The dragged item under the pointer, drawn like a held item, once the drag has gone past the threshold.
+    /// The cell dragged for five units under the pointer, drawn like a held item, once the drag has gone past the threshold.
     /// </summary>
     internal void AddDrag(List<UiControl> controls)
     {
@@ -716,38 +719,76 @@ sealed class DebugItemsWindow(PlayerInterface player)
     #region Dragging
 
     /// <summary>
-    /// A left press at <paramref name="p"/>: on a stock item it starts a drag. False for anything else, which the window system takes.
+    /// Whether <paramref name="p"/> is over this window while it is shown: a held item let go there is destroyed.
+    /// </summary>
+    internal bool Over(Vector2 p) => Shown && player.FaithfulScreens.HitTest(p) is { Screen: DebugItemsLayout.Screen };
+
+    /// <summary>
+    /// A left press at <paramref name="p"/>: on a stock item it puts a new one on the mouse (<see cref="Hold"/>), with Shift a stack of
+    /// <see cref="ShiftQuantity"/>; with Shift on an item that does not stack it starts a drag of that many instead. False for anything else, which
+    /// the window system takes.
     /// </summary>
     internal bool PointerDown(Vector2 p)
     {
-        if (!Shown || player.FaithfulScreens.HitTest(p) is not { Screen: DebugItemsLayout.Screen } hit) return false;
+        if (!Shown || Data is not { } data || player.FaithfulScreens.HitTest(p) is not { Screen: DebugItemsLayout.Screen } hit) return false;
         if (!hit.Control.Properties.TryGetValue(DebugItemsLayout.CellProperty, out string? raw)
             || !int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int cell) || cell >= _stock.Count)
         {
             return false;
         }
 
+        var stock = _stock[cell];
+        if (DebugGiveItem.Make(data, stock.Entry.Id, 1, stock.Quality?.Quality ?? 0, stock.Quality?.Exact) is not { } item) return false;
+
         player.FaithfulScreens.Blur();
-        (_dragCell, _pressAt) = (cell, p);
+        bool shift = player.InventoryWindows.PressShift;
+        if (shift && !Stacks(item))
+        {
+            (_dragCell, _pressAt) = (cell, p);
+            return true;
+        }
+
+        Hold(stock, item, shift ? ShiftQuantity : 1, hit.Control.Bounds, p);
         return true;
     }
 
     /// <summary>
-    /// The left button let go at <paramref name="p"/>: a drag that went past the threshold drops its item there, with Shift held
-    /// <see cref="ShiftQuantity"/> of it. The stock is untouched, so it is whole again at once.
+    /// Whether <paramref name="item"/> stacks, so a held stack of <see cref="ShiftQuantity"/> is one item.
     /// </summary>
-    internal void PointerUp(Vector2 p, bool shift)
+    static bool Stacks(ItemInstance item) => !InventoryCommands.NeverStacks(item.Type) && item.StackLimit > 1;
+
+    /// <summary>
+    /// Puts <paramref name="quantity"/> of <paramref name="cell"/>'s item on the mouse (<see cref="DebugHoldItem"/>, drawn as <paramref name="item"/>),
+    /// held by the character whose inventory a lift would go through (the inventory window's, else the first selected; none without one).
+    /// </summary>
+    void Hold(StockCell cell, ItemInstance item, int quantity, UiRect bounds, Vector2 p)
+    {
+        var actor = player.InventoryWindows.InventoryOwner()?.Id ?? CharacterId.None;
+        var hold = new DebugHoldItem(actor, cell.Entry.Id, quantity, cell.Quality?.Quality ?? 0)
+        {
+            Tick = player.Session.World.Tick,
+            Exact = cell.Quality?.Exact,
+        };
+        var view = HeldItemView.Of(new HeldItem { Item = item, From = ItemOwner.Nowhere, Section = "" }) with { Quantity = quantity };
+        player.InventoryWindows.HoldNew(hold, view, bounds, p);
+    }
+
+    /// <summary>
+    /// The left button let go at <paramref name="p"/>: a Shift drag of an item that does not stack drops <see cref="ShiftQuantity"/> of it there once
+    /// past the threshold. It is no held item because the mouse holds one stack and such an item makes five; the stock is untouched.
+    /// </summary>
+    internal void PointerUp(Vector2 p)
     {
         if (_dragCell < 0) return;
 
         int cell = _dragCell;
         bool dragged = Dragging;
         _dragCell = -1;
-        if (dragged && cell < _stock.Count) Drop(_stock[cell], p, shift ? ShiftQuantity : 1);
+        if (dragged && cell < _stock.Count) Drop(_stock[cell], p, ShiftQuantity);
     }
 
     /// <summary>
-    /// Escape or a right click: the drag ends without dropping anything. True when there was one.
+    /// Escape or a right click: the Shift drag ends without dropping anything. True when there was one.
     /// </summary>
     internal bool CancelDrag()
     {

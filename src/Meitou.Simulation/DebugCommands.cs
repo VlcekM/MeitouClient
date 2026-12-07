@@ -283,6 +283,26 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
 }
 
 /// <summary>
+/// Puts a new item on the mouse (the debug menu's Items window): <see cref="Quantity"/> of record <see cref="Record"/> in one stack, made as
+/// <see cref="DebugGiveItem.Make"/> makes it, held by <see cref="Actor"/> as a lift by that character would be, from
+/// <see cref="Items.ItemOwner.Nowhere"/>, so going back deletes it. Nothing while an item is held. A held command rather than a
+/// <see cref="DebugCommand"/>, so the interface's picture of the held item follows it by its serial.
+/// </summary>
+public sealed record DebugHoldItem(CharacterId Actor, string Record, int Quantity, int Quality = 0) : Items.HeldCommand
+{
+    /// <summary>
+    /// A weapon's exact grade (maker, model, level) in place of the grade of its quality; null: by quality.
+    /// </summary>
+    public DebugWeaponGrade? Exact { get; init; }
+}
+
+/// <summary>
+/// Deletes the item on the mouse (an item let go over the debug menu's Items window); nothing when none is held. A lift has already taken it out
+/// of its window, so nothing else changes.
+/// </summary>
+public sealed record DebugDestroyHeld : Items.HeldCommand;
+
+/// <summary>
 /// Removes the characters' bounties (every player character when <see cref="Characters"/> is empty): only <see cref="Faction"/>'s entry, or every
 /// entry when null. A character left without bounties is no longer recently wanted.
 /// </summary>

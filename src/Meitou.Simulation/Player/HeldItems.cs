@@ -55,6 +55,10 @@ sealed class HeldItems(PopulationData? data)
             break;
             case RotateHeld: Rotate(world);
             break;
+            case DebugHoldItem hold: HoldMade(world, hold);
+            break;
+            case DebugDestroyHeld: world.Player.Held = null;
+            break;
         }
     }
 
@@ -140,6 +144,18 @@ sealed class HeldItems(PopulationData? data)
             Rotated = unit.Rotated,
             Actor = lift.Actor,
         };
+
+    /// <summary>
+    /// Puts a new item on the mouse (<see cref="DebugHoldItem"/>), from <see cref="ItemOwner.Nowhere"/>; nothing while one is held or when the item
+    /// cannot be made.
+    /// </summary>
+    void HoldMade(World world, DebugHoldItem hold)
+    {
+        if (world.Player.Held is not null || data is null) return;
+        if (DebugGiveItem.Make(data, hold.Record, Math.Max(1, hold.Quantity), hold.Quality, hold.Exact) is not { } made) return;
+
+        world.Player.Held = new HeldItem { Item = made, From = ItemOwner.Nowhere, Section = "", Actor = hold.Actor };
+    }
 
     /// <summary>
     /// Turns the held item a quarter (<see cref="RotateHeld"/>); nothing for a square one.
@@ -789,16 +805,8 @@ sealed class HeldItems(PopulationData? data)
         if (player.Held is not { } held) return;
         var table = world.Characters;
         if (held.From.Holder == ItemHolder.Stock || held.From == ItemOwner.Of(give.Target) || !table.TryResolveNext(give.Target, out int s)
-                || table.Cold(s) is not { Inventory: { } into } taker
-            || DropSpot(world, held) is not var (from, _))
+                || table.Cold(s) is not { Inventory: { } into } taker || !Reaches(world, held, s))
         {
-            ReturnHeldItem(world);
-            return;
-        }
-        float reach = HeldItemTheft.FromPlayerWindow(world, held) ? GiveRange : StealRange;
-        if (Vector2.Distance(new(from.X, from.Z), new(table.Next[s].Position.X, table.Next[s].Position.Z)) > reach)
-        {
-            world.Post("Out of trading range.");
             ReturnHeldItem(world);
             return;
         }
@@ -835,6 +843,24 @@ sealed class HeldItems(PopulationData? data)
         HeldItemTheft.LeftLoot(world, held, death);
         HeldItemTheft.ReportTake(world, held, all ? before : before - item.Quantity, caught: false);
         if (held.From.Holder == ItemHolder.Site) world.Machines.Touch();
+    }
+
+    /// <summary>
+    /// Whether a give of the held item reaches the character in slot <paramref name="s"/>: within <see cref="GiveRange"/> of its window's character
+    /// or its holder (<see cref="StealRange"/> for a non-player window's item; "Out of trading range."), false when neither is about. An item made on
+    /// the mouse (<see cref="ItemOwner.Nowhere"/>) is at no one's side, so it reaches anyone.
+    /// </summary>
+    static bool Reaches(World world, HeldItem held, int s)
+    {
+        if (held.From.Holder == ItemHolder.Nowhere) return true;
+        if (DropSpot(world, held) is not var (from, _)) return false;
+
+        var at = world.Characters.Next[s].Position;
+        float reach = HeldItemTheft.FromPlayerWindow(world, held) ? GiveRange : StealRange;
+        if (Vector2.Distance(new(from.X, from.Z), new(at.X, at.Z)) <= reach) return true;
+
+        world.Post("Out of trading range.");
+        return false;
     }
 
     /// <summary>
@@ -949,13 +975,16 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Puts the held item back (<c>FUN_14070d860</c>, <b>Observed</b>): into its old place when that is still free (a prosthetic refitted on its
     /// stump), else wherever its window's inventory takes it (<see cref="Inventory.Add"/>; a live animal's worn bag only), else after arranging that
-    /// inventory (<see cref="InventoryCommands.Arrange"/>), else onto the ground. A machine slot's units go back into the slot.
+    /// inventory (<see cref="InventoryCommands.Arrange"/>), else onto the ground. A machine slot's units go back into the slot. An item from
+    /// <see cref="ItemOwner.Nowhere"/> is deleted.
     /// </summary>
     internal void ReturnHeldItem(World world)
     {
         var player = world.Player;
         if (player.Held is not { } held) return;
         player.Held = null;
+        if (held.From.Holder == ItemHolder.Nowhere) return;   // made on the mouse: it has no place to go back to and is deleted
+
         var item = held.Item;
         item.Rotated = held.Rotated;   // as it lay, so its old cell takes it
         if (held.Grid is not { } root)
@@ -1056,11 +1085,12 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Each tick: the held item goes back when its window is gone (the loot, trade or container closed, its character gone) or its holder is gone, or
     /// down while working another's window. A downed player character's own items still move (<b>Observed</b> in the original by a player, #329),
-    /// and so does stock lifted by a knocked-out (not dead) customer while the trade stays open with them (<c>TradeSystem.OpenStock</c>).
+    /// and so does stock lifted by a knocked-out (not dead) customer while the trade stays open with them (<c>TradeSystem.OpenStock</c>). An item
+    /// from <see cref="ItemOwner.Nowhere"/> has no window here: the interface deletes it when the window that made it closes.
     /// </summary>
     internal void KeepHeld(World world)
     {
-        if (world.Player.Held is not { } held) return;
+        if (world.Player.Held is not { } held || held.From.Holder == ItemHolder.Nowhere) return;
         var table = world.Characters;
         bool own = held.From == ItemOwner.Of(held.Actor);
         bool stock = held.From.Holder == ItemHolder.Stock;

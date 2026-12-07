@@ -1442,7 +1442,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (button == MouseButton.Left)
         {
             WorldMap.MapPickUp(p);
-            ItemsWindow.PointerUp(p, shift);
+            ItemsWindow.PointerUp(p);
             InventoryWindows.InventoryPointerUp(p);
             OrdersPanel.JobDragEnd(p);
             _uiHost.PointerUp(p);

@@ -985,6 +985,9 @@ ground (own windows only), `ReturnHeld` puts it back (old cell, else `Inventory.
 (`TradeSystem.AffordHeld` / `PayHeld`, a stolen sale's `CaughtSelling`); out of the open loot it is marked stolen as a loot is and may butcher the body (`CarrySystem.TookHeld`); out of
 another faction's container it is marked stolen. It goes back each tick when its window closed or its holder is down or gone (`KeepHeld`) and before a save (`World.ReturnHeldItem`,
 `SaveCapture.Capture`). Hashed (record and quantity), not saved; the snapshot publishes `Held` and the serial of the last held command applied (`HeldSerial`).
+`DebugHoldItem` (the debug menu's Items window) makes a new item on the mouse from `ItemOwner.Nowhere`: it counts as the player's own, is given at any
+distance, and every way back (`ReturnHeld`, a refused placement, a save) deletes it; `KeepHeld` leaves it to the interface, which deletes it when the Items
+window closes.
 
 ## Combat
 
