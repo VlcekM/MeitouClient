@@ -277,7 +277,8 @@ public sealed class FoliageOverlay
     public int GrassAt(float x, float z) { int i = PixelX(x), j = PixelZ(z); return Get(0, i, j) + Get(1, i, j); }
 
     /// <summary>
-    /// Clears the zone's 128² of R and G, as the game does before it generates grass coverage.
+    /// Clears the zone's 128² of R and G, as the game's overlay rebuild does before it generates grass coverage. The game rebuilds only on its
+    /// debug foliage reload, never when a zone loads (docs/formats/foliage.md, "Overlay"), so the engine does not call this.
     /// </summary>
     public void ClearGrass()
     {
