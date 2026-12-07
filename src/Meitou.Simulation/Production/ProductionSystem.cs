@@ -1282,6 +1282,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (world.Machines.Count == 0) return;
 
         float dt = world.TickSeconds;
+        FrontUnheld(world);
         FarmsStep(world, dt);
         ClearBlocked(world);
         UnattendedStep(world, dt);
@@ -1612,12 +1613,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #region Production
 
     /// <summary>
+    /// Whether a code mod's hold pauses production of <paramref name="item"/> at <paramref name="m"/> (<see cref="IProductionHold"/>); false
+    /// without an item or a hold. Any thread.
+    /// </summary>
+    static bool Held(World world, Machine m, string? item) =>
+        item is not null && world.ProductionHolds.Active && world.ProductionHolds.Holds(world, m.Site, item);
+
+    /// <summary>
     /// One operator's work on a producer (<b>Observed</b>, <c>FUN_140298700</c>): <c>yield x rate x dt x P x s x option</c>, clamped to what the
     /// inputs hold and the output has room for (<c>vfunc_185</c>); the inputs are drawn and each 0.999 of progress makes one output item.
     /// </summary>
     bool ProduceStep(World world, Machine m, float s, float dt)
     {
         if (m.Output is not { } output) return false;
+
+        // A held item is not made: the machine waits as it is (a code mod's production hold).
+        if (Held(world, m, output.Recipe.Item)) return false;
+
         float amount = m.Yield * m.Data.Rate * WorkFactor(world, m) * dt * _constants.ProductionSpeed * s * Settings.ProductionOption;
         foreach (var input in m.Inputs)
         {
@@ -1875,7 +1887,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (f.Death > 0) changed = true;
         }
 
-        if (f.Death >= 1 || f.Harvested >= f.Plants.Length) Replant(world, m);
+        // A farm whose crop a code mod holds is not replanted until the hold lets go; the harvest itself goes on.
+        if ((f.Death >= 1 || f.Harvested >= f.Plants.Length) && !Held(world, m, m.Output?.Recipe.Item)) Replant(world, m);
         _ = changed;
         bool harvestable = f.Growth >= 1 && f.Death < fd.DeathThreshold && f.Harvested < f.Plants.Length;
         if (harvestable) f.Status = f.Status == FarmStatus.OutputFull && m.Output is { Full: true } ? FarmStatus.OutputFull : FarmStatus.Harvest;
