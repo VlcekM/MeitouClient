@@ -2,6 +2,12 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
+## v1.24.1
+
+- Linux: passes Kenshi's Steam app ID when launching the game so Steam play time is tracked (#2106)
+- Code mods: recognizes API v5 and v6 manifests (`replacesScripts`, runtime terrain and map patches) (#1930, #2072)
+- Localisation: updated translations for v0.26-v0.27 settings, including Chinese Faithful/original wording (#1925)
+
 ## v1.24.0
 
 - Meitou's data (settings, saves, caches) follows the install folder; moving the install offers to delete the caches
