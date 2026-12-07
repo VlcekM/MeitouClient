@@ -642,8 +642,10 @@ sealed class GameLoop(GameHost host)
         var args = Environment.GetCommandLineArgs();
         if (_panel is not null && !_lowEnd)
             foreach (var slider in _panel.Sliders)
-                // the saved one was applied before the boot (Program)
-                if (!_runOnly.Contains(slider.Label) && host.Config.Graphics.TryGetValue(slider.Label, out float v)
+                // the saved one was applied before the boot (Program); the technique choices set switches, so they come after the switches below,
+                // and not at all when the command line chose the look (a saved GTAO choice would turn --faithful's occlusion back on)
+                if (!_runOnly.Contains(slider.Label) && !WorldFrame.ChoiceSliders.Contains(slider.Label)
+                        && host.Config.Graphics.TryGetValue(slider.Label, out float v)
                         && !(host.WorldOptions.Post.Upscale.Explicit && WorldFrame.UpscalerSliders.Contains(slider.Label))
                         && !TextureQualityOverridden(slider.Label, args))
                     slider.Set(Math.Clamp(v, slider.Min, slider.Max));
