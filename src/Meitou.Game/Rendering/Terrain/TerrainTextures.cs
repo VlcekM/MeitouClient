@@ -1405,14 +1405,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     #region Layer decoding
 
     /// <summary>
-    /// Bumped when <see cref="Deblock"/> or the BC5 encoding changes; part of the cache's file name.
+    /// Bumped when the decoding or the BC5 encoding changes; part of the cache's file name.
     /// </summary>
-    const string NormalCacheVersion = "n2";
-
-    /// <summary>
-    /// <see cref="Deblock"/>'s kernel radius in texels.
-    /// </summary>
-    const int DeblockRadius = 4;
+    const string NormalCacheVersion = "n3";
 
     /// <summary>
     /// One layer texture as the blocks of its array slice: every mip level down to 1 × 1, BC3 (<paramref name="diffuse"/>) or BC1.
@@ -1504,10 +1499,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// A near normal layer as BC5 blocks (x and y; z is rebuilt in the shader), every mip level down to 1 x 1, with the game's BC1 blocks smoothed
-    /// out: the file's 4 x 4 blocks hold four colours each (5:6:5 endpoints), so magnified the normals lit as flat facets with hard edges
-    /// (docs/render-terrain.md, "BC1 normal blocks"). The level 0 normals are decoded, smoothed by a separable Gaussian (<see cref="Deblock"/>) and
-    /// the levels made from that, so nothing is block-aligned.
+    /// A near normal layer as BC5 blocks (x and y; z is rebuilt in the shader), every mip level down to 1 x 1: the level 0 normals decoded, made
+    /// unit length and the levels made from that (docs/render-terrain.md, "BC1 normal blocks"), every texel of the file kept.
     /// </summary>
     static byte[][] LoadNearNormal(AssetLocator assets, string? name, int size, List<string> problems)
     {
@@ -1544,7 +1537,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// The disk cache of a deblocked normal layer (<c>%LOCALAPPDATA%\Meitou\terrain\normals\&lt;hash&gt;.bc5</c>): the hash covers the version
+    /// The disk cache of a decoded normal layer (<c>%LOCALAPPDATA%\Meitou\terrain\normals\&lt;hash&gt;.bc5</c>): the hash covers the version
     /// tag, <paramref name="size"/> (a near layer's size, or a far layer's with the near size it is cut from) and the source file's path, length
     /// and write time, so a mod's replacement gets its own file. Null for a layer without a file. Old files are never deleted.
     /// </summary>
@@ -1630,13 +1623,12 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Decodes a near normal layer, unit-length and deblocked, and encodes its mip levels from <paramref name="first"/> down as BC5.
+    /// Decodes a near normal layer, unit-length, and encodes its mip levels from <paramref name="first"/> down as BC5.
     /// </summary>
     static byte[][] DecodeNearNormal(AssetLocator assets, string? name, int size, int first, List<string> problems)
     {
         byte[] level0 = NearNormalLevel0(assets, name, size, problems);
         Normalise(level0);
-        Deblock(level0, size);
 
         var mips = Mips(level0, size, size);
         var encoded = new byte[mips.Length - first][];
@@ -1675,77 +1667,6 @@ public sealed unsafe class TerrainTextures : IDisposable
             rgba[i + 1] = (byte)Math.Clamp((int)((y * 0.5f + 0.5f) * 255 + 0.5f), 0, 255);
             rgba[i + 2] = (byte)Math.Clamp((int)((z * 0.5f + 0.5f) * 255 + 0.5f), 0, 255);
         }
-    }
-
-    /// <summary>
-    /// The red and green channels (a normal's x and y) of an RGBA8 image smoothed across the BC1 blocks: a separable Gaussian (sigma 1.5 texels,
-    /// radius 4, edges wrapping as the layers repeat). The blocks' palette steps are a few levels of 255 over four texels; a texel-scale filter
-    /// flattens them and keeps the shapes the file holds (the file cannot hold detail finer than a block anyway).
-    /// </summary>
-    internal static void Deblock(byte[] rgba, int size)
-    {
-        const int radius = DeblockRadius;
-        Span<float> kernel = stackalloc float[radius * 2 + 1];
-        float total = 0;
-        for (int i = -radius; i <= radius; i++) total += kernel[i + radius] = MathF.Exp(-i * i / (2 * 1.5f * 1.5f));
-        for (int i = 0; i < kernel.Length; i++) kernel[i] /= total;
-
-        var kernelArray = kernel.ToArray();
-        var temp = new float[size * size * 2];
-        DeblockRows(rgba, temp, size, kernelArray);
-        DeblockColumns(temp, rgba, size, kernelArray);
-    }
-
-    /// <summary>
-    /// <see cref="Deblock"/>'s horizontal pass: the red and green of <paramref name="rgba"/> blurred along the rows into <paramref name="temp"/>.
-    /// </summary>
-    static void DeblockRows(byte[] rgba, float[] temp, int size, float[] kernelArray)
-    {
-        const int radius = DeblockRadius;
-        Parallel.For(0, size, y =>
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float r = 0, g = 0;
-                for (int k = -radius; k <= radius; k++)
-                {
-                    int o = (y * size + ((x + k) & (size - 1))) * 4;
-                    float w = kernelArray[k + radius];
-                    r += rgba[o] * w;
-                    g += rgba[o + 1] * w;
-                }
-
-                temp[(y * size + x) * 2] = r;
-                temp[(y * size + x) * 2 + 1] = g;
-            }
-        });
-    }
-
-    /// <summary>
-    /// <see cref="Deblock"/>'s vertical pass: <paramref name="temp"/> blurred along the columns back into the red and green of
-    /// <paramref name="rgba"/>.
-    /// </summary>
-    static void DeblockColumns(float[] temp, byte[] rgba, int size, float[] kernelArray)
-    {
-        const int radius = DeblockRadius;
-        Parallel.For(0, size, y =>
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float r = 0, g = 0;
-                for (int k = -radius; k <= radius; k++)
-                {
-                    int o = (((y + k) & (size - 1)) * size + x) * 2;
-                    float w = kernelArray[k + radius];
-                    r += temp[o] * w;
-                    g += temp[o + 1] * w;
-                }
-
-                int d = (y * size + x) * 4;
-                rgba[d] = (byte)Math.Clamp((int)(r + 0.5f), 0, 255);
-                rgba[d + 1] = (byte)Math.Clamp((int)(g + 0.5f), 0, 255);
-            }
-        });
     }
 
     /// <summary>
