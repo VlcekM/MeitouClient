@@ -675,6 +675,45 @@ public class ProductionTests
     }
 
     /// <summary>
+    /// A weapon type learned through research can be listed and queued even when the player's manufacturer omits it (#2112).
+    /// </summary>
+    [Fact]
+    public void The_smith_can_queue_a_researched_weapon_outside_the_manufacturers_list()
+    {
+        var db = Database();
+        var weapon = Rec("training-sword", FcsRecordType.Weapon, "Training Sword");
+        var model = Rec("smith-model", FcsRecordType.MaterialSpecsWeapon, "Smith Model");
+        var maker = Rec(CraftBench.PlayerWeapons, FcsRecordType.WeaponManufacturer, "Homemade");
+        maker.References["weapon models"] = [new FcsReference(model.StringId, 5, 0, 0)];
+        var function = WorkshopFunction();
+        function.References["weapon crafts"] = [new FcsReference(model.StringId, 0, 0, 0)];
+        var smithing = Rec("smithing", FcsRecordType.Research, "Smithing");
+        smithing.References["enable weapon model"] = [new FcsReference(model.StringId, 0, 0, 0)];
+        var training = Rec("training", FcsRecordType.Research, "Training");
+        training.References["enable weapon type"] = [new FcsReference(weapon.StringId, 0, 0, 0)];
+        var file = new FcsFile();
+        file.Records.AddRange([weapon, model, maker, function, smithing, training]);
+        db.Apply(file, "training.mod");
+
+        using var rig = new Rig(db, Constants, [Workshop], snapshots: true);
+        string site = rig.Sites[0];
+        string key = weapon.StringId + "|" + model.StringId;
+        rig.World.Research.Set(db, [smithing.StringId]);
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new QueueCraft(site, key) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        Assert.DoesNotContain(rig.World.Snapshot.Crafts[site], o => o.Key == key && o.Listed);
+        Assert.Empty(rig.Machine(0).Craft!.Queue);
+
+        rig.World.Research.Set(db, [smithing.StringId, training.StringId]);
+        rig.World.RunTick();
+        Assert.Single(rig.World.Snapshot.Crafts[site], o => o.Key == key && o.Listed && o.Unlocked);
+        rig.World.Commands.Enqueue(new QueueCraft(site, key) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        Assert.Equal(key, Assert.Single(rig.Machine(0).Craft!.Queue).Option.Key);
+    }
+
+    /// <summary>
     /// The Craft window's ITEMS list gains the workshop's gadget when its research is learned (#1828).
     /// </summary>
     [Fact]
