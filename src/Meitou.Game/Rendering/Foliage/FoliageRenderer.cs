@@ -466,6 +466,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     public float GrassMaxRange { get; }
     /// <summary>
+    /// How far from the eye, across the ground, grass is drawn at the current settings: the longest grass layer range times the setting and the guard's
+    /// scale.
+    /// </summary>
+    public float GrassDrawnRange => GrassMaxRange * GrassRangeSetting * Scale;
+    /// <summary>
     /// The constructor's time (the catalog and the programs), in milliseconds.
     /// </summary>
     public double LoadMs { get; }
@@ -599,7 +604,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// the longest class range, as any class can be in a MEDIUM layer) or grass range at the current settings.
     /// </summary>
     public float NearReach => Math.Max(MeitouRange ? LongestClassRange : NearMeshRange * RangeSetting * Scale,
-        GrassMaxRange * GrassRangeSetting * Scale);
+        GrassDrawnRange);
     /// <summary>
     /// Zones within this distance are laid out at least for their far layers (FAR, 8000 x the setting).
     /// </summary>
@@ -1357,7 +1362,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// the grass range (beyond it only large meshes can be drawn, see <see cref="Tier.Meshes"/>), else <see cref="NearReach"/>.
     /// </summary>
     public float WholeReach => MeitouRange ? Math.Max(Math.Max(ClassRange(FoliageSizeClass.Small), ClassRange(FoliageSizeClass.Medium)),
-        GrassMaxRange * GrassRangeSetting * Scale) : NearReach;
+        GrassDrawnRange) : NearReach;
 
     /// <summary>
     /// Drops the groups that cannot be drawn in a filtered zone once their mesh sizes are known (they were kept while the mesh was not decoded).

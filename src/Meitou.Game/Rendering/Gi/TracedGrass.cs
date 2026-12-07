@@ -18,15 +18,10 @@ namespace Meitou.Game.Rendering.Gi;
 sealed unsafe class TracedGrass : IDisposable
 {
     /// <summary>
-    /// How far from the eye, across the ground, pages are traced at least: the scene's reach (where the traced sun's share ends) within
-    /// <see cref="MinRange"/> and <see cref="MaxRange"/>.
+    /// How far from the eye, across the ground, pages are traced at least: the scene's reach (the grass drawn, within the traced sun's rays), no
+    /// less than this (the lamps' shadows).
     /// </summary>
     public const float MinRange = 1200;
-
-    /// <summary>
-    /// How far from the eye, across the ground, pages are traced at most.
-    /// </summary>
-    public const float MaxRange = 2400;
 
     /// <summary>
     /// The budget: structures built a frame.
@@ -46,12 +41,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The budget: the bytes held.
     /// </summary>
-    internal const long MaxBytes = 512L << 20;
+    internal const long MaxBytes = 2048L << 20;
 
     /// <summary>
     /// Most patches traced.
     /// </summary>
-    public const int MaxInstances = 1024;
+    public const int MaxInstances = 8192;
 
     /// <summary>
     /// Most blades of one patch (the first ones: the density's order keeps a prefix even).
@@ -712,7 +707,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     public void Update(Func<IGpuCommandList> open, FoliageRenderer foliage, Vector3 eye, long frame, IReadOnlyList<InteriorMaskCut> cuts, float reach)
     {
-        _range = Math.Clamp(reach, MinRange, MaxRange);
+        _range = Math.Max(reach, MinRange);
         _eye = eye;
         _budget = BudgetFor(_ctx.VideoMemoryBudget, _ctx.Device.Allocator.Lean);
         MakeRoom(frame, -1);

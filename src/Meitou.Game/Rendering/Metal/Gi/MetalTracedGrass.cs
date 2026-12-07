@@ -174,7 +174,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     public void Update(MetalBuilds builds, FoliageRenderer foliage, Vector3 eye, IReadOnlyList<InteriorMaskCut> cuts, float reach)
     {
         _frame++;
-        _range = Math.Clamp(reach, TracedGrass.MinRange, TracedGrass.MaxRange);
+        _range = Math.Max(reach, TracedGrass.MinRange);
         _eye = eye;
         _budget = TracedGrass.BudgetFor(ctx.VideoMemoryBudget, foliage.Guard?.Pressure == true);
         MakeRoom(-1);

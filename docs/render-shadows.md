@@ -147,9 +147,8 @@ and skip 3 footprints plus 0.5. Queries, each after the last missed:
   faces in wedges (679 pixels darker than the cascades by more than 40 in a cliff's box, against 270 to 272 for the others). 40 apart cost +0.02 to
   0.03 ms of GPU on an RTX 4090 at 1080p. Back faces are skipped as the probes skip them, but not from interiors (bit 9);
 - grass (`0x20`), only as far as the ray can stay under the tallest blade, fading out by amount (not noise) over the last quarter of its reach. Its
-  reach is view depth 2000 (`WorldFrame.GrassShadowDepth`) to the frame's corners (`WorldFrame.TracedReach`): traced at every depth the grass kept its shadows to its own reach's end, tufts a pixel wide each casting an oval the
-  penumbra filter spread several pixels wide, on hills the cascades leave without grass (**Observed**, 2026-12-02, the hills west of the Hub: 60,000
-  of 5760x3240 pixels).
+  reach is all the grass drawn (`FoliageRenderer.GrassDrawnRange`) within the rays' view depth taken to the frame's corners (`WorldFrame.TracedReach`),
+  as KenshiNative traces every live grass page (**Verified**, KenshiNative `OgreKnCasterWorld.cpp` `grassTlasCut`: a reach only in its A/B test arms).
 
 **Rocks at a generated level**: a TERRAIN-mode rock is drawn at a generated level ([render-foliage](render-foliage.md), `FoliageLod`) that may lie up to
 the level tolerance's pixels off the full mesh the rays see (the tolerance times `ScreenLodMultiple`, growing past `LodFarDistance` as the cull
@@ -198,8 +197,8 @@ trails. Contact hardening follows from the blocker distance.
 colour pass draws, skinned with the frame's palettes, so a surface's ray leaves the same triangles it drew and a body shadows itself only where it does (armour layers, hair over
 a face). No character layers are drawn.
 
-**Grass.** `TracedGrass`: patches of pages within the reach across the ground, nearest first, at most 4 builds and 600k triangles a frame and 512 MB, 1024 instances, unused
-for 600 frames dropped. The reach is the traced range's view depth taken to the frame's corners (`ShadowPass.TracedDepth`), within 1200 to 2400; the rays test the same reach
+**Grass.** `TracedGrass`: patches of pages within the reach across the ground, nearest first, at most 4 builds and 600k triangles a frame and 2 GB (8 % of the device budget,
+halved under pressure), 8192 instances (on top of the scene's other 32768), unused for 600 frames dropped. The reach is `WorldFrame.TracedReach`'s, 1200 at least; the rays test the same reach
 by distance from the eye. **Observed** (zone 14,30, 16:00, before this rule): a fixed 1200 by distance from the eye, faded from 900, left everything past 900 without grass
 shadows: at boom 1400 the whole view; at boom 900 the far half. Now 152 patches, 90 MB at boom 900. A kernel expands the arena's blades at rest into a vertex buffer (65536
 blades a patch at most), one rigid instance each. Blades whose foot or top is in a drawn interior mask's box collapse to a point (KenshiNative's fix, by box: over-cuts a

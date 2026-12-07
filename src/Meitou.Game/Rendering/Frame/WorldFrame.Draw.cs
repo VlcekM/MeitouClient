@@ -889,21 +889,16 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// The view depth past which the traced sun's grass casts no shadow: further out a tuft a pixel wide cast an oval the penumbra filter spread several
-    /// pixels wide.
-    /// </summary>
-    const float GrassShadowDepth = 2000;
-
-    /// <summary>
-    /// How far from the eye the traced sun's grass reaches (docs/render-shadows.md "Traced sun"): <see cref="GrassShadowDepth"/>, or the rays' end when
-    /// that is nearer, to the frame's corners. Without the traced sun, 0 (the grass keeps its least reach for the lamps).
+    /// How far from the eye the traced sun's grass reaches (docs/render-shadows.md "Traced sun"): all the grass drawn, as KenshiNative traces every live
+    /// grass page, within the rays' end taken to the frame's corners. Without the traced sun, 0 (the grass keeps its least reach for the lamps).
     /// </summary>
     static float TracedReach(ref FrameState f)
     {
         if (!f.Gpu.Traced || f.Gpu.Shadow is not { TracedDepth: > 0 } shadow) return 0;
 
         float tanY = MathF.Tan(f.Camera.FieldOfView * 0.5f), tanX = tanY * f.RenderWidth / Math.Max(f.RenderHeight, 1);
-        return MathF.Min(shadow.TracedDepth, GrassShadowDepth) * MathF.Sqrt(1 + tanX * tanX + tanY * tanY);
+        float rays = shadow.TracedDepth * MathF.Sqrt(1 + tanX * tanX + tanY * tanY);
+        return f.Gpu.Foliage is { } foliage ? MathF.Min(rays, foliage.GrassDrawnRange) : rays;
     }
 
     /// <summary>

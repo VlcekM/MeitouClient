@@ -103,9 +103,10 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// Most instances in the top-level structure, and most geometry records. At 16384 a stand of bushes (save trees-shadows: 12000 to 15000 small
     /// foliage casters in reach and over 3 pixels, 1600 to 1900 trees) overflowed the foliage's share, and the bushes left out, the smallest on screen,
-    /// changed as the eye moved: their shadows came and went (the user's "unstable blobs" on and round foliage).
+    /// changed as the eye moved: their shadows came and went (the user's "unstable blobs" on and round foliage). 32768 for the rest, and the traced
+    /// grass's <see cref="TracedGrass.MaxInstances"/> on top.
     /// </summary>
-    public const int MaxInstances = 32768, MaxRecords = 131072;
+    public const int MaxInstances = 40960, MaxRecords = 131072;
 
     /// <summary>
     /// The objects' range the probes need (<see cref="Range"/>'s default; the traced sun takes it to the shadows' range).

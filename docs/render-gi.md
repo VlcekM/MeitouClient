@@ -33,7 +33,7 @@ and 0.2-0.3 ms of render thread a frame.
 On Vulkan, builds and refits share one aligned scratch buffer ordered on the graphics queue. The buffer grows on demand and is released after five
 seconds without a build. Static meshes request compacted sizes in their build frame, then copy into smaller storage after that frame's slot fence.
 The next top level uses the new addresses and the old structures retire after their last consumers. Per-slot mapped uploads start at 8192 instances
-and 32768 geometry records and double as needed. Traced grass structures use up to 8% of the device budget (512 MB maximum), halved under pressure.
+and 32768 geometry records and double as needed. Traced grass structures use up to 8% of the device budget (2 GB maximum), halved under pressure.
 
 Terrain rays cull back faces; objects/foliage are double-sided. **Verified** RayQueryTests winding.
 Structure geometry records and hit-fetch addresses must refresh when mesh buffers are replaced;
