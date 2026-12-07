@@ -87,7 +87,7 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
     /// <summary>
     /// Opens a mod's window.
     /// </summary>
-    public bool OpenWindow(string screen) => player.ModWindows.Open(screen);
+    public bool OpenWindow(string screen) => (player.HudComposer?.ModHost.OpenPanel(screen) ?? false) || player.ModWindows.Open(screen);
 
     /// <summary>
     /// Sends the selection to open a container.
@@ -106,12 +106,16 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
     /// <summary>
     /// Closes a mod's window.
     /// </summary>
-    public void CloseWindow(string screen) => player.ModWindows.Close(screen);
+    public void CloseWindow(string screen)
+    {
+        player.HudComposer?.ModHost.ClosePanel(screen);
+        player.ModWindows.Close(screen);
+    }
 
     /// <summary>
     /// Whether a mod's window shows.
     /// </summary>
-    public bool IsWindowOpen(string screen) => player.ModWindows.IsOpen(screen);
+    public bool IsWindowOpen(string screen) => (player.HudComposer?.ModHost.IsPanelOpen(screen) ?? false) || player.ModWindows.IsOpen(screen);
 
     /// <inheritdoc/>
     public Simulation.Session.SimulationClock Clock => player.Session.Simulation;

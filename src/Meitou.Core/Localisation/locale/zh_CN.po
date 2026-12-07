@@ -7150,3 +7150,264 @@ msgstr "搬运工满载搬运"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机器已满的产出搬 5 个到仓库。Meitou：仓库放得下、工人拿得动多少就搬多少。"
+
+msgid "Stats & Vitals"
+msgstr "属性与体征"
+
+msgid "Combat XP"
+msgstr "战斗经验"
+
+msgid "Toggle Stats & Vitals drawer"
+msgstr "展开或收起属性与体征面板"
+
+msgid "Floor down"
+msgstr "下一层"
+
+msgid "Floor up"
+msgstr "上一层"
+
+msgid "Floor {1}"
+msgstr "第 {1} 层"
+
+msgid "Day {1}"
+msgstr "第 {1} 天"
+
+msgid "Bld"
+msgstr "建造"
+
+msgid "SQD"
+msgstr "小队"
+
+msgid "WIKI"
+msgstr "维基"
+
+msgid "Open Kenshi Wiki"
+msgstr "打开 Kenshi 维基"
+
+msgid "[No jobs assigned]"
+msgstr "[未分配工作]"
+
+msgid "Raise priority"
+msgstr "提高优先级"
+
+msgid "Remove job"
+msgstr "移除工作"
+
+msgid "Tier {1}"
+msgstr "{1} 级"
+
+msgid "Battery charge"
+msgstr "电池电量"
+
+msgid "Inspector"
+msgstr "信息面板"
+
+msgid "Banners"
+msgstr "横幅"
+
+msgid "Snap: On"
+msgstr "吸附：开"
+
+msgid "Snap: Off"
+msgstr "吸附：关"
+
+msgid "Reset all"
+msgstr "全部重置"
+
+msgid "Theme"
+msgstr "主题"
+
+msgid "Colour and material theme for the native Meitou HUD."
+msgstr "原生 Meitou HUD 的配色与材质主题。"
+
+msgid "Meitou Rust"
+msgstr "Meitou 铁锈"
+
+msgid "HUD layout"
+msgstr "HUD 布局"
+
+msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgstr "为原生 Meitou HUD 选择内置面板布局预设。"
+
+msgid "Ultrawide Centered"
+msgstr "超宽屏居中"
+
+msgid "Edit HUD layout"
+msgstr "编辑 HUD 布局"
+
+msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgstr "直接在游戏画面上拖动、吸附、缩放和切换各个 HUD 面板。"
+
+msgid "Copy HUD layout code"
+msgstr "复制 HUD 布局码"
+
+msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgstr "将当前 HUD 布局的 MH1 分享码复制到剪贴板。"
+
+msgid "Paste HUD layout code"
+msgstr "粘贴 HUD 布局码"
+
+msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgstr "应用剪贴板中复制的 MH1 HUD 布局分享码。"
+
+msgid "Medical bars"
+msgstr "医疗血条"
+
+msgid "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector."
+msgstr "在左侧信息面板中选择经典肋骨罩或简洁血条。"
+
+msgid "Rib cage"
+msgstr "肋骨罩"
+
+msgid "Clean bars"
+msgstr "简洁血条"
+
+msgid "Squad bar"
+msgstr "小队栏"
+
+msgid "Solid rust plate behind portraits or frameless floating portraits."
+msgstr "头像后方的实心铁锈底板或无框悬浮头像。"
+
+msgid "Solid plate"
+msgstr "实心底板"
+
+msgid "Frameless"
+msgstr "无框"
+
+msgid "Squad switcher"
+msgstr "小队切换器"
+
+msgid "Place squad tabs above or below portraits, or use a compact stepper pill."
+msgstr "将小队标签放在头像上方或下方，或使用紧凑步进器。"
+
+msgid "Tabs top"
+msgstr "顶部标签"
+
+msgid "Tabs bottom"
+msgstr "底部标签"
+
+msgid "Stepper"
+msgstr "步进器"
+
+msgid "Plate opacity"
+msgstr "底板不透明度"
+
+msgid "Overall opacity of the Meitou HUD rust plates."
+msgstr "Meitou HUD 铁锈底板的整体不透明度。"
+
+msgid "Rust grain"
+msgstr "铁锈纹理"
+
+msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgstr "叠加在 HUD 底板上的风化铁锈纹理强度。"
+
+msgid "Corner vignette"
+msgstr "角落暗角"
+
+msgid "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand."
+msgstr "底部 HUD 面板后方的柔和暗角渐变，提升亮沙背景上的对比度。"
+
+msgid "Header katana ornament"
+msgstr "标题武士刀装饰"
+
+msgid "Decorative katana motif seated on the Left Inspector parchment header."
+msgstr "左侧信息面板羊皮纸标题上的装饰性武士刀纹样。"
+
+msgid "Athletics XP"
+msgstr "运动经验"
+
+msgid "Bleached Parchment"
+msgstr "漂白羊皮纸"
+
+msgid "BLOCK"
+msgstr "格挡"
+
+msgid "Compact"
+msgstr "紧凑"
+
+msgid "Dark Iron"
+msgstr "暗铁"
+
+msgid "GROUP"
+msgstr "编队"
+
+msgid "High Contrast"
+msgstr "高对比度"
+
+msgid "HOLD"
+msgstr "原地"
+
+msgid "INV"
+msgstr "背包"
+
+msgid "JOBS"
+msgstr "工作"
+
+msgid "KO"
+msgstr "昏迷"
+
+msgid "MAP"
+msgstr "地图"
+
+msgid "Map"
+msgstr "地图"
+
+msgid "Open to public"
+msgstr "对外开放"
+
+msgid "Owned"
+msgstr "已拥有"
+
+msgid "PASSIVE"
+msgstr "被动"
+
+msgid "PAUSED"
+msgstr "已暂停"
+
+msgid "PROSPECT"
+msgstr "勘探"
+
+msgid "RANGED"
+msgstr "远程"
+
+msgid "RESCUE"
+msgstr "救援"
+
+msgid "Research"
+msgstr "研究"
+
+msgid "SNEAK"
+msgstr "潜行"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Squad"
+msgstr "小队"
+
+msgid "Squads"
+msgstr "小队管理"
+
+msgid "STA"
+msgstr "属性"
+
+msgid "Stats"
+msgstr "属性"
+
+msgid "Strength XP"
+msgstr "力量经验"
+
+msgid "TAUNT"
+msgstr "嘲讽"
+
+msgid "TEC"
+msgstr "科技"
+
+msgid "Technology"
+msgstr "科技"
+
+msgid "Toughness XP"
+msgstr "韧性经验"
+
+msgid "WALK"
+msgstr "行走"

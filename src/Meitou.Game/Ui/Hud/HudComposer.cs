@@ -1,0 +1,370 @@
+using System.Diagnostics;
+using System.Numerics;
+using Meitou.Data.Textures;
+using Meitou.Data.Ui;
+using Meitou.Game.Host;
+using Meitou.Game.Host.Input;
+using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui.Kit;
+using Meitou.Localisation;
+using Meitou.Modding;
+
+namespace Meitou.Game.Ui.Hud;
+
+/// <summary>
+/// Orchestrates the native Meitou HUD in <see cref="UiMode.Meitou"/>: owns <see cref="MeitouUiRenderer"/>, <see cref="UiThemeCatalog"/>,
+/// <see cref="KitMotion"/>, <see cref="KitInput"/>, <see cref="KitCanvas"/>, all built-in v12 docks, <see cref="HudEditOverlay"/>, and <see cref="ModHudHost"/>.
+/// Runs cleanly on both Vulkan (<c>UiLayer</c>) and Metal (<c>Backbuffer</c>) with zero MyGUI XML dependency for the HUD.
+/// </summary>
+internal sealed class HudComposer : IDisposable
+{
+    #region Fields
+
+    /// <summary>
+    /// Low-level GPU batch renderer.
+    /// </summary>
+    readonly MeitouUiRenderer _renderer;
+
+    /// <summary>
+    /// Theme catalog (built-in + data-mod <c>ui-theme.json</c> + code-mod themes).
+    /// </summary>
+    public UiThemeCatalog Themes { get; } = new();
+
+    /// <summary>
+    /// Mod HUD seam host (docks, drawers, pills, portrait overlays, panels, themes).
+    /// </summary>
+    public ModHudHost ModHost { get; }
+
+    /// <summary>
+    /// Interactive HUD Edit Mode overlay.
+    /// </summary>
+    public HudEditOverlay EditOverlay { get; } = new();
+
+    /// <summary>
+    /// Animation smoother.
+    /// </summary>
+    readonly KitMotion _motion = new();
+
+    /// <summary>
+    /// Pointer, wheel, focus, and inline-edit state.
+    /// </summary>
+    readonly KitInput _input = new();
+
+    /// <summary>
+    /// High-level kit canvas.
+    /// </summary>
+    readonly KitCanvas _canvas;
+
+    /// <summary>
+    /// Public <see cref="IMeitouCanvas"/> adapter for code/Lua mods.
+    /// </summary>
+    readonly ModKitCanvasAdapter _modCanvas;
+
+    /// <summary>
+    /// Built-in docks.
+    /// </summary>
+    readonly InspectorDock _inspector = new();
+    readonly SquadDock _squad = new();
+    readonly CommandDock _command = new();
+    readonly OutpostDock _outpost = new();
+    readonly HudBanners _banners = new();
+
+    /// <summary>
+    /// Reusable edit-mode dock list (zero per-frame allocation).
+    /// </summary>
+    readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
+
+    /// <summary>
+    /// Stopwatch timestamp of the previous frame for accurate <c>dt</c>.
+    /// </summary>
+    long _lastTimestamp;
+
+    /// <summary>
+    /// Cached live portrait atlas texture and size from <c>CharacterRenderer.PortraitAtlas</c>.
+    /// </summary>
+    SampledTexture? _portraitAtlas;
+    int _portraitAtlasW, _portraitAtlasH;
+
+    /// <summary>
+    /// Live user configuration (optional; falls back to defaults when null).
+    /// </summary>
+    public UserConfig? Config { get; set; }
+
+    /// <summary>
+    /// Active HUD layout configuration (bound to <see cref="Config"/> or default).
+    /// </summary>
+    public HudLayoutConfig Layout => Config?.HudLayout ?? _defaultLayout;
+
+    /// <summary>
+    /// Fallback layout when <see cref="Config"/> is not bound.
+    /// </summary>
+    readonly HudLayoutConfig _defaultLayout = CreateDefaultLayout();
+
+    /// <summary>
+    /// Fraction (0..1) of the viewport covered by opaque native Meitou HUD plates last frame.
+    /// </summary>
+    public float OpaqueCoverage => _renderer.OpaqueCoverage;
+
+    /// <summary>
+    /// Whether the pointer is currently over a native Meitou HUD dock or mod panel.
+    /// </summary>
+    public bool PointerOverHud => _input.PointerOverKit || EditOverlay.Active;
+
+    /// <summary>
+    /// Whether the pointer is currently hovering an interactive kit control.
+    /// </summary>
+    public bool PointerOverButton => _input.PointerOverInteractive;
+
+    /// <summary>
+    /// Whether a native kit widget or inline editor is currently capturing pointer or keyboard input.
+    /// </summary>
+    public bool CapturesPointer => _input.CapturesPointer || EditOverlay.Active;
+
+    /// <summary>
+    /// Whether an inline editable label (e.g. Outpost name) currently has keyboard focus.
+    /// </summary>
+    public bool CapturesKeyboard => _input.CapturesKeyboard;
+
+    /// <summary>
+    /// Current hovered tooltip text from the native Meitou HUD (consumed by <see cref="TooltipRuntime"/>).
+    /// </summary>
+    public string? HoveredTooltip => _input.HoveredTooltip;
+
+    /// <summary>
+    /// Current hovered widget rectangle for tooltip anchoring.
+    /// </summary>
+    public UiRect HoveredRect => _input.HoveredRect;
+
+    #endregion
+
+    #region Construction
+
+    /// <summary>
+    /// Creates the native Meitou HUD composer on <paramref name="gpu"/>.
+    /// </summary>
+    public HudComposer(IGpuContext gpu, MyGuiResources resources, Func<string, string?> resolve, RgbaImage? preloadedAtlas = null)
+    {
+        _renderer = new MeitouUiRenderer(gpu, resources, resolve, preloadedAtlas);
+        ModHost = new ModHudHost(Themes);
+        _canvas = new KitCanvas(_renderer, new UiTokens(), _motion, _input);
+        _modCanvas = new ModKitCanvasAdapter(_canvas);
+        _lastTimestamp = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Updates the live portrait atlas texture sampled by <see cref="SquadDock"/>.
+    /// </summary>
+    public void SetPortraitAtlas(GpuTexture texture, SampledTexture sampled)
+    {
+        _portraitAtlas = sampled;
+        _portraitAtlasW = (int)texture.Desc.Width;
+        _portraitAtlasH = (int)texture.Desc.Height;
+    }
+
+    /// <summary>
+    /// Returns the live bottom-left anchor point above the Left Inspector for selected-building MyGUI windows (<see cref="PlayerInterface.OwnWindowAnchor"/>).
+    /// </summary>
+    public Vector2? OwnWindowAnchor(int viewportHeight)
+    {
+        if (_inspector.LastBounds.Width <= 0) return null;
+        return new Vector2(_inspector.LastBounds.X, _inspector.LiveTopY - 0.01f * viewportHeight);
+    }
+
+    /// <summary>
+    /// Enters interactive HUD Edit Mode (typically invoked from Settings -> Interface or <c>InputAction.EditHud</c>).
+    /// </summary>
+    public void OpenEditMode(Action? onClose = null)
+    {
+        if (EditOverlay.Active) return;
+        EditOverlay.Open(Layout,
+            onSave: () =>
+            {
+                Config?.Save();
+                _renderer.InvalidateAllDocks();
+                onClose?.Invoke();
+            },
+            onCancel: () =>
+            {
+                _renderer.InvalidateAllDocks();
+                onClose?.Invoke();
+            });
+    }
+
+    #endregion
+
+    #region Frame Drawing
+
+    /// <summary>
+    /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks) into <paramref name="target"/>.
+    /// Called before <c>FaithfulScreens</c> floating windows so Inventory/Stats/Map/Build windows layer cleanly on top.
+    /// </summary>
+    public void DrawHudLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    {
+        long now = Stopwatch.GetTimestamp();
+        float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
+        _lastTimestamp = now;
+        _motion.Step(dt);
+
+        bool blockedByWindow = !EditOverlay.Active && player.FaithfulScreens.Contains(player.Mouse);
+        _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
+        _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
+
+        _renderer.BeginFrame(width, height);
+
+        bool showHud = player.UiVisible
+            && !player.TitleOpen
+            && !player.CharacterEditor.EditorOpen
+            && !player.DialogueWindow.ConversationShown
+            && !player.Build.Active;
+
+        if (!showHud && !EditOverlay.Active) return;
+
+        var cfg = Config;
+        float rustOp = cfg?.HudRustOpacity ?? 0.65f;
+        float plateOp = cfg?.HudPlateOpacity ?? 1.00f;
+        string? themeId = cfg?.UiTheme;
+        bool vignette = cfg?.HudVignette ?? true;
+        bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
+        bool katana = cfg?.HudKatanaDecor ?? true;
+        bool solidSquad = !string.Equals(cfg?.HudSquadBackground, "frameless", StringComparison.OrdinalIgnoreCase);
+        string squadTabs = cfg?.HudSquadTabs ?? "top";
+
+        _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
+        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
+        _canvas.Scale = baseScale;
+
+        if (vignette) _canvas.Vignette(width, height);
+
+        var layout = Layout;
+        var ctx = new MeitouHudContext(
+            player.Session.CurrentSnapshot,
+            player.Lead(),
+            player.BuildingSelection.SelectedBuildingKey,
+            width, height, baseScale,
+            cmd => player.Say(cmd));
+
+        // Built-in docks
+        _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
+            cleanBars, katana, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
+
+        _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
+            solidSquad, squadTabs, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
+            (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r),
+            (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
+
+        _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
+            r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
+
+        _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
+        _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
+
+        // Mod-registered HUD docks
+        ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
+
+        _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Draws the top native Meitou layer (open floating Meitou mod panels + <see cref="HudEditOverlay"/>) above MyGUI floating windows,
+    /// and completes the input frame. Issues zero GPU passes when no mod panels or edit overlay are active.
+    /// </summary>
+    public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    {
+        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
+        var ctx = new MeitouHudContext(
+            player.Session.CurrentSnapshot,
+            player.Lead(),
+            player.BuildingSelection.SelectedBuildingKey,
+            width, height, baseScale,
+            cmd => player.Say(cmd));
+
+        bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
+        bool drewEdit = false;
+
+        if (EditOverlay.Active)
+        {
+            var layout = Layout;
+            _editableDocks.Clear();
+            _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId)));
+            _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds, layout.GetOrCreate(HudLayoutConfig.SquadId)));
+            _editableDocks.Add(new(HudLayoutConfig.RightCommandId, Loc.Tr("Command"), _command.LastBounds, layout.GetOrCreate(HudLayoutConfig.RightCommandId)));
+            _editableDocks.Add(new(HudLayoutConfig.OutpostId, Loc.Tr("Outpost"), _outpost.LastBounds, layout.GetOrCreate(HudLayoutConfig.OutpostId)));
+            _editableDocks.Add(new(HudLayoutConfig.BannersId, Loc.Tr("Banners"), _banners.LastBounds, layout.GetOrCreate(HudLayoutConfig.BannersId)));
+            for (int i = 0; i < ModHost.Docks.Count; i++)
+            {
+                var md = ModHost.Docks[i];
+                if (!md.Faulted)
+                    _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId)));
+            }
+
+            EditOverlay.Draw(_canvas, layout, _editableDocks, width, height, baseScale);
+            drewEdit = true;
+        }
+
+        if (drewPanels || drewEdit) _renderer.Flush(target);
+        _input.EndFrame();
+    }
+
+    #endregion
+
+    #region Input Routing
+
+    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock or panel.</summary>
+    public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p);
+
+    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
+    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) => _input.OnMouseDown(button, p, shift, ctrl);
+
+    /// <summary>Feeds a mouse move.</summary>
+    public void MouseMove(Vector2 p) => _input.OnMouseMove(p);
+
+    /// <summary>Feeds a mouse release; returns true if consumed by the native HUD.</summary>
+    public bool MouseUp(MouseButton button, Vector2 p, bool shift) => _input.OnMouseUp(button, p, shift);
+
+    /// <summary>Feeds a mouse wheel scroll; returns true if consumed by a native HUD scroll well.</summary>
+    public bool Wheel(Vector2 p, float steps) => _input.OnWheel(p, steps);
+
+    /// <summary>Feeds a key press; handles Escape in Edit Mode, Esc-closable mod panels, inline editing, and Tab focus.</summary>
+    public bool KeyDown(Key key, bool ctrl, bool shift)
+    {
+        if (EditOverlay.Active && key == Key.Escape)
+        {
+            EditOverlay.Cancel(Layout);
+            return true;
+        }
+
+        if (key == Key.Escape && ModHost.CloseTopPanelOnEscape()) return true;
+        return _input.OnKey(key, ctrl, shift);
+    }
+
+    /// <summary>Feeds typed characters into inline editable labels.</summary>
+    public bool TextInput(char ch) => _input.OnText(ch);
+
+    #endregion
+
+    #region Helpers
+
+    /// <summary>
+    /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.
+    /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.0</c>, scaling smoothly at 1440p/4K and smaller viewports.
+    /// </summary>
+    static float ComputeBaseScale(int width, int height, float userScale)
+    {
+        float auto = MathF.Min(width / 1920f, height / 1080f);
+        return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
+    }
+
+    /// <summary>Creates a default v12 <see cref="HudLayoutConfig"/>.</summary>
+    static HudLayoutConfig CreateDefaultLayout()
+    {
+        var cfg = new HudLayoutConfig();
+        cfg.ApplyBuiltInPreset("Default");
+        return cfg;
+    }
+
+    #endregion
+
+    /// <summary>Releases GPU resources.</summary>
+    public void Dispose() => _renderer.Dispose();
+}

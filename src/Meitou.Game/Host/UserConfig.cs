@@ -299,6 +299,60 @@ sealed class UserConfig
     /// The interface style: Meitou (the default) or Faithful, the game's.
     /// </summary>
     public Meitou.Data.Ui.UiMode UiMode { get; set; } = Data.Ui.UiMode.Meitou;
+
+    /// <summary>
+    /// Medical bar style in the native Meitou HUD: <c>cage</c> (Rib Cage, default) or <c>clean</c> (Clean Bars).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudBarStyle { get; set; } = "cage";
+
+    /// <summary>
+    /// Rust grain blend opacity on Meitou HUD plates (<c>0.25..0.90</c>, default <c>0.65</c>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float HudRustOpacity { get; set; } = 0.65f;
+
+    /// <summary>
+    /// Overall Meitou HUD plate opacity (<c>0.50..1.00</c>, default <c>1.00</c>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float HudPlateOpacity { get; set; } = 1.00f;
+
+    /// <summary>
+    /// Squad bar background style: <c>solid</c> (default) or <c>frameless</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudSquadBackground { get; set; } = "solid";
+
+    /// <summary>
+    /// Squad switcher layout: <c>top</c> (default), <c>bottom</c>, or <c>stepper</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudSquadTabs { get; set; } = "top";
+
+    /// <summary>
+    /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudVignette { get; set; } = true;
+
+    /// <summary>
+    /// Whether the katana ornament draws over the Left Inspector parchment header.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudKatanaDecor { get; set; } = true;
+
+    /// <summary>
+    /// Active Meitou UI theme ID (<c>meitou</c> default, built-in or mod-supplied).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string UiTheme { get; set; } = "meitou";
+
+    /// <summary>
+    /// Per-dock layout overrides and active HUD preset for the native Meitou HUD.
+    /// </summary>
+    [BenchmarkNeutral]
+    public Ui.Hud.HudLayoutConfig? HudLayout { get; set; }
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
     /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
@@ -1507,6 +1561,15 @@ sealed class UserConfig
         MetalRenderScale = Math.Clamp(MetalRenderScale, 0.33f, 1f);
         if (!Enum.IsDefined(MetalUpscaler) || MetalUpscaler == MetalUpscalerMode.Disabled) MetalUpscaler = MetalUpscalerMode.Temporal;
         if (MetalUpscaler is MetalUpscalerMode.Temporal or MetalUpscalerMode.Spatial) MetalRenderScale = Math.Clamp(MetalRenderScale, 0.4f, 1f);
+        if (!float.IsFinite(HudRustOpacity)) HudRustOpacity = 0.65f;
+        HudRustOpacity = Math.Clamp(HudRustOpacity, 0.25f, 0.90f);
+        if (!float.IsFinite(HudPlateOpacity)) HudPlateOpacity = 1.00f;
+        HudPlateOpacity = Math.Clamp(HudPlateOpacity, 0.50f, 1.00f);
+        if (HudBarStyle is not ("cage" or "clean")) HudBarStyle = "cage";
+        if (HudSquadBackground is not ("solid" or "frameless")) HudSquadBackground = "solid";
+        if (HudSquadTabs is not ("top" or "bottom" or "stepper")) HudSquadTabs = "top";
+        if (string.IsNullOrWhiteSpace(UiTheme)) UiTheme = "meitou";
+        if (HudLayout is not null) foreach (var dock in HudLayout.Docks.Values) dock.Normalize();
         MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;
         ModSettings ??= [];
         ModSettingPresets ??= [];

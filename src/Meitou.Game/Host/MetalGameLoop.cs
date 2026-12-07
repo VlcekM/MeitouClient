@@ -1140,6 +1140,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         _hud.CreateUiPainter(overlay, host.Assets.Find);
+        if (_hud.HudComposer is { } hudComposer) hudComposer.Config = host.Config;
         host.InterfaceServices.Configure(_hud);
         if (host.Sandbox.IsSandbox)
             _hud.ReservedKeys.UnionWith([Meitou.Game.Host.Input.Key.Z, Meitou.Game.Host.Input.Key.X, Meitou.Game.Host.Input.Key.C,

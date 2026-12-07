@@ -1,0 +1,489 @@
+using System.Numerics;
+using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
+
+namespace Meitou.Game.Ui.Kit;
+
+/// <summary>
+/// Input, hit-testing, focus traversal, scroll, drag, and inline text-editing state for <see cref="KitCanvas"/>.
+/// Operates on stable <see cref="ulong"/> widget IDs with zero per-frame dictionary allocations.
+/// </summary>
+internal sealed class KitInput
+{
+    #region Fields
+
+    /// <summary>
+    /// Double-click window in seconds.
+    /// </summary>
+    const float DoubleClickSeconds = 0.35f;
+
+    /// <summary>
+    /// Interactive dock/panel rectangles recorded during the previous draw pass for instant pointer hit-testing.
+    /// </summary>
+    readonly List<UiRect> _hitRects = new(16);
+
+    /// <summary>
+    /// Scroll offsets keyed by stable <see cref="ulong"/> scroll-well ID.
+    /// </summary>
+    readonly Dictionary<ulong, float> _scrollOffsets = new(16);
+
+    /// <summary>
+    /// Focusable widget IDs collected in draw order for Tab / Shift+Tab navigation.
+    /// </summary>
+    readonly List<ulong> _focusOrder = new(64);
+
+    /// <summary>
+    /// Last clicked widget ID and timestamp (for double-click detection).
+    /// </summary>
+    ulong _lastClickId;
+
+    /// <summary>
+    /// Timestamp (seconds) of the last click.
+    /// </summary>
+    float _lastClickTime = -10f;
+
+    /// <summary>
+    /// Active click sound callback (invoked on button click when wired to <see cref="InterfaceSounds"/>).
+    /// </summary>
+    public Action? PlayClick { get; set; }
+
+    /// <summary>
+    /// Current mouse position in framebuffer pixels.
+    /// </summary>
+    public Vector2 Pointer { get; private set; }
+
+    /// <summary>
+    /// Whether the left mouse button is currently held down on a kit widget.
+    /// </summary>
+    public bool LeftDown { get; private set; }
+
+    /// <summary>
+    /// Whether the right mouse button is currently held down on a kit widget.
+    /// </summary>
+    public bool RightDown { get; private set; }
+
+    /// <summary>
+    /// Whether Shift was held on the latest pointer event.
+    /// </summary>
+    public bool ShiftHeld { get; private set; }
+
+    /// <summary>
+    /// Whether Ctrl was held on the latest pointer event.
+    /// </summary>
+    public bool CtrlHeld { get; private set; }
+
+    /// <summary>
+    /// Widget ID currently under the pointer (0 if none).
+    /// </summary>
+    public ulong HoveredId { get; private set; }
+
+    /// <summary>
+    /// Widget ID currently pressed / captured (0 if none).
+    /// </summary>
+    public ulong ActiveId { get; private set; }
+
+    /// <summary>
+    /// Widget ID that completed a left click this frame (cleared after frame).
+    /// </summary>
+    public ulong ClickedId { get; private set; }
+
+    /// <summary>
+    /// Widget ID that completed a double-click this frame (cleared after frame).
+    /// </summary>
+    public ulong DoubleClickedId { get; private set; }
+
+    /// <summary>
+    /// Widget ID that completed a right click this frame (cleared after frame).
+    /// </summary>
+    public ulong RightClickedId { get; private set; }
+
+    /// <summary>
+    /// Pending wheel scroll steps for the current frame.
+    /// </summary>
+    public float PendingWheel { get; private set; }
+
+    /// <summary>
+    /// Whether a mouse click occurred inside a kit hit rect this frame.
+    /// </summary>
+    public bool PointerOverKit { get; private set; }
+
+    /// <summary>
+    /// Tooltip text requested by the currently hovered widget (null if none).
+    /// </summary>
+    public string? HoveredTooltip { get; set; }
+
+    /// <summary>
+    /// Screen rectangle of the currently hovered widget (for tooltip placement).
+    /// </summary>
+    public UiRect HoveredRect { get; set; }
+
+    /// <summary>
+    /// Currently keyboard-focused widget ID (0 if none).
+    /// </summary>
+    public ulong FocusedId { get; set; }
+
+    /// <summary>
+    /// Widget ID currently being inline-edited (0 if none).
+    /// </summary>
+    public ulong EditingId { get; private set; }
+
+    /// <summary>
+    /// Current editable text buffer while <see cref="EditingId"/> is non-zero.
+    /// </summary>
+    public string EditBuffer { get; private set; } = "";
+
+    /// <summary>
+    /// Widget ID whose inline edit was committed this frame (0 if none).
+    /// </summary>
+    public ulong CommittedEditId { get; private set; }
+
+    /// <summary>
+    /// Committed text from the latest inline edit.
+    /// </summary>
+    public string CommittedEditText { get; private set; } = "";
+
+    /// <summary>
+    /// Pointer position where the active drag started.
+    /// </summary>
+    public Vector2 DragOrigin { get; private set; }
+
+    /// <summary>
+    /// True while a widget is capturing pointer drag or inline text editing.
+    /// </summary>
+    public bool CapturesPointer => ActiveId != 0 || EditingId != 0;
+
+    /// <summary>
+    /// True while an inline editable label has keyboard focus.
+    /// </summary>
+    public bool CapturesKeyboard => EditingId != 0;
+
+    /// <summary>
+    /// True if a button or interactive element is currently hovered.
+    /// </summary>
+    public bool PointerOverInteractive => HoveredId != 0;
+
+    /// <summary>
+    /// True when the latest left press happened inside a kit widget this frame.
+    /// </summary>
+    bool _leftJustPressed;
+
+    /// <summary>
+    /// True when the latest left release happened this frame.
+    /// </summary>
+    bool _leftJustReleased;
+
+    /// <summary>
+    /// True when the latest right press happened inside a kit widget this frame.
+    /// </summary>
+    bool _rightJustPressed;
+
+    /// <summary>
+    /// Current animation clock passed in from <see cref="KitMotion.Time"/>.
+    /// </summary>
+    float _time;
+
+    /// <summary>
+    /// Whether pointer is blocked by an overlaying floating window (e.g. <c>FaithfulScreens</c>).
+    /// </summary>
+    public bool BlockedByWindow { get; set; }
+
+    #endregion
+
+    #region Frame Lifecycle
+
+    /// <summary>
+    /// Begins a new frame of hit-testing and focus collection.
+    /// </summary>
+    public void BeginFrame(Vector2 pointer, float time, bool blockedByWindow)
+    {
+        Pointer = pointer;
+        _time = time;
+        BlockedByWindow = blockedByWindow;
+        _hitRects.Clear();
+        _focusOrder.Clear();
+        HoveredId = 0;
+        HoveredTooltip = null;
+        PointerOverKit = false;
+    }
+
+    /// <summary>
+    /// Ends the current frame and clears one-shot click/wheel/commit events.
+    /// </summary>
+    public void EndFrame()
+    {
+        _leftJustPressed = false;
+        _leftJustReleased = false;
+        _rightJustPressed = false;
+        ClickedId = 0;
+        DoubleClickedId = 0;
+        RightClickedId = 0;
+        CommittedEditId = 0;
+        PendingWheel = 0f;
+    }
+
+    /// <summary>
+    /// Registers an interactive dock or panel bounding box so <see cref="Contains"/> detects pointer hits.
+    /// </summary>
+    public void RegisterHitArea(UiRect rect)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        _hitRects.Add(rect);
+        if (!BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y)) PointerOverKit = true;
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="p"/> falls inside any registered HUD dock or native panel.
+    /// </summary>
+    public bool Contains(Vector2 p)
+    {
+        for (int i = 0; i < _hitRects.Count; i++)
+            if (_hitRects[i].Contains(p.X, p.Y)) return true;
+        return false;
+    }
+
+    #endregion
+
+    #region External Event Feed
+
+    /// <summary>
+    /// Feeds a mouse press event; returns <see langword="true"/> if consumed by the native HUD/kit.
+    /// </summary>
+    public bool OnMouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
+    {
+        Pointer = p;
+        ShiftHeld = shift;
+        CtrlHeld = ctrl;
+
+        if (EditingId != 0 && !Contains(p)) CommitEdit();
+        if (!Contains(p)) return false;
+
+        if (button == MouseButton.Left)
+        {
+            LeftDown = true;
+            _leftJustPressed = true;
+            DragOrigin = p;
+            return true;
+        }
+
+        if (button == MouseButton.Right)
+        {
+            RightDown = true;
+            _rightJustPressed = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Feeds a mouse move event.
+    /// </summary>
+    public void OnMouseMove(Vector2 p) => Pointer = p;
+
+    /// <summary>
+    /// Feeds a mouse release event; returns <see langword="true"/> if a captured widget consumed it.
+    /// </summary>
+    public bool OnMouseUp(MouseButton button, Vector2 p, bool shift)
+    {
+        Pointer = p;
+        ShiftHeld = shift;
+
+        if (button == MouseButton.Left && LeftDown)
+        {
+            LeftDown = false;
+            _leftJustReleased = true;
+            bool consumed = ActiveId != 0 || Contains(p);
+            return consumed;
+        }
+
+        if (button == MouseButton.Right && RightDown)
+        {
+            RightDown = false;
+            return Contains(p);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Feeds a wheel scroll event; returns <see langword="true"/> if <paramref name="p"/> is over a kit area.
+    /// </summary>
+    public bool OnWheel(Vector2 p, float steps)
+    {
+        Pointer = p;
+        if (!Contains(p)) return false;
+        PendingWheel += steps;
+        return true;
+    }
+
+    /// <summary>
+    /// Feeds a keyboard event for inline editing or Tab focus traversal.
+    /// </summary>
+    public bool OnKey(Key key, bool ctrl, bool shift)
+    {
+        if (EditingId != 0)
+        {
+            if (key == Key.Enter)
+            {
+                CommitEdit();
+                return true;
+            }
+
+            if (key == Key.Escape)
+            {
+                CancelEdit();
+                return true;
+            }
+
+            if (key == Key.Backspace)
+            {
+                if (EditBuffer.Length > 0) EditBuffer = EditBuffer[..^1];
+                return true;
+            }
+
+            return true;
+        }
+
+        if (key == Key.Tab && FocusedId != 0 && _focusOrder.Count > 0)
+        {
+            FocusNext(shift);
+            return true;
+        }
+
+        if ((key == Key.Enter || key == Key.Space) && FocusedId != 0)
+        {
+            ClickedId = FocusedId;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Feeds typed characters into an active inline <see cref="EditingId"/>.
+    /// </summary>
+    public bool OnText(char ch)
+    {
+        if (EditingId == 0) return false;
+        if (!char.IsControl(ch) && EditBuffer.Length < 48) EditBuffer += ch;
+        return true;
+    }
+
+    #endregion
+
+    #region Widget Helpers
+
+    /// <summary>
+    /// Evaluates hover, press, click, double-click, and right-click state for a widget at <paramref name="rect"/>.
+    /// </summary>
+    public (bool Hovered, bool Pressed, bool Clicked, bool DoubleClicked, bool RightClicked) Interact(
+        ulong id, UiRect rect, string? tooltip = null, bool focusable = false)
+    {
+        if (focusable) _focusOrder.Add(id);
+
+        bool hovered = !BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y);
+        if (hovered)
+        {
+            HoveredId = id;
+            HoveredRect = rect;
+            if (!string.IsNullOrEmpty(tooltip)) HoveredTooltip = tooltip;
+        }
+
+        if (hovered && _leftJustPressed) ActiveId = id;
+
+        bool pressed = ActiveId == id && LeftDown;
+        bool clicked = ClickedId == id;
+        bool dbl = DoubleClickedId == id;
+        bool rightClicked = hovered && _rightJustPressed;
+
+        if (ActiveId == id && _leftJustReleased)
+        {
+            ActiveId = 0;
+            if (hovered)
+            {
+                clicked = true;
+                ClickedId = id;
+                PlayClick?.Invoke();
+
+                if (_lastClickId == id && (_time - _lastClickTime) <= DoubleClickSeconds)
+                {
+                    dbl = true;
+                    DoubleClickedId = id;
+                    _lastClickId = 0;
+                }
+                else
+                {
+                    _lastClickId = id;
+                    _lastClickTime = _time;
+                }
+            }
+        }
+
+        if (rightClicked) RightClickedId = id;
+        return (hovered, pressed, clicked, dbl, rightClicked);
+    }
+
+    /// <summary>
+    /// Updates and returns the clamped scroll offset for a scroll well at <paramref name="rect"/>.
+    /// </summary>
+    public float Scroll(ulong id, UiRect rect, float contentHeight, float stepPx = 24f)
+    {
+        float maxScroll = MathF.Max(0f, contentHeight - rect.Height);
+        _scrollOffsets.TryGetValue(id, out float offset);
+
+        if (!BlockedByWindow && PendingWheel != 0f && maxScroll > 0f && rect.Contains(Pointer.X, Pointer.Y))
+        {
+            offset = Math.Clamp(offset - PendingWheel * stepPx, 0f, maxScroll);
+            PendingWheel = 0f;
+        }
+        else
+        {
+            offset = Math.Clamp(offset, 0f, maxScroll);
+        }
+
+        _scrollOffsets[id] = offset;
+        return offset;
+    }
+
+    /// <summary>
+    /// Begins inline text editing for <paramref name="id"/> initialized to <paramref name="initial"/>.
+    /// </summary>
+    public void BeginEdit(ulong id, string initial)
+    {
+        EditingId = id;
+        EditBuffer = initial ?? "";
+    }
+
+    /// <summary>
+    /// Commits the active inline edit.
+    /// </summary>
+    public void CommitEdit()
+    {
+        if (EditingId == 0) return;
+        CommittedEditId = EditingId;
+        CommittedEditText = EditBuffer.Trim();
+        EditingId = 0;
+    }
+
+    /// <summary>
+    /// Cancels the active inline edit without committing.
+    /// </summary>
+    public void CancelEdit()
+    {
+        EditingId = 0;
+        EditBuffer = "";
+    }
+
+    /// <summary>
+    /// Moves keyboard focus forward or backward through registered focusable widgets.
+    /// </summary>
+    public void FocusNext(bool backwards)
+    {
+        if (_focusOrder.Count == 0) return;
+        int idx = _focusOrder.IndexOf(FocusedId);
+        if (idx < 0) FocusedId = backwards ? _focusOrder[^1] : _focusOrder[0];
+        else FocusedId = _focusOrder[(idx + (backwards ? -1 : 1) + _focusOrder.Count) % _focusOrder.Count];
+    }
+
+    #endregion
+}

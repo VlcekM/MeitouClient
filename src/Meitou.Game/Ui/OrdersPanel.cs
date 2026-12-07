@@ -270,7 +270,7 @@ sealed class OrdersPanel(PlayerInterface player)
     /// A jobs row: the type's text (a mod's job: the name it registered) and the building, town machine, rock, training dummy or character it
     /// targets. The engineer works every site, not the one it was ordered on, so its row is plain "Engineer" (<b>Observed</b> in the original by players, #348/#353).
     /// </summary>
-    string JobRowText(Simulation.Production.PermaJob job)
+    internal string JobRowText(Simulation.Production.PermaJob job)
     {
         string name = Simulation.Production.PermaJobs.Text(job.Type) ?? ModJobName(job.Type) ?? job.Type.ToString();
         string text = Loc.Tr(name);

@@ -6317,3 +6317,267 @@ msgstr "運搬者が満載で運ぶ"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場・鉱山・機械の産出物を1往復につき5個ずつ倉庫へ運びます。Meitou：倉庫に入る分と作業者が持てる分だけまとめて運びます。"
+
+msgid "Stats & Vitals"
+msgstr "能力値と状態"
+
+msgid "Combat XP"
+msgstr "戦闘XP"
+
+msgid "Toggle Stats & Vitals drawer"
+msgstr "能力値と状態パネルを開閉"
+
+msgid "Floor down"
+msgstr "下の階へ"
+
+msgid "Floor up"
+msgstr "上の階へ"
+
+msgid "Floor {1}"
+msgstr "{1}階"
+
+msgid "Day {1}"
+msgstr "{1}日目"
+
+msgid "Bld"
+msgstr "建築"
+
+msgid "SQD"
+msgstr "部隊"
+
+msgid "WIKI"
+msgstr "WIKI"
+
+msgid "Open Kenshi Wiki"
+msgstr "Kenshi Wikiを開く"
+
+msgid "[No jobs assigned]"
+msgstr "[仕事は未設定]"
+
+msgid "Raise priority"
+msgstr "優先度を上げる"
+
+msgid "Remove job"
+msgstr "仕事を削除"
+
+msgid "Tier {1}"
+msgstr "ティア {1}"
+
+msgid "Battery charge"
+msgstr "バッテリー残量"
+
+msgid "Inspector"
+msgstr "インスペクター"
+
+msgid "Banners"
+msgstr "バナー"
+
+msgid "Snap: On"
+msgstr "スナップ: オン"
+
+msgid "Snap: Off"
+msgstr "スナップ: オフ"
+
+msgid "Reset all"
+msgstr "すべてリセット"
+
+msgid "Theme"
+msgstr "テーマ"
+
+msgid "Colour and material theme for the native Meitou HUD."
+msgstr "ネイティブMeitou HUDの配色と質感テーマ。"
+
+msgid "Meitou Rust"
+msgstr "Meitouラスト"
+
+msgid "HUD layout"
+msgstr "HUDレイアウト"
+
+msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgstr "ネイティブMeitou HUDの標準ドック配置プリセットを選択。"
+
+msgid "Ultrawide Centered"
+msgstr "ウルトラワイド中央寄せ"
+
+msgid "Edit HUD layout"
+msgstr "HUDレイアウトを編集"
+
+msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgstr "ゲーム画面上で各HUDドックを移動・スナップ・拡大縮小・表示切替します。"
+
+msgid "Copy HUD layout code"
+msgstr "HUDレイアウトコードをコピー"
+
+msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgstr "現在のHUD配置のMH1共有コードをクリップボードにコピーします。"
+
+msgid "Paste HUD layout code"
+msgstr "HUDレイアウトコードを貼り付け"
+
+msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgstr "クリップボードのMH1共有コードからHUD配置を適用します。"
+
+msgid "Medical bars"
+msgstr "医療バー"
+
+msgid "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector."
+msgstr "左インスペクターの医療バーをクラシックな肋骨枠またはクリーンバーから選択。"
+
+msgid "Rib cage"
+msgstr "肋骨枠"
+
+msgid "Clean bars"
+msgstr "クリーンバー"
+
+msgid "Squad bar"
+msgstr "部隊バー"
+
+msgid "Solid rust plate behind portraits or frameless floating portraits."
+msgstr "顔アイコン背面の錆プレート表示または枠なし表示を選択。"
+
+msgid "Solid plate"
+msgstr "プレートあり"
+
+msgid "Frameless"
+msgstr "枠なし"
+
+msgid "Squad switcher"
+msgstr "部隊切替"
+
+msgid "Place squad tabs above or below portraits, or use a compact stepper pill."
+msgstr "部隊タブの位置（上・下）またはコンパクト切替を選択。"
+
+msgid "Tabs top"
+msgstr "上部タブ"
+
+msgid "Tabs bottom"
+msgstr "下部タブ"
+
+msgid "Stepper"
+msgstr "ステッパー"
+
+msgid "Plate opacity"
+msgstr "プレート不透明度"
+
+msgid "Overall opacity of the Meitou HUD rust plates."
+msgstr "Meitou HUD錆プレート全体の不透明度。"
+
+msgid "Rust grain"
+msgstr "錆の質感"
+
+msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgstr "HUDプレートに重ねる錆テクスチャの強さ。"
+
+msgid "Corner vignette"
+msgstr "コーナービネット"
+
+msgid "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand."
+msgstr "明るい砂地上で下部HUDを見やすくする暗めのグラデーション。"
+
+msgid "Header katana ornament"
+msgstr "刀オーナメント"
+
+msgid "Decorative katana motif seated on the Left Inspector parchment header."
+msgstr "左インスペクターの羊皮紙ヘッダー上の刀装飾。"
+
+msgid "Athletics XP"
+msgstr "運動XP"
+
+msgid "Bleached Parchment"
+msgstr "漂白羊皮紙"
+
+msgid "BLOCK"
+msgstr "防御"
+
+msgid "Command"
+msgstr "コマンド"
+
+msgid "Compact"
+msgstr "コンパクト"
+
+msgid "Dark Iron"
+msgstr "黒鉄"
+
+msgid "GROUP"
+msgstr "集団"
+
+msgid "High Contrast"
+msgstr "ハイコントラスト"
+
+msgid "HOLD"
+msgstr "待機"
+
+msgid "INV"
+msgstr "所持"
+
+msgid "JOBS"
+msgstr "仕事"
+
+msgid "KO"
+msgstr "気絶"
+
+msgid "MAP"
+msgstr "地図"
+
+msgid "Open to public"
+msgstr "一般公開"
+
+msgid "Owned"
+msgstr "所有"
+
+msgid "PASSIVE"
+msgstr "受動"
+
+msgid "PAUSED"
+msgstr "一時停止"
+
+msgid "PROSPECT"
+msgstr "探査"
+
+msgid "RANGED"
+msgstr "遠距離"
+
+msgid "RESCUE"
+msgstr "救助"
+
+msgid "Research"
+msgstr "研究"
+
+msgid "SNEAK"
+msgstr "隠密"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Squad"
+msgstr "部隊"
+
+msgid "Squads"
+msgstr "部隊一覧"
+
+msgid "STA"
+msgstr "能力"
+
+msgid "Stats"
+msgstr "能力値"
+
+msgid "Strength XP"
+msgstr "筋力XP"
+
+msgid "TAUNT"
+msgstr "挑発"
+
+msgid "TEC"
+msgstr "技術"
+
+msgid "Technology"
+msgstr "テクノロジー"
+
+msgid "Toughness XP"
+msgstr "打たれ強さXP"
+
+msgid "WALK"
+msgstr "歩行"
+
+msgid "Map"
+msgstr "地図"

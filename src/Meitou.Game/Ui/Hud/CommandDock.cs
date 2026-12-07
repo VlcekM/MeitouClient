@@ -1,0 +1,560 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
+using Meitou.Data.Ui;
+using Meitou.Game.Ui.Kit;
+using Meitou.Localisation;
+using Meitou.Simulation;
+using Meitou.Simulation.Carrying;
+using Meitou.Simulation.FirstAid;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Production;
+
+namespace Meitou.Game.Ui.Hud;
+
+/// <summary>
+/// Bottom-right native Meitou Command dock (<c>498 x 248</c> logical units, flush horizon with <see cref="InspectorDock"/>).
+/// Top 38px utility strip: Floor stepper, 4-button Speed plate, Cats &amp; Clock parchment card, Build button (+ mod utility pills).
+/// Bottom 204px rust body: Col 1 navigation (<c>INV</c>, <c>STA</c>, <c>MAP</c>, <c>TEC</c>, <c>SQD</c>, <c>WIKI</c>), Col 2 7 stances + run speed cycle,
+/// Col 3 recessed Jobs Queue well (wheel-scrollable, drag-to-reorder, <c>^</c> raise priority, <c>x</c> remove, mod job buttons) + <c>RESCUE</c>/<c>MEDIC</c>/<c>PROSPECT</c>.
+/// </summary>
+internal sealed class CommandDock
+{
+    #region Constants & Fields
+
+    /// <summary>
+    /// Logical width of the command dock.
+    /// </summary>
+    public const float LogicalWidth = 498f;
+
+    /// <summary>
+    /// Logical height of the command dock (<c>38 + 6 + 204</c>).
+    /// </summary>
+    public const float LogicalHeight = 248f;
+
+    /// <summary>
+    /// Kenshi Wiki URL opened by the <c>WIKI</c> navigation button.
+    /// </summary>
+    const string WikiUrl = "https://kenshi.wiki";
+
+    /// <summary>
+    /// Stance toggles displayed in Column 2.
+    /// </summary>
+    static readonly (string Label, CharacterOrders Order)[] Stances =
+    [
+        ("BLOCK", CharacterOrders.Block),
+        ("HOLD", CharacterOrders.Hold),
+        ("PASSIVE", CharacterOrders.Passive),
+        ("JOBS", CharacterOrders.Jobs),
+        ("RANGED", CharacterOrders.Ranged),
+        ("TAUNT", CharacterOrders.Taunt),
+        ("SNEAK", CharacterOrders.Sneak),
+    ];
+
+    /// <summary>
+    /// Run speed mode labels matching <see cref="OrdersPanel.RunSpeedIcons"/>.
+    /// </summary>
+    static readonly string[] RunLabels = ["WALK", "JOG", "RUN", "GROUP"];
+
+    /// <summary>
+    /// Currently dragged job index (-1 when not dragging).
+    /// </summary>
+    int _dragJobIndex = -1;
+
+    /// <summary>
+    /// Live screen-space bounding rectangle of the command dock.
+    /// </summary>
+    public UiRect LastBounds { get; private set; }
+
+    #endregion
+
+    #region Entry Point
+
+    /// <summary>
+    /// Draws the right command dock at <paramref name="placement"/>.
+    /// </summary>
+    public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
+        float baseScale, Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
+        Action<UiRect>? drawModStances = null, Action<UiRect>? drawModActions = null)
+    {
+        if (!placement.Visible) return;
+
+        float prevScale = canvas.Scale;
+        float s = baseScale * placement.Scale;
+        canvas.Scale = s;
+
+        var bounds = placement.ResolveRect(viewportW, viewportH, LogicalWidth, LogicalHeight, baseScale);
+        LastBounds = bounds;
+        canvas.Input.RegisterHitArea(bounds);
+
+        float stripH = 38f * s;
+        float gap = 6f * s;
+        var stripR = new UiRect(bounds.X, bounds.Y, bounds.Width, stripH);
+        var bodyR = new UiRect(bounds.X, bounds.Y + stripH + gap, bounds.Width, 204f * s);
+
+        DrawUtilityStrip(canvas, player, stripR, s, drawModPills);
+        DrawCommandBody(canvas, player, bodyR, s, drawModNav, drawModStances, drawModActions);
+
+        canvas.Scale = prevScale;
+    }
+
+    #endregion
+
+    #region Utility Strip (38px)
+
+    /// <summary>
+    /// Draws the 38px top utility strip: Floor stepper, 4-button Speed plate, Cats &amp; Clock parchment card, and Build button.
+    /// </summary>
+    static void DrawUtilityStrip(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModPills)
+    {
+        float gap = 6f * s;
+        float x = r.X;
+
+        // 1. Floor stepper (104px)
+        float floorW = 104f * s;
+        var floorR = new UiRect(x, r.Y, floorW, r.Height);
+        DrawFloorPill(canvas, player, floorR, s);
+        x += floorW + gap;
+
+        // 2. Speed plate (136px)
+        float speedW = 136f * s;
+        var speedR = new UiRect(x, r.Y, speedW, r.Height);
+        DrawSpeedPlate(canvas, player, speedR, s);
+        x += speedW + gap;
+
+        // 4. Build button (50px, right-aligned)
+        float buildW = 50f * s;
+        var buildR = new UiRect(r.X + r.Width - buildW, r.Y, buildW, r.Height);
+        DrawBuildButton(canvas, player, buildR, s);
+
+        // 3. Cats & Clock parchment card (fills remaining width)
+        float catsW = MathF.Max(90f * s, buildR.X - gap - x);
+        var catsR = new UiRect(x, r.Y, catsW, r.Height);
+        DrawCatsClockCard(canvas, player, catsR, s);
+
+        // Optional mod utility pills anchored just above the utility strip
+        if (drawModPills is not null)
+        {
+            var pillsR = new UiRect(r.X, r.Y - 32f * s, r.Width, 26f * s);
+            drawModPills(pillsR);
+        }
+    }
+
+    /// <summary>
+    /// Draws the <c>Floor N</c> stepper plate.
+    /// </summary>
+    static void DrawFloorPill(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        canvas.Plate(r);
+        int floor = player.Floor?.Get() ?? 0;
+        float btnW = 22f * s, btnH = 24f * s;
+        float by = r.Y + (r.Height - btnH) * 0.5f;
+        var dnR = new UiRect(r.X + 5f * s, by, btnW, btnH);
+        var upR = new UiRect(r.X + r.Width - 5f * s - btnW, by, btnW, btnH);
+
+        var atlas = canvas.Renderer.Atlas;
+        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnR, Loc.Tr("Floor down"), focusable: true);
+        if (atlas.HasAtlas && atlas.FloorDownNormal.Valid)
+            canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
+        else
+            canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
+        if (dnClick && floor > 0) player.Floor?.Step(-1);
+
+        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upR, Loc.Tr("Floor up"), focusable: true);
+        if (atlas.HasAtlas && atlas.FloorUpNormal.Valid)
+            canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
+        else
+            canvas.DrawCenteredText("^", upR, 11f * s, canvas.Tokens.PaperLight);
+        if (upClick) player.Floor?.Step(1);
+
+        string readout = Loc.Tr("Floor {1}", floor);
+        var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
+        canvas.DrawCenteredText(readout, midR, 11.5f * s, canvas.Tokens.PaperLight);
+    }
+
+    /// <summary>
+    /// Draws the 4-button simulation speed plate (<c>Pause</c>, <c>1x</c>, <c>2x</c>, <c>5x</c>).
+    /// </summary>
+    static void DrawSpeedPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        canvas.Plate(r);
+        var sim = player.Session.Simulation;
+        int activeIdx = sim.IsPaused ? 0 : Math.Clamp(sim.StepOf(sim.Speed) + 1, 1, 3);
+        double[] speeds = [0.0, sim.Speeds.Count > 0 ? sim.Speeds[0] : 1.0, sim.Speeds.Count > 1 ? sim.Speeds[1] : 2.0, sim.Speeds.Count > 2 ? sim.Speeds[2] : 5.0];
+        string[] fallbacks = ["||", "1x", "2x", "5x"];
+
+        float btnW = 30f * s, btnH = 32f * s;
+        float padX = 4f * s;
+        float gap = (r.Width - padX * 2f - btnW * 4f) / 3f;
+        float by = r.Y + (r.Height - btnH) * 0.5f;
+        var atlas = canvas.Renderer.Atlas;
+
+        for (int i = 0; i < 4; i++)
+        {
+            var btnR = new UiRect(r.X + padX + i * (btnW + gap), by, btnW, btnH);
+            bool active = i == activeIdx;
+            var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, focusable: true);
+            int state = active ? 2 : hov ? 1 : 0;
+
+            if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
+            {
+                canvas.Renderer.Sprite(atlas.SpeedButtons[i, state], btnR, Vector4.One, 4f * s);
+            }
+            else
+            {
+                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, fallbacks[i], selected: active, fontSize: 10.5f, uppercase: false);
+            }
+
+            if (click)
+            {
+                if (i == 0) sim.TogglePause();
+                else sim.SetSpeed(speeds[i]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws the worn parchment <c>Cats &amp; Clock</c> card (<c>c.58,807</c> left, <c>DAY N</c> + <c>HH:MM</c> right).
+    /// </summary>
+    static void DrawCatsClockCard(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        canvas.PaperCard(r);
+        float padX = 12f * s;
+        string cats = "c." + player.Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture);
+        canvas.Renderer.DrawText(cats, r.X + padX, r.Y + (r.Height - canvas.Renderer.LineHeight(15f * s)) * 0.5f,
+            15f * s, canvas.Tokens.Secondary);
+
+        string dayText = Loc.Tr("Day {1}", player.Session.Clock.Day);
+        string timeText = player.Session.Clock.TimeText;
+        var dayR = new UiRect(r.X + padX, r.Y + 5f * s, r.Width - padX * 2f, 13f * s);
+        var timeR = new UiRect(r.X + padX, r.Y + 18f * s, r.Width - padX * 2f, 15f * s);
+        canvas.DrawRightText(dayText, dayR, 10f * s, canvas.Tokens.Title, 0.5f * s, uppercase: true);
+        canvas.DrawRightText(timeText, timeR, 12f * s, canvas.Tokens.Secondary);
+    }
+
+    /// <summary>
+    /// Draws the Build mode button plate.
+    /// </summary>
+    static void DrawBuildButton(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        canvas.Plate(r);
+        var btnR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
+        bool active = player.Build.Active;
+        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x320u), btnR, Loc.Tr("Build"), focusable: true);
+        var atlas = canvas.Renderer.Atlas;
+
+        if (atlas.HasAtlas && atlas.BuildNormal.Valid)
+        {
+            var region = active ? atlas.BuildPressed : hov ? atlas.BuildHover : atlas.BuildNormal;
+            canvas.Renderer.Sprite(region, btnR, Vector4.One, 5f * s);
+        }
+        else
+        {
+            canvas.ForgedButton(KitMotion.Id(0x321u), btnR, Loc.Tr("Bld"), selected: active, fontSize: 10.5f);
+        }
+
+        if (click) player.Build.ToggleBuildMode();
+    }
+
+    #endregion
+
+    #region Command Body (204px)
+
+    /// <summary>
+    /// Draws the 3-column command plate: Col 1 nav buttons (58px), Col 2 stances &amp; run cycle (116px), Col 3 jobs queue &amp; field actions (flex).
+    /// </summary>
+    void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s,
+        Action<UiRect>? drawModNav, Action<UiRect>? drawModStances, Action<UiRect>? drawModActions)
+    {
+        canvas.Plate(r);
+        float col1W = 58f * s;
+        float col2W = 116f * s;
+        float col3W = r.Width - col1W - col2W;
+
+        var col1R = new UiRect(r.X, r.Y, col1W, r.Height);
+        var col2R = new UiRect(r.X + col1W, r.Y, col2W, r.Height);
+        var col3R = new UiRect(r.X + col1W + col2W, r.Y, col3W, r.Height);
+
+        canvas.Renderer.Rect(new UiRect(col2R.X, r.Y + 1f, 1f, r.Height - 2f), canvas.Tokens.PlateRim);
+        canvas.Renderer.Rect(new UiRect(col3R.X, r.Y + 1f, 1f, r.Height - 2f), canvas.Tokens.PlateRim);
+
+        DrawNavColumn(canvas, player, col1R, s, drawModNav);
+        DrawStancesColumn(canvas, player, col2R, s, drawModStances);
+        DrawJobsAndActionsColumn(canvas, player, col3R, s, drawModActions);
+    }
+
+    /// <summary>
+    /// Draws Column 1 (<c>INV</c>, <c>STA</c>, <c>MAP</c>, <c>TEC</c>, <c>SQD</c>, <c>WIKI</c>) synced to open window states.
+    /// </summary>
+    static void DrawNavColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModNav)
+    {
+        float padX = 6f * s, padY = 8f * s, gap = 4f * s;
+        float w = r.Width - padX * 2f;
+        float btnH = (r.Height - padY * 2f - gap * 5f) / 6f;
+        float y = r.Y + padY;
+
+        bool overviewOpen = player.FaithfulScreens.IsOpen("overview");
+        int overviewTab = overviewOpen ? player.FaithfulScreens.GetTab("overview", "TabsMain") : -1;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 0), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("INV"),
+            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 11f, tooltip: Loc.Tr("Inventory")))
+        {
+            player.ToggleWindow("inventory");
+        }
+        y += btnH + gap;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 1), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("STA"),
+            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 11f, tooltip: Loc.Tr("Stats")))
+        {
+            player.ToggleWindow("stats");
+        }
+        y += btnH + gap;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 2), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("MAP"),
+            selected: overviewOpen && overviewTab == 0, fontSize: 11f, tooltip: Loc.Tr("Map")))
+        {
+            ToggleOverviewTab(player, 0);
+        }
+        y += btnH + gap;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 3), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("TEC"),
+            selected: overviewOpen && overviewTab == 2, fontSize: 11f, tooltip: Loc.Tr("Technology")))
+        {
+            ToggleOverviewTab(player, 2);
+        }
+        y += btnH + gap;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 4), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("SQD"),
+            selected: overviewOpen && overviewTab == 4, fontSize: 11f, tooltip: Loc.Tr("Squads")))
+        {
+            ToggleOverviewTab(player, 4);
+        }
+        y += btnH + gap;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 5), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("WIKI"),
+            selected: false, fontSize: 11f, tooltip: Loc.Tr("Open Kenshi Wiki")))
+        {
+            OpenWiki();
+        }
+
+        drawModNav?.Invoke(r);
+    }
+
+    /// <summary>
+    /// Draws Column 2: 7 per-character stance toggles + the 4-state run speed cycle control.
+    /// </summary>
+    static void DrawStancesColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModStances)
+    {
+        var own = player.Selected().FirstOrDefault() ?? player.Lead();
+        bool hasSelected = player.Selected().Count > 0;
+        var orders = own?.Orders ?? CharacterOrders.None;
+
+        float padX = 8f * s, padY = 8f * s, gap = 3f * s;
+        float w = r.Width - padX * 2f;
+        float rowH = 20f * s;
+        float y = r.Y + padY;
+
+        for (int i = 0; i < Stances.Length; i++)
+        {
+            var (label, order) = Stances[i];
+            bool isOn = (orders & order) != 0;
+            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), new UiRect(r.X + padX, y, w, rowH), label, isOn, disabled: !hasSelected))
+                player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.World.Tick });
+            y += rowH + gap;
+        }
+
+        // Run speed cycle control
+        float runH = 25f * s;
+        var runR = new UiRect(r.X + padX, r.Y + r.Height - padY - runH, w, runH);
+        canvas.Renderer.Rect(runR, UiTokens.Rgba(10, 8, 7, 0.58f), 4f * s, canvas.Tokens.Main with { W = 0.15f }, 1f);
+
+        float arrowW = 19f * s;
+        float ay = runR.Y + (runR.Height - arrowW) * 0.5f;
+        var leftR = new UiRect(runR.X + 3f * s, ay, arrowW, arrowW);
+        var rightR = new UiRect(runR.X + runR.Width - 3f * s - arrowW, ay, arrowW, arrowW);
+
+        if (canvas.ForgedButton(KitMotion.Id(0x348u, 0), leftR, "<", disabled: !hasSelected, fontSize: 10f, uppercase: false))
+            player.Say(new RunSpeedCommand(player.SelectedIds(), -1) { Tick = player.Session.World.Tick });
+        if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false))
+            player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
+
+        int speedIdx = Math.Clamp((int)(own?.RunSpeed ?? 0), 0, 3);
+        var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
+        var atlas = canvas.Renderer.Atlas;
+        if (atlas.HasAtlas && atlas.RunSpeedIcons[speedIdx].Valid)
+        {
+            float iconSz = 15f * s;
+            var iconR = new UiRect(midR.X + 3f * s, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
+            canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
+            var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
+            canvas.DrawCenteredText(RunLabels[speedIdx], lblR, 10f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+        }
+        else
+        {
+            canvas.DrawCenteredText(RunLabels[speedIdx], midR, 10f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+        }
+
+        drawModStances?.Invoke(r);
+    }
+
+    /// <summary>
+    /// Draws Column 3: recessed Jobs Queue well (wheel-scrollable, drag-to-reorder, raise-priority, remove, mod job buttons)
+    /// and the bottom field actions (<c>RESCUE</c>, <c>MEDIC</c>, <c>PROSPECT</c>).
+    /// </summary>
+    void DrawJobsAndActionsColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModActions)
+    {
+        float padX = 10f * s, padY = 8f * s, gap = 7f * s;
+        float w = r.Width - padX * 2f;
+        float actH = 28f * s;
+        float wellH = r.Height - padY * 2f - actH - gap;
+
+        var wellR = new UiRect(r.X + padX, r.Y + padY, w, wellH);
+        canvas.Well(wellR);
+
+        var own = player.Selected().FirstOrDefault() ?? player.Lead();
+        bool jobsEnabled = own is not null && (own.Orders & CharacterOrders.Jobs) != 0;
+        var jobs = own?.Jobs;
+        var modButtons = own is not null && player.HasModJobButtons ? player.ModJobButtons(own) : [];
+
+        float innerPad = 5f * s;
+        var innerR = new UiRect(wellR.X + innerPad, wellR.Y + innerPad, wellR.Width - innerPad * 2f, wellR.Height - innerPad * 2f);
+        float rowH = 24f * s;
+        float rowGap = 4f * s;
+        int jobCount = jobs?.Count ?? 0;
+        float contentH = (jobCount + (modButtons.Count > 0 ? 1 : 0)) * (rowH + rowGap);
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x350u), innerR, contentH);
+
+        canvas.Renderer.PushClip(innerR);
+        if (jobCount == 0 && modButtons.Count == 0)
+        {
+            canvas.DrawCenteredText(Loc.Tr("[No jobs assigned]"), innerR, 11.5f * s, canvas.Tokens.GreyedBright);
+        }
+        else
+        {
+            float cy = innerR.Y - scroll;
+            int dropTarget = -1;
+            for (int i = 0; i < jobCount; i++)
+            {
+                var job = jobs![i];
+                var rowR = new UiRect(innerR.X, cy, innerR.Width, rowH);
+                cy += rowH + rowGap;
+
+                bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(player.Session.World, job.Type);
+                bool active = i == 0 && !muted;
+                var bg = active ? UiTokens.Rgba(42, 35, 30, 0.84f) : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
+                var border = active ? canvas.Tokens.PaperLight with { W = 0.20f } : (Vector4?)null;
+                canvas.Renderer.Rect(rowR, bg, 3f * s, border, active ? 1f : 0f);
+
+                // Drag-to-reorder detection
+                var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i),
+                    new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height));
+                if (pressed && _dragJobIndex < 0) _dragJobIndex = i;
+                if (_dragJobIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
+
+                string label = string.Format(CultureInfo.InvariantCulture, "{0}: {1}", i + 1, player.OrdersPanel.JobRowText(job));
+                float textMaxW = rowR.Width - 46f * s;
+                string fitted = canvas.Renderer.FitText(label, textMaxW, 11.5f * s);
+                var textCol = muted ? canvas.Tokens.GreyedBright with { W = 0.55f } : active ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+                canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(11.5f * s)) * 0.5f,
+                    11.5f * s, textCol);
+
+                // Quick raise-priority (^) and remove (x) buttons
+                float miniW = 17f * s, miniH = 18f * s;
+                float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
+                if (i > 0)
+                {
+                    var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
+                    if (canvas.ForgedButton(KitMotion.Id(0x370u, i), upR, "^", fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Raise priority")))
+                        player.Say(new MoveJob(own!.Id, i, i - 1) { Tick = player.Session.World.Tick });
+                }
+
+                var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
+                if (canvas.ForgedButton(KitMotion.Id(0x380u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Remove job")))
+                    player.Say(new RemoveJob(own!.Id, i) { Tick = player.Session.World.Tick });
+            }
+
+            if (_dragJobIndex >= 0 && !canvas.Input.LeftDown)
+            {
+                if (dropTarget >= 0 && dropTarget != _dragJobIndex && own is not null)
+                    player.Say(new MoveJob(own.Id, _dragJobIndex, dropTarget) { Tick = player.Session.World.Tick });
+                _dragJobIndex = -1;
+            }
+
+            // Mod-added job panel buttons (AddJobPanelButtons)
+            if (modButtons.Count > 0)
+            {
+                float bw = (innerR.Width - (modButtons.Count - 1) * 4f * s) / modButtons.Count;
+                for (int k = 0; k < modButtons.Count; k++)
+                {
+                    var mb = modButtons[k];
+                    var mbR = new UiRect(innerR.X + k * (bw + 4f * s), cy, bw, rowH - 2f * s);
+                    if (canvas.ForgedButton(KitMotion.Id(0x390u, k), mbR, mb.Caption, fontSize: 10.5f, tooltip: mb.Tooltip))
+                        mb.Press();
+                }
+            }
+        }
+
+        canvas.Renderer.PopClip();
+
+        // Bottom 3 field action buttons: RESCUE, MEDIC, PROSPECT
+        float actY = wellR.Y + wellR.Height + gap;
+        float actGap = 6f * s;
+        float actW = (w - actGap * 2f) / 3f;
+        bool hasSelected = player.Selected().Count > 0;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 0), new UiRect(r.X + padX, actY, actW, actH), Loc.Tr("RESCUE"),
+            selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f))
+        {
+            player.Say(new RescueJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
+        }
+
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 1), new UiRect(r.X + padX + actW + actGap, actY, actW, actH), Loc.Tr("MEDIC"),
+            selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f))
+        {
+            player.Say(new MedicJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
+        }
+
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 2), new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH), Loc.Tr("PROSPECT"),
+            selected: player.FaithfulScreens.IsOpen("prospect"), disabled: !hasSelected && !player.FaithfulScreens.IsOpen("prospect"), fontSize: 11f))
+        {
+            player.Prospecting.ProspectAction();
+        }
+
+        drawModActions?.Invoke(new UiRect(r.X + padX, actY, w, actH));
+    }
+
+    #endregion
+
+    #region Helpers
+
+    /// <summary>
+    /// Toggles the overview screen on <paramref name="tab"/> (closes if already on that tab, else opens and selects it).
+    /// </summary>
+    static void ToggleOverviewTab(PlayerInterface player, int tab)
+    {
+        if (player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == tab)
+        {
+            player.FaithfulScreens.Close("overview");
+            return;
+        }
+
+        player.FaithfulScreens.Open("overview");
+        player.FaithfulScreens.SetTab("overview", "TabsMain", tab);
+    }
+
+    /// <summary>
+    /// Opens <see cref="WikiUrl"/> in the system browser, guarded safely on headless or sandboxed hosts.
+    /// </summary>
+    static void OpenWiki()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(WikiUrl) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    #endregion
+}

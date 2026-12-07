@@ -54,7 +54,7 @@ static class PaperInk
     /// <summary>
     /// The skin's ink when it contrasts with paper of luminance <paramref name="paper"/>, else the dark or light ink, whichever contrasts more.
     /// </summary>
-    static Vector4 Pick(float paper, string skinInk)
+    internal static Vector4 Pick(float paper, string skinInk)
     {
         var skin = MyGuiColours.Parse(skinInk, Dark);
         if (MathF.Abs(Luminance(skin) - paper) >= MinContrast) return skin;

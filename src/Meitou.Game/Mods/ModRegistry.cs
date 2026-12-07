@@ -121,6 +121,11 @@ sealed class ModRegistrations
     /// The player interface extensions.
     /// </summary>
     public List<IUiExtension> Ui { get; } = [];
+
+    /// <summary>
+    /// Native Meitou UI registrations queued via <see cref="ModContext.MeitouUi"/>.
+    /// </summary>
+    internal List<Action<Game.Ui.Hud.ModHudHost>> MeitouUi { get; } = [];
     /// <summary>
     /// The folder of the mod each interface extension belongs to (its map marker images are files under it).
     /// </summary>
@@ -303,6 +308,11 @@ sealed class ModRegistry
     /// Every mod's interface extensions, in load order.
     /// </summary>
     public List<IUiExtension> Ui { get; } = [];
+
+    /// <summary>
+    /// Native Meitou UI registrations queued via <see cref="ModContext.MeitouUi"/>.
+    /// </summary>
+    internal List<Action<Game.Ui.Hud.ModHudHost>> MeitouUi { get; } = [];
     /// <summary>
     /// The folder of the mod each interface extension belongs to.
     /// </summary>
@@ -501,6 +511,7 @@ sealed class ModRegistry
         foreach (var skill in r.Skills) ModSkills.Add(skill);
         foreach (var (effect, modifiers, terms) in r.StatusEffects) StatusEffects.Add(effect, modifiers, terms);
         Ui.AddRange(r.Ui);
+        MeitouUi.AddRange(r.MeitouUi);
         foreach (var (extension, folder) in r.UiFolders) UiFolders[extension] = folder;
         foreach (var extension in r.Ui) UiOwners[extension] = mod;
         foreach (var (extension, texts) in r.UiTexts) UiTexts[extension] = texts;

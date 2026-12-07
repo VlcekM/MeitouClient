@@ -6323,3 +6323,267 @@ msgstr "Носильщики носят полный груз"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, как в игре: работник относит на склад по 5 единиц из заполненной продукции фермы, шахты или машины за один заход. Meitou: столько, сколько поместится на складе и сколько работник сможет унести."
+
+msgid "Stats & Vitals"
+msgstr "Характеристики и состояние"
+
+msgid "Combat XP"
+msgstr "Боевой опыт"
+
+msgid "Toggle Stats & Vitals drawer"
+msgstr "Открыть или скрыть панель характеристик"
+
+msgid "Floor down"
+msgstr "Этаж ниже"
+
+msgid "Floor up"
+msgstr "Этаж выше"
+
+msgid "Floor {1}"
+msgstr "Этаж {1}"
+
+msgid "Day {1}"
+msgstr "День {1}"
+
+msgid "Bld"
+msgstr "Стр"
+
+msgid "SQD"
+msgstr "ОТР"
+
+msgid "WIKI"
+msgstr "ВИКИ"
+
+msgid "Open Kenshi Wiki"
+msgstr "Открыть Kenshi Wiki"
+
+msgid "[No jobs assigned]"
+msgstr "[Задачи не назначены]"
+
+msgid "Raise priority"
+msgstr "Повысить приоритет"
+
+msgid "Remove job"
+msgstr "Удалить задачу"
+
+msgid "Tier {1}"
+msgstr "Уровень {1}"
+
+msgid "Battery charge"
+msgstr "Заряд батарей"
+
+msgid "Inspector"
+msgstr "Инспектор"
+
+msgid "Banners"
+msgstr "Баннеры"
+
+msgid "Snap: On"
+msgstr "Привязка: Вкл"
+
+msgid "Snap: Off"
+msgstr "Привязка: Выкл"
+
+msgid "Reset all"
+msgstr "Сбросить всё"
+
+msgid "Theme"
+msgstr "Тема"
+
+msgid "Colour and material theme for the native Meitou HUD."
+msgstr "Цветовая и текстурная тема нативного HUD Meitou."
+
+msgid "Meitou Rust"
+msgstr "Ржавчина Meitou"
+
+msgid "HUD layout"
+msgstr "Раскладка HUD"
+
+msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgstr "Выбрать встроенный пресет расположения панелей HUD Meitou."
+
+msgid "Ultrawide Centered"
+msgstr "Ультраширокий по центру"
+
+msgid "Edit HUD layout"
+msgstr "Редактировать HUD"
+
+msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgstr "Перетаскивайте, выравнивайте, масштабируйте и скрывайте панели HUD прямо поверх мира."
+
+msgid "Copy HUD layout code"
+msgstr "Копировать код HUD"
+
+msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgstr "Копирует компактный код MH1 текущей раскладки HUD в буфер обмена."
+
+msgid "Paste HUD layout code"
+msgstr "Вставить код HUD"
+
+msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgstr "Применяет скопированный код раскладки HUD MH1 из буфера обмена."
+
+msgid "Medical bars"
+msgstr "Шкалы здоровья"
+
+msgid "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector."
+msgstr "Классическая рамка рёбер или чёткие полосы здоровья в левом инспекторе."
+
+msgid "Rib cage"
+msgstr "Рёбра"
+
+msgid "Clean bars"
+msgstr "Чистые полосы"
+
+msgid "Squad bar"
+msgstr "Панель отряда"
+
+msgid "Solid rust plate behind portraits or frameless floating portraits."
+msgstr "Сплошная ржавая подложка за портретами или портреты без рамки."
+
+msgid "Solid plate"
+msgstr "Сплошная пластина"
+
+msgid "Frameless"
+msgstr "Без рамки"
+
+msgid "Squad switcher"
+msgstr "Переключатель отрядов"
+
+msgid "Place squad tabs above or below portraits, or use a compact stepper pill."
+msgstr "Вкладки отрядов сверху или снизу портретов либо компактный переключатель."
+
+msgid "Tabs top"
+msgstr "Вкладки сверху"
+
+msgid "Tabs bottom"
+msgstr "Вкладки снизу"
+
+msgid "Stepper"
+msgstr "Переключатель"
+
+msgid "Plate opacity"
+msgstr "Прозрачность пластин"
+
+msgid "Overall opacity of the Meitou HUD rust plates."
+msgstr "Общая непрозрачность ржавых пластин HUD Meitou."
+
+msgid "Rust grain"
+msgstr "Зерно ржавчины"
+
+msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgstr "Интенсивность текстуры ржавчины на пластинах HUD."
+
+msgid "Corner vignette"
+msgstr "Угловая виньетка"
+
+msgid "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand."
+msgstr "Мягкое затемнение за нижними панелями для контраста на светлом песке."
+
+msgid "Header katana ornament"
+msgstr "Орнамент катаны"
+
+msgid "Decorative katana motif seated on the Left Inspector parchment header."
+msgstr "Декоративный мотив катаны на пергаментном заголовке левого инспектора."
+
+msgid "Athletics XP"
+msgstr "Опыт атлетики"
+
+msgid "Bleached Parchment"
+msgstr "Выбеленный пергамент"
+
+msgid "BLOCK"
+msgstr "БЛОК"
+
+msgid "Command"
+msgstr "Команды"
+
+msgid "Compact"
+msgstr "Компактный"
+
+msgid "Dark Iron"
+msgstr "Тёмное железо"
+
+msgid "GROUP"
+msgstr "ГРУППА"
+
+msgid "High Contrast"
+msgstr "Высокий контраст"
+
+msgid "HOLD"
+msgstr "СТОЯТЬ"
+
+msgid "INV"
+msgstr "ИНВ"
+
+msgid "JOBS"
+msgstr "ЗАДАЧИ"
+
+msgid "KO"
+msgstr "КО"
+
+msgid "MAP"
+msgstr "КАРТА"
+
+msgid "Open to public"
+msgstr "Открыть для всех"
+
+msgid "Owned"
+msgstr "Владение"
+
+msgid "PASSIVE"
+msgstr "ПАССИВ."
+
+msgid "PAUSED"
+msgstr "ПАУЗА"
+
+msgid "PROSPECT"
+msgstr "РАЗВЕДКА"
+
+msgid "RANGED"
+msgstr "СТРЕЛЬБА"
+
+msgid "RESCUE"
+msgstr "СПАСТИ"
+
+msgid "Research"
+msgstr "Исследования"
+
+msgid "SNEAK"
+msgstr "СКРЫТН."
+
+msgid "Speed"
+msgstr "Скорость"
+
+msgid "Squad"
+msgstr "Отряд"
+
+msgid "Squads"
+msgstr "Отряды"
+
+msgid "STA"
+msgstr "СТАТ"
+
+msgid "Stats"
+msgstr "Характеристики"
+
+msgid "Strength XP"
+msgstr "Опыт силы"
+
+msgid "TAUNT"
+msgstr "ПРОВОК."
+
+msgid "TEC"
+msgstr "ТЕХ"
+
+msgid "Technology"
+msgstr "Технологии"
+
+msgid "Toughness XP"
+msgstr "Опыт крепости"
+
+msgid "WALK"
+msgstr "ШАГ"
+
+msgid "Map"
+msgstr "Карта"

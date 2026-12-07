@@ -41,6 +41,16 @@ sealed class BiomeBanner(PlayerInterface player)
     string _biomeName = "";
 
     /// <summary>
+    /// The current biome name for the native Meitou HUD banner.
+    /// </summary>
+    internal string BiomeName => _biomeName;
+
+    /// <summary>
+    /// The current biome banner opacity (<c>0..1</c>).
+    /// </summary>
+    internal float BiomeAlpha => _biomeAlpha;
+
+    /// <summary>
     /// The seconds the banner still holds, the seconds until another may start, and its alpha.
     /// </summary>
     float _biomeHold, _biomeCooldown, _biomeAlpha;

@@ -6317,3 +6317,267 @@ msgstr "운반자가 가득 실어 나름"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful(게임과 동일): 작업자는 가득 찬 농장, 광산, 기계의 산출물을 한 번에 5개씩 창고로 나릅니다. Meitou: 창고에 들어가고 작업자가 들 수 있는 만큼 나릅니다."
+
+msgid "Stats & Vitals"
+msgstr "능력치 및 상태"
+
+msgid "Combat XP"
+msgstr "전투 XP"
+
+msgid "Toggle Stats & Vitals drawer"
+msgstr "능력치 및 상태 서랍 열기/닫기"
+
+msgid "Floor down"
+msgstr "아래층"
+
+msgid "Floor up"
+msgstr "위층"
+
+msgid "Floor {1}"
+msgstr "{1}층"
+
+msgid "Day {1}"
+msgstr "{1}일차"
+
+msgid "Bld"
+msgstr "건설"
+
+msgid "SQD"
+msgstr "분대"
+
+msgid "WIKI"
+msgstr "WIKI"
+
+msgid "Open Kenshi Wiki"
+msgstr "Kenshi 위키 열기"
+
+msgid "[No jobs assigned]"
+msgstr "[지정된 작업 없음]"
+
+msgid "Raise priority"
+msgstr "우선순위 올리기"
+
+msgid "Remove job"
+msgstr "작업 제거"
+
+msgid "Tier {1}"
+msgstr "티어 {1}"
+
+msgid "Battery charge"
+msgstr "배터리 충전량"
+
+msgid "Inspector"
+msgstr "정보창"
+
+msgid "Banners"
+msgstr "배너"
+
+msgid "Snap: On"
+msgstr "스냅: 켜짐"
+
+msgid "Snap: Off"
+msgstr "스냅: 꺼짐"
+
+msgid "Reset all"
+msgstr "모두 초기화"
+
+msgid "Theme"
+msgstr "테마"
+
+msgid "Colour and material theme for the native Meitou HUD."
+msgstr "네이티브 Meitou HUD의 색상 및 재질 테마."
+
+msgid "Meitou Rust"
+msgstr "Meitou 녹"
+
+msgid "HUD layout"
+msgstr "HUD 배치"
+
+msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgstr "네이티브 Meitou HUD의 기본 도크 배치 프리셋을 선택합니다."
+
+msgid "Ultrawide Centered"
+msgstr "울트라와이드 중앙"
+
+msgid "Edit HUD layout"
+msgstr "HUD 배치 편집"
+
+msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgstr "게임 화면 위에서 각 HUD 도크를 드래그, 스냅, 크기 조절 및 표시 전환합니다."
+
+msgid "Copy HUD layout code"
+msgstr "HUD 배치 코드 복사"
+
+msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgstr "현재 HUD 배치의 MH1 공유 코드를 클립보드에 복사합니다."
+
+msgid "Paste HUD layout code"
+msgstr "HUD 배치 코드 붙여넣기"
+
+msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgstr "클립보드에 복사된 MH1 HUD 배치 코드를 적용합니다."
+
+msgid "Medical bars"
+msgstr "의료 막대"
+
+msgid "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector."
+msgstr "좌측 정보창에서 클래식 갈비뼈 프레임 또는 깔끔한 체력 막대를 선택합니다."
+
+msgid "Rib cage"
+msgstr "갈비뼈 프레임"
+
+msgid "Clean bars"
+msgstr "깔끔한 막대"
+
+msgid "Squad bar"
+msgstr "분대 바"
+
+msgid "Solid rust plate behind portraits or frameless floating portraits."
+msgstr "초상화 뒤 녹슨 판 배경 또는 프레임 없는 초상화를 선택합니다."
+
+msgid "Solid plate"
+msgstr "배경 판"
+
+msgid "Frameless"
+msgstr "프레임 없음"
+
+msgid "Squad switcher"
+msgstr "분대 전환기"
+
+msgid "Place squad tabs above or below portraits, or use a compact stepper pill."
+msgstr "분대 탭을 초상화 위/아래에 배치하거나 컴팩트 전환기를 사용합니다."
+
+msgid "Tabs top"
+msgstr "상단 탭"
+
+msgid "Tabs bottom"
+msgstr "하단 탭"
+
+msgid "Stepper"
+msgstr "스텝퍼"
+
+msgid "Plate opacity"
+msgstr "플레이트 불투명도"
+
+msgid "Overall opacity of the Meitou HUD rust plates."
+msgstr "Meitou HUD 녹 플레이트의 전체 불투명도."
+
+msgid "Rust grain"
+msgstr "녹 질감"
+
+msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgstr "HUD 플레이트에 혼합되는 녹 텍스처의 강도."
+
+msgid "Corner vignette"
+msgstr "모서리 비네트"
+
+msgid "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand."
+msgstr "밝은 모래 위에서 하단 HUD 대비를 높이는 어두운 그라데이션."
+
+msgid "Header katana ornament"
+msgstr "헤더 카타나 장식"
+
+msgid "Decorative katana motif seated on the Left Inspector parchment header."
+msgstr "좌측 정보창 양피지 헤더 위의 장식용 카타나 문양."
+
+msgid "Athletics XP"
+msgstr "운동 XP"
+
+msgid "Bleached Parchment"
+msgstr "표백 양피지"
+
+msgid "BLOCK"
+msgstr "방어"
+
+msgid "Command"
+msgstr "명령"
+
+msgid "Compact"
+msgstr "컴팩트"
+
+msgid "Dark Iron"
+msgstr "흑철"
+
+msgid "GROUP"
+msgstr "그룹"
+
+msgid "High Contrast"
+msgstr "고대비"
+
+msgid "HOLD"
+msgstr "대기"
+
+msgid "INV"
+msgstr "소지"
+
+msgid "JOBS"
+msgstr "작업"
+
+msgid "KO"
+msgstr "기절"
+
+msgid "MAP"
+msgstr "지도"
+
+msgid "Open to public"
+msgstr "일반 공개"
+
+msgid "Owned"
+msgstr "소유"
+
+msgid "PASSIVE"
+msgstr "수동"
+
+msgid "PAUSED"
+msgstr "일시정지"
+
+msgid "PROSPECT"
+msgstr "탐사"
+
+msgid "RANGED"
+msgstr "원거리"
+
+msgid "RESCUE"
+msgstr "구조"
+
+msgid "Research"
+msgstr "연구"
+
+msgid "SNEAK"
+msgstr "은신"
+
+msgid "Speed"
+msgstr "속도"
+
+msgid "Squad"
+msgstr "분대"
+
+msgid "Squads"
+msgstr "분대 목록"
+
+msgid "STA"
+msgstr "능력"
+
+msgid "Stats"
+msgstr "능력치"
+
+msgid "Strength XP"
+msgstr "힘 XP"
+
+msgid "TAUNT"
+msgstr "도발"
+
+msgid "TEC"
+msgstr "기술"
+
+msgid "Technology"
+msgstr "기술"
+
+msgid "Toughness XP"
+msgstr "강인함 XP"
+
+msgid "WALK"
+msgstr "걷기"
+
+msgid "Map"
+msgstr "지도"

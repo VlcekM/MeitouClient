@@ -1167,6 +1167,14 @@ public sealed class ModHost
     public List<IDisposable> RegisterUi(Func<IUiExtension, IDisposable> register) => RegisterUi((extension, _) => register(extension));
 
     /// <summary>
+    /// Commits all native Meitou UI mod registrations (<see cref="ModContext.MeitouUi"/>) into <paramref name="host"/>.
+    /// </summary>
+    internal void RegisterMeitouUi(Game.Ui.Hud.ModHudHost host)
+    {
+        foreach (var apply in _registry.MeitouUi) apply(host);
+    }
+
+    /// <summary>
     /// Registers the mods' interface extensions with a new interface, each with its mod's folder (null when unknown); one that throws is logged and
     /// skipped.
     /// </summary>

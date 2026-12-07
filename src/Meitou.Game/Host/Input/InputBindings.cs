@@ -335,6 +335,10 @@ public enum InputAction
     /// Escape's action (default Escape).
     /// </summary>
     Quit,
+    /// <summary>
+    /// Meitou's own: opens or closes interactive HUD Edit Mode (unbound by default).
+    /// </summary>
+    EditHud,
 }
 
 /// <summary>

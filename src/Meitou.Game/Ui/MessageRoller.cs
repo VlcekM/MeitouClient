@@ -24,6 +24,16 @@ sealed class MessageRoller(PlayerInterface player)
     (string Text, bool Error)? _notice;
 
     /// <summary>
+    /// The currently displayed notice for the native Meitou HUD roller.
+    /// </summary>
+    internal (string Text, bool Error)? CurrentNotice => _notice;
+
+    /// <summary>
+    /// The current notice opacity (<c>0..1</c>).
+    /// </summary>
+    internal float NoticeAlpha => _noticeAlpha;
+
+    /// <summary>
     /// The shown message's seconds left at full alpha, and its alpha.
     /// </summary>
     float _noticeHold, _noticeAlpha;

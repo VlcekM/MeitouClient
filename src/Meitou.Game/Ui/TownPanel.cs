@@ -58,7 +58,7 @@ sealed class TownPanel(PlayerInterface player)
         if (!hud) town = null;
 
         ShownTown = town?.Number ?? 0;
-        if (town is null)
+        if (town is null || player.UiMode == UiMode.Meitou)
         {
             if (player.FaithfulScreens.IsOpen(TownScreen)) player.FaithfulScreens.Close(TownScreen);
             return;
@@ -68,6 +68,11 @@ sealed class TownPanel(PlayerInterface player)
         if (player.FaithfulScreens.Focus is not { Screen: TownScreen, Widget: TownNameBox })
             player.FaithfulScreens.SetText(TownScreen, TownNameBox, town.Name);
     }
+
+    /// <summary>
+    /// The active outpost or owned-property town currently tracked by <see cref="ShownTown"/>; null if none.
+    /// </summary>
+    internal OutpostSnapshot? ActiveTown() => FindPanelTown(player.Session.CurrentSnapshot, ShownTown);
 
     /// <summary>
     /// The panel's lines (<c>FUN_140722de0</c>, <c>FUN_140727380</c>): the name box and the tick, live only for a town of the player's faction; the

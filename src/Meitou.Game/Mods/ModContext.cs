@@ -667,6 +667,25 @@ public sealed class ModContext
     public ModInterface Interface => field ??= new ModInterface(_registry.Interface, Id);
 
     /// <summary>
+    /// First-class MyGUI-free Meitou UI API for registering native HUD docks, inspector drawers/sections, utility pills, command extensions,
+    /// portrait overlays, standalone floating Meitou panels, and UI themes.
+    /// </summary>
+    public MeitouUiApi MeitouUi => field ??= CreateMeitouUiApi();
+
+    /// <summary>
+    /// Creates the mod's <see cref="MeitouUiApi"/> and binds its pending list into <see cref="Pending"/>.
+    /// </summary>
+    MeitouUiApi CreateMeitouUiApi()
+    {
+        var api = new MeitouUiApi(Id);
+        Pending.MeitouUi.Add(host =>
+        {
+            foreach (var apply in api.Pending) apply(host);
+        });
+        return api;
+    }
+
+    /// <summary>
     /// Tells <paramref name="written"/> the full path of each save folder the game finishes writing (docs/modding.md "Persistence"), on the host's
     /// thread once the files are on disk, so a mod writes a file of its own beside the save. A tick may be in flight: it must not touch the world.
     /// A throw is logged and the listener is not called again.

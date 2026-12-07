@@ -116,7 +116,7 @@ sealed class HudPanels(PlayerInterface player)
     /// State line in a cage without a lock); Unconscious / Rebooting; Sleeping in a bed; Defensive; Normal; each with its tooltip; the ranged
     /// controller's line, a progress line, comes between Sleeping and Defensive. The weather notice replaces all but the ranged line while it lasts.
     /// </summary>
-    static PlayerInterface.HudLine[] StateLines(CharacterSnapshot lead, SpeedUnit unit)
+    internal static PlayerInterface.HudLine[] StateLines(CharacterSnapshot lead, SpeedUnit unit)
     {
         var body = lead.Body;
         string? state, colour = null, tooltip = null;
@@ -664,7 +664,7 @@ sealed class HudPanels(PlayerInterface player)
     /// The bounty panel's line when it shows: the game's (<see cref="BountyPanelLine"/>), else a code mod's status (docs/modding.md "Character panel
     /// status"): its label in Title, its value in Main; null when neither.
     /// </summary>
-    PlayerInterface.HudLine? StatusPanelLine(CharacterSnapshot lead)
+    internal PlayerInterface.HudLine? StatusPanelLine(CharacterSnapshot lead)
     {
         if (TooltipRuntime.ShowsBountyPanel(lead)) return BountyPanelLine(lead);
         if (player.ModOwnStatus(lead) is not { } own) return null;
@@ -945,7 +945,7 @@ sealed class HudPanels(PlayerInterface player)
     /// A character's medical rows: Blood (Oil for a robot race), each body part, then Hunger (omitted for a robot race with zero hunger rate),
     /// then the code mods' meters that have a reading for it, in registration order.
     /// </summary>
-    void AddCharacterRows(List<PlayerInterface.MedicalRow> rows, CharacterSnapshot lead, BodyStatus body)
+    internal void AddCharacterRows(List<PlayerInterface.MedicalRow> rows, CharacterSnapshot lead, BodyStatus body)
     {
         var hud = lead.Hud;
         float? koPoint = hud?.KoPoint ?? hud?.Extended?.KoPoint;

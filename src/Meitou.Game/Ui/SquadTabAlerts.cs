@@ -59,7 +59,7 @@ sealed class SquadTabAlerts(PlayerInterface player)
     /// The tabs that alert, with their squads: every tab but the shown one (the squad bar's page, <see cref="SquadPanel.BindSquadTabs"/>) whose squad
     /// has a member in danger.
     /// </summary>
-    List<(int Tab, int Squad)> AlertingTabs()
+    internal List<(int Tab, int Squad)> AlertingTabs()
     {
         var snapshot = player.Session.CurrentSnapshot;
         var tabs = player.SquadWindows.SquadTabSquads();

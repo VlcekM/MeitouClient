@@ -6320,3 +6320,267 @@ msgstr "Los porteadores llevan cargas completas"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, como en el juego: un trabajador lleva 5 unidades de la producción llena de una granja, mina o máquina a un almacén por viaje. Meitou: tanto como quepa en el almacén y pueda cargar el trabajador."
+
+msgid "Stats & Vitals"
+msgstr "Estadísticas y vitales"
+
+msgid "Combat XP"
+msgstr "EXP de combate"
+
+msgid "Toggle Stats & Vitals drawer"
+msgstr "Alternar panel de estadísticas y vitales"
+
+msgid "Floor down"
+msgstr "Bajar piso"
+
+msgid "Floor up"
+msgstr "Subir piso"
+
+msgid "Floor {1}"
+msgstr "Piso {1}"
+
+msgid "Day {1}"
+msgstr "Día {1}"
+
+msgid "Bld"
+msgstr "Con"
+
+msgid "SQD"
+msgstr "ESC"
+
+msgid "WIKI"
+msgstr "WIKI"
+
+msgid "Open Kenshi Wiki"
+msgstr "Abrir Kenshi Wiki"
+
+msgid "[No jobs assigned]"
+msgstr "[Sin tareas asignadas]"
+
+msgid "Raise priority"
+msgstr "Subir prioridad"
+
+msgid "Remove job"
+msgstr "Eliminar tarea"
+
+msgid "Tier {1}"
+msgstr "Nivel {1}"
+
+msgid "Battery charge"
+msgstr "Carga de batería"
+
+msgid "Inspector"
+msgstr "Inspector"
+
+msgid "Banners"
+msgstr "Avisos"
+
+msgid "Snap: On"
+msgstr "Ajuste: Sí"
+
+msgid "Snap: Off"
+msgstr "Ajuste: No"
+
+msgid "Reset all"
+msgstr "Restablecer todo"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Colour and material theme for the native Meitou HUD."
+msgstr "Tema de color y material para el HUD nativo de Meitou."
+
+msgid "Meitou Rust"
+msgstr "Óxido Meitou"
+
+msgid "HUD layout"
+msgstr "Diseño del HUD"
+
+msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgstr "Elige un diseño predefinido de paneles para el HUD nativo de Meitou."
+
+msgid "Ultrawide Centered"
+msgstr "Ultrawide centrado"
+
+msgid "Edit HUD layout"
+msgstr "Editar diseño del HUD"
+
+msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgstr "Arrastra, ajusta, escala y muestra u oculta paneles del HUD directamente sobre el mundo."
+
+msgid "Copy HUD layout code"
+msgstr "Copiar código de diseño del HUD"
+
+msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgstr "Copia un código MH1 compacto de tu diseño actual del HUD al portapapeles."
+
+msgid "Paste HUD layout code"
+msgstr "Pegar código de diseño del HUD"
+
+msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgstr "Aplica un código MH1 de diseño del HUD copiado del portapapeles."
+
+msgid "Medical bars"
+msgstr "Barras médicas"
+
+msgid "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector."
+msgstr "Elige el marco clásico de costillas o barras limpias de salud en el inspector izquierdo."
+
+msgid "Rib cage"
+msgstr "Costillas"
+
+msgid "Clean bars"
+msgstr "Barras limpias"
+
+msgid "Squad bar"
+msgstr "Barra de escuadrón"
+
+msgid "Solid rust plate behind portraits or frameless floating portraits."
+msgstr "Placa sólida oxidada tras los retratos o retratos flotantes sin marco."
+
+msgid "Solid plate"
+msgstr "Placa sólida"
+
+msgid "Frameless"
+msgstr "Sin marco"
+
+msgid "Squad switcher"
+msgstr "Selector de escuadrón"
+
+msgid "Place squad tabs above or below portraits, or use a compact stepper pill."
+msgstr "Coloca las pestañas arriba o abajo de los retratos, o usa un selector compacto."
+
+msgid "Tabs top"
+msgstr "Pestañas arriba"
+
+msgid "Tabs bottom"
+msgstr "Pestañas abajo"
+
+msgid "Stepper"
+msgstr "Selector"
+
+msgid "Plate opacity"
+msgstr "Opacidad de placas"
+
+msgid "Overall opacity of the Meitou HUD rust plates."
+msgstr "Opacidad general de las placas oxidadas del HUD de Meitou."
+
+msgid "Rust grain"
+msgstr "Grano de óxido"
+
+msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgstr "Intensidad de la textura oxidada mezclada en las placas del HUD."
+
+msgid "Corner vignette"
+msgstr "Viñeta de esquina"
+
+msgid "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand."
+msgstr "Degradado oscuro sutil detrás de los paneles inferiores para mayor contraste."
+
+msgid "Header katana ornament"
+msgstr "Ornamento de katana"
+
+msgid "Decorative katana motif seated on the Left Inspector parchment header."
+msgstr "Motivo decorativo de katana en la cabecera de pergamino del inspector izquierdo."
+
+msgid "Athletics XP"
+msgstr "EXP de atletismo"
+
+msgid "Bleached Parchment"
+msgstr "Pergamino blanqueado"
+
+msgid "BLOCK"
+msgstr "BLOQUEAR"
+
+msgid "Command"
+msgstr "Órdenes"
+
+msgid "Compact"
+msgstr "Compacto"
+
+msgid "Dark Iron"
+msgstr "Hierro oscuro"
+
+msgid "GROUP"
+msgstr "GRUPO"
+
+msgid "High Contrast"
+msgstr "Alto contraste"
+
+msgid "HOLD"
+msgstr "MANTENER"
+
+msgid "INV"
+msgstr "INV"
+
+msgid "JOBS"
+msgstr "TAREAS"
+
+msgid "KO"
+msgstr "KO"
+
+msgid "MAP"
+msgstr "MAPA"
+
+msgid "Open to public"
+msgstr "Abierto al público"
+
+msgid "Owned"
+msgstr "Propio"
+
+msgid "PASSIVE"
+msgstr "PASIVO"
+
+msgid "PAUSED"
+msgstr "PAUSADO"
+
+msgid "PROSPECT"
+msgstr "PROSPECTAR"
+
+msgid "RANGED"
+msgstr "A DISTANCIA"
+
+msgid "RESCUE"
+msgstr "RESCATAR"
+
+msgid "Research"
+msgstr "Investigación"
+
+msgid "SNEAK"
+msgstr "SIGILO"
+
+msgid "Speed"
+msgstr "Velocidad"
+
+msgid "Squad"
+msgstr "Escuadrón"
+
+msgid "Squads"
+msgstr "Escuadrones"
+
+msgid "STA"
+msgstr "EST"
+
+msgid "Stats"
+msgstr "Estadísticas"
+
+msgid "Strength XP"
+msgstr "EXP de fuerza"
+
+msgid "TAUNT"
+msgstr "PROVOCAR"
+
+msgid "TEC"
+msgstr "TEC"
+
+msgid "Technology"
+msgstr "Tecnología"
+
+msgid "Toughness XP"
+msgstr "EXP de resistencia"
+
+msgid "WALK"
+msgstr "CAMINAR"
+
+msgid "Map"
+msgstr "Mapa"

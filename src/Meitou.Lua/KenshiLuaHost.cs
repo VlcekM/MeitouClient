@@ -365,6 +365,7 @@ public sealed class KenshiLuaHost : IDisposable
     {
         KenshiLuaApi.Install(sandbox, m.Info.ModId, m.Info.ModFolder, _bridge, ActiveModNames, () => SpendAction(m), _log);
         MyGuiShim.Install(sandbox, "kl:" + m.Info.ModId, _hud, m.HudCallbacks, m.Info.ModFolder, () => _bridge.ViewSize);
+        MeitouUiLuaShim.Install(sandbox, "kl:" + m.Info.ModId, _hud, m.HudCallbacks);
         sandbox.Expose("", "require", a => ScopedRequire(m, a));
     }
 

@@ -28,6 +28,7 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [metal-performance-memory](metal-performance-memory.md): the Metal frame-rate and bounded-memory plan (baseline, targets, order)
 - [metal-effects-parity-plan](metal-effects-parity-plan.md): MEP-I, the remaining Metal effect-parity milestones and ship gates
 - [meitou-ui](meitou-ui.md): UI kit for the Meitou UI mode
+- [meitou-ui-modding](meitou-ui-modding.md): native Meitou HUD modding API (`ModContext.MeitouUi`, `meitou.ui`, `ui-theme.json`)
 - [modding](modding.md): code mods: `meitou.json`, per-mod load context, one game-shipped Harmony, tick anchors, dialogue codes, sidecar saves, UI, F10 rows
 - [modding-dependencies](modding-dependencies.md): code mods building on code mods: versions, `dependencies`, shared assemblies, Arrange
 - [native-ui](native-ui.md)

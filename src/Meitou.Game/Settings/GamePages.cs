@@ -433,6 +433,7 @@ sealed class GamePages(SettingsMenu menu)
     {
         result.Add(new("UI style", "Choose original Kenshi skins or Meitou materials.",
             Choice: new(() => ["Faithful", "Meitou"], () => (int)menu.Player.UiMode, i => menu.Player.SetUiMode((UiMode)i))));
+        if (menu.Player.UiMode == UiMode.Meitou) AddMeitouHudRows(result);
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
         result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges and "
@@ -485,6 +486,115 @@ sealed class GamePages(SettingsMenu menu)
                     OnOff: true),
                 Depth: 1));
         }
+    }
+
+    /// <summary>
+    /// Adds the folded Meitou HUD customization rows under <c>UI style</c> while <see cref="UiMode.Meitou"/> is active.
+    /// </summary>
+    void AddMeitouHudRows(List<SettingsMenu.Entry> result)
+    {
+        var composer = menu.Player.HudComposer;
+        var themes = composer?.Themes.Themes;
+
+        result.Add(new("Theme", "Colour and material theme for the native Meitou HUD.",
+            Choice: new(
+                () => themes is { Count: > 0 } ? [.. themes.Select(t => t.Name)] : ["Meitou Rust"],
+                () =>
+                {
+                    if (themes is not { Count: > 0 }) return 0;
+                    for (int i = 0; i < themes.Count; i++)
+                        if (themes[i].Id.Equals(menu.Config.UiTheme, StringComparison.OrdinalIgnoreCase)) return i;
+                    return 0;
+                },
+                i =>
+                {
+                    if (themes is { Count: > 0 } && i >= 0 && i < themes.Count)
+                        menu.Config.UiTheme = themes[i].Id;
+                }),
+            Depth: 1));
+
+        string[] layoutPresets = ["Default", "Compact", "Ultrawide Centered"];
+        result.Add(new("HUD layout", "Choose a built-in dock layout preset for the native Meitou HUD.",
+            Choice: new(
+                () => layoutPresets,
+                () =>
+                {
+                    string cur = menu.Config.HudLayout?.Preset ?? "Default";
+                    int idx = Array.FindIndex(layoutPresets, p => p.Equals(cur, StringComparison.OrdinalIgnoreCase));
+                    return idx >= 0 ? idx : 0;
+                },
+                i =>
+                {
+                    menu.Config.HudLayout ??= new();
+                    menu.Config.HudLayout.ApplyBuiltInPreset(layoutPresets[Math.Clamp(i, 0, layoutPresets.Length - 1)]);
+                }),
+            Depth: 1));
+
+        result.Add(new("Edit HUD layout", "Drag, snap, scale, and toggle individual HUD docks directly over the world.",
+            Run: () =>
+            {
+                if (composer is null) return;
+                menu.Visible = false;
+                composer.OpenEditMode(() => menu.Visible = true);
+            },
+            Depth: 1));
+
+        result.Add(new("Copy HUD layout code", "Copies a compact MH1 share code of your current HUD dock layout to the clipboard.",
+            Run: () =>
+            {
+                var layout = menu.Config.HudLayout ?? new();
+                menu.Player.ClipboardWrite?.Invoke(layout.ToShareCode());
+            },
+            Depth: 1));
+
+        result.Add(new("Paste HUD layout code", "Applies a copied MH1 HUD layout share code from the clipboard.",
+            Run: () =>
+            {
+                string? code = menu.Player.ClipboardRead?.Invoke();
+                if (Ui.Hud.HudLayoutConfig.FromShareCode(code) is { } parsed) menu.Config.HudLayout = parsed;
+            },
+            Depth: 1));
+
+        result.Add(new("Medical bars", "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector.",
+            Choice: new(
+                () => ["Rib cage", "Clean bars"],
+                () => string.Equals(menu.Config.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
+                i => menu.Config.HudBarStyle = i == 1 ? "clean" : "cage"),
+            Depth: 1));
+
+        result.Add(new("Squad bar", "Solid rust plate behind portraits or frameless floating portraits.",
+            Choice: new(
+                () => ["Solid plate", "Frameless"],
+                () => string.Equals(menu.Config.HudSquadBackground, "frameless", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
+                i => menu.Config.HudSquadBackground = i == 1 ? "frameless" : "solid"),
+            Depth: 1));
+
+        result.Add(new("Squad switcher", "Place squad tabs above or below portraits, or use a compact stepper pill.",
+            Choice: new(
+                () => ["Tabs top", "Tabs bottom", "Stepper"],
+                () => menu.Config.HudSquadTabs switch { "bottom" => 1, "stepper" => 2, _ => 0 },
+                i => menu.Config.HudSquadTabs = i switch { 1 => "bottom", 2 => "stepper", _ => "top" }),
+            Depth: 1));
+
+        result.Add(new("Plate opacity", "Overall opacity of the Meitou HUD rust plates.",
+            Slider: new("Plate opacity", 0.50f, 1.00f, () => menu.Config.HudPlateOpacity,
+                v => menu.Config.HudPlateOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.50f, 1.00f),
+                "0.00", Text: v => $"{v * 100:0}%", Meitou: 1.00f, Scale: 100, Step: 0.05f),
+            Depth: 1));
+
+        result.Add(new("Rust grain", "Intensity of the weathered rust texture blended onto HUD plates.",
+            Slider: new("Rust grain", 0.25f, 0.90f, () => menu.Config.HudRustOpacity,
+                v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.25f, 0.90f),
+                "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
+            Depth: 1));
+
+        result.Add(new("Corner vignette", "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand.",
+            Toggle: new("Corner vignette", () => menu.Config.HudVignette, v => menu.Config.HudVignette = v, OnOff: true),
+            Depth: 1));
+
+        result.Add(new("Header katana ornament", "Decorative katana motif seated on the Left Inspector parchment header.",
+            Toggle: new("Header katana ornament", () => menu.Config.HudKatanaDecor, v => menu.Config.HudKatanaDecor = v, OnOff: true),
+            Depth: 1));
     }
 
     /// <summary>

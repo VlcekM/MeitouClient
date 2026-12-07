@@ -377,6 +377,7 @@ sealed class GameMods(GameHost host)
         Lua?.AttachUi(ui);
         if (Mods is null) return;
         Mods.RegisterUi((extension, folder, texts) => ui.RegisterUiExtension(extension, folder, texts));
+        if (ui.HudComposer is { } composer) Mods.RegisterMeitouUi(composer.ModHost);
         Mods.AttachInterface(new Game.Ui.PlayerModInterface(ui));
         if (!Mods.Objects.IsEmpty) ui.ModObjects = Mods.Objects;
         if (Mods.ArrangesFactionList) ui.FactionWindow.ArrangeList = Mods.ArrangeFactionList;

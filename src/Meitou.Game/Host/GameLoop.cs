@@ -484,6 +484,7 @@ sealed class GameLoop(GameHost host)
         if (_overlay is not null)
         {
             host.Player.CreateUiPainter(_overlay, host.Assets.Find);
+            if (host.Player.HudComposer is { } hudComposer) hudComposer.Config = host.Config;
             host.ItemIconFiles.ConnectItemIcons();
         }
         if (host.Gpu.Characters is { } portraits)
