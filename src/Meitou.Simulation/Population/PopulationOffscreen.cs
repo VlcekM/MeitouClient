@@ -221,7 +221,7 @@ public sealed partial class PopulationSystem
         {
             foreach (var m in saved.Members)
             {
-                if (m.Gone || m.Dead || m.Medical is { Dead: true } or { Unconscious: true }) continue;
+                if (m.Gone || m.IsDead || m.Unconscious) continue;
 
                 var stats = m.Stats ?? (m.Source.Stats is { } s ? CharacterStats.ReadSave(s.Floats) : null);
                 list.Add((m, Of(stats)));

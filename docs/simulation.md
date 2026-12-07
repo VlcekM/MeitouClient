@@ -616,6 +616,8 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   (not one the unload splits off as a captive), where the original's member-by-member thinning keeps such a member unless he lies out of view
   within 600 of the departed leader ([off-screen world](game/factions-squads-towns.md#off-screen-world)). **Observed** (headless, a reporter's
   save): with the leader sent 20000 away, his two knocked-out squad mates beside the player stay; before, both vanished.
+  Loading also restores a kept roamer for a nearby living, unconscious, uncaged and uncarried saved member, waiting for that member's navmesh
+  zone without moving the squad's anchor. **Verified** by `SavedRoamingTests` with synchronous/background loading and the leader's zone unavailable.
 - **Knocked out stay** (`KeepDowned`). Meitou: a squad that unloads (a town's with its town, or a platoon by its own place) splits off each
   living member lying knocked out inside the loaded zones into a squad of its own, as the original splits a carried one
   (`PopulationSystem.LeftDown` in the [split at unload](game/factions-squads-towns.md#1-object-model)), so a guard carried off and put down
@@ -625,7 +627,8 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   (`AggroSystem.IsEnemy` either way) within 300 fights the first such in id order that no code mod's rule skips
   ([modding](modding.md) "Off-screen fight rules"; a rule may also name the winner); strength per member able to fight is 10 + the
   mean of melee attack, melee defence and toughness (25 for a squad never made); A wins with S_A² / (S_A² + S_B²); the loser is despawned and the
-  winner loses its weakest members in the share min(1, (S_loser / S_winner)²) / 2. Faithful: none.
+  winner loses its weakest members in the share min(1, (S_loser / S_winner)²) / 2. Dead and unconscious saved members contribute no strength even
+  before their medical state is built; a newer medical state takes precedence over the record. **Verified** by `SavedRoamingTests`. Faithful: none.
 - **Healing far away** (`OffscreenHealing`). Meitou: when a kept squad comes back, `MedicalState.Recover` steps the hours it was away in one go:
   wounds treated and closed, flesh healing at the part rate, stun gone, blood back at the resting rate, a KO ended if vital parts allow. Its timer
   counts down during the absence even while a coma or blood loss keeps the character down (`MedicalTransitionTests`). No
