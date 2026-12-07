@@ -175,6 +175,41 @@ public class DialogueTests
     }
 
     /// <summary>
+    /// DC 46 refuses a carried body the buyer regards as an enemy (docs/game/dialogue.md "Conditions"), even when its NPC class is eligible.
+    /// A neutral body is offered; a temporary enemy tag changes that without changing either faction or the customer's relationship.
+    /// </summary>
+    [Fact]
+    public void A_slave_sale_offer_rejects_a_body_the_buyer_regards_as_an_enemy()
+    {
+        var data = PopulationData.Create(Db([
+            Rec("204-gamedata.base", FcsRecordType.Faction, r => r.Name = "Nameless"),
+            Rec("f-d", FcsRecordType.Faction, r => r.Name = "Slavers"),
+            Rec("npc-d", FcsRecordType.Character, r => r.References["dialogue"] = [Ref("offer-d")]),
+            Rec("carried-d", FcsRecordType.DialogAction, r => { r.Ints["condition name"] = 46; r.Ints["who"] = 1; }),
+            Rec("offer-d", FcsRecordType.Dialogue, r =>
+            {
+                r.References["conditions"] = [Ref("carried-d", 1)];
+                r.References["lines"] = [Ref("offer-l")];
+            }),
+            Rec("offer-l", FcsRecordType.DialogueLine, r => r.Strings["text0"] = "A new slave?"),
+        ]), []);
+        using var v = new Village(data: data);
+        var body = new Combat.Combatant { Name = "captive" }.MakeCold();
+        body.Faction = data.PlayerFaction;
+        body.NpcClass = Meitou.Data.Gameplay.FundamentalType.Adventurer;
+        var id = v.World.Characters.Spawn(new CharacterHot { Position = new Vector3(0, 150, 0), Health = 100 }, body, 0);
+        v.World.Characters.Cold(v.Hero.Slot)!.Carrying = id;
+        body.CarriedBy = v.Hero;
+
+        Assert.True(v.Dialogue.CanTalk(v.World, v.Villager.Slot, v.Hero));
+
+        int buyerSquad = v.World.Characters.Cold(v.Villager.Slot)!.SquadId;
+        v.Dialogue.Memory.Flag(v.World, buyerSquad, id, MemoryTag.TempEnemy);
+
+        Assert.False(v.Dialogue.CanTalk(v.World, v.Villager.Slot, v.Hero));
+    }
+
+    /// <summary>
     /// A dumb villager (Agnu, Ray) with one dialogue; <paramref name="listed"/>: the dialogue's <c>is character</c> names it.
     /// </summary>
     static PopulationData Dumb(bool listed) => PopulationData.Create(Db([

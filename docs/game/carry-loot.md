@@ -474,8 +474,10 @@ The same update (1.0.68 `FUN_1405a4f50`, **Verified** by decompile) makes a slav
 When the handle's character does not resolve, its platoon is looked up and the slave is measured to it the same way. A squad handle (0x5b) is resolved to its platoon.
 **Observed** (1.0.68 `FUN_1405a4f50` and `FUN_1404fe6e0`): with neither found, the slave escapes unless the handle still names a registered object.
 A null handle (type 11) fails that check, so an ownerless slave becomes escaped even inside town; only the resolved-owner distance branch checks the town.
-A cage or a carry is not tested. Meitou keeps an unloaded master squad or pending saved `slaver` handle until it can resolve, and a slave whose Meitou save lost its owner
-([save](../formats/save.md) "Slave state") until it finds one. A saved handle (or job 187's) whose platoon is not in the world, the owner's squad gone before the save,
+A cage or a carry is not tested. Meitou measures a pending saved owner to its platoon's ground-plane position: the authoritative slave list,
+else the `slaver` handle or job 187's target (**Verified**, `SlaveMasterLoadTests`, with an unloaded owner and in-town / nearby controls).
+An unloaded master with no known position waits to resolve, and a slave whose Meitou save lost its owner
+([save](../formats/save.md) "Slave state") waits to find one. A saved handle (or job 187's) whose platoon is not in the world, the owner's squad gone before the save,
 names no registered object: it is dropped and the slave escapes (`CaptiveSystem.OwnerGone`; **Observed** on #1073's save, whose Reaver owner platoon was no longer saved).
 
 A master squad that left the world is no longer kept by the next rule: 45 s on, the slave escapes ([below](#a-slave-whose-masters-are-beaten-escapes)).

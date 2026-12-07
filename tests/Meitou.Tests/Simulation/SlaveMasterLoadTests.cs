@@ -4,10 +4,12 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Save;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Crime;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Kidnap;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 using Meitou.Simulation.Saving;
 using Meitou.Tests.Combat;
 using SimWorld = Meitou.Simulation.World;
@@ -116,6 +118,65 @@ public class SlaveMasterLoadTests
     {
         var task = new AiTask("t", "cage", TaskType.SlaveGetInMyMastersCage, TaskPriority.NonUrgent, TaskTargetType.Specific, TaskEndEvent.Nothing);
         return new AiGoal(task, start, end, 1);
+    }
+
+    /// <summary>
+    /// A slave outside town escapes a distant unloaded owner instead of waiting forever for its saved handle to spawn. Covers the character
+    /// handle, Obedient Slave job and authoritative platoon slave list; a nearby owner and an in-town slave still wait.
+    /// </summary>
+    [Fact]
+    public void A_saved_slave_escapes_a_distant_owner_whose_platoon_stays_unloaded()
+    {
+        var data = ArrestTests.Town();
+        int city = data.FactionIndex("50-a");
+        var crimes = new CrimeSystem(data.Relations);
+        var arrest = new ArrestSystem(crimes, Meitou.Data.Gameplay.GameConstants.Default, new ArrestSettings { SpotEveryTicks = 1 })
+            { Towns = data };
+        using var world = new SimWorld(new WorldSettings { PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 150), [crimes, arrest]);
+        var builder = new SaveBuilder(1);
+        var pairs = Enumerable.Range(0, 3).Select(k => Pair(builder, "far" + k)).ToArray();
+        world.Saved = new SavedPopulation { Handles = builder.Game.BuildHandles(), InstanceOf = new Dictionary<FcsRecord, string>() };
+        var slaves = new List<CharacterCold>();
+        var masters = new List<Platoon>();
+        for (int kind = 0; kind < 3; kind++)
+        {
+            var (owner, slave) = pairs[kind];
+            var cold = Loaded(slave, data);
+            Spawn(world, cold, NewSquad(world, city));
+            var master = new Platoon { Id = world.Platoons.NextId(), Origin = -1, TemplateId = "t", Key = (ulong)kind,
+                Faction = city, Position = new Vector2(20000, 20000), State = PlatoonState.Unloaded };
+            world.Platoons.Add(master);
+            world.Saved.PlatoonIds[(owner.Handle.C, owner.Handle.Cs)] = master.Id;
+            if (kind == 1)
+            {
+                cold.Save!.Slaver = Hand.Null;
+                cold.Jobs.Add(PermaJob.Untargeted(TaskType.SlaveObedience) with { Saved = owner.Handle });
+            }
+            if (kind == 2)
+            {
+                cold.Save!.Slaver = Hand.Null;
+                world.Saved.ListedSlaves[(slave.Handle.C, slave.Handle.I)] = (owner.Handle.C, owner.Handle.Cs);
+            }
+            slaves.Add(cold);
+            masters.Add(master);
+        }
+        world.RunTicks(3);
+        Assert.All(slaves, c => Assert.Equal(1, c.SlaveState));   // still in the town
+
+        for (int i = 0; i < slaves.Count; i++)
+        {
+            var member = world.Squads.Find(slaves[i].SquadId)!.Leader;
+            world.Characters.Place(member.Slot, new Vector3(10000, 150, 10000), 0);
+            masters[i].Position = new Vector2(12000, 10000);
+        }
+        world.RunTicks(3);
+        Assert.All(slaves, c => Assert.Equal(1, c.SlaveState));   // outside town, but only 2000 from the owner
+
+        foreach (var master in masters) master.Position = new Vector2(14000, 10000);
+        world.RunTicks(3);
+
+        Assert.All(slaves, c => Assert.Equal(2, c.SlaveState));
+        Assert.All(masters, p => Assert.Equal(PlatoonState.Unloaded, p.State));
     }
 
     static Blackboard Board(List<AiGoal>[] roles)
