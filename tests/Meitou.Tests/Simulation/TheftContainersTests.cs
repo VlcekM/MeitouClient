@@ -69,6 +69,58 @@ public class TheftContainersTests
     }
 
     /// <summary>
+    /// The steal roll never catches a down thief (docs/game/carry-loot.md "Theft and witnesses"), from a container or a character. A conscious
+    /// carried thief is down too; the pending crime from the transfer remains, but neither roll posts the caught message or refuses the move.
+    /// </summary>
+    [Fact]
+    public void A_carried_or_knocked_out_thief_is_not_caught_by_a_container_or_character_roll()
+    {
+        var data = TradeTests.Data(Rec("chest-t", FcsRecordType.Building, r => r.Bools["is interior furniture"] = true));
+        var house = new TownBuilding("house", "house", "House", Vector3.Zero, 0, false, false, [])
+            { ResidentsTemplate = "res-t", Fixtures = [Box("a", "chest-t")] };
+        var crime = new CrimeSystem(data.Relations);
+        using var world = new SimWorld(new WorldSettings { Seed = 1 }, new OpenGroundWalkability((_, _) => 0),
+            [new ConstructionSystem(data), crime]);
+        world.Player.Faction = data.PlayerFaction;
+        var residents = Resident(world, data.FactionIndex("f-t"), house);
+        world.Fixtures.RegisterSite(world, data, 0);
+        world.Fixtures.RegisterAdded(world, data, 0, house);
+        var chest = world.Fixtures.All.Single(f => f.Contents is not null);
+        var source = StealSource.Of(chest);
+        var cold = new Combat.Combatant { Name = "thief" }.MakeCold();
+        cold.IsPlayer = true;
+        cold.Faction = data.PlayerFaction;
+        var thief = world.Characters.Spawn(new CharacterHot { Health = 100 }, cold, 0);
+        var item = new ItemInstance { Record = "cloth-t", Name = "cloth" };
+        Assert.InRange(CrimeSystem.StealChanceOf(world, thief.Slot, source)!.Value, 0, 0.99f);
+        Assert.NotNull(CrimeSystem.StealChanceOf(world, thief.Slot, residents.Leader.Slot, item));
+
+        cold.CarriedBy = residents.Leader;
+        world.Characters.Cold(residents.Leader.Slot)!.Carrying = thief;
+        for (int state = 0; state < 2; state++)
+        {
+            if (state == 1)
+            {
+                cold.CarriedBy = CharacterId.None;
+                world.Characters.Cold(residents.Leader.Slot)!.Carrying = CharacterId.None;
+                cold.Medical!.KnockOut(60);
+            }
+
+            Assert.Equal(1, CrimeSystem.StealChanceOf(world, thief.Slot, source));
+            Assert.Null(CrimeSystem.StealChanceOf(world, thief.Slot, residents.Leader.Slot, item));
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Assert.False(crime.Steal(world, thief.Slot, chest, CrimeSystem.TakeKind.RightClick));
+                Assert.False(crime.Pickpocket(world, thief.Slot, residents.Leader.Slot, item, CrimeSystem.TakeKind.RightClick));
+            }
+
+            Assert.Equal(CrimeCode.Theft, cold.Pending!.Code);
+            Assert.Equal(CrimeSystem.MinTimer, cold.Pending.Timer);
+            Assert.Empty(world.TakeMessages());
+        }
+    }
+
+    /// <summary>
     /// A container of the house's interior layout with an inventory.
     /// </summary>
     static TownFixture Box(string id, string record) =>

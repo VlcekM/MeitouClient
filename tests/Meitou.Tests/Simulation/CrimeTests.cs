@@ -166,6 +166,36 @@ public class CrimeTests
         }
     }
 
+    /// <summary>
+    /// A conscious carried character is down for inventory transfers (docs/game/carry-loot.md "Theft and witnesses"). The right click and drag
+    /// use their downed-owner codes and loot permission; a give still sets Theft, and putting the character down restores the standing codes.
+    /// </summary>
+    [Fact]
+    public void Taking_from_a_conscious_carried_character_uses_the_downed_owner_rules()
+    {
+        using var t = new Town();
+        var thief = t.PlayerCharacter(O);
+        var victim = t.Npc(City, O, name: "carried civilian");
+        var carrier = t.Npc(City, O, name: "carrier");
+        var body = t.Cold(victim);
+        body.CarriedBy = carrier;
+        t.Cold(carrier).Carrying = victim;
+        Assert.False(body.Medical!.Incapacitated);
+
+        Assert.Equal(CrimeCode.Looting, CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.RightClick));
+        Assert.Equal(CrimeCode.Theft, CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.Drag));
+
+        body.NpcClass = FundamentalType.Bandit;   // loot is permitted while down, even while conscious on a shoulder
+        Assert.Null(CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.RightClick));
+        Assert.Null(CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.Drag));
+        Assert.Equal(CrimeCode.Theft, CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.Give));
+
+        body.CarriedBy = CharacterId.None;
+        t.Cold(carrier).Carrying = CharacterId.None;
+        Assert.Equal(CrimeCode.Theft, CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.RightClick));
+        Assert.Equal(CrimeCode.Looting, CrimeSystem.TakeCode(t.World, t.Cold(thief), body, CrimeSystem.TakeKind.Drag));
+    }
+
     // ------------------------------------------------------------------ witnesses
 
     [Fact]
