@@ -1031,9 +1031,11 @@ act-out's own end (`ITaskHandler.Done`); the job step's `CanRun` skips a job by 
 evaluated states are marked in [StateType ids](#statetype-ids). Rows this wires: the order rows 2, 5 / 61, 69, 72, 73, 76, 77, 78, 99, 107, 108, 140, 185, 186, 201, 226,
 285, 286 (95, 96, 87, 110 and 221 never pop by it: 0 / 123 in list A); of the jobs, 45 Bodyguard is skipped while its list B (`!16 !39`, nobody threatened) holds, so its
 companion 31 follows (**Observed**, #838's save headless: Miu's 45 skipped, her 31 following; a row with an effect and a finder, as 138, is never
-skipped by it: its finder scoring 0 drops it anyway). A 29 Move pops by state 1 within 12 of its point, and its walk goes on: `Task_Move`'s end (Tasker slot 3
-`FUN_1403547b0`) stops the mover only once it is done (`CharMovement` slot 12, then slot 19 `FUN_14065fc70`), so the next order's or job's start takes the walk over (Meitou:
-`OrderQueue.PopDone` leaves the walk running). A walk that finds no path or is given up blocked has no path, so state 1 holds and the move alone leaves the queue
+skipped by it: its finder scoring 0 drops it anyway). A 29 Move pops by state 1 within 12 of its point, and its task ends with it: `Task_Move`'s end (Tasker slot 3
+`FUN_1403547b0`) stops the mover where it is (`CharMovement` slot 19 `FUN_14065fc70`: destination and the nav agent's goal set to its position, the agent's state 0,
+its velocity kept), and a queued move's start takes the walk over. **Observed** (the original 1.0.65, `kh track --motion` per frame, #2115's save, one and two characters,
+four headings): the pop comes 11.5-11.9 from the point; the walker brakes 3.0-3.3 at its acceleration, facing its way, and stands 8.3-8.8 short of the point (Meitou:
+`PlayerOrders.PopDone` ends the task and leaves the moves queued after it; a formation drag's move walks on to its place, `WalksOn`). A walk that finds no path or is given up blocked has no path, so state 1 holds and the move alone leaves the queue
 (`PlayerOrders.WalkFailed`). Row 3 is the ground item's pick-up only; the original's container orders are 26 Loot on the container and, for a walk to it, 29 with the zero
 point, so state 1 never holds and it leaves by its task's end (Meitou: `ContainerAccess.ContainerOrder`, no `TaskPoint`; it leaves at the walk's arrival). The sleep order is 258 (**Verified**, `FUN_140319a60`:
 list A empty, desire 1), so it never pops by list A; Meitou's 98 order (the saved 258) takes it.

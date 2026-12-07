@@ -156,9 +156,13 @@ characters round its owner and tests each as a circle (its footprint radius plus
   movement update `FUN_14065ffa0` calls `FUN_140147fd0` in each of its movement branches (the path one only for a character near the camera, `+0x1a9`, else
   `FUN_140148ac0`, not read), so each agent puts itself out of the bodies it overlaps by the overlap, and one walking into another puts itself back out.
   **Observed** (#1585, the original): a Bonedog run to one spot with its owner stops behind or beside her and neither drifts.
-  **Observed** (#2115 save, two skeletons with backpacks; the original 1.0.65 through the harness): saved 7.1 apart, both part to 8.0 (two
-  radii of 4) standing. A move of the two sends one to the click and the other to the scatter point 5 away (`Formation.Scatter`); they end
-  7.98-8.02 apart, 11.97 when they walk north, with their backpacks overlapping at 8.
+  **Observed** (#2115 save, two skeletons with backpacks; the original 1.0.65 through the harness, `kh track --motion`): saved 7.1 apart, both
+  part to 8.0 (two radii of 4) standing. A move of the two sends the last one selected to the click and the other to the scatter point 5 away
+  (`Formation.Scatter`): the order loop (`FUN_1407f9e20`) walks PlayerInterface's `selectedCharacters` set (+0x208) from its head, where a new one
+  goes; Meitou orders the selection last selected first (`MovementSystem.GiveMove`). Of two walkers in contact only one is pushed out in a
+  frame (its agent's `+0xc0` holds the other, the other's stays 11), and the pushed one draws ahead: walking abreast, the pair fall into single file
+  about 8.5 apart before the end, and stop one behind the other facing their way (end facings within 5 degrees of the heading going east and
+  south-east, 20-40 south-west). They end 7.98-8.02 apart, 11.97 when they walk north, with their backpacks overlapping at 8.
 - **Observed**: a living character is a `PhysicsHullT` box ("hull size X/Y/Z" of the race, `FUN_140661a70` -> `FUN_1404ccb50`), a kinematic PhysX actor in group 0 that rays hit
   ([combat](combat.md#line-of-fire-and-the-hit-shape)); a ragdoll's
   shapes are group 3/4, which skip groups 0 and 1 ([ragdolls](ragdolls.md#collision-groups)). Nothing found makes a body physically stop a walker, and the root-motion step goes through the same agent.

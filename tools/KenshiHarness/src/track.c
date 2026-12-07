@@ -1,7 +1,8 @@
 // track: what named characters' AI does, frame by frame, recorded while other commands drive the game. Each frame the
 // tracker reads every tracked character and writes a line when its reading changes: the game's clock, the current goal, the
 // body's task, the order queue's front and length, the default task and its target, the manoeuvre mode, whether a stumble
-// clip plays, and how fast it moves. `track dump` hands the lines over.
+// clip plays, and how fast it moves. With --motion it also writes every frame each one's movement and nav agent (motion_line).
+// `track dump` hands the lines over.
 #include "harness.h"
 #include "game.h"
 #include <stdio.h>
@@ -46,6 +47,22 @@
 #define PART_STUN 0x44
 #define PART_MAX 0x54
 
+// CharMovement (KenshiLib CharMovement.h, checked with `peek`): currentSpeed, pos, direction (the facing), destination, and
+// the nav agent (FUN_14065ffa0's param_1[100]).
+#define MOVEMENT_SPEED 0xB8
+#define MOVEMENT_POS 0xC4
+#define MOVEMENT_FACING 0xD0
+#define MOVEMENT_DESTINATION 0xDC
+#define MOVEMENT_AGENT 0x320
+// The nav agent, in tenths of world units: position, goal, steering direction (the funnel's, FUN_140147fd0), the way it moved,
+// its state (2 walking) and the type of the hand of the body it is pushed out of (11: none; FUN_1401476f0).
+#define AGENT_POS 0x20
+#define AGENT_GOAL 0x40
+#define AGENT_STEER 0x50
+#define AGENT_MOVED 0x60
+#define AGENT_STATE 0x88
+#define AGENT_PUSHER 0xC0
+
 #define MAX_TRACKED 8
 #define MAX_LOG (4 << 20)
 
@@ -58,6 +75,7 @@ typedef struct
 
 static Tracked s_tracked[MAX_TRACKED];
 static int s_count;
+static int s_motion;
 static Text s_log;
 
 static void* (*getAI)(void* character);
@@ -193,10 +211,36 @@ static void read_character(void* character, char* out, size_t size)
              *(const float*)(status + STATUS_GOAL_AGGRESSION), threats->count, threat, *(const float*)(senses + SENSES_THREAT_SUM));
 }
 
+// One frame's line of a character's movement and nav agent (--motion): world units, the agent's vectors as they are.
+static void motion_line(Tracked* t, double stamp)
+{
+    const char* movement = getMovement(t->character);
+    const char* agent = *(const char* const*)(movement + MOVEMENT_AGENT);
+    const V3* pos = (const V3*)(movement + MOVEMENT_POS);
+    const V3* facing = (const V3*)(movement + MOVEMENT_FACING);
+    const V3* destination = (const V3*)(movement + MOVEMENT_DESTINATION);
+    text_add(&s_log, "%.4f f%ld %s motion pos=%.2f,%.2f facing=%.3f,%.3f speed=%.2f dest=%.2f,%.2f", stamp, frame_number(), t->name, pos->x,
+             pos->z, facing->x, facing->z, *(const float*)(movement + MOVEMENT_SPEED), destination->x, destination->z);
+    if (!agent)
+    {
+        text_add(&s_log, " agent=none\n");
+        return;
+    }
+
+    const float* at = (const float*)(agent + AGENT_POS);
+    const float* goal = (const float*)(agent + AGENT_GOAL);
+    const float* steer = (const float*)(agent + AGENT_STEER);
+    const float* moved = (const float*)(agent + AGENT_MOVED);
+    text_add(&s_log, " agent=%.3f,%.3f goal=%.3f,%.3f steer=%.3f,%.3f moved=%.3f,%.3f state=%d pusher=%d\n", at[0], at[2], goal[0], goal[2],
+             steer[0], steer[2], moved[0], moved[2], *(const int*)(agent + AGENT_STATE), *(const int*)(agent + AGENT_PUSHER));
+}
+
 // ---- Each frame ---------------------------------------------------------------------------------------------------------
 
 static void sample(Tracked* t, double stamp)
 {
+    if (s_motion && s_log.length < MAX_LOG) motion_line(t, stamp);
+
     char now[512];
     read_character(t->character, now, sizeof now);
     if (strcmp(now, t->last) == 0) return;
@@ -233,12 +277,12 @@ void track_frame(void)
 
 // ---- The command --------------------------------------------------------------------------------------------------------
 
-// track <character>... | track dump | track off: starts recording those characters (replacing the last set), hands over and
-// clears what was recorded, or stops.
+// track <character>... [--motion] | track dump | track off: starts recording those characters (replacing the last set), with
+// --motion every frame's movement and nav agent too; hands over and clears what was recorded, or stops.
 int cmd_track(Command* c)
 {
     const char* first = arg(c, 0, NULL);
-    if (!first) return fail(c, "usage: track <character>... | track dump | track off");
+    if (!first) return fail(c, "usage: track <character>... [--motion] | track dump | track off");
 
     if (strcmp(first, "dump") == 0)
     {
@@ -248,8 +292,11 @@ int cmd_track(Command* c)
     }
 
     s_count = 0;
+    s_motion = 0;
     text_clear(&s_log);
     if (strcmp(first, "off") == 0) return 1;
+
+    s_motion = option(c, "--motion");
 
     for (int i = 0; arg(c, i, NULL) && s_count < MAX_TRACKED; i++)
     {

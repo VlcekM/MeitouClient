@@ -488,8 +488,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         var table = world.Characters;
 
-        // An empty list orders the selection (the UI sends orders for whatever is selected when the click happens).
-        var who = order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray();
+        // An empty list orders the selection (the UI sends orders for whatever is selected when the click happens), the last selected first: the
+        // original's order loop (FUN_1407f9e20) walks PlayerInterface's selectedCharacters set from its head, where each new one goes, so the
+        // clicked point goes to the last one selected (docs/game/pathfinding.md "Speed and orders").
+        var who = order.Characters.Count > 0 ? order.Characters : Enumerable.Reverse(world.Player.Selection).ToArray();
         var slots = new List<int>();
         var own = new List<Vector3?>();
         var facings = new List<float?>();

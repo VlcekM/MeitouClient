@@ -739,8 +739,7 @@ public static class PlayerOrders
     /// The order step and the plan step on the front order (<c>FUN_14050d970</c>, then <c>checkOrders</c>' first pop <c>FUN_140510920</c>,
     /// <b>Verified</b>; docs/game/ai-tasks.md "Finished tests"). The plan step ends a running front's task when its row is done
     /// (<see cref="ListTests.OrderDone"/>, slot 4 asked of the running task) or its list B fails (<see cref="ListTests.OrderNeedsFail"/>), and
-    /// the end pops the order (<c>FUN_14050d7d0</c>); a move's walk goes on (<c>Task_Move</c>'s end, Tasker slot 3 <c>FUN_1403547b0</c>, stops the
-    /// mover only once it is done, so a move left within 12 of its point walks on unless the next order's start takes it over). The order step drops
+    /// the end pops the order (<c>FUN_14050d7d0</c>); a move's end stops the walk short of its point (<see cref="WalksOn"/>). The order step drops
     /// the entry alone when its desire is 0 or less (<see cref="OrderDesire"/>), the act-out going on to its own end (a lift past the attach to its
     /// clip's 0.95), and a front not yet started whose row is done.
     /// </summary>
@@ -749,14 +748,31 @@ public static class PlayerOrders
         var q = world.Characters.Cold(slot)!.OrderQueue;
         if (Step(world, slot) is not { } step) return;
 
+        // A move done short of its point leaves alone, the moves queued after it staying (Leave drops them with an ended walk); then its task ends.
+        if (step.EndsTask && step.Front.IsMove && !WalksOn(step.Front))
+        {
+            q.PopFront();
+            TaskStart.End(world, slot, TaskEnd.Done);
+            return;
+        }
+
         if (step.EndsTask && !step.Front.IsMove) TaskStart.End(world, slot, TaskEnd.Done);
         if (q.Front != step.Front) return;
 
-        // A move popped within 12 of its point walks on (above): its facing waits for the walk's end (Arrived).
+        // A formation drag's move popped within 12 of its point walks on: its facing waits for the walk's end (Arrived).
         if (step.Front is { IsMove: true, Started: true, Facing: { } facing } && world.Characters.Cold(slot)!.OrderMove)
             world.Characters.Cold(slot)!.ArrivalFacing = facing;
         q.PopFront();
     }
+
+    /// <summary>
+    /// Whether a move's walk goes on past its pop: only a formation drag's move (it has a facing of its own, <see cref="MoveOrder.Facings"/>), so
+    /// that its characters stand on their places (a Meitou extension). Any other move's task ends with the pop and the mover stops where it is
+    /// (<c>Task_Move</c>'s end, CharMovement slot 19 <c>FUN_14065fc70</c>: destination and the nav agent's goal set to its position, the agent's
+    /// state 0, its velocity kept), so the walker brakes to a stand at its acceleration facing its way, some 8 short of the point
+    /// (<b>Observed</b>, the original through the harness, #2115).
+    /// </summary>
+    static bool WalksOn(OrderEntry front) => front is { IsMove: true, Facing: not null };
 
     /// <summary>
     /// Whether the front order leaves at this AI update (<see cref="PopDone"/>'s tests; serial, it records <see cref="OrderEntry.RowRuns"/>): the
