@@ -40,6 +40,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
             "Contact shadows", "Moving shadows", "Lamp shadows"]),
         new("Soft grazing sun", "Soft grazing sun", []),
         new("PBR highlights", "PBR highlights", []),
+        new("Linear lighting", "Linear lighting", []),
         new("Indirect light", "Indirect light", [SettingsMenu.TechniqueKey(WorldFrame.GiChoice), "Indoor GI", WorldFrame.GiRelocateSwitch,
             WorldFrame.GiCloudShadowsSwitch, WorldFrame.GiCacheSwitch, WorldFrame.GiRaysSwitch, WorldFrame.GiCharactersSwitch],
             LauncherHeader: WorldFrame.GiChoice),

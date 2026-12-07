@@ -198,6 +198,7 @@ static class SettingHints
         "Blood on weapons and gear" => "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them.",
         "Soft grazing sun" => "Softens bump lighting at low sun angles to avoid harsh patches.",
         "PBR highlights" => "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more.",
+        "Linear lighting" => "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's.",
         "Light through grass" => "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly.",
         "Reflections" => "Glossy and wet surfaces mirror their surroundings instead of one sky picture.",
         "Traced sun shadows" => "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing.",

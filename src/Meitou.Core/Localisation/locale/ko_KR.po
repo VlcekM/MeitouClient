@@ -9903,6 +9903,18 @@ msgstr "게임은 태양과 램프의 하이라이트를 자체 확산광이 뜻
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "레이 트레이싱 풀 그림자에서는 풀 카드마다 스프라이트 가장자리에서 햇빛을 완전히 막거나 전혀 막지 않습니다. Meitou는 그림자 광선이 덮는 범위 중 카드의 스프라이트가 차지하는 비율을 읽어, 얇은 풀은 햇빛을 조금 통과시키고 빽빽한 덤불은 여전히 그림자를 드리웁니다(docs/render-shadows.md \"Grass coverage\")"
 
+msgid "Linear lighting"
+msgstr "선형 조명"
+
+msgid "linear"
+msgstr "선형"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "램프 빛이 태양, 하늘, 다른 램프와 실제 빛처럼 더해지며, 램프 하나만 있을 때는 게임과 같아 보이도록 조정됩니다."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "게임은 램프 빛을 화면에 표시하는 인코딩된 값 그대로 태양과 하늘의 빛에 더하므로, 램프가 겹치거나 이미 밝은 면을 비출 때 너무 적게 더해집니다. Meitou는 램프를 빛으로 더합니다. 게임의 태양과 하늘은 그대로 두고 디코딩한 뒤 램프 빛을 더하고 합을 다시 인코딩하며, 각 램프의 감쇠는 램프 하나만 있을 때 게임과 같아 보이도록 조정됩니다(KenshiNative의 조정된 선형 룩, docs/render-lights.md \"Linear lighting\")"
+
 msgid "Access:"
 msgstr "이용 권한:"
 

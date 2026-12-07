@@ -29,7 +29,13 @@ public readonly record struct RenderTarget(GpuView View, LoadOp Load = LoadOp.Lo
 /// made for it, <see cref="AttachmentFormats.ShadingRate"/>).
 /// </summary>
 public readonly record struct RenderingDesc(RenderTarget Colour, RenderTarget Depth, int Width, int Height, int X = 0, int Y = 0,
-    GpuView ShadingRate = default, int ShadingRateTexel = 0, RenderTarget Extra = default, RenderTarget Extra2 = default);
+    GpuView ShadingRate = default, int ShadingRateTexel = 0, RenderTarget Extra = default, RenderTarget Extra2 = default)
+{
+    /// <summary>
+    /// The fourth colour attachment (location 3; <see cref="AttachmentFormats.Extra3"/>), none by default.
+    /// </summary>
+    public RenderTarget Extra3 { get; init; }
+}
 
 /// <summary>
 /// A command buffer being recorded (docs/renderer-native.md 2.7). Thin: every method records what it says. It keeps only a redundancy
@@ -214,18 +220,13 @@ public sealed unsafe class CommandList : IGpuCommandList
     public void BeginRendering(in RenderingDesc d, bool secondaries = false)
     {
         // The colour attachments: the main one, then the extra one (location 1) when there is one.
-        _device.Faults.Markers?.Rendered([d.Colour.View.Index, d.Extra.View.Index, d.Extra2.View.Index, d.Depth.View.Index]);
-        var colours = stackalloc RenderingAttachmentInfo[3];
+        _device.Faults.Markers?.Rendered([d.Colour.View.Index, d.Extra.View.Index, d.Extra2.View.Index, d.Extra3.View.Index, d.Depth.View.Index]);
+        var colours = stackalloc RenderingAttachmentInfo[4];
         colours[0] = ColourAttachment(d.Colour);
         colours[1] = ColourAttachment(d.Extra);
         colours[2] = ColourAttachment(d.Extra2);
-        uint colourCount = d.Colour.IsNull
-            ? 0u
-            : d.Extra.IsNull
-                ? 1u
-                : d.Extra2.IsNull
-                    ? 2u
-                    : 3u;
+        colours[3] = ColourAttachment(d.Extra3);
+        uint colourCount = AttachmentFormats.CountOf(!d.Colour.IsNull, !d.Extra.IsNull, !d.Extra2.IsNull, !d.Extra3.IsNull);
         var depth = new RenderingAttachmentInfo
         {
             SType = StructureType.RenderingAttachmentInfo,
@@ -297,11 +298,12 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     internal void BeginSecondary(in AttachmentFormats formats)
     {
-        var colours = stackalloc Format[3]
+        var colours = stackalloc Format[4]
         {
             GlConventions.VkFormatOrUndefined(formats.Colour),
             GlConventions.VkFormatOrUndefined(formats.Extra),
             GlConventions.VkFormatOrUndefined(formats.Extra2),
+            GlConventions.VkFormatOrUndefined(formats.Extra3),
         };
         var rendering = new CommandBufferInheritanceRenderingInfo
         {

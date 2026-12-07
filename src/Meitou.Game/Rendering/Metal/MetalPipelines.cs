@@ -142,6 +142,14 @@ public sealed class MetalPipelines : IGpuPipelines
             d.ColorAttachments.SetObject(extra2, 2);
         }
 
+        if (desc.Targets.Extra3 != InternalFormat.None)
+        {
+            var extra3 = d.ColorAttachments.Object(3);
+            extra3.PixelFormat = MetalConventions.Pixel(desc.Targets.Extra3);
+            extra3.WriteMask = MTLColorWriteMask.All;
+            d.ColorAttachments.SetObject(extra3, 3);
+        }
+
         if (desc.Targets.Depth != InternalFormat.None) d.DepthAttachmentPixelFormat = MetalConventions.Pixel(desc.Targets.Depth);
         if (desc.Vertex.Inputs.Length > 0) d.VertexDescriptor = VertexDescriptor(desc.Vertex);
         NSError error = default;

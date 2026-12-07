@@ -32,11 +32,7 @@ static partial class GiResolveShaders
     private static partial Regex ColourOutRegex();
 
     /// <summary>
-    /// <paramref name="fragment"/> (a final, native-ported fragment shader) with the albedo output at location 1: its <c>main</c> renamed and a new
-    /// one that calls it and then writes <c>giAlbedoOut</c> (set by <c>kenshiLight</c>), so early returns and discards keep working.
-    /// <paramref name="inShader"/>: the program keeps reading the probes itself (foliage, grass, characters, impostors) and writes 0;
-    /// <paramref name="none"/>: a fragment without <c>kenshiLight</c> (the water) that only clears the target where it draws. Location 2 is the
-    /// traced sun's term (<c>tracedSunOut</c>, docs/render-shadows.md "Traced sun"), written the same way; it goes nowhere without that attachment.
+    /// The reader of the three luminances <see cref="WithAlbedo"/> packs into the sun term's alpha.
     /// </summary>
     internal const string TermLuminances = """
         // The three luminances a lit fragment packed into the sun term's alpha (WithAlbedo): x the lamps' diffuse light it took, y their specular, z what it
@@ -50,6 +46,14 @@ static partial class GiResolveShaders
 
         """;
 
+    /// <summary>
+    /// <paramref name="fragment"/> (a final, native-ported fragment shader) with the albedo output at location 1: its <c>main</c> renamed and a new
+    /// one that calls it and then writes <c>giAlbedoOut</c> (set by <c>kenshiLight</c>), so early returns and discards keep working.
+    /// <paramref name="inShader"/>: the program keeps reading the probes itself (foliage, grass, characters, impostors) and writes 0;
+    /// <paramref name="none"/>: a fragment without <c>kenshiLight</c> (the water) that only clears the target where it draws. Location 2 is the
+    /// traced sun's term (<c>tracedSunOut</c>, docs/render-shadows.md "Traced sun"), written the same way; it goes nowhere without that attachment.
+    /// Location 3 (not with <paramref name="none"/>) is linear lighting's lamps (<c>lampLightOut</c>, <see cref="Post.LinearLightPass"/>), the same.
+    /// </summary>
     public static string WithAlbedo(string fragment, bool inShader = false, bool none = false)
     {
         if (!MainRegex().IsMatch(fragment))
@@ -58,17 +62,13 @@ static partial class GiResolveShaders
 
         // With two outputs every one needs its location: the colour's is 0.
         body = ColourOutRegex().Replace(body, "layout(location = 0) out vec4 fragColour;", 1);
-        if (inShader)
-        {
-            int line = body.IndexOf('\n');
-            if (line < 0 || !body.StartsWith("#version", StringComparison.Ordinal))
-                throw new InvalidOperationException("WithAlbedo: no #version line");
-            body = GiShaders.Relocating(body[..(line + 1)] + "#define GI_IN_SHADER\n" + body[(line + 1)..]);
-        }
+        if (inShader) body = GiShaders.Relocating(AfterVersion(body, "#define GI_IN_SHADER\n"));
+        if (!none) body = AfterVersion(body, "#define LAMPS_APART\n");
         return body + $$"""
 
             layout(location = 1) out uvec4 oGiAlbedo;
             layout(location = 2) out vec4 oTracedSun;
+            {{(none ? "" : "layout(location = 3) out vec4 oLampLight;")}}
             // A level (0 to 16) as a whole number below levels, logarithmic. The term's alpha holds three in its 24 exact bits and its sign: the lamps' diffuse
             // light the fragment took (1023 levels, steps of 0.8 %), their specular (8 bits, the eighth the sign) and what it took of the sky beside its diffuse
             // light (7 bits); TermLuminances reads them back. The specular is rounded up: read back below what the fragment took, a blocked lamp's highlight
@@ -80,9 +80,20 @@ static partial class GiResolveShaders
                 float whole = giPackLuminance(diffuse, 1023.0) * 16384.0 + (s - top * 128.0) * 128.0 + giPackLuminance(gloss, 128.0) + 1.0;
                 return top > 0.5 ? -whole : whole;
             }
-            void main() { giLitMain(); oGiAlbedo = {{(none ? "uvec4(0u)" : "giAlbedoOut")}}; oTracedSun = {{(none ? "vec4(0.0)" : "vec4(tracedSunOut, giPackTerm(lampDiffuseOut, lampSpecularOut, ambientGlossOut))")}}; }
+            void main() { giLitMain(); oGiAlbedo = {{(none ? "uvec4(0u)" : "giAlbedoOut")}}; oTracedSun = {{(none ? "vec4(0.0)" : "vec4(tracedSunOut, giPackTerm(lampDiffuseOut, lampSpecularOut, ambientGlossOut))")}};{{(none ? "" : " oLampLight = vec4(lampLightOut, 0.0);")}} }
 
             """;
+    }
+
+    /// <summary>
+    /// <paramref name="body"/> with <paramref name="line"/> after its <c>#version</c> line.
+    /// </summary>
+    static string AfterVersion(string body, string line)
+    {
+        int end = body.IndexOf('\n');
+        if (end < 0 || !body.StartsWith("#version", StringComparison.Ordinal))
+            throw new InvalidOperationException("WithAlbedo: no #version line");
+        return body[..(end + 1)] + line + body[(end + 1)..];
     }
 
     /// <summary>

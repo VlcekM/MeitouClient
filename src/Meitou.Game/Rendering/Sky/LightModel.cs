@@ -34,13 +34,19 @@ public static class LightModel
     /// <summary>
     /// The <c>linear</c> switch: the game's composition of sun and sky is kept and stored as light, and the lamps add to it as light.
     /// </summary>
-    public static bool Linear { get; set; }
+    public static bool Linear { get; set; } = true;
 
     /// <summary>
-    /// <c>uLightModel</c>: x 1 for the normalised specular, y 1 for linear lighting, z <see cref="LampResponse"/> (0: untuned), w 0. All zero, what a
-    /// renderer that never publishes it reads, is the game's lighting.
+    /// Whether the lamps' linear light is written apart (<c>lampLightOut</c>, <see cref="Post.LinearLightPass"/>): set by the frame from the opaque scene's
+    /// start to the pass that adds it, while the scene's passes have its target.
     /// </summary>
-    public static Vector4 Uniform => new(NormalisedSpecular ? 1f : 0f, Linear ? 1f : 0f, LampResponse, 0f);
+    public static bool Apart { get; set; }
+
+    /// <summary>
+    /// <c>uLightModel</c>: x 1 for the normalised specular, y 1 for linear lighting, z <see cref="LampResponse"/> (0: untuned), w 1 while the lamps
+    /// are written apart (<see cref="Apart"/>). All zero, what a renderer that never publishes it reads, is the game's lighting.
+    /// </summary>
+    public static Vector4 Uniform => new(NormalisedSpecular ? 1f : 0f, Linear ? 1f : 0f, LampResponse, Linear && Apart ? 1f : 0f);
 
     #endregion
 }

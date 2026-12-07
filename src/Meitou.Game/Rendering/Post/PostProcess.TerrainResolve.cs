@@ -73,7 +73,7 @@ public sealed partial class PostProcess
         var held = Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
         inputs = new TerrainResolveIndices(Bound(ref _terrainResolveBound, held), Bound(ref _terrainDepthBound, sceneDepth), 0, 0);
         prepass = PassTargets.Of(held.Texture, sceneDepth.Texture);
-        colour = PassTargets.Of(sceneColour.Texture, null, GiAlbedoTarget, TracedTermTarget);
+        colour = PassTargets.Of(sceneColour.Texture, null, GiAlbedoTarget, TracedTermTarget).WithLampLight(_linearLight?.Current);
         if (relief) reliefTargets = ReliefTargets(ref inputs);
         else ReleaseReliefTargets();
 

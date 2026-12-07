@@ -790,7 +790,7 @@ unsafe struct FrameConstants
 
     /// <summary>
     /// <c>uLightModel</c>: how the world's lights are summed (<c>LightModel.Uniform</c>): x 1 for the normalised specular, y 1 for linear
-    /// lighting, z the lamps' response in it.
+    /// lighting, z the lamps' response in it, w 1 while they are written apart.
     /// </summary>
     [FieldOffset(9552)] public Vector4 LightModel;
 

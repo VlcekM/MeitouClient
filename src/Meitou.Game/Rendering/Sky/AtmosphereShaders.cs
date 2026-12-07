@@ -175,7 +175,7 @@ static class AtmosphereShaders
         uniform sampler2D uGiIrradiance, uGiDistance, uGiBase;
         {{Gi.GiShaders.ProbeSampling}}
         uniform vec4 uLightGrid;      // the lamps (docs/render-lights.md): the grid's corner x, z, its cell size, cells per side (0: no lamps)
-        uniform vec4 uLightModel;     // Sky.LightModel: x 1 the normalised sun and lamp specular, y 1 linear lighting, z the lamps' response in it
+        uniform vec4 uLightModel;     // Sky.LightModel: x 1 the normalised sun and lamp specular, y 1 linear lighting, z the lamps' response in it, w 1 while the lamps are written apart
         uniform sampler2D uLightCells, uLightIndex, uLightData, uLampTiles;
         {{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampTileVisibility(lamp, toLamp, d, n)
@@ -664,6 +664,18 @@ static class AtmosphereShaders
         // surface's highlights in it), apart as they differ in hue. The lamps' traced shadows take a blocked lamp's share of exactly those back on a character
         // (LampShadowShaders.Apply).
         float lampDiffuseOut = 0.0, lampSpecularOut = 0.0;
+        // Linear lighting's lamps (kenshiLight): their light, written apart (location 3, GiResolveShaders.WithAlbedo) while the opaque scene keeps it
+        // there (uLightModel.w, Sky.LightModel.Apart), for the lamps' traced shadows to take light off it and LinearLightPass to add it to the hazed scene.
+        vec3 lampLightOut = vec3(0.0);
+        // The encoded light lit with the lamps' linear light added (none: lit), or lit alone where they are written apart.
+        vec3 atmoLinearLamps(vec3 lit, vec3 lamps)
+        {
+            if (max(lamps.r, max(lamps.g, lamps.b)) <= 0.0) return lit;
+            #ifdef LAMPS_APART
+            if (uLightModel.w > 0.5) { lampLightOut = lamps; return lit; }
+            #endif
+            return lightEncode(lightDecode(lit) + lamps);
+        }
         // The luminance of what a fragment took of the sky beside its diffuse light (the ambient's specular, a character's sheen and reflections), written
         // there too: the characters' gathered light takes back the share the character itself hides (CharacterOcclusionPass.Apply).
         float ambientGlossOut = 0.0;
@@ -848,18 +860,25 @@ static class AtmosphereShaders
             #endif
             ambientGlossOut = dot(envSpecular, vec3(0.2126, 0.7152, 0.0722));
             vec3 lit = albedo * (diffuse + envDiffuse) + sunSpecular + envSpecular;
+            vec3 lampLinear = vec3(0.0);
             // The game's point and spot lights, lit like the sun (docs/render-lights.md); none while uLightGrid.w is 0.
             if (uLightGrid.w > 0.5)
             {
                 vec3 lampDiffuse = vec3(0.0), lampSpecular = vec3(0.0);
                 lampRoomSlack = giInterior ? {{F(Objects.WorldLamps.RoomInteriorSlack)}} : 0.0;
-                lampModel = vec4(uLightModel.x, 0.0, 0.0, 0.0);
+                // Linear lighting (uLightModel.y, docs/render-lights.md "Linear lighting"): the lamps' light is light on the decoded diffuse albedo (the one
+                // the surface target stores, so the lamps' traced shadows take back what was given); it joins the rest after the mods' hooks.
+                bool linear = uLightModel.y > 0.5;
+                lampModel = linear ? uLightModel : vec4(uLightModel.x, 0.0, 0.0, 0.0);
                 lampLight(world, n, v, a, a2, lampDiffuse, lampSpecular);
                 lampModel = vec4(0.0);
-                lit += albedo * lampDiffuse + lampSpecular;
-                lampDiffuseOut = dot(albedo * lampDiffuse, vec3(1.0 / 3.0));   // the channels' mean, not the luminance: LampShadowShaders.Apply
+                vec3 lampAlbedo = linear ? lightDecode(albedo) : albedo;
+                if (linear) lampLinear = lampAlbedo * lampDiffuse + lampSpecular;
+                else { lit += albedo * lampDiffuse + lampSpecular; }
+                lampDiffuseOut = dot(lampAlbedo * lampDiffuse, vec3(1.0 / 3.0));   // the channels' mean, not the luminance: LampShadowShaders.Apply
                 lampSpecularOut = dot(lampSpecular, vec3(0.2126, 0.7152, 0.0722));
             }
+            lit = atmoLinearLamps(lit, lampLinear);
             return lit;
         }
         // A surface facing away from the sun takes -N.L times its translucency (lightingFunctions.hlsl CalcPunctualLight, the sun only).

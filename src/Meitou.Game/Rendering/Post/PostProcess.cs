@@ -140,6 +140,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _smaaLookup.Dispose();
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
         _giApplyPass?.P.Dispose();
+        _linearMergePass?.P.Dispose();
+        _linearLight?.Dispose();
         _aoApplyPass?.P.Dispose();
         _flowTexture?.Dispose();
         _perturbationTexture?.Dispose();
@@ -204,6 +206,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The GI resolve's upsample pass, made with the first resolve pass.
     /// </summary>
     GiApplyPass? _giApplyPass;
+    /// <summary>
+    /// Linear lighting's merge of the lamps' light into the scene, made when it first runs.
+    /// </summary>
+    LinearMergePass? _linearMergePass;
+    /// <summary>
+    /// Linear lighting's lamps (made when first asked; its light target only while <see cref="Sky.LightModel.Linear"/> is on).
+    /// </summary>
+    LinearLightPass? _linearLight;
     /// <summary>
     /// The low-resolution particles' depth downsample pass.
     /// </summary>
@@ -637,6 +647,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// </summary>
         public GiApplyPass(GpuContext gpu) : base(gpu, Gi.GiResolveShaders.Apply, "post gi apply") =>
             (Low, LowSky, LowSize) = (P.Sampler("uLow"), P.Sampler("uLowSky"), P.Uniform("uLowSize"));
+    }
+
+    /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>).
+    /// </summary>
+    sealed class LinearMergePass : GiPass
+    {
+        /// <summary>
+        /// The program's samplers <c>uScene</c> (the scene's copy) and <c>uLamps</c>.
+        /// </summary>
+        public readonly SamplerSlot Scene, Lamps;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public LinearMergePass(GpuContext gpu) : base(gpu, LinearLightPass.Merge, "post linear lamps") =>
+            (Scene, Lamps) = (P.Sampler("uScene"), P.Sampler("uLamps"));
     }
 
     /// <summary>
@@ -1278,7 +1304,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
 
         // Textures at the display size's detail: log2 of the scale, and one further as the vendor upscalers recommend (DECISIONS 15); TAA too.
         Gpu.LodBias = Temporal ? MathF.Log2(_width / (float)_displayWidth) - 1 : 0;
-        SceneTargets = PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget);
+        SceneTargets = ScenePassTargets();
     }
 
     /// <summary>
@@ -1801,7 +1827,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public void BeginScene(float near, float far, float fieldOfView, float aspectRatio)
     {
-        SceneTargets = PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget);
+        SceneTargets = ScenePassTargets();
         _nearPlane = near;
         _farPlane = far;
         _fovY = fieldOfView;
@@ -2692,6 +2718,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     static readonly DrawState GiAddState = PassState with { Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One),
         ColourMask = DrawState.Rgb };
 
+    /// <summary>
+    /// Linear lighting's merge over the scene: red, green and blue replaced (the alpha is the characters' SSAO mask).
+    /// </summary>
+    static readonly DrawState LinearLightState = PassState with { ColourMask = DrawState.Rgb };
+
     // Here and not in PostProcess.LampShadows.cs: static fields initialise in textual order only within one file, and these read PassState.
     /// <summary>
     /// Scene minus source; red, green and blue only (the alpha is the characters' SSAO mask).
@@ -2747,6 +2778,43 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var tan = ViewWindow.Tan(tanY * _aspectNow, tanY);
         var view = new Gi.GiCache.View(_eyeNow, right, up, back, tan, _planes, _giLow!.Width, _giLow.Height, _giDivisor, _width, _height, tanY);
         return cache.Run(_sceneDepth!.Texture, _giAlbedo!.Texture, view, Options.GiRelocating, Options.GiCloudShadowing);
+    }
+
+    /// <summary>
+    /// The scene's targets: its colour and depth, the surface and sun term targets and, with linear lighting, the lamps' light.
+    /// </summary>
+    PassTargets ScenePassTargets()
+    {
+        var light = (_linearLight ??= new LinearLightPass(Gpu)).Light(_width, _height);
+        return PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget).WithLampLight(light);
+    }
+
+    /// <summary>
+    /// Linear lighting's lamps written apart this frame: their light target, else null.
+    /// </summary>
+    GpuTexture? LampsApart => _linearLight?.Apart;
+
+    /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>), after the GI resolve, the lamps' traced shadows and
+    /// the characters' gathered light.
+    /// </summary>
+    public void RunLinearLight()
+    {
+        if (LampsApart is not { } light || _sceneColour is not { } scene || !_haveScene) return;
+
+        CloseSegment();
+        var cmd = Gpu.BeginNative("linear lamps copy");
+        var copy = _linearLight!.Copy(cmd, scene.Texture);
+        Gpu.EndNative(cmd);
+
+        var m = _linearMergePass ??= new LinearMergePass(Gpu);
+        SetGiView(m);
+        m.P.Bind(m.Scene, Sampled(copy, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, 1));
+        m.P.Bind(m.Lamps, Sampled(light, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, 1));
+        m.P.ApplyGlobals();   // the haze's uniforms
+        Draw(m.P, scene.Attachment, scene.Format, _width, _height, _width, _height, LinearLightState);
+        Stamp("linear lamps");
+        CloseSegment();
     }
 
     /// <summary>

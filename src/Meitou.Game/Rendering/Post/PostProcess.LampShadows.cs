@@ -36,6 +36,11 @@ public sealed unsafe partial class PostProcess
         public readonly UniformHandle SpecularOn;
 
         /// <summary>
+        /// Linear lighting's lamps written apart: their response (<c>uLampLinear</c>), else 0.
+        /// </summary>
+        public readonly UniformHandle LampLinear;
+
+        /// <summary>
         /// Compiles the apply (in <paramref name="perLamp"/> mode, <c>uLost</c> is replaced by constant <c>(1, 0)</c> so no full-screen mask target
         /// is needed) and looks up its slots.
         /// </summary>
@@ -44,8 +49,8 @@ public sealed unsafe partial class PostProcess
                 ? Gi.LampShadowShaders.Apply.Replace("vec2 blocked = texelFetch(uLost, px, 0).rg;", "vec2 blocked = vec2(1.0, 0.0);")
                 : Gi.LampShadowShaders.Apply,
             perLamp ? "post lamp shadows tiled" : "post lamp shadows") =>
-            (Lost, Total, Total1, Specular, Plain, SpecularOn) = (P.Sampler("uLost"), P.Sampler("uTotal"), P.Sampler("uTotal1"),
-                P.Sampler("uSpecular"), P.Sampler("uPlain"), P.Uniform("uSpecularOn"));
+            (Lost, Total, Total1, Specular, Plain, SpecularOn, LampLinear) = (P.Sampler("uLost"), P.Sampler("uTotal"), P.Sampler("uTotal1"),
+                P.Sampler("uSpecular"), P.Sampler("uPlain"), P.Uniform("uSpecularOn"), P.Uniform("uLampLinear"));
     }
 
     /// <summary>
@@ -246,7 +251,8 @@ public sealed unsafe partial class PostProcess
     }
 
     /// <summary>
-    /// The filtered lost light off the scene, then the floor pass.
+    /// The filtered lost light off the scene, then the floor pass; with linear lighting's lamps written apart, off their light
+    /// (<see cref="LampsApart"/>).
     /// </summary>
     void ApplyLampShadows(Target2D colour, Target2D? filtered, Target2D total, Target2D total1, Target2D? specular, bool perLamp)
     {
@@ -260,11 +266,15 @@ public sealed unsafe partial class PostProcess
         Bind(a.P, a.Specular, specular);
         Bind(a.P, a.Plain, _lampTotal);
         a.P.Set(a.SpecularOn, specular is not null ? 1f : 0f);
+        var apart = LampsApart;
+        a.P.Set(a.LampLinear, apart is not null ? Sky.LightModel.LampResponse : 0f);
         a.P.ApplyGlobals();   // the haze's uniforms
-        Draw(a.P, colour.Attachment, colour.Format, _width, _height, _width, _height, LampShadowState);
+        var (target, format) = apart is not null ? (new RenderTarget(apart.Attachment(), LoadOp.Load, default), apart.Desc.Format)
+            : (colour.Attachment, colour.Format);
+        Draw(a.P, target, format, _width, _height, _width, _height, LampShadowState);
 
         var floor = _lampShadowFloor ??= new LampShadowFloorPass(Gpu);
-        Draw(floor.P, colour.Attachment, colour.Format, _width, _height, _width, _height, LampShadowFloorState);
+        Draw(floor.P, target, format, _width, _height, _width, _height, LampShadowFloorState);
         Stamp("lamp shadows");
         CloseSegment();
     }

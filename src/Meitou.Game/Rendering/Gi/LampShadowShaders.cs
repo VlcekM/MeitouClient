@@ -33,6 +33,12 @@ static class LampShadowShaders
     const string Constants = """
         const float LAMP_NEAR_SKIP = 15.0;
         const float LAMP_MIN_BIAS = 0.5;
+        // Linear lighting's tuned lamps (uLampLinear, docs/render-lights.md "Linear lighting"): a lamp's light is raised to the response with the share
+        // of it that reaches (LampShaders.lampLight), so the share f the still world lets through gives f^p of it, and a blocked share b takes 1 - (1 - b)^p.
+        float lampTuned(float f) { return uLampLinear > 0.0 ? pow(clamp(f, 0.0, 1.0), uLampLinear) : f; }
+        float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
+        // The lamps' model lampLight is called with (LampShaders' lampModel): the game's lamps, or linear and tuned.
+        vec4 lampKernelModel() { return uLampLinear > 0.0 ? vec4(0.0, 1.0, uLampLinear, 0.0) : vec4(0.0); }
 
         """;
 
@@ -134,7 +140,7 @@ static class LampShadowShaders
         float lampNote(int lamp, vec3 light)
         {
             for (int i = 0; i < picked; i++)
-                if (pickLamp[i] == lamp) pickLight[i] = light * pickSeen[i];
+                if (pickLamp[i] == lamp) pickLight[i] = light * lampTuned(pickSeen[i]);
             return 1.0;
         }
         #define LAMP_RANK(lamp, l, d, radius) lampRank(lamp, l, d, radius)
@@ -266,6 +272,7 @@ static class LampShadowShaders
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 diffuse = vec3(0.0), specular = vec3(0.0);
             rankPlane = lampPlane(px, world, n);
+            lampModel = lampKernelModel();
             lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
             // No lamp lights it (turned away from them all, or out of their reach): no receiver either. Read as unblocked, a caster's side turned from the lamp lit the
             // shadowed ground at its foot through the penumbra filter, as the sun's did (PenumbraFilter).
@@ -621,7 +628,7 @@ static class LampShadowShaders
             vec4 uLightGrid;
             vec3 uRight;    float uFootprint;   // a pixel's width at depth 1
             vec3 uUp;       float uPhase;
-            vec3 uBack;     float pad0;
+            vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
             vec3 uGiEye;    float pad1;
             vec3 uOrigin;   float uSkinLut;     // of the traced scene; the skin scattering table's bindless index (0: none)
             vec2 uNearPlanes;
@@ -656,7 +663,7 @@ static class LampShadowShaders
         {
             oneEmitter = emitter;
             {{(light ? "oneReach = lampTileVisibility(lamp, toLamp, d, rankPlane);" : "")}}
-            oneLight = light{{(light ? " * oneReach" : "")}};   // the rays: whether the lamp reaches the pixel, whatever stands still in between
+            oneLight = light{{(light ? " * lampTuned(oneReach)" : "")}};   // the rays: whether the lamp reaches the pixel, whatever stands still in between
             return 1.0;
         }
         int oneLamp = 0;   // the lamp worked on (its row)
@@ -694,6 +701,7 @@ static class LampShadowShaders
                 vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
                 vec3 diffuse = vec3(0.0), specular = vec3(0.0);
                 rankPlane = lampPlane(px, world, n);
+                lampModel = lampKernelModel();
                 lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
                 if (dot(oneLight, vec3(1.0)) > 0.0)
                 {
@@ -884,6 +892,7 @@ static class LampShadowShaders
                 if (z <= 0.0) break;
                 vec3 diffuse = vec3(0.0), specular = vec3(0.0);
                 oneLight = vec3(0.0); oneReach = 1.0; oneEmitter = 0u;
+                lampModel = lampKernelModel();
                 lampLight(world, n, normalize(uGiEye - world), a, a * a, diffuse, specular);
                 vec3 total = oneLight * 3.14159265358979 * LAMP_DIFFUSE;
                 if (dot(total, vec3(1.0)) <= 0.0) continue;
@@ -939,8 +948,8 @@ static class LampShadowShaders
                     }
                 }
                 """ : "")}}
-                vec3 plain = specular * oneReach;
-                lostSum += vec4(flag * total, lampBody ? dot(total, vec3(0.2126, 0.7152, 0.0722)) : 0.0);
+                vec3 plain = specular * lampTuned(oneReach);
+                lostSum += vec4(lampLostShare(flag) * total, lampBody ? dot(total, vec3(0.2126, 0.7152, 0.0722)) : 0.0);
                 if (lampBody) plainSum += vec4(flag * plain, dot(plain, vec3(0.2126, 0.7152, 0.0722)));
             }
             if (dot(lostSum, vec4(1.0)) > 0.0) imageStore(uSum, px, imageLoad(uSum, px) + lostSum);
@@ -972,7 +981,7 @@ static class LampShadowShaders
             vec4 uLightGrid;
             vec3 uRight;    float uFootprint;   // a pixel's width at depth 1
             vec3 uUp;       float uPhase;       // the frame's step of the sample pattern
-            vec3 uBack;     float pad0;
+            vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
             vec3 uGiEye;    float pad1;
             vec3 uOrigin;   float uSkinLut;     // of the traced scene; the skin scattering table's bindless index (0: none)
             vec2 uNearPlanes;
@@ -1027,7 +1036,7 @@ static class LampShadowShaders
             vec4 uLightGrid;
             vec3 uRight;    float uFootprint;
             vec3 uUp;       float uPhase;
-            vec3 uBack;     float pad0;
+            vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
             vec3 uGiEye;    float pad1;
             vec3 uOrigin;   float uMode;
             vec2 uNearPlanes;
@@ -1186,7 +1195,8 @@ static class LampShadowShaders
 
     /// <summary>
     /// The lost light times the albedo and the haze's transmittance (as the fragment's light was hazed; <see cref="GiResolveShaders.Resolve"/>), blended off the
-    /// scene (<c>dst - src</c>; red, green and blue).
+    /// scene (<c>dst - src</c>; red, green and blue). With linear lighting (<c>uLampLinear</c> above 0) the lost light times the decoded albedo, unhazed, off
+    /// the lamps' own light (<see cref="Post.LinearLightPass"/>), a blocked share b taking 1 - (1 - b)^p of the lamp.
     /// </summary>
     public static readonly string Apply = "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct + GiResolveShaders.TermLuminances + """
         in vec2 vUv;
@@ -1198,19 +1208,21 @@ static class LampShadowShaders
         uniform sampler2D uPlain;      // a character's lamps' specular (the per-lamp trace): rgb what is lost of it, a the luminance of all of it
         uniform sampler2D uSpecular;   // the sun's term target: its alpha holds the luminance of the lamps' light a character's fragment took
         uniform float uSpecularOn;     // 1: uTotal's alpha holds the light of a character's lamps, lost or not (the per-lamp trace)
+        uniform float uLampLinear;     // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
+        float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
 
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
             vec2 blocked = texelFetch(uLost, px, 0).rg;
             vec4 sum = texelFetch(uTotal, px, 0);
-            vec3 lost = blocked.r * sum.rgb + blocked.g * texelFetch(uTotal1, px, 0).rgb;
+            vec3 lost = lampLostShare(blocked.r) * sum.rgb + lampLostShare(blocked.g) * texelFetch(uTotal1, px, 0).rgb;
             if (max(lost.r, max(lost.g, lost.b)) <= 0.0) discard;
             uvec4 surface = texelFetch(uAlbedo, px, 0);
             vec3 p = positionAt(px, depthAt(px));
-            vec3 transmittance = atmoTransmittance(uGiEye, p);
+            vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, p);
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
-            vec3 taken = albedo * albedo * lost;
+            vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * lost;
             // A character: the share of its lamps' light that is lost (this pass's own terms, lost over all) takes that share of what its fragment took of
             // the lamps, whose luminances it wrote. The diffuse rebuilt here (the stored albedo, the shading normal for skin's smoothed ones) has the right
             // hue and nearly the right level: it is scaled to the fragment's own. The specular (highlights too) goes as the lost lamps' own (uPlain, their
