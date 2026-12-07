@@ -1450,7 +1450,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// A pressed queue entry, its starting point, where in its row it was taken and whether it has crossed the drag threshold.
     /// </summary>
-    (string Action, string? Site, string[]? Recipes, Vector2 Start, Vector2 Grab, bool Dragging)? _queuePress;
+    (string Action, string? Site, string[]? Recipes, long Revision, Vector2 Start, Vector2 Grab, bool Dragging)? _queuePress;
 
     /// <summary>
     /// The research tab's selected category, and the blueprint whose description shows.
@@ -1500,15 +1500,17 @@ sealed class ProductionWindows(PlayerInterface player)
         if (screen != OverviewScreen) return false;
         string? site = null;
         string[]? recipes = null;
+        long revision = 0;
         if (CraftQueueIndex(row.Action, out _))
         {
             if (_craftStation is not { } station || Machine(station)?.Craft is not { } craft) return false;
             site = station;
             recipes = craft.Queue.Select(job => job.Key).ToArray();
+            revision = craft.QueueRevision;
         }
         else if (!row.Action.StartsWith(ResearchQueuedAction, StringComparison.Ordinal)) return false;
 
-        _queuePress = (row.Action, site, recipes, p, p - new Vector2(row.Bounds.X, row.Bounds.Y), false);
+        _queuePress = (row.Action, site, recipes, revision, p, p - new Vector2(row.Bounds.X, row.Bounds.Y), false);
         return true;
     }
 
@@ -1540,7 +1542,7 @@ sealed class ProductionWindows(PlayerInterface player)
         long tick = player.Session.World.Tick;
         if (press.Site is { } site && site == _craftStation && tab == CraftTab && press.Recipes is { } recipes
                 && CraftQueueIndex(press.Action, out int from) && CraftQueueIndex(target.Action, out int to))
-            player.Say(new MoveCraft(site, from, to, recipes) { Tick = tick });
+            player.Say(new MoveCraft(site, from, to, recipes) { Tick = tick, ExpectedRevision = press.Revision });
         else if (press.Site is null && tab == TutorialPanel.ResearchTab && target.Action.StartsWith(ResearchQueuedAction, StringComparison.Ordinal))
             player.Say(new MoveResearch(press.Action[ResearchQueuedAction.Length..], target.Action[ResearchQueuedAction.Length..]) { Tick = tick });
     }

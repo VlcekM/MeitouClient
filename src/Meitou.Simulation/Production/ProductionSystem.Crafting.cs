@@ -89,6 +89,7 @@ public sealed partial class ProductionSystem
         if (world.Machines.Find(order.Site) is not { Craft: { } state, Data.Craft: { } bench } m) return;
         if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(world, bench, option)) return;
         for (int i = 0; i < Math.Max(1, order.Count) && state.Queue.Count < MaxCraftQueue; i++) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
+        state.QueueRevision++;
         Bind(world, m, state, state.Queue[0]);
         world.Machines.Touch();
     }
@@ -100,6 +101,7 @@ public sealed partial class ProductionSystem
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state } m || order.Index < 0 || order.Index >= state.Queue.Count) return;
         state.Queue.RemoveAt(order.Index);
+        state.QueueRevision++;
         if (state.Queue.Count > 0) Bind(world, m, state, state.Queue[0]);
         world.Machines.Touch();
     }
@@ -110,6 +112,8 @@ public sealed partial class ProductionSystem
     void MoveCraft(World world, MoveCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state } machine) return;
+        if (order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
+
         var queue = state.Queue;
         if (order.From == order.To || (uint)order.From >= (uint)queue.Count || (uint)order.To >= (uint)queue.Count
                 || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
@@ -117,6 +121,7 @@ public sealed partial class ProductionSystem
         var job = queue[order.From];
         queue.RemoveAt(order.From);
         queue.Insert(order.To, job);
+        state.QueueRevision++;
         Bind(world, machine, state, queue[0]);
         world.Machines.Touch();
     }
@@ -378,6 +383,7 @@ public sealed partial class ProductionSystem
         }
 
         state.Queue.RemoveAt(0);
+        state.QueueRevision++;
         if (made is not null)
         {
             ItemCreatedObservers.Report(world, ItemCreatedKind.Crafted, made, m.Smith);
@@ -576,6 +582,7 @@ public sealed partial class ProductionSystem
         string key = model is null ? item : item + "|" + model;
         if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(o => o.Key == key) is not { } option) return;
         state.Queue.Add(new CraftJob(RecipeOf(m, option)) { Progress = Math.Clamp(progress, 0, 1), Critical = critical });
+        state.QueueRevision++;
         if (state.Queue.Count == 1) Apply(m, state, state.Queue[0]);
     }
 

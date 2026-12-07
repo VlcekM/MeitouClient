@@ -226,6 +226,7 @@ sealed class MachineViewCache
     /// </summary>
     void RecordCraft(CraftState craft)
     {
+        Number(craft.QueueRevision);
         Number(craft.Queue.Count);
         foreach (var job in craft.Queue)
         {
@@ -270,7 +271,7 @@ sealed class MachineViewCache
     /// <summary>
     /// Records a whole number.
     /// </summary>
-    void Number(int value) => _nextValues.Add(value);
+    void Number(long value) => _nextValues.Add(value);
 
     /// <summary>
     /// Records a float by its bits (a NaN equals itself).

@@ -683,6 +683,44 @@ public class ProductionTests
     }
 
     /// <summary>
+    /// A repeated identical recipe can replace the front job without changing the recipe sequence; a drag from before that completion is stale.
+    /// </summary>
+    [Fact]
+    public void A_crafting_drag_is_rejected_when_identical_repeated_jobs_have_changed()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 3) { Tick = world.Tick });
+        world.Commands.Enqueue(new RepeatCrafts(site, true) { Tick = world.Tick });
+        world.RunTick();
+        rig.Put(worker, Crop, 0, 0);
+        world.Commands.Enqueue(new OperateOrder([worker], site) { Tick = world.Tick });
+        var craft = rig.Machine(0).Craft!;
+        var finished = craft.Queue[0];
+        var pressed = world.Snapshot.Machines.Single(m => m.Site == site).Craft!;
+        string[] expected = [.. pressed.Queue.Select(j => j.Key)];
+
+        for (int i = 0; i < 4000 && craft.Queue.Contains(finished); i++) world.RunTick();
+
+        Assert.DoesNotContain(finished, craft.Queue);
+        Assert.Equal(expected, craft.Queue.Select(j => j.Option.Key));
+        var afterCompletion = craft.Queue.ToArray();
+        world.Commands.Enqueue(new MoveCraft(site, 2, 0, expected) { Tick = world.Tick, ExpectedRevision = pressed.QueueRevision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(afterCompletion, craft.Queue);
+        var current = world.Snapshot.Machines.Single(m => m.Site == site).Craft!;
+        Assert.NotEqual(pressed.QueueRevision, current.QueueRevision);
+        world.Commands.Enqueue(new MoveCraft(site, 2, 0, expected) { Tick = world.Tick, ExpectedRevision = current.QueueRevision });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Equal([afterCompletion[2], afterCompletion[0], afterCompletion[1]], craft.Queue);
+        Assert.NotEqual(current.QueueRevision, world.Snapshot.Machines.Single(m => m.Site == site).Craft!.QueueRevision);
+    }
+
+    /// <summary>
     /// A crafting bench with output per day set still works in recipe hours (#1829). At output rate 0.2 and production mult 48 the operator
     /// consumes a crop and finishes the gadget within its normal craft time.
     /// </summary>

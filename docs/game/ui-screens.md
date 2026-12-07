@@ -1400,6 +1400,7 @@ stretch; the research tab does the same with `ResearchQueueList` in `ResearchQue
 
 In Meitou, dragging a Craft queue row onto another row moves the job to that position, including while paused (#2117).
 The job keeps its progress. If the first job changes, the bench switches its input sections to that recipe.
+A drop is ignored if jobs were added, removed or reordered during the drag, including an identical recipe finishing and repeating.
 
 `CraftQueue` is an
 ItemBox of the bench's queue (building `+0x498` deque, filled by `FUN_1402b5ca0`, the ITEMS click `FUN_1402b9770` and the save loader); its tooltip callback `FUN_1402be650` sets the hovered index

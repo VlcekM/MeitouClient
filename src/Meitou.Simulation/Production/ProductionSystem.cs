@@ -346,6 +346,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (m.Craft is { } nc)
             {
                 nc.Queue.AddRange(oc.Queue);
+                nc.QueueRevision = oc.QueueRevision + 1;
                 nc.Done.AddRange(oc.Done);
                 (nc.Repeat, nc.Bound, nc.Rolls) = (oc.Repeat, oc.Bound, oc.Rolls);
             }
