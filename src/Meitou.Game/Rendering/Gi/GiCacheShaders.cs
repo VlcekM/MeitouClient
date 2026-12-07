@@ -379,12 +379,18 @@ static class GiCacheShaders
             float r = sqrt(xi.x), phi = 6.2831853 * xi.y;
             return normalize(t * (r * cos(phi)) + u * (r * sin(phi)) + n * sqrt(max(1.0 - xi.x, 0.0)));
         }
-        // The probes as a radiance cache: the light coming from dir, read at the ray's end. Outside them, the ambient a miss sees.
-        vec3 cached(vec3 end, vec3 dir)
+        // The irradiance at end towards dir: the probes', the sky's ambient where they do not reach.
+        vec3 probeOrSky(vec3 end, vec3 dir)
         {
             vec4 cache = giIrradiance(end, dir, -dir);
             vec3 sky = skyIrradiance(dir) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(end).rgb * lightDir.w;
             return mix(sky, cache.rgb, cache.a);
+        }
+        // The probes as a radiance cache: the light coming from dir, read at the ray's end (radianceFrom: their irradiance towards dir and away from
+        // it).
+        vec3 cached(vec3 end, vec3 dir)
+        {
+            return radianceFrom(probeOrSky(end, dir), probeOrSky(end, -dir));
         }
         // One ray's light: a hit lit as a probe ray's, on either side (the underside of a tent's canvas is a surface: it is drawn one-sided and the probes where the ray
         // started moved from frame to frame, docs/render-gi.md "Radiance cache"); a miss, the probes at its end. Clamped per channel (KenshiNative's firefly clamp).

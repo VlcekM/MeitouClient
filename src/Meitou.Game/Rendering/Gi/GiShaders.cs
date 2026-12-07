@@ -325,6 +325,12 @@ static class GiShaders
             vec4 t = textureLod(uAtmoIrradiance, n, {{F(Meitou.Data.World.KenshiLighting.IrradianceLevel)}});
             return atmoShaped(t.rgb * t.a * 4.0, n, skyShape.xyz);
         }
+        // The light arriving from dir out of irradiances (cosine sums over a hemisphere: the sky's cube, the probes): the irradiance towards dir taken
+        // as that light sums the cosine twice and mixes in the far side of the hemisphere (the ground under a ray just above the horizon). In the first
+        // two spherical-harmonic bands E(d) = a0 + 2/3 a1.d, so the light a0 + a1.d is 1.25 E(d) - 0.25 E(-d), and the cosine sum of it gives E back
+        // (docs/render-gi.md "Probes").
+        vec3 radianceFrom(vec3 ahead, vec3 behind) { return max(1.25 * ahead - 0.25 * behind, vec3(0.0)); }
+        vec3 skyRadiance(vec3 dir) { return radianceFrom(skyIrradiance(dir), skyIrradiance(-dir)); }
         {{HitCutout}}
         #define TRACE(q) while (rayQueryProceedEXT(q)) { if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false), rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false))) rayQueryConfirmIntersectionEXT(q); }
 
@@ -484,7 +490,7 @@ static class GiShaders
     /// The probe trace (docs/render-gi.md "Probes"): one workgroup per probe, one ray per invocation (<see cref="GiProbes.Rays"/>, spherical
     /// Fibonacci directions turned by the frame's random rotation). A ray that hits sees the surface lit as the lighting pass lights it, without
     /// specular: a constant albedo (the terrain: the ground colour map) times the sun through a shadow ray and the probes' own irradiance of the
-    /// last frame there (the bounces beyond the first). A ray that misses sees the lighting pass's ambient in its direction. Back faces of objects
+    /// last frame there (the bounces beyond the first). A ray that misses sees the sky's light from its direction (skyRadiance). Back faces of objects
     /// count as dark and give a negative distance (the blend marks probes that see many as inside).
     /// </summary>
 
@@ -571,7 +577,7 @@ static class GiShaders
             uint slot = gl_WorkGroupID.x * gl_WorkGroupSize.x + ray;
             if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
             {
-                rays[slot] = vec4(skyIrradiance(dir) * {{F(1 - Data.World.KenshiLighting.DielectricSpecular)}} * am.rgb * env, 1e6);
+                rays[slot] = vec4(skyRadiance(dir) * {{F(1 - Data.World.KenshiLighting.DielectricSpecular)}} * am.rgb * env, 1e6);
                 return;
             }
             float t = rayQueryGetIntersectionTEXT(rq, true);
