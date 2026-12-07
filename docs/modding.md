@@ -1471,6 +1471,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - What may be built on an open floor is the mod's to say: [placement rules](#placement-rules) see the floor's carrier
     (`PlacementAsk.Carrier`), and a rule's `Refuse` refuses what the mod does not carry, with its own text. The engine moves a carried
     building's place, storage and turret, not its collision, navmesh or interior.
+  - A mod cuts its carriers away from view (a lower deck shown under an upper one) with `ModFrame.HiddenCarriers`
+    ([interior view and camera](#interior-view-and-camera)).
   - `CharacterCold.PursuitPaused`: the pursuit leaves an attacker to the mod, which walks it and swings, as a basher's door does.
     `CharacterCold.Strike` (`RagdollStrike`, with `Obstacle`) throws a struck body from a moving box, and `CombatSystem.ModBlow` runs the
     crime, relation and alarm rules of a blow a mod dealt in a character's name (a run-down), as a punch's.
@@ -1509,7 +1511,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `Draw(key, meshes, tint)` takes `ModMesh(file, transform)`. `DrawBuilding(key, record, transform, turret)` draws a building record
   (FCS type BUILDING) whole: its parts and materials as the game builds them. The game's turrets are such records, so a mod can draw one it
   carries; `turret` (optional) is the simulation's key for that turret, and the barrel is turned to where it aims. A key not drawn in a frame is gone. The meshes are real objects with motion vectors, drawn as loose
-  pieces where the object renderer is off. `ModFrame.PreviousSnapshot` and `Alpha` let a mod draw between ticks.
+  pieces where the object renderer is off. `ModFrame.PreviousSnapshot` and `Alpha` let a mod draw between ticks. `Draw(key, meshes, tint,
+  carrier)` and `DrawBuilding(key, record, transform, turret, carrier)` draw them standing on a [carrier](#carriers): while it is in
+  `HiddenCarriers` ([interior view and camera](#interior-view-and-camera)) they are not drawn nor picked, as a building's floor above the
+  viewed one, and still cast their shadows (as loose pieces they are left out). Cost: once a frame a carrier test per key.
 - <a id="generated-sounds"></a>**Generated sounds:** `context.Streams.Play(stream, rate, at, volumeDb, reach)` plays an `ISampleStream`
   (mono, made on the audio thread) on a sound object of its own, heard to `reach` times the Sound range setting. `Move` and `Stop(fade)` act
   on it; `HeardDistanceSquared` measures from the ears. The main menu stops every stream (`ModStream.Alive` turns false).
@@ -1618,7 +1623,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     and furniture), clears to black, and ground picks pass through the terrain (shadow passes unchanged; both Vulkan and Metal share `WorldFrame.Draw`).
     `CameraBounds` (`ModCameraBounds`: centre, radius, minimum pitch in degrees, maximum boom; or null): per-mod hold with the same stacking and
     cleanup rules; the strategy camera's pivot, pitch and boom are pulled back within them each step, zoom and pan working inside (the free camera
-    is not bounded). Scene dimming uses `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
+    is not bounded). `HiddenCarriers` (a set of [carriers](#carriers); empty for none): per-mod hold with the same stacking and cleanup rules, the
+    hidden carriers being every mod's together; what stands on their published floors (over a floor's rectangles, from 2 under its height to 18 over
+    it) is treated as what stands above a building's shown floor: its characters, ground items and player buildings (carried or only standing there)
+    are not drawn or picked, nor a mod's [moving meshes](#moving-meshes) drawn on them (still casting their shadows, as a building's floors above the
+    viewed one do), and move clicks and build ghosts pass through those floors to what lies below (a ship's lower deck while its upper deck is cut
+    away). Display only. Cost: once a frame the sets' union, the hidden floors and a test of each player building against them; per character, ground
+    item and drawn building a count check while none is hidden, else a set lookup and a test per hidden floor. Scene dimming uses
+    `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
   - <a id="object-outlines"></a>**Object outlines** (`ModFrame.Outline(objectId, colour)`, Meitou only): outlines a building, furniture piece or
     container for this frame as the selected building is outlined ([hover outline](game/ui-input.md#hover-outline)), through walls, with its
     seen parts tinted. The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a level building's key, a town layout piece's

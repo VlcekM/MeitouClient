@@ -35,6 +35,11 @@ sealed class WorldPicking(PlayerInterface player)
     public Func<Vector3, Vector3, float, Vector3?>? SurfaceMoveHit { get; set; }
 
     /// <summary>
+    /// Whether a carrier is cut away from view this frame (docs/modding.md "Interior view and camera"; the host sets it; null: none is).
+    /// </summary>
+    public Func<Simulation.Carriers.CarrierId, bool>? CarrierHidden { get; set; }
+
+    /// <summary>
     /// The host's test for where a ray first meets the collision of a building with rooms on a face nobody stands on (a foundation's side), within
     /// a distance; null when none.
     /// </summary>

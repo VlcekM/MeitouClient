@@ -297,7 +297,9 @@ a `plantData` shader array; Meitou instances each plant (batched by mesh). Its b
 [modding](modding.md#moving-meshes)), keyed by owner; one loose instance per mesh (`ObjectStreamer.MakeLoose`), drawn as real objects
 in the colour and depth passes (`DrawMoving`, beside the farm plants), in the traced scene through `RayInstances` at the transform set
 before the frame, with motion vectors (`PlacedMesh.Moving`).
-A set whose owner is gone is removed, not hidden. Each mesh's source and owner is a record no file holds (`GameRecord.Synthetic`, kind `Item`),
+A set drawn standing on a carrier a mod cuts away from view (`Slot.Carrier`, `MovingMeshes.CutAway`, `Instance.CutAway`) is left out of the
+colour pass and the picks and kept in the depth passes and the traced scene, as a building's floor above the viewed one. A set whose owner
+is gone is removed, not hidden. Each mesh's source and owner is a record no file holds (`GameRecord.Synthetic`, kind `Item`),
 so its material is its sub-mesh's script material.
 
 ## Doors

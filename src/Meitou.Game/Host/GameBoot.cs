@@ -368,6 +368,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             host.Gpu.Objects?.MoveHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         host.Player.Picking.CutGroundReach = (origin, direction, ground) => host.Gpu.Objects?.CutGroundReach(origin, direction, ground);
         host.Player.Picking.SurfaceMoveHit = host.Interiors.SurfaceMoveHit;
+        host.Player.Picking.CarrierHidden = host.Interiors.Carriers.Hides;
         host.Player.Picking.InteriorFaceHit = (origin, direction, distance) =>
             host.Gpu.Objects?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         host.Player.Picking.HasRooms = key => host.Gpu.Objects?.InteriorFor(key) is not null;
@@ -381,6 +382,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.StealthView.DrawnHead = id => host.Gpu.Characters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
         host.Player.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
         host.Player.Furniture.FloorAboveViewed = host.Interiors.FloorAboveViewed;
+        host.Player.Furniture.CarrierSiteHidden = host.Interiors.Carriers.Sites.Contains;
         host.Player.Furniture.FloorHidden = host.Interiors.FloorHidden;
         host.Player.Furniture.DoorShape = (record, door) => host.Nav?.Walkability.DoorGeometry?.Shape(record, door) ?? [];
 

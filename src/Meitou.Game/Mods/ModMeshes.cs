@@ -3,6 +3,7 @@ using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Simulation.Carriers;
 
 namespace Meitou.Modding;
 
@@ -42,7 +43,19 @@ public sealed class ModMeshes
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(meshes);
-        _host.Draw(_owner + "/" + key, meshes, tint);
+        _host.Draw(_owner + "/" + key, meshes, tint, null);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="meshes"/> as <see cref="Draw(string, IReadOnlyList{ModMesh}, Vector3?)"/> does, standing on
+    /// <paramref name="carrier"/>: while it is cut away from view (<see cref="ModFrame.HiddenCarriers"/>) they are not drawn nor picked, as a
+    /// building's floor above the viewed one, and still cast their shadows.
+    /// </summary>
+    public void Draw(string key, IReadOnlyList<ModMesh> meshes, Vector3? tint, CarrierId carrier)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(meshes);
+        _host.Draw(_owner + "/" + key, meshes, tint, carrier);
     }
 
     /// <summary>
@@ -54,7 +67,18 @@ public sealed class ModMeshes
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(record);
-        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret);
+        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, null);
+    }
+
+    /// <summary>
+    /// Draws the BUILDING <paramref name="record"/> as <see cref="DrawBuilding(string, string, Matrix4x4, string?)"/> does, standing on
+    /// <paramref name="carrier"/>: cut away with it as <see cref="Draw(string, IReadOnlyList{ModMesh}, Vector3?, CarrierId)"/> is.
+    /// </summary>
+    public bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId carrier)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(record);
+        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, carrier);
     }
 }
 
@@ -98,7 +122,7 @@ sealed class ModMeshHost
     /// <summary>
     /// Plain meshes under a full key.
     /// </summary>
-    internal void Draw(string key, IReadOnlyList<ModMesh> meshes, Vector3? tint)
+    internal void Draw(string key, IReadOnlyList<ModMesh> meshes, Vector3? tint, CarrierId? carrier = null)
     {
         string source = string.Join('|', meshes.Select(m => m.Mesh));
         if (Host is null) return;
@@ -107,13 +131,13 @@ sealed class ModMeshHost
         _transforms.Clear();
         foreach (var m in meshes) _transforms.Add(m.Transform);
 
-        Show(key, made, tint is { } colour ? FarmPlants.PackTint(colour) : 0);
+        Show(key, made, tint is { } colour ? FarmPlants.PackTint(colour) : 0, carrier);
     }
 
     /// <summary>
     /// A building's look under a full key, its turret's joints turned by the turret's aim.
     /// </summary>
-    internal bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret)
+    internal bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId? carrier = null)
     {
         if (Host is not { } host) return false;
         if (!_made.TryGetValue(key, out var made) || made.Source != record)
@@ -128,7 +152,7 @@ sealed class ModMeshHost
         _transforms.Clear();
         for (int i = 0; i < made.Meshes.Length; i++) _transforms.Add(Turned(made.Meshes[i].Transform, made.Joints[i], pose) * transform);
 
-        Show(key, made, 0);
+        Show(key, made, 0, carrier);
         return true;
     }
 
@@ -154,18 +178,19 @@ sealed class ModMeshHost
     }
 
     /// <summary>
-    /// Shows a key's meshes at this draw's transforms: as moving meshes, else as loose pieces.
+    /// Shows a key's meshes at this draw's transforms, standing on <paramref name="carrier"/>: as moving meshes (cut away with the carrier after
+    /// the mods' frames), else as loose pieces (left out while the carrier is cut away: loose pieces have no shadow-only draw).
     /// </summary>
-    void Show(string key, Made made, float tint)
+    void Show(string key, Made made, float tint, CarrierId? carrier)
     {
         _drawn.Add(key);
         var host = Host!;
         if (host.Gpu.Objects is { } objects)
         {
-            objects.Moving.Set(key, made.Meshes, _transforms);
+            objects.Moving.Set(key, made.Meshes, _transforms, carrier);
             objects.Moving.Tint(key, tint);
         }
-        else if (host.Gpu.Debris is { } debris) Loose(host, key, made, debris);
+        else if (host.Gpu.Debris is { } debris && !(carrier is { } on && host.Interiors.Carriers.Hides(on))) Loose(host, key, made, debris);
     }
 
     /// <summary>

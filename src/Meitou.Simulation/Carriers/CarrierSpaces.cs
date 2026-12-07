@@ -63,12 +63,15 @@ public sealed record CarrierFloor(CarrierId Carrier, Vector3 Position, Quaternio
     }
 
     /// <summary>
-    /// Whether a point of the carrier's plane lies in one of the rectangles.
+    /// Whether a point of the carrier's plane lies in one of the rectangles (by index: the host asks it per character and per item each frame).
     /// </summary>
     bool Over(Vector2 flat)
     {
-        foreach (var a in Areas)
+        for (int i = 0; i < Areas.Count; i++)
+        {
+            var a = Areas[i];
             if (flat.X >= a.Min.X && flat.X <= a.Max.X && flat.Y >= a.Min.Y && flat.Y <= a.Max.Y) return true;
+        }
 
         return false;
     }

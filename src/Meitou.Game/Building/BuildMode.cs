@@ -532,7 +532,7 @@ sealed class BuildMode(PlayerInterface player)
             On = on,
             Surface = surface,
             StoodOn = stoodOn,
-            Carrier = FloorUnder(snapshot, position),
+            Carrier = FloorUnder(snapshot, position, player.Picking.CarrierHidden),
             Lift = _ghostLift,
             PassThrough = surface is null ? null : IsWall,
             // An unsnapped wall ghost outside a line passes queued connectors and wedges, not placed ones (Verified, FUN_1404283e0,
@@ -540,7 +540,9 @@ sealed class BuildMode(PlayerInterface player)
             QueuedPassThrough = building.LinksTogether ? IsConnectorOrWedge : null,
         };
         query = SnapToWall(query) ?? SnapToTarget(host, query, hit, ray) ?? Settled(query);
-        if (query.Snapped) query = query with { Carrier = FloorUnder(snapshot, query.Position) };   // a carrier's node: its floor
+
+        // A carrier's node: its floor.
+        if (query.Snapped) query = query with { Carrier = FloorUnder(snapshot, query.Position, player.Picking.CarrierHidden) };
         _ghostSnappedOn = query.SnappedOn;
 
         string? refusal = null;
@@ -557,12 +559,14 @@ sealed class BuildMode(PlayerInterface player)
     const float FloorReach = 8;
 
     /// <summary>
-    /// The carrier whose open floor <paramref name="at"/> stands on (docs/modding.md "Carriers"), or null; none without a mod's floors.
+    /// The carrier whose open floor <paramref name="at"/> stands on (docs/modding.md "Carriers"), or null; none without a mod's floors. A floor of
+    /// a carrier in <paramref name="hidden"/> (cut away from view: the ghost passes through it) is skipped.
     /// </summary>
-    internal static Simulation.Carriers.CarrierId? FloorUnder(WorldSnapshot snapshot, Vector3 at)
+    internal static Simulation.Carriers.CarrierId? FloorUnder(WorldSnapshot snapshot, Vector3 at,
+        Func<Simulation.Carriers.CarrierId, bool>? hidden = null)
     {
         foreach (var floor in snapshot.CarrierFloors)
-            if (!floor.Closed && floor.Holds(at, FloorReach)) return floor.Carrier;
+            if (!floor.Closed && floor.Holds(at, FloorReach) && hidden?.Invoke(floor.Carrier) != true) return floor.Carrier;
 
         return null;
     }
@@ -762,7 +766,8 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// Collects the snap nodes of <paramref name="nodeType"/> (any record of that <c>node type</c>, as the original matches them, <c>0x14038aca0</c>)
     /// within <paramref name="radius"/> of <paramref name="centre"/> on player sites and owned level buildings (all non-destroyed buildings while
-    /// the level editor builds, matching <c>showBlueNodes</c> <c>0x14038cdf0</c>) into <see cref="_nodeTargets"/>.
+    /// the level editor builds, matching <c>showBlueNodes</c> <c>0x14038cdf0</c>) into <see cref="_nodeTargets"/>; none of a player building on a
+    /// carrier cut away from view (<see cref="FurnitureUse.CarrierSiteHidden"/>).
     /// </summary>
     void FillNodeSnapTargets(BuildServices host, int nodeType, Vector2 centre, float radius)
     {
@@ -776,6 +781,7 @@ sealed class BuildMode(PlayerInterface player)
         {
             _snapHostSeen.Add(s.Id);
             if (s.Destroyed || !levelBuild && s.Owner != playerFaction) continue;
+            if (player.Furniture.CarrierSiteHidden?.Invoke(s.Id) == true) continue;   // on a carrier cut away from view: the ghost passes it
             if (Vector2.DistanceSquared(new Vector2(s.Position.X, s.Position.Z), centre) > maxDistSq) continue;
 
             var nodes = host.Placement.SnapNodesOf(s.Record);
@@ -815,13 +821,15 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The mount nodes of <paramref name="nodeType"/> on the carriers' open floors within <paramref name="radius"/> of <paramref name="centre"/>
-    /// (docs/modding.md "Carriers"), as standalone snap targets: a building snapped there takes the node's place and its yaw as it is.
+    /// (docs/modding.md "Carriers"), as standalone snap targets: a building snapped there takes the node's place and its yaw as it is. None on a
+    /// floor cut away from view (<see cref="WorldPicking.CarrierHidden"/>): the ghost passes through it.
     /// </summary>
     void AddFloorNodes(int nodeType, Vector2 centre, float radius)
     {
         foreach (var floor in player.Session.CurrentSnapshot.CarrierFloors)
         {
             if (floor.Closed || Vector2.Distance(new Vector2(floor.Position.X, floor.Position.Z), centre) > radius + floor.Radius) continue;
+            if (player.Picking.CarrierHidden?.Invoke(floor.Carrier) == true) continue;
 
             foreach (var node in floor.Nodes)
             {

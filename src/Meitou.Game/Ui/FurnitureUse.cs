@@ -56,7 +56,7 @@ sealed class FurnitureUse(PlayerInterface player)
                 var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Yaw);
                 var placed = footprint.Place(b.Position, yaw);
                 if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, b.Record, b.Position, b.Position.Y, yaw) is { } t
-                    && t < bestT && AboveViewedFloor?.Invoke(b.Position) != true && !player.Obscured(ray, t))
+                    && t < bestT && !Unseen(b.Id, b.Position) && !player.Obscured(ray, t))
                 {
                     (hit, bestT) = ((b, t), t);
                 }
@@ -68,7 +68,7 @@ sealed class FurnitureUse(PlayerInterface player)
             if (player.Project(middle) is not { } at) continue;
 
             float d = Vector2.Distance(at, pixel), distance = Vector3.Distance(ray.Origin, middle);
-            if (d < bestPixels && AboveViewedFloor?.Invoke(b.Position) != true && !player.Hidden(ray, distance))
+            if (d < bestPixels && !Unseen(b.Id, b.Position) && !player.Hidden(ray, distance))
                 (near, bestPixels) = ((b, distance), d);
         }
 
@@ -189,7 +189,7 @@ sealed class FurnitureUse(PlayerInterface player)
             var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, c.Yaw);
             var placed = footprint.Place(c.Position, yaw);
             if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, c.Record, c.Position, c.Position.Y, yaw) is { } t
-                && t < bestT && AboveViewedFloor?.Invoke(c.Position) != true && !player.Obscured(ray, t))
+                && t < bestT && !Unseen(c.Id, c.Position) && !player.Obscured(ray, t))
             {
                 (hit, bestT) = ((c, t), t);
             }
@@ -372,11 +372,26 @@ sealed class FurnitureUse(PlayerInterface player)
     public Func<string, int, bool, bool>? FloorHidden { get; set; }
 
     /// <summary>
+    /// Whether a player building (by id) is carried by or stands on a carrier cut away from view this frame, as the object renderer leaves it out
+    /// (the host sets it; null: never; docs/modding.md "Interior view and camera").
+    /// </summary>
+    public Func<string, bool>? CarrierSiteHidden { get; set; }
+
+    /// <summary>
     /// Whether a player's building is above the viewed floor of a building in the interior view, so not drawn nor picked: one placed in or on another
-    /// by the floor it stores (a ceiling lamp's is its room's, under the slab it hangs from), any other by where it stands.
+    /// by the floor it stores (a ceiling lamp's is its room's, under the slab it hangs from), any other by where it stands; one on a carrier also
+    /// while that carrier is cut away from view (<see cref="CarrierSiteHidden"/>).
     /// </summary>
     internal bool SiteAboveViewedFloor(Simulation.Construction.BuildingSnapshot site) =>
-        FloorAboveViewed?.Invoke(site.Position, site.Parent is not null ? site.Floor : null) == true;
+        CarrierSiteHidden?.Invoke(site.Id) == true
+        || FloorAboveViewed?.Invoke(site.Position, site.Parent is not null ? site.Floor : null) == true;
+
+    /// <summary>
+    /// Whether a fixture of building <paramref name="building"/> at <paramref name="at"/> is not drawn, so not picked: above the viewed floor
+    /// (<see cref="AboveViewedFloor"/>), or of a player building on a carrier cut away from view (<see cref="CarrierSiteHidden"/>: a player
+    /// building's bed, container or cage has its id).
+    /// </summary>
+    bool Unseen(string building, Vector3 at) => CarrierSiteHidden?.Invoke(building) == true || AboveViewedFloor?.Invoke(at) == true;
 
     /// <summary>
     /// The container under <paramref name="pixel"/> (<see cref="PickContainerAt"/>).
@@ -403,7 +418,7 @@ sealed class FurnitureUse(PlayerInterface player)
             var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, c.Yaw);
             var placed = footprint.Place(c.Position, yaw);
             if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, c.Record, c.Position, c.Position.Y, yaw) is { } t
-                && t < bestT && AboveViewedFloor?.Invoke(c.Position) != true && !player.Obscured(ray, t))
+                && t < bestT && !Unseen(c.Id, c.Position) && !player.Obscured(ray, t))
             {
                 (hit, bestT) = ((c, t), t);
             }
