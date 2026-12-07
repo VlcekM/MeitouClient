@@ -393,6 +393,9 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public void SetRaster(CullMode cull, FrontFaceDirection front)
     {
+        // "No culling" is set after a culling: an AMD driver (RX 7600, 26.8.1) drops a "none" it takes for unchanged and goes on culling back
+        // faces, on some frames only, so the interface's draws and the unculled half of other passes vanished (#2094, docs/renderer-native.md).
+        if (cull == CullMode.None) _cmdSetCullMode(Handle, GlConventions.VkCull(CullMode.Back));
         _cmdSetCullMode(Handle, GlConventions.VkCull(cull));
         _cmdSetFrontFace(Handle, GlConventions.VkFrontFace(front));
     }
