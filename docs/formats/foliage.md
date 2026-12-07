@@ -2,7 +2,7 @@
 
 Original-game research from placer binary/disassembly, FCS records, overlays and shipped assets.
 Rendering/streaming choices: [render-foliage](../render-foliage.md), [impostors](../impostors.md).
-**Unknown:** reproducing actual original placement locations; the game does not save foliage.
+The game does not save foliage: meshes are placed again by the rules below on each zone load; grass blades differ every session ([Grass blades](#grass-blades)).
 Algorithm verification does not establish screenshot parity for complete generated layouts.
 
 ## Records
@@ -91,6 +91,27 @@ Position snap (**Verified**, decompile and disassembly): the instance's point go
 its transform: per axis, 16 bits across a page of half a zone (2304, `FUN_1406d3e30` 0x1406d4bae) from the zone's edge, then floored. The
 orientation hash reads the snapped point, so a fraction just above a whole unit moves the seed: Tower of Abuse's boulder cluster at
 23862.03,18520.018 snaps to 23862,18519 and turns (issue #406; unsnapped, it blocked the ramp foot the shipped tile and the game keep open).
+
+## Grass blades
+
+**Verified** (decompile and disassembly of 1.0.68: `FUN_1406d3e30`, `FUN_1406d0340`, GrassLoader `FUN_140a3ac30` and its page load `FUN_140a3b6b0`,
+`FUN_140a41690`, density read `FUN_140a6bd10`, random table `FUN_140a447b0`/`FUN_140a44850`/`FUN_140a44b30`; constants read from the exe):
+- Each zone gets a PagedGeometry and GrassLoader per visibility range (capped at FAR), bounded by the zone. A GRASS layer's density map is the
+  zone's 129² of overlay R (channel 0) or G, row = Z, its map bounds the zone; it is made bilinear (`FUN_140a6b0d0` sets filter 1).
+- Per page and layer: `(uint)(density × 0.005 × grass density setting × page area)` candidates. Each: x = left + width × r, then
+  z = top + depth × r; slope above `max slope` skips it; `density ≤ r` rejects it; with either altitude limit set (0 = none) a height outside
+  rejects it; a reject draws two more numbers. A kept blade gets scale r, then yaw 2π r.
+- Density read: 0 outside [left, right) × [top, bottom); u = (float)((double)(127 × (x − left) / width − 0.5f) + 1.0), v likewise;
+  i = trunc(u), j = trunc(v), 0 when either reaches 128; texels × 1/255, blended along X, then Z. The zone's edge samples half a texel in.
+- Random numbers: the GrassLoader's constructor fills a 60000-float table from the mesh placer's MT19937 (`FUN_1406cb5b0`/`FUN_1406cb8e0`,
+  u × 2⁻³²) seeded with `GetTickCount()`, once per zone load. Draws walk the table with a stride of 1 to 23 that changes at each wrap, shared
+  by the zone's pages in load order. Blade positions therefore change every session and depend on which pages loaded first.
+  **Observed**: four original sessions (vanilla, KenshiNative, two debug-output runs) on a save standing in Howler Maze, same camera, put the grass
+  tufts and twig bushes in different places; the foliage meshes within 700 units there are boulders, cypresses and sage brush only
+  (`meitou-tools objects 84919 -25446 700`), so every bush in that view is GRASS.
+
+Meitou (`FoliageGrassField`) keeps the count, tests and density read, with one MT19937 per page and patch seeded from the page corner and
+grass id: deterministic, so its blades cannot match any one session of the original.
 
 ## Materials, sizes and grass
 
