@@ -966,8 +966,7 @@ public sealed partial class World
     /// </summary>
     static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy) =>
         Array.AsReadOnly(health.Parts
-            .OrderBy(p => p.Template.MedicalOrder)
-            .ThenBy(p => p.Template.AffectsMoveSpeed)
+            .OrderBy(p => p.Template, BodyPartTemplate.PanelOrder)
             .Select(p => new HealthPartView(p.Template.StringId, ShownText.Record(p.Template.StringId, p.Template.Name), p.Flesh, p.Stun, p.Bandage,
                 p.Rig, p.MaxHp, p.IsRobotic(anatomy)) { Vital = p.Template.Vital, Type = p.Template.Type, Limb = p.Limb, Wear = p.Wear })
             .ToArray());

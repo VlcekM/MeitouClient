@@ -1690,7 +1690,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       (20 kg in the record) read 12 kg; the wiki's five Samurai weights come out.
     - Outside a trade, Value and Sell value at the item's level with no trader (Sell = Value × `loot price mult GEAR`, truncated; Masterwork Legplates c.16,262 and
       c.4,065). Meitou prints them for armour, weapons and crossbows; other items get the unit price with no trader (`Market.UnitPrice`).
-    - `[Coverage]`: highest percentage first, equal ones in the order Head, Chest, Stomach, Right Arm, Left Arm, Right Leg, Left Leg.
+    - `[Coverage]`: the original prints the highest percentage first, equal ones in the order Head, Chest, Stomach, Right Arm, Left Arm, Right Leg,
+      Left Leg (**Observed** on the Samurai Armour and Legplates). Meitou (#2165) instead prints the health panel's order (Head, Chest, Stomach, Left Arm,
+      Right Arm, Left Leg, Right Leg, [Part order](character-stats.md#part-order)) and no percentage sort, so it departs from the original here.
     - `[Skills]` (**Verified**, `FUN_1407a33a0` and `FUN_140898e90` decompile), the rows that are not neutral, in order, red below neutral and green above:
       Stealth effect (`ArmourPiece.StealthOf`), Crossbows effect (`ranged skill mult`), Dodge skill effect (`dodge mult`), Athletics effect (`athletics mult`
       × the class column: medium lerp(t, 0.85, 1), heavy lerp(t, 0.8, 0.95); 1 for slots 3, 5 and 8; hidden between 0.97 and 1), Combat speed effect

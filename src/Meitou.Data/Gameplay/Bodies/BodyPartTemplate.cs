@@ -147,6 +147,18 @@ public sealed record BodyPartTemplate
         + (CollapsePart is 2 or 0x10 ? 1 : 0);
 
     /// <summary>
+    /// The health panel's row order (<see cref="MedicalOrder"/>, then the parts with no <see cref="AffectsMoveSpeed"/> first, so the chest shows above
+    /// the stomach, #2080). The armour tooltip's [Coverage] rows use it too (#2165).
+    /// </summary>
+    public static readonly IComparer<BodyPartTemplate> PanelOrder = Comparer<BodyPartTemplate>.Create(ComparePanel);
+
+    /// <summary>
+    /// <see cref="PanelOrder"/> of two parts: by <see cref="MedicalOrder"/>, then by <see cref="AffectsMoveSpeed"/> (no effect first).
+    /// </summary>
+    static int ComparePanel(BodyPartTemplate a, BodyPartTemplate b) =>
+        a.MedicalOrder != b.MedicalOrder ? a.MedicalOrder.CompareTo(b.MedicalOrder) : a.AffectsMoveSpeed.CompareTo(b.AffectsMoveSpeed);
+
+    /// <summary>
     /// The limb slot of limb replacement and RACE <c>severed limbs</c>: 0 left arm, 1 right arm, 2 left leg, 3 right leg (<b>Verified</b>); -1 for
     /// the head, the torso and any part without a side. The animals' forelegs (type ARM) take the arm slots.
     /// </summary>

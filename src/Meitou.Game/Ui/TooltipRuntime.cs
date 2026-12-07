@@ -1402,11 +1402,17 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// The body part a LOCATIONAL_DAMAGE record id names, for the health panel's order of an armour's coverage rows; null when the record is not
+    /// in the game data.
+    /// </summary>
+    BodyPartTemplate? BodyPartOf(string id) => ItemRecordOf?.Invoke(id) is { } part ? BodyPartTemplate.From(part) : null;
+
+    /// <summary>
     /// An armour piece's closing rows: its tail, the record's description and the crafter.
     /// </summary>
     void AddArmourTail(List<TooltipLine> lines, ItemTip t, GameRecord? record, ArmourData armour)
     {
-        lines.AddRange(ArmourTooltip.Tail(armour, id => player.RecordName?.Invoke(id), t.Level).Select(ArmourRow));
+        lines.AddRange(ArmourTooltip.Tail(armour, id => player.RecordName?.Invoke(id), BodyPartOf, t.Level).Select(ArmourRow));
 
         // Then a blank row and the record's description; for a piece with a crafter's name another blank row, the heading and a paragraph naming
         // the smith and the player's faction (FUN_1407a33a0, Observed: docs/game/ui-screens.md "Item tooltip"). Paragraphs wrap at the tooltip's

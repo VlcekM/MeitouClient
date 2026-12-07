@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 
 namespace Meitou.Simulation.Combat;
@@ -19,13 +20,6 @@ public static class ArmourTooltip
     /// The quality of each grade 0 to 5 (per cent): where <see cref="GradeOf"/> starts each grade.
     /// </summary>
     public static readonly int[] GradeQualities = [5, 20, 40, 60, 80, 95];
-
-    /// <summary>
-    /// The order of parts of equal coverage as the original prints them; the list runs from the highest coverage down (<b>Observed</b> on two
-    /// armours: the Samurai Armour prints Chest 100, then Stomach, Right Arm, Left Arm at 85; the Samurai Legplates Right Leg 100, Left Leg 100,
-    /// Stomach 50, whose records list them in other orders). Parts not named here follow in record order.
-    /// </summary>
-    static readonly string[] PartOrder = ["Head", "Chest", "Stomach", "Right Arm", "Left Arm", "Right Leg", "Left Leg"];
 
     /// <summary>
     /// The grade of a quality (0 to 100): the highest grade whose quality it reaches; below the first grade's quality it is grade 0. The cut-offs
@@ -126,19 +120,13 @@ public static class ArmourTooltip
     /// and <c>FUN_140898e90</c>, docs/game/ui-screens.md "Item tooltip"; checked against the six grades of the Samurai Armour and Legplates).
     /// Stealth effect is <see cref="ArmourPiece.StealthOf"/>, Athletics effect is <see cref="ArmourPiece.AthleticsOf"/> (hidden between 0.97 and
     /// 1), Combat speed effect is <see cref="ArmourPiece.CombatSpeedOf"/>, and leg pieces (slot 6) zero their melee attack and defence bonuses.
+    /// A part whose <paramref name="partOf"/> template is null keeps its record order, after the parts that have one.
     /// </summary>
-    public static IReadOnlyList<Line> Tail(ArmourData a, Func<string, string?> partName, float quality)
+    public static IReadOnlyList<Line> Tail(ArmourData a, Func<string, string?> partName, Func<string, BodyPartTemplate?> partOf, float quality)
     {
         float t = ArmourPiece.QualityOf(a, quality) + a.LevelBonus * 0.01f;   // level 0: full strength, t = 1 (Observed)
         var lines = new List<Line>();
-        var parts = a.Coverage.Select(c => (Name: partName(c.PartStringId) ?? c.PartStringId, c.Percent)).ToList();
-        if (parts.Count > 0)
-        {
-            lines.Add(new("[Coverage]", ""));
-            foreach (var (name, percent) in parts.OrderByDescending(p => p.Percent)
-                         .ThenBy(p => Array.IndexOf(PartOrder, p.Name) is var i and >= 0 ? i : PartOrder.Length))
-                lines.Add(new("-" + name, percent + "%", LineKind.Stat));
-        }
+        lines.AddRange(CoverageLines(a, partName, partOf));
 
         var skills = SkillLines(a, t, ArmourPiece.Graded(a, quality));
         if (skills.Count > 0)
@@ -147,6 +135,28 @@ public static class ArmourTooltip
             lines.AddRange(skills);
         }
 
+        return lines;
+    }
+
+    /// <summary>
+    /// The <c>Tail</c> without part templates: every part keeps its record order.
+    /// </summary>
+    public static IReadOnlyList<Line> Tail(ArmourData a, Func<string, string?> partName, float quality) => Tail(a, partName, _ => null, quality);
+
+    /// <summary>
+    /// The [Coverage] block: each part's name and percentage in the health panel's order (<see cref="BodyPartTemplate.PanelOrder"/>, #2165). A part
+    /// with no template (its record is missing) follows them in record order. Empty when the piece covers no part.
+    /// </summary>
+    static List<Line> CoverageLines(ArmourData a, Func<string, string?> partName, Func<string, BodyPartTemplate?> partOf)
+    {
+        var lines = new List<Line>();
+        if (a.Coverage.Count == 0) return lines;
+
+        lines.Add(new("[Coverage]", ""));
+        var parts = a.Coverage.Select(c => (Name: partName(c.PartStringId) ?? c.PartStringId, Part: partOf(c.PartStringId), c.Percent)).ToList();
+        var known = parts.Where(p => p.Part is not null).OrderBy(p => p.Part!, BodyPartTemplate.PanelOrder);
+        foreach (var (name, _, percent) in known.Concat(parts.Where(p => p.Part is null)))
+            lines.Add(new("-" + name, percent + "%", LineKind.Stat));
         return lines;
     }
 
