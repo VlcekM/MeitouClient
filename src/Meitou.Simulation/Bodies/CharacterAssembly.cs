@@ -220,27 +220,63 @@ sealed class CharacterAssembly(PopulationData data)
     /// <summary>
     /// <c>Character::setChainedMode</c> (<c>FUN_14032e590</c>, <b>Verified</b> by decompile): a character wearing no shackles, locked or open
     /// (<see cref="Locks.LockSystem.ShackleSlot"/>), gets a new pair,
-    /// <c>SHACKLES</c> (Prisoner Shackles, boots) while its boots section is enabled, else <c>SHACKLES-BODY</c> (Hive Prisoner Shackles, body; Meitou
-    /// reads a disabled boots section as the race's <c>no shoes</c>), worn and locked (the ARMOUR's lock). What it wore in that slot goes into its
+    /// <c>SHACKLES</c> (Prisoner Shackles, boots) while its boots section is enabled, else <c>SHACKLES-BODY</c> (Hive Prisoner Shackles, body),
+    /// worn and locked (the ARMOUR's lock). What it wore in that slot goes into its
     /// inventory (engine choice, as <see cref="Locks.LockSystem"/>'s putting on).
     /// </summary>
     public void Chain(CharacterCold c)
     {
         if (c.Inventory is not { } inv || Locks.LockSystem.ShackleSlot(c) is not null) return;
-        if (data.Items.Create(c.Race?.NoShoes == true ? "SHACKLES-BODY" : Kidnap.CaptiveSystem.ShacklesRecord, 1) is not { } shackles) return;
-        if (inv.Items.FirstOrDefault(i => i.Section == shackles.EquipmentSection) is { } worn)
+        string record = InventoryCommands.SectionClosed(c, "boots") ? "SHACKLES-BODY" : Kidnap.CaptiveSystem.ShacklesRecord;
+        if (data.Items.Create(record, 1) is { } shackles && FitShackles(c, inv, shackles)) RefreshEquipment(c);
+    }
+
+    /// <summary>
+    /// Equips one pair without losing the item already in its slot. A locked item or a full inventory leaves the wearer as it was.
+    /// </summary>
+    static bool FitShackles(CharacterCold wearer, Inventory inv, ItemInstance pair)
+    {
+        int at = inv.Items.FindIndex(i => i.Section == pair.EquipmentSection);
+        if (at < 0) return InventoryCommands.TryEquip(inv, pair, wearer);
+
+        var worn = inv.Items[at];
+        if (worn.LockedOn || worn.Quantity != 1 || !inv.HasRoomFor(worn)) return false;
+
+        inv.Items.RemoveAt(at);
+        if (InventoryCommands.TryEquip(inv, pair, wearer))
         {
-            var (section, x, y) = (worn.Section, worn.X, worn.Y);
-            inv.Items.Remove(worn);
-            worn.Section = "main";
-            if (!inv.Add(worn))
-            {
-                (worn.Section, worn.X, worn.Y) = (section, x, y);
-                inv.Items.Add(worn);
-            }
+            if (inv.Add(worn)) return true;
+
+            inv.Items.Remove(pair);
         }
-        if (!InventoryCommands.TryEquip(inv, shackles)) return;
-        RefreshEquipment(c);
+
+        inv.Items.Insert(at, worn);
+        return false;
+    }
+
+    /// <summary>
+    /// An older Meitou save may have locked boot shackles in a slot the wearer cannot use (#2111). Keep its lock and item state on the body pair.
+    /// </summary>
+    void RepairSavedShackles(CharacterCold c, Inventory inv)
+    {
+        if (!InventoryCommands.SectionClosed(c, "boots")) return;
+        var old = inv.Items.Find(i => i.Section == "boots" && i.Record == Kidnap.CaptiveSystem.ShacklesRecord);
+        if (old is not { LockedOn: true, Quantity: 1 } || !InventoryCommands.SectionClosedFor(c, "boots", old)) return;
+        if (data.Items.Create("SHACKLES-BODY", 1) is not { EquipmentSection: "armour" } pair || !FitShackles(c, inv, pair)) return;
+
+        pair.Lock = old.Lock;
+        pair.Mark = old.Mark;
+        pair.Unique = old.Unique;
+        pair.Tags = old.Tags;
+        pair.Level = old.Level;
+        pair.Quality = old.Quality;
+        pair.Charges = old.Charges;
+        pair.MaterialId = old.MaterialId;
+        pair.CompanyId = old.CompanyId;
+        pair.Crafter = old.Crafter;
+        pair.Uniform = old.Uniform;
+        pair.ColourId = old.ColourId;
+        inv.Items.Remove(old);
     }
 
     /// <summary>
@@ -329,6 +365,7 @@ sealed class CharacterAssembly(PopulationData data)
             medical.SetAnimalBody(animal.Scale(age), animal.HpMult);
         }
         cold.Inventory = inventory ?? data.Items.Build(record, cold.Appearance?.Loadout);
+        if (inventory is not null) RepairSavedShackles(cold, inventory);
         Dye(cold, cold.Inventory);
         MatchAnimalBag(cold);
 

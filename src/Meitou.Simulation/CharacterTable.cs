@@ -1994,11 +1994,16 @@ public sealed class CharacterTable
         _free.Count > 0 ? new CharacterId(_free.Peek(), _next[_free.Peek()].Generation + 1) : new CharacterId(_highWater, 0);
 
     /// <summary>
+    /// Whether it is safe to remove a character before the next phase reads the table.
+    /// </summary>
+    internal bool CanRemove => _phase is not (TablePhase.Parallel or TablePhase.Inputs or TablePhase.Schedule);
+
+    /// <summary>
     /// Removes a character in the state being computed; false when <paramref name="id"/> is not alive there. Serial phases only.
     /// </summary>
     public bool Remove(CharacterId id)
     {
-        if (_phase is TablePhase.Parallel or TablePhase.Inputs or TablePhase.Schedule)
+        if (!CanRemove)
             throw new InvalidOperationException("characters are removed in the commit or the slow world only (a phase reads them as alive)");
 
         if (!TryResolveNext(id, out int slot)) return false;

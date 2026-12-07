@@ -146,6 +146,11 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     IReadOnlyList<InventoryItemView> Done)
 {
     /// <summary>
+    /// The queue's structural revision, captured when a drag starts so completing and repeating an identical recipe invalidates the drop.
+    /// </summary>
+    public long QueueRevision { get; init; }
+
+    /// <summary>
     /// The output section's width in cells (<c>CraftBench.OutputWidth</c>).
     /// </summary>
     public int OutputWidth { get; init; } = 1;
@@ -577,6 +582,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
         ? new CraftView([.. c.Queue.Select(j => (j.Option.Key, j.Recipe.ShownName(items.Db), Math.Clamp(j.Progress, 0, 1), j.Recipe.Hours))],
             c.Repeat, [.. c.Done.Select((item, index) => InventoryItemView.Of(index, item) with { Section = "out", X = 0, Y = 0 })])
         {
+            QueueRevision = c.QueueRevision,
             OutputWidth = m.Data.Craft?.OutputWidth ?? 1,
             OutputHeight = m.Data.Craft?.OutputHeight ?? 1,
             FrontWidth = c.Queue is [var front, ..] ? items.Info(front.Option.Item)?.Width ?? 1 : 1,

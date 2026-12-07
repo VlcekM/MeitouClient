@@ -18,7 +18,7 @@ public enum CraftKind : byte
     /// </summary>
     Armour,
     /// <summary>
-    /// <c>weapon crafts</c>: weapon models, each crossed with the player manufacturer's weapon types.
+    /// <c>weapon crafts</c>: weapon models, each offered for the weapon types unlocked by research.
     /// </summary>
     Weapon,
     /// <summary>
@@ -84,7 +84,7 @@ public sealed record CraftRecipe(CraftOption Option, string Name, float Hours, I
 public sealed record CraftBench
 {
     /// <summary>
-    /// The WEAPON_MANUFACTURER whose <c>weapon types</c> and <c>weapon models</c> a weapon bench crafts.
+    /// The WEAPON_MANUFACTURER that supplies the smith's model levels.
     /// </summary>
     public const string PlayerWeapons = "PLAYER_WEAPONS";
 
@@ -167,7 +167,7 @@ public sealed record CraftBench
 
     /// <summary>
     /// The bench of BUILDING_FUNCTIONALITY <paramref name="function"/>, null when its <c>function</c> is not <see cref="CraftingFunction"/>: every
-    /// listed record the database has, a weapon bench's models crossed with the <see cref="PlayerWeapons"/> weapon types, and the tech level.
+    /// listed record the database has, the candidate weapon recipes and the tech level.
     /// </summary>
     public static CraftBench? From(GameDatabase db, GameRecord function)
     {
@@ -184,19 +184,8 @@ public sealed record CraftBench
         List("crossbow crafts", CraftKind.Crossbow);
         List("backpack crafts", CraftKind.Backpack);
         List("robotics crafts", CraftKind.Robotics);
-        // A weapon bench lists models; it crafts every weapon type of the player's manufacturer in each (Observed, the WEAPON scan of FUN_1402b9aa0;
-        // the types come from PLAYER_WEAPONS).
-        var models = function.GetReferences("weapon crafts").Select(r => r.TargetStringId).ToHashSet(StringComparer.Ordinal);
-        List<WeaponModelEntry> makerModels = [];
-        if (models.Count > 0 && db.Find(PlayerWeapons) is { } maker)
-        {
-            makerModels = [.. maker.GetReferences("weapon models").Select(m => new WeaponModelEntry(m.TargetStringId, m.Values.Value0, m.Values.Value1))];
-            var levels = maker.GetReferences("weapon models").Where(m => models.Contains(m.TargetStringId)).OrderBy(m => m.Values.Value0).ToList();
-            foreach (var type in maker.GetReferences("weapon types"))
-                if (db.Find(type.TargetStringId) is { Type: FcsRecordType.Weapon })
-                    foreach (var m in levels)
-                        options.Add(new CraftOption(CraftKind.Weapon, type.TargetStringId, m.TargetStringId, m.Values.Value0, 1));
-        }
+
+        var makerModels = AddWeapons(db, function, options);
         int tech = function.GetInt("tech level");
         bool overrides = function.GetBool("overrides ingredients");
         var made = Made(db, function);
@@ -215,6 +204,33 @@ public sealed record CraftBench
             InputHeight = inputs.Height,
             Sections = inputs.Sections,
         };
+    }
+
+    /// <summary>
+    /// Adds candidate recipes for the bench's models and returns the manufacturer's full model list for critical crafts. Research can unlock types
+    /// absent from the manufacturer (#2112). Keep its existing options as well so saved queues can still bind their recipes.
+    /// </summary>
+    static IReadOnlyList<WeaponModelEntry> AddWeapons(GameDatabase db, GameRecord function, List<CraftOption> options)
+    {
+        var models = function.GetReferences("weapon crafts").Select(r => r.TargetStringId).ToHashSet(StringComparer.Ordinal);
+        if (models.Count == 0 || db.Find(PlayerWeapons) is not { } maker) return [];
+
+        var makerModels = maker.GetReferences("weapon models")
+            .Select(m => new WeaponModelEntry(m.TargetStringId, m.Values.Value0, m.Values.Value1)).ToList();
+        var levels = makerModels.Where(m => models.Contains(m.ModelStringId)).OrderBy(m => m.Level).ToList();
+        if (levels.Count == 0) return makerModels;
+
+        var learned = db.OfType(FcsRecordType.Research).SelectMany(r => r.GetReferences("enable weapon type"));
+        var types = maker.GetReferences("weapon types").Concat(learned).Select(r => r.TargetStringId).Distinct(StringComparer.Ordinal);
+        foreach (string type in types)
+        {
+            if (db.Find(type)?.Type != FcsRecordType.Weapon) continue;
+
+            foreach (var model in levels)
+                options.Add(new CraftOption(CraftKind.Weapon, type, model.ModelStringId, model.Level, 1));
+        }
+
+        return makerModels;
     }
 
     /// <summary>

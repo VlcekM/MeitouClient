@@ -583,6 +583,9 @@ public sealed partial class ProductionSystem
             : Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), goal) <= ErrandArrive;
         if (!arrived) return false;
 
+        // A disposal order can start at the furnace during Inputs. Keep the carry and errand until the serial delivery pass.
+        if (machine is not null && !world.Characters.CanRemove) return true;
+
         if (machine is not null) Incinerate(world, i, machine);
         else Carry!.LetGo(world, i);   // a carry-out at its goal: the task's own unlink, as below
 

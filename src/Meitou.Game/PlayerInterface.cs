@@ -1408,7 +1408,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     {
         Mouse = p;
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
-        Production.ResearchPointerMove(p);
+        Production.QueuePointerMove(p);
         if (CharacterEditor.EditorPointerMove(p)) return;
         if (ScrollBars.ScrollThumbMove(p)) return;
         if (UiVisible && _uiHost.PointerMove(p)) return;
@@ -1428,7 +1428,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
         CharacterEditor.EditorPointerUp(button);
         bool contextRelease = ContextMenuWindow.ContextMenuRelease(button, p);
-        if (button == MouseButton.Left) Production.ResearchPointerUp(p, contextRelease);
+        if (button == MouseButton.Left) Production.QueuePointerUp(p, contextRelease);
 
         // A left release the context menu took still ends a job row's drag (its copy would follow the pointer on).
         if (button == MouseButton.Left && contextRelease) OrdersPanel.JobDrag = null;

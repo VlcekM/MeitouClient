@@ -46,6 +46,37 @@ public class ProductionTests
     /// </summary>
     const int GearCount = 165;
 
+    /// <summary>
+    /// A manual furnace order given at the machine keeps the body until character removal is safe (#2116).
+    /// </summary>
+    [Fact]
+    public void Disposing_of_a_carried_corpse_at_the_furnace_completes_the_order()
+    {
+        const string furnace = "furnace-t";
+        var db = Database();
+        var file = new FcsFile();
+        file.Records.Add(Function("disposal-t", TownBuildings.CorpseDisposalFunction, 0));
+        file.Records.Add(Building(furnace, "Corpse Furnace", "disposal-t"));
+        db.Apply(file, "furnace.mod");
+        var carry = new Meitou.Simulation.Carrying.CarrySystem(Constants, BodyOptions.Default);
+        using var rig = new Rig(db, Constants, [furnace], extra: [carry]);
+        rig.Production.Carry = carry;
+        var carrier = rig.Add(0, StatsEnumerated.Engineering, Unit);
+        var body = rig.Add(0, StatsEnumerated.Engineering, Unit);
+        var world = rig.World;
+        var table = world.Characters;
+        table.Cold(body.Slot)!.Medical!.Kill();
+        table.Cold(body.Slot)!.CarriedBy = carrier;
+        table.Cold(carrier.Slot)!.Carrying = body;
+        world.RunTick();
+
+        world.Commands.Enqueue(new DisposeCorpseOrder([carrier], rig.Sites[0]) { Tick = world.Tick });
+        world.RunTicks(60);
+
+        Assert.False(table.IsAlive(body));
+        Assert.True(table.Cold(carrier.Slot)!.Carrying.IsNone);
+    }
+
     #region Test setup
 
     static FcsRecord Rec(string id, FcsRecordType type, string name) => new() { StringId = id, Flags = 0x10, Name = name, RecordType = type };
@@ -642,6 +673,85 @@ public class ProductionTests
     // ------------------------------------------------------------------ crafting
 
     /// <summary>
+    /// A paused drag moves the job with its stored work and binds the new front's ingredient. A drop from an obsolete queue does nothing (#2117).
+    /// </summary>
+    [Fact]
+    public void Moving_a_paused_crafting_queue_preserves_jobs_and_rebinds_the_front()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        var machine = rig.Machine(0);
+        var craft = machine.Craft!;
+        string site = rig.Sites[0];
+        long tick = world.Tick;
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 2) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        var first = craft.Queue[0];
+        var second = craft.Queue[1];
+        var last = new CraftJob(first.Recipe with { Option = first.Option with { Item = Book }, Inputs = [new(Water, 1)] })
+            { Progress = 0.4f, Critical = 1 };
+        craft.Queue.Add(last);
+        string[] original = [Gadget, Gadget, Book];
+
+        world.Commands.Enqueue(new MoveCraft(site, 2, 0, original) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(tick, world.Tick);
+        Assert.Equal([last, first, second], craft.Queue);
+        Assert.Equal((0.4f, 1), (last.Progress, (int)last.Critical));
+        Assert.Equal((Book, Water), (craft.Bound, machine.Inputs[0].Item));
+        Assert.Equal([Book, Gadget, Gadget], world.Snapshot.Machines.Single(m => m.Site == site).Craft!.Queue.Select(j => j.Key));
+
+        world.Commands.Enqueue(new MoveCraft(site, 0, 2, original) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Same(last, craft.Queue[0]);
+
+        world.Commands.Enqueue(new MoveCraft(site, 0, 2, [Book, Gadget, Gadget]) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Equal([first, second, last], craft.Queue);
+        Assert.Equal((Gadget, Crop), (craft.Bound, machine.Inputs[0].Item));
+    }
+
+    /// <summary>
+    /// A repeated identical recipe can replace the front job without changing the recipe sequence; a drag from before that completion is stale.
+    /// </summary>
+    [Fact]
+    public void A_crafting_drag_is_rejected_when_identical_repeated_jobs_have_changed()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 3) { Tick = world.Tick });
+        world.Commands.Enqueue(new RepeatCrafts(site, true) { Tick = world.Tick });
+        world.RunTick();
+        rig.Put(worker, Crop, 0, 0);
+        world.Commands.Enqueue(new OperateOrder([worker], site) { Tick = world.Tick });
+        var craft = rig.Machine(0).Craft!;
+        var finished = craft.Queue[0];
+        var pressed = world.Snapshot.Machines.Single(m => m.Site == site).Craft!;
+        string[] expected = [.. pressed.Queue.Select(j => j.Key)];
+
+        for (int i = 0; i < 4000 && craft.Queue.Contains(finished); i++) world.RunTick();
+
+        Assert.DoesNotContain(finished, craft.Queue);
+        Assert.Equal(expected, craft.Queue.Select(j => j.Option.Key));
+        var afterCompletion = craft.Queue.ToArray();
+        world.Commands.Enqueue(new MoveCraft(site, 2, 0, expected) { Tick = world.Tick, ExpectedRevision = pressed.QueueRevision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(afterCompletion, craft.Queue);
+        var current = world.Snapshot.Machines.Single(m => m.Site == site).Craft!;
+        Assert.NotEqual(pressed.QueueRevision, current.QueueRevision);
+        world.Commands.Enqueue(new MoveCraft(site, 2, 0, expected) { Tick = world.Tick, ExpectedRevision = current.QueueRevision });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Equal([afterCompletion[2], afterCompletion[0], afterCompletion[1]], craft.Queue);
+        Assert.NotEqual(current.QueueRevision, world.Snapshot.Machines.Single(m => m.Site == site).Craft!.QueueRevision);
+    }
+
+    /// <summary>
     /// A crafting bench with output per day set still works in recipe hours (#1829). At output rate 0.2 and production mult 48 the operator
     /// consumes a crop and finishes the gadget within its normal craft time.
     /// </summary>
@@ -672,6 +782,45 @@ public class ProductionTests
         Assert.Equal(Gadget, Assert.Single(machine.Craft!.Done).Record);
         Assert.Empty(machine.Craft.Queue);
         Assert.Equal(0, machine.Inputs[0].Count);
+    }
+
+    /// <summary>
+    /// A weapon type learned through research can be listed and queued even when the player's manufacturer omits it (#2112).
+    /// </summary>
+    [Fact]
+    public void The_smith_can_queue_a_researched_weapon_outside_the_manufacturers_list()
+    {
+        var db = Database();
+        var weapon = Rec("training-sword", FcsRecordType.Weapon, "Training Sword");
+        var model = Rec("smith-model", FcsRecordType.MaterialSpecsWeapon, "Smith Model");
+        var maker = Rec(CraftBench.PlayerWeapons, FcsRecordType.WeaponManufacturer, "Homemade");
+        maker.References["weapon models"] = [new FcsReference(model.StringId, 5, 0, 0)];
+        var function = WorkshopFunction();
+        function.References["weapon crafts"] = [new FcsReference(model.StringId, 0, 0, 0)];
+        var smithing = Rec("smithing", FcsRecordType.Research, "Smithing");
+        smithing.References["enable weapon model"] = [new FcsReference(model.StringId, 0, 0, 0)];
+        var training = Rec("training", FcsRecordType.Research, "Training");
+        training.References["enable weapon type"] = [new FcsReference(weapon.StringId, 0, 0, 0)];
+        var file = new FcsFile();
+        file.Records.AddRange([weapon, model, maker, function, smithing, training]);
+        db.Apply(file, "training.mod");
+
+        using var rig = new Rig(db, Constants, [Workshop], snapshots: true);
+        string site = rig.Sites[0];
+        string key = weapon.StringId + "|" + model.StringId;
+        rig.World.Research.Set(db, [smithing.StringId]);
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new QueueCraft(site, key) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        Assert.DoesNotContain(rig.World.Snapshot.Crafts[site], o => o.Key == key && o.Listed);
+        Assert.Empty(rig.Machine(0).Craft!.Queue);
+
+        rig.World.Research.Set(db, [smithing.StringId, training.StringId]);
+        rig.World.RunTick();
+        Assert.Single(rig.World.Snapshot.Crafts[site], o => o.Key == key && o.Listed && o.Unlocked);
+        rig.World.Commands.Enqueue(new QueueCraft(site, key) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        Assert.Equal(key, Assert.Single(rig.Machine(0).Craft!.Queue).Option.Key);
     }
 
     /// <summary>
