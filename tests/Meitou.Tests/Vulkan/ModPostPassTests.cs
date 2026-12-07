@@ -120,6 +120,131 @@ public unsafe class ModPostPassTests
         Assert.True(device!.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", device.ValidationLog));
     }
 
+    [Fact]
+    public void PostTexture_validates_bounds_and_tracks_updates()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PostTexture(0, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PostTexture(4, PostTexture.MaxSize + 1));
+
+        var rgba = new PostTexture(2, 3, PostTextureFormat.Rgba8, PostTextureFilter.Nearest);
+        Assert.Equal(2 * 3 * 4, rgba.ByteLength);
+        Assert.Throws<ArgumentException>(() => rgba.SetPixels(new byte[4]));
+
+        var r8 = new PostTexture(4, 2, PostTextureFormat.R8, PostTextureFilter.Linear);
+        Assert.Equal(8, r8.ByteLength);
+        long seen = -1;
+        byte last = 0;
+        Assert.True(r8.UploadIfChanged(ref seen, px => last = px[^1]));
+        Assert.Equal(0, seen);
+        Assert.Equal((byte)0, last);
+        Assert.False(r8.UploadIfChanged(ref seen, _ => throw new InvalidOperationException("should not upload")));
+
+        r8.SetPixels([1, 2, 3, 4, 5, 6, 7, 8]);
+        Assert.True(r8.UploadIfChanged(ref seen, px => last = px[^1]));
+        Assert.Equal(1, seen);
+        Assert.Equal((byte)8, last);
+        Assert.False(r8.UploadIfChanged(ref seen, _ => throw new InvalidOperationException("should not upload")));
+    }
+
+    [Fact]
+    [Slow]
+    public void Mod_pass_custom_textures_upload_sample_and_update()
+    {
+        VulkanDevice? d;
+        try
+        {
+            d = VulkanDevice.Create(new VulkanDeviceOptions { Validation = true, SyncValidation = true });
+        }
+        catch (Exception e) when (e is VulkanException or DllNotFoundException or EntryPointNotFoundException
+            or Silk.NET.Core.Loader.SymbolLoadingException)
+        {
+            d = null;
+        }
+        using var device = d;
+        Assert.SkipWhen(device is null, "No Vulkan 1.3 device");
+        using (var ctx = new GpuContext(device!))
+        {
+            var options = PostOptions.Create("meitou");
+            options.Upscale.Kind = UpscalerKind.Off;
+            options.Upscale.Scale = 1;
+            (options.ToneMap, options.Grade, options.Dither, options.Fxaa, options.Smaa) = (ToneMapOperator.Clamp, false, false, false, false);
+
+            var rgba = new PostTexture(2, 2, PostTextureFormat.Rgba8, PostTextureFilter.Nearest);
+            rgba.SetPixels([
+                200, 40, 10, 255,   200, 40, 10, 255,
+                200, 40, 10, 255,   200, 40, 10, 255,
+            ]);
+            var r8 = new PostTexture(2, 2, PostTextureFormat.R8, PostTextureFilter.Nearest);
+            r8.SetPixels([120, 120, 120, 120]);
+
+            int mode = 0;   // 0: bind both, 1: bind null, 2: omit uCustom entirely
+            var pass = new PostPass("custom tex", Head + """
+                uniform sampler2D uCustom;
+                uniform sampler2D uMask;
+                void main()
+                {
+                    vec3 c = texture(uCustom, vUv).rgb;
+                    float m = texture(uMask, vUv).r;
+                    fragColour = vec4(c.r, c.g, m, 1.0);
+                }
+                """)
+            {
+                Prepare = f =>
+                {
+                    if (mode == 0) f.Bind("uCustom", rgba);
+                    else if (mode == 1) f.Bind("uCustom", null);
+                    f.Bind("uMask", r8);
+                    f.Bind("uImage", rgba);     // reserved: ignored
+                    f.Bind("uNotThere", rgba);  // inactive: ignored
+                },
+            };
+            pass.Owner = "sample";
+            var mods = new ModPostPasses();
+            mods.Add([pass]);
+            options.ModPasses = mods;
+
+            using var post = new PostProcess(ctx, options) { AutoExposure = null, InstantAdaptation = true };
+            using var target = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, 32, 32,
+                Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "test target"));
+            post.Target = target;
+
+            // Frame 1 & 2: initial upload, then cached reuse without re-upload.
+            Frame(ctx, post, 32, 32);
+            Frame(ctx, post, 32, 32);
+            var px = ctx.ReadBack(target, 4);
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                Assert.InRange(px[i], 198, 202);
+                Assert.InRange(px[i + 1], 38, 42);
+                Assert.InRange(px[i + 2], 118, 122);
+            }
+
+            // Frame 3: update both textures and verify the new pixels reach the shader.
+            rgba.SetPixels([
+                30, 220, 10, 255,   30, 220, 10, 255,
+                30, 220, 10, 255,   30, 220, 10, 255,
+            ]);
+            r8.SetPixels([240, 240, 240, 240]);
+            Frame(ctx, post, 32, 32);
+            px = ctx.ReadBack(target, 4);
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                Assert.InRange(px[i], 28, 32);
+                Assert.InRange(px[i + 1], 218, 222);
+                Assert.InRange(px[i + 2], 238, 242);
+            }
+
+            // Frame 4: null binds the stand-in cleanly.
+            mode = 1;
+            Frame(ctx, post, 32, 32);
+            // Frame 5: omitting Bind resets uCustom to the stand-in (no stale binding).
+            mode = 2;
+            Frame(ctx, post, 32, 32);
+            Assert.Null(pass.Fault);
+        }
+        Assert.True(device!.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", device.ValidationLog));
+    }
+
     /// <summary>
     /// One frame of a grey scene with a sky's depth through the chain. The surface target, which the chain keeps from the second frame for the
     /// pass that reads the normals, is cleared as the game's scene pass clears it: no surface anywhere.

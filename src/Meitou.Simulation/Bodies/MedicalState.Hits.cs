@@ -29,6 +29,7 @@ public sealed partial class MedicalState
         Blood = Capacity(ctx);
         BloodKo = false;
         KoTimer = 0;
+        Coma = false;
 
         // Also up from a knock-out: a character lying on "playing dead" (hostiles near) would otherwise stay down while they are, however whole it
         // is.
