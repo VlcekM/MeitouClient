@@ -864,13 +864,15 @@ public sealed class SightMap
 
     /// <summary>
     /// Whether <paramref name="place"/> (<see cref="PlaceAt"/>'s numbering) is the room of the building holding <paramref name="site"/>; true for a
-    /// site outside any building or in one the map holds no room for. A worker measures to a site's footprint hull, the stand-in for the original's
-    /// touching its collision, only from its room, as no touching happens through a wall, and its ring-searched work spot keeps to the room: the
-    /// terrain beside a house's wall lies within its ground floor's height limit, and builders built an indoor piece from outside the wall (#2038).
+    /// site in a building the map holds no room for. For a site outside any building it is outdoors or the room its position lies in (a roof). A
+    /// worker measures to a site's footprint hull, the stand-in for the original's touching its collision, only from its room, as no touching
+    /// happens through a wall, and its ring-searched work spot keeps to the room: the terrain beside a house's wall lies within its ground floor's
+    /// height limit, and builders built an indoor piece from outside the wall (#2038); a house's ground floor lies within an outdoor site's, and a
+    /// corpse carrier walked into a house to feed a furnace standing outside its wall through the wall (#2156).
     /// </summary>
     public bool InRoomOfSite(Construction.BuildSite site, int place)
     {
-        if (!Construction.SiteReach.InBuilding(site)) return true;
+        if (!Construction.SiteReach.InBuilding(site)) return place < 0 || place == PlaceAt(site.Position);
 
         int room = RoomOfSite(site);
         return room < 0 || place == room;
