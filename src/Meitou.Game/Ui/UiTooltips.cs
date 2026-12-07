@@ -268,13 +268,20 @@ public static class UiTooltips
     /// setting.
     /// </summary>
     public static TooltipLayout Arrange(IReadOnlyList<TooltipLine> lines, TooltipKind kind, int screenWidth, int screenHeight, Vector2 pointer,
-        UiRect? anchor, Func<string, float, Vector2> measure, float interfaceScale = 1)
+        UiRect? anchor, Func<string, float, Vector2> measure, float interfaceScale = 1) =>
+        Arrange(lines, kind, screenWidth, screenHeight, pointer, anchor, measure, interfaceScale, compact: false);
+
+    /// <summary>
+    /// Lays out a tooltip, optionally using compact vertical padding (<paramref name="compact"/>) for Meitou's sleek tooltip plate.
+    /// </summary>
+    public static TooltipLayout Arrange(IReadOnlyList<TooltipLine> lines, TooltipKind kind, int screenWidth, int screenHeight, Vector2 pointer,
+        UiRect? anchor, Func<string, float, Vector2> measure, float interfaceScale, bool compact)
     {
         float scale = screenHeight / 1080f * interfaceScale;
         var (widgetWidth, widgetHeight) = WidgetSize(kind, screenWidth, screenHeight, anchor);
         float offset = MathF.Round((kind == TooltipKind.Inventory ? 0.04f : 0.025f) * scale * widgetWidth);
-        float margin = MathF.Round(0.1f * widgetHeight);
-        float gap = MathF.Round(0.01f * widgetHeight);
+        float margin = compact ? MathF.Round(8f * scale) : MathF.Round(0.1f * widgetHeight);
+        float gap = compact ? MathF.Round(2f * scale) : MathF.Round(0.01f * widgetHeight);
         float wrap = Math.Max(1, widgetWidth - 2 * offset);
         float widest = Widest(lines, measure, wrap, offset);
 

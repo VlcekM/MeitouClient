@@ -3150,6 +3150,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _characters.Look = Meitou.Game.Rendering.Characters.PreviewLook.Of(host.WorldOptions.Post);
             if (_hud is not null)
             {
+                _characters.SquadPortraitDistanceScale = _hud.NativeMeitouHud
+                    && string.Equals(_hud.HudComposer?.Config?.HudSquadPortraitEdge, "overflow", StringComparison.OrdinalIgnoreCase)
+                    ? 1.28f : 1f;
                 _hud.PortraitBar.PortraitSize = Meitou.Game.Rendering.Characters.CharacterRenderer.PortraitSizeFor(_characters.Look);
                 host.ItemIconFiles.SyncIconLook();
             }

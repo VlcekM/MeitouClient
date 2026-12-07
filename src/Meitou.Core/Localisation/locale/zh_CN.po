@@ -7465,3 +7465,27 @@ msgstr "缩小元素比例。"
 
 msgid "Increase element scale."
 msgstr "放大元素比例。"
+
+msgid "Align top"
+msgstr "顶部对齐"
+
+msgid "Align middle"
+msgstr "垂直居中"
+
+msgid "Align bottom"
+msgstr "底部对齐"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "将小队栏内的角色头像顶部对齐、垂直居中或底部对齐。"
+
+msgid "Edges: Fade"
+msgstr "边缘: 渐隐"
+
+msgid "Edges: Hard"
+msgstr "边缘: 裁切"
+
+msgid "Edges: Overflow"
+msgstr "边缘: 溢出"
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "控制头像边缘显示：平滑渐隐、硬裁切或超出边框溢出。"

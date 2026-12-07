@@ -6635,3 +6635,27 @@ msgstr "요소 크기를 줄입니다."
 
 msgid "Increase element scale."
 msgstr "요소 크기를 키웁니다."
+
+msgid "Align top"
+msgstr "위쪽 정렬"
+
+msgid "Align middle"
+msgstr "세로 가운데"
+
+msgid "Align bottom"
+msgstr "아래쪽 정렬"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "분대 바 안에서 초상화를 위쪽, 가운데 또는 아래쪽으로 정렬합니다."
+
+msgid "Edges: Fade"
+msgstr "가장자리: 흐림"
+
+msgid "Edges: Hard"
+msgstr "가장자리: 자름"
+
+msgid "Edges: Overflow"
+msgstr "가장자리: 넘침"
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "초상화 가장자리를 부드럽게 흐리기, 깔끔하게 자르기 또는 타일 밖으로 넘치기로 전환합니다."

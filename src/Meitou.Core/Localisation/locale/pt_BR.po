@@ -7065,3 +7065,27 @@ msgstr "Diminuir a escala do elemento."
 
 msgid "Increase element scale."
 msgstr "Aumentar a escala do elemento."
+
+msgid "Align top"
+msgstr "Alinhar acima"
+
+msgid "Align middle"
+msgstr "Centro vert."
+
+msgid "Align bottom"
+msgstr "Alinhar abaixo"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "Alinha os retratos do esquadrão acima, no meio ou abaixo dentro da barra."
+
+msgid "Edges: Fade"
+msgstr "Bordas: Suave"
+
+msgid "Edges: Hard"
+msgstr "Bordas: Corte"
+
+msgid "Edges: Overflow"
+msgstr "Bordas: Transb."
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "Controla as bordas do retrato: desvanecimento suave, corte seco ou transbordamento."

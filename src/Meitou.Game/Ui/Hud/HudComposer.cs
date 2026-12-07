@@ -198,6 +198,8 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadBg = cfg?.HudSquadBackground;
         string? prevSquadTabs = cfg?.HudSquadTabs;
         string? prevSquadAlign = cfg?.HudSquadAlign;
+        string? prevSquadVAlign = cfg?.HudSquadVAlign;
+        string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
         bool prevVignette = cfg?.HudVignette ?? true;
 
         RebuildBuiltInDockOptions();
@@ -218,6 +220,8 @@ internal sealed class HudComposer : IDisposable
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
                     if (prevSquadTabs is not null) cfg.HudSquadTabs = prevSquadTabs;
                     if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
+                    if (prevSquadVAlign is not null) cfg.HudSquadVAlign = prevSquadVAlign;
+                    if (prevSquadEdge is not null) cfg.HudSquadPortraitEdge = prevSquadEdge;
                     cfg.HudVignette = prevVignette;
                 }
 
@@ -265,6 +269,8 @@ internal sealed class HudComposer : IDisposable
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
         string squadTabs = cfg?.HudSquadTabs ?? "bottom";
         string squadAlign = cfg?.HudSquadAlign ?? "center";
+        string squadVAlign = cfg?.HudSquadVAlign ?? "center";
+        string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
 
         _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
@@ -285,7 +291,7 @@ internal sealed class HudComposer : IDisposable
             cleanBars, katana, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
-            solidSquad, squadTabs, squadAlign, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
+            solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
             (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r),
             (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
 
@@ -483,6 +489,38 @@ internal sealed class HudComposer : IDisposable
                     "left" => "center",
                     "center" => "right",
                     _ => "left",
+                }));
+
+            _squadOptions.Add(MeitouDockOption.Cycle(
+                "squad-valign",
+                Loc.Tr("Align squad portraits to the top, middle, or bottom inside the squad bar."),
+                () => cfg.HudSquadVAlign switch
+                {
+                    "top" => Loc.Tr("Align top"),
+                    "bottom" => Loc.Tr("Align bottom"),
+                    _ => Loc.Tr("Align middle"),
+                },
+                () => cfg.HudSquadVAlign = cfg.HudSquadVAlign switch
+                {
+                    "top" => "center",
+                    "center" => "bottom",
+                    _ => "top",
+                }));
+
+            _squadOptions.Add(MeitouDockOption.Cycle(
+                "squad-edges",
+                Loc.Tr("Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."),
+                () => cfg.HudSquadPortraitEdge switch
+                {
+                    "clip" => Loc.Tr("Edges: Hard"),
+                    "overflow" => Loc.Tr("Edges: Overflow"),
+                    _ => Loc.Tr("Edges: Fade"),
+                },
+                () => cfg.HudSquadPortraitEdge = cfg.HudSquadPortraitEdge switch
+                {
+                    "fade" => "clip",
+                    "clip" => "overflow",
+                    _ => "fade",
                 }));
 
             _squadOptions.Add(MeitouDockOption.Toggle(

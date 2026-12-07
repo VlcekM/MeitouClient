@@ -6641,3 +6641,27 @@ msgstr "Уменьшить масштаб элемента."
 
 msgid "Increase element scale."
 msgstr "Увеличить масштаб элемента."
+
+msgid "Align top"
+msgstr "По верхнему краю"
+
+msgid "Align middle"
+msgstr "По вертикали"
+
+msgid "Align bottom"
+msgstr "По нижнему краю"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "Выравнивает портреты отряда по верхнему краю, центру или нижнему краю панели."
+
+msgid "Edges: Fade"
+msgstr "Края: Плавные"
+
+msgid "Edges: Hard"
+msgstr "Края: Обрезка"
+
+msgid "Edges: Overflow"
+msgstr "Края: Выступ"
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "Режим краёв портрета: плавное затухание, чёткая обрезка или выход за пределы рамки."

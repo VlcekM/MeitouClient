@@ -400,9 +400,9 @@ internal sealed class InspectorDock
 
         if (useRibCage)
         {
-            float ribPadX = 6f * s, ribPadY = 5f * s;
+            float ribPadLeft = 6f * s, ribPadRight = 14f * s, ribPadY = 5f * s;
             float ribValW = 34f * s;
-            var ribR = new UiRect(r.X + ribPadX, r.Y + ribPadY, r.Width - ribPadX * 2f - ribValW - 4f * s, r.Height - ribPadY * 2f);
+            var ribR = new UiRect(r.X + ribPadLeft, r.Y + ribPadY, r.Width - ribPadLeft - ribPadRight - ribValW - 4f * s, r.Height - ribPadY * 2f);
             float ribTrackX = ribR.X + ribR.Width * (16f / 285f);
             float ribTrackW = ribR.Width * (258f / 285f);
             float ribValX = ribR.X + ribR.Width + 4f * s;
@@ -436,8 +436,8 @@ internal sealed class InspectorDock
         }
 
         // Clean Bars mode (or >9 rows scrollable)
-        float padX = 12f * s, padY = 9f * s;
-        var listR = new UiRect(r.X + padX, r.Y + padY, r.Width - padX * 2f, r.Height - padY * 2f);
+        float padLeft = 12f * s, padRight = 14f * s, padY = 9f * s;
+        var listR = new UiRect(r.X + padLeft, r.Y + padY, r.Width - padLeft - padRight, r.Height - padY * 2f);
         float rowH = 17f * s;
         float gap = _medicalRows.Count <= 9 ? (listR.Height - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
         float contentH = _medicalRows.Count * (rowH + MathF.Max(gap, 3f * s));

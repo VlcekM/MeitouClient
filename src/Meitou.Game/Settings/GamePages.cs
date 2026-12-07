@@ -556,34 +556,6 @@ sealed class GamePages(SettingsMenu menu)
             },
             Depth: 1));
 
-        result.Add(new("Medical bars", "Choose the classic rib-cage overlay or crisp clean health bars in the Left Inspector.",
-            Choice: new(
-                () => ["Rib cage", "Clean bars"],
-                () => string.Equals(menu.Config.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
-                i => menu.Config.HudBarStyle = i == 1 ? "clean" : "cage"),
-            Depth: 1));
-
-        result.Add(new("Squad bar", "Solid rust plate behind portraits or frameless floating portraits.",
-            Choice: new(
-                () => ["Solid plate", "Frameless"],
-                () => string.Equals(menu.Config.HudSquadBackground, "frameless", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
-                i => menu.Config.HudSquadBackground = i == 1 ? "frameless" : "solid"),
-            Depth: 1));
-
-        result.Add(new("Squad switcher", "Place squad tabs above or below portraits, or use a compact stepper pill.",
-            Choice: new(
-                () => ["Tabs top", "Tabs bottom", "Stepper"],
-                () => menu.Config.HudSquadTabs switch { "bottom" => 1, "stepper" => 2, _ => 0 },
-                i => menu.Config.HudSquadTabs = i switch { 1 => "bottom", 2 => "stepper", _ => "top" }),
-            Depth: 1));
-
-        result.Add(new("Squad alignment", "Align squad portraits to the left, center, or right inside the squad bar.",
-            Choice: new(
-                () => ["Left", "Center", "Right"],
-                () => menu.Config.HudSquadAlign switch { "left" => 0, "right" => 2, _ => 1 },
-                i => menu.Config.HudSquadAlign = i switch { 0 => "left", 2 => "right", _ => "center" }),
-            Depth: 1));
-
         result.Add(new("Plate opacity", "Overall opacity of the Meitou HUD rust plates.",
             Slider: new("Plate opacity", 0.50f, 1.00f, () => menu.Config.HudPlateOpacity,
                 v => menu.Config.HudPlateOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.50f, 1.00f),
@@ -594,14 +566,6 @@ sealed class GamePages(SettingsMenu menu)
             Slider: new("Rust grain", 0.25f, 0.90f, () => menu.Config.HudRustOpacity,
                 v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.25f, 0.90f),
                 "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
-            Depth: 1));
-
-        result.Add(new("Corner vignette", "Subtle dark gradient behind the bottom HUD docks for contrast over bright sand.",
-            Toggle: new("Corner vignette", () => menu.Config.HudVignette, v => menu.Config.HudVignette = v, OnOff: true),
-            Depth: 1));
-
-        result.Add(new("Header katana ornament", "Decorative katana motif seated on the Left Inspector parchment header.",
-            Toggle: new("Header katana ornament", () => menu.Config.HudKatanaDecor, v => menu.Config.HudKatanaDecor = v, OnOff: true),
             Depth: 1));
     }
 

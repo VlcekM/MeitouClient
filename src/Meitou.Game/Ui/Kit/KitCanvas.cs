@@ -549,7 +549,8 @@ internal sealed class KitCanvas
     /// </summary>
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
         ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
-        string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned, string? tooltip = null)
+        string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
+        string portraitEdgeMode = "fade", string? tooltip = null)
     {
         var (hovered, _, clicked, dbl, right) = Input.Interact(id, tileR, tooltip, focusable: true);
         float hoverT = Motion.Approach(id, hovered ? 1f : 0f, KitMotion.HoverTau);
@@ -557,25 +558,8 @@ internal sealed class KitCanvas
 
         var frameR = new UiRect(tileR.X, tileR.Y + lift, tileR.Width, frameH);
         float rad = Tokens.RadiusPortrait * Scale;
-
-        var atlas = Renderer.Atlas;
-        if (solidDock)
-        {
-            var bgRegion = isHurt && atlas.PortraitBgHurt.Valid ? atlas.PortraitBgHurt : atlas.PortraitBgNormal;
-            if (atlas.HasAtlas && bgRegion.Valid)
-                Renderer.Sprite(bgRegion, frameR, Vector4.One, rad);
-            else
-                Renderer.RadialGradient(frameR, UiTokens.Rgba(68, 58, 48, 0.94f), UiTokens.Rgba(38, 32, 26, 0.96f), rad);
-        }
-        else if (isCombat)
-        {
-            float pulse = 0.28f + 0.28f * Motion.Pulse(2.0f);
-            Renderer.RadialGradient(frameR, UiTokens.Rgba(239, 90, 66, pulse), UiTokens.Rgba(239, 90, 66, 0f));
-        }
-        else if (selected)
-        {
-            Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 213, 168, 0.30f), UiTokens.Rgba(232, 213, 168, 0f));
-        }
+        bool isOverflow = portraitEdgeMode.Equals("overflow", StringComparison.OrdinalIgnoreCase);
+        bool isClip = portraitEdgeMode.Equals("clip", StringComparison.OrdinalIgnoreCase);
 
         Vector4? rimCol = !solidDock
             ? null
@@ -589,18 +573,60 @@ internal sealed class KitCanvas
                             ? Tokens.PaperLight with { W = 0.45f }
                             : Tokens.Main with { W = 0.20f };
 
+        var atlas = Renderer.Atlas;
+        if (solidDock)
+        {
+            var bgRegion = isHurt && atlas.PortraitBgHurt.Valid ? atlas.PortraitBgHurt : atlas.PortraitBgNormal;
+            if (atlas.HasAtlas && bgRegion.Valid)
+                Renderer.Sprite(bgRegion, frameR, Vector4.One, rad, isOverflow ? rimCol : null, isOverflow ? (selected ? 2.2f * Scale : 1f) : 0f);
+            else
+                Renderer.RadialGradient(frameR, UiTokens.Rgba(68, 58, 48, 0.94f), UiTokens.Rgba(38, 32, 26, 0.96f), rad);
+        }
+        else if (isCombat)
+        {
+            float pulse = 0.28f + 0.28f * Motion.Pulse(2.0f);
+            Renderer.RadialGradient(frameR, UiTokens.Rgba(239, 90, 66, pulse), UiTokens.Rgba(239, 90, 66, 0f));
+        }
+        else if (selected)
+        {
+            Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 213, 168, 0.30f), UiTokens.Rgba(232, 213, 168, 0f));
+        }
+
         if (portraitTex is { } tex)
         {
-            float scaleBoost = selected ? (solidDock ? 1.04f : 1.07f) : 1f;
-            float inset = (1f - 1f / scaleBoost) * 0.5f;
-            var uv = new Vector4(
-                portraitUv.X + (portraitUv.Z - portraitUv.X) * inset,
-                portraitUv.Y + (portraitUv.W - portraitUv.Y) * inset,
-                portraitUv.Z - (portraitUv.Z - portraitUv.X) * inset,
-                portraitUv.W - (portraitUv.W - portraitUv.Y) * inset);
+            var drawR = frameR;
+            var uv = portraitUv;
+            if (isOverflow)
+            {
+                // Camera is pulled back 1.28x in overflow mode; expand the quad 1.28x so face scale matches while hats/shoulders overflow freely
+                float extraW = frameR.Width * 0.28f;
+                float extraH = frameR.Height * 0.28f;
+                drawR = new UiRect(frameR.X - extraW * 0.5f, frameR.Y - extraH * 0.5f, frameR.Width + extraW, frameR.Height + extraH);
+                if (solidDock)
+                {
+                    float trimPx = extraH * 0.5f;
+                    float trimFrac = trimPx / drawR.Height;
+                    drawR = drawR with { Height = drawR.Height - trimPx };
+                    if (flipV) uv = uv with { Y = uv.Y + (uv.W - uv.Y) * trimFrac };
+                    else uv = uv with { W = uv.W - (uv.W - uv.Y) * trimFrac };
+                }
+            }
+            else if (selected && !solidDock)
+            {
+                float boostW = frameR.Width * 0.04f;
+                float boostH = frameR.Height * 0.04f;
+                drawR = new UiRect(frameR.X - boostW * 0.5f, frameR.Y - boostH * 0.5f, frameR.Width + boostW, frameR.Height + boostH);
+            }
+
+            float bottomFade = isClip ? 0f : isOverflow ? (solidDock ? 0f : 0.28f) : (solidDock ? 0.10f : 0.28f);
+            float sideFade = isClip || isOverflow ? 0f : (solidDock ? 0.09f : 0.16f);
+            float topFade = isClip || isOverflow ? 0f : (solidDock ? 0.05f : 0.08f);
+
             var tint = isDowned ? new Vector4(0.55f, 0.52f, 0.50f, 0.85f) : Vector4.One;
-            Renderer.Texture(tex, frameR, uv, tint, solidDock ? rad : 0f, flipV, rimCol,
-                solidDock ? (selected ? 2.2f * Scale : 1f) : 0f, bottomFade: solidDock ? 0f : 0.28f);
+            Renderer.Texture(tex, drawR, uv, tint, solidDock && !isOverflow ? rad : 0f, flipV,
+                solidDock && !isOverflow ? rimCol : null,
+                solidDock && !isOverflow ? (selected ? 2.2f * Scale : 1f) : 0f,
+                bottomFade: bottomFade, sideFade: sideFade, topFade: topFade);
         }
         else if (solidDock)
         {

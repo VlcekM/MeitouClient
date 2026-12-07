@@ -6635,3 +6635,27 @@ msgstr "要素の拡大率を下げます。"
 
 msgid "Increase element scale."
 msgstr "要素の拡大率を上げます。"
+
+msgid "Align top"
+msgstr "上揃え"
+
+msgid "Align middle"
+msgstr "上下中央"
+
+msgid "Align bottom"
+msgstr "下揃え"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "部隊バー内の肖像画を上、中央、または下に揃えます。"
+
+msgid "Edges: Fade"
+msgstr "端: フェード"
+
+msgid "Edges: Hard"
+msgstr "端: 切り抜き"
+
+msgid "Edges: Overflow"
+msgstr "端: はみ出し"
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "肖像画の端の表示を切り替えます：フェード、切り抜き、または枠外へのはみ出し。"

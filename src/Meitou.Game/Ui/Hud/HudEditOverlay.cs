@@ -282,7 +282,7 @@ internal sealed class HudEditOverlay
         canvas.Renderer.Rect(r, fill, 6f * baseScale, rim, selected ? 2f * baseScale : 1.5f * baseScale);
 
         // Window-style resize handles (evaluated before body drag so edge/corner grabs take priority)
-        bool resizeHandled = dock.Resizable && HandleResize(canvas, dock, r, viewportW, viewportH, baseScale, idx);
+        bool resizeHandled = dock.Resizable && HandleResize(canvas, allDocks, dock, r, viewportW, viewportH, baseScale, idx);
 
         // Body drag
         ulong dragId = KitMotion.Id(0x610u, idx);
@@ -330,24 +330,29 @@ internal sealed class HudEditOverlay
         if (SnapEnabled)
         {
             float m = 16f * baseScale;
+            float gutter = 12f * baseScale;
             float thresh = 14f * baseScale;
 
-            // Horizontal snap: left margin, right margin (upper-right / lower-right), screen center, sibling left/right edges
+            // Horizontal snap: screen edges, margins, screen center, sibling dock edges and adjacent gutters
             float bestDx = thresh;
             float snappedX = nx;
             float? guideX = null;
 
+            TrySnap(0f, 0f, nx, ref bestDx, ref snappedX, ref guideX);
             TrySnap(m, m, nx, ref bestDx, ref snappedX, ref guideX);
             TrySnap(viewportW - m - r.Width, viewportW - m, nx, ref bestDx, ref snappedX, ref guideX);
+            TrySnap(viewportW - r.Width, viewportW, nx, ref bestDx, ref snappedX, ref guideX);
             TrySnap((viewportW - r.Width) * 0.5f, viewportW * 0.5f, nx, ref bestDx, ref snappedX, ref guideX);
 
-            // Vertical snap: top margin (upper-left / upper-center / upper-right), bottom margin, sibling top/bottom edges
+            // Vertical snap: screen edges, margins, sibling dock edges and adjacent gutters
             float bestDy = thresh;
             float snappedY = ny;
             float? guideY = null;
 
+            TrySnap(0f, 0f, ny, ref bestDy, ref snappedY, ref guideY);
             TrySnap(m, m, ny, ref bestDy, ref snappedY, ref guideY);
             TrySnap(viewportH - m - r.Height, viewportH - m, ny, ref bestDy, ref snappedY, ref guideY);
+            TrySnap(viewportH - r.Height, viewportH, ny, ref bestDy, ref snappedY, ref guideY);
 
             for (int i = 0; i < allDocks.Count; i++)
             {
@@ -356,8 +361,17 @@ internal sealed class HudEditOverlay
                 var ob = other.Bounds;
                 TrySnap(ob.X, ob.X, nx, ref bestDx, ref snappedX, ref guideX);
                 TrySnap(ob.X + ob.Width - r.Width, ob.X + ob.Width, nx, ref bestDx, ref snappedX, ref guideX);
+                TrySnap(ob.X - r.Width, ob.X, nx, ref bestDx, ref snappedX, ref guideX);
+                TrySnap(ob.X - gutter - r.Width, ob.X - gutter, nx, ref bestDx, ref snappedX, ref guideX);
+                TrySnap(ob.X + ob.Width, ob.X + ob.Width, nx, ref bestDx, ref snappedX, ref guideX);
+                TrySnap(ob.X + ob.Width + gutter, ob.X + ob.Width + gutter, nx, ref bestDx, ref snappedX, ref guideX);
+
                 TrySnap(ob.Y, ob.Y, ny, ref bestDy, ref snappedY, ref guideY);
                 TrySnap(ob.Y + ob.Height - r.Height, ob.Y + ob.Height, ny, ref bestDy, ref snappedY, ref guideY);
+                TrySnap(ob.Y - r.Height, ob.Y, ny, ref bestDy, ref snappedY, ref guideY);
+                TrySnap(ob.Y - gutter - r.Height, ob.Y - gutter, ny, ref bestDy, ref snappedY, ref guideY);
+                TrySnap(ob.Y + ob.Height, ob.Y + ob.Height, ny, ref bestDy, ref snappedY, ref guideY);
+                TrySnap(ob.Y + ob.Height + gutter, ob.Y + ob.Height + gutter, ny, ref bestDy, ref snappedY, ref guideY);
             }
 
             nx = snappedX;
@@ -373,7 +387,8 @@ internal sealed class HudEditOverlay
     /// Draws window-style edge/corner resize grips for a resizable dock and updates <see cref="HudDockPlacement.Width"/> /
     /// <see cref="HudDockPlacement.Height"/> while dragging.
     /// </summary>
-    bool HandleResize(KitCanvas canvas, EditableDock dock, UiRect r, float viewportW, float viewportH, float s, int idx)
+    bool HandleResize(KitCanvas canvas, IReadOnlyList<EditableDock> allDocks, EditableDock dock, UiRect r,
+        float viewportW, float viewportH, float s, int idx)
     {
         float grab = 8f * s;
         float corner = 14f * s;
@@ -429,15 +444,16 @@ internal sealed class HudEditOverlay
         canvas.Renderer.Rect(new UiRect(r.X + r.Width - dot + 1f * s, r.Y + r.Height - dot + 1f * s, dot, dot), gripCol, 1.5f * s);
 
         if (_resizingDockId == dock.Id)
-            UpdateResize(canvas, dock, viewportW, viewportH, s);
+            UpdateResize(canvas, allDocks, dock, viewportW, viewportH, s);
 
         return hoveredAny || active;
     }
 
     /// <summary>
-    /// Applies live pointer delta to a resizing dock's logical Width/Height while keeping opposite edges pinned in place.
+    /// Applies live pointer delta to a resizing dock's logical Width/Height while keeping opposite edges pinned in place
+    /// and snapping dragged edges and corners to screen edges, margins, center, and sibling dock edges/gutters.
     /// </summary>
-    void UpdateResize(KitCanvas canvas, EditableDock dock, float viewportW, float viewportH, float baseScale)
+    void UpdateResize(KitCanvas canvas, IReadOnlyList<EditableDock> allDocks, EditableDock dock, float viewportW, float viewportH, float baseScale)
     {
         if (!canvas.Input.LeftDown)
         {
@@ -458,34 +474,43 @@ internal sealed class HudEditOverlay
         float top = _resizeStartRect.Y;
         float bottom = _resizeStartRect.Y + _resizeStartRect.Height;
         float m = 16f * baseScale;
-        float thresh = 12f * baseScale;
+        float gutter = 12f * baseScale;
+        float thresh = 14f * baseScale;
 
         if ((_resizeEdge & ResizeEdge.Left) != 0)
         {
-            left = Math.Clamp(left + delta.X, 0f, right - minPxW);
-            if (right - left > maxPxW) left = right - maxPxW;
-            if (SnapEnabled && MathF.Abs(left - m) < thresh) { left = m; _activeSnapX = m; }
+            float minLeft = MathF.Max(0f, right - maxPxW);
+            float maxLeft = right - minPxW;
+            left = Math.Clamp(left + delta.X, minLeft, maxLeft);
+            if (SnapEnabled)
+                left = SnapResizeAxis(allDocks, dock.Id, left, minLeft, maxLeft, viewportW, m, gutter, thresh, horizontal: true, out _activeSnapX);
         }
 
         if ((_resizeEdge & ResizeEdge.Right) != 0)
         {
-            right = Math.Clamp(right + delta.X, left + minPxW, viewportW);
-            if (right - left > maxPxW) right = left + maxPxW;
-            if (SnapEnabled && MathF.Abs(right - (viewportW - m)) < thresh) { right = viewportW - m; _activeSnapX = viewportW - m; }
+            float minRight = left + minPxW;
+            float maxRight = MathF.Min(viewportW, left + maxPxW);
+            right = Math.Clamp(right + delta.X, minRight, maxRight);
+            if (SnapEnabled)
+                right = SnapResizeAxis(allDocks, dock.Id, right, minRight, maxRight, viewportW, m, gutter, thresh, horizontal: true, out _activeSnapX);
         }
 
         if ((_resizeEdge & ResizeEdge.Top) != 0)
         {
-            top = Math.Clamp(top + delta.Y, 0f, bottom - minPxH);
-            if (bottom - top > maxPxH) top = bottom - maxPxH;
-            if (SnapEnabled && MathF.Abs(top - m) < thresh) { top = m; _activeSnapY = m; }
+            float minTop = MathF.Max(0f, bottom - maxPxH);
+            float maxTop = bottom - minPxH;
+            top = Math.Clamp(top + delta.Y, minTop, maxTop);
+            if (SnapEnabled)
+                top = SnapResizeAxis(allDocks, dock.Id, top, minTop, maxTop, viewportH, m, gutter, thresh, horizontal: false, out _activeSnapY);
         }
 
         if ((_resizeEdge & ResizeEdge.Bottom) != 0)
         {
-            bottom = Math.Clamp(bottom + delta.Y, top + minPxH, viewportH);
-            if (bottom - top > maxPxH) bottom = top + maxPxH;
-            if (SnapEnabled && MathF.Abs(bottom - (viewportH - m)) < thresh) { bottom = viewportH - m; _activeSnapY = viewportH - m; }
+            float minBottom = top + minPxH;
+            float maxBottom = MathF.Min(viewportH, top + maxPxH);
+            bottom = Math.Clamp(bottom + delta.Y, minBottom, maxBottom);
+            if (SnapEnabled)
+                bottom = SnapResizeAxis(allDocks, dock.Id, bottom, minBottom, maxBottom, viewportH, m, gutter, thresh, horizontal: false, out _activeSnapY);
         }
 
         float newW = right - left;
@@ -497,6 +522,45 @@ internal sealed class HudEditOverlay
 
         SetOffsetsForCurrentAnchor(dock.Placement, left, top, newW, newH, viewportW, viewportH, baseScale);
         dock.Placement.Normalize();
+    }
+
+    /// <summary>
+    /// Snaps a dragged resize edge coordinate against viewport edges/margins, center (horizontal), and sibling dock edges and gutters.
+    /// </summary>
+    static float SnapResizeAxis(IReadOnlyList<EditableDock> allDocks, string selfId, float value, float minVal, float maxVal,
+        float span, float margin, float gutter, float thresh, bool horizontal, out float? guide)
+    {
+        float bestDist = thresh;
+        float snapped = value;
+        float? bestGuide = null;
+
+        void Consider(float candidate)
+        {
+            if (candidate < minVal || candidate > maxVal) return;
+            TrySnap(candidate, candidate, value, ref bestDist, ref snapped, ref bestGuide);
+        }
+
+        Consider(0f);
+        Consider(margin);
+        Consider(span - margin);
+        Consider(span);
+        if (horizontal) Consider(span * 0.5f);
+
+        for (int i = 0; i < allDocks.Count; i++)
+        {
+            var other = allDocks[i];
+            if (other.Id == selfId || other.Bounds.Width <= 0 || other.Bounds.Height <= 0) continue;
+            var ob = other.Bounds;
+            float start = horizontal ? ob.X : ob.Y;
+            float end = horizontal ? ob.X + ob.Width : ob.Y + ob.Height;
+            Consider(start);
+            Consider(start - gutter);
+            Consider(end);
+            Consider(end + gutter);
+        }
+
+        guide = bestGuide;
+        return snapped;
     }
 
     /// <summary>

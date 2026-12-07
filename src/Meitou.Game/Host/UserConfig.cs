@@ -337,6 +337,18 @@ sealed class UserConfig
     public string HudSquadAlign { get; set; } = "center";
 
     /// <summary>
+    /// Vertical alignment of portraits inside the squad bar: <c>top</c>, <c>center</c> (default), or <c>bottom</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudSquadVAlign { get; set; } = "center";
+
+    /// <summary>
+    /// Squad bar portrait edge framing mode: <c>fade</c> (default), <c>clip</c> (hard cut-off), or <c>overflow</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudSquadPortraitEdge { get; set; } = "fade";
+
+    /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
     /// </summary>
     [BenchmarkNeutral]
@@ -1575,6 +1587,8 @@ sealed class UserConfig
         if (HudSquadBackground is not ("solid" or "frameless")) HudSquadBackground = "frameless";
         if (HudSquadTabs is not ("top" or "bottom" or "stepper")) HudSquadTabs = "bottom";
         if (HudSquadAlign is not ("left" or "center" or "right")) HudSquadAlign = "center";
+        if (HudSquadVAlign is not ("top" or "center" or "bottom")) HudSquadVAlign = "center";
+        if (HudSquadPortraitEdge is not ("fade" or "clip" or "overflow")) HudSquadPortraitEdge = "fade";
         if (string.IsNullOrWhiteSpace(UiTheme)) UiTheme = "meitou";
         if (HudLayout is not null) foreach (var dock in HudLayout.Docks.Values) dock.Normalize();
         MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;

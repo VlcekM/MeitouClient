@@ -257,6 +257,18 @@ internal sealed class MeitouUiShader : IDisposable
                     col.a *= edgeFade;
                 }
 
+                if (vUv.z > 0.001)
+                {
+                    float edgeX = abs(vLocal.x) / max(vHalfSize.x, 0.5);
+                    col.a *= 1.0 - smoothstep(1.0 - vUv.z * 2.0, 1.0, edgeX);
+                }
+
+                if (vUv.w > 0.001)
+                {
+                    float normY = (vLocal.y + vHalfSize.y) / max(vHalfSize.y * 2.0, 1.0);
+                    col.a *= smoothstep(0.0, vUv.w, normY);
+                }
+
                 fragColour = vec4(col.rgb, col.a * cov);
                 return;
             }
