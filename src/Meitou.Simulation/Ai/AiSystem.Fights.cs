@@ -368,17 +368,37 @@ public sealed partial class AiSystem
     /// The Moving step in front of a goal's fight (row 1, whose list A gives state 41; the melee row 4 needs it in list B, docs/game/ai-tasks.md):
     /// with its pick beyond the row's reach (<see cref="BeyondAttackRow"/>) the character asks no fight and moves to the pick
     /// (<see cref="MoveMode"/>); the think that finds the pick in reach starts the fight. <b>Observed</b> (original 1.0.65, harness, player
-    /// characters; docs/game/combat.md "Leaving a fight"). True while the step runs.
+    /// characters; docs/game/combat.md "Leaving a fight"). No step where fortifications block the way (<see cref="Fortified"/>). True while the step
+    /// runs.
     /// </summary>
     bool ClosesIn(World world, int slot, AiMind mind)
     {
         if (!BeyondAttackRow(world, slot, mind.FightTarget, out int foe)) return false;
+        if (Fortified(world, slot, foe)) return false;
 
         var table = world.Characters;
         mind.FightTarget = CharacterId.None;
         byte mode = MoveMode(world, table.Cold(slot)!, foe);
         GoToSpot(world, slot, mind, Flat(table.Previous[foe].Position), GiveUp.Target, mode, slack: Within50Meters);
         return true;
+    }
+
+    /// <summary>
+    /// Whether the Moving step cannot run because fortifications block the way to the pick in <paramref name="foe"/>: row 1's list B holds 90
+    /// DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS as the melee row 4's does (TaskData, <b>Verified</b>), so an NPC person's plan gets past a locked
+    /// gate, or a closed one it would bash, only through 90's providers, the gate bash or the wall smash (docs/game/locks.md "Gates"). The fight
+    /// starts at once instead, and the lock system's check sends it to bash or gives the pick up (<see cref="Combat.PursuitSystem.BashesFirst"/>);
+    /// a walk there stood at the gate and set out again for hours (#2135: Hungry Bandits outside a player's outpost after its turret gunner).
+    /// Reads the last tick's positions.
+    /// </summary>
+    bool Fortified(World world, int slot, int foe)
+    {
+        var table = world.Characters;
+        var prev = table.Previous;
+        if (_locks is not { } locks || _combat is not { } fights || table.Cold(slot) is not { } me) return false;
+
+        var state = fights.StateOf(new CharacterId(slot, prev[slot].Generation));
+        return Combat.PursuitSystem.PlansThroughLocks(me, state) && locks.BlockedForFight(world, prev[slot].Position, foe, prev[foe].Position, me);
     }
 
     /// <summary>

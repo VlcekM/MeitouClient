@@ -249,9 +249,19 @@ public sealed partial class LockSystem
     /// </summary>
     internal bool BlockedForFight(World world, int s, int t, CharacterCold c)
     {
-        if (!ResolveFightRegions(world, s, t, c, out int a, out int b, out var near)) return false;
+        var next = world.Characters.Next;
+        return BlockedForFight(world, next[s].Position, t, next[t].Position, c);
+    }
 
-        int state = RouteState(world, a, b, near, out var gate);
+    /// <summary>
+    /// <see cref="BlockedForFight(World, int, int, CharacterCold)"/> for an attacker at <paramref name="from"/> and its target <paramref name="t"/>
+    /// at <paramref name="to"/> (the AI's think passes the last tick's positions).
+    /// </summary>
+    internal bool BlockedForFight(World world, Vector3 from, int t, Vector3 to, CharacterCold c)
+    {
+        if (!ResolveFightRegions(world, from, t, to, c, out int a, out int b)) return false;
+
+        int state = RouteState(world, a, b, Flat(from), out var gate);
         if (state == 3) return true;
         if (state != 2 || gate is not { } g || MainGateDoor(world, g.Building) is not { } main) return false;
 
@@ -259,20 +269,18 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Resolves the attacker and target gate regions for combat bashing, including turret gunners on walls behind closed fortifications when the
-    /// attacker's path has failed.
+    /// Resolves the gate regions of an attacker at <paramref name="from"/> and its target <paramref name="t"/> at <paramref name="to"/> for combat
+    /// bashing, including turret gunners on walls behind closed fortifications when the attacker's path has failed.
     /// </summary>
-    bool ResolveFightRegions(World world, int s, int t, CharacterCold c, out int a, out int b, out Vector2 near)
+    bool ResolveFightRegions(World world, Vector3 from, int t, Vector3 to, CharacterCold c, out int a, out int b)
     {
-        (a, b, near) = (-1, -1, default);
+        (a, b) = (-1, -1);
         if (Regions is null) return false;
 
-        var next = world.Characters.Next;
-        near = Flat(next[s].Position);
-        a = AssaultGoals.CodeOrNear(Regions, next[s].Position);
-        b = Regions.CodeAt(next[t].Position);
+        a = AssaultGoals.CodeOrNear(Regions, from);
+        b = Regions.CodeAt(to);
         if ((a == b || b < 0) && c.WalkEnd == Movement.WalkEnd.Failed && world.Characters.Cold(t) is { Gunning: not null })
-            b = AssaultGoals.TownCodeAt(world, Regions, next[t].Position);
+            b = AssaultGoals.TownCodeAt(world, Regions, to);
 
         return a >= 0 && b >= 0 && a != b;
     }
@@ -366,8 +374,9 @@ public sealed partial class LockSystem
     /// </summary>
     bool FindGateBasher(World world, int s, int t, CharacterCold c)
     {
-        if (!ResolveFightRegions(world, s, t, c, out int a, out int b, out var near)) return false;
-        int state = RouteState(world, a, b, near, out var gate);
+        var next = world.Characters.Next;
+        if (!ResolveFightRegions(world, next[s].Position, t, next[t].Position, c, out int a, out int b)) return false;
+        int state = RouteState(world, a, b, Flat(next[s].Position), out var gate);
         if (state == 1) return false;
 
         // No gate leads there: 270 falls back to a wall of the attacker's region (FUN_1405a3f60), planned through 272 Smashing.

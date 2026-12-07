@@ -737,7 +737,11 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   the mate. Meitou: a fight the AI's own goal started (`AiSystem.OwnsFight`: an attack goal's, a protect goal's or 32's, a player character's or an NPC's) ends as soon
   as its choice finds no one (`CombatSystem.OwnFight`) and the AI chooses at the next tick; the act-out of a combat goal moves a person that would not shoot to a pick 500
   or more away on the ground instead of asking the fight (`AiSystem.ClosesIn`, `BeyondAttackRow`; the mode by `MoveMode`,
-  [pathfinding](pathfinding.md#running-after-a-moving-target)), walks on when the pick comes in reach until the fight's start takes the walk over, and a goal chosen
+  [pathfinding](pathfinding.md#running-after-a-moving-target)), except an NPC person whose way there a gate or wall blocks (row 1's list B holds 90 as row 4's
+  does, [gates](locks.md#cutting-and-breaking-285--185-cut-286--186-break)): its fight starts at once and the gate check bashes or gives the pick up
+  (`AiSystem.Fortified`; before, Hungry Bandits walked at a player outpost's locked gate after its turret gunner for game hours, #2135; **Observed**
+  headless on that report's save: they bash the outer gate, then the inner one), walks on when the pick comes in reach until the fight's start takes the
+  walk over, and a goal chosen
   over the AI's own fight starts its fight over it, or ends the fight for that move (`AiSystem.FightOver`; `SendFights` starts the fight unless its pick is the running
   fight's task target). Over a task that is not the AI's (a job's, an engine system's) a pick within 500 is fought from where the character stands, and for one
   500 or more away the task ends first where the AI may end it (a job's, a treatment: `AiSystem.AskFightOverTask`, `Leaves`) and the next tick's think starts that move;
