@@ -10737,6 +10737,21 @@ msgstr "太阳大小倍率"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "光线追踪阴影所见太阳的宽度，以真实太阳为单位：越宽阴影边缘越柔和，在远处物体后尤为明显。"
 
+msgid "Volumetric haze"
+msgstr "体积雾霾"
+
+msgid "flat blend"
+msgstr "平面混合"
+
+msgid "air and dust"
+msgstr "空气与尘埃"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "游戏按距离的渐变把雾霾颜色叠在地面上；Meitou 把雾霾、眼前的薄尘和沿视线的空气当作一种介质，它会减弱后面的景物，并把太阳的光辉和天空的光散射进去，在游戏的远距离处采用游戏自己的雾色，因此近处的地面会像透过真实空气看到的那样变亮、变柔和 (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "把雾霾和薄尘散布在空气中，让近处的地面像透过真实空气看到的那样变亮、变柔和。"
+
 msgid "Access:"
 msgstr "使用权限："
 

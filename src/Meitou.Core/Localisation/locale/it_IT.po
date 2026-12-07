@@ -9928,6 +9928,21 @@ msgstr "Moltiplicatore della dimensione del sole"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "Quanto appare largo il sole alle ombre tracciate, in soli reali: più largo ne ammorbidisce i bordi, soprattutto dietro oggetti lontani."
 
+msgid "Volumetric haze"
+msgstr "Foschia volumetrica"
+
+msgid "flat blend"
+msgstr "sfumatura piatta"
+
+msgid "air and dust"
+msgstr "aria e polvere"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "il gioco sfuma il colore della sua foschia sul terreno con una rampa in base alla distanza; Meitou distribuisce la foschia, una polvere sottile vicino all'occhio e l'aria lungo la vista come un mezzo che attenua ciò che sta dietro e vi diffonde il bagliore del sole e la luce del cielo, con il colore di nebbia del gioco alla sua distanza lontana, così il terreno vicino si schiarisce e si ammorbidisce come attraverso aria vera (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Distribuisce la foschia e una polvere sottile nell'aria, così il terreno vicino si schiarisce e si ammorbidisce come attraverso aria vera."
+
 msgid "Access:"
 msgstr "Accesso:"
 

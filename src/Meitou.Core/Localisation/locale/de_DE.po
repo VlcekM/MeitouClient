@@ -9928,6 +9928,21 @@ msgstr "Sonnengrößen-Multiplikator"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "Wie breit die Sonne für die verfolgten Schatten ist, in echten Sonnen: breiter macht ihre Ränder weicher, vor allem hinter fernen Objekten."
 
+msgid "Volumetric haze"
+msgstr "Volumetrischer Dunst"
+
+msgid "flat blend"
+msgstr "flache Überblendung"
+
+msgid "air and dust"
+msgstr "Luft und Staub"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "das Spiel blendet seine Dunstfarbe per Rampe über die Entfernung über das Land; Meitou verteilt den Dunst, einen dünnen Staub nahe am Auge und die Luft entlang der Sicht als Medium, das Dahinterliegendes dämpft und den Glanz der Sonne und das Licht des Himmels in sich streut, mit der eigenen Nebelfarbe des Spiels in dessen Fernentfernung, sodass das nahe Land wie durch echte Luft aufgehellt und weicher wird (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Verteilt den Dunst und einen dünnen Staub in der Luft, sodass nahes Land wie durch echte Luft aufgehellt und weicher wird."
+
 msgid "Access:"
 msgstr "Zugang:"
 

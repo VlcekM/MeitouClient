@@ -153,6 +153,7 @@ static class AtmosphereShaders
         uniform vec4 uAtmoAltitude;   // viewer: x the physical haze's share (0 the game's haze, 1 the physical), y haze strength (1 the game's), z how far the eye is above the game's camera heights (0 within them, 1 high above)
         uniform vec4 uAtmoMaps;       // x irradiance cube, y specular cube, z ambient map present (0: none, else 1 + the night ambient floor); w half the world's width
         uniform vec4 uAtmoNight;      // Meitou night air (docs/formats/sky.md "Night air"): rgb its colour at full night at the horizon, a its weight (0: Faithful, or by day)
+        {{AtmosphereMedium.Uniforms}}
         uniform samplerCube uAtmoIrradiance;
         uniform samplerCube uAtmoSpecular;
         uniform sampler2D uAtmoAmbientMap;
@@ -932,6 +933,8 @@ static class AtmosphereShaders
             return (amount < 0.5 ? 2.0 * amount * amount : 1.0 - 2.0 * (amount - 1.0) * (amount - 1.0)) * uAtmoFog.z;
         }
 
+        {{AtmosphereMedium.Functions}}
+
         // The share of the in-scattered colour the game's haze blends in at dist (atmoKenshiHaze's alpha), the weather fog's part in curve.
         float atmoKenshiAlpha(float dist, out float curve)
         {
@@ -946,6 +949,7 @@ static class AtmosphereShaders
         // 1 = the game's) scales the ramp.
         vec3 atmoKenshiHaze(vec3 colour, vec3 ray, float dist)
         {
+            if (uAtmoVolume.x > 0.5) { vec3 volMul, volAdd; atmoVolume(ray, dist, volMul, volAdd); return colour * volMul + volAdd; }
             float curve;
             float alpha = atmoKenshiAlpha(dist, curve);
             // Nearer than the ramp's start, without the weather's fog, nothing is blended in: the in-scattered colour (a march) is not worked out.
@@ -1003,6 +1007,7 @@ static class AtmosphereShaders
         // atmoKenshiHaze and atmoPhysicalHaze above.
         void atmoKenshiHazeCoefficients(vec3 ray, float dist, out vec3 mul, out vec3 add)
         {
+            if (uAtmoVolume.x > 0.5) { atmoVolume(ray, dist, mul, add); return; }
             float curve;
             float alpha = atmoKenshiAlpha(dist, curve);
             mul = vec3(1.0 - alpha);
@@ -1087,7 +1092,7 @@ static class AtmosphereShaders
             if (!kenshi) return physical;
 
             float curve;
-            vec3 own = vec3(1.0 - atmoKenshiAlpha(dist, curve));
+            vec3 own = uAtmoVolume.x > 0.5 ? atmoVolumeTransmittance(ray, dist) : vec3(1.0 - atmoKenshiAlpha(dist, curve));
             return uAtmoAltitude.x <= 0.0 ? own : mix(own, physical, uAtmoAltitude.x);
         }
         """);

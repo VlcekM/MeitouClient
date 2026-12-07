@@ -55,3 +55,29 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   read the scene's colour. Drawn first it shaded the whole view, also under the ground. **Observed** (one session, paused frame, alternated): 0.10 to 0.22 ms of
   GPU on views with little or no sky, the pictures differ as two frames of the same setting do. `MEITOU_SKY_FIRST=1` draws it first, for comparing. The water's
   reflection keeps its sky first (no depth test).
+
+## Volumetric haze
+
+The Meitou `volhaze` switch (`SkyRenderer.VolumetricHaze`, on; Faithful off; `AtmosphereMedium`, Sky & weather > Haze) replaces the game's flat haze blend with an analytic medium, a port
+of KenshiNative's `volfog` (`fx_vol_medium_ps`, `kn_vol_distance.hlsl` in KenshiNative's Vulkan shaders, GPL-3.0; the parameters are the preset
+`Pipi.knpreset` `[volfog]`). It runs wherever `atmoKenshiHaze`, `atmoKenshiHazeCoefficients` and `atmoTransmittance` run (every world shader, the grass's
+vertices, the passes that read the haze's transmittance), per fragment, with no froxels or temporal filtering, on Vulkan and Metal (same GLSL; the Metal
+side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
+
+- **Shape (Verified against KN's source).** The aerosol is spread along the view where the game's fog puts it: none nearer than the ramp's start (0.06 D), all of
+  it by its end (0.6 D), its transmittance exactly `1 - ramp`; the weather's is the game's ease reaching `fogColour.a` at `1 / fogDensity` (the fog is a veil of that
+  cover, the haze alone the rest). Rayleigh air (sea-level extinction 5.5e-7, 1.29e-6, 3.15e-6 per unit, scale height 84000 units) rides along. Per ray, four
+  Gauss-Legendre nodes a piece (at most three pieces), closed-form ends.
+- **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`), its own glow (g 0.98); `rays` (8, reach 500, g 0.98) add its
+  sunlight on top as a look. Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
+  times the disc's share above the horizon.
+- **Colour.** The sky light is solved per direction so the medium has the game's fog colour K (`hazeTarget` at D along the ray, the horizon ray below the horizon,
+  mixed with `horizonClouds`) at D, the glow capped to fit under K with one factor; the weather branch is solved so the mix is K eased into the weather colour. So the far
+  colour is the game's and only the shape and the glow differ.
+- **Not ported.** The traced sun-share (shafts), the storm's clumps, the lamps' shafts, the sky pixels (SkyX's dome already draws the air; the near dust's glow over the sky is not drawn),
+  the water-plane distance rules. The haze strength (`uAtmoAltitude.y`, Meitou 0.93, KN 1) scales the ramp as before.
+- **Cost (Observed).** 2560 x 1440, `--fps-limit 0`, Howler Maze at 9:35, Meitou High-like settings, `gpu-times 400`, alternated off/on five times each after the GPU clocks settled:
+  7.39 / 7.35 / 7.36 / 7.40 / 7.32 / 7.28 / 7.35 / 7.39 / 7.39 / 7.29 ms total; no cost above the noise (about 0.1 ms).
+- **Against the original + KN (Observed, Howler Maze, 9:35, same camera as the comparison scene).** On against off, linear luminance per screen band: sky 1.00, far hills and lake 1.04 to 1.21,
+  mid ground 1.02 to 1.03, near ground 1.00 to 1.01. By the formulas the medium cannot lift ground nearer than the ramp by more than the near dust's opacity (about 1 % per 300 units), so the
+  original + KN's x1.3 near lift is not this medium (see the report that came with the change).

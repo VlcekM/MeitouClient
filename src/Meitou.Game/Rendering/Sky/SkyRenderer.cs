@@ -671,6 +671,12 @@ public sealed unsafe class SkyRenderer : IDisposable
     public bool MeitouHaze { get; set; } = true;
 
     /// <summary>
+    /// The Meitou <c>volhaze</c> switch: the game's haze as the volumetric medium (<see cref="AtmosphereMedium"/>, docs/render-sky.md "Volumetric haze"); Faithful is
+    /// the game's flat blend. Needs <see cref="KenshiHaze"/>.
+    /// </summary>
+    public bool VolumetricHaze { get; set; } = true;
+
+    /// <summary>
     /// The viewer's haze strength (not the game's; 1 = the game's haze): scales how far the atmosphere haze is blended in (the game's ramp, or the
     /// physical haze's amount), not the weather's fog.
     /// </summary>
@@ -1321,6 +1327,27 @@ public sealed unsafe class SkyRenderer : IDisposable
     }
 
     /// <summary>
+    /// <c>uAtmoVolume</c>: the volumetric haze's switch and its glows (<see cref="AtmosphereMedium"/>).
+    /// </summary>
+    Vector4 VolumeUniform() => new(VolumetricHaze && KenshiHaze ? 1f : 0f, AtmosphereMedium.NearDust, AtmosphereMedium.HazeGlow, AtmosphereMedium.NearGlow);
+
+    /// <summary>
+    /// <c>uAtmoVolumeRays</c>: the light rays' strength, glow and reach, and 1 / the aerosol's scale height.
+    /// </summary>
+    static Vector4 VolumeRaysUniform() =>
+        new(AtmosphereMedium.Rays, AtmosphereMedium.RaysGlow, AtmosphereMedium.RaysReach, 1f / AtmosphereMedium.ScaleHeight);
+
+    /// <summary>
+    /// <c>uAtmoVolumeWeather</c>: the weather aerosol's albedo (the fog colour, at most <see cref="AtmosphereMedium.MaxAlbedo"/>) and the sun's light scale.
+    /// </summary>
+    Vector4 VolumeWeatherUniform()
+    {
+        var rgb = FogInput?.Colour ?? Weather.FogColour;
+        var albedo = Vector3.Clamp(rgb, Vector3.Zero, new Vector3(AtmosphereMedium.MaxAlbedo));
+        return new Vector4(albedo, AtmosphereMedium.SunScale);
+    }
+
+    /// <summary>
     /// Publishes the atmosphere to the frame globals (docs/renderer-native.md 4.3): the uniform values (what the GL <c>Apply</c> set on a program),
     /// and the three textures, natively (phase 8 stage 2; before, the GL texture units <c>BindUnits</c> bound them to). Both appear once the sky has
     /// a state (<see cref="Prepare(Vector3, float, float)"/>), as the GL code set them from then on; before that the readers get the stand-in. A
@@ -1349,6 +1376,9 @@ public sealed unsafe class SkyRenderer : IDisposable
         g.PublishUniform("uAtmoAltitude", () => Published().Altitude, Valid);
         g.PublishUniform("uAtmoMaps", () => Published().Maps, Valid);
         g.PublishUniform("uAtmoNight", () => Published().Night, Valid);
+        g.PublishUniform("uAtmoVolume", VolumeUniform, Valid);
+        g.PublishUniform("uAtmoVolumeRays", VolumeRaysUniform, Valid);
+        g.PublishUniform("uAtmoVolumeWeather", VolumeWeatherUniform, Valid);
         g.PublishUniform("uLightModel", () => LightModel.Uniform);
         g.PublishUniform("uAtmoCloud", CloudShadowUniform, Valid);
         g.PublishUniform("uAtmoCloudWind",

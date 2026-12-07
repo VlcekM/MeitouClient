@@ -273,6 +273,7 @@ static class WorldGpuBuilder
         sky.LitClouds = o.MeitouClouds;
         sky.CloudShadows = o.CloudShadows;
         sky.CloudFog = o.CloudFog;
+        sky.VolumetricHaze = o.VolumetricHaze;
         return gpu;
     }
 

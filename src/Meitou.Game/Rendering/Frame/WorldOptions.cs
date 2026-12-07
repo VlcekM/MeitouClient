@@ -401,6 +401,11 @@ sealed class WorldOptions
     /// </summary>
     public bool CloudFog = true;
 
+    /// <summary>
+    /// The Meitou volhaze switch (default): the game's haze as the volumetric medium (<c>SkyRenderer.VolumetricHaze</c>); false: the game's flat blend.
+    /// </summary>
+    public bool VolumetricHaze = true;
+
     #endregion
 
     #region Weather and effects
@@ -733,7 +738,9 @@ sealed class WorldOptions
     /// <summary>
     /// The Faithful / Meitou switches over the options (for <c>--meitou</c> / <c>--faithful</c>).
     /// </summary>
-    internal static IReadOnlyList<Enhancement> Switches(WorldOptions o) => Enhancements.Create(o.Post, () => o.MeitouHaze, v => o.MeitouHaze = v,
+    internal static IReadOnlyList<Enhancement> Switches(WorldOptions o) =>
+    [
+        .. Enhancements.Create(o.Post, () => o.MeitouHaze, v => o.MeitouHaze = v,
         () => o.MeitouShadows, v => o.MeitouShadows = v, () => o.MeitouRange, v => o.MeitouRange = v,
         () => o.Impostors, v => o.Impostors = v, () => o.MeitouReach, v => o.MeitouReach = v,
         () => o.MeitouWater, v => o.MeitouWater = v, () => o.FoliageLod, v => o.FoliageLod = v, () => o.GiProbes, v => o.GiProbes = v,
@@ -751,7 +758,9 @@ sealed class WorldOptions
         () => o.MeitouBloodSurfaces, v => o.MeitouBloodSurfaces = v,
         () => o.MeitouTracers, v => o.MeitouTracers = v,
         () => o.Chars2, v => o.Chars2 = v,
-        () => o.MeitouFootprints, v => o.MeitouFootprints = v);
+        () => o.MeitouFootprints, v => o.MeitouFootprints = v),
+        .. Enhancements.HazeSwitches(() => o.VolumetricHaze, v => o.VolumetricHaze = v),
+    ];
 
     /// <summary>
     /// The world options from the command line (<see cref="WorldCommandLine.Parse"/>); null for <c>--help</c>.

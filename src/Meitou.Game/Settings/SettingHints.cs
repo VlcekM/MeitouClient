@@ -155,6 +155,7 @@ static class SettingHints
         WorldFrame.LetterboxSwitch => "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera.",
         "Clouds" => "Render clouds with volume and depth.",
         "Cloud shadows" => "Let clouds cast shadows across land and water.",
+        "Volumetric haze" => "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air.",
         "Cloud shadows in fog" => "Fade cloud shadows in fog, so foggy places stay lit.",
         "High Altitude Clouds" => "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies.",
         "Lamp shadows" => "Buildings, rocks and characters block lamp light (needs ray tracing).",

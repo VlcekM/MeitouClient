@@ -128,6 +128,9 @@ static partial class NativeShaders
             uint modTexture3;
             vec4 giRoom[2];
             vec4 lightModel;
+            vec4 atmoVolume;
+            vec4 atmoVolumeRays;
+            vec4 atmoVolumeWeather;
         } frame;
 
         """;
@@ -251,6 +254,7 @@ static partial class NativeShaders
         ["uAtmoLayerClouds"] = "textures2D[frame.atmoLayerClouds]",
         ["uAtmoLayerTile"] = "textures2D[frame.atmoLayerTile]",
         ["uAtmoLayerNormal"] = "textures2D[frame.atmoLayerNormal]",
+        ["uTexFeedbackSeed"] = "frame.texFeedbackSeed",
         ["uAtmoIrradiance"] = "texturesCube[frame.atmoIrradiance]",
         ["uAtmoSpecular"] = "texturesCube[frame.atmoSpecular]",
         ["uAtmoAmbientMap"] = "textures2D[frame.atmoAmbientMap]",
@@ -270,7 +274,7 @@ static partial class NativeShaders
         ["uModTexture0"] = "textures2D[frame.modTexture0]", ["uModTexture1"] = "textures2D[frame.modTexture1]",
         ["uModTexture2"] = "textures2D[frame.modTexture2]", ["uModTexture3"] = "textures2D[frame.modTexture3]",
         ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom", ["uLightModel"] = "frame.lightModel",
-        ["uTexFeedbackSeed"] = "frame.texFeedbackSeed",
+        ["uAtmoVolume"] = "frame.atmoVolume", ["uAtmoVolumeRays"] = "frame.atmoVolumeRays", ["uAtmoVolumeWeather"] = "frame.atmoVolumeWeather",
         ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
         ["uGiDistance"] = "textures2D[frame.giDistance]", ["uGiBase"] = "textures2D[frame.giBase]",
         ["uLightGrid"] = "frame.lightGrid", ["uLightCells"] = "textures2D[frame.lightCells]", ["uLightIndex"] = "textures2D[frame.lightIndex]",
@@ -447,7 +451,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9568)]
+[StructLayout(LayoutKind.Explicit, Size = 9616)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -795,6 +799,21 @@ unsafe struct FrameConstants
     [FieldOffset(9552)] public Vector4 LightModel;
 
     /// <summary>
+    /// <c>uAtmoVolume</c>: the volumetric haze (<c>AtmosphereMedium</c>): x 1 when on, y the near dust's amount, z the haze's glow, w the near dust's glow.
+    /// </summary>
+    [FieldOffset(9568)] public Vector4 AtmoVolume;
+
+    /// <summary>
+    /// <c>uAtmoVolumeRays</c>: x the light rays' strength, y their glow, z their reach, w 1 / the aerosol's scale height.
+    /// </summary>
+    [FieldOffset(9584)] public Vector4 AtmoVolumeRays;
+
+    /// <summary>
+    /// <c>uAtmoVolumeWeather</c>: rgb the weather aerosol's albedo, w the sun's light scale.
+    /// </summary>
+    [FieldOffset(9600)] public Vector4 AtmoVolumeWeather;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -810,6 +829,7 @@ unsafe struct FrameConstants
         ("uAtmoLayerKey", 8912, 16), ("uAtmoLayerKeyDir", 8928, 16), ("uAtmoLayerAmbient", 8944, 16),
         ("uTexFeedbackSeed", 8972, 4),
         ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32), ("uLightModel", 9552, 16),
+        ("uAtmoVolume", 9568, 16), ("uAtmoVolumeRays", 9584, 16), ("uAtmoVolumeWeather", 9600, 16),
     ];
 
     /// <summary>
