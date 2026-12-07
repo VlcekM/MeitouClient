@@ -101,6 +101,43 @@ public class AnimalTests(ITestOutputHelper output)
         Assert.Equal([("Animal Skin", 1, true), ("Animal Teeth", 4, true), ("Raw Meat", 3, true)], death);
     }
 
+    /// <summary>
+    /// A healthy animal's self healing keeps pace with its growing maximum health at normal simulation steps.
+    /// </summary>
+    [Theory]
+    [InlineData(Bonedog)]
+    [InlineData(BeakThing)]
+    [InlineData(Megaraptor)]
+    public void Natural_growth_does_not_leave_healthy_animals_with_accumulating_wounds(string animalId)
+    {
+        var db = Db();
+        var record = db.Find(animalId)!;
+        var animal = AnimalData.From(record)!;
+        var (race, stats, medical) = new BodyFactory(db).Create(Race(db, record), record, 1, 2, age: 0.5f);
+        var context = new MedicalContext(GameConstants.FromDatabase(db), BodyOptions.Default, race)
+        {
+            Toughness = stats.Toughness, Strength = stats.Strength, HasStats = false,
+            BudgetSeconds = 1f / 30,
+        };
+        Assert.True(race.SelfHealing);
+        float initialMaximum = medical.Parts[0].MaxHp;
+
+        for (int step = 0; step < 1800; step++)
+        {
+            stats.Scale += animal.AgePerSecond / 30;
+            medical.SetAnimalBody(animal.Scale(stats.Scale), animal.HpMult);
+            medical.Tick(1f / 30, context);
+        }
+
+        Assert.True(stats.Scale > 0.5f);
+        Assert.True(medical.Parts[0].MaxHp > initialMaximum);
+        foreach (var part in medical.Parts)
+        {
+            output.WriteLine($"{record.Name} {part.Template.Name}: {part.Flesh} / {part.MaxHp}");
+            Assert.InRange(part.MaxHp - part.Flesh, 0, 0.1f);
+        }
+    }
+
     static (SimWorld World, StandardSystemSet Systems, PopulationSystem Population) Make(PopulationData data)
     {
         var walk = new OpenGroundWalkability((_, _) => 300);
