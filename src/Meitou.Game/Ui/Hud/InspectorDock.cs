@@ -13,7 +13,8 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// Bottom-left native Meitou HUD Inspector dock (<c>428 x 248</c> logical units).
 /// Renders Character mode (bounty/status badge, expandable Stats &amp; Vitals drawer, parchment header with optional katana ornament,
-/// left state/stats with two-lane deltas and 2px XP hairlines, right Rib Cage or Clean Bars medical rows) and Building / World-Object mode.
+/// left state/stats with two-lane deltas and 2px XP hairlines, right Rib Cage or Clean Bars medical rows)
+/// and, while a building is selected, its panel instead (<see cref="BuildingInspector"/>).
 /// Tracks its live top edge so <see cref="PlayerInterface.OwnWindowAnchor"/> keeps building windows cleanly docked above it.
 /// </summary>
 internal sealed class InspectorDock
@@ -43,7 +44,7 @@ internal sealed class InspectorDock
     /// <summary>
     /// Logical width of the left stats column inside the body.
     /// </summary>
-    const float LeftColumnWidth = 192f;
+    internal const float LeftColumnWidth = 192f;
 
     /// <summary>
     /// Exact normalized (top, height) spans of the 9 transparent bar holes inside the cropped <c>272x240</c> rib-cage texture
@@ -68,6 +69,11 @@ internal sealed class InspectorDock
     readonly List<PlayerInterface.MedicalRow> _medicalRows = new(12);
 
     /// <summary>
+    /// The Building / World-Object mode, drawn instead of the character's while a building is selected.
+    /// </summary>
+    readonly BuildingInspector _building = new();
+
+    /// <summary>
     /// Live top Y coordinate (framebuffer pixels) of the inspector stack, including open drawer or bounty badge.
     /// </summary>
     public float LiveTopY { get; private set; }
@@ -89,8 +95,9 @@ internal sealed class InspectorDock
     {
         if (!placement.Visible) return;
 
-        var lead = player.Lead();
-        if (lead is null)
+        var building = player.BuildingSelection.BuildingFocus();
+        var lead = building is null ? player.Lead() : null;
+        if (building is null && lead is null)
         {
             LastBounds = default;
             LiveTopY = viewportH;
@@ -111,11 +118,8 @@ internal sealed class InspectorDock
         var headR = new UiRect(bounds.X, bounds.Y, bounds.Width, headH);
         var bodyR = new UiRect(bounds.X, bounds.Y + headH + gap, bounds.Width, BodyHeight * s);
 
-        float fullDrawerH = 114f * s;
-        bool dropDown = headR.Y < fullDrawerH + 20f * s && (viewportH - (bodyR.Y + bodyR.Height)) > headR.Y;
-
-        DrawCharacterExtras(canvas, player, lead, headR, bodyR, s, dropDown);
-        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, katanaDecor, dropDown, drawModSections);
+        if (building is not null) _building.Draw(canvas, player, building, headR, bodyR, s, drawModSections);
+        else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, katanaDecor, drawModSections);
 
         canvas.Scale = prevScale;
     }
@@ -123,6 +127,19 @@ internal sealed class InspectorDock
     #endregion
 
     #region Character Mode
+
+    /// <summary>
+    /// Draws the lead character's header, body and Stats &amp; Vitals drawer.
+    /// </summary>
+    void DrawCharacter(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect headR, UiRect bodyR, float s, float viewportH,
+        bool cleanBars, bool katanaDecor, Action<UiRect, bool>? drawModSections)
+    {
+        float fullDrawerH = 114f * s;
+        bool dropDown = headR.Y < fullDrawerH + 20f * s && (viewportH - (bodyR.Y + bodyR.Height)) > headR.Y;
+
+        DrawCharacterExtras(canvas, player, lead, headR, bodyR, s, dropDown);
+        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, katanaDecor, dropDown, drawModSections);
+    }
 
     /// <summary>
     /// Draws the optional floating Bounty/Status badge and expandable Stats &amp; Vitals drawer,
@@ -466,7 +483,7 @@ internal sealed class InspectorDock
     /// <summary>
     /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>.
     /// </summary>
-    static MedicalBarSpec ToSpec(PlayerInterface.MedicalRow row)
+    internal static MedicalBarSpec ToSpec(PlayerInterface.MedicalRow row)
     {
         float wearCap = row.Red > 0.001f ? Math.Clamp(1f - row.Red, 0f, 1f) : 0f;
         string rate = row.Arrows.Trim();
@@ -495,7 +512,7 @@ internal sealed class InspectorDock
     /// <summary>
     /// Formats a plain tooltip or structured key-value tooltip rows into a newline/tab string for <see cref="TooltipRuntime"/>.
     /// </summary>
-    static string? FormatTooltip(string? text, IReadOnlyList<(string Key, string Value)>? rows)
+    internal static string? FormatTooltip(string? text, IReadOnlyList<(string Key, string Value)>? rows)
     {
         if (rows is { Count: > 0 })
         {
