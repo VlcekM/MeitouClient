@@ -256,8 +256,9 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
 
         if (_jobs.Count > 0) SkinAndFit(builds, people);
         PlanLight(people);
-        _surfels.Build();
+        _surfels.Build(_frame);
         _surfels.Evict(_frame);
+        _surfels.ReadCounts(_frame);
         Evict();
     }
 
@@ -545,13 +546,13 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
                 List = map.ListAddress,
                 Count = map.CountAddress,
                 Light = entry.LightAt[i],
-                Bound = (uint)map.Bound,
+                Bound = (uint)map.Slots,
                 BoneBase = c.BoneBase,
                 MorphBase = part.MorphBase,
                 Flags = part.Flags,
                 First = (uint)_gatherSlots,
             });
-            _gatherSlots += map.Bound;
+            _gatherSlots += map.Slots;
 
             int corners = entry.Pieces[i].Triangles * 3;
             _expandJobs.Add(new CharacterLightShaders.ExpandJob

@@ -75,13 +75,15 @@ static class CharacterLightShaders
     #region Jobs
 
     /// <summary>
-    /// A part's surfels: the vertices its coarsest level's triangles use (the level the reductions end at; the full mesh where it has none).
+    /// A part's surfels: the vertices its coarsest level's triangles use, the level with the fewest indices (a character part's levels are the
+    /// generated reductions, then the file's own levels, which can be finer than the last reduction; the full mesh where it has none).
     /// </summary>
     public static int SurfelLevel(GpuObjectPart group)
     {
-        for (int level = group.Count.Length - 1; level > 0; level--)
-            if (group.Count[level] > 0) return level;
-        return 0;
+        int best = 0;
+        for (int level = 1; level < group.Count.Length; level++)
+            if (group.Count[level] > 0 && group.Count[level] < group.Count[best]) best = level;
+        return best;
     }
 
     /// <summary>
@@ -100,24 +102,26 @@ static class CharacterLightShaders
     }
 
     /// <summary>
-    /// How many frames apart a character's surfels are gathered, by its size on the screen (its sphere's radius over its distance): every frame
-    /// from a twentieth of the view's height, then every 2, 4 and 8 as it halves, four times as rarely while its pose is held. A still scene
-    /// gathers the same light each time, so a longer wait only delays what moves.
+    /// How many frames apart a character's surfels are gathered, by its size on the screen (its sphere's radius over the distance to its centre;
+    /// <paramref name="distance"/> is to the sphere's surface): every frame from 0.35 (a close-up), then every 2, 4 and 8 as it halves, four times
+    /// as rarely while its pose is held. The light is fixed to the surface, so a wait only delays how it follows a change of pose or place.
     /// </summary>
     public static int Period(float radius, float distance, bool held)
     {
-        float size = radius / MathF.Max(distance, radius);
-        int period = size > 0.05f ? 1 : size > 0.025f ? 2 : size > 0.0125f ? 4 : 8;
+        float size = radius / (MathF.Max(distance, 0) + radius);
+        int period = size > 0.35f ? 1 : size > 0.175f ? 2 : size > 0.09f ? 4 : 8;
         return held ? period * 4 : period;
     }
 
     /// <summary>
     /// Whether the character with <paramref name="key"/> gathers in <paramref name="frame"/>: never gathered, or its turn of <paramref name="period"/>
-    /// (characters spread over the frames by their key).
+    /// (characters spread over the frames by a hash of their key: keys share their low bits, which put a crowd on the same frames).
     /// </summary>
-    public static bool Due(long key, long frame, long gathered, int period) =>
-        gathered < 0 || (frame - gathered >= period && ((frame + key) & (period - 1)) == 0) || frame - gathered >= 2 * period;
-
+    public static bool Due(long key, long frame, long gathered, int period)
+    {
+        long turn = (long)(((ulong)key * 0x9E3779B97F4A7C15UL) >> 56);
+        return gathered < 0 || (frame - gathered >= period && ((frame + turn) & (period - 1)) == 0) || frame - gathered >= 2 * period;
+    }
     /// <summary>
     /// The map kernels' push constants.
     /// </summary>

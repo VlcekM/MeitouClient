@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Rendering.Objects;
@@ -7,7 +8,8 @@ namespace Meitou.Game.Rendering.Gi;
 
 /// <summary>
 /// Each traced part's surfel map on Vulkan (<see cref="CharacterLightShaders.SurfelList"/>, <see cref="CharacterLightShaders.SurfelWeights"/>):
-/// made on the GPU the first frame a part is traced, a few a frame, kept while the part is traced and some time after. Render thread only.
+/// made on the GPU the first frame a part is traced, a few a frame, kept while the part is traced and some time after; each map's surfel count
+/// read back once its frame is done, so the gather dispatches its surfels, not their bound. Render thread only.
 /// </summary>
 sealed unsafe class CharacterSurfels : IDisposable
 {
@@ -50,6 +52,16 @@ sealed unsafe class CharacterSurfels : IDisposable
         /// Whether its kernels are recorded (they run before anything later in the frame reads it).
         /// </summary>
         public bool Ready;
+
+        /// <summary>
+        /// Its surfels, once read back (-1 before: <see cref="Bound"/> stands in).
+        /// </summary>
+        public int Surfels = -1;
+
+        /// <summary>
+        /// The surfel slots a gather dispatches for it: its surfels once known, else its bound.
+        /// </summary>
+        public int Slots => Surfels >= 0 ? Math.Min(Surfels, Bound) : Bound;
 
         /// <summary>
         /// The frame it was last asked for.
@@ -103,6 +115,11 @@ sealed unsafe class CharacterSurfels : IDisposable
     readonly List<GpuObjectPart> _stale = [];
 
     /// <summary>
+    /// The surfel counts copied out of the maps made in one frame, read once that frame is done: the buffer, its maps in order, the frame.
+    /// </summary>
+    readonly List<(IGpuReadback Buffer, Map[] Maps, long Frame)> _counts = [];
+
+    /// <summary>
     /// Compiles the kernels.
     /// </summary>
     public CharacterSurfels(GpuContext ctx)
@@ -141,19 +158,50 @@ sealed unsafe class CharacterSurfels : IDisposable
     /// <summary>
     /// The next maps asked for made, at most <see cref="BuildsAFrame"/>.
     /// </summary>
-    public void Build(CommandList cmd)
+    public void Build(CommandList cmd, long frame)
     {
         int count = Math.Min(BuildsAFrame, _pending.Count);
+        var made = new Map[count];
         cmd.BeginLabel("character surfel maps");
-        for (int i = 0; i < count; i++) Make(cmd, _pending[i], _maps[_pending[i]]);
+        for (int i = 0; i < count; i++) made[i] = Make(cmd, _pending[i], _maps[_pending[i]]);
+        CopyCounts(cmd, made, frame);
         cmd.EndLabel();
         _pending.RemoveRange(0, count);
     }
 
     /// <summary>
+    /// The new maps' surfel counts copied to a readback buffer, read by <see cref="ReadCounts"/> once the frame is done.
+    /// </summary>
+    void CopyCounts(CommandList cmd, Map[] made, long frame)
+    {
+        var buffer = _ctx.CreateReadback((ulong)made.Length * 4, "character surfel counts");
+        for (int i = 0; i < made.Length; i++)
+            cmd.CopyBuffer(made[i].Buffer.Handle, buffer.Handle, new GpuBufferCopy(0, (ulong)i * 4, 4));
+        cmd.Barrier(BarrierBatch.Full);
+        _counts.Add((buffer, made, frame));
+    }
+
+    /// <summary>
+    /// The surfel counts of the maps made in frames now done (the frames in flight and one more after).
+    /// </summary>
+    public void ReadCounts(long frame)
+    {
+        for (int k = _counts.Count - 1; k >= 0; k--)
+        {
+            var (buffer, maps, made) = _counts[k];
+            if (frame - made <= _ctx.FramesInFlight) continue;
+
+            var words = MemoryMarshal.Cast<byte, uint>(buffer.Read(0, (ulong)maps.Length * 4));
+            for (int i = 0; i < maps.Length; i++) maps[i].Surfels = (int)words[i];
+            buffer.Dispose();
+            _counts.RemoveAt(k);
+        }
+    }
+
+    /// <summary>
     /// One map: its words cleared, its surfels listed, then each vertex's entry.
     /// </summary>
-    void Make(CommandList cmd, GpuObjectPart group, Map map)
+    Map Make(CommandList cmd, GpuObjectPart group, Map map)
     {
         int level = CharacterLightShaders.SurfelLevel(group);
         var push = new CharacterLightShaders.MapPush
@@ -172,6 +220,7 @@ sealed unsafe class CharacterSurfels : IDisposable
         Run(cmd, _weights, _weightsPipeline, map, push, push.VertexCount);
         cmd.Barrier(BarrierBatch.Full);
         map.Ready = true;
+        return map;
     }
 
     /// <summary>
@@ -212,8 +261,10 @@ sealed unsafe class CharacterSurfels : IDisposable
     public void Dispose()
     {
         foreach (var map in _maps.Values) map.Buffer.Dispose();
+        foreach (var (buffer, _, _) in _counts) buffer.Dispose();
         _maps.Clear();
         _pending.Clear();
+        _counts.Clear();
         _ctx.Shaders.Dispose(_list);
         _ctx.Shaders.Dispose(_weights);
     }

@@ -49,6 +49,16 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
         public bool Ready;
 
         /// <summary>
+        /// Its surfels, once read back (-1 before: <see cref="Bound"/> stands in).
+        /// </summary>
+        public int Surfels = -1;
+
+        /// <summary>
+        /// The surfel slots a gather dispatches for it: its surfels once known, else its bound.
+        /// </summary>
+        public int Slots => Surfels >= 0 ? Math.Min(Surfels, Bound) : Bound;
+
+        /// <summary>
         /// The frame it was last asked for.
         /// </summary>
         public long LastUsed;
@@ -90,6 +100,11 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
     readonly List<GpuObjectPart> _stale = [];
 
     /// <summary>
+    /// The surfel counts copied out of the maps made in one update, read once its frame is done: the shared buffer, its maps in order, the update.
+    /// </summary>
+    readonly List<(MTLBuffer Buffer, Map[] Maps, long Frame)> _counts = [];
+
+    /// <summary>
     /// <paramref name="group"/>'s map once it is made (null before: asked for, made in a coming <see cref="Build"/>).
     /// </summary>
     public Map? For(GpuObjectPart group, int vertices, long frame)
@@ -112,16 +127,48 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
     /// <summary>
     /// The next maps asked for made, at most <see cref="BuildsAFrame"/>.
     /// </summary>
-    public void Build()
+    public void Build(long frame)
     {
         if (_pending.Count == 0) return;
 
         Make();
         int count = Math.Min(BuildsAFrame, _pending.Count);
+        var made = new Map[count];
         var cmd = (MetalCommandList)ctx.BeginNative("character surfel maps");
-        for (int i = 0; i < count; i++) Make(cmd, _pending[i], _maps[_pending[i]]);
+        for (int i = 0; i < count; i++) made[i] = Make(cmd, _pending[i], _maps[_pending[i]]);
+        CopyCounts(cmd, made, frame);
         ctx.EndNative(cmd);
         _pending.RemoveRange(0, count);
+    }
+
+    /// <summary>
+    /// The new maps' surfel counts copied to a shared buffer, read by <see cref="ReadCounts"/> once the frame is done.
+    /// </summary>
+    void CopyCounts(MetalCommandList cmd, Map[] made, long frame)
+    {
+        var buffer = ctx.Device.NewBuffer((ulong)made.Length * 4, MTLResourceOptions.ResourceStorageModeShared);
+        buffer.Label = (NSString)"metal character surfel counts";
+        var blit = cmd.OpenBlit();
+        for (int i = 0; i < made.Length; i++) blit.CopyFromBuffer(made[i].Buffer, 0, buffer, (ulong)i * 4, 4);
+        cmd.EndBlit();
+        _counts.Add((buffer, made, frame));
+    }
+
+    /// <summary>
+    /// The surfel counts of the maps made in updates now done (the frames in flight and one more after).
+    /// </summary>
+    public void ReadCounts(long frame)
+    {
+        for (int k = _counts.Count - 1; k >= 0; k--)
+        {
+            var (buffer, maps, made) = _counts[k];
+            if (frame - made <= MetalContext.FrameRingDepth) continue;
+
+            var words = new ReadOnlySpan<uint>((void*)buffer.Contents, maps.Length);
+            for (int i = 0; i < maps.Length; i++) maps[i].Surfels = (int)words[i];
+            buffer.Dispose();
+            _counts.RemoveAt(k);
+        }
     }
 
     /// <summary>
@@ -148,7 +195,7 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
     /// <summary>
     /// One map: its words cleared, its surfels listed, then each vertex's entry (an encoder each: the next reads what the last wrote).
     /// </summary>
-    void Make(MetalCommandList cmd, GpuObjectPart group, Map map)
+    Map Make(MetalCommandList cmd, GpuObjectPart group, Map map)
     {
         int level = CharacterLightShaders.SurfelLevel(group);
         var vertices = ctx.BufferAt(group.Vertices.Handle);
@@ -168,6 +215,7 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
         Run(cmd, _list, map, push, push.IndexCount, sources);
         Run(cmd, _weights, map, push, push.VertexCount, sources);
         map.Ready = true;
+        return map;
     }
 
     /// <summary>
@@ -208,7 +256,9 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
     public void Dispose()
     {
         foreach (var map in _maps.Values) map.Buffer.Dispose();
+        foreach (var (buffer, _, _) in _counts) buffer.Dispose();
         _maps.Clear();
         _pending.Clear();
+        _counts.Clear();
     }
 }

@@ -524,8 +524,9 @@ sealed unsafe class TracedCharacters : IDisposable
         else if (_shown.Count > 0) Stamp((CommandList)open(), 1);
 
         PlanLight(people, frame);
-        if (_surfels.HasWork) _surfels.Build((CommandList)open());
+        if (_surfels.HasWork) _surfels.Build((CommandList)open(), frame);
         _surfels.Evict(frame);
+        _surfels.ReadCounts(frame);
         Evict(frame);
     }
 
@@ -962,13 +963,13 @@ sealed unsafe class TracedCharacters : IDisposable
                 List = map.ListAddress,
                 Count = map.CountAddress,
                 Light = entry.LightAt[i],
-                Bound = (uint)map.Bound,
+                Bound = (uint)map.Slots,
                 BoneBase = c.BoneBase,
                 MorphBase = part.MorphBase,
                 Flags = part.Flags,
                 First = (uint)_gatherSlots,
             });
-            _gatherSlots += map.Bound;
+            _gatherSlots += map.Slots;
             _expandJobs.Add(new CharacterLightShaders.ExpandJob
             {
                 Traced = g.VertexAddress,
