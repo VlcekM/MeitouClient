@@ -173,14 +173,26 @@ public sealed partial class DialogueSystem
             // Carrying nobody it is the value's negation (value 0 true); carrying someone only value 1 can pass (FUN_140676950 case 0x2e).
             case 46:
                 return Cold(world, s.Carrying) is not { } carried ? !b
-                : b && carried is { Medical.Dead: false,
-                    NpcClass: FundamentalType.Adventurer or FundamentalType.Bandit or FundamentalType.Slave or FundamentalType.Civilian }
-                    && !HandedTo(world, me, s.Carrying);
+                : b && CanOfferBody(world, me, s.Carrying, carried);
             case 47: return Num2(dc, s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0);
             case 63: return Bool(dc, s.IsImprisoned && s.InWhat is { } cage && world.Fixtures.Find(cage)?.Lock is { EffectivelyLocked: true });
             case 66: return Bool(dc, s.IsPlayer && world.Player.Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
             default: return Bool(dc, false);
         }
+    }
+
+    /// <summary>
+    /// DC 46's carried body: a living eligible class that the buyer does not regard as an enemy (FUN_1405a0f10, docs/game/dialogue.md
+    /// "Conditions"), including temporary squad-memory hostility. Meitou also refuses a body already awaiting this buyer's handover.
+    /// </summary>
+    bool CanOfferBody(World world, CharacterId buyer, CharacterId id, CharacterCold body)
+    {
+        bool eligible = body is { Medical.Dead: false,
+            NpcClass: FundamentalType.Adventurer or FundamentalType.Bandit or FundamentalType.Slave or FundamentalType.Civilian };
+        if (!eligible) return false;
+        if (!world.Characters.TryResolveNext(buyer, out int slot) || world.Characters.Cold(slot) is not { } cold) return false;
+
+        return !CharacterFacts.RegardsEnemy(world, Memory, _data.Relations, slot, cold, id.Slot, body) && !HandedTo(world, buyer, id);
     }
 
     /// <summary>
