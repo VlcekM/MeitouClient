@@ -1403,7 +1403,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (door is { } outside) slotPos = outside;
 
         // A slot with no surface on the leader's floor: the follower aims at the leader itself (see OffLeadersFloor).
-        if (!shutOut && OffLeadersFloor(world.Walkability, slotPos, aimHeight)) slotPos = leadAt;
+        if (!shutOut && OffLeadersFloor(world.Walkability, slotPos, lead.Position)) slotPos = leadAt;
 
         // A leader on another storey (the Hub Storm House's roof above it): the follower's own floor under its slot would be "there", so it
         // takes a path to the leader itself, on the leader's floor, and the climb counts in its distance (engine choice; the original's
@@ -1432,13 +1432,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether a follower's slot has no surface within <see cref="FloorSlack"/> of the leader's floor (<paramref name="floorY"/>), the test the
+    /// Whether a follower's slot has no surface within <see cref="FloorSlack"/> of the leader's interior floor, the test the
     /// other-storey rule makes (engine choice). A slot over a lab's shaft beside its ramp had its path end on the level below, 31 down: the follower
     /// walked down until the leader counted as on another storey, climbed back towards it and turned again, and the squad jostled on the ramp for
-    /// good; steering straight at the slot, one walked off the ramp's edge (<b>Observed</b>, #2051's save, the Ancient Lab's ramp).
+    /// good; steering straight at the slot, one walked off the ramp's edge (<b>Observed</b>, #2051's save, the Ancient Lab's ramp). Outdoor slopes
+    /// keep their slots: a terrain height difference is not another storey (#2125).
     /// </summary>
-    static bool OffLeadersFloor(IWalkability walk, Vector2 slot, float floorY) =>
-        MathF.Abs(walk.GroundHeight(slot.X, slot.Y, floorY) - floorY) > FloorSlack;
+    static bool OffLeadersFloor(IWalkability walk, Vector2 slot, Vector3 leader)
+    {
+        bool offFloor = MathF.Abs(walk.GroundHeight(slot.X, slot.Y, leader.Y) - leader.Y) > FloorSlack;
+        return offFloor && walk.InteriorNear(leader, FloorSlack) is not null;
+    }
 
     /// <summary>
     /// A plain follower keeps its drawn distance from the target, on its own side or behind the target when they coincide.

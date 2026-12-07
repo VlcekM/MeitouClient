@@ -368,10 +368,14 @@ House roof storey, stood "Following leader" on the floors below). Engine choice:
 ends on the surface there within reach of that height, else on the surface nearest it, never on the follower's own level (**Observed**, #1951,
 #1981: resolved from the follower's height, guards' slots in or beside Slave Master Haga's sunken house, one over no navmesh, were taken on the
 ground above it, and the guards ran up and down the ramp outside, the 20 test flipping at its top). Engine choice: a slot whose surface there
-(`GroundHeight` from the leader's height) is over 20 off the leader's height is replaced by the leader's position (`MovementSystem.OffLeadersFloor`)
+(`GroundHeight` from the leader's height) is over 20 off the leader's height is replaced by the leader's position only when the leader stands on an
+interior navmesh (`InteriorNear`, reach 20; `MovementSystem.OffLeadersFloor`)
 (**Observed**, #2051's save, the Ancient Lab's ramp beside its shaft: a slot over the shaft had its path end on the level 31 below, within the goal's
 40 slack; followers walked down until the 20 test sent them back up, and the squad jostled on the ramp for good; one steering straight at the slot
 walked off the ramp's edge and stood on the level below, under its leader).
+Outdoor slopes keep their formation slots: **Verified** (`MovementTests`), rising and falling terrain preserve caravan spacing while another
+building floor still redirects to the leader. **Observed** (#2125's save, real-navmesh headless replay, 1161 ticks): four Merchant Nomads followers
+clustered 12..19 units from the leader with the unqualified height test; with the interior check they keep their places 271..382 behind it.
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
