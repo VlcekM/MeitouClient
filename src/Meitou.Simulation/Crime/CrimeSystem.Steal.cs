@@ -344,10 +344,14 @@ public sealed partial class CrimeSystem
     }
 
     /// <summary>
-    /// The steal roll's p out of a container (<see cref="StealChance"/>) and its watcher <paramref name="w"/> (-1: none, p 1).
+    /// The steal roll's p out of a container (<see cref="StealChance"/>) and its watcher <paramref name="w"/> (-1 and p 1 with no watcher or a
+    /// down thief, including one being carried).
     /// </summary>
     static float ContainerChance(World world, int thief, CharacterCold c, StealSource container, out int w)
     {
+        w = -1;
+        if (CharacterFacts.Down(c)) return 1;
+
         var table = world.Characters;
         w = Watcher(world, thief, container);
         if (w < 0) return 1;
@@ -409,11 +413,11 @@ public sealed partial class CrimeSystem
     /// The pending crime a take out of another faction's character sets (<b>Verified</b> call sites): a right click (<c>FUN_140713d20</c>) Theft from
     /// an owner not down, Looting from a down one unless the loot is allowed (<see cref="IsLootTheft"/>); a drag (<c>FUN_140715560</c>) Theft from a
     /// down owner unless allowed, Looting from one not down; a give (<c>FUN_140712490</c>) Theft. Down is the game's <c>isDown</c>: unconscious or
-    /// dead, playing dead included. Null: no crime.
+    /// dead, playing dead or carried (<see cref="CharacterFacts.Down"/>). Null: no crime.
     /// </summary>
     public static CrimeCode? TakeCode(World world, CharacterCold thief, CharacterCold owner, TakeKind kind)
     {
-        bool down = owner.Medical?.Incapacitated == true;
+        bool down = CharacterFacts.Down(owner);
         return kind switch
         {
             TakeKind.Give => CrimeCode.Theft,
@@ -499,13 +503,13 @@ public sealed partial class CrimeSystem
 
     /// <summary>
     /// The pickpocket roll's p (<see cref="Pickpocket"/>): 1.1 x thievery / 100, x0.75 for an equipped <paramref name="item"/>, x0.75 again for
-    /// equipped armour; null when the owner does not watch.
+    /// equipped armour; null when the owner does not watch or the thief is down, including one being carried.
     /// </summary>
     static float? PickpocketChance(CharacterCold c, CharacterCold o, Items.ItemInstance? item)
     {
         bool watches = o.Medical is not { Dead: true } && !(o.Medical is { Unconscious: true, PlayingDead: false })
             && o.CarriedBy.IsNone && !o.IsImprisoned
-            && c.Medical is not { Incapacitated: true };
+            && !CharacterFacts.Down(c);
         if (!watches) return null;
 
         float p = 1.1f * Thievery(c) * 0.01f;

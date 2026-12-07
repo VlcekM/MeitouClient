@@ -59,6 +59,14 @@ public sealed class SavedMember
     /// </summary>
     public MedicalState? Medical { get; set; }
     /// <summary>
+    /// Whether the member is dead, using its saved record until a medical state has been built.
+    /// </summary>
+    internal bool IsDead => Dead || (Medical?.Dead ?? Source.Medical?.Bools.GetValueOrDefault("dead") == true);
+    /// <summary>
+    /// Whether the member is knocked out, using its saved record until a medical state has been built.
+    /// </summary>
+    internal bool Unconscious => Medical?.Unconscious ?? Source.Medical?.Bools.GetValueOrDefault("unconcious") == true;
+    /// <summary>
     /// Its inventory when its platoon left the world (null: the save's).
     /// </summary>
     public Inventory? Inventory { get; set; }
