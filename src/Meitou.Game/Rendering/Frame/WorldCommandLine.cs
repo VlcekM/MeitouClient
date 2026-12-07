@@ -29,6 +29,7 @@ static class WorldCommandLine
           --monitor <n>                                  open the window on monitor n (1-based)
           --headless                                     no window, swapchain or presentation: the interactive loop draws into an offscreen picture of --size (default 1920x1080), 30 fps unless --fps-limit; no sound; for the control channel (--control-dir) and its screenshot command; env MEITOU_HEADLESS=1
           --windowed                                     a bordered window: the --size asked, else maximized (default: borderless full screen; Alt+Enter toggles)
+          --background                                   start behind the other windows without taking the focus (full screen waits until the window first gets the focus)
           --no-objects             skip buildings and map features
           --no-foliage             no trees, bushes, rocks or grass (F toggles)
           --no-load-cache          do not read or write the load caches (foliage layout, character LOD, terrain colour and heightmap repair caches)
@@ -345,6 +346,7 @@ static class WorldCommandLine
             case "--windowed": o.Windowed = true; break;
             case "--headless": o.Headless = true; break;
             case "--hidden-window": o.HiddenWindow = o.Windowed = true; break;
+            case "--background": o.Background = true; break;
             case "--sway-step": o.SwayStep = r.Float(); break;
             case "--orbit-step": o.OrbitStep = r.Float() * MathF.PI / 180; break;
             case "--sequence": o.Sequence = Math.Max(r.Int(), 0); break;

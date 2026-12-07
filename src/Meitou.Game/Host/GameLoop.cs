@@ -310,6 +310,11 @@ sealed class GameLoop(GameHost host)
     Task<WorldScene?>? _sceneRead;
 
     /// <summary>
+    /// The screen mode the window takes when it first gets the focus (<see cref="ApplyModeOnFocus"/>); null when none waits.
+    /// </summary>
+    ScreenMode? _modeOnFocus;
+
+    /// <summary>
     /// Runs the game: opens the display, shows the window, loads the world, sets up the tools, settings and input, then draws frames until the window
     /// closes; returns the exit code.
     /// </summary>
@@ -404,17 +409,7 @@ sealed class GameLoop(GameHost host)
         var monitor = ChosenMonitor();
         bool placed = _window?.Native?.X11 is not null || (monitor is not null && _window?.Native?.Wayland is null);
         if (_window is not null && placed) GlfwMonitors.MoveWindowTo(_window, monitor);
-        // The saved screen mode as the game starts (Alt+Enter and the Display page switch it); --windowed keeps a window for this run: the size
-        // asked by --size, else the Resolution setting's, else maximised. Sized while still hidden: resizing after it shows (maximised, then
-        // borderless) flashed white and black before the first frame.
-        bool fullScreen = host.Config.FullScreen && !host.WorldOptions.Windowed && !_headless;
-        (_savedVSync, _savedFullScreen) = (_vsync, fullScreen);
-        bool exclusiveLater = fullScreen && OperatingSystem.IsWindows() && _screen!.ChosenFullScreen == ScreenMode.Exclusive;
-        if (_window is null) { }
-        else if (exclusiveLater) _screen!.Apply(ScreenMode.Borderless, monitor, followWindow: false);
-        else if (fullScreen) _screen!.Apply(_screen.ChosenFullScreen, monitor, followWindow: false);
-        else if (!host.WorldOptions.SizeGiven && !host.WorldOptions.HiddenWindow)
-            ScreenModes.SizeWindow(_window, monitor, _screen!.Resolution);   // maximising would show a hidden window
+        bool exclusiveLater = SizeAtStart(monitor);
         host.Loader.BeginLoadingScreen(_display);   // its textures and fonts are made before the window shows
         // The Faithful start shows the original's splash, as the game does before its title, instead of the loading screen (unless the Interface
         // setting turns it off).
@@ -428,13 +423,13 @@ sealed class GameLoop(GameHost host)
         else if (host.WorldOptions.HiddenWindow) host.Loader.LoadingFrame();
         else if (_window.Native?.Wayland is not null)
         {
-            _window.IsVisible = true;
+            Reveal(_window);
             _window.DoEvents();
         }
         else
         {
             host.Loader.LoadingFrame();
-            _window.IsVisible = true;
+            Reveal(_window);
         }
         host.Loader.LoadingFrame();
         host.Splash?.Dispose();
@@ -442,6 +437,62 @@ sealed class GameLoop(GameHost host)
         // On Windows GLFW's full screen shows the window itself, before the first frame and without focus: borderless until it shows, then the
         // Exclusive mode.
         if (exclusiveLater) _screen!.Apply(ScreenMode.Exclusive, monitor, followWindow: false);
+    }
+
+    /// <summary>
+    /// The saved screen mode as the game starts (Alt+Enter and the Display page switch it); --windowed keeps a window for this run: the size asked by
+    /// --size, else the Resolution setting's, else maximised. Sized while still hidden: resizing after it shows (maximised, then borderless) flashed
+    /// white and black before the first frame. Full screen and maximising show and focus the window, so with --background they wait for its first
+    /// focus (<see cref="ApplyModeOnFocus"/>). True: the Exclusive mode is entered once the window shows.
+    /// </summary>
+    bool SizeAtStart(int? monitor)
+    {
+        bool fullScreen = host.Config.FullScreen && !host.WorldOptions.Windowed && !_headless;
+        bool background = host.WorldOptions.Background && _window is not null;
+        bool maximise = !fullScreen && !host.WorldOptions.SizeGiven && !host.WorldOptions.HiddenWindow && _screen?.Resolution is null;
+
+        // Waiting, the run starts in the window, and the settings keep the full screen they had if it never gets the focus.
+        if (background && (fullScreen || maximise))
+        {
+            _modeOnFocus = fullScreen ? _screen!.ChosenFullScreen : ScreenMode.Window;
+            fullScreen = false;
+        }
+        (_savedVSync, _savedFullScreen) = (_vsync, fullScreen);
+
+        bool exclusiveLater = fullScreen && OperatingSystem.IsWindows() && _screen!.ChosenFullScreen == ScreenMode.Exclusive;
+        if (_window is null) { }
+        else if (exclusiveLater) _screen!.Apply(ScreenMode.Borderless, monitor, followWindow: false);
+        else if (fullScreen) _screen!.Apply(_screen.ChosenFullScreen, monitor, followWindow: false);
+        else if (!host.WorldOptions.SizeGiven && !host.WorldOptions.HiddenWindow && _modeOnFocus is null)
+            ScreenModes.SizeWindow(_window, monitor, _screen!.Resolution);   // maximising would show a hidden window
+        return exclusiveLater;
+    }
+
+    /// <summary>
+    /// Shows the window: focused, or with --background behind the others without the focus.
+    /// </summary>
+    void Reveal(IWindow window)
+    {
+        if (!host.WorldOptions.Background)
+        {
+            window.IsVisible = true;
+            return;
+        }
+
+        _windowFocused = false;
+        BackgroundWindow.Show(window);
+    }
+
+    /// <summary>
+    /// The screen mode a window shown with --background waited with, once it has the focus (in the frame: GLFW's focus callback is no place to
+    /// change the window's mode).
+    /// </summary>
+    void ApplyModeOnFocus()
+    {
+        if (_modeOnFocus is not { } mode || !_windowFocused) return;
+
+        _modeOnFocus = null;
+        _screen!.Apply(mode, ChosenMonitor(), followWindow: false);
     }
 
     /// <summary>
@@ -1420,6 +1471,7 @@ sealed class GameLoop(GameHost host)
         _display.BeginLatencyFrame();   // DLSS frame generation's Reflex: before the input is read
         _window?.DoEvents();
         if (_window?.IsClosing == true) return false;
+        ApplyModeOnFocus();
         if (host.DevConsoleHost.ControlQuit)
         {
             _quit = true;

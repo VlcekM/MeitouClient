@@ -166,6 +166,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _openSettingsForStill;
 
     /// <summary>
+    /// The window was shown behind the others and the user has not brought the game forward yet (<see cref="ComeForwardWhenActivated"/>).
+    /// </summary>
+    bool _shownBehind;
+
+    /// <summary>
     /// The text and quad painter of the HUD and the frame-stats lines (null when it could not be made).
     /// </summary>
     DebugOverlay? _overlay;
@@ -225,7 +230,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         bool vsync = host.GameOptions.VSync ?? host.Config.VSync;
         _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
         _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
-        return _display = new MetalDisplay(WindowOptions.Default with
+        _display = new MetalDisplay(WindowOptions.Default with
         {
             Size = new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height),
             Title = "Meitou (metal)",
@@ -234,6 +239,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, vsync);
+
+        // The one time the game takes the focus by itself: while it loads, the user may go elsewhere (ShowWindow).
+        if (!host.WorldOptions.Background) _display.Activate();
+        return _display;
     }
 
     /// <summary>
@@ -427,8 +436,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The overlay painter and the loading screen, then the window brought forward with the first loading frame in it, in place of the splash, and
-    /// taken into full screen.
+    /// The overlay painter and the loading screen, then the window shown with the first loading frame in it, in place of the splash, and taken
+    /// into full screen. It comes forward only if the game still has the focus it took at start: one the user left while it loaded, or one started
+    /// with --background, is shown behind the others and stays there until the user brings it forward.
     /// </summary>
     void ShowWindow()
     {
@@ -444,10 +454,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // first frame right after showing; the next one does (Observed 2026-11-12, Apple M6, macOS 27.2). The window's black background fills
         // that moment. It is on screen before it goes full screen: AppKit ignores the request for a hidden window, and animates the Space from
         // what it shows.
-        _window.IsVisible = true;
-        _display.Activate();
+        bool front = !host.WorldOptions.Background && _display.AppActive;
+        if (front) _window.IsVisible = true;   // GLFW activates the app when it shows a window
+        else _display.ShowBehind();
         host.Loader.LoadingFrame();
-        EnterFullScreen();
+        if (front) EnterFullScreen();
+        else _shownBehind = true;
         host.Splash?.Dispose();
     }
 
@@ -2468,24 +2480,43 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Writes the control channel's (or photo mode's) <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved.
+    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's is cut to its
+    /// frame (<see cref="PhotoMode.Cropped"/>). Its Picture size is not drawn larger on Metal: the frame as drawn is saved.
     /// </summary>
     (int Width, int Height) SaveControlPicture(GpuTexture picture, string file)
     {
-        WritePicture(_ctx, picture, file);
-        return (picture.Desc.Width, picture.Desc.Height);
+        var pixels = OpaquePixels(_ctx, picture);
+        var (kept, width, height) = _photo is { Saving: true } photo
+            ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
+            : (pixels, picture.Desc.Width, picture.Desc.Height);
+        WritePng(file, width, height, kept);
+        return (width, height);
     }
 
     /// <summary>
     /// Writes the picture to <paramref name="path"/> as a PNG (its folder made, alpha opaque).
     /// </summary>
-    static void WritePicture(MetalContext ctx, GpuTexture picture, string path)
+    static void WritePicture(MetalContext ctx, GpuTexture picture, string path) =>
+        WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
+
+    /// <summary>
+    /// The picture's pixels (RGBA8 rows from the top) with the alpha made opaque.
+    /// </summary>
+    static byte[] OpaquePixels(MetalContext ctx, GpuTexture picture)
     {
         var pixels = ctx.Readback(picture);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        return pixels;
+    }
+
+    /// <summary>
+    /// Writes RGBA8 <paramref name="pixels"/> to <paramref name="path"/> as a PNG, its folder made.
+    /// </summary>
+    static void WritePng(string path, int width, int height, byte[] pixels)
+    {
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (dir is not null) Directory.CreateDirectory(dir);
-        PngWriter.Write(path, picture.Desc.Width, picture.Desc.Height, pixels);
+        PngWriter.Write(path, width, height, pixels);
     }
 
     #endregion
@@ -2639,16 +2670,27 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }) { IsBackground = true, Name = "metal trace" };
             watchdog.Start();
         }
-        // Loading can take long enough for the terminal that started the game to take focus back: bring the game forward again
-        // before the interactive loop (its title and FPS are watched there).
-        _display.Activate();
         while (!_window.IsClosing && !_quit)
         {
             _bench.Lap(PlayBench.BenchTail);
             _window.DoEvents();
+            ComeForwardWhenActivated();
             if (_window.IsClosing) break;
             if (!Frame()) break;
         }
+    }
+
+    /// <summary>
+    /// A window shown behind the others, once the user activates the game (the Dock icon, Cmd+Tab): AppKit brings it forward but does not make
+    /// it the key window, as it never was one, so it would get no keys; it is made key here and taken into full screen when the setting asks.
+    /// </summary>
+    void ComeForwardWhenActivated()
+    {
+        if (!_shownBehind || !_display.AppActive) return;
+
+        _shownBehind = false;
+        _display.MakeKey();
+        EnterFullScreen();
     }
 
     /// <summary>
@@ -3106,7 +3148,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // One shared frame: the weather and sky preparation, streaming, shadows, the scene host pass, the post-chain scene
         // effects, the particles and the post chain, then the overlays over the finished picture. The Metal chain fills the
         // seam's Vulkan-only gaps (no reflection, GI, low-resolution particles or fog-rate target).
-        PrepareSharedDraw();
+        PrepareSharedDraw(titleLook);
         var (savedParticles, savedDensity, savedWeatherParticles) = (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles);
         // the staged title sky and its own particles (its dust and the fight's twisters), not the world's weather: as the title's world pass
         if (titleLook)
@@ -3187,9 +3229,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The game hours, the blood, the mods' hits and the characters' look before the shared draw.
+    /// The title scene's game hours and effects: the heat haze's clock, blood, trails, wakes, splashes and the mods' hits.
     /// </summary>
-    void PrepareSharedDraw()
+    void PrepareTitleEffects()
     {
         host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
         host.BloodDecals.UpdateBlood();
@@ -3197,6 +3239,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Wakes.UpdateWakes();
         host.Splashes.UpdateSplashes(host.CameraSync.ViewAspect);
         host.Modding.UpdateModsFrame();
+    }
+
+    /// <summary>
+    /// The frame's clocks and effects (the world's, or the title's) and the characters' look before the shared draw.
+    /// </summary>
+    void PrepareSharedDraw(bool titleLook)
+    {
+        if (titleLook) PrepareTitleEffects();
+        else host.FrameRunner.PrepareWorldFrame(host.CameraSync.ViewAspect);
+
         if (_characters is not null)
         {
             _characters.Look = Meitou.Game.Rendering.Characters.PreviewLook.Of(host.WorldOptions.Post);
@@ -3496,8 +3548,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (feedbackShot)
         {
             _hud!.FeedbackPanel.ShotWithoutMenus = false;
-            var picture = _ctx.Readback(backbuffer);
-            for (int i = 3; i < picture.Length; i += 4) picture[i] = 255;
+            var picture = OpaquePixels(_ctx, backbuffer);
             host.FeedbackCapture.FeedbackCaptured(picture, backbuffer.Desc.Width, backbuffer.Desc.Height);
         }
     }
