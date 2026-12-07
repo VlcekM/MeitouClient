@@ -40,7 +40,109 @@ public sealed record MeitouDockOptions(
     HudAnchor Anchor = HudAnchor.TopRight,
     float OffsetX = -16f,
     float OffsetY = 64f,
-    bool Collapsible = false);
+    bool Collapsible = false)
+{
+    /// <summary>
+    /// Whether the user can resize this dock in HUD Edit Mode by dragging its edges or corners.
+    /// </summary>
+    public bool Resizable { get; init; }
+
+    /// <summary>
+    /// Minimum logical width when <see cref="Resizable"/> is true.
+    /// </summary>
+    public float MinWidth { get; init; } = 120f;
+
+    /// <summary>
+    /// Maximum logical width when <see cref="Resizable"/> is true.
+    /// </summary>
+    public float MaxWidth { get; init; } = 1200f;
+
+    /// <summary>
+    /// Minimum logical height when <see cref="Resizable"/> is true.
+    /// </summary>
+    public float MinHeight { get; init; } = 72f;
+
+    /// <summary>
+    /// Maximum logical height when <see cref="Resizable"/> is true.
+    /// </summary>
+    public float MaxHeight { get; init; } = 520f;
+
+    /// <summary>
+    /// Optional customization controls shown near this dock while HUD Edit Mode is active.
+    /// </summary>
+    public IReadOnlyList<MeitouDockOption>? EditOptions { get; init; }
+}
+
+/// <summary>
+/// Modular per-dock customization option rendered as an interactive toggle or cycle button (with hover tooltip)
+/// near its dock during HUD Edit Mode. Used by both built-in docks and mod-registered HUD widgets.
+/// </summary>
+public sealed class MeitouDockOption
+{
+    /// <summary>
+    /// Stable option identifier within its dock.
+    /// </summary>
+    public string Id { get; }
+
+    /// <summary>
+    /// Hover tooltip describing what this option changes.
+    /// </summary>
+    public string Tooltip { get; }
+
+    /// <summary>
+    /// Returns the short display caption shown on the option button.
+    /// </summary>
+    public Func<string> GetDisplay { get; }
+
+    /// <summary>
+    /// Optional predicate returning whether the option should render in its highlighted active state.
+    /// </summary>
+    public Func<bool>? IsActive { get; }
+
+    /// <summary>
+    /// Optional predicate controlling whether this option is currently shown in HUD Edit Mode.
+    /// </summary>
+    public Func<bool>? IsVisible { get; }
+
+    /// <summary>
+    /// Callback invoked when the user clicks the option button to toggle or cycle the setting.
+    /// </summary>
+    public Action OnClick { get; }
+
+    /// <summary>
+    /// Creates a custom dock option.
+    /// </summary>
+    public MeitouDockOption(string id, string tooltip, Func<string> getDisplay, Action onClick,
+        Func<bool>? isActive = null, Func<bool>? isVisible = null)
+    {
+        Id = id;
+        Tooltip = tooltip;
+        GetDisplay = getDisplay;
+        OnClick = onClick;
+        IsActive = isActive;
+        IsVisible = isVisible;
+    }
+
+    /// <summary>
+    /// Creates a boolean toggle option shown near its dock in HUD Edit Mode.
+    /// </summary>
+    public static MeitouDockOption Toggle(string id, string label, string tooltip, Func<bool> get, Action<bool> set,
+        string? onLabel = null, string? offLabel = null, Func<bool>? isVisible = null) =>
+        new(
+            id,
+            tooltip,
+            () => get() ? (onLabel ?? label) : (offLabel ?? label),
+            () => set(!get()),
+            get,
+            isVisible);
+
+    /// <summary>
+    /// Creates a multi-value cycling option shown near its dock in HUD Edit Mode.
+    /// </summary>
+    public static MeitouDockOption Cycle(string id, string tooltip, Func<string> getDisplay, Action cycle,
+        Func<bool>? isActive = null, Func<bool>? isVisible = null) =>
+        new(id, tooltip, getDisplay, cycle, isActive, isVisible);
+}
 
 /// <summary>
 /// Options for a standalone floating Meitou mod window (<see cref="MeitouUiApi.AddPanel"/>).
@@ -205,6 +307,13 @@ public sealed class MeitouUiApi
     /// </summary>
     public void AddHudDock(string id, MeitouDockOptions options, Action<MeitouHudContext, IMeitouCanvas> draw) =>
         Pending.Add(h => h.RegisterDock(_modId, id, options, draw));
+
+    /// <summary>
+    /// Attaches a modular customization option (toggle or cycle control with tooltip) to a HUD dock in HUD Edit Mode.
+    /// Pass your own dock ID (auto-namespaced to this mod) or a built-in dock ID such as <c>left-inspector</c> or <c>squad</c>.
+    /// </summary>
+    public void AddHudDockOption(string dockId, MeitouDockOption option) =>
+        Pending.Add(h => h.RegisterDockOption(_modId, dockId, option));
 
     /// <summary>
     /// Registers a custom expandable drawer on the Left Inspector.

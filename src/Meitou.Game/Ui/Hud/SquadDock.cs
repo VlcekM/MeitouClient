@@ -20,9 +20,24 @@ internal sealed class SquadDock
     #region Constants & Fields
 
     /// <summary>
+    /// Minimum logical width of the squad dock when resized.
+    /// </summary>
+    public const float MinLogicalWidth = 140f;
+
+    /// <summary>
     /// Maximum logical width of the squad dock.
     /// </summary>
-    const float MaxLogicalWidth = 900f;
+    public const float MaxLogicalWidth = 1280f;
+
+    /// <summary>
+    /// Minimum logical height of the squad dock when resized.
+    /// </summary>
+    public const float MinLogicalHeight = 96f;
+
+    /// <summary>
+    /// Maximum logical height of the squad dock when resized.
+    /// </summary>
+    public const float MaxLogicalHeight = 420f;
 
     /// <summary>
     /// Live screen-space bounding rectangle of the squad dock.
@@ -37,7 +52,8 @@ internal sealed class SquadDock
     /// Draws the squad dock at <paramref name="placement"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
-        float baseScale, bool solidDock, string tabMode, SampledTexture? portraitAtlas, int atlasW, int atlasH,
+        float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
+        SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null)
     {
         if (!placement.Visible) return;
@@ -55,25 +71,15 @@ internal sealed class SquadDock
         canvas.Scale = s;
 
         bool large = members.Count > 9;
-        float tileW = large ? 62f : 68f;
-        float frameH = large ? 52f : (solidDock ? 60f : 62f);
-        float capH = 16f;
+        float tileW = members.Count <= 3 ? 112f : members.Count <= 5 ? 94f : large ? 62f : 74f;
+        float frameH = members.Count <= 3 ? 104f : members.Count <= 5 ? 86f : large ? 52f : (solidDock ? 64f : 68f);
+        float capH = members.Count <= 5 ? 18f : 16f;
         float tileH = frameH + capH;
-        float tileGap = large ? 6f : (solidDock ? 7f : 10f);
-
-        int maxCols = Math.Max(1, (int)((MaxLogicalWidth - 20f) / (tileW + tileGap)));
-        int cols = Math.Clamp(members.Count, 1, large ? Math.Min(11, maxCols) : Math.Min(9, maxCols));
-        int totalRows = (members.Count + cols - 1) / cols;
-        int visibleRows = Math.Min(totalRows, 2);
-
-        float gridW = cols * tileW + Math.Max(0, cols - 1) * tileGap;
-        float gridH = visibleRows * tileH + Math.Max(0, visibleRows - 1) * tileGap;
+        float tileGap = members.Count <= 3 ? (solidDock ? 10f : 14f) : members.Count <= 5 ? (solidDock ? 9f : 12f) : large ? 6f : (solidDock ? 7f : 10f);
 
         float padX = solidDock ? 10f : 2f;
         float padTop = solidDock ? 8f : 2f;
         float padBot = solidDock ? 6f : 2f;
-        float plateW = gridW + padX * 2f;
-        float plateH = gridH + padTop + padBot;
 
         bool stepper = tabMode.Equals("stepper", StringComparison.OrdinalIgnoreCase);
         bool tabsBottom = tabMode.Equals("bottom", StringComparison.OrdinalIgnoreCase);
@@ -82,6 +88,36 @@ internal sealed class SquadDock
         float tabsGap = showTabs && !solidDock ? 5f : 0f;
         float stepperW = stepper && squads.Count > 1 ? 148f : 0f;
         float stepperGap = stepperW > 0 ? 10f : 0f;
+
+        float tabsRequiredW = showTabs ? MeasureTabsLogicalWidth(canvas, squads) : 0f;
+
+        bool hasCustomW = placement.Width is { };
+        float availWidth = hasCustomW
+            ? MathF.Max(tileW, Math.Clamp(placement.Width!.Value, MinLogicalWidth, MaxLogicalWidth) - stepperW - stepperGap - padX * 2f)
+            : 880f;
+        int maxCols = Math.Max(1, (int)((availWidth + tileGap) / (tileW + tileGap)));
+        int cols = hasCustomW
+            ? Math.Clamp(members.Count, 1, maxCols)
+            : Math.Clamp(members.Count, 1, large ? Math.Min(11, maxCols) : Math.Min(9, maxCols));
+        int totalRows = (members.Count + cols - 1) / cols;
+
+        bool hasCustomH = placement.Height is { };
+        float customPlateH = hasCustomH
+            ? MathF.Max(tileH + padTop + padBot, Math.Clamp(placement.Height!.Value, MinLogicalHeight, MaxLogicalHeight) - tabsH - tabsGap)
+            : 0f;
+        int maxVisibleRows = hasCustomH
+            ? Math.Max(1, (int)((customPlateH - padTop - padBot + tileGap) / (tileH + tileGap)))
+            : 2;
+        int visibleRows = Math.Min(totalRows, maxVisibleRows);
+
+        float autoGridW = cols * tileW + Math.Max(0, cols - 1) * tileGap;
+        float autoGridH = visibleRows * tileH + Math.Max(0, visibleRows - 1) * tileGap;
+
+        float autoPlateW = MathF.Max(autoGridW + padX * 2f, MathF.Min(MaxLogicalWidth, tabsRequiredW));
+        float plateW = hasCustomW ? MathF.Max(tileW + padX * 2f, availWidth + padX * 2f) : autoPlateW;
+        float plateH = hasCustomH ? customPlateH : autoGridH + padTop + padBot;
+        float gridW = plateW - padX * 2f;
+        float gridH = plateH - padTop - padBot;
 
         float logicalW = MathF.Min(MaxLogicalWidth, plateW + stepperW + stepperGap);
         float logicalH = plateH + tabsH + tabsGap;
@@ -101,7 +137,7 @@ internal sealed class SquadDock
         {
             float ty = tabsBottom ? plateR.Y + plateR.Height + tabsGap * s : bounds.Y;
             var tabsR = new UiRect(bounds.X, ty, bounds.Width, tabsH * s);
-            DrawSquadTabs(canvas, player, squads, tabsR, solidDock, tabsBottom, s, drawTabBadge);
+            DrawSquadTabs(canvas, player, squads, tabsR, solidDock, tabsBottom, alignMode, s, drawTabBadge);
         }
         else if (stepperW > 0)
         {
@@ -109,12 +145,22 @@ internal sealed class SquadDock
             DrawSquadStepper(canvas, player, squads, stepR, s);
         }
 
-        // Portrait grid (wheel-scrollable when > 2 rows)
+        // Portrait grid (wheel-scrollable when > visibleRows, aligned horizontally and vertically)
         var gridR = new UiRect(plateR.X + padX * s, plateR.Y + padTop * s, gridW * s, gridH * s);
         float contentH = (totalRows * tileH + Math.Max(0, totalRows - 1) * tileGap) * s;
         float scroll = canvas.Input.Scroll(KitMotion.Id(0x210u), gridR, contentH, (tileH + tileGap) * s);
 
         if (totalRows > visibleRows) canvas.Renderer.PushClip(gridR);
+
+        bool alignLeft = alignMode.Equals("left", StringComparison.OrdinalIgnoreCase);
+        bool alignRight = alignMode.Equals("right", StringComparison.OrdinalIgnoreCase);
+        float vOffsetY = totalRows > visibleRows
+            ? 0f
+            : vAlignMode.Equals("top", StringComparison.OrdinalIgnoreCase)
+                ? 0f
+                : vAlignMode.Equals("bottom", StringComparison.OrdinalIgnoreCase)
+                    ? MathF.Max(0f, gridR.Height - contentH)
+                    : MathF.Max(0f, (gridR.Height - contentH) * 0.5f);
 
         var cam = player.Session.Camera.Current;
         int cellSize = player.PortraitBar.PortraitSize;
@@ -122,8 +168,15 @@ internal sealed class SquadDock
         {
             int col = i % cols;
             int row = i / cols;
-            float tx = gridR.X + col * (tileW + tileGap) * s;
-            float ty = gridR.Y + row * (tileH + tileGap) * s - scroll;
+            int rowCount = Math.Min(cols, members.Count - row * cols);
+            float rowW = (rowCount * tileW + Math.Max(0, rowCount - 1) * tileGap) * s;
+            float rowOffsetX = alignLeft
+                ? 0f
+                : alignRight
+                    ? MathF.Max(0f, gridR.Width - rowW)
+                    : MathF.Max(0f, (gridR.Width - rowW) * 0.5f);
+            float tx = gridR.X + rowOffsetX + col * (tileW + tileGap) * s;
+            float ty = gridR.Y + vOffsetY + row * (tileH + tileGap) * s - scroll;
             var tileR = new UiRect(tx, ty, tileW * s, tileH * s);
             if (totalRows > visibleRows && (ty + tileR.Height < gridR.Y || ty > gridR.Y + gridR.Height)) continue;
 
@@ -144,7 +197,7 @@ internal sealed class SquadDock
 
             var (clicked, dbl, right) = canvas.PortraitTile(
                 KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
-                m.Name, m.Selected, solidDock, isHurt, isCombat, isDowned);
+                m.Name, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode);
 
             drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
 
@@ -174,7 +227,7 @@ internal sealed class SquadDock
     /// Draws the horizontal squad tab strip (top or bottom) with <see cref="SquadTabAlerts"/> off-screen combat pulses.
     /// </summary>
     static void DrawSquadTabs(KitCanvas canvas, PlayerInterface player, List<SquadView> squads, UiRect r,
-        bool solidDock, bool tabsBottom, float s, Action<SquadView, UiRect>? drawTabBadge)
+        bool solidDock, bool tabsBottom, string alignMode, float s, Action<SquadView, UiRect>? drawTabBadge)
     {
         if (solidDock)
         {
@@ -191,20 +244,42 @@ internal sealed class SquadDock
         int activeSquad = player.Session.CurrentSnapshot.ActiveSquad;
         float fontPx = 11f * s;
         float gap = 3f * s;
+        float padX = 6f * s;
+        float availW = MathF.Max(20f * s, r.Width - padX * 2f);
         float totalW = 0f;
+        float rawSum = 0f;
 
         Span<float> tabWidths = squads.Count <= 32 ? stackalloc float[squads.Count] : new float[squads.Count];
         for (int i = 0; i < squads.Count; i++)
         {
             string lbl = $"{squads[i].Name} {squads[i].Members.Count}";
             tabWidths[i] = MathF.Max(46f * s, canvas.Renderer.MeasureText(lbl, fontPx, 0.5f * s, uppercase: true) + 20f * s);
+            rawSum += tabWidths[i];
             totalW += tabWidths[i] + (i > 0 ? gap : 0f);
         }
 
-        float curX = r.X + MathF.Max(6f * s, (r.Width - totalW) * 0.5f);
+        // Proportionally shrink tabs when constrained by a narrow custom width or many squads
+        if (totalW > availW && rawSum > 0f)
+        {
+            float gapsTotal = gap * Math.Max(0, squads.Count - 1);
+            float ratio = MathF.Max(0.25f, (availW - gapsTotal) / rawSum);
+            totalW = 0f;
+            for (int i = 0; i < squads.Count; i++)
+            {
+                tabWidths[i] = MathF.Max(24f * s, tabWidths[i] * ratio);
+                totalW += tabWidths[i] + (i > 0 ? gap : 0f);
+            }
+        }
+
+        float curX = alignMode.Equals("left", StringComparison.OrdinalIgnoreCase)
+            ? r.X + padX
+            : alignMode.Equals("right", StringComparison.OrdinalIgnoreCase)
+                ? r.X + MathF.Max(padX, r.Width - totalW - padX)
+                : r.X + MathF.Max(padX, (r.Width - totalW) * 0.5f);
         float tabH = 22f * s;
         float tabY = r.Y + (r.Height - tabH) * 0.5f;
 
+        canvas.Renderer.PushClip(r);
         for (int i = 0; i < squads.Count; i++)
         {
             var sq = squads[i];
@@ -238,17 +313,36 @@ internal sealed class SquadDock
             }
 
             string cap = string.Format(CultureInfo.InvariantCulture, "{0} {1}", sq.Name, sq.Members.Count);
+            string fittedCap = canvas.Renderer.FitText(cap, MathF.Max(12f, tabR.Width - 10f * s), fontPx, 0.5f * s, uppercase: true);
             var col = isActive ? canvas.Tokens.Secondary : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.GreyedBright;
-            canvas.DrawCenteredText(cap, tabR, fontPx, col, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(fittedCap, tabR, fontPx, col, 0.5f * s, uppercase: true);
             drawTabBadge?.Invoke(sq, tabR);
 
             if (clicked && !isActive)
                 player.Say(new ActiveSquadCommand(sq.Id) { Tick = player.Session.World.Tick });
         }
+
+        canvas.Renderer.PopClip();
     }
 
     /// <summary>
-    /// Draws the compact <c>◂ SQUAD · N ▸</c> stepper switcher.
+    /// Measures the logical (1x scale) width needed to display all squad tabs comfortably without overflow.
+    /// </summary>
+    static float MeasureTabsLogicalWidth(KitCanvas canvas, List<SquadView> squads)
+    {
+        float total = 12f;
+        for (int i = 0; i < squads.Count; i++)
+        {
+            string lbl = $"{squads[i].Name} {squads[i].Members.Count}";
+            float tw = MathF.Max(46f, canvas.Renderer.MeasureText(lbl, 11f, 0.5f, uppercase: true) + 20f);
+            total += tw + (i > 0 ? 3f : 0f);
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// Draws the compact squad stepper switcher.
     /// </summary>
     static void DrawSquadStepper(KitCanvas canvas, PlayerInterface player, List<SquadView> squads, UiRect r, float s)
     {
@@ -264,7 +358,7 @@ internal sealed class SquadDock
         }
 
         var cur = squads[idx];
-        string lbl = string.Format(CultureInfo.InvariantCulture, "{0} · {1}", cur.Name, cur.Members.Count);
+        string lbl = string.Format(CultureInfo.InvariantCulture, "{0} ({1})", cur.Name, cur.Members.Count);
         int delta = canvas.StepperPill(KitMotion.Id(0x240u), r, lbl, canPrev: squads.Count > 1, canNext: squads.Count > 1);
         if (delta != 0)
         {

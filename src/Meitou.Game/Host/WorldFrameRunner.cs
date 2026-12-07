@@ -80,6 +80,9 @@ sealed class WorldFrameRunner(GameHost host)
         if (host.Gpu.Characters is not { } previews) return;
 
         previews.Look = PreviewLook.Of(host.WorldOptions.Post);
+        previews.SquadPortraitDistanceScale = host.Player.NativeMeitouHud
+            && string.Equals(host.Player.HudComposer?.Config?.HudSquadPortraitEdge, "overflow", StringComparison.OrdinalIgnoreCase)
+            ? 1.28f : 1f;
         host.Player.PortraitBar.PortraitSize = CharacterRenderer.PortraitSizeFor(previews.Look);
         host.ItemIconFiles.SyncIconLook();
     }

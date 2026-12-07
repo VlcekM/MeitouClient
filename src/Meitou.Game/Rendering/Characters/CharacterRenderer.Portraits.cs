@@ -125,6 +125,27 @@ internal sealed unsafe partial class CharacterRenderer
     /// Whether the atlas has been cleared since it was made.
     /// </summary>
     bool _cleared;
+
+    /// <summary>
+    /// Camera distance multiplier applied to squad bar portrait cells (<c>1.0</c> normal, <c>1.28</c> in overflow framing mode).
+    /// </summary>
+    float _squadPortraitDistanceScale = 1f;
+
+    /// <summary>
+    /// Camera distance multiplier for squad bar portrait cells; changing it invalidates cached squad portrait cells so they redraw cleanly.
+    /// </summary>
+    public float SquadPortraitDistanceScale
+    {
+        get => _squadPortraitDistanceScale;
+        set
+        {
+            float clamped = Math.Clamp(value, 1f, 2f);
+            if (MathF.Abs(clamped - _squadPortraitDistanceScale) < 0.001f) return;
+            _squadPortraitDistanceScale = clamped;
+            foreach (int cell in _portraitShown.Keys.Where(c => c < LivePortraitCells - 2).ToArray())
+                _portraitShown.Remove(cell);
+        }
+    }
     /// <summary>
     /// The portraits this frame may still draw (<see cref="PortraitsPerFrame"/>).
     /// </summary>
@@ -410,7 +431,8 @@ internal sealed unsafe partial class CharacterRenderer
 
         // Kenshi draws the character unrotated at the origin. Its key and environment maps stay fixed as the portrait camera turns.
         var portraitWorld = studio ? l.World : Matrix4x4.CreateScale(l.World.ScaleLength());
-        var (eye, target) = PortraitCamera(in l, portraitWorld, head, request.Serial);
+        float distScale = request.Cell < LivePortraitCells - 2 ? _squadPortraitDistanceScale : 1f;
+        var (eye, target) = PortraitCamera(in l, portraitWorld, head, request.Serial, distScale);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(PortraitFieldOfView, 1, 0.5f, 400);
 
@@ -604,14 +626,14 @@ internal sealed unsafe partial class CharacterRenderer
     /// (in the model's axes, times the character's size) from <c>portrait distance</c> along the model's front, turned about the vertical by up to 45
     /// degrees either way and about the side axis by a few degrees, both by the character's serial.
     /// </summary>
-    static (Vector3 Eye, Vector3 Target) PortraitCamera(in Live l, Matrix4x4 world, Vector3 head, uint serial)
+    static (Vector3 Eye, Vector3 Target) PortraitCamera(in Live l, Matrix4x4 world, Vector3 head, uint serial, float distanceScale = 1f)
     {
         var race = l.Asset.Appearance.Race;
         float scale = world.ScaleLength();
         var offset = new Vector3(race.GetFloat("portrait offset x"), race.GetFloat("portrait offset y"), race.GetFloat("portrait offset z"));
         var target = Vector3.Transform(head, world) + Vector3.TransformNormal(offset, world);
         float yaw = (serial % 500 / 1000f - 0.25f) * MathF.PI, pitch = (serial % 252 / 1000f - 0.083f) * MathF.PI;
-        var local = Vector3.Transform(new Vector3(0, 0, race.GetFloat("portrait distance", 10)), Quaternion.CreateFromAxisAngle(Vector3.UnitY,
+        var local = Vector3.Transform(new Vector3(0, 0, race.GetFloat("portrait distance", 10) * distanceScale), Quaternion.CreateFromAxisAngle(Vector3.UnitY,
             yaw) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch));
         var direction = Vector3.TransformNormal(local, world) / Math.Max(scale, 1e-3f);
         return (target + direction, target);

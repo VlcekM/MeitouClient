@@ -145,7 +145,7 @@ internal sealed class CommandDock
     /// </summary>
     static void DrawFloorPill(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
-        canvas.Plate(r);
+        canvas.Plate(r, tileOffset: new Vector2(40f, 110f));
         int floor = player.Floor?.Get() ?? 0;
         float btnW = 22f * s, btnH = 24f * s;
         float by = r.Y + (r.Height - btnH) * 0.5f;
@@ -169,7 +169,7 @@ internal sealed class CommandDock
 
         string readout = Loc.Tr("Floor {1}", floor);
         var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
-        canvas.DrawCenteredText(readout, midR, 11.5f * s, canvas.Tokens.PaperLight);
+        canvas.DrawCenteredText(readout, midR, 12.5f * s, canvas.Tokens.PaperLight);
     }
 
     /// <summary>
@@ -228,8 +228,8 @@ internal sealed class CommandDock
         string timeText = player.Session.Clock.TimeText;
         var dayR = new UiRect(r.X + padX, r.Y + 5f * s, r.Width - padX * 2f, 13f * s);
         var timeR = new UiRect(r.X + padX, r.Y + 18f * s, r.Width - padX * 2f, 15f * s);
-        canvas.DrawRightText(dayText, dayR, 10f * s, canvas.Tokens.Title, 0.5f * s, uppercase: true);
-        canvas.DrawRightText(timeText, timeR, 12f * s, canvas.Tokens.Secondary);
+        canvas.DrawRightText(dayText, dayR, 11f * s, canvas.Tokens.Title, 0.5f * s, uppercase: true);
+        canvas.DrawRightText(timeText, timeR, 13f * s, canvas.Tokens.Secondary);
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ internal sealed class CommandDock
     void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s,
         Action<UiRect>? drawModNav, Action<UiRect>? drawModStances, Action<UiRect>? drawModActions)
     {
-        canvas.Plate(r);
+        canvas.Plate(r, tileOffset: new Vector2(180f, 140f));
         float col1W = 58f * s;
         float col2W = 116f * s;
         float col3W = r.Width - col1W - col2W;
@@ -297,42 +297,42 @@ internal sealed class CommandDock
         int overviewTab = overviewOpen ? player.FaithfulScreens.GetTab("overview", "TabsMain") : -1;
 
         if (canvas.ForgedButton(KitMotion.Id(0x330u, 0), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("INV"),
-            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 11f, tooltip: Loc.Tr("Inventory")))
+            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 12f, tooltip: Loc.Tr("Inventory")))
         {
             player.ToggleWindow("inventory");
         }
         y += btnH + gap;
 
         if (canvas.ForgedButton(KitMotion.Id(0x330u, 1), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("STA"),
-            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 11f, tooltip: Loc.Tr("Stats")))
+            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 12f, tooltip: Loc.Tr("Stats")))
         {
             player.ToggleWindow("stats");
         }
         y += btnH + gap;
 
         if (canvas.ForgedButton(KitMotion.Id(0x330u, 2), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("MAP"),
-            selected: overviewOpen && overviewTab == 0, fontSize: 11f, tooltip: Loc.Tr("Map")))
+            selected: overviewOpen && overviewTab == 0, fontSize: 12f, tooltip: Loc.Tr("Map")))
         {
             ToggleOverviewTab(player, 0);
         }
         y += btnH + gap;
 
         if (canvas.ForgedButton(KitMotion.Id(0x330u, 3), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("TEC"),
-            selected: overviewOpen && overviewTab == 2, fontSize: 11f, tooltip: Loc.Tr("Technology")))
+            selected: overviewOpen && overviewTab == 2, fontSize: 12f, tooltip: Loc.Tr("Technology")))
         {
             ToggleOverviewTab(player, 2);
         }
         y += btnH + gap;
 
         if (canvas.ForgedButton(KitMotion.Id(0x330u, 4), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("SQD"),
-            selected: overviewOpen && overviewTab == 4, fontSize: 11f, tooltip: Loc.Tr("Squads")))
+            selected: overviewOpen && overviewTab == 4, fontSize: 12f, tooltip: Loc.Tr("Squads")))
         {
             ToggleOverviewTab(player, 4);
         }
         y += btnH + gap;
 
         if (canvas.ForgedButton(KitMotion.Id(0x330u, 5), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("WIKI"),
-            selected: false, fontSize: 11f, tooltip: Loc.Tr("Open Kenshi Wiki")))
+            selected: false, fontSize: 12f, tooltip: Loc.Tr("Open Kenshi Wiki")))
         {
             OpenWiki();
         }
@@ -387,11 +387,11 @@ internal sealed class CommandDock
             var iconR = new UiRect(midR.X + 3f * s, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
             canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
             var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
-            canvas.DrawCenteredText(RunLabels[speedIdx], lblR, 10f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(RunLabels[speedIdx], lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
         }
         else
         {
-            canvas.DrawCenteredText(RunLabels[speedIdx], midR, 10f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(RunLabels[speedIdx], midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
         }
 
         drawModStances?.Invoke(r);

@@ -6581,3 +6581,81 @@ msgstr "歩行"
 
 msgid "Map"
 msgstr "地図"
+
+msgid "Katana"
+msgstr "刀飾り"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Center"
+msgstr "中央"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Align left"
+msgstr "左揃え"
+
+msgid "Align center"
+msgstr "中央揃え"
+
+msgid "Align right"
+msgstr "右揃え"
+
+msgid "Squad alignment"
+msgstr "部隊の配置"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "部隊バー内の肖像画を左、中央、または右に揃えます。"
+
+msgid "Auto size"
+msgstr "自動サイズ"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "部隊バーのサイズを現在の部隊に合わせて自動調整に戻します。"
+
+msgid "Drag edge or corner to resize."
+msgstr "端または角をドラッグしてサイズを変更します。"
+
+msgid "Expanded"
+msgstr "展開"
+
+msgid "Collapsed"
+msgstr "折りたたみ"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "拠点パネルを展開または折りたたみ状態で表示します。"
+
+msgid "Show or hide this HUD element."
+msgstr "このHUD要素を表示または非表示にします。"
+
+msgid "Decrease element scale."
+msgstr "要素の拡大率を下げます。"
+
+msgid "Increase element scale."
+msgstr "要素の拡大率を上げます。"
+
+msgid "Align top"
+msgstr "上揃え"
+
+msgid "Align middle"
+msgstr "上下中央"
+
+msgid "Align bottom"
+msgstr "下揃え"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "部隊バー内の肖像画を上、中央、または下に揃えます。"
+
+msgid "Edges: Fade"
+msgstr "端: フェード"
+
+msgid "Edges: Hard"
+msgstr "端: 切り抜き"
+
+msgid "Edges: Overflow"
+msgstr "端: はみ出し"
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "肖像画の端の表示を切り替えます：フェード、切り抜き、または枠外へのはみ出し。"

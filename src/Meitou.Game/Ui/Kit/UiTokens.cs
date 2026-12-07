@@ -14,19 +14,19 @@ public sealed class UiTokens
     public Vector4 Plate { get; set; } = Hex(0x191412, 1f);
 
     /// <summary>
-    /// Top of the rust plate vertical tint gradient (<c>rgba(14, 10, 8, 0.36)</c>).
+    /// Top of the rust plate vertical tint gradient (<c>rgba(20, 17, 16, 0.16)</c>).
     /// </summary>
-    public Vector4 PlateTintTop { get; set; } = Rgba(14, 10, 8, 0.36f);
+    public Vector4 PlateTintTop { get; set; } = Rgba(20, 17, 16, 0.16f);
 
     /// <summary>
-    /// Bottom of the rust plate vertical tint gradient (<c>rgba(9, 7, 6, 0.52)</c>).
+    /// Bottom of the rust plate vertical tint gradient (<c>rgba(10, 9, 8, 0.32)</c>).
     /// </summary>
-    public Vector4 PlateTintBottom { get; set; } = Rgba(9, 7, 6, 0.52f);
+    public Vector4 PlateTintBottom { get; set; } = Rgba(10, 9, 8, 0.32f);
 
     /// <summary>
-    /// Warm 1px plate border rim (<c>rgba(196, 174, 140, 0.19)</c>).
+    /// Warm 1px plate border rim (<c>rgba(196, 174, 140, 0.25)</c>).
     /// </summary>
-    public Vector4 PlateRim { get; set; } = Rgba(196, 174, 140, 0.19f);
+    public Vector4 PlateRim { get; set; } = Rgba(196, 174, 140, 0.25f);
 
     /// <summary>
     /// Subtle internal divider rim (<c>rgba(175, 166, 139, 0.10)</c>).

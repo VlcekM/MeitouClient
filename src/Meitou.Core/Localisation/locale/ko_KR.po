@@ -6581,3 +6581,81 @@ msgstr "걷기"
 
 msgid "Map"
 msgstr "지도"
+
+msgid "Katana"
+msgstr "카타나"
+
+msgid "Left"
+msgstr "왼쪽"
+
+msgid "Center"
+msgstr "가운데"
+
+msgid "Right"
+msgstr "오른쪽"
+
+msgid "Align left"
+msgstr "왼쪽 정렬"
+
+msgid "Align center"
+msgstr "가운데 정렬"
+
+msgid "Align right"
+msgstr "오른쪽 정렬"
+
+msgid "Squad alignment"
+msgstr "분대 정렬"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "분대 바 안에서 초상화를 왼쪽, 가운데 또는 오른쪽으로 정렬합니다."
+
+msgid "Auto size"
+msgstr "자동 크기"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "분대 바 크기를 현재 분대에 맞게 자동 조절로 초기화합니다."
+
+msgid "Drag edge or corner to resize."
+msgstr "가장자리나 모서리를 끌어 크기를 조절합니다."
+
+msgid "Expanded"
+msgstr "펼침"
+
+msgid "Collapsed"
+msgstr "접힘"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "전초기지 패널을 펼친 상태 또는 접힌 상태로 시작합니다."
+
+msgid "Show or hide this HUD element."
+msgstr "이 HUD 요소를 표시하거나 숨깁니다."
+
+msgid "Decrease element scale."
+msgstr "요소 크기를 줄입니다."
+
+msgid "Increase element scale."
+msgstr "요소 크기를 키웁니다."
+
+msgid "Align top"
+msgstr "위쪽 정렬"
+
+msgid "Align middle"
+msgstr "세로 가운데"
+
+msgid "Align bottom"
+msgstr "아래쪽 정렬"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "분대 바 안에서 초상화를 위쪽, 가운데 또는 아래쪽으로 정렬합니다."
+
+msgid "Edges: Fade"
+msgstr "가장자리: 흐림"
+
+msgid "Edges: Hard"
+msgstr "가장자리: 자름"
+
+msgid "Edges: Overflow"
+msgstr "가장자리: 넘침"
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "초상화 가장자리를 부드럽게 흐리기, 깔끔하게 자르기 또는 타일 밖으로 넘치기로 전환합니다."

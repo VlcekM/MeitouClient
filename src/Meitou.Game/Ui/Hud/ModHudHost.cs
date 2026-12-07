@@ -38,6 +38,9 @@ internal sealed class ModHudHost
 
         /// <summary>Last resolved screen bounds for HUD Edit Mode.</summary>
         public UiRect LastBounds { get; set; }
+
+        /// <summary>Modular customization options shown near this dock in HUD Edit Mode.</summary>
+        public List<MeitouDockOption> EditOptions { get; } = [];
     }
 
     /// <summary>
@@ -100,6 +103,7 @@ internal sealed class ModHudHost
     #region Fields
 
     readonly List<ModDock> _docks = [];
+    readonly Dictionary<string, List<(string ModId, MeitouDockOption Option)>> _extraDockOptions = new(StringComparer.OrdinalIgnoreCase);
     readonly List<ModPanel> _panels = [];
     readonly Dictionary<string, ModPanel> _panelsById = new(StringComparer.OrdinalIgnoreCase);
     readonly List<SeamEntry<(MeitouInspectorTarget Target, Action<MeitouHudContext, IMeitouCanvas, UiRect> Draw)>> _inspectorSections = [];
@@ -135,8 +139,102 @@ internal sealed class ModHudHost
     #region Registration
 
     /// <summary>Registers a custom HUD dock.</summary>
-    public void RegisterDock(string modId, string id, MeitouDockOptions options, Action<MeitouHudContext, IMeitouCanvas> draw) =>
-        _docks.Add(new ModDock(modId, $"{modId}:{id}", options, draw));
+    public void RegisterDock(string modId, string id, MeitouDockOptions options, Action<MeitouHudContext, IMeitouCanvas> draw)
+    {
+        var dock = new ModDock(modId, $"{modId}:{id}", options, draw);
+        if (options.EditOptions is { Count: > 0 } initial)
+        {
+            for (int i = 0; i < initial.Count; i++) dock.EditOptions.Add(WrapFaultIsolatedOption(modId, dock.FullId, initial[i]));
+        }
+
+        if (_extraDockOptions.TryGetValue(dock.FullId, out var pending))
+        {
+            for (int i = 0; i < pending.Count; i++) dock.EditOptions.Add(pending[i].Option);
+        }
+
+        _docks.Add(dock);
+    }
+
+    /// <summary>
+    /// Attaches a modular HUD Edit Mode option to a mod-registered or built-in dock.
+    /// </summary>
+    public void RegisterDockOption(string modId, string dockId, MeitouDockOption option)
+    {
+        string targetId = IsBuiltInDock(dockId) || dockId.Contains(':') ? dockId : $"{modId}:{dockId}";
+        var wrapped = WrapFaultIsolatedOption(modId, targetId, option);
+
+        for (int i = 0; i < _docks.Count; i++)
+        {
+            if (_docks[i].FullId.Equals(targetId, StringComparison.OrdinalIgnoreCase))
+            {
+                _docks[i].EditOptions.Add(wrapped);
+                return;
+            }
+        }
+
+        if (!_extraDockOptions.TryGetValue(targetId, out var list))
+        {
+            list = [];
+            _extraDockOptions[targetId] = list;
+        }
+
+        list.Add((modId, wrapped));
+    }
+
+    /// <summary>
+    /// Appends any mod-registered edit options targeting <paramref name="dockId"/> into <paramref name="target"/>.
+    /// </summary>
+    public void AppendExtraDockOptions(string dockId, List<MeitouDockOption> target)
+    {
+        if (!_extraDockOptions.TryGetValue(dockId, out var list)) return;
+        for (int i = 0; i < list.Count; i++) target.Add(list[i].Option);
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="dockId"/> names one of the built-in Meitou HUD docks.
+    /// </summary>
+    static bool IsBuiltInDock(string dockId) =>
+        dockId.Equals(HudLayoutConfig.LeftInspectorId, StringComparison.OrdinalIgnoreCase)
+        || dockId.Equals(HudLayoutConfig.SquadId, StringComparison.OrdinalIgnoreCase)
+        || dockId.Equals(HudLayoutConfig.RightCommandId, StringComparison.OrdinalIgnoreCase)
+        || dockId.Equals(HudLayoutConfig.OutpostId, StringComparison.OrdinalIgnoreCase)
+        || dockId.Equals(HudLayoutConfig.BannersId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Wraps a mod-supplied <see cref="MeitouDockOption"/> so throwing callbacks disable only that option.
+    /// </summary>
+    static MeitouDockOption WrapFaultIsolatedOption(string modId, string _, MeitouDockOption option)
+    {
+        bool faulted = false;
+        return new MeitouDockOption(
+            $"{modId}:{option.Id}",
+            option.Tooltip,
+            () =>
+            {
+                if (faulted) return option.Id;
+                try { return option.GetDisplay(); }
+                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); return option.Id; }
+            },
+            () =>
+            {
+                if (faulted) return;
+                try { option.OnClick(); }
+                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); }
+            },
+            option.IsActive is null ? null : () =>
+            {
+                if (faulted) return false;
+                try { return option.IsActive(); }
+                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); return false; }
+            },
+            () =>
+            {
+                if (faulted) return false;
+                if (option.IsVisible is null) return true;
+                try { return option.IsVisible(); }
+                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); return false; }
+            });
+    }
 
     /// <summary>Registers an inspector drawer (rendered as an inline section in Character mode).</summary>
     public void RegisterInspectorDrawer(string modId, string id, string buttonCaption, Action<MeitouHudContext, IMeitouCanvas, UiRect> draw) =>
@@ -256,7 +354,9 @@ internal sealed class ModHudHost
 
             float prevScale = canvas.Scale;
             canvas.Scale = baseScale * placement.Scale;
-            var rect = placement.ResolveRect(viewportW, viewportH, dock.Options.Width, dock.Options.Height, baseScale);
+            float dockW = dock.Options.Resizable && placement.Width is { } cw ? cw : dock.Options.Width;
+            float dockH = dock.Options.Resizable && placement.Height is { } ch ? ch : dock.Options.Height;
+            var rect = placement.ResolveRect(viewportW, viewportH, dockW, dockH, baseScale);
             dock.LastBounds = rect;
             canvas.Input.RegisterHitArea(rect);
 

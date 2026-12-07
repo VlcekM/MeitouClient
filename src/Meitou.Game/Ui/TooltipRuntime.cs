@@ -107,6 +107,16 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         if (TooltipTarget(controls) is not { } hit)
         {
+            if (player.NativeMeitouHud && player.HudComposer?.HoveredTooltip is { Length: > 0 } nativeTip)
+            {
+                var nativeLines = ParseNativeTooltip(nativeTip);
+                if (nativeLines.Count > 0)
+                {
+                    PlaceTooltip(controls, painter, nativeLines, TooltipKind.Floating, null);
+                    return;
+                }
+            }
+
             HideTooltip();
             return;
         }
@@ -208,6 +218,24 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// Splits a native Meitou HUD tooltip string (newline-separated rows, optional tab between key and value, optional colour tags)
+    /// into <see cref="TooltipLine"/> entries for <see cref="PlaceTooltip"/>.
+    /// </summary>
+    static List<TooltipLine> ParseNativeTooltip(string raw)
+    {
+        var rows = new List<TooltipLine>();
+        foreach (string line in raw.Split('\n'))
+        {
+            string[] parts = line.Split('\t', 2);
+            var (text, tone) = UiTooltips.SplitTag(parts[0]);
+            var (value, valueTone) = UiTooltips.SplitTag(parts.Length > 1 ? parts[1] : "");
+            rows.Add(new(text, value, tone, valueTone));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
     /// The rows of a control's tooltip and its class: from its item, else from its user strings by <c>tooltip_type</c> (0 text, 1 rows, 2 data
     /// record, 4 map place).
     /// </summary>
@@ -296,10 +324,11 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (Loc.Translating)
             lines = [.. lines.Select(l => l with { Key = l.Key.StartsWith('-') ? "-" + TipTr(l.Key[1..]) : TipTr(l.Key), Value = TipTr(l.Value) })];
 
-        var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale);
+        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
+        var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
+            compact: meitou);
         var panel = layout.Panel;
         float scale = player.UiScale;
-        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
 
         AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
         AddTooltipRows(controls, painter, lines, layout, prefix, meitou, minimum, valueColours);

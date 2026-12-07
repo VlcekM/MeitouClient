@@ -3,6 +3,9 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Kidnap;
 using Meitou.Simulation.Locks;
@@ -51,6 +54,66 @@ public class SlaveListTests
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
         return id;
+    }
+
+    /// <summary>
+    /// A slaver's first capture of a downed Hiver equips locked body shackles in its usable section (#2111).
+    /// </summary>
+    [Fact]
+    public void First_capture_fits_shackles_to_a_wearer_without_a_boots_slot()
+    {
+        var db = InstallData.BaseGame;
+        Assert.SkipWhen(db is null, "Kenshi install not found");
+        var data = PopulationData.Create(db!, []);
+        var captive = new CaptiveSystem(data, null);
+        using var world = new SimWorld(new WorldSettings { PublishSnapshots = false, StartHours = 36 },
+            new OpenGroundWalkability((_, _) => 150), [new AiSystem(data), captive]);
+
+        var captors = NewSquad(world, data.FactionIndex("defaultEmpireFactionSID"), Board([], [], [Goal(TaskType.CaptureNewSlaves)], [], []));
+        var position = new Vector3(2000, 150, 2000);
+        Member(world, captors, position);
+        var victims = NewSquad(world, data.PlayerFaction, Board([], [], [], [], []));
+        var victim = Member(world, victims, position + new Vector3(0, 0, 3), c =>
+        {
+            c.Race = c.Race! with { NoShoes = true };
+            c.Medical!.KnockOut(100000);
+            c.Inventory = new Inventory();
+        });
+
+        var wearer = world.Characters.Cold(victim.Slot)!;
+        for (int i = 0; i < 1200 && wearer.SlaveState != 1; i++) world.RunTick();
+
+        Assert.Equal(1, wearer.SlaveState);
+        var pair = Assert.Single(wearer.Inventory!.Items);
+        Assert.Equal(("SHACKLES-BODY", "armour", true), (pair.Record, pair.Section, pair.LockedOn));
+    }
+
+    /// <summary>
+    /// Loading old boot shackles on a Hiver preserves the lock and its armour, including when its bag has no space to stow that armour.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Saved_shackles_keep_the_lock_and_armour_on_a_wearer_without_a_boots_slot(bool space)
+    {
+        var db = InstallData.BaseGame;
+        Assert.SkipWhen(db is null, "Kenshi install not found");
+        var data = PopulationData.Create(db!, []);
+        var wearer = new Combatant { Name = "captive" }.MakeCold();
+        var race = wearer.Race! with { NoShoes = true };
+        var inv = space ? new Inventory() : new Inventory(1, 1);
+        var boots = data.Items.Create(CaptiveSystem.ShacklesRecord, 1)!;
+        var armour = data.Items.Create("2156-gamedata.base", 1)!;
+        (boots.Section, armour.Section) = ("boots", "armour");
+        inv.Items.AddRange([boots, armour]);
+        var assembly = new CharacterAssembly(data);
+
+        for (int i = 0; i < 2; i++) assembly.AttachSaved(wearer, race, wearer.Stats!, wearer.Medical!, null, inv);
+
+        var pair = Assert.Single(inv.Items, i => i.LockedOn);
+        Assert.Equal(2, inv.Items.Count);
+        Assert.Same(boots.Lock, pair.Lock);
+        Assert.Equal(space ? ("SHACKLES-BODY", "armour", "main") : (boots.Record, "boots", "armour"), (pair.Record, pair.Section, armour.Section));
     }
 
     /// <summary>

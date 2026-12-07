@@ -42,6 +42,11 @@ internal sealed class MeitouAtlas : IDisposable
     readonly GpuTexture? _ribCageTexture;
 
     /// <summary>
+    /// Derived katana header ornament GPU texture cropped from the top strip of <c>Kenshi_NamePanelSkin</c>.
+    /// </summary>
+    readonly GpuTexture? _katanaTexture;
+
+    /// <summary>
     /// 1x1 opaque white fallback texture used for solid/SDF draws when no sprite atlas is bound.
     /// </summary>
     readonly GpuTexture _whiteTexture;
@@ -55,6 +60,16 @@ internal sealed class MeitouAtlas : IDisposable
     /// Sampled view of the derived rib-cage overlay (null if unavailable).
     /// </summary>
     public SampledTexture? RibCage { get; }
+
+    /// <summary>
+    /// Sampled view of the derived katana header ornament (null if unavailable).
+    /// </summary>
+    public SampledTexture? Katana { get; }
+
+    /// <summary>
+    /// Aspect ratio (width / height) of <see cref="Katana"/>.
+    /// </summary>
+    public float KatanaAspect { get; } = 5.3f;
 
     /// <summary>
     /// Sampled 1x1 white texture.
@@ -226,9 +241,24 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion ProgressFilled { get; }
 
     /// <summary>
-    /// Header katana ornament crop from <c>Kenshi_UI.png</c> (derived from the classic top-left border sword ornament).
+    /// Vanilla <c>Kenshi_PausedTextSkin</c> / <c>Kenshi_FloatingPanelSkin</c> region for the Paused banner.
+    /// </summary>
+    public AtlasRegion PausedPanel { get; }
+
+    /// <summary>
+    /// Header katana ornament crop from <c>Kenshi_UI.png</c>.
     /// </summary>
     public AtlasRegion KatanaOrnament { get; }
+
+    /// <summary>
+    /// Vanilla Kenshi squad portrait background (<c>Kenshi_PortraitImage</c> <c>Background/Normal</c>).
+    /// </summary>
+    public AtlasRegion PortraitBgNormal { get; }
+
+    /// <summary>
+    /// Vanilla Kenshi hurt/danger squad portrait background (<c>Kenshi_PortraitImage</c> <c>Background/Hurt</c>).
+    /// </summary>
+    public AtlasRegion PortraitBgHurt { get; }
 
     #endregion
 
@@ -259,8 +289,8 @@ internal sealed class MeitouAtlas : IDisposable
         PaperInkColour = ResolvePaperInk(resources, PaperLuminance);
 
         Rust = Region(w, h, 1620, 136, 200, 510);
-        PaperInner = Region(w, h, 346, 451, 176, 93);
-        PaperDeckled = Region(w, h, 341, 446, 186, 102);
+        PaperInner = Region(w, h, 351, 456, 166, 83);
+        PaperDeckled = Region(w, h, 344, 449, 180, 96);
         ButtonRaised = Region(w, h, 612, 766, 118, 45);
         ButtonPressed = Region(w, h, 741, 766, 118, 45);
         MessageBanner = Region(w, h, 761, 251, 170, 70);
@@ -279,10 +309,10 @@ internal sealed class MeitouAtlas : IDisposable
             SpeedButtons[i, 2] = SkinRegion(resources, w, h, skin, "pushed", new(973, sy, 46, 52));
         }
 
-        FloorDownNormal = SkinRegion(resources, w, h, "Kenshi_FloorDownButtonSkin", "normal", new(1152, 550, 32, 22));
-        FloorDownHover = SkinRegion(resources, w, h, "Kenshi_FloorDownButtonSkin", "highlighted", new(1186, 550, 32, 22));
-        FloorUpNormal = SkinRegion(resources, w, h, "Kenshi_FloorUpButtonSkin", "normal", new(1152, 576, 32, 22));
-        FloorUpHover = SkinRegion(resources, w, h, "Kenshi_FloorUpButtonSkin", "highlighted", new(1186, 576, 32, 22));
+        FloorDownNormal = SkinRegion(resources, w, h, "Kenshi_FloorArrowDownSkin", "normal", new(814, 720, 49, 31));
+        FloorDownHover = SkinRegion(resources, w, h, "Kenshi_FloorArrowDownSkin", "highlighted", new(815, 679, 49, 31));
+        FloorUpNormal = SkinRegion(resources, w, h, "Kenshi_FloorArrowUpSkin", "normal", new(750, 718, 50, 34));
+        FloorUpHover = SkinRegion(resources, w, h, "Kenshi_FloorArrowUpSkin", "highlighted", new(751, 677, 50, 34));
 
         BuildNormal = SkinRegion(resources, w, h, "Kenshi_BuildButtonSkin", "normal", new(1068, 550, 74, 52));
         BuildHover = SkinRegion(resources, w, h, "Kenshi_BuildButtonSkin", "highlighted", new(1068, 606, 74, 52));
@@ -303,14 +333,26 @@ internal sealed class MeitouAtlas : IDisposable
         ProgressEmpty = SkinRegion(resources, w, h, "Kenshi_ProgressBarEmptySkin", "normal", new(900, 479, 140, 16));
         ProgressFilled = SkinRegion(resources, w, h, "Kenshi_ProgressBarFilledSkin", "normal", new(900, 458, 140, 16));
 
-        // Katana sword ornament sitting along the classic border strip of Kenshi_UI.png.
-        KatanaOrnament = SkinRegion(resources, w, h, "Kenshi_MainPanelTopLeftSkin", "normal", new(1080, 110, 164, 30));
+        PausedPanel = Region(w, h, 1074, 367, 246, 172);
+        KatanaOrnament = SkinRegion(resources, w, h, "Kenshi_NamePanelSkin", "normal", new(0, 580, 330, 65));
+        PortraitBgNormal = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "Background", "Normal");
+        if (!PortraitBgNormal.Valid) PortraitBgNormal = Region(w, h, 456, 335, 60, 60);
+        PortraitBgHurt = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "Background", "Hurt");
+        if (!PortraitBgHurt.Valid) PortraitBgHurt = Region(w, h, 392, 335, 60, 60);
 
         var ribCrop = BuildRibCageTexture(image, resources);
         if (ribCrop is not null)
         {
             _ribCageTexture = UploadRgba(gpu, ribCrop, "Meitou UI Rib Cage");
             RibCage = Sampled(gpu, _ribCageTexture);
+        }
+
+        var katanaCrop = BuildKatanaTexture(image, resources);
+        if (katanaCrop is not null)
+        {
+            _katanaTexture = UploadRgba(gpu, katanaCrop, "Meitou UI Katana");
+            Katana = Sampled(gpu, _katanaTexture);
+            KatanaAspect = katanaCrop.Width / (float)Math.Max(katanaCrop.Height, 1);
         }
     }
 
@@ -419,40 +461,76 @@ internal sealed class MeitouAtlas : IDisposable
             }
         }
 
-        int sx = Math.Clamp((int)src.X, 0, atlas.Width - 1);
-        int sy = Math.Clamp((int)src.Y, 0, atlas.Height - 1);
-        int sw = Math.Clamp((int)src.Width, 1, atlas.Width - sx);
-        int sh = Math.Clamp((int)src.Height, 1, atlas.Height - sy);
+        // Crop the exact 9-bar rib-cage body including BOTH full left (x=4..22) and right (x=276..286) vertical iron rails
+        // (x=2..286, y=62..301 inside the 350x325 skin), cleanly excluding the top HealthText header and right tan value box.
+        int cropX = (int)MathF.Round(src.Width * (2f / 350f));
+        int cropW = (int)MathF.Round(src.Width * (285f / 350f));
+        int cropY = (int)MathF.Round(src.Height * (62f / 325f));
+        int cropH = (int)MathF.Round(src.Height * (240f / 325f));
+        int sx = Math.Clamp((int)src.X + cropX, 0, atlas.Width - 1);
+        int sy = Math.Clamp((int)src.Y + cropY, 0, atlas.Height - 1);
+        int sw = Math.Clamp(cropW, 1, atlas.Width - sx);
+        int sh = Math.Clamp(cropH, 1, atlas.Height - sy);
         if (sw < 16 || sh < 16) return null;
 
         var dest = new RgbaImage(sw, sh);
-        int clearStart = (int)(sw * 0.80f);
-        int clearEnd = (int)(sw * 0.85f);
-
         for (int y = 0; y < sh; y++)
         {
-            int srcRow = (sy + y) * atlas.Width * 4;
-            int dstRow = y * sw * 4;
+            int srcRow = (sy + y) * atlas.Width * 4 + sx * 4;
+            Array.Copy(atlas.Pixels, srcRow, dest.Pixels, y * sw * 4, sw * 4);
+        }
+
+        return dest;
+    }
+
+    /// <summary>
+    /// Extracts ONLY the katana silhouette sitting on top of <c>Kenshi_NamePanelSkin</c> (<c>x=218..320, y=1..18</c> inside <c>0, 580, 330, 65</c>),
+    /// excluding the wide horizontal border bar at <c>y &gt;= 19</c> so the katana renders crisp and unsquished.
+    /// </summary>
+    static RgbaImage? BuildKatanaTexture(RgbaImage atlas, MyGuiResources resources)
+    {
+        UiRect src = new(0, 580, 330, 65);
+        if (resources.Skins.TryGetValue("Kenshi_NamePanelSkin", out var skin))
+        {
+            foreach (var part in skin.Parts)
+            {
+                if (part.States.TryGetValue("normal", out var r) && r.Width > 100 && r.Height > 20)
+                {
+                    src = r;
+                    break;
+                }
+            }
+        }
+
+        int sx = Math.Clamp((int)MathF.Round(src.X + src.Width * (216f / 330f)), 0, atlas.Width - 1);
+        int sy = Math.Clamp((int)MathF.Round(src.Y + src.Height * (1f / 65f)), 0, atlas.Height - 1);
+        int sw = Math.Clamp((int)MathF.Round(src.Width * (104f / 330f)), 1, atlas.Width - sx);
+        int sh = Math.Clamp((int)MathF.Round(src.Height * (17f / 65f)), 1, atlas.Height - sy);
+
+        int minX = sw, maxX = -1, minY = sh, maxY = -1;
+        for (int y = 0; y < sh; y++)
+        {
+            int row = (sy + y) * atlas.Width * 4;
             for (int x = 0; x < sw; x++)
             {
-                int si = srcRow + (sx + x) * 4;
-                int di = dstRow + x * 4;
-                byte a = atlas.Pixels[si + 3];
-                if (x >= clearEnd)
+                if (atlas.Pixels[row + (sx + x) * 4 + 3] > 28)
                 {
-                    a = 0;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
                 }
-                else if (x > clearStart)
-                {
-                    float fade = 1f - (float)(x - clearStart) / Math.Max(1, clearEnd - clearStart);
-                    a = (byte)(a * fade);
-                }
-
-                dest.Pixels[di] = atlas.Pixels[si];
-                dest.Pixels[di + 1] = atlas.Pixels[si + 1];
-                dest.Pixels[di + 2] = atlas.Pixels[si + 2];
-                dest.Pixels[di + 3] = a;
             }
+        }
+
+        if (maxX <= minX || maxY <= minY) return null;
+        int cw = maxX - minX + 1;
+        int ch = maxY - minY + 1;
+        var dest = new RgbaImage(cw, ch);
+        for (int y = 0; y < ch; y++)
+        {
+            int srcRow = (sy + minY + y) * atlas.Width * 4 + (sx + minX) * 4;
+            Array.Copy(atlas.Pixels, srcRow, dest.Pixels, y * cw * 4, cw * 4);
         }
 
         return dest;
@@ -471,6 +549,7 @@ internal sealed class MeitouAtlas : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _katanaTexture?.Dispose();
         _ribCageTexture?.Dispose();
         _atlasTexture?.Dispose();
         _whiteTexture.Dispose();

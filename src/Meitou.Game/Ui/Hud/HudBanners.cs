@@ -32,32 +32,10 @@ internal sealed class HudBanners
         float centerX = anchor.X + anchor.Width * 0.5f;
         float cursorY = anchor.Y;
 
-        // 1. Paused plate (at speed 0 or loading hold)
-        bool paused = player.Session.Simulation.IsPaused;
-        if (paused)
-        {
-            string label = Loc.Tr("PAUSED");
-            float fontPx = 13f * s;
-            float textW = canvas.Renderer.MeasureText(label, fontPx, 2.2f * s, uppercase: true);
-            float pipSz = 7f * s;
-            float w = textW + pipSz + 54f * s;
-            float h = 28f * s;
-            var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+        // Leave room for the vanilla PausedPanel when paused so Loading/Biome/Message notices sit cleanly below it
+        if (player.Session.Simulation.IsPaused) cursorY += 108f * s;
 
-            canvas.Plate(r, rimAlpha: 0.28f);
-            float pulse = 0.65f + 0.35f * canvas.Motion.Pulse(1.4f);
-            float px = r.X + 20f * s;
-            float py = r.Y + (h - pipSz) * 0.5f;
-            canvas.Renderer.RadialGradient(new UiRect(px - 4f * s, py - 4f * s, pipSz + 8f * s, pipSz + 8f * s),
-                canvas.Tokens.PaperLight with { W = 0.55f * pulse }, canvas.Tokens.PaperLight with { W = 0f }, pipSz);
-            canvas.Renderer.Rect(new UiRect(px, py, pipSz, pipSz), canvas.Tokens.PaperLight with { W = pulse }, pipSz * 0.5f);
-
-            canvas.Renderer.DrawText(label, px + pipSz + 10f * s, r.Y + (h - canvas.Renderer.LineHeight(fontPx)) * 0.5f,
-                fontPx, canvas.Tokens.PaperLight, 2.2f * s, uppercase: true);
-            cursorY += h + 8f * s;
-        }
-
-        // 2. Loading... zone hold plate
+        // 1. Loading... zone hold plate
         if (player.Session.ZonesLoading)
         {
             string label = Loc.Tr("Loading...");

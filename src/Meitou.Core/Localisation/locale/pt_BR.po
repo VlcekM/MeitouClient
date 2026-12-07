@@ -7011,3 +7011,81 @@ msgstr "ANDAR"
 
 msgid "Map"
 msgstr "Mapa"
+
+msgid "Katana"
+msgstr "Katana"
+
+msgid "Left"
+msgstr "Esquerda"
+
+msgid "Center"
+msgstr "Centro"
+
+msgid "Right"
+msgstr "Direita"
+
+msgid "Align left"
+msgstr "Alinhar à esq."
+
+msgid "Align center"
+msgstr "Centralizar"
+
+msgid "Align right"
+msgstr "Alinhar à dir."
+
+msgid "Squad alignment"
+msgstr "Alinhamento do esquadrão"
+
+msgid "Align squad portraits to the left, center, or right inside the squad bar."
+msgstr "Alinha os retratos do esquadrão à esquerda, ao centro ou à direita na barra."
+
+msgid "Auto size"
+msgstr "Tam. auto"
+
+msgid "Reset the squad bar size to fit the current squad automatically."
+msgstr "Redefine o tamanho da barra de esquadrão para ajustar automaticamente."
+
+msgid "Drag edge or corner to resize."
+msgstr "Arraste uma borda ou canto para redimensionar."
+
+msgid "Expanded"
+msgstr "Expandido"
+
+msgid "Collapsed"
+msgstr "Recolhido"
+
+msgid "Start the outpost panel expanded or collapsed."
+msgstr "Inicia o painel do posto avançado expandido ou recolhido."
+
+msgid "Show or hide this HUD element."
+msgstr "Mostrar ou ocultar este elemento do HUD."
+
+msgid "Decrease element scale."
+msgstr "Diminuir a escala do elemento."
+
+msgid "Increase element scale."
+msgstr "Aumentar a escala do elemento."
+
+msgid "Align top"
+msgstr "Alinhar acima"
+
+msgid "Align middle"
+msgstr "Centro vert."
+
+msgid "Align bottom"
+msgstr "Alinhar abaixo"
+
+msgid "Align squad portraits to the top, middle, or bottom inside the squad bar."
+msgstr "Alinha os retratos do esquadrão acima, no meio ou abaixo dentro da barra."
+
+msgid "Edges: Fade"
+msgstr "Bordas: Suave"
+
+msgid "Edges: Hard"
+msgstr "Bordas: Corte"
+
+msgid "Edges: Overflow"
+msgstr "Bordas: Transb."
+
+msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
+msgstr "Controla as bordas do retrato: desvanecimento suave, corte seco ou transbordamento."

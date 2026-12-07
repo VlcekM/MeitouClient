@@ -248,14 +248,14 @@ internal sealed class KitInput
     /// <summary>
     /// Feeds a mouse press event; returns <see langword="true"/> if consumed by the native HUD/kit.
     /// </summary>
-    public bool OnMouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
+    public bool OnMouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl, bool forceConsume = false)
     {
         Pointer = p;
         ShiftHeld = shift;
         CtrlHeld = ctrl;
 
         if (EditingId != 0 && !Contains(p)) CommitEdit();
-        if (!Contains(p)) return false;
+        if (!forceConsume && !Contains(p)) return false;
 
         if (button == MouseButton.Left)
         {

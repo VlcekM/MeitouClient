@@ -4,7 +4,7 @@ Reference for extending the native GPU Meitou HUD (`UiMode.Meitou`) without MyGU
 
 ## Design Tokens & Themes (`ui-theme.json`)
 
-Built-in themes: `meitou` (`Meitou Rust`), `dark-iron` (`Dark Iron`), `bleached-parchment` (`Bleached Parchment`), `high-contrast` (`High Contrast`).
+Built-in theme: `meitou` (`Meitou Rust`).
 
 Any data mod may drop `ui-theme.json` in its root folder (or register a theme via `context.MeitouUi.AddTheme` / `AddThemeJson`):
 
@@ -28,7 +28,8 @@ Any data mod may drop `ui-theme.json` in its root folder (or register a theme vi
 
 ## HUD Seams & Anchors
 
-- `AddHudDock(id, MeitouDockOptions, draw)`: registers a floating HUD card (`<modId>:<id>`), automatically enrolled in HUD Edit Mode (movable, scalable `75%..150%`, show/hide, persisted in `meitou.user.json` and `MH1:` share codes).
+- `AddHudDock(id, MeitouDockOptions, draw)`: registers a floating HUD card (`<modId>:<id>`), automatically enrolled in HUD Edit Mode (movable with 4-corner/edge snap, scalable `75%..150%`, show/hide, optional `Resizable = true` with `MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`, persisted in `meitou.user.json` and `MH1:` share codes).
+- `AddHudDockOption(dockId, MeitouDockOption)` (or `MeitouDockOptions.EditOptions`): attaches modular toggle or cycling controls with hover tooltips directly near the dock in HUD Edit Mode (`MeitouDockOption.Toggle(...)`, `MeitouDockOption.Cycle(...)`). Works on both mod-registered docks and built-in dock IDs (`left-inspector`, `squad`, `right-command`, `outpost`, `banners`).
 - `AddInspectorDrawer(id, caption, draw)` / `AddInspectorSection(target, order, draw)`: adds drawers or inline sections to Character or Building inspector modes.
 - `AddUtilityPill(id, order, draw)`: adds compact pills above the Command Dock utility strip.
 - `AddNavButton(...)`, `AddStanceToggle(...)`, `AddFieldAction(...)`: extends Command Dock columns.
