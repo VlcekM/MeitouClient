@@ -36,12 +36,12 @@ static class CharacterSurface
     /// <summary>
     /// The line of the atmosphere text that <see cref="LampHook"/> follows: a lamp's specular.
     /// </summary>
-    const string LampAnchor = "specular += radiance * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979;";
+    const string LampAnchor = "specular += radiance * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979 * norm;";
 
     /// <summary>
     /// What the surface adds to a lamp's specular, after <see cref="LampAnchor"/>.
     /// </summary>
-    const string LampHook = "if (surfaceOn) specular += radiance * (surfaceSpecular(l) - surfaceSkin() * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979);";
+    const string LampHook = "if (surfaceOn) specular += radiance * (surfaceSpecular(l) - surfaceSkin() * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979 * norm);";
 
     /// <summary>
     /// The atmosphere text with the two hooks only the character fragment has, so no other program's text changes.

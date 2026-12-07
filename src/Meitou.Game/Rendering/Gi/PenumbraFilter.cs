@@ -18,7 +18,7 @@ readonly record struct PenumbraTargets(
 /// The penumbra filter of the traced shadows (docs/render-shadows.md "Traced sun", docs/render-lights.md "Traced lamp shadows"), the same every
 /// frame (no history): the rays' hard result (rgb) softened by its light's size. The rays write, where they are blocked, the penumbra's radius at the
 /// receiver in world units (alpha: the light's angular radius times the blocker's distance; -1 where the pixel is no receiver: it is kept and no
-/// neighbour reads it). A horizontal pass finds the blockers' mean radius among taps on the pixel's own surface (its plane from the depth), takes it
+/// neighbour reads it; <see cref="Kept"/> where it is kept but its neighbours read it). A horizontal pass finds the blockers' mean radius among taps on the pixel's own surface (its plane from the depth), takes it
 /// to pixels (at least <see cref="MinRadius"/>, which anti-aliases a contact edge), and averages along the row with a box whose ends are fractional;
 /// a vertical pass does the same along the column at that radius. The weights are continuous, so a wide penumbra is a smooth ramp, not a staircase
 /// of tap counts. Render thread only.
@@ -39,6 +39,13 @@ sealed unsafe class PenumbraFilter : IDisposable
     /// Pixels: the narrowest radius.
     /// </summary>
     const float MinRadius = 1;
+
+    /// <summary>
+    /// The alpha of a receiver whose value is its pixel's answer already and is kept as it is, while its neighbours still read it: light thinned by
+    /// grass cards' coverage, which is the average over the pixel's own footprint (TracedSunShaders <c>grassBlocks</c>; KenshiNative keeps such a
+    /// pixel out of its filter as well).
+    /// </summary>
+    internal const float Kept = -0.25f;
 
     /// <summary>
     /// Pixels: the widest radius.
@@ -159,7 +166,7 @@ sealed unsafe class PenumbraFilter : IDisposable
         // A tap on the pixel's own surface: a receiver (alpha not -1) within the plane's tolerance, holding the same things as the pixel.
         bool onSurface(ivec2 q, vec3 at, vec3 n, float tolerance)
         {
-            if (!inside(q) || inAt(q).a < 0.0) return false;
+            if (!inside(q) || inAt(q).a < {{F(Kept - 0.25f)}}) return false;
             if (p.options.x > 0.5 && abs(inAt(q).b - ownName) > 0.5) return false;
             return abs(dot(pointAt(q) - at, n)) < tolerance;
         }
@@ -217,7 +224,7 @@ sealed unsafe class PenumbraFilter : IDisposable
             vec4 c = inAt(px);
             ownName = c.b;
             bool rows = p.size.w < 0.5;
-            if (c.a < 0.0) { outAt(px, c); return; }   // no receiver: kept, and left out of its neighbours
+            if (c.a < 0.0) { outAt(px, c); return; }   // no receiver (left out of its neighbours) or Kept: as it is
             if (!rows && c.a <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
             if (rows && c.a <= 0.0)
             {

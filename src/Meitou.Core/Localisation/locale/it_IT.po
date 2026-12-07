@@ -9886,6 +9886,27 @@ msgstr "Vedi merce"
 msgid "Player shop"
 msgstr "Negozio giocatore"
 
+msgid "PBR highlights"
+msgstr "Riflessi PBR"
+
+msgid "Light through grass"
+msgstr "Luce attraverso l'erba"
+
+msgid "light passes"
+msgstr "la luce passa"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Riflessi del sole e delle lampade luminosi quanto implica l'illuminazione stessa del gioco: il metallo e le superfici bagnate e lucide brillano di più."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "Nelle ombre dell'erba in ray tracing un po' di luce solare attraversa l'erba sottile, invece di essere fermata del tutto da ogni filo."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "il gioco illumina i riflessi del sole e delle lampade circa 7,75 volte più deboli di quanto implichi la sua stessa luce diffusa (il suo termine speculare omette un fattore pi al cubo diviso 4); Meitou ripristina il fattore, così il metallo e le superfici bagnate e lucide colgono il sole e le lampade con l'intensità indicata dal resto dell'illuminazione (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "con le ombre dell'erba in ray tracing, ogni carta d'erba ferma il sole del tutto o per niente sul bordo del suo sprite; Meitou misura quanta parte dello sprite della carta copre l'impronta del raggio d'ombra, così un po' di luce solare attraversa l'erba sottile mentre un ciuffo fitto fa ancora ombra (docs/render-shadows.md \"Grass coverage\")"
+
 msgid "Access:"
 msgstr "Accesso:"
 

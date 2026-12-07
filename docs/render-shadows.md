@@ -232,6 +232,19 @@ surface keeps its hard edge there. **Observed** costs: see Measured.
 2.47 / 2.08 / 1.71 ms, the close-up on sand 2.34 / 2.37 / 1.94, dunes at 06:24 2.04 / 1.62 / 1.34. Traced passes (an earlier run): rays and penumbra 0.07-0.10 ms,
 the volume 0.09-0.11 ms, a close-up character 0.06 ms. With a still camera the frame-to-frame change is DLSS's own (0.09-0.16/255 mean), traced or cascades alike.
 
+## Grass coverage
+
+`grasslight` (Meitou, on; `Gi.GrassTransmission`, `TracedSunShaders.grassBlocks`, from KenshiNative's sun ray, `KN_GRASS_SOFT_MIPS`). With traced
+grass shadows a sun ray reads each grass card it meets as the share of the ray's footprint its sprite covers, not all or nothing at the
+threshold: the light left is multiplied by `1 − coverage` card after card, and once less than 0.05 is left the card blocks as a solid one. The
+footprint is the receiver pixel's width plus the sun's diameter times the distance along the ray; the sprite is read at `log2` of the texels
+that width spans (the card's texels per unit from the hit triangle and the sprite's size), clamped to 0.5-5, plus one level for the sway. A
+card whose sprite is no binary mask keeps the cut: `Frame.AlphaBinary`, at least half the texels of the first level no larger than 1024 at
+alpha ≤ 13 or ≥ 242 of 255 (KenshiNative's census rule), measured once per file on a worker thread; such a card's record carries the plain
+sprite in its `Texture` (the far-cover sprite's levels are rescaled and would overstate it, `FoliageRenderer.GrassCoverage`). A pixel only
+thinned by coverage is its footprint's average already: it holds `PenumbraFilter.Kept` and the filter keeps it as it is while its neighbours
+still read it. The lamps' rays keep the cut. Metal runs the same kernel; untested there.
+
 ## Soft grazing sun
 
 `grazesun` (Meitou, optional, off; `GrazingSun`, `atmoSunNormal` in `AtmosphereShaders`, `uAtmoParams.w`). The game lights a normal map's bumps with N·L times the cast shadow and nothing else

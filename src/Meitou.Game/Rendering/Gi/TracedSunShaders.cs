@@ -201,6 +201,23 @@ static class TracedSunShaders
     const float BodyPenumbra = 0.025f;
 
     /// <summary>
+    /// A grass card read as coverage (<see cref="GrassTransmission"/>): the finest and the coarsest level of its sprite the ray's footprint is
+    /// read at (KenshiNative's footprint rule: 0.5 to 5).
+    /// </summary>
+    const float GrassCoverageFinest = 0.5f, GrassCoverageCoarsest = 5;
+
+    /// <summary>
+    /// Levels a grass card's coverage is read coarser than the footprint spans: the swaying blades blur it (KenshiNative <c>KN_GRASS_SOFT_MIPS</c>).
+    /// </summary>
+    const float GrassCoverageLevels = 1;
+
+    /// <summary>
+    /// Less light than this left after the grass cards' coverage, and the card that took it blocks the ray (KenshiNative
+    /// <c>KN_ALPHA_TRANSMIT_FLOOR</c>).
+    /// </summary>
+    const float GrassTransmitFloor = 0.05f;
+
+    /// <summary>
     /// On a character: what a ray from a facet facing the sun skips, past the creases between facets.
     /// </summary>
     const float BodyContact = 0.03f;
@@ -211,15 +228,16 @@ static class TracedSunShaders
     /// (the probes never see characters). Needs <c>geometries</c>, the bindless table, <c>TexCoord</c>, <c>Triangle</c> and <c>offsetBy</c>.
     /// </summary>
     internal static readonly string CasterCutout = $$"""
+        // A grass card's vertices are its four corners in order, u the first bit, v the second (TracedGrass).
+        vec2 cardCorner(uint vertex) { return vec2(vertex & 1u, (vertex >> 1u) & 1u); }
         vec2 casterUv(Geometry g, uvec3 tri, vec2 bary)
         {
             vec2 ua, ub, uc;
             if (g.kind == {{GeometryRecord.Grass}}u)
             {
-                // A card's vertices are its four corners in order, u the first bit, v the second (TracedGrass).
-                ua = vec2(tri.x & 1u, (tri.x >> 1u) & 1u);
-                ub = vec2(tri.y & 1u, (tri.y >> 1u) & 1u);
-                uc = vec2(tri.z & 1u, (tri.z >> 1u) & 1u);
+                ua = cardCorner(tri.x);
+                ub = cardCorner(tri.y);
+                uc = cardCorner(tri.z);
             }
             else
             {
@@ -276,6 +294,7 @@ static class TracedSunShaders
         } p;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
+        layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Position { vec3 v; };
         uvec2 offsetBy(uvec2 a, uint bytes) { uint lo = a.x + bytes; return uvec2(lo, a.y + (lo < a.x ? 1u : 0u)); }
         """ + DepthConvention.Glsl + $$"""
 
@@ -419,15 +438,58 @@ static class TracedSunShaders
             return min(tx, tz);
         }
 
+        // What of a grass card's sprite covers the ray's footprint where the ray meets it (the grasslight switch, GrassTransmission): the sprite's plain
+        // alpha (its record's diffuse, set only for a binary sprite) at the level the footprint spans, plus GrassCoverageLevels, as the swaying blades
+        // blur it. The footprint is width wide; the card's texels per unit come from the triangle itself. -1: no coverage, the card cuts as before.
+        float grassCoverage(int record, int primitive, vec2 bary, float width)
+        {
+            Geometry g = geometries[record];
+            if (g.diffuse == 0u) return -1.0;
+
+            uvec3 tri = Triangle(offsetBy(g.indices, uint(primitive) * 12u)).v;
+            vec3 a = Position(offsetBy(g.vertices, tri.x * g.stride)).v;
+            vec3 b = Position(offsetBy(g.vertices, tri.y * g.stride)).v;
+            vec3 c = Position(offsetBy(g.vertices, tri.z * g.stride)).v;
+            vec2 ua = cardCorner(tri.x), ub = cardCorner(tri.y), uc = cardCorner(tri.z);
+            vec2 size = vec2(textureSize(textures2D[nonuniformEXT(g.diffuse)], 0));
+            vec2 du = (ub - ua) * size, dv = (uc - ua) * size;
+            float texelArea = abs(du.x * dv.y - du.y * dv.x);
+            float area = length(cross(b - a, c - a));
+            float perUnit = area > 1e-12 ? sqrt(texelArea / area) : 0.0;
+            float level = clamp(log2(max(width * perUnit, 1.0)), {{F(GrassCoverageFinest)}}, {{F(GrassCoverageCoarsest)}}) + {{F(GrassCoverageLevels)}};
+
+            vec2 uv = ua * (1.0 - bary.x - bary.y) + ub * bary.x + uc * bary.y;
+            return clamp(textureLod(textures2D[nonuniformEXT(g.diffuse)], uv, level).a, 0.0, 1.0);
+        }
+
         // Grass: only as far as a ray can stay under the tallest blade. A blade's own ray (card) does not see the blades within the blind range, where the drawn card has swayed from
-        // its traced copy or stands on its twin; past it the blades count from halfway through the fade.
-        float grassBlocks(vec3 o, vec3 dir, float tMin, bool card)
+        // its traced copy or stands on its twin; past it the blades count from halfway through the fade. A card with coverage (grassCoverage) takes its share of the light
+        // left and the ray goes on through it, until less than GrassTransmitFloor is left and that card blocks; the footprint is the receiver's pixel, widened along the
+        // ray by the sun's diameter. x: the light left (0: blocked), y: how far the blocker is, or where none blocked the nearest card that took light (0: none).
+        vec2 grassBlocks(vec3 o, vec3 dir, float tMin, bool card, float pixel)
         {
             float start = card ? max(tMin, p.grass.z + p.grass.w * 0.5) : tMin;
+            float left = 1.0, nearest = 0.0;
             rayQueryEXT q;
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Grass}}, o, start, dir, max(start + 1.0, p.grass.y / max(dir.y, 0.05)));
-            while (rayQueryProceedEXT(q)) if (CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
-            return HIT_T(q);
+            while (rayQueryProceedEXT(q))
+            {
+                float t = rayQueryGetIntersectionTEXT(q, false);
+                int record = CANDIDATE_RECORD(q), primitive = rayQueryGetIntersectionPrimitiveIndexEXT(q, false);
+                vec2 bary = rayQueryGetIntersectionBarycentricsEXT(q, false);
+                float c = grassCoverage(record, primitive, bary, pixel + t * 2.0 * p.eye.w);
+                if (c < 0.0)
+                {
+                    if (casterKept(record, primitive, bary, 1.0)) rayQueryConfirmIntersectionEXT(q);
+                    continue;
+                }
+                if (c <= 0.0) continue;
+
+                left *= 1.0 - c;
+                nearest = nearest > 0.0 ? min(nearest, t) : t;
+                if (left <= {{F(GrassTransmitFloor)}}) rayQueryConfirmIntersectionEXT(q);
+            }
+            return BLOCKED(q) ? vec2(0.0, rayQueryGetIntersectionTEXT(q, true)) : vec2(left, nearest);
         }
 
         // One ray a pixel to the sun's centre, the same every frame: x what of the sun reaches the pixel, y how far its blocker is (0: none). The disc's size is the filter's.
@@ -474,11 +536,14 @@ static class TracedSunShaders
                 t = terrainBlocks(ground, dir, {{(int)TerrainFine}}u, 0.0, interior);
                 if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, coarseStart(ground, dir), interior);
             }
-            // Grass fades out over the last quarter of its reach, by how much it takes, not by noise.
+            // Grass fades out over the last quarter of its reach, by how much it takes, not by noise. Light only thinned by cards' coverage is
+            // the pixel's answer already (its own footprint's average): the filter keeps it (Kept), as it is.
             if (t <= 0.0 && dist < p.grass.x)
             {
-                float g = grassBlocks(o, dir, tMin, blade);
-                if (g > 0.0) return vec2(1.0 - clamp((p.grass.x - dist) / (p.grass.x * 0.25), 0.0, 1.0), g);
+                vec2 g = grassBlocks(o, dir, tMin, blade, pixel);
+                float takes = clamp((p.grass.x - dist) / (p.grass.x * 0.25), 0.0, 1.0);
+                if (g.x <= 0.0) return vec2(1.0 - takes, g.y);
+                if (g.x < 1.0) return vec2(1.0 - (1.0 - g.x) * takes, {{F(PenumbraFilter.Kept)}});
             }
             if (t > 0.0) return vec2(0.0, t);
             return fadeShare > 0.0 ? vec2(1.0 - fadeShare, fadeT) : vec2(1.0, 0.0);
@@ -496,7 +561,7 @@ static class TracedSunShaders
             if ((surface.w & 65536u) == 0u || max(term.r, max(term.g, term.b)) < 1e-5) { imageStore(uOut, px, vec4(1.0, -1.0, 0.0, 0.0)); return; }
             vec2 v = visibility(px);
             // On a character a shadow's edge is at least BodyPenumbra wide: light spreads that far under skin, and the low-poly body's own shadows are polygons.
-            float spread = v.y * p.eye.w;
+            float spread = v.y == {{F(PenumbraFilter.Kept)}} ? v.y : v.y * p.eye.w;
             if (v.y > 0.0 && ((surface.w >> 17u) & 3u) == 3u) spread = max(spread, {{F(BodyPenumbra)}});
             imageStore(uOut, px, vec4(v.x, spread, 0.0, 0.0));
         }

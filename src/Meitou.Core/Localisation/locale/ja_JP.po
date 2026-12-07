@@ -9882,6 +9882,27 @@ msgstr "在庫を見る"
 msgid "Player shop"
 msgstr "プレイヤー店舗"
 
+msgid "PBR highlights"
+msgstr "PBR ハイライト"
+
+msgid "Light through grass"
+msgstr "草を透ける光"
+
+msgid "light passes"
+msgstr "光が透ける"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "太陽とランプのハイライトを、ゲーム自身のライティングが示す明るさにします。金属や濡れた面、光沢のある面がより強く輝きます。"
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "レイトレーシングによる草の影で、各草が日光を完全に遮るのではなく、薄い草を少し日光が透けるようにします。"
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "ゲームは太陽とランプのハイライトを、自身の拡散光が示すより約 7.75 倍弱く照らします（スペキュラー項に円周率の 3 乗の 4 分の 1 という係数が欠けています）。Meitou はこの係数を戻すため、金属や濡れた面、光沢のある面が、ほかのライティングが示すとおりの明るさで太陽とランプを受けます（docs/formats/lighting.md \"Light model\"）"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "レイトレーシングによる草の影では、草のカードはスプライトの縁で日光を完全に遮るか、まったく遮らないかのどちらかです。Meitou は影の光線が覆う範囲のうちカードのスプライトが占める割合を読み取るため、薄い草は日光を少し通し、密な茂みは影を落としたままです（docs/render-shadows.md \"Grass coverage\"）"
+
 msgid "Access:"
 msgstr "利用権限:"
 

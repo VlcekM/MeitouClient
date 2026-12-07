@@ -9886,6 +9886,27 @@ msgstr "Bestand ansehen"
 msgid "Player shop"
 msgstr "Spielerladen"
 
+msgid "PBR highlights"
+msgstr "PBR-Glanzlichter"
+
+msgid "Light through grass"
+msgstr "Licht durch Gras"
+
+msgid "light passes"
+msgstr "Licht dringt durch"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Glanzlichter von Sonne und Lampen so hell, wie es die eigene Beleuchtung des Spiels vorgibt: Metall sowie nasse und glänzende Flächen glänzen stärker."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "In den verfolgten Grasschatten dringt etwas Sonnenlicht durch dünnes Gras, statt dass jeder Halm es ganz aufhält."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "das Spiel beleuchtet die Glanzlichter von Sonne und Lampen etwa 7,75-mal schwächer, als es sein eigenes diffuses Licht vorgibt (seinem Spekularterm fehlt ein Faktor Pi hoch drei durch 4); Meitou fügt den Faktor wieder ein, sodass Metall sowie nasse und glänzende Flächen Sonne und Lampen so hell auffangen, wie es der Rest der Beleuchtung vorgibt (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "mit verfolgten Grasschatten hält jede Graskarte die Sonne am Rand ihres Sprites ganz oder gar nicht auf; Meitou liest, wie viel des Sprites der Karte die Grundfläche des Schattenstrahls bedeckt, sodass etwas Sonnenlicht durch dünnes Gras dringt, während ein dichtes Büschel weiterhin Schatten wirft (docs/render-shadows.md \"Grass coverage\")"
+
 msgid "Access:"
 msgstr "Zugang:"
 

@@ -176,6 +176,12 @@ static class LampShaders
         #ifdef LAMP_SKIN
         vec3 lampSkinDiffuse(vec3 n, vec3 l);
         #endif
+        // How the lamps are lit (Sky.LightModel, uLightModel): x 1 the normalised specular, y 1 linear light, z the lamps' response in it. Set around
+        // the call by kenshiLight (and the lamp shadows' kernel); every other caller (probes, particles) keeps the game's lamps.
+        vec4 lampModel = vec4(0.0);
+        // Encoded light to linear light, the 2.2 power the game's light is shown with, and back; odd, so a value a little below zero stays below.
+        vec3 lightDecode(vec3 encoded) { return sign(encoded) * pow(abs(encoded), vec3(2.2)); }
+        vec3 lightEncode(vec3 light) { return sign(light) * pow(abs(light), vec3(1.0 / 2.2)); }
         // The lamps around a surface point, added like the sun (diffuse to be multiplied by the albedo, and the specular), unshadowed as in the game.
         void lampLight(vec3 world, vec3 n, vec3 v, float a, float a2, inout vec3 diffuse, inout vec3 specular)
         {
@@ -217,6 +223,7 @@ static class LampShaders
                 LAMP_RANK(lamp, l, d, p.w);
                 #endif
                 float nl = dot(n, l);
+                float lampNl = abs(nl);   // the linear response's N.L (deferred.hlsl light_fs: the raw N.L)
                 #ifdef LAMP_SKIN
                 // The characters' Meitou skin (CharacterShaders.lampSkinDiffuse): the lamp's diffuse term wraps past the terminator as the sun's does.
                 vec3 diffuseNl = lampSkinDiffuse(n, l);
@@ -227,15 +234,24 @@ static class LampShaders
                 vec3 diffuseNl = vec3(nl);
                 #endif
                 vec4 c = texelFetch(uLightData, ivec2(1, lamp), 0);
-                vec3 radiance = c.rgb * lampAttenuation(d, p.w);
+                float shape = lampAttenuation(d, p.w);
                 if (c.w > 0.5)
                 {
                     vec4 s = texelFetch(uLightData, ivec2(2, lamp), 0);
                     float cosAngle = dot(s.xyz, -l);
                     if (cosAngle <= s.w) continue;
-                    radiance *= s2.x - s.w < 1e-5 ? 1.0 : clamp(pow(clamp((cosAngle - s.w) / (s2.x - s.w), 0.0, 1.0), s2.y), 0.0, 1.0);
+                    shape *= s2.x - s.w < 1e-5 ? 1.0 : clamp(pow(clamp((cosAngle - s.w) / (s2.x - s.w), 0.0, 1.0), s2.y), 0.0, 1.0);
                 }
-                radiance *= LAMP_VISIBILITY(world, n, toLamp, edges, uint(s2.w));
+                // Linear light (lampModel.y): the colour times the power is the encoded light the game's lamps were tuned by, as it shows on a white
+                // surface facing the lamp (CalcPunctualLight's pi), so it is decoded at pi times the colour and the pi handed back; the attenuation and
+                // the cone are fractions of that light and stay out of the decode. Their product with N.L, and the visibility, are raised to the lamps'
+                // response (lampModel.z), so one lamp shows as the game's (KenshiNative's tuned linear look).
+                bool linear = lampModel.y > 0.5;
+                bool tuned = linear && lampModel.z > 0.0;
+                vec3 radiance = (linear ? lightDecode(c.rgb * 3.14159265358979) / 3.14159265358979 : c.rgb) * shape;
+                if (tuned) radiance *= pow(max(lampNl * shape, 1e-6), lampModel.z - 1.0);
+                float seen = LAMP_VISIBILITY(world, n, toLamp, edges, uint(s2.w));
+                radiance *= tuned ? pow(seen, lampModel.z) : seen;
                 diffuse += 3.14159265358979 * diffuseNl * radiance * LAMP_DIFFUSE;
                 #ifndef LAMP_DIFFUSE_ONLY
                 vec3 h = normalize(v + l);
@@ -244,7 +260,9 @@ static class LampShaders
                 float D = a2 / (3.14159265358979 * denom * denom);
                 float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
                 float k2 = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k2 * k2) + k2 * k2);
-                specular += radiance * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979;
+                // lampModel.x: the specular made consistent with the diffuse (Sky.LightModel.SpecularNormalisation).
+                float norm = lampModel.x > 0.5 ? LIGHT_SPECULAR_NORM : 1.0;
+                specular += radiance * (nl * D * (0.04 * vis + 0.96 * fresnel * vis)) / 3.14159265358979 * norm;
                 #endif
             }
         }
@@ -256,6 +274,7 @@ static class LampShaders
     /// </summary>
     public static string Defines => $"#define LAMP_INDEX_WIDTH {WorldLamps.IndexWidth}\n" +
         $"#define LAMP_TILE_UNIT {Gi.LampTiles.MinTile}\n" +
+        $"#define LIGHT_SPECULAR_NORM {Sky.LightModel.SpecularNormalisation.ToString("0.0########", System.Globalization.CultureInfo.InvariantCulture)}\n" +
         $"#define LAMP_DIFFUSE {(1 - Data.World.KenshiLighting.DielectricSpecular).ToString("0.0########",
             System.Globalization.CultureInfo.InvariantCulture)}\n";
 }

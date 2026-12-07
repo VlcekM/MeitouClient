@@ -10695,6 +10695,27 @@ msgstr "查看库存"
 msgid "Player shop"
 msgstr "玩家商店"
 
+msgid "PBR highlights"
+msgstr "PBR 高光"
+
+msgid "Light through grass"
+msgstr "透过草地的光"
+
+msgid "light passes"
+msgstr "光线透过"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "让太阳和灯光的高光达到游戏自身光照所对应的亮度：金属、潮湿和光滑的表面更亮。"
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "在光线追踪草地阴影中，让少许阳光透过稀疏的草，而不是被每片草叶完全挡住。"
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "游戏照亮太阳和灯光高光的强度，比其自身漫反射光所对应的弱约 7.75 倍（其镜面反射项缺少一个圆周率三次方除以 4 的系数）；Meitou 补回这个系数，使金属、潮湿和光滑的表面像其余光照所表明的那样明亮地映出太阳和灯光（docs/formats/lighting.md \"Light model\"）"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "在光线追踪草地阴影中，每张草卡片在其贴图边缘要么完全挡住阳光，要么完全不挡；Meitou 读取卡片贴图覆盖阴影光线足迹的比例，使少许阳光透过稀疏的草，而浓密的草丛仍投下阴影（docs/render-shadows.md \"Grass coverage\"）"
+
 msgid "Access:"
 msgstr "使用权限："
 

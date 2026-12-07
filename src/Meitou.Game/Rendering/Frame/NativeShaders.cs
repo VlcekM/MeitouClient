@@ -119,6 +119,7 @@ static partial class NativeShaders
             uint atmoLayerClouds;
             uint atmoLayerTile;
             uint atmoLayerNormal;
+            float texFeedbackSeed;
             vec4 foliageNear;
             vec4 modLight[32];
             uint modTexture0;
@@ -126,7 +127,7 @@ static partial class NativeShaders
             uint modTexture2;
             uint modTexture3;
             vec4 giRoom[2];
-            float texFeedbackSeed;
+            vec4 lightModel;
         } frame;
 
         """;
@@ -268,7 +269,7 @@ static partial class NativeShaders
         ["uModLight"] = "frame.modLight",
         ["uModTexture0"] = "textures2D[frame.modTexture0]", ["uModTexture1"] = "textures2D[frame.modTexture1]",
         ["uModTexture2"] = "textures2D[frame.modTexture2]", ["uModTexture3"] = "textures2D[frame.modTexture3]",
-        ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom",
+        ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom", ["uLightModel"] = "frame.lightModel",
         ["uTexFeedbackSeed"] = "frame.texFeedbackSeed",
         ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
         ["uGiDistance"] = "textures2D[frame.giDistance]", ["uGiBase"] = "textures2D[frame.giBase]",
@@ -748,6 +749,11 @@ unsafe struct FrameConstants
     [FieldOffset(8968)] public uint AtmoLayerNormal;
 
     /// <summary>
+    /// <c>uTexFeedbackSeed</c>: encoded 16×16 progressive Morton jitter seed for object/foliage texture mip feedback (0 off).
+    /// </summary>
+    [FieldOffset(8972)] public float TexFeedbackSeed;
+
+    /// <summary>
     /// <c>uFoliageNear</c>: the near fade of large vegetation round the middle of the gameplay view (<c>FoliageNearFade.Uniform</c>).
     /// </summary>
     [FieldOffset(8976)] public Vector4 FoliageNear;
@@ -783,9 +789,10 @@ unsafe struct FrameConstants
     [FieldOffset(9520)] public fixed float GiRoom[8];
 
     /// <summary>
-    /// <c>uTexFeedbackSeed</c>: encoded 16×16 progressive Morton jitter seed for object/foliage texture mip feedback (0 off).
+    /// <c>uLightModel</c>: how the world's lights are summed (<c>LightModel.Uniform</c>): x 1 for the normalised specular, y 1 for linear
+    /// lighting, z the lamps' response in it.
     /// </summary>
-    [FieldOffset(9552)] public float TexFeedbackSeed;
+    [FieldOffset(9552)] public Vector4 LightModel;
 
     /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
@@ -801,8 +808,8 @@ unsafe struct FrameConstants
         ("uGrassRayReach", 8696, 4), ("uWetClock", 8700, 4), ("uWetWorld", 8704, 4), ("uWaterShore", 8708, 4), ("uWetSplash", 8720, 128),
         ("uAtmoLayerLight", 8848, 16), ("uAtmoLayerSun", 8864, 16), ("uAtmoLayerWind", 8880, 16), ("uAtmoLayerMeitou", 8896, 16),
         ("uAtmoLayerKey", 8912, 16), ("uAtmoLayerKeyDir", 8928, 16), ("uAtmoLayerAmbient", 8944, 16),
-        ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32),
-        ("uTexFeedbackSeed", 9552, 4),
+        ("uTexFeedbackSeed", 8972, 4),
+        ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32), ("uLightModel", 9552, 16),
     ];
 
     /// <summary>

@@ -175,6 +175,7 @@ static class AtmosphereShaders
         uniform sampler2D uGiIrradiance, uGiDistance, uGiBase;
         {{Gi.GiShaders.ProbeSampling}}
         uniform vec4 uLightGrid;      // the lamps (docs/render-lights.md): the grid's corner x, z, its cell size, cells per side (0: no lamps)
+        uniform vec4 uLightModel;     // Sky.LightModel: x 1 the normalised sun and lamp specular, y 1 linear lighting, z the lamps' response in it
         uniform sampler2D uLightCells, uLightIndex, uLightData, uLampTiles;
         {{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampTileVisibility(lamp, toLamp, d, n)
@@ -748,6 +749,8 @@ static class AtmosphereShaders
             float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
             float k = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
             vec3 sunGlint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
+            // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation).
+            if (uLightModel.x > 0.5) sunGlint *= LIGHT_SPECULAR_NORM;
             vec3 sunSpecular = sun * sunGlint / ATMO_PI;
             if (tracedShare > 0.0)
             {
@@ -850,7 +853,9 @@ static class AtmosphereShaders
             {
                 vec3 lampDiffuse = vec3(0.0), lampSpecular = vec3(0.0);
                 lampRoomSlack = giInterior ? {{F(Objects.WorldLamps.RoomInteriorSlack)}} : 0.0;
+                lampModel = vec4(uLightModel.x, 0.0, 0.0, 0.0);
                 lampLight(world, n, v, a, a2, lampDiffuse, lampSpecular);
+                lampModel = vec4(0.0);
                 lit += albedo * lampDiffuse + lampSpecular;
                 lampDiffuseOut = dot(albedo * lampDiffuse, vec3(1.0 / 3.0));   // the channels' mean, not the luminance: LampShadowShaders.Apply
                 lampSpecularOut = dot(lampSpecular, vec3(0.2126, 0.7152, 0.0722));

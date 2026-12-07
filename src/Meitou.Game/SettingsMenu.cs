@@ -897,7 +897,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
             "Anti-aliasing" or "Weather particles" => "Hidden",
             "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
-                or WorldFrame.TracedGrassSwitch => "Lighting",
+                or WorldFrame.TracedGrassSwitch or "Light through grass" or "PBR highlights" => "Lighting",
             "Indirect light" or "Indoor GI" or "Hybrid GI" or "Ambient occlusion" or "Ground-truth occlusion" or "Light shafts" or "Planetshine"
                 or WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch
                 or WorldFrame.GiRaysSwitch or WorldFrame.GiCharactersSwitch => "Lighting",
@@ -1101,7 +1101,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ShadowCascadesSlider => sun is -1 or 2,
             "Contact shadows" => sun is not (3 or 4),
             "Moving shadows" => sun is -1 or 2,
-            WorldFrame.TracedGrassSwitch => sun is -1 or 3 or 4,
+            WorldFrame.TracedGrassSwitch or "Light through grass" => sun is -1 or 3 or 4,
             "Indoor GI" or WorldFrame.GiRaysSwitch => gi != 0,
             WorldFrame.GiCharactersSwitch => gi != 0 && occlusion is -1 or 2,
             WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch => gi is -1 or 2,

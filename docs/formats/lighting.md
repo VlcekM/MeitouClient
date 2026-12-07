@@ -30,6 +30,14 @@ envDiff = irradiance(N) · (1 − 0.04) · ambientMap.rgb · envColour.w · clam
 colour  = albedo · (diffuse + envDiff) + sunSpecular + envSpecular + albedo · emissive
 ```
 
+### Light model (Verified: `materials/common/lightingFunctions.hlsl` `CalcPunctualLight`, `LightingFuncGGX_OPT3`)
+
+The sun and every lamp go through `CalcPunctualLight`: diffuse `π · N·L · C · FresnelDiffuse`, specular `C · GGX_OPT3 / π`, where `GGX_OPT3`
+returns `N·L · D · (F0 · vis + (1 − F0) · Fb · vis)` with `vis = 1 / (L·H² (1 − k²) + k²)`, `k = α / 2`. That `vis` is the Smith term without
+the microfacet denominator's 1/4, so against its own diffuse (a light of irradiance `π² C`) the specular is `4 / π³` of a consistent GGX: Meitou's
+`pbrspec` switch multiplies the sun's and the lamps' specular by `π³ / 4 = 7.7515691` (`Sky.LightModel.SpecularNormalisation`, `kenshiLight`,
+`lampLight`; KenshiNative's `KN_PBR_PUNCTUAL_NORM`). The sky's reflection (`LazarovEnvironmentBRDF`) is not a punctual light and keeps its level.
+
 ### The irradiance and specular cubes (Verified: the files, `DdsReader`)
 
 | Face | rgb · a · 4 |
@@ -58,6 +66,7 @@ green trees, mountains and towers under a blue sky with clouds and the sun. **Ve
 Evidence scopes below apply only to their named sources/checks.
 
 - The main lighting pass (Verified: `deferred.material` `Main_Lighting_RTW`, `deferred.hlsl` `main_fs`)
+- Light model (Verified: `materials/common/lightingFunctions.hlsl`, read)
 - `sunColour` (Verified: exe sky update, `SkyX_x64.dll`)
 - `ambientParams`, `envColour` (Verified: no setter)
 - The ambient map (Verified: exe builder, against `data/newland/land/overlaymaps/ambientmap.png`)

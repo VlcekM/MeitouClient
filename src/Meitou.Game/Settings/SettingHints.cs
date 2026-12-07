@@ -197,6 +197,8 @@ static class SettingHints
         "Glass bottles" => "Sake and rum bottles look like glass: they bend and tint what is behind them, catch reflections and show the drink inside.",
         "Blood on weapons and gear" => "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them.",
         "Soft grazing sun" => "Softens bump lighting at low sun angles to avoid harsh patches.",
+        "PBR highlights" => "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more.",
+        "Light through grass" => "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly.",
         "Reflections" => "Glossy and wet surfaces mirror their surroundings instead of one sky picture.",
         "Traced sun shadows" => "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing.",
         "Portrait and editor sun" => "Light portraits and the character editor with a fixed warm sun and its shadows.",

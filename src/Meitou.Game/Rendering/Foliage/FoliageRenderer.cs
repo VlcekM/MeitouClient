@@ -4260,6 +4260,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     WorldTexture? GrassSprite(string? name) => _textures.Get(name, false, cut: _grassFarCover ? GrassCut : 0);
 
     /// <summary>
+    /// The sprite the traced sun reads a grass card's coverage from (<see cref="Gi.GrassTransmission"/>), in the bindless table: the plain file (the
+    /// far cover's levels would overstate it) while the switch is on and the sprite is a binary mask (<see cref="AlphaBinary"/>); 0 otherwise, and
+    /// the card cuts as before.
+    /// </summary>
+    uint GrassCoverage(string? name)
+    {
+        if (!Gi.GrassTransmission.Enabled) return 0;
+
+        var plain = _textures.Get(name, false);
+        return plain?.Path is { } path && AlphaBinary.Of(path) ? _rays.Texture(plain) : 0;
+    }
+
+    /// <summary>
     /// The blade buffer's patch textures (looked up by name once per patch, not per draw) and the blades the density setting shows.
     /// </summary>
     FoliageGrassBuffer Patch(FoliageGrassBuffer b, FoliageGrassPatch patch)
@@ -4833,11 +4846,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// A grass page's patch for the traced sun (<see cref="Gi.TracedGrass"/>): its identity (a dropped page's buffer is never seen again), where its
     /// blades are in the arena, those the density shows, the page's corner (<c>x0, yMin, z0</c>) and height span (<c>yMax - yMin</c>), the patch's
-    /// card sizes (min width, max width, min height, max height), this frame's sprite, and how far its blades still stand below the ground while
-    /// they rise in (<see cref="GrassSunk"/>).
+    /// card sizes (min width, max width, min height, max height), this frame's sprite, how far its blades still stand below the ground while
+    /// they rise in (<see cref="GrassSunk"/>), and the sprite the sun reads its coverage from (<see cref="GrassCoverage"/>; 0: none).
     /// </summary>
     internal readonly record struct RayGrassPatch(object Key, uint FirstBlade, int Blades, Vector3 Corner, float YSpan, Vector4 Size, bool Cross,
-        uint Sprite, float Distance, float Sway, float Sunk = 0);
+        uint Sprite, float Distance, float Sway, float Sunk = 0, uint Coverage = 0);
 
     /// <summary>
     /// The arena holding the blades (read by <see cref="Gi.TracedGrass"/>'s kernel).
@@ -4896,7 +4909,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
             into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, _rays.Texture(sprite), distance,
-                sway, GrassSunk(page, g.QuadMaxHeight)));
+                sway, GrassSunk(page, g.QuadMaxHeight), GrassCoverage(patch.Grass.Sprite)));
         }
     }
 
