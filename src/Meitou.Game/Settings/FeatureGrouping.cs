@@ -35,7 +35,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
 
         // Lighting: the shadows first (the sun's switch heads them; the lamps' and the contact shadows are inside)
         new("Shadows", WorldFrame.SunShadowsChoice, [SettingsMenu.TechniqueKey(WorldFrame.SunShadowsChoice), WorldFrame.TracedGrassSwitch,
-            "Light through grass",
+            "Light through grass", WorldFrame.SunSizeSlider,
             WorldFrame.ShadowDistanceSlider, WorldFrame.ShadowMapSlider, WorldFrame.ShadowFilterSlider, WorldFrame.ShadowCascadesSlider,
             "Contact shadows", "Moving shadows", "Lamp shadows"]),
         new("Soft grazing sun", "Soft grazing sun", []),

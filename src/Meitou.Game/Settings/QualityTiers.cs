@@ -215,6 +215,9 @@ sealed class QualityTiers(SettingsMenu menu)
         .. SwitchKeys("High Altitude Clouds", "Ground normal maps"),
         WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider, WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
 
+        // The sun's look: a wider disc costs nothing.
+        WorldFrame.SunSizeSlider,
+
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),
 

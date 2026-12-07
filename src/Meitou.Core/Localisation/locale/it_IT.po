@@ -9919,6 +9919,15 @@ msgstr "Le lampade si sommano al sole, al cielo e tra loro come fa la luce, rego
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
 msgstr "il gioco somma la luce delle lampade a quella del sole e del cielo nei valori codificati che mostra, perciò le lampade aggiungono troppo poco dove si sovrappongono o cadono su una superficie illuminata; Meitou le somma come luce: il sole e il cielo del gioco restano, vengono decodificati, vi si aggiunge la luce delle lampade e la somma viene ricodificata, con l'attenuazione di ogni lampada regolata perché una lampada da sola appaia come nel gioco (l'aspetto lineare regolato di KenshiNative; docs/render-lights.md \"Linear lighting\")"
 
+msgid "Sun size x"
+msgstr "Dimensione del sole x"
+
+msgid "Sun size multiplier"
+msgstr "Moltiplicatore della dimensione del sole"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "Quanto appare largo il sole alle ombre tracciate, in soli reali: più largo ne ammorbidisce i bordi, soprattutto dietro oggetti lontani."
+
 msgid "Access:"
 msgstr "Accesso:"
 

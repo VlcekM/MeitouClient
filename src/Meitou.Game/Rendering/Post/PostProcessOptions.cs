@@ -964,4 +964,9 @@ public enum ToneMapOperator
     /// with half the shift in contrast and saturation at 0.5.
     /// </summary>
     Hybrid,
+
+    /// <summary>
+    /// Sobotka's AgX at KenshiNative's exposure (<see cref="PostProcessShaders.AgX"/>): bright colours turn towards white as film does, a paler sky.
+    /// </summary>
+    AgX,
 }

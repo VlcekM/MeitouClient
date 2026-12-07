@@ -21,10 +21,20 @@ readonly record struct TracedSunTargets(
 sealed unsafe class TracedSunPass : IDisposable
 {
     /// <summary>
-    /// The sun's angular radius the disc is sampled over (tangent): the real sun's, 0.267 degrees (KenshiNative's 0.015, about three suns, widened
-    /// far casters' penumbrae as much).
+    /// The real sun's angular radius (tangent): 0.267 degrees.
     /// </summary>
-    public const float DiscTangent = 0.00465f;
+    public const float RealDiscTangent = 0.00465f;
+
+    /// <summary>
+    /// The sun size row (<see cref="Frame.WorldFrame.SunSizeSlider"/>): the disc's radius in real suns, 1 by default. KenshiNative's default
+    /// <c>shadows.sun_size</c> 0.03 rad is a diameter, about 3.2 suns; a wider disc softens the penumbrae, most behind far casters.
+    /// </summary>
+    public static float SunSize { get; set; } = 1;
+
+    /// <summary>
+    /// The angular radius the disc is sampled over (tangent): <see cref="RealDiscTangent"/> times <see cref="SunSize"/>.
+    /// </summary>
+    public static float DiscTangent => RealDiscTangent * SunSize;
 
     /// <summary>
     /// The longest ray, within what the traced scene holds around the eye.

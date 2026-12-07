@@ -39,8 +39,7 @@ internal sealed class PreviewResolve : IDisposable
     /// The resolve's fragment shader: each destination pixel averages its <c>uScale</c> × <c>uScale</c> source samples, each tone mapped first and
     /// weighted by coverage, then grades and dithers per the look.
     /// </summary>
-    const string Fragment = """
-        #version 330 core
+    const string Fragment = "#version 330 core\n" + PostProcessShaders.AgX + """
         in vec2 vUv;
         out vec4 fragColour;
         uniform sampler2D uSource;
@@ -72,6 +71,7 @@ internal sealed class PreviewResolve : IDisposable
             if (uTone == 1) c = shoulder(c);
             else if (uTone == 2) c = aces(c);
             else if (uTone == 3) c = hybrid(c);
+            else if (uTone == 4) c = agx(c);
             return clamp(c, 0.0, 1.0);
         }
 

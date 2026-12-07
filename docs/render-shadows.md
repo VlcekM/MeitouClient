@@ -182,8 +182,9 @@ ray from it stopped inside the body, a dark triangle (**Observed** on a face: ey
 face within 0.8 units (`BodyChord`) is where it leaves the body, and blockers count from that point on. Its sun-facing facets skip blockers within 0.03 units (`BodyContact`: a crease between two facets drew hair-thin dark lines and notches). A shadow edge on a character is at least 0.025 units wide each way
 (`BodyPenumbra`): the body's own shadows are polygons, and skin spreads light that far. What a character wears (surface bit 20 with no skin share, bits 28-31 0) has no body to cross: a cloth turned from the sun is in its own shadow (`TracedSunShaders.visibility`, `worn`), as for the lamps. The measurement is under [Traced lamp shadows](render-lights.md#traced-lamp-shadows); the sun's own is **Unknown**.
 
-**Penumbra** (`PenumbraFilter`, shared with the lamps, no history): the rays write, where blocked, the penumbra's radius at the receiver (the sun's tangent 0.00465, the real
-0.267 degrees, times the blocker's distance; KenshiNative's 0.015 widened far penumbrae threefold). A pixel the light does not reach (turned away from it: its term is 0, or no traced
+**Penumbra** (`PenumbraFilter`, shared with the lamps, no history): the rays write, where blocked, the penumbra's radius at the receiver (the sun's tangent, the real
+0.267 degrees (0.00465) times the `Sun size x` row (1 to 8, 1 by default), times the blocker's distance). KenshiNative's `shadows.sun_size` is the disc's
+diameter in radians, 0.03 by default: about 3.2 real suns (**Verified** against its source, `OgreVulkanFxEffects.cpp`, the default and its comment). A pixel the light does not reach (turned away from it: its term is 0, or no traced
 pixel) is no receiver: the filter keeps it and no neighbour reads it. Read as lit (no ray is asked there), a ripple's far slopes lit their sunward neighbours inside a
 shadow and a caster's dark side lit the ground at its foot (**Observed** in play: lit crests in a building's shadow on displaced dunes, a lit band along the building's
 foot, a lit rim round a character's boots). A row pass takes the mean radius of 16 fixed sunflower taps within 12 pixels on the pixel's own surface (within the plane

@@ -9915,6 +9915,15 @@ msgstr "ランプの光が太陽や空、ほかのランプと光として足し
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
 msgstr "ゲームはランプの光を、表示用にエンコードされた値のまま太陽や空の光に足すため、ランプ同士が重なる所や明るい面を照らす所では足りなくなります。Meitou はランプを光として足します。ゲームの太陽と空はそのまま保ってデコードし、ランプの光を足してから合計を再びエンコードします。各ランプの減衰は、ランプ一つだけならゲームと同じ見た目になるよう調整されています（KenshiNative の調整済みリニアルック。docs/render-lights.md \"Linear lighting\"）"
 
+msgid "Sun size x"
+msgstr "太陽の大きさ x"
+
+msgid "Sun size multiplier"
+msgstr "太陽の大きさの倍率"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "トレースした影から見た太陽の幅（実際の太陽の何倍か）。広いほど影の縁が柔らかくなり、特に遠くの物の影で目立ちます。"
+
 msgid "Access:"
 msgstr "利用権限:"
 

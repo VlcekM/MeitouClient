@@ -73,6 +73,7 @@ static class SettingHints
         WorldFrame.GiChoice => "Bounced light: the game's flat ambient, ray-traced probes, or probes with a fine cache near the camera. "
             + "Needs ray tracing.",
         "Shadow map size" => "Shadow texture resolution; higher gives sharper edges.",
+        "Sun size multiplier" => "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects.",
         "Shadow filter" => "Softens shadow edges with extra filter samples.",
         "Shadow cascades" => "Number of shadow distance splits; more improves sharpness.",
         "Ambient occlusion quality" => "Samples of the shading in creases: lower is cheaper and noisier.",
