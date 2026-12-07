@@ -206,6 +206,9 @@ or loot path). Thievery XP 2 x 20, caught 2 x 80, none when p >= 0.98, the thief
 The draw (`FUN_1409b1c10`, `rand()`, **Verified** decompile) is fresh for each roll, so a retry is a new chance; Meitou keys it on the tick
 and a count of the theft rolls drawn (`CrimeSystem.DrawCounter`, shared with the fence roll), since the paused interface's commands all run on
 one tick.
+Meitou uses `CharacterFacts.Down` for the owner in `TakeCode` and the thief in both roll chances: being carried counts even while conscious.
+**Verified** by `CrimeTests` (carried civilian / bandit, right click / drag / give) and `TheftContainersTests` (carried / knocked-out thief,
+container / character, pending crime preserved without a caught result).
 
 Witnesses must be eligible and care about victim for theft/fencing/looting/kidnapping;
 assault/murder have separate branches. Ordinary witness reacts; only police-like witness with
