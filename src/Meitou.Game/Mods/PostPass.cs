@@ -52,7 +52,7 @@ public enum PostTextureFilter
 }
 
 /// <summary>
-/// A mod-owned 2D texture bound to a <see cref="PostPass"/> sampler via <see cref="PostPassFrame.Set(string, PostTexture?)"/>.
+/// A mod-owned 2D texture bound to a <see cref="PostPass"/> sampler via <see cref="PostPassFrame.Bind(string, PostTexture?)"/>.
 /// Call <see cref="SetPixels"/> from any thread; the runner lazily creates the GPU texture and uploads only when the pixels change.
 /// </summary>
 public sealed class PostTexture
@@ -63,13 +63,19 @@ public sealed class PostTexture
     public const int MaxSize = 2048;
 
     /// <summary>
-    /// Maximum number of distinct custom textures bound by one pass in a frame.
+    /// Synchronises <see cref="_pixels"/> and <see cref="_version"/> between writer threads and the render thread.
     /// </summary>
-    public const int MaxPerPass = 4;
+    private readonly object _lock = new();
 
-    readonly object _lock = new();
-    readonly byte[] _pixels;
-    long _version;
+    /// <summary>
+    /// Tightly packed row-major CPU copy of the texture's pixels.
+    /// </summary>
+    private readonly byte[] _pixels;
+
+    /// <summary>
+    /// Monotonic version bumped on every <see cref="SetPixels"/> call (0 for the initial zeroed buffer).
+    /// </summary>
+    private long _version;
 
     /// <summary>
     /// Creates a blank (zeroed) 2D texture of <paramref name="width"/> x <paramref name="height"/> texels.
@@ -142,15 +148,14 @@ public sealed class PostTexture
     }
 
     /// <summary>
-    /// Copies the current pixels into <paramref name="scratch"/> if the version differs from <paramref name="seenVersion"/>.
+    /// Invokes <paramref name="upload"/> directly on <see cref="_pixels"/> under the lock if the version differs from <paramref name="seenVersion"/>.
     /// </summary>
-    internal bool CopyIfChanged(ref long seenVersion, ref byte[] scratch)
+    internal bool UploadIfChanged(ref long seenVersion, Action<ReadOnlySpan<byte>> upload)
     {
         lock (_lock)
         {
             if (_version == seenVersion) return false;
-            if (scratch.Length < _pixels.Length) scratch = new byte[_pixels.Length];
-            Buffer.BlockCopy(_pixels, 0, scratch, 0, _pixels.Length);
+            upload(_pixels);
             seenVersion = _version;
             return true;
         }
@@ -398,7 +403,7 @@ public sealed class PostPassFrame
     /// Binds a mod-owned 2D texture to <c>uniform sampler2D</c> <paramref name="sampler"/> (null binds the stand-in). Reserved names
     /// (<c>uImage</c>, <c>uDepth</c>, <c>uNormal</c>) and samplers not used by the shader are ignored.
     /// </summary>
-    public void Set(string sampler, PostTexture? texture)
+    public void Bind(string sampler, PostTexture? texture)
     {
         ArgumentNullException.ThrowIfNull(sampler);
         if (_program is null || sampler is "uImage" or "uDepth" or "uNormal") return;
@@ -414,9 +419,6 @@ public sealed class PostPassFrame
                 return;
             }
         }
-        if (CustomTextures.Count >= PostTexture.MaxPerPass)
-            throw new InvalidOperationException($"A post pass binds at most {PostTexture.MaxPerPass} custom textures.");
-
         CustomTextures.Add((slot, texture));
     }
 

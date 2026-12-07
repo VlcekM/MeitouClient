@@ -49,15 +49,29 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         /// Custom textures bound by <see cref="PostPass.Prepare"/> for this frame.
         /// </summary>
         public readonly List<(SamplerSlot Slot, PostTexture? Texture)> Textures = [];
+        /// <summary>
+        /// Every custom sampler slot bound on this program in previous frames, so slots omitted in a later frame are reset to the stand-in.
+        /// </summary>
+        public readonly HashSet<SamplerSlot> BoundCustomSlots = [];
     }
 
     /// <summary>
-    /// A mod-owned <see cref="PostTexture"/> uploaded to the GPU, with the version last written.
+    /// A mod-owned <see cref="PostTexture"/> uploaded to the GPU, with the version last written and the last tick it was bound.
     /// </summary>
-    sealed class UploadedTexture(GpuTexture gpu)
+    private sealed class UploadedTexture(GpuTexture gpu, long lastUsed)
     {
+        /// <summary>
+        /// The backend GPU texture.
+        /// </summary>
         public readonly GpuTexture Gpu = gpu;
+        /// <summary>
+        /// The <see cref="PostTexture.Version"/> last uploaded to <see cref="Gpu"/> (-1 until first upload).
+        /// </summary>
         public long Version = -1;
+        /// <summary>
+        /// The <see cref="_textureTick"/> on which this texture was last bound by a pass.
+        /// </summary>
+        public long LastUsed = lastUsed;
     }
 
     /// <summary>
@@ -71,14 +85,19 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
     readonly Dictionary<PostPass, Compiled> _compiled = [];
 
     /// <summary>
-    /// The GPU textures made for mod-owned <see cref="PostTexture"/>s, released on <see cref="Forget"/> and <see cref="Dispose"/>.
+    /// The GPU textures made for mod-owned <see cref="PostTexture"/>s, evicted when unused and released on <see cref="Forget"/> and <see cref="Dispose"/>.
     /// </summary>
-    readonly Dictionary<PostTexture, UploadedTexture> _textures = [];
+    private readonly Dictionary<PostTexture, UploadedTexture> _textures = [];
 
     /// <summary>
-    /// Reused CPU buffer for copying pixels out of a <see cref="PostTexture"/> before staging.
+    /// Monotonic counter bumped on every <see cref="Begin"/> call, used to evict unused <see cref="_textures"/> entries.
     /// </summary>
-    byte[] _uploadScratch = [];
+    private long _textureTick;
+
+    /// <summary>
+    /// Number of <see cref="Begin"/> ticks a cached <see cref="PostTexture"/> may stay unused before its GPU texture is released (~8 frames across both stages).
+    /// </summary>
+    private const long TextureEvictTicks = 16;
 
     /// <summary>
     /// The mods' passes the programs were made for (<see cref="Forget"/>).
@@ -148,6 +167,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
             if (!EnsurePictures(stage, width, height, format, frame.Count > 1 ? 2 : 1)) frame.Clear();
             else SyncTextures(frame);
         }
+        else EvictUnusedTextures();
 
         return frame.Count;
     }
@@ -299,8 +319,11 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
             p.Bind(pass.Depth, view.Depth is { } depth ? _nearest with { View = depth.View() } : ctx.Dummy(p.SamplerInfo(pass.Depth)));
         if (pass.Normal.IsValid)
             p.Bind(pass.Normal, view.Normals is { } normals ? _nearest with { View = normals.View() } : ctx.Dummy(p.SamplerInfo(pass.Normal)));
+        foreach (var slot in pass.BoundCustomSlots)
+            p.Bind(slot, ctx.Dummy(p.SamplerInfo(slot)));
         foreach (var (slot, tex) in pass.Textures)
         {
+            pass.BoundCustomSlots.Add(slot);
             if (tex is not null && _textures.TryGetValue(tex, out var up))
             {
                 var sampler = tex.Filter == PostTextureFilter.Nearest ? _nearest : _linear;
@@ -314,11 +337,12 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
     }
 
     /// <summary>
-    /// Creates and uploads any mod-owned <see cref="PostTexture"/>s referenced by <paramref name="frame"/> whose pixels are new or changed.
-    /// Does nothing (no upload batch) when every bound texture is already up to date.
+    /// Creates and uploads any mod-owned <see cref="PostTexture"/>s referenced by <paramref name="frame"/> whose pixels are new or changed,
+    /// and evicts cached GPU textures that have not been bound recently. Does nothing (no upload batch) when every bound texture is up to date.
     /// </summary>
-    void SyncTextures(List<Compiled> frame)
+    private void SyncTextures(List<Compiled> frame)
     {
+        long tick = ++_textureTick;
         IGpuUploadBatch? batch = null;
         try
         {
@@ -328,7 +352,11 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
                 {
                     if (tex is null) continue;
                     bool exists = _textures.TryGetValue(tex, out var up);
-                    if (exists && up!.Version == tex.Version) continue;
+                    if (exists)
+                    {
+                        up!.LastUsed = tick;
+                        if (up.Version == tex.Version) continue;
+                    }
 
                     batch ??= ctx.Uploads.Begin();
                     if (!exists)
@@ -336,11 +364,11 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
                         var fmt = tex.Format == PostTextureFormat.R8 ? InternalFormat.R8 : InternalFormat.Rgba8;
                         var gpu = batch.Create(new TextureDesc(fmt, tex.Width, tex.Height,
                             Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "mod post tex"));
-                        _textures[tex] = up = new UploadedTexture(gpu);
+                        _textures[tex] = up = new UploadedTexture(gpu, tick);
                     }
-                    if (tex.CopyIfChanged(ref up!.Version, ref _uploadScratch))
-                        batch.Write(up.Gpu, 0, 0, new PixelRect(0, 0, (uint)tex.Width, (uint)tex.Height),
-                            _uploadScratch.AsSpan(0, tex.ByteLength));
+                    var target = up!.Gpu;
+                    var region = new PixelRect(0, 0, (uint)tex.Width, (uint)tex.Height);
+                    tex.UploadIfChanged(ref up.Version, pixels => batch.Write(target, 0, 0, region, pixels));
                 }
             }
         }
@@ -348,12 +376,33 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         {
             batch?.Dispose();
         }
+        EvictUnusedTextures(tick);
+    }
+
+    /// <summary>
+    /// Releases cached mod-owned GPU textures that have not been bound for <see cref="TextureEvictTicks"/> ticks.
+    /// </summary>
+    private void EvictUnusedTextures(long? currentTick = null)
+    {
+        if (_textures.Count == 0) return;
+        long tick = currentTick ?? ++_textureTick;
+        List<PostTexture>? stale = null;
+        foreach (var (key, up) in _textures)
+        {
+            if (tick - up.LastUsed > TextureEvictTicks) (stale ??= []).Add(key);
+        }
+        if (stale is null) return;
+        foreach (var key in stale)
+        {
+            _textures[key].Gpu.Dispose();
+            _textures.Remove(key);
+        }
     }
 
     /// <summary>
     /// Releases every cached mod-owned GPU texture.
     /// </summary>
-    void DisposeTextures()
+    private void DisposeTextures()
     {
         foreach (var up in _textures.Values) up.Gpu.Dispose();
         _textures.Clear();

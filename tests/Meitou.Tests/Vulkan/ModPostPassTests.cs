@@ -133,16 +133,17 @@ public unsafe class ModPostPassTests
         var r8 = new PostTexture(4, 2, PostTextureFormat.R8, PostTextureFilter.Linear);
         Assert.Equal(8, r8.ByteLength);
         long seen = -1;
-        byte[] scratch = [];
-        Assert.True(r8.CopyIfChanged(ref seen, ref scratch));
+        byte last = 0;
+        Assert.True(r8.UploadIfChanged(ref seen, px => last = px[^1]));
         Assert.Equal(0, seen);
-        Assert.False(r8.CopyIfChanged(ref seen, ref scratch));
+        Assert.Equal((byte)0, last);
+        Assert.False(r8.UploadIfChanged(ref seen, _ => throw new InvalidOperationException("should not upload")));
 
         r8.SetPixels([1, 2, 3, 4, 5, 6, 7, 8]);
-        Assert.True(r8.CopyIfChanged(ref seen, ref scratch));
+        Assert.True(r8.UploadIfChanged(ref seen, px => last = px[^1]));
         Assert.Equal(1, seen);
-        Assert.Equal((byte)8, scratch[7]);
-        Assert.False(r8.CopyIfChanged(ref seen, ref scratch));
+        Assert.Equal((byte)8, last);
+        Assert.False(r8.UploadIfChanged(ref seen, _ => throw new InvalidOperationException("should not upload")));
     }
 
     [Fact]
@@ -176,7 +177,7 @@ public unsafe class ModPostPassTests
             var r8 = new PostTexture(2, 2, PostTextureFormat.R8, PostTextureFilter.Nearest);
             r8.SetPixels([120, 120, 120, 120]);
 
-            bool bindNull = false;
+            int mode = 0;   // 0: bind both, 1: bind null, 2: omit uCustom entirely
             var pass = new PostPass("custom tex", Head + """
                 uniform sampler2D uCustom;
                 uniform sampler2D uMask;
@@ -190,10 +191,11 @@ public unsafe class ModPostPassTests
             {
                 Prepare = f =>
                 {
-                    f.Set("uCustom", bindNull ? null : rgba);
-                    f.Set("uMask", r8);
-                    f.Set("uImage", rgba);     // reserved: ignored
-                    f.Set("uNotThere", rgba);  // inactive: ignored
+                    if (mode == 0) f.Bind("uCustom", rgba);
+                    else if (mode == 1) f.Bind("uCustom", null);
+                    f.Bind("uMask", r8);
+                    f.Bind("uImage", rgba);     // reserved: ignored
+                    f.Bind("uNotThere", rgba);  // inactive: ignored
                 },
             };
             pass.Owner = "sample";
@@ -233,7 +235,10 @@ public unsafe class ModPostPassTests
             }
 
             // Frame 4: null binds the stand-in cleanly.
-            bindNull = true;
+            mode = 1;
+            Frame(ctx, post, 32, 32);
+            // Frame 5: omitting Bind resets uCustom to the stand-in (no stale binding).
+            mode = 2;
             Frame(ctx, post, 32, 32);
             Assert.Null(pass.Fault);
         }
