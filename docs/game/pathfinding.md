@@ -159,10 +159,20 @@ characters round its owner and tests each as a circle (its footprint radius plus
   **Observed** (#2115 save, two skeletons with backpacks; the original 1.0.65 through the harness, `kh track --motion`): saved 7.1 apart, both
   part to 8.0 (two radii of 4) standing. A move of the two sends the last one selected to the click and the other to the scatter point 5 away
   (`Formation.Scatter`): the order loop (`FUN_1407f9e20`) walks PlayerInterface's `selectedCharacters` set (+0x208) from its head, where a new one
-  goes; Meitou orders the selection last selected first (`MovementSystem.GiveMove`). Of two walkers in contact only one is pushed out in a
+  goes; Meitou orders the selection last selected first (`MovementSystem.GiveMove`). Of two walkers in contact mostly one is pushed out in a
   frame (its agent's `+0xc0` holds the other, the other's stays 11), and the pushed one draws ahead: walking abreast, the pair fall into single file
   about 8.5 apart before the end, and stop one behind the other facing their way (end facings within 5 degrees of the heading going east and
   south-east, 20-40 south-west). They end 7.98-8.02 apart, 11.97 when they walk north, with their backpacks overlapping at 8.
+  The characters step one after another, each agent testing the others where they stand at that moment. One of the pair was
+  pushed in the frames that began with the two agents under 8.0 apart (three walks, 1214 frames, 1 off): it tests the other where the last frame
+  left it. The other was pushed in fewer: going east and south-west those fit the gap from its place to the first one's after that frame's step
+  and push-out (6% and 20% of the frames off, against 66% for the gap the frame began with), going south-east neither fits better (9%, 7%).
+  So abreast the first gives way each frame and the second, testing it after it has, mostly keeps its line.
+  Meitou steps all characters at once from the last tick's state, so a character tests a neighbour of a higher slot where that one's velocity and
+  its own push-out out of the character put it this tick (`MovementSystem.SteppedAway`; the slots' order is an engine choice, the order this
+  pair stepped in). **Observed** (the same save, headless, the four moves of the harness runs): the two end within 2.3 units of the original's
+  places, facing within 8 degrees of them but for one going south-east (163 against 142-146), with either of the two on the click. Each tested against the last tick alone,
+  both gave way every tick, were turned off their lines and stopped facing 27 to 53 degrees apart, toward each other.
 - **Observed**: a living character is a `PhysicsHullT` box ("hull size X/Y/Z" of the race, `FUN_140661a70` -> `FUN_1404ccb50`), a kinematic PhysX actor in group 0 that rays hit
   ([combat](combat.md#line-of-fire-and-the-hit-shape)); a ragdoll's
   shapes are group 3/4, which skip groups 0 and 1 ([ragdolls](ragdolls.md#collision-groups)). Nothing found makes a body physically stop a walker, and the root-motion step goes through the same agent.

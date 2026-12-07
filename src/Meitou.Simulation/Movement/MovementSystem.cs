@@ -1959,6 +1959,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         public float Own;
 
         /// <summary>
+        /// The seconds of the step, which the step of a neighbour that steps first is taken to last (<see cref="SteppedAway"/>).
+        /// </summary>
+        public float Dt;
+
+        /// <summary>
         /// Neighbours counted.
         /// </summary>
         public int Count;
@@ -2666,7 +2671,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // Separation from the neighbours of the last tick, visited in the grid's fixed order.
         // Those within its radius + 40, as the original's avoidance list (FUN_14085a070): a smaller body finds a larger one round it and gives way.
-        var push = new SeparationState { Table = world.Characters, Self = i, Own = Footprint(cold) };
+        var push = new SeparationState { Table = world.Characters, Self = i, Own = Footprint(cold), Dt = dt };
         world.Grid.Query(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
 
         // A sitter is not moved at all; one closing on its spot is not held off by the separation of a fighter.
@@ -2813,7 +2818,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var them = s.Table.Cold(other);
         var d = new Vector2(all[s.Self].Position.X - all[other].Position.X, all[s.Self].Position.Z - all[other].Position.Z);
         float len = d.Length(), reach = s.Own + Footprint(them);
-        if (len >= reach) return;
+
+        // One stepping before this one is tested where its step puts it (SteppedAway).
+        var stepped = other > s.Self ? d - SteppedAway(all[other], them, d, reach, s) : d;
+        if (len >= reach && stepped.LengthSquared() >= reach * reach) return;
 
         // One on another floor is out of the avoidance list, which holds only bodies within 20 in height (FUN_14085a070).
         if (MathF.Abs(all[s.Self].Position.Y - all[other].Position.Y) >= CombatSteering.FlockHeight) return;
@@ -2822,8 +2830,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // (docs/game/pathfinding.md "Bodies in the way").
         if (them is not null && (!them.CarriedBy.IsNone || them.Medical is { Incapacitated: true })) return;
 
-        NotePushOut(other, them, d, len, reach, ref s);
-        if (s.Count >= MaxSeparationContributions) return;
+        NotePushOut(other, them, stepped, reach, ref s);
+        if (len >= reach || s.Count >= MaxSeparationContributions) return;
 
         s.Near[s.Count++] = other;
 
@@ -2832,18 +2840,50 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// One body overlapping the stepping character's avoidance circle (the two radii, <paramref name="reach"/>), kept when its push-out is the
-    /// deepest yet (the original's <c>FUN_1401476f0</c>, docs/game/pathfinding.md "Bodies in the way"): the overlap times
-    /// 0.5 + (its radius - the stepper's) / reach, so two humans each take half and the smaller body gives way, at most <see cref="PushOutCap"/>.
-    /// One in a bed or cage or sitting is not in the list. Exactly on top of it, the push-out is its radius, the lower slot out one way.
+    /// How far the step of this tick takes a neighbour that steps before the stepping character, <paramref name="d"/> from it: its velocity over
+    /// the step, and its own push-out out of the stepper when it takes one (not a fighter or a sitter, <see cref="StepBody"/>). The original steps
+    /// its characters one after another and each agent tests the bodies round it where they stand at that moment: the first of two tests the
+    /// other where the last frame left it, and the second tests the first after its step and its push-out, so of two walkers abreast one gives
+    /// way and the other keeps its line (<b>Observed</b>, the original frame by frame, docs/game/pathfinding.md "Bodies in the way"). Meitou
+    /// steps all at once from the last tick's state, so the order is the slots', the higher first (engine choice: the order the pair of #2115
+    /// stepped in). Tested against the last tick alone both gave way: abreast both were turned off their lines and ended facing each other.
     /// </summary>
-    static void NotePushOut(int other, CharacterCold? them, Vector2 d, float len, float reach, ref SeparationState s)
+    static Vector2 SteppedAway(in CharacterHot other, CharacterCold? them, Vector2 d, float reach, in SeparationState s)
+    {
+        var step = new Vector2(other.Velocity.X, other.Velocity.Z) * s.Dt;
+        float len = d.Length();
+        if (len >= reach || len <= PushOutLeast || them is null || them.InCombat || Seated(other, them)) return step;
+
+        float depth = PushDepth(reach - len, Footprint(them), s.Own, reach);
+        if (depth < PushOutLeast) return step;
+
+        return step - d / len * (them.Medical is { Prone: true } ? depth * PronePushOut : depth);
+    }
+
+    /// <summary>
+    /// The push-out a body of radius <paramref name="own"/> takes out of one of radius <paramref name="theirs"/> it overlaps by
+    /// <paramref name="overlap"/> (the original's <c>FUN_1401476f0</c>): the overlap times 0.5 + (the other's radius - its own) / the two radii,
+    /// so two humans each take half and the smaller body gives way, at most <see cref="PushOutCap"/>.
+    /// </summary>
+    static float PushDepth(float overlap, float own, float theirs, float reach) =>
+        MathF.Min(overlap * (0.5f + (theirs - own) / reach), PushOutCap);
+
+    /// <summary>
+    /// One body overlapping the stepping character's avoidance circle (the two radii, <paramref name="reach"/>), kept when its push-out is the
+    /// deepest yet (the original's <c>FUN_1401476f0</c>, docs/game/pathfinding.md "Bodies in the way", <see cref="PushDepth"/>).
+    /// One in a bed or cage or sitting is not in the list. Exactly on top of it, the push-out is its radius, the lower slot out one way.
+    /// <paramref name="d"/>: the way to the stepper from the body, where its step puts one that steps first (<see cref="SteppedAway"/>).
+    /// </summary>
+    static void NotePushOut(int other, CharacterCold? them, Vector2 d, float reach, ref SeparationState s)
     {
         if (them is not null && (them.InSomething != Locks.HeldState.None || Seated(s.Table.Previous[other], them))) return;
 
+        float len = d.Length();
+        if (len >= reach) return;
+
         float theirs = Footprint(them);
         bool onTop = MathF.Abs(d.X) <= PushOutLeast && MathF.Abs(d.Y) <= PushOutLeast;
-        float depth = onTop ? theirs : MathF.Min((reach - len) * (0.5f + (theirs - s.Own) / reach), PushOutCap);
+        float depth = onTop ? theirs : PushDepth(reach - len, s.Own, theirs, reach);
         if (depth <= s.PushDepth) return;
 
         s.PushDepth = depth;
