@@ -597,6 +597,12 @@ sealed class WorldOptions
     public bool HiddenWindow;
 
     /// <summary>
+    /// Interactive window: shown behind the other windows without taking the focus (<c>--background</c>); full screen (and a maximised window)
+    /// waits until it first gets the focus.
+    /// </summary>
+    public bool Background;
+
+    /// <summary>
     /// Interactive loop without a window, swapchain or presentation (<c>--headless</c> or <c>MEITOU_HEADLESS=1</c>; the control channel and
     /// screenshots work); the size is <c>--size</c>, else 1920x1080.
     /// </summary>

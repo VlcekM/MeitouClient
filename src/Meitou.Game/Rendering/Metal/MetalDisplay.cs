@@ -52,6 +52,16 @@ public sealed unsafe class MetalDisplay : IDisposable
     static readonly Selector ToggleFullScreenSelector = new("toggleFullScreen:");
 
     /// <summary>
+    /// The <c>orderBack:</c> selector.
+    /// </summary>
+    static readonly Selector OrderBackSelector = new("orderBack:");
+
+    /// <summary>
+    /// The <c>makeKeyAndOrderFront:</c> selector.
+    /// </summary>
+    static readonly Selector MakeKeySelector = new("makeKeyAndOrderFront:");
+
+    /// <summary>
     /// The <c>setBackgroundColor:</c> selector.
     /// </summary>
     static readonly Selector BackgroundColorSelector = new("setBackgroundColor:");
@@ -235,13 +245,30 @@ public sealed unsafe class MetalDisplay : IDisposable
     }
 
     /// <summary>
-    /// Brings the app to the front, so a screenshot of the screen shows the window.
+    /// Brings the app to the front.
     /// </summary>
-    public void Activate()
-    {
-        var app = ObjectiveC.IntPtr_objc_msgSend(ObjectiveC.objc_getClass("NSApplication"), "sharedApplication");
-        ObjectiveC.objc_msgSend(app, "activateIgnoringOtherApps:", true);
-    }
+    public void Activate() => ObjectiveC.objc_msgSend(SharedApplication, "activateIgnoringOtherApps:", true);
+
+    /// <summary>
+    /// The app is the active one (it has the focus, its menu bar is shown).
+    /// </summary>
+    public bool AppActive => ObjectiveC.bool_objc_msgSend(SharedApplication, "isActive");
+
+    /// <summary>
+    /// Shows the window behind every other window of its level, without activating the app; activating it (the Dock icon, Cmd+Tab) brings the
+    /// window forward.
+    /// </summary>
+    public void ShowBehind() => MsgSendPtr(_nsWindow, OrderBackSelector.SelPtr, IntPtr.Zero);
+
+    /// <summary>
+    /// Makes the window the key window (the one that gets the keys) and puts it in front of the app's others.
+    /// </summary>
+    public void MakeKey() => MsgSendPtr(_nsWindow, MakeKeySelector.SelPtr, IntPtr.Zero);
+
+    /// <summary>
+    /// <c>[NSApplication sharedApplication]</c>.
+    /// </summary>
+    static IntPtr SharedApplication => ObjectiveC.IntPtr_objc_msgSend(ObjectiveC.objc_getClass("NSApplication"), "sharedApplication");
 
     /// <summary>
     /// The window is not the one in front: it is not the key window (another app or window has the focus, or its Space is not the active one), or

@@ -627,6 +627,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a refusal), so a mod ranks its own storage picks as the game's searches do. Same threading, paused-order and fault rules as `IStorageFilter`;
   one that throws answers `Normal`. Without a priority system or a storage's own level every search is the original's. Engine API, not in the
   original.
+- **Production holds:** a registered system implementing `IProductionHold` (`Meitou.Simulation.Production`) is asked
+  `Holds(World, in ProductionHoldAsk)` (tick, machine site id, item string id): whether production of that item there is paused. A paused item
+  is not made (`ProduceStep`, unattended machines too; a furnace's burn waits), the operate job has no work there so the operator goes on to the next job, automatic
+  machines' haulers (152/124) skip it, a bench brings its first queued craft whose item is free to the front and waits only when every queued
+  item is paused, and a farm still harvests but is not replanted. An item is paused when any hold says so. Asked in parallel phases too: quick,
+  thread-safe, a pure read, one answer within a tick. A throw counts as no pause; the hold is still asked for the rest of that tick, not from
+  the next, and the fault enters the state hash. Without a hold nothing is asked. Engine API, not in the original.
 - **World ready:** a registered system implementing `IWorldReady` receives `Ready(World, bool fromSave)` once, between ticks before the first
   (`world.Start` then says how: `WorldStartKind.NewGame`, `Load` or `Import`, with `SaveFolder` the full path of the save read, null for a new
   game; `Unknown` for a world the game host did not start; not saved, hashed or read by the engine, so a mod reads a file of its own or the
@@ -2742,8 +2749,8 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   4 added the [carrier](#carriers) hooks and the mods' [moving meshes](#moving-meshes), [sounds](#generated-sounds), [world
   objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
   patches](#terrain-patches). 6 added the [map patches](#map-patches). 7 added the native HUD's `ModContext.MeitouUi`
-  ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows and [item
-  picker categories](#item-picker-categories).
+  ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows, [item
+  picker categories](#item-picker-categories) and the production holds (`IProductionHold`).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

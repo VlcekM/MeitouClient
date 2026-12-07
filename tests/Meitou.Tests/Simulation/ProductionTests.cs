@@ -2270,4 +2270,129 @@ public class ProductionTests
     }
 
     #endregion
+
+    #region Production holds
+
+    /// <summary>
+    /// A code mod's production hold that pauses every (site, item) in <see cref="Paused"/>, or throws with <see cref="Broken"/>.
+    /// </summary>
+    sealed class TestHold : IProductionHold
+    {
+        /// <summary>
+        /// The paused (site, item) pairs.
+        /// </summary>
+        public HashSet<(string Site, string Item)> Paused { get; } = [];
+
+        /// <summary>
+        /// Whether every ask throws.
+        /// </summary>
+        public bool Broken { get; init; }
+
+        public bool Holds(SimWorld world, in ProductionHoldAsk ask) =>
+            Broken ? throw new InvalidOperationException("broken hold") : Paused.Contains((ask.Site, ask.Item));
+    }
+
+    /// <summary>
+    /// A well a mod holds makes nothing, and its labourer, whose jobs are that well then another, goes on to the other. Catches a hold that
+    /// stopped the output but kept the operator standing at it.
+    /// </summary>
+    [Fact]
+    public void A_held_well_makes_nothing_and_its_operator_goes_on_to_the_next_job()
+    {
+        var hold = new TestHold();
+        using var rig = new Rig(Database(), Constants, [Well, Well], extra: [hold]);
+        rig.World.Buildings.AddTown(At, PlayerFaction);
+        var labourer = rig.Add(0, StatsEnumerated.Labouring, Unit);
+        rig.World.RunTick();
+        hold.Paused.Add((rig.Sites[0], Water));
+        rig.World.Commands.Enqueue(new AddJob([labourer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
+        rig.World.Commands.Enqueue(new AddJob([labourer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[1]) { Tick = rig.World.Tick });
+        var cold = rig.World.Characters.Cold(labourer.Slot)!;
+        var well = rig.Machine(0);
+        rig.World.RunTick();
+        var (count, progress) = (well.Output!.Count, well.Output.Progress);
+        int atHeld = 0;
+        for (int t = 0; t < 3000 && !(cold.Operating && cold.OperateSite == rig.Sites[1]); t++)
+        {
+            rig.World.RunTick();
+            if (cold.OperateSite == rig.Sites[0]) atHeld++;
+        }
+
+        Assert.Equal((count, progress), (well.Output!.Count, well.Output.Progress));
+        Assert.True(cold.Operating && cold.OperateSite == rig.Sites[1] && atHeld == 0, $"operating {cold.OperateSite}, {atHeld} ticks at the held well");
+    }
+
+    /// <summary>
+    /// A bench whose queued item a mod holds works no craft; released, its crafter finishes it. Catches a hold that only production machines obeyed.
+    /// </summary>
+    [Fact]
+    public void A_held_bench_works_no_craft()
+    {
+        var hold = new TestHold();
+        using var rig = new Rig(Database(), Constants, [Workshop], extra: [hold]);
+        rig.World.Buildings.AddTown(At, PlayerFaction);
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget, 2) { Tick = rig.World.Tick });
+        hold.Paused.Add((rig.Sites[0], Gadget));
+        rig.World.RunTick();
+        rig.Put(worker, Crop, 0, 0);
+        rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
+        var craft = rig.Machine(0).Craft!;
+        for (int t = 0; t < 600; t++) rig.World.RunTick();
+
+        Assert.Equal((2, 0f), (craft.Queue.Count, craft.Queue[0].Progress));
+
+        hold.Paused.Clear();
+        rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
+        for (int t = 0; t < 4000 && craft.Done.Count == 0; t++) rig.World.RunTick();
+
+        Assert.NotEmpty(craft.Done);
+    }
+
+    /// <summary>
+    /// A farm whose crop a mod holds, all harvested, is not replanted until the hold lets go. Catches a hold that let the farm replant and grow a
+    /// crop nobody may harvest.
+    /// </summary>
+    [Fact]
+    public void A_held_farm_waits_to_replant()
+    {
+        var hold = new TestHold();
+        using var rig = new Rig(Database(), Constants, [Farm], extra: [hold]);
+        rig.World.Buildings.AddTown(At, PlayerFaction);
+        rig.World.RunTick();
+        var farm = rig.Machine(0);
+        hold.Paused.Add((rig.Sites[0], farm.Output!.Recipe.Item));
+        farm.Farm!.Harvested = farm.Farm.Plants.Length;
+        for (int t = 0; t < 200; t++) rig.World.RunTick();
+
+        Assert.Equal(farm.Farm.Plants.Length, farm.Farm.Harvested);
+
+        hold.Paused.Clear();
+        rig.World.RunTick();
+        rig.World.RunTick();
+
+        Assert.Equal(0, farm.Farm.Harvested);
+    }
+
+    /// <summary>
+    /// A hold that throws pauses nothing, and its fault enters the state hash. Catches one broken mod stopping or crashing the world's machines.
+    /// </summary>
+    [Fact]
+    public void A_throwing_hold_pauses_nothing_and_is_hashed()
+    {
+        using var broken = new Rig(Database(), Constants, [Well], extra: [new TestHold { Broken = true }]);
+        using var plain = new Rig(Database(), Constants, [Well], extra: [new TestHold()]);
+        foreach (var rig in new[] { broken, plain })
+        {
+            rig.World.Buildings.AddTown(At, PlayerFaction);
+            for (int t = 0; t < 60; t++) rig.World.RunTick();
+        }
+
+        Assert.Equal((plain.Machine(0).Output!.Count, plain.Machine(0).Output!.Progress),
+            (broken.Machine(0).Output!.Count, broken.Machine(0).Output!.Progress));
+        Assert.NotEqual(plain.World.StateHash(), broken.World.StateHash());
+    }
+
+    #endregion
 }

@@ -145,6 +145,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--distance <u>` | units | matches radius | Camera boom distance. |
 | `--fly-to <x>,<z>` | world X,Z | | With `--screenshot`: moves the camera to `(x, z)` before capturing. |
 | `--windowed` | | off (fullscreen) | Opens a bordered window (at `--size`, else the Resolution setting, else maximized). |
+| `--background` | | off | Shows the window behind the others without taking the focus; it comes forward when the user brings it there (taskbar, Dock icon, Alt/Cmd+Tab), and full screen (or maximising) waits until then. On Linux the window manager may still focus it. On macOS without it, the game takes the focus once at start, and a window the user left while it loads is shown behind the others the same way. |
 | `--hidden-window` | | off | Creates an invisible window (implies `--windowed`) for unattended runs like `--play-bench`. Renders and presents normally. |
 | `--headless` | | off | Runs without a window, swapchain, or audio, rendering offscreen at `--size` (default `1920x1080`, 30 FPS unless `--fps-limit` is set). Designed for the agent channel. Also enabled by `MEITOU_HEADLESS=1`. |
 | `--gpu <n or name>` | number in log.txt's `gpu` list, or a part of the name | the Graphics card setting | Draws on that Vulkan device for this run; a missing or unusable one falls back to the best ([native renderer](renderer-native.md#which-gpu)). |

@@ -580,9 +580,10 @@ sealed class WorldObjects : IDisposable
         if (b.Contained || state is not null && state.GetBool("is inside building") && !BuildingLayouts.IsOutside(state))
             for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { Contained = true, ContainerId = b.ContainerId, OutsideWhenUncovered = b.OutsideWhenUncovered };
 
-        // A player building placed in or on another: the floor view tests the floor it stores (WorldObjectRenderer.StandsAbove).
+        // A player building placed in or on another: the floor view tests the floor it stores against the viewed floor of the building it was
+        // placed in, for all its parts alike (WorldObjectRenderer.StandsAbove), so it needs that building even when it stands outside.
         if (b.OwnFloor is { } own)
-            for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { OwnFloor = own };
+            for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { OwnFloor = own, ContainerId = b.ContainerId };
 
         var (bottomFloor, topFloor) = WorldObjectLayout.FloorRange(record, parts);
         result.Items.AddRange(parts);
