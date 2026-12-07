@@ -166,6 +166,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _openSettingsForStill;
 
     /// <summary>
+    /// The window was shown behind the others and the user has not brought the game forward yet (<see cref="ComeForwardWhenActivated"/>).
+    /// </summary>
+    bool _shownBehind;
+
+    /// <summary>
     /// The text and quad painter of the HUD and the frame-stats lines (null when it could not be made).
     /// </summary>
     DebugOverlay? _overlay;
@@ -225,7 +230,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         bool vsync = host.GameOptions.VSync ?? host.Config.VSync;
         _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
         _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
-        return _display = new MetalDisplay(WindowOptions.Default with
+        _display = new MetalDisplay(WindowOptions.Default with
         {
             Size = new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height),
             Title = "Meitou (metal)",
@@ -234,6 +239,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, vsync);
+
+        // The one time the game takes the focus by itself: while it loads, the user may go elsewhere (ShowWindow).
+        if (!host.WorldOptions.Background) _display.Activate();
+        return _display;
     }
 
     /// <summary>
@@ -427,8 +436,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The overlay painter and the loading screen, then the window brought forward with the first loading frame in it, in place of the splash, and
-    /// taken into full screen.
+    /// The overlay painter and the loading screen, then the window shown with the first loading frame in it, in place of the splash, and taken
+    /// into full screen. It comes forward only if the game still has the focus it took at start: one the user left while it loaded, or one started
+    /// with --background, is shown behind the others and stays there until the user brings it forward.
     /// </summary>
     void ShowWindow()
     {
@@ -444,10 +454,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // first frame right after showing; the next one does (Observed 2026-11-12, Apple M6, macOS 27.2). The window's black background fills
         // that moment. It is on screen before it goes full screen: AppKit ignores the request for a hidden window, and animates the Space from
         // what it shows.
-        _window.IsVisible = true;
-        _display.Activate();
+        bool front = !host.WorldOptions.Background && _display.AppActive;
+        if (front) _window.IsVisible = true;   // GLFW activates the app when it shows a window
+        else _display.ShowBehind();
         host.Loader.LoadingFrame();
-        EnterFullScreen();
+        if (front) EnterFullScreen();
+        else _shownBehind = true;
         host.Splash?.Dispose();
     }
 
@@ -2590,16 +2602,27 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }) { IsBackground = true, Name = "metal trace" };
             watchdog.Start();
         }
-        // Loading can take long enough for the terminal that started the game to take focus back: bring the game forward again
-        // before the interactive loop (its title and FPS are watched there).
-        _display.Activate();
         while (!_window.IsClosing && !_quit)
         {
             _bench.Lap(PlayBench.BenchTail);
             _window.DoEvents();
+            ComeForwardWhenActivated();
             if (_window.IsClosing) break;
             if (!Frame()) break;
         }
+    }
+
+    /// <summary>
+    /// A window shown behind the others, once the user activates the game (the Dock icon, Cmd+Tab): AppKit brings it forward but does not make
+    /// it the key window, as it never was one, so it would get no keys; it is made key here and taken into full screen when the setting asks.
+    /// </summary>
+    void ComeForwardWhenActivated()
+    {
+        if (!_shownBehind || !_display.AppActive) return;
+
+        _shownBehind = false;
+        _display.MakeKey();
+        EnterFullScreen();
     }
 
     /// <summary>
