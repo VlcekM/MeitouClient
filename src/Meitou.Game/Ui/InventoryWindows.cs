@@ -565,9 +565,31 @@ sealed class InventoryWindows(PlayerInterface player)
 
         count = Math.Clamp(count, 1, view.Quantity);
         bool whole = count >= view.Quantity;
-        SayHeld(new LiftItem(actor, window, token, count) { Tick = player.Session.World.Tick });
-        Held = view with { Quantity = count };
+        var command = new LiftItem(actor, window, token, count) { Tick = player.Session.World.Tick };
+        Hold(command, view with { Quantity = count }, cellBounds, p, held);
         Lifting = whole ? (window, code) : null;
+    }
+
+    /// <summary>
+    /// Puts a new item on the mouse as a lift does, its picture <paramref name="view"/> (the debug menu's Items window: <see cref="DebugHoldItem"/>,
+    /// from <see cref="ItemOwner.Nowhere"/>); the button is down, so its release after a drag places it. Nothing while an item is held.
+    /// </summary>
+    internal void HoldNew(DebugHoldItem command, HeldItemView view, UiRect cellBounds, Vector2 p)
+    {
+        if (Held is not null) return;
+
+        Hold(command, view, cellBounds, p, held: true);
+        Lifting = null;
+    }
+
+    /// <summary>
+    /// Sends <paramref name="command"/>, which puts <paramref name="view"/> on the mouse, and draws it there at once, grabbed where
+    /// <paramref name="p"/> is in its cell <paramref name="cellBounds"/>. <paramref name="held"/>: the button is still down.
+    /// </summary>
+    void Hold(HeldCommand command, HeldItemView view, UiRect cellBounds, Vector2 p, bool held)
+    {
+        SayHeld(command);
+        Held = view;
         var cell = new Vector2(view.Width > 0 ? cellBounds.Width / view.Width : player.InventoryCell,
             view.Height > 0 ? cellBounds.Height / view.Height : player.InventoryCellHeight);
         _heldGrab = ClampGrab((p - new Vector2(cellBounds.X, cellBounds.Y)) / Vector2.Max(cell, Vector2.One), view);
@@ -874,6 +896,14 @@ sealed class InventoryWindows(PlayerInterface player)
             return;
         }
 
+        // Meitou: let go over the debug menu's Items window, it is destroyed.
+        if (player.ItemsWindow.Over(p))
+        {
+            SayHeld(new DebugDestroyHeld { Tick = player.Session.World.Tick });
+            Held = null;
+            return;
+        }
+
         if (spot.Kind == DropKind.World && player.OverHud(p)) spot = spot with { Kind = DropKind.Window };
 
         switch (spot.Kind)
@@ -1129,9 +1159,15 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether an open item window or pinned inventory shows <paramref name="from"/>, the window the held item came from.
+    /// Whether an open item window or pinned inventory shows <paramref name="from"/>, the window the held item came from; for an item made on the
+    /// mouse (<see cref="ItemOwner.Nowhere"/>), whether the debug menu's Items window that made it is open (closed, the item is deleted).
     /// </summary>
-    bool SourceWindowOpen(ItemOwner from) => ItemScreens.Concat(PinnedInventories.Keys)
-        .Where(player.FaithfulScreens.IsOpen)
-        .Any(screen => WindowOf(screen) == from);
+    bool SourceWindowOpen(ItemOwner from)
+    {
+        if (from.Holder == ItemHolder.Nowhere) return player.ItemsWindow.Shown;
+
+        return ItemScreens.Concat(PinnedInventories.Keys)
+            .Where(player.FaithfulScreens.IsOpen)
+            .Any(screen => WindowOf(screen) == from);
+    }
 }

@@ -4,7 +4,7 @@ namespace Meitou.Simulation.Items;
 
 /// <summary>
 /// Whose items an item window shows: a character's inventory (the player's, or the open loot's body), the open trade's stock, or a building's machine
-/// or container.
+/// or container; or no window at all (<see cref="ItemHolder.Nowhere"/>).
 /// </summary>
 public enum ItemHolder : byte
 {
@@ -19,7 +19,12 @@ public enum ItemHolder : byte
     /// <summary>
     /// A building's machine or container (<see cref="ItemOwner.Site"/>).
     /// </summary>
-    Site
+    Site,
+    /// <summary>
+    /// No window: an item made on the mouse (<see cref="DebugHoldItem"/>, Meitou's debug menu). Going back deletes it, and the world checks no window
+    /// for it: the interface deletes it when the window that made it closes.
+    /// </summary>
+    Nowhere
 }
 
 /// <summary>
@@ -40,12 +45,17 @@ public readonly record struct ItemOwner(ItemHolder Holder, CharacterId Character
     /// The window of the machine or container at <paramref name="site"/>.
     /// </summary>
     public static ItemOwner AtSite(string site) => new(ItemHolder.Site, CharacterId.None, site);
+    /// <summary>
+    /// No window: where an item made on the mouse came from (<see cref="ItemHolder.Nowhere"/>).
+    /// </summary>
+    public static ItemOwner Nowhere => new(ItemHolder.Nowhere, CharacterId.None, "");
 }
 
 /// <summary>
 /// The item on the mouse (the original's single <c>MouseInventory</c> item, <c>FUN_14070e640</c>): taken out of its window, with where it came from
 /// so it can go back (<see cref="PlayerSystem.ReturnHeldItem"/>, <c>FUN_14070d860</c>). <see cref="Grid"/> is the root inventory it was in (a
-/// character's, the stock, a storage or container grid; null for a machine's input or output slot, addressed by <see cref="From"/>'s site);
+/// character's, the stock, a storage or container grid; null for a machine's input or output slot, addressed by <see cref="From"/>'s site, and for
+/// an item from <see cref="ItemOwner.Nowhere"/>, which going back deletes);
 /// <see cref="Section"/>, <see cref="X"/>, <see cref="Y"/> its place there. <see cref="Actor"/> is the character whose inventory window holds it (the
 /// buyer, the looter, the one in reach).
 /// </summary>

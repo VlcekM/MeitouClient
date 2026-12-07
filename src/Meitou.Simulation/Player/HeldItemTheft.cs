@@ -11,13 +11,15 @@ static class HeldItemTheft
 {
     /// <summary>
     /// Whether the held item came out of one of the player's own windows (theirs or a player-faction character's), so leaving it is not a theft and
-    /// it may be dropped; or of a character an inventory access filter makes the player's own for the one holding it.
+    /// it may be dropped; or of a character an inventory access filter makes the player's own for the one holding it; or made on the mouse
+    /// (<see cref="ItemOwner.Nowhere"/>).
     /// </summary>
     internal static bool FromPlayerWindow(World world, HeldItem held) => held.From.Holder switch
     {
         ItemHolder.Character => world.Characters.TryResolveNext(held.From.Character, out int s) && world.Characters.Cold(s) is { } c && (c.IsPlayer
                 || c.Faction == world.Player.Faction || FilteredOwn(world, held, s)),
         ItemHolder.Site => Goods(world, held.From.Site) is not { } goods || goods.Owner == world.Player.Faction,
+        ItemHolder.Nowhere => true,
         _ => false,
     };
 
