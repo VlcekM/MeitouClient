@@ -1363,7 +1363,7 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
   [optional fixes](../optional-fixes.md#research-queue-stuck-by-a-missing-prerequisite-1703).
 - **Drag look** (**Verified**: the cell is a `wraps::BaseCellView` / `ReorderableListItem` whose draw `FUN_1404bbfe0` reads only the index from MyGUI's
   draw info; the rest is MyGUI's `ItemBox` source): while dragging, a copy of the row (drawn as the row) follows the pointer, held where it was taken, over
-  everything; the row stays in place, nothing marks the target, and a refused drop only hides the copy. Meitou: `ProductionWindows.AddResearchDrag`
+  everything; the row stays in place, nothing marks the target, and a refused drop only hides the copy. Meitou: `ProductionWindows.AddQueueDrag`
   (#2049); the queue shows the new order at once.
 - `ResearchQueueList` (**Verified**, decompile): an `ItemBox` of `ReorderableListItem<TechItemViewData>` cells (`FUN_1404c72d0`, `Kenshi_ItemListItem.layout`): a
   `Kenshi_Button1` frame over 0.9 of the cell, `ItemName` (the research's name, left), `ItemValue` (its time left, `getValue` = `FUN_140831550` as above,
@@ -1397,6 +1397,9 @@ stretch; the research tab does the same with `ResearchQueueList` in `ResearchQue
   1904x993 (see [Overview window](#overview-window)) show 26 px frames on a 30 px pitch from x 799 to 1020, and Meitou at 1904x993 draws them on the
   same columns and pitch, 1 px lower, as its ITEMS panel's top stands 1 px lower (y 145 against 144). Meitou (`ProductionWindows.CraftLines`, `ResearchLine`): a line the panel's edge cuts is drawn cut, as the original's, and takes no
   click; the wheel and the bar scroll the lines.
+
+In Meitou, dragging a Craft queue row onto another row moves the job to that position, including while paused (#2117).
+The job keeps its progress. If the first job changes, the bench switches its input sections to that recipe.
 
 `CraftQueue` is an
 ItemBox of the bench's queue (building `+0x498` deque, filled by `FUN_1402b5ca0`, the ITEMS click `FUN_1402b9770` and the save loader); its tooltip callback `FUN_1402be650` sets the hovered index

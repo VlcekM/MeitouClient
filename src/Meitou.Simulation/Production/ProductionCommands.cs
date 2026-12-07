@@ -103,6 +103,11 @@ public sealed record QueueCraft(string Site, string Option, int Count = 1) : Sim
 public sealed record CancelCraft(string Site, int Index) : SimCommand;
 
 /// <summary>
+/// Moves the bench job at From to To if the queue still has the recipe keys seen when the player took the row.
+/// </summary>
+public sealed record MoveCraft(string Site, int From, int To, IReadOnlyList<string> Expected) : SimCommand;
+
+/// <summary>
 /// Sets a bench's repeat flag: a finished craft goes back to the end of the queue.
 /// </summary>
 public sealed record RepeatCrafts(string Site, bool Repeat) : SimCommand;

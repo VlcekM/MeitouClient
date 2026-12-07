@@ -1443,9 +1443,14 @@ sealed class ProductionWindows(PlayerInterface player)
     const string ResearchQueuedAction = "research-queued:";
 
     /// <summary>
+    /// A Craft queue row's action, followed by its index so repeated recipes can be moved individually.
+    /// </summary>
+    const string CraftQueuedAction = "craft-queued:";
+
+    /// <summary>
     /// A pressed queue entry, its starting point, where in its row it was taken and whether it has crossed the drag threshold.
     /// </summary>
-    (string Id, Vector2 Start, Vector2 Grab, bool Dragging)? _researchPress;
+    (string Action, string? Site, string[]? Recipes, Vector2 Start, Vector2 Grab, bool Dragging)? _queuePress;
 
     /// <summary>
     /// The research tab's selected category, and the blueprint whose description shows.
@@ -1485,54 +1490,71 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// Whether a queue row owns the pointer until release.
     /// </summary>
-    internal bool ResearchCapturesPointer => _researchPress is not null;
+    internal bool QueueCapturesPointer => _queuePress is not null;
 
     /// <summary>
-    /// Takes a left press on a queued project's row, for a drag that reorders the queue.
+    /// Takes a left press on a queued project or craft, for a drag that reorders the queue.
     /// </summary>
-    internal bool ResearchPointerDown(string screen, UiControl row, Vector2 p)
+    internal bool QueuePointerDown(string screen, UiControl row, Vector2 p)
     {
-        if (screen != OverviewScreen || QueuedResearchId(row) is not { } id) return false;
+        if (screen != OverviewScreen) return false;
+        string? site = null;
+        string[]? recipes = null;
+        if (CraftQueueIndex(row.Action, out _))
+        {
+            if (_craftStation is not { } station || Machine(station)?.Craft is not { } craft) return false;
+            site = station;
+            recipes = craft.Queue.Select(job => job.Key).ToArray();
+        }
+        else if (!row.Action.StartsWith(ResearchQueuedAction, StringComparison.Ordinal)) return false;
 
-        _researchPress = (id, p, p - new Vector2(row.Bounds.X, row.Bounds.Y), false);
+        _queuePress = (row.Action, site, recipes, p, p - new Vector2(row.Bounds.X, row.Bounds.Y), false);
         return true;
     }
 
     /// <summary>
     /// Remembers that the pointer crossed the drag threshold, even if it returns to the pressed row.
     /// </summary>
-    internal void ResearchPointerMove(Vector2 p)
+    internal void QueuePointerMove(Vector2 p)
     {
-        if (_researchPress is { Dragging: false } press && Vector2.Distance(press.Start, p) >= PlayerInterface.DragThreshold)
-            _researchPress = press with { Dragging = true };
+        if (_queuePress is { Dragging: false } press && Vector2.Distance(press.Start, p) >= PlayerInterface.DragThreshold)
+            _queuePress = press with { Dragging = true };
     }
 
     /// <summary>
-    /// A drag onto another project changes the queue order; a click on a row does nothing, its "X" takes it off the queue.
+    /// A drag onto another row changes the queue order; a click on a row does nothing, its "X" takes it off the queue.
     /// </summary>
-    internal void ResearchPointerUp(Vector2 p, bool cancelled)
+    internal void QueuePointerUp(Vector2 p, bool cancelled)
     {
-        ResearchPointerMove(p);
-        var pressed = _researchPress;
-        _researchPress = null;
-        if (cancelled || pressed is not { } press || !player.UiVisible) return;
+        QueuePointerMove(p);
+        var pressed = _queuePress;
+        _queuePress = null;
+        if (cancelled || pressed is not { Dragging: true } press || !player.UiVisible) return;
 
         player.ArrangeUi();
-        if (QueuedResearchAt(p) is not { } target) return;
+        var screens = player.FaithfulScreens;
+        if (!screens.IsOpen(OverviewScreen) || screens.HitTest(p) is not { Screen: OverviewScreen, Control: { Enabled: true } target }
+                || target.Action == press.Action) return;
 
+        int tab = screens.GetTab(OverviewScreen, "TabsMain");
         long tick = player.Session.World.Tick;
-        if (press.Dragging && target != press.Id) player.Say(new MoveResearch(press.Id, target) { Tick = tick });
+        if (press.Site is { } site && site == _craftStation && tab == CraftTab && press.Recipes is { } recipes
+                && CraftQueueIndex(press.Action, out int from) && CraftQueueIndex(target.Action, out int to))
+            player.Say(new MoveCraft(site, from, to, recipes) { Tick = tick });
+        else if (press.Site is null && tab == TutorialPanel.ResearchTab && target.Action.StartsWith(ResearchQueuedAction, StringComparison.Ordinal))
+            player.Say(new MoveResearch(press.Action[ResearchQueuedAction.Length..], target.Action[ResearchQueuedAction.Length..]) { Tick = tick });
     }
 
     /// <summary>
     /// The dragged queue row's copy under the pointer, held where it was taken, as MyGUI's <c>ItemBox</c> draws its drag item over everything; the
     /// row itself stays in the queue until the drop (#2049).
     /// </summary>
-    internal void AddResearchDrag(List<UiControl> controls)
+    internal void AddQueueDrag(List<UiControl> controls)
     {
-        if (_researchPress is not { Dragging: true } press) return;
+        if (_queuePress is not { Dragging: true } press) return;
 
-        int at = controls.FindIndex(c => c.Name.StartsWith("research-queue-", StringComparison.Ordinal) && QueuedResearchId(c) == press.Id);
+        if (press.Site is not null && press.Site != _craftStation) return;
+        int at = controls.FindIndex(c => c.Action == press.Action);
         if (at < 0) return;
 
         var row = controls[at];
@@ -1549,25 +1571,18 @@ sealed class ProductionWindows(PlayerInterface player)
     static UiControl DraggedQueuePart(UiControl part, Vector2 shift)
     {
         var bounds = part.Bounds with { X = part.Bounds.X + shift.X, Y = part.Bounds.Y + shift.Y };
-        return part with { Name = "research-drag-" + part.Name, Bounds = bounds, Clip = bounds, Action = "", Pickable = false };
+        return part with { Name = "queue-drag-" + part.Name, Bounds = bounds, Clip = bounds, Action = "", Pickable = false };
     }
 
     /// <summary>
-    /// The research id of the visible queue row under the pointer.
+    /// Reads the index on a Craft queue row. Its cancel button has a different action.
     /// </summary>
-    string? QueuedResearchAt(Vector2 p)
+    static bool CraftQueueIndex(string action, out int index)
     {
-        var screens = player.FaithfulScreens;
-        if (!screens.IsOpen(OverviewScreen) || screens.GetTab(OverviewScreen, "TabsMain") != TutorialPanel.ResearchTab) return null;
-
-        return screens.HitTest(p) is { Screen: OverviewScreen, Control: { Enabled: true } row } ? QueuedResearchId(row) : null;
+        index = -1;
+        return action.StartsWith(CraftQueuedAction, StringComparison.Ordinal)
+            && int.TryParse(action.AsSpan(CraftQueuedAction.Length), NumberStyles.None, CultureInfo.InvariantCulture, out index);
     }
-
-    /// <summary>
-    /// The id a queue row carries (not its "X", whose click cancels).
-    /// </summary>
-    static string? QueuedResearchId(UiControl row) =>
-        row.Action.StartsWith(ResearchQueuedAction, StringComparison.Ordinal) ? row.Action[ResearchQueuedAction.Length..] : null;
 
     /// <summary>
     /// The overview's research tab bindings: the categories, the no-bench message and the title with the bench level and rate.
@@ -2002,8 +2017,9 @@ sealed class ProductionWindows(PlayerInterface player)
                 float top = view.Y + i * line - scroll;
                 if (top + line <= view.Y || top >= view.Y + view.Height) continue;   // out of the box: not drawn
                 var (_, name, progress, _) = craft.Queue[i];
-                QueueRow(controls, $"craft-queue-{i}", new UiRect(view.X, top, view.Width, line), view, "",
-                    "craft-cancel:" + i.ToString(CultureInfo.InvariantCulture), name, "", progress);
+                string index = i.ToString(CultureInfo.InvariantCulture);
+                QueueRow(controls, $"craft-queue-{i}", new UiRect(view.X, top, view.Width, line), view, CraftQueuedAction + index,
+                    "craft-cancel:" + index, name, "", progress);
             }
         }
         else ClearQueueScroll();

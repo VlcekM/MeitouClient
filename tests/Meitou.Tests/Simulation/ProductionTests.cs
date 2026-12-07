@@ -642,6 +642,47 @@ public class ProductionTests
     // ------------------------------------------------------------------ crafting
 
     /// <summary>
+    /// A paused drag moves the job with its stored work and binds the new front's ingredient. A drop from an obsolete queue does nothing (#2117).
+    /// </summary>
+    [Fact]
+    public void Moving_a_paused_crafting_queue_preserves_jobs_and_rebinds_the_front()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        var machine = rig.Machine(0);
+        var craft = machine.Craft!;
+        string site = rig.Sites[0];
+        long tick = world.Tick;
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 2) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        var first = craft.Queue[0];
+        var second = craft.Queue[1];
+        var last = new CraftJob(first.Recipe with { Option = first.Option with { Item = Book }, Inputs = [new(Water, 1)] })
+            { Progress = 0.4f, Critical = 1 };
+        craft.Queue.Add(last);
+        string[] original = [Gadget, Gadget, Book];
+
+        world.Commands.Enqueue(new MoveCraft(site, 2, 0, original) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(tick, world.Tick);
+        Assert.Equal([last, first, second], craft.Queue);
+        Assert.Equal((0.4f, 1), (last.Progress, (int)last.Critical));
+        Assert.Equal((Book, Water), (craft.Bound, machine.Inputs[0].Item));
+        Assert.Equal([Book, Gadget, Gadget], world.Snapshot.Machines.Single(m => m.Site == site).Craft!.Queue.Select(j => j.Key));
+
+        world.Commands.Enqueue(new MoveCraft(site, 0, 2, original) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Same(last, craft.Queue[0]);
+
+        world.Commands.Enqueue(new MoveCraft(site, 0, 2, [Book, Gadget, Gadget]) { Tick = tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Equal([first, second, last], craft.Queue);
+        Assert.Equal((Gadget, Crop), (craft.Bound, machine.Inputs[0].Item));
+    }
+
+    /// <summary>
     /// A crafting bench with output per day set still works in recipe hours (#1829). At output rate 0.2 and production mult 48 the operator
     /// consumes a crop and finishes the gadget within its normal craft time.
     /// </summary>

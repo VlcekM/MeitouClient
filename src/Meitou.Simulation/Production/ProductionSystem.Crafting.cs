@@ -105,6 +105,23 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Moves the existing job, retaining its progress and critical roll. A craft finishing between the press and drop can invalidate the row indices.
+    /// </summary>
+    void MoveCraft(World world, MoveCraft order)
+    {
+        if (world.Machines.Find(order.Site) is not { Craft: { } state } machine) return;
+        var queue = state.Queue;
+        if (order.From == order.To || (uint)order.From >= (uint)queue.Count || (uint)order.To >= (uint)queue.Count
+                || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
+
+        var job = queue[order.From];
+        queue.RemoveAt(order.From);
+        queue.Insert(order.To, job);
+        Bind(world, machine, state, queue[0]);
+        world.Machines.Touch();
+    }
+
+    /// <summary>
     /// Units of the first finished stack the output already holds of this option (it stops the bench at the option's store).
     /// </summary>
     static int Held(CraftState state, CraftOption option) => state.Done.Where(d => d.Record == option.Item).Sum(d => d.Quantity);
