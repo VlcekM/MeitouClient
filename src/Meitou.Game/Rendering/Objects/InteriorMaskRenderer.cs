@@ -78,10 +78,11 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         """;
 
     /// <summary>
-    /// A face writes its view depth + 1 (the game's value, interiormask.hlsl) by its facing, as the game's two passes do: the faces its R pass draws
-    /// (culling anticlockwise: the mesh's back side, here not <c>gl_FrontFacing</c>) to R (min blend: the nearest), the others to A (max blend: the
-    /// farthest). Where only A's faces are seen (the eye inside the mask, or looking in through an open side) R keeps <see cref="NoFront"/>, which
-    /// the readers take as the game's 0 there (<see cref="FrontGlsl"/>): cut from the eye.
+    /// A face writes its view depth + 1 (the game's value, interiormask.hlsl) to r and a; which of the two is kept is its pass's culling and
+    /// colour mask (<see cref="Record"/>), as the game's two passes do: the faces its R pass draws (culling anticlockwise: the mesh's back side)
+    /// to R (min blend: the nearest), the others to A (max blend: the farthest). Where only A's faces are seen (the eye inside the mask, or
+    /// looking in through an open side) R keeps <see cref="NoFront"/>, which the readers take as the game's 0 there (<see cref="FrontGlsl"/>):
+    /// cut from the eye.
     /// </summary>
     const string Fragment = """
         #version 330 core
@@ -96,9 +97,7 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
             // reaches under (Cut).
             vec3 n = cross(dFdx(vRel), dFdy(vRel));
             bool flat_ = uFloor > 1.5 ? true : uFloor > 0.5 && abs(n.y) > 0.7 * length(n) && vRel.y < 0.0;
-            // r: the R pass's faces (65000: NoFront, none); a: the others.
-            bool near_ = !gl_FrontFacing;
-            fragColour = vec4(near_ ? w : 65000.0, flat_ ? -w : 0.0, uOpen != 0 ? -w : 0.0, near_ ? 0.0 : w);
+            fragColour = vec4(w, flat_ ? -w : 0.0, uOpen != 0 ? -w : 0.0, w);
         }
         """;
 
@@ -131,6 +130,16 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     /// The mask meshes' vertex input: one position stream, 12 bytes a vertex.
     /// </summary>
     readonly VertexArrayBindings _vertexSource;
+
+    /// <summary>
+    /// One mask mesh's draw: its vertices and their count, its matrices and whether its building is open.
+    /// </summary>
+    readonly record struct MaskDraw(GpuBuffer Vertices, int Count, Matrix4x4 Mvp, Matrix4x4 Node, bool Open);
+
+    /// <summary>
+    /// The mask meshes the R pass drew this frame, for the A pass to draw again.
+    /// </summary>
+    readonly List<MaskDraw> _draws = [];
 
     /// <summary>
     /// This frame's buildings with masks near the eye.
@@ -365,15 +374,18 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         t = t with { Colour = t.Colour with { Load = LoadOp.Clear, Clear = new ClearColour(NoFront, 0f, 0f, 0f) } };
         cmd.BeginRendering(t.Rendering);
 
-        // Min on the colour (the nearest face), max on the alpha (the farthest); every face drawn, no depth test (the game's target has no depth).
+        // Min on the colour (the nearest face), max on the alpha (the farthest); no depth test (the game's target has no depth). Two culled
+        // passes as the game's, never one unculled draw told apart by gl_FrontFacing: an AMD driver (RX 7600, 26.8.1) drops the eye-facing
+        // faces of an unculled draw here every other frame, so R kept NoFront and rocks in front of a building were cut from the eye (#2094).
         var blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One, BlendOperation.Min, BlendOperation.Max);
-        var state = DrawState.For(t.Formats, _gpu.DepthClamp, blend: blend, mask: ColorMask.R | ColorMask.G | ColorMask.B | ColorMask.A);
-        state.Record(cmd, t);
-        cmd.BindPipeline(_segment.Get(state, t.Formats, _vertexSource));
+        _draws.Clear();
+        BeginPass(cmd, t, DrawState.For(t.Formats, _gpu.DepthClamp, CullMode.Front, blend: blend, mask: ColorMask.R | ColorMask.G | ColorMask.B));
 
         // eye-relative: camera-relative placement keeps the precision far from the origin
         var relative = viewProjection;
         foreach (var v in _near) DrawVolume(cmd, v, eye, relative);
+        BeginPass(cmd, t, DrawState.For(t.Formats, _gpu.DepthClamp, CullMode.Back, blend: blend, mask: ColorMask.G | ColorMask.B | ColorMask.A));
+        foreach (var d in _draws) DrawMesh(cmd, d);
         cmd.EndRendering();
         cmd.Order();
         _gpu.EndNative(cmd);
@@ -447,6 +459,30 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     }
 
     /// <summary>
+    /// Sets <paramref name="state"/> and its pipeline for the mask draws that follow.
+    /// </summary>
+    void BeginPass(IGpuCommandList cmd, PassTargets t, DrawState state)
+    {
+        state.Record(cmd, t);
+        cmd.BindPipeline(_segment.Get(state, t.Formats, _vertexSource));
+    }
+
+    /// <summary>
+    /// Draws one mask mesh with the pass's state.
+    /// </summary>
+    void DrawMesh(IGpuCommandList cmd, MaskDraw d)
+    {
+        Matrix4x4 mvp = d.Mvp, node = d.Node;
+        _program.Set(_mvp, in mvp);
+        _program.Set(_node, in node);
+        _program.Set(_floor, CutUnderFloor ? 1f : 0f);
+        _program.Set(_open, d.Open ? 1 : 0);
+        _program.Flush(cmd);
+        cmd.BindVertexBuffers(0, [new GpuBufferBinding(d.Vertices, 0)]);
+        cmd.Draw((uint)d.Count);
+    }
+
+    /// <summary>
     /// Draws the mask meshes of one building volume (placed by <paramref name="relative"/>) and keeps the X/Z box they cover.
     /// </summary>
     void DrawVolume(IGpuCommandList cmd, InteriorVolume v, Vector3 eye, Matrix4x4 relative)
@@ -461,13 +497,9 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         foreach (var path in v.MaskMeshes)
         {
             if (Mesh(path) is not { Vertices: { } buffer } mesh) continue;
-            _program.Set(_mvp, in m);
-            _program.Set(_node, in node);
-            _program.Set(_floor, CutUnderFloor ? 1f : 0f);
-            _program.Set(_open, open ? 1 : 0);
-            _program.Flush(cmd);
-            cmd.BindVertexBuffers(0, [new GpuBufferBinding(buffer.Handle, 0)]);
-            cmd.Draw((uint)mesh.Count);
+            var draw = new MaskDraw(buffer.Handle, mesh.Count, m, node, open);
+            _draws.Add(draw);
+            DrawMesh(cmd, draw);
             Drawn++;
             any = true;
             if (Matrix4x4.Invert(v.Node, out var toBox)) _cuts.Add(InteriorMaskCut.Of(v.Node, toBox, mesh.Min, mesh.Max));
