@@ -16,9 +16,9 @@ A native Metal path next to Vulkan: [metal-backend](metal-backend.md).
   `build-native-macos.sh` rebuilds OpenAL Soft 1.23.1 and GLFW 3.4 for Ventura, replacing their NuGet binaries in legacy publishes
   (including the launcher's embedded OpenAL). **Observed**: both NuGet libraries declare macOS 14 in `LC_BUILD_VERSION`;
   shaderc declares 11.7.1, SPIRV-Cross 13.0, and Avalonia/Skia/HarfBuzz at most 11.0.
-- `brew install molten-vk vulkan-loader`; `export DYLD_LIBRARY_PATH=/opt/homebrew/lib` (dlopen's default path
-  lacks it). SIP-restricted launchers such as `nohup` strip that variable; GLFW then reports it "doesn't support
-  Vulkan". `VulkanDevice.Create` checks for `libvulkan.1.dylib` first and names this cause.
+- `brew install molten-vk vulkan-loader`; export `DYLD_LIBRARY_PATH` to the loader folder (`/usr/local/lib` on Intel, `/opt/homebrew/lib` on
+  Apple silicon; dlopen's default path lacks it). SIP-restricted launchers such as `nohup` strip that variable. `RequireMacLoader` checks for
+  `libvulkan.1.dylib` before GLFW window initialization and before headless device creation, with installation and launch-path guidance.
 - `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1` is needed (lifts Metal's 16-sampler cap for regular descriptor sets).
 - The launcher's Play sets both for **Vulkan** and searches the existing `DYLD_LIBRARY_PATH` plus Homebrew for the loader;
   it then symlinks `libvulkan.1.dylib` and `libMoltenVK.dylib` into `~/Library/Application Support/Meitou/vulkan` and points
@@ -61,7 +61,7 @@ flat builds still run without Game Mode ([launcher](launcher.md)).
 
 | Problem | Fix |
 |---|---|
-| Loader hides portability drivers: `vkCreateInstance` → `ErrorIncompatibleDriver` | Instance enables `VK_KHR_portability_enumeration` + `EnumeratePortabilityBitKhr` |
+| Loader hides portability drivers: `vkCreateInstance` → `ErrorIncompatibleDriver` | Enable the advertised portability opt-in ([instance negotiation](renderer-native.md#device-frame-and-lifetime)) |
 | Push descriptor sets can't use argument buffers; MSL caps 16 samplers per function, so the water set fails to compile (MoltenVK advertises `maxPushDescriptors` 287) | `MaxPushDescriptors` clamped to 16, so large sets take the regular set path |
 | Advertises 1024 update-after-bind sampled images (512 2D slots); The Hub keeps more resident | `BindlessTable` limit floored at 8192; MoltenVK accepts it on Tier 2 argument buffers. Exceeds the advertised limit: a driver update could reject it |
 | Newer Metal headers declare `metal::coord`; SPIRV-Cross output of the terrain's `coord()` became ambiguous | Renamed to `GradCoord`/`gradCoord` (all platforms, no behaviour change) |
