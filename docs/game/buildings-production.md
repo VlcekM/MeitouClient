@@ -930,9 +930,8 @@ field prefixes by MiningResource: `iron`, `stone`, `copper`, `carbon`, `water`, 
 
 Function 10, `CraftingBuilding` (**Observed** unless noted).
 - **Lists.** The functionality's `item crafts` (v0 = finished items the output holds), `armour crafts`, `weapon crafts`
-  (MATERIAL_SPECS_WEAPON models), `crossbow crafts`, `backpack crafts`, `robotics crafts`. Meitou's weapon bench offers
-  every WEAPON in the `PLAYER_WEAPONS` manufacturer's `weapon types` in each listed model (the original's list is narrower,
-  below); the model's level is that manufacturer's `weapon models` v0 (Rusted Junk 5 ... Edge Type 3 80). `tech level` does not cap what comes out: the
+  (MATERIAL_SPECS_WEAPON models), `crossbow crafts`, `backpack crafts`, `robotics crafts`. For weapon types and model selection see below.
+  The model's level is the `PLAYER_WEAPONS` manufacturer's `weapon models` v0 (Rusted Junk 5 ... Edge Type 3 80). `tech level` does not cap what comes out: the
   finish (`FUN_1402bcac0`) hands the factory only the record, the quality and the model (**Verified**, disassembly; #1069).
 - **Output section** (**Verified**, `FUN_1402b9aa0` code read): `out` is max `inventory footprint width` x max `inventory
   footprint height` (each taken on its own, at least 1) over the records of the item, armour, crossbow, backpack and robotics
@@ -1006,7 +1005,8 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   `craft list fixed` is set (Refitted Blade, Catun No.3, Mk III and Edge Type 3 in the base data), and lists each unlocked type with those models,
   best first (**Verified**, decompile; a model scored the same as the lowest kept so far is dropped, which Meitou does not model: no base-game models tie). So once Mk II (55) is the best unlocked model, the
   Old Refitted Blade, Catun No.1 / No.2 and Mk I rows are gone and Refitted Blade and Catun No.3 stay. Meitou: `ProductionSystem.CanCraft` needs the
-  type and model both enabled by a finished research, `CraftOptions` leaves out a weapon option no research could enable (#1227), and
+  type and model both enabled by a finished research. A type unlocked by `enable weapon type` need not appear in `PLAYER_WEAPONS`'s `weapon types`
+  (**Observed**, #2112: all seven Training Swords types). `CraftOptions` leaves out a weapon option no research could enable (#1227), and
   `ProductionSystem.ListedModels` marks the rows of other models unlisted (`CraftOptionView.Listed`; still published, so a queued craft keeps its
   description), the first in the maker's list of models tied for the highest (#1773). The other lists are filtered the same way (**Verified**, disassembly of `FUN_1402ca390`, called from
   `FUN_1402bbd20` for `item crafts` type 4, `armour crafts` 3, `crossbow crafts` 0x6b, `backpack crafts` 0x2e, `robotics crafts` 0x6f): each entry of

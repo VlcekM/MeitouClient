@@ -1136,7 +1136,7 @@ sealed partial class PlayerInterface
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
-        Production.AddResearchDrag(controls);
+        Production.AddQueueDrag(controls);
 
         AddUnderLayers(controls);
 
@@ -1250,7 +1250,7 @@ sealed partial class PlayerInterface
         if (ItemsWindow.PointerDown(p)) return true;
         if (WorldMap.MapPointerDown(p, MouseButton.Left)) return true;
         if (SquadWindows.SquadPointerDown(p)) return true;
-        if (FaithfulScreens.PointerDown(p, Production.ResearchPointerDown))
+        if (FaithfulScreens.PointerDown(p, Production.QueuePointerDown))
         {
             UpdateMenuPause();
             return true;
@@ -1397,7 +1397,7 @@ sealed partial class PlayerInterface
     /// Whether the interface takes the pointer: a screen or drag that captures it, or an item lifted.
     /// </summary>
     public bool UiCapturesPointer => UiVisible && (FaithfulScreens.CapturesPointer || WorldMap.MapDrag is not null
-        || InventoryWindows.LiftPress is not null || ScrollBars.ScrollDrag is not null || Production.ResearchCapturesPointer
+        || InventoryWindows.LiftPress is not null || ScrollBars.ScrollDrag is not null || Production.QueueCapturesPointer
         || _uiHost.CapturesPointer || (NativeMeitouHud && HudComposer!.CapturesPointer));
 
     /// <summary>

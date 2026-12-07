@@ -2239,7 +2239,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   throws before resetting the site, a retry can announce unloading again.
   World disposal ends delivery without individual unload notices. Generated nests and standalone player outposts have separate lifetimes.
   Placed fixtures have registered, but shops can stock later and machine storage can restore on first use. A resident may outlive the site's residency.
-  **Verified** by `TownLifecycleTests`, `PopulationTests` and `HeldDeadPlatoonLoadTests` (streaming, cancellation, overrides and save restoration).
+  **Verified** by `TownLifecycleTests`, `PopulationTests` and `HeldDeadPlatoonLoadTests` (streaming, a failed build, an override and save restoration).
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both
@@ -2541,8 +2541,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   Callbacks run serially in system order on the thread driving that world's step. Copy values during the call and enqueue commands for changes.
   Starting another tick, loading step or paused update inside a callback is unsupported. A throwing registration is disabled for the world.
   Registration after readiness gets future deliveries without replay. World replacement and disposal end the old stream. A discarded candidate
-  produces no admissions. **Verified** by `CharacterLoadedTests` and `RegistrationAdmissionTests` for initial reconciliation, streaming,
-  buffer swaps, registered handler faults and nested native setup.
+  produces no admissions. **Verified** by `CharacterLoadedTests` (generated residents, save restoration, a registered handler fault around a
+  nested native spawn, and an unchanged state hash).
 - **Character observers** (`IKnockoutObserver`, `ILimbObserver`, `ICarryObserver`, `IHeldStateObserver`, `IFactionChangeObserver`,
   `IRecruitObserver`, `IEquipObserver`, `ICharacterRemovedObserver`): any `ITickSystem` implementing one or more of these interfaces is notified
   serially in slot order after the slow world (and when a character leaves the table, before `ICharacterRemovedObserver.Removed` fires while the

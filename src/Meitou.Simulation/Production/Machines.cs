@@ -247,6 +247,10 @@ public sealed class CraftState
     /// </summary>
     public List<CraftJob> Queue { get; } = [];
     /// <summary>
+    /// Changes when jobs are added, removed or reordered, even when their recipes are identical. Not saved; guards a pending UI drag.
+    /// </summary>
+    internal long QueueRevision { get; set; }
+    /// <summary>
     /// Whether a finished craft is queued again (the save's <c>repeat</c>).
     /// </summary>
     public bool Repeat { get; set; }
