@@ -354,9 +354,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   size, 4 bytes a pixel: `PostProcess.CopySurfaceNormals`),
   and sets `uniform vec2 uViewport` (pixels), `uniform vec2 uPlanes` (near, far) and
   `uniform float uTime` (seconds, wrapped hourly). `Prepare(PostPassFrame)` runs on the render thread each frame the pass is on, before the
-  stage draws: it sets the pass's own uniforms by name (`Set`: float, int, vec2 to vec4, mat4; an unused name is ignored), reads the picture's
-  size, the scene camera (`FieldOfView`, `Aspect`, `Near`, `Far`, `View`, `Eye`), `Seconds`, `HasScene`, `HasNormals`, `Hdr`, `TopDown` (Metal:
-  `vUv.y` 0 is the top row), and may set `Skip` to leave the frame out. `PostPass.Enabled` turns a pass on and off at any time, from any thread.
+  stage draws: it sets the pass's own uniforms by name (`Set`: float, int, vec2 to vec4, mat4; an unused name is ignored), binds mod-owned
+  2D textures (`Bind(sampler, PostTexture?)`: `PostTexture(width, height, format, filter)` with `PostTextureFormat.Rgba8` or `R8`,
+  `PostTextureFilter.Linear` or `Nearest`, up to `PostTexture.MaxSize` = 2048 per side; `SetPixels` is thread-safe and uploads lazily only
+  when changed; unused textures are evicted after a few frames; `uImage`, `uDepth`, `uNormal` and unused samplers are ignored, and `null`
+  or omitting a previously bound sampler resets it to the stand-in), reads the picture's size, the scene camera (`FieldOfView`, `Aspect`,
+  `Near`, `Far`, `View`, `Eye`), `Seconds`, `HasScene`, `HasNormals`, `Hdr`, `TopDown` (Metal: `vUv.y` 0 is the top row), and may set `Skip`
+  to leave the frame out. `PostPass.Enabled` turns a pass on and off at any time, from any thread.
   With no pass on in a stage the chain draws as without mods: no picture is made, no pass added. A fragment that does not compile, or a
   `Prepare` that throws, turns the pass off for the session (`PostPass.Fault`, one log line with the compiler's message). Not run in a tile of
   a tiled screenshot (a pass works on the whole view). Both backends (`PostPassRunner`, called by `PostProcess` and `PostComposite`); Metal has

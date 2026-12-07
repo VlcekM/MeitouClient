@@ -147,6 +147,11 @@ public sealed class PostPassFrame
     LegacyProgram? _program;
 
     /// <summary>
+    /// Custom textures bound during this <see cref="PostPass.Prepare"/> call.
+    /// </summary>
+    internal readonly List<(SamplerSlot Slot, PostTexture? Texture)> CustomTextures = [];
+
+    /// <summary>
     /// The stage the pass runs in.
     /// </summary>
     public PostStage Stage { get; internal set; }
@@ -254,18 +259,47 @@ public sealed class PostPassFrame
     public void Set(string uniform, Matrix4x4 value) => _program?.Set(Handle(uniform), in value);
 
     /// <summary>
+    /// Binds a mod-owned 2D texture to <c>uniform sampler2D</c> <paramref name="sampler"/> (null binds the stand-in). Reserved names
+    /// (<c>uImage</c>, <c>uDepth</c>, <c>uNormal</c>) and samplers not used by the shader are ignored.
+    /// </summary>
+    public void Bind(string sampler, PostTexture? texture)
+    {
+        ArgumentNullException.ThrowIfNull(sampler);
+        if (_program is null || sampler is "uImage" or "uDepth" or "uNormal") return;
+
+        var slot = _program.Sampler(sampler);
+        if (!slot.IsValid) return;
+
+        for (int i = 0; i < CustomTextures.Count; i++)
+        {
+            if (CustomTextures[i].Slot == slot)
+            {
+                CustomTextures[i] = (slot, texture);
+                return;
+            }
+        }
+
+        CustomTextures.Add((slot, texture));
+    }
+
+    /// <summary>
     /// Opens the frame for one pass's <see cref="PostPass.Prepare"/>: the program its uniforms are set on.
     /// </summary>
     internal void Open(LegacyProgram program)
     {
         _program = program;
         Skip = false;
+        CustomTextures.Clear();
     }
 
     /// <summary>
     /// Closes the frame after the call: a kept reference sets nothing.
     /// </summary>
-    internal void Close() => _program = null;
+    internal void Close()
+    {
+        _program = null;
+        CustomTextures.Clear();
+    }
 
     /// <summary>
     /// The handle of a uniform of the open program (the program keeps each name's lookup).
