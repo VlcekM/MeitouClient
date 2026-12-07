@@ -1370,6 +1370,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         n.TaskTime = 0;
         cold.BuildSite = site.Id;
         cold.BuildBar = 0;
+        cold.BuildWorkTick = -1;
         ClearFetch(cold);
         _sweep = true;
         if (task == CharacterTask.Build && FetchFirst(world, slot, cold, site)) return;
@@ -1409,6 +1410,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = world.Characters.Cold(slot)!;
         cold.BuildSite = null;
         cold.BuildBar = 0;
+        cold.BuildWorkTick = -1;
         ClearFetch(cold);
     }
 
@@ -1465,6 +1467,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = world.Characters.Cold(slot)!;
         cold.BuildSite = null;
         cold.BuildBar = 0;
+        cold.BuildWorkTick = -1;
         ClearFetch(cold);
     }
 
@@ -1501,7 +1504,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             if (world.Fixtures.Find(id) is { Kind: Locks.FixtureKind.Door } door)
             {
-                doorWork |= ScheduleDoor(world, i, cold, door, dt);
+                doorWork |= ScheduleDoor(world, i, cold, door);
                 continue;
             }
 
@@ -1580,12 +1583,18 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         bool fetch = world.Characters.Next[slot].Task == (byte)CharacterTask.FetchMaterials;
         string? key = !fetch ? site.Id : cold.FetchItem is { } item ? LooseSource.Key(item) : null;
         if (key is null) return false;
-        cold.NoteUnreachable(key, world.Tick + (long)MathF.Ceiling(UnreachableSeconds / world.TickSeconds));
+        IgnoreTarget(world, cold, key);
 
         if (fetch) FetchFailed(world, slot, cold, site);
         else End(world, slot);
         return true;
     }
+
+    /// <summary>
+    /// Records a construction target whose walk ended short, shared by sites, fetched loose materials and door repairs.
+    /// </summary>
+    static void IgnoreTarget(World world, CharacterCold cold, string key) =>
+        cold.NoteUnreachable(key, world.Tick + (long)MathF.Ceiling(UnreachableSeconds / world.TickSeconds));
 
     /// <summary>
     /// Whether the worker still ignores the target <paramref name="key"/>.
@@ -1676,6 +1685,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (!Arrived(world, i, n, goal)) return;
         if (cold.StaggeredUntil > world.Tick) return;   // a stagger interrupts the work
 
+        if (n.Task != (byte)CharacterTask.FetchMaterials) cold.BuildWorkTick = world.Tick;
         if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(goal.At.X - n.Position.X, goal.At.Z - n.Position.Z);
         switch ((CharacterTask)n.Task)
         {
@@ -1850,6 +1860,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         n.TaskTime = 0;
         cold.BuildSite = door.Id;
         cold.BuildBar = 0;
+        cold.BuildWorkTick = -1;
         ClearFetch(cold);
         if (!Locks.LockSystem.AtWorkSpot(world, door, n, out var at, out _)) WalkDoor(world, slot, door, at);
 
@@ -1857,10 +1868,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// One <see cref="Schedule"/> step of a door repairer: ends when the door is whole or the worker cannot work, else walks it to the door. True
-    /// while it works.
+    /// One <see cref="Schedule"/> step of a door repairer: ends when the door is whole, the worker cannot work or its path ended short; else walks
+    /// it to the door. True while it works or walks there.
     /// </summary>
-    bool ScheduleDoor(World world, int slot, CharacterCold cold, Locks.Fixture door, float dt)
+    bool ScheduleDoor(World world, int slot, CharacterCold cold, Locks.Fixture door)
     {
         var table = world.Characters;
         ref var n = ref table.Next[slot];
@@ -1885,8 +1896,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         if ((n.Flags & path) != 0) return true;
-        n.TaskTime -= dt;
-        if (n.TaskTime > 0) return true;
+        if (n.TaskTime > 0)
+        {
+            IgnoreTarget(world, cold, door.Id);
+            End(world, slot);
+            return false;
+        }
+
         WalkDoor(world, slot, door, at);
         n.TaskTime = PursuitSystem.RepathSeconds;
         return true;
@@ -1918,6 +1934,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         ref var n = ref table.Next[slot];
         if (!Able(cold) || !DoorNeedsWork(door) || n.Task != (byte)CharacterTask.Build) return;   // Schedule ends it
         if (!Locks.LockSystem.AtWorkSpot(world, door, n, out _, out _) || cold.StaggeredUntil > world.Tick) return;
+        cold.BuildWorkTick = world.Tick;
         if (world.Fixtures.DoorSpotOf(door) is { } spot && n.Velocity.X == 0 && n.Velocity.Z == 0)
             n.Yaw = StrictMathF.Atan2(spot.Centre.X - n.Position.X, spot.Centre.Z - n.Position.Z);
 

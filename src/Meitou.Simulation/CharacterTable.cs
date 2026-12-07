@@ -1564,6 +1564,12 @@ public sealed class CharacterCold
     public float BuildBar { get; set; }
 
     /// <summary>
+    /// The last tick of construction work in reach (building, repairing, delivering or dismantling); -1 before any work. The animation uses it
+    /// to leave waiting walkers idle. Not saved or hashed: it follows from the construction task's work.
+    /// </summary>
+    public long BuildWorkTick { get; set; } = -1;
+
+    /// <summary>
     /// The player building (<see cref="Construction.BuildSite.Id"/>) a <see cref="CharacterTask.FetchMaterials"/> builder takes
     /// <see cref="FetchRecord"/> from (null: none, or a ground item). Hashed with <see cref="BuildSite"/>.
     /// </summary>

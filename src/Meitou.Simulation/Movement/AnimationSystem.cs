@@ -402,6 +402,11 @@ public sealed class AnimationSystem(
     static bool Swinging(CharacterCold cold, long tick) => cold.BashSwing >= 0 && cold.BashSwing >= tick - 1;
 
     /// <summary>
+    /// Construction work ran this tick or the last (the serial work follows animation). A stationary worker still awaiting its path stays idle.
+    /// </summary>
+    static bool Building(CharacterCold cold, long tick) => cold.BuildWorkTick >= 0 && cold.BuildWorkTick >= tick - 1;
+
+    /// <summary>
     /// Whether the character picked or cut a lock this update or the last: a cage's or a container's, a door's on the way, or shackles (its own
     /// or another's). Cutting plays the pick's clip (FUN_140359f80, #2090).
     /// </summary>
@@ -510,7 +515,8 @@ public sealed class AnimationSystem(
         // (Task_PickLock, FUN_140359160; the crawler's kneeling clip is chosen in Crawl).
         _ when Picking(cold, tick)
             => (cold.PickWork.Clip is { } pick ? SitClipOf(pick) : -1) is >= 0 and var picking ? picking : TreatingClip,
-        CharacterTask.Build or CharacterTask.DeliverMaterials or CharacterTask.Prospect => TreatingClip,
+        CharacterTask.Build or CharacterTask.DeliverMaterials when Building(cold, tick) => TreatingClip,
+        CharacterTask.Prospect => TreatingClip,
         // A medic kneels only at a patient keeping still (Task_FirstAid's update plays the clip; FirstAidSystem);
         // waiting for one that moves it stands.
         CharacterTask.Treat => cold.TreatKneels ? TreatingClip : -1,
@@ -518,7 +524,7 @@ public sealed class AnimationSystem(
         // (Task_Loot_ResourcesWeHaveStorageFor); the player's own take is instant.
         CharacterTask.Loot when (!cold.IsPlayer || cold.Foraging) && cold.LiftTime >= 0 => TreatingClip,
         CharacterTask.Rest => cold.Ai?.SitClip is { } sit && SitClipOf(sit) is >= 0 and var chair ? chair : RestingClip,
-        CharacterTask.Dismantle => DismantlingClip,
+        CharacterTask.Dismantle when Building(cold, tick) => DismantlingClip,
         CharacterTask.Idle when cold.Gunning is not null && SitClipOf(Production.ProductionSystem.TurretClip) is >= 0 and var gunning => gunning,
         // An operator at work plays its functionality's clip (Observed, Task_OperateMachine; stonemine without one).
         CharacterTask.Operate
