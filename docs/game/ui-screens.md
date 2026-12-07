@@ -737,6 +737,11 @@ Meitou: `ProspectOrder` makes `CharacterTask.Prospect` ([simulation](../simulati
 
 How a building gets selected: [ui-input](ui-input.md#building-picking-and-selection). **Observed** (decompile) unless noted.
 
+- **Meitou HUD:** the native inspector uses the same `BuildingSelection` lines, actions and condition rows as the fallback HUD, including
+  purchase confirmation, public access and mod buttons. Building focus takes precedence over a character; no selected character is required.
+  **Verified** by `NativeBuildingHudTests` with GPU drawing and shared confirmation clicks. Its Outpost card follows the town eligibility
+  rules [above](#town-panel): no property means no card; buying a house enables it while the camera is in that town.
+
 - **HUD panels.** The text panels are DatapanelGUIs bound to the focus object (`FUN_1406e91e0`), so a selected building (a house: its first
   door) fills the panels a character would. Each panel has a section number (HUD constructor `FUN_14072d3b0`, panel slot 24): `NameText`
   ("Name") 5, `StateText` ("Info") 3, `StatsText` ("Stats 1") 6, `ExtendedStatsText` ("Stats 2") 7, `MedicalPanel` 0x10. A panel

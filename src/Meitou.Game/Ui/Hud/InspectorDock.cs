@@ -89,8 +89,9 @@ internal sealed class InspectorDock
     {
         if (!placement.Visible) return;
 
+        var building = player.BuildingSelection.BuildingFocus();
         var lead = player.Lead();
-        if (lead is null)
+        if (building is null && lead is null)
         {
             LastBounds = default;
             LiveTopY = viewportH;
@@ -114,10 +115,140 @@ internal sealed class InspectorDock
         float fullDrawerH = 114f * s;
         bool dropDown = headR.Y < fullDrawerH + 20f * s && (viewportH - (bodyR.Y + bodyR.Height)) > headR.Y;
 
-        DrawCharacterExtras(canvas, player, lead, headR, bodyR, s, dropDown);
-        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, katanaDecor, dropDown, drawModSections);
+        if (building is not null)
+            DrawBuildingInspector(canvas, player, building, headR, bodyR, s, drawModSections);
+        else
+        {
+            DrawCharacterExtras(canvas, player, lead!, headR, bodyR, s, dropDown);
+            DrawCharacterInspector(canvas, player, lead!, headR, bodyR, s, cleanBars, katanaDecor, dropDown, drawModSections);
+        }
 
         canvas.Scale = prevScale;
+    }
+
+    #endregion
+
+    #region Building Mode
+
+    /// <summary>
+    /// Draws the shared building panel data and actions, including code-mod buttons and condition rows, without requiring a selected character.
+    /// </summary>
+    void DrawBuildingInspector(KitCanvas canvas, PlayerInterface player, BuildingSelection.SelectedBuilding focus,
+        UiRect head, UiRect body, float s, Action<UiRect, bool>? drawModSections)
+    {
+        var (name, state, stats, status, bad, extended) = player.BuildingSelection.BuildingLines(focus);
+        canvas.PaperCard(head);
+        canvas.Plate(body);
+        var title = new UiRect(head.X + 14f * s, head.Y, head.Width - 28f * s, head.Height);
+        DrawBuildingTitle(canvas, name, title, s);
+
+        float leftWidth = 240f * s;
+        var linesArea = new UiRect(body.X + 12f * s, body.Y + 7f * s, leftWidth - 24f * s, body.Height - 14f * s);
+        PlayerInterface.HudLine[] lines = [.. state, .. stats, .. extended, .. player.BuildingSelection.ModButtons.Lines(focus)];
+        DrawBuildingLines(canvas, player, lines, linesArea, s, drawModSections);
+        canvas.Renderer.Rect(new UiRect(body.X + leftWidth, body.Y + 1f, 1f, body.Height - 2f), canvas.Tokens.PlateRim);
+
+        var barsArea = new UiRect(body.X + leftWidth + 10f * s, body.Y + 7f * s,
+            body.Width - leftWidth - 22f * s, body.Height - 14f * s);
+        DrawBuildingBars(canvas, player.BuildingSelection.BuildingRows(focus), status, bad, barsArea, s);
+    }
+
+    /// <summary>
+    /// Fits the building and owner names on parchment using the same dark inks as the character header.
+    /// </summary>
+    static void DrawBuildingTitle(KitCanvas canvas, PlayerInterface.HudLine name, UiRect title, float s)
+    {
+        float size = 14f * s;
+        string owner = canvas.Renderer.FitText(name.Value, title.Width * 0.5f, size);
+        float ownerWidth = canvas.Renderer.MeasureText(owner, size);
+        string building = canvas.Renderer.FitText(name.Label, MathF.Max(0, title.Width - ownerWidth - 8f * s), size);
+        float y = title.Y + (title.Height - canvas.Renderer.LineHeight(size)) * 0.5f;
+        canvas.Renderer.DrawText(building, title.X, y, size, canvas.Tokens.Secondary);
+        canvas.DrawRightText(owner, title, 14f, canvas.Tokens.Title);
+    }
+
+    /// <summary>
+    /// Keeps all building controls reachable when their combined state, work and mod rows exceed the inspector's height.
+    /// </summary>
+    static void DrawBuildingLines(KitCanvas canvas, PlayerInterface player, IReadOnlyList<PlayerInterface.HudLine> lines,
+        UiRect view, float s, Action<UiRect, bool>? drawModSections)
+    {
+        float rowHeight = 24f * s;
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x150u), view, lines.Count * rowHeight);
+        canvas.Renderer.PushClip(view);
+        float y = view.Y - scroll;
+        for (int i = 0; i < lines.Count; i++, y += rowHeight)
+        {
+            var row = new UiRect(view.X, y, view.Width, rowHeight - 3f * s);
+            if (row.Y + row.Height <= view.Y || row.Y >= view.Y + view.Height) continue;
+            DrawBuildingLine(canvas, player, lines[i], row, view, KitMotion.Id(0x151u, i));
+        }
+
+        drawModSections?.Invoke(new UiRect(view.X, y, view.Width, MathF.Max(0, view.Y + view.Height - y)), true);
+        canvas.Renderer.PopClip();
+    }
+
+    /// <summary>
+    /// Renders a shared HUD row as text, progress or an actionable value; actions use the same dispatcher as the fallback HUD.
+    /// </summary>
+    static void DrawBuildingLine(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, UiRect view, ulong id)
+    {
+        string label = Loc.Tr(line.Label), value = Loc.Tr(line.Value);
+        string? tooltip = FormatTooltip(line.Tooltip, line.TooltipRows);
+        var colour = line.ValueColour == PlayerInterface.GoodColour ? canvas.Tokens.Good
+            : line.ValueColour == PlayerInterface.BadColour || line.ValueColour == PlayerInterface.BadBrightColour
+                ? canvas.Tokens.BadBright : canvas.Tokens.PaperLight;
+        if (line.Action is { } action)
+        {
+            float width = row.Width * (label.Length == 0 ? 1f : Math.Clamp(line.ButtonWidth, 0.1f, 1f));
+            var button = new UiRect(row.X + row.Width - width, row.Y, width, row.Height);
+            var caption = row with { Width = MathF.Max(0, row.Width - width - 5f * canvas.Scale) };
+            canvas.KeyValueRow(caption, label, "", fontSize: 12f, tooltip: tooltip);
+            bool clipped = button.Y < view.Y || button.Y + button.Height > view.Y + view.Height;
+            if (canvas.ForgedButton(id, button, value, selected: line.Switched == true,
+                danger: line.ValueColour == PlayerInterface.BadBrightColour, disabled: clipped, fontSize: 11.5f,
+                uppercase: false, tooltip: tooltip))
+                player.ExecuteUiAction(action.StartsWith("meitou:", StringComparison.Ordinal) ? action[7..] : action, line.Argument ?? "");
+            return;
+        }
+
+        if (line.Fill is { } fill)
+        {
+            canvas.ProgressBar(id, row, fill);
+            canvas.DrawCenteredText(value, row, 12f * canvas.Scale, canvas.Tokens.Secondary);
+            if (row.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            {
+                canvas.Input.HoveredTooltip = tooltip;
+                canvas.Input.HoveredRect = row;
+            }
+            return;
+        }
+
+        canvas.KeyValueRow(row, label, value, colour, 12f, tooltip);
+    }
+
+    /// <summary>
+    /// Shows the building's status and condition meters, including mod-supplied rows, in a scrollable right column.
+    /// </summary>
+    static void DrawBuildingBars(KitCanvas canvas, IReadOnlyList<PlayerInterface.MedicalRow> rows,
+        string status, bool bad, UiRect view, float s)
+    {
+        canvas.Renderer.PushClip(view);
+        canvas.KeyValueRow(view with { Height = 20f * s }, "", status, bad ? canvas.Tokens.BadBright : canvas.Tokens.PaperLight);
+        canvas.Renderer.PopClip();
+        view = view with { Y = view.Y + 25f * s, Height = view.Height - 25f * s };
+        float pitch = 25f * s;
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x152u), view, rows.Count * pitch);
+        canvas.Renderer.PushClip(view);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            float y = view.Y + i * pitch - scroll;
+            var track = new UiRect(view.X, y, view.Width - 38f * s, 20f * s);
+            var value = new UiRect(track.X + track.Width + 4f * s, y, 34f * s, track.Height);
+            canvas.MedicalBar(KitMotion.Id(0x153u, i), track, value, ToSpec(rows[i]), cleanStyle: true);
+        }
+
+        canvas.Renderer.PopClip();
     }
 
     #endregion
