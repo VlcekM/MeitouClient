@@ -2135,8 +2135,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// Starts getting up: the character turns to face from the root to the head along the ground and stands where the root lies (on the ground
-    /// under it when it lies against a moving obstacle off a carrier's floor); the bones blend back.
+    /// Starts getting up: the character turns to face from the root to the head along the ground and stands on the ground under the root (where
+    /// the root is, over a carrier's floor off the walkable surface); the bones blend back.
     /// </summary>
     void StartGetUp(World world, Ragdoll r, ref CharacterHot hot)
     {
@@ -2148,10 +2148,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (toward.X * toward.X + toward.Z * toward.Z > 1e-4f) hot.Yaw = StrictMathF.Atan2(toward.X, toward.Z);
         }
 
+        // Meitou: also a root still in the air (a stun knock-out worn off within ticks, the body still falling, #2118) or against a moving
+        // obstacle stands on the ground under it, not where the root hangs; only over a carrier's floor (which takes it aboard) it stays.
         var walk = world.Walkability;
-        if (walk.IsWalkable(root.X, root.Z, root.Y)) hot.Position = new Vector3(root.X, walk.GroundHeight(root.X, root.Z, root.Y), root.Z);
-        // Meitou: against a moving obstacle but not over a carrier's floor (which takes it aboard), it stands on the ground under it, not in the air.
-        else if (_obstacles?.Touches(root) == true && !world.CarrierSpaces.Over(root))
+        if (walk.IsWalkable(root.X, root.Z, root.Y) || !world.CarrierSpaces.Over(root))
             hot.Position = new Vector3(root.X, walk.GroundHeight(root.X, root.Z, root.Y), root.Z);
         r.BlendLeft = GetUpBlend;
     }

@@ -436,6 +436,10 @@ within 300 units of the camera (330 once dangling); farther it follows the anima
 - `FUN_1407d36e0` → `FUN_1407d3130`: heading = root→`Bip01 Head` direction flattened to the ground
   (rotation from +Z); each bone blends from its ragdoll pose to the clip's first key over 0.75 s
   (`FUN_1407d28e0`: nlerp rotation, lerp translation), then the bones return to animation.
+- Meitou (`RagdollSystem.StartGetUp`): the character stands on the ground under the root, wherever the root is; only over a carrier's floor
+  off the walkable surface it stays at the root. A knock-out by stun alone ends as soon as the stun wears under the KO point (no KO timer), so
+  a body can wake within ticks, its root still falling (40 above the ground for a Beak Thing); kept at the root, it stood in the air (#2118,
+  **Observed**: its feedback save, a forced wake 6 ticks after the knock-out, headless render).
 - The task ends (**Verified** decompile of `FUN_140334a20`) once the ragdoll blend object (AnimationClass `+0x2f0`) is absent or its blending
   flag (`+0x61`, `FUN_1407d1400`) is clear, and either the task's posture flag (`+0x78`, set at the start from posture > 0) is set or the clip
   passed 0.86. The blend's end plays the clip as the action (`FUN_1407d28e0` → `playAction` `FUN_1405203b0`, rate 1 x the record's
