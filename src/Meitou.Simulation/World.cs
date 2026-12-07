@@ -257,7 +257,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers,
+            GroundItemMoveObservers, ProductionHolds,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -794,6 +794,10 @@ public sealed partial class World : IDisposable
     /// The systems asked about the body parts' maximum health (<see cref="Bodies.IPartMaxFilter"/>).
     /// </summary>
     internal Bodies.PartMaxFilters PartMaxFilters { get; } = new();
+    /// <summary>
+    /// The systems asked whether production of an item at a machine is paused (<see cref="Production.IProductionHold"/>).
+    /// </summary>
+    internal Production.ProductionHoldHooks ProductionHolds { get; } = new();
     /// <summary>
     /// The camera the host last passed (<see cref="CameraViewCommand"/>); null: none, nothing is tested against a screen.
     /// </summary>

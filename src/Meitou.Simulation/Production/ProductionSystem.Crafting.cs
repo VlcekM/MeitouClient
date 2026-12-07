@@ -261,6 +261,29 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Each bench whose first queued craft a code mod holds gets its first craft whose item is free moved to the front of the queue and its sections
+    /// bound to it (docs/modding.md "Production holds"); nothing without a hold, while the front craft is free, or when every queued item is held.
+    /// </summary>
+    void FrontUnheld(World world)
+    {
+        if (!world.ProductionHolds.Active) return;
+
+        foreach (var m in world.Machines.All)
+        {
+            if (m.Craft is not { Queue.Count: > 1 } state || !Held(world, m, state.Queue[0].Option.Item)) continue;
+
+            int k = state.Queue.FindIndex(j => !Held(world, m, j.Option.Item));
+            if (k <= 0) continue;
+
+            var job = state.Queue[k];
+            state.Queue.RemoveAt(k);
+            state.Queue.Insert(0, job);
+            Bind(world, m, state, job);
+            world.Machines.Touch();
+        }
+    }
+
+    /// <summary>
     /// One operator's work on a bench (<b>Observed</b>, <c>CraftingBuilding::vfunc_150</c>): <c>rate x s x option x P x dt / seconds</c> of the first
     /// craft, clamped to the inputs; the critical is rolled when the craft first gets work; at 0.999 the item is made.
     /// </summary>
@@ -274,6 +297,10 @@ public sealed partial class ProductionSystem
         }
 
         var job = state.Queue[0];
+
+        // Every queued item held (FrontUnheld brought any other forward): the bench waits (a code mod's production hold).
+        if (Held(world, m, job.Option.Item)) return false;
+
         if (OutputFull(state, job.Option))
         {
             m.Status = 1;
