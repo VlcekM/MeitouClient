@@ -219,18 +219,6 @@ sealed class SettingsCanvas(SettingsMenu menu)
             menu.Motion.Opacity(first, hover);
         }
 
-        if (Meitou && !primary)
-        {
-            float line = MathF.Max(1, MathF.Round(menu.Scale));
-            var rim = selected || pressed ? LightInk with { W = 0.34f } : hovered ? LightInk with { W = 0.28f } : MainInk with { W = 0.16f };
-            Rect(drawn with { Height = line }, rim, clip);
-            Rect(drawn with { Y = drawn.Y + drawn.Height - line, Height = line }, rim, clip);
-            Rect(drawn with { Width = line }, rim, clip);
-            Rect(drawn with { X = drawn.X + drawn.Width - line, Width = line }, rim, clip);
-            if (!pressed && !selected)
-                Rect(new(drawn.X + line, drawn.Y + line, MathF.Max(0, drawn.Width - line * 2), line), LightInk with { W = 0.08f }, clip);
-        }
-
         var ink = primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
         string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
@@ -891,22 +879,20 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// </summary>
     internal void Segmented(UiRect at, int selected, Action<int> choose, string[] names, bool locked)
     {
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
         float gap = MathF.Round(3 * menu.Scale);
         float itemW = MathF.Round((at.Width - gap * (names.Length - 1)) / names.Length);
         for (int i = 0; i < names.Length; i++)
         {
             float x = at.X + i * (itemW + gap);
             float w = i < names.Length - 1 ? itemW : at.X + at.Width - x;
-            DrawSegmentPart(new(x, at.Y, w, at.Height), names[i], selected == i, line, locked ? null : choose, i);
+            DrawSegmentPart(new(x, at.Y, w, at.Height), names[i], selected == i, locked ? null : choose, i);
         }
     }
 
     /// <summary>
-    /// One forged HUD button inside a <see cref="Segmented"/> switch: crisp forged plate, 1px rim, subtle top highlight when raised, and bright
-    /// active border when selected.
+    /// One forged HUD button inside a <see cref="Segmented"/> switch.
     /// </summary>
-    void DrawSegmentPart(UiRect part, string name, bool chosen, float line, Action<int>? choose, int index)
+    void DrawSegmentPart(UiRect part, string name, bool chosen, Action<int>? choose, int index)
     {
         bool pointed = part.Contains(menu.Pointer.X, menu.Pointer.Y) && menu.Viewport.Contains(menu.Pointer.X, menu.Pointer.Y);
         bool hovered = choose is not null && pointed;
@@ -921,18 +907,6 @@ sealed class SettingsCanvas(SettingsMenu menu)
             Surface(drawn, "button", selected: false, hover: true, clip: menu.Viewport);
             menu.Motion.Opacity(first, hover);
         }
-
-        var rim = chosen || pressed
-            ? LightInk with { W = 0.36f }
-            : hovered
-                ? LightInk with { W = 0.28f }
-                : MainInk with { W = 0.16f };
-        Rect(drawn with { Height = line }, rim, menu.Viewport);
-        Rect(drawn with { Y = drawn.Y + drawn.Height - line, Height = line }, rim, menu.Viewport);
-        Rect(drawn with { Width = line }, rim, menu.Viewport);
-        Rect(drawn with { X = drawn.X + drawn.Width - line, Width = line }, rim, menu.Viewport);
-        if (!chosen && !pressed)
-            Rect(new(drawn.X + line, drawn.Y + line, MathF.Max(0, drawn.Width - line * 2), line), LightInk with { W = 0.08f }, menu.Viewport);
 
         var ink = chosen && choose is not null ? LightInk : Vector4.Lerp(MainInk, LightInk, hover);
         Text(name, drawn, 12.5f, ink, "Center", menu.Viewport);

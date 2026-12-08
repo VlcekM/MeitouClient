@@ -12,6 +12,25 @@ using Meitou.Modding;
 namespace Meitou.Game.Host;
 
 /// <summary>
+/// How the Graphics settings page positions the settings window (<see cref="UserConfig.GraphicsWindowDock"/>).
+/// </summary>
+enum GraphicsDockMode
+{
+    /// <summary>
+    /// Stays at the settings window's normal size and position (the default).
+    /// </summary>
+    Normal,
+    /// <summary>
+    /// Docks as a narrow full-height panel on the left edge of the screen.
+    /// </summary>
+    Left,
+    /// <summary>
+    /// Docks as a narrow full-height panel on the right edge of the screen.
+    /// </summary>
+    Right
+}
+
+/// <summary>
 /// The unit the run speed is shown in.
 /// </summary>
 enum SpeedUnit
@@ -392,6 +411,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float SettingsOpacity { get; set; } = 1;
+    /// <summary>
+    /// How the Graphics settings page positions the settings window: normal size and position (default), docked left, or docked right.
+    /// </summary>
+    [BenchmarkNeutral]
+    public GraphicsDockMode GraphicsWindowDock { get; set; } = GraphicsDockMode.Normal;
     /// <summary>
     /// The damage floaters (Interface settings): the original's <c>floaters</c> option, Simple by default; Meitou also floats a green "+N" over a
     /// player character that heals.

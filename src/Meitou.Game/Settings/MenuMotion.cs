@@ -55,13 +55,16 @@ sealed class MenuMotion(SettingsMenu menu)
                 : Math.Max(0f, DockProgress - step);
         }
 
-        float sideTarget = menu.Window.DockRight ? 1f : 0f;
-        if (DockSideProgress != sideTarget)
+        if (menu.GraphicsDocked)
         {
-            float step = FrameDelta / 0.22f;
-            DockSideProgress = sideTarget > DockSideProgress
-                ? Math.Min(1f, DockSideProgress + step)
-                : Math.Max(0f, DockSideProgress - step);
+            float sideTarget = menu.Window.DockRight ? 1f : 0f;
+            if (DockSideProgress != sideTarget)
+            {
+                float step = FrameDelta / 0.22f;
+                DockSideProgress = sideTarget > DockSideProgress
+                    ? Math.Min(1f, DockSideProgress + step)
+                    : Math.Max(0f, DockSideProgress - step);
+            }
         }
 
         if (!menu.MenuOpen && MenuProgress == 0)

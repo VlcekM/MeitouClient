@@ -160,9 +160,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal float WindowHeight { get; private set; } = FullHeight;
     /// <summary>
+    /// Whether the Graphics settings page is currently active (not searching or minimized).
+    /// </summary>
+    internal bool OnGraphicsPage => Page == GraphicsPageIndex && !Search.Active && !Window.Minimized;
+    /// <summary>
     /// Whether the Graphics live-preview docked layout is active (hides the HUD and nav sidebar, docks the panel on the left or right edge).
     /// </summary>
-    internal bool GraphicsDocked => Page == GraphicsPageIndex && !Search.Active && !Window.Minimized;
+    internal bool GraphicsDocked => OnGraphicsPage && Window.DockMode != GraphicsDockMode.Normal;
     /// <summary>
     /// Eased dock progress (0: full centered window with sidebar; 1: docked narrow Graphics panel without sidebar).
     /// </summary>
@@ -466,7 +470,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         PresetNaming.Open = false;
         Search.Clear();
         ScrollOffset = ScrollTarget = 0;
-        Motion.DockProgress = 1f;
+        Motion.DockProgress = GraphicsDocked ? 1f : 0f;
         Motion.DockSideProgress = Window.DockRight ? 1f : 0f;
         SyncHudVisibility();
     }
@@ -2040,6 +2044,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs = true;
         Player.InterfaceScale = Config.InterfaceScale = 1;
         Config.SettingsOpacity = 1;
+        Config.GraphicsWindowDock = GraphicsDockMode.Normal;
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;

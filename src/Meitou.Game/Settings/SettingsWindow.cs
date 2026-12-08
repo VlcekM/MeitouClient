@@ -55,14 +55,33 @@ sealed class SettingsWindow(SettingsMenu menu)
     internal bool Minimized { get; private set; }
 
     /// <summary>
-    /// Whether the docked Graphics panel sits on the right edge of the screen instead of the left.
+    /// How the Graphics page positions the settings window: normal, docked left, or docked right (remembered in config).
     /// </summary>
-    internal bool DockRight { get; private set; }
+    internal GraphicsDockMode DockMode => menu.Config.GraphicsWindowDock;
 
     /// <summary>
-    /// Switches the docked Graphics panel between the left and right edges of the screen.
+    /// Whether the docked Graphics panel sits on the right edge of the screen instead of the left.
     /// </summary>
-    internal void ToggleDockSide() => DockRight = !DockRight;
+    internal bool DockRight => DockMode == GraphicsDockMode.Right;
+
+    /// <summary>
+    /// Cycles the Graphics settings window position through Normal, Left, and Right, saving the choice in config.
+    /// </summary>
+    internal void CycleDockMode()
+    {
+        var previous = DockMode;
+        menu.Config.GraphicsWindowDock = previous switch
+        {
+            GraphicsDockMode.Normal => GraphicsDockMode.Left,
+            GraphicsDockMode.Left => GraphicsDockMode.Right,
+            _ => GraphicsDockMode.Normal,
+        };
+
+        if (previous == GraphicsDockMode.Normal && menu.Motion.DockProgress <= 0.01f)
+            menu.Motion.DockSideProgress = 0f;
+
+        menu.SyncHudVisibility();
+    }
 
     /// <summary>
     /// Whether the title bar is being dragged now.
@@ -214,23 +233,25 @@ sealed class SettingsWindow(SettingsMenu menu)
     #region Drawing
 
     /// <summary>
-    /// Logical X and width of the header search box, smoothly narrowing while the panel is docked on Graphics.
+    /// Logical X and width of the header search box, smoothly narrowing while the panel is docked on Graphics and leaving space for the
+    /// Graphics position toggle button.
     /// </summary>
     internal (float X, float Width) SearchBoxSlot()
     {
         float dock = menu.Dock;
         float searchW = 220 - 84 * dock;
-        float rightEdge = menu.WindowWidth - 64 - 28 * dock - 6;
+        float dockSlot = menu.OnGraphicsPage || dock > 0.01f ? 28 : 0;
+        float rightEdge = menu.WindowWidth - 64 - dockSlot - 6;
         return (rightEdge - searchW, searchW);
     }
 
     /// <summary>
-    /// The compact opacity slider, dock-side toggle (when docked on Graphics) and minimize button in the full window's header bar.
+    /// The compact opacity slider, Graphics position toggle (on Graphics) and minimize button in the full window's header bar.
     /// </summary>
     internal void DrawHeaderControls()
     {
         DrawHeaderOpacity();
-        if (menu.Dock > 0.01f) DrawDockSideButton();
+        if (menu.OnGraphicsPage || menu.Dock > 0.01f) DrawDockModeButton();
         DrawMinimizeButton();
     }
 
@@ -269,15 +290,15 @@ sealed class SettingsWindow(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The dock-side toggle button in the header bar (shown while Graphics is docked), switching between left and right screen edges.
+    /// The three-state Graphics position toggle in the header bar, cycling through Normal, Dock left, and Dock right.
     /// </summary>
-    void DrawDockSideButton()
+    void DrawDockModeButton()
     {
         var canvas = menu.Canvas;
         float s = menu.Scale;
         int start = menu.Controls.Count;
         var at = canvas.R(menu.WindowWidth - 92, 6, 24, 24);
-        bool interactive = menu.GraphicsDocked;
+        bool interactive = menu.OnGraphicsPage;
         bool hovered = interactive && at.Contains(menu.Pointer.X, menu.Pointer.Y);
 
         canvas.Surface(at, "button", hovered && menu.PointerDown, hovered);
@@ -286,19 +307,40 @@ sealed class SettingsWindow(SettingsMenu menu)
         float border = MathF.Max(1, MathF.Round(1.2f * s));
         var box = new UiRect(MathF.Round(at.X + (at.Width - boxW) / 2), MathF.Round(at.Y + (at.Height - boxH) / 2), boxW, boxH);
         var ink = hovered ? SettingsCanvas.LightInk : SettingsCanvas.MainInk;
+        var fill = hovered ? SettingsCanvas.Brass : ink;
 
         canvas.Rect(box with { Height = border }, ink);
         canvas.Rect(box with { Y = box.Y + box.Height - border, Height = border }, ink);
         canvas.Rect(box with { Width = border }, ink);
         canvas.Rect(box with { X = box.X + box.Width - border, Width = border }, ink);
 
-        // Filled bar on the target side the button will dock to (right when currently left, left when currently right).
-        float barW = MathF.Max(2, MathF.Round(4 * s));
-        float barX = DockRight ? box.X + border : box.X + box.Width - border - barW;
-        canvas.Rect(new(barX, box.Y + border, barW, MathF.Max(1, box.Height - border * 2)), hovered ? SettingsCanvas.Brass : ink);
+        // Filled shape shows the next state clicking will switch to: left bar, right bar, or centred normal window.
+        float innerH = MathF.Max(1, box.Height - border * 2);
+        if (DockMode == GraphicsDockMode.Right)
+        {
+            float padX = MathF.Max(2, MathF.Round(2.5f * s));
+            float padY = MathF.Max(1.5f, MathF.Round(2f * s));
+            canvas.Rect(new(box.X + padX, box.Y + padY, MathF.Max(2, box.Width - padX * 2), MathF.Max(2, box.Height - padY * 2)), fill);
+        }
+        else
+        {
+            float barW = MathF.Max(2, MathF.Round(4 * s));
+            float barX = DockMode == GraphicsDockMode.Normal ? box.X + border : box.X + box.Width - border - barW;
+            canvas.Rect(new(barX, box.Y + border, barW, innerH), fill);
+        }
 
-        menu.Motion.Opacity(start, menu.Dock);
-        if (interactive) menu.Hits.Add(new(at, ToggleDockSide, Label: DockRight ? "Dock left" : "Dock right"));
+        if (!interactive) menu.Motion.Opacity(start, menu.Dock);
+
+        if (interactive)
+        {
+            string label = DockMode switch
+            {
+                GraphicsDockMode.Normal => "Dock left",
+                GraphicsDockMode.Left => "Dock right",
+                _ => "Restore",
+            };
+            menu.Hits.Add(new(at, CycleDockMode, Label: label));
+        }
     }
 
     /// <summary>
