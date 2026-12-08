@@ -236,9 +236,9 @@ internal sealed class CommandDock
 
         string dayText = Loc.Tr("Day {1}", player.Session.Clock.Day);
         string timeText = player.Session.Clock.TimeText;
-        var dayR = new UiRect(r.X + padX, r.Y + 5f * s, r.Width - padX * 2f, 13f * s);
-        var timeR = new UiRect(r.X + padX, r.Y + 18f * s, r.Width - padX * 2f, 15f * s);
-        canvas.DrawRightText(dayText, dayR, 11f * s, canvas.Tokens.Title, 0.5f * s, uppercase: true);
+        var dayR = new UiRect(r.X + padX, r.Y + 5f * s, r.Width - padX * 2f, 14f * s);
+        var timeR = new UiRect(r.X + padX, r.Y + 19f * s, r.Width - padX * 2f, 14f * s);
+        canvas.DrawRightText(dayText, dayR, 12f * s, canvas.Tokens.Secondary, 0.5f * s, uppercase: true);
         canvas.DrawRightText(timeText, timeR, 13f * s, canvas.Tokens.Secondary);
     }
 
