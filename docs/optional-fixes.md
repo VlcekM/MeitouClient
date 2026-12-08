@@ -188,3 +188,14 @@ original's behaviour), or is to get one.
   foe in the same state face each other and never swing ([consequences](game/combat.md#attack-technique-choice)).
 - **Fix** (Fixes setting "Kick with an arm out", `CombatSystem.ArmOutKickFix`, on by default): such a fighter kicks ([the fallback](game/combat.md#attack-technique-choice)).
   **Observed** (the same probe, its `fight` mode run with the fix set on the combat system): the Dust Bandit's first "ma kicklow" landed and the fight ended. Off keeps the standoff.
+
+## Floaters across the map (#2192)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`): a hit's floater is made only within 4000 units of the camera
+  (`FUN_1406508d0`, [damage floaters](game/ui-screens.md#8-damage-floaters)). A farm harvest's "Failed" (`FUN_1400e59e0`) and the "Ate"
+  label (`FUN_1405d0780`, whose camera-distance test gates only the eating sound) are made with no distance test, and neither the label's update
+  (`FUN_1406ea9f0`, run for every label by `FUN_1406ea070`) nor the world-to-screen step (`FUN_1409b2190`) culls by distance.
+  **Observed** in Meitou (the #2192 feedback save): a farm being harvested at the player's base about 45 km from the camera floated "Failed"
+  near the horizon in its direction.
+- **Fix** (Fixes setting "Floating text only nearby", `UserConfig.FixFloaterRange`, on by default): every floater kind is held to the hit's
+  4000 units from the camera eye when the interface takes it from the world's queue (`DamageFloaters.OutOfRange`); off, only a hit's is, as in the original.

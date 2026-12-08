@@ -335,6 +335,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.FormationDrag = host.Config.FormationDrag;
         host.Player.SquadFormations = host.Config.SquadFormations;
         host.Player.FixBuildingWindowClear = host.Config.FixBuildingWindowClear;
+        host.Player.FixFloaterRange = host.Config.FixFloaterRange;
         host.Player.FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow;
         host.Player.FeedbackButtonInPlay = host.Config.FeedbackButton;
         host.Player.MemoryWarning.GuardActive = () => host.Gpu.Guard?.Active == true;

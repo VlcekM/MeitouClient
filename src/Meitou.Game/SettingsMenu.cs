@@ -2005,6 +2005,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
         Player.FixDyingLabel = Config.FixDyingLabel = true;
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear = true;
+        Player.FixFloaterRange = Config.FixFloaterRange = true;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow = true;
         Config.FixRaidClocks = true;
         Config.FixArrestLifts = true;

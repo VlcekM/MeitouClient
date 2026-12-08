@@ -6778,3 +6778,9 @@ msgstr "Calcio con un braccio fuori uso"
 
 msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
 msgstr "I combattenti disarmati i cui unici attacchi richiedono un braccio fuori uso, come chi tira pugni deboli con il braccio sinistro rotto, tirano invece calci. Il gioco non trova per loro alcun attacco, così restano di fronte al nemico senza mai colpire."
+
+msgid "Floating text only nearby"
+msgstr "Testo fluttuante solo da vicino"
+
+msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgstr "Il testo che fluttua sopra personaggi e oggetti, come un raccolto fallito, l'esito di uno scasso o un prezzo pagato, appare solo vicino alla telecamera, come i numeri dei danni. Il gioco lo mostra a qualsiasi distanza, anche sopra una base dall'altra parte della mappa."

@@ -951,6 +951,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixBuildingWindowClear { get; set; } = true;
     /// <summary>
+    /// Every floater shows only within 4000 units of the camera, as a hit's does (Fixes settings; off: the other floaters at any distance, a harvest's
+    /// "Failed" over a base across the map, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool FixFloaterRange { get; set; } = true;
+    /// <summary>
     /// Selecting another building while an order's storage or container is open beside the inventory closes them and shows the selected building's
     /// window alone (Fixes settings; off: its window opens beside them, two storage windows at once, as the game does; docs/optional-fixes.md).
     /// </summary>

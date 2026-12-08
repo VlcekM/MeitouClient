@@ -1929,6 +1929,7 @@ so one queued while it is hidden shows when it is shown again.
 `Overlapped` but below `Middle` (the HUD, `Kenshi_MainPanel`) and every later layer, so under the HUD and all windows, the map included. The option `floaters` gates
 only the hit's numbers: of the label creator's callers only `FUN_1406508d0` reads it (`DAT_14213350c`; **Verified**, decompile). Meitou
 (`PlayerInterface.AddFrameControls`): both drawn just above the name tags; Off hides the hit numbers and a door's damage number, the other texts show.
+The original holds a hit's floater to 4000 units, not a harvest's "Failed" or the "Ate" label; Meitou's Fixes setting holds every floater to it ([optional fixes](../optional-fixes.md#floaters-across-the-map-2192)).
 With the native Meitou HUD, whose docks are painted before the arranged controls, the name tags, labels, task bars, floaters and speech are painted
 before the docks (`PlayerInterface.DrawGameUi`), so they stay under the HUD (#2163).
 

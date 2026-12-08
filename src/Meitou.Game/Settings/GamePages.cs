@@ -1010,6 +1010,11 @@ sealed class GamePages(SettingsMenu menu)
             + "back above zero.",
             Toggle: new("Dying only while bleeding", () => menu.Config.FixDyingLabel,
                 v => menu.Player.FixDyingLabel = menu.Config.FixDyingLabel = v, Remaster: true, OnOff: true)));
+        result.Add(new("Floating text only nearby",
+            "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near "
+            + "the camera, as damage numbers do. The game shows it at any distance, even over a base across the map.",
+            Toggle: new("Floating text only nearby", () => menu.Config.FixFloaterRange,
+                v => menu.Player.FixFloaterRange = menu.Config.FixFloaterRange = v, Remaster: true, OnOff: true)));
         result.Add(GroundRow());
         result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
     }

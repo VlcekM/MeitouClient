@@ -6775,3 +6775,9 @@ msgstr "팔을 못 쓸 때 발차기"
 
 msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
 msgstr "쓸 수 없는 팔이 필요한 공격만 가진 맨손 전투원(왼팔이 부러진 약한 주먹꾼 등)은 대신 발차기를 합니다. 게임에서는 공격을 찾지 못해 적과 마주 선 채 한 번도 때리지 않습니다."
+
+msgid "Floating text only nearby"
+msgstr "떠오르는 글자는 가까이에서만"
+
+msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgstr "캐릭터와 사물 위로 떠오르는 글자(수확 실패, 자물쇠 따기 결과, 지불한 가격 등)는 피해 수치처럼 카메라 가까이에서만 표시됩니다. 게임에서는 거리와 상관없이 표시되어 지도 반대편 기지 위에도 나타납니다."

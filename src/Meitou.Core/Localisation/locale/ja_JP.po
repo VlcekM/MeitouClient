@@ -6775,3 +6775,9 @@ msgstr "腕が使えないときは蹴る"
 
 msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
 msgstr "使えない腕を必要とする攻撃しか持たない素手の戦士（左腕が折れた弱いパンチの使い手など）は、代わりに蹴ります。ゲームでは攻撃が見つからず、敵と向き合ったまま一度も攻撃しません。"
+
+msgid "Floating text only nearby"
+msgstr "浮かぶテキストは近くのみ"
+
+msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgstr "キャラクターや物の上に浮かぶテキスト（収穫の失敗、ピッキングの結果、支払った価格など）は、ダメージ数値と同じくカメラの近くでのみ表示されます。ゲームではどれだけ離れていても表示され、マップの反対側の拠点の上にも現れます。"

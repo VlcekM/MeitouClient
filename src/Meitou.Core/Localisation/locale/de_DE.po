@@ -6778,3 +6778,9 @@ msgstr "Treten mit ausgefallenem Arm"
 
 msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
 msgstr "Unbewaffnete Kämpfer, deren einzige Angriffe einen ausgefallenen Arm brauchen, etwa ein schwacher Schläger mit gebrochenem linken Arm, treten stattdessen. Das Spiel findet für sie keinen Angriff, sodass sie ihrem Gegner gegenüberstehen und nie zuschlagen."
+
+msgid "Floating text only nearby"
+msgstr "Schwebender Text nur in der Nähe"
+
+msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgstr "Text, der über Figuren und Dingen aufsteigt, etwa eine misslungene Ernte, das Ergebnis eines Schlossknackversuchs oder ein gezahlter Preis, erscheint nur nahe der Kamera, wie Schadenszahlen. Das Spiel zeigt ihn in jeder Entfernung, selbst über einer Basis am anderen Ende der Karte."

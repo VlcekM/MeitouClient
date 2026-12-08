@@ -12,7 +12,8 @@ namespace Meitou.Game.Ui;
 sealed class DamageFloaters(PlayerInterface player)
 {
     /// <summary>
-    /// The original's squared distance (4000 units) past which a hit shows no floater.
+    /// The original's squared distance (4000 units) past which a hit shows no floater; its harvest "Failed" and "Ate" have no range
+    /// (<see cref="PlayerInterface.FixFloaterRange"/>).
     /// </summary>
     const float FloaterRangeSquared = 1.6e7f;
 
@@ -74,7 +75,7 @@ sealed class DamageFloaters(PlayerInterface player)
         while (queue.TryDequeue(out var f))
         {
             if (player.Floaters == FloaterMode.Off && f.Kind is FloaterKind.Damage or FloaterKind.Building) continue;
-            if (f.Kind == FloaterKind.Damage && Vector3.DistanceSquared(player.Eye, f.Position) >= FloaterRangeSquared) continue;
+            if (OutOfRange(f)) continue;
             if (FloaterText.Format(f, player.Floaters) is not { } text) continue;
 
             // A machine label starts at its own point.
@@ -94,6 +95,17 @@ sealed class DamageFloaters(PlayerInterface player)
             if (ids.Contains(c.Id))
                 foreach (var l in Floaters)
                     if (l.Target == c.Id) l.Last = player.Where(c);
+    }
+
+    /// <summary>
+    /// A floater too far from the camera to show: a hit's past 4000 units (<c>FUN_1406508d0</c>, <b>Verified</b>); with
+    /// <see cref="PlayerInterface.FixFloaterRange"/> every other kind too (the original's harvest "Failed" shows at any distance, #2192).
+    /// </summary>
+    bool OutOfRange(Floater f)
+    {
+        if (f.Kind != FloaterKind.Damage && !player.FixFloaterRange) return false;
+
+        return Vector3.DistanceSquared(player.Eye, f.Position) >= FloaterRangeSquared;
     }
 
     /// <summary>

@@ -6778,3 +6778,9 @@ msgstr "Patada con un brazo inutilizado"
 
 msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
 msgstr "Los luchadores desarmados cuyos únicos ataques necesitan un brazo inutilizado, como quien da puñetazos débiles con el brazo izquierdo roto, dan patadas en su lugar. El juego no les encuentra ningún ataque, así que se quedan frente a su enemigo sin golpear nunca."
+
+msgid "Floating text only nearby"
+msgstr "Texto flotante solo cerca"
+
+msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgstr "El texto que flota sobre personajes y objetos, como una cosecha fallida, el resultado de forzar una cerradura o un precio pagado, solo aparece cerca de la cámara, como los números de daño. El juego lo muestra a cualquier distancia, incluso sobre una base al otro lado del mapa."

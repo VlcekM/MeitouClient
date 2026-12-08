@@ -446,6 +446,12 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public bool FixBuildingWindowClear { get; set; } = true;
 
     /// <summary>
+    /// Every floater (a harvest's "Failed", a pick's result, a price, a label...) shows only within a hit's 4000 units of the camera
+    /// (<see cref="UserConfig.FixFloaterRange"/>); off, only a hit's is held to it, as in the original.
+    /// </summary>
+    public bool FixFloaterRange { get; set; } = true;
+
+    /// <summary>
     /// Selecting another building replaces an order's storage or container window and the looter's inventory with the selected building's window
     /// (<see cref="UserConfig.FixReplaceTargetWindow"/>); off, the selected building's own window opens beside them as in the original.
     /// </summary>

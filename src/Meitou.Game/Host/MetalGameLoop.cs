@@ -1143,6 +1143,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FormationDrag = host.Config.FormationDrag,
             SquadFormations = host.Config.SquadFormations,
             FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
+            FixFloaterRange = host.Config.FixFloaterRange,
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
             FeedbackButtonInPlay = host.Config.FeedbackButton,
         };
