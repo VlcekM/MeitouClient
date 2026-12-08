@@ -236,7 +236,7 @@ sealed class StealthView(PlayerInterface player)
     }
 
     /// <summary>
-    /// The point a name tag, task bar or speech bubble stands on: the original's fixed height over the feet (<see cref="CharacterSnapshot.TagHeight"/>,
+    /// The point a name tag or speech bubble stands on: the original's fixed height over the feet (<see cref="CharacterSnapshot.TagHeight"/>,
     /// from the race's hull, not a bone, so it does not bob with the run), or just over the drawn head of one in a bed, whose body its clip lays
     /// from the bed's use node onto the mattress.
     /// </summary>
@@ -264,15 +264,14 @@ sealed class StealthView(PlayerInterface player)
 
     /// <summary>
     /// The floating progress bar over a player character at work, or a code mod's over any character (<c>FloatingProgressBar::ProgressBarWidget</c>,
-    /// the <c>Kenshi_ProgressBarPanel</c> layout, <b>Verified</b>): the bar's fill and the centred caption of <see cref="CharacterSnapshot.Bar"/>. It
-    /// stands just above the name tag. Another character's bar shows only while that character is drawn.
+    /// the <c>Kenshi_ProgressBarPanel</c> layout, <b>Verified</b>): the bar's fill and the centred caption of <see cref="CharacterSnapshot.Bar"/>. Its
+    /// top edge is at the character's feet on screen, centred on them (<b>Verified</b>, docs/game/ui-screens.md "Task bars"). Another character's bar
+    /// shows only while that character is drawn.
     /// </summary>
     internal void AddTaskBars(List<UiControl> controls)
     {
         if (TaskBarLayout is not { Roots: [var root, ..] } || player.CharacterEditor.EditorOpen) return;
 
-        float tag = player.Height * 0.0296296f;
-        float scale = player.UiScale;
         int n = 0;
         var all = player.Session.CurrentSnapshot.Characters;
         for (int i = 0; i < all.Count; i++)
@@ -283,10 +282,10 @@ sealed class StealthView(PlayerInterface player)
 
             var feet = player.Where(c);
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;
-            if (player.Project(TagAnchor(c, feet)) is not { } head) continue;
+            if (player.Project(feet) is not { } ground) continue;
 
-            float x = head.X / player.Width - root.Position.Width / 2;
-            float y = (head.Y - 8 * scale - tag) / player.Height - root.Position.Height;
+            float x = ground.X / player.Width - root.Position.Width / 2;
+            float y = ground.Y / player.Height;
             AddTaskBar(controls, TaskBarLayout, root, root.Position with { X = x, Y = y }, bar, $"taskbar-{n++}-");
         }
     }

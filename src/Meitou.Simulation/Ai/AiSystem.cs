@@ -791,10 +791,23 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else the name a mod registered
-    /// (<c>ModContext.AddJobType</c>, in <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>); null for the rest.
+    /// (<c>ModContext.AddJobType</c>, in <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of
+    /// the operating it runs (<see cref="OperateRowText"/>); null for the rest.
     /// </summary>
     internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
-        ActivityText(n, cold, tick) ?? ModJobText(cold, modJobs);
+        ActivityText(n, cold, tick) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+
+    /// <summary>
+    /// The TaskData text of the order or job row a character on the operate task runs (the original's goal is that row, AI <c>+0x1c0</c>,
+    /// docs/game/ui-screens.md "Selected character"): one task stands for several rows, so 97 reads Training and 146 Turret gunner where the
+    /// movement task's name would say Operating machine for all; null on any other task.
+    /// </summary>
+    static string? OperateRowText(in CharacterHot n, CharacterCold cold)
+    {
+        if (n.Task != (byte)CharacterTask.Operate || cold.Running is not { } run || !run.Runs(CharacterTask.Operate)) return null;
+
+        return TaskBehaviours.Text(run.Row);
+    }
 
     /// <summary>
     /// The registered name of the code mod's job the character runs (docs/modding.md "Mod jobs"): the provenance of a task of its job list

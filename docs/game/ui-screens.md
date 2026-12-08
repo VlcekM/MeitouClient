@@ -427,7 +427,7 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
     at the top (align 8), same box. Meitou (`ProgressLine`): the bar over the line's row with the text centred, from a manned turret's gun (No Power!: a power consumer
     whose machine has no power) else the crossbow (`CombatSystem.RangedLineOf`); defensive `Defensive`, "In defensive combat mode the character will not even try to attack, focusing entirely on defense for a +20 skill bonus."; else
     `Normal` (no tooltip). The weather notice also shows here ([weather](../formats/weather.md), **Observed**). Meitou: all of them;
-    `Goal:` the name of the goal the AI chose (AI `+0x1c0`, set by the goal scorer `FUN_14050df10`; read by `FUN_14050f3c0`, **Verified** decompile), not its running plan step, so a sleeper whose goal is 153 reads Going to bed while it lies in bed; else Aimless (Meitou: a fleeing NPC, whatever started the run, shows "Running away", 35's name; else a code mod's job it runs, the name the mod gave it ([modding](../modding.md) "Mod jobs"); else when the AI is not running the character, its movement task's name, e.g. Moving, Attacking, else Aimless), tooltip "Current goal of this character."; `Encumbrance:` (int)((1 - f) × 100) "%" with f the encumbrance factor in 0..1, Bad from 50 %.
+    `Goal:` the name of the goal the AI chose (AI `+0x1c0`, set by the goal scorer `FUN_14050df10`; read by `FUN_14050f3c0`, **Verified** decompile), not its running plan step, so a sleeper whose goal is 153 reads Going to bed while it lies in bed; else Aimless (Meitou: a fleeing NPC, whatever started the run, shows "Running away", 35's name; else a code mod's job it runs, the name the mod gave it ([modding](../modding.md) "Mod jobs"); else on the operate task the TaskData text of the order or job row it runs, e.g. Training for 97 (**Observed**, the original through the harness: Goal: Training at a Training Dummy MkI); else when the AI is not running the character, its movement task's name, e.g. Moving, Attacking, else Aimless), tooltip "Current goal of this character."; `Encumbrance:` (int)((1 - f) × 100) "%" with f the encumbrance factor in 0..1, Bad from 50 %.
     Its row tooltip (**Verified**, decompile): Title `Encumbrance:` | Title the percent (Bad from 50 %) and ` (word)`, the burden word as the inventory's (Weightless, Lightweight, then Moderate, Heavy, Overloaded with their own Title tag; dead: Dead);
     `Athletics XP:` and `Strength XP:` as the extended lines; `Run Speed Penalty:` and `Stealth Penalty:` both the percent. Meitou: one leading tag per text (the word takes the percent's colour); the XP rows only where the extended stats are known.
     Then, alive, the "Current Skill" line (**Verified**: decompile of the HUD update `1405d4260` panel 3, 2026-10-26; vanilla screenshot "Labouring 1" while operating a machine):
@@ -1932,6 +1932,14 @@ only the hit's numbers: of the label creator's callers only `FUN_1406508d0` read
 The original holds a hit's floater to 4000 units, not a harvest's "Failed" or the "Ate" label; Meitou's Fixes setting holds every floater to it ([optional fixes](../optional-fixes.md#floaters-across-the-map-2192)).
 With the native Meitou HUD, whose docks are painted before the arranged controls, the name tags, labels, task bars, floaters and speech are painted
 before the docks (`PlayerInterface.DrawGameUi`), so they stay under the HUD (#2163).
+
+### Task bars
+
+A progress task (lockpicking, training, ...; `ProgressBarTask`) of a player-faction character has a `FloatingProgressBar` (layout
+`Kenshi_ProgressBarPanel`, [locks](locks.md#lockpicking-task_picklock-76-task_picklock_shackles-201)). **Verified** (decompile): every update the task
+sets its fill and moves it to the character's position (`FUN_1403375d0`: Character vfunc 0x38 `getPosition`, the feet); `FloatingProgressBar::update`
+(`FUN_1406e87c0`) projects that point (`FUN_1409b33f0`) and puts the widget's top edge there, centred on it (x minus half its width), so the bar hangs
+under the character. Meitou: `StealthView.AddTaskBars`.
 
 ### Tooltips
 
