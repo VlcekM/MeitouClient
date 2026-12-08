@@ -85,8 +85,8 @@ sealed class AgentInterior(GameHost host)
             + "character inside (off: back to the characters' own view); state lists the view", ControlInteriorView);
         add("interior-hide", "interior-hide <mesh text | off>", "debug: building parts whose mesh path contains the text count as hidden by the floor "
             + "view (colour and shadow passes), to find which part draws a surface", ControlInteriorHide);
-        add("vram", "vram [dump <file>]", "debug: device-local memory in use and the budget (MB), as the memory guard samples it; dump writes what "
-            + "is in video memory by owner to the file (Ctrl+Shift+F12's report)", ControlVram);
+        add("vram", "vram [dump <file>]", "debug: device-local memory in use and the budget (MB), as the memory guard samples it, and its range "
+            + "and yield scales; dump writes what is in video memory by owner to the file (Ctrl+Shift+F12's report)", ControlVram);
         add("object-sort", "object-sort <on|off>", "debug: colour batches of the objects are drawn nearest first (on, the default with the reach "
             + "switch) or in the order met (off)", ControlObjectSort);
         add("gpu-times", "gpu-times [frames]", "debug: the GPU's mean ms per frame stage over the newest frames (default 60, at most 300), largest "
@@ -195,7 +195,8 @@ sealed class AgentInterior(GameHost host)
             return;
         }
 
-        con.Print(FormattableString.Invariant($"vram {g.Fraction * g.BudgetBytes / 1048576:F0} / {g.BudgetBytes / 1048576} MB ({g.Fraction:P1})"));
+        string use = FormattableString.Invariant($"vram {g.Fraction * g.BudgetBytes / 1048576:F0} / {g.BudgetBytes / 1048576} MB ({g.Fraction:P1})");
+        con.Print(use + FormattableString.Invariant($", ranges x{g.RangeScale:0.00}, optional memory x{g.YieldShare:0.00}"));
     }
 
     /// <summary>

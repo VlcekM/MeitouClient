@@ -1,3 +1,4 @@
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Objects;
 using System.Numerics;
@@ -169,6 +170,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// The memory this scene can spend on grass structures this frame.
     /// </summary>
     long _budget = MaxBytes;
+
+    /// <summary>
+    /// The allowance's share left by the memory guard, which takes the grass structures' memory before it shortens any range (made on the first
+    /// update).
+    /// </summary>
+    VramGuard.Yielder? _yielder;
 
     /// <summary>
     /// The tallest blade of this frame's patches.
@@ -709,7 +716,9 @@ sealed unsafe class TracedGrass : IDisposable
     {
         _range = Math.Max(reach, MinRange);
         _eye = eye;
-        _budget = BudgetFor(_ctx.VideoMemoryBudget, _ctx.Device.Allocator.Lean);
+        _yielder ??= new(() => _bytes);
+        _yielder.Follow(foliage.Guard);
+        _budget = BudgetFor(_ctx.VideoMemoryBudget, _yielder.Share);
         MakeRoom(frame, -1);
         foliage.RayGrass(eye, _range, _patches);
         _shown.Clear();
@@ -733,12 +742,13 @@ sealed unsafe class TracedGrass : IDisposable
     }
 
     /// <summary>
-    /// The per-scene allowance for traced grass structures and vertices.
+    /// The per-scene allowance for traced grass structures and vertices: <paramref name="share"/> of 8 % of the memory budget, at most
+    /// <see cref="MaxBytes"/> (the share the memory guard leaves, <see cref="VramGuard.YieldShare"/>).
     /// </summary>
-    internal static long BudgetFor(ulong budget, bool pressure)
+    internal static long BudgetFor(ulong budget, float share)
     {
         long cap = budget == 0 ? MaxBytes : Math.Min(MaxBytes, (long)(budget * 8 / 100));
-        return pressure ? cap / 2 : cap;
+        return (long)(cap * share);
     }
 
     /// <summary>
@@ -794,6 +804,7 @@ sealed unsafe class TracedGrass : IDisposable
         }
 
         _entries.Clear();
+        _yielder?.Dispose();
         _indices.Dispose();
         _map?.Dispose();
         foreach (var upload in _mapPatches ?? []) _ctx.Device.Allocator.Free(upload);

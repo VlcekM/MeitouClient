@@ -200,7 +200,7 @@ colour pass draws, skinned with the frame's palettes, so a surface's ray leaves 
 a face). No character layers are drawn.
 
 **Grass.** `TracedGrass`: patches of pages within the reach across the ground, nearest first, at most 4 builds and 600k triangles a frame and 2 GB (8 % of the device budget,
-halved under pressure), 8192 instances (on top of the scene's other 32768), unused for 600 frames dropped. The reach is `WorldFrame.TracedReach`'s, 1200 at least; the rays test the same reach
+times the memory guard's yield share: [engine](engine.md) "Yielders"), 8192 instances (on top of the scene's other 32768), unused for 600 frames dropped. The reach is `WorldFrame.TracedReach`'s, 1200 at least; the rays test the same reach
 by distance from the eye. **Observed** (zone 14,30, 16:00, before this rule): a fixed 1200 by distance from the eye, faded from 900, left everything past 900 without grass
 shadows: at boom 1400 the whole view; at boom 900 the far half. Now 152 patches, 90 MB at boom 900. A kernel expands the arena's blades at rest into a vertex buffer (65536
 blades a patch at most), one rigid instance each. Blades whose foot or top is in a drawn interior mask's box collapse to a point (KenshiNative's fix, by box: over-cuts a

@@ -1,3 +1,4 @@
+using Meitou.Game.Rendering.Frame;
 using System.Numerics;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Gi;
@@ -64,6 +65,12 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// The memory allowance for this update's grass patches.
     /// </summary>
     long _budget = TracedGrass.MaxBytes;
+
+    /// <summary>
+    /// The allowance's share left by the memory guard, which takes the grass structures' memory before it shortens any range (made on the first
+    /// update).
+    /// </summary>
+    VramGuard.Yielder? _yielder;
 
     /// <summary>
     /// This update's number, how far the pages are traced, the tallest blade traced and the eye.
@@ -176,7 +183,9 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         _frame++;
         _range = Math.Max(reach, TracedGrass.MinRange);
         _eye = eye;
-        _budget = TracedGrass.BudgetFor(ctx.VideoMemoryBudget, foliage.Guard?.Pressure == true);
+        _yielder ??= new(() => _bytes);
+        _yielder.Follow(foliage.Guard);
+        _budget = TracedGrass.BudgetFor(ctx.VideoMemoryBudget, _yielder.Share);
         MakeRoom(-1);
         foliage.RayGrass(eye, _range, _patches);
         _shown.Clear();
@@ -454,6 +463,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     public void Dispose()
     {
         Release();
+        _yielder?.Dispose();
         if (_indices.NativePtr != IntPtr.Zero) ctx.DeferDelete(_indices.Dispose);
     }
 
