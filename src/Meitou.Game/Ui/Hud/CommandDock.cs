@@ -451,21 +451,21 @@ internal sealed class CommandDock
     {
         string runLabel = RunLabel(speedIdx);
         var atlas = canvas.Renderer.Atlas;
-        bool hasIcon = atlas.HasAtlas && atlas.RunSpeedIcons[speedIdx].Valid;
-        if (!hasIcon || mode == RunSpeedLabelMode.TextOnly)
+        var strip = atlas.RunSpeedIconStrip;
+        if (strip is null || mode == RunSpeedLabelMode.TextOnly)
         {
             canvas.DrawCenteredText(runLabel, midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
             return;
         }
 
-        float iconSz = 15f * s;
-        float iconX = mode == RunSpeedLabelMode.IconOnly ? midR.X + (midR.Width - iconSz) * 0.5f : midR.X + 3f * s;
+        float iconSz = (mode == RunSpeedLabelMode.IconOnly ? 19f : 16f) * s;
+        float iconX = mode == RunSpeedLabelMode.IconOnly ? midR.X + (midR.Width - iconSz) * 0.5f : midR.X + 1f * s;
         var iconR = new UiRect(iconX, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
-        canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
+        canvas.Renderer.Texture(strip.Value, iconR, new Vector4(speedIdx * 0.25f, 0f, (speedIdx + 1) * 0.25f, 1f), canvas.Tokens.PaperLight);
         if (mode == RunSpeedLabelMode.IconOnly) return;
 
-        var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
-        canvas.DrawCenteredText(runLabel, lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+        var lblR = new UiRect(iconR.X + iconSz + 2f * s, midR.Y, midR.Width - iconSz - 3f * s, midR.Height);
+        canvas.DrawCenteredText(runLabel, lblR, 10.5f * s, canvas.Tokens.PaperLight, 0.4f * s, uppercase: true);
     }
 
     /// <summary>

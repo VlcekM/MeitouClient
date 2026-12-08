@@ -47,6 +47,12 @@ internal sealed class MeitouAtlas : IDisposable
     readonly GpuTexture? _katanaTexture;
 
     /// <summary>
+    /// Derived 4-cell white alpha-mask strip (Walk, Jog, Run, Group) built from <c>Kenshi_CharacterSpeedSet</c> / <c>Icons</c>
+    /// so the dark-ink silhouettes can be tinted cleanly on dark HUD plates.
+    /// </summary>
+    readonly GpuTexture? _runSpeedIconsTexture;
+
+    /// <summary>
     /// 1x1 opaque white fallback texture used for solid/SDF draws when no sprite atlas is bound.
     /// </summary>
     readonly GpuTexture _whiteTexture;
@@ -65,6 +71,11 @@ internal sealed class MeitouAtlas : IDisposable
     /// Sampled view of the derived katana header ornament (null if unavailable).
     /// </summary>
     public SampledTexture? Katana { get; }
+
+    /// <summary>
+    /// Sampled 4-cell white alpha-mask strip (Walk, Jog, Run, Group) for the Command dock's run speed control (null if unavailable).
+    /// </summary>
+    public SampledTexture? RunSpeedIconStrip { get; }
 
     /// <summary>
     /// Aspect ratio (width / height) of <see cref="Katana"/>.
@@ -357,7 +368,10 @@ internal sealed class MeitouAtlas : IDisposable
 
         string[] speedNames = ["Walk", "Jog", "Run", "Group"];
         for (int i = 0; i < 4; i++)
-            RunSpeedIcons[i] = ImageSetRegion(resources, w, h, "Kenshi_CharacterSpeedSet", "Speed", speedNames[i]);
+        {
+            RunSpeedIcons[i] = ImageSetRegion(resources, w, h, "Kenshi_CharacterSpeedSet", "Icons", speedNames[i]);
+            if (!RunSpeedIcons[i].Valid) RunSpeedIcons[i] = Region(w, h, 1100 + i * 50, 765, 50, 50);
+        }
 
         BarLife = SkinRegion(resources, w, h, "Kenshi_LifeBarSkin", "normal", new(338, 640, 300, 26));
         BarHealed = SkinRegion(resources, w, h, "Kenshi_LifeBarHealedSkin", "normal", new(338, 614, 300, 26));
@@ -390,6 +404,13 @@ internal sealed class MeitouAtlas : IDisposable
             _katanaTexture = UploadRgba(gpu, katanaCrop, "Meitou UI Katana");
             Katana = Sampled(gpu, _katanaTexture);
             KatanaAspect = katanaCrop.Width / (float)Math.Max(katanaCrop.Height, 1);
+        }
+
+        var speedStrip = BuildRunSpeedIconsTexture(image, RunSpeedIcons);
+        if (speedStrip is not null)
+        {
+            _runSpeedIconsTexture = UploadRgba(gpu, speedStrip, "Meitou UI Run Speed Icons");
+            RunSpeedIconStrip = Sampled(gpu, _runSpeedIconsTexture);
         }
     }
 
@@ -574,6 +595,50 @@ internal sealed class MeitouAtlas : IDisposable
     }
 
     /// <summary>
+    /// Builds a 4-cell white alpha-mask strip (Walk, Jog, Run, Group) from the dark-ink <c>Kenshi_CharacterSpeedSet</c> / <c>Icons</c>
+    /// sprites so they can be tinted in light ink on dark HUD plates.
+    /// </summary>
+    static RgbaImage? BuildRunSpeedIconsTexture(RgbaImage atlas, AtlasRegion[] regions)
+    {
+        const int cell = 50;
+        var dest = new RgbaImage(cell * 4, cell);
+        bool any = false;
+
+        for (int i = 0; i < 4; i++)
+        {
+            var r = regions[i];
+            if (!r.Valid) continue;
+
+            int sx = Math.Clamp((int)MathF.Round(r.RectUv.X * atlas.Width), 0, atlas.Width - 1);
+            int sy = Math.Clamp((int)MathF.Round(r.RectUv.Y * atlas.Height), 0, atlas.Height - 1);
+            int sw = Math.Clamp((int)MathF.Round(r.PixelWidth), 1, Math.Min(cell, atlas.Width - sx));
+            int sh = Math.Clamp((int)MathF.Round(r.PixelHeight), 1, Math.Min(cell, atlas.Height - sy));
+            int ox = i * cell + (cell - sw) / 2;
+            int oy = (cell - sh) / 2;
+
+            for (int y = 0; y < sh; y++)
+            {
+                int srcRow = (sy + y) * atlas.Width * 4;
+                int dstRow = (oy + y) * dest.Width * 4;
+                for (int x = 0; x < sw; x++)
+                {
+                    byte a = atlas.Pixels[srcRow + (sx + x) * 4 + 3];
+                    if (a == 0) continue;
+
+                    int dst = dstRow + (ox + x) * 4;
+                    dest.Pixels[dst] = 255;
+                    dest.Pixels[dst + 1] = 255;
+                    dest.Pixels[dst + 2] = 255;
+                    dest.Pixels[dst + 3] = a;
+                    any = true;
+                }
+            }
+        }
+
+        return any ? dest : null;
+    }
+
+    /// <summary>
     /// Computes readable ink colour on worn paper matching <see cref="PaperInk"/>.
     /// </summary>
     static Vector4 ResolvePaperInk(MyGuiResources resources, float paperLuminance) =>
@@ -586,6 +651,7 @@ internal sealed class MeitouAtlas : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _runSpeedIconsTexture?.Dispose();
         _katanaTexture?.Dispose();
         _ribCageTexture?.Dispose();
         _atlasTexture?.Dispose();
