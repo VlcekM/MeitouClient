@@ -737,6 +737,7 @@ static partial class WorldFrame
         if (gpu.Shadow is not { } shadow) return;
         shadow.RangeCap = gpu.ViewCap is { } cap ? Math.Min(cap, gpu.FogVolumes?.AtmosphereDistance ?? cap) : gpu.FogVolumes?.AtmosphereDistance;
         shadow.SetFogHide(gpu.FogVolumes?.ShadowHideDistance, gpu.FogVolumes?.ShadowHidePending == true);
+        shadow.ViewDistance = f.Camera.ViewDistance;
         shadow.Temporal = f.Post.Temporal;
         DrawShadows(gpu, f.Camera, f.Render, f.Light, f.RenderWidth, f.RenderHeight, gpu.Sky.ShadowSunHeight);
     }
@@ -858,7 +859,7 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// How far the traced scene's objects cast: traced, as far as the cascades reached (the probes see them too); else the probes' range.
+    /// How far the traced scene's objects cast: traced, as far as the rays reach (the probes see them too); else the probes' range.
     /// </summary>
     static float GiCasterRange(ref FrameState f)
     {
@@ -869,7 +870,7 @@ static partial class WorldFrame
         float lens = Meitou.Data.Ogre.MeshLod.LensFactor(f.Camera.FieldOfView);
         if (!gpu.Traced || gpu.Shadow is not { } reach) return Gi.GiScene.ProbeRange;
 
-        float range = reach.Settings.Range;
+        float range = reach.TracedRange;
         return Math.Max(Gi.GiScene.ProbeRange, lens < 1 ? Math.Max(range, Math.Min(range / lens, 24000)) : range);
     }
 

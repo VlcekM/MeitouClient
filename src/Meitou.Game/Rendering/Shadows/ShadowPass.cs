@@ -501,18 +501,31 @@ public sealed unsafe partial class ShadowPass : IDisposable
     /// <summary>
     /// The range the cascades are fitted to and the casters are culled by: <see cref="Settings"/>' range, clamped by the guard.
     /// </summary>
-    public float EffectiveRange
-    {
-        get
-        {
-            float range = Settings.Range, scale = Guard?.RangeScale ?? 1f;
+    public float EffectiveRange => Capped(Settings.Range);
 
-            // Beyond the weather fog's distance nothing shows (FogVolumes.AtmosphereDistance), and beyond the placed fog block's hide distance
-            // (FogVolumes.ShadowHideDistance) either.
-            if (Meitou && RangeCap is { } cap) range = MathF.Min(range, cap);
-            if (Meitou && FogCap is { } fog) range = MathF.Min(range, fog);
-            return scale >= 1f ? range : Math.Max(Math.Min(range, KenshiShadows.DefaultRange), range * scale);
-        }
+    /// <summary>
+    /// The camera's view distance this frame, set by the caller (<see cref="TracedRange"/>).
+    /// </summary>
+    public float ViewDistance { get; set; }
+
+    /// <summary>
+    /// The traced sun's reach (docs/render-shadows.md "Traced sun"): the whole view, as KenshiNative traces the sun at every pixel, capped as
+    /// <see cref="EffectiveRange"/>; the shadow distance setting is the cascades'.
+    /// </summary>
+    public float TracedRange => Capped(ViewDistance > 0 ? ViewDistance : Settings.Range);
+
+    /// <summary>
+    /// <paramref name="range"/> where something hides what lies past it, and clamped by the guard.
+    /// </summary>
+    float Capped(float range)
+    {
+        float scale = Guard?.RangeScale ?? 1f;
+
+        // Beyond the weather fog's distance nothing shows (FogVolumes.AtmosphereDistance), and beyond the placed fog block's hide distance
+        // (FogVolumes.ShadowHideDistance) either.
+        if (Meitou && RangeCap is { } cap) range = MathF.Min(range, cap);
+        if (Meitou && FogCap is { } fog) range = MathF.Min(range, fog);
+        return scale >= 1f ? range : Math.Max(Math.Min(range, KenshiShadows.DefaultRange), range * scale);
     }
 
     /// <summary>
