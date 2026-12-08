@@ -99,7 +99,7 @@ public sealed class TownBuildingBuilder
     /// <summary>
     /// The state's own <c>handle</c> is a building's (type BUILDING, with a slot).
     /// </summary>
-    static bool IsBuildingHandle(GameRecord state) => state.GetInt("handleTYPE") == (int)FcsRecordType.Building && state.Ints.ContainsKey("handleI");
+    static bool IsBuildingHandle(GameRecord state) => NamesBuilding(state, "handle");
 
     /// <summary>
     /// A level building that draws power (<c>power output</c> below 0) and that no town takes (<see cref="MemberOf"/>); null for any other.
@@ -125,7 +125,12 @@ public sealed class TownBuildingBuilder
         if (functionality is not { } fn || fn.GetInt("function") != ObjectRanges.TurretFunction) return null;
 
         string gun = record.GetReferences("gun turret").Select(r => r.TargetStringId).FirstOrDefault() ?? "";
-        var post = new TurretPost(resolved.Position, YawOf(b.Rotation), fn.GetFloat("use range", 10), gun, MountedOn(_instances, state));
+        var post = new TurretPost(resolved.Position, YawOf(b.Rotation), fn.GetFloat("use range", 10), gun, MountedOn(_instances, state))
+        {
+            Floor = state?.GetInt("floornum") ?? 0,
+            Contained = NamesBuilding(state, "isInsideBuilding") || NamesBuilding(state, "mounted"),
+        };
+
         return post.WithUseNode(_db, record, resolved.Position, b.Rotation);
     }
 
@@ -220,8 +225,15 @@ public sealed class TownBuildingBuilder
     /// The key of the building a state's handle <paramref name="name"/> names; null when the handle is null, not a building, or unknown.
     /// </summary>
     static string? HandleTarget(Dictionary<(int C, int I), string> instances, GameRecord? state, string name) =>
-        state is not null && state.GetInt(name + "TYPE") == (int)FcsRecordType.Building && state.Ints.ContainsKey(name + "I") &&
-        instances.TryGetValue((state.GetInt(name + "C"), state.GetInt(name + "I")), out string? instance) ? instance : null;
+        NamesBuilding(state, name) && instances.TryGetValue((state!.GetInt(name + "C"), state.GetInt(name + "I")), out string? instance)
+            ? instance
+            : null;
+
+    /// <summary>
+    /// Whether a state's handle <paramref name="name"/> names a building (known or not): type BUILDING, with a slot.
+    /// </summary>
+    static bool NamesBuilding(GameRecord? state, string name) =>
+        state is not null && state.GetInt(name + "TYPE") == (int)FcsRecordType.Building && state.Ints.ContainsKey(name + "I");
 
     /// <summary>
     /// The layout names housing takes a building record to offer (<see cref="BuildingLayouts.Names"/>, case kept), cached by record and side;

@@ -1242,8 +1242,7 @@ public sealed partial class AiSystem
             return;
         }
 
-        var spot = TurretSpot(world, turret);
-        if (!GoToSpot(world, slot, mind, Flat(spot), GiveUp.Post, SpeedMode.Free, TurretSlack, spot.Y)) return;
+        if (!GoToTurret(world, slot, mind, turret)) return;
 
         world.Characters.Next[slot].Yaw = turret.Yaw;
         Become(world, slot, CharacterTask.Idle);

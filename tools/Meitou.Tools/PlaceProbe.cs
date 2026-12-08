@@ -198,13 +198,16 @@ static class PlaceProbe
     }
 
     /// <summary>
-    /// The owner and lock keys of a placement's level state (" owner=... lock lvl=..."); empty without a state.
+    /// The owner, lock keys, stored floor and flags of a placement's level state (" owner=... lock lvl=... floornum=... flags=..."); empty without
+    /// a state.
     /// </summary>
     static string StateText(WorldLevelData world, BuildingPlacement b)
     {
         if (b.StateId is null || !world.Zones.TryGetValue(b.Zone, out var zoneDb) || zoneDb.Find(b.StateId) is not { } state) return "";
 
         var locks = state.Ints.Where(k => k.Key.StartsWith("lock lvl", StringComparison.Ordinal)).Select(k => $" {k.Key}={k.Value}");
-        return $" owner={state.GetString("owner faction ID")}{string.Concat(locks)}";
+        string stored = $" floornum={state.GetInt("floornum")} flags={state.GetInt("flags")}";
+
+        return $" owner={state.GetString("owner faction ID")}{string.Concat(locks)}{stored}";
     }
 }

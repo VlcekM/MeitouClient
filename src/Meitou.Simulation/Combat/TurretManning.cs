@@ -273,23 +273,16 @@ sealed class TurretManning
     {
         var n = world.Characters.Next[i];
         if (cold.Ai is not { Guard: { } guard } mind || !Ai.AiSystem.GuardsTurret(mind)) return null;
-        if (n.Task != (byte)CharacterTask.Idle || !Ai.AiSystem.Holds(n, cold) || !InReach(n, guard.Post)) return null;
+        if (n.Task != (byte)CharacterTask.Idle || !Ai.AiSystem.Holds(n, cold) || !InReach(world, n, guard.Post)) return null;
 
         return guard.Building is { } building ? TownPost(world, guard.Site, building, guard.Post) : OwnPost(world, catalog, guard.Key);
     }
 
     /// <summary>
-    /// Whether a character stands within a turret's <c>use range</c> (and the walk's slack) of its marker (<see cref="TurretPost.Marker"/>: its
-    /// usage node, which its gunner spot is sought round), on the same floor.
+    /// Whether a standing character is within a turret's reach (<see cref="TurretReach.Within"/>, with the range doubled as for one that has
+    /// stopped: its callers ask only of an idle one).
     /// </summary>
-    static bool InReach(in CharacterHot n, in TurretPost post)
-    {
-        float reach = post.UseRange + Ai.AiSystem.TurretSlack;
-        var marker = post.Marker;
-
-        return Vector2.DistanceSquared(new(n.Position.X, n.Position.Z), new(marker.X, marker.Z)) <= reach * reach
-            && MathF.Abs(n.Position.Y - marker.Y) <= Movement.MovementSystem.FloorSlack;
-    }
+    static bool InReach(World world, in CharacterHot n, in TurretPost post) => TurretReach.Within(world, n.Position, post, stopped: true);
 
     /// <summary>
     /// The post of an NPC gunner standing at the turret its squad gave it (a turret goal, <see cref="Ai.AiBehaviour.Turret"/>), or at the turret
@@ -301,7 +294,7 @@ sealed class TurretManning
         if (cold.Ai is not { } mind) return null;
         if (Ai.AiSystem.GuardsTurret(mind)) return GuardPost(world, catalog, i, cold);
         if (mind.Squad.Ai is not { } board || n.Task != (byte)CharacterTask.Idle || !Ai.AiSystem.Holds(n, cold)) return null;
-        if (!NpcTurret(i, mind, board, out int site, out var building) || building.Turret is not { } post || !InReach(n, post)) return null;
+        if (!NpcTurret(i, mind, board, out int site, out var building) || building.Turret is not { } post || !InReach(world, n, post)) return null;
 
         return TownPost(world, site, building, post);
     }

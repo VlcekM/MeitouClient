@@ -3406,9 +3406,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         if (board.TurretClaims.TryGetValue(slot, out int t) && (uint)t < (uint)board.Turrets.Count && board.Turrets[t].Turret is { } turret)
         {
-            var spot = TurretSpot(world, turret);
-
-            if (GoToSpot(world, slot, mind, Flat(spot), GiveUp.Post, SpeedMode.Free, TurretSlack, spot.Y))
+            if (GoToTurret(world, slot, mind, turret))
             {
                 table.Next[slot].Yaw = turret.Yaw;   // at the gun, facing its way
                 Become(world, slot, CharacterTask.Idle);
@@ -3416,6 +3414,33 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
         else Become(world, slot, CharacterTask.Idle);
     }
+
+    /// <summary>
+    /// Walks a gunner to its turret's spot (<see cref="TurretSpot"/>); true once it is there, or stands within the turret's reach
+    /// (<see cref="StandsAtTurret"/>).
+    /// </summary>
+    bool GoToTurret(World world, int slot, AiMind mind, in TurretPost turret)
+    {
+        if (StandsAtTurret(world, world.Characters.Next[slot], turret))
+        {
+            mind.Walking = false;
+            mind.FailedWalks = 0;
+            return true;
+        }
+
+        var spot = TurretSpot(world, turret);
+
+        return GoToSpot(world, slot, mind, Flat(spot), GiveUp.Post, SpeedMode.Free, TurretSlack, spot.Y);
+    }
+
+    /// <summary>
+    /// Whether a character that is not on a walk stands within a turret's reach (<see cref="Combat.TurretReach.Within"/>, the range doubled as for
+    /// one that has stopped): the original's arrival at a turret (<c>isAtLocation</c>'s object branch), which its gunner step then mans from
+    /// (<see cref="Combat.TurretManning"/> asks the same), so one whose walk ended under its turret's embrasure is not walked there again. A
+    /// gunner on its walk goes on to its spot (engine choice: the original's stops where its walk enters the range).
+    /// </summary>
+    internal static bool StandsAtTurret(World world, in CharacterHot n, in TurretPost turret) =>
+        n.Task != (byte)CharacterTask.GoTo && Combat.TurretReach.Within(world, n.Position, turret, stopped: true);
 
     /// <summary>
     /// The height 156 Entering building walks to: the home's own (its ground floor), so the walk ends in its room and not on a level over the home's

@@ -115,6 +115,22 @@ The character's ground ray (`FUN_14065f160`, **Verified**: from 20 units above t
 character is in a building; the hit's group and BUILDING decide the footstep surface (`interior material` / `exterior material`, [audio](../audio.md#characters-footsteps-combat-voices)). No per-shape physics material is
 consulted (`FUN_14065df80` reads only the group and the hit object).
 
+<a id="floor-number"></a>**Floor number** (`getFloor`, vtable slot `0x60`, **Verified**: decompile, the exe's vtables read by RTTI name): `RootObject::getFloor`
+(`FUN_1400d1f80`) returns the int `+0xa4`; `Character`, `CharacterHuman`, `CharacterAnimal`, `Building`, `UseableStuff`, `TurretBuilding` and `WallBuilding` are
+among the 46 classes whose slot is that function (`RootObjectBase`, the platoons and the zone map's dummy handle return 0, `FUN_1405957a0`); slot
+`0x128` (`FUN_1400d1f90`) writes it.
+- A character's is set every update (`FUN_1405c7c30`) from `CharMovement::getCurrentFloor` (`FUN_1406610e0`): a carried one takes its carrier's; one in a
+  bed or cage (`+0x2f8` set, the building's handle at `+0x300`) that building's; else the floor of the group its ground ray last hit (movement `+0x334`,
+  `FUN_1409b1850`): groups 10, 16, 20, 24, 29 give 1; 11, 17, 21, 25, 30 give 2; 12, 18, 22, 26, 31 give 3; 27 gives 4; every other 0 (the terrain, floor-0
+  parts and stairs, walkable foliage). A movement without a nav agent (`+0x320`) keeps the last.
+- A building's is its state's `floornum` (above). The factory (`createBuilding` `FUN_14057cc70`) writes the floor only when handed one of 0 or more: the
+  level and save loader (`FUN_140583400`) and its four other callers that load or place data pass -1, a player's placement the build ghost's floor
+  (`FUN_1404d72a0`).
+- So a character on the terrain or anywhere on a town wall (its part's `building floor` is 0: `meitou-tools record "Wall Level 04"`) has floor 0, as has
+  a turret whose state stores 0: of the base game's 695 level turrets 584 store 0, 84 store 1 and 27 store 3 (`meitou-tools objects 0 0 1000000`, the
+  `floornum` of each turret line). What the floor decides: [work distance](../game/buildings-production.md#work-distance),
+  [sight and light](../game/perception.md). Meitou: `SightMap.FloorOf` / `FloorAt` (a building's storey in or on it, 0 outdoors; a wall has no room).
+
 ### Shape to triangles (Observed, FUN_1403c1cf0)
 
 | PhysX type | Triangles |

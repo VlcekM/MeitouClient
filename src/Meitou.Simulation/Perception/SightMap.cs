@@ -851,6 +851,12 @@ public sealed class SightMap
     }
 
     /// <summary>
+    /// <see cref="FloorOf"/> for a character standing at <paramref name="at"/>, worked out afresh from the room holding the point (for a caller
+    /// with no slot): its floor there, on top of the building too; 0 outdoors.
+    /// </summary>
+    public int FloorAt(Vector3 at) => RoomAt(at) is var room and >= 0 ? _rooms[room].Volume.FloorAt(at) : 0;
+
+    /// <summary>
     /// The floor of <paramref name="building"/> at <paramref name="at"/> (an object's <c>getFloor</c>); 0 for a building the map does not hold.
     /// </summary>
     public int FloorAt(string building, Vector3 at) => _roomOf.TryGetValue(building, out int r) ? _rooms[r].Volume.FloorAt(at) : 0;

@@ -135,6 +135,18 @@ public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseR
     public Vector3 Marker => UseNode ?? Position;
 
     /// <summary>
+    /// The floor it stores (<c>RootObject::getFloor</c>, its state's <c>floornum</c>; 0 without a state): the original's arrival test passes a
+    /// gunner on the same floor number whatever its height (docs/game/buildings-production.md "Work distance").
+    /// </summary>
+    public int Floor { get; init; }
+
+    /// <summary>
+    /// Whether it stands in a building or is mounted on one (Building slot 59 <c>FUN_140547530</c>: its <c>isInsideBuilding</c> handle, else its
+    /// <c>mounted</c> one): a gunner on another floor then arrives within 15 of its marker's height, not 45.
+    /// </summary>
+    public bool Contained { get; init; }
+
+    /// <summary>
     /// This post with the usage node of <paramref name="building"/> placed at <paramref name="position"/> turned by <paramref name="rotation"/>.
     /// </summary>
     public TurretPost WithUseNode(GameDatabase db, GameRecord building, Vector3 position, Quaternion rotation)

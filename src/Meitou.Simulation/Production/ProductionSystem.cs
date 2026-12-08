@@ -419,7 +419,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// whether the spot was found on the stand-in of a zone whose navmesh was not loaded (<see cref="IWalkability.AwaitsMesh"/>; derived from the
     /// site and the ground; not saved, not hashed).
     /// </summary>
-    readonly Dictionary<string, (Vector3 Spot, Vector3 Marker, float Range, bool Provisional)> _turretSpots = [];
+    readonly Dictionary<string, (Vector3 Spot, Meitou.Data.World.TurretPost Post, bool Provisional)> _turretSpots = [];
 
     /// <summary>
     /// The seats that play a bed's clip, lain on at their use nodes with <see cref="World.SeatBedFix"/>.
@@ -665,9 +665,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// A player turret's post (its functionality's <c>use range</c> and <c>gun turret</c>), null for a building that is no turret.
+    /// A turret site's post (its functionality's <c>use range</c> and <c>gun turret</c>): a town turret's own (its level state's floor and mount,
+    /// which its <c>townwork:</c> site lacks), else the placed building's; null for a building that is no turret.
     /// </summary>
-    Meitou.Data.World.TurretPost? TurretPostOf(BuildSite site) => PlacedTurrets.PostOf(_db, site);
+    Meitou.Data.World.TurretPost? TurretPostOf(BuildSite site)
+    {
+        if (IsTownWork(site.Id) && TownBuildingOf(site.Id[TownWorkPrefix.Length..]) is { Building.Turret: { } town }) return town;
+
+        return PlacedTurrets.PostOf(_db, site);
+    }
 
     /// <summary>
     /// Where a character at <paramref name="from"/> walks to for a machine, and the height of the floor it walks on: a turret's gunner spot
@@ -680,7 +686,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction && TurretPostOf(site) is { } post)
         {
             var spot = AiSystem.TurretSpot(world, post);
-            _turretSpots[site.Id] = (spot, post.Marker, post.UseRange, world.Walkability.AwaitsMesh(post.Position.X, post.Position.Z));
+            _turretSpots[site.Id] = (spot, post, world.Walkability.AwaitsMesh(post.Position.X, post.Position.Z));
             return spot;
         }
 
@@ -882,9 +888,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool IsIndoors(MachineData data, BuildSite? site) => data.InteriorFurniture && site is { Parent: not null, Outside: false };
 
     /// <summary>
-    /// Whether the operator is at the machine: a turret's gunner at its spot or within the turret's use range, a rock's within
-    /// <see cref="RockReach"/> of its footprint or stopped at its walk's end (<see cref="AtRockWalkEnd"/>), else within reach of the site; a gunner
-    /// also at its spot's height, a machine's operator at the site's.
+    /// Whether the operator is at the machine: a turret's gunner at its spot or within the turret's reach (<see cref="TurretReach"/>), a rock's
+    /// within <see cref="RockReach"/> of its footprint or stopped at its walk's end (<see cref="AtRockWalkEnd"/>), else within reach of the site; a
+    /// gunner also on the turret's floor, a machine's operator at the site's height.
     /// </summary>
     bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
     {
@@ -899,13 +905,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 && MathF.Abs(n.Position.Y - site.Position.Y) < SiteReach.HeightLimit(door: false, inBuilding: true);
         }
 
-        // A turret's gunner walks to its spot (once its walk has found it) and mans the turret from within its use range of the turret's marker (its
-        // usage node), doubled when stopped, as any machine (AI::isWithinChoppingRange has no settle slack; a 150 slack let gunners man turrets from
-        // 15 m off, #580). The height is the spot's, which may stand above the turret's origin.
+        // A turret's gunner walks to its spot (once its walk has found it) and mans the turret from its spot or from within the turret's reach
+        // (TurretReach: its use range of the marker, doubled when stopped, on the turret's floor; AI::isWithinChoppingRange has no settle slack, and
+        // a 150 slack let gunners man turrets from 15 m off, #580).
         if (_turretSpots.TryGetValue(site.Id, out var turret))
         {
-            bool near = Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack || SiteReach.Within(n, Gap(n.Position, turret.Marker), turret.Range);
-            return near && MathF.Abs(n.Position.Y - turret.Spot.Y) < SiteReach.HeightLimit(door: false, site.Parent is not null && !site.Outside);
+            bool stopped = (n.Flags & (ushort)MoveFlags.AnyPath) == 0;
+            bool atSpot = Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack && TurretReach.OnFloor(world, n.Position, turret.Post);
+            return atSpot || TurretReach.Within(world, n.Position, turret.Post, stopped);
         }
 
         // A rock: at its footprint (engine choice, #587: the original's use range of the position marker, doubled when stopped, has a copper

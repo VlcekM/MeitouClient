@@ -908,8 +908,12 @@ values; trajectory, aim timing and obstruction uncertainties remain labelled.
   and 15.5 from the guns, on the terrace (floor 1); each node hangs over the drop beside the terrace. Every vanilla turret holds exactly one usage
   node, at local (-0.26, -1.11, -11.85), behind the gun (**Verified**, probe of `gamedata.base`). Meitou: `TurretPost.UseNode`; the gunner spot
   (`AiSystem.TurretSpot`) is the walkable point at the node's height farthest inside 0.9 x `use range` of it, tried from the node's back round
-  to its front (engine choice: the original's gunner stops wherever its walk enters the range), and a gunner's reach is measured from the node
-  (`TurretManning.InReach`, `ProductionSystem.AtSite`).
+  to its front (engine choice: the original's gunner stops wherever its walk enters the range). The reach is the original's (`TurretReach`, one rule for
+  `TurretManning`'s NPC gunners, `ProductionSystem.AtSite`'s operators and the AI's arrival, `AiSystem.StandsAtTurret`): within `use range` of the
+  node on X/Z, twice that once stopped, and either on the turret's floor number (`TurretPost.Floor`: its state's `floornum`, a placed one's site
+  floor, a town turret's also for the player's operator, `ProductionSystem.TurretPostOf`; against `SightMap.FloorAt`) at any height, or within 15 of the node's height for a turret in or mounted on a building
+  (`TurretPost.Contained`), else 45. A gunner standing within it is not walked to its spot again, so one whose walk ended on the wall top under
+  its embrasure mans the turret from there.
 - **Controller tick** (`FUN_140438c70`): sets the trigger flag `+0x34` every tick (so the fire gate `FUN_14043aee0`, run from the character update `FUN_1405cf130`, works every
   frame); chooses the target; none → state 3. Empty gun → state 2. In range (`FUN_140436860`: squared distance gunner→target < h × range², h the height factor from the gunner):
   XP perception and the stat (`FUN_1408c7250`: turrets 1.0, perception 3.0 per second), then the fire decision. With a turret it never walks to the target (blocked or out of range: wait).
