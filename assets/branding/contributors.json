@@ -48,16 +48,16 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 386,
-    "areas": "Hooks, Map patches, Navmesh"
+    "commits": 394,
+    "areas": "Mod hooks, Meitou HUD, Navmesh"
   },
   "robgreen490": {
     "commits": 4,
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 77,
-    "areas": "Metal rendering, debug menu"
+    "commits": 82,
+    "areas": "Metal renderer, macOS, debug menu"
   },
   "mattresspad": {
     "commits": 3,
@@ -76,8 +76,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 39,
-    "areas": "Formations, Code mods, Construction"
+    "commits": 40,
+    "areas": "Formations, builder jobs, roads"
   },
   "leviathanu158": {
     "commits": 1,
@@ -100,8 +100,8 @@
     "areas": "Control channel, Factions, Save loading"
   },
   "damageomran-dotcom": {
-    "commits": 24,
-    "areas": "Crafting, corpse disposal, armour clipping"
+    "commits": 29,
+    "areas": "Crafting, off-screen combat, Vulkan"
   },
   "pizzy00": {
     "commits": 1,
