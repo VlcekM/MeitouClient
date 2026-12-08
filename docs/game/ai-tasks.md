@@ -2097,7 +2097,9 @@ A character's job list (the Orders menu's "Perma-Jobs"; class `OrdersReceiver`, 
     The XP is the user's own stat, not the injured one; it trains no weapon skill. Weapon in hand (**Verified**, the start `FUN_1403513a0`): at a dummy whose `stat used` is 2
     (Melee Attack: Training Dummy MkI-III, whose `animation` is `chop down static`) the first item of `back`, else of `hip`, that AI slot 0x68 `FUN_1409991d0` passes (a
     WEAPON or CROSSBOW the arms can wield, [arms](combat.md#arms)) goes to Character vfunc 0x3d8, so a crossbow first in `back` is drawn too; with none the hand stays as it
-    was; at any other dummy (locks, assassination, thief boxes, the Training Turrets of function 7) vfunc 0x2d0 puts the weapon away. The end (slot 3) sheathes nothing.
+    was. Slot 0x68 passes a crossbow: the Crossbow class (constructor `FUN_140898c90`) keeps Weapon's vfunc 0x2e8 (returns itself) and sets category 6, which needs both
+    arms, and an item in a section of kind 0 (`+0xb8`: `hip` and `back` are 0, `main` 7, `backpack_attach` 12; `FUN_14062c4e0`, `FUN_14062a130`) passes outright.
+    The update (slot 2) plays the BUILDING's `animation` clip whatever is in hand, so a back crossbow is swung at the dummy (**Verified**, disassembly of 1.0.68). At any other dummy (locks, assassination, thief boxes, the Training Turrets of function 7) vfunc 0x2d0 puts the weapon away. The end (slot 3) sheathes nothing.
     Meitou: `ProductionSystem.HoldForTraining` every update at the dummy (a back one-arm weapon with the left arm out gives the hip one, as `Fighter.Weapon`; engine
     choice), and the player's sheathing at work (`CombatSystem` Act) leaves a 97 user alone. [simulation](../simulation.md#job-lists).
 - **UI** (strings, `FUN_14072b540` JobsPanel): "No jobs assigned", "To add jobs, hold shift key when giving an order", the Jobs toggle "If this is
