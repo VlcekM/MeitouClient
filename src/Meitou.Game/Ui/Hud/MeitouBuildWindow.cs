@@ -106,6 +106,26 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     bool _wasEditingSearch;
 
+    /// <summary>
+    /// Last selected building cached so the Building Details plate slides smoothly down with the rest of the bar when leaving build mode.
+    /// </summary>
+    BuildingBuildData? _lastBuilding;
+
+    /// <summary>
+    /// Last queue count cached so the Confirm button badge stays stable while sliding out on exit.
+    /// </summary>
+    int _lastQueueCount;
+
+    /// <summary>
+    /// Progress (<c>0..1</c>) of the Building Details plate horizontal glide when a building is chosen or cleared inside build mode.
+    /// </summary>
+    float _detailsProgress;
+
+    /// <summary>
+    /// Duration (seconds) and horizontal glide distance (logical px) for the Building Details plate reveal.
+    /// </summary>
+    const float DetailsDuration = 0.14f, DetailsSlidePx = 14f;
+
     #endregion
 
     #region Entry Point & Gizmo Input
@@ -152,32 +172,57 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Draws the native Meitou Build Mode UI and world gizmo when <see cref="BuildMode.Active"/> is true; returns true when drawn.
+    /// Draws the native Meitou Build Mode UI and world gizmo with slide/fade progress <paramref name="visibility"/> (<c>0..1</c>); returns true
+    /// when drawn.
     /// </summary>
-    public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
+    public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale,
+        float visibility = 1f, float slidePx = 56f)
     {
         _player = player;
         _gizmoVisible = false;
 
-        bool hidden = !player.UiVisible
+        bool hardHidden = !player.UiVisible
             || player.TitleOpen
             || player.CharacterEditor.EditorOpen
             || player.DialogueWindow.ConversationShown
-            || player.HideHudForSettings
-            || !player.Build.Active;
-        if (hidden)
+            || player.HideHudForSettings;
+        if (hardHidden || visibility <= 0.001f)
         {
             if (_wasEditingSearch && canvas.Input.EditingId == IdSearchBox) canvas.Input.CancelEdit();
             _wasEditingSearch = false;
+            _lastBuilding = null;
+            _lastQueueCount = 0;
+            _detailsProgress = 0f;
             return false;
         }
 
+        bool interactive = player.Build.Active;
+        if (!interactive && _wasEditingSearch && canvas.Input.EditingId == IdSearchBox)
+        {
+            canvas.Input.CancelEdit();
+            _wasEditingSearch = false;
+        }
+
         float prevScale = canvas.Scale;
+        bool prevBlocked = canvas.Input.BlockedByWindow;
         float s = baseScale;
         canvas.Scale = s;
         _gizmoHitRadius = 11f * s;
+        if (!interactive) canvas.Input.BlockedByWindow = true;
 
-        SyncLiveSearch(canvas, player);
+        if (interactive)
+        {
+            SyncLiveSearch(canvas, player);
+            _lastQueueCount = player.Build.BuildQueue.Count;
+        }
+
+        // Track selected building and smooth reveal of the Building Details plate.
+        var activeBuilding = interactive ? player.Build.CurrentBuilding() : null;
+        if (activeBuilding is not null) _lastBuilding = activeBuilding;
+        float dt = canvas.Motion.DeltaTime;
+        bool wantsDetails = interactive ? activeBuilding is not null : _lastBuilding is not null;
+        _detailsProgress = Math.Clamp(_detailsProgress + dt / (wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f), 0f, 1f);
+        if (!wantsDetails && _detailsProgress <= 0.001f) _lastBuilding = null;
 
         // Compute bottom-bar plate rectangles (scaled cleanly to fit narrow viewports too).
         float totalNeeded = (SelectorWidth + DetailsWidth + ActionsWidth + PlateGap * 2f + Margin * 2f) * s;
@@ -197,28 +242,50 @@ internal sealed class MeitouBuildWindow
         var detailsR = new UiRect(selectorR.X + selectorR.Width + gap, viewportH - margin - selH, detW, selH);
         var actionsR = new UiRect(viewportW - margin - actW, viewportH - margin - actH, actW, actH);
 
-        // World-space gizmo & floating delete X buttons draw first so bottom UI plates always layer cleanly on top.
-        bool pointerOverPlates = selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)
-            || (player.Build.CurrentBuilding() is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
-            || actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
-        DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
-        DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
+        // World-space gizmo & floating delete X buttons draw first (interactive only while build mode is active).
+        if (interactive)
+        {
+            bool pointerOverPlates = selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)
+                || (activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+                || actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            canvas.Renderer.PushOpacity(visibility);
+            DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
+            DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
+            canvas.Renderer.PopOpacity();
+        }
+
+        // Slide the bottom build plates smoothly up from below the bottom edge (and back down on exit).
+        float slideY = (1f - visibility) * slidePx * ps;
+        canvas.Renderer.PushOffset(new Vector2(0f, slideY));
+        canvas.Renderer.PushOpacity(visibility);
 
         // Soft bottom vignette behind the corner plates.
         canvas.Vignette(viewportW, viewportH, SelectorWidth + DetailsWidth, ActionsWidth);
 
         // Bottom-left Building Selector (search + categories + 4-col icon grid).
-        DrawSelectorPlate(canvas, player, selectorR, ps);
+        DrawSelectorPlate(canvas, player, selectorR, ps, interactive);
 
-        // Building Details plate immediately right of selector (shown when a building is chosen).
-        if (player.Build.CurrentBuilding() is { } chosen)
-            DrawDetailsPlate(canvas, player, chosen, detailsR, ps);
+        // Building Details plate immediately right of selector (with soft horizontal glide on first selection).
+        if (_lastBuilding is { } shownBuilding && _detailsProgress > 0.001f)
+        {
+            float dEase = 1f - MathF.Pow(1f - _detailsProgress, 3f);
+            float dSlideX = -(1f - dEase) * DetailsSlidePx * ps;
+            canvas.Renderer.PushOffset(new Vector2(dSlideX, 0f));
+            canvas.Renderer.PushOpacity(dEase);
+            DrawDetailsPlate(canvas, player, shownBuilding, detailsR, ps, interactive);
+            canvas.Renderer.PopOpacity();
+            canvas.Renderer.PopOffset();
+        }
 
         // Bottom-right compact Actions plate + floating error banner when placement is blocked.
-        DrawActionsPlate(canvas, player, actionsR, ps);
-        if (player.Build.BuildMessage is { Length: > 0 } msg)
+        DrawActionsPlate(canvas, player, actionsR, ps, interactive);
+        if (interactive && player.Build.BuildMessage is { Length: > 0 } msg)
             DrawErrorBanner(canvas, msg, actionsR, ps);
 
+        canvas.Renderer.PopOpacity();
+        canvas.Renderer.PopOffset();
+
+        canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
         return true;
     }
@@ -248,9 +315,9 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// Draws the bottom-left Building Selector plate: full-width search bar, scrollable Categories rail, and 4-column Building/Furniture icon grid.
     /// </summary>
-    void DrawSelectorPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawSelectorPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
-        canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-40f, -60f));
 
         float pad = 11f * s;
@@ -489,10 +556,10 @@ internal sealed class MeitouBuildWindow
     /// Draws the compact Building Details plate immediately right of the selector: selected building name, variant stepper, material costs
     /// paired with tiny item icons, estimated build time, and wrapped description.
     /// </summary>
-    void DrawDetailsPlate(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s)
+    void DrawDetailsPlate(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s, bool interactive)
     {
         var t = canvas.Tokens;
-        canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-210f, -60f));
 
         float pad = 12f * s;
@@ -647,10 +714,10 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// Draws the compact bottom-right Actions plate: Floor stepper, Precision toggle, parchment Confirm button, Undo, Close, and 1-line hint.
     /// </summary>
-    static void DrawActionsPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawActionsPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
         var t = canvas.Tokens;
-        canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
         canvas.Plate(r, t.RadiusCard, tileOffset: new Vector2(-120f, -220f));
 
         float pad = 11f * s;
@@ -674,7 +741,7 @@ internal sealed class MeitouBuildWindow
         // Row 2: Single worn-parchment primary CONFIRM button with queued count badge.
         float cfmH = 40f * s;
         var cfmR = new UiRect(x, y, innerW, cfmH);
-        int queueCount = player.Build.BuildQueue.Count;
+        int queueCount = interactive ? player.Build.BuildQueue.Count : _lastQueueCount;
         bool canConfirm = queueCount > 0 || player.LevelEditorPanel.LevelBuild;
         string confirmLabel = queueCount > 0
             ? $"{Loc.Tr("Confirm")}  ({queueCount.ToString(CultureInfo.InvariantCulture)})"

@@ -122,6 +122,16 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     float _opacity = 1f;
 
     /// <summary>
+    /// Active 2D translation offset stack in framebuffer pixels (used for HUD slide transitions).
+    /// </summary>
+    readonly Stack<Vector2> _offsets = new(4);
+
+    /// <summary>
+    /// Current effective 2D translation offset in framebuffer pixels.
+    /// </summary>
+    Vector2 _offset;
+
+    /// <summary>
     /// Opaque plate rectangles accumulated during the current frame.
     /// </summary>
     readonly List<UiRect> _opaqueRects = new(16);
@@ -208,6 +218,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _clips.Clear();
         _opacities.Clear();
         _opacity = 1f;
+        _offsets.Clear();
+        _offset = Vector2.Zero;
         _previousOpaqueRects.Clear();
         _previousOpaqueRects.AddRange(_opaqueRects);
         _opaqueRects.Clear();
@@ -221,6 +233,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public bool TryReplayOrBeginDock(ulong dockId, ulong stateHash)
     {
+        if (_opacity < 0.999f || _offset != Vector2.Zero) return false;
+
         if (!_dockSlices.TryGetValue(dockId, out var slice))
             _dockSlices[dockId] = slice = new DockSlice();
 
@@ -294,7 +308,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public void PushClip(UiRect rect)
     {
-        var next = _clips.Count > 0 ? _clips.Peek().Intersect(rect) : rect.Intersect(new(0, 0, _width, _height));
+        var shifted = _offset == Vector2.Zero ? rect : new UiRect(rect.X + _offset.X, rect.Y + _offset.Y, rect.Width, rect.Height);
+        var next = _clips.Count > 0 ? _clips.Peek().Intersect(shifted) : shifted.Intersect(new(0, 0, _width, _height));
         _clips.Push(next);
     }
 
@@ -321,6 +336,23 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public void PopOpacity()
     {
         _opacity = _opacities.Count > 0 ? _opacities.Pop() : 1f;
+    }
+
+    /// <summary>
+    /// Pushes a 2D pixel translation offset combined with the current offset for subsequent draws (e.g. HUD slide transitions).
+    /// </summary>
+    public void PushOffset(Vector2 delta)
+    {
+        _offsets.Push(_offset);
+        _offset += delta;
+    }
+
+    /// <summary>
+    /// Pops the top 2D pixel translation offset.
+    /// </summary>
+    public void PopOffset()
+    {
+        _offset = _offsets.Count > 0 ? _offsets.Pop() : Vector2.Zero;
     }
 
     /// <summary>
@@ -783,9 +815,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         if (_clips.Count == 0) return _fullScissor;
         var clip = _clips.Peek();
-        if (quad.X >= clip.X && quad.Y >= clip.Y
-            && quad.X + quad.Width <= clip.X + clip.Width
-            && quad.Y + quad.Height <= clip.Y + clip.Height)
+        float qx = quad.X + _offset.X;
+        float qy = quad.Y + _offset.Y;
+        if (qx >= clip.X && qy >= clip.Y
+            && qx + quad.Width <= clip.X + clip.Width
+            && qy + quad.Height <= clip.Y + clip.Height)
         {
             return _fullScissor;
         }
@@ -804,7 +838,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     void RecordOpaque(UiRect r)
     {
         if (_opacity < 0.98f) return;
-        var clipped = _clips.Count > 0 ? r.Intersect(_clips.Peek()) : r.Intersect(new(0, 0, _width, _height));
+        var shifted = _offset == Vector2.Zero ? r : new UiRect(r.X + _offset.X, r.Y + _offset.Y, r.Width, r.Height);
+        var clipped = _clips.Count > 0 ? shifted.Intersect(_clips.Peek()) : shifted.Intersect(new(0, 0, _width, _height));
         if (clipped.Width > 0 && clipped.Height > 0) _opaqueRects.Add(clipped);
     }
 
@@ -922,7 +957,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         int i = _floatCount;
         var v = _vertices;
-        v[i] = px; v[i + 1] = py;
+        v[i] = px + _offset.X; v[i + 1] = py + _offset.Y;
         v[i + 2] = lx; v[i + 3] = ly;
         v[i + 4] = hw; v[i + 5] = hh;
         v[i + 6] = uv.X; v[i + 7] = uv.Y; v[i + 8] = uv.Z; v[i + 9] = uv.W;

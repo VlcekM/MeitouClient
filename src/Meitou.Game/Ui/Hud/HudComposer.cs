@@ -100,6 +100,16 @@ internal sealed class HudComposer : IDisposable
     string? _overlayTooltip;
 
     /// <summary>
+    /// Duration (seconds) of the slide transition between the regular HUD and the native Build Mode HUD, and vertical slide distance (logical px).
+    /// </summary>
+    const float BuildOpenDuration = 0.24f, BuildCloseDuration = 0.20f, BuildSlidePx = 56f;
+
+    /// <summary>
+    /// Normalized blend between the regular HUD (<c>0</c>) and the Build Mode HUD (<c>1</c>).
+    /// </summary>
+    float _buildTransition;
+
+    /// <summary>
     /// Stopwatch timestamp of the previous frame for accurate <c>dt</c>.
     /// </summary>
     long _lastTimestamp;
@@ -272,14 +282,25 @@ internal sealed class HudComposer : IDisposable
 
         _renderer.BeginFrame(width, height);
 
-        bool showHud = player.UiVisible
-            && !player.TitleOpen
-            && !player.CharacterEditor.EditorOpen
-            && !player.DialogueWindow.ConversationShown
-            && !player.Build.Active
-            && !player.HideHudForSettings;
+        bool hardHidden = !player.UiVisible
+            || player.TitleOpen
+            || player.CharacterEditor.EditorOpen
+            || player.DialogueWindow.ConversationShown
+            || player.HideHudForSettings;
 
-        if (!showHud && !EditOverlay.Active) return;
+        if (hardHidden && !EditOverlay.Active)
+        {
+            _buildTransition = player.Build.Active ? 1f : 0f;
+            return;
+        }
+
+        if (EditOverlay.Active)
+            _buildTransition = 0f;
+        else
+            _buildTransition = Math.Clamp(_buildTransition + dt / (player.Build.Active ? BuildOpenDuration : -BuildCloseDuration), 0f, 1f);
+
+        float hudVis = EditOverlay.Active ? 1f : EaseOutCubic(Math.Clamp(1f - _buildTransition / 0.55f, 0f, 1f));
+        if (hudVis <= 0.001f) return;
 
         var cfg = Config;
         float rustOp = cfg?.HudRustOpacity ?? 0.65f;
@@ -299,6 +320,16 @@ internal sealed class HudComposer : IDisposable
         _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
+
+        bool prevBlocked = _input.BlockedByWindow;
+        if (player.Build.Active) _input.BlockedByWindow = true;
+
+        bool sliding = hudVis < 0.999f;
+        if (sliding)
+        {
+            _renderer.PushOffset(new Vector2(0f, (1f - hudVis) * BuildSlidePx * baseScale));
+            _renderer.PushOpacity(hudVis);
+        }
 
         if (vignette && !solidSquad) _canvas.Vignette(width, height);
 
@@ -328,6 +359,13 @@ internal sealed class HudComposer : IDisposable
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
 
+        if (sliding)
+        {
+            _renderer.PopOpacity();
+            _renderer.PopOffset();
+        }
+
+        _input.BlockedByWindow = prevBlocked;
         _renderer.Flush(target);
     }
 
@@ -346,7 +384,8 @@ internal sealed class HudComposer : IDisposable
             cmd => player.Say(cmd));
 
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
-        if (player.Build.Active)
+        float buildVis = EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
+        if (buildVis > 0.001f)
         {
             var cfg = Config;
             _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
@@ -355,7 +394,7 @@ internal sealed class HudComposer : IDisposable
 
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
-        bool drewBuild = _buildWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewBuild = _buildWindow.Draw(_canvas, player, width, height, baseScale, buildVis, BuildSlidePx);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -460,6 +499,15 @@ internal sealed class HudComposer : IDisposable
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// Cubic ease-out curve for smooth HUD slide transitions.
+    /// </summary>
+    static float EaseOutCubic(float t)
+    {
+        float inv = 1f - Math.Clamp(t, 0f, 1f);
+        return 1f - inv * inv * inv;
+    }
 
     /// <summary>
     /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.
