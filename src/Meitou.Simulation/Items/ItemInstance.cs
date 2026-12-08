@@ -379,6 +379,7 @@ public sealed class ItemInstance
         EquipmentSection = EquipmentSection,
         AttachSlot = AttachSlot,
         IsLocked = IsLocked,
+        Lock = Lock?.Copy(),
         WornOnlyBy = WornOnlyBy,
         WornNeverBy = WornNeverBy,
         MaterialId = MaterialId,

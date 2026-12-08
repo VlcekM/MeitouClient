@@ -242,6 +242,12 @@ public sealed class LockState
     public bool EffectivelyLocked => Locked && !Broken && !OwnerBroken && Level >= 1;
 
     /// <summary>
+    /// A lock with the same level, hardness, locked and broken flags, for a copied item (<see cref="Items.ItemInstance.Copy"/>); picking starts
+    /// over on it.
+    /// </summary>
+    internal LockState Copy() => new() { Level = Level, Hardness = Hardness, Locked = Locked, Broken = Broken, OwnerBroken = OwnerBroken };
+
+    /// <summary>
     /// Adds the lock's state to the world's state hash.
     /// </summary>
     internal void Hash(ref StateHasher h)
