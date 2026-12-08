@@ -1862,7 +1862,10 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   distance](buildings-production.md#work-distance), `AiSystem.AtPiece`, and `PlanContext.At` uses the same reach for a claimed pretended piece so
   the walk step ends when `AtPiece` stops): within the piece's `use range` of its nearest use node, else its origin, not on
   the origin (#1151: a camp's residents cooked standing in the campfire); one back from its town's time unloaded is put that far from it.
-  **Observed** (headless, #1151 save, Rebel Base): a Holy Nation Outlaws resident at the camp's Campfire (`use range` 15, no use node) stands 14.8 from it, 1.7 before. 221 runs `Task_OperateMachine`'s update there (**Verified**, `FUN_14035bc90`: `tryOperate`, then
+  **Observed** (headless, #1151 save, Rebel Base): a Holy Nation Outlaws resident at the camp's Campfire (`use range` 15, no use node) stands 14.8 from it, 1.7 before.
+  A mod's `use range` widens the reach as it is: **Observed** (headless, #2182's feedback save, Universal Wasteland Expansion squatters at Newwworld's ruined
+  Longhouse), `LargerUseRanges.mod` sets the Campfire functionality's (`42330-rebirth.mod`) to 255, so a resident 151 from its campfire's marker plans 221
+  with no walk and pretend-operates from there (the update below turns it to the piece and moves it nowhere). 221 runs `Task_OperateMachine`'s update there (**Verified**, `FUN_14035bc90`: `tryOperate`, then
   the operating XP `FUN_1408c7250` for any function but 7, then the building's work step, slot `0x4b0`), so the resident gains the piece's operating
   XP and at a dummy its training; at a workstation Meitou runs `TownOperate` on the layout object's own machine (`ProductionSystem.HomePretenders`,
   [layout objects](buildings-production.md#npc-town-machines)), so a refinery's step draws its inputs into its output and a
