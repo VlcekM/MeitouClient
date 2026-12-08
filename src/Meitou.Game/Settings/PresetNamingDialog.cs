@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 
 namespace Meitou.Game.Settings;
@@ -14,19 +16,35 @@ sealed class PresetNamingDialog(SettingsMenu menu)
     internal bool Open;
 
     /// <summary>
-    /// The name typed.
+    /// The name typed, its caret and selection.
     /// </summary>
-    string _nameText = "";
+    internal readonly TextField Field = new(global::Meitou.Settings.LookPresetFile.MaxNameLength);
 
     /// <summary>
-    /// A key while the dialog is open: Esc closes it, Enter saves, Backspace drops the last character; every key is taken.
+    /// Where the name box was last drawn.
     /// </summary>
-    internal bool OnKey(Key key)
+    internal UiRect BoxBounds;
+
+    /// <summary>
+    /// A key while the dialog is open: Esc closes it, Enter saves, the rest edit the name (<see cref="TextField"/>); every key is taken.
+    /// </summary>
+    internal bool OnKey(Key key, bool shift, bool ctrl)
     {
         if (key == Key.Escape) Open = false;
         else if (key == Key.Enter) Finish();
-        else if (key == Key.Backspace && _nameText.Length > 0) _nameText = _nameText[..^1];
+        else Field.OnKey(key, shift, ctrl, ReadSafeClipboard, menu.Player.ClipboardWrite);
         return true;
+    }
+
+    /// <summary>
+    /// The clipboard text with characters invalid in a file name stripped.
+    /// </summary>
+    string? ReadSafeClipboard()
+    {
+        if (menu.Player.ClipboardRead?.Invoke() is not { } raw) return null;
+
+        var invalid = Path.GetInvalidFileNameChars();
+        return new([.. raw.Where(c => !invalid.Contains(c))]);
     }
 
     /// <summary>
@@ -34,11 +52,9 @@ sealed class PresetNamingDialog(SettingsMenu menu)
     /// </summary>
     internal void OnText(char value)
     {
-        if (char.IsControl(value)) return;
-        if (_nameText.Length >= global::Meitou.Settings.LookPresetFile.MaxNameLength) return;
-        if (Path.GetInvalidFileNameChars().Contains(value)) return;
+        if (char.IsControl(value) || Path.GetInvalidFileNameChars().Contains(value)) return;
 
-        _nameText += value;
+        Field.Insert(value.ToString());
     }
 
     /// <summary>
@@ -53,19 +69,19 @@ sealed class PresetNamingDialog(SettingsMenu menu)
         menu.Canvas.Surface(menu.Canvas.R(dx, dy, dw, dh), "window");
         menu.Canvas.Text("Save as a new preset", menu.Canvas.R(dx + 20, dy + 12, dw - 40, 26), 18, SettingsCanvas.LightInk);
         menu.Canvas.Text("Name", menu.Canvas.R(dx + 20, dy + 44, dw - 40, 16), 13, SettingsCanvas.MainInk);
-        var box = menu.Canvas.R(dx + 20, dy + 62, dw - 40, 26);
+        var box = BoxBounds = menu.Canvas.R(dx + 20, dy + 62, dw - 40, 26);
         menu.Canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
         menu.Canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale }, SettingsCanvas.Brass with { W = 0.6f });
         var editAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - 14 * menu.Scale };
-        menu.Controls.Add(new("settings-name", "EditBox", editAt, _nameText, "", "", true,
+        menu.Controls.Add(new("settings-name", "EditBox", editAt, Field.Text, "", "", true,
             new Dictionary<string, string>
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = menu.Canvas.FontPixels(15).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["CaretIndex"] = _nameText.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["SelectionStart"] = "0",
-                ["SelectionLength"] = "0",
+                ["FontPixels"] = menu.Canvas.FontPixels(15).ToString(CultureInfo.InvariantCulture),
+                ["CaretIndex"] = Field.Caret.ToString(CultureInfo.InvariantCulture),
+                ["SelectionStart"] = Field.SelectionStart.ToString(CultureInfo.InvariantCulture),
+                ["SelectionLength"] = Field.SelectionLength.ToString(CultureInfo.InvariantCulture),
             }, Vector4.Zero, SettingsCanvas.LightInk, Pickable: false));
         menu.Canvas.Text(LookSummary(), menu.Canvas.R(dx + 20, dy + 96, dw - 40, 38), 13, SettingsCanvas.MutedInk, "Left Top", wrap: true);
         menu.Canvas.Button("Cancel", menu.Canvas.R(dx + dw - 266, dy + dh - 40, 114, 26), () => Open = false);
@@ -78,7 +94,8 @@ sealed class PresetNamingDialog(SettingsMenu menu)
     internal void Begin()
     {
         Open = true;
-        _nameText = menu.LookPresets.FreeName("My look");
+        Field.Set(menu.LookPresets.FreeName("My look"));
+        Field.SelectAll();
         menu.ActiveChoice = null;
         menu.Focus = -1;
     }
@@ -88,7 +105,7 @@ sealed class PresetNamingDialog(SettingsMenu menu)
     /// </summary>
     void Finish()
     {
-        string name = _nameText.Trim();
+        string name = Field.Text.Trim();
         if (name.Length == 0)
         {
             menu.Notice = "Type a name, or press Esc to cancel.";

@@ -511,10 +511,15 @@ public sealed partial class UiPainter : IDisposable
     #region Painting
 
     /// <summary>
-    /// The one-line edit boxes the last <see cref="Draw"/> laid out: where each one's text starts and how it was measured, for <see
-    /// cref="EditCaretAt"/>.
+    /// One laid-out edit box: where its text was drawn and how its lines map to its string, for <see cref="EditCaretAt"/>.
     /// </summary>
-    readonly List<(UiRect Box, DebugOverlay Font, float Scale, float X, string Text)> _editBoxes = [];
+    readonly record struct EditBoxLayout(UiRect Box, bool Focused, DebugOverlay Font, float Scale, float LineHeight, float TopY,
+        string Align, UiRect TextArea, string Text, IReadOnlyList<string> Lines, float[] Widths, bool Wrap);
+
+    /// <summary>
+    /// The edit boxes the last <see cref="Draw"/> laid out: where each one's text starts and how it was measured, for <see cref="EditCaretAt"/>.
+    /// </summary>
+    readonly List<EditBoxLayout> _editBoxes = [];
 
     /// <summary>
     /// The pass a <see cref="Draw"/> without one of its caller's draws into, made once and reset every frame.
@@ -994,15 +999,21 @@ public sealed partial class UiPainter : IDisposable
             font.Target = _overlay.Target;
         }
 
+        bool wrap = c.Properties.GetValueOrDefault("WordWrap") == "true";
         bool crop = original && c.Properties.GetValueOrDefault("Ellipsize") != "true";
-        var laid = LayOutText(c.Caption, font, textArea.Width, scale, c.Properties.GetValueOrDefault("WordWrap") == "true", crop,
+        var laid = LayOutText(c.Caption, font, textArea.Width, scale, wrap, crop,
             focused, focused && c.Properties.GetValueOrDefault("Numeric") == "true");
         string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left VCenter";
         float y = CaptionTop(c, textArea, font, scale, laid.Lines.Count, align, original);
         var frame = new CaptionFrame(font, textArea, textClip, scale, textColour, width, height, pass);
-        if (focused && laid.Lines.Count > 1) y = PaintWrappedCaret(c, laid, frame, y);
-        else if (focused) PaintSelection(c, laid.Text, frame, y, align);
-        PaintCaptionLines(c, b, clip, laid, frame, y, align);
+        if (focused) y = PaintEditSelection(c, laid, frame, y, align, wrap);
+        PaintCaptionLines(c, laid, frame, y, align);
+        if (IsEditCaption(c))
+        {
+            _editBoxes.Add(new(clip.Intersect(b), focused, font, scale, font.LineHeight * scale, y, align, textArea,
+                laid.Text, laid.Lines, laid.Widths, wrap));
+        }
+
         font.Flush(width, height, textClip, pass);
     }
 
@@ -1085,53 +1096,82 @@ public sealed partial class UiPainter : IDisposable
     static float HalfSpace(float space, bool original) => original ? MathF.Truncate(space / 2) : space / 2;
 
     /// <summary>
-    /// A wrapped box being typed in: the caret on its own line, the text scrolled up to keep that line in view (no selection drawn). Returns
-    /// the first line's top after the scroll.
+    /// The selection highlight colour in focused edit boxes.
     /// </summary>
-    float PaintWrappedCaret(UiControl c, TextLayout laid, CaptionFrame frame, float y)
+    static readonly Vector4 SelectionColour = new(0.25f, 0.4f, 0.45f, 0.8f);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> draws the text of an editable box: either an <c>EditBox</c> itself (without <c>SkipCaption</c>) or a
+    /// template's client part carrying an <c>EditBox</c>'s caption (<c>EditCaption</c>).
+    /// </summary>
+    static bool IsEditCaption(UiControl c) =>
+        c.Type == "EditBox" && c.Properties.GetValueOrDefault("SkipCaption") != "true"
+        || c.Properties.GetValueOrDefault("EditCaption") == "true";
+
+    /// <summary>
+    /// A focused edit box's selection and blinking caret, scrolling multi-line text up to keep the caret line in view. Returns the first line's top
+    /// after any scroll.
+    /// </summary>
+    float PaintEditSelection(UiControl c, TextLayout laid, CaptionFrame frame, float y, string align, bool wrap)
     {
-        var (text, lines) = (laid.Text, laid.Lines);
         var (font, textArea, scale) = (frame.Font, frame.TextArea, frame.Scale);
-        int caret = int.TryParse(c.Properties.GetValueOrDefault("CaretIndex"), out int at) ? Math.Clamp(at, 0, text.Length) : 0;
-        var (caretLine, caretColumn) = CaretInLines(text, p => font.WrapText(p, textArea.Width, scale), caret);
-        caretLine = Math.Min(caretLine, lines.Count - 1);
-        caretColumn = Math.Min(caretColumn, lines[caretLine].Length);
+        int Index(string key) => int.TryParse(c.Properties.GetValueOrDefault(key), out int at) ? Math.Clamp(at, 0, laid.Text.Length) : 0;
+        int selection = Index("SelectionStart"), length = Index("SelectionLength"), caret = Index("CaretIndex");
         float lineHeight = font.LineHeight * scale;
-        y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
-        if ((System.Diagnostics.Stopwatch.GetTimestamp() / (System.Diagnostics.Stopwatch.Frequency / 2)) % 2 == 0)
+        bool blink = (System.Diagnostics.Stopwatch.GetTimestamp() / (System.Diagnostics.Stopwatch.Frequency / 2)) % 2 == 0;
+
+        if (laid.Lines.Count == 1 && !wrap)
         {
-            float caretX = textArea.X + font.MeasureText(lines[caretLine][..caretColumn], scale), caretY = y + caretLine * lineHeight;
+            string line = laid.Lines[0];
+            float origin = LineLeft(textArea, laid.Widths[0], align);
+            if (length > 0)
+            {
+                float start = origin + font.MeasureText(line[..Math.Min(selection, line.Length)], scale);
+                float end = origin + font.MeasureText(line[..Math.Min(selection + length, line.Length)], scale);
+                _overlay.Rect(start, y, end, y + lineHeight, SelectionColour);
+            }
+
+            if (blink)
+            {
+                float caretX = origin + font.MeasureText(line[..Math.Min(caret, line.Length)], scale);
+                _overlay.Rect(caretX, y, caretX + 1, y + lineHeight, frame.TextColour);
+            }
+
+            _overlay.Flush(frame.Width, frame.Height, frame.TextClip, frame.Pass);
+            return y;
+        }
+
+        var map = MapLineIndices(laid.Text, laid.Lines, wrap);
+        var (caretLine, caretCol) = IndexToLineCol(map, caret);
+        y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
+
+        if (length > 0)
+        {
+            var (startLine, startCol) = IndexToLineCol(map, selection);
+            var (endLine, endCol) = IndexToLineCol(map, Math.Min(selection + length, laid.Text.Length));
+            for (int l = startLine; l <= endLine; l++)
+            {
+                float origin = LineLeft(textArea, laid.Widths[l], align);
+                int from = l == startLine ? startCol : 0;
+                int to = l == endLine ? endCol : laid.Lines[l].Length;
+                float x0 = origin + font.MeasureText(laid.Lines[l][..from], scale);
+                float x1 = origin + font.MeasureText(laid.Lines[l][..to], scale);
+                if (l < endLine && x1 <= x0 + 1) x1 = x0 + MathF.Max(4f, font.MeasureText(" ", scale));
+
+                float lineY = y + l * lineHeight;
+                _overlay.Rect(x0, lineY, x1, lineY + lineHeight, SelectionColour);
+            }
+        }
+
+        if (blink)
+        {
+            float caretX = LineLeft(textArea, laid.Widths[caretLine], align) + font.MeasureText(laid.Lines[caretLine][..caretCol], scale);
+            float caretY = y + caretLine * lineHeight;
             _overlay.Rect(caretX, caretY, caretX + 1, caretY + lineHeight, frame.TextColour);
         }
 
         _overlay.Flush(frame.Width, frame.Height, frame.TextClip, frame.Pass);
         return y;
-    }
-
-    /// <summary>
-    /// A one-line box being typed in: its selection and its blinking caret.
-    /// </summary>
-    void PaintSelection(UiControl c, string text, CaptionFrame frame, float y, string align)
-    {
-        var (font, textArea, scale) = (frame.Font, frame.TextArea, frame.Scale);
-        int Index(string key) => int.TryParse(c.Properties.GetValueOrDefault(key), out int at) ? Math.Clamp(at, 0, text.Length) : 0;
-        int selection = Index("SelectionStart"), length = Index("SelectionLength"), caret = Index("CaretIndex");
-        float textWidth = font.MeasureText(text, scale);
-        float origin = LineLeft(textArea, textWidth, align);
-        if (length > 0)
-        {
-            float start = origin + font.MeasureText(text[..selection], scale);
-            float end = origin + font.MeasureText(text[..Math.Min(selection + length, text.Length)], scale);
-            _overlay.Rect(start, y, end, y + font.LineHeight * scale, new(0.25f, 0.4f, 0.45f, 0.8f));
-        }
-
-        if ((System.Diagnostics.Stopwatch.GetTimestamp() / (System.Diagnostics.Stopwatch.Frequency / 2)) % 2 == 0)
-        {
-            float caretX = origin + font.MeasureText(text[..caret], scale);
-            _overlay.Rect(caretX, y, caretX + 1, y + font.LineHeight * scale, frame.TextColour);
-        }
-
-        _overlay.Flush(frame.Width, frame.Height, frame.TextClip, frame.Pass);
     }
 
     /// <summary>
@@ -1143,10 +1183,9 @@ public sealed partial class UiPainter : IDisposable
             : 0);
 
     /// <summary>
-    /// The caption's lines, those in the clip drawn (shadowed when asked, in their colour runs); a one-line edit box's line is kept for the
-    /// text input.
+    /// The caption's lines, those in the clip drawn (shadowed when asked, in their colour runs).
     /// </summary>
-    void PaintCaptionLines(UiControl c, UiRect b, UiRect clip, TextLayout laid, CaptionFrame frame, float y, string align)
+    void PaintCaptionLines(UiControl c, TextLayout laid, CaptionFrame frame, float y, string align)
     {
         var (text, runs, lines) = (laid.Text, laid.Runs, laid.Lines);
         var (font, scale, textColour) = (frame.Font, frame.Scale, frame.TextColour);
@@ -1156,7 +1195,6 @@ public sealed partial class UiPainter : IDisposable
             string line = lines[lineIndex];
             float textWidth = laid.Widths[lineIndex];
             float x = LineLeft(frame.TextArea, textWidth, align);
-            if (c.Type == "EditBox" && lines.Count == 1) _editBoxes.Add(new(clip.Intersect(b), font, scale, x, line));
             if (new UiRect(x, y, textWidth, font.LineHeight * scale).Intersect(frame.TextClip).Width > 0)
             {
                 if (c.Properties.GetValueOrDefault("TextShadow") == "true") font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale);
@@ -1240,41 +1278,68 @@ public sealed partial class UiPainter : IDisposable
     }
 
     /// <summary>
-    /// Where <paramref name="caret"/> (an index into <paramref name="text"/>) falls in the text wrapped by <paramref name="wrap"/>: the line and
-    /// the characters before it there. Each paragraph wraps on its own and wrapping keeps one space of a run, so its lines are matched back to it.
+    /// Maps each laid-out line's character gap (<c>0..line.Length</c>) to its index in <paramref name="text"/>. For wrapped text, matches
+    /// <see cref="DebugOverlay.WrapLines"/>'s paragraph splitting and space collapsing; for unwrapped text, matches <see cref="FitLines"/>'s
+    /// line-break splitting.
     /// </summary>
-    static (int Line, int Column) CaretInLines(string text, Func<string, IReadOnlyList<string>> wrap, int caret)
+    static int[][] MapLineIndices(string text, IReadOnlyList<string> lines, bool wrap)
     {
-        int line = 0, start = 0;
-        var paragraphs = text.Split('\n');
-        for (int p = 0; p < paragraphs.Length; p++)
+        var map = new int[lines.Count][];
+        int pos = 0;
+
+        for (int l = 0; l < lines.Count; l++)
         {
-            string paragraph = paragraphs[p];
-            var wrapped = wrap(paragraph);
-            if (caret > start + paragraph.Length && p < paragraphs.Length - 1)
+            string line = lines[l];
+            if (l > 0)
             {
-                line += wrapped.Count;
-                start += paragraph.Length + 1;
-                continue;
+                if (wrap) while (pos < text.Length && text[pos] == ' ') pos++;
+                if (pos < text.Length && text[pos] == '\r') pos++;
+                if (pos < text.Length && text[pos] == '\n') pos++;
             }
 
-            int local = caret - start, at = 0;
-            for (int l = 0; l < wrapped.Count; l++)
+            if (wrap) while (pos < text.Length && text[pos] == ' ') pos++;
+
+            var cols = new int[line.Length + 1];
+            for (int i = 0; i < line.Length; i++)
             {
-                string s = wrapped[l];
-                while (at < paragraph.Length && paragraph[at] == ' ') at++;   // the spaces the line broke at
-                int column = 0;
-                for (int i = 0; i < s.Length; i++)
+                cols[i] = pos;
+                if (wrap && line[i] == ' ')
                 {
-                    if (s[i] == ' ') while (at < paragraph.Length && paragraph[at] == ' ') at++;
-                    else at++;
-                    if (at <= local) column = i + 1;
+                    while (pos < text.Length && text[pos] == ' ') pos++;
                 }
-                if (local <= at || l == wrapped.Count - 1) return (line + l, column);
+                else if (pos < text.Length && text[pos] != '\n' && text[pos] != '\r') pos++;
             }
-            return (line, 0);
+
+            cols[line.Length] = pos;
+            map[l] = cols;
         }
-        return (line, 0);
+
+        return map;
+    }
+
+    /// <summary>
+    /// Where <paramref name="index"/> in the text falls in <paramref name="map"/> (from <see cref="MapLineIndices"/>): the line and the column in
+    /// that line.
+    /// </summary>
+    static (int Line, int Column) IndexToLineCol(int[][] map, int index)
+    {
+        for (int l = 0; l < map.Length; l++)
+        {
+            var cols = map[l];
+            if (index <= cols[^1] || l == map.Length - 1)
+            {
+                int col = 0;
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    if (cols[i] <= index) col = i;
+                    else break;
+                }
+
+                return (l, col);
+            }
+        }
+
+        return (0, 0);
     }
 
     /// <summary>
@@ -1313,29 +1378,77 @@ public sealed partial class UiPainter : IDisposable
     }
 
     /// <summary>
-    /// The text index nearest <paramref name="p"/> in the one-line edit box under it as the last <see cref="Draw"/> laid it out (the gap between two
+    /// The text index nearest <paramref name="p"/> in the edit box under it as the last <see cref="Draw"/> laid it out (the gap between two
     /// characters closest to the pointer); null when no edit box was drawn there. The screen host places the caret with it.
     /// </summary>
-    public int? EditCaretAt(Vector2 p)
-    {
-        for (int i = _editBoxes.Count - 1; i >= 0; i--)
-        {
-            var (box, font, scale, x, text) = _editBoxes[i];
-            if (!box.Contains(p.X, p.Y)) continue;
-            int best = 0;
-            float distance = MathF.Abs(p.X - x);
-            for (int k = 1; k <= text.Length; k++)
-            {
-                if (MathF.Abs(p.X - (x + font.MeasureText(text[..k], scale))) is var d && d < distance)
-                {
-                    best = k;
-                    distance = d;
-                }
-            }
+    public int? EditCaretAt(Vector2 p) => EditCaretAt(p, null, preferFocused: false);
 
-            return best;
+    /// <summary>
+    /// The text index nearest <paramref name="p"/> in a laid-out edit box: with <paramref name="preferFocused"/>, the focused box regardless of
+    /// whether <paramref name="p"/> stays inside it (drag selection, falling back to <paramref name="within"/> before the first focused draw);
+    /// otherwise the top box containing <paramref name="p"/>, or overlapping <paramref name="within"/> (a press on a templated box's border).
+    /// </summary>
+    internal int? EditCaretAt(Vector2 p, UiRect? within, bool preferFocused)
+    {
+        if (preferFocused)
+        {
+            for (int i = _editBoxes.Count - 1; i >= 0; i--)
+            {
+                if (_editBoxes[i].Focused) return CaretIndexIn(_editBoxes[i], p);
+            }
         }
+        else
+        {
+            for (int i = _editBoxes.Count - 1; i >= 0; i--)
+            {
+                if (_editBoxes[i].Box.Contains(p.X, p.Y)) return CaretIndexIn(_editBoxes[i], p);
+            }
+        }
+
+        if (within is { } area)
+        {
+            for (int i = _editBoxes.Count - 1; i >= 0; i--)
+            {
+                if (_editBoxes[i].Box.Intersect(area) is { Width: > 0, Height: > 0 }) return CaretIndexIn(_editBoxes[i], p);
+            }
+        }
+
         return null;
+    }
+
+    /// <summary>
+    /// The index in <paramref name="edit"/>'s text whose character gap is nearest <paramref name="p"/>.
+    /// </summary>
+    static int CaretIndexIn(EditBoxLayout edit, Vector2 p)
+    {
+        if (edit.Lines.Count == 0) return 0;
+
+        int lineIndex = edit.Lines.Count == 1
+            ? 0
+            : Math.Clamp((int)MathF.Floor((p.Y - edit.TopY) / MathF.Max(1f, edit.LineHeight)), 0, edit.Lines.Count - 1);
+        string line = edit.Lines[lineIndex];
+        float x = LineLeft(edit.TextArea, edit.Widths[lineIndex], edit.Align);
+        int best = 0;
+        float distance = MathF.Abs(p.X - x);
+        for (int k = 1; k <= line.Length; k++)
+        {
+            if (MathF.Abs(p.X - (x + edit.Font.MeasureText(line[..k], edit.Scale))) is var d && d < distance)
+            {
+                best = k;
+                distance = d;
+            }
+        }
+
+        if (edit.Lines.Count == 1 && !edit.Wrap) return best;
+
+        var map = MapLineIndices(edit.Text, edit.Lines, edit.Wrap);
+        int index = map[lineIndex][best];
+        if (edit.Wrap && lineIndex == edit.Lines.Count - 1 && best == line.Length)
+        {
+            while (index < edit.Text.Length && edit.Text[index] == ' ') index++;
+        }
+
+        return index;
     }
 
     #endregion

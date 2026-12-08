@@ -258,6 +258,26 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal UiRect NumberBounds;
 
     /// <summary>
+    /// The text field currently being drag-selected by the pointer; null when none.
+    /// </summary>
+    TextField? _selectingField;
+
+    /// <summary>
+    /// The bounds of the text field being drag-selected, for resolving a pointer move before the next focused draw.
+    /// </summary>
+    UiRect? _selectingFieldBounds;
+
+    /// <summary>
+    /// The last press in a text field and when, for the double click that selects a word.
+    /// </summary>
+    (TextField Field, long At)? _lastFieldPress;
+
+    /// <summary>
+    /// A text field's double-click time, seconds.
+    /// </summary>
+    const double FieldDoubleClickSeconds = 0.25;
+
+    /// <summary>
     /// Groups the look switches into features.
     /// </summary>
     internal FeatureGrouping Grouping => field ??= new(this);
@@ -1560,19 +1580,38 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         if (button != MouseButton.Left) return true;
 
+        if (PresetNaming.Open && PresetNaming.BoxBounds.Contains(at.X, at.Y))
+        {
+            PressTextField(PresetNaming.Field, PresetNaming.BoxBounds, at);
+            return true;
+        }
+
         // A press anywhere leaves the search and filter boxes; one on them focuses them again.
         Search.Focused = false;
         ModsPage.FilterFocused = false;
 
         if (EditingNumber is not null)
         {
-            if (NumberBounds.Contains(at.X, at.Y)) return true;
+            if (NumberBounds.Contains(at.X, at.Y))
+            {
+                PressTextField(Number, NumberBounds, at);
+                return true;
+            }
             if (!CommitNumber()) return true;
         }
         if (TextEdit.Editing is not null)
         {
-            if (TextEdit.Bounds.Contains(at.X, at.Y)) return true;
+            if (TextEdit.Bounds.Contains(at.X, at.Y))
+            {
+                PressTextField(TextEdit.Field, TextEdit.Bounds, at);
+                return true;
+            }
             TextEdit.Commit();
+        }
+
+        if (!PresetNaming.Open && !ResetPending && PendingAction is null && ActiveChoice is null)
+        {
+            if (Search.PressIfHit(at) || ModsPage.PressFilterIfHit(at)) return true;
         }
 
         if (GrabScrollBar(at)) return true;
@@ -1616,6 +1655,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         }
 
         if (Window.Minimized) return Window.MinimizedBounds.Contains(at.X, at.Y);
+        if (_selectingField is not null)
+        {
+            if (Player.SettingsPainter?.EditCaretAt(at, _selectingFieldBounds, preferFocused: true) is { } caret)
+                _selectingField.Place(caret, extend: true);
+            return true;
+        }
         if (_dragging is { Slider: { } slider, Track: { } track }) slider.SetFraction((at.X - track.X) / track.Width);
         else if (_thumbGrab is not null) DragScrollBar(at);
 
@@ -1623,8 +1668,31 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The button's release ends a slider's, the scroll bar's or the window's drag; true when one was dragged. Without a position a pressed button
-    /// does not act.
+    /// A press inside a settings <see cref="TextField"/>: places the caret for a drag selection, or on a second press soon after selects the word
+    /// there.
+    /// </summary>
+    internal void PressTextField(TextField field, UiRect bounds, Vector2 at)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool twice = _lastFieldPress is { } last && ReferenceEquals(last.Field, field)
+            && System.Diagnostics.Stopwatch.GetElapsedTime(last.At, now).TotalSeconds < FieldDoubleClickSeconds;
+        _lastFieldPress = twice ? null : (field, now);
+        if (Player.SettingsPainter?.EditCaretAt(at, bounds, preferFocused: false) is not { } index) return;
+
+        if (twice)
+        {
+            field.SelectWord(index);
+            return;
+        }
+
+        field.Place(index);
+        _selectingField = field;
+        _selectingFieldBounds = bounds;
+    }
+
+    /// <summary>
+    /// The button's release ends a slider's, text selection's, the scroll bar's or the window's drag; true when one was dragged. Without a position
+    /// a pressed button does not act.
     /// </summary>
     public bool MouseUp() => MouseUp(Pointer, null);
 
@@ -1634,7 +1702,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     public bool MouseUp(Vector2 at, MouseButton? button)
     {
-        bool had = _dragging is not null || _thumbGrab is not null || Window.EndDrag();
+        bool had = _selectingField is not null || _dragging is not null || _thumbGrab is not null || Window.EndDrag();
+        _selectingField = null;
+        _selectingFieldBounds = null;
         _dragging = null;
         _thumbGrab = null;
         PointerDown = false;
@@ -1779,7 +1849,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         if (!Modal) return false;
         _heldModifiers = InputBindings.Modifiers(ctrl, shift, alt);
-        if (PresetNaming.Open) return PresetNaming.OnKey(key);
+        if (PresetNaming.Open) return PresetNaming.OnKey(key, shift, ctrl);
         if (Search.Focused) return Search.OnKey(key, shift, ctrl);
         if (ModsPage.FilterFocused) return ModsPage.OnFilterKey(key, shift, ctrl);
         if (TextEdit.Editing is not null) return TextEdit.OnKey(key, shift, ctrl);

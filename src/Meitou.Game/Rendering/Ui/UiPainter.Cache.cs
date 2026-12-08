@@ -94,7 +94,7 @@ public sealed partial class UiPainter
         /// <summary>
         /// The edit boxes the control laid out.
         /// </summary>
-        public (UiRect Box, DebugOverlay Font, float Scale, float X, string Text)[] Edits = [];
+        public EditBoxLayout[] Edits = [];
     }
 
     /// <summary>

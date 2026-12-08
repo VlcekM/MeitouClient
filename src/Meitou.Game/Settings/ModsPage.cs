@@ -86,6 +86,11 @@ sealed class ModsPage(SettingsMenu menu)
     internal bool FilterFocused;
 
     /// <summary>
+    /// Where the mod filter box was last drawn.
+    /// </summary>
+    UiRect _filterBounds;
+
+    /// <summary>
     /// How far the text area is scrolled, in the menu's units.
     /// </summary>
     internal float ModsDetailScroll;
@@ -105,14 +110,26 @@ sealed class ModsPage(SettingsMenu menu)
     #region Filter input
 
     /// <summary>
-    /// Focuses the mod filter box with its text selected.
+    /// If the Mods page is open and <paramref name="at"/> is inside the filter box, focuses it and places the caret there for a drag selection;
+    /// false otherwise.
     /// </summary>
-    internal void BeginFilter()
+    internal bool PressFilterIfHit(Vector2 at)
+    {
+        if (menu.Page != SettingsMenu.ModsPageIndex || menu.Search.Active || !_filterBounds.Contains(at.X, at.Y)) return false;
+
+        PressFilter(at);
+        return true;
+    }
+
+    /// <summary>
+    /// Focuses the mod filter box on a pointer press at <paramref name="at"/>, placing the caret there for a drag selection.
+    /// </summary>
+    void PressFilter(Vector2 at)
     {
         FilterFocused = true;
-        _filter.SelectAll();
         menu.ActiveChoice = null;
         menu.Focus = -1;
+        menu.PressTextField(_filter, _filterBounds, at);
     }
 
     /// <summary>
@@ -295,28 +312,27 @@ sealed class ModsPage(SettingsMenu menu)
     void DrawFilterBox()
     {
         var canvas = menu.Canvas;
-        var box = canvas.C(0, ToolbarTop, 240, 22);
+        var box = _filterBounds = canvas.C(0, ToolbarTop, 240, 22);
         bool lit = FilterFocused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
         canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
         canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale },
             SettingsCanvas.Brass with { W = lit ? 0.9f : 0.45f });
-        menu.Hits.Add(new(box, BeginFilter, Label: "Filter mods"));
+        menu.Hits.Add(new(box, () => PressFilter(menu.Pointer), Label: "Filter mods"));
 
         var textAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - 14 * menu.Scale };
-        if (FilterFocused) DrawFilterEdit(textAt);
-        else if (_filter.Text.Length > 0) canvas.Text(_filter.Text, textAt, 13.5f, SettingsCanvas.LightInk, translate: false);
+        if (FilterFocused || _filter.Text.Length > 0) DrawFilterEdit(textAt);
         else canvas.Text("Filter mods", textAt, 13.5f, SettingsCanvas.MutedInk);
     }
 
     /// <summary>
-    /// The focused mod filter box's text, caret and selection.
+    /// The mod filter box's text, and while focused its caret and selection.
     /// </summary>
     void DrawFilterEdit(UiRect at)
     {
         menu.Controls.Add(new("mods-filter", "EditBox", at, _filter.Text, "", "", true,
             new Dictionary<string, string>
             {
-                ["Focused"] = "true",
+                ["Focused"] = FilterFocused ? "true" : "false",
                 ["TextAlign"] = "Left VCenter",
                 ["FontPixels"] = menu.Canvas.FontPixels(13.5f).ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _filter.Caret.ToString(CultureInfo.InvariantCulture),

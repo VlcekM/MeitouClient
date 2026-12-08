@@ -375,13 +375,19 @@ public static partial class MyGuiPresentation
         string caption = bindings.Coded(w.Name) ?? PartText(bindings, props) ?? Loc.TrCaption(layoutCaption);
         if (props.TryGetValue("CaptionOwner", out string? owner))
         {
-            caption = bindings.Coded(owner) ?? Loc.TrCaption(layout.Find(owner)?.Properties.GetValueOrDefault("Caption") ?? "");
+            var ownerWidget = layout.Find(owner);
+            caption = bindings.Coded(owner) ?? Loc.TrCaption(ownerWidget?.Properties.GetValueOrDefault("Caption") ?? "");
             // An EditBox's WordWrap is its text's, which the template's client draws.
             if (!props.ContainsKey("WordWrap") && OwnerProperty(layout, bindings, owner, "WordWrap") is { } wrap)
                 props["WordWrap"] = wrap;
             // So is its TextAlign (MyGUI EditBox::setTextAlign aligns the client's text): the editor's NameText is centred.
-            if (OwnerProperty(layout, bindings, owner, "TextAlign") is { } textAlign && layout.Find(owner)?.Type == "EditBox")
-                props["TextAlign"] = textAlign;
+            if (ownerWidget?.Type == "EditBox")
+            {
+                if (OwnerProperty(layout, bindings, owner, "TextAlign") is { } textAlign)
+                    props["TextAlign"] = textAlign;
+                if (OwnerProperty(layout, bindings, owner, "Static") != "true")
+                    props["EditCaption"] = "true";
+            }
         }
 
         // A TabItem's caption is its tab button's, never drawn on the page.

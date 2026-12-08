@@ -49,6 +49,36 @@ sealed class TextField(int maxLength)
     }
 
     /// <summary>
+    /// Puts the caret at <paramref name="index"/> (clamped), keeping the selection's other end when <paramref name="extend"/> (a pointer drag),
+    /// else clearing it (a click).
+    /// </summary>
+    internal void Place(int index, bool extend = false)
+    {
+        Caret = Math.Clamp(index, 0, Text.Length);
+        if (!extend) Anchor = Caret;
+    }
+
+    /// <summary>
+    /// A double click at <paramref name="index"/>: selects the run of characters around it up to the nearest ASCII space or punctuation on each
+    /// side, the caret at its end; on a break character the selection is empty.
+    /// </summary>
+    internal void SelectWord(int index)
+    {
+        int start = Math.Clamp(index, 0, Text.Length);
+        int end = start;
+        while (start > 0 && !IsWordBreak(Text[start - 1])) start--;
+        while (end < Text.Length && !IsWordBreak(Text[end])) end++;
+
+        Anchor = start;
+        Caret = end;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> ends a double-clicked word (ASCII whitespace or punctuation).
+    /// </summary>
+    static bool IsWordBreak(char c) => c is >= '\t' and <= '\r' or ' ' || c is > ' ' and < '\x7f' && !char.IsAsciiLetterOrDigit(c);
+
+    /// <summary>
     /// Replaces the selection with <paramref name="value"/> (control characters dropped); false when the text would be too long.
     /// </summary>
     internal bool Insert(string value)

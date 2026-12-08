@@ -25,6 +25,11 @@ sealed class SettingsSearch(SettingsMenu menu)
     internal bool Focused;
 
     /// <summary>
+    /// Where the search box was last drawn.
+    /// </summary>
+    UiRect _boxBounds;
+
+    /// <summary>
     /// The text typed.
     /// </summary>
     internal string Query => _field.Text;
@@ -45,6 +50,29 @@ sealed class SettingsSearch(SettingsMenu menu)
         menu.ActiveChoice = null;
         menu.Focus = -1;
         return true;
+    }
+
+    /// <summary>
+    /// If <paramref name="at"/> is inside the search box, focuses it and places the caret there for a drag selection; false otherwise.
+    /// </summary>
+    internal bool PressIfHit(Vector2 at)
+    {
+        if (!_boxBounds.Contains(at.X, at.Y)) return false;
+
+        Press(at);
+        return true;
+    }
+
+    /// <summary>
+    /// Focuses the box on a pointer press at <paramref name="at"/>, placing the caret there for a drag selection.
+    /// </summary>
+    void Press(Vector2 at)
+    {
+        Focused = true;
+        menu.ModsPage.FilterFocused = false;
+        menu.ActiveChoice = null;
+        menu.Focus = -1;
+        menu.PressTextField(_field, _boxBounds, at);
     }
 
     /// <summary>
@@ -261,7 +289,7 @@ sealed class SettingsSearch(SettingsMenu menu)
     {
         var canvas = menu.Canvas;
         var (boxX, boxW) = menu.Window.SearchBoxSlot();
-        var box = canvas.R(boxX, 7, boxW, 22);
+        var box = _boxBounds = canvas.R(boxX, 7, boxW, 22);
         bool lit = Focused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
         canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.94f));
         float line = MathF.Max(1, MathF.Round(menu.Scale));
@@ -270,12 +298,11 @@ sealed class SettingsSearch(SettingsMenu menu)
         canvas.Rect(box with { Y = box.Y + box.Height - line, Height = line }, rim);
         canvas.Rect(box with { Width = line }, rim);
         canvas.Rect(box with { X = box.X + box.Width - line, Width = line }, rim);
-        menu.Hits.Add(new(box, () => Begin(), Label: "Search"));
+        menu.Hits.Add(new(box, () => Press(menu.Pointer), Label: "Search"));
 
         bool showHint = !Focused && Query.Length == 0 && boxW >= 170;
         var textAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - (showHint ? 48 : 14) * menu.Scale };
-        if (Focused) DrawEdit(textAt);
-        else if (Query.Length > 0) canvas.Text(Query, textAt, 13, SettingsCanvas.LightInk, translate: false);
+        if (Focused || Query.Length > 0) DrawEdit(textAt);
         else canvas.Text("Search settings", textAt, 13, SettingsCanvas.MutedInk);
 
         if (showHint)
@@ -292,14 +319,14 @@ sealed class SettingsSearch(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The focused box's text, caret and selection.
+    /// The box's text, and while focused its caret and selection.
     /// </summary>
     void DrawEdit(UiRect at)
     {
         menu.Controls.Add(new("settings-search", "EditBox", at, Query, "", "", true,
             new Dictionary<string, string>
             {
-                ["Focused"] = "true",
+                ["Focused"] = Focused ? "true" : "false",
                 ["TextAlign"] = "Left VCenter",
                 ["FontPixels"] = menu.Canvas.FontPixels(13).ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _field.Caret.ToString(CultureInfo.InvariantCulture),

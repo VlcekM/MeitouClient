@@ -62,6 +62,11 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     bool _selecting;
 
     /// <summary>
+    /// The bounds of the edit box being drag-selected, for resolving a pointer move before the next focused draw.
+    /// </summary>
+    UiRect? _selectingBounds;
+
+    /// <summary>
     /// The last list line clicked and when, for the double click that accepts it; the window a double click has (the system's default, 500 ms).
     /// </summary>
     (string Screen, string List, int Line, long At)? _lastListClick;
@@ -93,10 +98,16 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     public Func<string, bool>? PassThrough { get; set; }
 
     /// <summary>
-    /// The text index under the pointer in the one-line edit box the renderer last drew there (null: none); a press places the caret, a drag selects
+    /// The text index under the pointer in the edit box the renderer last drew there (null: none); a press places the caret, a drag selects
     /// (Meitou: MyGUI does both).
     /// </summary>
     public Func<Vector2, int?>? CaretAt { get; set; }
+
+    /// <summary>
+    /// Like <see cref="CaretAt"/>, with the pressed box's bounds (for border clicks) and a flag to track the focused box outside its bounds while
+    /// dragging.
+    /// </summary>
+    internal Func<Vector2, UiRect?, bool, int?>? CaretAtBox { get; set; }
 
     /// <summary>
     /// Optional predicate of open screen IDs rendered natively outside MyGUI so <see cref="Arrange"/> omits them from layout and hit-testing.
@@ -595,8 +606,8 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
         bool twice = _lastEditPress is { } last && last.Screen == id && last.Widget == c.Name
             && System.Diagnostics.Stopwatch.GetElapsedTime(last.At, now).TotalSeconds < EditDoubleClickSeconds;
         _lastEditPress = twice ? null : (id, c.Name, now);
-        if (!twice || _focus != (id, c.Name)) FocusEdit(id, c);
-        if (CaretAt?.Invoke(p) is not { } at) return;
+        if (_focus != (id, c.Name) || _edit is null) FocusEdit(id, c);
+        if (ResolveCaret(p, c.Bounds, preferFocused: false) is not { } at) return;
 
         if (twice)
         {
@@ -606,7 +617,14 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
 
         _edit!.Place(at);
         _selecting = true;
+        _selectingBounds = c.Bounds;
     }
+
+    /// <summary>
+    /// Resolves the caret index at <paramref name="p"/> through <see cref="CaretAtBox"/> when set, else <see cref="CaretAt"/>.
+    /// </summary>
+    int? ResolveCaret(Vector2 p, UiRect? within, bool preferFocused) =>
+        CaretAtBox is { } box ? box(p, within, preferFocused) : CaretAt?.Invoke(p);
 
     /// <summary>
     /// A press on the window's own chrome: a list line (<c>mygui:list:</c>) is picked at once (MyGUI's ListBox selects on the press); close, pin
@@ -703,7 +721,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     /// </summary>
     public bool PointerMove(Vector2 p)
     {
-        if (_selecting && _edit is not null && CaretAt?.Invoke(p) is { } at)
+        if (_selecting && _edit is not null && ResolveCaret(p, _selectingBounds, preferFocused: true) is { } at)
         {
             _edit.Place(at, extend: true);
             return true;
@@ -723,6 +741,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     {
         _drag = null;
         _selecting = false;
+        _selectingBounds = null;
         _pressedButton = null;
         ReleaseWidget();
     }
