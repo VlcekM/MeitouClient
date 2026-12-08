@@ -7,8 +7,8 @@ consumes such a table in iteration order, Meitou reproduces that order (`Meitou.
 
 - String keys (`boost::hash<std::string>`, the pre-1.56 combine seed ^= c + 0x9e3779b9 + (seed << 6) + (seed >> 2) over the bytes;
   **Observed**: the exe has that constant and not the later 0xc6a4a7935bd1e995) then the same bucket policy. The records of a type are such a map
-  (GameDataContainer +0x90, KenshiLib `gamedataCatSID`, filled in load order; listed by `FUN_1406c0420`), so "first in list order" ties among
-  records follow it (`AnimationLibrary.CombatGuard`).
+  (GameDataContainer +0x90, KenshiLib `gamedataCatSID`, filled in load order; listed by `FUN_1406c0420`; Meitou `GameDatabase.OfTypeInGameOrder`),
+  so "first in list order" ties among records follow it (`AnimationLibrary.CombatGuard`), as does the editor's Idle stance list.
 - Integer keys hash to themselves, then Thomas Wang's 64-bit mix (`mix64`); the bucket is `mix64(key) & (count - 1)`. Constructors set a count
   of 16 and a maximum load factor of 1.
 - The nodes form one list that iteration walks. An insert into an empty bucket puts the node first in the list; into a used bucket, first in that

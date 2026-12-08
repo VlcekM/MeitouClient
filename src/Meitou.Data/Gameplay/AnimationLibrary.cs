@@ -97,7 +97,7 @@ public sealed class AnimationLibrary
     readonly List<AnimationDefinition> _all;
 
     /// <summary>
-    /// An ANIMATION record's string id to its place in the original's list order.
+    /// An ANIMATION record's string id to its place in the original's list order (<see cref="GameDatabase.OfTypeInGameOrder"/>).
     /// </summary>
     readonly Dictionary<string, int> _dataOrder = new(StringComparer.Ordinal);
 
@@ -196,12 +196,9 @@ public sealed class AnimationLibrary
                 .OrderBy(r => r.StringId, StringComparer.Ordinal)
                 .Select(r => AnimationDefinition.From(r) with { StumbleCategory = r.GetInt("category"), Category = WeatherCategory })));
         library.BuildAnimals(db);
-        // The order the original lists ANIMATION records in: its per-type map of records by string id (GameDataContainer +0x90), a boost hash map
-        // filled in load order.
         int rank = 0;
-        var animationIds = db.OfType(FcsRecordType.Animation).Select(r => r.StringId);
-        foreach (var id in BoostHashOrder.Of(animationIds, BoostHashOrder.StringHash))
-            library._dataOrder[id] = rank++;
+        foreach (var record in db.OfTypeInGameOrder(FcsRecordType.Animation))
+            library._dataOrder[record.StringId] = rank++;
         return library;
     }
 

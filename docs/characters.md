@@ -378,11 +378,13 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   "None" (if more than one entry), hair colour multi-slider `Hair Colour` / `Hair Saturation` / `Hair Brightness` 0..100. No Personality tab, no
   Age. Plain ranges store the integer as the float key; target ranges store value x 0.01 in `target`, a negative value x -0.01 in
   `target_opposite` (the editor shows the reverse). Meitou: women get no beard list (generator rule).
-- **Idle stance**: slider 1..n over a list built once (`FUN_14007d480`, from the idle list of `FUN_1405bbd40`): ANIMATION records in data
-  order that are `idle`, not `disabled`, `weather type` < 1, `layer` not `overlay`, `has weapon L` and `R` both 0, not `crouched`. Writes
-  the record name to `idle stance` (`FUN_1405eaa30`); a stance not in the list shows as 1. **Verified** by probe on base data: 8 stances
-  (`idle_stand_relax`, `stand 1`, `idle_stand_guard`, `idle_stand_timid`, `idle_stand_confident`, `idle_stand_normal`, `idle_stand_stiff`,
-  `squat`), so the default `idle_stand_normal` is 6, as the original's screen shows. RANDOMISE never rolls it (**Verified**: no randomiser writes it).
+- **Idle stance**: slider 1..n over a list built once (`FUN_14007d480`, from the idle list of `FUN_1405bbd40`): ANIMATION records in the
+  original's list order (`FUN_1406c0420`: the per-type map by string id, [boost-unordered](formats/boost-unordered.md)), not data order, that
+  are `idle`, not `disabled`, `weather type` < 1, `layer` not `overlay`, `has weapon L` and `R` both 0, not `crouched`. Writes
+  the record name to `idle stance` (`FUN_1405eaa30`); a stance not in the list shows as 1. On base data that is 8 stances: `squat`,
+  `idle_stand_stiff`, `idle_stand_normal`, `idle_stand_confident`, `idle_stand_timid`, `idle_stand_guard`, `stand 1`, `idle_stand_relax`
+  (the reverse of data order), so the default `idle_stand_normal` is 3. **Observed**: the original's editor (new-game Wanderer, BODY tab,
+  stepped 1 to 8) shows the squat first and the foot-forward guard pose sixth. RANDOMISE never rolls it (**Verified**: no randomiser writes it).
   The stance clips are 1-frame poses (0.033 s, two keys) with `play speed` 0 (`squat` 0.01), **Verified** by probe on base data; looped at
   real time they flicker between the keys. The preview plays the chosen stance at its `play speed`, cross-faded at `animation blend rate`
   (Meitou: `PlayerInterface.EditorIdle`, `EditorStances.EditorStancePoses`; the original's fade is **Observed** smooth). In the

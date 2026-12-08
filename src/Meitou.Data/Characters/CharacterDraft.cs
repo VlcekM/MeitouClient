@@ -306,10 +306,10 @@ public sealed class CharacterDraft
 
     /// <summary>
     /// The choices of the Idle stance slider (the original's list, <c>FUN_14007d480</c> and <c>FUN_1405bbd40</c>, <b>Observed</b>): the record names
-    /// of the ANIMATIONs, in data order, that are <c>idle</c>, not <c>disabled</c>, of no <c>weather type</c>, not on the <c>overlay</c> layer, with
-    /// no weapon in either hand and not <c>crouched</c>.
+    /// of the ANIMATIONs, in the original's list order (<see cref="GameDatabase.OfTypeInGameOrder"/>), that are <c>idle</c>, not <c>disabled</c>, of
+    /// no <c>weather type</c>, not on the <c>overlay</c> layer, with no weapon in either hand and not <c>crouched</c>.
     /// </summary>
-    public IReadOnlyList<string> IdleStances => _idleStances ??= [.. _db.OfType(FcsRecordType.Animation)
+    public IReadOnlyList<string> IdleStances => _idleStances ??= [.. _db.OfTypeInGameOrder(FcsRecordType.Animation)
         .Where(a => a.GetBool("idle") && !a.GetBool("disabled") && a.GetInt("weather type") < 1 && a.GetString("layer", "") != "overlay"
             && a.GetInt("has weapon L") == 0 && a.GetInt("has weapon R") == 0 && !a.GetBool("crouched"))
         .Select(a => a.Name)];
