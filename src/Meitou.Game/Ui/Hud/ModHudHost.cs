@@ -455,7 +455,7 @@ internal sealed class ModHudHost
             float x = MathF.Round((viewportW - w) * 0.5f + panel.DragOffset.X * baseScale);
             float y = MathF.Round((viewportH - h) * 0.5f + panel.DragOffset.Y * baseScale);
             var winR = new UiRect(x, y, w, h);
-            canvas.Input.RegisterHitArea(winR);
+            canvas.Input.RegisterOverlayHitArea(winR);
 
             float headH = 34f * baseScale;
             var headR = new UiRect(x, y, w, headH);

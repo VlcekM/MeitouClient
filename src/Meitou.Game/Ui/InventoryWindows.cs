@@ -487,6 +487,7 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         if (!RotateItems || !player.UiVisible || player.FaithfulScreens.HasModal) return false;
         if (Held is { } held) return RotateHeldItem(held);
+        if (player.OverPopupOverlay(p)) return false;
         if (player.FaithfulScreens.HitTest(p) is not { } picked || !picked.Control.Enabled) return false;
         if (!picked.Control.Properties.TryGetValue("InventoryItem", out var index)) return false;
 

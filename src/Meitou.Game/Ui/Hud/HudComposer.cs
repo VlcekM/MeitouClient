@@ -245,7 +245,7 @@ internal sealed class HudComposer : IDisposable
         _lastTimestamp = now;
         _motion.Step(dt);
 
-        bool blockedByWindow = EditOverlay.Active || player.FaithfulScreens.Contains(player.Mouse);
+        bool blockedByWindow = EditOverlay.Active || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
         _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
 
@@ -321,6 +321,7 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale,
             cmd => player.Say(cmd));
 
+        _input.BlockedByWindow = EditOverlay.Active;
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
@@ -369,6 +370,12 @@ internal sealed class HudComposer : IDisposable
 
     /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock or panel.</summary>
     public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p);
+
+    /// <summary>Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels or HUD Edit Mode).</summary>
+    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _input.ContainsOverlay(p);
+
+    /// <summary>Commits any active inline label edit so an outside click on another window releases keyboard focus.</summary>
+    public void CommitEdit() => _input.CommitEdit();
 
     /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>
