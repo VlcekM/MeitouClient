@@ -392,6 +392,11 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public void CommitEdit() => _input.CommitEdit();
 
+    /// <summary>
+    /// The squad dock member whose portrait is under screen point <paramref name="p"/>; null over none.
+    /// </summary>
+    public Simulation.CharacterId? SquadMemberAt(Vector2 p) => _squad.MemberAt(p);
+
     /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>
         _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active);
