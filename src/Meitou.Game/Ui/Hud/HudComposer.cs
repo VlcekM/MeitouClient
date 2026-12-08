@@ -155,6 +155,11 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public UiRect HoveredRect => _input.HoveredRect;
 
+    /// <summary>
+    /// Screen rectangles of all native HUD docks and overlay panels drawn last frame (for non-overlapping tooltip placement).
+    /// </summary>
+    public IReadOnlyList<UiRect> DockBounds => _input.HitRects;
+
     #endregion
 
     #region Construction

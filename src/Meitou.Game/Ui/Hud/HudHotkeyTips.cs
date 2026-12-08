@@ -1,7 +1,6 @@
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
-using Meitou.Localisation;
 
 namespace Meitou.Game.Ui.Hud;
 
@@ -12,9 +11,9 @@ namespace Meitou.Game.Ui.Hud;
 internal static class HudHotkeyTips
 {
     /// <summary>
-    /// Returns <paramref name="label"/> with the current keybindings for <paramref name="action"/> appended via <c>Loc.Tr("{1} ({2})", ...)</c>,
-    /// or <c>null</c> when the pointer is not hovering <paramref name="rect"/> (so unhovered controls allocate nothing).
-    /// When <paramref name="action"/> has no bindings, returns <paramref name="label"/> unchanged (or <c>null</c> when
+    /// Returns <paramref name="label"/> with the current keybindings for <paramref name="action"/> formatted as a distinct right-aligned
+    /// accent-coloured shortcut column, or <c>null</c> when the pointer is not hovering <paramref name="rect"/> (so unhovered controls allocate
+    /// nothing). When <paramref name="action"/> has no bindings, returns <paramref name="label"/> styled as a title (or <c>null</c> when
     /// <paramref name="onlyWhenBound"/> is true).
     /// </summary>
     public static string? For(KitCanvas canvas, UiRect rect, PlayerInterface player, string label, InputAction action, bool onlyWhenBound = false)
@@ -24,12 +23,13 @@ internal static class HudHotkeyTips
     }
 
     /// <summary>
-    /// Formats <paramref name="label"/> with the current keybindings for <paramref name="action"/> from <paramref name="bindings"/>.
+    /// Formats <paramref name="label"/> with the current keybindings for <paramref name="action"/> from <paramref name="bindings"/>:
+    /// control name in the title tone on the left, separated by a tab from the bracketed shortcut in the brass accent tone.
     /// </summary>
     internal static string? Format(InputBindings bindings, string label, InputAction action, bool onlyWhenBound = false)
     {
         string keys = bindings.Format(action);
-        if (keys.Length == 0) return onlyWhenBound ? null : label;
-        return Loc.Tr("{1} ({2})", label, keys);
+        if (keys.Length == 0) return onlyWhenBound ? null : TooltipRuntime.TitleTag + label;
+        return string.Concat(TooltipRuntime.TitleTag, label, "\t", TooltipRuntime.CyanTag, "[", keys, "]");
     }
 }

@@ -23,6 +23,11 @@ internal sealed class KitInput
     readonly List<UiRect> _hitRects = new(16);
 
     /// <summary>
+    /// Interactive dock and panel rectangles registered this frame (for non-overlapping tooltip placement).
+    /// </summary>
+    public IReadOnlyList<UiRect> HitRects => _hitRects;
+
+    /// <summary>
     /// Floating overlay panel rectangles drawn above <c>FaithfulScreens</c> and <see cref="UiOverlayLayer.Popup"/> overlays.
     /// </summary>
     readonly List<UiRect> _overlayHitRects = new(4);
@@ -209,6 +214,7 @@ internal sealed class KitInput
         _focusOrder.Clear();
         HoveredId = 0;
         HoveredTooltip = null;
+        HoveredRect = default;
         PointerOverKit = false;
     }
 
@@ -405,6 +411,16 @@ internal sealed class KitInput
     /// The one way to test whether the pointer hovers <paramref name="rect"/> without a blocking window above it.
     /// </summary>
     public bool Hovers(UiRect rect) => !BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y);
+
+    /// <summary>
+    /// Records a hovered tooltip and its anchoring widget rectangle.
+    /// </summary>
+    public void SetTooltip(UiRect rect, string? tooltip)
+    {
+        if (string.IsNullOrEmpty(tooltip)) return;
+        HoveredRect = rect;
+        HoveredTooltip = tooltip;
+    }
 
     /// <summary>
     /// Evaluates hover, press, click, double-click, and right-click state for a widget at <paramref name="rect"/>.

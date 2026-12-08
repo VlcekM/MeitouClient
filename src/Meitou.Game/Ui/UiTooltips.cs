@@ -275,7 +275,15 @@ public static class UiTooltips
     /// Lays out a tooltip, optionally using compact vertical padding (<paramref name="compact"/>) for Meitou's sleek tooltip plate.
     /// </summary>
     public static TooltipLayout Arrange(IReadOnlyList<TooltipLine> lines, TooltipKind kind, int screenWidth, int screenHeight, Vector2 pointer,
-        UiRect? anchor, Func<string, float, Vector2> measure, float interfaceScale, bool compact)
+        UiRect? anchor, Func<string, float, Vector2> measure, float interfaceScale, bool compact) =>
+        Arrange(lines, kind, screenWidth, screenHeight, pointer, anchor, measure, interfaceScale, compact, avoidRects: null);
+
+    /// <summary>
+    /// Lays out a tooltip, optionally using compact vertical padding (<paramref name="compact"/>) and placing floating tooltips clear of
+    /// <paramref name="avoidRects"/> (HUD docks and panels).
+    /// </summary>
+    public static TooltipLayout Arrange(IReadOnlyList<TooltipLine> lines, TooltipKind kind, int screenWidth, int screenHeight, Vector2 pointer,
+        UiRect? anchor, Func<string, float, Vector2> measure, float interfaceScale, bool compact, IReadOnlyList<UiRect>? avoidRects)
     {
         float scale = screenHeight / 1080f * interfaceScale;
         var (widgetWidth, widgetHeight) = WidgetSize(kind, screenWidth, screenHeight, anchor);
@@ -315,7 +323,9 @@ public static class UiTooltips
             panelHeight = Math.Max(panelHeight + fixedAnchor.Height - widgetHeight, fixedAnchor.Height);
         if (kind == TooltipKind.Static && anchor is { } staticAnchor) panelHeight = staticAnchor.Height;
 
-        var (x, top) = Place(kind, anchor, pointer, width, panelHeight, screenWidth);
+        var (x, top) = kind == TooltipKind.Floating && avoidRects is { Count: > 0 }
+            ? PlaceAvoidingObstacles(anchor, pointer, width, panelHeight, screenWidth, screenHeight, MathF.Round(8f * scale), avoidRects)
+            : Place(kind, anchor, pointer, width, panelHeight, screenWidth);
         x = Math.Clamp(x, 0, Math.Max(0, screenWidth - width));
         top = Math.Clamp(top, 0, Math.Max(0, screenHeight - panelHeight));
         var placedRows = rows.Select(r => new TooltipRow(new(x + r.Area.X, top + r.Area.Y, r.Area.Width, r.Area.Height))).ToArray();
@@ -341,17 +351,20 @@ public static class UiTooltips
     }
 
     /// <summary>
-    /// The widest row: its key and value texts wrapped to <paramref name="wrap"/>, plus two offsets (a paragraph row counts none).
+    /// The widest row: its key and value texts wrapped to <paramref name="wrap"/>, plus a column gap when both are present and two side offsets
+    /// (a paragraph row counts none).
     /// </summary>
     static float Widest(IReadOnlyList<TooltipLine> lines, Func<string, float, Vector2> measure, float wrap, float offset)
     {
-        var sizes = new (Vector2 Key, Vector2 Value)[lines.Count];
         float widest = 0;
         for (int i = 0; i < lines.Count; i++)
         {
-            sizes[i] = lines[i].Paragraph ? default
-                : (measure(lines[i].Key, wrap), lines[i].Whole.Length > 0 ? measure(lines[i].Whole, wrap) : default);
-            widest = Math.Max(widest, sizes[i].Key.X + sizes[i].Value.X + 2 * offset);
+            if (lines[i].Paragraph) continue;
+
+            float keyW = measure(lines[i].Key, wrap).X;
+            float valW = lines[i].Whole.Length > 0 ? measure(lines[i].Whole, wrap).X : 0;
+            float colGap = keyW > 0 && valW > 0 ? offset : 0;
+            widest = Math.Max(widest, keyW + colGap + valW + 2 * offset);
         }
 
         return widest;
@@ -382,6 +395,130 @@ public static class UiTooltips
         }
 
         return (x, top);
+    }
+
+    /// <summary>
+    /// Places a floating tooltip outside its containing dock and clear of all <paramref name="obstacles"/>, choosing the closest zero-overlap
+    /// position to the hovered widget or pointer.
+    /// </summary>
+    static (float X, float Top) PlaceAvoidingObstacles(UiRect? anchor, Vector2 pointer, float width, float height, int screenWidth,
+        int screenHeight, float gap, IReadOnlyList<UiRect> obstacles)
+    {
+        bool hasAnchor = anchor is { Width: > 0, Height: > 0 };
+        float refX = hasAnchor ? anchor!.Value.X + anchor.Value.Width * 0.5f : pointer.X;
+        float refY = hasAnchor ? anchor!.Value.Y + anchor.Value.Height * 0.5f : pointer.Y;
+        var host = ContainingObstacle(anchor, pointer, obstacles);
+
+        float bestX = 0, bestY = 0;
+        float bestHard = float.MaxValue, bestPad = float.MaxValue, bestDist = float.MaxValue;
+
+        void Try(float cx, float cy, bool pushClear)
+        {
+            float x = Math.Clamp(cx, gap, Math.Max(gap, screenWidth - gap - width));
+            float y = Math.Clamp(cy, gap, Math.Max(gap, screenHeight - gap - height));
+            var cand = new UiRect(x, y, width, height);
+
+            float hard = 0, pad = 0;
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                var o = obstacles[i];
+                float h = OverlapArea(cand, o);
+                hard += h;
+                pad += OverlapArea(cand, new(o.X - gap, o.Y - gap, o.Width + 2 * gap, o.Height + 2 * gap));
+
+                if (pushClear && h > 0)
+                {
+                    Try(x, o.Y - gap - height, false);
+                    Try(x, o.Y + o.Height + gap, false);
+                    Try(o.X - gap - width, y, false);
+                    Try(o.X + o.Width + gap, y, false);
+                }
+            }
+
+            float dist = DistanceSqToRect(cand, refX, refY);
+            if (hard < bestHard - 0.5f
+                || (MathF.Abs(hard - bestHard) <= 0.5f && pad < bestPad - 0.5f)
+                || (MathF.Abs(hard - bestHard) <= 0.5f && MathF.Abs(pad - bestPad) <= 0.5f && dist < bestDist))
+            {
+                (bestX, bestY, bestHard, bestPad, bestDist) = (x, y, hard, pad, dist);
+            }
+        }
+
+        // Above and below the host dock, centered on the hovered control or aligned to the host's sides.
+        float aboveY = host.Y - gap - height;
+        float belowY = host.Y + host.Height + gap;
+        Try(refX - width * 0.5f, aboveY, true);
+        Try(host.X, aboveY, true);
+        Try(host.X + host.Width - width, aboveY, true);
+        Try(refX - width * 0.5f, belowY, true);
+        Try(host.X, belowY, true);
+        Try(host.X + host.Width - width, belowY, true);
+
+        // Left and right of the host dock, centered on the hovered control or aligned to the host's top/bottom.
+        float leftX = host.X - gap - width;
+        float rightX = host.X + host.Width + gap;
+        Try(leftX, refY - height * 0.5f, true);
+        Try(leftX, host.Y, true);
+        Try(leftX, host.Y + host.Height - height, true);
+        Try(rightX, refY - height * 0.5f, true);
+        Try(rightX, host.Y, true);
+        Try(rightX, host.Y + host.Height - height, true);
+
+        return (bestX, bestY);
+    }
+
+    /// <summary>
+    /// Union of all obstacles containing <paramref name="pointer"/> or intersecting <paramref name="anchor"/>, falling back to
+    /// <paramref name="anchor"/> or a point rectangle at <paramref name="pointer"/>.
+    /// </summary>
+    static UiRect ContainingObstacle(UiRect? anchor, Vector2 pointer, IReadOnlyList<UiRect> obstacles)
+    {
+        bool found = false;
+        float minX = 0, minY = 0, maxX = 0, maxY = 0;
+
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            var o = obstacles[i];
+            bool hit = o.Contains(pointer.X, pointer.Y) || (anchor is { Width: > 0, Height: > 0 } a && OverlapArea(a, o) > 0);
+            if (!hit) continue;
+
+            if (!found)
+            {
+                (minX, minY, maxX, maxY, found) = (o.X, o.Y, o.X + o.Width, o.Y + o.Height, true);
+            }
+            else
+            {
+                minX = MathF.Min(minX, o.X);
+                minY = MathF.Min(minY, o.Y);
+                maxX = MathF.Max(maxX, o.X + o.Width);
+                maxY = MathF.Max(maxY, o.Y + o.Height);
+            }
+        }
+
+        if (found) return new(minX, minY, maxX - minX, maxY - minY);
+        return anchor is { Width: > 0, Height: > 0 } rect ? rect : new(pointer.X, pointer.Y, 0, 0);
+    }
+
+    /// <summary>
+    /// Area of the intersection between <paramref name="a"/> and <paramref name="b"/> (0 when disjoint).
+    /// </summary>
+    static float OverlapArea(UiRect a, UiRect b)
+    {
+        float x = MathF.Min(a.X + a.Width, b.X + b.Width) - MathF.Max(a.X, b.X);
+        if (x <= 0) return 0;
+
+        float y = MathF.Min(a.Y + a.Height, b.Y + b.Height) - MathF.Max(a.Y, b.Y);
+        return y <= 0 ? 0 : x * y;
+    }
+
+    /// <summary>
+    /// Squared Euclidean distance from (<paramref name="px"/>, <paramref name="py"/>) to the nearest point of <paramref name="r"/>.
+    /// </summary>
+    static float DistanceSqToRect(UiRect r, float px, float py)
+    {
+        float dx = Math.Clamp(px, r.X, r.X + r.Width) - px;
+        float dy = Math.Clamp(py, r.Y, r.Y + r.Height) - py;
+        return dx * dx + dy * dy;
     }
 
     #endregion

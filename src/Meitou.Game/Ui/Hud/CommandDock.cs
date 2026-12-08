@@ -427,7 +427,7 @@ internal sealed class CommandDock
     {
         canvas.Renderer.Rect(runR, UiTokens.Rgba(10, 8, 7, 0.58f), 4f * s, canvas.Tokens.Main with { W = 0.15f }, 1f);
         string? runTip = HudHotkeyTips.For(canvas, runR, player, Loc.Tr("Cycle movement speed"), InputAction.CycleRunSpeed);
-        if (!string.IsNullOrEmpty(runTip)) canvas.Input.HoveredTooltip = runTip;
+        canvas.Input.SetTooltip(runR, runTip);
 
         float arrowW = 19f * s;
         float ay = runR.Y + (runR.Height - arrowW) * 0.5f;

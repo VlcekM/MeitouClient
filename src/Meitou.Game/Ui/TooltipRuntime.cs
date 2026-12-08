@@ -84,6 +84,11 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal readonly Dictionary<string, ItemTip> ItemTips = [];
 
     /// <summary>
+    /// Reusable obstacle list for non-overlapping native HUD tooltip placement (avoids per-frame allocation).
+    /// </summary>
+    readonly List<UiRect> _nativeObstacles = new(24);
+
+    /// <summary>
     /// A press hides the tooltip (MyGUI hides it while the mouse is captured) and the delay starts again.
     /// </summary>
     internal void HideTooltip()
@@ -107,12 +112,14 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         if (TooltipTarget(controls) is not { } hit)
         {
-            if (player.NativeMeitouHud && player.HudComposer?.HoveredTooltip is { Length: > 0 } nativeTip)
+            if (player.NativeMeitouHud && player.HudComposer is { HoveredTooltip: { Length: > 0 } nativeTip } hud)
             {
                 var nativeLines = ParseNativeTooltip(nativeTip);
                 if (nativeLines.Count > 0)
                 {
-                    PlaceTooltip(controls, painter, nativeLines, TooltipKind.Floating, null);
+                    UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
+                    PlaceTooltip(controls, painter, nativeLines, TooltipKind.Floating, hovered,
+                        avoidRects: NativeTooltipObstacles(controls, hud));
                     return;
                 }
             }
@@ -218,6 +225,19 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// Collects all native HUD dock/panel rectangles and open MyGUI windows that a native HUD tooltip should avoid overlapping.
+    /// </summary>
+    IReadOnlyList<UiRect> NativeTooltipObstacles(List<UiControl> controls, Hud.HudComposer hud)
+    {
+        _nativeObstacles.Clear();
+        var docks = hud.DockBounds;
+        for (int i = 0; i < docks.Count; i++) _nativeObstacles.Add(docks[i]);
+        for (int i = 0; i < controls.Count; i++)
+            if (controls[i].Type == "Window" && controls[i].Bounds is { Width: > 0, Height: > 0 } b) _nativeObstacles.Add(b);
+        return _nativeObstacles;
+    }
+
+    /// <summary>
     /// Splits a native Meitou HUD tooltip string (newline-separated rows, optional tab between key and value, optional colour tags)
     /// into <see cref="TooltipLine"/> entries for <see cref="PlaceTooltip"/>.
     /// </summary>
@@ -290,9 +310,9 @@ sealed class TooltipRuntime(PlayerInterface player)
     const string TipPlate = "meitou:tooltip:plate";
 
     /// <summary>
-    /// The baked plate's margin (shadow room) and the radius of its corners, in its own pixels (<see cref="MenuArt.WindowSurface"/> at scale 1).
+    /// The baked plate's margin (shadow room) and the radius of its corners, in its own pixels (<see cref="MenuArt.TooltipSurface"/> at scale 1).
     /// </summary>
-    const float TipPlateMargin = 16, TipPlateRadius = 10;
+    const float TipPlateMargin = 8, TipPlateRadius = 10;
 
     /// <summary>
     /// A tooltip text in the active language; a bracketed heading keeps its brackets around the translated inside.
@@ -307,7 +327,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// Lays the tooltip out with the painter's measuring and adds its panel and text to <paramref name="controls"/>.
     /// </summary>
     internal void PlaceTooltip(List<UiControl> controls, UiPainter painter, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
-        string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null)
+        string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null)
     {
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
 
@@ -326,7 +346,7 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
         var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
-            compact: meitou);
+            compact: meitou, avoidRects: avoidRects);
         var panel = layout.Panel;
         float scale = player.UiScale;
 
@@ -474,7 +494,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (painter.HasTexture(TipPlate)) return true;
         if (player.UiAtlas() is not { } uiAtlas) return false;
 
-        painter.SetImage(TipPlate, MenuArt.WindowSurface(uiAtlas, 96, 96, 1), srgb: false);
+        painter.SetImage(TipPlate, MenuArt.TooltipSurface(uiAtlas, 96, 96, 1), srgb: false);
         return true;
     }
 
@@ -494,9 +514,9 @@ sealed class TooltipRuntime(PlayerInterface player)
     // ---- HUD tooltips (FUN_14072b540, FUN_14072d3b0: Verified) ----
 
     /// <summary>
-    /// The colour tags of the bounty rows (kenshi_colours.xml Main, Title, Greyed; FUN_1405d2da0's static strings).
+    /// The colour tags of the bounty rows and accent hints (kenshi_colours.xml Main, Title, Greyed, Cyan; FUN_1405d2da0's static strings).
     /// </summary>
-    internal const string MainTag = "#afa68b", TitleTag = "#492620", GreyTag = "#444444";
+    internal const string MainTag = "#afa68b", TitleTag = "#492620", GreyTag = "#444444", CyanTag = "#14ffdc";
 
     /// <summary>
     /// The texts the HUD's builders hand to the type 0 setter (<c>FUN_140920fe0</c>) per widget; the Sneak button's is two strings joined.

@@ -227,16 +227,31 @@ static class MenuArt
     /// A window plate of <paramref name="width"/> by <paramref name="height"/> at scale <paramref name="s"/>: the rust sheet under the dark tint, a
     /// rounded rim and a soft drop shadow in a 16-unit margin.
     /// </summary>
-    public static RgbaImage WindowSurface(RgbaImage atlas, int width, int height, float s)
+    public static RgbaImage WindowSurface(RgbaImage atlas, int width, int height, float s) =>
+        Surface(atlas, width, height, s, margin: (int)(16 * s), shadowAlpha: 0.55f, shadowOffsetY: 6 * s, shadowSpread: 14 * s, shadowInset: 3 * s);
+
+    /// <summary>
+    /// A tooltip plate of <paramref name="width"/> by <paramref name="height"/> at scale <paramref name="s"/>: the same dark rust surface as
+    /// <see cref="WindowSurface"/> with a lighter, tighter drop shadow in an 8-unit margin.
+    /// </summary>
+    public static RgbaImage TooltipSurface(RgbaImage atlas, int width, int height, float s) =>
+        Surface(atlas, width, height, s, margin: (int)(8 * s), shadowAlpha: 0.26f, shadowOffsetY: 2 * s, shadowSpread: 6 * s, shadowInset: 1 * s);
+
+    /// <summary>
+    /// Renders a rounded dark-rust plate with a configurable drop shadow inside <paramref name="margin"/> pixels around
+    /// <paramref name="width"/> by <paramref name="height"/>.
+    /// </summary>
+    static RgbaImage Surface(RgbaImage atlas, int width, int height, float s, int margin, float shadowAlpha, float shadowOffsetY,
+        float shadowSpread, float shadowInset)
     {
-        int margin = (int)(16 * s);
         var image = new RgbaImage(width + margin * 2, height + margin * 2);
         for (int y = 0; y < image.Height; y++)
             for (int x = 0; x < image.Width; x++)
             {
                 float px = x + 0.5f - margin, py = y + 0.5f - margin;
                 float distance = RoundedDistance(px, py, width, height, 6 * s);
-                float shadow = 0.55f * Smooth(1 - Math.Clamp((RoundedDistance(px, py - 6 * s, width, height, 6 * s) + 3 * s) / (14 * s), 0, 1));
+                float shadowDist = RoundedDistance(px, py - shadowOffsetY, width, height, 6 * s);
+                float shadow = shadowAlpha * Smooth(1 - Math.Clamp((shadowDist + shadowInset) / shadowSpread, 0, 1));
 
                 // Seamless mirrored tiling of the 200x510 rust sheet at its native aspect ratio (zero horizontal stretch)
                 float u = MirrorTile(px, 80f * s);
