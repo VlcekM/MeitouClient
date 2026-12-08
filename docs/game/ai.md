@@ -143,7 +143,12 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   any town it passes through is a stop (a private outpost only for a moment, as it is ready there at once); when ready (`FUN_1402868c0`: in a player
   town that is not public at once, else W h after arriving and between 06:00 and 20:59) it drops its town (`FUN_140288bd0`: that town becomes the last
   left) to draw another. Can start while state < 2 or when ready; finished at state 2. So templates with a slot-0 bar package hop town to town, sitting
-  in each town's bar 5-8 h. Unread: a leader flag (Character +0x648 → +0x70) that also lets it leave 0.2 h after being set.
+  in each town's bar 5-8 h. **Verified** (Kenshi harness, 1.0.65; a Meitou save loaded at 00:40 with a Merchant Nomads squad standing in a Rebel Farmers
+  `Raider Camp` nest, a `Nest` object whose `is public` is 1): a nest is a stop like any town. When the package ran its first update before the squad's
+  town was resolved, it reached state 2 there, the squad milled within ~400 units of the camp, and at 06:00 the package dropped the nest (new
+  stay and destination drawn; at half-hour samples the squad was still there at 08:06 and gone by 09:57). In 3 of 4 loads the squad's town was already
+  set at that first update and +0xb0 already held the nest after it with the state at 0, so the squad walked off within minutes: a squad loaded in a
+  town often skips the stop. A squad that walked into its destination town stopped there (it stood still for the 2.5 h watched). Unread: a leader flag (Character +0x648 → +0x70) that also lets it leave 0.2 h after being set.
   Meitou (`PopulationData.TraderTown`): placed towns and the player's outposts (`PlayerTown.Public`, the [town panel](ui-screens.md#town-panel)'s tick) in one nearest-4 draw, placed towns first in a tie;
   a placed town of the player's faction is drawn once, with its twin's tick ([player-faction towns](factions-squads-towns.md#player-faction-towns)).
   Meitou (`AiSystem.StepTrader`, `Blackboard.TraderLeft`): the same stop rule; "a player town" is any town of the player's faction (`InPrivatePlayerTown`).
