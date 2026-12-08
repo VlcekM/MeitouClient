@@ -40,10 +40,7 @@ their own; the screen-space contact shadows, in the Shadows group, have no row w
 
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.
 
-Interface, Run speed labels (`runSpeedLabels`, after Speed units, listed with the Meitou UI style only): how the Meitou HUD's run speed control
-(`CommandDock`) shows Walk, Jog, Run or Group: Icon and text (default), Icon only (the name where the atlas lacks the icon) or Text only; the
-icons are `MeitouAtlas.RunSpeedIcons` (`Kenshi_CharacterSpeedSet`). The classic bar keeps the game's icon (`OrdersPanel`, the layout's
-`SpeedPanel`). Not a graphics setting: no tier or look sets it.
+Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSpeedLabels`, `InspectorDock`'s bar style/decorations, or `SquadDock`'s layout/edges) go next to that widget in HUD Edit Mode (`MeitouDockOption`, [meitou-ui](meitou-ui.md)), not in Settings -> Interface.
 
 Graphics (`LookPresets`, `QualityTiers`, `FeatureGrouping`; `--settings-showcase` with `--screenshot` captures it) has two
 rows above its tabs:

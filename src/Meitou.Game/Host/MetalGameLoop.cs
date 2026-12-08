@@ -1136,7 +1136,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud = new PlayerInterface(host.Session, _heights.HeightAt, host.Characters.DrawnPosition)
         {
             SpeedUnit = host.Config.SpeedUnit,
-            RunSpeedLabels = host.Config.RunSpeedLabels,
             Floaters = host.Config.Floaters,
             GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs,
             FixLockpickLabel = host.Config.FixLockpickLabel,

@@ -6797,8 +6797,8 @@ msgstr "Texte flottant seulement à proximité"
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
 msgstr "Le texte qui s'élève au-dessus des personnages et des objets, comme une récolte ratée, le résultat d'un crochetage ou un prix payé, n'apparaît que près de la caméra, comme les chiffres de dégâts. Le jeu l'affiche à toute distance, même au-dessus d'une base à l'autre bout de la carte."
 
-msgid "Run speed labels"
-msgstr "Libellés de l'allure"
+msgid "Run speed: {1}"
+msgstr "Allure : {1}"
 
 msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
 msgstr "Comment le sélecteur d'allure du HUD affiche Marcher, Trotter, Courir et Groupe : l'icône et le nom, l'icône seule ou le nom seul."

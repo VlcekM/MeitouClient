@@ -41,11 +41,13 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 - Title, both modes: game data or level file problems of the load (missing mod, changed record type...) show bottom right as
   `N game data problems, see log.txt` (13, `InkDanger`); log.txt lists a count by kind and the first 20.
 - In-game HUD docks (`HudComposer`), the same state as the Faithful panels:
+  - Per-widget options: options relating to a specific HUD widget go next to that widget in HUD Edit Mode (`MeitouDockOption` chips in `HudComposer` / `HudEditOverlay`), not in Settings -> Interface (which only holds global HUD settings such as theme, layout preset, opacity and rust grain).
   - Inspector (`InspectorDock`): the lead character's panel, or while a building is selected its panel (`BuildingInspector`: the lines of
     `BuildingSelection.BuildingLines`; a labelled button line, such as Open to public or For sale, sits at the right of its row, a bare one
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase).
+  - Command (`CommandDock`): its edit-mode option `Run speed: ...` (`runSpeedLabels`) cycles how the run speed control shows Walk, Jog, Run or Group: Icon and text (default), Icon only (the name where the atlas lacks the icon) or Text only; icons are `MeitouAtlas.RunSpeedIcons` (`Kenshi_CharacterSpeedSet`), while the classic bar keeps the game's icon (`OrdersPanel`, `SpeedPanel`).
   - Outpost card (`OutpostDock`): shows only while the camera pivot is in a town of the player's faction or one holding a building the
     player owns, as the original's town panel ([Town panel](game/ui-screens.md#town-panel)); a new game has none until a house is bought (**Observed**, the same run: the card appeared with the purchase).
   - Stats window (`MeitouStatsWindow`): 900×692 draggable floating plate rendered natively on `KitCanvas` while `FaithfulScreens.IsOpen("stats")` is true (`MyGuiScreenHost` omits it in Meitou mode), with a 160ms fade-and-glide open animation (100ms close fade). Draggable parchment header (character name + close), 4 top Attribute cards, 4 scrollable Skills column wells with 2px XP hairlines, effective modifier deltas (`+N`/`-N`), inline race XP bonuses (`+N%`/`-N%`, matched to delta size), and a two-pane bottom detail well (232 logical px tall: Next level bar + scrollable Stats Affected on the left; Training + wrapped Description on the right, scrolled together). Works on both Vulkan and Metal (Metal untested).

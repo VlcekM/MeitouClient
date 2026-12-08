@@ -82,7 +82,8 @@ internal sealed class CommandDock
     /// Draws the right command dock at <paramref name="placement"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
-        float baseScale, Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
+        float baseScale, RunSpeedLabelMode runSpeedLabels = RunSpeedLabelMode.IconAndText,
+        Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
         Action<UiRect>? drawModStances = null, Action<UiRect>? drawModActions = null)
     {
         if (!placement.Visible) return;
@@ -101,7 +102,7 @@ internal sealed class CommandDock
         var bodyR = new UiRect(bounds.X, bounds.Y + stripH + gap, bounds.Width, 204f * s);
 
         DrawUtilityStrip(canvas, player, stripR, s, drawModPills);
-        DrawCommandBody(canvas, player, bodyR, s, drawModNav, drawModStances, drawModActions);
+        DrawCommandBody(canvas, player, bodyR, s, runSpeedLabels, drawModNav, drawModStances, drawModActions);
 
         canvas.Scale = prevScale;
     }
@@ -299,7 +300,7 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws the 3-column command plate: Col 1 nav buttons (58px), Col 2 stances &amp; run cycle (116px), Col 3 jobs queue &amp; field actions (flex).
     /// </summary>
-    void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s,
+    void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s, RunSpeedLabelMode runSpeedLabels,
         Action<UiRect>? drawModNav, Action<UiRect>? drawModStances, Action<UiRect>? drawModActions)
     {
         canvas.Plate(r, tileOffset: new Vector2(180f, 140f));
@@ -315,7 +316,7 @@ internal sealed class CommandDock
         canvas.Renderer.Rect(new UiRect(col3R.X, r.Y + 1f, 1f, r.Height - 2f), canvas.Tokens.PlateRim);
 
         DrawNavColumn(canvas, player, col1R, s, drawModNav);
-        DrawStancesColumn(canvas, player, col2R, s, drawModStances);
+        DrawStancesColumn(canvas, player, col2R, s, runSpeedLabels, drawModStances);
         DrawJobsAndActionsColumn(canvas, player, col3R, s, drawModActions);
     }
 
@@ -387,7 +388,8 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws Column 2: 7 per-character stance toggles + the 4-state run speed cycle control.
     /// </summary>
-    static void DrawStancesColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModStances)
+    static void DrawStancesColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, RunSpeedLabelMode runSpeedLabels,
+        Action<UiRect>? drawModStances)
     {
         var own = player.Selected().FirstOrDefault() ?? player.Lead();
         bool hasSelected = player.Selected().Count > 0;
@@ -411,16 +413,17 @@ internal sealed class CommandDock
 
         float runH = 25f * s;
         var runR = new UiRect(r.X + padX, r.Y + r.Height - padY - runH, w, runH);
-        DrawRunSpeedControl(canvas, player, runR, s, (int)(own?.RunSpeed ?? 0), hasSelected);
+        DrawRunSpeedControl(canvas, player, runR, s, (int)(own?.RunSpeed ?? 0), hasSelected, runSpeedLabels);
 
         drawModStances?.Invoke(r);
     }
 
     /// <summary>
     /// Draws the run speed cycle control in <paramref name="runR"/>: the arrows step the selection's mode, the middle shows
-    /// <paramref name="speed"/> (the shown character's) as <see cref="PlayerInterface.RunSpeedLabels"/> says.
+    /// <paramref name="speed"/> (the shown character's) as <paramref name="runSpeedLabels"/> says.
     /// </summary>
-    static void DrawRunSpeedControl(KitCanvas canvas, PlayerInterface player, UiRect runR, float s, int speed, bool hasSelected)
+    static void DrawRunSpeedControl(KitCanvas canvas, PlayerInterface player, UiRect runR, float s, int speed, bool hasSelected,
+        RunSpeedLabelMode runSpeedLabels)
     {
         canvas.Renderer.Rect(runR, UiTokens.Rgba(10, 8, 7, 0.58f), 4f * s, canvas.Tokens.Main with { W = 0.15f }, 1f);
         string? runTip = HudHotkeyTips.For(canvas, runR, player, Loc.Tr("Cycle movement speed"), InputAction.CycleRunSpeed);
@@ -437,7 +440,7 @@ internal sealed class CommandDock
             player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
 
         var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
-        DrawRunSpeedLabel(canvas, midR, s, Math.Clamp(speed, 0, 3), player.RunSpeedLabels);
+        DrawRunSpeedLabel(canvas, midR, s, Math.Clamp(speed, 0, 3), runSpeedLabels);
     }
 
     /// <summary>

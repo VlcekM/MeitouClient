@@ -327,7 +327,6 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         host.Player.SpeedUnit = host.Config.SpeedUnit;
-        host.Player.RunSpeedLabels = host.Config.RunSpeedLabels;
         host.Player.ShowNames = host.Config.ShowNames;
         host.Player.Floaters = host.Config.Floaters;
         host.Player.GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs;

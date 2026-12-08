@@ -6797,8 +6797,8 @@ msgstr "Schwebender Text nur in der Nähe"
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
 msgstr "Text, der über Figuren und Dingen aufsteigt, etwa eine misslungene Ernte, das Ergebnis eines Schlossknackversuchs oder ein gezahlter Preis, erscheint nur nahe der Kamera, wie Schadenszahlen. Das Spiel zeigt ihn in jeder Entfernung, selbst über einer Basis am anderen Ende der Karte."
 
-msgid "Run speed labels"
-msgstr "Beschriftung der Laufgeschwindigkeit"
+msgid "Run speed: {1}"
+msgstr "Laufgeschwindigkeit: {1}"
 
 msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
 msgstr "Wie die Laufgeschwindigkeitsanzeige des HUD Gehen, Trab, Rennen und Gruppe zeigt: Symbol und Name, nur das Symbol oder nur den Namen."

@@ -6794,8 +6794,8 @@ msgstr "떠오르는 글자는 가까이에서만"
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
 msgstr "캐릭터와 사물 위로 떠오르는 글자(수확 실패, 자물쇠 따기 결과, 지불한 가격 등)는 피해 수치처럼 카메라 가까이에서만 표시됩니다. 게임에서는 거리와 상관없이 표시되어 지도 반대편 기지 위에도 나타납니다."
 
-msgid "Run speed labels"
-msgstr "이동 속도 표시"
+msgid "Run speed: {1}"
+msgstr "이동 속도: {1}"
 
 msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
 msgstr "HUD의 이동 속도 버튼이 걷기, 조깅, 달리기, 그룹을 표시하는 방식: 아이콘과 이름, 아이콘만, 또는 이름만."

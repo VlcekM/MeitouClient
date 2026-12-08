@@ -207,6 +207,7 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadVAlign = cfg?.HudSquadVAlign;
         string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
         bool prevVignette = cfg?.HudVignette ?? true;
+        RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         RebuildBuiltInDockOptions();
 
@@ -230,6 +231,7 @@ internal sealed class HudComposer : IDisposable
                     if (prevSquadVAlign is not null) cfg.HudSquadVAlign = prevSquadVAlign;
                     if (prevSquadEdge is not null) cfg.HudSquadPortraitEdge = prevSquadEdge;
                     cfg.HudVignette = prevVignette;
+                    cfg.RunSpeedLabels = prevRunSpeedLabels;
                 }
 
                 _renderer.InvalidateAllDocks();
@@ -282,6 +284,7 @@ internal sealed class HudComposer : IDisposable
         string squadAlign = cfg?.HudSquadAlign ?? "center";
         string squadVAlign = cfg?.HudSquadVAlign ?? "center";
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
+        RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
@@ -307,7 +310,7 @@ internal sealed class HudComposer : IDisposable
             (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
-            r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
+            runSpeedLabels, r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
 
         _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
@@ -566,6 +569,22 @@ internal sealed class HudComposer : IDisposable
                 () => cfg.HudVignette,
                 on => cfg.HudVignette = on,
                 isVisible: () => !string.Equals(cfg.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase)));
+
+            _commandOptions.Add(MeitouDockOption.Cycle(
+                "run-speed-labels",
+                Loc.Tr("How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."),
+                () => Loc.Tr("Run speed: {1}", cfg.RunSpeedLabels switch
+                {
+                    RunSpeedLabelMode.IconOnly => Loc.Tr("Icon only"),
+                    RunSpeedLabelMode.TextOnly => Loc.Tr("Text only"),
+                    _ => Loc.Tr("Icon and text"),
+                }),
+                () => cfg.RunSpeedLabels = cfg.RunSpeedLabels switch
+                {
+                    RunSpeedLabelMode.IconAndText => RunSpeedLabelMode.IconOnly,
+                    RunSpeedLabelMode.IconOnly => RunSpeedLabelMode.TextOnly,
+                    _ => RunSpeedLabelMode.IconAndText,
+                }));
         }
 
         _squadOptions.Add(MeitouDockOption.Cycle(
