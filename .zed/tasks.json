@@ -1,0 +1,21 @@
+[
+    {
+        "label": "Run MeitouClient (Debug)",
+        "command": "dotnet run --project src/Meitou.Client -c Debug",
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "allow_concurrent_runs": false
+    },
+    {
+        "label": "Run MeitouClient (Release)",
+        "command": "dotnet run --project src/Meitou.Client -c Release",
+        "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    {
+        "label": "Build Solution",
+        "command": "dotnet build MeitouClient.slnx"
+    },
+    {
+        "label": "Run Tests",
+        "command": "dotnet test MeitouClient.slnx"
+    }
+]
