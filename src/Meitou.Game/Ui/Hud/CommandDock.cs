@@ -160,17 +160,21 @@ internal sealed class CommandDock
         var dnR = new UiRect(r.X + 5f * s, by, btnW, btnH);
         var upR = new UiRect(r.X + r.Width - 5f * s - btnW, by, btnW, btnH);
 
+        float halfW = r.Width * 0.5f;
+        var dnHitR = new UiRect(r.X, r.Y, halfW, r.Height);
+        var upHitR = new UiRect(r.X + halfW, r.Y, r.Width - halfW, r.Height);
+
         var atlas = canvas.Renderer.Atlas;
-        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnR,
-            HudHotkeyTips.For(canvas, dnR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true);
+        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnHitR,
+            HudHotkeyTips.For(canvas, dnHitR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true);
         if (atlas.HasAtlas && atlas.FloorDownNormal.Valid)
             canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
         else
             canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
         if (dnClick && floor > 0) player.Floor?.Step(-1);
 
-        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upR,
-            HudHotkeyTips.For(canvas, upR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true);
+        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upHitR,
+            HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true);
         if (atlas.HasAtlas && atlas.FloorUpNormal.Valid)
             canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
         else
