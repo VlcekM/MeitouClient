@@ -78,6 +78,7 @@ public class MyGuiScreenTests
         Assert.Equal(new UiRect(280, 220, 300, 200), moved.First(c => c.Name == "Root").Bounds);
         var close = moved.Single(c => c.Action == "mygui:close:Root").Bounds;
         host.PointerDown(new(close.X + 2, close.Y + 2));
+        host.PointerUp(new(close.X + 2, close.Y + 2));
         Assert.False(host.HasWindows);
         Assert.False(host.HasKeyboardFocus);
         host.Open("modal");

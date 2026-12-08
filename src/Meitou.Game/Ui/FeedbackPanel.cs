@@ -128,6 +128,11 @@ sealed class FeedbackPanel(PlayerInterface player)
     UiRect _feedbackButtonBounds;
 
     /// <summary>
+    /// A left press went down on the button: the release over it opens the form.
+    /// </summary>
+    bool _feedbackButtonPressed;
+
+    /// <summary>
     /// A screenshot was taken when the button was pressed.
     /// </summary>
     bool _feedbackHasShot;
@@ -265,17 +270,32 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A press on the feedback button, before anything else (it is over every screen): the host takes the screenshot on the next frame and then opens
-    /// the form.
+    /// A press on the feedback button, before anything else (it is over every screen): taken, the release over it opens the form
+    /// (<see cref="FeedbackButtonUp"/>).
     /// </summary>
     internal bool FeedbackButtonDown(System.Numerics.Vector2 p)
     {
-        if (!player.UiVisible || !_feedbackButtonBounds.Contains(p.X, p.Y)) return false;
+        _feedbackButtonPressed = OverFeedbackButton(p);
+        return _feedbackButtonPressed;
+    }
+
+    /// <summary>
+    /// The left release: over the pressed button, the host takes the screenshot on the next frame and then opens the form.
+    /// </summary>
+    internal void FeedbackButtonUp(System.Numerics.Vector2 p)
+    {
+        bool pressed = _feedbackButtonPressed;
+        _feedbackButtonPressed = false;
+        if (!pressed || !OverFeedbackButton(p)) return;
 
         player.InterfaceSounds.Sound("General_Click");
         player.RaiseScreenAction(new(FeedbackScreen, FeedbackButton, "feedback-open"));
-        return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> is on the shown button.
+    /// </summary>
+    bool OverFeedbackButton(System.Numerics.Vector2 p) => player.UiVisible && _feedbackButtonBounds.Contains(p.X, p.Y);
 
     #endregion
 

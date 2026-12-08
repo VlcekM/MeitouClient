@@ -1261,6 +1261,12 @@ sealed partial class PlayerInterface
     long _lastMemberClickAt;
 
     /// <summary>
+    /// The interface control a left press went down on that acts on the release over it (a click, as the original's buttons:
+    /// docs/formats/mygui.md "Clicks"): its name, action and argument, and where the press was; null: none.
+    /// </summary>
+    (string Name, string Action, string Argument, Vector2 Start)? _hudPress;
+
+    /// <summary>
     /// Whether a point is over the interface: an open screen or an arranged control.
     /// </summary>
     public bool ContainsUi(Vector2 p)
@@ -1291,14 +1297,60 @@ sealed partial class PlayerInterface
         HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup;
 
     /// <summary>
-    /// Sends a left press on overlay control <paramref name="c"/> to an overlay edit box if it is one, else blurs any focused edit box and
-    /// forwards the press to <see cref="_uiHost"/>.
+    /// A left press on interface control <paramref name="c"/>: an overlay edit box takes it, else any focused edit box is blurred. A squad portrait
+    /// (selected on the press, docs/game/ui-input.md "Squad bar portraits") and a mod node held for the release or drags get the press at once;
+    /// any other control waits for the release over it (<see cref="ClickHudControl"/>).
     /// </summary>
-    void PressOverlayControl(UiControl c, Vector2 p)
+    void PressHudControl(UiControl c, Vector2 p)
     {
         if (FaithfulScreens.PressOverlayEdit(c, p)) return;
+
         FaithfulScreens.Blur();
-        _uiHost.Press(c, p);
+        if (c.Action == "member" || _uiHost.ActsOnPress(c))
+            _uiHost.Press(c, p);
+        else
+            _hudPress = (c.Name, c.Action, c.Argument, p);
+    }
+
+    /// <summary>
+    /// The left button's release at <paramref name="p"/>: the control pressed acts when the release is over it (moved off, nothing happens).
+    /// </summary>
+    void ClickHudControl(Vector2 p)
+    {
+        if (_hudPress is not { } pressed) return;
+
+        _hudPress = null;
+        if (!UiVisible || MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is not { } c) return;
+        if (c.Name != pressed.Name || c.Action != pressed.Action || c.Argument != pressed.Argument) return;
+
+        if (SquadWindows.SquadTabClick(c)) return;
+        if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
+        {
+            ToggleOverviewTab(c);
+            return;
+        }
+
+        _uiHost.Click(c, pressed.Start, p);
+    }
+
+    /// <summary>
+    /// An overview shortcut button (research, squads, or the overview's first tab): opens the overview on its tab; a click on the open tab's button
+    /// closes it.
+    /// </summary>
+    void ToggleOverviewTab(UiControl c)
+    {
+        int tab = c.Name == "ShortcutTechButton" ? 2 : c.Name == "ShortcutSquadButton" ? 4 : 0;
+        if (FaithfulScreens.IsOpen("overview") && FaithfulScreens.GetTab("overview", "TabsMain") == tab)
+        {
+            FaithfulScreens.Close("overview");
+        }
+        else
+        {
+            FaithfulScreens.Open("overview");
+            FaithfulScreens.SetTab("overview", "TabsMain", tab);
+        }
+
+        UpdateMenuPause();
     }
 
     /// <summary>
@@ -1311,7 +1363,7 @@ sealed partial class PlayerInterface
         var controls = ArrangeUi();
         if (PopupOverlayAt(controls, p) is { } popup)
         {
-            PressOverlayControl(popup, p);
+            PressHudControl(popup, p);
             return true;
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
@@ -1326,21 +1378,6 @@ sealed partial class PlayerInterface
         }
         if (OrdersPanel.JobDragStart(controls, p)) return true;
         if (MyGuiPresentation.HitTest(controls, p.X, p.Y) is not { } c) return false;
-        if (SquadWindows.SquadTabClick(c)) return true;
-        if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
-        {
-            // A second click on the open tab's button closes the overview.
-            int tab = c.Name == "ShortcutTechButton" ? 2 : c.Name == "ShortcutSquadButton" ? 4 : 0;
-            if (FaithfulScreens.IsOpen("overview") && FaithfulScreens.GetTab("overview", "TabsMain") == tab)
-                FaithfulScreens.Close("overview");
-            else
-            {
-                FaithfulScreens.Open("overview");
-                FaithfulScreens.SetTab("overview", "TabsMain", tab);
-            }
-            UpdateMenuPause();
-            return true;
-        }
 
         // By name: the thumb has no action.
         if (ScrollBars.HudScrollKey(c.Name) is { } key)
@@ -1349,7 +1386,7 @@ sealed partial class PlayerInterface
             else ScrollBars.HudScrollAction(key, c.Action);
             return true;
         }
-        PressOverlayControl(c, p);
+        PressHudControl(c, p);
         return true;
     }
 

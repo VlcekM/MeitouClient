@@ -507,17 +507,25 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     #region Pointer and keys
 
     /// <summary>
+    /// The button or window chrome (close, pin, a tab) a left press went down on, which acts when the release is over it (MyGUI's click,
+    /// docs/formats/mygui.md "Clicks"); null: none.
+    /// </summary>
+    (string Screen, string Widget, string Action)? _pressedButton;
+
+    /// <summary>
     /// Presses the screen at <paramref name="p"/>. False outside every screen.
     /// </summary>
     public bool PointerDown(Vector2 p) => PointerDown(p, null);
 
     /// <summary>
     /// A press at <paramref name="p"/>: raises the window and presses its widget, chrome, edit box (placing the caret) or button, else starts a drag;
-    /// false outside every screen. <paramref name="beginButtonDrag"/> can take a button press and handle its release.
+    /// false outside every screen. A button and the window's close, pin and tabs act on the release over them (<see cref="PointerUp(Vector2)"/>).
+    /// <paramref name="beginButtonDrag"/> can take a button press and handle its release.
     /// </summary>
     internal bool PointerDown(Vector2 p, Func<string, UiControl, Vector2, bool>? beginButtonDrag)
     {
         _keyButton = null;
+        _pressedButton = null;
         if (Pick(p) is not { } picked)
         {
             _focus = null;
@@ -549,7 +557,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
         _edit = null;
         if (c.Type == "Button")
         {
-            if (beginButtonDrag?.Invoke(id, c, p) != true) Activated?.Invoke(new(id, c.Name, c.Action));
+            if (beginButtonDrag?.Invoke(id, c, p) != true) _pressedButton = (id, c.Name, c.Action);
             return true;
         }
 
@@ -601,19 +609,36 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     }
 
     /// <summary>
-    /// The window's own chrome: close, pin, a tab or a list line (<c>mygui:list:</c>).
+    /// A press on the window's own chrome: a list line (<c>mygui:list:</c>) is picked at once (MyGUI's ListBox selects on the press); close, pin
+    /// and a tab wait for the release over them.
     /// </summary>
     void PressChrome(string id, Screen s, UiControl c)
     {
         var parts = c.Action.Split(':');
+        if (parts[1] != "list")
+        {
+            _pressedButton = (id, c.Name, c.Action);
+            return;
+        }
+
+        if (parts.Length != 4) return;
+
+        int selected = int.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture);
+        ListLinePressed(id, s, c, parts[2], selected);
+    }
+
+    /// <summary>
+    /// A click on the window's own chrome: close, pin, a tab, a list's column header or a combo box's list item.
+    /// </summary>
+    void ClickChrome(string id, Screen s, UiControl c)
+    {
+        var parts = c.Action.Split(':');
+        int index = parts.Length == 4 && int.TryParse(parts[3], System.Globalization.CultureInfo.InvariantCulture, out int at) ? at : -1;
         if (parts[1] == "close") Close(id);
         else if (parts[1] == "pin") s.Pinned = !s.Pinned;
-        else if (parts[1] == "tab" && parts.Length == 4) s.Tabs[parts[2]] = int.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture);
-        else if (parts[1] == "list" && parts.Length == 4)
-        {
-            int selected = int.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture);
-            ListLinePressed(id, s, c, parts[2], selected);
-        }
+        else if (parts[1] == "tab" && index >= 0) s.Tabs[parts[2]] = index;
+        else if (parts[1] == "sort" && index >= 0) ClickSortHeader(id, parts[2], index);
+        else if (parts[1] == "combo" && parts.Length == 4) ClickComboItem(id, parts[2], parts[3]);
     }
 
     /// <summary>
@@ -692,13 +717,39 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     }
 
     /// <summary>
-    /// The pointer is released: the drag, the selecting and the captured widget end.
+    /// The pointer is released without a position: the drag, the selecting and the captured widget end, and a pressed button does not act.
     /// </summary>
     public void PointerUp()
     {
         _drag = null;
         _selecting = false;
+        _pressedButton = null;
         ReleaseWidget();
+    }
+
+    /// <summary>
+    /// The left button is released at <paramref name="p"/>: as <see cref="PointerUp()"/>, and the pressed button or chrome acts when the release is
+    /// over it (MyGUI's click; moved off before the release, nothing happens).
+    /// </summary>
+    public void PointerUp(Vector2 p)
+    {
+        var pressed = _pressedButton;
+        PointerUp();
+        if (pressed is not { } b || Pick(p) is not { } hit || !hit.Control.Enabled) return;
+        if (hit.Id != b.Screen || hit.Control.Name != b.Widget || hit.Control.Action != b.Action) return;
+
+        Click(hit.Id, hit.Control);
+    }
+
+    /// <summary>
+    /// A click on a button or the window's chrome: the chrome acts, a button raises <see cref="Activated"/>.
+    /// </summary>
+    void Click(string id, UiControl c)
+    {
+        if (c.Action.StartsWith("mygui:", StringComparison.Ordinal))
+            ClickChrome(id, _screens[id], c);
+        else
+            Activated?.Invoke(new(id, c.Name, c.Action));
     }
 
     /// <summary>

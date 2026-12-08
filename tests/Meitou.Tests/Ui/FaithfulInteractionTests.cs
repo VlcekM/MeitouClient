@@ -29,7 +29,12 @@ public class FaithfulInteractionTests(ITestOutputHelper output)
         return ui;
     }
     static Vector2 Centre(UiControl c) => new(c.Bounds.X + c.Bounds.Width / 2, c.Bounds.Y + c.Bounds.Height / 2);
-    static void Click(PlayerInterface ui, string name) => ui.MouseDown(MouseButton.Left, Centre(ui.UiFrame.Last(c => c.Name == name)), false);
+    static void Click(PlayerInterface ui, string name)
+    {
+        var centre = Centre(ui.UiFrame.Last(c => c.Name == name));
+        ui.MouseDown(MouseButton.Left, centre, false);
+        ui.MouseUp(MouseButton.Left, centre, false);
+    }
 
     [Fact, Slow]
     public void AdvancedOptionsShareTheNewGameScreenAndRemainOperable()

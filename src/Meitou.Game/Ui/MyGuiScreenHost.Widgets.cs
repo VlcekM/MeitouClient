@@ -240,8 +240,8 @@ public sealed partial class MyGuiScreenHost
     // ---- pointer
 
     /// <summary>
-    /// A press on a control of <paramref name="id"/>: the scroll bar parts, combo box, header buttons, slider tracks and window grips; false: not a
-    /// widget action (the screen goes on).
+    /// A press on a control of <paramref name="id"/>: the scroll bar parts, combo box, header buttons (they sort on the release over them,
+    /// <see cref="ClickSortHeader"/>), slider tracks and window grips; false: not a widget action (the screen goes on).
     /// </summary>
     bool PressWidget(string id, UiControl c, Vector2 p)
     {
@@ -255,15 +255,10 @@ public sealed partial class MyGuiScreenHost
             {
                 case "list": _keyFocus = (id, parts[2]); return false;
                 case "bar": BarPress(id, c, parts[2], parts[3], p); return true;
-                case "combo": ComboPress(id, parts[2], parts[3]); return true;
+                case "combo": ComboPress(id, c, parts[2], parts[3]); return true;
                 case "sort":
-                    if (_lastBindings.TryGetValue(id, out var b))
-                    {
-                        bool same = b.Sorts.TryGetValue(parts[2], out var now) && now.Column == int.Parse(parts[3], CultureInfo.InvariantCulture);
-                        s.Sorts[parts[2]] = same ? (now.Column, !now.Ascending) : (int.Parse(parts[3], CultureInfo.InvariantCulture), true);
-                    }
-
                     _keyFocus = (id, parts[2]);
+                    _pressedButton = (id, c.Name, c.Action);
                     return true;
                 case "step":
                     Activated?.Invoke(new(id, parts[2], "step", parts[3], parts[3] == "start" ? -1 : 1));
@@ -284,6 +279,18 @@ public sealed partial class MyGuiScreenHost
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// A click on a multi-list's column header (MyGUI MultiListBox: the header button's click): sorts by that column, ascending; the sorted column
+    /// again turns the order round.
+    /// </summary>
+    void ClickSortHeader(string id, string list, int column)
+    {
+        if (!_lastBindings.TryGetValue(id, out var b)) return;
+
+        bool same = b.Sorts.TryGetValue(list, out var now) && now.Column == column;
+        _screens[id].Sorts[list] = same ? (now.Column, !now.Ascending) : (column, true);
     }
 
     /// <summary>
@@ -534,20 +541,27 @@ public sealed partial class MyGuiScreenHost
     }
 
     /// <summary>
-    /// A press on combo box <paramref name="combo"/>: its toggle opens or closes the list, an item selects it and closes the list.
+    /// A press on control <paramref name="c"/> of combo box <paramref name="combo"/>: its toggle opens or closes the list; an item waits for the
+    /// release over it (MyGUI's ComboBox sets its list's <c>ActivateOnClick</c>), <see cref="ClickComboItem"/>.
     /// </summary>
-    void ComboPress(string id, string combo, string what)
+    void ComboPress(string id, UiControl c, string combo, string what)
     {
         _keyFocus = (id, combo);
-
-        if (what == "toggle")
+        if (what != "toggle")
         {
-            if (_openCombo == (id, combo)) CloseOpenCombo();
-            else OpenCombo(id, combo);
-
+            _pressedButton = (id, c.Name, c.Action);
             return;
         }
 
+        if (_openCombo == (id, combo)) CloseOpenCombo();
+        else OpenCombo(id, combo);
+    }
+
+    /// <summary>
+    /// A click on item <paramref name="what"/> of combo box <paramref name="combo"/>'s list: selects it and closes the list.
+    /// </summary>
+    void ClickComboItem(string id, string combo, string what)
+    {
         CloseOpenCombo();
         SelectItem(id, combo, int.Parse(what, CultureInfo.InvariantCulture));
     }

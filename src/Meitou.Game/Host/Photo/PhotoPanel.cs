@@ -162,6 +162,12 @@ sealed class PhotoPanel(PhotoMode mode)
     Hit? _drag;
 
     /// <summary>
+    /// The button a press went down on (its area, as the hits are laid out anew each frame; <c>Back</c> for the right button): it acts on the
+    /// release over it, as the game's buttons (docs/formats/mygui.md "Clicks"); null: none.
+    /// </summary>
+    (UiRect Area, bool Back)? _pressed;
+
+    /// <summary>
     /// Pixels per settings-window unit this frame.
     /// </summary>
     float _scale = 1;
@@ -206,12 +212,13 @@ sealed class PhotoPanel(PhotoMode mode)
         mode.PanelShown && (_panel.Width > 0 && _panel.Contains(p.X, p.Y) || _list.Width > 0 && _list.Contains(p.X, p.Y));
 
     /// <summary>
-    /// A press at <paramref name="p"/>: what the panel does with it (<paramref name="back"/>, the right button: a choice steps back); false when it
-    /// is outside.
+    /// A press at <paramref name="p"/> (<paramref name="back"/>: the right button): a slider starts its drag, a slider's value text counts towards
+    /// its double click, a button waits for the release over it (<see cref="MouseUp(Vector2, MouseButton?)"/>); false when it is outside.
     /// </summary>
     public bool MouseDown(Vector2 p, bool back = false)
     {
         _pointer = p;
+        _pressed = null;
         if (!Contains(p)) return false;
 
         _down = !back;
@@ -222,30 +229,52 @@ sealed class PhotoPanel(PhotoMode mode)
             return true;
         }
 
-        foreach (var hit in _hits)
+        if (HitAt(p) is not { } hit) return true;
+
+        if (back || hit.Value is null && hit.Slider is null)
         {
-            if (!hit.Area.Contains(p.X, p.Y)) continue;
-            if (back)
-            {
-                // A right click on a slider's value types it; on a choice it steps back.
-                if (hit.Value is { } typed) mode.BeginEntry(typed);
-                else if (hit.Back is { } alternative) alternative();
-                else hit.Step?.Invoke(-1);
-                break;
-            }
-
-            hit.Press();
-            if (hit.Value is not null) PressValue(hit.Value);
-            else if (hit.Slider is not null)
-            {
-                _drag = hit;
-                Slide(hit, p.X);
-            }
-
-            break;
+            _pressed = (hit.Area, back);
+            return true;
         }
 
+        hit.Press();
+        if (hit.Value is not null) PressValue(hit.Value);
+        else StartSlide(hit, p);
+
         return true;
+    }
+
+    /// <summary>
+    /// The first hit area under <paramref name="p"/>; null: none.
+    /// </summary>
+    Hit? HitAt(Vector2 p)
+    {
+        foreach (var hit in _hits)
+        {
+            if (hit.Area.Contains(p.X, p.Y)) return hit;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A left press on a slider: its drag starts and the value follows the pointer.
+    /// </summary>
+    void StartSlide(Hit hit, Vector2 p)
+    {
+        _drag = hit;
+        Slide(hit, p.X);
+    }
+
+    /// <summary>
+    /// A click on a button: the left runs its press; the right types a slider's value, steps a choice back, or steps it by -1.
+    /// </summary>
+    void Click(Hit hit, bool back)
+    {
+        if (!back) hit.Press();
+        else if (hit.Value is { } typed) mode.BeginEntry(typed);
+        else if (hit.Back is { } alternative) alternative();
+        else hit.Step?.Invoke(-1);
     }
 
     /// <summary>
@@ -275,9 +304,19 @@ sealed class PhotoPanel(PhotoMode mode)
     }
 
     /// <summary>
-    /// The button was released.
+    /// A button was released at <paramref name="p"/>: a drag ends, and the left or right <paramref name="button"/> released over the button its press
+    /// went down on makes it act (moved off, nothing happens).
     /// </summary>
-    public void MouseUp() => (_drag, _down) = (null, false);
+    public void MouseUp(Vector2 p, MouseButton? button)
+    {
+        _pointer = p;
+        var pressed = _pressed;
+        (_drag, _down, _pressed) = (null, false, null);
+        if (pressed is not { } b || button != (b.Back ? MouseButton.Right : MouseButton.Left)) return;
+        if (!Contains(p) || HitAt(p) is not { } hit || hit.Area != b.Area) return;
+
+        Click(hit, b.Back);
+    }
 
     /// <summary>
     /// The wheel over the panel steps the setting under the pointer: a slider by a fiftieth of its track, a choice by one. True when the pointer is

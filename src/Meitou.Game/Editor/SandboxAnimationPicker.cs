@@ -58,6 +58,11 @@ sealed class SandboxAnimationPicker(AnimationLibrary library, AnimationLengths? 
     float _buttonX0, _buttonY0, _buttonX1, _buttonY1, _listX0, _listY0, _listX1, _listY1, _rowHeight = 20;
 
     /// <summary>
+    /// The open list's row (an index in <see cref="_shown"/>) a press went down on, picked by the release over it; -1: none.
+    /// </summary>
+    int _pressedRow = -1;
+
+    /// <summary>
     /// Whether the list is open.
     /// </summary>
     public bool Open { get; private set; }
@@ -125,27 +130,57 @@ sealed class SandboxAnimationPicker(AnimationLibrary library, AnimationLengths? 
     static bool In(Vector2 p, float x0, float y0, float x1, float y1) => p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1;
 
     /// <summary>
-    /// True when the click was the picker's (the button, or the list while open: a click elsewhere just closes it and is still the game's).
+    /// True when the press was the picker's: the button opens or closes the list (as a combo box's, on the press); a row of the open list waits for
+    /// the release over it (<see cref="MouseUp"/>); a press elsewhere just closes the list and is still the game's.
     /// </summary>
     public bool MouseDown(Vector2 p)
     {
+        _pressedRow = -1;
+        if (Open && RowAt(p) is { } row)
+        {
+            _pressedRow = row;
+            return true;
+        }
+
+        bool onButton = In(p, _buttonX0, _buttonY0, _buttonX1, _buttonY1);
         if (Open)
         {
             Open = false;
-            if (In(p, _listX0, _listY0, _listX1, _listY1))
-            {
-                int k = _scroll + (int)((p.Y - _listY0) / _rowHeight);
-                if (k >= 0 && k < _shown.Count) Pick(_shown[k]);
-                return true;
-            }
-            if (In(p, _buttonX0, _buttonY0, _buttonX1, _buttonY1)) return true;
-            return false;
+            return onButton || In(p, _listX0, _listY0, _listX1, _listY1);
         }
-        if (!In(p, _buttonX0, _buttonY0, _buttonX1, _buttonY1)) return false;
+        if (!onButton) return false;
+
         _filter = "";
         Refilter();
         Open = true;
         return true;
+    }
+
+    /// <summary>
+    /// The select button's release at <paramref name="p"/>: over the row its press went down on, that row's animation is picked and the list
+    /// closes; true when a row was pressed.
+    /// </summary>
+    public bool MouseUp(Vector2 p)
+    {
+        int pressed = _pressedRow;
+        _pressedRow = -1;
+        if (pressed < 0) return false;
+        if (!Open || RowAt(p) != pressed) return true;
+
+        Open = false;
+        Pick(_shown[pressed]);
+        return true;
+    }
+
+    /// <summary>
+    /// The index in <see cref="_shown"/> of the open list's row under <paramref name="p"/>; null: none.
+    /// </summary>
+    int? RowAt(Vector2 p)
+    {
+        if (!In(p, _listX0, _listY0, _listX1, _listY1)) return null;
+
+        int k = _scroll + (int)((p.Y - _listY0) / _rowHeight);
+        return k >= 0 && k < _shown.Count ? k : null;
     }
 
     /// <summary>

@@ -155,7 +155,8 @@ public enum UiPointerEvents
 public enum UiEventKind
 {
     /// <summary>
-    /// The left button pressed on the node: the click every action gets.
+    /// The click every action gets: the left button pressed and released on the node; on a node held for <see cref="UiPointerEvents.Release"/> or
+    /// <see cref="UiPointerEvents.Drag"/>, the press itself.
     /// </summary>
     Press,
 

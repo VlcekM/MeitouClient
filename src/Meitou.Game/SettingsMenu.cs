@@ -224,6 +224,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     float? _thumbGrab;
     /// <summary>
+    /// The widget a left press went down on (its bounds and label, as <see cref="Hits"/> is rebuilt each frame): it acts on the release over it;
+    /// null when none.
+    /// </summary>
+    (UiRect Bounds, string Label)? _pressedHit;
+    /// <summary>
     /// The action waiting for a key or button to bind; null when none.
     /// </summary>
     internal InputAction? Rebinding;
@@ -1514,12 +1519,14 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public bool Contains(Vector2 at) => Visible && (!Window.Minimized || Window.MinimizedBounds.Contains(at.X, at.Y));
 
     /// <summary>
-    /// A button press: a binding being set takes it, a typed value is committed first, then the hit widget acts (a slider starts its drag); true
-    /// while the menu takes the point.
+    /// A button press: a binding being set takes it, a typed value is committed first, then a slider starts its drag and any other widget acts on
+    /// the release over it (<see cref="MouseUp(Vector2, MouseButton?)"/>); true while the menu takes the point.
     /// </summary>
     public bool MouseDown(Vector2 at, MouseButton button = MouseButton.Left)
     {
         if (!Visible) return false;
+
+        _pressedHit = null;
 
         if (Window.Minimized)
         {
@@ -1530,7 +1537,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             if (button != MouseButton.Left) return true;
 
             var barHit = Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y));
-            if (barHit is not null) barHit.Activate();
+            if (barHit is not null) _pressedHit = (barHit.Bounds, barHit.Label);
             else Window.BeginDrag(at);
             return true;
         }
@@ -1543,7 +1550,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             if (button == MouseButton.Left && Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y)) is { } cancel)
             {
-                cancel.Activate();
+                _pressedHit = (cancel.Bounds, cancel.Label);
                 return true;
             }
 
@@ -1589,11 +1596,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             _dragging = hit;
             MouseMove(at);
         }
-        else
-        {
-            Player.InterfaceSounds.Sound("General_Click");
-            hit.Activate();
-        }
+        else _pressedHit = (hit.Bounds, hit.Label);
 
         return true;
     }
@@ -1620,15 +1623,38 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The button's release ends a slider's, the scroll bar's or the window's drag; true when one was dragged.
+    /// The button's release ends a slider's, the scroll bar's or the window's drag; true when one was dragged. Without a position a pressed button
+    /// does not act.
     /// </summary>
-    public bool MouseUp()
+    public bool MouseUp() => MouseUp(Pointer, null);
+
+    /// <summary>
+    /// The release of <paramref name="button"/> at <paramref name="at"/>: as <see cref="MouseUp()"/>, and a left release over the widget the press
+    /// went down on makes it act (a click, as the game's buttons).
+    /// </summary>
+    public bool MouseUp(Vector2 at, MouseButton? button)
     {
         bool had = _dragging is not null || _thumbGrab is not null || Window.EndDrag();
         _dragging = null;
         _thumbGrab = null;
         PointerDown = false;
+        if (button == MouseButton.Left) ClickPressedHit(at);
         return had;
+    }
+
+    /// <summary>
+    /// Makes the pressed widget act when <paramref name="at"/> is on it, and forgets it.
+    /// </summary>
+    void ClickPressedHit(Vector2 at)
+    {
+        if (_pressedHit is not { } pressed) return;
+
+        _pressedHit = null;
+        if (!Visible || Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y)) is not { } hit) return;
+        if (hit.Bounds != pressed.Bounds || hit.Label != pressed.Label) return;
+
+        Player.InterfaceSounds.Sound("General_Click");
+        hit.Activate();
     }
 
     /// <summary>

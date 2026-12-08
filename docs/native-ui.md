@@ -183,7 +183,7 @@ AddMapMarkers adds world map markers from a per-frame source (modding.md "Map ma
 AddSquadAiOptions adds tick buttons to the overview's AI tab, AddBuildingActions button lines to the
 selected building's panel after the game's own, AddBuildingRows bars under its Condition, AddTownPanelLines lines (text or buttons) to the
 town panel under the game's own, AddCharacterPanelLines lines under the HUD's stats lines,
-AddJobPanelButtons buttons above the jobs list; a press queues SimCommands
+AddJobPanelButtons buttons above the jobs list; a click queues SimCommands
 ([modding](modding.md#registration-surface)).
 Source/test interfaces are authoritative for signatures; samples in Ui extension tests.
 

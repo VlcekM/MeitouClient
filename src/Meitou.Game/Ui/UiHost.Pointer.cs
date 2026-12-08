@@ -451,18 +451,52 @@ public sealed partial class UiHost
     }
 
     /// <summary>
+    /// A left click on <paramref name="control"/>, the topmost control at <paramref name="p"/> where the button went up, pressed at
+    /// <paramref name="start"/> on the same control: an overlay node's action gets it as <see cref="UiEventKind.Press"/>; any other control is
+    /// <see cref="Dispatch(UiControl)"/>ed. As Dispatch, false for an unregistered action.
+    /// </summary>
+    internal bool Click(UiControl control, Vector2 start, Vector2 p)
+    {
+        if (_last.Find(control) is not { } index) return Dispatch(control);
+
+        string node = _last.Nodes[index].Node.Id;
+        return Run(control.Enabled, control.Action, f => Event(f, node, control.Argument, UiEventKind.Press, p) with { Start = start });
+    }
+
+    /// <summary>
+    /// Whether a left press on <paramref name="control"/> acts at once (<see cref="Press"/>) rather than on the click: a scroll bar's part, or an
+    /// overlay node under a node asking for the release or drags.
+    /// </summary>
+    internal bool ActsOnPress(UiControl control)
+    {
+        if (_last.Find(control) is not { } index) return false;
+
+        return _last.Nodes[index].Part != ScrollPart.None || Holder(index) is not null;
+    }
+
+    /// <summary>
     /// The nearest enabled node from <paramref name="index"/> up asking for the release or drags holds the press.
     /// </summary>
     void Capture(int index, Vector2 p)
     {
+        if (Holder(index) is not { } e || !e.Control.Enabled) return;
+
+        _capture = new(e.Owner, e.Control.Action, e.Control.Argument, e.Node.Id, e.Node.Pointer, p, p);
+    }
+
+    /// <summary>
+    /// The nearest node from <paramref name="index"/> up asking for the release or drags; null: none.
+    /// </summary>
+    ArrangedNode? Holder(int index)
+    {
         for (int at = index; at >= 0; at = _last.Nodes[at].Parent)
         {
             var e = _last.Nodes[at];
-            if (e.Part != ScrollPart.None || (e.Node.Pointer & (UiPointerEvents.Release | UiPointerEvents.Drag)) == 0) continue;
-
-            if (e.Control.Enabled) _capture = new(e.Owner, e.Control.Action, e.Control.Argument, e.Node.Id, e.Node.Pointer, p, p);
-            return;
+            bool holds = (e.Node.Pointer & (UiPointerEvents.Release | UiPointerEvents.Drag)) != 0;
+            if (e.Part == ScrollPart.None && holds) return e;
         }
+
+        return null;
     }
 
     /// <summary>

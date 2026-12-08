@@ -284,7 +284,10 @@ public sealed partial class MyGuiScreenHost
 
         var at = new Vector2(button.Bounds.X + button.Bounds.Width / 2, button.Bounds.Y + button.Bounds.Height / 2);
         if (Pick(at) is { } hit && hit.Id == top.Id && hit.Control.Name == button.Name)
+        {
             PointerDown(at);
+            PointerUp(at);
+        }
         else
             Activated?.Invoke(new(top.Id, button.Name, button.Action));
 

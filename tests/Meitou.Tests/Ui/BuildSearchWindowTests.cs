@@ -214,7 +214,8 @@ public class BuildSearchWindowTests
     static void ClickWidget(PlayerInterface ui, string name)
     {
         var bounds = Assert.Single(Frame(ui), c => c.Name == name).Bounds;
-        Assert.True(ui.FaithfulScreens.PointerDown(new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2)));
-        ui.FaithfulScreens.PointerUp();
+        var centre = new Vector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        Assert.True(ui.FaithfulScreens.PointerDown(centre));
+        ui.FaithfulScreens.PointerUp(centre);
     }
 }

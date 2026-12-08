@@ -1126,6 +1126,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         UiInput++;
         (InventoryWindows.PressShift, InventoryWindows.PressCtrl, InventoryWindows.PressAlt) = (shift, ctrl, alt);
         TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
+        if (button == MouseButton.Left) _hudPress = null;
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
         bool overPopup = OverPopupOverlay(p);
@@ -1472,6 +1473,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         Mouse = p;
         UiInput++;
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
+        if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
         CharacterEditor.EditorPointerUp(button);
         bool contextRelease = ContextMenuWindow.ContextMenuRelease(button, p);
         if (button == MouseButton.Left) Production.QueuePointerUp(p, contextRelease);
@@ -1492,9 +1494,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             InventoryWindows.InventoryPointerUp(p);
             OrdersPanel.JobDragEnd(p);
             _uiHost.PointerUp(p);
+            ClickHudControl(p);
             SquadWindows.SquadPointerUp(p, shift);
             CharactersWindow.PointerUp();
-            FaithfulScreens.PointerUp();
+            FaithfulScreens.PointerUp(p);
+            UpdateMenuPause();
             WorldMap.MapDrag = null;
         }
         if (button == MouseButton.Middle) WorldMap.MapDrag = null;

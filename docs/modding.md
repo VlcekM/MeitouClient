@@ -1270,8 +1270,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `UiActionContext`: `Kind` (`UiEventKind`: `Press`, `Text`, `Release`, `Drag`, `Wheel`, `Enter`, `Leave`, `Submit`), `Node` (the asking node's id),
   `Position`, `Start` (the press), `Delta` (since the last drag event), `Wheel` (steps, above 0 up) and `Over` (for a drag or release, the
   topmost overlay node's id under the pointer, a drop target). A left press on a node or a child is held by the nearest one asking for
-  `Release` or `Drag` (while held the world does not see the pointer), which gets each move and the release wherever it happens; the wheel and
-  hover go to the nearest asking. `Buttons` gives the nearest asking node the presses of the other buttons (right, middle, extra) as `Press`
+  `Release` or `Drag` (while held the world does not see the pointer), which gets each move and the release wherever it happens. A node with no
+  such holder gets its `Press` on the click, as the game's buttons: the left release over the node pressed (`Start` the press, `Position` the
+  release; released elsewhere, nothing). The wheel and hover go to the nearest asking. `Buttons` gives the nearest asking node the presses of the other buttons (right, middle, extra) as `Press`
   with `UiActionContext.Button` (the left for every other press); such a press is then the node's, not the game's (no context menu, no
   order). A window is made draggable by adding `Delta` to its placement. `UiNodeKind.ScrollView` lays out its
   children by its flow shifted by its offset and clipped to it; while they overflow it shows a `Kenshi_ScrollBarV`-skinned bar (14 pixels, at

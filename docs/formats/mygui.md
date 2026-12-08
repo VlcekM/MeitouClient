@@ -261,6 +261,25 @@ rectangles are converted before issuing Vulkan scissors. **Verified** by
   insets and small-widget clipping. The extra paragraph/list insets are a Meitou
   presentation choice requested during review, not a newly verified original rule.
 
+## Clicks
+
+**Verified** (`MyGUIEngine_x64.dll` `InputManager::injectMouseRelease` disassembly; MyGUI 3.2.2 `InputManager.cpp`, `ComboBox.cpp`, `ListBox.cpp`,
+`TabControl.cpp`, `MultiListBox.cpp`, `Window.cpp`, `EditBox.cpp`; the exe's handler registrations): a press captures the mouse, so the pressed
+widget keeps the mouse focus until the release. Its `eventMouseButtonClick` (Widget +0x148; pressed +0x118, released +0x130) fires on the **left
+release**, only when the widget under the pointer then (`LayerManager::getWidgetFromPoint`) is the focus; released elsewhere, nothing happens. The
+double-click timer restarts at each other left release and is set expired when the focus moves to another widget; a release while it is under
+0.25 s fires click and double click without the hit test. Kenshi's buttons hook the click (`MainBarGUI`'s shortcut buttons, `FUN_14072d3b0`;
+`InteriorModeButtonWindow`'s, `FUN_14077a1f0`), as do `TabControl` bar buttons, `MultiListBox` column headers, a `Window` skin's `Button` parts and
+a `ComboBox`'s list lines (it sets the list's `ActivateOnClick`). On the press: other `ListBox` lines, a combo box's button, scroll bar parts, the
+edit box caret, and the exe's press handlers (`CMethodDelegate4` on +0x118): the map's image and markers (`MapScreen`), `DatapanelGUI`'s tab
+buttons (`FUN_1406fc3a0` binds `FUN_1406fbd40`), a data panel's editable slider, the squad portraits.
+
+Meitou: faithful screens' buttons, window close / pin / tabs, column headers and combo list lines (`MyGuiScreenHost.PointerUp(Vector2)`), the
+classic HUD's and mod overlays' controls (`PlayerInterface.ClickHudControl`), the feedback button, the settings menu, photo mode's panel
+(`PhotoPanel`; its right-click actions too), the dev settings panel and the sandbox animation list's rows act on the click; the release always
+tests the pointer (the quick second release's untested click is not reproduced). A squad portrait keeps its press select
+([ui-input](../game/ui-input.md#squad-bar-portraits)).
+
 ## Widget runtime (2026-10-20)
 
 Code: `UiDocument.Widgets.cs` (layout), `MyGuiScreenHost.Widgets.cs` (input). **Verified** below means read against the MyGUI **3.2.2** tag's source (`ScrollBar.cpp`,

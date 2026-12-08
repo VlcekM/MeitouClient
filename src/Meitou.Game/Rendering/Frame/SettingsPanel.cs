@@ -384,9 +384,75 @@ public sealed class SettingsPanel(DebugOverlay overlay, string title, IReadOnlyL
     #region Input
 
     /// <summary>
+    /// A part of the panel a click can land on.
+    /// </summary>
+    enum PanelPart
+    {
+        /// <summary>
+        /// Nothing that acts.
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// The asked question's Yes.
+        /// </summary>
+        Yes,
+
+        /// <summary>
+        /// Anywhere else on the panel while a question is asked.
+        /// </summary>
+        No,
+
+        /// <summary>
+        /// An option of the open drop-down list.
+        /// </summary>
+        Option,
+
+        /// <summary>
+        /// The open list's own button.
+        /// </summary>
+        OpenList,
+
+        /// <summary>
+        /// A drop-down list's button.
+        /// </summary>
+        Choice,
+
+        /// <summary>
+        /// The reset button.
+        /// </summary>
+        Reset,
+
+        /// <summary>
+        /// An action button.
+        /// </summary>
+        Action,
+
+        /// <summary>
+        /// A checkbox.
+        /// </summary>
+        Toggle,
+
+        /// <summary>
+        /// A slider's row.
+        /// </summary>
+        Slider,
+    }
+
+    /// <summary>
+    /// What a click lands on: the part and its index among its kind.
+    /// </summary>
+    readonly record struct PanelTarget(PanelPart Part, int Index);
+
+    /// <summary>
     /// The slider being dragged (-1 none).
     /// </summary>
     int _dragging = -1;
+
+    /// <summary>
+    /// The part a press went down on, which acts on the release over it; null: none.
+    /// </summary>
+    PanelTarget? _pressed;
 
     /// <summary>
     /// Whether a point (window pixels) is on the panel.
@@ -394,81 +460,131 @@ public sealed class SettingsPanel(DebugOverlay overlay, string title, IReadOnlyL
     public bool Contains(Vector2 p) => Visible && p.X >= _panelX0 && p.X <= _panelX1 && p.Y >= _panelY0 && p.Y <= _panelY1;
 
     /// <summary>
-    /// Starts dragging the slider under the pointer; true when the panel took the click.
+    /// A press on the panel: a slider starts its drag, a press beside the open list closes it, and any other part waits for the release over it
+    /// (<see cref="MouseUp(Vector2)"/>); true when the panel took the press.
     /// </summary>
     public bool MouseDown(Vector2 p)
     {
         if (!Contains(p)) return false;
+
+        _pressed = null;
+        var target = TargetAt(p);
+        if (target.Part is not (PanelPart.Yes or PanelPart.No)) _message = null;
+        if (target.Part != PanelPart.Option) _open = -1;
+
+        if (target.Part == PanelPart.Slider)
+        {
+            _dragging = target.Index;
+            MouseMove(p);
+        }
+        else if (target.Part is not (PanelPart.None or PanelPart.OpenList))
+        {
+            _pressed = target;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// What a click at <paramref name="p"/> on the panel would do: while a question is asked, Yes or No (any other point of the panel); then the
+    /// open list's options and button, the lists, the reset and action buttons, the checkboxes and the sliders.
+    /// </summary>
+    PanelTarget TargetAt(Vector2 p)
+    {
         if (_confirming >= 0)
         {
-            // Only Yes runs the action; any other click on the panel answers No.
-            if (In(p, YesX, NoticeTop, YesX + BoxWidth(Yes), NoticeBottom)) _message = _actions[_confirming].Run();
-            _confirming = -1;
-            _question = null;
-            return true;
+            bool yes = In(p, YesX, NoticeTop, YesX + BoxWidth(Yes), NoticeBottom);
+            return new(yes ? PanelPart.Yes : PanelPart.No, _confirming);
         }
-        _message = null;
-        if (_open >= 0)
-        {
-            // A click on an option chooses it; any other click closes the list (and goes on to what it hit, unless that was the list's own button).
-            int was = _open;
-            _open = -1;
-            float x = ChoiceX(was);
-            for (int k = 0; k < _openOptions.Count; k++)
-            {
-                if (In(p, x, ListTop + k * ToggleHeight, x + ListWidthFor(was), ListTop + (k + 1) * ToggleHeight))
-                {
-                    _message = _choices[was].Choose(k);
-                    return true;
-                }
-            }
+        if (_open >= 0 && OpenListTarget(p) is { } inList) return inList;
 
-            if (In(p, x, ButtonTop, x + BoxWidth(ChoiceText(_choices[was])), ButtonBottom)) return true;
-        }
         for (int i = 0; i < _choices.Count; i++)
         {
             if (In(p, ChoiceX(i), ButtonTop, ChoiceX(i) + BoxWidth(ChoiceText(_choices[i])), ButtonBottom))
-            {
-                (_open, _openOptions) = (i, _choices[i].Options());
-                return true;
-            }
+                return new(PanelPart.Choice, i);
         }
 
-        if (p.Y >= ButtonTop && p.Y <= ButtonBottom && p.X >= _panelX0 + Pad && p.X <= _panelX0 + Pad + ButtonWidth)
-        {
-            Reset();
-            return true;
-        }
+        if (In(p, _panelX0 + Pad, ButtonTop, _panelX0 + Pad + ButtonWidth, ButtonBottom)) return new(PanelPart.Reset, 0);
+
         for (int i = 0; i < _actions.Count; i++)
         {
             if (In(p, ActionX(i), ButtonTop, ActionX(i) + BoxWidth(_actions[i].Label), ButtonBottom))
-            {
-                (_confirming, _question) = (i, _actions[i].Question());
-                return true;
-            }
+                return new(PanelPart.Action, i);
         }
 
+        return ToggleOrSliderAt(p);
+    }
+
+    /// <summary>
+    /// An option of the open list under <paramref name="p"/>, or the list's own button; null: neither.
+    /// </summary>
+    PanelTarget? OpenListTarget(Vector2 p)
+    {
+        float x = ChoiceX(_open);
+        for (int k = 0; k < _openOptions.Count; k++)
+        {
+            if (In(p, x, ListTop + k * ToggleHeight, x + ListWidthFor(_open), ListTop + (k + 1) * ToggleHeight))
+                return new(PanelPart.Option, k);
+        }
+
+        return In(p, x, ButtonTop, x + BoxWidth(ChoiceText(_choices[_open])), ButtonBottom) ? new(PanelPart.OpenList, _open) : null;
+    }
+
+    /// <summary>
+    /// The checkbox or slider row under <paramref name="p"/>; <see cref="PanelPart.None"/>: neither.
+    /// </summary>
+    PanelTarget ToggleOrSliderAt(Vector2 p)
+    {
         for (int i = 0; i < _toggles.Count; i++)
         {
             float top = ToggleTop(i), x = ToggleX(i);
-            if (p.Y >= top - 2 && p.Y < top + ToggleHeight - 2 && p.X >= x - Pad / 2 && p.X <= x + _columnWidth + Pad / 2)
-            {
-                _toggles[i].Set(!_toggles[i].Get());
-                return true;
-            }
+            bool row = p.Y >= top - 2 && p.Y < top + ToggleHeight - 2;
+            if (row && p.X >= x - Pad / 2 && p.X <= x + _columnWidth + Pad / 2) return new(PanelPart.Toggle, i);
         }
+
         for (int i = 0; i < _sliders.Count; i++)
         {
             float top = TrackTop(i), x = TrackX(i);
-            if (p.Y >= top - overlay.LineHeight - 2 && p.Y <= top + TrackHeight + RowGap * 0.5f
-                && p.X >= x - Pad / 2 && p.X <= x + _columnWidth + Pad / 2)
-            {
-                _dragging = i;
-                MouseMove(p);
-                break;
-            }
+            bool row = p.Y >= top - overlay.LineHeight - 2 && p.Y <= top + TrackHeight + RowGap * 0.5f;
+            if (row && p.X >= x - Pad / 2 && p.X <= x + _columnWidth + Pad / 2) return new(PanelPart.Slider, i);
         }
-        return true;
+
+        return new(PanelPart.None, 0);
+    }
+
+    /// <summary>
+    /// A click on <paramref name="target"/>: Yes runs the asked action and No drops it, an option is chosen, a list opens, the sliders reset, an
+    /// action asks its question, a checkbox flips.
+    /// </summary>
+    void Click(PanelTarget target)
+    {
+        switch (target.Part)
+        {
+            case PanelPart.Yes:
+                _message = _actions[_confirming].Run();
+                (_confirming, _question) = (-1, null);
+                break;
+            case PanelPart.No:
+                (_confirming, _question) = (-1, null);
+                break;
+            case PanelPart.Option:
+                int list = _open;
+                _open = -1;
+                _message = _choices[list].Choose(target.Index);
+                break;
+            case PanelPart.Choice:
+                (_open, _openOptions) = (target.Index, _choices[target.Index].Options());
+                break;
+            case PanelPart.Reset:
+                Reset();
+                break;
+            case PanelPart.Action:
+                (_confirming, _question) = (target.Index, _actions[target.Index].Question());
+                break;
+            case PanelPart.Toggle:
+                _toggles[target.Index].Set(!_toggles[target.Index].Get());
+                break;
+        }
     }
 
     /// <summary>
@@ -482,12 +598,25 @@ public sealed class SettingsPanel(DebugOverlay overlay, string title, IReadOnlyL
     }
 
     /// <summary>
-    /// Ends a drag; true when one was in progress.
+    /// Ends a drag; true when one was in progress. Without a position a pressed part does not act.
     /// </summary>
     public bool MouseUp()
     {
         bool was = _dragging >= 0;
         _dragging = -1;
+        _pressed = null;
+        return was;
+    }
+
+    /// <summary>
+    /// The left release at <paramref name="p"/>: as <see cref="MouseUp()"/>, and the part the press went down on acts when the release is over it (a
+    /// click, as the game's buttons; moved off, nothing happens).
+    /// </summary>
+    public bool MouseUp(Vector2 p)
+    {
+        var pressed = _pressed;
+        bool was = MouseUp();
+        if (pressed is { } target && Contains(p) && TargetAt(p) == target) Click(target);
         return was;
     }
 

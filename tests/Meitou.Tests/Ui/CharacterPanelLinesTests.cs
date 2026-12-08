@@ -261,6 +261,8 @@ public class CharacterPanelLinesTests
     static void Click(PlayerInterface ui, string name)
     {
         var b = ui.UiFrame.Last(c => c.Name == name).Bounds;
-        ui.MouseDown(MouseButton.Left, new(b.X + b.Width / 2, b.Y + b.Height / 2), false);
+        var centre = new Vector2(b.X + b.Width / 2, b.Y + b.Height / 2);
+        ui.MouseDown(MouseButton.Left, centre, false);
+        ui.MouseUp(MouseButton.Left, centre, false);
     }
 }

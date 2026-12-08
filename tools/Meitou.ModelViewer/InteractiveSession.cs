@@ -297,9 +297,10 @@ sealed class InteractiveSession
         foreach (var mouse in input.Mice)
         {
             mouse.MouseDown += OnMouseDown;
-            mouse.MouseUp += (_, _) =>
+            mouse.MouseUp += (m, b) =>
             {
-                _panel?.MouseUp();
+                if (b == MouseButton.Left) _panel?.MouseUp(Pixels(m.Position));
+                else _panel?.MouseUp();
                 _cinema.MouseUp();
                 _dragging = null;
             };

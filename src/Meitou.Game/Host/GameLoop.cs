@@ -1369,7 +1369,7 @@ sealed class GameLoop(GameHost host)
         if (physical is { } up) host.Session.Input.SetPointer(up, false);
         if (_photo.Active)
         {
-            _photo.Panel.MouseUp();
+            _photo.Panel.MouseUp(at, physical);
             if (physical == EngineButton.Left)
             {
                 _photo.Poses.Release();
@@ -1381,11 +1381,16 @@ sealed class GameLoop(GameHost host)
         }
 
         bool cinemaDrag = _cinema.MouseUp();
-        if (!host.Transitions.Covered && !cinemaDrag && !_panelDrag && !_profilerClick && !_debugMenuClick && _panel?.Modal != true && physical is { } released)
+        bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
+        bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
+        if (!host.Transitions.Covered && !cinemaDrag && !pickerRelease && !_panelDrag && !_profilerClick && !_debugMenuClick && _panel?.Modal != true
+                && physical is { } released)
+        {
             host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
+        }
         _profilerClick = false;
         _debugMenuClick = false;
-        _panel?.MouseUp();
+        _panel?.MouseUp(at, physical);
         _panelDrag = false;
         if (physical is { } button) host.Session.Input.SetMouseButton(button, false);
     }

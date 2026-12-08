@@ -2162,16 +2162,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.Transitions.Covered) return;
         bool menuClick = _debugMenuClick;
         _debugMenuClick = false;
-        bool settingsDrag = _settings?.MouseUp() == true;
+        bool settingsDrag = _settings?.MouseUp(at, physical) == true;
         if (_settings?.Modal == true || settingsDrag) return;
         if (physical is not { } mapped) return;
         if (_photo is { Active: true } photo)
         {
-            photo.Panel.MouseUp();
+            photo.Panel.MouseUp(at, mapped);
             host.Session.Input.SetMouseButton(mapped, false);
             return;
         }
-        if (!menuClick) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+        bool selectUp = host.Input.PlayerButton(mapped) == EngineButton.Left;
+        bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
+        if (!menuClick && !pickerRelease) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
         host.Session.Input.SetMouseButton(mapped, false);
     }
 
