@@ -26,13 +26,18 @@ static class NavmeshTool
     /// </summary>
     public static int Run(GameInstall install, string[] args)
     {
-        if (NavmeshOptions.Parse(args) is not { } o) return 2;
+        // --load-order and --mod-dir: a feedback report's mods (ProbeLoadOrder), else the install's.
+        var rest = args.ToList();
+        var order = ProbeLoadOrder.Take(install, rest);
+        if (NavmeshOptions.Parse([.. rest]) is not { } o) return 2;
         if (o.Verbose) s_verbose = true;
 
         var watch = Stopwatch.StartNew();
         // --base: the base game's files only, as the tests load them, whatever mods the install has enabled.
-        var db = GameDatabase.Load(o.BaseGame ? LoadOrder.BaseGame(install) : LoadOrder.FromInstall(install));
-        var levels = o.BaseGame ? WorldLevelData.LoadBaseGame(install, includeInteriors: true) : WorldLevelData.Load(install, includeInteriors: true);
+        var db = GameDatabase.Load(o.BaseGame ? LoadOrder.BaseGame(install) : order);
+        var levels = o.BaseGame
+            ? WorldLevelData.LoadBaseGame(install, includeInteriors: true)
+            : WorldLevelData.Load(install, order, includeInteriors: true);
         ResidentRuins.Apply(db, levels, new BuildingLayouts(db, levels.Interiors));   // the homes' ruins and layouts, as the game lays them out
         Console.WriteLine($"game data and levels loaded ({watch.ElapsedMilliseconds} ms)");
         if (RunListMode(install, db, levels, o) is { } listResult) return listResult;
