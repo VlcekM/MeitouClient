@@ -567,6 +567,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         {
             if (_compute.TryGetValue(desc, out var p)) return new GpuComputePipeline(desc, p.Handle);
             var vp = _shaders.Backend(desc.Program);
+            Console.WriteLine($"pipeline  {Named(desc.Name, vp.Name)}: compute");
             p = PipelineFactory.CreateCompute(_device, vp.ComputeModule, vp.Layout);
             _compute[desc] = p;
             return new GpuComputePipeline(desc, p.Handle);
@@ -611,12 +612,44 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         var fragmentModule = fragment.Handle != 0 ? fragment : p.FragmentModule;
         var extraMask = p.FragmentReflection?.Outputs.Any(o => o.Location == 1) == true ? DrawState.Rgba : ColorMask.None;
         var extra2Mask = p.FragmentReflection?.Outputs.Any(o => o.Location == 2) == true ? DrawState.Rgba : ColorMask.None;
+        LogCreation(d, p);
         var handle = PipelineFactory.CreateGraphics(_device, p.VertexModule, fragmentModule, p.Layout, d.Vertex.Inputs, d.Topology, d.Targets,
             d.Blend, d.ColourMask, d.Polygon, d.AlphaToCoverage, d.DepthClamp, extraMask, p.TessControlModule, p.TessEvaluationModule, extra2Mask,
             fullRate: p.FragmentDiscards);
         if (d.Name.Length > 0) _device.SetName(ObjectType.Pipeline, handle.Handle, d.Name);
         return handle;
     }
+
+    #endregion
+
+    #region Log
+
+    /// <summary>
+    /// Writes the graphics pipeline about to be made to log.txt. A driver that faults making one throws nothing and ends the game at once
+    /// (#2142: an access violation on an Intel HD 620, known to be the sky's pipeline only from the crash's stack), so the log's last line names
+    /// the pipeline and what it is made for, and the lines before it the ones that device made without trouble.
+    /// </summary>
+    static void LogCreation(in GraphicsPipelineDesc d, VulkanProgram p)
+    {
+        var t = d.Targets;
+        string colour = string.Join("+", new[] { t.Colour, t.Extra, t.Extra2 }.Take((int)t.ColourCount));
+        string targets = $"colour {(colour.Length > 0 ? colour : "none")}, depth {t.Depth}, samples {t.Samples}, shading rate {OnOff(t.ShadingRate)}";
+        string vertex = d.Vertex.Inputs.Length > 0 ? d.Vertex.ToString() : "none";
+        string state = $"blend {OnOff(d.Blend.Enable)}, mask {d.ColourMask}, {d.Polygon}, coverage {OnOff(d.AlphaToCoverage)}, " +
+            $"clamp {OnOff(d.DepthClamp)}";
+        Console.WriteLine($"pipeline  {Named(d.Name, p.Name)}: {p.Info.Model}, {targets}, vertex {vertex}, {d.Topology}, {state}");
+    }
+
+    /// <summary>
+    /// A pipeline's name with its program's, or the program's alone when the description has none or the same.
+    /// </summary>
+    static string Named(string pipeline, string program) =>
+        pipeline.Length == 0 || pipeline == program ? program : $"{pipeline} ({program})";
+
+    /// <summary>
+    /// "on" or "off".
+    /// </summary>
+    static string OnOff(bool on) => on ? "on" : "off";
 
     #endregion
 

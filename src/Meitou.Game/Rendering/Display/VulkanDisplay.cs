@@ -271,9 +271,11 @@ public sealed unsafe class VulkanDisplay : IDisposable
         // The validation mode in log.txt: a report then shows whether MEITOU_VK_VALIDATION=sync took effect.
         string validationMode = !Device.ValidationEnabled ? "" : Device.SyncValidationEnabled ? ", validation on (sync)" : ", validation on";
 
-        // The driver in log.txt: a report of a driver-specific fault then shows which driver it was.
-        string driver = Device.DriverName.Length > 0 ? $", driver {Device.DriverName}" : "";
-        Console.WriteLine($"vulkan    {Device.DeviceName}{driver}{validationMode}");
+        // The driver in log.txt: a report of a driver-specific fault then shows which driver it was. Its version number apart: Intel's Windows
+        // driver names none in its own text ("Intel Corporation Intel driver", #2142).
+        string driver = Device.DriverName.Length > 0 ? $"{Device.DriverName} ({Device.DriverVersion})" : Device.DriverVersion;
+        string api = PackedVersion.Vulkan(Device.ApiVersion);
+        Console.WriteLine($"vulkan    {Device.DeviceName}, driver {driver}, Vulkan {api}{validationMode}");
         ReportGpus();
         if (GpuContext.DiagSubmit || GpuContext.DiagIdle)
         {

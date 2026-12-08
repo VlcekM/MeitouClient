@@ -151,6 +151,11 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public string DriverName { get; private set; } = "";
     /// <summary>
+    /// The driver's version number as its vendor numbers it (<see cref="PackedVersion.Driver"/>): Intel's Windows driver names none in
+    /// <see cref="DriverName"/>.
+    /// </summary>
+    public string DriverVersion => PackedVersion.Driver(Properties.VendorID, Properties.DriverVersion, OperatingSystem.IsWindows());
+    /// <summary>
     /// The physical device's Vulkan API version.
     /// </summary>
     public uint ApiVersion => Properties.ApiVersion;
@@ -878,8 +883,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     public string DescribeFeatures()
     {
         var sb = new StringBuilder();
-        var v = Properties.ApiVersion;
-        sb.AppendLine($"Device: {DeviceName}, Vulkan {v >> 22}.{(v >> 12) & 0x3FF}.{v & 0xFFF}, type {Properties.DeviceType}, " +
+        sb.AppendLine($"Device: {DeviceName}, Vulkan {PackedVersion.Vulkan(Properties.ApiVersion)}, type {Properties.DeviceType}, " +
             $"validation {(ValidationEnabled ? SyncValidationEnabled ? "on (sync)" : _options.GpuValidation ? "on (gpu)" : "on" : "off")}");
         sb.AppendLine($"Queues: graphics family {GraphicsFamily} ({1 + ExtraQueues.Length}), " +
             $"compute family {ComputeFamily} ({ComputeQueues.Length}), transfer family {TransferFamily}{(HasDedicatedTransfer ? " (dedicated)" : " (shared with graphics)")}");
@@ -1376,7 +1380,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     string? Unusable(PhysicalDevice d, PhysicalDeviceProperties props)
     {
-        if (props.ApiVersion < Vk.Version13) return "its driver offers Vulkan " + VersionText(props.ApiVersion) + ", the game needs 1.3";
+        if (props.ApiVersion < Vk.Version13) return "its driver offers Vulkan " + PackedVersion.Vulkan(props.ApiVersion) + ", the game needs 1.3";
 
         var v13 = new PhysicalDeviceVulkan13Features { SType = StructureType.PhysicalDeviceVulkan13Features };
         var v12 = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features, PNext = &v13 };
@@ -1393,11 +1397,6 @@ public sealed unsafe class VulkanDevice : IDisposable
 
         return null;
     }
-
-    /// <summary>
-    /// A Vulkan version as major.minor.patch.
-    /// </summary>
-    static string VersionText(uint v) => $"{v >> 22}.{(v >> 12) & 0x3FF}.{v & 0xFFF}";
 
     /// <summary>
     /// The queue families of a physical device.
