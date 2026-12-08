@@ -52,9 +52,9 @@ body covers ends the walk short. Arrival also needs the goal's floor (**Verified
 Meitou's path keeps no faces). One at its goal on X/Z but on another floor stands and asks for its whole path again, at most every 2 s
 (`LeftUnderEnd`, engine choice; **Observed**, #2051's save: counted as arrived, a follower that had walked off the Ancient Lab's ramp stood on the
 level below, under its leader, for good). Each asking counts as a [blocked step's](#own-builder), so a walk whose new path ends over the walker
-again is given up after 3 (**Observed**, a new game under #2202's load order, Sho-Battai: a turret guard at 53629, 1187, -93487, under the wall
-top at 1208 whose mesh the turret cuts, was given a 2-point path that began on the top over it every 2 s and stood there in its walk for more than
-2,200 ticks). **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
+again is given up after 3 (**Observed**, a new game under #2202's load order, Sho-Battai: a turret guard at 53629, 1187, -93487, under its
+turret's embrasure at 1208, which the mesh then lacked ([portal runs](#portal-runs)), was given a 2-point path that began on the embrasure over it
+every 2 s and stood there in its walk for more than 2,200 ticks). **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
 follows sqrt(2 a d) to a stop, 61 u/s with 8.9 left, 42 at 3.9, 22 at 0.9, 6 just before stopping, about 1.1 s from 230 u/s. Meitou
 (`MovementSystem.StopSpeed`) takes sqrt(2 a d) for the distance left after the tick's step, -a dt + sqrt((a dt)² + 2 a d): taken at the tick's start
 the 30 Hz step lagged the curve and a walker reached its goal at ~36 u/s and stopped dead (#742). A re-issued order within 2 units of the last goal is ignored. Facing is instantaneous (**Verified**, `FUN_14065ffa0`'s path branch after the agent step: CharMovement `+0xd0` takes the way the agent moved, agent `+0x60`, when that is faster than 4 u/s (`DAT_14168bf24`) and no body pushes it (agent `+0xc0` left at 11 by `FUN_1401476f0`); else the funnel's steering direction, agent `+0x50`, which is zero once the agent's state `+0x88` leaves 2, and then the facing stays); the drawn node turns after it at a limited rate ([animation](../animation.md):
@@ -988,6 +988,22 @@ feature or foliage, by how many of their three edge-neighbours are walkable): th
 original-only 0.91 → 0.99 %; 33.30 3.3 → 1.3 % (`--regions`: its main region's uncovered area 346,000 → 35,000 sq units; scratch measure: the largest
 pieces cut, 96,000 at 7139,-8543 and 32,000 at 7682,-7702, meet the rest only over edges under 9), 21.19 10.6 → 5.9 %, 21.32 4.8 → 2.8 %, 42.22 8.0 →
 6.3 %. Width 4 gives 3.64 / 0.92 %, 12 gives 3.43 / 1.08 %: most of the cut comes at any width, and a wider one trades ours-only for original-only.
+<a id="portal-runs"></a>**Portal runs** (engine choice, `NavPortalRun`): a contour takes the corners its neighbours kept on the boundary they share
+(`NavContourJoints`), so one opening can be several edges in a line. An edge shorter than 9 is narrow only when the opening is: the edge and, past
+each end, the portal edges on its line (within 0.05), as far as they go on on both of its sides; an end at a wall on either side adds nothing.
+**Observed** (`navmesh --base --zone 20,32 --probe "-52122,4385;-52130,4378"` against the game's tile): on Defensive Wall IV a 47° ramp (its
+collision 11 wide) climbs from the wall top to each turret embrasure, 21 above, and the original's tile has faces on both (the Hub's
+`4438-Newwworld-INGAME`: 1844.1 on the ramp, 1847.5 in the embrasure): the way up to the turret is on its mesh. A turret adds nothing to the mesh
+(`path mode` 0, [Generator](#generator-runtime-and-tool-time-navmesh-building)).
+**Observed** (a new game under #2202's load order, zone 43.11, Sho-Battai; `navmesh --load-order --probe`, headless run): the foot of the ramp at
+x 53632..53646, z -93502 on `162-Newwworld-INGAME` meets two wall-top polygons and is two edges, 8 and 6 long, so the ramp and its embrasure were
+pruned, and the guard of the turret there (`75229-NPC Town Tweaks-INGAME`) stood on the wall top under it, its walk given up and asked again for
+good; the next ramp's foot (x 53696..53710) is one edge and was kept. With the rule both are kept and the guard stands in its embrasure.
+`--compare --base`, the 16 zones above and 43.11: original-only area 12,229 → 12,209, ours-only 111,812 → 111,843, kept polygons 81,078 → 81,385:
+such ramps (the Hub's above, two more in 43.11) and slivers beside kept ground (18.39: 85 pieces of 157 polygons, 1,342 square units in all;
+21.19: 21 pieces, 738, the largest two on Gravel-Pile features where the original's tile has no face). Lines within 0.5 or 1 instead took ground
+the original lacks through bent rows of short edges (ours-only 21.19 8,098 → 8,437 at 0.5; at 1 also 18.39 2,878 → 3,201 and 54.58 12,442 →
+12,525).
 **Observed** (the original-only ground the rule cuts; `--probe`, `--near`, scratch measure of the necks): the tile joins it over a whole
 terrain-triangle edge where ours, cut by an obstacle, keeps a neck of 2..4 units; both polygons of every neck inspected share the same edge (no
 edge-matching gap). 21.31 (original-only 0.81 → 1.36 %): a 76,000 sq unit hillside at -48900,-950 whose one shared terrain edge to the kept ground

@@ -2399,8 +2399,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// asks for the whole way again from where it is, at most every <see cref="ProvisionalRepathSeconds"/> (engine choice: counted as arrived, a
     /// follower that had walked off a ramp stood on the level below, under its leader, for good, <b>Observed</b> on #2051's save). Each asking
     /// counts as a blocked step's (<see cref="AsksAgainBlocked"/>), so one whose new path ends over it again is given up as a blocked walk is
-    /// (<see cref="DropBlocked"/>; <b>Observed</b>, #2202's load order, Sho-Battai: a turret guard under a wall's top whose mesh the turret cuts
-    /// was given a path that began on the top over it every 2 s, and stood there walking for good).
+    /// (<see cref="DropBlocked"/>; <b>Observed</b>, #2202's load order, Sho-Battai: a turret guard under its turret's embrasure, which the mesh
+    /// then lacked, was given a path that began on the embrasure over it every 2 s, and stood there walking for good).
     /// </summary>
     static void LeftUnderEnd(World world, int slot, ref CharacterHot n, CharacterCold cold, ref StepState s)
     {

@@ -25,8 +25,8 @@ internal static class SeedPruner
     /// <summary>
     /// The narrowest portal (units) the kept set spreads through between exterior polygons (engine choice; docs/game/pathfinding.md "Narrow
     /// portals"). The original joins faces only over shared edges, so two walkable terrain triangles touching at a corner stay apart; Recast's cells
-    /// join them by a neck a cell or two wide, and the region behind it stayed kept though no walker fits through. Links (tile seams, inner seams,
-    /// door joins) and interior edges are not tested.
+    /// join them by a neck a cell or two wide, and the region behind it stayed kept though no walker fits through. An edge in a line of portals is as
+    /// wide as the line (<see cref="NavPortalRun"/>). Links (tile seams, inner seams, door joins) and interior edges are not tested.
     /// </summary>
     public const float MinPortalWidth = 9;
 
@@ -255,9 +255,9 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Whether the edge from <paramref name="a"/> to <paramref name="b"/> is narrower in plan than <see cref="MinPortalWidth"/>.
+    /// Whether the edge from <paramref name="a"/> to <paramref name="b"/> is shorter in plan than <see cref="MinPortalWidth"/>.
     /// </summary>
-    internal static bool Narrow(Vector3 a, Vector3 b)
+    static bool Short(Vector3 a, Vector3 b)
     {
         float dx = b.X - a.X;
         float dz = b.Z - a.Z;
@@ -265,15 +265,22 @@ internal static class SeedPruner
     }
 
     /// <summary>
+    /// Whether polygon <paramref name="p"/>'s edge <paramref name="k"/> is a narrow portal: shorter in plan than <see cref="MinPortalWidth"/>,
+    /// and the opening it is part of narrower too (<see cref="NavPortalRun"/>: one opening can be several edges in a line).
+    /// </summary>
+    internal static bool Narrow(IReadOnlyList<Vector3> vertices, IReadOnlyList<int[]> polygons, IReadOnlyList<int[]> neighbours, int p, int k)
+    {
+        var poly = polygons[p];
+        if (!Short(vertices[poly[k]], vertices[poly[(k + 1) % poly.Length]])) return false;
+
+        return new NavPortalRun(vertices, polygons, neighbours).Width(p, k, MinPortalWidth) < MinPortalWidth;
+    }
+
+    /// <summary>
     /// Whether polygon <paramref name="p"/>'s edge <paramref name="k"/> is a narrow portal (tested below <paramref name="portalsBelow"/>).
     /// </summary>
-    static bool Narrow(ZoneNavMesh mesh, int p, int k, int portalsBelow)
-    {
-        if (p >= portalsBelow) return false;
-
-        var poly = mesh.Polygons[p];
-        return Narrow(mesh.Vertices[poly[k]], mesh.Vertices[poly[(k + 1) % poly.Length]]);
-    }
+    static bool Narrow(ZoneNavMesh mesh, int p, int k, int portalsBelow) =>
+        p < portalsBelow && Narrow(mesh.Vertices, mesh.Polygons, mesh.Neighbours, p, k);
 
     /// <summary>
     /// The polygons behind <paramref name="p"/>'s edges wide enough to pass, then across its links.
