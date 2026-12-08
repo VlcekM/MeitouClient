@@ -172,12 +172,17 @@ public sealed class Squad
     /// </summary>
     public bool MovedOut { get; set; }
     /// <summary>
-    /// Whether one of the player's characters has stood in or on the squad's home building since the squad was made (its town loaded): the
-    /// original builds that building's interior parts (BuildingInterior <c>+0x10</c>) then and keeps them until the building unloads, and no restock
-    /// fills the home meanwhile (<see cref="Trading.TradeSystem"/>, docs/game/economy.md "Building shops"). Not saved, as the original's parts are
-    /// not; hashed while set.
+    /// Whether a player character is in or on the squad's home building, or left it within <see cref="World.InteriorKeepOpenSeconds"/>: the original
+    /// holds the building's interior parts (<c>BuildingInterior +0x10</c>) for that time (<c>FUN_1407f7230</c>, <c>FUN_14054a790</c>,
+    /// <c>FUN_14054b690</c>), and no restock fills the home meanwhile (<see cref="Trading.TradeSystem"/>, docs/game/economy.md "Building shops"). Not
+    /// saved, as the original's parts are not; hashed while set.
     /// </summary>
     public bool HomeInteriorShown { get; set; }
+    /// <summary>
+    /// The last world tick <see cref="HomeInteriorShown"/> stays set after the last player character leaves the home building
+    /// (<see cref="World.InteriorKeepOpenSeconds"/> after it was last occupied). Not saved; cleared with <see cref="HomeInteriorShown"/>.
+    /// </summary>
+    internal long HomeInteriorUntilTick { get; set; }
     /// <summary>
     /// Whether a stock pass has looked at the squad since it entered the world (<see cref="Trading.TradeSystem"/>); until then
     /// <see cref="HomeInteriorShown"/> stays unset, so a restock due when a save loads happens with a player character inside, as the original's

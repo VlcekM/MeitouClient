@@ -638,6 +638,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The buildings the player's characters stand in or on at this check (<see cref="MarkShownHomes"/>), kept to spare an allocation.
     /// </summary>
     readonly HashSet<string> _playerBuildings = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Whether any squad currently has <see cref="Squad.HomeInteriorShown"/> set, so <see cref="MarkShownHomes"/> keeps counting down its keep-open
+    /// timer after all player characters leave buildings.
+    /// </summary>
+    bool _anyShownHome;
 
     /// <summary>
     /// The template of <paramref name="id"/> when it is a squad template with a shop, cached; null otherwise.
@@ -715,23 +720,44 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     bool PlayersFaction(World world, int faction) => faction >= 0 && (faction == world.Player.Faction || faction == _data.PlayerFaction);
 
     /// <summary>
-    /// Marks the squads whose standing home building a player character is in or on (<see cref="Squad.HomeInteriorShown"/>): the original's interior
-    /// view (<c>FUN_1407f7230</c>, every frame over the player's characters, <c>PlayerInterface</c> <c>+0x2b0</c>) builds the interior parts of each
-    /// building such a character's location (slot 59) names (<c>FUN_140562540</c>, <c>FUN_140561d10</c>), and they stay until the building unloads.
+    /// Tracks the squads whose standing home building a player character is in or on, or left within
+    /// <see cref="World.InteriorKeepOpenSeconds"/> (<see cref="Squad.HomeInteriorShown"/>): the original's interior view (<c>FUN_1407f7230</c>,
+    /// every frame over the player's characters, <c>PlayerInterface</c> <c>+0x2b0</c>) builds the interior parts of each building such a character's
+    /// location (slot 59) names (<c>FUN_140562540</c>, <c>FUN_140561d10</c>) and resets its keep-open timer (<c>BuildingInterior +0x28</c>) to 10 s;
+    /// once none is there, <c>FUN_14054a790</c> counts it down by game time and <c>FUN_14054b690</c> frees the parts (<c>FUN_14054b130</c>) below 0.
     /// Every tick, as the original's every frame; a squad only once a stock pass has looked at it (<see cref="Squad.StockChecked"/>).
     /// </summary>
     void MarkShownHomes(World world)
     {
         PlayerBuildings(world);
-        if (_playerBuildings.Count == 0) return;
+        if (_playerBuildings.Count == 0 && !_anyShownHome) return;
+
+        long keepOpenUntil = world.Tick + (long)Math.Ceiling(World.InteriorKeepOpenSeconds / world.TickSeconds);
+        bool anyShown = false;
 
         foreach (var squad in world.Squads.All)
         {
-            if (!squad.StockChecked || squad.HomeInteriorShown || squad.HomeBuilding is not { } home || !_playerBuildings.Contains(home.Key))
-                continue;
+            if (!squad.StockChecked) continue;
 
-            if (!world.Fixtures.IsDestroyed(home)) squad.HomeInteriorShown = true;
+            if (squad.HomeBuilding is { } home && _playerBuildings.Contains(home.Key) && !world.Fixtures.IsDestroyed(home))
+            {
+                squad.HomeInteriorShown = true;
+                squad.HomeInteriorUntilTick = keepOpenUntil;
+                anyShown = true;
+                continue;
+            }
+
+            if (!squad.HomeInteriorShown) continue;
+
+            if (squad.HomeBuilding is null || world.Fixtures.IsDestroyed(squad.HomeBuilding) || world.Tick > squad.HomeInteriorUntilTick)
+            {
+                squad.HomeInteriorShown = false;
+                squad.HomeInteriorUntilTick = 0;
+            }
+            else anyShown = true;
         }
+
+        _anyShownHome = anyShown;
     }
 
     /// <summary>

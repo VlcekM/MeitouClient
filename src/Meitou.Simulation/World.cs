@@ -1073,6 +1073,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public System.Numerics.Vector3? ViewPosition { get; set; }
     /// <summary>
+    /// Game seconds a standing building's interior stays open after the last player character leaves it (<c>BuildingInterior +0x28</c> reset to
+    /// 10.0 in <c>FUN_1407f7230</c>, counted down by game time in <c>FUN_14054a790</c> and closed below 0 in <c>FUN_14054b690</c>).
+    /// </summary>
+    public const double InteriorKeepOpenSeconds = 10;
+    /// <summary>
     /// The town buildings whose interior the player sees (by <see cref="Data.World.TownBuilding.Key"/>: one holding a player character, or left by
     /// one within the keep-open time); a character inside another says no line for most events (<see cref="Dialogue.DialogueSystem"/>). Null without
     /// a view (headless runs, tests): no such gate. An input like <see cref="ViewPosition"/>: not hashed, not saved.

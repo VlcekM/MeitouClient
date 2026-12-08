@@ -68,10 +68,6 @@ sealed partial class InteriorView(GameHost host)
     /// </summary>
     readonly List<string> _expired = [];
     /// <summary>
-    /// The keep-open time (game seconds) after the last player character leaves a building: the game's 10 s.
-    /// </summary>
-    const double KeepOpenSeconds = 10;
-    /// <summary>
     /// The characters not drawn: those above the shown floor of a building in the view (game: <c>FUN_1409fb540</c> hides objects above their
     /// building's floor). One inside a building seen from outside stays drawn, as in the game: that sweep shows every floor of a building not in the
     /// view (<c>FUN_14092bf70</c> gives 4), and closing an interior hides only its furniture, buildings and item slots, never a character. Also those
@@ -467,7 +463,7 @@ sealed partial class InteriorView(GameHost host)
         foreach (var (id, open) in _keepOpen)
         {
             if (InteriorFloors.ContainsKey(id)) continue;   // occupied: in the view already
-            if (now - open.Occupied > KeepOpenSeconds && objects.Construction?.ContainsKey(id) != true || open.Occupied > now
+            if (now - open.Occupied > World.InteriorKeepOpenSeconds && objects.Construction?.ContainsKey(id) != true || open.Occupied > now
                     || objects.LoadedInterior(open.Room) is not { } room)
                 _expired.Add(id);
             else

@@ -177,15 +177,16 @@ Goal 118/119 shoppers: the sale is `FUN_14074a630`, called by [`FUN_1409a14b0`](
   A faction test (`+0x250 == 0`) gates both. `FUN_14095b210` also refuses a child object (door, mounted turret; [squad factory](factions-squads-towns.md)). So a resident without `is trader` (e.g. `flotsam refuge`, vendors `house contents`) gets its home's containers stocked. A trader template with no `vendors` but a designation list is filled the same way (`TradeSystem.HomeTemplateOf` accepts a trader whose vendors are empty; one with vendors goes through the shop path); in the merged base and mod data one template is affected (Ninja Gang of rebirth.mod: `is trader`, designation list, no `vendors`), none of the base game.
 - **Restock** (`ActivePlatoon::vfunc_4` calls `FUN_1404ff5e0(platoon, 0)` once `inventory refresh time` passes): the home branch skips a building whose interior object's `+0x10` is set,
   returning before the next refresh time is set (`+0x1f8`, `vendors refresh time` hours on), so it retries every update; the first fill passes 1 and never skips. Every fill clears: `FUN_14095b9d0` and the squad factory's two direct calls pass the clear flag as 1, the factory's
-  calls the specials flag too (**Verified** by disassembly, `1405840bc` and `14058648d`). **Observed** (decompile): `+0x10` is
+  calls the specials flag too (**Verified** by disassembly, `1405840bc` and `14058648d`). **Verified** (decompile): `+0x10` is
   the interior's parts (`BuildingInterior`, made in `Building::setup` `FUN_140551b20` / `FUN_1405774d0`; built by `FUN_140561bb0` from the record's `interior` list when the interior is
-  turned on, `FUN_140561d10`; freed by its off branch, `FUN_14054b130`). The interior view (`FUN_1407f7230`, every frame over `PlayerInterface` `+0x2b0`, the player's characters) turns
-  on (`FUN_140562540`) every standing building with an interior that one of them is in or on (location, slot 59), and leaving does not turn it off: only the building's unload or
-  destruction (slot 65 `FUN_1405629a0`, the destructor), an interior-editor layout change and the player's own buildings' roof toggle do; `FUN_140781be0` (on/off by argument) has no
-  caller. So a shop the player has stood in restocks only after its town unloaded and loaded again (**Verified** with the Kenshi harness, 1.0.65, #833: the
+  turned on, `FUN_140561d10`; freed by `FUN_14054b130`). The interior view (`FUN_1407f7230`, every frame over `PlayerInterface` `+0x2b0`, the player's characters) turns
+  on (`FUN_140562540`) every standing building with an interior that one of them is in or on (location, slot 59) and resets its keep-open timer (`BuildingInterior +0x28`) to 10.0 s.
+  Once no player character is in or on the building, `Building::threadedUpdate` (`FUN_14054b110`) -> `FUN_14054a790` counts `+0x28` down by the game-time step (while not paused, not in the interior editor and complete),
+  and `Building::update` (`FUN_1405626a0`) -> `FUN_14054b690` frees `+0x10` via `FUN_14054b130` once `+0x28` falls below 0 ([closed interiors](../render-objects.md#closed-interiors), also **Verified** in the harness for #930).
+  So a shop skips restock while a player character stands in or on it (or for 10 game seconds after leaving) and restocks once that timer expires or on load (**Verified** with the Kenshi harness, 1.0.65, #833: the
   Wanderer standing in the Hub's bar (`Bar blackmarket`, 24 h) through 26 game hours left all its containers unchanged; a quicksave and its load then gave every container new
-  stock at once). Meitou (`Squad.HomeInteriorShown`, `TradeSystem.MarkShownHomes`): set each
-  tick for a squad whose home a living player character is in or on, kept until the squad leaves the world with its town; then a building shop's restock and a
+  stock at once). Meitou (`Squad.HomeInteriorShown`, `Squad.HomeInteriorUntilTick`, `TradeSystem.MarkShownHomes`): set each
+  tick for a squad whose standing home a living player character is in or on and kept for `World.InteriorKeepOpenSeconds` (10 game seconds) after leaving; while set, a building shop's restock and a
   home's refill wait, their time unmoved (#833). It is set only once a stock pass has looked at the squad (`Squad.StockChecked`), so a restock a loaded save has
   due happens at once with a player character inside, as the original's load above (#1719).
 - **Production** (**Observed**, a search of the decompile for production-building calls and keys): no filler reads a production building (`FUN_14095b210`, `FUN_14095b9d0`, `FUN_14095a5b0`, `FUN_1409562f0`, `FUN_140958740`, `FUN_140959800`);
