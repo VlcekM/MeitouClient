@@ -599,10 +599,17 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         medical.Incapacitated ? cold.AmIdle : IdleNow(world, cold, in n);
 
     /// <summary>
-    /// Whether a character is idle now: still, with no task, and not getting up.
+    /// Whether a character is idle now: still, with no task or sitting on the player's rest order (<see cref="FirstAid.RestOrder"/>, which the
+    /// original does not have: engine choice, sitting down to rest counts as doing nothing), and not getting up.
     /// </summary>
     static bool IdleNow(World world, CharacterCold cold, in CharacterHot n) =>
-        Still(cold, in n) && n.Task == (byte)CharacterTask.Idle && !CharacterFacts.GettingUp(cold, world.Tick);
+        Still(cold, in n) && (n.Task == (byte)CharacterTask.Idle || RestingOnOrder(cold, in n)) && !CharacterFacts.GettingUp(cold, world.Tick);
+
+    /// <summary>
+    /// Sitting on the player's rest order (<see cref="FirstAid.RestOrder"/>), not an AI sitting or sleeping with <see cref="CharacterTask.Rest"/>.
+    /// </summary>
+    static bool RestingOnOrder(CharacterCold cold, in CharacterHot n) =>
+        n.Task == (byte)CharacterTask.Rest && cold.Running is { Row: TaskType.Rest, Source: TaskSource.Order };
 
     /// <summary>
     /// The top speed S as a recompute would make it now (<c>FUN_140886460</c>, docs/game/pathfinding.md "Speed and orders"): the run speed, in

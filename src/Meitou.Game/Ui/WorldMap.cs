@@ -956,7 +956,10 @@ sealed class WorldMap(PlayerInterface player)
         var shown = player.Production.Machine(player.Production.SiteOf(machineScreen));
         bool own = machineScreen.EndsWith(ProductionWindows.OwnSuffix, StringComparison.Ordinal);
         var machine = shown is not null && player.FaithfulScreens.IsOpen(ProductionWindows.ScreenFor(shown, own)) ? shown : null;
-        bool loot = player.FaithfulScreens.IsOpen("loot") && lead.Id == player.Session.CurrentSnapshot.LootOpener;
+
+        // The loot's partner is the shown character, the looter or one selected after it (the original's window pair, Observed).
+        var looter = player.Session.CurrentSnapshot.LootOpener;
+        bool loot = player.FaithfulScreens.IsOpen("loot") && !looter.IsNone;
 
         if (machine is not null && control.Properties.TryGetValue("MachineItem", out var raw))
         {
@@ -981,6 +984,7 @@ sealed class WorldMap(PlayerInterface player)
             player.Say(new TakeLootItem(Token(looted))
             {
                 Tick = player.Session.World.Tick,
+                Receiver = lead.Id == looter ? CharacterId.None : lead.Id,
                 Count = count,
                 BagFirst = player.FaithfulScreens.IsOpen("bag"),
             });
@@ -993,7 +997,8 @@ sealed class WorldMap(PlayerInterface player)
             return false;
         }
 
-        if (loot)
+        // The looter's items go to the loot before a machine; another character's go to a shown machine first, as before it could use the loot.
+        if (loot && (lead.Id == looter || machine is null))
         {
             player.Say(new PutLootItem(lead.Id, Token(item))
             {

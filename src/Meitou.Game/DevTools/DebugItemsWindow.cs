@@ -799,13 +799,13 @@ sealed class DebugItemsWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Lets go of <paramref name="quantity"/> units of <paramref name="cell"/> at <paramref name="p"/>: over a squad bar portrait they are given to
+    /// Lets go of <paramref name="quantity"/> units of <paramref name="cell"/> at <paramref name="p"/>: over a squad portrait they are given to
     /// that character; over the rest of the interface nothing happens; over the world they are placed on the ground at the camera's target (as the
     /// menu's other world actions use it), not under the pointer.
     /// </summary>
     void Drop(StockCell cell, Vector2 p, int quantity)
     {
-        if (player.PortraitBar.SquadBarMemberAt(p) is { } member)
+        if (player.PortraitBar.PortraitMemberAt(p) is { } member)
         {
             Give(cell, member, quantity);
             return;

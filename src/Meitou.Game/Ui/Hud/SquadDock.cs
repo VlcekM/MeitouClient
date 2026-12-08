@@ -49,6 +49,11 @@ internal sealed class SquadDock
     /// </summary>
     readonly List<string> _tabNames = new(8);
 
+    /// <summary>
+    /// The portrait tiles drawn last frame: each member's screen rectangle, cut to the grid when it scrolls (<see cref="MemberAt"/>).
+    /// </summary>
+    readonly List<(UiRect Rect, CharacterId Id)> _tiles = [];
+
     #endregion
 
     #region Entry Point
@@ -211,6 +216,7 @@ internal sealed class SquadDock
                 player.ShownName(m, ShownPlace.Squad), m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode);
 
             drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
+            _tiles.Add((totalRows > visibleRows ? tileR.Intersect(gridR) : tileR, m.Id));
 
             if (dbl)
             {
@@ -229,6 +235,24 @@ internal sealed class SquadDock
         if (totalRows > visibleRows) canvas.Renderer.PopClip();
         canvas.Scale = prevScale;
     }
+
+    /// <summary>
+    /// The member whose portrait tile was drawn under screen point <paramref name="p"/> last frame; null over none (an item let go there is given
+    /// to that member, as over a classic squad bar portrait, <see cref="PortraitBar.SquadBarMemberAt"/>).
+    /// </summary>
+    public CharacterId? MemberAt(Vector2 p)
+    {
+        foreach (var (rect, id) in _tiles)
+            if (rect.Contains(p.X, p.Y)) return id;
+
+        return null;
+    }
+
+    /// <summary>
+    /// Forgets last frame's portrait tiles: called at the start of every HUD frame, so a frame that does not draw the dock (the HUD hidden) leaves
+    /// none for <see cref="MemberAt"/>.
+    /// </summary>
+    public void ForgetTiles() => _tiles.Clear();
 
     #endregion
 

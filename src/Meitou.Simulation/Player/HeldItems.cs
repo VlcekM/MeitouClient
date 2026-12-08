@@ -66,15 +66,21 @@ sealed class HeldItems(PopulationData? data)
 
     /// <summary>
     /// The inventory of a character window a held item may come out of or go into: one of the player's characters, or the open loot's body when
-    /// <paramref name="actor"/> is its looter.
+    /// <paramref name="actor"/> is its looter; with <paramref name="putting"/> also when the actor is another character that may work the loot
+    /// (<see cref="Carrying.CarrySystem.MayWorkLoot"/>: the original's window pair keeps the loot open when the selection changes, and the newly
+    /// shown character's items go into it, <b>Observed</b>).
     /// </summary>
-    static Inventory? CharacterWindow(World world, CharacterId who, CharacterId actor, out CharacterCold? cold)
+    static Inventory? CharacterWindow(World world, CharacterId who, CharacterId actor, out CharacterCold? cold, bool putting = false)
     {
         cold = null;
-        if (!world.Characters.TryResolveNext(who, out int slot) || world.Characters.Cold(slot) is not { Inventory: { } inventory } c)
+        var table = world.Characters;
+        if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { Inventory: { } inventory } c) return null;
+        if (!c.IsPlayer && !(world.SystemOf<Carrying.CarrySystem>()?.OpenLoot(world) is { } open && open.Body == who
+                && (open.Looter == actor || putting && Carrying.CarrySystem.MayWorkLoot(world, actor, open.Looter, open.Body))))
+        {
             return null;
-        if (!c.IsPlayer && !(world.SystemOf<Carrying.CarrySystem>()?.OpenLoot(world) is { } open && open.Body == who && open.Looter == actor))
-            return null;
+        }
+
         cold = c;
         return inventory;
     }
@@ -502,7 +508,7 @@ sealed class HeldItems(PopulationData? data)
         {
             case ItemHolder.Character:
                 {
-                    if (CharacterWindow(world, into.Character, held.Actor, out var cold) is not { } root) return null;
+                    if (CharacterWindow(world, into.Character, held.Actor, out var cold, putting: true) is not { } root) return null;
                     if (place.Section == "backpack_content")
                         return root.Backpack?.Contents is { } bag ? new(root, bag, place.Section, bag.Width, bag.Height, cold, null, null) : null;
                     if (place.Section == "main")

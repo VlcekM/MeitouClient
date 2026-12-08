@@ -908,8 +908,8 @@ sealed class InventoryWindows(PlayerInterface player)
         player.ArrangeUi();
         var spot = DropAt(p);
 
-        // Meitou: let go over a squad bar portrait, it is given to that character as one in the world would be.
-        if (spot.Kind == DropKind.World && player.PortraitBar.SquadBarMemberAt(p) is { } member)
+        // Meitou: let go over a squad portrait (bar or Meitou HUD dock), it is given to that character as one in the world would be.
+        if (spot.Kind == DropKind.World && player.PortraitBar.PortraitMemberAt(p) is { } member)
         {
             if (h.From == ItemOwner.Of(member)) ReturnHeldItem();
             else

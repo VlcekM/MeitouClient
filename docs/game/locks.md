@@ -610,7 +610,8 @@ Meitou registers them as outdoor fixtures using their level placement and bed ma
   (**Verified**), so a character without a bed does not want the goal and the next one is chosen. Steps 2 to 4 run only while the list is empty (the
   list count gates them), so a home with BF_BED beds that are all taken or targeted gives no bed at all; the lister matches the function exactly, so
   skeleton beds (25) are not in step 1's list (**Verified** by decompile, `FUN_1408cfe00`, `FUN_14054d4f0`). Meitou: `HomeBedClaims` (serial, on the
-  package cadence, member order) gives each member lying in bed, going to bed or with going to bed open at this hour a BF_BED bed of its home: the
+  package cadence, member order) gives each member lying in bed, or going to bed or with going to bed open at this hour and a sleeping desire above
+  0 for an NPC (row 98: a mate kept awake by danger runs no search, so it holds no bed), a BF_BED bed of its home: the
   one it lies in, else the one it claimed while still free, else the first free one no one claimed (a shared bed with room included; the sub-target
   test above keeps mates out of one a mate claimed or lies in) (Meitou's thinks run in parallel, so the claims
   are made serially; which members get the beds is an engine choice). A think takes its claim, else the free unclaimed bed the next
