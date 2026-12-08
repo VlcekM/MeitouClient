@@ -476,7 +476,7 @@ internal sealed class KitCanvas
             float wearPx = innerW * Math.Clamp(spec.WearCapFrac, 0f, 1f);
             float rx = innerX + innerW - wearPx - rateW - 4f * Scale;
             float ry = trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f;
-            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, spec.RateBad ? Tokens.BadBright : Tokens.PaperLight);
+            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, labelCol);
         }
 
         if (valueR.Width > 0 && !string.IsNullOrEmpty(spec.ValueText))
