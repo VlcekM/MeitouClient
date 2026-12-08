@@ -361,6 +361,12 @@ sealed class UserConfig
     public bool HudKatanaDecor { get; set; } = true;
 
     /// <summary>
+    /// Whether the 2px XP progress hairline draws beneath character combat stats in the Left Inspector.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudStatHairlines { get; set; } = true;
+
+    /// <summary>
     /// Active Meitou UI theme ID (<c>meitou</c> default, built-in or mod-supplied).
     /// </summary>
     [BenchmarkNeutral]

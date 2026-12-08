@@ -195,6 +195,7 @@ internal sealed class HudComposer : IDisposable
         var cfg = Config;
         string? prevBarStyle = cfg?.HudBarStyle;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
+        bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
         string? prevSquadTabs = cfg?.HudSquadTabs;
         string? prevSquadAlign = cfg?.HudSquadAlign;
@@ -217,6 +218,7 @@ internal sealed class HudComposer : IDisposable
                 {
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
                     cfg.HudKatanaDecor = prevKatana;
+                    cfg.HudStatHairlines = prevStatHairlines;
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
                     if (prevSquadTabs is not null) cfg.HudSquadTabs = prevSquadTabs;
                     if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
@@ -267,6 +269,7 @@ internal sealed class HudComposer : IDisposable
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
+        bool statHairlines = cfg?.HudStatHairlines ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
         string squadTabs = cfg?.HudSquadTabs ?? "bottom";
         string squadAlign = cfg?.HudSquadAlign ?? "center";
@@ -289,7 +292,7 @@ internal sealed class HudComposer : IDisposable
 
         // Built-in docks
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
+            cleanBars, katana, statHairlines, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
@@ -461,6 +464,13 @@ internal sealed class HudComposer : IDisposable
                 Loc.Tr("Decorative katana motif seated on the Left Inspector parchment header."),
                 () => cfg.HudKatanaDecor,
                 on => cfg.HudKatanaDecor = on));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "stat-hairlines",
+                Loc.Tr("XP hairlines"),
+                Loc.Tr("Show thin XP progress hairlines beneath character combat stats."),
+                () => cfg.HudStatHairlines,
+                on => cfg.HudStatHairlines = on));
 
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-bg",

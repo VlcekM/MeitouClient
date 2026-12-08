@@ -176,6 +176,36 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion FloorUpHover { get; }
 
     /// <summary>
+    /// Vanilla extended stats expand-up arrow normal sprite (<c>Kenshi_ExtendedStatsButton</c>).
+    /// </summary>
+    public AtlasRegion ExpandUpNormal { get; }
+
+    /// <summary>
+    /// Vanilla extended stats expand-up arrow hover sprite (<c>Kenshi_ExtendedStatsButton</c>).
+    /// </summary>
+    public AtlasRegion ExpandUpHover { get; }
+
+    /// <summary>
+    /// Vanilla extended stats expand-up arrow pressed sprite (<c>Kenshi_ExtendedStatsButton</c>).
+    /// </summary>
+    public AtlasRegion ExpandUpPressed { get; }
+
+    /// <summary>
+    /// Vanilla extended stats expand-down arrow normal sprite (<c>Kenshi_ExtendedStatsButton</c>).
+    /// </summary>
+    public AtlasRegion ExpandDownNormal { get; }
+
+    /// <summary>
+    /// Vanilla extended stats expand-down arrow hover sprite (<c>Kenshi_ExtendedStatsButton</c>).
+    /// </summary>
+    public AtlasRegion ExpandDownHover { get; }
+
+    /// <summary>
+    /// Vanilla extended stats expand-down arrow pressed sprite (<c>Kenshi_ExtendedStatsButton</c>).
+    /// </summary>
+    public AtlasRegion ExpandDownPressed { get; }
+
+    /// <summary>
     /// Build mode button normal / hover / pushed sprites.
     /// </summary>
     public AtlasRegion BuildNormal { get; }
@@ -313,6 +343,13 @@ internal sealed class MeitouAtlas : IDisposable
         FloorDownHover = SkinRegion(resources, w, h, "Kenshi_FloorArrowDownSkin", "highlighted", new(815, 679, 49, 31));
         FloorUpNormal = SkinRegion(resources, w, h, "Kenshi_FloorArrowUpSkin", "normal", new(750, 718, 50, 34));
         FloorUpHover = SkinRegion(resources, w, h, "Kenshi_FloorArrowUpSkin", "highlighted", new(751, 677, 50, 34));
+
+        ExpandUpNormal = SkinRegion(resources, w, h, "Kenshi_ExtendedStatsButton", "normal", new(786, 499, 37, 36));
+        ExpandUpHover = SkinRegion(resources, w, h, "Kenshi_ExtendedStatsButton", "highlighted", new(786, 458, 37, 36));
+        ExpandUpPressed = SkinRegion(resources, w, h, "Kenshi_ExtendedStatsButton", "pushed", new(786, 416, 37, 36));
+        ExpandDownNormal = SkinRegion(resources, w, h, "Kenshi_ExtendedStatsButton", "normal_checked", new(836, 499, 37, 36));
+        ExpandDownHover = SkinRegion(resources, w, h, "Kenshi_ExtendedStatsButton", "highlighted_checked", new(836, 458, 37, 36));
+        ExpandDownPressed = SkinRegion(resources, w, h, "Kenshi_ExtendedStatsButton", "pushed_checked", new(836, 416, 37, 36));
 
         BuildNormal = SkinRegion(resources, w, h, "Kenshi_BuildButtonSkin", "normal", new(1068, 550, 74, 52));
         BuildHover = SkinRegion(resources, w, h, "Kenshi_BuildButtonSkin", "highlighted", new(1068, 606, 74, 52));

@@ -6754,3 +6754,12 @@ msgstr "Aggancia a sinistra"
 
 msgid "Dock right"
 msgstr "Aggancia a destra"
+
+msgid "Advanced stats"
+msgstr "Stat. avanzate"
+
+msgid "XP hairlines"
+msgstr "Linee ESP"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Mostra sottili linee di progresso ESP sotto le statistiche di combattimento del personaggio."

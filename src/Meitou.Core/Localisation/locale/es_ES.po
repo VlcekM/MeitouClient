@@ -6754,3 +6754,12 @@ msgstr "Acoplar a la izquierda"
 
 msgid "Dock right"
 msgstr "Acoplar a la derecha"
+
+msgid "Advanced stats"
+msgstr "Datos avanzados"
+
+msgid "XP hairlines"
+msgstr "Líneas de EXP"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Muestra finas líneas de progreso de EXP bajo las estadísticas de combate del personaje."

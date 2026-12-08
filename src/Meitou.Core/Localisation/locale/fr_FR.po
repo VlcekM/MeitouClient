@@ -6754,3 +6754,12 @@ msgstr "Ancrer à gauche"
 
 msgid "Dock right"
 msgstr "Ancrer à droite"
+
+msgid "Advanced stats"
+msgstr "Stats avancées"
+
+msgid "XP hairlines"
+msgstr "Lignes d'EXP"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Affiche de fines lignes de progression d'EXP sous les statistiques de combat du personnage."

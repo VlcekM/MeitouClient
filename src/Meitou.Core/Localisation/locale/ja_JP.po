@@ -6751,3 +6751,12 @@ msgstr "左にドッキング"
 
 msgid "Dock right"
 msgstr "右にドッキング"
+
+msgid "Advanced stats"
+msgstr "詳細ステータス"
+
+msgid "XP hairlines"
+msgstr "経験値ライン"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "キャラクターの戦闘ステータスの下に細い経験値進捗ラインを表示します。"

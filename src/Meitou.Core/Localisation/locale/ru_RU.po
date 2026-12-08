@@ -6757,3 +6757,12 @@ msgstr "Закрепить слева"
 
 msgid "Dock right"
 msgstr "Закрепить справа"
+
+msgid "Advanced stats"
+msgstr "Доп. параметры"
+
+msgid "XP hairlines"
+msgstr "Полоски опыта"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Показывать тонкие полоски прогресса опыта под боевыми характеристиками персонажа."

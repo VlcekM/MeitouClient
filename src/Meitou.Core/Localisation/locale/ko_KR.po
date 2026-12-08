@@ -6751,3 +6751,12 @@ msgstr "왼쪽에 고정"
 
 msgid "Dock right"
 msgstr "오른쪽에 고정"
+
+msgid "Advanced stats"
+msgstr "상세 능력치"
+
+msgid "XP hairlines"
+msgstr "경험치 선"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "캐릭터 전투 능력치 아래에 얇은 경험치 진행 선을 표시합니다."

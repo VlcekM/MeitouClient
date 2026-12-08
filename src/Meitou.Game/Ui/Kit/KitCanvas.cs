@@ -164,6 +164,18 @@ internal sealed class KitCanvas
     public bool ForgedButton(ulong id, UiRect r, string label, bool selected = false, bool danger = false, bool disabled = false,
         float fontSize = 12f, bool uppercase = true, string? tooltip = null)
     {
+        var (clicked, _, _, drawR, textCol) = ForgedButtonFrame(id, r, selected, danger, disabled, tooltip);
+        DrawCenteredText(label, drawR, fontSize * Scale, textCol, uppercase ? 0.6f * Scale : 0f, uppercase);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Draws the chrome and handles input for a forged 9-slice button (<c>.m-btn</c>), returning interaction state,
+    /// the press-shifted interior rectangle, and the resolved foreground colour for custom button content.
+    /// </summary>
+    public (bool Clicked, bool Hovered, bool Pressed, UiRect DrawRect, Vector4 TextColour) ForgedButtonFrame(
+        ulong id, UiRect r, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null)
+    {
         var (hovered, pressed, clicked, _, _) = disabled
             ? (false, false, false, false, false)
             : Input.Interact(id, r, tooltip, focusable: true);
@@ -194,9 +206,8 @@ internal sealed class KitCanvas
             : danger ? Tokens.BadBright
             : (selected || hovered ? Tokens.PaperLight : Tokens.Main);
 
-        DrawCenteredText(label, drawR, fontSize * Scale, textCol, uppercase ? 0.6f * Scale : 0f, uppercase);
         FocusRingIfFocused(id, drawR, rad);
-        return clicked;
+        return (clicked, hovered, pressed, drawR, textCol);
     }
 
     /// <summary>
@@ -501,15 +512,15 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// Draws a two-lane stat row (uppercase label, right-aligned base value, optional aligned <c>(+N)/(-N)</c> delta lane,
-    /// and a 2px fractional XP progress hairline underneath).
+    /// and an optional 2px fractional XP progress hairline underneath).
     /// </summary>
     public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, bool reserveDeltaLane,
-        float xpFraction, string? tooltip = null)
+        float xpFraction, string? tooltip = null, bool showHairline = true)
     {
         float lblPx = 12f * Scale;
         float valPx = 13f * Scale;
-        float barH = 2f * Scale;
-        float textH = r.Height - barH - 1f * Scale;
+        float barH = showHairline ? 2f * Scale : 0f;
+        float textH = showHairline ? r.Height - barH - 1f * Scale : r.Height;
         float deltaLaneW = reserveDeltaLane ? 24f * Scale : 0f;
 
         float ty = r.Y + (textH - Renderer.LineHeight(valPx)) * 0.5f;
@@ -530,11 +541,14 @@ internal sealed class KitCanvas
                 deltaGood ? Tokens.Good : Tokens.BadBright);
         }
 
-        var trackR = new UiRect(r.X, r.Y + r.Height - barH, r.Width, barH);
-        Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.78f), 1f * Scale);
-        float clampedXp = Math.Clamp(xpFraction, 0f, 1f);
-        if (clampedXp > 0.005f)
-            Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clampedXp, barH), Tokens.Main with { W = 0.50f }, 1f * Scale);
+        if (showHairline)
+        {
+            var trackR = new UiRect(r.X, r.Y + r.Height - barH, r.Width, barH);
+            Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.78f), 1f * Scale);
+            float clampedXp = Math.Clamp(xpFraction, 0f, 1f);
+            if (clampedXp > 0.005f)
+                Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clampedXp, barH), Tokens.Main with { W = 0.50f }, 1f * Scale);
+        }
 
         if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y))
         {

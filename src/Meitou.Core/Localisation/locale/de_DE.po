@@ -6754,3 +6754,12 @@ msgstr "Links andocken"
 
 msgid "Dock right"
 msgstr "Rechts andocken"
+
+msgid "Advanced stats"
+msgstr "Erweiterte Werte"
+
+msgid "XP hairlines"
+msgstr "EP-Linien"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Dünne EP-Fortschrittslinien unter den Kampfwerten der Figur anzeigen."

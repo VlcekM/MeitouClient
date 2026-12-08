@@ -7575,3 +7575,12 @@ msgstr "停靠在左侧"
 
 msgid "Dock right"
 msgstr "停靠在右侧"
+
+msgid "Advanced stats"
+msgstr "高级属性"
+
+msgid "XP hairlines"
+msgstr "经验细线"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "在角色战斗属性下方显示细长的经验进度线。"
