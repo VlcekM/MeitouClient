@@ -472,6 +472,20 @@ public sealed class InputBindings
     public IReadOnlyList<Binding> Get(InputAction action) => _map.TryGetValue(action, out var b) ? b : [];
 
     /// <summary>
+    /// The one way to format an action's bindings for display (joined with <c>" / "</c>, empty when unbound); never join <see cref="Get"/> by hand.
+    /// </summary>
+    public string Format(InputAction action)
+    {
+        var list = Get(action);
+        return list.Count switch
+        {
+            0 => "",
+            1 => list[0].ToString(),
+            _ => string.Join(" / ", list),
+        };
+    }
+
+    /// <summary>
     /// Replaces an action's bindings (none unbinds it).
     /// </summary>
     public void Set(InputAction action, params Binding[] bindings)

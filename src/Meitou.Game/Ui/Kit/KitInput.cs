@@ -401,6 +401,11 @@ internal sealed class KitInput
     #region Widget Helpers
 
     /// <summary>
+    /// The one way to test whether the pointer hovers <paramref name="rect"/> without a blocking window above it.
+    /// </summary>
+    public bool Hovers(UiRect rect) => !BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y);
+
+    /// <summary>
     /// Evaluates hover, press, click, double-click, and right-click state for a widget at <paramref name="rect"/>.
     /// </summary>
     public (bool Hovered, bool Pressed, bool Clicked, bool DoubleClicked, bool RightClicked) Interact(
@@ -408,7 +413,7 @@ internal sealed class KitInput
     {
         if (focusable) _focusOrder.Add(id);
 
-        bool hovered = !BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y);
+        bool hovered = Hovers(rect);
         if (hovered)
         {
             HoveredId = id;

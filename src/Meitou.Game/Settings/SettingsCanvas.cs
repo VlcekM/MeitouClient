@@ -675,7 +675,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         }
         else if (entry.Binding is { } binding)
         {
-            string label = string.Join(" / ", menu.Bindings.Get(binding));
+            string label = menu.Bindings.Format(binding);
             Button(label.Length > 0 ? label : "Unbound", C(innerRight - ControlColumnWidth, buttonY, ControlColumnWidth, 22), () =>
             {
                 menu.Rebinding = binding;
