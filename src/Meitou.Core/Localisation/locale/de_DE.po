@@ -6515,6 +6515,9 @@ msgstr "INV"
 msgid "JOBS"
 msgstr "AUFTR."
 
+msgid "JOG"
+msgstr "TRAB"
+
 msgid "KO"
 msgstr "KO"
 
@@ -6538,6 +6541,9 @@ msgstr "SCHÜRFEN"
 
 msgid "RANGED"
 msgstr "FERNKAMPF"
+
+msgid "RUN"
+msgstr "RENNEN"
 
 msgid "RESCUE"
 msgstr "RETTEN"

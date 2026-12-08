@@ -203,8 +203,8 @@ internal sealed class InspectorDock
 
         float runDisplay = ConvertSpeed(ext.RunSpeed, player.SpeedUnit);
         string unitLbl = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
-        string summary = string.Format(CultureInfo.InvariantCulture, "KO {0}  {1} {2}",
-            (int)MathF.Round(ext.KoPoint), (int)MathF.Round(runDisplay), unitLbl);
+        string summary = string.Format(CultureInfo.InvariantCulture, "{0} {1}  {2} {3}",
+            Loc.Tr("KO"), (int)MathF.Round(ext.KoPoint), (int)MathF.Round(runDisplay), unitLbl);
 
         var headRow = new UiRect(r.X + padX, y, innerW, 15f * s);
         canvas.Renderer.DrawText(Loc.Tr("Stats & Vitals"), headRow.X, headRow.Y, 12f * s, canvas.Tokens.BrassLight, 0.8f * s, uppercase: true);
@@ -227,7 +227,7 @@ internal sealed class InspectorDock
         DrawXpCell(canvas, KitMotion.Id(0x110u, 2), new UiRect(r.X + padX, y, colW, cellH),
             Loc.Tr("Toughness XP"), $"{(int)MathF.Round(ext.ToughnessXp)}x", Math.Clamp(ext.ToughnessXp / 4f, 0f, 1f), s, ExtTip(2));
         float skillXp = lead.Hud?.Skill is { } curSkill ? Math.Clamp(curSkill.Value - MathF.Floor(curSkill.Value), 0f, 1f) : 0f;
-        string skillName = lead.Hud?.Skill is { } sk ? (sk.Label ?? sk.Stat.ToString()) : Loc.Tr("Combat XP");
+        string skillName = lead.Hud?.Skill is { } sk ? HudPanels.WithoutColon(HudPanels.SkillLabel(sk)) : Loc.Tr("Combat XP");
         string skillVal = lead.Hud?.Skill is { } sk2 ? $"{(int)sk2.Value}" : "-";
         DrawXpCell(canvas, KitMotion.Id(0x110u, 3), new UiRect(r.X + padX + colW + colGap, y, colW, cellH),
             skillName, skillVal, skillXp, s);
@@ -304,7 +304,7 @@ internal sealed class InspectorDock
         {
             var line = stateLines[i];
             var col = ResolveLineColour(line.ValueColour, canvas.Tokens);
-            canvas.KeyValueRow(new UiRect(x, y, w, kvH), line.Label.TrimEnd(':'), line.Value, col, 12.5f,
+            canvas.KeyValueRow(new UiRect(x, y, w, kvH), HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
                 FormatTooltip(line.Tooltip, line.TooltipRows));
             y += kvH;
         }
@@ -350,7 +350,7 @@ internal sealed class InspectorDock
             int delta = st.Text is null ? (int)st.Value - (int)st.Base : 0;
             string? deltaStr = delta > 0 ? $"+{delta}" : delta < 0 ? $"{delta}" : null;
             float xpFrac = st.Base - MathF.Floor(st.Base);
-            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowH - 1f * s), st.Label.TrimEnd(':'), baseStr,
+            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowH - 1f * s), HudPanels.WithoutColon(Loc.Tr(st.Label)), baseStr,
                 deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines);
             rowY += rowH;
         }

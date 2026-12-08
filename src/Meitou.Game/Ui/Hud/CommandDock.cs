@@ -64,11 +64,6 @@ internal sealed class CommandDock
     ];
 
     /// <summary>
-    /// Run speed mode labels matching <see cref="OrdersPanel.RunSpeedIcons"/>.
-    /// </summary>
-    static readonly string[] RunLabels = ["WALK", "JOG", "RUN", "GROUP"];
-
-    /// <summary>
     /// Currently dragged job index (-1 when not dragging).
     /// </summary>
     int _dragJobIndex = -1;
@@ -383,7 +378,7 @@ internal sealed class CommandDock
             var (label, tipKey, order, action) = Stances[i];
             var stanceR = new UiRect(r.X + padX, y, w, rowH);
             bool isOn = (orders & order) != 0;
-            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, label, isOn, disabled: !hasSelected,
+            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, disabled: !hasSelected,
                 tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action)))
                 player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.World.Tick });
             y += rowH + gap;
@@ -407,6 +402,7 @@ internal sealed class CommandDock
             player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
 
         int speedIdx = Math.Clamp((int)(own?.RunSpeed ?? 0), 0, 3);
+        string runLabel = RunLabel(speedIdx);
         var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
         var atlas = canvas.Renderer.Atlas;
         if (atlas.HasAtlas && atlas.RunSpeedIcons[speedIdx].Valid)
@@ -415,11 +411,11 @@ internal sealed class CommandDock
             var iconR = new UiRect(midR.X + 3f * s, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
             canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
             var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
-            canvas.DrawCenteredText(RunLabels[speedIdx], lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(runLabel, lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
         }
         else
         {
-            canvas.DrawCenteredText(RunLabels[speedIdx], midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(runLabel, midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
         }
 
         drawModStances?.Invoke(r);
@@ -560,6 +556,17 @@ internal sealed class CommandDock
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// The shown name of a run speed mode, in the order of <see cref="OrdersPanel.RunSpeedIcons"/>.
+    /// </summary>
+    static string RunLabel(int speedIdx) => speedIdx switch
+    {
+        0 => Loc.Tr("WALK"),
+        1 => Loc.Tr("JOG"),
+        2 => Loc.Tr("RUN"),
+        _ => Loc.Tr("GROUP"),
+    };
 
     /// <summary>
     /// Toggles the overview screen on <paramref name="tab"/> (closes if already on that tab, else opens and selects it).

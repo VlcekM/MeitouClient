@@ -7342,6 +7342,9 @@ msgstr "背包"
 msgid "JOBS"
 msgstr "工作"
 
+msgid "JOG"
+msgstr "慢跑"
+
 msgid "KO"
 msgstr "昏迷"
 
@@ -7368,6 +7371,9 @@ msgstr "勘探"
 
 msgid "RANGED"
 msgstr "远程"
+
+msgid "RUN"
+msgstr "奔跑"
 
 msgid "RESCUE"
 msgstr "救援"

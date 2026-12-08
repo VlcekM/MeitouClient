@@ -754,7 +754,7 @@ internal sealed class HudEditOverlay
         }
         x += 78f * s + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x640u, 1), new UiRect(x, y, 140f * s, btnH), layout.Preset, fontSize: 11f))
+        if (canvas.ForgedButton(KitMotion.Id(0x640u, 1), new UiRect(x, y, 140f * s, btnH), Loc.Tr(layout.Preset), fontSize: 11f))
         {
             int cur = Array.FindIndex(Presets, p => p.Equals(layout.Preset, StringComparison.OrdinalIgnoreCase));
             string next = Presets[(cur + 1) % Presets.Length];

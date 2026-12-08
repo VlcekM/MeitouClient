@@ -244,12 +244,23 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
+    /// The shown name of the Current Skill line: its own label translated, else the editor's stat name.
+    /// </summary>
+    internal static string SkillLabel(CurrentSkillView skill) =>
+        skill.Label is { } own ? Loc.Tr(own) : EditorRaceStats.EditorStatName(skill.Stat);
+
+    /// <summary>
+    /// A shown label without its trailing colon, the ASCII one or the full-width one the Chinese and Japanese catalogs use.
+    /// </summary>
+    internal static string WithoutColon(string label) => label.TrimEnd(':', '\uFF1A', ' ');
+
+    /// <summary>
     /// The state panel's "Current Skill" line: the job's skill by the editor's stat names (<c>FUN_140888440</c>) and its level
     /// (<c>{1,num=fix,p=0}</c>), Bad when penalised; a fallback keeps its own label; Swimming shows the swim speed like the run speed.
     /// </summary>
     static PlayerInterface.HudLine SkillLine(CurrentSkillView skill, SpeedUnit unit)
     {
-        string label = skill.Label is { } own ? Loc.Tr(own) : EditorRaceStats.EditorStatName(skill.Stat);
+        string label = SkillLabel(skill);
         string? colour = skill.Penalised ? PlayerInterface.BadColour : null;
         string value = skill.Speed ? SpeedText(skill.Value, unit) : skill.Accuracy is not null ? Degrees(skill.Value) : Num(skill.Value);
 

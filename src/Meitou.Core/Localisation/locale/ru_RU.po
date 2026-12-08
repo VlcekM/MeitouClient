@@ -6518,6 +6518,9 @@ msgstr "ИНВ"
 msgid "JOBS"
 msgstr "ЗАДАЧИ"
 
+msgid "JOG"
+msgstr "ТРУСЦА"
+
 msgid "KO"
 msgstr "КО"
 
@@ -6541,6 +6544,9 @@ msgstr "РАЗВЕДКА"
 
 msgid "RANGED"
 msgstr "СТРЕЛЬБА"
+
+msgid "RUN"
+msgstr "БЕГ"
 
 msgid "RESCUE"
 msgstr "СПАСТИ"

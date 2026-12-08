@@ -6512,6 +6512,9 @@ msgstr "所持"
 msgid "JOBS"
 msgstr "仕事"
 
+msgid "JOG"
+msgstr "小走り"
+
 msgid "KO"
 msgstr "気絶"
 
@@ -6535,6 +6538,9 @@ msgstr "探査"
 
 msgid "RANGED"
 msgstr "遠距離"
+
+msgid "RUN"
+msgstr "走る"
 
 msgid "RESCUE"
 msgstr "救助"

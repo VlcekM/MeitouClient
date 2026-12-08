@@ -6512,6 +6512,9 @@ msgstr "소지"
 msgid "JOBS"
 msgstr "작업"
 
+msgid "JOG"
+msgstr "조깅"
+
 msgid "KO"
 msgstr "기절"
 
@@ -6535,6 +6538,9 @@ msgstr "탐사"
 
 msgid "RANGED"
 msgstr "원거리"
+
+msgid "RUN"
+msgstr "달리기"
 
 msgid "RESCUE"
 msgstr "구조"

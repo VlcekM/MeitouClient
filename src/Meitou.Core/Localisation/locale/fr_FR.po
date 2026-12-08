@@ -6515,6 +6515,9 @@ msgstr "INV"
 msgid "JOBS"
 msgstr "TÂCHES"
 
+msgid "JOG"
+msgstr "TROTTER"
+
 msgid "KO"
 msgstr "KO"
 
@@ -6538,6 +6541,9 @@ msgstr "PROSPECTER"
 
 msgid "RANGED"
 msgstr "DISTANCE"
+
+msgid "RUN"
+msgstr "COURIR"
 
 msgid "RESCUE"
 msgstr "SECOURIR"

@@ -256,7 +256,7 @@ internal sealed class BuildingInspector
     /// </summary>
     static void DrawRow(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index, float s, bool inArea)
     {
-        string label = Loc.Tr(line.Label).TrimEnd(':');
+        string label = HudPanels.WithoutColon(Loc.Tr(line.Label));
         string? tip = inArea ? FormatTooltip(line) : null;
         if (line.Action is null)
         {
@@ -393,7 +393,7 @@ internal sealed class BuildingInspector
             if (y + rowH >= inner.Y && y <= inner.Y + inner.Height)
             {
                 var line = extended[i];
-                canvas.KeyValueRow(new UiRect(inner.X, y, inner.Width, rowH), Loc.Tr(line.Label).TrimEnd(':'),
+                canvas.KeyValueRow(new UiRect(inner.X, y, inner.Width, rowH), HudPanels.WithoutColon(Loc.Tr(line.Label)),
                     Loc.Tr(line.Value), InspectorDock.ResolveLineColour(line.ValueColour, canvas.Tokens), 11.5f,
                     inWell ? FormatTooltip(line) : null);
             }
