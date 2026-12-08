@@ -2154,14 +2154,14 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             int backStart = Controls.Count;
             var backR = Canvas.R(12, 7, 82, 22);
             Canvas.Button("Settings", backR, () => Navigate(_lastNonGraphicsPage), prefix: "< ");
-            Canvas.Text("Graphics", Canvas.R(100, 4, 100, 28), 16, SettingsCanvas.LightInk);
+            Canvas.Text("Graphics", Canvas.R(100, 4, 100, 28), 18, SettingsCanvas.LightInk);
             Motion.Opacity(backStart, dock);
         }
 
         if (dock < 0.99f)
         {
             int titleStart = Controls.Count;
-            Canvas.Text("Settings", Canvas.R(OuterMargin, 4, 240, 28), 16, SettingsCanvas.LightInk);
+            Canvas.Text("Settings", Canvas.R(OuterMargin, 4, 240, 28), 18, SettingsCanvas.LightInk);
             Motion.Opacity(titleStart, 1f - dock);
         }
 
@@ -2259,7 +2259,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         var titleR = Canvas.C(0, TitleTop, cw, TitleHeight);
         Canvas.Surface(titleR, "paper");
 
-        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.C(SettingsCanvas.CardPadX, TitleTop, cw - 200, TitleHeight), 13.5f,
+        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.C(SettingsCanvas.CardPadX, TitleTop, cw - 200, TitleHeight), 15.5f,
             PaperInk.On(Player));
         DrawFoldButtons();
         float top = PageContentTop;
@@ -2371,7 +2371,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         var mid = Canvas.R(midX, fy + 7, midW, 24);
         if (Notice.Length > 0)
         {
-            Canvas.Text(Notice, mid, 10.5f, SettingsCanvas.Brass, "Center");
+            Canvas.Text(Notice, mid, 12.5f, SettingsCanvas.Brass, "Center");
         }
         else
         {
@@ -2380,12 +2380,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             {
                 bool over = mid.Contains(Pointer.X, Pointer.Y);
                 var ink = over ? SettingsCanvas.LightInk : ModsPage.HasProblems ? SettingsCanvas.Brass : SettingsCanvas.MutedInk;
-                Canvas.Text($"{version}  |  {mods}", mid, 10.5f, ink, "Center", translate: false);
+                Canvas.Text($"{version}  |  {mods}", mid, 12.5f, ink, "Center", translate: false);
                 Hits.Add(new(mid, () => Navigate(ModsPageIndex), Label: "Mods"));
             }
             else
             {
-                Canvas.Text(version, mid, 10.5f, SettingsCanvas.MutedInk, "Center", translate: false);
+                Canvas.Text(version, mid, 12.5f, SettingsCanvas.MutedInk, "Center", translate: false);
             }
         }
 

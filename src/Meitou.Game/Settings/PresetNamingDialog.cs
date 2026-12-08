@@ -51,8 +51,8 @@ sealed class PresetNamingDialog(SettingsMenu menu)
         float dw = Math.Min(460, menu.WindowWidth - 32), dh = 204;
         float dx = (menu.WindowWidth - dw) / 2, dy = (menu.WindowHeight - dh) / 2;
         menu.Canvas.Surface(menu.Canvas.R(dx, dy, dw, dh), "window");
-        menu.Canvas.Text("Save as a new preset", menu.Canvas.R(dx + 20, dy + 12, dw - 40, 26), 16, SettingsCanvas.LightInk);
-        menu.Canvas.Text("Name", menu.Canvas.R(dx + 20, dy + 44, dw - 40, 16), 11, SettingsCanvas.MainInk);
+        menu.Canvas.Text("Save as a new preset", menu.Canvas.R(dx + 20, dy + 12, dw - 40, 26), 18, SettingsCanvas.LightInk);
+        menu.Canvas.Text("Name", menu.Canvas.R(dx + 20, dy + 44, dw - 40, 16), 13, SettingsCanvas.MainInk);
         var box = menu.Canvas.R(dx + 20, dy + 62, dw - 40, 26);
         menu.Canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
         menu.Canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale }, SettingsCanvas.Brass with { W = 0.6f });
@@ -62,12 +62,12 @@ sealed class PresetNamingDialog(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = menu.Canvas.FontPixels(13).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["FontPixels"] = menu.Canvas.FontPixels(15).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _nameText.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["SelectionStart"] = "0",
                 ["SelectionLength"] = "0",
             }, Vector4.Zero, SettingsCanvas.LightInk, Pickable: false));
-        menu.Canvas.Text(LookSummary(), menu.Canvas.R(dx + 20, dy + 96, dw - 40, 38), 11, SettingsCanvas.MutedInk, "Left Top", wrap: true);
+        menu.Canvas.Text(LookSummary(), menu.Canvas.R(dx + 20, dy + 96, dw - 40, 38), 13, SettingsCanvas.MutedInk, "Left Top", wrap: true);
         menu.Canvas.Button("Cancel", menu.Canvas.R(dx + dw - 266, dy + dh - 40, 114, 26), () => Open = false);
         menu.Canvas.Button("Save preset", menu.Canvas.R(dx + dw - 144, dy + dh - 40, 124, 26), Finish, primary: true);
     }

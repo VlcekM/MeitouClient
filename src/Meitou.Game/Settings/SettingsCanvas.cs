@@ -93,11 +93,6 @@ sealed class SettingsCanvas(SettingsMenu menu)
     const float PictureWidth = 560, PictureHeight = 72, PictureGap = 6;
 
     /// <summary>
-    /// Uniform +2 pt readability boost applied across all settings text, measurement, and edit controls.
-    /// </summary>
-    const float FontBoost = 2f;
-
-    /// <summary>
     /// The width of a row's tag ("Restart to apply").
     /// </summary>
     const float TagWidth = 112;
@@ -140,14 +135,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
         menu.Controls.Add(new("settings-fill", "Panel", at, "", "", "", true, new Dictionary<string, string>(), colour, Clip: clip, Pickable: false));
 
     /// <summary>
-    /// Effective pixel size for a logical settings font <paramref name="size"/> (with <see cref="FontBoost"/>).
+    /// Effective pixel size for a logical settings font <paramref name="size"/>.
     /// </summary>
-    internal int FontPixels(float size) => (int)MathF.Round((size + FontBoost) * menu.Scale);
+    internal int FontPixels(float size) => (int)MathF.Round(size * menu.Scale);
 
     /// <summary>
-    /// Effective text scale factor for a logical settings font <paramref name="size"/> (with <see cref="FontBoost"/>).
+    /// Effective text scale factor for a logical settings font <paramref name="size"/>.
     /// </summary>
-    internal float FontTextScale(float size) => (size + FontBoost) * menu.Scale / 16;
+    internal float FontTextScale(float size) => size * menu.Scale / 16;
 
     /// <summary>
     /// A text box in the standard font at <paramref name="size"/> units (translated unless <paramref name="translate"/> is false).
@@ -240,7 +235,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
         string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
         if (prefix is not null) caption = prefix + caption;
-        Text(caption, textAt, primary ? 12 : 11, ink, "Center", clip, translate: false);
+        Text(caption, textAt, primary ? 14 : 13, ink, "Center", clip, translate: false);
         if (clip is null || at.Intersect(clip.Value).Height >= at.Height - 1)
             menu.Hits.Add(new(at, action, Label: label));
     }
@@ -268,12 +263,12 @@ sealed class SettingsCanvas(SettingsMenu menu)
         string caption = Loc.Tr(label).ToUpperInvariant();
         float badgeRoom = badge is not null ? 24 * menu.Scale : 0;
         var textAt = new UiRect(at.X + 10 * menu.Scale, at.Y, at.Width - 16 * menu.Scale - badgeRoom, at.Height);
-        Text(caption, textAt, 11, ink, "Left VCenter", translate: false);
+        Text(caption, textAt, 13, ink, "Left VCenter", translate: false);
 
         if (badge is not null)
         {
             var badgeAt = new UiRect(at.X + at.Width - 28 * menu.Scale, at.Y, 22 * menu.Scale, at.Height);
-            Text(badge, badgeAt, 10, selected ? Brass : MutedInk, "Right VCenter", translate: false);
+            Text(badge, badgeAt, 12, selected ? Brass : MutedInk, "Right VCenter", translate: false);
         }
 
         if (interactive) menu.Hits.Add(new(at, action, Label: label));
@@ -292,7 +287,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         var ink = Vector4.Lerp(danger ? DangerInk : MainInk, LightInk, hover * 0.85f);
         var textAt = new UiRect(at.X + 10 * menu.Scale, at.Y, at.Width - 16 * menu.Scale, at.Height);
-        Text(Loc.Tr(label), textAt, 11, ink, "Left VCenter", translate: false);
+        Text(Loc.Tr(label), textAt, 13, ink, "Left VCenter", translate: false);
         if (interactive) menu.Hits.Add(new(at, action, Label: label));
     }
 
@@ -306,7 +301,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (hover > 0.01f && !selected) Rect(at, MainInk with { W = 0.05f * hover });
 
         var ink = selected ? LightInk : Vector4.Lerp(MutedInk, MainInk, hover);
-        Text(label, at, 11, ink, "Center");
+        Text(label, at, 13, ink, "Center");
 
         if (selected)
         {
@@ -352,10 +347,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         if (text.Length == 0) return 0;
         int px = FontPixels(size);
-        var key = (text, (int)width, (int)MathF.Round((size + FontBoost) * 10), textViewportHeight: TextViewportHeight,
+        var key = (text, (int)width, (int)MathF.Round(size * 10), textViewportHeight: TextViewportHeight,
             (int)MathF.Round(menu.Scale * 1000), Loc.Language.Code);
         if (_textHeights.TryGetValue(key, out float cached)) return cached;
-        if (menu.Player.SettingsPainter is not { } painter) return (size + FontBoost) * 1.25f;
+        if (menu.Player.SettingsPainter is not { } painter) return size * 1.25f;
         var pixels = painter.MeasurePixelText(text, MathF.Round(width * menu.Scale), Math.Clamp(px, 8, 96), FontTextScale(size));
         float measured = pixels.Height / menu.Scale;
         _textHeights[key] = measured;
@@ -421,7 +416,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         Arrow(at.X + 10 * menu.Scale, at.Y + at.Height / 2, down, hovered, size: 0.64f);
         var textAt = new UiRect(at.X + 18 * menu.Scale, at.Y, at.Width - 22 * menu.Scale, at.Height);
-        Text(label, textAt, 10, PaperInk.On(menu.Player) with { W = hovered ? 1f : 0.86f }, "Center");
+        Text(label, textAt, 12, PaperInk.On(menu.Player) with { W = hovered ? 1f : 0.86f }, "Center");
         menu.Hits.Add(new(at, action, Label: label));
     }
 
@@ -446,9 +441,9 @@ sealed class SettingsCanvas(SettingsMenu menu)
     float RowHeight(SettingsMenu.Entry entry)
     {
         float indent = Indent(entry);
-        float label = TextHeight(Loc.Tr(entry.Label), Math.Max(80, LabelColumnWidth - indent), entry.Depth > 0 ? 11.5f : 12f);
+        float label = TextHeight(Loc.Tr(entry.Label), Math.Max(80, LabelColumnWidth - indent), entry.Depth > 0 ? 13.5f : 14f);
         if (entry.Hint.Length == 0) return Math.Max(28, label + 6);
-        return Math.Max(28, 3 + label + 1 + TextHeight(Loc.Tr(entry.Hint), HintWidth(entry), 10) + 3);
+        return Math.Max(28, 3 + label + 1 + TextHeight(Loc.Tr(entry.Hint), HintWidth(entry), 12) + 3);
     }
 
     /// <summary>
@@ -466,7 +461,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (!lastInCard && entry.Depth > 0)
             Rect(C(CardPadX + 12, y + EntryHeight(entry) - 1, menu.ContentWidth - CardPadX * 2 - 12, 1), MainInk with { W = 0.08f }, menu.Viewport);
         DrawPicture(entry, y, row);
-        float indent = Indent(entry), labelSize = entry.Depth > 0 ? 11.5f : 12f;
+        float indent = Indent(entry), labelSize = entry.Depth > 0 ? 13.5f : 14f;
         float labelW = Math.Max(80, LabelColumnWidth - indent);
         string translatedLabel = Loc.Tr(entry.Label);
         float labelHeight = TextHeight(translatedLabel, labelW, labelSize);
@@ -562,7 +557,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         // The restart tag at the column's right end, the impact left of it.
         float tagRoom = DrawTag(entry, y);
         if (entry.Impact is { } impact)
-            Text(impact, C(CardPadX, y + 3, LabelColumnWidth - tagRoom, 16), 10, ImpactInk(impact), "Right VCenter", menu.Viewport);
+            Text(impact, C(CardPadX, y + 3, LabelColumnWidth - tagRoom, 16), 12, ImpactInk(impact), "Right VCenter", menu.Viewport);
     }
 
     /// <summary>
@@ -586,7 +581,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         Rect(plate, entry.TagHot ? Brass : Brass with { W = 0.16f }, menu.Viewport);
         if (!entry.TagHot) Rect(plate with { Height = menu.Scale }, Brass with { W = 0.5f }, menu.Viewport);
 
-        Text(tag, plate, 10, entry.TagHot ? new Vector4(0.08f, 0.07f, 0.05f, 1) : Brass, "HCenter VCenter", menu.Viewport);
+        Text(tag, plate, 12, entry.TagHot ? new Vector4(0.08f, 0.07f, 0.05f, 1) : Brass, "HCenter VCenter", menu.Viewport);
 
         return TagWidth + 6;
     }
@@ -600,7 +595,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         {
             var link = C(CardPadX + LabelColumnWidth - 48, y + 17, 48, 15);
             bool over = link.Contains(menu.Pointer.X, menu.Pointer.Y) && menu.Viewport.Contains(menu.Pointer.X, menu.Pointer.Y);
-            Text("Reset", link, 10, over ? LightInk : Brass, "Right VCenter", menu.Viewport);
+            Text("Reset", link, 12, over ? LightInk : Brass, "Right VCenter", menu.Viewport);
             Rect(new(link.X + link.Width - 28 * menu.Scale, link.Y + link.Height - menu.Scale, 28 * menu.Scale, menu.Scale),
                 (over ? LightInk : Brass) with { W = 0.6f }, menu.Viewport);
             if (link.Intersect(menu.Viewport).Height >= link.Height - 1)
@@ -616,8 +611,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (entry.Hint.Length > 0)
         {
             float hintW = HintWidth(entry);
-            float hintHeight = TextHeight(Loc.Tr(entry.Hint), hintW, 10);
-            Text(entry.Hint, C(CardPadX + indent, y + 3 + labelHeight + 1, hintW, hintHeight + 1), 10, entry.Warn ? Brass : HintInk,
+            float hintHeight = TextHeight(Loc.Tr(entry.Hint), hintW, 12);
+            Text(entry.Hint, C(CardPadX + indent, y + 3 + labelHeight + 1, hintW, hintHeight + 1), 12, entry.Warn ? Brass : HintInk,
                 "Left Top", menu.Viewport, wrap: true);
         }
     }
@@ -724,7 +719,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (!menu.TextEdit.Edits(entry))
         {
             if (at.Contains(menu.Pointer.X, menu.Pointer.Y)) Rect(at, MainInk with { W = 0.06f }, menu.Viewport);
-            Text(entry.Get(), textAt, 11.5f, LightInk, "Left VCenter", menu.Viewport);
+            Text(entry.Get(), textAt, 13.5f, LightInk, "Left VCenter", menu.Viewport);
             if (at.Intersect(menu.Viewport).Height >= at.Height - 1) menu.Hits.Add(new(at, () => menu.TextEdit.Begin(entry, at)));
             return;
         }
@@ -736,7 +731,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = FontPixels(11.5f).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = FontPixels(13.5f).ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = field.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = field.SelectionLength.ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = field.Caret.ToString(CultureInfo.InvariantCulture),
@@ -833,7 +828,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
                 ["Focused"] = "true",
                 ["Numeric"] = "true",
                 ["TextAlign"] = "Right VCenter",
-                ["FontPixels"] = FontPixels(11).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = FontPixels(13).ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = menu.Number.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = menu.Number.SelectionLength.ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = menu.Number.Caret.ToString(CultureInfo.InvariantCulture),
@@ -855,7 +850,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         Rect(valueAt with { X = valueAt.X + valueAt.Width - line, Width = line }, rim, menu.Viewport);
 
         var textAt = valueAt with { X = valueAt.X + 5 * menu.Scale, Width = valueAt.Width - 10 * menu.Scale };
-        Text(slider.Display, textAt, 11, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport, translate: false);
+        Text(slider.Display, textAt, 13, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport, translate: false);
     }
 
     /// <summary>
@@ -940,7 +935,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             Rect(new(drawn.X + line, drawn.Y + line, MathF.Max(0, drawn.Width - line * 2), line), LightInk with { W = 0.08f }, menu.Viewport);
 
         var ink = chosen && choose is not null ? LightInk : Vector4.Lerp(MainInk, LightInk, hover);
-        Text(name, drawn, 10.5f, ink, "Center", menu.Viewport);
+        Text(name, drawn, 12.5f, ink, "Center", menu.Viewport);
         if (choose is null) return;
         if (part.Intersect(menu.Viewport).Height >= part.Height - 1) menu.Hits.Add(new(part, () => choose(index), Label: name));
     }
@@ -992,13 +987,13 @@ sealed class SettingsCanvas(SettingsMenu menu)
         float mx = (menu.WindowWidth - mw) / 2, my = (menu.WindowHeight - mh) / 2;
         var at = R(mx, my, mw, mh);
         Surface(at, "window");
-        Text(title, R(mx + 20, my + 12, mw - 40, 26), 16, LightInk);
+        Text(title, R(mx + 20, my + 12, mw - 40, 26), 18, LightInk);
         menu.Controls.Add(new("settings-message", "TextBox", R(mx + 20, my + 46, mw - 40, 84), body, "", "", true,
             new Dictionary<string, string>
             {
                 ["WordWrap"] = "true",
-                ["FontPixels"] = FontPixels(12.5f).ToString(CultureInfo.InvariantCulture),
-            }, Vector4.Zero, MainInk, Pickable: false, TextScale: FontTextScale(12.5f)));
+                ["FontPixels"] = FontPixels(14.5f).ToString(CultureInfo.InvariantCulture),
+            }, Vector4.Zero, MainInk, Pickable: false, TextScale: FontTextScale(14.5f)));
         Button("Cancel", R(mx + mw - 266, my + mh - 42, 114, 26), cancel);
         if (confirm is not null) Button("Confirm", R(mx + mw - 144, my + mh - 42, 124, 26), confirm, primary: true);
     }

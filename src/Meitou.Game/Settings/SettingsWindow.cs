@@ -251,7 +251,7 @@ sealed class SettingsWindow(SettingsMenu menu)
         float labelW = 48;
         float labelX = trackX - 6 - labelW;
 
-        canvas.Text("Opacity", canvas.R(labelX, 7, labelW, 22), 10.5f, SettingsCanvas.MutedInk, "Right VCenter");
+        canvas.Text("Opacity", canvas.R(labelX, 7, labelW, 22), 12.5f, SettingsCanvas.MutedInk, "Right VCenter");
 
         var track = canvas.R(trackX, 16, trackW, 4);
         canvas.Rect(track, new(10 / 255f, 8 / 255f, 7 / 255f, 0.90f));
@@ -262,7 +262,7 @@ sealed class SettingsWindow(SettingsMenu menu)
         canvas.Rect(knob, SettingsCanvas.LightInk);
 
         string percent = ((int)MathF.Round(Opacity * 100)).ToString(CultureInfo.InvariantCulture) + "%";
-        canvas.Text(percent, canvas.R(pctX, 7, pctW, 22), 10.5f, SettingsCanvas.MainInk, "Right VCenter", translate: false);
+        canvas.Text(percent, canvas.R(pctX, 7, pctW, 22), 12.5f, SettingsCanvas.MainInk, "Right VCenter", translate: false);
 
         var hit = canvas.R(trackX - 4, 7, trackW + 8, 22);
         menu.Hits.Add(new(hit, () => { }, slider, track, "Opacity"));
@@ -348,7 +348,7 @@ sealed class SettingsWindow(SettingsMenu menu)
             canvas.Rect(bar with { X = bar.X + bar.Width - border, Width = border }, edge);
         }
 
-        canvas.Text("Settings", new(bar.X + 12 * s, bar.Y + 2 * s, bar.Width - 72 * s, bar.Height - 4 * s), 13.5f, SettingsCanvas.LightInk);
+        canvas.Text("Settings", new(bar.X + 12 * s, bar.Y + 2 * s, bar.Width - 72 * s, bar.Height - 4 * s), 15.5f, SettingsCanvas.LightInk);
 
         var restore = new UiRect(MathF.Round(bar.X + bar.Width - 56 * s), MathF.Round(bar.Y + 3 * s), MathF.Round(24 * s), MathF.Round(24 * s));
         DrawRestoreButton(restore);

@@ -91,11 +91,11 @@ sealed class LookBar(SettingsMenu menu)
         float pad = SettingsCanvas.CardPadX;
         float right = menu.ContentWidth - pad;
         var look = menu.LookPresets.ActiveLook;
-        menu.Canvas.Text("Look", menu.Canvas.C(pad, BarTop + 4, 34, 24), 11.5f, SettingsCanvas.LightInk);
+        menu.Canvas.Text("Look", menu.Canvas.C(pad, BarTop + 4, 34, 24), 13.5f, SettingsCanvas.LightInk);
         menu.Canvas.DropDown(look.Name, LookDropDown, () => menu.OpenChoice(menu.LookPresets.LookChoice, LookList));
         menu.Canvas.Button("Presets", menu.Canvas.C(pad + 172, BarTop + 5, 62, 22), () => _manageOpen = !_manageOpen, selected: _manageOpen);
 
-        menu.Canvas.Text("Quality", menu.Canvas.C(right - 130 - 54, BarTop + 4, 48, 24), 11.5f, SettingsCanvas.LightInk, "Right VCenter");
+        menu.Canvas.Text("Quality", menu.Canvas.C(right - 130 - 54, BarTop + 4, 48, 24), 13.5f, SettingsCanvas.LightInk, "Right VCenter");
         int current = menu.Tiers.CurrentPreset();
         string tierLabel = QualityTiers.PresetNames[Math.Clamp(current, 0, QualityTiers.PresetNames.Length - 1)];
         menu.Canvas.DropDown(tierLabel, QualityDropDown, () => menu.OpenChoice(menu.LookPresets.QualityChoice, QualityDropDown));
@@ -118,13 +118,13 @@ sealed class LookBar(SettingsMenu menu)
         }
         else if (cut.Length > 0)
         {
-            menu.Canvas.Text(Loc.Tr("Low holds off: {1}.", cut), menu.Canvas.C(pad, subY, Math.Max(80, ShareLeft - pad - Gap), 20), 10.5f,
+            menu.Canvas.Text(Loc.Tr("Low holds off: {1}.", cut), menu.Canvas.C(pad, subY, Math.Max(80, ShareLeft - pad - Gap), 20), 12.5f,
                 SettingsCanvas.Brass, translate: false);
         }
         else
         {
             string source = look.Source == "built in" ? Loc.Tr("Built in") : mine ? Loc.Tr("Mine") + " " + look.Made : look.Source;
-            menu.Canvas.Text(source, menu.Canvas.C(pad, subY, Math.Max(80, ShareLeft - pad - Gap), 20), 10.5f, SettingsCanvas.MutedInk,
+            menu.Canvas.Text(source, menu.Canvas.C(pad, subY, Math.Max(80, ShareLeft - pad - Gap), 20), 12.5f, SettingsCanvas.MutedInk,
                 translate: false);
         }
 
@@ -143,7 +143,7 @@ sealed class LookBar(SettingsMenu menu)
             ? changes == 1 ? "1 change from the game" : $"{changes} changes from the game"
             : changes == 1 ? "1 unsaved change" : $"{changes} unsaved changes";
         float revertLeft = (mine ? ShareLeft - OwnWidth - Gap : ShareLeft) - Gap - RevertWidth;
-        menu.Canvas.Text(count, menu.Canvas.C(pad, subY, Math.Max(60, revertLeft - Gap - pad), 20), 10.5f, SettingsCanvas.Brass);
+        menu.Canvas.Text(count, menu.Canvas.C(pad, subY, Math.Max(60, revertLeft - Gap - pad), 20), 12.5f, SettingsCanvas.Brass);
         menu.Canvas.Button("Revert", menu.Canvas.C(revertLeft, subY, RevertWidth, 20), () =>
         {
             if (plain)
