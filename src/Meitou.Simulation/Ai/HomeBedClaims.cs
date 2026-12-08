@@ -12,7 +12,9 @@ namespace Meitou.Simulation.Ai;
 /// them taken the search finds no bed and going to bed is not wanted. A bed a bed filter refuses a sleeper (<see cref="IBedFilter"/>, engine API) is
 /// not its candidate: with all of them refused it searches as a sleeper whose home has none. The thinks run in parallel, so the targets are
 /// claimed on the package cadence (serial, member order, <see cref="Claim"/>) for every member that may go to bed at this hour, and the thinks only
-/// read them (engine choice for which members get the beds). Derived, not hashed.
+/// read them (engine choice for which members get the beds). A member whose sleeping desire is 0 (row 98, <see cref="AiSystem.SleepingDesire"/>:
+/// danger near it, or carrying someone) runs no bed search in the original, so it holds no bed unless it lies in one: a mate away from home then
+/// gets the bed of one kept awake by an alarm there. Derived, not hashed.
 /// </summary>
 sealed class HomeBedClaims
 {
@@ -27,12 +29,19 @@ sealed class HomeBedClaims
     readonly HashSet<string> _taken = [];
 
     /// <summary>
+    /// The AI whose sleeping desire the pass reads; set by <see cref="Claim"/>.
+    /// </summary>
+    AiSystem? _ai;
+
+    /// <summary>
     /// Claims the squad's home beds in member order: the bed a member lies in, then the bed a member that may sleep keeps (the search keeps a target
     /// already set, while the bed is still free), then for each other member that may sleep the first free bed no one claimed. A member that may
-    /// sleep is going to bed, or its role list has going to bed open at this hour; any other holds none.
+    /// sleep is going to bed, or its role list has going to bed open at this hour, and wants to sleep now (<see cref="MaySleep"/>); any other holds
+    /// none.
     /// </summary>
-    public void Claim(World world, Blackboard board, Squad squad)
+    public void Claim(World world, Blackboard board, Squad squad, AiSystem ai)
     {
+        _ai = ai;
         _kept.Clear();
         foreach (var (slot, bed) in board.BedClaims) _kept[slot] = bed;
         board.BedClaims.Clear();
@@ -125,7 +134,7 @@ sealed class HomeBedClaims
         var table = world.Characters;
         foreach (var id in squad.Members)
         {
-            if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s) || !MaySleep(world, board, squad, id, table.Cold(s))) continue;
+            if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s) || !MaySleep(world, board, squad, id, s)) continue;
             if (!_kept.TryGetValue(s, out var bed) || _taken.Contains(bed)) continue;
             if (world.Fixtures.Find(bed) is not { } kept || !FixtureRegistry.IsFree(table, kept) || !Allows(world, s, kept)) continue;
 
@@ -143,7 +152,7 @@ sealed class HomeBedClaims
         foreach (var id in squad.Members)
         {
             if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s)) continue;
-            if (table.Cold(s) is not { Ai: { HomeUnreachable: false } } cold || !MaySleep(world, board, squad, id, cold)) continue;
+            if (table.Cold(s) is not { Ai: { HomeUnreachable: false } } || !MaySleep(world, board, squad, id, s)) continue;
             if (FirstFree(world, home, s) is not { } bed) continue;
 
             board.BedClaims[s] = bed.Id;
@@ -164,10 +173,16 @@ sealed class HomeBedClaims
 
     /// <summary>
     /// Whether the member may go to bed: its current goal is going to bed (153, 239), or the list it plans with (its role's, or its master squad's
-    /// Slave AI Goals when it obeys one) has going to bed open at this hour.
+    /// Slave AI Goals when it obeys one) has going to bed open at this hour; and its sleeping desire is above 0, without which the original's plan
+    /// for going to bed dead-ends before its bed search (<c>FUN_1405a0880</c>, docs/game/ai-tasks.md "Row 98 Sleeping's desire").
     /// </summary>
-    static bool MaySleep(World world, Blackboard board, Squad squad, CharacterId id, CharacterCold? cold) =>
-        cold?.Ai is not null && (IsBedGoal(cold.Ai.Goal?.Task.Type) || BedOpen(world, board, squad, id, cold));
+    bool MaySleep(World world, Blackboard board, Squad squad, CharacterId id, int slot)
+    {
+        if (world.Characters.Cold(slot) is not { Ai: not null } cold) return false;
+        if (!IsBedGoal(cold.Ai.Goal?.Task.Type) && !BedOpen(world, board, squad, id, cold)) return false;
+
+        return _ai!.SleepingDesire(world, board, slot) > 0;
+    }
 
     /// <summary>
     /// Whether the list the member plans with has going to bed open at this hour.

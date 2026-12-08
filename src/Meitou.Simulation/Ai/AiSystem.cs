@@ -4226,7 +4226,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         squad.Resume = false;
         _claims.ClaimTurrets(world, board, squad);
         _claims.ClaimSeats(world, board, squad);
-        _beds.Claim(world, board, squad);
+        _beds.Claim(world, board, squad, this);
         _claims.ClaimSitting(world, board, squad, _townPlaces);
         ClaimWork(world, squad);
         FindGate(world, board, squad);
