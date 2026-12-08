@@ -853,7 +853,7 @@ member a slot by its faction's `squad formation` (`World.FactionFormations`, RAN
 turned onto `FollowHeading`, one second of the leader's travel ahead; anyone else (a follow order across squads, a contract's mission target) keeps
 20..40 from its target. `FollowSpeedFor` is the original's desired speed. Engine choices: it is capped by the top speed only (not the speed mode);
 a squad's slaves go with the head (Meitou's slave owner is a faction); CARAVAN side members are placed even without a SQUAD_2 member; the building-door
-aim (`ShutOutAim`) counts a building as shut when all its doors are locked and whole, and takes the outer of the door's points (15 either side of the leaf) as the side away from the leader; within `DirectDistance` 50 it steers straight, farther, or for `FollowPathSeconds` 3 after a blocked step, it takes paths. A step blocked while it steers is no blocked walk: it asks for its path at once (still every `RepathSeconds` 0.5), with no `FailedPathWait` and no count against a leftover path (**Observed**, #2052's save, headless: a squad mate blocked near 84437, 10262 stood 2 s, then took a path).
+aim (`ShutOutAim`) counts a building as shut when all its doors are locked and whole, and takes the outer of the door's points (15 either side of the leaf) as the side away from the leader; within `DirectDistance` 50 it steers straight, farther, or for `FollowPathSeconds` 3 after a blocked step, it takes paths. A step blocked while it steers is no blocked walk: it asks for its path at once (still every `RepathSeconds` 0.5), with no `FailedPathWait` and no count against a leftover path (**Observed**, #2052's save, headless: a squad mate blocked near 84437, 10262 stood 2 s, then took a path). At its path's end it takes no wait either ([following](game/pathfinding.md#squads-travelling-together)).
 A `FollowOrder` (the context menu's Follow, order 31) makes a character follow another the same way (`CharacterCold.FollowOrder` replaces the leader; a leader following a squad mate makes that mate the formation's head) until a move order replaces it or the target is gone (then Idle); not saved.
 Separation and push-out (`MovementSystem.AddSeparation`, `NotePushOut`): each character looks within its radius + 40, as the original's avoidance list.
 Out of a fight it puts itself out of the deepest body it overlaps, standing, walking or closing on its spot, by the original's positional push-out and
@@ -1238,6 +1238,8 @@ Every witness that sees the culprit reacts, not only the first after the booking
 stop there, a police 1480 off in sight range booked a slave hunter's assault at Sho-Battai's gate and the gate guards 40 away never reacted
 (**Observed**, headless, a player save).
 The setter itself refuses no NPC code (**Verified**, `FUN_140852c80`): any other crime a caller sets on an NPC (the cuffing task's Enslaving) is pending too and witnessed the same.
+A player character seen carrying a slave (state 1 or 2) is set a pending code 7 by a witness of the slave's owner faction, or a Kidnapping by an `anti slavery` one that regards the slave as friendly
+(`CrimeSystem.MindCarried`, [carry-loot](game/carry-loot.md#the-kidnap-victim-flag)): the 3 s crime of lifting a slave out of its cage lapses unseen and is set again at 20 in the owners' sight.
 An Assault on a Diplomat standing in its faction's `biomes` is set as code 9, Terrorism ([economy 11.6](game/economy.md#116-booking-factions-and-police-hits-observed), `CrimeSystem.DiplomatVictim`). A police-like witness not fighting re-fires the witness event (41 for an Assault or code 9, 42 for a Looting) at it every
 sweep, since the guards' lines (e.g. "Shek guard witness crime": DA 29, 33, 6) need it within 260 and not running; not a Trespassing
 (an NPC gets one from a DA 33 in a private home), whose event-17 line only restarts a chase forever (#519). So a town's
@@ -1275,8 +1277,8 @@ unload, hashed only once non-empty. Facts: [locks](game/locks.md), [economy 11.5
   (`TownBuildings` collects them as `TownFixture`s); bed k `<inst>@bed<k>`. Owner: the placement's `owner faction ID`, else
   the town's faction. Lock levels roll from `Rng.Hash(seed, StableHash(id), Lock, 0)`: load order never changes them.
 - **Doors**: a building no save has starts from its level-data GAMESTATE_BUILDING (`TownBuilding.LevelState`: lock levels and door
-  state; only doors with a `state` key count as restored). `AiSystem` applies the template's `initial door state` when it assigns a home (first squad, not to restored
-  doors). `IDoorGate` (the game's `NavAdapter` -> `NavDoors`, reset on `ReplaceWorld`) closes a building for every path while
+  state; only a gate's doors with a `state` key count as restored). `AiSystem` applies the template's `initial door state` when it assigns a home (first squad, not to doors
+  restored from a save or a gate's level state). `IDoorGate` (the game's `NavAdapter` -> `NavDoors`, reset on `ReplaceWorld`) closes a building for every path while
   all its doors are effectively locked and none broken (engine: one nav door state per building; closed-unlocked doors stay passable).
   Motion (`LockSystem.Doors.cs`, serial `SlowWorld`): `StepDoors` moves opening/closing leaves by `door move speed` per second and
   locks a closed one that `wants lock`; locking a home's doors closes them (animated, the lock holds at once). Engine stand-in for
@@ -2290,7 +2292,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   goal 15's finder, their weight squared, [precedence](game/ai-tasks.md#precedence)), Rescue Allies (above), Share Food (`FeedSystem`: a player character with no food takes it from a squad mate's backpack within 200,
   only with the option), Feed Animals (off: the player's animals do not eat), Shoot first (`SquadAiRules.ShootsFirstAt`: with no enemy in its
   sights a player turret gunner also takes dangerous neutrals at weight 0.6); Meitou-only Heal Neutrals and Heal All (player medics also treat downed non-hostile
-  strangers, or any downed character) and Heal Carried (on: they treat carried non-allies, as the original; [squad AI options](game/ai-tasks.md#squad-ai-options)).
+  strangers, or any downed character) and Heal Carried (on: outside any town they treat carried non-allies, as the original; [squad AI options](game/ai-tasks.md#squad-ai-options)).
 - **Saves** (`Saving/MachineSave`, `ResearchSave`). Each building's production and farm keys go into its
   GAMESTATE_BUILDING. Items go into the INVENTORY_STATE the building lists first (a new one `<site>-inventory`), in the original's
   [sections](formats/save.md#folder-and-state-mapping) `in<k + 1>`, `out` and `backpack_content` (a furnace's grid `in1`); older Meitou

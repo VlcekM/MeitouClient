@@ -82,6 +82,12 @@ public sealed partial class NavmeshWalkability
             // the original's sweep counts only walls the move closes on from the walkable side.
             if (Vector2.Dot(from - wall.A, wall.Inward) < 0) continue;
 
+            // Nor does a wall whose line the move does not close on, its ends included (FUN_1401445d0 skips the segment before any hit test,
+            // docs/game/pathfinding.md "Walls"): tested by the nearest point, a body touching two walls at a bend that turns away stood for good,
+            // as its slide along one closed on the bend's corner (#2151).
+            float closing = -Vector2.Dot(step, wall.Inward);
+            if (closing <= approach * length) continue;
+
             var ab = wall.B - wall.A;
             float ab2 = ab.LengthSquared();
             // Already touching: stopped at once when it moves closer, free otherwise.
@@ -96,21 +102,17 @@ public sealed partial class NavmeshWalkability
                 continue;
             }
             // The face: where the circle's edge reaches the wall's line, when that point lies on the wall.
-            float closing = -Vector2.Dot(step, wall.Inward);
-            if (closing > approach * length)
+            float side = Vector2.Dot(from - wall.A, wall.Inward);
+            if (side >= radius)
             {
-                float side = Vector2.Dot(from - wall.A, wall.Inward);
-                if (side >= radius)
+                float t = (side - radius) / closing;
+                if (t < best)
                 {
-                    float t = (side - radius) / closing;
-                    if (t < best)
+                    float u = Vector2.Dot(from + step * t - wall.A, ab) / ab2;
+                    if (u >= 0 && u <= 1)
                     {
-                        float u = Vector2.Dot(from + step * t - wall.A, ab) / ab2;
-                        if (u >= 0 && u <= 1)
-                        {
-                            (best, normal) = (t, wall.Inward);
-                            continue;
-                        }
+                        (best, normal) = (t, wall.Inward);
+                        continue;
                     }
                 }
             }

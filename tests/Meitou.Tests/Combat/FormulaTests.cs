@@ -1,4 +1,5 @@
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
@@ -120,15 +121,17 @@ public class FormulaTests
         {
             Class = ArmourClass.Heavy, Material = ArmourType.MetalPlate, Slot = 6, StealthMult = 0.5f, CombatSpeedMult = 0.98f,
             DodgeMult = 0.6f, UnarmedBonus = -10, BluntDefBonus = 0.05f, CutDefBonus = -0.081f, CutIntoStun = 0, LevelBonus = 0,
-            Coverage = [new("Stomach", 50), new("Right Leg", 100), new("Left Leg", 100)],
+            Coverage = [new(Stomach.StringId, 50), new(RightLeg.StringId, 100), new(LeftLeg.StringId, 100)],
         };
         var head = ArmourTooltip.Head(legplates, 95);
         Assert.Equal("61%", head.First(l => l.Label == "-Blunt resistance").Value);
         Assert.Equal("73%", head.First(l => l.Label == "-Cut resistance").Value);
         Assert.Equal("85 pts", head.First(l => l.Label == "-Harpoon resistance").Value);
         Assert.Equal("[Masterwork Grade]", head[0].Label);
-        var tail = ArmourTooltip.Tail(legplates, id => id, 95);
-        Assert.Equal(["[Coverage]", "-Right Leg", "-Left Leg", "-Stomach"], tail.Select(l => l.Label).Take(4).ToArray());
+        BodyPartTemplate[] parts = [Stomach, LeftLeg, RightLeg];
+        BodyPartTemplate? PartOf(string id) => parts.FirstOrDefault(p => p.StringId == id);
+        var tail = ArmourTooltip.Tail(legplates, id => PartOf(id)?.Name, PartOf, 95);
+        Assert.Equal(["[Coverage]", "-Stomach", "-Left Leg", "-Right Leg"], tail.Select(l => l.Label).Take(4).ToArray());
         Assert.Equal("0.15x", tail.First(l => l.Label == "-Stealth effect").Value);
         Assert.Equal("0.94x", tail.First(l => l.Label == "-Athletics effect").Value);
         Assert.DoesNotContain(head, l => l.Label == "-Cut resistance efficiency");

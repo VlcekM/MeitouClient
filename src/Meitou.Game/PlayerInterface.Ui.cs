@@ -980,6 +980,11 @@ sealed partial class PlayerInterface
     /// The frame's floaters and speech bubbles while they are gathered (<see cref="AddUnderLayers"/>); empty between frames.
     /// </summary>
     readonly List<UiControl> _dialogLayer = [];
+    /// <summary>
+    /// The last arranged name tags, labels, task bars, floaters and speech bubbles while the native Meitou HUD is on: it draws in a pass of its own, so
+    /// they are painted before it (<see cref="DrawGameUi"/>) instead of leading the controls; empty otherwise.
+    /// </summary>
+    readonly List<UiControl> _underHudLayer = [];
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1150,7 +1155,8 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// Puts the name tags, ground item labels and task bars, then the floaters and speech bubbles, under <paramref name="controls"/> (gathered in
-    /// lists kept across frames, inserted with one move).
+    /// lists kept across frames, inserted with one move). With the native Meitou HUD, whose docks are painted before the controls, they are kept
+    /// in <see cref="_underHudLayer"/> for <see cref="DrawGameUi"/> to paint before the docks.
     /// </summary>
     void AddUnderLayers(List<UiControl> controls)
     {
@@ -1163,7 +1169,9 @@ sealed partial class PlayerInterface
         SpeechBubbles.AddSpeech(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
-        controls.InsertRange(0, _nameTagLayer);
+        _underHudLayer.Clear();
+        if (NativeMeitouHud) _underHudLayer.AddRange(_nameTagLayer);
+        else controls.InsertRange(0, _nameTagLayer);
         _nameTagLayer.Clear();
         _dialogLayer.Clear();
     }
@@ -1476,17 +1484,22 @@ sealed partial class PlayerInterface
     internal ResourceLoadBar? LoadBar { get; set; }
 
     /// <summary>
-    /// Draws the interface: the camera grid, the arranged controls and the Faithful background-loading bar.
+    /// Draws the interface: the camera grid, with the native Meitou HUD the name tags and the like under its docks, the arranged controls and the
+    /// Faithful background-loading bar.
     /// </summary>
     void DrawGameUi(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
         IReadOnlyList<UiControl> controls = ArrangeUi();
         if (_cameraGrid) DrawCameraGrid(overlay, width, height);
+
+        // The same text size as the main call below: the painter's recordings are kept only while it stays the same.
+        float minimumTextPixels = TitleOpen ? 0 : StandardPixels;
+        if (_underHudLayer.Count > 0)
+            UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
         if (NativeMeitouHud) HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
         if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
             controls = [.. controls, .. bar.Controls(UiResources, width, height)];
-        UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction,
-            minimumTextPixels: TitleOpen ? 0 : StandardPixels, pass: pass);
+        UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
         if (NativeMeitouHud) HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
     }
 

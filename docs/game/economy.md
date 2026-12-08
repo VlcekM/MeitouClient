@@ -467,7 +467,7 @@ Per-character hash map keyed by faction (`Character+0xf0`). Entry (`FUN_1405e7ee
 | 0xc (12) | Escaping Prison | 2500 |
 | 0x10 (16) | Uniform Theft | 2500 |
 | 4 | Murder | 5000 |
-| 7 | "Terrorism" label; editor `CRIME_SLAVE_FREEING` (given for lifting a prisoner out of a cage, [locks](locks.md)) | 5000 |
+| 7 | "Terrorism" label; editor `CRIME_SLAVE_FREEING` (given for lifting a prisoner out of a cage, [locks](locks.md), and by a slave's owner faction seeing it carried, [carry-loot](carry-loot.md#the-kidnap-victim-flag)) | 5000 |
 | 8 | Smuggling | 5000 |
 | 9 | Terrorism | 5000 |
 | 0xf (15) | Kidnapping | 5000 |
@@ -666,7 +666,7 @@ decompile's `DialogActionEnum` / `DialogConditionEnum` / `EventTriggerEnum`, com
   (flag 5). Otherwise the speaker's squad marks the target (flag 4) and the speaker attacks it (task 4 `MELEE_ATTACK`). Either way the
   guard fights until the target is down, then carries it. `DA_ARREST_TARGETS_CARRIED_PERSON` (30, case 0x1e) gives the speaker orders 213 `LIFT_PERSON_SNATCHING_ALLOWED` (clearing its queue) and then 112 on the body
   the target carries, the body first split into a squad of its own (`FUN_1405ce4e0`), but only when the speaker's ownership town is set and equals the town it stands in (cases 0x1d and 0x1e share the test; **Verified**), else nothing happens;
-  `DA_ENSLAVE_TARGETS_CARRIED_PERSON` (40, case 0x28) takes the same tail with no town test (**Verified**). The tail (also DA 10's) unlinks no carry: the target holds the body until the speaker's 213 snatches it (**Verified**, decompile). Meitou: the town test is `ArrestSystem.InOwnTown`. `DA_ASSIGN_BOUNTY` (32) adds its value as a bounty with the speaker's booking
+  `DA_ENSLAVE_TARGETS_CARRIED_PERSON` (40, case 0x28) takes the same tail with no town test (**Verified**). **Observed** (Kenshi harness, 1.0.65, Sho-Battai's Slaver Boss): a player character carrying an awake chained slave of the Slave Traders' own faction, lifted out of the shop's cage, was offered "A new slave? Give you 400 'cats for 'im." (DC 46 passes, the body is not the boss's enemy) and Deal paid 400; the carrier is a criminal all the while ([witness arm](carry-loot.md#the-kidnap-victim-flag): code 7, timer 20, the slavers' guards beat it down). The tail (also DA 10's) unlinks no carry: the target holds the body until the speaker's 213 snatches it (**Verified**, decompile). Meitou: the town test is `ArrestSystem.InOwnTown`. `DA_ASSIGN_BOUNTY` (32) adds its value as a bounty with the speaker's booking
   faction, or books the pending crime when the value is 0.
 - **Arrest goal** (AI_TASK "Arrest bounties", enum 204 `HUNT_BOUNTIES`, in "addon- law enforcement" and the "Gate guard ... -arrests"
   packages; **Verified** by probe): desire 1 when the cage finder finds a free cage, else 0 (AI slot 33 `FUN_140598a90`); target finder

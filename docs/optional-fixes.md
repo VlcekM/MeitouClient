@@ -44,6 +44,10 @@ original's behaviour), or is to get one.
   0-24, so a slave the player sets free walks back in at once and the cage locks behind it. The event-13 chain's second line, whose three variants
   (3470, 3472, 3474-dialogue-01.mod) carry `change AI` `Escaping slave- run away solo`, comes 2 + 0.12 x length seconds after "I'm free..."
   ([timing](game/dialogue.md)), when the slave is already locked in.
+  **Observed** in the original (Kenshi harness, 1.0.65, a Slave Traders' pen loaded from a Meitou-made feedback save, #2144): a player character's Set Free on a
+  caged slave left it back in its cage within seconds, its panel `[SLAVE]` (not `[ESCAPED SLAVE]`); a freed slave the save held out in the street (state 1, running
+  home) was locked in a pen cage again 1.8 game hours later, still `[SLAVE]`. It becomes an escaped slave only when a looker of its owner's faction sees it escape
+  ([escaping slave spotted](game/ai-tasks.md#slave-work-shout-and-capture)) or it leaves its owner's reach.
 - **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
   slave's obedience and splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
   dialogue and keeps its job), and 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it

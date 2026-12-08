@@ -2680,8 +2680,8 @@ public sealed partial class FixtureRegistry
     /// <c>wants lock</c>, <c>lock lvl</c>, <c>locked</c>, <c>hardness</c>, and the gate code set to -1 (<c>gatecode</c> is written, not read). Interior fixtures (whose save ids are not mapped) keep
     /// their rolls but count as restored, apart from Meitou's own <c>meitou lock</c> key (see <see cref="InteriorKey"/>); a container's contents come
     /// from Meitou's <c>meitou container</c> key, else from the original's entry of it (<see cref="ReadOriginalContents"/>). A <paramref name="level"/>
-    /// state (the level data's, for a building no save has) marks restored only the doors it has a <c>state</c> for, so the squad's <c>initial door
-    /// state</c> still applies to the rest.
+    /// state (the level data's, for a building no save has) marks restored only a gate's door it has a <c>state</c> for
+    /// (<see cref="KeepsLevelDoorState"/>), so the squad's <c>initial door state</c> still applies to every other door.
     /// </summary>
     void Restore(StateKeys state, string building, List<Fixture> list, bool level)
     {
@@ -2694,7 +2694,7 @@ public sealed partial class FixtureRegistry
                 continue;
             }
 
-            f.Restored = !level || f.Kind == FixtureKind.Door && state.Ints.ContainsKey("state" + f.DoorIndex.ToString(CultureInfo.InvariantCulture));
+            f.Restored = !level || KeepsLevelDoorState(f, state);
             if (f.Contents is { } grid && Items is { } factory && ContainerSave.KeyOf(f, building) is { } contentsKey)
             {
                 if (state.Strings.TryGetValue(contentsKey, out var saved)) ContainerSave.Read(saved, grid, factory, FactionIndexOf);
@@ -2723,6 +2723,15 @@ public sealed partial class FixtureRegistry
             }
         }
     }
+
+    /// <summary>
+    /// Whether a door keeps the level data's state against the squad's <c>initial door state</c>: a gate door that has a <c>state</c> key. A house door
+    /// does not: the original's new game applies the template's initial state after the building's own (<c>FUN_140553210</c>, docs/game/locks.md
+    /// "Initial door state"), so the Settled Nomads' huts, level-locked, stand closed and unlocked in a save the original wrote (<b>Observed</b>).
+    /// A gate keeps its level state as before (the original's saves cannot tell: its guards open it either way).
+    /// </summary>
+    static bool KeepsLevelDoorState(Fixture f, StateKeys state) =>
+        f is { Kind: FixtureKind.Door, IsGate: true } && state.Ints.ContainsKey("state" + f.DoorIndex.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
     /// A saved door's own construction progress, <c>construction progress&lt;i&gt;</c> in material units (the door's Building writer runs with the

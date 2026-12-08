@@ -386,7 +386,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// One sweep over the living characters on their turn: the recently wanted marker, the bounties' expiry and the pending crime's timer (none for
-    /// the dead), then the witnesses of a pending crime, or for a player character of a kidnapping or premises.
+    /// the dead), then the witnesses of a pending crime, or for a player character of a kidnapping, a carried slave or premises.
     /// </summary>
     void Sweep(World world, float seconds, int every)
     {
@@ -421,11 +421,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
                 if (c.Pending is not null) Witnesses(world, s, c, false, false, seconds, every);
                 continue;
             }
-            bool kidnapping = !c.Carrying.IsNone && table.TryResolveNext(c.Carrying, out int body) && Bodies.CharacterFacts.Kidnapped(table.Cold(body)!);
+            bool carrying = !c.Carrying.IsNone && table.TryResolveNext(c.Carrying, out int body) && IsMindedBody(table.Cold(body)!);
             // The sight pass sets trespassing itself (SightCrimes); without it the witnesses do.
             bool premises = !SightSystem.Running(world) && PremisesOf(world, s) is not null;
-            if (c.Pending is null && !kidnapping && !premises) continue;
-            Witnesses(world, s, c, kidnapping, premises, seconds, every);
+            if (c.Pending is null && !carrying && !premises) continue;
+            Witnesses(world, s, c, carrying, premises, seconds, every);
         }
     }
 
@@ -466,20 +466,70 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
+    /// A carried body the witnesses look at (<c>FUN_1408549f0</c>, <b>Verified</b>): a kidnap victim
+    /// (<see cref="Bodies.CharacterFacts.Kidnapped"/>) or a slave in state 1 or 2.
+    /// </summary>
+    static bool IsMindedBody(CharacterCold body) => Bodies.CharacterFacts.Kidnapped(body) || body.SlaveState is 1 or 2;
+
+    /// <summary>
+    /// A witness of faction <paramref name="wc"/> looks at the body <paramref name="c"/> carries (<c>FUN_1408549f0</c>, <b>Verified</b>,
+    /// docs/game/carry-loot.md "Kidnapping"): a kidnap victim is a Kidnapping when <see cref="MindsKidnapping"/>; a slave in state 1 or 2 is a
+    /// pending Terrorism (code 7) against the witness's own faction and hand, timer 20, when it is a chained slave of that faction
+    /// (<see cref="FirstAid.FirstAidSystem.OwnedChained"/>), else a Kidnapping when <see cref="MindsFreedSlave"/>. All go through the wrapper.
+    /// </summary>
+    void MindCarried(World world, int culprit, CharacterCold c, int w, CharacterCold wc, CharacterCold body, int bodySlot)
+    {
+        if (Bodies.CharacterFacts.Kidnapped(body))
+        {
+            if (MindsKidnapping(wc.Faction, c, body)) SeenKidnapping(world, culprit, c, body);
+            return;
+        }
+
+        if (body.SlaveState is not (1 or 2)) return;
+
+        if (FirstAid.FirstAidSystem.OwnedChained(wc, body))
+            SetPending(world, culprit, CrimeCode.Terrorism, wc.Faction, world.Characters.IdOf(w), KidnapTimer, viaWrapper: true);
+        else if (MindsFreedSlave(world, w, wc, body, bodySlot))
+            SeenKidnapping(world, culprit, c, body);
+    }
+
+    /// <summary>
+    /// The pending Kidnapping a witness sets on <paramref name="culprit"/> for the body it carries: against the body's faction and hand, timer 20.
+    /// </summary>
+    void SeenKidnapping(World world, int culprit, CharacterCold c, CharacterCold body) =>
+        SetPending(world, culprit, CrimeCode.Kidnapping, body.Faction, c.Carrying, KidnapTimer, viaWrapper: true);
+
+    /// <summary>
+    /// Whether a witness takes the carrying of a slave that is not its own faction's for a Kidnapping (<c>FUN_1408549f0</c>, <b>Verified</b>):
+    /// its faction is the player's or <c>anti slavery</c> (<see cref="Data.Gameplay.FactionData.AntiSlavery"/>), it regards the slave as friendly
+    /// (slot 126), and, standing in a town, its faction is allied to that town's.
+    /// </summary>
+    bool MindsFreedSlave(World world, int w, CharacterCold wc, CharacterCold body, int bodySlot)
+    {
+        int wf = wc.Faction;
+        if (wf != world.Player.Faction && !Relations.Factions[wf].AntiSlavery) return false;
+        if (!RegardsFriendly(world, w, bodySlot)) return false;
+        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
+
+        var town = AiSystem.StatusTownAt(data, world, world.Characters.Next[w].Position, wc.StatusTown);
+        return town.IsNone || Friendly(wf, town.Owner(world, data));
+    }
+
+    /// <summary>
     /// Every awake NPC that sees the culprit, in slot order, reacts as the game's witness function does (<c>FUN_140854d10</c>, <b>Observed</b>): not
     /// of the culprit's faction, not carried, not imprisoned (nor is the culprit), with no pending crime of its own; nothing when its faction is hostile to the victim's, when the
     /// victim's is lawless, when it books bounties and the victim's is a bandit faction, or when it regards the culprit as friendly and the victim is
     /// of another faction. Theft and Looting need it to care about the victim (same faction or allied); Looting also that it does not regard the
     /// culprit as friendly; Kidnapping a victim and that care; an Assault a victim that it does not regard as an enemy; a Murder nothing more. One
     /// that regards the culprit as friendly costs it <see cref="BetrayalDelta"/>. A witness then sets the timer to 20 (not for a culprit that is
-    /// down) and, police-like of a faction that books bounties, books the crime. With <paramref name="kidnapping"/>, a witness that cares about
-    /// the carried body first sets a pending Kidnapping (timer 20) on the carrier (the carrying check that runs before the crime check); with <paramref name="premises"/> (the culprit
+    /// down) and, police-like of a faction that books bounties, books the crime. With <paramref name="carrying"/>, a witness that minds
+    /// the carried body first sets a pending Kidnapping or Terrorism (timer 20) on the carrier (<see cref="MindCarried"/>, the carrying check that runs before the crime check); with <paramref name="premises"/> (the culprit
     /// inside premises while the sight pass does not run: <b>engine</b> fallback), a witness that does not regard it as an enemy and
     /// <see cref="Trespasses"/> sets a pending Trespassing against its own faction. A culprit is seen by the sight test with the sight ray
     /// (<see cref="SightRay.Sees"/>), a sneaking one only through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps
     /// the culprit on its threats list for the sweep's period <paramref name="every"/>, until the next sweep renews it.
     /// </summary>
-    void Witnesses(World world, int culprit, CharacterCold c, bool kidnapping, bool premises, float seconds, int every)
+    void Witnesses(World world, int culprit, CharacterCold c, bool carrying, bool premises, float seconds, int every)
     {
         var table = world.Characters;
         var next = table.Next;
@@ -487,7 +537,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         bool sneaking = (c.Orders & CharacterOrders.Sneak) != 0;
         float stealth = sneaking ? Orders.Stealth(c) : 0;
         var culpritId = table.IdOf(culprit);
-        CharacterCold? body = kidnapping && table.TryResolveNext(c.Carrying, out int b) ? table.Cold(b) : null;
+        int bodySlot = -1;
+        CharacterCold? body = carrying && table.TryResolveNext(c.Carrying, out bodySlot) ? table.Cold(bodySlot) : null;
         for (int w = 0; w < table.HighWater; w++)
         {
             if (w == culprit || !next[w].Alive || MayWitness(table, w, c) is not { } wc) continue;
@@ -499,8 +550,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
                 if (v <= 0 || !Spotted(world, w, culpritId)) continue;
             }
             else if (SightRay.Sees(world, w, culprit, next[w].Position, at, range) <= 0) continue;
-            if (body is not null && !Friendly(wf, c.Faction) && MindsKidnapping(wf, c, body))
-                SetPending(world, culprit, CrimeCode.Kidnapping, body.Faction, c.Carrying, KidnapTimer, viaWrapper: true);
+            if (body is not null && !Friendly(wf, c.Faction)) MindCarried(world, culprit, c, w, wc, body, bodySlot);
             if (premises && !AggroSystem.IsEnemy(Relations, wf, c.Faction) && Trespasses(world, w, culprit))
                 SetPending(world, culprit, CrimeCode.Trespassing, wf, table.IdOf(w), MinTimer);
             if (c.Pending is { } p) React(world, w, wc, culprit, c, p, world.Tick + every);

@@ -118,8 +118,7 @@ public static class CharacterGenerator
         if (race is null && character is not null && raceOverride is { Count: > 0 })
             race = PickRelative(rng, raceOverride.Where(r => r.Values.Value0 > 0).Select(r => (db.Find(r.TargetStringId), (float)r.Values.Value0)));
         if (race is null && character is not null)
-            race = PickRelative(rng, character.GetReferences("race").Where(r => r.Values.Value0 > 0)
-                .Select(r => (db.Find(r.TargetStringId), (float)r.Values.Value0)));
+            race = PickRelative(rng, RaceCandidates(character).Select(r => (db.Find(r.TargetStringId), (float)Math.Max(r.Values.Value0, 1))));
         if (race is null && (faction
                 ?? (character?.GetReferences("faction") is { Count: > 0 } own ? db.Find(own[0].TargetStringId) : null)) is { } races)
             race = PickRelative(rng, races.GetReferences("races").Where(r => r.Values.Value0 > 0).Select(r => (db.Find(r.TargetStringId),
@@ -133,6 +132,19 @@ public static class CharacterGenerator
             notes.Add($"no race: default {DefaultRaceId}");
         }
         return race;
+    }
+
+    /// <summary>
+    /// The entries of a CHARACTER's own <c>race</c> list the race draw weighs: those with a positive value; when none has one (a mod's list of a
+    /// single race with value 0, #2157), the first entry alone, as <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>) returns it when the list is
+    /// not empty but the weighted draw gets nothing. Empty for a record with no <c>race</c> list.
+    /// </summary>
+    public static IReadOnlyList<GameReference> RaceCandidates(GameRecord character)
+    {
+        var refs = character.GetReferences("race");
+        var positive = refs.Where(r => r.Values.Value0 > 0).ToList();
+
+        return positive.Count > 0 || refs.Count == 0 ? positive : [refs[0]];
     }
 
     /// <summary>

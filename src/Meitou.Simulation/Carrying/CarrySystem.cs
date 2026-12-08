@@ -159,7 +159,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// <see cref="CanBeLifted"/>, or the occupant of a cage that is not effectively locked, of a <c>carriable</c> race, awake or not (the lift out of
-    /// a cage, locks.md "Cages and beds"; <b>engine choice</b>: whether the original lifts an awake prisoner is Unknown), or one of the player's own
+    /// a cage, locks.md "Cages and beds"; <b>Observed</b> in the original: Pick Up on an awake caged slave of an unlocked cage), or one of the player's own
     /// standing characters that carries no one (the original's Pick Up on a squad mate, ui-input.md "Context menu verbs"). The player's lift; the
     /// rescue and the arrest lift only the downed and free.
     /// </summary>

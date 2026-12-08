@@ -828,7 +828,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   every reader) returns it: a getter-only bonus, as a hook on the original's `maxHealth` (Limb Toughness's mode 0); what is saved stays the
   game's terms. Not asked for a stored maximum of 0 or below. Filters run in system order, each seeing the earlier answer, in the parallel body
   step: quick, thread-safe, a pure read. A throw or an answer not finite and above 0 keeps the maximum; the filter is still asked for the rest
-  of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked and the factor is 1. Engine API.
+  of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked and the factor is 1. Engine API. A mod that instead sets `HealthPart.HpMultiplier` of a growing animal keeps its factor: ageing multiplies the multiplier by the size ratio (an unchanged one gets the size), so the medical tick heals to the raised maximum.
 - **Inventory access:** a registered system implementing `IInventoryAccessFilter` (`Meitou.Simulation.Carrying`) is asked
   `Access(World, in InventoryAccessAsk)` wherever the game decides how the player's characters may handle another character's inventory: the
   right-click menu's Inventory and Loot rows (`CharacterSnapshot.CanOpenInventory`, every character each published frame), an open-inventory

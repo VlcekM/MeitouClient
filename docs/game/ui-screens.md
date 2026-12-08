@@ -595,6 +595,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
     otherwise a `-------------------------` row and "This character is wanted by the authorities. Turn them in for a reward." with, after a line break, `FUN_1405d1110`:
     "The bounty will expire in {1,num} hr(s)" (int(0.04 × amount − elapsed), Main), "Notorious: The bounty will never expire." (amount > 9999, Title) or "This character
     is not wanted by the local faction" (Main). Meitou puts the expiry on a row of its own (an inline tag only leads a row) and, in the Meitou UI, under each faction's rows (none for a prisoner, as the original: its hours left run below zero in a cage, where the lifetime's sweep is skipped, [economy 11.3](economy.md#113-lifetime); #1064).
+  - Meitou UI: the native inspector's bounty/status badge shows the same rows as its tooltip (`TooltipRuntime.BountyPanelRows`, shared with the classic `BountyPanel`),
+    so the factions that placed a bounty are listed on hover there too (#2164).
 - Inspecting another faction's character (**Observed** in the original, not traced in the code): a left click on a character that is not yours fills the information and medical panels with that character (name, faction, state, stats, extended stats, medical rows). Meitou keeps this as display state, `PlayerState.Inspected` set by `InspectCommand` (not hashed, not saved); your selection is kept (Meitou: someone is always selected, `PlayerState.Prune` picks the first living character of yours when every selected one is gone or dead); a click on your own character or the ground clears the inspection.
 - Money panel: `MoneyLabelText` is set to "Money" (without the layout's colon; 25 % opacity when the amount would overlap it), `DayText` "Day: {1,num}", `TimeText` HH:MM (**Verified**). A "1x"
   seen next to the clock in a player's screenshot is not written by the vanilla code (**Observed**; most likely a mod).
@@ -1690,7 +1692,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       (20 kg in the record) read 12 kg; the wiki's five Samurai weights come out.
     - Outside a trade, Value and Sell value at the item's level with no trader (Sell = Value × `loot price mult GEAR`, truncated; Masterwork Legplates c.16,262 and
       c.4,065). Meitou prints them for armour, weapons and crossbows; other items get the unit price with no trader (`Market.UnitPrice`).
-    - `[Coverage]`: highest percentage first, equal ones in the order Head, Chest, Stomach, Right Arm, Left Arm, Right Leg, Left Leg.
+    - `[Coverage]`: the original prints the highest percentage first, equal ones in the order Head, Chest, Stomach, Right Arm, Left Arm, Right Leg,
+      Left Leg (**Observed** on the Samurai Armour and Legplates). Meitou (#2165) instead prints the health panel's order (Head, Chest, Stomach, Left Arm,
+      Right Arm, Left Leg, Right Leg, [Part order](character-stats.md#part-order)) and no percentage sort, so it departs from the original here.
     - `[Skills]` (**Verified**, `FUN_1407a33a0` and `FUN_140898e90` decompile), the rows that are not neutral, in order, red below neutral and green above:
       Stealth effect (`ArmourPiece.StealthOf`), Crossbows effect (`ranged skill mult`), Dodge skill effect (`dodge mult`), Athletics effect (`athletics mult`
       × the class column: medium lerp(t, 0.85, 1), heavy lerp(t, 0.8, 0.95); 1 for slots 3, 5 and 8; hidden between 0.97 and 1), Combat speed effect
@@ -1916,6 +1920,8 @@ so one queued while it is hidden shows when it is shown again.
 `Overlapped` but below `Middle` (the HUD, `Kenshi_MainPanel`) and every later layer, so under the HUD and all windows, the map included. The option `floaters` gates
 only the hit's numbers: of the label creator's callers only `FUN_1406508d0` reads it (`DAT_14213350c`; **Verified**, decompile). Meitou
 (`PlayerInterface.AddFrameControls`): both drawn just above the name tags; Off hides the hit numbers and a door's damage number, the other texts show.
+With the native Meitou HUD, whose docks are painted before the arranged controls, the name tags, labels, task bars, floaters and speech are painted
+before the docks (`PlayerInterface.DrawGameUi`), so they stay under the HUD (#2163).
 
 ### Tooltips
 

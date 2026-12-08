@@ -133,7 +133,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// A living animal grows (<c>CharacterAnimal</c> slot 0xe8, <c>FUN_1405cdf00</c>, docs/game/animals.md "Ageing", <b>Observed</b>): while its age
     /// is below <see cref="AnimalData.GrowUntil"/> it gains <paramref name="dt"/> / (day length x <c>lifespan</c>) per update. The age is its stats
     /// multiplier; its size lerp(age, scale min, scale max) is the parts' HP multiplier, the blood capacity's and the hunger rate's k at once (the
-    /// original reads slot 0x390 each time). The drawn size follows only in steps: once the age has moved more than 0.05 past
+    /// original reads slot 0x390 each time); a multiplier a code mod raised grows with it (<see cref="MedicalState.SetAnimalBody"/>). The drawn size
+    /// follows only in steps: once the age has moved more than 0.05 past
     /// <see cref="CharacterCold.ShownAge"/> it is noted, and below 0.95 the look is refreshed to it.
     /// </summary>
     static void Age(CharacterCold cold, AnimalData animal, CharacterStats stats, float dt)

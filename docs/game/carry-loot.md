@@ -216,7 +216,10 @@ not of an animals-only squad, not in combat, not running, not knocked out and in
 DA 33. So a thief caught again within 0.33 h of the last "Thief.", or out of those conditions, is told nothing and not attacked. A crawling thief
 (a leg down or a stump) is talked to but not fought: DA 6's Assault row ends on state 7 `isTargetDown`, true for a crawler, and the chooser leaves
 crippled candidates out ([combat](combat.md#crippled-flag)), so the watcher only runs to it (DA 33's order 67) and stands (**Observed** with a
-probe on #2121's save: the same watcher fights the thief once its leg is restored).
+probe on #2121's save: the same watcher fights the thief once its leg is restored; **Verified** in the original 1.0.65 with the kh harness on that
+save, in Black Desert City: a crawling thief (right leg a stump) putting an item into a Skeleton-owned container and taking it out again was caught, its
+watcher said "Thieves deserve no mercy." (a variant of the line) and the town raised an alarm, but no one took Assault (goal 101) or attacked, and the
+watchers went back to Static guard; a healthy thief doing the same was attacked at once by the watchers (goal 101 Assault, knocked out in seconds)).
 
 Witnesses must be eligible and care about victim for theft/fencing/looting/kidnapping;
 assault/murder have separate branches. Ordinary witness reacts; only police-like witness with
@@ -444,6 +447,15 @@ Status `+0xe9`, saved as `kidn` ([save](../formats/save.md)). **Verified** by de
   (vfunc `0x3e8`); a looker that does not regard the victim as friendly (`0x3f0`) acts only while the carrier's status town is set, the
   victim's faction is real and the victim has no bounty with the looker's faction. Then, for a carrier that is not down, no animal, and a real
   victim faction: the carrier's `+0x110` = 250 and a wrapper-set pending Kidnapping (timer 20, freed flag cleared).
+  The same function has a **slave arm** for a body whose kidnap flag reads false and whose slave state (`FUN_1405c8aa0`) is 1 or 2 (**Verified**, decompile;
+  **Observed**, Kenshi harness, 1.0.65, a Slave Traders slave lifted out of its opened cage at Sho-Battai and carried towards the Slaver Boss): a looker
+  of the slave's owner faction (`FUN_14032e2a0`: chained, owner handle set, owner faction the looker's; no slave-state test) gives the carrier a wrapper-set
+  pending code 7 (the "Committing Crime!" line) against the looker's own faction and hand, timer 20, so the looker is the crime's victim and its guards
+  beat the carrier down, the sale of the body ([economy](economy.md#117-arrest), DA 40) untouched. Another faction's slave gives a pending Kidnapping against the slave's faction when the
+  looker's faction is the player's or `anti slavery` (faction `+0x250` / `+8`), the looker regards the slave as friendly and, standing in a town, its
+  faction is allied to that town's (`FUN_1406b2630`). In the harness the 3 s crime of the lift lapsed unwitnessed (code 0, timer below 0) and was set
+  again at timer 20 as the carrier came into the slavers' sight; with no sale and no talk the guards beat it to unconsciousness all the same.
+  Meitou: `CrimeSystem.MindCarried` (the player's carriers, as the kidnap arm), both arms; the own-slave test is `FirstAidSystem.OwnedChained`.
 - No sentence, bail or escape rule reads it.
 
 Meitou: `CharacterCold.KidnapVictim`, set by `CarrySystem.Kidnap` on a roll of order 246 (the player's) that took, kept up by `ArrestSystem.UpdateKidnapVictims` (the bed

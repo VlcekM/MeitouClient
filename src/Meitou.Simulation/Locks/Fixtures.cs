@@ -537,7 +537,7 @@ public sealed class Fixture
     public bool Indoors { get; init; }
 
     /// <summary>
-    /// Its state came from a loaded save (the squad's <c>initial door state</c> then does not apply).
+    /// Its state came from a loaded save, or is a gate's level-data state (the squad's <c>initial door state</c> then does not apply).
     /// </summary>
     public bool Restored { get; set; }
 

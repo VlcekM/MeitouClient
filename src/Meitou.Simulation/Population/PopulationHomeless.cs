@@ -366,9 +366,8 @@ public sealed partial class PopulationSystem
         int drawn = 0;
         for (float r = Rng.Float(Roll()) * sum; drawn < count - 1 && r >= weight[drawn]; drawn++) r -= weight[drawn];
 
-        // No neighbour: for a homeless squad a point of its home's sector, else of its own (engine choice; the original's fallback, FUN_1408fc1a0,
-        // takes the first active sector of the group with no town and fewer than 2 excluded platoons where a spot is found, else any sector of the
-        // group).
+        // No neighbour: for a homeless squad a point of its home's sector, else of its own (engine choice; the original goes to its fallback,
+        // FUN_1408fc1a0, which here takes over only where the drawn sector has no spot: GroupSpot).
         var (tx, tz) = count > 0 ? near[drawn] : squad.Town < 0 && home is { } back ? back : (cx, cz);
         if (ApproachesTowns(squad.TemplateId))
         {
@@ -391,10 +390,81 @@ public sealed partial class PopulationSystem
             if (pick is not null) return (OutsideTown(world, pick), true);
         }
 
-        var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(tx, tz);
-        var spot = PlaceInSector(minX, minZ, maxX, maxZ, -1, world.Seed, key, world.Walkability, RegionsOf(world), [], spawn: false);
+        var spot = PatrolSpot(world, tx, tz, key) ?? GroupSpot(world, group, key, Roll());
         return spot is { } placed ? (placed, false) : null;
     }
+
+    /// <summary>
+    /// A patrol's spot in sector (<paramref name="x"/>, <paramref name="z"/>) (<c>FUN_1408f50d0</c> with the patrol's arguments); null when none.
+    /// </summary>
+    Vector2? PatrolSpot(World world, int x, int z, ulong key)
+    {
+        var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(x, z);
+        return PlaceInSector(minX, minZ, maxX, maxZ, -1, world.Seed, key, world.Walkability, RegionsOf(world), [], spawn: false);
+    }
+
+    /// <summary>
+    /// The patrol's fallback where the drawn sector has no spot (<c>FUN_1408fc1a0</c>, <b>Verified</b>; docs/game/factions-squads-towns.md "Patrol
+    /// task"): the first active sector of <paramref name="group"/> in sector order (x, then z) but the one in view, a town's and one holding 2 or more
+    /// uncounted platoons where a spot is found, else a spot of a random sector of the group (<paramref name="roll"/>). Without it a leader
+    /// whose drawn sector is open sea drew the same nothing at every pass and its squad stood in the water (#2161).
+    /// </summary>
+    Vector2? GroupSpot(World world, int group, ulong key, ulong roll)
+    {
+        var biomes = _data.Biomes!;
+        var view = ViewZone();
+        var towns = TownZones(_data);
+        var uncounted = UncountedPlatoons(world);
+        var active = _active
+            .Where(zone => biomes.GroupOf(zone.X, zone.Y) == group)
+            .OrderBy(zone => zone.X)
+            .ThenBy(zone => zone.Y);
+        foreach (var zone in active)
+        {
+            if (zone == view || towns.Contains(zone) || uncounted.GetValueOrDefault(zone) >= 2) continue;
+            if (PatrolSpot(world, zone.X, zone.Y, key) is { } spot) return spot;
+        }
+
+        var cells = new List<(int X, int Z)>();
+        for (int x = 0; x < WeatherAreas.Cells; x++)
+        {
+            for (int z = 0; z < WeatherAreas.Cells; z++)
+                if (biomes.GroupOf(x, z) == group) cells.Add((x, z));
+        }
+
+        if (cells.Count == 0) return null;
+        var (cx, cz) = cells[Rng.Int(roll, cells.Count)];
+        return PatrolSpot(world, cx, cz, key);
+    }
+
+    /// <summary>
+    /// The platoons a sector files in its uncounted set (<c>FUN_1408f6c80</c>: set +0x38, its size +0x48), by the zone they stand in.
+    /// </summary>
+    Dictionary<ZoneCoordinate, int> UncountedPlatoons(World world)
+    {
+        var count = new Dictionary<ZoneCoordinate, int>();
+        foreach (var p in world.Platoons.All)
+        {
+            if (!Uncounted(p)) continue;
+            var zone = WorldLayout.ZoneOf(p.Position.X, p.Position.Y);
+            count[zone] = count.GetValueOrDefault(zone) + 1;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Whether a sector files the platoon in its uncounted set, not its load (docs/game/factions-squads-towns.md "Sector and nest counts"): a
+    /// persistent one, one in a live campaign, or a nest's.
+    /// </summary>
+    bool Uncounted(Platoon p) => p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p);
+
+    /// <summary>
+    /// The zone of the sector in view (<c>DAT_142135230</c>, set every frame from the GameWorld +0x580 object's place): the focus as RefreshZones
+    /// takes it, else the first player character's; null with neither.
+    /// </summary>
+    ZoneCoordinate? ViewZone() =>
+        (_focus ?? (this._players.Count > 0 ? this._players[0] : null)) is { } eye ? WorldLayout.ZoneOf(eye.X, eye.Z) : null;
 
     /// <summary>
     /// A town's patrol waypoint (<c>Town::getPositionOutsideTownGates(200)</c>): the first of its gate set (<c>is gateway</c>), in list order, that
@@ -430,7 +500,7 @@ public sealed partial class PopulationSystem
         foreach (var p in world.Platoons.All)
         {
             // A save's homeless platoon counts like any other; a nest's is homed to its nest.
-            if (p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p)) continue;
+            if (Uncounted(p)) continue;
 
             // One out of the world that only a Meitou keep switch holds (KeepWild, KeepRoamers) is one the original destroyed as it left (#1969:
             // a save's desert squads kept at the edge of the loaded block filled the island, and no new squad came).
@@ -636,9 +706,8 @@ public sealed partial class PopulationSystem
     float[] SectorWeights(IReadOnlyList<BiomeGroupData> groups, List<int> sectors, List<bool> ownTown, Dictionary<ZoneCoordinate, float> standing,
         Dictionary<ZoneCoordinate, int> intactIn, HashSet<ZoneCoordinate> towns)
     {
-        // The sector under the camera focus is never drawn (DAT_142135230, set every frame from the GameWorld +0x580 object's place); the focus as
-        // RefreshZones takes it.
-        ZoneCoordinate? view = (_focus ?? (this._players.Count > 0 ? this._players[0] : null)) is { } eye ? WorldLayout.ZoneOf(eye.X, eye.Z) : null;
+        // The sector under the camera focus is never drawn.
+        var view = ViewZone();
         var weights = new float[sectors.Count];
         for (int k = 0; k < sectors.Count; k++)
         {
