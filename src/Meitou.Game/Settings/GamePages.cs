@@ -955,6 +955,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it stops following until its jobs are turned back on.",
             Toggle: new("Animal bodyguards keep following", () => menu.Config.FixAnimalStayClose,
                 v => menu.SetWorldSwitch(WorldSwitch.AnimalStayClose, v), Remaster: true, OnOff: true)));
+        result.Add(new("Animals get out of bed to fight",
+            "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. "
+            + "In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back.",
+            Toggle: new("Animals get out of bed to fight", () => menu.Config.FixAnimalBed,
+                v => menu.SetWorldSwitch(WorldSwitch.AnimalBed, v), Remaster: true, OnOff: true)));
         result.Add(new("Talk past ambient speech",
             "You can talk to someone even while a bystander is speaking a line at them. "
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",

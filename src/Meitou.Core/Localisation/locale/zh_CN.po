@@ -7090,6 +7090,12 @@ msgstr "护卫动物继续跟随"
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "被你设为某人护卫的动物在你关闭其工作后仍会像人一样继续跟随。原版游戏中，它会停止跟随，直到重新开启工作。"
 
+msgid "Animals get out of bed to fight"
+msgstr "动物会下床战斗"
+
+msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgstr "躺在床上的动物在受到攻击或附近有敌人时会像人一样下床反击。在游戏中，被放到床上的动物永远不会自己下床，所以可以随意殴打它而它不会还手。"
+
 msgid "Talk past ambient speech"
 msgstr "无视环境台词直接交谈"
 

@@ -616,6 +616,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalStayCloseFix { get; set; } = true;
     /// <summary>
+    /// An animal lying in a bed gets out of it when it is in trouble (<see cref="Ai.AiSystem.SleepDanger"/> above 0: attacked, an enemy near), as a
+    /// person does (Fixes settings, Meitou; <see cref="Ai.Repertoire.CanLeaveBed"/>); off, no row of the animal repertoire gets it out, so it lies on
+    /// and is hit freely, as the game does (docs/optional-fixes.md "Animals never leave a bed").
+    /// </summary>
+    public bool AnimalBedFix { get; set; } = true;
+    /// <summary>
     /// Event 1 ignores a starter that is only speaking an ambient bubble (<see cref="Dialogue.DialogueSystem"/>; Fixes settings, Meitou, #1899); off,
     /// talking to someone greeted by a bystander's ambient line fails silently until that bystander finishes talking, as the game does
     /// (docs/optional-fixes.md "Ambient lines block talking to their target").

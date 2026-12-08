@@ -76,6 +76,12 @@ public interface IPlanWorld
     int Category { get; }
 
     /// <summary>
+    /// The category registry whose rows provide <paramref name="state"/>: <see cref="Category"/>, unless a Fixes setting widens it for one state
+    /// (<see cref="Repertoire.ProvidersOf"/>).
+    /// </summary>
+    int ProviderCategory(TaskCondition state) => Category;
+
+    /// <summary>
     /// Whether restricted rows (lockpicking, cutting, opening gates) are offered: the original offers them to a flagged search (the orders step) or
     /// when the acting character's faction is not the player's (<c>FUN_14051bae0</c>). Named for an older reading (no squad).
     /// </summary>
@@ -277,7 +283,7 @@ public sealed class TaskPlanner
         }
 
         if (follow is not { } state) return;
-        foreach (var row in TaskDataTable.Providers(world.Category, state))
+        foreach (var row in TaskDataTable.Providers(world.ProviderCategory(state), state))
         {
             if (row.Is(TaskDataFlags.Restricted) && !world.Squadless) continue;
             if (row.Is(TaskDataFlags.NeedsTarget) && target.IsNone) continue;

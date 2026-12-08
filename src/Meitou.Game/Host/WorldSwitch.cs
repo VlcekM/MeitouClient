@@ -118,6 +118,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.AnimalStayCloseFix, (w, on) => w.AnimalStayCloseFix = on);
 
     /// <summary>
+    /// "Animals get out of bed to fight" (<see cref="UserConfig.FixAnimalBed"/>, <see cref="World.AnimalBedFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch AnimalBed = new(c => c.FixAnimalBed, (c, on) => c.FixAnimalBed = on,
+        w => w.AnimalBedFix, (w, on) => w.AnimalBedFix = on);
+
+    /// <summary>
     /// "Talk past ambient speech" (<see cref="UserConfig.FixTalkOverStarter"/>, <see cref="World.TalkOverStarterFix"/>).
     /// </summary>
     internal static readonly WorldSwitch TalkOverStarter = new(c => c.FixTalkOverStarter, (c, on) => c.FixTalkOverStarter = on,
@@ -172,7 +178,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, ResearchOrder, AnimalStayClose, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
+        SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
         AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
     ];
 

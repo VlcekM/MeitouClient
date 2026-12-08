@@ -234,6 +234,13 @@ public sealed partial class AiSystem
         public int Category => _world.Characters.Cold(_slot) is { } c ? Repertoire.Of(_world, c) : Repertoire.Human;
 
         /// <summary>
+        /// The repertoire whose rows provide <paramref name="state"/> (<see cref="Repertoire.ProvidersOf"/>: an animal that may leave its bed also
+        /// plans the get-out-of-bed rows).
+        /// </summary>
+        public int ProviderCategory(TaskCondition state) =>
+            _world.Characters.Cold(_slot) is { } c ? Repertoire.ProvidersOf(_world, c, Category, state) : Category;
+
+        /// <summary>
         /// Restricted rows are offered: the character's faction is not the player's (the name is the old reading, kept; see
         /// <see cref="IPlanWorld.Squadless"/>).
         /// </summary>

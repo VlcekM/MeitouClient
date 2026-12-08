@@ -6263,6 +6263,12 @@ msgstr "Животные-телохранители продолжают сле�
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "Животное, которое вы назначили телохранителем, продолжает следовать за подопечным, когда вы отключаете ему работы, как это делают люди. В игре оно перестаёт следовать, пока работы снова не включат."
 
+msgid "Animals get out of bed to fight"
+msgstr "Животные встают с кровати, чтобы драться"
+
+msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgstr "Животное, лежащее в кровати, встаёт и даёт отпор, когда на него нападают или рядом враг, как это делают люди. В игре животное, уложенное в кровать, никогда не встаёт само, поэтому его можно бить, а оно не отвечает."
+
 msgid "Talk past ambient speech"
 msgstr "Говорить поверх фоновых реплик"
 

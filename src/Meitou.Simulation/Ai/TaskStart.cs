@@ -44,15 +44,47 @@ public static class Repertoire
     /// <summary>
     /// Whether the character can plan its way out of a bed (<b>Verified</b>, docs/game/ai-tasks.md "Animals in beds"): the only providers of the
     /// state not-in-bed are the rows 116, 208 and 257 (Task_GetOutOfBed), registered for the human (1) and crippled (0x40) repertoires, not the
-    /// animal one; every row that moves or fights needs not-in-bed (the walks 1, 29, 67) or "ready for action" (the attacks 4 and 227).
+    /// animal one; every row that moves or fights needs not-in-bed (the walks 1, 29, 67) or "ready for action" (the attacks 4 and 227). With
+    /// <see cref="World.AnimalBedFix"/> an animal in trouble can too (<see cref="AnimalInTrouble"/>).
     /// </summary>
-    public static bool CanLeaveBed(World world, CharacterCold cold) => (Of(world, cold) & (Human | Crippled)) != 0;
+    public static bool CanLeaveBed(World world, CharacterCold cold)
+    {
+        int repertoire = Of(world, cold);
+        if ((repertoire & (Human | Crippled)) != 0) return true;
+
+        return repertoire == Animal && AnimalInTrouble(world, cold);
+    }
 
     /// <summary>
     /// A character lying in a bed (awake or not) that cannot plan its way out of it: an animal. It starts no task but the rows that need no leaving
     /// the bed (<see cref="TaskType.Idle"/> and <see cref="TaskType.Aoeu"/> Waking up), fights nobody and goes nowhere until someone lifts it out.
     /// </summary>
     public static bool StuckInBed(World world, CharacterCold cold) => cold.InSomething == Locks.HeldState.Bed && !CanLeaveBed(world, cold);
+
+    /// <summary>
+    /// The repertoire whose rows the planner offers as the providers of <paramref name="state"/>: <paramref name="repertoire"/>, but for an animal
+    /// lying in a bed that can leave it (<see cref="World.AnimalBedFix"/>) the not-in-bed state's providers of the human repertoire too, which are
+    /// only the get-out-of-bed rows 116, 208 and 257.
+    /// </summary>
+    public static int ProvidersOf(World world, CharacterCold cold, int repertoire, TaskCondition state)
+    {
+        bool bedExit = state == new TaskCondition(StateType.IsInBed, false) && repertoire == Animal;
+        if (!bedExit || cold.InSomething != Locks.HeldState.Bed || !CanLeaveBed(world, cold)) return repertoire;
+
+        return repertoire | Human;
+    }
+
+    /// <summary>
+    /// With <see cref="World.AnimalBedFix"/> (Fixes settings, Meitou): the animal's danger score is above 0 (<see cref="AiSystem.SleepDanger"/>, the
+    /// score that gets a person out of bed through goal 208: attacked, an enemy sensed, an alarm of its town near, a stranger in its home).
+    /// </summary>
+    static bool AnimalInTrouble(World world, CharacterCold cold)
+    {
+        if (!world.AnimalBedFix || cold.Ai?.Squad.Ai is not { } board || world.SystemOf<AiSystem>() is not { } ai) return false;
+        if (!world.Characters.TryResolveNext(cold.Id, out int slot)) return false;
+
+        return ai.SleepDanger(world, board, slot, cold) > 0;
+    }
 }
 
 /// <summary>

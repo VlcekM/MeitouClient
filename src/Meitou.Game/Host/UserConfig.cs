@@ -869,6 +869,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixAnimalStayClose { get; set; } = true;
     /// <summary>
+    /// An animal lying in a bed gets out to fight when it is attacked or an enemy is near, as a person does (Fixes settings,
+    /// <see cref="Simulation.World.AnimalBedFix"/>; off: it never gets out on its own and is hit freely, as in the game; docs/optional-fixes.md
+    /// "Animals never leave a bed").
+    /// </summary>
+    public bool FixAnimalBed { get; set; } = true;
+    /// <summary>
     /// You can talk to someone even while a bystander is speaking a line at them (Fixes settings,
     /// <see cref="Simulation.World.TalkOverStarterFix"/>; off: clicking Talk does nothing until the bystander finishes talking, as the game does;
     /// docs/optional-fixes.md "Ambient lines block talking to their target").

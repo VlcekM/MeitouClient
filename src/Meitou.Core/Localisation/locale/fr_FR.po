@@ -6260,6 +6260,12 @@ msgstr "Les animaux gardes du corps continuent de suivre"
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "Un animal que vous avez chargé de protéger quelqu'un continue de le suivre quand vous désactivez ses tâches, comme le font les personnes. Dans le jeu, il cesse de le suivre jusqu'à ce que ses tâches soient réactivées."
 
+msgid "Animals get out of bed to fight"
+msgstr "Les animaux sortent du lit pour se battre"
+
+msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgstr "Un animal couché dans un lit en sort et se défend quand on l'attaque ou qu'un ennemi est proche, comme le font les gens. Dans le jeu, un animal mis dans un lit n'en sort jamais de lui-même, on peut donc le frapper sans qu'il riposte."
+
 msgid "Talk past ambient speech"
 msgstr "Parler malgré les répliques ambiantes"
 

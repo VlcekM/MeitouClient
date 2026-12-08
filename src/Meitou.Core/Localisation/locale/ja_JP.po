@@ -6257,6 +6257,12 @@ msgstr "護衛の動物がついて来続ける"
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "誰かの護衛にした動物は、仕事をオフにしても人間と同じようについて行き続けます。ゲームでは、仕事を再びオンにするまでついて行くのをやめます。"
 
+msgid "Animals get out of bed to fight"
+msgstr "動物が戦うためにベッドから出る"
+
+msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgstr "ベッドに横たわる動物は、攻撃されたり敵が近くにいたりすると、人間と同じようにベッドから出て反撃します。ゲームでは、ベッドに寝かされた動物は自分からは決して出てこないため、反撃されずに殴り続けられます。"
+
 msgid "Talk past ambient speech"
 msgstr "周囲の会話中でも話しかける"
 

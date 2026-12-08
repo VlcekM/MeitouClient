@@ -6257,6 +6257,12 @@ msgstr "경호하는 동물이 계속 따라감"
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "누군가를 경호하도록 한 동물은 작업을 꺼도 사람처럼 계속 따라갑니다. 게임에서는 작업을 다시 켤 때까지 따라가지 않습니다."
 
+msgid "Animals get out of bed to fight"
+msgstr "동물이 싸우려고 침대에서 나옴"
+
+msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgstr "침대에 누운 동물은 공격받거나 적이 가까이 있으면 사람처럼 침대에서 나와 반격합니다. 게임에서는 침대에 눕힌 동물이 스스로 나오지 않아서, 반격당하지 않고 계속 때릴 수 있습니다."
+
 msgid "Talk past ambient speech"
 msgstr "주변 대사 중에도 대화하기"
 
