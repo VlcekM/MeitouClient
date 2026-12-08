@@ -2559,7 +2559,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// The end of a path: the walker stops, and its task goes on (the move order leaves the queue, a fighter or a medic asks for its next path
-    /// soon, a wanderer waits).
+    /// soon, a follower at once, a wanderer waits).
     /// </summary>
     static void FinishPath(World world, int i, ref CharacterHot n, CharacterCold cold, ref StepState s)
     {
@@ -2583,6 +2583,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             // A fighter or a medic at the end of its path to a moving target asks for the next one soon (PursuitSystem, FirstAidSystem.Schedule,
             // whose re-path timer is TaskTime): the wanderer's wait left a medic standing while its patient was carried off (#1572).
             n.TaskTime = PursuitSystem.RepathSeconds;
+        }
+        else if (!replaced && n.Task == (byte)CharacterTask.Follow)
+        {
+            // A follower takes no wait: Task_Follow hands its mover the aim on every update (FUN_14033b350, Verified), so it asks for its next path
+            // as soon as its aim is off (AskFollowPath). The wanderer's 3-10 s wait left squad mates standing while their leader walked on, up to
+            // 1,000 behind (Observed, #2166's save in the game host).
+            n.TaskTime = 0;
         }
         else if (!replaced)
         {
