@@ -16,9 +16,9 @@ sealed class BuildingModButtons(PlayerInterface player)
     internal const string Action = "building-mod";
 
     /// <summary>
-    /// The registered key of <see cref="Action"/>, which the button line names.
+    /// The registered key of <see cref="Action"/>, which the button line names (the Meitou HUD's inspector tells the mods' buttons by it).
     /// </summary>
-    const string LineAction = "meitou:" + Action;
+    internal const string LineAction = "meitou:" + Action;
 
     /// <summary>
     /// The buttons the panel last showed.

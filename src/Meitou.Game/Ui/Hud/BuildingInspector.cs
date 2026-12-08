@@ -9,8 +9,8 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// The Building / World-Object mode of the native Meitou inspector dock (<see cref="InspectorDock"/> draws the character mode): the selected
 /// building's panel of the original (docs/game/ui-screens.md "Selected building"). A name and status header on parchment, the left column's state and stats
-/// lines with the line buttons (Open to public, For sale, doors, locks) and the action buttons (Dismantle, pause, upgrade, mod buttons) below, the
-/// right column's condition bars and extended lines.
+/// lines with the line buttons (Open to public, For sale, doors, locks) and the code mods' buttons (one across each row, after the lines, scrolled
+/// with them), the game's own action buttons (Dismantle, pause, upgrade) below, the right column's condition bars and extended lines.
 /// </summary>
 internal sealed class BuildingInspector
 {
@@ -42,7 +42,7 @@ internal sealed class BuildingInspector
         float leftW = InspectorDock.LeftColumnWidth * s;
         canvas.Renderer.Rect(new UiRect(bodyR.X + leftW, bodyR.Y + 1f, 1f, bodyR.Height - 2f), canvas.Tokens.PlateRim);
 
-        SortLines(stateLines.Concat(statsLines).Concat(player.BuildingSelection.ModButtons.Lines(focus)));
+        SortLines(stateLines.Concat(statsLines).Concat(player.BuildingSelection.ModButtons.Lines(focus)), _rows, _actions);
         var leftR = new UiRect(bodyR.X + 12f * s, bodyR.Y + 8f * s, leftW - 24f * s, bodyR.Height - 16f * s);
         float gridTop = DrawActionGrid(canvas, player, leftR, s);
         DrawRows(canvas, player, new UiRect(leftR.X, leftR.Y, leftR.Width, gridTop - leftR.Y), s);
@@ -74,19 +74,27 @@ internal sealed class BuildingInspector
     }
 
     /// <summary>
-    /// Splits the panel's lines into <see cref="_rows"/> and <see cref="_actions"/>: a button line without a label is an action button, any other
-    /// line a row (with its button at the right when it has an action).
+    /// Splits the panel's lines into <paramref name="rows"/> and <paramref name="actions"/>: a game's button line without a label is an action
+    /// button, any other line a row (with its button at the right when it has an action). A code mod's button is a row of its own, so any number of
+    /// them, with captions of any length, stack and scroll with the lines rather than crowding the two-column grid
+    /// (<see cref="BuildingModButtons.LineAction"/>).
     /// </summary>
-    void SortLines(IEnumerable<PlayerInterface.HudLine> lines)
+    internal static void SortLines(IEnumerable<PlayerInterface.HudLine> lines, List<PlayerInterface.HudLine> rows,
+        List<PlayerInterface.HudLine> actions)
     {
-        _rows.Clear();
-        _actions.Clear();
+        rows.Clear();
+        actions.Clear();
         foreach (var line in lines)
         {
-            if (!string.IsNullOrEmpty(line.Action) && line.Label.Length == 0) _actions.Add(line);
-            else _rows.Add(line);
+            if (!string.IsNullOrEmpty(line.Action) && line.Label.Length == 0 && !IsModButton(line)) actions.Add(line);
+            else rows.Add(line);
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="line"/> is a code mod's button (<see cref="BuildingModButtons.Lines"/>).
+    /// </summary>
+    static bool IsModButton(PlayerInterface.HudLine line) => line.Action == BuildingModButtons.LineAction;
 
     /// <summary>
     /// Draws the action buttons in a grid of two columns bottom up from the lower edge of <paramref name="leftR"/>; returns the grid's top edge.
@@ -137,9 +145,12 @@ internal sealed class BuildingInspector
     }
 
     /// <summary>
-    /// The logical height of a row: taller when it carries a button.
+    /// The logical height of a row: taller when it carries a button, an action button's height and gap for a mod's button.
     /// </summary>
-    static float RowHeight(PlayerInterface.HudLine line) => line.Action is null ? LineHeight : ButtonLineHeight;
+    internal static float RowHeight(PlayerInterface.HudLine line) =>
+        IsModButton(line) ? ActionHeight + ActionGap
+        : line.Action is null ? LineHeight
+        : ButtonLineHeight;
 
     /// <summary>
     /// One row: the label with the value at the right, or, for a line with an action, the label with the button (its share of the row
@@ -147,6 +158,12 @@ internal sealed class BuildingInspector
     /// </summary>
     static void DrawRow(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index)
     {
+        if (IsModButton(line))
+        {
+            DrawModButton(canvas, player, line, row, index);
+            return;
+        }
+
         string label = Loc.Tr(line.Label).TrimEnd(':');
         if (line.Action is null)
         {
@@ -164,6 +181,22 @@ internal sealed class BuildingInspector
         ulong id = KitMotion.Id(0x168u, index);
         bool clicked = canvas.ForgedButton(id, button, Loc.Tr(line.Value), selected: line.Switched == true, fontSize: 11f, uppercase: false,
             tooltip: tip);
+        Press(canvas, player, line, id, clicked);
+    }
+
+    /// <summary>
+    /// A mod's button row: the button across the row, as tall as an action button, under a gap.
+    /// </summary>
+    static void DrawModButton(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index)
+    {
+        float gap = row.Height * ActionGap / (ActionHeight + ActionGap);
+        var button = new UiRect(row.X, row.Y + gap, row.Width, row.Height - gap);
+        ulong id = KitMotion.Id(0x168u, index);
+        float scale = canvas.Scale;
+        string caption = canvas.Renderer.FitText(Loc.Tr(line.Value), button.Width - 12f * scale, 11.5f * scale, 0.6f * scale,
+            uppercase: true);
+        bool clicked = canvas.ForgedButton(id, button, caption, fontSize: 11.5f,
+            tooltip: InspectorDock.FormatTooltip(line.Tooltip, line.TooltipRows));
         Press(canvas, player, line, id, clicked);
     }
 
