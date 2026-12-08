@@ -44,6 +44,11 @@ internal sealed class SquadDock
     /// </summary>
     public UiRect LastBounds { get; private set; }
 
+    /// <summary>
+    /// Pooled per-frame shown squad names reused across width measurement and tab rendering.
+    /// </summary>
+    readonly List<string> _tabNames = new(8);
+
     #endregion
 
     #region Entry Point
@@ -89,7 +94,13 @@ internal sealed class SquadDock
         float stepperW = stepper && squads.Count > 1 ? 148f : 0f;
         float stepperGap = stepperW > 0 ? 10f : 0f;
 
-        float tabsRequiredW = showTabs ? MeasureTabsLogicalWidth(canvas, squads) : 0f;
+        float tabsRequiredW = 0f;
+        if (showTabs)
+        {
+            _tabNames.Clear();
+            for (int i = 0; i < squads.Count; i++) _tabNames.Add(player.ShownName(squads[i]));
+            tabsRequiredW = MeasureTabsLogicalWidth(canvas, squads, _tabNames);
+        }
 
         bool hasCustomW = placement.Width is { };
         float availWidth = hasCustomW
@@ -137,7 +148,7 @@ internal sealed class SquadDock
         {
             float ty = tabsBottom ? plateR.Y + plateR.Height + tabsGap * s : bounds.Y;
             var tabsR = new UiRect(bounds.X, ty, bounds.Width, tabsH * s);
-            DrawSquadTabs(canvas, player, squads, tabsR, solidDock, tabsBottom, alignMode, s, drawTabBadge);
+            DrawSquadTabs(canvas, player, squads, _tabNames, tabsR, solidDock, tabsBottom, alignMode, s, drawTabBadge);
         }
         else if (stepperW > 0)
         {
@@ -197,7 +208,7 @@ internal sealed class SquadDock
 
             var (clicked, dbl, right) = canvas.PortraitTile(
                 KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
-                m.Name, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode);
+                player.ShownName(m, ShownPlace.Squad), m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode);
 
             drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
 
@@ -226,7 +237,7 @@ internal sealed class SquadDock
     /// <summary>
     /// Draws the horizontal squad tab strip (top or bottom) with <see cref="SquadTabAlerts"/> off-screen combat pulses.
     /// </summary>
-    static void DrawSquadTabs(KitCanvas canvas, PlayerInterface player, List<SquadView> squads, UiRect r,
+    static void DrawSquadTabs(KitCanvas canvas, PlayerInterface player, List<SquadView> squads, List<string> tabNames, UiRect r,
         bool solidDock, bool tabsBottom, string alignMode, float s, Action<SquadView, UiRect>? drawTabBadge)
     {
         if (solidDock)
@@ -252,7 +263,7 @@ internal sealed class SquadDock
         Span<float> tabWidths = squads.Count <= 32 ? stackalloc float[squads.Count] : new float[squads.Count];
         for (int i = 0; i < squads.Count; i++)
         {
-            string lbl = $"{squads[i].Name} {squads[i].Members.Count}";
+            string lbl = $"{tabNames[i]} {squads[i].Members.Count}";
             tabWidths[i] = MathF.Max(46f * s, canvas.Renderer.MeasureText(lbl, fontPx, 0.5f * s, uppercase: true) + 20f * s);
             rawSum += tabWidths[i];
             totalW += tabWidths[i] + (i > 0 ? gap : 0f);
@@ -312,7 +323,7 @@ internal sealed class SquadDock
                 canvas.Renderer.Rect(tabR, canvas.Tokens.Main with { W = 0.14f }, 3f * s);
             }
 
-            string cap = string.Format(CultureInfo.InvariantCulture, "{0} {1}", sq.Name, sq.Members.Count);
+            string cap = string.Format(CultureInfo.InvariantCulture, "{0} {1}", tabNames[i], sq.Members.Count);
             string fittedCap = canvas.Renderer.FitText(cap, MathF.Max(12f, tabR.Width - 10f * s), fontPx, 0.5f * s, uppercase: true);
             var col = isActive ? canvas.Tokens.Secondary : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.GreyedBright;
             canvas.DrawCenteredText(fittedCap, tabR, fontPx, col, 0.5f * s, uppercase: true);
@@ -328,12 +339,12 @@ internal sealed class SquadDock
     /// <summary>
     /// Measures the logical (1x scale) width needed to display all squad tabs comfortably without overflow.
     /// </summary>
-    static float MeasureTabsLogicalWidth(KitCanvas canvas, List<SquadView> squads)
+    static float MeasureTabsLogicalWidth(KitCanvas canvas, List<SquadView> squads, List<string> tabNames)
     {
         float total = 12f;
         for (int i = 0; i < squads.Count; i++)
         {
-            string lbl = $"{squads[i].Name} {squads[i].Members.Count}";
+            string lbl = $"{tabNames[i]} {squads[i].Members.Count}";
             float tw = MathF.Max(46f, canvas.Renderer.MeasureText(lbl, 11f, 0.5f, uppercase: true) + 20f);
             total += tw + (i > 0 ? 3f : 0f);
         }
@@ -358,7 +369,7 @@ internal sealed class SquadDock
         }
 
         var cur = squads[idx];
-        string lbl = string.Format(CultureInfo.InvariantCulture, "{0} ({1})", cur.Name, cur.Members.Count);
+        string lbl = string.Format(CultureInfo.InvariantCulture, "{0} ({1})", player.ShownName(cur), cur.Members.Count);
         int delta = canvas.StepperPill(KitMotion.Id(0x240u), r, lbl, canPrev: squads.Count > 1, canNext: squads.Count > 1);
         if (delta != 0)
         {

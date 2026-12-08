@@ -552,7 +552,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// A selected building's status word (the medical header) and the tooltip the building classes give it (<b>Observed</b>: the strings of the
     /// <c>vfunc_114</c> status functions, a title followed by its text; the machine classes' words, Meitou applies them to every building).
     /// </summary>
-    static string? BuildingStatusTip(string status, Simulation.Production.MachineSnapshot? machine) => status switch
+    internal static string? BuildingStatusTip(string status, Simulation.Production.MachineSnapshot? machine) => status switch
     {
         "Working" => WorkingTip(machine),
         "Switched off" => "This machine is switched off.",

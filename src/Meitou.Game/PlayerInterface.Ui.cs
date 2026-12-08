@@ -344,6 +344,11 @@ sealed partial class PlayerInterface
     internal string ShownName(CharacterSnapshot c, ShownPlace place) => ShownName("character", c.RecordId, c.Name, c.LastingId.Value, place);
 
     /// <summary>
+    /// Squad <paramref name="squad"/>'s name as shown (<see cref="ShownName(string, string, string)"/>, with its template id).
+    /// </summary>
+    internal string ShownName(SquadView squad) => ShownName("squad", squad.TemplateId, squad.Name);
+
+    /// <summary>
     /// <paramref name="lead"/>'s name as shown at <paramref name="place"/> (<see cref="ShownName(CharacterSnapshot, ShownPlace)"/>); null when
     /// there is no character.
     /// </summary>

@@ -8,26 +8,26 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// The Building / World-Object mode of the native Meitou inspector dock (<see cref="InspectorDock"/> draws the character mode): the selected
-/// building's panel of the original (docs/game/ui-screens.md "Selected building"). A name and status header on parchment, the left column's state and stats
-/// lines with the line buttons (Open to public, For sale, doors, locks) and the action buttons (Dismantle, pause, upgrade, mod buttons) below, the
-/// right column's condition bars and extended lines.
+/// building's panel of the original (docs/game/ui-screens.md "Selected building"). A name, owner, and status header on parchment, the left column's
+/// scrollable state and stats lines with labelled line buttons (Open to public, For sale, priorities, furnace) and scrollable action buttons
+/// (Dismantle, pause, upgrade, doors, locks, switches, mod buttons) below, and the right column's scrollable condition bars and extended lines.
 /// </summary>
 internal sealed class BuildingInspector
 {
     /// <summary>
-    /// The most action buttons the left column holds (two a row).
-    /// </summary>
-    const int MaxActionButtons = 6;
-
-    /// <summary>
     /// Logical heights of a line, a line carrying a button, and an action button; the gap between action buttons.
     /// </summary>
-    const float LineHeight = 15f, ButtonLineHeight = 18f, ActionHeight = 24f, ActionGap = 5f;
+    const float LineHeight = 15.5f, ButtonLineHeight = 20f, ActionHeight = 22f, ActionGap = 4f;
 
     /// <summary>
-    /// The lines of the panel being drawn that stand as rows of the left column, and the action buttons of the grid under them.
+    /// The lines of the panel being drawn that stand as rows of the left column, and the bare action buttons under them.
     /// </summary>
-    readonly List<PlayerInterface.HudLine> _rows = new(12), _actions = new(MaxActionButtons);
+    readonly List<PlayerInterface.HudLine> _rows = new(12), _actions = new(8);
+
+    /// <summary>
+    /// Row pairings of <see cref="_actions"/> indices for the current frame (<c>Second == -1</c> for a full-width button).
+    /// </summary>
+    readonly List<(int First, int Second)> _actionRows = new(8);
 
     /// <summary>
     /// Draws the panel of <paramref name="focus"/> over the header card <paramref name="headR"/> and the body plate <paramref name="bodyR"/>.
@@ -36,104 +36,214 @@ internal sealed class BuildingInspector
         Action<UiRect, bool>? drawModSections)
     {
         var (nameLine, stateLines, statsLines, status, bad, extended) = player.BuildingSelection.BuildingLines(focus);
-        DrawHeader(canvas, nameLine.Label, status, bad, headR, s);
+        var modButtons = player.BuildingSelection.ModButtons.Lines(focus);
+        DrawHeader(canvas, player, focus, nameLine, status, bad, headR, s);
 
         canvas.Plate(bodyR, tileOffset: new Vector2(-280f, -270f));
         float leftW = InspectorDock.LeftColumnWidth * s;
         canvas.Renderer.Rect(new UiRect(bodyR.X + leftW, bodyR.Y + 1f, 1f, bodyR.Height - 2f), canvas.Tokens.PlateRim);
 
-        SortLines(stateLines.Concat(statsLines).Concat(player.BuildingSelection.ModButtons.Lines(focus)));
-        var leftR = new UiRect(bodyR.X + 12f * s, bodyR.Y + 8f * s, leftW - 24f * s, bodyR.Height - 16f * s);
-        float gridTop = DrawActionGrid(canvas, player, leftR, s);
-        DrawRows(canvas, player, new UiRect(leftR.X, leftR.Y, leftR.Width, gridTop - leftR.Y), s);
-
-        var rightR = new UiRect(bodyR.X + leftW + 12f * s, bodyR.Y + 9f * s, bodyR.Width - leftW - 24f * s, bodyR.Height - 18f * s);
-        float barsEnd = DrawConditionBars(canvas, player, focus, rightR, s);
-        DrawExtendedLines(canvas, extended, rightR, barsEnd, s);
-        drawModSections?.Invoke(rightR, true);
-    }
-
-    /// <summary>
-    /// The header: the building's name on the parchment and its status word at the right, in ink (bad in the bad colour), as the character header.
-    /// </summary>
-    static void DrawHeader(KitCanvas canvas, string name, string status, bool bad, UiRect headR, float s)
-    {
-        canvas.PaperCard(headR);
-
-        float padX = 14f * s;
-        string shownStatus = Loc.Tr(status);
-        float statusW = string.IsNullOrEmpty(shownStatus) ? 0f : canvas.Renderer.MeasureText(shownStatus, 13f * s);
-        string title = canvas.Renderer.FitText(Loc.Tr(name), headR.Width - padX * 2f - statusW - 10f * s, 16f * s);
-        canvas.Renderer.DrawText(title, headR.X + padX, headR.Y + (headR.Height - canvas.Renderer.LineHeight(16f * s)) * 0.5f,
-            16f * s, canvas.Tokens.Secondary);
-
-        if (statusW <= 0f) return;
-
-        var statusR = new UiRect(headR.X + headR.Width - padX - statusW, headR.Y, statusW, headR.Height);
-        canvas.DrawRightText(shownStatus, statusR, 13f * s, bad ? canvas.Tokens.Bad : canvas.Tokens.Title);
-    }
-
-    /// <summary>
-    /// Splits the panel's lines into <see cref="_rows"/> and <see cref="_actions"/>: a button line without a label is an action button, any other
-    /// line a row (with its button at the right when it has an action).
-    /// </summary>
-    void SortLines(IEnumerable<PlayerInterface.HudLine> lines)
-    {
         _rows.Clear();
         _actions.Clear();
-        foreach (var line in lines)
+        SortLines(stateLines);
+        SortLines(statsLines);
+        SortLines(modButtons);
+
+        var leftR = new UiRect(bodyR.X + 12f * s, bodyR.Y + 8f * s, leftW - 24f * s, bodyR.Height - 16f * s);
+        DrawLeftColumn(canvas, player, leftR, s);
+
+        var rightR = new UiRect(bodyR.X + leftW + 12f * s, bodyR.Y + 9f * s, bodyR.Width - leftW - 24f * s, bodyR.Height - 18f * s);
+        DrawRightColumn(canvas, player, focus, extended, rightR, s, drawModSections);
+    }
+
+    /// <summary>
+    /// The header: the building's name and owner faction on parchment and its status word at the right (with its status tooltip), as the
+    /// character header.
+    /// </summary>
+    static void DrawHeader(KitCanvas canvas, PlayerInterface player, BuildingSelection.SelectedBuilding focus,
+        PlayerInterface.HudLine nameLine, string status, bool bad, UiRect headR, float s)
+    {
+        string shownStatus = string.IsNullOrEmpty(status) ? "" : Loc.Tr(status);
+        string? subtitle = string.IsNullOrEmpty(nameLine.Value) ? null : Loc.Tr(nameLine.Value);
+        string? rawTip = string.IsNullOrEmpty(shownStatus)
+            ? null
+            : TooltipRuntime.BuildingStatusTip(status, player.BuildingSelection.PanelMachine(focus));
+        InspectorDock.DrawHeaderCard(canvas, headR, s, Loc.Tr(nameLine.Label), subtitle, shownStatus, bad,
+            rawTip is null ? null : Loc.Tr(rawTip));
+    }
+
+    /// <summary>
+    /// Appends <paramref name="lines"/> into <see cref="_rows"/> (plain lines and labelled buttons) or <see cref="_actions"/> (bare buttons).
+    /// </summary>
+    void SortLines(PlayerInterface.HudLine[] lines)
+    {
+        for (int i = 0; i < lines.Length; i++)
         {
+            var line = lines[i];
             if (!string.IsNullOrEmpty(line.Action) && line.Label.Length == 0) _actions.Add(line);
             else _rows.Add(line);
         }
     }
 
     /// <summary>
-    /// Draws the action buttons in a grid of two columns bottom up from the lower edge of <paramref name="leftR"/>; returns the grid's top edge.
+    /// Splits <paramref name="leftR"/> between the scrollable state/stats rows and the scrollable action button grid beneath them.
     /// </summary>
-    float DrawActionGrid(KitCanvas canvas, PlayerInterface player, UiRect leftR, float s)
+    void DrawLeftColumn(KitCanvas canvas, PlayerInterface player, UiRect leftR, float s)
     {
-        int count = Math.Min(_actions.Count, MaxActionButtons);
-        if (count == 0) return leftR.Y + leftR.Height;
+        float rowsContentH = 0f;
+        for (int i = 0; i < _rows.Count; i++) rowsContentH += RowHeight(_rows[i]) * s;
 
-        int rows = (count + 1) / 2;
         float buttonH = ActionHeight * s, gap = ActionGap * s;
-        float top = leftR.Y + leftR.Height - rows * buttonH - (rows - 1) * gap;
-        canvas.Rule(leftR.X, top - gap, leftR.Width);
+        float halfW = (leftR.Width - gap) * 0.5f;
+        LayoutActionRows(canvas, halfW, s);
+        float actionsContentH = _actionRows.Count > 0 ? _actionRows.Count * buttonH + (_actionRows.Count - 1) * gap : 0f;
 
-        float buttonW = (leftR.Width - gap) * 0.5f;
-        for (int i = 0; i < count; i++)
+        bool hasDivider = _rows.Count > 0 && _actionRows.Count > 0;
+        var (rowsH, actionsH) = SplitColumnHeights(leftR.Height - (hasDivider ? 7f * s : 0f), rowsContentH, actionsContentH,
+            LineHeight * 2f * s, buttonH);
+
+        float y = leftR.Y;
+        if (_rows.Count > 0 && rowsH > 0f)
         {
-            var line = _actions[i];
-            var rect = new UiRect(leftR.X + i % 2 * (buttonW + gap), top + i / 2 * (buttonH + gap), buttonW, buttonH);
-            bool danger = line.Action!.Contains("dismantle", StringComparison.OrdinalIgnoreCase);
-            ulong id = KitMotion.Id(0x160u, i);
-            bool clicked = canvas.ForgedButton(id, rect, Loc.Tr(line.Value), selected: line.Switched == true, danger: danger, fontSize: 11.5f,
-                tooltip: InspectorDock.FormatTooltip(line.Tooltip, line.TooltipRows));
-            Press(canvas, player, line, id, clicked);
+            DrawRows(canvas, player, new UiRect(leftR.X, y, leftR.Width, rowsH), rowsContentH, s);
+            y += rowsH;
         }
 
-        return top - gap - 4f * s;
+        if (hasDivider)
+        {
+            y += 3f * s;
+            canvas.Rule(leftR.X, y, leftR.Width);
+            y += 4f * s;
+        }
+
+        if (_actionRows.Count > 0 && actionsH > 0f)
+            DrawActionGrid(canvas, player, new UiRect(leftR.X, y, leftR.Width, actionsH), actionsContentH, halfW, buttonH, gap, s);
+    }
+
+    /// <summary>
+    /// Computes the vertical split between the upper rows area and lower action buttons area inside <paramref name="usableH"/>.
+    /// </summary>
+    static (float RowsH, float ActionsH) SplitColumnHeights(float usableH, float rowsContentH, float actionsContentH, float minRowsH,
+        float minActionH)
+    {
+        usableH = MathF.Max(0f, usableH);
+        if (actionsContentH <= 0f) return (usableH, 0f);
+        if (rowsContentH <= 0f) return (0f, usableH);
+        if (rowsContentH + actionsContentH <= usableH) return (rowsContentH, actionsContentH);
+
+        float maxActions = MathF.Max(usableH * 0.56f, usableH - rowsContentH);
+        float actionsH = MathF.Min(actionsContentH, MathF.Max(minActionH, maxActions));
+        float rowsH = MathF.Max(MathF.Min(rowsContentH, minRowsH), usableH - actionsH);
+        return (rowsH, MathF.Max(0f, usableH - rowsH));
+    }
+
+    /// <summary>
+    /// Packs <see cref="_actions"/> into <see cref="_actionRows"/> in one pass, pairing two consecutive buttons only when both captions fit in
+    /// <paramref name="halfW"/> without truncation.
+    /// </summary>
+    void LayoutActionRows(KitCanvas canvas, float halfW, float s)
+    {
+        _actionRows.Clear();
+        int i = 0;
+        while (i < _actions.Count)
+        {
+            if (i + 1 < _actions.Count && FitsHalfWidth(canvas, _actions[i], halfW, s) && FitsHalfWidth(canvas, _actions[i + 1], halfW, s))
+            {
+                _actionRows.Add((i, i + 1));
+                i += 2;
+            }
+            else
+            {
+                _actionRows.Add((i, -1));
+                i++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws the bare action buttons inside <paramref name="area"/> from <see cref="_actionRows"/>, scrolling with the wheel when they overflow.
+    /// </summary>
+    void DrawActionGrid(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float halfW, float buttonH, float gap, float s)
+    {
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x165u), area, contentH);
+        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+
+        float y = area.Y - scroll;
+        for (int r = 0; r < _actionRows.Count; r++)
+        {
+            if (y + buttonH >= area.Y && y <= area.Y + area.Height)
+            {
+                var (first, second) = _actionRows[r];
+                if (second >= 0)
+                {
+                    DrawActionButton(canvas, player, _actions[first], first, new UiRect(area.X, y, halfW, buttonH), s, inArea);
+                    DrawActionButton(canvas, player, _actions[second], second, new UiRect(area.X + halfW + gap, y, halfW, buttonH), s, inArea);
+                }
+                else
+                {
+                    DrawActionButton(canvas, player, _actions[first], first, new UiRect(area.X, y, area.Width, buttonH), s, inArea);
+                }
+            }
+
+            y += buttonH + gap;
+        }
+
+        EndClip(canvas, prevBlocked);
+    }
+
+    /// <summary>
+    /// Draws one bare action button or power/battery switch inside <paramref name="rect"/> with text fitted cleanly to its bounds.
+    /// </summary>
+    static void DrawActionButton(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, int index, UiRect rect, float s,
+        bool inArea)
+    {
+        ulong id = KitMotion.Id(0x160u, index);
+        string? tip = inArea ? FormatTooltip(line) : null;
+        string text = Loc.Tr(line.Value);
+
+        if (line.Switched is { } isOn)
+        {
+            string caption = canvas.Renderer.FitText(text, MathF.Max(10f, rect.Width - 24f * s), 12f * s, 0.6f * s, uppercase: true);
+            bool clicked = canvas.StanceToggle(id, rect, caption, isOn, tooltip: tip);
+            Press(canvas, player, line, id, clicked);
+            return;
+        }
+
+        string fitted = canvas.Renderer.FitText(text, MathF.Max(10f, rect.Width - 10f * s), 11f * s);
+        bool pressed = canvas.ForgedButton(id, rect, fitted, danger: IsDangerAction(line), fontSize: 11f, uppercase: false, tooltip: tip);
+        Press(canvas, player, line, id, pressed);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="line"/>'s localized caption fits inside a half-width button cell without truncation.
+    /// </summary>
+    static bool FitsHalfWidth(KitCanvas canvas, PlayerInterface.HudLine line, float halfW, float s)
+    {
+        string text = Loc.Tr(line.Value);
+        if (line.Switched is not null)
+            return canvas.Renderer.MeasureText(text, 12f * s, 0.6f * s, uppercase: true) <= halfW - 24f * s;
+
+        return canvas.Renderer.MeasureText(text, 11f * s) <= halfW - 10f * s;
     }
 
     /// <summary>
     /// Draws the state and stats rows from the top of <paramref name="area"/>, clipped to it and scrolled with the wheel once they overflow.
     /// </summary>
-    void DrawRows(KitCanvas canvas, PlayerInterface player, UiRect area, float s)
+    void DrawRows(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float s)
     {
-        float contentH = _rows.Sum(line => RowHeight(line) * s);
         float scroll = canvas.Input.Scroll(KitMotion.Id(0x167u), area, contentH);
+        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
-        canvas.Renderer.PushClip(area);
         float y = area.Y - scroll;
         for (int i = 0; i < _rows.Count; i++)
         {
             float h = RowHeight(_rows[i]) * s;
-            DrawRow(canvas, player, _rows[i], new UiRect(area.X, y, area.Width, h), i);
+            if (y + h >= area.Y && y <= area.Y + area.Height)
+                DrawRow(canvas, player, _rows[i], new UiRect(area.X, y, area.Width, h), i, s, inArea);
             y += h;
         }
 
-        canvas.Renderer.PopClip();
+        EndClip(canvas, prevBlocked);
     }
 
     /// <summary>
@@ -142,28 +252,27 @@ internal sealed class BuildingInspector
     static float RowHeight(PlayerInterface.HudLine line) => line.Action is null ? LineHeight : ButtonLineHeight;
 
     /// <summary>
-    /// One row: the label with the value at the right, or, for a line with an action, the label with the button (its share of the row
-    /// <see cref="PlayerInterface.HudLine.ButtonWidth"/>) at the right.
+    /// One row: the label with the value at the right, or, for a line with an action, the label with the fitted button at the right.
     /// </summary>
-    static void DrawRow(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index)
+    static void DrawRow(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index, float s, bool inArea)
     {
         string label = Loc.Tr(line.Label).TrimEnd(':');
+        string? tip = inArea ? FormatTooltip(line) : null;
         if (line.Action is null)
         {
-            var colour = line.ValueColour == PlayerInterface.BadColour ? canvas.Tokens.BadBright
-                : line.ValueColour == PlayerInterface.GoodColour ? canvas.Tokens.Good
-                : canvas.Tokens.PaperLight;
-            canvas.KeyValueRow(row, label, Loc.Tr(line.Value), colour, 12.5f, InspectorDock.FormatTooltip(line.Tooltip, line.TooltipRows));
+            canvas.KeyValueRow(row, label, Loc.Tr(line.Value), InspectorDock.ResolveLineColour(line.ValueColour, canvas.Tokens), 12f, tip);
             return;
         }
 
-        string? tip = InspectorDock.FormatTooltip(line.Tooltip, line.TooltipRows);
-        float buttonW = row.Width * Math.Clamp(line.ButtonWidth, 0.2f, 0.7f);
-        var button = new UiRect(row.X + row.Width - buttonW, row.Y, buttonW, row.Height);
-        canvas.KeyValueRow(row with { Width = row.Width - buttonW }, label, "", fontSize: 12.5f, tooltip: tip);
+        float share = Math.Clamp(line.ButtonWidth, 0.36f, 0.65f);
+        float buttonW = MathF.Min(row.Width * 0.65f, MathF.Max(54f * s, row.Width * share));
+        float padV = 1f * s;
+        var button = new UiRect(row.X + row.Width - buttonW, row.Y + padV, buttonW, MathF.Max(1f, row.Height - padV * 2f));
+        canvas.KeyValueRow(row with { Width = MathF.Max(10f, row.Width - buttonW - 6f * s) }, label, "", fontSize: 12f, tooltip: tip);
         ulong id = KitMotion.Id(0x168u, index);
-        bool clicked = canvas.ForgedButton(id, button, Loc.Tr(line.Value), selected: line.Switched == true, fontSize: 11f, uppercase: false,
-            tooltip: tip);
+        string caption = canvas.Renderer.FitText(Loc.Tr(line.Value), MathF.Max(10f, button.Width - 8f * s), 11f * s);
+        bool clicked = canvas.ForgedButton(id, button, caption, selected: line.Switched == true, danger: IsDangerAction(line),
+            fontSize: 11f, uppercase: false, tooltip: tip);
         Press(canvas, player, line, id, clicked);
     }
 
@@ -184,42 +293,117 @@ internal sealed class BuildingInspector
     }
 
     /// <summary>
-    /// Draws the condition, crop, power and mod bars down the right column; returns the first free Y below them.
+    /// Draws the right column: scrollable condition, door, crop, power, material, and mod bars, optional extended stats well below them,
+    /// and mod building inspector sections.
     /// </summary>
-    static float DrawConditionBars(KitCanvas canvas, PlayerInterface player, BuildingSelection.SelectedBuilding focus, UiRect rightR, float s)
+    static void DrawRightColumn(KitCanvas canvas, PlayerInterface player, BuildingSelection.SelectedBuilding focus,
+        PlayerInterface.HudLine[] extended, UiRect rightR, float s, Action<UiRect, bool>? drawModSections)
     {
-        var bars = player.BuildingSelection.BuildingRows(focus);
-        float valueW = 36f * s;
-        float trackW = rightR.Width - valueW - 8f * s;
-        float y = rightR.Y;
-        for (int i = 0; i < bars.Count && y + 20f * s <= rightR.Y + rightR.Height - 36f * s; i++)
+        float wellH = 0f, wellGap = 0f;
+        if (extended.Length > 0)
         {
-            canvas.MedicalBar(KitMotion.Id(0x170u, i), new UiRect(rightR.X, y, trackW, 18f * s),
-                new UiRect(rightR.X + trackW + 8f * s, y, valueW, 18f * s), InspectorDock.ToSpec(bars[i]), cleanStyle: true);
-            y += 22f * s;
+            wellGap = 6f * s;
+            wellH = MathF.Min(extended.Length * 15f * s + 12f * s, rightR.Height * 0.42f);
         }
 
-        return y;
+        var barsArea = new UiRect(rightR.X, rightR.Y, rightR.Width, MathF.Max(0f, rightR.Height - wellH - wellGap));
+        DrawBars(canvas, player.BuildingSelection.BuildingRows(focus), barsArea, s);
+
+        if (extended.Length > 0 && wellH > 20f * s)
+            DrawExtendedLines(canvas, extended, new UiRect(rightR.X, barsArea.Y + barsArea.Height + wellGap, rightR.Width, wellH), s);
+
+        drawModSections?.Invoke(rightR, true);
     }
 
     /// <summary>
-    /// Draws the extended lines (production, power, efficiency) in a well under the bars, as many as it holds.
+    /// Draws <paramref name="bars"/> inside <paramref name="area"/>, clipped and wheel-scrollable when they overflow.
     /// </summary>
-    static void DrawExtendedLines(KitCanvas canvas, PlayerInterface.HudLine[] extended, UiRect rightR, float barsEnd, float s)
+    static void DrawBars(KitCanvas canvas, List<PlayerInterface.MedicalRow> bars, UiRect area, float s)
     {
-        float wellH = MathF.Max(0f, rightR.Y + rightR.Height - barsEnd - 4f * s);
-        if (wellH <= 24f * s || extended.Length == 0) return;
+        float rowH = 18f * s, rowGap = 4f * s;
+        float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x175u), area, contentH);
+        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
-        var wellR = new UiRect(rightR.X, barsEnd + 2f * s, rightR.Width, wellH);
-        canvas.Well(wellR);
-
-        float y = wellR.Y + 6f * s;
-        for (int i = 0; i < extended.Length && y + 14f * s <= wellR.Y + wellR.Height - 4f * s; i++)
+        float y = area.Y - scroll;
+        float valueW = 42f * s;
+        float trackW = MathF.Max(20f, area.Width - valueW - 8f * s);
+        for (int i = 0; i < bars.Count; i++)
         {
-            canvas.KeyValueRow(new UiRect(wellR.X + 8f * s, y, wellR.Width - 16f * s, 14f * s), Loc.Tr(extended[i].Label).TrimEnd(':'),
-                Loc.Tr(extended[i].Value), fontSize: 11.5f,
-                tooltip: InspectorDock.FormatTooltip(extended[i].Tooltip, extended[i].TooltipRows));
-            y += 14.5f * s;
+            if (y + rowH >= area.Y && y <= area.Y + area.Height)
+            {
+                var spec = InspectorDock.ToSpec(bars[i]);
+                if (!inArea) spec = spec with { Tooltip = null };
+                canvas.MedicalBar(KitMotion.Id(0x170u, i), new UiRect(area.X, y, trackW, rowH),
+                    new UiRect(area.X + trackW + 8f * s, y, valueW, rowH), spec, cleanStyle: true);
+            }
+
+            y += rowH + rowGap;
         }
+
+        EndClip(canvas, prevBlocked);
     }
+
+    /// <summary>
+    /// Draws the extended lines (such as turret workers and efficiency) in a scrollable well under the bars.
+    /// </summary>
+    static void DrawExtendedLines(KitCanvas canvas, PlayerInterface.HudLine[] extended, UiRect wellR, float s)
+    {
+        canvas.Well(wellR);
+        var inner = new UiRect(wellR.X + 8f * s, wellR.Y + 5f * s, wellR.Width - 16f * s, wellR.Height - 10f * s);
+        float rowH = 15f * s;
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x178u), inner, extended.Length * rowH);
+        bool inWell = BeginClip(canvas, inner, out bool prevBlocked);
+
+        float y = inner.Y - scroll;
+        for (int i = 0; i < extended.Length; i++)
+        {
+            if (y + rowH >= inner.Y && y <= inner.Y + inner.Height)
+            {
+                var line = extended[i];
+                canvas.KeyValueRow(new UiRect(inner.X, y, inner.Width, rowH), Loc.Tr(line.Label).TrimEnd(':'),
+                    Loc.Tr(line.Value), InspectorDock.ResolveLineColour(line.ValueColour, canvas.Tokens), 11.5f,
+                    inWell ? FormatTooltip(line) : null);
+            }
+
+            y += rowH;
+        }
+
+        EndClip(canvas, prevBlocked);
+    }
+
+    /// <summary>
+    /// Begins a clipped scroll region and blocks widget interaction while the pointer lies outside <paramref name="area"/>.
+    /// </summary>
+    static bool BeginClip(KitCanvas canvas, UiRect area, out bool prevBlocked)
+    {
+        prevBlocked = canvas.Input.BlockedByWindow;
+        bool inArea = !prevBlocked && area.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+        if (!inArea) canvas.Input.BlockedByWindow = true;
+        canvas.Renderer.PushClip(area);
+        return inArea;
+    }
+
+    /// <summary>
+    /// Ends a clipped scroll region begun by <see cref="BeginClip"/>.
+    /// </summary>
+    static void EndClip(KitCanvas canvas, bool prevBlocked)
+    {
+        canvas.Renderer.PopClip();
+        canvas.Input.BlockedByWindow = prevBlocked;
+    }
+
+    /// <summary>
+    /// Formats and localises a building <see cref="PlayerInterface.HudLine"/> tooltip and its structured rows.
+    /// </summary>
+    static string? FormatTooltip(PlayerInterface.HudLine line) =>
+        InspectorDock.FormatTooltip(string.IsNullOrEmpty(line.Tooltip) ? null : Loc.Tr(line.Tooltip), line.TooltipRows);
+
+    /// <summary>
+    /// Whether a building button should use danger styling (dismantle, or any line coloured bad/bad-bright such as Locked, Private, or Forbidden).
+    /// </summary>
+    static bool IsDangerAction(PlayerInterface.HudLine line) =>
+        line.Action!.Contains("dismantle", StringComparison.OrdinalIgnoreCase)
+        || line.ValueColour == PlayerInterface.BadBrightColour
+        || line.ValueColour == PlayerInterface.BadColour;
 }
