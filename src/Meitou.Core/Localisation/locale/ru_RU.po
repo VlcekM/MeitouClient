@@ -6799,3 +6799,18 @@ msgstr "Всплывающий текст только вблизи"
 
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
 msgstr "Текст, всплывающий над персонажами и предметами, например неудачный сбор урожая, результат взлома замка или уплаченная цена, показывается только рядом с камерой, как числа урона. В игре он виден на любом расстоянии, даже над базой на другом конце карты."
+
+msgid "Run speed labels"
+msgstr "Подписи скорости передвижения"
+
+msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
+msgstr "Как переключатель скорости на HUD показывает шаг, трусцу, бег и группу: значок и название, только значок или только название."
+
+msgid "Icon and text"
+msgstr "Значок и текст"
+
+msgid "Icon only"
+msgstr "Только значок"
+
+msgid "Text only"
+msgstr "Только текст"

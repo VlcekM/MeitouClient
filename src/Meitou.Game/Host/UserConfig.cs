@@ -46,6 +46,25 @@ enum SpeedUnit
 }
 
 /// <summary>
+/// How the Meitou HUD's run speed control labels the mode it shows (Walk, Jog, Run, Group; <see cref="UserConfig.RunSpeedLabels"/>).
+/// </summary>
+enum RunSpeedLabelMode
+{
+    /// <summary>
+    /// The mode's icon and its name beside it (the default).
+    /// </summary>
+    IconAndText,
+    /// <summary>
+    /// The icon alone; the name where the icon is missing.
+    /// </summary>
+    IconOnly,
+    /// <summary>
+    /// The name alone.
+    /// </summary>
+    TextOnly
+}
+
+/// <summary>
 /// Whose frame generation the Frame generation setting turns on (<see cref="UserConfig.FrameGenerationVendor"/>): AMD's FSR 3 or NVIDIA's DLSS.
 /// </summary>
 enum FrameGenerationVendor
@@ -401,6 +420,12 @@ sealed class UserConfig
     /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
     /// </summary>
     public SpeedUnit SpeedUnit { get; set; } = SpeedUnit.Mph;
+    /// <summary>
+    /// How the Meitou HUD's run speed control labels its mode (Interface settings, Meitou's own): icon and text, icon only or text only. The classic
+    /// bar keeps the game's icon.
+    /// </summary>
+    [BenchmarkNeutral]
+    public RunSpeedLabelMode RunSpeedLabels { get; set; } = RunSpeedLabelMode.IconAndText;
     /// <summary>
     /// The Interface scale (Interface settings, Meitou's own; 1 = 100%): the whole UI, its text, skins and layout-sized windows, is this much
     /// larger than the window height alone makes it.

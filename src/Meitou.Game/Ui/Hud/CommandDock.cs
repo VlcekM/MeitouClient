@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
@@ -384,9 +385,19 @@ internal sealed class CommandDock
             y += rowH + gap;
         }
 
-        // Run speed cycle control
         float runH = 25f * s;
         var runR = new UiRect(r.X + padX, r.Y + r.Height - padY - runH, w, runH);
+        DrawRunSpeedControl(canvas, player, runR, s, (int)(own?.RunSpeed ?? 0), hasSelected);
+
+        drawModStances?.Invoke(r);
+    }
+
+    /// <summary>
+    /// Draws the run speed cycle control in <paramref name="runR"/>: the arrows step the selection's mode, the middle shows
+    /// <paramref name="speed"/> (the shown character's) as <see cref="PlayerInterface.RunSpeedLabels"/> says.
+    /// </summary>
+    static void DrawRunSpeedControl(KitCanvas canvas, PlayerInterface player, UiRect runR, float s, int speed, bool hasSelected)
+    {
         canvas.Renderer.Rect(runR, UiTokens.Rgba(10, 8, 7, 0.58f), 4f * s, canvas.Tokens.Main with { W = 0.15f }, 1f);
         string? runTip = HudHotkeyTips.For(canvas, runR, player, Loc.Tr("Cycle movement speed"), InputAction.CycleRunSpeed);
         if (!string.IsNullOrEmpty(runTip)) canvas.Input.HoveredTooltip = runTip;
@@ -401,24 +412,33 @@ internal sealed class CommandDock
         if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
             player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
 
-        int speedIdx = Math.Clamp((int)(own?.RunSpeed ?? 0), 0, 3);
-        string runLabel = RunLabel(speedIdx);
         var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
+        DrawRunSpeedLabel(canvas, midR, s, Math.Clamp(speed, 0, 3), player.RunSpeedLabels);
+    }
+
+    /// <summary>
+    /// Draws the run speed mode <paramref name="speedIdx"/> in <paramref name="midR"/> as <paramref name="mode"/> says: the icon and the name
+    /// beside it, the icon centred alone, or the name alone; without the icon (no atlas), the name.
+    /// </summary>
+    static void DrawRunSpeedLabel(KitCanvas canvas, UiRect midR, float s, int speedIdx, RunSpeedLabelMode mode)
+    {
+        string runLabel = RunLabel(speedIdx);
         var atlas = canvas.Renderer.Atlas;
-        if (atlas.HasAtlas && atlas.RunSpeedIcons[speedIdx].Valid)
-        {
-            float iconSz = 15f * s;
-            var iconR = new UiRect(midR.X + 3f * s, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
-            canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
-            var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
-            canvas.DrawCenteredText(runLabel, lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
-        }
-        else
+        bool hasIcon = atlas.HasAtlas && atlas.RunSpeedIcons[speedIdx].Valid;
+        if (!hasIcon || mode == RunSpeedLabelMode.TextOnly)
         {
             canvas.DrawCenteredText(runLabel, midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            return;
         }
 
-        drawModStances?.Invoke(r);
+        float iconSz = 15f * s;
+        float iconX = mode == RunSpeedLabelMode.IconOnly ? midR.X + (midR.Width - iconSz) * 0.5f : midR.X + 3f * s;
+        var iconR = new UiRect(iconX, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
+        canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
+        if (mode == RunSpeedLabelMode.IconOnly) return;
+
+        var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
+        canvas.DrawCenteredText(runLabel, lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
     }
 
     /// <summary>

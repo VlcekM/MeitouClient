@@ -427,6 +427,17 @@ sealed class GamePages(SettingsMenu menu)
         Meitou: Simulation.Items.GroundItems.DefaultLimit);
 
     /// <summary>
+    /// The Meitou HUD's run speed labels row: icon and text, icon only or text only (the classic bar keeps the game's icon).
+    /// </summary>
+    void AddRunSpeedLabelsRow(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Run speed labels", "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, "
+            + "or the name only.",
+            Choice: new(() => ["Icon and text", "Icon only", "Text only"], () => (int)menu.Config.RunSpeedLabels,
+                i => menu.Player.RunSpeedLabels = menu.Config.RunSpeedLabels = (RunSpeedLabelMode)i)));
+    }
+
+    /// <summary>
     /// The Interface page: UI style, units, floaters, font size, interface scale, names, markers and the mouse.
     /// </summary>
     internal void InterfaceRows(List<SettingsMenu.Entry> result)
@@ -439,6 +450,7 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges and "
             + "bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric).",
             Choice: new(() => ["mph", "km/h"], () => (int)menu.Config.SpeedUnit, i => menu.Player.SpeedUnit = menu.Config.SpeedUnit = (SpeedUnit)i)));
+        if (menu.Player.UiMode == UiMode.Meitou) AddRunSpeedLabelsRow(result);
         result.Add(new("Damage floaters", "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. "
             + "Simple shows the total, Full one number per damage type and the part hit.",
             Choice: new(() => ["Off", "Simple info", "Full info"], () => (int)menu.Config.Floaters,

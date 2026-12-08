@@ -6796,3 +6796,18 @@ msgstr "Texto flotante solo cerca"
 
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
 msgstr "El texto que flota sobre personajes y objetos, como una cosecha fallida, el resultado de forzar una cerradura o un precio pagado, solo aparece cerca de la cámara, como los números de daño. El juego lo muestra a cualquier distancia, incluso sobre una base al otro lado del mapa."
+
+msgid "Run speed labels"
+msgstr "Etiquetas de velocidad de marcha"
+
+msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
+msgstr "Cómo muestra el control de velocidad del HUD Caminar, Trotar, Correr y Grupo: el icono y el nombre, solo el icono o solo el nombre."
+
+msgid "Icon and text"
+msgstr "Icono y texto"
+
+msgid "Icon only"
+msgstr "Solo icono"
+
+msgid "Text only"
+msgstr "Solo texto"

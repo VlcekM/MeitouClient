@@ -7617,3 +7617,18 @@ msgstr "浮动文字仅在近处显示"
 
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
 msgstr "角色和物体上方浮起的文字（如收获失败、撬锁结果或支付的价格）与伤害数字一样，只在镜头附近显示。游戏中无论多远都会显示，甚至会出现在地图另一端的基地上方。"
+
+msgid "Run speed labels"
+msgstr "移动速度标签"
+
+msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
+msgstr "HUD 的移动速度控件如何显示行走、慢跑、奔跑和编队：图标加名称、仅图标或仅名称。"
+
+msgid "Icon and text"
+msgstr "图标和文字"
+
+msgid "Icon only"
+msgstr "仅图标"
+
+msgid "Text only"
+msgstr "仅文字"

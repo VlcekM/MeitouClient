@@ -499,6 +499,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public SpeedUnit SpeedUnit { get; set; }
 
     /// <summary>
+    /// How the Meitou HUD's run speed control labels its mode (Interface settings; <see cref="UserConfig.RunSpeedLabels"/>).
+    /// </summary>
+    public RunSpeedLabelMode RunSpeedLabels { get; set; }
+
+    /// <summary>
     /// The renderer of the movement marker and the stealth arrows (null: none).
     /// </summary>
     public MarkerRenderer? Markers { get; set; }
