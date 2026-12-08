@@ -1000,6 +1000,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     const float EscapeRunShare = 0.85f, EscapeAhead = 50, EscapeAway = 1.2f;
 
     /// <summary>
+    /// The kept plan a walk's new plan is checked against (<see cref="FollowWalk"/>), one per worker thread: <see cref="PlanScratch"/> holds the
+    /// plan the think keeps over its ladder meanwhile.
+    /// </summary>
+    [ThreadStatic] static List<PlanStep>? s_walkScratch;
+
+    /// <summary>
     /// The plan step before the choice (<see cref="PlanSteps"/>): the current goal's running step ends by its own tests and the next starts; with no
     /// step left the goal goes, committed or not (the original keeps a committed goal over the next update only for a choice limited to the tiers
     /// above it, then clears it, <c>FUN_14050d7d0</c>, <c>FUN_140511130</c>; one think here does both), so the choice that follows plans afresh. A
@@ -1024,16 +1030,44 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The kept plan of a walk made again (<see cref="FollowsWalk"/>): a plan whose running step is now another (the walk no longer needed) starts
-    /// that step, rolling the task's timer as the original's next task start does (<see cref="StartTask"/>).
+    /// that step, rolling the task's timer as the original's next task start does (<see cref="StartTask"/>). A new plan that would turn a running
+    /// walk back home (<see cref="TurnsBackHome"/>) is dropped and the walk goes on: the original never makes a running plan again
+    /// (<see cref="Kept"/>), so a walk that leaves its home's reach on the way to its spot is not turned round. <b>Observed</b> headless on #2182's
+    /// save: a squatter's walk round its ruin to its stool left the reach, 43 Staying home planned 19 Going home, whose walk back in planned the
+    /// stool again, and it paced between the two.
     /// </summary>
     void FollowWalk(World world, int slot, CharacterId id, AiMind mind, Squad squad, Blackboard board, PlanContext plans, AiGoal current)
     {
         var type = current.Task.Type;
         var before = mind.Step;
+        var kept = s_walkScratch ??= [];
+        kept.Clear();
+        kept.AddRange(mind.Plan);
+
         float desire = Desire(world, TaskBehaviours.Of(type), type, TaskProfiles.Of(type), squad, board, mind, id, current.Task.Target);
         plans.TryPlan(current, desire, current: true);
+        if (mind.Walking && TurnsBackHome(kept, mind.Plan))
+        {
+            mind.Plan.Clear();
+            mind.Plan.AddRange(kept);
+            return;
+        }
+
         if (mind.Step != before) StartTask(world, slot, mind);
     }
+
+    /// <summary>
+    /// Whether a walk's plan made again (<see cref="FollowWalk"/>) puts 19 Going home after its walk where the <paramref name="kept"/> one walks
+    /// elsewhere. A walk given up (no longer under way) is planned again freely, as is one whose spot moved or that is no longer needed.
+    /// </summary>
+    static bool TurnsBackHome(List<PlanStep> kept, List<PlanStep> made) =>
+        kept.Count > 1 && IsWalk(kept[0].Type) && kept[1].Type != TaskType.GoHomebuilding
+        && made.Count > 1 && IsWalk(made[0].Type) && made[1].Type == TaskType.GoHomebuilding;
+
+    /// <summary>
+    /// Whether a plan step is a walk: 1 Moving or 67 Running.
+    /// </summary>
+    static bool IsWalk(TaskType step) => step is TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast;
 
     /// <summary>
     /// Whether the task running now is an engine reaction's or an NPC engine start's (<see cref="TaskFinished.EngineRow"/>) and not a step of the
@@ -1066,7 +1100,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// package cadence's claims (seats, turrets, town posts) and the guard's visitor spot, so the walk follows where the act-out goes; a failed plan
     /// keeps the one it has. Once another step runs, the plan is kept as it is.
     /// </summary>
-    static bool FollowsWalk(AiMind mind) => mind.Step is TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast or TaskType.StandAtNode;
+    static bool FollowsWalk(AiMind mind) => IsWalk(mind.Step) || mind.Step == TaskType.StandAtNode;
 
     /// <summary>
     /// A candidate goal's score: its desire times its weight and its crowd factor (<see cref="TaskProfile.Crowd"/> per member already on it), the
@@ -2679,7 +2713,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // Back from its town's time unloaded: it is already where the plan's walk ends (docs/simulation.md "Off-screen tier", residents'
         // schedule).
         mind.Resume = false;
-        if (!(mind.Step is TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast && !mind.Plan[0].Target.IsNone)) return false;
+        if (!IsWalk(mind.Step) || mind.Plan[0].Target.IsNone) return false;
 
         var end = mind.Plan[0].Target.Position;
         float ring = ResumeRing;

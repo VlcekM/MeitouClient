@@ -2558,9 +2558,12 @@ test and its list A, a walk once the next step can run, else by the goal's hours
 skipped while its list A holds; with none left the goal goes), and the current goal with a step left is kept without a new plan
 (`AiSystem.Kept`). Engine choices: the original's per-frame test runs at the think, and a walk's end (followed or given up,
 `MovementSystem.EndWalk`) asks the think at the next tick; a walk or stand step is planned again at each think to where the act-out walks
-(`AiSystem.FollowsWalk`: the spots move with the package cadence's claims); a task an engine reaction or an NPC's engine start runs that is no
-step of the plan (`TaskFinished.EngineRow`, `AiSystem.Displaced`) ends the goal, gives it no continuity and is the running task the finished
-tests read, as the original's own goal and job for it would be. The goal's
+(`AiSystem.FollowsWalk`: the spots move with the package cadence's claims), but one that would turn a walk under way back home (19 Going
+home after it, where the kept plan walks elsewhere) is dropped and the walk goes on, as the original never makes a running plan again
+(`AiSystem.TurnsBackHome`; **Observed** headless on #2182's save: 43's walk round a ruin to its stool left the home's reach, 19 turned it
+back, and it paced between the two); a task an engine
+reaction or an NPC's engine start runs that is no step of the plan (`TaskFinished.EngineRow`, `AiSystem.Displaced`) ends the goal, gives it no
+continuity and is the running task the finished tests read, as the original's own goal and job for it would be. The goal's
 act-out does the walk and the goal's own action; steps of their own are getting out of bed, sheathing and drawing a weapon (one think each,
 then dropped from the plan, so a plan a committed goal keeps goes on to its next step instead of repeating it), putting a carried body down (69
 `Task_PutDownObject`, the only provider of `!47`: the serial step starts the put-down order's task, `AiSystem.PutDownForSteps`; the step ends by
