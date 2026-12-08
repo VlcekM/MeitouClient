@@ -107,7 +107,14 @@ public sealed class UiSquadAiContext(Simulation.WorldSnapshot snapshot, Func<lon
 /// A button an extension adds to the selected building's panel (<see cref="UiRegistration.AddBuildingActions"/>): its caption, its tooltip (null:
 /// none) and what pressing it does (on the host's thread; it changes the world only by queueing commands).
 /// </summary>
-public sealed record UiBuildingAction(string Caption, string? Tooltip, Action Press);
+public sealed record UiBuildingAction(string Caption, string? Tooltip, Action Press)
+{
+    /// <summary>
+    /// Where the button stands among all the mods' buttons on the panel: a higher priority shows higher up; buttons of the same priority keep
+    /// registration order (mods in load order). Default 0.
+    /// </summary>
+    public int Priority { get; init; }
+}
 
 /// <summary>
 /// What an extension's building panel buttons get: the selected building or placed piece, the snapshot the panel is laid out from, the tick read
@@ -1011,12 +1018,14 @@ public sealed partial class UiHost
     public bool HasBuildingActions => _buildingActions.Count > 0;
 
     /// <summary>
-    /// The buttons the extensions add to the selected building's panel, in registration order (a copy of the sources is walked, so a source may
-    /// register or dispose). A source that throws, or names a button without a caption or press, is reported once as a <see cref="Diagnostic"/>
-    /// and dropped (it is asked whenever the panel is laid out). A press that throws is reported each time.
+    /// The buttons the extensions add to the selected building's panel, highest <see cref="UiBuildingAction.Priority"/> first and in registration
+    /// order within a priority (a copy of the sources is walked, so a source may register or dispose). A source that throws, or names a button
+    /// without a caption or press, is reported once as a <see cref="Diagnostic"/> and dropped (it is asked whenever the panel is laid out). A press
+    /// that throws is reported each time.
     /// </summary>
-    public IReadOnlyList<UiBuildingAction> BuildingActions(UiBuildingContext context) =>
-        UiHookSources.Collect(_buildingActions, context, BuildingActionsDiagnostic,
+    public IReadOnlyList<UiBuildingAction> BuildingActions(UiBuildingContext context)
+    {
+        var actions = UiHookSources.Collect(_buildingActions, context, BuildingActionsDiagnostic,
             static a => a is not null && !string.IsNullOrWhiteSpace(a.Caption) && a.Press is not null,
             (owner, a) => a with
             {
@@ -1025,6 +1034,11 @@ public sealed partial class UiHost
                 Press = GuardedPress(owner, $"building panel button {a.Caption}", a.Press),
             },
             Diagnostic);
+        if (actions.All(a => a.Priority == 0)) return actions;
+
+        // OrderByDescending is stable: equal priorities keep registration order.
+        return [.. actions.OrderByDescending(a => a.Priority)];
+    }
 
     /// <summary>
     /// The lines the extensions add to an item's tooltip (<see cref="ItemTooltipLines.For"/>); a failing source is reported as a

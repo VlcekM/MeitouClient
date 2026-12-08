@@ -1699,10 +1699,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and the system publishes the value (a volatile field, set again after a load) for the source to read. A source that throws, or returns an
   option without a caption or press, is logged once and dropped for the session; a press that throws is logged.
 - **Building panel buttons:** in `Register`, `registration.AddBuildingActions(context => buttons)` adds button lines to the panel of a selected
-  building, placed piece or piece of furniture, after the game's own stats lines (Open/Close, Security, Open to public), one line each, in
-  registration order (mods in load order), so several mods share the panel. Each is drawn as the game's own neutral action lines are (the
-  button across the line, its caption in the panel's main colour). The panel holds about six lines at the stock layout and 1080 pixels, the
-  building's own included; lines past its lower edge are reached by scrolling the panel, as character panel lines are, so keep to one or two. The
+  building, placed piece or piece of furniture, after the game's own stats lines (Open/Close, Security, Open to public), one line each, highest
+  `Priority` first (`new UiBuildingAction(...) { Priority = 10 }`, default 0), in registration order within a priority (mods in load order), so
+  several mods share the panel. Each is drawn as the game's own neutral action lines are (the button across the line, its caption in the panel's
+  main colour; in the Meitou HUD's scrollable action grid, full-width when its caption does not fit half a column). The panel holds about six
+  lines at the stock layout and 1080 pixels, the building's own included; lines past its lower edge are reached by scrolling the panel, as
+  character panel lines are, so keep to one or two. The
   source runs on the host thread whenever the panel is arranged, which while a building is selected can be every frame (each tick, each mouse
   move, at least 20 times a second), so it must be cheap and read only its context; a tick may be in flight, so it must not touch the world.
   It gets `UiBuildingContext`: `Building` (`UiSelectedBuilding`: `Instance`, the key the simulation
