@@ -66,8 +66,9 @@ sealed class HeldItems(PopulationData? data)
 
     /// <summary>
     /// The inventory of a character window a held item may come out of or go into: one of the player's characters, or the open loot's body when
-    /// <paramref name="actor"/> is its looter; with <paramref name="putting"/> also when the actor is another of the player's characters (the
-    /// original's window pair keeps the loot open when the selection changes, and the newly shown character's items go into it, <b>Observed</b>).
+    /// <paramref name="actor"/> is its looter; with <paramref name="putting"/> also when the actor is another character that may work the loot
+    /// (<see cref="Carrying.CarrySystem.MayWorkLoot"/>: the original's window pair keeps the loot open when the selection changes, and the newly
+    /// shown character's items go into it, <b>Observed</b>).
     /// </summary>
     static Inventory? CharacterWindow(World world, CharacterId who, CharacterId actor, out CharacterCold? cold, bool putting = false)
     {
@@ -75,7 +76,7 @@ sealed class HeldItems(PopulationData? data)
         var table = world.Characters;
         if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { Inventory: { } inventory } c) return null;
         if (!c.IsPlayer && !(world.SystemOf<Carrying.CarrySystem>()?.OpenLoot(world) is { } open && open.Body == who
-                && (open.Looter == actor || putting && PlayersCharacter(world, actor))))
+                && (open.Looter == actor || putting && Carrying.CarrySystem.MayWorkLoot(world, actor, open.Looter, open.Body))))
         {
             return null;
         }
@@ -83,12 +84,6 @@ sealed class HeldItems(PopulationData? data)
         cold = c;
         return inventory;
     }
-
-    /// <summary>
-    /// Whether <paramref name="id"/> is one of the player's characters.
-    /// </summary>
-    static bool PlayersCharacter(World world, CharacterId id) =>
-        world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true };
 
     /// <summary>
     /// The inventory directly holding <paramref name="item"/>: the root, or the worn bag's contents.

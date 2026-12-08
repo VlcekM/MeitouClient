@@ -1094,11 +1094,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         UiVisible && MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is { } c && BuildingSelection.PriorityRightClick(c.Action);
 
     /// <summary>
-    /// Whether a press at <paramref name="p"/> is over a Meitou HUD squad dock portrait, off the HUD's overlay layer, while an item is held: the press
-    /// places the item (gives it to that member, as on the classic squad bar) instead of reaching the HUD.
+    /// Whether a press at <paramref name="p"/> is over a squad portrait (<see cref="PortraitBar.PortraitMemberAt"/>) while an item is held: the press
+    /// places the item (gives it to that member) instead of reaching the Meitou HUD, whose dock would select the member.
     /// </summary>
-    bool HeldOverDockPortrait(Vector2 p) =>
-        InventoryWindows.Held is not null && !HudComposer!.ContainsOverlay(p) && HudComposer.SquadMemberAt(p) is not null;
+    bool HeldOverDockPortrait(Vector2 p) => InventoryWindows.Held is not null && PortraitBar.PortraitMemberAt(p) is not null;
 
     /// <summary>
     /// Returns true when the click belonged to the HUD or the interface (the camera input should not see it).

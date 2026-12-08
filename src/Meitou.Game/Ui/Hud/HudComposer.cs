@@ -251,6 +251,7 @@ internal sealed class HudComposer : IDisposable
         float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
         _lastTimestamp = now;
         _motion.Step(dt);
+        _squad.ForgetTiles();
 
         bool blockedByWindow = EditOverlay.Active || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
@@ -393,9 +394,10 @@ internal sealed class HudComposer : IDisposable
     public void CommitEdit() => _input.CommitEdit();
 
     /// <summary>
-    /// The squad dock member whose portrait is under screen point <paramref name="p"/>; null over none.
+    /// The squad dock member whose portrait was drawn under screen point <paramref name="p"/> last frame; null over none, or where the overlay
+    /// layer (floating mod panels, Edit Mode) covers it.
     /// </summary>
-    public Simulation.CharacterId? SquadMemberAt(Vector2 p) => _squad.MemberAt(p);
+    public Simulation.CharacterId? SquadMemberAt(Vector2 p) => ContainsOverlay(p) ? null : _squad.MemberAt(p);
 
     /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>

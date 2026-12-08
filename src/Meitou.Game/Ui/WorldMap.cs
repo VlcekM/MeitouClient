@@ -997,7 +997,8 @@ sealed class WorldMap(PlayerInterface player)
             return false;
         }
 
-        if (loot)
+        // The looter's items go to the loot before a machine; another character's go to a shown machine first, as before it could use the loot.
+        if (loot && (lead.Id == looter || machine is null))
         {
             player.Say(new PutLootItem(lead.Id, Token(item))
             {

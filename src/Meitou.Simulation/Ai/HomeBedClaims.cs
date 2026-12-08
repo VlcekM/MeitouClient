@@ -12,9 +12,9 @@ namespace Meitou.Simulation.Ai;
 /// them taken the search finds no bed and going to bed is not wanted. A bed a bed filter refuses a sleeper (<see cref="IBedFilter"/>, engine API) is
 /// not its candidate: with all of them refused it searches as a sleeper whose home has none. The thinks run in parallel, so the targets are
 /// claimed on the package cadence (serial, member order, <see cref="Claim"/>) for every member that may go to bed at this hour, and the thinks only
-/// read them (engine choice for which members get the beds). A member whose sleeping desire is 0 (row 98, <see cref="AiSystem.SleepingDesire"/>:
-/// danger near it, or carrying someone) runs no bed search in the original, so it holds no bed unless it lies in one: a mate away from home then
-/// gets the bed of one kept awake by an alarm there. Derived, not hashed.
+/// read them (engine choice for which members get the beds). An NPC member whose sleeping desire is 0 (row 98, <see cref="AiSystem.SleepingDesire"/>:
+/// danger near it, or carrying someone) runs no bed search in the original, so it holds no bed unless it lies in one: a mate away from home
+/// then gets the bed of one kept awake by an alarm there. Derived, not hashed.
 /// </summary>
 sealed class HomeBedClaims
 {
@@ -45,6 +45,7 @@ sealed class HomeBedClaims
         _kept.Clear();
         foreach (var (slot, bed) in board.BedClaims) _kept[slot] = bed;
         board.BedClaims.Clear();
+        board.BedAwake.Clear();
         _taken.Clear();
         if (board.Home is not { } home) return;
 
@@ -93,8 +94,9 @@ sealed class HomeBedClaims
     }
 
     /// <summary>
-    /// How many members before the one in <paramref name="slot"/> (member order) hold no bed, lie in none and have going to bed open at this hour in
-    /// their list. Only what no parallel think writes is read: the claims, the beds lain in and the role lists.
+    /// How many members before the one in <paramref name="slot"/> (member order) hold no bed, lie in none, were not left out awake by the last pass
+    /// (<see cref="Blackboard.BedAwake"/>) and have going to bed open at this hour in their list. Only what no parallel think writes is read: the
+    /// claims, the beds lain in and the role lists.
     /// </summary>
     static int UnclaimedBefore(World world, Blackboard board, Squad squad, int slot)
     {
@@ -104,7 +106,8 @@ sealed class HomeBedClaims
         {
             if (!table.TryResolveNext(id, out int s)) continue;
             if (s == slot) return count;
-            if (board.BedClaims.ContainsKey(s) || table.Cold(s) is not { Ai: not null, InSomething: not HeldState.Bed } cold) continue;
+            if (board.BedClaims.ContainsKey(s) || board.BedAwake.Contains(s)) continue;
+            if (table.Cold(s) is not { Ai: not null, InSomething: not HeldState.Bed } cold) continue;
             if (BedOpen(world, board, squad, id, cold)) count++;
         }
 
@@ -173,15 +176,19 @@ sealed class HomeBedClaims
 
     /// <summary>
     /// Whether the member may go to bed: its current goal is going to bed (153, 239), or the list it plans with (its role's, or its master squad's
-    /// Slave AI Goals when it obeys one) has going to bed open at this hour; and its sleeping desire is above 0, without which the original's plan
-    /// for going to bed dead-ends before its bed search (<c>FUN_1405a0880</c>, docs/game/ai-tasks.md "Row 98 Sleeping's desire").
+    /// Slave AI Goals when it obeys one) has going to bed open at this hour; and, for an NPC, its sleeping desire is above 0, without which the
+    /// original's plan for going to bed dead-ends before its bed search (<c>FUN_1405a0880</c>, docs/game/ai-tasks.md "Row 98 Sleeping's desire"); one
+    /// left out for that is noted in <see cref="Blackboard.BedAwake"/>. A player-faction member (<see cref="DecisionSystem.Decides"/>, Meitou's own
+    /// squads that run themselves) is not gated: its row 98 is the player branch, which no bed search of the original's NPC path reads.
     /// </summary>
     bool MaySleep(World world, Blackboard board, Squad squad, CharacterId id, int slot)
     {
         if (world.Characters.Cold(slot) is not { Ai: not null } cold) return false;
         if (!IsBedGoal(cold.Ai.Goal?.Task.Type) && !BedOpen(world, board, squad, id, cold)) return false;
+        if (DecisionSystem.Decides(cold) || _ai!.SleepingDesire(world, board, slot) > 0) return true;
 
-        return _ai!.SleepingDesire(world, board, slot) > 0;
+        board.BedAwake.Add(slot);
+        return false;
     }
 
     /// <summary>

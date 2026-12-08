@@ -1543,7 +1543,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void TakeLoot(World world, TakeLootItem take)
     {
-        if (OpenLootPair(world) is not var (i, t) || LootPartner(world, take.Receiver, i) is not { } cold) return;
+        if (OpenLootPair(world) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } cold) return;
         var table = world.Characters;
         var looter = table.Cold(i)!;
         var victim = table.Cold(t)!;
@@ -1725,15 +1725,33 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The character on the inventory side of the open loot: the looter (<paramref name="looter"/>) for <paramref name="who"/> none or the looter,
-    /// else <paramref name="who"/> when it is one of the player's characters with an inventory; null otherwise.
+    /// The character on the inventory side of the open loot of slot <paramref name="body"/>: the looter (<paramref name="looter"/>) for
+    /// <paramref name="who"/> none, else <paramref name="who"/> when it may work the loot (<see cref="MayWorkLoot"/>); null otherwise.
     /// </summary>
-    static CharacterCold? LootPartner(World world, CharacterId who, int looter)
+    static CharacterCold? LootPartner(World world, CharacterId who, int looter, int body)
     {
         var table = world.Characters;
-        if (who.IsNone || who == table.IdOf(looter)) return table.Cold(looter);
+        if (who.IsNone) return table.Cold(looter);
+        if (!MayWorkLoot(world, who, table.IdOf(looter), table.IdOf(body))) return null;
 
-        return table.TryResolveNext(who, out int slot) && table.Cold(slot) is { IsPlayer: true, Inventory: not null } c ? c : null;
+        return table.TryResolveNext(who, out int slot) ? table.Cold(slot) : null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="who"/> may take from and put into the open loot of <paramref name="body"/> that <paramref name="looter"/> opened: the
+    /// looter, or (the original keeps the loot open when the selection changes, <b>Observed</b>) another of the player's characters with an
+    /// inventory that is not the body and that may open it itself (<see cref="Openable(World, int, CharacterId)"/>, the inventory access filters
+    /// asked for it). The one test of who works an open loot; the take and put commands and a held item's windows ask it.
+    /// </summary>
+    internal static bool MayWorkLoot(World world, CharacterId who, CharacterId looter, CharacterId body)
+    {
+        if (who == looter) return true;
+        if (who == body) return false;
+
+        var table = world.Characters;
+        if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { IsPlayer: true, Inventory: not null }) return false;
+
+        return table.TryResolveNext(body, out int b) && Openable(world, b, who);
     }
 
     /// <summary>
@@ -1742,7 +1760,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void PutLoot(World world, PutLootItem put)
     {
-        if (OpenLootPair(world) is not var (i, t) || LootPartner(world, put.Character, i) is not { } looter) return;
+        if (OpenLootPair(world) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } looter) return;
         var table = world.Characters;
         var body = table.Cold(t)!;
         var item = looter.Inventory!.All().ElementAtOrDefault(put.Item.Index);

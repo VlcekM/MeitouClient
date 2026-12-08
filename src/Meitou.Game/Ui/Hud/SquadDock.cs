@@ -66,7 +66,6 @@ internal sealed class SquadDock
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null)
     {
-        _tiles.Clear();
         if (!placement.Visible) return;
 
         var squads = player.SquadWindows.SquadTabSquads();
@@ -248,6 +247,12 @@ internal sealed class SquadDock
 
         return null;
     }
+
+    /// <summary>
+    /// Forgets last frame's portrait tiles: called at the start of every HUD frame, so a frame that does not draw the dock (the HUD hidden) leaves
+    /// none for <see cref="MemberAt"/>.
+    /// </summary>
+    public void ForgetTiles() => _tiles.Clear();
 
     #endregion
 
