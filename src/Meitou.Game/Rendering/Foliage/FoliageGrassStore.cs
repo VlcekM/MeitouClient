@@ -140,7 +140,9 @@ sealed class FoliageGrassStore
 
     /// <summary>
     /// Resizes the grass store when the configured range or kept places change. Under pressure it sizes for the eye's effective range.
-    /// A resize invalidates the old pages, which are made again nearest first.
+    /// The new store takes the pages over where they are (<see cref="Resize"/>), so a kept place coming or going leaves the grass drawn; only a
+    /// shrink under pressure whose pages lie past the smaller store drops them, to be made again nearest first. A shrink without pressure waits
+    /// until the pages fit.
     /// </summary>
     public void Grow(float grassRange, int areas, VramGuard? guard, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
     {
@@ -165,7 +167,7 @@ sealed class FoliageGrassStore
             else if (!guarded)
             {
                 if (_shrinkSince == 0) _shrinkSince = now;
-                if (now - _shrinkSince < IdleShrinkHoldMs) return;
+                if (now - _shrinkSince < IdleShrinkHoldMs || !Fits(scale)) return;
             }
             else
             {
@@ -173,8 +175,9 @@ sealed class FoliageGrassStore
                 return;
             }
 
-            DropAllPages(zones);
-            Replace(scale);
+            bool kept = Resize(scale, zones);
+            Console.WriteLine($"foliage   grass store shrunk to {GrassArenaBytes * (ulong)scale >> 20} MB" +
+                (kept ? "" : " (memory pressure: pages made again)"));
             _grassStoreRefused = 0;
             _lastShrinkAt = now;
             _shrinkSince = 0;
@@ -192,8 +195,7 @@ sealed class FoliageGrassStore
             Console.WriteLine($"foliage   grass store not grown to {GrassArenaBytes * (ulong)scale >> 20} MB: memory budget (VramGuard)");
             return;
         }
-        DropAllPages(zones);
-        Replace(scale);
+        Resize(scale, zones);
         Console.WriteLine($"foliage   grass store grown to {GrassArenaBytes * (ulong)scale >> 20} MB " +
             $"for grass distance x {grassRange / FoliageRenderer.DefaultGrassRange:0.##}");
     }
@@ -214,6 +216,23 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
+    /// Whether a store of <paramref name="scale"/> times the default can take the pages over where they are.
+    /// </summary>
+    bool Fits(int scale) => Store.Fits(GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale);
+
+    /// <summary>
+    /// The store replaced by one of <paramref name="scale"/> times the default: it takes the pages over where they fit (always for a larger one),
+    /// otherwise every page is dropped. Returns whether the pages were kept.
+    /// </summary>
+    bool Resize(int scale, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
+    {
+        bool keep = Fits(scale);
+        if (!keep) DropAllPages(zones);
+        Replace(scale, keep);
+        return keep;
+    }
+
+    /// <summary>
     /// Every page of <paramref name="zones"/> dropped for a new store: their jobs finish unread.
     /// </summary>
     static void DropAllPages(Dictionary<ZoneCoordinate, FoliageZoneState> zones)
@@ -231,13 +250,16 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
-    /// The store replaced by one of <paramref name="scale"/> times the default (the old one disposed after the frames in flight).
+    /// The store replaced by one of <paramref name="scale"/> times the default, taking the old one's pages over when <paramref name="keep"/> (the
+    /// old one disposed after the frames in flight).
     /// </summary>
-    void Replace(int scale)
+    void Replace(int scale, bool keep)
     {
         var old = Store;
         _grassStoreScale = scale;
-        Store = new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale) { Misses = old.Misses };
+        Store = keep
+            ? new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale, old)
+            : new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale) { Misses = old.Misses };
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (GpuProgram is not null && MotionGpuProgram is not null)
@@ -367,7 +389,7 @@ sealed class FoliageGrassStore
         if (Disposing) return;
         foreach (var b in buffers)
         {
-            if (b.Store != Store) continue;
+            if (b.Store?.Current != Store) continue;
             if (b.Slot >= 0) Store.FreeSlot(b.Slot);
             if (!b.Range.IsEmpty) Store.FreeBlades(b.Range);
             b.Slot = -1;
@@ -423,7 +445,7 @@ sealed class FoliageGrassStore
                     {
                         PackBlades(data.AsSpan(start * FoliageGrassField.Stride, count * FoliageGrassField.Stride),
                             packed.AsSpan(0, count * 4), x0, z0, FoliageRenderer.PageSize, pageMinY, pageMaxY);
-                        store.WriteBlades(b.Range, start * FoliageGrassGpu.BladeBytes,
+                        store.Current.WriteBlades(b.Range, start * FoliageGrassGpu.BladeBytes,
                             MemoryMarshal.AsBytes(packed.AsSpan(0, count * 4)));
                     }
                     finally
@@ -448,7 +470,7 @@ sealed class FoliageGrassStore
             {
                 var b = buffers[i];
                 if (b.Slot < 0) continue;
-                store.WriteSlot(b.Slot, new GrassSlot { X0 = x0, Z0 = z0, YMin = pageMinY, YMax = pageMaxY, FirstBlade = b.FirstBlade,
+                store.Current.WriteSlot(b.Slot, new GrassSlot { X0 = x0, Z0 = z0, YMin = pageMinY, YMax = pageMaxY, FirstBlade = b.FirstBlade,
                     Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i, Born = born }, b.Prefixes);
             }
             page.Buffers = buffers;

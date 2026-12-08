@@ -447,9 +447,14 @@ public sealed class BufferArena : IDisposable
     /// </summary>
     readonly List<(ulong Offset, ulong Size)> _free = [];
     /// <summary>
-    /// Guards <see cref="_free"/>.
+    /// Guards <see cref="_free"/> and <see cref="_successor"/>.
     /// </summary>
     readonly object _gate = new();
+    /// <summary>
+    /// The arena that took over this one's ranges (<see cref="BufferArena(IGpuContext, ulong, BufferUse, string, BufferArena)"/>): ranges freed
+    /// here go there.
+    /// </summary>
+    BufferArena? _successor;
 
     /// <summary>
     /// An arena over a new device-local buffer of <paramref name="size"/> bytes, all of it free.
@@ -462,9 +467,51 @@ public sealed class BufferArena : IDisposable
     }
 
     /// <summary>
+    /// An arena over a new buffer of <paramref name="size"/> bytes that takes over <paramref name="from"/>'s ranges where they are: its free list
+    /// cut or extended to the new size (<see cref="Fits"/> must hold), and every range <paramref name="from"/> frees from now on freed here. The
+    /// bytes are the caller's to copy.
+    /// </summary>
+    public BufferArena(IGpuContext ctx, ulong size, BufferUse use, string name, BufferArena from)
+    {
+        this._ctx = ctx;
+        Buffer = DeviceBuffer.Create(ctx, size, use, name);
+        lock (from._gate)
+        {
+            if (!from.FitsLocked(Buffer.Size)) throw new InvalidOperationException($"{name}: ranges in use past {Buffer.Size} bytes");
+            ulong oldSize = from.Buffer.Size;
+            foreach (var (o, s) in from._free)
+                if (o < Buffer.Size) _free.Add((o, Math.Min(s, Buffer.Size - o)));
+            if (Buffer.Size > oldSize)
+            {
+                if (_free.Count > 0 && _free[^1].Offset + _free[^1].Size == oldSize) _free[^1] = (_free[^1].Offset, Buffer.Size - _free[^1].Offset);
+                else _free.Add((oldSize, Buffer.Size - oldSize));
+            }
+            from._successor = this;
+        }
+    }
+
+    /// <summary>
     /// The buffer the ranges are in.
     /// </summary>
     public DeviceBuffer Buffer { get; }
+
+    /// <summary>
+    /// Whether every range in use lies below <paramref name="size"/> bytes (always, for a size not smaller than the buffer): an arena of that
+    /// size can take this one's ranges over where they are. A range freed but not yet back (frames in flight) counts as in use.
+    /// </summary>
+    public bool Fits(ulong size)
+    {
+        lock (_gate) return FitsLocked(size);
+    }
+
+    /// <summary>
+    /// <see cref="Fits"/> under <see cref="_gate"/>.
+    /// </summary>
+    bool FitsLocked(ulong size)
+    {
+        if (size >= Buffer.Size) return true;
+        return _free.Count > 0 && _free[^1].Offset <= size && _free[^1].Offset + _free[^1].Size == Buffer.Size;
+    }
 
     /// <summary>
     /// Bytes not handed out (freed ranges count once their frames have finished).
@@ -511,23 +558,34 @@ public sealed class BufferArena : IDisposable
     /// </summary>
     void Release(ArenaRange range)
     {
+        BufferArena? successor;
         lock (_gate)
         {
-            int i = 0;
-            while (i < _free.Count && _free[i].Offset < range.Offset) i++;
-            _free.Insert(i, (range.Offset, range.Size));
+            successor = _successor;
+            if (successor is null) ReleaseLocked(range);
+        }
+        successor?.Release(range);
+    }
 
-            // Coalesce with the neighbours.
-            if (i + 1 < _free.Count && _free[i].Offset + _free[i].Size == _free[i + 1].Offset)
-            {
-                _free[i] = (_free[i].Offset, _free[i].Size + _free[i + 1].Size);
-                _free.RemoveAt(i + 1);
-            }
-            if (i > 0 && _free[i - 1].Offset + _free[i - 1].Size == _free[i].Offset)
-            {
-                _free[i - 1] = (_free[i - 1].Offset, _free[i - 1].Size + _free[i].Size);
-                _free.RemoveAt(i);
-            }
+    /// <summary>
+    /// <see cref="Release"/> into this arena's free list, under <see cref="_gate"/>.
+    /// </summary>
+    void ReleaseLocked(ArenaRange range)
+    {
+        int i = 0;
+        while (i < _free.Count && _free[i].Offset < range.Offset) i++;
+        _free.Insert(i, (range.Offset, range.Size));
+
+        // Coalesce with the neighbours.
+        if (i + 1 < _free.Count && _free[i].Offset + _free[i].Size == _free[i + 1].Offset)
+        {
+            _free[i] = (_free[i].Offset, _free[i].Size + _free[i + 1].Size);
+            _free.RemoveAt(i + 1);
+        }
+        if (i > 0 && _free[i - 1].Offset + _free[i - 1].Size == _free[i].Offset)
+        {
+            _free[i - 1] = (_free[i - 1].Offset, _free[i - 1].Size + _free[i].Size);
+            _free.RemoveAt(i);
         }
     }
 
