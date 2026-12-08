@@ -36,7 +36,7 @@ sealed class TitleMenu(PlayerInterface player)
     /// The texture names of the menu's surfaces: the card, the katana ornament, the backing plate, the forged buttons, the key chip and the vignette.
     /// </summary>
     const string MenuCard = "meitou:menu:card:v6", MenuCardHover = "meitou:menu:card-hover:v6",
-        MenuKatana = "meitou:menu:katana:v2", MenuPanel = "meitou:menu:panel:v2", MenuPlate = "meitou:menu:plate:v4",
+        MenuKatana = "meitou:menu:katana:v3", MenuPanel = "meitou:menu:panel:v2", MenuPlate = "meitou:menu:plate:v4",
         MenuPlateHover = "meitou:menu:plate-hover:v4", MenuKey = "meitou:menu:key:v5", MenuVignette = "meitou:menu:vignette";
 
     /// <summary>
@@ -252,9 +252,9 @@ sealed class TitleMenu(PlayerInterface player)
                     colour: FormattableString.Invariant($"1 1 1 {hoverAmount}")));
                 if (_katanaAspect > 0)
                 {
-                    float kh = 20 * s;
+                    float kh = 18 * s;
                     float kw = kh * _katanaAspect;
-                    art.Add(Image("MeitouMenuKatana", new(card.X + 14 * s, card.Y - kh + 2 * s, kw, kh), MenuKatana));
+                    art.Add(Image("MeitouMenuKatana", new(card.X + 18 * s, card.Y - kh + 2 * s, kw, kh), MenuKatana));
                 }
 
                 string line = ContinueText();
@@ -430,7 +430,7 @@ sealed class TitleMenu(PlayerInterface player)
         painter.SetImage(MenuCardHover, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1.1f, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
         if (Rendering.Ui.MeitouAtlas.BuildKatanaTexture(uiAtlas, player.UiResources) is { } katanaCrop)
         {
-            painter.SetImage(MenuKatana, LiftKatana(katanaCrop), srgb: false);
+            painter.SetImage(MenuKatana, katanaCrop, srgb: false);
             _katanaAspect = katanaCrop.Width / (float)Math.Max(katanaCrop.Height, 1);
         }
 
@@ -446,25 +446,6 @@ sealed class TitleMenu(PlayerInterface player)
         painter.SetImage(MenuVignette, MenuArt.Vignette(256, 160), srgb: false);
         _menuArtScale = s;
         return true;
-    }
-
-    /// <summary>
-    /// Lifts the dark katana silhouette's warm iron tone so it reads clearly against the dark title vignette.
-    /// </summary>
-    static RgbaImage LiftKatana(RgbaImage src)
-    {
-        var dst = new RgbaImage(src.Width, src.Height);
-        for (int i = 0; i < src.Pixels.Length; i += 4)
-        {
-            byte a = src.Pixels[i + 3];
-            if (a == 0) continue;
-            dst.Pixels[i] = (byte)Math.Clamp((int)(src.Pixels[i] * 2.4f + 42), 0, 255);
-            dst.Pixels[i + 1] = (byte)Math.Clamp((int)(src.Pixels[i + 1] * 2.4f + 34), 0, 255);
-            dst.Pixels[i + 2] = (byte)Math.Clamp((int)(src.Pixels[i + 2] * 2.4f + 26), 0, 255);
-            dst.Pixels[i + 3] = a;
-        }
-
-        return dst;
     }
 
     #region Title logo
