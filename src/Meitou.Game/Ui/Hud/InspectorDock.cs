@@ -201,14 +201,8 @@ internal sealed class InspectorDock
         float y = r.Y + 9f * s;
         float innerW = r.Width - padX * 2f;
 
-        float runDisplay = ConvertSpeed(ext.RunSpeed, player.SpeedUnit);
-        string unitLbl = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
-        string summary = string.Format(CultureInfo.InvariantCulture, "{0} {1}  {2} {3}",
-            Loc.Tr("KO"), (int)MathF.Round(ext.KoPoint), (int)MathF.Round(runDisplay), unitLbl);
-
         var headRow = new UiRect(r.X + padX, y, innerW, 15f * s);
         canvas.Renderer.DrawText(Loc.Tr("Stats & Vitals"), headRow.X, headRow.Y, 12f * s, canvas.Tokens.BrassLight, 0.8f * s, uppercase: true);
-        canvas.DrawRightText(summary, headRow, 12f * s, canvas.Tokens.GreyedBright);
         y += 19f * s;
 
         var extLines = HudPanels.ExtendedLines(lead, player.SpeedUnit);
@@ -234,6 +228,8 @@ internal sealed class InspectorDock
         y += cellH + 7f * s;
 
         // 3-column vitals strip
+        float runDisplay = ConvertSpeed(ext.RunSpeed, player.SpeedUnit);
+        string unitLbl = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
         canvas.Rule(r.X + padX, y, innerW, soft: true);
         y += 5f * s;
         float vColW = (innerW - 20f * s) / 3f;
@@ -369,7 +365,7 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Draws the bottom speed / Advanced stats toggle button with a left-aligned speed readout, an internal vertical divider,
+    /// Draws the bottom speed / Advanced stats toggle button with a left-aligned speed readout,
     /// centered "Advanced stats" label, and the right-aligned vanilla expand icon.
     /// </summary>
     static void DrawAdvancedStatsButton(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect btnR, float s, bool dropDown)
@@ -389,11 +385,6 @@ internal sealed class InspectorDock
         float speedW = canvas.Renderer.MeasureText(speedText, fontPx);
         canvas.Renderer.DrawText(speedText, speedX, textY, fontPx, textCol);
 
-        float divW = MathF.Max(1f, MathF.Round(s));
-        float divX = speedX + speedW + 6f * s;
-        float divInsetY = 4f * s;
-        canvas.Renderer.Rect(new UiRect(divX, drawR.Y + divInsetY, divW, drawR.Height - divInsetY * 2f), canvas.Tokens.PlateRim);
-
         float iconH = 15f * s;
         float iconW = iconH * (37f / 36f);
         float iconX = drawR.X + drawR.Width - marginX - iconW;
@@ -411,7 +402,7 @@ internal sealed class InspectorDock
         else
             canvas.DrawCenteredText(pointDown ? "v" : "^", iconR, fontPx, textCol);
 
-        float labelAreaX = divX + divW + 4f * s;
+        float labelAreaX = speedX + speedW + 6f * s;
         float labelAreaW = MathF.Max(10f, iconX - 4f * s - labelAreaX);
         string label = canvas.Renderer.FitText(Loc.Tr("Advanced stats"), labelAreaW, fontPx);
         float labelW = canvas.Renderer.MeasureText(label, fontPx);

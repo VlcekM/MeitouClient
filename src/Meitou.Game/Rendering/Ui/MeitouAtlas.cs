@@ -524,10 +524,10 @@ internal sealed class MeitouAtlas : IDisposable
     /// Extracts ONLY the katana silhouette sitting on top of <c>Kenshi_NamePanelSkin</c> (<c>x=218..320, y=1..18</c> inside <c>0, 580, 330, 65</c>),
     /// excluding the wide horizontal border bar at <c>y &gt;= 19</c> so the katana renders crisp and unsquished.
     /// </summary>
-    static RgbaImage? BuildKatanaTexture(RgbaImage atlas, MyGuiResources resources)
+    internal static RgbaImage? BuildKatanaTexture(RgbaImage atlas, MyGuiResources? resources)
     {
         UiRect src = new(0, 580, 330, 65);
-        if (resources.Skins.TryGetValue("Kenshi_NamePanelSkin", out var skin))
+        if (resources is not null && resources.Skins.TryGetValue("Kenshi_NamePanelSkin", out var skin))
         {
             foreach (var part in skin.Parts)
             {
