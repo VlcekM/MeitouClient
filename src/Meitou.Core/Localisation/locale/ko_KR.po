@@ -6745,3 +6745,9 @@ msgstr "모드 침대에서 침대 방향으로 눕기"
 
 msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
 msgstr "모드가 기본 침대를 복사해 만든 침대(Town Furniture Variety의 침대 등)에서 자는 캐릭터는 기본 침대처럼 매트리스를 따라 눕습니다. 게임에서는 복사본이 기본 침대의 취침 위치를 잃었기 때문에 복사본의 한가운데에 눕혀져 침대 발치 쪽에 가로로 눕습니다."
+
+msgid "Dock left"
+msgstr "왼쪽에 고정"
+
+msgid "Dock right"
+msgstr "오른쪽에 고정"

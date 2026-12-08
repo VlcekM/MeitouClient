@@ -17,12 +17,7 @@ sealed class SettingsWindow(SettingsMenu menu)
     /// <summary>
     /// The minimized bar's width and height, in the menu's units.
     /// </summary>
-    const float MinimizedWidth = 280, MinimizedHeight = 36;
-
-    /// <summary>
-    /// The full window's header bar's height, in the menu's units.
-    /// </summary>
-    const float HeaderHeight = 44;
+    const float MinimizedWidth = 240, MinimizedHeight = 30;
 
     /// <summary>
     /// Seconds between two title-bar presses to count as a double-click (re-centre when expanded, restore when minimized).
@@ -58,6 +53,16 @@ sealed class SettingsWindow(SettingsMenu menu)
     /// Whether the settings window is collapsed to its floating title bar (world unpaused and input passes around it).
     /// </summary>
     internal bool Minimized { get; private set; }
+
+    /// <summary>
+    /// Whether the docked Graphics panel sits on the right edge of the screen instead of the left.
+    /// </summary>
+    internal bool DockRight { get; private set; }
+
+    /// <summary>
+    /// Switches the docked Graphics panel between the left and right edges of the screen.
+    /// </summary>
+    internal void ToggleDockSide() => DockRight = !DockRight;
 
     /// <summary>
     /// Whether the title bar is being dragged now.
@@ -138,8 +143,10 @@ sealed class SettingsWindow(SettingsMenu menu)
         float dock = menu.Dock;
         if (!Minimized && dock <= 0.001f && scale > 0) _offset = new((freeX - centerX) / scale, (freeY - centerY) / scale);
 
-        float dockMargin = MathF.Round(14 * scale);
-        float dockX = Math.Clamp(dockMargin, 0, Math.Max(0, width - w));
+        float dockMargin = MathF.Round(12 * scale);
+        float leftDockX = Math.Clamp(dockMargin, 0, Math.Max(0, width - w));
+        float rightDockX = Math.Clamp(width - w - dockMargin, 0, Math.Max(0, width - w));
+        float dockX = leftDockX + (rightDockX - leftDockX) * menu.DockSide;
         float dockY = Math.Clamp(dockMargin, 0, Math.Max(0, height - h));
         float x = freeX + (dockX - freeX) * dock;
         float y = freeY + (dockY - freeY) * dock;
@@ -163,7 +170,7 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         if (menu.GraphicsDocked) return false;
 
-        var bar = Minimized ? MinimizedBounds : menu.Canvas.R(0, 0, menu.WindowWidth, HeaderHeight);
+        var bar = Minimized ? MinimizedBounds : menu.Canvas.R(0, 0, menu.WindowWidth, SettingsMenu.HeaderHeight);
         if (!bar.Contains(at.X, at.Y)) return false;
 
         long now = Stopwatch.GetTimestamp();
@@ -207,11 +214,23 @@ sealed class SettingsWindow(SettingsMenu menu)
     #region Drawing
 
     /// <summary>
-    /// The compact opacity slider and the minimize button in the full window's header bar.
+    /// Logical X and width of the header search box, smoothly narrowing while the panel is docked on Graphics.
+    /// </summary>
+    internal (float X, float Width) SearchBoxSlot()
+    {
+        float dock = menu.Dock;
+        float searchW = 220 - 84 * dock;
+        float rightEdge = menu.WindowWidth - 64 - 28 * dock - 6;
+        return (rightEdge - searchW, searchW);
+    }
+
+    /// <summary>
+    /// The compact opacity slider, dock-side toggle (when docked on Graphics) and minimize button in the full window's header bar.
     /// </summary>
     internal void DrawHeaderControls()
     {
         DrawHeaderOpacity();
+        if (menu.Dock > 0.01f) DrawDockSideButton();
         DrawMinimizeButton();
     }
 
@@ -222,23 +241,64 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         var canvas = menu.Canvas;
         var slider = OpacitySlider;
-        float w = menu.WindowWidth;
+        float dock = menu.Dock;
+        var (searchX, _) = SearchBoxSlot();
 
-        canvas.Text("Opacity", canvas.R(w - 566, 10, 58, 24), 11, SettingsCanvas.MutedInk, "Right VCenter");
+        float pctW = 32;
+        float pctX = searchX - 8 - pctW;
+        float trackW = 72 - 18 * dock;
+        float trackX = pctX - 4 - trackW;
+        float labelW = 48;
+        float labelX = trackX - 6 - labelW;
 
-        var track = canvas.R(w - 500, 21, 82, 4);
+        canvas.Text("Opacity", canvas.R(labelX, 7, labelW, 22), 10.5f, SettingsCanvas.MutedInk, "Right VCenter");
+
+        var track = canvas.R(trackX, 16, trackW, 4);
         canvas.Rect(track, new(10 / 255f, 8 / 255f, 7 / 255f, 0.90f));
         canvas.Rect(track with { Width = track.Width * slider.Fraction }, SettingsCanvas.LightInk with { W = 0.72f });
 
-        var knob = new UiRect(track.X + slider.Fraction * track.Width - 4 * menu.Scale, track.Y - 4 * menu.Scale,
-            8 * menu.Scale, 12 * menu.Scale);
+        var knob = new UiRect(track.X + slider.Fraction * track.Width - 3 * menu.Scale, track.Y - 3 * menu.Scale,
+            6 * menu.Scale, 10 * menu.Scale);
         canvas.Rect(knob, SettingsCanvas.LightInk);
 
         string percent = ((int)MathF.Round(Opacity * 100)).ToString(CultureInfo.InvariantCulture) + "%";
-        canvas.Text(percent, canvas.R(w - 414, 10, 40, 24), 11, SettingsCanvas.MainInk, "Right VCenter", translate: false);
+        canvas.Text(percent, canvas.R(pctX, 7, pctW, 22), 10.5f, SettingsCanvas.MainInk, "Right VCenter", translate: false);
 
-        var hit = canvas.R(w - 506, 10, 94, 24);
+        var hit = canvas.R(trackX - 4, 7, trackW + 8, 22);
         menu.Hits.Add(new(hit, () => { }, slider, track, "Opacity"));
+    }
+
+    /// <summary>
+    /// The dock-side toggle button in the header bar (shown while Graphics is docked), switching between left and right screen edges.
+    /// </summary>
+    void DrawDockSideButton()
+    {
+        var canvas = menu.Canvas;
+        float s = menu.Scale;
+        int start = menu.Controls.Count;
+        var at = canvas.R(menu.WindowWidth - 92, 6, 24, 24);
+        bool interactive = menu.GraphicsDocked;
+        bool hovered = interactive && at.Contains(menu.Pointer.X, menu.Pointer.Y);
+
+        canvas.Surface(at, "button", hovered && menu.PointerDown, hovered);
+
+        float boxW = MathF.Round(12 * s), boxH = MathF.Round(9 * s);
+        float border = MathF.Max(1, MathF.Round(1.2f * s));
+        var box = new UiRect(MathF.Round(at.X + (at.Width - boxW) / 2), MathF.Round(at.Y + (at.Height - boxH) / 2), boxW, boxH);
+        var ink = hovered ? SettingsCanvas.LightInk : SettingsCanvas.MainInk;
+
+        canvas.Rect(box with { Height = border }, ink);
+        canvas.Rect(box with { Y = box.Y + box.Height - border, Height = border }, ink);
+        canvas.Rect(box with { Width = border }, ink);
+        canvas.Rect(box with { X = box.X + box.Width - border, Width = border }, ink);
+
+        // Filled bar on the target side the button will dock to (right when currently left, left when currently right).
+        float barW = MathF.Max(2, MathF.Round(4 * s));
+        float barX = DockRight ? box.X + border : box.X + box.Width - border - barW;
+        canvas.Rect(new(barX, box.Y + border, barW, MathF.Max(1, box.Height - border * 2)), hovered ? SettingsCanvas.Brass : ink);
+
+        menu.Motion.Opacity(start, menu.Dock);
+        if (interactive) menu.Hits.Add(new(at, ToggleDockSide, Label: DockRight ? "Dock left" : "Dock right"));
     }
 
     /// <summary>
@@ -247,12 +307,12 @@ sealed class SettingsWindow(SettingsMenu menu)
     void DrawMinimizeButton()
     {
         var canvas = menu.Canvas;
-        var at = canvas.R(menu.WindowWidth - 90, 6, 31, 32);
+        var at = canvas.R(menu.WindowWidth - 64, 6, 24, 24);
         bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y);
 
         canvas.Surface(at, "button", hovered && menu.PointerDown, hovered);
 
-        float lineW = MathF.Round(13 * menu.Scale), lineH = MathF.Max(2, MathF.Round(2 * menu.Scale));
+        float lineW = MathF.Round(10 * menu.Scale), lineH = MathF.Max(2, MathF.Round(2 * menu.Scale));
         var line = new UiRect(MathF.Round(at.X + (at.Width - lineW) / 2), MathF.Round(at.Y + at.Height * 0.62f), lineW, lineH);
         canvas.Rect(line, hovered ? SettingsCanvas.LightInk : SettingsCanvas.MainInk);
 
@@ -288,12 +348,12 @@ sealed class SettingsWindow(SettingsMenu menu)
             canvas.Rect(bar with { X = bar.X + bar.Width - border, Width = border }, edge);
         }
 
-        canvas.Text("Settings", new(bar.X + 14 * s, bar.Y + 2 * s, bar.Width - 86 * s, bar.Height - 4 * s), 16, SettingsCanvas.LightInk);
+        canvas.Text("Settings", new(bar.X + 12 * s, bar.Y + 2 * s, bar.Width - 72 * s, bar.Height - 4 * s), 13.5f, SettingsCanvas.LightInk);
 
-        var restore = new UiRect(MathF.Round(bar.X + bar.Width - 68 * s), MathF.Round(bar.Y + 4 * s), MathF.Round(28 * s), MathF.Round(28 * s));
+        var restore = new UiRect(MathF.Round(bar.X + bar.Width - 56 * s), MathF.Round(bar.Y + 3 * s), MathF.Round(24 * s), MathF.Round(24 * s));
         DrawRestoreButton(restore);
 
-        var close = new UiRect(MathF.Round(bar.X + bar.Width - 34 * s), MathF.Round(bar.Y + 4 * s), MathF.Round(28 * s), MathF.Round(28 * s));
+        var close = new UiRect(MathF.Round(bar.X + bar.Width - 28 * s), MathF.Round(bar.Y + 3 * s), MathF.Round(24 * s), MathF.Round(24 * s));
         menu.Controls.Add(new("settings-close", "Button", close, "", "settings:close", "Kenshi_CloseButtonSkin", true,
             new Dictionary<string, string>(), Vector4.Zero));
         menu.Hits.Add(new(close, () => menu.Visible = false, Label: "Close"));

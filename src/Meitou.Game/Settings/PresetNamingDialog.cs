@@ -48,27 +48,28 @@ sealed class PresetNamingDialog(SettingsMenu menu)
     {
         menu.Hits.Clear();
         menu.Canvas.Rect(menu.Bounds, new(8 / 255f, 6 / 255f, 5 / 255f, 0.8f));
-        float dx = (menu.WindowWidth - 540) / 2, dy = (menu.WindowHeight - 236) / 2;
-        menu.Canvas.Surface(menu.Canvas.R(dx, dy, 540, 236), "window");
-        menu.Canvas.Text("Save as a new preset", menu.Canvas.R(dx + 26, dy + 14, 488, 30), 20, SettingsCanvas.LightInk);
-        menu.Canvas.Text("Name", menu.Canvas.R(dx + 26, dy + 52, 488, 18), 12, SettingsCanvas.MainInk);
-        var box = menu.Canvas.R(dx + 26, dy + 72, 488, 32);
+        float dw = Math.Min(460, menu.WindowWidth - 32), dh = 204;
+        float dx = (menu.WindowWidth - dw) / 2, dy = (menu.WindowHeight - dh) / 2;
+        menu.Canvas.Surface(menu.Canvas.R(dx, dy, dw, dh), "window");
+        menu.Canvas.Text("Save as a new preset", menu.Canvas.R(dx + 20, dy + 12, dw - 40, 26), 16, SettingsCanvas.LightInk);
+        menu.Canvas.Text("Name", menu.Canvas.R(dx + 20, dy + 44, dw - 40, 16), 11, SettingsCanvas.MainInk);
+        var box = menu.Canvas.R(dx + 20, dy + 62, dw - 40, 26);
         menu.Canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
         menu.Canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale }, SettingsCanvas.Brass with { W = 0.6f });
-        var editAt = box with { X = box.X + 8 * menu.Scale, Width = box.Width - 16 * menu.Scale };
+        var editAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - 14 * menu.Scale };
         menu.Controls.Add(new("settings-name", "EditBox", editAt, _nameText, "", "", true,
             new Dictionary<string, string>
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = ((int)MathF.Round(15 * menu.Scale)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["FontPixels"] = ((int)MathF.Round(13 * menu.Scale)).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _nameText.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["SelectionStart"] = "0",
                 ["SelectionLength"] = "0",
             }, Vector4.Zero, SettingsCanvas.LightInk, Pickable: false));
-        menu.Canvas.Text(LookSummary(), menu.Canvas.R(dx + 26, dy + 112, 488, 40), 12, SettingsCanvas.MutedInk, "Left Top", wrap: true);
-        menu.Canvas.Button("Cancel", menu.Canvas.R(dx + 210, dy + 188, 138, 32), () => Open = false);
-        menu.Canvas.Button("Save preset", menu.Canvas.R(dx + 360, dy + 188, 154, 32), Finish, primary: true);
+        menu.Canvas.Text(LookSummary(), menu.Canvas.R(dx + 20, dy + 96, dw - 40, 38), 11, SettingsCanvas.MutedInk, "Left Top", wrap: true);
+        menu.Canvas.Button("Cancel", menu.Canvas.R(dx + dw - 266, dy + dh - 40, 114, 26), () => Open = false);
+        menu.Canvas.Button("Save preset", menu.Canvas.R(dx + dw - 144, dy + dh - 40, 124, 26), Finish, primary: true);
     }
 
     /// <summary>

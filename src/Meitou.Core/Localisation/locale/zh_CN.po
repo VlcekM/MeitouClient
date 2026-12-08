@@ -7569,3 +7569,9 @@ msgstr "模组床上的睡眠者顺着床躺"
 
 msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
 msgstr "在模组从基础“床”复制出来的床（例如 Town Furniture Variety 的床）上睡觉的角色，会像在基础床上一样顺着床垫躺下。游戏会把他放在副本的正中，因为副本丢失了基础床的睡眠位置，所以他会横躺在床尾。"
+
+msgid "Dock left"
+msgstr "停靠在左侧"
+
+msgid "Dock right"
+msgstr "停靠在右侧"

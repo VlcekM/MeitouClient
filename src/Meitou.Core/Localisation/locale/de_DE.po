@@ -6748,3 +6748,9 @@ msgstr "Schläfer liegen längs in Mod-Betten"
 
 msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
 msgstr "Eine Figur, die in einem Bett schläft, das ein Mod vom Basis-Bett kopiert hat, etwa aus Town Furniture Variety, liegt wie im Basis-Bett längs auf der Matratze. Das Spiel legt sie in die Mitte der Kopie, weil dieser die Schlafplätze des Basis-Betts fehlen, sodass sie quer am Fußende liegt."
+
+msgid "Dock left"
+msgstr "Links andocken"
+
+msgid "Dock right"
+msgstr "Rechts andocken"

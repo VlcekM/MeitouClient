@@ -9,10 +9,10 @@ namespace Meitou.Game.Settings;
 sealed class MenuMotion(SettingsMenu menu)
 {
     /// <summary>
-    /// The window's open progress (0..1), the page's fade-in progress (0..1), the left-dock progress for Graphics (0..1) and the frame's seconds
-    /// (at most 0.05).
+    /// The window's open progress (0..1), the page's fade-in progress (0..1), the dock progress for Graphics (0..1), the left-to-right dock side
+    /// progress (0..1) and the frame's seconds (at most 0.05).
     /// </summary>
-    internal float MenuProgress, ContentProgress, DockProgress, FrameDelta;
+    internal float MenuProgress, ContentProgress, DockProgress, DockSideProgress, FrameDelta;
 
     /// <summary>
     /// The Stopwatch timestamp of the last frame; 0 before the first.
@@ -53,6 +53,15 @@ sealed class MenuMotion(SettingsMenu menu)
             DockProgress = dockTarget > DockProgress
                 ? Math.Min(1f, DockProgress + step)
                 : Math.Max(0f, DockProgress - step);
+        }
+
+        float sideTarget = menu.Window.DockRight ? 1f : 0f;
+        if (DockSideProgress != sideTarget)
+        {
+            float step = FrameDelta / 0.22f;
+            DockSideProgress = sideTarget > DockSideProgress
+                ? Math.Min(1f, DockSideProgress + step)
+                : Math.Max(0f, DockSideProgress - step);
         }
 
         if (!menu.MenuOpen && MenuProgress == 0)
