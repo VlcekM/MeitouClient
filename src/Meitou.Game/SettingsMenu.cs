@@ -2106,7 +2106,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     void PlaceWindow(int width, int height)
     {
         float fullScale = Math.Max(0.35f, Math.Min(height / 1020f, width / 1400f));
-        float dockScale = Math.Max(0.35f, Math.Min(height / 1060f, (width * 0.31f) / DockedWidth));
+        float dockScale = Math.Max(0.35f, Math.Min(fullScale, (width * 0.34f) / DockedWidth));
         float dock = Dock;
         Scale = fullScale + (dockScale - fullScale) * dock;
         float targetDockHeight = Math.Clamp((height - 24f) / Math.Max(0.35f, dockScale), FullHeight, 1140f);
@@ -2152,9 +2152,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (dock > 0.01f)
         {
             int backStart = Controls.Count;
-            var backR = Canvas.R(12, 7, 74, 22);
+            var backR = Canvas.R(12, 7, 82, 22);
             Canvas.Button("Settings", backR, () => Navigate(_lastNonGraphicsPage), prefix: "< ");
-            Canvas.Text("Graphics", Canvas.R(92, 4, 80, 28), 15.5f, SettingsCanvas.LightInk);
+            Canvas.Text("Graphics", Canvas.R(100, 4, 100, 28), 16, SettingsCanvas.LightInk);
             Motion.Opacity(backStart, dock);
         }
 

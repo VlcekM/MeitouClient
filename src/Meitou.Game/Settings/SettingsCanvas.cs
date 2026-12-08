@@ -93,9 +93,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
     const float PictureWidth = 560, PictureHeight = 72, PictureGap = 6;
 
     /// <summary>
+    /// Uniform +1 pt readability boost applied across all settings text, measurement, and edit controls.
+    /// </summary>
+    const float FontBoost = 1f;
+
+    /// <summary>
     /// The width of a row's tag ("Restart to apply").
     /// </summary>
-    const float TagWidth = 94;
+    const float TagWidth = 104;
 
     /// <summary>
     /// The Meitou UI mode is on.
@@ -135,6 +140,16 @@ sealed class SettingsCanvas(SettingsMenu menu)
         menu.Controls.Add(new("settings-fill", "Panel", at, "", "", "", true, new Dictionary<string, string>(), colour, Clip: clip, Pickable: false));
 
     /// <summary>
+    /// Effective pixel size for a logical settings font <paramref name="size"/> (with <see cref="FontBoost"/>).
+    /// </summary>
+    internal int FontPixels(float size) => (int)MathF.Round((size + FontBoost) * menu.Scale);
+
+    /// <summary>
+    /// Effective text scale factor for a logical settings font <paramref name="size"/> (with <see cref="FontBoost"/>).
+    /// </summary>
+    internal float FontTextScale(float size) => (size + FontBoost) * menu.Scale / 16;
+
+    /// <summary>
     /// A text box in the standard font at <paramref name="size"/> units (translated unless <paramref name="translate"/> is false).
     /// </summary>
     internal void Text(string caption, UiRect at, float size = 16, Vector4? colour = null, string align = "Left VCenter", UiRect? clip = null,
@@ -145,11 +160,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
         {
             ["TextAlign"] = align,
             ["FontName"] = "Kenshi_StandardFont",
-            ["FontPixels"] = ((int)MathF.Round(size * menu.Scale)).ToString(CultureInfo.InvariantCulture),
+            ["FontPixels"] = FontPixels(size).ToString(CultureInfo.InvariantCulture),
         };
         if (wrap) properties["WordWrap"] = "true";
         menu.Controls.Add(new("settings-text", "TextBox", at, caption, "", "", true, properties, Vector4.Zero, colour ?? MainInk, Clip: clip,
-            Pickable: false, TextScale: size * menu.Scale / 16));
+            Pickable: false, TextScale: FontTextScale(size)));
     }
 
     /// <summary>
@@ -336,11 +351,12 @@ sealed class SettingsCanvas(SettingsMenu menu)
     internal float TextHeight(string text, float width, float size)
     {
         if (text.Length == 0) return 0;
-        int px = (int)MathF.Round(size * menu.Scale);
-        var key = (text, (int)width, (int)size, textViewportHeight: TextViewportHeight, (int)MathF.Round(menu.Scale * 1000), Loc.Language.Code);
+        int px = FontPixels(size);
+        var key = (text, (int)width, (int)MathF.Round((size + FontBoost) * 10), textViewportHeight: TextViewportHeight,
+            (int)MathF.Round(menu.Scale * 1000), Loc.Language.Code);
         if (_textHeights.TryGetValue(key, out float cached)) return cached;
-        if (menu.Player.SettingsPainter is not { } painter) return size * 1.25f;
-        var pixels = painter.MeasurePixelText(text, MathF.Round(width * menu.Scale), Math.Clamp(px, 8, 96), size * menu.Scale / 16);
+        if (menu.Player.SettingsPainter is not { } painter) return (size + FontBoost) * 1.25f;
+        var pixels = painter.MeasurePixelText(text, MathF.Round(width * menu.Scale), Math.Clamp(px, 8, 96), FontTextScale(size));
         float measured = pixels.Height / menu.Scale;
         _textHeights[key] = measured;
         return measured;
@@ -384,8 +400,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         float right = menu.ContentWidth - CardPadX;
         float top = SettingsMenu.TitleTop + 3;
-        PaperFoldButton("Collapse all", C(right - 180, top, 92, 18), collapse, down: false);
-        PaperFoldButton("Expand all", C(right - 84, top, 84, 18), expand, down: true);
+        PaperFoldButton("Collapse all", C(right - 192, top, 98, 18), collapse, down: false);
+        PaperFoldButton("Expand all", C(right - 90, top, 90, 18), expand, down: true);
     }
 
     /// <summary>
@@ -566,7 +582,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         if (entry.Tag is not { } tag) return 0;
 
-        var plate = C(CardPadX + LabelColumnWidth - TagWidth, y + 3, TagWidth, 15);
+        var plate = C(CardPadX + LabelColumnWidth - TagWidth, y + 3, TagWidth, 16);
         Rect(plate, entry.TagHot ? Brass : Brass with { W = 0.16f }, menu.Viewport);
         if (!entry.TagHot) Rect(plate with { Height = menu.Scale }, Brass with { W = 0.5f }, menu.Viewport);
 
@@ -582,7 +598,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         if (entry is { Changed: true, Reset: { } reset })
         {
-            var link = C(CardPadX + LabelColumnWidth - 48, y + 16, 48, 14);
+            var link = C(CardPadX + LabelColumnWidth - 48, y + 17, 48, 15);
             bool over = link.Contains(menu.Pointer.X, menu.Pointer.Y) && menu.Viewport.Contains(menu.Pointer.X, menu.Pointer.Y);
             Text("Reset", link, 10, over ? LightInk : Brass, "Right VCenter", menu.Viewport);
             Rect(new(link.X + link.Width - 28 * menu.Scale, link.Y + link.Height - menu.Scale, 28 * menu.Scale, menu.Scale),
@@ -613,7 +629,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         float innerRight = menu.ContentWidth - CardPadX;
         float seg2W = Compact ? 132 : 156;
-        float segWideW = Compact ? 184 : 210;
+        float segWideW = Compact ? 192 : 218;
 
         if (entry.Toggle is { Remaster: true, Optional: false } remaster)
         {
@@ -720,7 +736,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = ((int)MathF.Round(11.5f * menu.Scale)).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = FontPixels(11.5f).ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = field.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = field.SelectionLength.ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = field.Caret.ToString(CultureInfo.InvariantCulture),
@@ -817,7 +833,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
                 ["Focused"] = "true",
                 ["Numeric"] = "true",
                 ["TextAlign"] = "Right VCenter",
-                ["FontPixels"] = ((int)MathF.Round(11 * menu.Scale)).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = FontPixels(11).ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = menu.Number.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = menu.Number.SelectionLength.ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = menu.Number.Caret.ToString(CultureInfo.InvariantCulture),
@@ -981,8 +997,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
             new Dictionary<string, string>
             {
                 ["WordWrap"] = "true",
-                ["FontPixels"] = ((int)MathF.Round(12.5f * menu.Scale)).ToString(CultureInfo.InvariantCulture),
-            }, Vector4.Zero, MainInk, Pickable: false, TextScale: 12.5f * menu.Scale / 16));
+                ["FontPixels"] = FontPixels(12.5f).ToString(CultureInfo.InvariantCulture),
+            }, Vector4.Zero, MainInk, Pickable: false, TextScale: FontTextScale(12.5f)));
         Button("Cancel", R(mx + mw - 266, my + mh - 42, 114, 26), cancel);
         if (confirm is not null) Button("Confirm", R(mx + mw - 144, my + mh - 42, 124, 26), confirm, primary: true);
     }

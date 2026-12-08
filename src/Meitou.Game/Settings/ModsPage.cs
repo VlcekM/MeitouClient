@@ -318,7 +318,7 @@ sealed class ModsPage(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = ((int)MathF.Round(11.5f * menu.Scale)).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = menu.Canvas.FontPixels(11.5f).ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _filter.Caret.ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = _filter.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = _filter.SelectionLength.ToString(CultureInfo.InvariantCulture),

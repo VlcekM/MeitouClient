@@ -301,7 +301,7 @@ sealed class SettingsSearch(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = ((int)MathF.Round(11 * menu.Scale)).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = menu.Canvas.FontPixels(11).ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _field.Caret.ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = _field.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = _field.SelectionLength.ToString(CultureInfo.InvariantCulture),

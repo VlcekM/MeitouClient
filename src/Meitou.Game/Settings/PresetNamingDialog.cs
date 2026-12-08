@@ -62,7 +62,7 @@ sealed class PresetNamingDialog(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = ((int)MathF.Round(13 * menu.Scale)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["FontPixels"] = menu.Canvas.FontPixels(13).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _nameText.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["SelectionStart"] = "0",
                 ["SelectionLength"] = "0",
