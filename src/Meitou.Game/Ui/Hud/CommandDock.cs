@@ -225,22 +225,34 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws the worn parchment <c>Cats &amp; Clock</c> card (<c>c.58,807</c> left, <c>DAY N</c> + <c>HH:MM</c> right).
+    /// Draws the worn parchment <c>Cats &amp; Clock</c> card (<c>c.58,807</c> left, <c>DAY N</c> and <c>HH:MM</c> right).
     /// </summary>
     static void DrawCatsClockCard(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         canvas.PaperCard(r);
-        float padX = 12f * s;
-        string cats = "c." + player.Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture);
-        canvas.Renderer.DrawText(cats, r.X + padX, r.Y + (r.Height - canvas.Renderer.LineHeight(15f * s)) * 0.5f,
-            15f * s, canvas.Tokens.Secondary);
+        float padX = 10f * s;
+        float clockPx = 13f * s;
+        float clockGap = 8f * s;
 
         string dayText = Loc.Tr("Day {1}", player.Session.Clock.Day);
         string timeText = player.Session.Clock.TimeText;
-        var dayR = new UiRect(r.X + padX, r.Y + 5f * s, r.Width - padX * 2f, 14f * s);
-        var timeR = new UiRect(r.X + padX, r.Y + 19f * s, r.Width - padX * 2f, 14f * s);
-        canvas.DrawRightText(dayText, dayR, 12f * s, canvas.Tokens.Secondary, 0.5f * s, uppercase: true);
-        canvas.DrawRightText(timeText, timeR, 13f * s, canvas.Tokens.Secondary);
+        float timeW = canvas.Renderer.MeasureText(timeText, clockPx);
+        float dayW = canvas.Renderer.MeasureText(dayText, clockPx, 0.4f * s, uppercase: true);
+
+        float rightEdge = r.X + r.Width - padX;
+        float timeX = rightEdge - timeW;
+        float dayX = timeX - clockGap - dayW;
+        float clockY = r.Y + (r.Height - canvas.Renderer.LineHeight(clockPx)) * 0.5f;
+
+        canvas.Renderer.DrawText(dayText, dayX, clockY, clockPx, canvas.Tokens.Secondary, 0.4f * s, uppercase: true);
+        canvas.Renderer.DrawText(timeText, timeX, clockY, clockPx, canvas.Tokens.Secondary);
+
+        float catsPx = 15f * s;
+        float catsMaxW = MathF.Max(0f, dayX - (r.X + padX) - clockGap);
+        string cats = canvas.Renderer.FitText("c." + player.Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture),
+            catsMaxW, catsPx);
+        float catsY = r.Y + (r.Height - canvas.Renderer.LineHeight(catsPx)) * 0.5f;
+        canvas.Renderer.DrawText(cats, r.X + padX, catsY, catsPx, canvas.Tokens.Secondary);
     }
 
     /// <summary>
