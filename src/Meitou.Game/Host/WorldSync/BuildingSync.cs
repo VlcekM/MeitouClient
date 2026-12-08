@@ -157,9 +157,14 @@ sealed class BuildingSync(GameHost host)
     {
         if (host.Nav is null || host.Scene.Database is not { } db) return;
 
+        UpdateNavFoliageTowns(host.Nav, db, snapshot);
         host.ActiveFoliage?.SetPlayerTowns(host.Nav.Runtime.FoliageTowns);
+    }
+
+    void UpdateNavFoliageTowns(Simulation.Navigation.NavSystem nav, Meitou.Data.GameDatabase db, WorldSnapshot snapshot)
+    {
         int player = host.Session.World.Player.Faction;
-        var key = (host.Nav, db, db.Version, player);
+        var key = (nav, db, db.Version, player);
         bool sameKey = key == _foliageKey;
         if (sameKey && ReferenceEquals(snapshot.Outposts, _foliageOutposts)) return;
 
@@ -168,8 +173,7 @@ sealed class BuildingSync(GameHost host)
         if (sameTowns) return;
 
         float range = FoliageWorld.OutpostRange(db);
-        host.Nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, o.Owner == player))]);
-        host.ActiveFoliage?.SetPlayerTowns(host.Nav.Runtime.FoliageTowns);
+        nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, o.Owner == player))]);
     }
 
     /// <summary>
