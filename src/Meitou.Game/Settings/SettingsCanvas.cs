@@ -93,14 +93,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
     const float PictureWidth = 560, PictureHeight = 72, PictureGap = 6;
 
     /// <summary>
-    /// Uniform +1 pt readability boost applied across all settings text, measurement, and edit controls.
+    /// Uniform +2 pt readability boost applied across all settings text, measurement, and edit controls.
     /// </summary>
-    const float FontBoost = 1f;
+    const float FontBoost = 2f;
 
     /// <summary>
     /// The width of a row's tag ("Restart to apply").
     /// </summary>
-    const float TagWidth = 104;
+    const float TagWidth = 112;
 
     /// <summary>
     /// The Meitou UI mode is on.
@@ -400,8 +400,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         float right = menu.ContentWidth - CardPadX;
         float top = SettingsMenu.TitleTop + 3;
-        PaperFoldButton("Collapse all", C(right - 192, top, 98, 18), collapse, down: false);
-        PaperFoldButton("Expand all", C(right - 90, top, 90, 18), expand, down: true);
+        PaperFoldButton("Collapse all", C(right - 204, top, 104, 18), collapse, down: false);
+        PaperFoldButton("Expand all", C(right - 96, top, 96, 18), expand, down: true);
     }
 
     /// <summary>

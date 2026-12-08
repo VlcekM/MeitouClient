@@ -35,15 +35,15 @@ sealed class TitleMenu(PlayerInterface player)
     /// <summary>
     /// The texture names of the menu's surfaces: the card, the backing plate, the forged buttons, the key chip and the vignette.
     /// </summary>
-    const string MenuCard = "meitou:menu:card:v3", MenuCardHover = "meitou:menu:card-hover:v3",
-        MenuPanel = "meitou:menu:panel:v2", MenuPlate = "meitou:menu:plate:v3",
-        MenuPlateHover = "meitou:menu:plate-hover:v3", MenuKey = "meitou:menu:key:v2", MenuVignette = "meitou:menu:vignette";
+    const string MenuCard = "meitou:menu:card:v4", MenuCardHover = "meitou:menu:card-hover:v4",
+        MenuPanel = "meitou:menu:panel:v2", MenuPlate = "meitou:menu:plate:v4",
+        MenuPlateHover = "meitou:menu:plate-hover:v4", MenuKey = "meitou:menu:key:v3", MenuVignette = "meitou:menu:vignette";
 
     /// <summary>
     /// The kit's numbers at 1600×900.
     /// </summary>
-    const float MenuLeft = 56, MenuBottom = 36, MenuWidth = 320, MenuButton = 38, MenuGap = 5, MenuExitGap = 10,
-        MenuCardGap = 8, MenuCardHeight = 76, MenuShadow = 9, MenuPanelPad = 8;
+    const float MenuLeft = 48, MenuBottom = 32, MenuWidth = 286, MenuButton = 31, MenuGap = 3, MenuExitGap = 6,
+        MenuCardGap = 5, MenuCardHeight = 64, MenuShadow = 8, MenuPanelPad = 6;
 
     /// <summary>
     /// The title's buttons and the catalog messages their captions are (FUN_140918ef0, upper-cased).
@@ -249,12 +249,12 @@ sealed class TitleMenu(PlayerInterface player)
                 var paperInk = PaperInk.On(player);
                 bool darkPaper = paperInk.X > 0.5f;
                 var metaInk = darkPaper ? paperInk with { W = 0.78f } : InkTitle;
-                art.Add(Text("MeitouMenuContinue", new(card.X + 16 * s, card.Y + 11 * s, card.Width - 82 * s, 26 * s), UpperTr("CONTINUE"), 21, paperInk));
-                art.Add(Image("MeitouMenuKey", new(card.X + card.Width - 62 * s, card.Y + 14 * s, 46 * s, 18 * s), MenuKey));
-                art.Add(Text("MeitouMenuKeyText", new(card.X + card.Width - 62 * s, card.Y + 14 * s, 46 * s, 18 * s), "ENTER", 10, InkLight, "Center"));
-                art.Add(Text("MeitouMenuSaveLine", new(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, 17 * s), line, 12.5f, paperInk));
-                var metaAt = new UiRect(card.X + 16 * s, card.Y + 57 * s, card.Width - 32 * s, 17 * s);
-                art.Add(Text("MeitouMenuSaveMeta", metaAt, meta, 12, metaInk));
+                art.Add(Text("MeitouMenuContinue", new(card.X + 12 * s, card.Y + 7 * s, card.Width - 70 * s, 23 * s), UpperTr("CONTINUE"), 19, paperInk));
+                art.Add(Image("MeitouMenuKey", new(card.X + card.Width - 54 * s, card.Y + 10 * s, 42 * s, 16 * s), MenuKey));
+                art.Add(Text("MeitouMenuKeyText", new(card.X + card.Width - 54 * s, card.Y + 10 * s, 42 * s, 16 * s), "ENTER", 9.5f, InkLight, "Center"));
+                art.Add(Text("MeitouMenuSaveLine", new(card.X + 12 * s, card.Y + 32 * s, card.Width - 24 * s, 15 * s), line, 12, paperInk));
+                var metaAt = new UiRect(card.X + 12 * s, card.Y + 47 * s, card.Width - 24 * s, 15 * s);
+                art.Add(Text("MeitouMenuSaveMeta", metaAt, meta, 11.5f, metaInk));
                 controls[i] = Hollow(c) with { Bounds = card, Properties = new Dictionary<string, string>(c.Properties) { ["DefaultAction"] = "true" } };
                 continue;
             }
@@ -278,18 +278,18 @@ sealed class TitleMenu(PlayerInterface player)
                 : Vector4.Lerp(InkMain with { W = 0.16f }, isExit ? InkDanger with { W = 0.45f } : InkLight with { W = 0.30f }, hoverAmount);
             AddBorder("MeitouMenuRim" + index, b, rim, c.Enabled ? 0.08f : 0f);
 
-            // Use the sprite's tight visible box (stray pixels from neighbouring sprites dropped), fit it into the shared 24×20 slot
+            // Use the sprite's tight visible box (stray pixels from neighbouring sprites dropped), fit it into the shared 18×16 slot
             // without upscaling, and centre it on the slot.
             var tight = TightIconBounds(icon);
-            float fit = Math.Min(1f, Math.Min(22 / tight.Width, 18 / tight.Height)) * s;
-            float iconX = b.X + 24 * s - tight.Width * fit / 2;
+            float fit = Math.Min(1f, Math.Min(18 / tight.Width, 16 / tight.Height)) * s;
+            float iconX = b.X + 20 * s - tight.Width * fit / 2;
             float iconY = b.Y + b.Height / 2 - tight.Height * fit / 2 + 0.5f * s;
             string crop = FormattableString.Invariant($"{tight.X} {tight.Y} {tight.Width} {tight.Height}");
             string iconColour = FormattableString.Invariant($"1 1 1 {0.78f + 0.22f * hoverAmount}");
             art.Add(Image("MeitouMenuIcon" + index, new(iconX, iconY, tight.Width * fit, tight.Height * fit), "Kenshi_UI.png", crop, iconColour));
             var ink = !c.Enabled ? Hex(119, 119, 119) : Vector4.Lerp(InkMain, isExit ? InkDanger : InkLight, hoverAmount);
-            var labelBounds = new UiRect(b.X + 48 * s, b.Y, b.Width - 60 * s, b.Height);
-            art.Add(Text("MeitouMenuLabel" + index, labelBounds, UpperTr(caption), 14.5f, ink));
+            var labelBounds = new UiRect(b.X + 40 * s, b.Y, b.Width - 48 * s, b.Height);
+            art.Add(Text("MeitouMenuLabel" + index, labelBounds, UpperTr(caption), 13.5f, ink));
             controls[i] = Hollow(c);
         }
         // Drawn first: the buttons themselves are only hit targets now.
@@ -430,7 +430,7 @@ sealed class TitleMenu(PlayerInterface player)
         var plateSkin = new UiRect(612, 766, 118, 45);
         painter.SetImage(MenuPlate, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.76f, cornerRadius: 0), srgb: false);
         painter.SetImage(MenuPlateHover, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.92f, cornerRadius: 0), srgb: false);
-        painter.SetImage(MenuKey, MenuArt.Chip(W(46), W(18), 2 * s, Hex(18, 12, 10, 0.85f), Hex(217, 206, 184, 0.35f)), srgb: false);
+        painter.SetImage(MenuKey, MenuArt.Chip(W(42), W(16), 2 * s, Hex(18, 12, 10, 0.85f), Hex(217, 206, 184, 0.35f)), srgb: false);
         painter.SetImage(MenuVignette, MenuArt.Vignette(256, 160), srgb: false);
         _menuArtScale = s;
         return true;

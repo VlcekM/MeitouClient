@@ -32,8 +32,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 ## Layout and states
 
 - Radii: buttons/tabs 7, cards/windows/tooltips 10, portraits/badges 4, bars/items 3.
-- Main menu (1600×900): stack 320 wide, 56 from left, 36 from bottom; crisp parchment Continue card (4px corners, tight drop shadow and weathered edge, bordered ENTER chip), 8 gap, dark rust backing plate (`MenuArt.WindowSurface`) housing the 6 forged square-cornered buttons (New game, Load game, Import game, Options, Credits, 1px divider rule, Exit) 38 tall 5 apart with 1px rims and top inner bevel highlight. Icon column 24, 12 to the label; menu sprites fit a
-  22×18 area (not upscaled) and centre by their visible pixels (alpha ≥ 40, stray blobs from
+- Main menu (1600×900): compact stack 286 wide, 48 from left, 32 from bottom; crisp parchment Continue card (64 tall, 4px corners, tight drop shadow and weathered edge, bordered ENTER chip), 5 gap, dark rust backing plate (`MenuArt.WindowSurface`, 6px pad) housing the 6 forged square-cornered buttons (New game, Load game, Import game, Options, Credits, 1px divider rule, Exit) 31 tall 3 apart with 1px rims and top inner bevel highlight. Icon column 20, label at 40; menu sprites fit an
+  18×16 area (not upscaled) and centre by their visible pixels (alpha ≥ 40, stray blobs from
   neighbouring sprites dropped), not by the transparent padding of the atlas crops.
 - Loading screen (Meitou mode): bottom-left loading plate and bottom-right tip plate use the same nine-sliced dark rust plate (`MenuArt.WindowSurface`); the loading plate has a dark header band (`LOADING`, brass `%` readout, compact spinner), running step line, and a recessed 9px forged brass-bone progress bar with bevelled edges and a bright leading-edge cap.
 - Settings window: 1120×720 units at scale min(height / 900, width / 1280) of the framebuffer's physical-pixel size (on a high-DPI
