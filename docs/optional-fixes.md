@@ -49,8 +49,11 @@ original's behaviour), or is to get one.
   home) was locked in a pen cage again 1.8 game hours later, still `[SLAVE]`. It becomes an escaped slave only when a looker of its owner's faction sees it escape
   ([escaping slave spotted](game/ai-tasks.md#slave-work-shout-and-capture)) or it leaves its owner's reach.
 - **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
-  slave's obedience and splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
-  dialogue and keeps its job), and 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
+  slave's obedience, splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
+  dialogue and keeps its job) and marks it an escaped slave at once (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
+  owner kept, wanted marker 250 s, the hour stamped). It is then treated as any escaped slave: the owner's guards and slavers who see it
+  while marked wanted call it out (event 36) and catch it, its owner's watchers take it up for processing, and it lies low into an ex-slave
+  after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
   stays out until its line runs. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
   and the freed slave stood still; a slaver who sees it while the `slave escape` dialogue's 0.33 h repetition limit runs tags it escaping in
   silence (state 2 resets the obedience mark), and it walked back into a cage (#2054). **Observed** (headless probe of the #2054 save, a

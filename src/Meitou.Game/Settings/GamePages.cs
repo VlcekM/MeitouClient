@@ -926,7 +926,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Builders finish free upgrades", () => menu.Config.FixCoveredUpgrade,
                 v => menu.SetWorldSwitch(WorldSwitch.CoveredUpgrade, v), Remaster: true, OnOff: true)));
         result.Add(new("Freed slaves stay free",
-            "A slave you set free from a cage stops obeying its owner, so it can run off. "
+            "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. "
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedSlaves, v), Remaster: true, OnOff: true)));

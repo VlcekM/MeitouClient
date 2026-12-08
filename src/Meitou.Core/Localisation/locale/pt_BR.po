@@ -6391,9 +6391,8 @@ msgstr "Torretas e besteiros não atiram em alguém dentro de outra construção
 msgid "Freed slaves stay free"
 msgstr "Escravos libertados continuam livres"
 
-#. machine-translated
-msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
-msgstr "Um escravo que você liberta de uma jaula deixa de obedecer ao dono e pode fugir. No jogo ele continua obedecendo, e um escravo de fazenda volta direto para a jaula, que se tranca atrás dele."
+msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Um escravo que você liberta de uma jaula deixa de obedecer ao dono e é marcado como escravo fugitivo, então pode fugir. No jogo ele continua obedecendo, e um escravo de fazenda volta direto para a jaula, que se tranca atrás dele."
 
 #. machine-translated
 msgid "Sleepers stay in bed"

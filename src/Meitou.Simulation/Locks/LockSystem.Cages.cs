@@ -216,8 +216,8 @@ public sealed partial class LockSystem
     /// the status update drops it outside every town, <see cref="Crime.ArrestSystem"/>), released, then a releaser of a faction that books bounties
     /// tells it it may go (event 46 from the releaser), else a releaser of the player's faction is thanked (event 13 from the prisoner); in those two
     /// cases the prisoner gets order 133 (<see cref="FreedPrisoner"/>). With <see cref="World.FreedSlaveFix"/> (Meitou fix) an NPC slave a
-    /// player-faction releaser frees stops obeying its owner (a player-faction slave has no thanks-and-escape dialogue and keeps its Obedient Slave
-    /// job).
+    /// player-faction releaser frees stops obeying its owner and becomes an escaped slave (a player-faction slave has no thanks-and-escape dialogue and keeps its
+    /// Obedient Slave job).
     /// </summary>
     internal static bool FreeBy(World world, CharacterId releaser, int faction, CharacterId prisoner, CrimeSystem? crimes) =>
         FreeBy(world, releaser, faction, prisoner, crimes, CrimeEndReason.Released);
@@ -259,11 +259,14 @@ public sealed partial class LockSystem
     /// <summary>
     /// <see cref="World.FreedSlaveFix"/>: the freed NPC slave stops obeying its owner and leaves its slave squad for one of its own, as DA 28's split
     /// does (<see cref="Dialogue.DialogueSystem.Separate"/>). Its thanks line's <c>change AI</c> (<c>Escaping slave- run away solo</c>) then runs it
-    /// alone: left in the shop's slave squad, the package went to the squad, whose leader may still sit caged, so the freed slave stood (#2054).
+    /// alone: left in the shop's slave squad, the package went to the squad, whose leader may still sit caged, so the freed slave stood (#2054). It
+    /// then becomes an escaped slave (<see cref="FixtureRegistry.TagEscaped"/>, state 2, the owner kept), as the original makes it only once a looker
+    /// of its owner's faction sees it run (#2144).
     /// </summary>
     static void StayFree(World world, Dialogue.DialogueSystem? talk, CharacterId prisoner, CharacterCold slave)
     {
         Kidnap.ObedientSlave.Disobey(world, slave);
         talk?.Separate(world, prisoner);
+        FixtureRegistry.TagEscaped(world, slave);
     }
 }

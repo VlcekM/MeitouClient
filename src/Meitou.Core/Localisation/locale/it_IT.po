@@ -5964,9 +5964,8 @@ msgstr "Torrette e balestrieri non sparano a qualcuno all'interno di un altro ed
 msgid "Freed slaves stay free"
 msgstr "Gli schiavi liberati restano liberi"
 
-#. machine-translated
-msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
-msgstr "Uno schiavo che liberi da una gabbia smette di obbedire al suo padrone e può fuggire. Nel gioco continua a obbedire, e uno schiavo della fattoria torna subito nella sua gabbia, che si chiude dietro di lui."
+msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Uno schiavo che liberi da una gabbia smette di obbedire al suo padrone e viene segnato come schiavo fuggiasco, così può scappare. Nel gioco continua a obbedire, e uno schiavo della fattoria torna subito nella sua gabbia, che si chiude dietro di lui."
 
 #. machine-translated
 msgid "Sleepers stay in bed"
