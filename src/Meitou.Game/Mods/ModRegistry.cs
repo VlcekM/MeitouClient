@@ -54,6 +54,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<CombatMoveSource> CombatMoves { get; } = [];
     /// <summary>
+    /// The lift filters, in registration order.
+    /// </summary>
+    public List<global::Meitou.Simulation.Carrying.LiftFilter> LiftFilters { get; } = [];
+    /// <summary>
     /// The item use handlers by item record string id.
     /// </summary>
     public Dictionary<string, ItemUseHandler> ItemUses { get; } = new(StringComparer.Ordinal);
@@ -476,6 +480,7 @@ sealed class ModRegistry
             Claim(ModCodeKind.DialogueEffect, code, mod, () => Simulation.DialogueEffects[code] = Guarded(mod, code, handler));
         foreach (var (type, name) in r.RecordTypes) Claim(ModCodeKind.RecordType, type, mod, () => RecordTypes[type] = name);
         foreach (var source in r.CombatMoves) Simulation.CombatMoves.Add(new ModCombatMove(mod, source));
+        foreach (var filter in r.LiftFilters) Simulation.LiftFilters.Add(new global::Meitou.Simulation.Carrying.ModLiftFilter(mod, filter));
         foreach (var (record, handler) in r.ItemUses)
         {
             var guarded = Guarded(mod, record, handler);

@@ -66,6 +66,19 @@ public sealed partial class World
         && CharacterFacts.RegardsFriendly(dialogue, this, a, b);
 
     /// <summary>
+    /// Whether the context menu offers <paramref name="lead"/> a lift of <paramref name="target"/>: <paramref name="offered"/>, the menu's own
+    /// answer, as the code mods' lift filters answer it (<see cref="Carrying.LiftFilter"/>); the host asks between ticks. The menu's answer as it
+    /// came without a filter or a carry system, or when a character is gone.
+    /// </summary>
+    public bool LiftOffered(CharacterId lead, CharacterId target, bool offered)
+    {
+        if (Characters.Phase != TablePhase.Outside || !Characters.TryResolveNext(lead, out int l) || !Characters.TryResolveNext(target, out int t))
+            return offered;
+
+        return SystemOf<Carrying.CarrySystem>() is { } carry ? carry.Filtered(this, l, t, offered) : offered;
+    }
+
+    /// <summary>
     /// The facts the pick-up verb reads (<see cref="VerbFacts"/>), the host asking between ticks; null when the world has no population data or a
     /// character is gone. The town a character stands in is the one its point is in (<c>AiSystem.TownAt</c>, <b>engine reading</b> of the status
     /// object's <c>+0x88</c>, docs/game/ui-input.md).

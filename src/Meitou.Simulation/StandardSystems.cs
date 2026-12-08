@@ -595,7 +595,7 @@ public static class StandardSystems
             {
                 // The lift takes the length of the shoulder lift left clip (1 s when the lengths are not known).
                 _carry = new Carrying.CarrySystem(_data.Bodies.Constants, _data.BodyOptions,
-                    _o.AnimationLengths?.Of(Carrying.CarrySystem.LiftClip) ?? 1, _o.Carry);
+                    _o.AnimationLengths?.Of(Carrying.CarrySystem.LiftClip) ?? 1, _o.Carry) { Extensions = _o.Extensions };
                 if (Has(StandardParts.Aggro)) _carry.Relations = _data.Relations;
 
                 _carry.Assembly = new CharacterAssembly(_data);

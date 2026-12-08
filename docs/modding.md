@@ -848,6 +848,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   quick, thread-safe, a pure read of the ask and of world state the tick has settled. A throw keeps the answer as it came; the filter is still
   asked for the rest of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked. Engine API, not
   in the original.
+- **Lifts:** `AddLiftFilter(filter)` (`LiftFilter`, `Meitou.Simulation.Carrying`): `filter(world, carrier, body, liftable)` is handed the
+  carrier's and the body's slots and the answer so far, and returns its own, wherever a lift is decided: the lift orders' checks (Pick Up 225,
+  Kidnap 246, a job's lift), a lift's approach each tick (a lift refused there ends) and the context menu's Pick Up and Kidnap rows and the quick
+  right click's pick up (`World.LiftOffered(lead, target, offered)`, asked between ticks for the lead). The game's answer: down, dead or in an
+  open cage for anyone; for the player's carriers also a standing mate carrying no one and a standing stranger who regards the carrier as
+  friendly (order 225 only), and the menu offers Pick Up on a standing stranger only then. So a mod lets the player lift a standing character
+  the game does not (a slave it keeps: the menu then shows Pick Up, a hostile one's included) or keeps a body from being lifted. Filters run in
+  load order, each seeing the one before's answer, serially in the tick and between ticks for the menu: deterministic and read-only. A throw keeps
+  the answer as it came and is logged once; the filter is still asked, so the world does not depend on what the menu asked. A mod built for an
+  engine without it can bind it by reflection: `typeof(ModContext).GetMethod("AddLiftFilter")` and
+  `Delegate.CreateDelegate(parameterType, target, method)`. Engine API, not in the original.
 - **Bed search:** a registered system implementing `IBedFilter` (`Meitou.Simulation.Locks`) is asked `Allows(World, in BedAsk)` by the bed search
   (`FixtureRegistry.FindBed`: the go-to-bed goals, rescue, the bed orders' spare bed): the tick, sleeper, bed fixture id, its building and owner
   faction and `Allowed`, the game's verdict; it answers whether the bed may be taken. For a player character every free, reachable bed in reach

@@ -507,7 +507,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20), else a mate lifts it out.
         if (!prison.Locked && selected && !down)
             verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.World.Tick })));
-        if (!prison.Locked && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
+        if (!prison.Locked && !selected && target.CarriedBy.IsNone) AddPickUpVerb(verbs, target);
 
         // 228 when neither the prisoner nor its cage is the player's (FUN_1407a6bc0's imprisoned row), so a Rebirth pole's slave too (#757).
         if (!ownCage) AddStealthKoVerb(verbs, target, selection);
@@ -560,8 +560,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.World.Tick })));
 
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.World.Tick })));
-        if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent)))
-            verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick })));
+        if (LiftOffered(id, target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent)))) verbs.Add(PlainPickUp(id));
         if (target.CanOpenInventory && !independent) verbs.Add(InventoryVerb(target));
     }
 
@@ -623,7 +622,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// Another faction's character (docs/game/ui-input.md "Context menu verbs"). Standing: Talk To (12), Stealth KO (228, with its chance) while a
     /// selected character sneaks; against a hostile one Attack All (16) and Attack Target (5), against anyone else Attack Unprovoked (61), Bodyguard
     /// (45) and Follow (31); Meitou adds Trade with a trader (its quick order). With the lead on a turret every attack becomes Shoot At (235). Down
-    /// or asleep: Loot (26, a pickpocket on a sleeper), the pick-up verb (<see cref="PickUpVerb"/>) and Throw out of home or town
+    /// or asleep: Loot (26, a pickpocket on a sleeper), the pick-up verb (<see cref="AddPickUpVerb"/>) and Throw out of home or town
     /// (<see cref="ThrowOutVerb"/>).
     /// </summary>
     void OtherCharacterVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection, bool down)
@@ -642,7 +641,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (target.CanOpenInventory) verbs.Add(InventoryVerb(target));
         if (!target.CarriedBy.IsNone) return;   // no pick-up verb or Throw out of home for a carried body
 
-        verbs.Add(PickUpVerb(target));
+        AddPickUpVerb(verbs, target);
         // 228 on a down character too (FUN_1407a6bc0:583-594).
         AddStealthKoVerb(verbs, target, selection);
 
@@ -658,7 +657,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         var id = target.Id;
         if (target.CanOpenInventory) verbs.Add(InventoryVerb(target));
 
-        verbs.Add(PickUpVerb(target));
+        AddPickUpVerb(verbs, target);
         ThrowOutVerb(verbs, target, selection);
         AddStealthKoVerb(verbs, target, selection);
 
@@ -671,8 +670,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// A standing character: Talk To, Trade with a trader, then Shoot At from a turret, else Stealth KO and the attacks (hostile) or the
-    /// peaceful verbs (<see cref="PeacefulVerbs"/>).
+    /// A standing character: Talk To, Trade with a trader, then Shoot At from a turret, else Stealth KO and the attacks (hostile, with Pick Up when a
+    /// mod's lift filter allows it) or the peaceful verbs (<see cref="PeacefulVerbs"/>).
     /// </summary>
     void StandingVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection)
     {
@@ -700,6 +699,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         if (hostile)
         {
+            // The game offers no Pick Up on a standing hostile character; a mod's lift filter may (a slave the player keeps).
+            if (LiftOffered(id, false)) verbs.Add(PlainPickUp(id));
+
             // Fighting back at someone attacking the squad is defence, not an assault on its faction (as the quick order).
             verbs.Add(("Attack All", () => AttackAll(selection, target)));
             verbs.Add(("Attack Target",
@@ -711,7 +713,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// A standing character that is not hostile: Attack Unprovoked, Bodyguard, Follow, and Pick Up when it regards the lead (never on a diplomat).
+    /// A standing character that is not hostile: Attack Unprovoked, Bodyguard, Follow, and Pick Up when it regards the lead (never on a diplomat),
+    /// as the mods' lift filters answer it.
     /// </summary>
     void PeacefulVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection)
     {
@@ -720,12 +723,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
             () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.World.Tick, Picked = true, Unprovoked = true })));
         verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.World.Tick })));
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.World.Tick })));
-        if (!target.IsDiplomat && player.Selected().LastOrDefault() is { } lead
-            && player.Session.World.VerbFactsOf(lead.Id, id) is { RegardsLead: true })
-        {
-            // A plain 225 here: never Kidnap (FUN_1407a6bc0).
-            verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick })));
-        }
+        bool regards = !target.IsDiplomat && player.Selected().LastOrDefault() is { } lead
+            && player.Session.World.VerbFactsOf(lead.Id, id) is { RegardsLead: true };
+
+        // A plain 225 here: never Kidnap (FUN_1407a6bc0).
+        if (LiftOffered(id, regards)) verbs.Add(PlainPickUp(id));
     }
 
     /// <summary>
@@ -769,19 +771,34 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// the target is of another faction than the lead, stands in a town of a faction that is not the player's, is of a real faction, does not regard
     /// the lead as friendly (or is a trader squad's member or a Diplomat), has no bounty with its town's law and is no Bandit, and is not
     /// caged. Kidnap shows the chance column (<c>Character::getKidnappingChance</c>) and gives the kidnap order (a sleeper too; the roll on arrival,
-    /// docs/game/carry-loot.md "Kidnapping").
+    /// docs/game/carry-loot.md "Kidnapping"). Neither when a mod's lift filter refuses the lift.
     /// </summary>
-    (string, Action) PickUpVerb(CharacterSnapshot target)
+    void AddPickUpVerb(List<(string, Action)> verbs, CharacterSnapshot target)
     {
         var id = target.Id;
+        if (!LiftOffered(id, true)) return;
+
         if (target.Prison is null && player.Selected().LastOrDefault() is { } lead && KidnapOffered(lead, target))
         {
-            return (WithChance("Kidnap", target.KidnapChance ?? 100),
-                () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick, Kidnap = true }));
+            verbs.Add((WithChance("Kidnap", target.KidnapChance ?? 100),
+                () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick, Kidnap = true })));
+            return;
         }
 
-        return ("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick }));
+        verbs.Add(PlainPickUp(id));
     }
+
+    /// <summary>
+    /// Pick Up (225): the selected character nearest <paramref name="id"/> that can lift it does.
+    /// </summary>
+    (string, Action) PlainPickUp(CharacterId id) => ("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick }));
+
+    /// <summary>
+    /// Whether a lift of <paramref name="id"/> is offered: <paramref name="offered"/>, the menu's own answer, as the code mods' lift filters answer
+    /// it for the lead (the last selected, <see cref="Meitou.Simulation.World.LiftOffered"/>); the menu's answer as it came with nothing selected.
+    /// </summary>
+    bool LiftOffered(CharacterId id, bool offered) =>
+        player.Selected().LastOrDefault() is { } lead ? player.Session.World.LiftOffered(lead.Id, id, offered) : offered;
 
     /// <summary>
     /// The pick-up verb's Kidnap branch (<c>FUN_140796f80</c>); without the world's facts (no population) it is not offered.

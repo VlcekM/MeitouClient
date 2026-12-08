@@ -80,6 +80,24 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     public FactionRelations? Relations { get; set; }
 
     /// <summary>
+    /// What the code mods add (their lift filters, <see cref="LiftFilter"/>); null: none. Set before the first tick.
+    /// </summary>
+    public SimulationExtensions? Extensions
+    {
+        get;
+        set
+        {
+            field = value;
+            _liftFilters = value is { LiftFilters.Count: > 0 } mods ? new LiftFilters(mods.LiftFilters) : null;
+        }
+    }
+
+    /// <summary>
+    /// The mods' lift filters; null without any.
+    /// </summary>
+    LiftFilters? _liftFilters;
+
+    /// <summary>
     /// The crime system a player's looting is reported to (a pending Looting; null: no crimes).
     /// </summary>
     public Crime.CrimeSystem? Crimes { get; set; }
@@ -173,11 +191,25 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         cold is { Race.Carriable: true, IsImprisoned: false } && !cold.CarriedBy.IsNone;
 
     /// <summary>
-    /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
+    /// <paramref name="liftable"/>, the game's answer to whether the carrier in <paramref name="carrier"/> may lift the body in
+    /// <paramref name="body"/>, as the code mods' lift filters answer it (<see cref="LiftFilter"/>); unchanged without any. Every lift asks it: the
+    /// lift's approach each tick, the lift orders' checks and the context menu (<see cref="World.LiftOffered"/>). Serial phases or between ticks.
+    /// </summary>
+    internal bool Filtered(World world, int carrier, int body, bool liftable) => _liftFilters?.Ask(world, carrier, body, liftable) ?? liftable;
+
+    /// <summary>
+    /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>: the game's answer
+    /// (<see cref="GameLiftable"/>, or a sleeper a <paramref name="kidnapping"/> carrier may take) as the mods' filters answer it.
+    /// </summary>
+    bool Liftable(World world, int carrier, int body, bool kidnapping) =>
+        Filtered(world, carrier, body, GameLiftable(world, carrier, body) || kidnapping && CanBeKidnapped(world.Characters, body));
+
+    /// <summary>
+    /// The game's answer to whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
     /// <see cref="CanBeLifted(World, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
     /// carriers, carry-loot.md), or a snatch from another carrier.
     /// </summary>
-    static bool Liftable(World world, int carrier, int body)
+    static bool GameLiftable(World world, int carrier, int body)
     {
         var table = world.Characters;
         var b = table.Cold(body)!;
@@ -565,10 +597,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     object? IOrderOwner.LoadDetail(World world, CharacterId self, TaskType row, int kind, CharacterId target) => kind == 1 ? OpenInventory : null;
 
     /// <summary>
-    /// Whether <paramref name="body"/> can be taken by <paramref name="carrier"/>'s lift order (a kidnap's sleeper too; a snatch from another
-    /// carrier and a standing friend, <see cref="AwakeFriend"/>, only by the order 225).
+    /// Whether <paramref name="body"/> can be taken by <paramref name="carrier"/>'s lift order: the game's answer (<see cref="GameLiftOf"/>) as the
+    /// mods' lift filters answer it.
     /// </summary>
-    static bool LiftOf(World world, OrderEntry lift, int carrier, int body)
+    bool LiftOf(World world, OrderEntry lift, int carrier, int body) => Filtered(world, carrier, body, GameLiftOf(world, lift, carrier, body));
+
+    /// <summary>
+    /// The game's answer to whether <paramref name="body"/> can be taken by <paramref name="carrier"/>'s lift order (a kidnap's sleeper too; a
+    /// snatch from another carrier and a standing friend, <see cref="AwakeFriend"/>, only by the order 225).
+    /// </summary>
+    static bool GameLiftOf(World world, OrderEntry lift, int carrier, int body)
     {
         var bc = world.Characters.Cold(body)!;
         bool kidnap = lift.Row == TaskType.KidnapOrder;
@@ -940,7 +978,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             if (cold.Medical is not { Incapacitated: false } || cold.InCombat || !table.TryResolveNext(cold.CarryTarget, out int t)
                 || (lifting
                     ? cold.LiftTime < 0 && !(CanCarry(world, cold, cold.Kidnapping ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder)
-                        && (Liftable(world, i, t) || cold.Kidnapping && CanBeKidnapped(table, t)))
+                        && Liftable(world, i, t, cold.Kidnapping))
                     : !(OpensOrHolds(world, i, cold) ? Openable(world, t, table.IdOf(i)) : Lootable(world, i, t))))
             {
                 if (!(lifting && cold.LiftTime >= 0)) End(world, i);   // a lift under way is finished or broken off in SlowWorld

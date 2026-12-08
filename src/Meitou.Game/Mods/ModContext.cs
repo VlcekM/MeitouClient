@@ -539,6 +539,20 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A say on who may lift whom (docs/modding.md "Lifts"): <paramref name="filter"/> is handed the carrier's and the body's slots and the answer so
+    /// far (the game's, then each earlier mod's, in load order) and returns its own, wherever a lift is decided: the lift orders (Pick Up, Kidnap,
+    /// the jobs' lifts), a lift's approach each tick and the context menu's Pick Up rows. So a mod may let the player lift a standing character the
+    /// game does not (a slave it keeps) or keep a body from being lifted. It runs serially in the tick and between ticks for the menu, so it must be
+    /// deterministic and read-only. A throw keeps the answer as it came and is logged once.
+    /// </summary>
+    public void AddLiftFilter(Simulation.Carrying.LiftFilter filter)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(filter);
+        Pending.LiftFilters.Add(filter);
+    }
+
+    /// <summary>
     /// A right click on an item of <paramref name="record"/> (an item record's string id) in a player character's own inventory window, with no
     /// other character's window open (docs/modding.md "Item use"): <paramref name="handler"/> runs in a serial step of the tick and may change the
     /// world. It returns true when it used the click (removing a used-up item itself), false to let the click equip or move the item as usual.

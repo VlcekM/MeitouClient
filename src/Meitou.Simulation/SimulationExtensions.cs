@@ -248,6 +248,10 @@ public sealed class SimulationExtensions
     /// </summary>
     public List<ModCombatMove> CombatMoves { get; } = [];
     /// <summary>
+    /// The mods' lift filters, in load order; each is handed the one before's answer (<see cref="Carrying.LiftFilter"/>).
+    /// </summary>
+    public List<Carrying.ModLiftFilter> LiftFilters { get; } = [];
+    /// <summary>
     /// The mods' item uses by item record string id.
     /// </summary>
     public Dictionary<string, ItemUseHandler> ItemUses { get; } = new(StringComparer.Ordinal);
@@ -274,7 +278,7 @@ public sealed class SimulationExtensions
     /// Whether the mods add nothing.
     /// </summary>
     public bool IsEmpty => Systems.Count == 0 && DialogueConditions.Count == 0 && DialogueEffects.Count == 0 && CombatMoves.Count == 0
-        && ItemUses.Count == 0 && JobTypes.Count == 0 && GoalTypes.Count == 0;
+        && LiftFilters.Count == 0 && ItemUses.Count == 0 && JobTypes.Count == 0 && GoalTypes.Count == 0;
 
     /// <summary>
     /// Each extra system's factory, for log lines that name the mod and the system; weak, so a dropped world's systems go with it.
