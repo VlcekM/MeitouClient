@@ -32,10 +32,10 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 ## Layout and states
 
 - Radii: buttons/tabs 7, cards/windows/tooltips 10, portraits/badges 4, bars/items 3.
-- Main menu (1600×900): stack 320 wide, 56 from left, 36 from bottom; crisp parchment Continue card (4px corners, dark weathered edge, bordered ENTER chip, 1px hairline rule), 8 gap, dark rust backing plate (`MenuArt.WindowSurface`) housing the 6 forged square-cornered buttons (New game, Load game, Import game, Options, Credits, 1px divider rule, Exit) 38 tall 5 apart with 1px rims, top inner bevel highlight, and 2.5px brass/danger hover accent bars. Icon column 24, 12 to the label; menu sprites fit a
+- Main menu (1600×900): stack 320 wide, 56 from left, 36 from bottom; crisp parchment Continue card (4px corners, tight drop shadow and weathered edge, bordered ENTER chip), 8 gap, dark rust backing plate (`MenuArt.WindowSurface`) housing the 6 forged square-cornered buttons (New game, Load game, Import game, Options, Credits, 1px divider rule, Exit) 38 tall 5 apart with 1px rims and top inner bevel highlight. Icon column 24, 12 to the label; menu sprites fit a
   22×18 area (not upscaled) and centre by their visible pixels (alpha ≥ 40, stray blobs from
   neighbouring sprites dropped), not by the transparent padding of the atlas crops.
-- Loading screen (Meitou mode): bottom-left loading plate and bottom-right tip plate use the same nine-sliced dark rust plate (`MenuArt.WindowSurface`); the loading plate has a dark header band (`LOADING`, brass `%` readout, compact spinner), running step line, and a recessed 9px forged brass-bone progress bar with bevelled edges and a bright leading-edge cap; the tip plate has a 2.5px brass left accent bar.
+- Loading screen (Meitou mode): bottom-left loading plate and bottom-right tip plate use the same nine-sliced dark rust plate (`MenuArt.WindowSurface`); the loading plate has a dark header band (`LOADING`, brass `%` readout, compact spinner), running step line, and a recessed 9px forged brass-bone progress bar with bevelled edges and a bright leading-edge cap.
 - Settings window: 1120×720 units at scale min(height / 900, width / 1280) of the framebuffer's physical-pixel size (on a high-DPI
   display more than its points: Retina's twice), at least 0.35 and no upper limit, so it fills the same share of the screen at any resolution.
 - Title, both modes: game data or level file problems of the load (missing mod, changed record type...) show bottom right as

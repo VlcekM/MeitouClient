@@ -28,6 +28,11 @@ sealed class LoadingScreen : IDisposable
     readonly DebugOverlay _overlay;
 
     /// <summary>
+    /// The original's LOADING... face (Kenshi_UI_Messages: MailartRubberstamp-Regular.ttf); null without the font.
+    /// </summary>
+    DebugOverlay? _stamp;
+
+    /// <summary>
     /// The overlay's face baked at <see cref="StepBakedPixels"/> for the running step's text, sharp at twice the 1080-row size (null: the overlay's).
     /// </summary>
     DebugOverlay? _step;
@@ -170,9 +175,11 @@ sealed class LoadingScreen : IDisposable
             string[] groups = resources.Resources.TryGetValue(ImageSet, out var set)
                 ? [.. set.Elements("Group").Select(g => (string?)g.Attribute("name")).OfType<string>()] : [];
             var painter = new UiPainter(overlay, resources, resolve);
+            var stamp = resolve("MailartRubberstamp-Regular.ttf") is { } stampFile ? DebugOverlay.FromFont(overlay.Gpu, stampFile, 64) : null;
             var step = DebugOverlay.TryCreate(overlay.Gpu, resolve, StepBakedPixels);
             return new(overlay, painter, resources, layout, tips, pictures, groups, shows, resolve("Kenshi_UI.png"))
             {
+                _stamp = stamp,
                 _step = step,
                 Faithful = faithful,
             };
@@ -344,22 +351,18 @@ sealed class LoadingScreen : IDisposable
         controls.Add(new("LoadingHeaderRule", "Panel", new(box.X + line, box.Y + headH, box.Width - line * 2, line), "", "", "", true,
             new Dictionary<string, string>(), rim, Pickable: false));
 
-        // Bottom-right tip plate with subtle brass left accent and clean wrapped tip text.
+        // Bottom-right tip plate with clean wrapped tip text.
         if (_tip.Length > 0)
         {
             AddMeitouPlate(controls, "TipBox", tipBox, s, opacity);
-            float accentW = MathF.Max(2, MathF.Round(2.5f * s));
-            controls.Add(new("TipAccent", "Panel", new(tipBox.X + line, tipBox.Y + 10 * s, accentW, Math.Max(0, tipBox.Height - 20 * s)),
-                "", "", "", true, new Dictionary<string, string>(),
-                new Vector4(196 / 255f, 160 / 255f, 98 / 255f, 0.85f * opacity), Pickable: false));
 
-            var textR = new UiRect(tipBox.X + 18 * s, tipBox.Y + 12 * s, tipBox.Width - 32 * s, tipBox.Height - 24 * s);
+            var textR = new UiRect(tipBox.X + 16 * s, tipBox.Y + 12 * s, tipBox.Width - 32 * s, tipBox.Height - 24 * s);
             controls.Add(new("MessageText", "TextBox", textR, _tip, "", "", true,
                 new Dictionary<string, string>
                 {
                     ["Static"] = "true",
                     ["WordWrap"] = "true",
-                    ["TextAlign"] = "Left VCenter",
+                    ["TextAlign"] = "Center",
                     ["FontName"] = "Kenshi_StandardFont_Medium",
                     ["FontPixels"] = TipPixels(s).ToString(CultureInfo.InvariantCulture),
                 }, Vector4.Zero, new Vector4(175 / 255f, 166 / 255f, 139 / 255f, opacity), Pickable: false));
@@ -397,10 +400,22 @@ sealed class LoadingScreen : IDisposable
         float baseDiv = _step is null ? 16 : StepBakedPixels;
         face.Target = _overlay.Target;
 
-        // Header left: crisp LOADING title in light bone ink.
-        float titleScale = 15 * s / baseDiv;
-        face.TextScaled("LOADING", x0, headCy - face.LineHeight * titleScale * 0.5f,
-            new Vector4(217 / 255f, 206 / 255f, 184 / 255f, opacity), titleScale);
+        // Header left: Kenshi's rubber-stamp LOADING... face (falling back to the step face without the font).
+        if (_stamp is not null)
+        {
+            float stampScale = headH * 0.64f / _stamp.LineHeight;
+            float stampTop = headCy - _stamp.LineHeight * stampScale * 0.5f;
+            _stamp.Target = _overlay.Target;
+            _stamp.TextScaled("LOADING...", x0 + 1.5f * s, stampTop + 1.5f * s, new Vector4(0, 0, 0, 0.75f * opacity), stampScale);
+            _stamp.TextScaled("LOADING...", x0, stampTop, new Vector4(217 / 255f, 206 / 255f, 184 / 255f, opacity), stampScale);
+            _stamp.Flush(width, height);
+        }
+        else
+        {
+            float titleScale = 15 * s / baseDiv;
+            face.TextScaled("LOADING...", x0, headCy - face.LineHeight * titleScale * 0.5f,
+                new Vector4(217 / 255f, 206 / 255f, 184 / 255f, opacity), titleScale);
+        }
 
         // Header right: compact spinner + brass percentage readout.
         float outer = 8.5f * s, inner = 4f * s, cx = x1 - outer;
@@ -503,6 +518,7 @@ sealed class LoadingScreen : IDisposable
     public void Dispose()
     {
         _painter?.Dispose();
+        _stamp?.Dispose();
         _step?.Dispose();
     }
 

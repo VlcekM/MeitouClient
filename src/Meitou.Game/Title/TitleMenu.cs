@@ -35,7 +35,7 @@ sealed class TitleMenu(PlayerInterface player)
     /// <summary>
     /// The texture names of the menu's surfaces: the card, the backing plate, the forged buttons, the key chip and the vignette.
     /// </summary>
-    const string MenuCard = "meitou:menu:card:v2", MenuCardHover = "meitou:menu:card-hover:v2",
+    const string MenuCard = "meitou:menu:card:v3", MenuCardHover = "meitou:menu:card-hover:v3",
         MenuPanel = "meitou:menu:panel:v2", MenuPlate = "meitou:menu:plate:v3",
         MenuPlateHover = "meitou:menu:plate-hover:v3", MenuKey = "meitou:menu:key:v2", MenuVignette = "meitou:menu:vignette";
 
@@ -43,7 +43,7 @@ sealed class TitleMenu(PlayerInterface player)
     /// The kit's numbers at 1600×900.
     /// </summary>
     const float MenuLeft = 56, MenuBottom = 36, MenuWidth = 320, MenuButton = 38, MenuGap = 5, MenuExitGap = 10,
-        MenuCardGap = 8, MenuCardHeight = 80, MenuShadow = 20, MenuPanelPad = 8;
+        MenuCardGap = 8, MenuCardHeight = 76, MenuShadow = 9, MenuPanelPad = 8;
 
     /// <summary>
     /// The title's buttons and the catalog messages their captions are (FUN_140918ef0, upper-cased).
@@ -80,10 +80,10 @@ sealed class TitleMenu(PlayerInterface player)
     static Vector4 Hex(int r, int g, int b, float a = 1) => new(r / 255f, g / 255f, b / 255f, a);
 
     /// <summary>
-    /// The kit's inks: main, light, brass, title and danger (text on paper takes PaperInk).
+    /// The kit's inks: main, light, title and danger (text on paper takes PaperInk).
     /// </summary>
-    static readonly Vector4 InkMain = Hex(175, 166, 139), InkLight = Hex(217, 206, 184), InkBrass = Hex(196, 160, 98),
-        InkTitle = Hex(73, 38, 32), InkDanger = Hex(224, 114, 94);
+    static readonly Vector4 InkMain = Hex(175, 166, 139), InkLight = Hex(217, 206, 184), InkTitle = Hex(73, 38, 32),
+        InkDanger = Hex(224, 114, 94);
 
     /// <summary>
     /// The scale the menu's surfaces were baked at (<see cref="MenuArtReady"/>).
@@ -252,10 +252,8 @@ sealed class TitleMenu(PlayerInterface player)
                 art.Add(Text("MeitouMenuContinue", new(card.X + 16 * s, card.Y + 11 * s, card.Width - 82 * s, 26 * s), UpperTr("CONTINUE"), 21, paperInk));
                 art.Add(Image("MeitouMenuKey", new(card.X + card.Width - 62 * s, card.Y + 14 * s, 46 * s, 18 * s), MenuKey));
                 art.Add(Text("MeitouMenuKeyText", new(card.X + card.Width - 62 * s, card.Y + 14 * s, 46 * s, 18 * s), "ENTER", 10, InkLight, "Center"));
-                art.Add(Fill("MeitouMenuCardRule", new(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, MathF.Max(1, MathF.Round(s))),
-                    paperInk with { W = 0.22f }));
-                art.Add(Text("MeitouMenuSaveLine", new(card.X + 16 * s, card.Y + 45 * s, card.Width - 32 * s, 17 * s), line, 12.5f, paperInk));
-                var metaAt = new UiRect(card.X + 16 * s, card.Y + 62 * s, card.Width - 32 * s, 17 * s);
+                art.Add(Text("MeitouMenuSaveLine", new(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, 17 * s), line, 12.5f, paperInk));
+                var metaAt = new UiRect(card.X + 16 * s, card.Y + 57 * s, card.Width - 32 * s, 17 * s);
                 art.Add(Text("MeitouMenuSaveMeta", metaAt, meta, 12, metaInk));
                 controls[i] = Hollow(c) with { Bounds = card, Properties = new Dictionary<string, string>(c.Properties) { ["DefaultAction"] = "true" } };
                 continue;
@@ -279,13 +277,6 @@ sealed class TitleMenu(PlayerInterface player)
                 ? InkMain with { W = 0.09f }
                 : Vector4.Lerp(InkMain with { W = 0.16f }, isExit ? InkDanger with { W = 0.45f } : InkLight with { W = 0.30f }, hoverAmount);
             AddBorder("MeitouMenuRim" + index, b, rim, c.Enabled ? 0.08f : 0f);
-
-            if (hoverAmount > 0.01f)
-            {
-                float barW = MathF.Max(2, MathF.Round(2.5f * s));
-                var accent = (isExit ? InkDanger : InkBrass) with { W = 0.92f * hoverAmount };
-                art.Add(Fill("MeitouMenuAccent" + index, b with { Width = barW }, accent));
-            }
 
             // Use the sprite's tight visible box (stray pixels from neighbouring sprites dropped), fit it into the shared 24×20 slot
             // without upscaling, and centre it on the slot.
@@ -428,8 +419,8 @@ sealed class TitleMenu(PlayerInterface player)
 
         var paper = MenuArt.PaperCrop;
         int cardW = W(MenuWidth + MenuPanelPad * 2), cardH = W(MenuCardHeight + MenuPanelPad);
-        painter.SetImage(MenuCard, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1, cornerRadius: 4), srgb: false);
-        painter.SetImage(MenuCardHover, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1.1f, cornerRadius: 4), srgb: false);
+        painter.SetImage(MenuCard, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
+        painter.SetImage(MenuCardHover, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1.1f, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
 
         // Unified dark rust backing plate (matching SettingsMenuArt.WindowSurface).
         float d = Settings.SettingsMenuArt.WindowDensity;
