@@ -480,8 +480,8 @@ public sealed class InputBindings
         return list.Count switch
         {
             0 => "",
-            1 => list[0].ToString(),
-            _ => string.Join(" / ", list),
+            1 => list[0].DisplayName(),
+            _ => string.Join(" / ", list.Select(b => b.DisplayName())),
         };
     }
 

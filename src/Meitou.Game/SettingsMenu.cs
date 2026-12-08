@@ -1901,7 +1901,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             Bindings.Set(other, [.. Bindings.Get(other).Where(b => b != binding), previous]);
             Bindings.Set(action, binding);
             Rebinding = null;
-            Notice = $"{Label(action)} bound to {binding}; {Label(other)} moved to {previous}.";
+            Notice = $"{Label(action)} bound to {binding.DisplayName()}; {Label(other)} moved to {previous.DisplayName()}.";
             return;
         }
 
@@ -1911,8 +1911,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Bindings.Set(action, binding);
         Rebinding = null;
         Notice = conflicts.Length == 0
-            ? $"{Label(action)} bound to {binding}."
-            : $"{Label(action)} bound to {binding}, taken from {string.Join(", ", conflicts.Select(Label))}.";
+            ? $"{Label(action)} bound to {binding.DisplayName()}."
+            : $"{Label(action)} bound to {binding.DisplayName()}, taken from {string.Join(", ", conflicts.Select(Label))}.";
     }
 
     /// <summary>

@@ -512,7 +512,7 @@ sealed class PhotoPanel(PhotoMode mode)
     {
         var bindings = mode.Host.Session.Bindings;
         string Keys(string own, InputAction action) =>
-            string.Join(" / ", new[] { own }.Concat(bindings.Get(action).Select(b => b.ToString())).Where(k => k.Length > 0).Distinct());
+            string.Join(" / ", new[] { own }.Concat(bindings.Get(action).Select(b => b.DisplayName())).Where(k => k.Length > 0).Distinct());
         string pause = Keys("", InputAction.Pause);
         return "WASD move    Q / E down, up    Right mouse look    Ctrl + left click focus    Wheel zoom    Alt + wheel fly speed    Shift fast    "
             + "Ctrl slow    Z / X roll    V level    "
