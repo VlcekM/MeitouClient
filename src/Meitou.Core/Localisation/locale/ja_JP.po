@@ -6763,3 +6763,9 @@ msgstr "キャラクターの戦闘ステータスの下に細い経験値進捗
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "ステータスにカーソルを合わせると効果と鍛え方を確認できます"
+
+msgid "Attributes"
+msgstr "能力値"
+
+msgid "Skills"
+msgstr "スキル"

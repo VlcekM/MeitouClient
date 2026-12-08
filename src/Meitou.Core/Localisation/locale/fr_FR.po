@@ -6766,3 +6766,9 @@ msgstr "Affiche de fines lignes de progression d'EXP sous les statistiques de co
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "Survolez une statistique pour voir ses effets et son entraînement"
+
+msgid "Attributes"
+msgstr "Attributs"
+
+msgid "Skills"
+msgstr "Compétences"

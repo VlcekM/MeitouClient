@@ -32,10 +32,10 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 ## Layout and states
 
 - Radii: buttons/tabs 7, cards/windows/tooltips 10, portraits/badges 4, bars/items 3.
-- Main menu (1600×900): stack 320 wide, 56 from left, 36 from bottom; save card, 8 gap, plate
-  buttons (New game, Load game, Import game, Options, Credits) 38 tall 6 apart, Exit 4 further. Icon column 24, 12 to the label; menu sprites fit a
-  24×20 area (not upscaled) and centre by their visible pixels (alpha ≥ 40, stray blobs from
+- Main menu (1600×900): stack 320 wide, 56 from left, 36 from bottom; crisp parchment Continue card (4px corners, dark weathered edge, bordered ENTER chip, 1px hairline rule), 8 gap, dark rust backing plate (`MenuArt.WindowSurface`) housing the 6 forged square-cornered buttons (New game, Load game, Import game, Options, Credits, 1px divider rule, Exit) 38 tall 5 apart with 1px rims, top inner bevel highlight, and 2.5px brass/danger hover accent bars. Icon column 24, 12 to the label; menu sprites fit a
+  22×18 area (not upscaled) and centre by their visible pixels (alpha ≥ 40, stray blobs from
   neighbouring sprites dropped), not by the transparent padding of the atlas crops.
+- Loading screen (Meitou mode): bottom-left loading plate and bottom-right tip plate use the same nine-sliced dark rust plate (`MenuArt.WindowSurface`); the loading plate has a dark header band (`LOADING`, brass `%` readout, compact spinner), running step line, and a recessed 9px forged brass-bone progress bar with bevelled edges and a bright leading-edge cap; the tip plate has a 2.5px brass left accent bar.
 - Settings window: 1120×720 units at scale min(height / 900, width / 1280) of the framebuffer's physical-pixel size (on a high-DPI
   display more than its points: Retina's twice), at least 0.35 and no upper limit, so it fills the same share of the screen at any resolution.
 - Title, both modes: game data or level file problems of the load (missing mod, changed record type...) show bottom right as
@@ -48,7 +48,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     Small Shack for c.1,500, the confirmation, the purchase).
   - Outpost card (`OutpostDock`): shows only while the camera pivot is in a town of the player's faction or one holding a building the
     player owns, as the original's town panel ([Town panel](game/ui-screens.md#town-panel)); a new game has none until a house is bought (**Observed**, the same run: the card appeared with the purchase).
-  - Stats window (`MeitouStatsWindow`): 900×562 draggable floating plate rendered natively on `KitCanvas` while `FaithfulScreens.IsOpen("stats")` is true (`MyGuiScreenHost` omits it in Meitou mode). Draggable parchment header (`Name · Race · Faction` + close), 4 top Attribute cards, 4 scrollable Skills column wells with 2px XP hairlines, effective modifier deltas (`+N`/`-N`), inline race XP bonuses (`+N%`/`-N%`), and a two-pane bottom detail well (Next level bar + Stats Affected on the left; Training + wrapped Description on the right). Works on both Vulkan and Metal (Metal untested).
+  - Stats window (`MeitouStatsWindow`): 900×604 draggable floating plate rendered natively on `KitCanvas` while `FaithfulScreens.IsOpen("stats")` is true (`MyGuiScreenHost` omits it in Meitou mode). Draggable parchment header (character name + close), 4 top Attribute cards, 4 scrollable Skills column wells with 2px XP hairlines, effective modifier deltas (`+N`/`-N`), inline race XP bonuses (`+N%`/`-N%`), and a two-pane bottom detail well (Next level bar + Stats Affected on the left; Training + wrapped Description on the right). Works on both Vulkan and Metal (Metal untested).
 - Type: Exo 2 600. 24 window title, 22 primary label (upper, 0.08em), 20 headings, 16 body,
   14 menu items (upper, 0.1em) and stat rows, 12 captions, 10 key badges (upper).
 - Focus 2px `brass-light` ring offset 2. Meitou-only keyboard focus (Tab, Shift+Tab over a window's buttons) draws it round the button in the Meitou UI mode, also on the original layouts' windows ([ui-input](game/ui-input.md#edit-boxes-and-keyboard-focus)); the Faithful mode shows none. Disabled `greyed-bright`, plate at 50%. Paper brightens 10%
@@ -57,7 +57,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 ## Copy
 
 Nouns for labels, verbs for buttons, title case in source (menu styles uppercase it). Numbers in
-full (`64 / 80`), money `c.4,250`, true minus `−14`, details joined with ` · `, no percentages,
+full (`64 / 80`), money `c.4,250`, true minus `−14`, details joined with ` | ` (never middots `·`), no percentages,
 emoji or exclamation marks.
 
 ## Textures

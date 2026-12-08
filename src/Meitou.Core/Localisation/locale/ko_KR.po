@@ -6763,3 +6763,9 @@ msgstr "캐릭터 전투 능력치 아래에 얇은 경험치 진행 선을 표�
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "능력치에 커서를 올려 효과와 훈련 방법을 확인하세요"
+
+msgid "Attributes"
+msgstr "능력치"
+
+msgid "Skills"
+msgstr "기술"

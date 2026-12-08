@@ -6769,3 +6769,9 @@ msgstr "Показывать тонкие полоски прогресса оп
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "Наведите курсор на характеристику, чтобы увидеть эффекты и способ тренировки"
+
+msgid "Attributes"
+msgstr "Характеристики"
+
+msgid "Skills"
+msgstr "Навыки"

@@ -6766,3 +6766,9 @@ msgstr "Muestra finas líneas de progreso de EXP bajo las estadísticas de comba
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "Pasa el cursor por una estadística para ver sus efectos y entrenamiento"
+
+msgid "Attributes"
+msgstr "Atributos"
+
+msgid "Skills"
+msgstr "Habilidades"

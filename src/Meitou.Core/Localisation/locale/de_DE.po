@@ -6766,3 +6766,9 @@ msgstr "Dünne EP-Fortschrittslinien unter den Kampfwerten der Figur anzeigen."
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "Zeige auf einen Wert, um Auswirkungen und Training anzuzeigen"
+
+msgid "Attributes"
+msgstr "Attribute"
+
+msgid "Skills"
+msgstr "Fertigkeiten"

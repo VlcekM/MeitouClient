@@ -36,7 +36,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Logical rust body plate height.
     /// </summary>
-    const float BodyHeight = 518f;
+    const float BodyHeight = 596f;
 
     /// <summary>
     /// Total logical window height (<see cref="HeadHeight"/> + <see cref="HeadGap"/> + <see cref="BodyHeight"/>).
@@ -71,7 +71,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Height of the bottom detail inspector well.
     /// </summary>
-    const float DetailHeight = 142f;
+    const float DetailHeight = 184f;
 
     /// <summary>
     /// Vertical height of one skill row including its 2px XP hairline.
@@ -160,17 +160,20 @@ internal sealed class MeitouStatsWindow
         float innerW = bodyR.Width - PadX * 2f * s;
         float y = bodyR.Y + PadY * s;
 
-        DrawAttributesStrip(canvas, player, lead, new UiRect(innerX, y, innerW, AttrCardHeight * s), s);
-        y += AttrCardHeight * s + 4f * s;
+        DrawSectionHeader(canvas, Loc.Tr("Attributes"), new UiRect(innerX, y, innerW, 16f * s), s);
+        y += 18f * s;
 
-        canvas.Rule(innerX, y, innerW, soft: true);
-        y += 5f * s;
+        DrawAttributesStrip(canvas, player, lead, new UiRect(innerX, y, innerW, AttrCardHeight * s), s);
+        y += AttrCardHeight * s + 8f * s;
+
+        DrawSectionHeader(canvas, Loc.Tr("Skills"), new UiRect(innerX, y, innerW, 16f * s), s);
+        y += 18f * s;
 
         DrawSkillsGrid(canvas, player, lead, new UiRect(innerX, y, innerW, SkillsHeight * s), s);
-        y += SkillsHeight * s + 4f * s;
+        y += SkillsHeight * s + 6f * s;
 
         canvas.Rule(innerX, y, innerW, soft: true);
-        y += 5f * s;
+        y += 6f * s;
 
         float detailH = MathF.Max(DetailHeight * s, bodyR.Y + bodyR.Height - PadY * s - y);
         DrawDetailBar(canvas, player, lead, new UiRect(innerX, y, innerW, detailH), s);
@@ -233,22 +236,8 @@ internal sealed class MeitouStatsWindow
         float availW = closeR.X - headR.X - padX - 10f * s;
         float titlePx = 17f * s;
         string fittedTitle = canvas.Renderer.FitText(title, availW, titlePx);
-        float titleW = canvas.Renderer.DrawText(fittedTitle, headR.X + padX,
+        canvas.Renderer.DrawText(fittedTitle, headR.X + padX,
             headR.Y + (headR.Height - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, canvas.Tokens.Secondary);
-
-        string subtitle = BuildSubtitle(player, lead);
-        if (subtitle.Length > 0)
-        {
-            float subX = headR.X + padX + titleW + 10f * s;
-            float subMaxW = closeR.X - subX - 10f * s;
-            if (subMaxW > 24f * s)
-            {
-                float subPx = 13f * s;
-                string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, subPx);
-                canvas.Renderer.DrawText(fittedSub, subX,
-                    headR.Y + (headR.Height - canvas.Renderer.LineHeight(subPx)) * 0.5f + 1f * s, subPx, canvas.Tokens.Title);
-            }
-        }
 
         return false;
     }
@@ -272,19 +261,6 @@ internal sealed class MeitouStatsWindow
             _dragOffset = _dragStartOffset + (canvas.Input.Pointer - _dragStartMouse) / MathF.Max(s, 0.1f);
         else
             _dragging = false;
-    }
-
-    /// <summary>
-    /// Builds the character's header subtitle (<c>Race · Faction</c>) using the Meitou copy separator.
-    /// </summary>
-    static string BuildSubtitle(PlayerInterface player, CharacterSnapshot? lead)
-    {
-        if (lead is null) return "";
-
-        string race = lead.Hud?.RaceName ?? "";
-        string faction = player.ShownFactionName(lead.Faction) ?? "";
-        if (race.Length > 0 && faction.Length > 0) return race + " · " + faction;
-        return race.Length > 0 ? race : faction;
     }
 
     #endregion
@@ -328,12 +304,6 @@ internal sealed class MeitouStatsWindow
             var tint = UiTokens.Rgba(196, 174, 140, (selected ? 0.11f : 0.07f) * hoverT);
             var rim = selected ? canvas.Tokens.BrassLight with { W = 0.55f } : canvas.Tokens.PaperLight with { W = 0.25f * hoverT };
             canvas.Renderer.Rect(cardR, tint, canvas.Tokens.RadiusInner * s, rim, 1f);
-        }
-
-        if (selected)
-        {
-            float accentW = cardR.Width - 12f * s;
-            canvas.Renderer.Rect(new UiRect(cardR.X + 6f * s, cardR.Y + 1f, accentW, 2f * s), canvas.Tokens.BrassLight, 1f * s);
         }
 
         var (baseVal, baseInt, delta, xpFrac, raceMult) = ReadStat(lead, stat);
@@ -458,6 +428,19 @@ internal sealed class MeitouStatsWindow
     }
 
     /// <summary>
+    /// Draws a top-level section label (such as <c>ATTRIBUTES</c> or <c>SKILLS</c>) with an extending soft hairline rule.
+    /// </summary>
+    static void DrawSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)
+    {
+        float px = 11f * s;
+        float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float w = canvas.Renderer.DrawText(caption, r.X, textY, px, canvas.Tokens.BrassLight, 0.9f * s, uppercase: true);
+        float ruleX = r.X + w + 8f * s;
+        float ruleW = r.X + r.Width - ruleX;
+        if (ruleW > 8f * s) canvas.Rule(ruleX, r.Y + r.Height * 0.5f, ruleW, soft: true);
+    }
+
+    /// <summary>
     /// Draws a category heading (uppercase brass label with a subtle extending hairline rule).
     /// </summary>
     static void DrawCategoryHeading(KitCanvas canvas, string caption, UiRect r, float s)
@@ -519,9 +502,8 @@ internal sealed class MeitouStatsWindow
         if (selected || hovered)
         {
             var bg = UiTokens.Rgba(196, 174, 140, selected ? 0.14f : 0.08f);
-            canvas.Renderer.Rect(rowR, bg, 3f * s);
-            if (selected)
-                canvas.Renderer.Rect(new UiRect(rowR.X, rowR.Y + 2f * s, 2f * s, rowR.Height - 5f * s), canvas.Tokens.BrassLight, 1f * s);
+            var rim = selected ? canvas.Tokens.BrassLight with { W = 0.36f } : (Vector4?)null;
+            canvas.Renderer.Rect(rowR, bg, 3f * s, rim, selected ? 1f : 0f);
         }
 
         float padL = 5f * s;
@@ -696,7 +678,7 @@ internal sealed class MeitouStatsWindow
             canvas.Renderer.DrawText(trainingHeading, x, y, headPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
             y += headH + 2f * s;
 
-            string trainingJoined = string.Join(" · ", info.Help.Training);
+            string trainingJoined = string.Join(", ", info.Help.Training);
             float trainPx = 11.5f * s;
             float usedH = canvas.Renderer.DrawWrappedText(trainingJoined, x, y, w, trainPx, canvas.Tokens.PaperLight, 1f * s);
             y += usedH + 4f * s;

@@ -6766,3 +6766,9 @@ msgstr "Mostra sottili linee di progresso ESP sotto le statistiche di combattime
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "Passa il cursore su una statistica per vederne effetti e allenamento"
+
+msgid "Attributes"
+msgstr "Attributi"
+
+msgid "Skills"
+msgstr "Abilità"
