@@ -207,10 +207,21 @@ sealed class PortraitBar(PlayerInterface player)
 
     /// <summary>
     /// The member whose portrait is at <paramref name="p"/> in either layout: the classic squad bar's, else the Meitou HUD's squad dock
-    /// (<see cref="Hud.SquadDock.MemberAt"/>). The one place a drop onto a portrait finds its member.
+    /// (<see cref="Hud.SquadDock.MemberAt"/>) where nothing above the HUD covers it. The one place a drop or a right press on a portrait finds its
+    /// member.
     /// </summary>
-    internal CharacterId? PortraitMemberAt(Vector2 p) =>
-        SquadBarMemberAt(p) ?? (player.UiVisible && player.NativeMeitouHud ? player.HudComposer!.SquadMemberAt(p) : null);
+    internal CharacterId? PortraitMemberAt(Vector2 p) => SquadBarMemberAt(p) ?? DockMemberAt(p);
+
+    /// <summary>
+    /// The Meitou HUD dock's member whose portrait is at <paramref name="p"/>, unless a faithful window or a popup mod overlay lies over it.
+    /// </summary>
+    CharacterId? DockMemberAt(Vector2 p)
+    {
+        if (!player.UiVisible || !player.NativeMeitouHud) return null;
+        if (!player.HudComposerTakesPointer(p, player.OverPopupOverlay(p))) return null;
+
+        return player.HudComposer!.SquadMemberAt(p);
+    }
 
     /// <summary>
     /// The squad bar member whose portrait is at <paramref name="p"/>, if any.

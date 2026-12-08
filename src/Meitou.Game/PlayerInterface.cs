@@ -1105,10 +1105,17 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         UiVisible && MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is { } c && BuildingSelection.PriorityRightClick(c.Action);
 
     /// <summary>
-    /// Whether a press at <paramref name="p"/> is over a squad portrait (<see cref="PortraitBar.PortraitMemberAt"/>) while an item is held: the press
-    /// places the item (gives it to that member) instead of reaching the Meitou HUD, whose dock would select the member.
+    /// Whether a <paramref name="button"/> press at <paramref name="p"/> passes the Meitou HUD by. Any press while a context menu is open: its rows,
+    /// drawn over the HUD, act on the release and a press beside it does nothing (<see cref="LeftDown"/>). On a squad portrait
+    /// (<see cref="PortraitBar.PortraitMemberAt"/>), a right press, which is the portrait's hold for the context menu (<see cref="PortraitRightDown"/>)
+    /// as on the classic bar, and any press while an item is held, which gives the item to that member; the dock would select or focus it at once.
     /// </summary>
-    bool HeldOverDockPortrait(Vector2 p) => InventoryWindows.Held is not null && PortraitBar.PortraitMemberAt(p) is not null;
+    bool PressPassesHud(MouseButton button, Vector2 p)
+    {
+        if (ContextMenuWindow.OpenMenu is not null) return true;
+
+        return (button == MouseButton.Right || InventoryWindows.Held is not null) && PortraitBar.PortraitMemberAt(p) is not null;
+    }
 
     /// <summary>
     /// Returns true when the click belonged to the HUD or the interface (the camera input should not see it).
@@ -1124,7 +1131,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         bool overPopup = OverPopupOverlay(p);
         if (NativeMeitouHud)
         {
-            if (HudComposerTakesPointer(p, overPopup) && !HeldOverDockPortrait(p))
+            if (HudComposerTakesPointer(p, overPopup) && !PressPassesHud(button, p))
             {
                 if (HudComposer!.MouseDown(button, p, shift, ctrl)) return true;
             }
@@ -1148,9 +1155,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (overPopup) return true;
         if (button == MouseButton.Right && WorldMap.MapRightDown(p)) return true;
 
-        // A right press on a squad bar portrait held 0.25 s opens the member's context menu; a quicker release over it selects the member and
-        // focuses the camera on it, as the double click (FUN_140413d80, FUN_140415630, docs/game/ui-input.md "Squad bar portraits").
-        if (button == MouseButton.Right && PortraitBar.SquadBarMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
+        // A right press on a squad portrait (the classic bar's or the Meitou HUD dock's) held 0.25 s opens the member's context menu; a quicker
+        // release over it selects the member and focuses the camera on it, as the double click (FUN_140413d80, FUN_140415630,
+        // docs/game/ui-input.md "Squad bar portraits").
+        if (button == MouseButton.Right && PortraitBar.PortraitMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
         if (button == MouseButton.Right && PriorityRightDown(p)) return true;
         if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
         if (button == MouseButton.Right && !OverHud(p)) return WorldRightDown(p, shift, ctrl, alt);
@@ -1187,7 +1195,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// A right press on squad bar portrait <paramref name="member"/>: the context press on it, else the press a quick release selects; always
+    /// A right press on squad portrait <paramref name="member"/>: the context press on it, else the press a quick release selects; always
     /// taken.
     /// </summary>
     bool PortraitRightDown(Vector2 p, CharacterId member, bool shift)
@@ -1493,7 +1501,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (button == MouseButton.Right && _memberPress is { } pressed)
         {
             _memberPress = null;
-            if (PortraitBar.SquadBarMemberAt(p) == pressed) FocusMember(pressed, shift);
+            if (PortraitBar.PortraitMemberAt(p) == pressed) FocusMember(pressed, shift);
             return;
         }
         if (button == MouseButton.Right && WorldMap.MapRightUp(p)) return;

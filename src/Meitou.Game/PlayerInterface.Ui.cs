@@ -1287,7 +1287,7 @@ sealed partial class PlayerInterface
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over its floating overlay layer,
     /// otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
     /// </summary>
-    bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
+    internal bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
         HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup;
 
     /// <summary>

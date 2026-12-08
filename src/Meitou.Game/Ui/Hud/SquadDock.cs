@@ -15,7 +15,8 @@ namespace Meitou.Game.Ui.Hud;
 /// Bottom-center native Meitou Squad dock.
 /// Supports Solid vs Frameless backgrounds, Tabs Top / Tabs Bottom / Stepper squad switchers, off-screen <see cref="SquadTabAlerts"/> combat pulses,
 /// live <c>PortraitAtlas</c> tiles (standard 68x60 up to 9 members, compact 60x52 multi-row grid with wheel scroll for large squads),
-/// click / Shift-click selection, double-click camera focus, and mod portrait overlays / squad tab badges.
+/// click / Shift-click selection, double-click camera focus, and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
+/// dock: it is the portrait's hold for the context menu, as on the classic bar (<c>PlayerInterface.PortraitRightDown</c>).
 /// </summary>
 internal sealed class SquadDock
 {
@@ -219,7 +220,7 @@ internal sealed class SquadDock
                 ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
                 : null;
 
-            var (clicked, dbl, right) = canvas.PortraitTile(
+            var (clicked, dbl, _) = canvas.PortraitTile(
                 KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
                 shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip);
 
@@ -233,10 +234,6 @@ internal sealed class SquadDock
             else if (clicked)
             {
                 player.Select([m.Id], canvas.Input.ShiftHeld);
-            }
-            else if (right)
-            {
-                player.FocusMember(m.Id, canvas.Input.ShiftHeld);
             }
         }
 
